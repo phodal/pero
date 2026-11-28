@@ -40,6 +40,7 @@ go_test(
         "completion_test.go",
         "deadline_test.go",
         "image_input_test.go",
+        "messages_files_batch_test.go",
         "messages_files_reclaim_test.go",
         "messages_test.go",
         "responses_test.go",

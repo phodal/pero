@@ -234,13 +234,9 @@ func (r Request) WireAccounting() (tools []byte, resultBytes, results int) {
 // PreferFiles replaces every image only after all resolutions succeed. The
 // returned function restores the original inline sources without re-reading
 // attachments. A nil function leaves the request unchanged.
-func (r *Request) PreferFiles(resolve func(ImageSource) (string, error)) func() {
-	type resolvedImage struct {
-		source *ImageSource
-		id     string
-		inline ImageSource
-	}
-	var resolved []resolvedImage
+func (r *Request) PreferFiles(resolve func([]ImageSource) []string) func() {
+	var sources []*ImageSource
+	var inline []ImageSource
 	for _, msg := range r.Messages {
 		for _, block := range msg.Content {
 			parts := []requestBlock{block}
@@ -248,26 +244,31 @@ func (r *Request) PreferFiles(resolve func(ImageSource) (string, error)) func() 
 				parts = block.Content
 			}
 			for _, part := range parts {
-				if part.Source == nil {
-					continue
+				if part.Source != nil {
+					sources = append(sources, part.Source)
+					inline = append(inline, *part.Source)
 				}
-				id, err := resolve(*part.Source)
-				if err != nil || id == "" {
-					return nil
-				}
-				resolved = append(resolved, resolvedImage{part.Source, id, *part.Source})
 			}
 		}
 	}
-	if len(resolved) == 0 {
+	if len(sources) == 0 {
 		return nil
 	}
-	for _, image := range resolved {
-		*image.source = ImageSource{Type: "file", FileID: image.id}
+	ids := resolve(inline)
+	if len(ids) != len(sources) {
+		return nil
+	}
+	for _, id := range ids {
+		if id == "" {
+			return nil
+		}
+	}
+	for i, source := range sources {
+		*source = ImageSource{Type: "file", FileID: ids[i]}
 	}
 	return func() {
-		for _, image := range resolved {
-			*image.source = image.inline
+		for i, source := range sources {
+			*source = inline[i]
 		}
 	}
 }

@@ -558,7 +558,7 @@ func TestDeepSeekFilesSharesUploadUntilLastWaiter(t *testing.T) {
 		waiting := &fileWaitContext{Context: child, waiting: make(chan struct{})}
 		result := make(chan answer, 1)
 		go func() {
-			record, err := a.resolveMessagesFile(waiting, child, sha256.Sum256(source.Data), source)
+			record, err := a.resolveMessagesFile(waiting, child, &messagesFilesRequestAdmission{}, sha256.Sum256(source.Data), source)
 			result <- answer{record, err}
 		}()
 		return cancel, waiting.waiting, result
@@ -589,7 +589,7 @@ func TestDeepSeekFilesSharesUploadUntilLastWaiter(t *testing.T) {
 
 	// A new adapter (empty in-flight map) reads the exact durable winner.
 	restarted := adapter()
-	cached, err := restarted.resolveMessagesFile(ctx, ctx, sha256.Sum256(first.Data), first)
+	cached, err := restarted.resolveMessagesFile(ctx, ctx, &messagesFilesRequestAdmission{}, sha256.Sum256(first.Data), first)
 	if err != nil || cached.ID != p.id || restarted.requests.Load() != 0 {
 		t.Fatalf("want durable reuse without debit, got %+v, %v", cached, err)
 	}

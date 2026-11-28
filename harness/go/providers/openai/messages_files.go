@@ -28,6 +28,7 @@ const messagesFileLifetime = 7 * 24 * time.Hour
 const messagesFilesDeadline = 20 * time.Second
 const maxMessagesFileRecord = 4096
 const maxMessagesFilesBackoff = 8
+const messagesFilesUploadConcurrency = 3
 
 type messagesFiles struct {
 	client    *http.Client
@@ -40,20 +41,27 @@ type messagesFiles struct {
 	backoffInterval, backoffRemaining int
 }
 
-// beginUpload is called on cache misses only.
-// Cached references never consume the cooldown; a skipped miss makes the
-// existing all-inline fallback preserve the request without a Files attempt.
-func (f *messagesFiles) beginUploadLocked() (uint64, bool) {
-	if f.backoffRemaining > 0 {
-		f.backoffRemaining--
-		return 0, false
+// One cooldown decision per inference with cache misses. The adapter lock
+// protects this decision across the request's workers.
+type messagesFilesRequestAdmission struct {
+	decided, allowed bool
+}
+
+func (f *messagesFiles) admitUploadLocked(request *messagesFilesRequestAdmission) bool {
+	if !request.decided {
+		request.decided = true
+		if f.backoffRemaining > 0 {
+			f.backoffRemaining--
+		} else {
+			request.allowed = true
+		}
 	}
-	return f.backoffVersion, true
+	return request.allowed
 }
 
 func (f *messagesFiles) finishUploadLocked(version uint64, timeout bool) {
-	if version != f.backoffVersion {
-		return // overlapping responses cannot double or clear a newer interval
+	if timeout && version != f.backoffVersion && f.backoffInterval != 0 {
+		return // overlapping timeouts share an interval until a success resets it
 	}
 	f.backoffVersion++
 	if timeout {
@@ -76,39 +84,84 @@ type messagesInlineRetry struct {
 }
 
 func (a *Adapter) preferMessagesFiles(ctx context.Context, wire *messages.Request) ([]string, func()) {
-	bounded, cancel := context.WithTimeout(ctx, messagesFilesDeadline)
-	defer cancel()
-	resolved := make(map[[32]byte]string)
-	restore := wire.PreferFiles(func(src messages.ImageSource) (string, error) {
-		if err := bounded.Err(); err != nil {
-			return "", err
+	bounded, release := context.WithTimeout(ctx, messagesFilesDeadline)
+	defer release()
+	var usedIDs []string
+	restore := wire.PreferFiles(func(sources []messages.ImageSource) []string {
+		type distinctImage struct {
+			digest [32]byte
+			source messages.ImageSource
 		}
-		// Hash exact wire raster bytes and media type; endpoint and auth
-		// already select a separate secret-scoped directory.
-		hash := sha256.New()
-		hash.Write([]byte(src.MediaType))
-		hash.Write([]byte{0})
-		hash.Write(src.Data)
-		var digest [32]byte
-		copy(digest[:], hash.Sum(nil))
-		if id := resolved[digest]; id != "" {
-			return id, nil
+		var distinct []distinctImage
+		index := make(map[[32]byte]int)
+		occurrences := make([]int, len(sources))
+		for i, src := range sources {
+			if bounded.Err() != nil {
+				return nil
+			}
+			// Hash the exact wire raster and its media type. The adapter
+			// already scopes the cache to an endpoint and credential.
+			hash := sha256.New()
+			hash.Write([]byte(src.MediaType))
+			hash.Write([]byte{0})
+			hash.Write(src.Data)
+			var digest [32]byte
+			copy(digest[:], hash.Sum(nil))
+			slot, exists := index[digest]
+			if !exists {
+				slot = len(distinct)
+				index[digest] = slot
+				distinct = append(distinct, distinctImage{digest, src})
+			}
+			occurrences[i] = slot
 		}
-		record, err := a.resolveMessagesFile(bounded, ctx, digest, src)
-		if err != nil {
-			return "", err
+		batch, cancel := context.WithCancel(bounded)
+		defer cancel()
+		parallel := messagesFilesUploadConcurrency
+		if a.messagesFiles.reclaim {
+			// The optional deletion policy cannot claim independent quota
+			// slots for overlapping misses in the same batch.
+			parallel = 1
 		}
-		resolved[digest] = record.ID
-		return record.ID, nil
+		var workers sync.WaitGroup
+		var admission messagesFilesRequestAdmission
+		resolved := make([]string, len(distinct))
+		pending := make(chan int)
+		for range min(parallel, len(distinct)) {
+			workers.Go(func() {
+				for i := range pending {
+					image := distinct[i]
+					record, err := a.resolveMessagesFile(batch, ctx, &admission, image.digest, image.source)
+					if err != nil {
+						cancel()
+						return
+					}
+					resolved[i] = record.ID
+				}
+			})
+		}
+	dispatch:
+		for i := range distinct {
+			select {
+			case pending <- i:
+			case <-batch.Done():
+				break dispatch
+			}
+		}
+		close(pending)
+		workers.Wait()
+		if batch.Err() != nil {
+			return nil
+		}
+
+		ids := make([]string, len(occurrences))
+		for i, slot := range occurrences {
+			ids[i] = resolved[slot]
+		}
+		usedIDs = resolved
+		return ids
 	})
-	if restore == nil {
-		return nil, nil
-	}
-	ids := make([]string, 0, len(resolved))
-	for _, id := range resolved {
-		ids = append(ids, id)
-	}
-	return ids, restore
+	return usedIDs, restore
 }
 
 // An upload belongs to its adapter (route and credentials), not to whichever
@@ -122,7 +175,7 @@ type messagesFileUpload struct {
 	err     error
 }
 
-func (a *Adapter) resolveMessagesFile(ctx, parent context.Context, digest [32]byte, src messages.ImageSource) (messagesFileRecord, error) {
+func (a *Adapter) resolveMessagesFile(ctx, parent context.Context, request *messagesFilesRequestAdmission, digest [32]byte, src messages.ImageSource) (messagesFileRecord, error) {
 	var zero messagesFileRecord
 	f := a.messagesFiles
 	location := filepath.Join(f.root, hex.EncodeToString(digest[:])+".json")
@@ -138,13 +191,13 @@ func (a *Adapter) resolveMessagesFile(ctx, parent context.Context, digest [32]by
 		f.mu.Unlock()
 		return record, nil
 	}
+	if !f.admitUploadLocked(request) {
+		f.mu.Unlock()
+		return zero, errors.New("messages: Files upload skipped after timeout")
+	}
 	op := f.uploads[digest]
 	if op == nil {
-		version, proceed := f.beginUploadLocked()
-		if !proceed {
-			f.mu.Unlock()
-			return zero, errors.New("messages: Files upload skipped after timeout")
-		}
+		version := f.backoffVersion
 		if err := a.reserveHTTPRequest(); err != nil {
 			f.mu.Unlock()
 			return zero, err

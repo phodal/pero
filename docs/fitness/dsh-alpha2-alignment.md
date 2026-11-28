@@ -471,9 +471,12 @@ Pero keys its private disk cache by normalized Files endpoint, provider and
 credential, using the independent local key; entries represent exact raster
 bytes and MIME. A seven-day requested lifetime, bounded locally by creation
 time, is refreshed with an hour left. Identical images in one request reuse
-one ID. Missing, near-expiry or invalid records need a new upload. Failed
-upload resolution leaves the whole model request inline, including any
-images successfully uploaded earlier in that attempt. The already-reserved
+one ID. Missing, near-expiry or invalid records need a new upload. Up to
+three distinct rasters resolve concurrently under the request deadline.
+Responses may arrive out of order, but the model sees original image order
+including duplicates. A failed resolution stops that request's sibling waits
+and falls back entirely inline, including any images already uploaded.
+The opt-in quota-reclamation path stays serial per request. The already-reserved
 inference budget stays available; uploads consume the same attempt budget
 and audit gate. Concurrent requests on the same adapter share one POST and
 one budget debit for identical raster bytes and MIME. Canceling the first
@@ -487,8 +490,10 @@ upstream baseline: four uploads, three model requests, reuse after
 restart, credential separation and full inline fallback. The inline and
 signed lanes still run independently. See below for bounded provider
 stale-ID recovery. A provider upload timeout skips future cache-miss requests
-within that endpoint/credential adapter, with a bounded 1/2/4/8-request cooldown. Cached
-files remain usable, skips do not consume an upload attempt, and a successful
+within that endpoint/credential adapter, with a bounded 1/2/4/8-request
+cooldown. The first miss decides admission for the entire inference, so
+parallel images never consume more than one skip. Cached files remain
+usable, skips do not consume an upload attempt, and a successful
 upload resets the cooldown. User cancellation does not start backoff and
 the inference fallback remains fully inline. Files is limited to 32 MiB of
 normalized raster bytes, and inline is limited independently to 20 MiB of
