@@ -28,12 +28,13 @@ const messagesFileLifetime = 7 * 24 * time.Hour
 const messagesFilesDeadline = 20 * time.Second
 const maxMessagesFileRecord = 4096
 const maxMessagesFilesBackoff = 8
-const messagesFilesUploadConcurrency = 3
+const maxMessagesFilesUploadConcurrency = 3
 
 type messagesFiles struct {
-	client    *http.Client
-	url, root string
-	reclaim   bool
+	client            *http.Client
+	url, root         string
+	reclaim           bool
+	uploadConcurrency int
 
 	mu                                sync.Mutex
 	uploads                           map[[32]byte]*messagesFileUpload
@@ -117,17 +118,11 @@ func (a *Adapter) preferMessagesFiles(ctx context.Context, wire *messages.Reques
 		}
 		batch, cancel := context.WithCancel(bounded)
 		defer cancel()
-		parallel := messagesFilesUploadConcurrency
-		if a.messagesFiles.reclaim {
-			// The optional deletion policy cannot claim independent quota
-			// slots for overlapping misses in the same batch.
-			parallel = 1
-		}
 		var workers sync.WaitGroup
 		var admission messagesFilesRequestAdmission
 		resolved := make([]string, len(distinct))
 		pending := make(chan int)
-		for range min(parallel, len(distinct)) {
+		for range min(a.messagesFiles.uploadConcurrency, len(distinct)) {
 			workers.Go(func() {
 				for i := range pending {
 					image := distinct[i]

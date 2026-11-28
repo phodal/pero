@@ -70,6 +70,7 @@ func run() (resultErr error) {
 	keyEnv := flag.String("api-key-env", "AGENT_PROVIDER_API_KEY", "environment variable containing the provider credential")
 	replayKeyEnv := flag.String("messages-replay-key-env", "", "enable signed DeepSeek Messages thinking; name of an environment variable holding a private 32-byte hex replay key")
 	filesKeyEnv := flag.String("messages-files-key-env", "", "enable DeepSeek Messages raster uploads with a separate private 32-byte hex scope key")
+	filesConcurrency := flag.Int("messages-files-upload-concurrency", 0, "distinct uploads in flight per Messages request (1-3; default 3; quota reclamation stays serial)")
 	filesReclaim := flag.Bool("messages-files-reclaim", false, "on storage quota errors, allow one near-expiry deletion of a Files upload proven to belong to this profile")
 	auditPath := flag.String("http-attempt-audit", "", "optional absolute existing private file to durably record each provider HTTP attempt")
 	workspace := flag.String("workspace", "", "explicit native file tool authority root; absent disables native tools")
@@ -252,6 +253,9 @@ func run() (resultErr error) {
 	if *filesReclaim && messagesFilesKey == nil {
 		return errors.New("--messages-files-reclaim requires --messages-files-key-env")
 	}
+	if *filesConcurrency != 0 && messagesFilesKey == nil {
+		return errors.New("--messages-files-upload-concurrency requires --messages-files-key-env")
+	}
 	webProvider, err := configuredWeb(*web, *keyEnv, credential)
 	if err != nil {
 		return err
@@ -272,6 +276,7 @@ func run() (resultErr error) {
 		}
 		providerConfig.MessagesFilesKey = messagesFilesKey
 		providerConfig.MessagesFilesReclaim = *filesReclaim
+		providerConfig.MessagesFilesUploadConcurrency = *filesConcurrency
 	}
 	providerConfig.BeforeHTTPAttempt, err = httpAttemptAudit(*auditPath, budget.MaxRequests)
 	if paperResearch != nil {

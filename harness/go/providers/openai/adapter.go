@@ -50,6 +50,8 @@ type Config struct {
 	// must be owner-controlled and the key must not be the provider credential.
 	MessagesFilesDirectory string
 	MessagesFilesKey       []byte
+	// 0 uses the default of three concurrent distinct rasters per inference.
+	MessagesFilesUploadConcurrency int
 	// Separately opt in to bounded deletion of near-expiry, locally proven uploads.
 	MessagesFilesReclaim bool
 	// Explicit compatible-provider extension; omitted unless requested.
@@ -109,10 +111,13 @@ func New(c Config) (*Adapter, error) {
 	if c.MessagesReplayKey != nil && (len(c.MessagesReplayKey) != 32 || c.APIFormat != DeepSeekMessages || c.DisableThinking) {
 		return nil, errors.New("messages adapter: signed thinking requires DeepSeek Messages, a 32-byte local replay key and thinking not disabled")
 	}
-	if c.MessagesFilesDirectory != "" || c.MessagesFilesKey != nil || c.MessagesFilesReclaim {
+	if c.MessagesFilesDirectory != "" || c.MessagesFilesKey != nil || c.MessagesFilesReclaim || c.MessagesFilesUploadConcurrency != 0 {
 		if c.APIFormat != DeepSeekMessages || !filepath.IsAbs(c.MessagesFilesDirectory) || len(c.MessagesFilesKey) != 32 {
 			return nil, errors.New("messages adapter: Files requires DeepSeek Messages, a private absolute directory and a 32-byte scope key")
 		}
+	}
+	if c.MessagesFilesUploadConcurrency < 0 || c.MessagesFilesUploadConcurrency > maxMessagesFilesUploadConcurrency {
+		return nil, errors.New("messages adapter: Files upload concurrency must be 1 through 3 (0 selects the default)")
 	}
 	if c.MaxRequests < 0 || c.MaxOutputTokens < 0 {
 		return nil, errors.New("openai adapter: budget limits must be non-negative")
@@ -225,7 +230,19 @@ func New(c Config) (*Adapter, error) {
 			}
 			filesURL := strings.TrimSuffix(u.String(), "/messages") + "/files"
 			scope := messagesReplayScope(c.MessagesFilesKey, filesURL, c.ProviderName, c.APIKey)
-			adapter.messagesFiles = &messagesFiles{client: &filesClient, url: filesURL, root: filepath.Join(c.MessagesFilesDirectory, scope), reclaim: c.MessagesFilesReclaim}
+			concurrency := c.MessagesFilesUploadConcurrency
+			if concurrency == 0 {
+				concurrency = maxMessagesFilesUploadConcurrency
+			}
+			if c.MessagesFilesReclaim {
+				// Do not overlap quota recovery inside the same request:
+				// the deletion policy cannot claim independent slots.
+				concurrency = 1
+			}
+			adapter.messagesFiles = &messagesFiles{
+				client: &filesClient, url: filesURL, root: filepath.Join(c.MessagesFilesDirectory, scope),
+				reclaim: c.MessagesFilesReclaim, uploadConcurrency: concurrency,
+			}
 		}
 	} else {
 		adapter.client = openaisdk.NewChatCompletionService(sdkOptions...)

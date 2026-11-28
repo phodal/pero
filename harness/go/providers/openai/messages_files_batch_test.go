@@ -18,8 +18,16 @@ import (
 )
 
 func TestDeepSeekFilesBatchPreservesImageOrderAndFallsBackAtomically(t *testing.T) {
-	for _, fail := range []bool{false, true} {
-		t.Run(fmt.Sprintf("failure=%t", fail), func(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		limit int
+		fail  bool
+	}{
+		{name: "default parallel"},
+		{name: "atomic inline fallback", fail: true},
+		{name: "configured serial", limit: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			type post struct {
 				width   int
 				reply   chan bool
@@ -27,10 +35,13 @@ func TestDeepSeekFilesBatchPreservesImageOrderAndFallsBackAtomically(t *testing.
 			}
 			posts := make(chan post, 8)
 			requests := make(chan []byte, 2)
-			var uploads, audits atomic.Int32
+			var uploads, audits, serialReplies atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path == "/v1/files" {
-					uploads.Add(1)
+					n := uploads.Add(1)
+					if tc.limit == 1 && n > serialReplies.Load()+1 {
+						t.Error("serial configuration allowed a second unresolved upload")
+					}
 					raw, err := fileBatchRaster(r)
 					if err != nil {
 						t.Error(err)
@@ -77,14 +88,15 @@ func TestDeepSeekFilesBatchPreservesImageOrderAndFallsBackAtomically(t *testing.
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
 			wantUploads := 4
-			if fail {
+			if tc.fail {
 				wantUploads = 3
 			}
 			a, err := New(Config{
 				APIFormat: DeepSeekMessages, Endpoint: server.URL + "/v1/messages", APIKey: "synthetic", ProviderName: "fixture",
 				Models:                 []ModelConfig{{ID: "vision", MaxTokens: 128, InputModalities: []string{"text", "image"}}},
 				MessagesFilesDirectory: t.TempDir(), MessagesFilesKey: make([]byte, 32),
-				MaxRequests: wantUploads + 1, BeforeHTTPAttempt: func() error { audits.Add(1); return nil },
+				MessagesFilesUploadConcurrency: tc.limit,
+				MaxRequests:                    wantUploads + 1, BeforeHTTPAttempt: func() error { audits.Add(1); return nil },
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -102,27 +114,38 @@ func TestDeepSeekFilesBatchPreservesImageOrderAndFallsBackAtomically(t *testing.
 				}}, nil)
 				result <- err
 			}()
-			started := make(map[int]post)
-			for range 3 {
-				p := fileFixtureReceive(t, ctx, posts)
-				started[p.width] = p
-			}
-			if len(started) != 3 || started[4].reply == nil || started[5].reply == nil || started[6].reply == nil || uploads.Load() != 3 {
-				t.Fatal("first wave must contain the first three distinct rasters and no fourth POST")
-			}
-			if fail {
-				started[5].reply <- false
-				fileFixtureReceive(t, ctx, started[4].stopped)
-				fileFixtureReceive(t, ctx, started[6].stopped)
-			} else {
-				started[6].reply <- true
-				next := fileFixtureReceive(t, ctx, posts)
-				if next.width != 7 {
-					t.Fatalf("expected fourth distinct raster, got %d", next.width)
+			if tc.limit == 1 {
+				for _, width := range []int{4, 5, 6, 7} {
+					p := fileFixtureReceive(t, ctx, posts)
+					if p.width != width {
+						t.Fatalf("expected serial upload of width %d, got %d", width, p.width)
+					}
+					serialReplies.Add(1)
+					p.reply <- true
 				}
-				next.reply <- true
-				started[5].reply <- true
-				started[4].reply <- true
+			} else {
+				started := make(map[int]post)
+				for range 3 {
+					p := fileFixtureReceive(t, ctx, posts)
+					started[p.width] = p
+				}
+				if len(started) != 3 || started[4].reply == nil || started[5].reply == nil || started[6].reply == nil || uploads.Load() != 3 {
+					t.Fatal("first wave must contain the first three distinct rasters and no fourth POST")
+				}
+				if tc.fail {
+					started[5].reply <- false
+					fileFixtureReceive(t, ctx, started[4].stopped)
+					fileFixtureReceive(t, ctx, started[6].stopped)
+				} else {
+					started[6].reply <- true
+					next := fileFixtureReceive(t, ctx, posts)
+					if next.width != 7 {
+						t.Fatalf("expected fourth distinct raster, got %d", next.width)
+					}
+					next.reply <- true
+					started[5].reply <- true
+					started[4].reply <- true
+				}
 			}
 			if err := fileFixtureReceive(t, ctx, result); err != nil {
 				t.Fatal(err)
@@ -143,7 +166,7 @@ func TestDeepSeekFilesBatchPreservesImageOrderAndFallsBackAtomically(t *testing.
 			}
 			var ids []string
 			wantType := "file"
-			if fail {
+			if tc.fail {
 				wantType = "base64"
 			}
 			for _, block := range wire.Messages[0].Content {
@@ -153,7 +176,7 @@ func TestDeepSeekFilesBatchPreservesImageOrderAndFallsBackAtomically(t *testing.
 				ids = append(ids, block.Source.FileID)
 			}
 			wantIDs := []string{"file-width-4", "file-width-5", "file-width-4", "file-width-6", "file-width-7"}
-			if fail {
+			if tc.fail {
 				wantIDs = make([]string, 5)
 			}
 			if !slices.Equal(ids, wantIDs) || uploads.Load() != int32(wantUploads) ||
