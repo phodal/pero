@@ -109,6 +109,13 @@ func (a *Adapter) generate(ctx context.Context, request harness.GenerateRequest,
 	imagesAllowed := slices.Contains(a.models[request.Model].InputModalities, "image")
 	var messagesRoute messages.ReplayRoute
 	var reserved bool
+	defer func() {
+		// Release only an inference slot held for Files admission whose
+		// Messages request was never dispatched.
+		if reserved && a.maxRequests > 0 {
+			a.requests.Add(-1)
+		}
+	}()
 	var fallback *messagesInlineRetry
 	// A journaled omission is independent of the current protocol and Files
 	// availability. Only the outbound projection changes.
@@ -121,45 +128,68 @@ func (a *Adapter) generate(ctx context.Context, request harness.GenerateRequest,
 		}
 		var wire messages.Request
 		var err error
+		var inlineSizes []int64
+		imagePolicy := a.messagesImageLimits.policy(a.messagesFiles != nil)
 		if a.messagesReplayScope != "" {
 			messagesRoute = messages.ReplayRoute{Scope: a.messagesReplayScope, Model: request.Model}
 		}
 		if imagesAllowed {
-			wire, err = messages.EncodeVision(request.Model, request.System, request.MaxTokens, request.Temperature, request.Stop, request.Messages, request.Tools, messagesRoute, messagesImageEncoder(ctx, request.Attachments))
+			wire, err = messages.EncodeVision(request.Model, request.System, request.MaxTokens, request.Temperature, request.Stop, request.Messages, request.Tools, messagesRoute, messagesImageEncoder(ctx, request.Attachments, imagePolicy, &inlineSizes))
 		} else if messagesRoute.Scope != "" {
 			wire, err = messages.EncodeSigned(messagesRoute, request.System, request.MaxTokens, request.Temperature, request.Stop, request.Messages, request.Tools)
 		} else {
 			wire, err = messages.Encode(request.Model, request.System, request.MaxTokens, request.Temperature, request.Stop, request.Messages, request.Tools)
 		}
 		if errors.Is(err, errMessagesImageBudget) {
-			return harness.Completion{}, messagesImageOffloadRequired(ctx, request)
+			return harness.Completion{}, messagesImageOffloadRequired(ctx, request, imagePolicy)
 		}
 		if err != nil {
 			return harness.Completion{}, harness.NewProviderError(err.Error(), "INVALID_REQUEST", nil)
 		}
-		if imagesAllowed && a.messagesFiles != nil {
+		if a.messagesFiles != nil && len(inlineSizes) != 0 {
+			// Hold an inference slot while Files uploads consume their own
+			// slots. A locally rejected fallback releases the unspent slot.
 			if err := a.reserveHTTPRequest(); err != nil {
 				return harness.Completion{}, err
 			}
 			reserved = true
-			inline, encodeErr := json.Marshal(wire)
-			if encodeErr != nil {
-				return harness.Completion{}, encodeErr
+			count, err := media.OffloadedImagePrefixCount(inlineSizes, imagePolicy.MaxImages, a.messagesImageLimits.inline, 0, 0)
+			if err != nil {
+				return harness.Completion{}, err
 			}
-			inlineTools, inlineResultBytes, inlineResults := wire.WireAccounting()
-			if used := a.preferMessagesFiles(ctx, &wire); len(used) > 0 {
-				fallback = &messagesInlineRetry{ids: used, prepare: func(retryCtx context.Context) ([]byte, error) {
+			ids, restore := a.preferMessagesFiles(ctx, &wire)
+			if err := ctx.Err(); err != nil {
+				return harness.Completion{}, err
+			}
+			if restore == nil {
+				if count != 0 {
+					return harness.Completion{}, harness.NewImageOffloadRequired(count)
+				}
+			} else {
+				fallback = &messagesInlineRetry{ids: ids, prepare: func(retryCtx context.Context) ([]byte, error) {
 					if err := retryCtx.Err(); err != nil {
 						return nil, err
 					}
+					if count != 0 {
+						return nil, harness.NewImageOffloadRequired(count)
+					}
+					restore()
+					inline, err := json.Marshal(wire)
+					if err != nil {
+						return nil, err
+					}
+					inlineTools, inlineResultBytes, inlineResults := wire.WireAccounting()
 					if err := a.reserveHTTPRequest(); err != nil {
 						return nil, err
 					}
-					return inline, recordWirePayload(retryCtx, request, inline, inlineTools, inlineResultBytes, inlineResults)
+					if err := recordWirePayload(retryCtx, request, inline, inlineTools, inlineResultBytes, inlineResults); err != nil {
+						if a.maxRequests > 0 {
+							a.requests.Add(-1)
+						}
+						return nil, err
+					}
+					return inline, nil
 				}}
-			}
-			if err := ctx.Err(); err != nil {
-				return harness.Completion{}, err
 			}
 		}
 		body = wire
@@ -224,6 +254,7 @@ func (a *Adapter) generate(ctx context.Context, request harness.GenerateRequest,
 		return harness.Completion{}, err
 	}
 	if a.apiFormat == DeepSeekMessages {
+		reserved = false // A dispatched Messages request keeps its budget debit.
 		go a.pumpMessages(streamCtx, payload, messagesRoute, fallback, events)
 	} else if a.apiFormat == Responses {
 		go a.pumpResponses(streamCtx, payload, events)

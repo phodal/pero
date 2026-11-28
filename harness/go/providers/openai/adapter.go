@@ -79,6 +79,7 @@ type Adapter struct {
 	messagesURL, messagesKey string
 	messagesReplayScope      string
 	messagesFiles            *messagesFiles
+	messagesImageLimits      messagesImageLimits
 	disableThinking          bool
 	disableStreaming         bool
 	maxRequests              int64
@@ -212,6 +213,7 @@ func New(c Config) (*Adapter, error) {
 	adapter := &Adapter{apiFormat: c.APIFormat, disableThinking: c.DisableThinking, disableStreaming: c.DisableStreaming, maxRequests: int64(c.MaxRequests), maxOutputTokens: c.MaxOutputTokens, models: models, providerName: c.ProviderName, retryPolicy: policy, streamIdleTimeout: time.Duration(c.StreamIdleTimeoutMS) * time.Millisecond, requestTimeout: time.Duration(c.RequestTimeoutMS) * time.Millisecond}
 	if c.APIFormat == DeepSeekMessages {
 		adapter.messagesClient, adapter.messagesURL, adapter.messagesKey = &client, u.String(), c.APIKey
+		adapter.messagesImageLimits = messagesImageLimits{files: 32 << 20, inline: 20 << 20}
 		if c.MessagesReplayKey != nil {
 			adapter.messagesReplayScope = messagesReplayScope(c.MessagesReplayKey, u.String(), c.ProviderName, c.APIKey)
 		}

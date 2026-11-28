@@ -806,3 +806,132 @@ func TestDeepSeekImageOffloadSurvivesFilesFallbackAndRestart(t *testing.T) {
 		t.Fatalf("original attachment became unreadable or changed: %v", err)
 	}
 }
+
+func TestDeepSeekFilesAndInlineBudgetsAreIndependent(t *testing.T) {
+	// A raw length of 1 mod 3 distinguishes each image's padding from
+	// base64-encoding the aggregate byte count once.
+	var raster messages.ImageSource
+	for width := 1; width < 64; width++ {
+		image := harness.ContentBlock{Type: harness.BlockImage, MIMEType: "image/png", Data: ownedPNG(t, width, 4)}
+		var err error
+		raster, err = resolveMessagesImage(t.Context(), nil, image)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(raster.Data)%3 == 1 {
+			break
+		}
+	}
+	if len(raster.Data)%3 != 1 {
+		t.Fatal("fixture did not produce a padded image")
+	}
+	raw := int64(len(raster.Data))
+	inline := (raw + 2) / 3 * 4
+	for _, tc := range []struct {
+		name                      string
+		firstUploads, firstModels int32
+		totalUploads, totalModels int32
+	}{
+		{"files fits", 1, 1, 1, 1},
+		{"upload failure", 1, 0, 2, 1},
+		{"named stale ID", 1, 1, 2, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var uploads, models, audits atomic.Int32
+			initial := atomic.Bool{}
+			initial.Store(true)
+			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/v1/files" {
+					n := uploads.Add(1)
+					if tc.name == "upload failure" {
+						w.WriteHeader(http.StatusServiceUnavailable)
+						return
+					}
+					w.Header().Set("Content-Type", "application/json")
+					_ = json.NewEncoder(w).Encode(map[string]any{
+						"type": "file", "id": fmt.Sprintf("file-image-%d", n), "created_at": time.Now(),
+						"mime_type": raster.MediaType, "size_bytes": raw,
+					})
+					return
+				}
+				models.Add(1)
+				body, err := io.ReadAll(r.Body)
+				if err != nil {
+					t.Error(err)
+				}
+				files := bytes.Count(body, []byte(`"type":"file"`))
+				images := bytes.Count(body, []byte(`"type":"base64"`))
+				if files != 0 && images != 0 || int64(images)*inline > 2*inline-1 {
+					t.Error("mixed or oversize inline request reached HTTP")
+				}
+				if initial.Load() {
+					if files != 2 || images != 0 {
+						t.Errorf("first request should carry two file references, got %d files and %d inline images", files, images)
+					}
+					if tc.name == "named stale ID" {
+						w.Header().Set("Content-Type", "application/json")
+						w.WriteHeader(http.StatusBadRequest)
+						fmt.Fprint(w, `{"error":{"type":"invalid_request_error","message":"file ID file-image-1 expired"}}`)
+						return
+					}
+				} else if files+images != 1 || !bytes.Contains(body, []byte("image omitted to fit request image limits")) {
+					t.Error("rebuilt request lost its later image or the oldest placeholder")
+				}
+				w.Header().Set("Content-Type", "text/event-stream")
+				for _, payload := range []string{
+					`{"type":"message_start","message":{"usage":{"input_tokens":1}}}`,
+					`{"type":"content_block_start","index":0,"content_block":{"type":"text","text":"Completed"}}`,
+					`{"type":"content_block_stop","index":0}`,
+					`{"type":"message_delta","delta":{"stop_reason":"end_turn"}}`,
+					`{"type":"message_stop"}`,
+				} {
+					event(w, payload)
+				}
+			}))
+			defer s.Close()
+			a, err := New(Config{
+				APIFormat: DeepSeekMessages, Endpoint: s.URL + "/v1/messages", APIKey: "synthetic", ProviderName: "fixture",
+				Models:                 []ModelConfig{{ID: "vision", MaxTokens: 128, InputModalities: []string{"text", "image"}}},
+				MessagesFilesDirectory: t.TempDir(), MessagesFilesKey: make([]byte, 32),
+				MaxRequests: int(tc.totalUploads + tc.totalModels), BeforeHTTPAttempt: func() error { audits.Add(1); return nil },
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.messagesImageLimits = messagesImageLimits{files: 2 * raw, inline: 2*inline - 1}
+			block := harness.ContentBlock{Type: harness.BlockImage, MIMEType: raster.MediaType, Data: raster.Data}
+			req := harness.GenerateRequest{Provider: "fixture", Model: "vision", Messages: []harness.Message{
+				{Role: harness.RoleUser, Content: []harness.ContentBlock{block, block}},
+			}}
+			got, err := a.Generate(t.Context(), req, nil)
+			if tc.name == "files fits" {
+				if err != nil || got.Finish != harness.FinishStop {
+					t.Fatalf("files must not trigger inline offload: %v", err)
+				}
+			} else {
+				failure := harness.ProviderFailureFromError(err)
+				if failure.Code != harness.ImageOffloadRequiredCode || failure.OffloadImages == nil || *failure.OffloadImages != 1 {
+					t.Fatalf("expected exactly one oldest omission, got %+v (%v)", failure, err)
+				}
+			}
+			if uploads.Load() != tc.firstUploads || models.Load() != tc.firstModels ||
+				audits.Load() != tc.firstUploads+tc.firstModels || a.requests.Load() != int64(audits.Load()) {
+				t.Fatalf("initial upload/model/audit/budget: %d/%d/%d/%d", uploads.Load(), models.Load(), audits.Load(), a.requests.Load())
+			}
+			if tc.name != "files fits" {
+				initial.Store(false)
+				// The native harness/JSONL regression above covers the durable
+				// hook. Here exercise its projected retry with the exact cap.
+				req.Messages[0].Content[0].Offloaded = true
+				got, err = a.Generate(t.Context(), req, nil)
+				if err != nil || got.Finish != harness.FinishStop {
+					t.Fatalf("safe retry could not use the remaining budget: %v", err)
+				}
+			}
+			if uploads.Load() != tc.totalUploads || models.Load() != tc.totalModels ||
+				audits.Load() != tc.totalUploads+tc.totalModels || a.requests.Load() != int64(audits.Load()) {
+				t.Fatalf("total upload/model/audit/budget: %d/%d/%d/%d", uploads.Load(), models.Load(), audits.Load(), a.requests.Load())
+			}
+		})
+	}
+}

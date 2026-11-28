@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -136,37 +137,48 @@ func resolveMessagesImage(ctx context.Context, store harness.AttachmentStore, bl
 	return messages.ImageSource{Type: "base64", MediaType: normalized, Data: data}, nil
 }
 
-func messagesImageEncoder(ctx context.Context, store harness.AttachmentStore) messages.ImageEncoder {
-	remaining, count := MaxRequestImageBytes, 0
+type messagesImageLimits struct {
+	files, inline int64
+}
+
+func (l messagesImageLimits) policy(files bool) media.ImageRequestOffloadPolicy {
+	p := media.ImageRequestOffloadPolicy{MaxImages: harness.DefaultMaxImagesPerMessage, MaxBytes: l.inline, Representation: media.ImageRepresentationBase64}
+	if files {
+		p.MaxBytes, p.Representation = l.files, media.ImageRepresentationRaw
+	}
+	return p
+}
+
+func messagesImageEncoder(ctx context.Context, store harness.AttachmentStore, p media.ImageRequestOffloadPolicy, inlineSizes *[]int64) messages.ImageEncoder {
+	remaining := p.MaxBytes
 	return func(block harness.ContentBlock) (messages.ImageSource, error) {
-		if count >= harness.DefaultMaxImagesPerMessage {
+		if len(*inlineSizes) >= p.MaxImages {
 			return messages.ImageSource{}, errMessagesImageBudget
 		}
 		src, err := resolveMessagesImage(ctx, store, block)
 		if err != nil {
 			return messages.ImageSource{}, err
 		}
-		if len(src.Data) > remaining {
+		inline := int64(base64.StdEncoding.EncodedLen(len(src.Data)))
+		size := inline
+		if p.Representation == media.ImageRepresentationRaw {
+			size = int64(len(src.Data))
+		}
+		if size > remaining {
 			return messages.ImageSource{}, errMessagesImageBudget
 		}
-		remaining -= len(src.Data)
-		count++
+		remaining -= size
+		*inlineSizes = append(*inlineSizes, inline)
 		return src, nil
 	}
 }
 
-func messagesImageOffloadRequired(ctx context.Context, request harness.GenerateRequest) error {
-	// The current Files route guarantees a bounded inline fallback. Measure
-	// that same normalized representation, without uploading or keeping all
-	// decoded images in memory. The harness journals the oldest occurrences.
-	count, err := media.RequiredImageOffload(request.Messages, media.ImageRequestOffloadPolicy{
-		MaxImages: harness.DefaultMaxImagesPerMessage, MaxBytes: MaxRequestImageBytes,
-		Representation: media.ImageRepresentationRaw,
-		ByteLength: func(block harness.ContentBlock) (int64, error) {
-			src, err := resolveMessagesImage(ctx, request.Attachments, block)
-			return int64(len(src.Data)), err
-		},
-	})
+func messagesImageOffloadRequired(ctx context.Context, request harness.GenerateRequest, p media.ImageRequestOffloadPolicy) error {
+	p.ByteLength = func(block harness.ContentBlock) (int64, error) {
+		src, err := resolveMessagesImage(ctx, request.Attachments, block)
+		return int64(len(src.Data)), err
+	}
+	count, err := media.RequiredImageOffload(request.Messages, p)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}

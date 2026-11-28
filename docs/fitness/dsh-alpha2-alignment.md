@@ -490,17 +490,23 @@ stale-ID recovery. A provider upload timeout skips future cache-miss requests
 within that endpoint/credential adapter, with a bounded 1/2/4/8-request cooldown. Cached
 files remain usable, skips do not consume an upload attempt, and a successful
 upload resets the cooldown. User cancellation does not start backoff and
-the inference fallback remains fully inline. Cross-process concurrent upload
-deduplication and the upstream separate Files/base64 thresholds are not implemented.
-Live provider and Desktop Host acceptance are still unverified.
+the inference fallback remains fully inline. Files is limited to 32 MiB of
+normalized raster bytes, and inline is limited independently to 20 MiB of
+base64 image payload, including padding per image. Both retain Pero's
+20-occurrence ceiling and minimum oldest-prefix removal. This differs from
+upstream's 128 MiB Files, 600 occurrences and stepped removal quanta.
+Cross-process concurrent upload deduplication remains open. Live provider and
+Desktop Host acceptance are still unverified.
 
 When the normalized image count or raw byte cap would block a Messages request,
 the adapter reports how many oldest occurrences must be omitted, before any
 upload or inference. The session journals that decision against exact message
 sequences and depth-first indexes, not attachment digests. Later requests send
 a placeholder for each selected occurrence without changing its attachment.
-The Files route still uses the existing conservative inline limits so it can
-fall back. A harness/JSONL loopback test crosses the count cap with identical
+An upload failure or confirmed stale ID checks the inline budget before
+serializing or dispatching a fallback. If it does not fit, the session records
+the needed additional omissions before retry; only dispatched requests debit
+the fallback budget. A harness/JSONL loopback test crosses the count cap with identical
 user and tool-result attachments, observes stale-ID inline fallback, then
 reopens the session with a fresh adapter and verifies the old occurrence stays
 omitted while the later raster is uploaded again.

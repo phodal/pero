@@ -75,11 +75,11 @@ type messagesInlineRetry struct {
 	prepare func(context.Context) ([]byte, error)
 }
 
-func (a *Adapter) preferMessagesFiles(ctx context.Context, wire *messages.Request) []string {
+func (a *Adapter) preferMessagesFiles(ctx context.Context, wire *messages.Request) ([]string, func()) {
 	bounded, cancel := context.WithTimeout(ctx, messagesFilesDeadline)
 	defer cancel()
 	resolved := make(map[[32]byte]string)
-	used := wire.PreferFiles(func(src messages.ImageSource) (string, error) {
+	restore := wire.PreferFiles(func(src messages.ImageSource) (string, error) {
 		if err := bounded.Err(); err != nil {
 			return "", err
 		}
@@ -101,14 +101,14 @@ func (a *Adapter) preferMessagesFiles(ctx context.Context, wire *messages.Reques
 		resolved[digest] = record.ID
 		return record.ID, nil
 	})
-	if !used {
-		return nil
+	if restore == nil {
+		return nil, nil
 	}
 	ids := make([]string, 0, len(resolved))
 	for _, id := range resolved {
 		ids = append(ids, id)
 	}
-	return ids
+	return ids, restore
 }
 
 // An upload belongs to its adapter (route and credentials), not to whichever

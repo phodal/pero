@@ -231,12 +231,14 @@ func (r Request) WireAccounting() (tools []byte, resultBytes, results int) {
 	return
 }
 
-// PreferFiles replaces every image only after all resolutions succeed. On
-// partial failure the exact inline request survives, with no mixed sources.
-func (r *Request) PreferFiles(resolve func(ImageSource) (string, error)) bool {
+// PreferFiles replaces every image only after all resolutions succeed. The
+// returned function restores the original inline sources without re-reading
+// attachments. A nil function leaves the request unchanged.
+func (r *Request) PreferFiles(resolve func(ImageSource) (string, error)) func() {
 	type resolvedImage struct {
 		source *ImageSource
 		id     string
+		inline ImageSource
 	}
 	var resolved []resolvedImage
 	for _, msg := range r.Messages {
@@ -251,14 +253,21 @@ func (r *Request) PreferFiles(resolve func(ImageSource) (string, error)) bool {
 				}
 				id, err := resolve(*part.Source)
 				if err != nil || id == "" {
-					return false
+					return nil
 				}
-				resolved = append(resolved, resolvedImage{part.Source, id})
+				resolved = append(resolved, resolvedImage{part.Source, id, *part.Source})
 			}
 		}
+	}
+	if len(resolved) == 0 {
+		return nil
 	}
 	for _, image := range resolved {
 		*image.source = ImageSource{Type: "file", FileID: image.id}
 	}
-	return len(resolved) > 0
+	return func() {
+		for _, image := range resolved {
+			*image.source = image.inline
+		}
+	}
 }
