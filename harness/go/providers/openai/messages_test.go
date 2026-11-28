@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -617,5 +618,191 @@ func fileFixtureReceive[T any](t *testing.T, ctx context.Context, events <-chan 
 		t.Fatal(ctx.Err())
 		var zero T
 		return zero
+	}
+}
+
+func TestDeepSeekImageOffloadSurvivesFilesFallbackAndRestart(t *testing.T) {
+	ctx := t.Context()
+	home := t.TempDir()
+	attachments, err := harness.OpenLocalAttachmentStore(harness.LocalAttachmentStoreConfig{Home: home})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, err := attachments.SaveImage(ctx, harness.SaveImageAttachment{Data: ownedPNG(t, 4, 4), MediaType: "image/png", Name: "swatch.png"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := attachments.ReadImage(ctx, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var uploads, attempts atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/v1/files" {
+			id := fmt.Sprintf("file-swatch-%d", uploads.Add(1))
+			_ = json.NewEncoder(w).Encode(map[string]any{"type": "file", "id": id, "created_at": time.Now(),
+				"mime_type": "image/png", "size_bytes": len(stored.Data)})
+			return
+		}
+		n := attempts.Add(1)
+		var body struct {
+			Messages []struct {
+				Content []struct {
+					Type, Text string
+					Content    []struct {
+						Type   string
+						Source struct {
+							Type   string
+							FileID string `json:"file_id"`
+						}
+					}
+				}
+			}
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.Messages) < 3 {
+			t.Errorf("malformed inference request: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		first := body.Messages[0].Content
+		later := body.Messages[2].Content
+		if len(first) != harness.DefaultMaxImagesPerMessage || first[0].Type != "text" ||
+			!strings.Contains(first[0].Text, ref.AttachmentID) || first[1].Type != "image" ||
+			len(later) == 0 || later[0].Type != "tool_result" || len(later[0].Content) != 1 || later[0].Content[0].Type != "image" {
+			t.Error("the oldest occurrence must be the sole omission; the identical later tool image must survive")
+		} else {
+			source := later[0].Content[0].Source
+			wantType, wantID := "file", "file-swatch-1"
+			if n == 2 {
+				wantType, wantID = "base64", ""
+			} else if n == 3 {
+				wantID = "file-swatch-2"
+			}
+			if source.Type != wantType || source.FileID != wantID || (r.Header.Get("Anthropic-Beta") != "") != (n != 2) {
+				t.Errorf("attempt %d: unexpected image source %v", n, source)
+			}
+		}
+		if n == 1 {
+			w.WriteHeader(http.StatusBadRequest)
+			fmt.Fprint(w, `{"error":{"type":"invalid_request_error","message":"file ID file-swatch-1 expired"}}`)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		for _, payload := range []string{
+			`{"type":"message_start","message":{"usage":{"input_tokens":1}}}`,
+			`{"type":"content_block_start","index":0,"content_block":{"type":"text","text":"Completed"}}`,
+			`{"type":"content_block_stop","index":0}`,
+			`{"type":"message_delta","delta":{"stop_reason":"end_turn"}}`,
+			`{"type":"message_stop"}`,
+		} {
+			event(w, payload)
+		}
+	}))
+	defer server.Close()
+	config := Config{
+		APIFormat: DeepSeekMessages, Endpoint: server.URL + "/v1/messages", APIKey: "synthetic", ProviderName: "fixture",
+		Models:                 []ModelConfig{{ID: "vision", MaxTokens: 128, InputModalities: []string{"text", "image"}}},
+		MessagesFilesDirectory: t.TempDir(), MessagesFilesKey: make([]byte, 32),
+	}
+	boot := func() *harness.Harness {
+		a, err := New(config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h, err := harness.Boot(ctx, harness.Options{Adapter: a, Attachments: attachments})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = h.Dispose(context.Background()); _ = h.Drain(context.Background()) })
+		return h
+	}
+	h := boot()
+	options := harness.AgentOptions{CWD: t.TempDir(), Provider: "fixture", Model: "vision", DisableCompaction: true}
+	agent, err := h.Agents().Create(ctx, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := agent.Session()
+	image := harness.ContentBlock{Type: harness.BlockImage, Attachment: &ref}
+	appendEvent := func(kind string, data any) harness.Event {
+		t.Helper()
+		e, err := s.Append(kind, data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e
+	}
+	old := appendEvent("user/message", harness.Message{Role: harness.RoleUser,
+		Content: slices.Repeat([]harness.ContentBlock{image}, harness.DefaultMaxImagesPerMessage)})
+	appendEvent("assistant/message", struct {
+		Message harness.Message `json:"message"`
+	}{harness.Message{Role: harness.RoleAssistant, Content: []harness.ContentBlock{
+		{Type: harness.BlockToolCall, ToolCallID: "picture", Name: "read_image", Arguments: json.RawMessage(`{}`)},
+	}}})
+	appendEvent("tool/result", harness.ContentBlock{Type: harness.BlockToolResult, ToolCallID: "picture", Content: []harness.ContentBlock{image}})
+	dir := t.TempDir()
+	persistence, err := harness.NewJSONLSessionPersistence(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	closeLog, err := persistence.Attach(ctx, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = closeLog() })
+	prompt := func(a *harness.Agent, text string) {
+		t.Helper()
+		result, err := a.Prompt(ctx, harness.Message{Content: []harness.ContentBlock{{Type: harness.BlockText, Text: text}}})
+		if err != nil || result.Reason != harness.FinishStop {
+			t.Fatalf("turn=%+v error=%v", result, err)
+		}
+	}
+	prompt(agent, "Use the synthetic attachment.")
+	if uploads.Load() != 1 || attempts.Load() != 2 {
+		t.Fatalf("unexpected initial wire effects: uploads=%d attempts=%d", uploads.Load(), attempts.Load())
+	}
+	if err := closeLog(); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Dispose(ctx); err != nil {
+		t.Fatal(err)
+	}
+	persistence, err = harness.NewJSONLSessionPersistence(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err = persistence.Load(ctx, s.Header().ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resumed, err := boot().Agents().Resume(ctx, s, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prompt(resumed, "Use the same exact history after reload.")
+	if uploads.Load() != 2 || attempts.Load() != 3 {
+		t.Fatalf("unexpected restart wire effects: uploads=%d attempts=%d", uploads.Load(), attempts.Load())
+	}
+	var decisions []string
+	for _, event := range s.Events() {
+		switch event.Type {
+		case "image/offload":
+			decisions = append(decisions, string(event.Data))
+		case "llm/retry":
+			t.Fatal("local image admission spent a provider retry")
+		default:
+			if event.Seq == old.Seq && !bytes.Equal(event.Data, old.Data) {
+				t.Fatal("original attachment references changed")
+			}
+		}
+	}
+	want := fmt.Sprintf(`{"targets":[{"seq":%d,"imageIndexes":[0]}]}`, old.Seq)
+	if !slices.Equal(decisions, []string{want}) {
+		t.Fatalf("unexpected offload decisions: %v", decisions)
+	}
+	again, err := attachments.ReadImage(ctx, ref)
+	if err != nil || !bytes.Equal(again.Data, stored.Data) {
+		t.Fatalf("original attachment became unreadable or changed: %v", err)
 	}
 }

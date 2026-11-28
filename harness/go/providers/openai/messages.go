@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -108,35 +109,69 @@ func messagesReplayScope(key []byte, endpoint, provider, credential string) stri
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
+var errMessagesImageBudget = errors.New("messages: request image budget exceeded")
+
 // Resolve immutable local references or already held tool bytes, never paths
-// or URLs. Budgets cover every image occurrence in the HTTP request.
+// or URLs. The same normalized raster is used for admission and wire sizing.
+func resolveMessagesImage(ctx context.Context, store harness.AttachmentStore, block harness.ContentBlock) (messages.ImageSource, error) {
+	var zero messages.ImageSource
+	if err := ctx.Err(); err != nil {
+		return zero, err
+	}
+	raw, mime := block.Data, block.MIMEType
+	if block.Attachment != nil {
+		if store == nil || len(raw) != 0 {
+			return zero, fmt.Errorf("messages: invalid image attachment source")
+		}
+		stored, err := store.ReadImage(ctx, *block.Attachment)
+		if err != nil {
+			return zero, fmt.Errorf("messages: could not resolve the saved image")
+		}
+		raw, mime = stored.Data, stored.Ref.MediaType
+	}
+	data, normalized, err := media.NormalizeToolImage(raw, mime)
+	if err != nil {
+		return zero, fmt.Errorf("messages: invalid raster")
+	}
+	return messages.ImageSource{Type: "base64", MediaType: normalized, Data: data}, nil
+}
+
 func messagesImageEncoder(ctx context.Context, store harness.AttachmentStore) messages.ImageEncoder {
 	remaining, count := MaxRequestImageBytes, 0
 	return func(block harness.ContentBlock) (messages.ImageSource, error) {
-		var zero messages.ImageSource
-		if err := ctx.Err(); err != nil {
-			return zero, err
-		}
 		if count >= harness.DefaultMaxImagesPerMessage {
-			return zero, fmt.Errorf("messages: too many images in request")
+			return messages.ImageSource{}, errMessagesImageBudget
 		}
-		raw, mime := block.Data, block.MIMEType
-		if block.Attachment != nil {
-			if store == nil || len(raw) != 0 {
-				return zero, fmt.Errorf("messages: invalid image attachment source")
-			}
-			stored, err := store.ReadImage(ctx, *block.Attachment)
-			if err != nil {
-				return zero, fmt.Errorf("messages: could not resolve the saved image")
-			}
-			raw, mime = stored.Data, stored.Ref.MediaType
+		src, err := resolveMessagesImage(ctx, store, block)
+		if err != nil {
+			return messages.ImageSource{}, err
 		}
-		data, normalized, err := media.NormalizeToolImage(raw, mime)
-		if err != nil || len(data) > remaining {
-			return zero, fmt.Errorf("messages: invalid raster or request image budget exceeded")
+		if len(src.Data) > remaining {
+			return messages.ImageSource{}, errMessagesImageBudget
 		}
-		remaining -= len(data)
+		remaining -= len(src.Data)
 		count++
-		return messages.ImageSource{Type: "base64", MediaType: normalized, Data: data}, nil
+		return src, nil
 	}
+}
+
+func messagesImageOffloadRequired(ctx context.Context, request harness.GenerateRequest) error {
+	// The current Files route guarantees a bounded inline fallback. Measure
+	// that same normalized representation, without uploading or keeping all
+	// decoded images in memory. The harness journals the oldest occurrences.
+	count, err := media.RequiredImageOffload(request.Messages, media.ImageRequestOffloadPolicy{
+		MaxImages: harness.DefaultMaxImagesPerMessage, MaxBytes: MaxRequestImageBytes,
+		Representation: media.ImageRepresentationRaw,
+		ByteLength: func(block harness.ContentBlock) (int64, error) {
+			src, err := resolveMessagesImage(ctx, request.Attachments, block)
+			return int64(len(src.Data)), err
+		},
+	})
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if err != nil || count == 0 {
+		return harness.NewProviderError("messages: could not account for request images", "INVALID_REQUEST", nil)
+	}
+	return harness.NewImageOffloadRequired(count)
 }

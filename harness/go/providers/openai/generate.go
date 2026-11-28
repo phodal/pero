@@ -5,13 +5,16 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
+	"time"
+
 	openaisdk "github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/packages/param"
 	"github.com/phodal/pero/harness/go/harness"
+	"github.com/phodal/pero/harness/go/media"
 	"github.com/phodal/pero/harness/go/providers/messages"
-	"slices"
-	"time"
 )
 
 type wireRequest struct {
@@ -107,6 +110,11 @@ func (a *Adapter) generate(ctx context.Context, request harness.GenerateRequest,
 	var messagesRoute messages.ReplayRoute
 	var reserved bool
 	var fallback *messagesInlineRetry
+	// A journaled omission is independent of the current protocol and Files
+	// availability. Only the outbound projection changes.
+	request.Messages, _ = media.ProjectOffloadedImages(request.Messages, func(block harness.ContentBlock) (string, error) {
+		return media.OffloadedImageText(block), nil
+	})
 	if a.apiFormat == DeepSeekMessages {
 		if request.MaxTokens == 0 {
 			request.MaxTokens = a.models[request.Model].MaxTokens
@@ -122,6 +130,9 @@ func (a *Adapter) generate(ctx context.Context, request harness.GenerateRequest,
 			wire, err = messages.EncodeSigned(messagesRoute, request.System, request.MaxTokens, request.Temperature, request.Stop, request.Messages, request.Tools)
 		} else {
 			wire, err = messages.Encode(request.Model, request.System, request.MaxTokens, request.Temperature, request.Stop, request.Messages, request.Tools)
+		}
+		if errors.Is(err, errMessagesImageBudget) {
+			return harness.Completion{}, messagesImageOffloadRequired(ctx, request)
 		}
 		if err != nil {
 			return harness.Completion{}, harness.NewProviderError(err.Error(), "INVALID_REQUEST", nil)

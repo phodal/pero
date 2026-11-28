@@ -96,7 +96,7 @@ use a real provider key, user profile, or private research data.
 | Surface | Covered by this branch or existing behavior | Still open / deliberate difference |
 | --- | --- | --- |
 | Native ACP lifecycle | New/list/close/resume, canonical workspace, cancellation without replay; Pero `session/load` also restores the saved model and effort through the Host runtime. The ordinary Desktop composer explicitly reconnects through the original Host thread. | App/Project/Automation retain their own lifecycles; signed-package and Native UI acceptance are separate. DSH does not advertise Pero's ACP load capability. |
-| Messages and Files | Text/tool SSE, signed replay at the same credential and route, explicit image upload/reuse, fallback and stale-ID handling; Rust Host restart and Paper source-provenance contracts. | Live DeepSeek round trip, broader DSH Files file lifecycle/quota/budget behavior, and real Desktop Paper link navigation remain open. Pero deliberately avoids widening uploads or retrying ambiguous stale IDs. Unsigned thinking is omitted from completed text replies; unsigned tool continuation is not accepted. |
+| Messages and Files | Text/tool SSE, signed replay at the same credential and route, explicit image upload/reuse, fallback, stale-ID handling and durable oldest-image offload; Rust Host restart and Paper source-provenance contracts. | Live DeepSeek round trip, broader DSH Files file lifecycle/quota/budget behavior, and real Desktop Paper link navigation remain open. Pero deliberately avoids widening uploads or retrying ambiguous stale IDs. Unsigned thinking is omitted from completed text replies; unsigned tool continuation is not accepted. |
 | Compaction, Skills and policy | Latest-request pressure, explicit summary override, frozen source identity; existing Skill catalog/permission tests and separately pinned AST comparison. | Pero intentionally does not choose a last-answered model implicitly or adopt DSH's dynamic filesystem Skill roots. Source/AST extraction is not whole-runtime execution. |
 | Goal | Explicit ACP start/status/edit/resume/complete, durable admission, cancellation, scoped descendant waits, and model stop with configurable blocker threshold. One-shot `/goal delegate` enables the model to create, edit, pause, complete or block the exact Goal; it can resume only an active checkpoint. | Pero requires explicit delegation instead of inferring permission from ordinary chat. Autonomous terminal updates have a same-turn closing reply; legacy hard-stop and operator actions do not request one. Shipped Electron/Native controls and live-model acceptance remain open. |
 | Team / subagents | Root mode, exact-ID board reads and unique saved-label assignment/filtering, optimistic claims/reassignment, dependencies and advisory scopes. Model guidance follows the effective Board tools. Managed catalog names, full-path resolution, opt-in `list_agents`, `wait_agent`, and guarded same-tree delivery to live members at the DSH service seam. Native asynchronous spawn/fork, ACP tree settlement and model-facing `send_message` / `interrupt_agent` are separately opt-in. The real ACP fixture covers live sibling delivery, sibling interrupt rejection, ancestor interrupt and later wake of parked input. Cross-level cold delivery resumes the exact original child even with its creator offline. The two-process ACP regression checks duplicate leaf names, a foreign root, cold sibling delivery, and the rejoined creator’s interrupt authority. | Desktop exposes a read-only Team board; Electron/Native click-through and task editing are not covered. The Host protocol retains its direct-parent boundary. |
@@ -490,9 +490,20 @@ stale-ID recovery. A provider upload timeout skips future cache-miss requests
 within that endpoint/credential adapter, with a bounded 1/2/4/8-request cooldown. Cached
 files remain usable, skips do not consume an upload attempt, and a successful
 upload resets the cooldown. User cancellation does not start backoff and
-the inference fallback remains fully inline. Cross-process concurrent upload deduplication and full upstream vision
-budget/offload parity are not implemented. Live provider and Desktop Host
-acceptance are still unverified.
+the inference fallback remains fully inline. Cross-process concurrent upload
+deduplication and the upstream separate Files/base64 thresholds are not implemented.
+Live provider and Desktop Host acceptance are still unverified.
+
+When the normalized image count or raw byte cap would block a Messages request,
+the adapter reports how many oldest occurrences must be omitted, before any
+upload or inference. The session journals that decision against exact message
+sequences and depth-first indexes, not attachment digests. Later requests send
+a placeholder for each selected occurrence without changing its attachment.
+The Files route still uses the existing conservative inline limits so it can
+fall back. A harness/JSONL loopback test crosses the count cap with identical
+user and tool-result attachments, observes stale-ID inline fallback, then
+reopens the session with a fresh adapter and verifies the old occurrence stays
+omitted while the later raster is uploaded again.
 
 An additional CLI flag, `--messages-files-reclaim`, allows bounded recovery
 from explicit Files storage/file-count errors. It defaults off, even when
