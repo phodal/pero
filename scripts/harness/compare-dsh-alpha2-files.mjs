@@ -138,7 +138,9 @@ async function verifyFileReplay(run, engine, {uploads, inference}, key, scope) {
   const id = await run(engine);
   assert.equal(uploads.length,2);
   assert.notDeepEqual(uploads[0].image,uploads[1].image);
-  assert.deepEqual(inference[0].sources.map(s => s.file_id),uploads.map(u => u.id));
+  assert.deepEqual(inference[0].sources.map(s => s.file_id).sort(),uploads.map(u => u.id).sort());
+  const rasterByID = new Map(uploads.map(u => [u.id, u.image]));
+  const fileRasters = inference[0].sources.map(source => rasterByID.get(source.file_id));
   assert.ok(inference[0].beta?.includes(beta));
   await run(engine,id);
   assert.equal(uploads.length,2);
@@ -149,7 +151,12 @@ async function verifyFileReplay(run, engine, {uploads, inference}, key, scope) {
   assert.equal(inference[2].credential,key+'-new');
   assert.ok(!inference[2].beta?.includes(beta));
   assert.deepEqual(inference[2].sources.map(s => s.type),['base64','base64']);
-  assert.deepEqual(inference[2].sources.map(s => Buffer.from(s.data,'base64')),uploads.slice(2).map(u => u.image));
+  const inlineRasters = inference[2].sources.map(s => Buffer.from(s.data,'base64'));
+  // Upload arrival order can vary. Compare original wire order by resolving
+  // each file ID to its exact bytes, then compare against the inline path.
+  assert.deepEqual(inlineRasters, fileRasters);
+  const unorderedBytes = rasters => rasters.map(raster => raster.toString('base64')).sort();
+  assert.deepEqual(unorderedBytes(inlineRasters), unorderedBytes(uploads.slice(2).map(u => u.image)));
   return {scope,uploads:uploads.length,
     inference:inference.map(r => r.sources.map(i => i.type)),sameIdsAfterRestart:true};
 }
