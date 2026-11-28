@@ -38,4 +38,7 @@ replay key discards the affected thinking block from outbound history, not
 the original tool identity. The provider, not the local codec, validates the
 signature. A real provider may reject tool continuation across routes;
 the loopback test only verifies that private reasoning bytes do not travel
-to the changed route. Signed thinking remains disabled in the Desktop default.
+to the changed route. When a completed text reply includes unsigned thinking, only its public
+text is retained. A tool turn with unsigned thinking still fails before
+committing any callable tool action; the codec does not invent a signature
+or replay unsigned reasoning. Signed thinking remains disabled in the Desktop default.

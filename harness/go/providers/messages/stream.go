@@ -215,7 +215,7 @@ func readStream(src io.Reader, route ReplayRoute, emit func(model.StreamChunk) e
 				case block.block.Type == model.BlockReasoning && delta.Type == "thinking_delta" && delta.Thinking != nil && block.signature.Len() == 0:
 					block.payload.WriteString(*delta.Thinking)
 					continue
-				case block.block.Type == model.BlockReasoning && delta.Type == "signature_delta" && delta.Signature != nil && *delta.Signature != "":
+				case block.block.Type == model.BlockReasoning && delta.Type == "signature_delta" && delta.Signature != nil:
 					block.signature.WriteString(*delta.Signature)
 					continue
 				case block.block.Type == model.BlockToolCall && delta.Type == "input_json_delta" && delta.Partial != nil:
@@ -259,7 +259,7 @@ func readStream(src io.Reader, route ReplayRoute, emit func(model.StreamChunk) e
 				return zero, err
 			}
 		case "message_stop":
-			if result.Finish == "" || (result.Finish == model.FinishStop && len(order) == 0) {
+			if result.Finish == "" {
 				return zero, ErrIncomplete
 			}
 			for _, index := range order {
@@ -286,7 +286,10 @@ func readStream(src io.Reader, route ReplayRoute, emit func(model.StreamChunk) e
 						continue
 					}
 					if block.signature.Len() == 0 {
-						return zero, errors.New("messages: unsigned thinking cannot be continued")
+						if result.Finish == model.FinishToolCalls {
+							return zero, errors.New("messages: unsigned thinking cannot be continued")
+						}
+						continue // A final text answer does not need a replayable thinking block.
 					}
 					block.block.Text = block.payload.String()
 					raw, err := json.Marshal(signedThinking{Route: route, Signature: block.signature.String()})
@@ -301,6 +304,9 @@ func readStream(src io.Reader, route ReplayRoute, emit func(model.StreamChunk) e
 			}
 			if (result.Finish == model.FinishToolCalls && len(toolIDs) == 0) || (result.Finish == model.FinishStop && len(toolIDs) != 0) {
 				return zero, errors.New("messages: tool calls and terminal reason disagree")
+			}
+			if result.Finish == model.FinishStop && len(result.Message.Content) == 0 {
+				return zero, ErrIncomplete
 			}
 			usage.TotalTokens = usage.InputTokens + usage.OutputTokens + usage.CacheReadTokens + usage.CacheWriteTokens
 			result.Usage = &usage

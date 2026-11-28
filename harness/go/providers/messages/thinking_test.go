@@ -23,6 +23,7 @@ func TestSignedThinkingSurvivesCommittedHistoryWithLocalScope(t *testing.T) {
 	}{
 		{"full", []string{partA, partB, sigA, sigB}, true},
 		{"unsigned", []string{partA, partB}, false},
+		{"empty-signature-delta", []string{partA, partB, `{"type":"content_block_delta","index":1,"delta":{"type":"signature_delta","signature":""}}`}, false},
 		{"thinking-after-signature", []string{partA, sigA, partB, sigB}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -93,6 +94,51 @@ func TestSignedThinkingSurvivesCommittedHistoryWithLocalScope(t *testing.T) {
 				if call.Type != "tool_use" || call.ID != "call-1" || result.Role != model.RoleUser || len(result.Content) != 1 || result.Content[0].ToolUseID != call.ID {
 					t.Fatal("tool ID/order changed")
 				}
+			}
+		})
+	}
+}
+
+func TestUnsignedThinkingWithFinalText(t *testing.T) {
+	const thinking = `{"type":"content_block_start","index":1,"content_block":{"type":"thinking","thinking":"private fixture"}}`
+	const emptySignature = `{"type":"content_block_delta","index":1,"delta":{"type":"signature_delta","signature":""}}`
+	const ended = `{"type":"content_block_stop","index":1}`
+	const finish = `{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":5}}`
+	route := ReplayRoute{Scope: "fixture-account-1", Model: "fixture-model"}
+	for _, tc := range []struct {
+		name string
+		wire string
+		ok   bool
+	}{
+		{"absent signature", sse(start, thinking, ended, textStart, textDelta, textEnd, finish, stop), true},
+		{"empty signature delta", sse(start, thinking, emptySignature, ended, textStart, textDelta, textEnd, finish, stop), true},
+		{"thinking only", sse(start, thinking, ended, finish, stop), false},
+		{"unfinished thinking block", sse(start, thinking, textStart, textDelta, textEnd, finish, stop), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var visible strings.Builder
+			got, err := ReadSignedStream(strings.NewReader(tc.wire), route, func(chunk model.StreamChunk) error {
+				for _, b := range chunk.Content {
+					if b.Type != model.BlockText || len(b.Extensions) != 0 {
+						t.Fatal("unsigned thinking was exposed")
+					}
+					visible.WriteString(b.Text)
+				}
+				return nil
+			})
+			if !tc.ok {
+				if err == nil || len(got.Message.Content) != 0 {
+					t.Fatalf("invalid stream returned a completion: %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Finish != model.FinishStop || len(got.Message.Content) != 1 ||
+				got.Message.Content[0].Type != model.BlockText || got.Message.Content[0].Text != "Hello world" ||
+				visible.String() != "Hello world" || got.Usage == nil || got.Usage.OutputTokens != 5 {
+				t.Fatalf("final public text or usage missing: %+v", got)
 			}
 		})
 	}
