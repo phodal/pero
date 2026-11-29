@@ -1,4 +1,5 @@
 use crate::model::{Event, Outcome, RemoteGrant, Run};
+use pero_runtime::environments::AcceleratorObservation;
 use fs2::FileExt;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -20,6 +21,9 @@ pub struct Claim {
     // Trusted-pool identity, frozen with the claim before its first HTTP request.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runtime_pod_uid: Option<String>,
+    // Frozen when the claim is created. Retries of this claim do not probe again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accelerator: Option<AcceleratorObservation>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -193,6 +197,7 @@ mod tests {
             request_id: "request".into(),
             instance_id: "instance".into(),
             runtime_pod_uid: None,
+            accelerator: None,
         });
         journal.save().unwrap();
         assert!(Journal::open(path.clone()).is_err());
