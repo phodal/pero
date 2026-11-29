@@ -9,6 +9,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"sync/atomic"
 	"testing"
@@ -445,16 +448,18 @@ func TestDeepSeekFilesReportsRejectedNormalizedOccurrences(t *testing.T) {
 
 func TestDeepSeekFilesRefreshesNamedRasterBeforeOffloading(t *testing.T) {
 	for _, tc := range []struct {
-		name                   string
-		budget, uploads, posts int
-		multiple, repeatReject bool
+		name                                                string
+		budget, uploads, posts                              int
+		multiple, repeatReject, markerBlocked, echoRejected bool
 	}{
-		{"fresh ID preserves all three", 3, 1, 2, false, false},
-		{"last slot is reserved for inference", 2, 0, 1, false, false},
-		{"refresh failed", 3, 1, 1, false, false},
-		{"fresh ID rejected again", 5, 1, 2, false, true},
-		{"two stale IDs preserve repeated raster and stable order", 4, 2, 2, true, false},
-		{"two fresh IDs rejected again without a third inference", 7, 2, 2, true, true},
+		{"fresh ID preserves all three", 3, 1, 2, false, false, false, false},
+		{"last slot is reserved for inference", 2, 0, 1, false, false, false, false},
+		{"refresh failed", 3, 1, 1, false, false, false, false},
+		{"fresh ID rejected again", 5, 1, 2, false, true, false, false},
+		{"two stale IDs preserve repeated raster and stable order", 4, 2, 2, true, false, false, false},
+		{"two fresh IDs rejected again without a third inference", 7, 2, 2, true, true, false, false},
+		{"marker writes fail for two readable receipts", 4, 2, 2, true, false, true, false},
+		{"upload echoes rejected ID without a durable marker", 3, 1, 1, false, false, true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var uploads, prompts, audits atomic.Int32
@@ -492,7 +497,9 @@ func TestDeepSeekFilesRefreshesNamedRasterBeforeOffloading(t *testing.T) {
 							w.WriteHeader(http.StatusServiceUnavailable)
 							return
 						}
-						id = fmt.Sprintf("file-fresh-%d", cfg.Width)
+						if !tc.echoRejected {
+							id = fmt.Sprintf("file-fresh-%d", cfg.Width)
+						}
 					}
 					w.Header().Set("Content-Type", "application/json")
 					_ = json.NewEncoder(w).Encode(map[string]any{
@@ -590,6 +597,23 @@ func TestDeepSeekFilesRefreshesNamedRasterBeforeOffloading(t *testing.T) {
 			if _, err := seed.Generate(ctx, req, nil); err != nil {
 				t.Fatal(err)
 			}
+			if tc.markerBlocked {
+				for _, width := range []int{5, 6} {
+					if !staleWidth(width) {
+						continue
+					}
+					marker := seed.messagesFiles.staleMarker(oldIDs[width])
+					// A missing parent makes both Stat and OpenFile(O_CREATE)
+					// fail deterministically while the exact cache receipts
+					// remain readable, independent of the runner's UID.
+					if err := os.Symlink(filepath.Join(t.TempDir(), "missing", "marker"), marker); err != nil {
+						if runtime.GOOS == "windows" {
+							t.Skipf("runner cannot create the dangling marker link: %v", err)
+						}
+						t.Fatal(err)
+					}
+				}
+			}
 			refresh.Store(true)
 
 			cfg.MaxRequests = tc.budget
@@ -635,7 +659,7 @@ func TestDeepSeekFilesRefreshesNamedRasterBeforeOffloading(t *testing.T) {
 				int64(audits.Load()) != wantAttempts || a.requests.Load() != wantAttempts {
 				t.Fatalf("upload/inference/audit/budget %d/%d/%d/%d", uploads.Load(), prompts.Load(), audits.Load(), a.requests.Load())
 			}
-			if !a.messagesFiles.isStale(oldIDs[5]) || a.messagesFiles.isStale(oldIDs[4]) || a.messagesFiles.isStale(oldIDs[6]) != tc.multiple || a.messagesFiles.isStale("file-not-in-request") {
+			if a.messagesFiles.isStale(oldIDs[5]) == tc.markerBlocked || a.messagesFiles.isStale(oldIDs[4]) || a.messagesFiles.isStale(oldIDs[6]) != (tc.multiple && !tc.markerBlocked) || a.messagesFiles.isStale("file-not-in-request") {
 				t.Fatal("stale recovery did not isolate exactly the named cached ID")
 			}
 		})

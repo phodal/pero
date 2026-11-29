@@ -158,7 +158,7 @@ func (a *Adapter) generate(ctx context.Context, request harness.GenerateRequest,
 			if err != nil {
 				return harness.Completion{}, err
 			}
-			files, restore := a.preferMessagesFiles(ctx, &wire, nil)
+			files, restore := a.preferMessagesFiles(ctx, &wire, nil, nil)
 			if err := ctx.Err(); err != nil {
 				return harness.Completion{}, err
 			}
@@ -169,7 +169,7 @@ func (a *Adapter) generate(ctx context.Context, request harness.GenerateRequest,
 			} else {
 				// Files progress renews the idle window but is not model output.
 				filesProgress = make(chan struct{}, 1)
-				fallback = &messagesFilesRetry{files: files, prepare: func(retryCtx context.Context) ([]byte, []messagesFileUse, error) {
+				fallback = &messagesFilesRetry{files: files, prepare: func(retryCtx context.Context, rejected []string) ([]byte, []messagesFileUse, error) {
 					if err := retryCtx.Err(); err != nil {
 						return nil, nil, err
 					}
@@ -185,7 +185,7 @@ func (a *Adapter) generate(ctx context.Context, request harness.GenerateRequest,
 						}
 					}()
 					restore()
-					fresh, applied := a.preferMessagesFiles(retryCtx, &wire, func() {
+					fresh, applied := a.preferMessagesFiles(retryCtx, &wire, rejected, func() {
 						select {
 						case filesProgress <- struct{}{}:
 						default:

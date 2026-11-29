@@ -71,7 +71,7 @@ func (a *Adapter) pumpMessages(ctx context.Context, payload []byte, route messag
 						a.messagesFiles.markStale(id)
 					}
 					if fallback != nil {
-						payload, files, err = fallback.prepare(ctx)
+						payload, files, err = fallback.prepare(ctx, stale)
 						if err != nil {
 							_ = send(openAIStreamEvent{decoded: true, err: err})
 							return

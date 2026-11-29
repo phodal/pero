@@ -563,7 +563,11 @@ names from the sent payload. For multiple IDs it requires an explicit
 rejected list or separately qualified clauses; IDs mentioned only as
 context are not part of the set. Loopback checks cover selective refresh,
 wire order (including duplicates and a shared prefix), insufficient
-attempt budget, failed refresh and a second stale rejection.
+attempt budget, failed refresh and a second stale rejection. The retry
+also excludes the rejected IDs from cache and upload results even if
+the durable markers cannot be written. This exclusion applies to the
+current recovery; recording the rejection for a later request still
+requires the disk marker or a successfully refreshed cache receipt.
 
 Resolved rasters during stale-ID recovery renew the inference idle
 window, like the pinned DSH watchdog. Files progress is not SSE:

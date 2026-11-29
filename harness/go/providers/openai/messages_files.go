@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -45,10 +46,12 @@ type messagesFiles struct {
 	backoffInterval, backoffRemaining int
 }
 
-// One cooldown decision per inference with cache misses. The adapter lock
-// protects this decision across the request's workers.
+// The adapter lock protects one cooldown decision across an inference's
+// workers. Rejected IDs are immutable and also exclude cache hits when the
+// durable marker could not be written.
 type messagesFilesRequestAdmission struct {
 	decided, allowed bool
+	rejected         []string
 }
 
 func (f *messagesFiles) admitUploadLocked(request *messagesFilesRequestAdmission) bool {
@@ -89,10 +92,10 @@ type messagesFileUse struct {
 
 type messagesFilesRetry struct {
 	files   []messagesFileUse
-	prepare func(context.Context) ([]byte, []messagesFileUse, error)
+	prepare func(context.Context, []string) ([]byte, []messagesFileUse, error)
 }
 
-func (a *Adapter) preferMessagesFiles(ctx context.Context, wire *messages.Request, onResolved func()) ([]messagesFileUse, func()) {
+func (a *Adapter) preferMessagesFiles(ctx context.Context, wire *messages.Request, rejected []string, onResolved func()) ([]messagesFileUse, func()) {
 	var used []messagesFileUse
 	restore := wire.PreferFiles(func(sources []messages.ImageOccurrence) []string {
 		type distinctImage struct {
@@ -126,7 +129,7 @@ func (a *Adapter) preferMessagesFiles(ctx context.Context, wire *messages.Reques
 		batch, cancel := context.WithCancel(ctx)
 		defer cancel()
 		var workers sync.WaitGroup
-		var admission messagesFilesRequestAdmission
+		admission := messagesFilesRequestAdmission{rejected: rejected}
 		resolved := make([]string, len(distinct))
 		pending := make(chan int)
 		for range min(a.messagesFiles.uploadConcurrency, len(distinct)) {
@@ -191,7 +194,7 @@ func (a *Adapter) resolveMessagesFile(ctx context.Context, request *messagesFile
 	now := time.Now()
 	record := readMessagesFileRecord(location)
 	if validMessagesFileID(record.ID) && record.Expires.After(now.Add(messagesFileRefreshMargin)) &&
-		!record.Expires.After(now.Add(messagesFileLifetime)) && !f.isStale(record.ID) {
+		!record.Expires.After(now.Add(messagesFileLifetime)) && !slices.Contains(request.rejected, record.ID) && !f.isStale(record.ID) {
 		f.mu.Unlock()
 		return record, nil
 	}
@@ -221,7 +224,7 @@ func (a *Adapter) resolveMessagesFile(ctx context.Context, request *messagesFile
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			if f.uploads[digest] == op {
-				if err == nil && f.isStale(record.ID) {
+				if err == nil && (slices.Contains(request.rejected, record.ID) || f.isStale(record.ID)) {
 					err = errors.New("messages: upload returned a previously rejected file ID")
 				}
 				switch {
@@ -245,6 +248,11 @@ func (a *Adapter) resolveMessagesFile(ctx context.Context, request *messagesFile
 	case <-op.done:
 		if err := ctx.Err(); err != nil {
 			return zero, err
+		}
+		// A shared upload may have been started by a request that never
+		// received this rejection. Its result is not safe for our retry.
+		if op.err == nil && slices.Contains(request.rejected, op.record.ID) {
+			return zero, errors.New("messages: upload returned a previously rejected file ID")
 		}
 		return op.record, op.err
 	case <-ctx.Done():
