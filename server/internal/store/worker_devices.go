@@ -36,7 +36,13 @@ func (s *Store) ObserveWorkerAgents(ctx context.Context, workerID string, agents
 	if err != nil {
 		return err
 	}
-	_, err = s.pool.Exec(ctx, `UPDATE workers SET available_agents=$2 WHERE id=$1 AND EXISTS (SELECT 1 FROM worker_devices WHERE worker_id=$1)`, workerID, encoded)
+	_, err = s.pool.Exec(ctx, `UPDATE workers w SET
+        available_agents=(SELECT COALESCE(jsonb_agg(DISTINCT agent), '[]'::jsonb)
+          FROM jsonb_array_elements($2::jsonb) AS observed(agent)
+          WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(d.capabilities) AS enrolled(capability)
+            WHERE capability->>'workspace_key'=agent->>'workspace_key' AND capability->>'agent_id'=agent->>'agent_id')),
+        agents_observed_at=statement_timestamp()
+        FROM worker_devices d WHERE w.id=$1 AND d.worker_id=w.id`, workerID, encoded)
 	return err
 }
 
@@ -151,7 +157,7 @@ func (s *Store) EnrollWorker(ctx context.Context, enrollment DeviceEnrollment) (
 	w.Labels = []string{"desktop"}
 	token := w.ID + "." + r.EnrollmentSecret
 	tokenHash := sha256.Sum256([]byte(token))
-	if _, err = tx.Exec(ctx, `INSERT INTO workers(id,name,projects,labels,token_hash) VALUES($1,$2,$3,$4,$5) ON CONFLICT(id) DO UPDATE SET name=EXCLUDED.name,projects=EXCLUDED.projects,labels=EXCLUDED.labels,token_hash=EXCLUDED.token_hash,available_agents=NULL`, w.ID, w.Name, w.Projects, w.Labels, tokenHash[:]); err != nil {
+	if _, err = tx.Exec(ctx, `INSERT INTO workers(id,name,projects,labels,token_hash) VALUES($1,$2,$3,$4,$5) ON CONFLICT(id) DO UPDATE SET name=EXCLUDED.name,projects=EXCLUDED.projects,labels=EXCLUDED.labels,token_hash=EXCLUDED.token_hash,available_agents=NULL,agents_observed_at=NULL`, w.ID, w.Name, w.Projects, w.Labels, tokenHash[:]); err != nil {
 		return Worker{}, "", err
 	}
 	if _, err = tx.Exec(ctx, `INSERT INTO worker_devices(worker_id,owner_id,device_id,capabilities,last_request_id) VALUES($1,$2,$3,$4,$5) ON CONFLICT(worker_id) DO UPDATE SET capabilities=EXCLUDED.capabilities,last_request_id=EXCLUDED.last_request_id,enabled=true`, w.ID, enrollment.ownerID, r.DeviceID, capabilities, r.RequestID); err != nil {

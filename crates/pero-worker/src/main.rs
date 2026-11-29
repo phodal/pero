@@ -269,16 +269,31 @@ fn run() -> Result<(), String> {
     let instance_id = uuid::Uuid::new_v4().to_string();
     backoff = ReconnectBackoff::default();
     let mut idle = false;
-    let mut report_agents = config.remote_bridge.is_none();
-    let mut last_report = None;
+    let mut last_report: Option<(Vec<executor::WorkerAgent<'_>>, Instant)> = None;
     loop {
+        let availability = (config.remote_bridge.is_none()).then(|| config.available_agents());
+        let unavailable = match &availability {
+            Some(Ok(agents)) if agents.is_empty() => {
+                Some("No authorized Agent is currently installed for a local workspace")
+            }
+            Some(Err(message)) => Some(message.as_str()),
+            _ => None,
+        };
         let (started, claimed) = match (|| {
-            if report_agents {
-                let agents = config.available_agents()?;
-                if last_report.as_ref() != Some(&agents) {
-                    report_agents = control.sync_agent_availability(&agents)?;
-                    last_report = Some(agents);
-                    idle = false;
+            if let Some(availability) = availability.as_ref() {
+                let agents = availability.as_deref().unwrap_or(&[]);
+                let changed = last_report
+                    .as_ref()
+                    .is_none_or(|(previous, _)| previous != agents);
+                // Keep contact alive without claiming work, and detect a Server
+                // upgraded in place after an unsupported observation response.
+                if changed || last_report.as_ref().is_some_and(|(_, sent)| sent.elapsed() >= Duration::from_secs(10)) {
+                    control.sync_agent_availability(agents)?;
+                    last_report = Some((agents.to_vec(), Instant::now()));
+                    idle &= !changed;
+                }
+                if unavailable.is_some() && journal.state.pending_claim.is_none() {
+                    return Ok((Instant::now(), None));
                 }
             }
             if journal.state.pending_claim.is_none() {
@@ -310,12 +325,12 @@ fn run() -> Result<(), String> {
             }
             Err(error) => return Err(error.into()),
         };
-        let request_id = journal.state.pending_claim.take().unwrap().request_id;
+        let claim = journal.state.pending_claim.take();
         let Some(run) = claimed else {
             journal.save()?;
             if !idle {
-                if last_report.as_ref().is_some_and(Vec::is_empty) {
-                    progress(LocalWorkerStatus::Unavailable, "No authorized Agent is currently installed for a local workspace", None);
+                if let Some(message) = unavailable {
+                    progress(LocalWorkerStatus::Unavailable, message, None);
                 } else {
                     progress(LocalWorkerStatus::Idle, "Ready for assigned tasks", None);
                 }
@@ -327,6 +342,7 @@ fn run() -> Result<(), String> {
             std::thread::sleep(Duration::from_secs(2));
             continue;
         };
+        let request_id = claim.unwrap().request_id;
         if terminal(&run.status) {
             journal.save()?;
             continue;

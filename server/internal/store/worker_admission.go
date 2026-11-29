@@ -21,7 +21,7 @@ type workerAdmission struct {
 func readWorkerAdmission(ctx context.Context, tx pgx.Tx, worker string, lock bool) (workerAdmission, error) {
 	query := `SELECT CASE WHEN d.worker_id IS NOT NULL AND d.owner_id<>'operator'
 		THEN ARRAY(SELECT unnest(w.projects) INTERSECT SELECT unnest(COALESCE(c.projects,'{}'::text[]))) ELSE w.projects END,
-		d.capabilities, w.available_agents, COALESCE(d.enabled,true), w.runtime_only, w.runtime_profile
+		d.capabilities, ` + observedWorkerAgents + `, COALESCE(d.enabled,true), w.runtime_only, w.runtime_profile
 		FROM workers w LEFT JOIN worker_devices d ON d.worker_id=w.id LEFT JOIN clients c ON c.id=d.owner_id WHERE w.id=$1`
 	if lock {
 		query += ` FOR UPDATE OF w`

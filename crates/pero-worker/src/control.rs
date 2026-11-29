@@ -144,14 +144,21 @@ impl Control {
             .map_err(|_| CloudFailure::permanent("Invalid Cloud response"))
     }
 
-    pub fn sync_agent_availability(&self, agents: &[WorkerAgent<'_>]) -> Result<bool, CloudFailure> {
+    pub fn sync_agent_availability(&self, agents: &[WorkerAgent<'_>]) -> Result<(), CloudFailure> {
         match self.request::<Value>(
             reqwest::Method::PUT,
             "/api/worker/v1/agent-availability",
             Some(json!({"agents": agents})),
         ) {
-            Ok(_) => Ok(true),
-            Err(error) if error.status == Some(reqwest::StatusCode::NOT_FOUND) => Ok(false),
+            Ok(_) => Ok(()),
+            Err(error)
+                if matches!(
+                    error.status,
+                    Some(reqwest::StatusCode::NOT_FOUND | reqwest::StatusCode::METHOD_NOT_ALLOWED)
+                ) =>
+            {
+                Ok(())
+            }
             Err(error) => Err(error),
         }
     }

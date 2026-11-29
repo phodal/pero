@@ -115,6 +115,24 @@ func TestWorkerEnrollmentReceiptsAndCapabilityClaims(t *testing.T) {
 			supported = run.ID
 		}
 	}
+	if err := s.ObserveWorkerAgents(ctx, worker.ID, []WorkerAgent{}); err != nil {
+		t.Fatal(err)
+	}
+	if run, err := s.Claim(ctx, worker.ID, "instance", "fresh-empty-report"); err != nil || run != nil {
+		t.Fatalf("claim ignored a fresh empty report: %v, %v", run, err)
+	}
+	workers, err := s.ClientWorkers(ctx, &client)
+	if err != nil || len(workers) != 1 || workers[0].AvailableCapabilities == nil || len(*workers[0].AvailableCapabilities) != 0 {
+		t.Fatalf("listing must distinguish an empty report from unknown availability: %+v, %v", workers, err)
+	}
+	if _, err = s.pool.Exec(ctx, `UPDATE workers SET agents_observed_at=statement_timestamp()-INTERVAL '31 seconds' WHERE id=$1`, worker.ID); err != nil {
+		t.Fatal(err)
+	}
+	workers, err = s.ClientWorkers(ctx, &client)
+	if err != nil || len(workers) != 1 || workers[0].AvailableCapabilities != nil {
+		t.Fatalf("expired report must return to unknown availability: %+v, %v", workers, err)
+	}
+
 	run, err := s.Claim(ctx, worker.ID, "process", "claim-1")
 	if err != nil || run == nil || run.ID != supported {
 		t.Fatalf("unsupported run consumed: %+v %v", run, err)
