@@ -17,6 +17,7 @@ pub(crate) struct ComposerBounds {
     pub reconnect: ViewBounds,
     pub team: ViewBounds,
     pub team_refresh: ViewBounds,
+    pub team_task: ViewBounds,
     pub authentication: ViewBounds,
 }
 

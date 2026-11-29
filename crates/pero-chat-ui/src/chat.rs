@@ -758,6 +758,7 @@ impl ChatPanel {
             },
             "session_ready" => {
                 chat.team.connect(event.data["peroTeamBoard"]["incarnation"].as_u64());
+                chat.team.details_available = event.data["peroTeamBoard"]["details"].as_bool() == Some(true);
                 chat.session_id = event.data["sessionId"].as_str().unwrap_or_default().into();
                 chat.acp_load_supported = pero_contracts::session_history::ordinary_reconnect_id(&chat.agent, &event.data).is_some();
                 if chat.mcp.is_none() { chat.mcp = serde_json::from_value(event.data["peroMcp"].clone()).ok(); }
@@ -784,7 +785,7 @@ impl ChatPanel {
                     followup = Some(value);
                 }
             }
-            "team_board" | "team_board_error" | "team_board_changed" if active => {
+            "team_board" | "team_board_error" | "team_board_changed" | "team_task_detail" if active => {
                 refresh_team = chat.team.receive(event);
             }
             "mcp_runtime" => {
@@ -888,6 +889,8 @@ impl ChatPanel {
         }
         if refresh_team {
             self.refresh_team(cx);
+        } else if active && event.kind == "team_board" {
+            self.refresh_team_detail(cx);
         }
         if self.active_chat == Some(index)
             && (matches!(event.kind.as_str(), "session_ready" | "mcp_runtime" | "session_closed")

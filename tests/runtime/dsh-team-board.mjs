@@ -18,27 +18,35 @@ const root=await realpath(await mkdtemp(join(tmpdir(),'pero-team-board-')));
 let serial=0, modelRequests=0;
 const modelErrors=[];
 const fixtureSubjects=new Set(['Task from team-a','Task from team-b','Other root live task','Active root live task']);
+const descriptionFor=subject=>`Evidence for ${subject}.\nIndependent second line.`;
+const editPrompt='Revise the description of the selected active task';
+const editedDescription='Revised evidence for A.\nCompare both receipts.';
 const created=new Map();
 const {server,url}=await listenJson((_req,res,body)=>{
   modelRequests++;
   const last=body.messages.at(-1);
   const id='team-fixture-'+(++serial);
   if(last.role==='user'){
-    assert.ok(body.tools?.some(tool=>tool.function.name==='team_task_create'));
     // Desktop appends its App Use context to the first user line. That context
     // is not a task subject and would exceed the tool's 200-character limit.
     assert.equal(typeof last.content,'string');
     const subject=last.content.split('\n',1)[0];
-    assert.ok(fixtureSubjects.has(subject),'unexpected user prompt for the fixture');
-    created.set(id,subject);
+    const edit=subject===editPrompt;
+    assert.ok(edit || fixtureSubjects.has(subject),'unexpected user prompt for the fixture');
+    const name=edit?'team_task_update':'team_task_create';
+    assert.ok(body.tools?.some(tool=>tool.function.name===name));
+    const description=edit?editedDescription:descriptionFor(subject);
+    created.set(id,{subject:edit?'Task from team-a':subject,description});
+    const input=edit?{task_id:'1',expected_revision:1,action:'edit',description}:{subject,description};
     streamCompletion(res,{id,model:body.model,finish:'tool_calls',delta:{tool_calls:[{
-      index:0,id,type:'function',function:{name:'team_task_create',
-        arguments:JSON.stringify({subject,description:'not exposed to Host'})},
+      index:0,id,type:'function',function:{name,
+        arguments:JSON.stringify(input)},
     }]}});
   }else{
     assert.equal(last.role,'tool');
     assert.ok(created.has(last.tool_call_id),'tool reply must belong to the current fixture call');
-    assert.equal(JSON.parse(last.content).subject,created.get(last.tool_call_id),'task creation must succeed');
+    const {subject,description}=JSON.parse(last.content);
+    assert.deepEqual({subject,description},created.get(last.tool_call_id),'task mutation must succeed');
     created.delete(last.tool_call_id);
     streamCompletion(res,{id,model:body.model,finish:'stop',delta:{content:'task recorded'}});
   }
@@ -92,17 +100,17 @@ function waitFor(label,predicate,after=0){
 const waitKind=(thread,kind,after=0)=>waitFor(thread+': '+kind,
   event=>event.thread_id===thread && event.kind===kind,after);
 const ajv=new Ajv2020({strict:true,strictTypes:false}).addSchema(schema);
-async function read(thread,incarnation,kind='team_board'){
+async function read(thread,incarnation,kind='team_board',task){
   const request_id='board-'+(++serial);
-  send({action:'read_team_board',thread_id:thread,incarnation,request_id});
+  send({action:'read_team_board',thread_id:thread,incarnation,request_id,task});
   const event=await waitFor(request_id,e=>e.request_id===request_id);
   assert.equal(event.kind,kind,JSON.stringify(event));
   assert.equal(event.thread_id,thread);
   assert.equal(event.data.incarnation,incarnation);
-  const name=kind==='team_board'?'TeamBoardEvent':'TeamBoardErrorEvent';
+  const name=kind==='team_board'?'TeamBoardEvent':kind==='team_task_detail'?'TeamTaskDetailEvent':'TeamBoardErrorEvent';
   const validate=ajv.getSchema(`${schema.$id}#/$defs/${name}`);
   assert.ok(validate(event),JSON.stringify(validate.errors));
-  return event.data.board ?? event.data.reason;
+  return event.data.board ?? event.data.task ?? event.data.reason;
 }
 function assertHint(event, incarnation, revision) {
   const validate=ajv.getSchema(`${schema.$id}#/$defs/TeamBoardChangedEvent`);
@@ -135,7 +143,7 @@ async function checkElectron(boards, sessionIds){
     await page.exposeFunction('captureTeamReceipt',receipt=>receipts.push(receipt));
     await page.evaluate(()=>{
       window.pero.onEvent(event=>{
-        if(['team_board','team_board_error','team_board_changed','turn_finished','session_error','command_rejected'].includes(event.kind)){
+        if(['team_board','team_board_error','team_board_changed','team_task_detail','turn_finished','session_error','command_rejected'].includes(event.kind)){
           void window.captureTeamReceipt({thread:event.thread_id,id:event.request_id,kind:event.kind,data:event.data,text:event.text});
         }
       });
@@ -166,6 +174,16 @@ async function checkElectron(boards, sessionIds){
         return view?.open && !view.pending && !view.failed ? view.board : null;
       },poll).toEqual(boards[thread]);
     };
+    const taskDetail=state=>state.teamBoard?.expanded?.detail;
+    const disclose=async (thread,task)=>{
+      assert.equal((await snapshot()).teamBoard.expanded,null,'descriptions load only after clicking');
+      const before=receipts.length;
+      await click(state=>state.teamTaskBounds);
+      await expect.poll(async()=>taskDetail(await snapshot()),poll).toEqual({
+        id:task.id,revision:task.revision,description:descriptionFor(task.subject),
+      });
+      assert.deepEqual(receipts.slice(before).filter(e=>e.kind==='team_task_detail').map(e=>e.thread),[thread]);
+    };
     await click(state=>state.sidebarButtonBounds?.sessions);
     const connected=new Set();
     for(const thread of ['team-a','team-b','team-a']){
@@ -185,6 +203,8 @@ async function checkElectron(boards, sessionIds){
       await readBoard(thread,'teamButtonBounds');
       phase='refresh Team board '+thread;
       await readBoard(thread,'teamRefreshBounds');
+      phase='expand saved task #1 for '+thread;
+      await disclose(thread,boards[thread].tasks[0]);
       await page.screenshot({path:join(out,thread+'.png')});
     }
     assert.equal(modelRequests,originalRequests,'desktop reconnect and board reads cannot run inference');
@@ -210,6 +230,7 @@ async function checkElectron(boards, sessionIds){
     phase='live mode-only changes, without closing the Team board';
     const a='team-a', b='team-b';
     await live({action:'configure',thread_id:a,config_id:'team',value:'off'},{enabled:false,tasks:[]});
+    assert.equal((await snapshot()).teamBoard.expanded,null,'Team mode off closes the description');
     await live({action:'configure',thread_id:a,config_id:'team',value:'on'},{enabled:true,tasks:boards[a].tasks});
     assert.equal(modelRequests,originalRequests,'live mode changes cannot run inference');
 
@@ -231,8 +252,20 @@ async function checkElectron(boards, sessionIds){
       enabled:true,tasks:[boards[a].tasks[0],expect.objectContaining({subject:'Active root live task'})],
     });
     await expect.poll(()=>receipts.filter(e=>e.kind==='turn_finished').length,poll).toBe(2);
-    assert.deepEqual(responses().slice(before).filter(e=>e.id!==request_id).map(e=>e.thread),[a],'inactive hints must not issue board reads');
-    assert.equal(modelRequests,originalRequests+4,'only the two explicit live fixture turns can run inference');
+    phase='refresh only the selected description after its own task revision changes';
+    await disclose(a,boards[a].tasks[0]);
+    const detailReads=receipts.filter(e=>e.kind==='team_task_detail').length;
+    const revised={...boards[a].tasks[0],revision:2};
+    await live({action:'prompt',thread_id:a,text:editPrompt}, {
+      enabled:true,tasks:[revised,expect.objectContaining({subject:'Active root live task'})],
+    });
+    await expect.poll(async()=>taskDetail(await snapshot()),poll).toEqual({
+      id:revised.id,revision:revised.revision,description:editedDescription,
+    });
+    await expect.poll(()=>receipts.filter(e=>e.kind==='turn_finished').length,poll).toBe(3);
+    assert.equal(receipts.filter(e=>e.kind==='team_task_detail').length,detailReads+1);
+    assert.deepEqual(responses().slice(before).filter(e=>e.id!==request_id).map(e=>e.thread),[a,a],'inactive hints must not issue board reads');
+    assert.equal(modelRequests,originalRequests+6,'only the three explicit live fixture turns can run inference');
     await page.screenshot({path:join(out,'team-live.png')});
     assert.deepEqual(rendererErrors,[]);
     console.log('Electron Team board: real clicks on two saved roots, live mode and task updates, no extra inference');
@@ -282,8 +315,17 @@ try{
   assert.equal(first.tasks[0].subject,'Task from team-a');
   assert.equal(second.tasks[0].subject,'Task from team-b');
   assert.ok(!('description' in first.tasks[0]));
+  assert.equal(readyA.peroTeamBoard.details,true);
+  const firstRef={id:first.tasks[0].id,revision:first.tasks[0].revision};
+  const secondRef={id:second.tasks[0].id,revision:second.tasks[0].revision};
+  assert.deepEqual(await read('team-a',a,'team_task_detail',firstRef),
+    {...firstRef,description:descriptionFor(first.tasks[0].subject)});
+  assert.deepEqual(await read('team-b',b,'team_task_detail',secondRef),
+    {...secondRef,description:descriptionFor(second.tasks[0].subject)});
+  assert.equal(await read('team-a',b,'team_board_error',firstRef),'stale');
   await configure('team-a','off');
   assert.deepEqual((await read('team-a',a)).tasks,[]);
+  assert.equal(await read('team-a',a,'team_board_error',firstRef),'unavailable');
   await configure('team-a','on');
   assert.deepEqual((await read('team-a',a)).tasks,first.tasks);
   const closed=events.length;

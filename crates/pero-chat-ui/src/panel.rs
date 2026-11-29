@@ -620,6 +620,9 @@ impl ChatPanel {
                 value["teamButtonBounds"] = self.composer_bounds.team.snapshot();
                 if chat.team.open {
                     value["teamRefreshBounds"] = self.composer_bounds.team_refresh.snapshot();
+                    if chat.team.details_available {
+                        value["teamTaskBounds"] = self.composer_bounds.team_task.snapshot();
+                    }
                 }
             }
             value["reconnectEligibility"] = json!({

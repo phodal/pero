@@ -9,14 +9,30 @@ use gpui_kit::{
 };
 #[cfg(any(target_family = "wasm", feature = "native"))]
 use pero_contracts::team_board::TeamTaskStatus;
-use pero_contracts::{HostEvent, team_board::TeamBoard};
+use pero_contracts::{HostEvent, team_board::{TeamBoard, TeamTaskDetail, TeamTaskRef}};
 use serde_json::json;
 use std::sync::atomic::{AtomicU64, Ordering};
+
+#[derive(Clone)]
+struct ExpandedTask {
+    target: TeamTaskRef,
+    pending: Option<String>,
+    detail: Option<TeamTaskDetail>,
+    failed: bool,
+}
+
+impl ExpandedTask {
+    fn new(target: TeamTaskRef) -> Self {
+        Self { target, pending: None, detail: None, failed: false }
+    }
+}
 
 #[derive(Clone, Default)]
 pub(crate) struct TeamPanel {
     pub incarnation: Option<u64>,
     pub open: bool,
+    pub details_available: bool,
+    expanded: Option<ExpandedTask>,
     // The revision wanted when the request began, independently of later hints.
     pending: Option<(String, u64)>,
     announced: u64,
@@ -38,6 +54,7 @@ impl TeamPanel {
         self.open = false;
         self.pending = None;
         self.announced = 0;
+        self.expanded = None;
         self.snapshot = None;
         self.failed = false;
     }
@@ -54,6 +71,31 @@ impl TeamPanel {
         Some((incarnation, id))
     }
 
+    fn toggle_task(&mut self, target: TeamTaskRef) {
+        self.expanded = if self.expanded.as_ref().is_some_and(|row| row.target.id == target.id) {
+            None
+        } else {
+            Some(ExpandedTask::new(target))
+        };
+    }
+
+    fn begin_detail(&mut self) -> Option<(u64, String, TeamTaskRef)> {
+        let incarnation = self.incarnation?;
+        if !self.open || !self.details_available || self.pending.is_some()
+            || self.snapshot.as_ref().is_none_or(|board| board.revision < self.announced)
+        {
+            return None;
+        }
+        let expanded = self.expanded.as_mut()?;
+        if expanded.pending.is_some() || expanded.failed || expanded.detail.is_some() {
+            return None;
+        }
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let id = format!("team-detail-{}", NEXT.fetch_add(1, Ordering::Relaxed));
+        expanded.pending = Some(id.clone());
+        Some((incarnation, id, expanded.target.clone()))
+    }
+
     #[cfg(any(target_family = "wasm", feature = "native"))]
     pub(crate) fn diagnostics(&self) -> serde_json::Value {
         json!({
@@ -61,6 +103,9 @@ impl TeamPanel {
             "pending": self.open && self.pending.is_some(),
             "failed": self.open && self.failed,
             "board": self.snapshot.as_ref().filter(|_| self.open),
+            "expanded": self.expanded.as_ref().map(|row| json!({
+                "task": row.target, "pending": row.pending.is_some(), "failed": row.failed, "detail": row.detail,
+            })),
         })
     }
 
@@ -82,6 +127,23 @@ impl TeamPanel {
             self.announced = revision;
             return self.pending.is_none();
         }
+        if let Some(row) = self.expanded.as_mut()
+            && row.pending.is_some()
+            && row.pending == event.request_id
+        {
+            row.pending = None;
+            if self.snapshot.as_ref().is_some_and(|board| board.revision >= self.announced) {
+                if event.kind == "team_task_detail"
+                    && let Ok(detail) = serde_json::from_value::<TeamTaskDetail>(event.data["task"].clone())
+                    && detail.id == row.target.id && detail.revision == row.target.revision
+                {
+                    row.detail = Some(detail);
+                } else {
+                    row.failed = true;
+                }
+            }
+            return false;
+        }
         let Some((id, requested)) = self.pending.as_ref() else { return false };
         if event.request_id.as_ref() != Some(id) {
             return false;
@@ -95,6 +157,15 @@ impl TeamPanel {
         {
             let behind = next.revision < self.announced;
             if !behind {
+                if let Some(row) = self.expanded.take()
+                    && let Some(task) = next.tasks.iter().find(|task| next.enabled && task.id == row.target.id)
+                {
+                    self.expanded = Some(if task.revision == row.target.revision {
+                        row
+                    } else {
+                        ExpandedTask::new(TeamTaskRef { id: task.id.clone(), revision: task.revision })
+                    });
+                }
                 self.snapshot = Some(next);
             }
             return behind;
@@ -113,6 +184,16 @@ impl ChatPanel {
         if let Some((incarnation, request_id)) = chat.team.begin() {
             let thread_id = chat.id.clone();
             self.command(json!({"action":"read_team_board","thread_id":thread_id,"incarnation":incarnation,"request_id":request_id}), cx);
+        }
+    }
+
+    pub(crate) fn refresh_team_detail(&mut self, cx: &mut Context<Self>) {
+        let Some(chat) = self.active_chat.and_then(|i| self.chats.get_mut(i)) else {
+            return;
+        };
+        if let Some((incarnation, request_id, task)) = chat.team.begin_detail() {
+            let thread_id = chat.id.clone();
+            self.command(json!({"action":"read_team_board","thread_id":thread_id,"incarnation":incarnation,"request_id":request_id,"task":task}), cx);
         }
     }
 
@@ -212,7 +293,7 @@ impl ChatPanel {
                                 .id("team-board-tasks")
                                 .max_h(px(170.))
                                 .overflow_y_scroll()
-                                .children(board.tasks.iter().map(|task| {
+                                .children(board.tasks.iter().enumerate().map(|(index, task)| {
                                     let label = match task.status {
                                         TeamTaskStatus::Pending if task.ready => "chat.team_ready",
                                         TeamTaskStatus::Pending => "chat.team_pending",
@@ -220,34 +301,56 @@ impl ChatPanel {
                                         TeamTaskStatus::Completed => "chat.team_completed",
                                     };
                                     let owner = task.owner_name.clone().or_else(|| task.owner.clone());
+                                    let target = TeamTaskRef { id: task.id.clone(), revision: task.revision };
+                                    let expanded = team.expanded.as_ref().filter(|row| row.target.id == task.id);
+                                    let title = format!("#{} {}", task.id, task.subject);
+                                    let subject = if team.details_available {
+                                        Button::new(("team-task-disclosure", index))
+                                            .ghost()
+                                            .small()
+                                            .relative()
+                                            .toggled(expanded.is_some())
+                                            .when(index == 0, |button| button.child(self.composer_bounds.team_task.probe()))
+                                            .child(self.icon(if expanded.is_some() { "chevron-down" } else { "chevron-right" }).size(px(12.)))
+                                            .label(title)
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                if let Some(chat) = this.active_chat.and_then(|i| this.chats.get_mut(i)) {
+                                                    chat.team.toggle_task(target.clone());
+                                                    this.refresh_team_detail(cx);
+                                                    cx.notify();
+                                                }
+                                            }))
+                                            .into_any_element()
+                                    } else {
+                                        div().child(title).into_any_element()
+                                    };
                                     div()
                                         .flex()
-                                        .items_start()
-                                        .justify_between()
-                                        .gap(px(pero_theme::SPACE_8))
+                                        .flex_col()
+                                        .gap(px(pero_theme::SPACE_4))
                                         .border_b_1()
                                         .border_color(p.palette.border)
                                         .py(px(pero_theme::SPACE_4))
                                         .child(
-                                            div()
-                                                .min_w_0()
-                                                .child(format!("#{} {}", task.id, task.subject))
-                                                .when_some(owner, |subject, owner| {
-                                                    subject.child(
-                                                        div()
-                                                            .text_size(caption)
-                                                            .text_color(p.palette.text_muted)
-                                                            .child(owner),
-                                                    )
-                                                }),
+                                            div().flex().items_center().justify_between().min_w_0()
+                                                .child(subject)
+                                                .child(div().flex_shrink_0().text_size(caption)
+                                                    .text_color(p.palette.text_muted).child(self.t(label))),
                                         )
-                                        .child(
-                                            div()
-                                                .flex_shrink_0()
-                                                .text_size(caption)
-                                                .text_color(p.palette.text_muted)
-                                                .child(self.t(label)),
-                                        )
+                                        .when_some(expanded, |row_view, expanded| {
+                                            let mut body = div().pl(px(pero_theme::SPACE_8)).text_size(caption);
+                                            if let Some(detail) = &expanded.detail {
+                                                body = body.whitespace_normal().child(detail.description.clone());
+                                            } else {
+                                                let key = if expanded.failed { "chat.team_unavailable" } else { "chat.panel_loading" };
+                                                body = body.text_color(p.palette.text_muted).child(self.t(key));
+                                            }
+                                            row_view.child(body)
+                                        })
+                                        .when_some(owner, |row, owner| {
+                                            row.child(div().pl(px(pero_theme::SPACE_8)).text_size(caption)
+                                                .text_color(p.palette.text_muted).child(owner))
+                                        })
                                 }))
                         }),
                 )
@@ -288,6 +391,48 @@ mod tests {
         assert!(!panel.receive(&event("team_board", Some(next), 3, 7)));
         assert!(panel.failed, "inconsistent responses must not cause a read loop");
         assert_eq!(panel.snapshot.as_ref().unwrap().revision, 7);
+    }
+
+    #[test]
+    fn expanded_task_reads_only_the_selected_revision() {
+        let mut panel = TeamPanel::default();
+        panel.connect(Some(3));
+        panel.details_available = true;
+        panel.open = true;
+        let task = |id: &str, revision| TeamTaskRef { id: id.into(), revision };
+        let board = |panel: &mut TeamPanel, revision, task_revision, enabled| {
+            let mut e = HostEvent::new("team_board", Some(panel.begin().unwrap().1), String::new());
+            let tasks = if enabled {
+                json!([{"id":"1","revision":task_revision,"subject":"one","status":"pending","ready":true},
+                    {"id":"2","revision":1,"subject":"two","status":"pending","ready":true}])
+            } else { json!([]) };
+            e.data = json!({"incarnation":3,"board":{"enabled":enabled,"revision":revision,"tasks":tasks}});
+            panel.receive(&e);
+        };
+        let reply = |id, incarnation, task: TeamTaskRef, description| {
+            let mut e = HostEvent::new("team_task_detail", Some(id), String::new());
+            e.data = json!({"incarnation":incarnation,
+                "task":{"id":task.id,"revision":task.revision,"description":description}});
+            e
+        };
+        board(&mut panel, 1, 1, true);
+        assert!(panel.begin_detail().is_none());
+        panel.toggle_task(task("2",1));
+        let (_, old_row, _) = panel.begin_detail().unwrap();
+        panel.toggle_task(task("1",1));
+        let (_, old_revision, _) = panel.begin_detail().unwrap();
+        panel.receive(&reply(old_row,3,task("2",1),"Another task"));
+        assert!(panel.expanded.as_ref().unwrap().detail.is_none());
+        board(&mut panel, 2, 2, true);
+        let (_, current, target) = panel.begin_detail().unwrap();
+        assert_eq!(target, task("1",2));
+        panel.receive(&reply(old_revision,3,task("1",1),"Old description"));
+        panel.receive(&reply(current.clone(),4,task("1",2),"Another conversation"));
+        assert!(panel.expanded.as_ref().unwrap().detail.is_none());
+        panel.receive(&reply(current,3,target,"New description"));
+        assert_eq!(panel.expanded.as_ref().unwrap().detail.as_ref().unwrap().description,"New description");
+        board(&mut panel, 3, 2, false);
+        assert!(panel.expanded.is_none());
     }
 
     #[test]
