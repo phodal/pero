@@ -499,9 +499,9 @@ impl Workbench {
                             .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(id.clone()))))))
 
             }))
-            .when(EVIDENCE.iter().any(|(key, _)| detail[*key].is_object()), |el| el
+            .when(EVIDENCE.iter().any(|(key, _)| detail[*key].is_object() || detail["outputs"][*key].is_object()), |el| el
                 .child(div().flex().flex_wrap().gap(px(6.)).children(EVIDENCE.into_iter().enumerate().filter_map(|(index, (key,label))| {
-                    if !detail[key].is_object() { return None; }
+                    if !detail[key].is_object() && !detail["outputs"][key].is_object() { return None; }
                     Some(Button::new(("delivery-evidence", index)).outline().small().label(self.t(label))
                         .disabled(self.deliveries.pending.is_some())
                         .on_click(cx.listener(move |this, _, _, cx| {

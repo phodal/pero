@@ -46,11 +46,12 @@ type DeliveryRecord struct {
 
 type DeliveryView struct {
 	DeliveryRecord
-	AnalysisRun       *DeliveryRunView `json:"analysis_run,omitempty"`
-	AnalysisRetryRun  *DeliveryRunView `json:"analysis_retry_run,omitempty"`
-	ImplementationRun *DeliveryRunView `json:"implementation_run,omitempty"`
-	VerificationRun   *DeliveryRunView `json:"verification_run,omitempty"`
-	Campaign          *CampaignRecord  `json:"campaign,omitempty"`
+	AnalysisRun       *DeliveryRunView                         `json:"analysis_run,omitempty"`
+	AnalysisRetryRun  *DeliveryRunView                         `json:"analysis_retry_run,omitempty"`
+	ImplementationRun *DeliveryRunView                         `json:"implementation_run,omitempty"`
+	VerificationRun   *DeliveryRunView                         `json:"verification_run,omitempty"`
+	Campaign          *CampaignRecord                          `json:"campaign,omitempty"`
+	Outputs           map[DeliveryOutputKind]DeliveryOutputRef `json:"outputs,omitempty"`
 }
 
 type DeliveryRunView struct {
@@ -235,7 +236,12 @@ func (s *Store) ClientDelivery(ctx context.Context, client *Client, project, id 
 	if err != nil {
 		return DeliveryView{}, err
 	}
-	return s.projectDelivery(ctx, client, record)
+	view, err := s.projectDelivery(ctx, client, record)
+	if err != nil {
+		return DeliveryView{}, err
+	}
+	view.Outputs, err = deliveryOutputRefs(ctx, s.pool, id)
+	return view, err
 }
 
 func (s *Store) projectDelivery(ctx context.Context, client *Client, record DeliveryRecord) (DeliveryView, error) {
@@ -309,6 +315,20 @@ func (s *Store) ClientWriteDelivery(ctx context.Context, client *Client, project
 		}
 		if err := manifest.validateAppend(prior.DeliveryManifest); err != nil {
 			return DeliveryRecord{}, err
+		}
+		outputs, err := deliveryOutputRefs(ctx, tx, id)
+		if err != nil {
+			return DeliveryRecord{}, err
+		}
+		for kind := range outputs {
+			if manifest.evidence(string(kind)).evidence != nil {
+				return DeliveryRecord{}, ErrConflict
+			}
+		}
+		if _, published := outputs[DeliveryProposal]; published && prior.Verification == nil && manifest.Verification != nil {
+			if _, err := recordedDeliveryDecision(ctx, tx, id); err != nil {
+				return DeliveryRecord{}, err
+			}
 		}
 		entry, err = readDelivery(tx.QueryRow(ctx, "UPDATE project_deliveries SET manifest=$2 WHERE id=$1 RETURNING "+deliveryColumns, id, raw))
 		if err != nil {

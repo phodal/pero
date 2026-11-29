@@ -6,6 +6,7 @@ go_library(
         "campaign_review.go",
         "campaigns.go",
         "delivery.go",
+        "delivery_outputs.go",
         "clients.go",
         "project_sources.go",
         "artifacts.go",
