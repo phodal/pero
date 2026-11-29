@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { capabilityOutcome, createCapabilitySnapshot } from '../../packages/app-sdk/src/capability-client.mjs';
@@ -24,6 +25,17 @@ test('Electron dispatch matches the protocol corpus', () => {
     assert.equal(item.remote, false, item.id);
     assert.equal(result.route.startsWith('/host/'), true, item.id);
   }
+});
+
+test('session soft-fail distinguishes absent Run from transport failures', () => {
+  const result = spawnSync(process.execPath, ['--test', 'web/protocol-harness/session-soft-fail.test.mjs'], {
+    encoding: 'utf8',
+  });
+  if (result.status !== 0) {
+    console.log(result.stdout);
+    console.error(result.stderr);
+  }
+  assert.equal(result.status, 0);
 });
 
 test('version negotiation fails closed before a transport call', () => {
