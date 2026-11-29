@@ -40,9 +40,10 @@ func (a *API) observeWorkerAgents(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) claim(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		RequestID     string `json:"request_id"`
-		InstanceID    string `json:"instance_id"`
-		RuntimePodUID string `json:"runtime_pod_uid,omitempty"`
+		RequestID     string                        `json:"request_id"`
+		InstanceID    string                        `json:"instance_id"`
+		RuntimePodUID string                        `json:"runtime_pod_uid,omitempty"`
+		Accelerator   *store.AcceleratorObservation `json:"accelerator,omitempty"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -51,7 +52,11 @@ func (a *API) claim(w http.ResponseWriter, r *http.Request) {
 		invalid(w)
 		return
 	}
-	run, err := a.db.Claim(r.Context(), workerID(r), in.InstanceID, in.RequestID, in.RuntimePodUID)
+	var observation store.AcceleratorObservation
+	if in.Accelerator != nil {
+		observation = *in.Accelerator
+	}
+	run, err := a.db.ClaimObserved(r.Context(), workerID(r), in.InstanceID, in.RequestID, in.RuntimePodUID, observation)
 	if err != nil {
 		failure(w, err)
 		return

@@ -14,6 +14,15 @@ func (s *Store) Claim(ctx context.Context, worker, instance, request string, run
 	if len(runtimePodUID) > 0 {
 		podUID = runtimePodUID[0]
 	}
+	return s.claimObserved(ctx, worker, instance, request, podUID, AcceleratorObservation{})
+}
+
+func (s *Store) ClaimObserved(ctx context.Context, worker, instance, request, runtimePodUID string, observation AcceleratorObservation) (*Run, error) {
+	return s.claimObserved(ctx, worker, instance, request, runtimePodUID, observation)
+}
+
+func (s *Store) claimObserved(ctx context.Context, worker, instance, request, podUID string, observation AcceleratorObservation) (*Run, error) {
+	availability, backend, memory := observationParameters(observation)
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -60,11 +69,12 @@ func (s *Store) Claim(ctx context.Context, worker, instance, request string, run
 	if !occupied {
 		var runID string
 		err = tx.QueryRow(ctx, `SELECT id FROM runs WHERE status='queued' AND `+workerMatchesSpec+` AND `+workerAgentAvailable("$7")+`
+			AND `+acceleratorClaimPredicate+` AND `+sharingClaimPredicate+`
 			AND (target_worker_id IS NULL OR target_worker_id=$3)
 			AND (($4=false AND NOT EXISTS(SELECT 1 FROM runtime_bindings b WHERE b.run_id=runs.id)) OR ($4=true AND EXISTS(
 			SELECT 1 FROM runtime_bindings b WHERE b.run_id=runs.id AND b.worker_id=$3 AND b.phase='ready'
 			AND ($6='isolated-agent-v1' OR b.pod_uid=$5) AND b.valid_until>clock_timestamp())))
-			ORDER BY created_at,id FOR UPDATE SKIP LOCKED LIMIT 1`, a.projects, a.capabilities, worker, a.runtimeOnly, podUID, a.runtimeProfile, a.availableAgents).Scan(&runID)
+			ORDER BY created_at,id FOR UPDATE SKIP LOCKED LIMIT 1`, a.projects, a.capabilities, worker, a.runtimeOnly, podUID, a.runtimeProfile, a.availableAgents, availability, backend, memory).Scan(&runID)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return nil, err
 		}
