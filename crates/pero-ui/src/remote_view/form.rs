@@ -16,7 +16,14 @@ impl Workbench {
             .map(|cap| string(cap, "agent_id").to_string())
             .collect::<std::collections::BTreeSet<_>>();
         let chat = self.chat.read(cx);
-        if agents.is_empty() {
+        let has_legacy_worker = self.remote.workers().iter().any(|worker| {
+            worker["enabled"].as_bool() != Some(false)
+                && worker["projects"].as_array().is_some_and(|projects| {
+                    projects.iter().any(|id| id.as_str() == Some(&project))
+                })
+                && worker["capabilities"].as_array().is_none_or(Vec::is_empty)
+        });
+        if agents.is_empty() || has_legacy_worker {
             agents.extend(chat.agents.iter().map(|entry| entry.id.clone()));
         }
         agents.insert(agent.clone());

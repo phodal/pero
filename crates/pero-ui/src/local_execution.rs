@@ -215,14 +215,19 @@ impl Workbench {
             project_ids.dedup();
         }
         let no_projects = project_ids.is_empty();
-        let agents = self
+        let mut agents = self
             .chat
             .read(cx)
             .agents
             .iter()
             .filter(|agent| agent.available || local.agent_ids.contains(&agent.id))
-            .cloned()
+            .map(|agent| (agent.id.clone(), agent.name.clone(), agent.available))
             .collect::<Vec<_>>();
+        for id in &local.agent_ids {
+            if !agents.iter().any(|(known, _, _)| known == id) {
+                agents.push((id.clone(), id.clone(), false));
+            }
+        }
         let project_label = if local.project_id.is_empty() {
             self.t("worker.local.select_project").into()
         } else {
@@ -239,7 +244,7 @@ impl Workbench {
             && !local.path.is_empty()
             && project_ids.contains(&local.project_id)
             && !local.agent_ids.is_empty()
-            && local.agent_ids.iter().all(|id| agents.iter().any(|agent| agent.id == *id && agent.available));
+            && local.agent_ids.iter().all(|id| agents.iter().any(|(known, _, available)| known == id && *available));
         let field = |label: &str, element: AnyElement| {
             div()
                 .flex()
@@ -313,13 +318,14 @@ impl Workbench {
                 .child(field(self.t("worker.local.directory"),Button::new("local-worker-directory").outline().w_full().justify_start().icon(IconName::Folder)
                     .label(path_label).tooltip(local.path.clone()).disabled(busy).on_click(cx.listener(|this,_,_,cx|this.command(json!({"action":"choose_worker_workspace"}),cx))).into_any_element()))
                 .child(field(self.t("worker.local.agent"),div().flex().flex_wrap().gap(px(12.))
-                    .children(agents.iter().map(|agent| {
-                        let id = agent.id.clone();
+                    .children(agents.iter().map(|(id, name, available)| {
+                        let id = id.clone();
+                        let checked = local.agent_ids.contains(&id);
                         let workbench = agent_workbench.clone();
                         Checkbox::new(SharedString::from(format!("local-worker-agent-{id}")))
-                            .label(agent.name.clone())
-                            .checked(local.agent_ids.contains(&id))
-                            .disabled(busy || local.agent_ids.len() >= 16 && !local.agent_ids.contains(&id))
+                            .label(name.clone())
+                            .checked(checked)
+                            .disabled(busy || !checked && (!*available || local.agent_ids.len() >= 16))
                             .on_click(move |checked, _, cx| {
                                 let _ = workbench.update(cx, |this, cx| {
                                     if *checked {

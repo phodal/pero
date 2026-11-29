@@ -371,3 +371,20 @@ the provider. The older adapter returned that error as message text and still
 sent `end_turn`; a succeeded Run therefore did not satisfy the probe check.
 The passing run selected a supported model from the adapter's advertised
 catalogue. This used a real model and a local control plane on one host.
+
+### Review follow-up for PR #284
+
+- Replayed listing and enrollment with the published macOS arm64 Electron
+  `v0.1.0-dev.20261112` package. The package checksum and the copied App signature
+  verified. The legacy client rejected a deliberately injected rich response,
+  recovered the same committed enrollment receipt with the identity response,
+  and started its bundled Worker. The development client received the observed
+  capability from the same Go server.
+- PostgreSQL regression tests reject placement and claim with a fresh empty
+  report. After aging the report past its window, the original compatible Run
+  is claimable by a Worker that sends no Agent reports. An authenticated report
+  with more than 256 local pairs keeps only the device's enrolled pairs.
+- Worker subprocess tests check that a missing or unreadable Agent catalogue
+  never consumes a new Run, including when an older Server has no report route.
+- Mixed Worker fleets retain the local Agent choices needed for operator-provisioned
+  Workers. A saved Agent that disappears from the catalogue remains removable.
