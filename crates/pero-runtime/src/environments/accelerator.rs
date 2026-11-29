@@ -163,6 +163,23 @@ pub fn match_accelerator(
     }
 }
 
+/// CPU work stays eligible when the probe is unknown. A GPU requirement uses
+/// the same match as `match_accelerator` and is not eligible when that match fails.
+pub enum DispatchClass {
+    Cpu,
+    Accelerator(AcceleratorRequirement),
+}
+
+pub fn admit_dispatch(
+    class: &DispatchClass,
+    observation: &AcceleratorObservation,
+) -> Result<(), AcceleratorMismatch> {
+    match class {
+        DispatchClass::Cpu => Ok(()),
+        DispatchClass::Accelerator(requirement) => match_accelerator(requirement, observation),
+    }
+}
+
 /// `nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader,nounits`.
 /// A command that did not run stays Unknown. An explicit empty device list is Absent.
 pub fn observation_from_nvidia_smi(
@@ -339,6 +356,14 @@ mod tests {
                 "{name}"
             );
         }
+        assert!(admit_dispatch(&DispatchClass::Cpu, &AcceleratorObservation::unknown()).is_ok());
+        assert_eq!(
+            admit_dispatch(
+                &DispatchClass::Accelerator(requirement.clone()),
+                &AcceleratorObservation::unknown()
+            ),
+            Err(AcceleratorMismatch::UnknownAvailability)
+        );
         assert!(AcceleratorRequirement::new(AcceleratorBackend::Unknown, 1).is_err());
         assert!(
             AcceleratorObservation::present(AcceleratorBackend::Cuda, " ", Some(1), None).is_err()
