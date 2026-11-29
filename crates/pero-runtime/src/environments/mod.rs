@@ -1,6 +1,8 @@
 //! Scientific execution conditions. No processes, clock, storage or authority.
+mod accelerator;
 mod composition;
 mod batch;
+pub use accelerator::*;
 pub use batch::*;
 mod matching;
 mod model;

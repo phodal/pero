@@ -1,7 +1,9 @@
 //! Host I/O adapters. Scientific method owners supply the frozen invocation and
 //! retain budgets, attempt records, verification, and acceptance.
+mod accelerator;
 mod compose;
 mod docker;
+pub use accelerator::discover_local_accelerator;
 mod receipt;
 mod remote_method;
 pub use remote_method::{QUADRATURE, Quadrature};
