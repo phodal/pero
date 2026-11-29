@@ -19,7 +19,14 @@ func workerIdentityOf(worker store.Worker) workerIdentity {
 }
 
 func respondWorkers(w http.ResponseWriter, r *http.Request, workers []store.Worker) {
-	if r.URL.Query().Get("view") == "observed" {
+	query := r.URL.Query()
+	if query.Get("view") == "observed" {
+		// The previous observed response is also consumed by closed-schema clients.
+		if query.Get("include") != "mcp_tools" {
+			for i := range workers {
+				workers[i].MCPInventory = nil
+			}
+		}
 		respond(w, http.StatusOK, map[string][]store.Worker{"workers": workers})
 		return
 	}

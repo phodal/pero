@@ -619,6 +619,9 @@
           "$ref": "#/$defs/WorkerCapability"
         },
         {
+          "$ref": "#/$defs/WorkerMcpInventory"
+        },
+        {
           "$ref": "#/$defs/WorkerAgentAvailability"
         },
         {
@@ -1639,6 +1642,12 @@
             "$ref": "#/$defs/WorkerCapability"
           }
         },
+        "mcp_inventory": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkerMcpInventory"
+          }
+        },
         "current_run_id": {
           "type": "string"
         },
@@ -1696,6 +1705,12 @@
         },
         "agent_id": {
           "$ref": "#/$defs/Id"
+        },
+        "mcp_servers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkerMcpServer"
+          }
         }
       },
       "required": [
@@ -1755,6 +1770,53 @@
       "required": [
         "worker",
         "token"
+      ],
+      "additionalProperties": false
+    },
+    "WorkerMcpInventory": {
+      "title": "WorkerMcpInventory",
+      "type": "object",
+      "properties": {
+        "project_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "workspace_key": {
+          "$ref": "#/$defs/Id"
+        },
+        "agent_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "mcp_servers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkerMcpServer"
+          }
+        }
+      },
+      "required": [
+        "project_id",
+        "workspace_key",
+        "agent_id",
+        "mcp_servers"
+      ],
+      "additionalProperties": false
+    },
+    "WorkerMcpServer": {
+      "title": "WorkerMcpServer",
+      "type": "object",
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/Id"
+        },
+        "tools": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          }
+        }
+      },
+      "required": [
+        "name"
       ],
       "additionalProperties": false
     },

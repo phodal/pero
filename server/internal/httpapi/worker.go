@@ -30,12 +30,20 @@ func (a *API) observeWorkerAgents(w http.ResponseWriter, r *http.Request) {
 			invalid(w)
 			return
 		}
+		if agent.MCPServers != nil {
+			for _, server := range *agent.MCPServers {
+				if !server.Valid() {
+					invalid(w)
+					return
+				}
+			}
+		}
 	}
 	if err := a.db.ObserveWorkerAgents(r.Context(), workerID(r), in.Agents); err != nil {
 		failure(w, err)
 		return
 	}
-	respond(w, http.StatusOK, struct{}{})
+	respond(w, http.StatusOK, map[string]bool{"mcp_inventory": true})
 }
 
 func (a *API) claim(w http.ResponseWriter, r *http.Request) {
