@@ -179,3 +179,44 @@ window was inspected at the default size. The settings controls in that
 window were not reliably available to the UI automation, so the size-24
 Native visual layout remains unverified; the probe confirms computed WebView
 sizes, not that visual judgment.
+
+## Native Settings shell and shared controls
+
+The macOS arm64 Native preview used `4254b0830` plus the current workspace
+changes and a disposable profile connected to the existing loopback service.
+At 760 × 673 logical pixels, the dark window was inspected on Appearance,
+MCP connectors, Browser settings, Computer Use, and keyboard shortcut reset.
+The light window was inspected on MCP connectors and its enable confirmation.
+
+- The icon sidebar and page header use the existing Settings navigation
+  state. General, Appearance, provider, memory and connection pages use the
+  shared settings surface or field controls.
+- MCP moved explanatory copy into About. An empty session list is one row.
+  Adding a loopback fixture saved it disabled. Its enable confirmation showed
+  the scope and the shared footer, and Escape returned to the page with the
+  connector still disabled.
+- Browser settings showed the current conversation, pairing status and the
+  primary pairing action. More actions exposed the five existing secondary
+  actions. No browser was paired during this visual check.
+- Computer Use showed Accessibility and Screen Recording status beside each
+  System Settings action and retained the existing helper and refresh paths.
+  The preview did not change system permissions.
+- The shortcut reset dialog was opened and dismissed. No shortcuts were reset.
+
+Native build, wasm32 compile check and the repository TypeScript, generated
+contract and locale checks passed. The Electron runtime and distribution
+packages were outside this check.
+
+The final Settings pass moved General, Appearance typography, keyboard
+shortcuts, and Models & Agents to the shared `pero_theme::settings_rows`
+surface. The rows retain existing preference writes, shortcut edits and
+Agent launch actions. GitHub Connector now shows the verified connection
+summary or the sign-in entry. The access token form opens on demand and
+Cancel clears the draft token. Memory separates engine settings and editable
+sources. The Built-in Agent and Memory pages use the same About dialog as
+the connector settings.
+
+In the macOS arm64 development window, the three typography controls opened
+independently in the grouped surface. A duplicate element ID found during
+that check was scoped to its row, then rechecked on the rebuilt preview.
+See the PR for visual acceptance of the remaining pages and connection states.
