@@ -26,6 +26,10 @@ const statePrompts=new Map([
   ['Claim the first Team display task',{task_id:'1',expected_revision:2,action:'claim'}],
   ['Complete the first Team display task',{task_id:'1',expected_revision:3,action:'complete'}],
 ]);
+const goalObjective='Verify the saved Desktop Goal';
+const goalRoundReply='Recorded the seeded Goal round.';
+const goalProbe='Check retained Goal conversation';
+const goalProbeReply='Ordinary follow-up reached the model.';
 const created=new Map();
 const {server,url}=await listenJson((_req,res,body)=>{
   modelRequests++;
@@ -36,6 +40,18 @@ const {server,url}=await listenJson((_req,res,body)=>{
     // is not a task subject and would exceed the tool's 200-character limit.
     assert.equal(typeof last.content,'string');
     const subject=last.content.split('\n',1)[0];
+    if(subject.startsWith('Goal round 1/1.') && subject.includes(goalObjective)){
+      streamCompletion(res,{id,model:body.model,finish:'stop',delta:{content:goalRoundReply}});
+      return;
+    }
+    if(subject===goalProbe){
+      const history=JSON.stringify(body.messages);
+      assert.ok(history.includes(goalRoundReply),'the seeded model turn must survive reconnection');
+      assert.doesNotMatch(history,/\/goal status|\/goal start|Rounds: 1\/1 \(round-limit\)|Ref: [a-zA-Z0-9_-]+@1/,
+        'local slash commands and status receipts are not model history');
+      streamCompletion(res,{id,model:body.model,finish:'stop',delta:{content:goalProbeReply}});
+      return;
+    }
     const edit=subject===editPrompt;
     const state=statePrompts.get(subject);
     assert.ok(edit || state || fixtureSubjects.has(subject),'unexpected user prompt for the fixture');
@@ -128,7 +144,7 @@ async function configure(thread,value){
   send({action:'configure',thread_id:thread,config_id:'team',value});
   await waitKind(thread,'configuration_changed',after);
 }
-async function checkElectron(boards, sessionIds){
+async function checkElectron(boards, sessionIds, savedGoalStatus){
   const {expect}=await import('@playwright/test');
   const {electron}=await import('../e2e/electron.mjs');
   const out=join(repo,'test-results/dsh-team-board');
@@ -401,6 +417,37 @@ async function checkElectron(boards, sessionIds){
     assert.equal(modelRequests,originalRequests+20,'only the ten explicit fixture turns can run inference');
     assert.deepEqual(rendererErrors,[]);
     console.log('Electron Team board: real clicks on two saved roots, live mode and task updates, no extra inference');
+
+    phase='type and submit saved Goal status in the actual composer';
+    await click(state=>state.teamButtonBounds);
+    await expect.poll(async()=>(await snapshot()).teamBoard?.open,poll).toBe(false);
+    const typeAndSend=async text=>{
+      await click(state=>state.composerBounds?.input);
+      await expect.poll(async()=>(await snapshot()).composerFocused,poll).toBe(true);
+      await page.keyboard.type(text);
+      await expect.poll(async()=>(await snapshot()).composer,poll).toBe(text);
+      await page.keyboard.press('Enter');
+    };
+    const finished=()=>receipts.filter(event=>event.thread===a && event.kind==='turn_finished').length;
+    const messages=async()=>active(await snapshot()).messages.map(message=>message.text);
+    const priorStatusCount=(await messages()).filter(text=>text===savedGoalStatus).length;
+    const beforeStatus=finished();
+    const beforeGoalRequests=modelRequests;
+    await typeAndSend('/goal status');
+    await expect.poll(finished,poll).toBe(beforeStatus+1);
+    await expect.poll(async()=>(await messages()).filter(text=>text===savedGoalStatus).length,poll).toBe(priorStatusCount+1);
+    assert.deepEqual((await messages()).slice(-2),['/goal status',savedGoalStatus]);
+    assert.equal(modelRequests,beforeGoalRequests,'checking a saved Goal must not call the model');
+    await page.screenshot({path:join(out,'goal-saved-status.png')});
+
+    phase='send the next ordinary chat without leaking local Goal command or status';
+    await typeAndSend(goalProbe);
+    await expect.poll(finished,poll).toBe(beforeStatus+2);
+    await expect.poll(async()=>(await messages()).at(-1),poll).toBe(goalProbeReply);
+    assert.equal(modelRequests,beforeGoalRequests+1);
+    assert.deepEqual(modelErrors,[]);
+    console.log('Electron saved Goal: real composer input, exact persisted status, no inference or model-history leakage');
+
   } catch(error) {
     const state=await snapshot?.().catch(()=>null);
     await Promise.allSettled([
@@ -477,6 +524,14 @@ try{
   assert.deepEqual(recovered.tasks,first.tasks);
   assert.equal(modelRequests,4,'only the two seeded turns can run inference');
   if(withElectron){
+    const seedStart=events.length;
+    send({action:'prompt',thread_id:'team-a',text:`/goal start 1 ${goalObjective}`});
+    const seeded=await waitFor('seeded Goal status',event=>event.thread_id==='team-a' &&
+      event.kind==='session_update' && event.data?.content?.text?.startsWith('Goal: '+goalObjective),seedStart);
+    await waitKind('team-a','turn_finished',seedStart);
+    const savedGoalStatus=seeded.data.content.text;
+    assert.match(savedGoalStatus,/^Goal: Verify the saved Desktop Goal\nRounds: 1\/1 \(round-limit\)\nRef: [a-zA-Z0-9_-]+@1$/);
+    assert.equal(modelRequests,5,'seeding a one-round Goal adds exactly one provider request');
     for(const thread of ['team-a','team-b']){
       const after=events.length;
       send({action:'close',thread_id:thread});
@@ -484,7 +539,7 @@ try{
     }
     await stopPeer();
     await checkElectron({'team-a':recovered,'team-b':second},
-      {'team-a':readyA.sessionId,'team-b':readyB.sessionId});
+      {'team-a':readyA.sessionId,'team-b':readyB.sessionId},savedGoalStatus);
   }
   assert.deepEqual(modelErrors,[]);
   assert.equal(created.size,0);
