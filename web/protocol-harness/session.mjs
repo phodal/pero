@@ -117,16 +117,27 @@ export async function runProtocolSlice({ origin, corpus, pdfBytes, fetchImpl = g
     kind: 'control_plane_run', ownerHost: corpus.runOwner, project: corpus.project,
     id: corpus.runId, generation: 1, scope: corpus.project,
   };
-  const observed = await observeRun(runs, {
-    binding, request: { operation: 'status', requestId, inputHash: 'same', generation: 1 },
-  });
-  const disconnected = await observeRun(runs, {
-    binding, knownStatus: observed.status,
-    request: { operation: 'status', requestId: `disconnect-${stamp}`, inputHash: 'same', generation: 1, consumerClosed: true },
-  });
-  const replay = await observeRun(runs, {
-    binding, request: { operation: 'status', requestId, inputHash: 'same', generation: 1 },
-  });
+  // Production may have no seeded Run. Import still succeeded; observe stays unknown.
+  let observed;
+  let disconnected;
+  let replay;
+  try {
+    observed = await observeRun(runs, {
+      binding, request: { operation: 'status', requestId, inputHash: 'same', generation: 1 },
+    });
+    disconnected = await observeRun(runs, {
+      binding, knownStatus: observed.status,
+      request: { operation: 'status', requestId: `disconnect-${stamp}`, inputHash: 'same', generation: 1, consumerClosed: true },
+    });
+    replay = await observeRun(runs, {
+      binding, request: { operation: 'status', requestId, inputHash: 'same', generation: 1 },
+    });
+  } catch (error) {
+    if (!error || error.code !== 'unknown') throw error;
+    observed = { outcome: 'unknown', effect: 'none' };
+    disconnected = { outcome: 'unknown', effect: 'none' };
+    replay = { outcome: 'unknown', effect: 'none' };
+  }
   return {
     me, opened, first, second, imported, reopened, observed, disconnected, replay, digest,
     disconnectStatus: observeStatus.get(`disconnect-${stamp}`),
