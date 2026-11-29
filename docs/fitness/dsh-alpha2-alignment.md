@@ -154,8 +154,10 @@ The native Go ACP harness now has an opt-in bounded Goal slice. Start
 `pero-agent-acp` with `--enable-goal`, then send one text block via
 `session/prompt`:
 
-- `/goal start 2 Verify the recorded result` starts a new revision and runs up
+- `/goal start 2 Verify the recorded result` creates a new Goal and runs up
   to two rounds in the same conversation.
+  An unfinished Goal stays current after interruption or quota exhaustion.
+  Use `/goal edit` to revise it, or explicitly complete it before starting another.
 - `/goal status` reads the current objective, consumed rounds, stop status and
   exact `id@revision`.
 - `/goal edit <id@revision> <rounds or -> [objective]` updates the cap and/or

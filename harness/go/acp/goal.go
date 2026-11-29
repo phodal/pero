@@ -137,6 +137,11 @@ func foldGoal(events []harness.Event) goalState {
 	return state
 }
 
+// A stopped or exhausted Goal remains current until explicitly completed.
+func (g goalState) canCreate() bool {
+	return g.ID == "" || g.Stop == string(goalCompleted)
+}
+
 func (g goalState) canRun() bool {
 	return g.ID != "" && g.Rounds < g.Limit && g.Stop != string(goalCompleted)
 }
@@ -183,6 +188,9 @@ func (s *Server) runGoalCommand(ctx context.Context, record *activeSession, inpu
 		objective = strings.TrimSpace(objective)
 		if err != nil || limit < 1 || limit > goalMaxRounds || objective == "" || len(objective) > 4096 {
 			return "", invalidError("usage: /goal start <1-10 rounds> <objective up to 4096 bytes>")
+		}
+		if !state.canCreate() {
+			return "", invalidError("complete the existing Goal before creating another")
 		}
 		id, err := randomSessionID()
 		if err != nil {

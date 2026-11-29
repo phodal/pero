@@ -69,7 +69,7 @@ func planGoalMutation(state goalState, args goalMutationArgs, newID string) (goa
 	m := goalMutation{before: state.ref(), state: state}
 	switch args.Action {
 	case "create":
-		if state.ID != "" && state.Stop != string(goalCompleted) {
+		if !state.canCreate() {
 			return m, errors.New("complete the existing Goal before creating another")
 		}
 		next := goalDefinition{ID: newID, Revision: 1, Limit: goalDefaultDelegatedRounds}

@@ -120,6 +120,18 @@ func TestGoalACPExplicitResumeAndCap(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect(second, "/goal status", "end_turn")
+	assertStartRejected := func() {
+		t.Helper()
+		journal := record.agent.Session()
+		before := journal.Events()
+		if _, err := run(second, "/goal start 1 Accidentally replace the current Goal"); err == nil || err.Code != -32602 || !strings.Contains(err.Message, "complete the existing Goal") {
+			t.Fatalf("unfinished Goal replacement was not rejected: %+v", err)
+		}
+		if after := journal.Events(); len(after) != len(before) || foldGoal(after) != foldGoal(before) {
+			t.Fatal("rejecting an unfinished Goal replacement changed its journal or current state")
+		}
+	}
+	assertStartRejected()
 	check("Goal round 1/2")
 	expect(second, "/goal resume", "end_turn")
 	expect(second, "/goal resume", "end_turn")
@@ -127,9 +139,18 @@ func TestGoalACPExplicitResumeAndCap(t *testing.T) {
 	if state := foldGoal(record.agent.Session().Events()); state.Rounds != 2 || state.Stop != "round-limit" {
 		t.Fatalf("resumed Goal did not stop at its original cap: %+v", state)
 	}
+	assertStartRejected() // Exhausting the round budget is not completion.
+	check("Goal round 1/2", "Goal round 2/2")
+	old := foldGoal(record.agent.Session().Events())
 	expect(second, "/goal complete", "end_turn")
 	expect(second, "/goal resume", "end_turn")
 	check("Goal round 1/2", "Goal round 2/2")
+	expect(second, "/goal start 1 Verify the new result", "end_turn")
+	check("Goal round 1/2", "Goal round 2/2", "Goal round 1/1")
+	next := foldGoal(record.agent.Session().Events())
+	if next.ID == "" || next.ID == old.ID || next.Revision != 1 || next.Rounds != 1 || next.Objective != "Verify the new result" {
+		t.Fatalf("explicit completion did not allow a fresh Goal: old=%+v next=%+v", old, next)
+	}
 }
 
 func TestGoalWaitsForOwnedDescendantsBetweenRounds(t *testing.T) {
