@@ -16,6 +16,7 @@ type PlanRef struct {
 	Digest     string `json:"plan_digest"`
 	TrialCount int    `json:"trial_count"`
 	Mode       string `json:"mode,omitempty"`
+	InFlight   int    `json:"in_flight,omitempty"`
 }
 
 type Action string
@@ -30,9 +31,14 @@ type TrialCommand struct {
 	CampaignID string
 	Index      int
 	Action     Action
+	// Operation is the matrix attempt id. An empty value keeps the ordered trial id.
+	Operation string `json:"operation_id,omitempty"`
 }
 
 func (c TrialCommand) OperationID() string {
+	if c.Operation != "" {
+		return c.Operation
+	}
 	return c.CampaignID + "-trial-" + strconv.Itoa(c.Index+1)
 }
 
@@ -94,6 +100,7 @@ type Progress struct {
 	Evidence        []Evidence  `json:"evidence,omitempty"`
 	Gate            *ReviewGate `json:"review_gate,omitempty"`
 	Decision        *Decision   `json:"decision,omitempty"`
+	Matrix          *Matrix     `json:"matrix,omitempty"`
 }
 
 func Start(plan PlanRef) Progress {

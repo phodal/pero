@@ -115,4 +115,47 @@ func TestInputMatrix(t *testing.T) {
 	if _, err := OpenMatrix("batch", "lab", []string{"not-a-digest"}, 1); err == nil {
 		t.Fatal("short digest opened")
 	}
+	opened, err := OpenMatrix("batch", "lab", []string{digest, other}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	queued, effects := opened.Drive(false, nil)
+	if len(effects) != 1 || effects[0].Action != Ensure || opened.Slots[0].Attempts[0].Status != NotStarted {
+		t.Fatalf("drive mutated the input or queued both: %+v", effects)
+	}
+	running, err := queued.Record(effects[0].OperationID, Running, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, effects := running.Drive(false, nil)
+	if len(effects) != 1 || effects[0].Action != Observe || effects[0].OperationID != running.Slots[0].Attempts[0].OperationID || again.Slots[1].Attempts[0].Status != NotStarted || again.Slots[0].Attempts[0].Run == nil {
+		t.Fatalf("known run was ensured again: %+v", effects)
+	}
+	failed, err := running.Record(running.Slots[0].Attempts[0].OperationID, Failed, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	retried, effects := failed.Drive(false, []int{0, 1})
+	if len(retried.Slots[0].Attempts) != 2 || retried.Slots[0].Attempts[0].Status != Failed || len(effects) != 1 || effects[0].Action != Ensure || effects[0].Attempt != 2 {
+		t.Fatalf("selective retry %+v %+v", retried.Slots[0], effects)
+	}
+	if retried.Denominator() != 2 || retried.Slots[1].Attempts[0].Status != NotStarted {
+		t.Fatalf("retry changed the denominator: %+v", retried.Slots)
+	}
+	succeeded, err := retried.Record(effects[0].OperationID, Succeeded, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quiet, _ := succeeded.Drive(false, nil)
+	held, err := quiet.Record(quiet.Slots[1].Attempts[0].OperationID, Reconcile, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	visible, stops := held.Drive(true, []int{0})
+	if visible.Slots[1].Attempts[0].Status != Reconcile || len(visible.Slots[0].Attempts) != 2 || visible.Slots[0].Attempts[0].Status != Failed {
+		t.Fatalf("reconcile or the failed attempt disappeared: %+v", visible.Slots)
+	}
+	if len(stops) != 1 || stops[0].Action != Observe || visible.Settled() {
+		t.Fatalf("reconcile was not kept in flight: %+v %v", stops, visible.View())
+	}
 }

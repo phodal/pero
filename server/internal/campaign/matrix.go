@@ -7,9 +7,10 @@ import (
 	"github.com/phodal/pero/server/internal/runref"
 )
 
-// An input matrix is independent of the one-in-flight campaign. Its effects
-// name operations for the existing Run owner; it does not dispatch them.
+// An input matrix is a finite campaign the existing orchestrator drives.
+// Its effects name operations for the existing Run owner; it does not dispatch them.
 const (
+	InputMatrix     = "input_matrix_v1"
 	MaxMatrixInputs = 32
 	MaxInFlight     = 4
 )
@@ -71,6 +72,128 @@ func OpenMatrix(id, project string, digests []string, inFlight int) (Matrix, err
 }
 
 func (m Matrix) Denominator() int { return len(m.Slots) }
+
+// Drive applies cancellation and selective retries, then names the Run operations
+// to perform now. An attempt that has left NotStarted is not ensured again when
+// its Run is already known. A failed attempt stays in the slot when a later
+// attempt is added. Reconcile stays visible and in flight.
+func (m Matrix) Drive(cancel bool, retries []int) (Matrix, []MatrixEffect) {
+	var effects []MatrixEffect
+	next := m
+	if cancel && !m.Cancelled {
+		var stops []MatrixEffect
+		next, stops = m.RequestCancel()
+		effects = append(effects, stops...)
+	}
+	if !next.Cancelled {
+		for _, index := range retries {
+			if retried, err := next.Retry(index); err == nil {
+				next = retried
+			}
+		}
+	}
+	ensured := map[string]bool{}
+	cancelledNow := map[string]bool{}
+	for _, effect := range effects {
+		if effect.Action == Cancel {
+			cancelledNow[effect.OperationID] = true
+		}
+	}
+	var queued []MatrixEffect
+	next, queued = next.Step()
+	for _, effect := range queued {
+		ensured[effect.OperationID] = true
+		effects = append(effects, effect)
+	}
+	for i := range next.Slots {
+		attempt := next.Slots[i].Attempts[len(next.Slots[i].Attempts)-1]
+		if ensured[attempt.OperationID] || cancelledNow[attempt.OperationID] {
+			continue
+		}
+		action := Action("")
+		switch attempt.Status {
+		case Queued:
+			if attempt.Run != nil {
+				action = Observe
+			} else {
+				action = Ensure
+			}
+		case Running:
+			if attempt.Run != nil {
+				action = Observe
+			}
+		case Stopping, Reconcile:
+			action = Observe
+		}
+		if action != "" {
+			effects = append(effects, MatrixEffect{
+				OperationID: attempt.OperationID, Action: action, Index: i, Attempt: attempt.Attempt,
+			})
+		}
+	}
+	return next, effects
+}
+
+// Settled is true when every slot's latest attempt is terminal. Reconcile and
+// a not-started attempt keep the denominator open.
+func (m Matrix) Settled() bool {
+	if len(m.Slots) == 0 {
+		return false
+	}
+	for _, slot := range m.Slots {
+		status := slot.Attempts[len(slot.Attempts)-1].Status
+		if status == NotStarted || occupies(status) {
+			return false
+		}
+	}
+	return true
+}
+
+// View projects the matrix onto the campaign progress. Every attempt remains on
+// the matrix, including a failed attempt that a later retry follows.
+func (m Matrix) View() Progress {
+	next := m.clone()
+	trials := make([]Trial, len(next.Slots))
+	failed := false
+	for i, slot := range next.Slots {
+		latest := slot.Attempts[len(slot.Attempts)-1]
+		trials[i] = Trial{OperationID: latest.OperationID, Status: latest.Status}
+		if latest.Run != nil {
+			ref := *latest.Run
+			trials[i].Run = &ref
+		}
+		if latest.Status == Failed || latest.Status == Rejected {
+			failed = true
+		}
+	}
+	phase := Dispatching
+	var outcome Outcome
+	switch {
+	case next.Settled() && next.Cancelled:
+		phase, outcome = Done, CampaignCancelled
+	case next.Settled() && failed:
+		phase, outcome = Done, ExecutionFailed
+	case next.Settled():
+		phase, outcome = Done, ExecutionCompleted
+	case next.Cancelled:
+		phase = Cancelling
+	default:
+		for _, slot := range next.Slots {
+			if occupies(slot.Attempts[len(slot.Attempts)-1].Status) {
+				phase = Waiting
+				break
+			}
+		}
+	}
+	return Progress{
+		Plan:            PlanRef{ID: next.ID, Project: next.Project, TrialCount: len(next.Slots), Mode: InputMatrix, InFlight: next.InFlight},
+		Phase:           phase,
+		Outcome:         outcome,
+		Trials:          trials,
+		CancelRequested: next.Cancelled,
+		Matrix:          &next,
+	}
+}
 
 func (m Matrix) Step() (Matrix, []MatrixEffect) {
 	next := m.clone()
