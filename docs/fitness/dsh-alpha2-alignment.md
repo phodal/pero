@@ -521,13 +521,13 @@ the adapter reports how many oldest occurrences must be omitted, before any
 upload or inference. The session journals that decision against exact message
 sequences and depth-first indexes, not attachment digests. Later requests send
 a placeholder for each selected occurrence without changing its attachment.
-An upload failure or confirmed stale ID checks the inline budget before
-serializing or dispatching a fallback. If it does not fit, the session records
+If initial Files resolution or a stale-ID refresh fails, Pero checks the
+inline budget before serializing or dispatching a fallback. If it does not fit, the session records
 the needed additional omissions before retry; only dispatched requests debit
 the fallback budget. A harness/JSONL loopback test crosses the count cap with identical
-user and tool-result attachments, observes stale-ID inline fallback, then
-reopens the session with a fresh adapter and verifies the old occurrence stays
-omitted while the later raster is uploaded again.
+user and tool-result attachments, observes stale-ID refresh, then reopens
+the session with a fresh adapter and verifies that the old occurrence stays
+omitted while the retained raster reuses its refreshed ID.
 
 An additional CLI flag, `--messages-files-reclaim`, allows bounded recovery
 from explicit Files storage/file-count errors. It defaults off, even when
@@ -545,19 +545,22 @@ falls back inline without deleting anything.
 If the Files-mode Messages request receives HTTP 400, 404 or 410 before
 streaming, and the structured error explicitly identifies one used ID as
 expired, deleted, missing or invalid, Pero tombstones that ID in the
-current endpoint/credential cache. It retries the same inference at most
-once, entirely inline. Each dispatched payload has its own budget slot,
-HTTP audit and durable wire-size receipt. Later Files requests may upload
-fresh bytes for the rejected mapping; unrelated IDs and credentials are
-unaffected. An unnamed or ambiguous rejection, other provider failure,
-or a truncated SSE stream does not trigger this fallback.
+current endpoint/credential cache. It reserves a replacement inference
+slot, resolves Files again, and retries at most once. A fresh ID can
+preserve a payload that does not fit inline. If resolution fails, the
+replacement may use inline images only after the existing byte/count
+preflight. A second named stale response invalidates that ID without
+another inference. Each dispatched payload has its own budget slot,
+HTTP audit and durable wire-size receipt. An unnamed or ambiguous
+rejection, unrelated provider failure, or truncated SSE never triggers
+this recovery.
 
 The pinned
 [DSH implementation](https://github.com/deepseek-ai/deepseek-harness/blob/4b399c39a6d1479cd84ca591b4d7c88e24d38a96/packages/llm/llm-deepseek/src/request-files.ts)
-may invalidate unnamed mappings and attempt replacement uploads during the
-same inference; Pero deliberately uses the narrower inline retry. A
-loopback Go adapter test checks exact body hashes, audit counts, restart
-cache behavior and the no-retry cases. Live-provider acceptance remains open.
+also permits invalidation for unnamed or multiple IDs; Pero keeps the
+individual exact-ID requirement. Loopback checks cover selective refresh,
+wire order, insufficient attempt budget, failed refresh and a second stale
+rejection. Live-provider acceptance remains open.
 
 ## Project Agent Host acceptance for Messages Files
 

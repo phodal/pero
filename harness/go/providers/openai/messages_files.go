@@ -87,9 +87,9 @@ type messagesFileUse struct {
 	image messages.ImageOccurrence
 }
 
-type messagesInlineRetry struct {
+type messagesFilesRetry struct {
 	files   []messagesFileUse
-	prepare func(context.Context) ([]byte, error)
+	prepare func(context.Context) ([]byte, []messagesFileUse, error)
 }
 
 func (a *Adapter) preferMessagesFiles(ctx context.Context, wire *messages.Request) ([]messagesFileUse, func()) {

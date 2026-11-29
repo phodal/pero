@@ -442,3 +442,179 @@ func TestDeepSeekFilesReportsRejectedNormalizedOccurrences(t *testing.T) {
 		})
 	}
 }
+
+func TestDeepSeekFilesRefreshesNamedRasterBeforeOffloading(t *testing.T) {
+	for _, tc := range []struct {
+		name                   string
+		budget, uploads, posts int
+	}{
+		{"fresh ID preserves all three", 3, 1, 2},
+		{"last slot is reserved for inference", 2, 0, 1},
+		{"refresh failed", 3, 1, 1},
+		{"fresh ID rejected again", 5, 1, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var uploads, prompts, audits atomic.Int32
+			var refresh atomic.Bool
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/v1/files" {
+					raw, err := fileBatchRaster(r)
+					if err != nil {
+						t.Error(err)
+						w.WriteHeader(http.StatusBadRequest)
+						return
+					}
+					cfg, err := png.DecodeConfig(bytes.NewReader(raw))
+					if err != nil {
+						t.Error(err)
+						w.WriteHeader(http.StatusBadRequest)
+						return
+					}
+					id := fmt.Sprintf("file-old-%d", cfg.Width)
+					if refresh.Load() {
+						uploads.Add(1)
+						if cfg.Width != 5 {
+							t.Errorf("unrelated cached raster was uploaded: %d", cfg.Width)
+						}
+						if tc.name == "refresh failed" {
+							w.WriteHeader(http.StatusServiceUnavailable)
+							return
+						}
+						id = "file-fresh-5"
+					}
+					w.Header().Set("Content-Type", "application/json")
+					_ = json.NewEncoder(w).Encode(map[string]any{
+						"type": "file", "id": id, "created_at": time.Now(),
+						"mime_type": "image/png", "size_bytes": len(raw),
+					})
+					return
+				}
+				var body struct {
+					Messages []struct {
+						Content []struct {
+							Type   string
+							Source struct {
+								Type   string
+								FileID string `json:"file_id"`
+							}
+						}
+					}
+				}
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					t.Error(err)
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				var seen []string
+				for _, msg := range body.Messages {
+					for _, block := range msg.Content {
+						if block.Type == "image" {
+							seen = append(seen, block.Source.FileID)
+						}
+					}
+				}
+				want := []string{"file-old-4", "file-old-5", "file-old-6"}
+				if refresh.Load() {
+					n := prompts.Add(1)
+					if n == 2 {
+						want[1] = "file-fresh-5"
+					}
+					if !slices.Equal(seen, want) || r.Header.Get("Anthropic-Beta") != messagesFilesBeta {
+						t.Errorf("inference %d: got %v, want %v", n, seen, want)
+					}
+					if n == 1 || tc.name == "fresh ID rejected again" {
+						w.Header().Set("Content-Type", "application/json")
+						w.WriteHeader(http.StatusBadRequest)
+						_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{
+							"type": "file_expired", "message": "file ID " + want[1] + " expired",
+						}})
+						return
+					}
+				}
+				w.Header().Set("Content-Type", "text/event-stream")
+				event(w, `{"type":"message_start","message":{"usage":{"input_tokens":1}}}`)
+				event(w, `{"type":"content_block_start","index":0,"content_block":{"type":"text","text":"Done"}}`)
+				event(w, `{"type":"content_block_stop","index":0}`)
+				event(w, `{"type":"message_delta","delta":{"stop_reason":"end_turn"}}`)
+				event(w, `{"type":"message_stop"}`)
+			}))
+			defer server.Close()
+
+			cfg := Config{
+				APIFormat: DeepSeekMessages, Endpoint: server.URL + "/v1/messages", APIKey: "synthetic", ProviderName: "fixture",
+				Models:                 []ModelConfig{{ID: "vision", MaxTokens: 128, InputModalities: []string{"text", "image"}}},
+				MessagesFilesDirectory: t.TempDir(), MessagesFilesKey: make([]byte, 32),
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			var images []harness.ContentBlock
+			var encodedBytes int64
+			for _, width := range []int{4, 5, 6} {
+				block := harness.ContentBlock{Type: harness.BlockImage, MIMEType: "image/png", Data: ownedPNG(t, width, 4)}
+				source, err := resolveMessagesImage(ctx, nil, block)
+				if err != nil {
+					t.Fatal(err)
+				}
+				encodedBytes += int64((len(source.Data) + 2) / 3 * 4)
+				images = append(images, block)
+			}
+			req := harness.GenerateRequest{Provider: "fixture", Model: "vision",
+				Messages: []harness.Message{{Role: harness.RoleUser, Content: images}}}
+			seed, err := New(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := seed.Generate(ctx, req, nil); err != nil {
+				t.Fatal(err)
+			}
+			refresh.Store(true)
+
+			cfg.MaxRequests = tc.budget
+			cfg.BeforeHTTPAttempt = func() error { audits.Add(1); return nil }
+			a, err := New(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.messagesImageLimits.inline = encodedBytes - 1 // all three fit Files, not inline
+
+			if tc.name == "fresh ID preserves all three" {
+				h, err := harness.Boot(ctx, harness.Options{Adapter: a})
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = h.Dispose(context.Background()); _ = h.Drain(context.Background()) })
+				agent, err := h.Agents().Create(ctx, harness.AgentOptions{Provider: "fixture", Model: "vision", CWD: t.TempDir()})
+				if err != nil {
+					t.Fatal(err)
+				}
+				result, err := agent.Prompt(ctx, harness.Message{Content: images})
+				if err != nil || result.Reason != harness.FinishStop {
+					t.Fatalf("refresh could not preserve the input: %+v %v", result, err)
+				}
+				for _, entry := range agent.Session().Events() {
+					if entry.Type == "image/offload" || entry.Type == "llm/retry" {
+						t.Fatalf("refresh changed the journal with %s", entry.Type)
+					}
+				}
+			} else {
+				_, err := a.Generate(ctx, req, nil)
+				failure := harness.ProviderFailureFromError(err)
+				if tc.name == "fresh ID rejected again" {
+					if failure.Status != http.StatusBadRequest || !a.messagesFiles.isStale("file-fresh-5") {
+						t.Fatalf("second rejection was not returned and invalidated: %+v", failure)
+					}
+				} else if failure.Code != harness.ImageOffloadRequiredCode || failure.OffloadImages == nil || *failure.OffloadImages != 1 {
+					t.Fatalf("unsafe inline fallback was not rejected before HTTP: %+v", failure)
+				}
+			}
+			wantAttempts := int64(tc.uploads + tc.posts)
+			if uploads.Load() != int32(tc.uploads) || prompts.Load() != int32(tc.posts) ||
+				int64(audits.Load()) != wantAttempts || a.requests.Load() != wantAttempts {
+				t.Fatalf("upload/inference/audit/budget %d/%d/%d/%d", uploads.Load(), prompts.Load(), audits.Load(), a.requests.Load())
+			}
+			if !a.messagesFiles.isStale("file-old-5") || a.messagesFiles.isStale("file-old-4") || a.messagesFiles.isStale("file-old-6") {
+				t.Fatal("stale recovery did not isolate exactly the named cached ID")
+			}
+		})
+	}
+}

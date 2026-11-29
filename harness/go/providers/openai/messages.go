@@ -22,7 +22,7 @@ import (
 // pumpMessages uses the same HTTP transport, auditing and cancellation
 // context as the other explicit provider protocols. The Messages decoder,
 // rather than the Chat [DONE] wrapper, owns terminal validation.
-func (a *Adapter) pumpMessages(ctx context.Context, payload []byte, route messages.ReplayRoute, fallback *messagesInlineRetry, out chan<- openAIStreamEvent) {
+func (a *Adapter) pumpMessages(ctx context.Context, payload []byte, route messages.ReplayRoute, fallback *messagesFilesRetry, out chan<- openAIStreamEvent) {
 	defer close(out)
 	send := func(event openAIStreamEvent) error {
 		select {
@@ -34,6 +34,10 @@ func (a *Adapter) pumpMessages(ctx context.Context, payload []byte, route messag
 	}
 	var response *http.Response
 	var err error
+	var files []messagesFileUse
+	if fallback != nil {
+		files = fallback.files
+	}
 	for {
 		post, err := http.NewRequestWithContext(ctx, http.MethodPost, a.messagesURL, bytes.NewReader(payload))
 		if err != nil {
@@ -45,7 +49,7 @@ func (a *Adapter) pumpMessages(ctx context.Context, payload []byte, route messag
 		post.Header.Set("User-Agent", "pero-agent/0.1")
 		post.Header.Set("X-API-Key", a.messagesKey)
 		post.Header.Set("Anthropic-Version", "2023-06-01")
-		if fallback != nil {
+		if len(files) != 0 {
 			post.Header.Set("Anthropic-Beta", messagesFilesBeta)
 		}
 		response, err = a.messagesClient.Do(post)
@@ -60,24 +64,26 @@ func (a *Adapter) pumpMessages(ctx context.Context, payload []byte, route messag
 			}
 			decodeErr := json.NewDecoder(io.LimitReader(response.Body, 8192)).Decode(&info)
 			_ = response.Body.Close()
-			if fallback != nil && decodeErr == nil {
-				stale := confirmedStaleMessagesID(response.StatusCode, info.Error.Type, info.Error.Code, info.Error.Message, fallback.files)
+			if len(files) != 0 && decodeErr == nil {
+				stale := confirmedStaleMessagesID(response.StatusCode, info.Error.Type, info.Error.Code, info.Error.Message, files)
 				if stale != "" {
 					a.messagesFiles.markStale(stale)
-					payload, err = fallback.prepare(ctx)
-					if err != nil {
-						_ = send(openAIStreamEvent{decoded: true, err: err})
-						return
+					if fallback != nil {
+						payload, files, err = fallback.prepare(ctx)
+						if err != nil {
+							_ = send(openAIStreamEvent{decoded: true, err: err})
+							return
+						}
+						fallback = nil // never dispatch a third inference for stale IDs
+						continue
 					}
-					fallback = nil
-					continue
 				}
 			}
 			status := response.StatusCode
 			message := fmt.Sprintf("messages adapter: HTTP %d: %s", status, http.StatusText(status))
 			code := httpErrorCode(status, info.Error.Type+" "+info.Error.Message)
-			if fallback != nil && decodeErr == nil && code == "INVALID_REQUEST" && status == http.StatusBadRequest {
-				if diagnosis := messagesFilesImageRejection(info.Error.Type, info.Error.Code, info.Error.Message, fallback.files); diagnosis != "" {
+			if len(files) != 0 && decodeErr == nil && code == "INVALID_REQUEST" && status == http.StatusBadRequest {
+				if diagnosis := messagesFilesImageRejection(info.Error.Type, info.Error.Code, info.Error.Message, files); diagnosis != "" {
 					message = diagnosis
 				}
 			}

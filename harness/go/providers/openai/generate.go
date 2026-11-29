@@ -116,7 +116,7 @@ func (a *Adapter) generate(ctx context.Context, request harness.GenerateRequest,
 			a.requests.Add(-1)
 		}
 	}()
-	var fallback *messagesInlineRetry
+	var fallback *messagesFilesRetry
 	// A journaled omission is independent of the current protocol and Files
 	// availability. Only the outbound projection changes.
 	request.Messages, _ = media.ProjectOffloadedImages(request.Messages, func(block harness.ContentBlock) (string, error) {
@@ -166,29 +166,39 @@ func (a *Adapter) generate(ctx context.Context, request harness.GenerateRequest,
 					return harness.Completion{}, harness.NewImageOffloadRequired(count)
 				}
 			} else {
-				fallback = &messagesInlineRetry{files: files, prepare: func(retryCtx context.Context) ([]byte, error) {
+				fallback = &messagesFilesRetry{files: files, prepare: func(retryCtx context.Context) ([]byte, []messagesFileUse, error) {
 					if err := retryCtx.Err(); err != nil {
-						return nil, err
+						return nil, nil, err
 					}
-					if count != 0 {
-						return nil, harness.NewImageOffloadRequired(count)
-					}
-					restore()
-					inline, err := json.Marshal(wire)
-					if err != nil {
-						return nil, err
-					}
-					inlineTools, inlineResultBytes, inlineResults := wire.WireAccounting()
+					// Hold the replacement inference slot before starting any
+					// new upload. Refund it if neither representation can go out.
 					if err := a.reserveHTTPRequest(); err != nil {
-						return nil, err
+						return nil, nil, err
 					}
-					if err := recordWirePayload(retryCtx, request, inline, inlineTools, inlineResultBytes, inlineResults); err != nil {
-						if a.maxRequests > 0 {
+					dispatched := false
+					defer func() {
+						if !dispatched && a.maxRequests > 0 {
 							a.requests.Add(-1)
 						}
-						return nil, err
+					}()
+					restore()
+					fresh, applied := a.preferMessagesFiles(retryCtx, &wire)
+					if err := retryCtx.Err(); err != nil {
+						return nil, nil, err
 					}
-					return inline, nil
+					if applied == nil && count != 0 {
+						return nil, nil, harness.NewImageOffloadRequired(count)
+					}
+					payload, err := json.Marshal(wire)
+					if err != nil {
+						return nil, nil, err
+					}
+					tools, resultBytes, results := wire.WireAccounting()
+					if err := recordWirePayload(retryCtx, request, payload, tools, resultBytes, results); err != nil {
+						return nil, nil, err
+					}
+					dispatched = true
+					return payload, fresh, nil
 				}}
 			}
 		}

@@ -242,6 +242,7 @@ func TestDeepSeekFilesRecoversOnlyConfirmedStaleID(t *testing.T) {
 		stale, truncated          bool
 	}{
 		{"named rejection", "file ID file-old expired", 0, 2, true, false},
+		{"refresh failed", "file ID file-old expired", 0, 2, true, false},
 		{"unnamed rejection", "a file ID expired", 0, 1, false, false},
 		{"other ID", "file ID file-old-other expired", 0, 1, false, false},
 		{"invalid image", "file ID file-old contains an invalid image", 0, 1, false, false},
@@ -255,6 +256,10 @@ func TestDeepSeekFilesRecoversOnlyConfirmedStaleID(t *testing.T) {
 			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path == "/v1/files" {
 					n := uploads.Add(1)
+					if n == 2 && tc.name == "refresh failed" {
+						w.WriteHeader(http.StatusServiceUnavailable)
+						return
+					}
 					part, err := r.MultipartReader()
 					if err != nil {
 						t.Errorf("upload: %v", err)
@@ -287,11 +292,12 @@ func TestDeepSeekFilesRecoversOnlyConfirmedStaleID(t *testing.T) {
 				wires = append(wires, raw)
 				wiresMu.Unlock()
 				if n == 1 || (tc.stale && tc.budget == 0 && n == 2) {
-					wantFile := n == 1
+					wantFile := n == 1 || tc.name == "named rejection"
 					if (r.Header.Get("Anthropic-Beta") == messagesFilesBeta) != wantFile ||
-						bytes.Contains(raw, []byte(`"file_id":"file-old"`)) != wantFile ||
+						bytes.Contains(raw, []byte(`"file_id":"file-old"`)) != (n == 1) ||
+						bytes.Contains(raw, []byte(`"file_id":"file-new"`)) != (n == 2 && wantFile) ||
 						bytes.Contains(raw, []byte(`"type":"base64"`)) == wantFile {
-						t.Error("request did not switch all images from Files to inline")
+						t.Error("request did not use the refreshed file or its admitted inline fallback")
 					}
 				}
 				if n == 1 && !tc.truncated {
@@ -330,7 +336,12 @@ func TestDeepSeekFilesRecoversOnlyConfirmedStaleID(t *testing.T) {
 				{Type: harness.BlockImage, MIMEType: "image/png", Data: ownedPNG(t, 4, 4)},
 			}}}}
 			_, _ = a.Generate(t.Context(), req, nil)
-			if int(attempts.Load()) != tc.wantFirstAttempts || int(audits.Load()) != tc.wantFirstAttempts+1 {
+			wantFirstUploads := int32(1)
+			if tc.stale && tc.budget == 0 {
+				wantFirstUploads = 2
+			}
+			if int(attempts.Load()) != tc.wantFirstAttempts || uploads.Load() != wantFirstUploads ||
+				audits.Load() != int32(tc.wantFirstAttempts)+wantFirstUploads {
 				t.Fatalf("attempts=%d uploads=%d audits=%d", attempts.Load(), uploads.Load(), audits.Load())
 			}
 			wiresMu.Lock()
@@ -364,8 +375,8 @@ func TestDeepSeekFilesRecoversOnlyConfirmedStaleID(t *testing.T) {
 			}
 			req.Agent = nil
 			_, _ = restored.Generate(t.Context(), req, nil)
-			wantUploads := int32(1)
-			if tc.stale {
+			wantUploads := wantFirstUploads
+			if tc.stale && tc.name != "named rejection" {
 				wantUploads++
 			}
 			if uploads.Load() != wantUploads {
@@ -673,13 +684,11 @@ func TestDeepSeekImageOffloadSurvivesFilesFallbackAndRestart(t *testing.T) {
 			t.Error("the oldest occurrence must be the sole omission; the identical later tool image must survive")
 		} else {
 			source := later[0].Content[0].Source
-			wantType, wantID := "file", "file-swatch-1"
-			if n == 2 {
-				wantType, wantID = "base64", ""
-			} else if n == 3 {
+			wantID := "file-swatch-1"
+			if n >= 2 {
 				wantID = "file-swatch-2"
 			}
-			if source.Type != wantType || source.FileID != wantID || (r.Header.Get("Anthropic-Beta") != "") != (n != 2) {
+			if source.Type != "file" || source.FileID != wantID || r.Header.Get("Anthropic-Beta") != messagesFilesBeta {
 				t.Errorf("attempt %d: unexpected image source %v", n, source)
 			}
 		}
@@ -759,7 +768,7 @@ func TestDeepSeekImageOffloadSurvivesFilesFallbackAndRestart(t *testing.T) {
 		}
 	}
 	prompt(agent, "Use the synthetic attachment.")
-	if uploads.Load() != 1 || attempts.Load() != 2 {
+	if uploads.Load() != 2 || attempts.Load() != 2 {
 		t.Fatalf("unexpected initial wire effects: uploads=%d attempts=%d", uploads.Load(), attempts.Load())
 	}
 	if err := closeLog(); err != nil {
@@ -834,7 +843,7 @@ func TestDeepSeekFilesAndInlineBudgetsAreIndependent(t *testing.T) {
 	}{
 		{"files fits", 1, 1, 1, 1},
 		{"upload failure", 1, 0, 2, 1},
-		{"named stale ID", 1, 1, 2, 2},
+		{"named stale ID", 2, 1, 3, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var uploads, models, audits atomic.Int32
@@ -843,7 +852,7 @@ func TestDeepSeekFilesAndInlineBudgetsAreIndependent(t *testing.T) {
 			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path == "/v1/files" {
 					n := uploads.Add(1)
-					if tc.name == "upload failure" {
+					if tc.name == "upload failure" || (tc.name == "named stale ID" && n == 2) {
 						w.WriteHeader(http.StatusServiceUnavailable)
 						return
 					}
