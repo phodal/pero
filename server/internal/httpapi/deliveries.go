@@ -22,6 +22,7 @@ func (a *API) registerDeliveries(mux *http.ServeMux, reader ArtifactReader) {
 	mux.HandleFunc("GET "+route+"/{delivery}/evidence/{kind}", func(w http.ResponseWriter, r *http.Request) {
 		output, err := a.db.ClientDeliveryOutput(r.Context(), clientIdentity(r), r.PathValue("project"), r.PathValue("delivery"), store.DeliveryOutputKind(r.PathValue("kind")))
 		if err == nil {
+			w.Header().Set("Cache-Control", "no-store")
 			respond(w, http.StatusOK, output)
 			return
 		}
