@@ -28,17 +28,20 @@ fn compatible(worker: &Value, task: &Value) -> bool {
     {
         return false;
     }
-    // Legacy workers do not advertise exact capabilities; Cloud still owns admission.
-    let caps = worker["capabilities"]
+    let matches = |cap: &Value| {
+        ["project_id", "workspace_key", "agent_id"]
+            .iter()
+            .all(|key| string(cap, key) == string(task, key))
+    };
+    // An absent observation retains enrolled or legacy matching. An empty report
+    // means this Worker currently offers none of its enrolled capabilities.
+    worker["capabilities"]
         .as_array()
-        .filter(|caps| !caps.is_empty());
-    caps.is_none_or(|caps| {
-        caps.iter().any(|cap| {
-            ["project_id", "workspace_key", "agent_id"]
-                .iter()
-                .all(|key| string(cap, key) == string(task, key))
-        })
-    })
+        .filter(|caps| !caps.is_empty())
+        .is_none_or(|caps| caps.iter().any(matches))
+        && worker["available_capabilities"]
+            .as_array()
+            .is_none_or(|caps| caps.iter().any(matches))
 }
 
 impl Workbench {
@@ -57,19 +60,18 @@ impl Workbench {
 
     pub(crate) fn remote_target_picker(
         &self,
-        task: Option<&Value>,
+        task: &Value,
         busy: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let p = &pero_theme::UiAppearance::global(cx).palette.clone();
         let selected = self.remote.target_worker.clone();
-        let unavailable = task
-            .is_some_and(|task| selected.is_some() && self.remote_target_worker(task).is_none());
+        let unavailable = selected.is_some() && self.remote_target_worker(task).is_none();
         let workers = self
             .remote
             .workers()
             .iter()
-            .filter(|worker| task.is_none_or(|task| compatible(worker, task)))
+            .filter(|worker| compatible(worker, task))
             .collect::<Vec<_>>();
         div()
             .flex()
@@ -99,11 +101,6 @@ impl Workbench {
                     )
                     .children(workers.iter().enumerate().map(|(index, worker)| {
                         let id = string(worker, "id").to_string();
-                        let cap = worker["capabilities"]
-                            .as_array()
-                            .and_then(|caps| caps.first())
-                            .cloned();
-                        let form = task.is_none();
                         Button::new(("remote-target", index))
                             .ghost()
                             .small()
@@ -114,85 +111,12 @@ impl Workbench {
                             ))
                             .toggled(selected.as_deref() == Some(id.as_str()))
                             .disabled(busy || worker["enabled"].as_bool() == Some(false))
-                            .on_click(cx.listener(move |this, _, window, cx| {
+                            .on_click(cx.listener(move |this, _, _, cx| {
                                 this.remote.target_worker = Some(id.clone());
-                                if form {
-                                    if let Some(cap) = &cap {
-                                        this.remote.project.update(cx, |input, cx| {
-                                            input.set_value(
-                                                string(cap, "project_id").to_string(),
-                                                window,
-                                                cx,
-                                            )
-                                        });
-                                        this.remote.workspace.update(cx, |input, cx| {
-                                            input.set_value(
-                                                string(cap, "workspace_key").to_string(),
-                                                window,
-                                                cx,
-                                            )
-                                        });
-                                        this.remote.agent =
-                                            Some(string(cap, "agent_id").to_string());
-                                    }
-                                }
                                 cx.notify();
                             }))
                     })),
             )
-            .when(task.is_none(), |el| {
-                let caps = selected
-                    .as_ref()
-                    .and_then(|id| {
-                        self.remote
-                            .workers()
-                            .iter()
-                            .find(|w| string(w, "id") == id.as_str())
-                    })
-                    .and_then(|w| w["capabilities"].as_array())
-                    .cloned()
-                    .unwrap_or_default();
-                let project = self.remote.project.read(cx).value().to_string();
-                let workspace = self.remote.workspace.read(cx).value().to_string();
-                let agent = self.remote_agent(cx);
-                el.child(div().flex().flex_wrap().gap(px(6.)).children(
-                    caps.into_iter().enumerate().map(|(index, cap)| {
-                        Button::new(("remote-capability", index))
-                            .ghost()
-                            .small()
-                            .label(format!(
-                                "{} / {} / {}",
-                                string(&cap, "project_id"),
-                                string(&cap, "workspace_key"),
-                                string(&cap, "agent_id")
-                            ))
-                            .toggled(
-                                project == string(&cap, "project_id")
-                                    && workspace == string(&cap, "workspace_key")
-                                    && agent == string(&cap, "agent_id"),
-                            )
-                            .disabled(busy)
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.remote.project.update(cx, |input, cx| {
-                                    input.set_value(
-                                        string(&cap, "project_id").to_string(),
-                                        window,
-                                        cx,
-                                    )
-                                });
-                                this.remote.workspace.update(cx, |input, cx| {
-                                    input.set_value(
-                                        string(&cap, "workspace_key").to_string(),
-                                        window,
-                                        cx,
-                                    )
-                                });
-                                this.remote.agent = Some(string(&cap, "agent_id").to_string());
-                                cx.notify();
-                            }))
-                    }),
-                ))
-            })
             .when(workers.is_empty(), |el| {
                 el.child(
                     div()
@@ -222,6 +146,8 @@ mod tests {
             (json!({"projects":["team"]}), true),
             (json!({"projects":["team"],"enabled":false}), false),
             (json!({"projects":["other"]}), false),
+            (json!({"projects":["team"],"capabilities":[task.clone()],"available_capabilities":[]}), false),
+            (json!({"projects":["team"],"capabilities":[task.clone()],"available_capabilities":[task.clone()]}), true),
             (
                 json!({"projects":["team"],"capabilities":[task.clone()]}),
                 true,

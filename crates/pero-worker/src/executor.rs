@@ -40,6 +40,12 @@ pub struct Config {
     pub allowed_agents: BTreeMap<String, Vec<String>>,
 }
 
+#[derive(Clone, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+pub struct WorkerAgent<'a> {
+    workspace_key: &'a str,
+    agent_id: String,
+}
+
 #[derive(Deserialize, Serialize)]
 pub struct Execution {
     workspace: PathBuf,
@@ -91,21 +97,41 @@ impl Config {
         if self.workspaces.is_empty() {
             return Err("No local workspaces are configured".into());
         }
-        let agents = self.agents()?;
-        if !agents.iter().any(|agent| {
-            agent.available()
-                && (self.allowed_agents.is_empty()
-                    || self
-                        .allowed_agents
-                        .values()
-                        .any(|ids| ids.contains(&agent.id)))
-        }) {
-            return Err(
-                "No allowed Agent is installed; authenticate or configure a local Agent".into(),
-            );
-        }
         Ok(())
     }
+
+    fn allows_agent(&self, workspace_key: &str, agent_id: &str) -> bool {
+        self.allowed_agents.is_empty()
+            || self
+                .allowed_agents
+                .get(workspace_key)
+                .is_some_and(|ids| ids.iter().any(|id| id == agent_id))
+    }
+
+    pub fn available_agents(&self) -> Result<Vec<WorkerAgent<'_>>, String> {
+        let agents = self.agents()?;
+        let installed = agents
+            .iter()
+            .filter(|agent| agent.available())
+            .collect::<Vec<_>>();
+        let mut available = Vec::new();
+        for (key, path) in &self.workspaces {
+            if path.is_dir() {
+                for agent in &installed {
+                    if self.allows_agent(key, &agent.id) {
+                        available.push(WorkerAgent {
+                            workspace_key: key,
+                            agent_id: agent.id.clone(),
+                        });
+                    }
+                }
+            }
+        }
+        available.sort_unstable();
+        available.dedup();
+        Ok(available)
+    }
+
     pub fn remote_execution(
         &self, run: &Run, grant: &RemoteGrant, origin: String, scratch: PathBuf,
     ) -> Result<Execution, String> {
@@ -170,12 +196,7 @@ impl Config {
             return Err("Allowed workspace is not a directory".into());
         }
         let agents = self.agents()?;
-        if !self.allowed_agents.is_empty()
-            && !self
-                .allowed_agents
-                .get(&run.spec.workspace_key)
-                .is_some_and(|ids| ids.contains(&run.spec.agent_id))
-        {
+        if !self.allows_agent(&run.spec.workspace_key, &run.spec.agent_id) {
             return Err("Agent is not allowed for this workspace on this Worker".into());
         }
         let mut agent = agents

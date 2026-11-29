@@ -40,7 +40,7 @@ func TestBrowserDispatchesRemoteResearch(t *testing.T) {
 	request(t, api, "POST", "/api/worker/v1/claims", presence.Token, map[string]any{"request_id": "seen", "instance_id": "presence"}, "", 200)
 	listed := parse[struct {
 		Workers []store.Worker `json:"workers"`
-	}](t, request(t, api, "GET", "/api/client/v1/workers", alice.Token, nil, "", 200))
+	}](t, request(t, api, "GET", "/api/client/v1/workers?view=observed", alice.Token, nil, "", 200))
 	var online bool
 	for _, worker := range listed.Workers {
 		if worker.ID == presence.Worker.ID && worker.Presence != nil && worker.Presence.State == store.WorkerOnline && len(worker.Capabilities) == 0 {

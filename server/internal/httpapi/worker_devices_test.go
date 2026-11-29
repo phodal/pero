@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -18,15 +19,44 @@ func TestDesktopWorkerEnrollmentAndOwnership(t *testing.T) {
 	bob := parse[clientCredentials](t, request(t, api, "POST", "/api/v1/clients", "test-operator", map[string]any{"name": "Bob", "projects": []string{"team"}}, "", 201))
 	input := store.WorkerEnrollmentRequest{DeviceID: "device", RequestID: "request-1", Name: "Alice laptop", Projects: []string{"team"}, Capabilities: []store.WorkerCapability{{ProjectID: "team", WorkspaceKey: "repo", AgentID: "fixture"}}, EnrollmentSecret: strings.Repeat("ab", 32)}
 	type receipt struct {
-		Worker store.Worker `json:"worker"`
-		Token  string       `json:"token"`
+		Worker map[string]json.RawMessage `json:"worker"`
+		Token  string                     `json:"token"`
+	}
+	identity := func(fields map[string]json.RawMessage) string {
+		t.Helper()
+		if len(fields) != 4 || fields["name"] == nil || fields["projects"] == nil || fields["labels"] == nil {
+			t.Fatalf("worker does not match the closed v1 schema: %s", fields)
+		}
+		id := parse[string](t, fields["id"])
+		if id == "" {
+			t.Fatal("worker has no identity")
+		}
+		return id
 	}
 	created := parse[receipt](t, request(t, api, "POST", "/api/client/v1/workers", alice.Token, input, "", 200))
 	recovered := parse[receipt](t, request(t, api, "POST", "/api/client/v1/workers", alice.Token, input, "", 200))
-	if created.Worker.ID != recovered.Worker.ID || created.Token != recovered.Token {
+	id := identity(created.Worker)
+	if id != identity(recovered.Worker) || created.Token != recovered.Token {
 		t.Fatal("enrollment replay duplicated device/credential")
 	}
-	request(t, api, "POST", "/api/client/v1/workers/"+created.Worker.ID+"/disable", bob.Token, map[string]any{}, "", 404)
+	for _, tc := range []struct{ path, token string }{
+		{"/api/client/v1/workers", bob.Token},
+		{"/api/v1/workers", "test-operator"},
+	} {
+		listed := parse[struct {
+			Workers []map[string]json.RawMessage `json:"workers"`
+		}](t, request(t, api, "GET", tc.path, tc.token, nil, "", 200))
+		if len(listed.Workers) != 1 || identity(listed.Workers[0]) != id {
+			t.Fatalf("legacy listing at %s lost the enrolled device", tc.path)
+		}
+		observed := parse[struct {
+			Workers []store.Worker `json:"workers"`
+		}](t, request(t, api, "GET", tc.path+"?view=observed", tc.token, nil, "", 200))
+		if len(observed.Workers) != 1 || observed.Workers[0].ID != id || observed.Workers[0].Presence == nil {
+			t.Fatalf("observed listing at %s lost the device or its observation", tc.path)
+		}
+	}
+	request(t, api, "POST", "/api/client/v1/workers/"+id+"/disable", bob.Token, map[string]any{}, "", 404)
 	invalid := input
 	invalid.Capabilities = nil
 	request(t, api, "POST", "/api/client/v1/workers", alice.Token, invalid, "", 400)
@@ -35,27 +65,11 @@ func TestDesktopWorkerEnrollmentAndOwnership(t *testing.T) {
 	foreign.Capabilities = []store.WorkerCapability{{ProjectID: "private", WorkspaceKey: "repo", AgentID: "fixture"}}
 	request(t, api, "POST", "/api/client/v1/workers", alice.Token, foreign, "", 403)
 	request(t, api, "POST", "/api/worker/v1/claims", alice.Token, map[string]any{"request_id": "claim", "instance_id": "instance"}, "", 401)
-	trial := "/api/client/v1/projects/team/trial-submissions/placement"
-	incompatible := store.TrialInput{WorkerID: created.Worker.ID, Task: store.Spec{
-		Title: "Placement", Prompt: "Run fixture", Acceptance: "Observed", ProjectID: "team", WorkspaceKey: "repo", AgentID: "unsupported",
-	}}
-	request(t, api, "PUT", trial, alice.Token, incompatible, "", 409)
-	request(t, api, "GET", trial, alice.Token, nil, "", 404)
-	compatible := incompatible
-	compatible.Task.AgentID = "fixture"
-	accepted := parse[store.TrialReceipt](t, request(t, api, "PUT", trial, alice.Token, compatible, "", 200))
-	if accepted.Run == nil {
-		t.Fatalf("compatible offline Worker could not be queued: %+v", accepted)
-	}
-	request(t, api, "POST", trial+"/cancel", alice.Token, struct{}{}, "", 200)
-	request(t, api, "POST", "/api/client/v1/workers/"+created.Worker.ID+"/disable", alice.Token, map[string]any{}, "", 200)
-	request(t, api, "PUT", trial+"-disabled", alice.Token, compatible, "", 409)
-	if retried := parse[store.TrialReceipt](t, request(t, api, "PUT", trial, alice.Token, compatible, "", 200)); retried.Run == nil || *retried.Run != *accepted.Run {
-		t.Fatalf("Worker changes hid an existing dispatch receipt: %+v", retried)
-	}
+	request(t, api, "POST", "/api/client/v1/workers/"+id+"/disable", alice.Token, map[string]any{}, "", 200)
 	request(t, api, "POST", "/api/worker/v1/claims", created.Token, map[string]any{"request_id": "claim", "instance_id": "instance"}, "", 401)
 	input.RequestID = "operator-enroll"
-	request(t, api, "POST", "/api/v1/workers/enroll", "test-operator", input, "", 200)
+	identity(parse[receipt](t, request(t, api, "POST", "/api/v1/workers/enroll", "test-operator", input, "", 200)).Worker)
+	identity(parse[receipt](t, request(t, api, "POST", "/api/v1/workers", "test-operator", map[string]any{"name": "Operator Worker", "projects": []string{"team"}}, "", 201)).Worker)
 }
 
 func TestAgentWorkerReconciliationReleasesOnlyTheOriginalFence(t *testing.T) {

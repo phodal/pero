@@ -119,6 +119,7 @@ func configuredHandler(db *store.Store, operatorToken string, runtime *sandbox.R
 	mux.HandleFunc("POST /api/v1/workers/enroll", a.enrollWorker)
 	mux.HandleFunc("POST /api/v1/workers/{id}/disable", a.disableOwnedWorker)
 	mux.HandleFunc("POST /api/worker/v1/claims", a.claim)
+	mux.HandleFunc("PUT /api/worker/v1/agent-availability", a.observeWorkerAgents)
 	mux.HandleFunc("POST /api/worker/v1/runs/{id}/channel", a.runtimeChannel)
 	mux.HandleFunc("GET /api/worker/v1/runs/{id}", a.workerRun)
 	mux.HandleFunc("POST /api/worker/v1/runs/{id}/renew", a.renew)
@@ -350,7 +351,7 @@ func (a *API) workers(w http.ResponseWriter, r *http.Request) {
 		failure(w, err)
 		return
 	}
-	respond(w, 200, map[string]any{"workers": workers})
+	respondWorkers(w, r, workers)
 }
 func (a *API) createWorker(w http.ResponseWriter, r *http.Request) {
 	var in struct {
@@ -376,5 +377,5 @@ func (a *API) createWorker(w http.ResponseWriter, r *http.Request) {
 		failure(w, err)
 		return
 	}
-	respond(w, 201, map[string]any{"worker": worker, "token": token})
+	respond(w, 201, map[string]any{"worker": workerIdentityOf(worker), "token": token})
 }

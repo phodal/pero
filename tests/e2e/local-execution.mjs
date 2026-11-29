@@ -138,10 +138,10 @@ try{
   await app.evaluate(({dialog},path)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[path]});},workspace);
   await ui.page.mouse.click(500,414);
   await expect.poll(async()=>(await ui.state()).localExecution.path).toBe(await realpath(workspace));
-  await ui.page.mouse.click(500,478);await ui.page.keyboard.press('ArrowUp');await ui.page.keyboard.press('Enter');
-  await expect.poll(async()=>(await ui.state()).localExecution.agent_id).toBe('fixture');
+  await ui.page.mouse.click(500,478);
+  await expect.poll(async()=>(await ui.state()).localExecution.agent_ids).toEqual(['fixture']);
   const selected=(await ui.state()).localExecution;
-  const enrollment={action:'local_worker_enroll',name:selected.name,project_id:selected.project_id,workspace_key:selected.workspace_key,path:selected.path,agent_id:selected.agent_id};
+  const enrollment={action:'local_worker_enroll',name:selected.name,project_id:selected.project_id,workspace_key:selected.workspace_key,path:selected.path,agent_ids:selected.agent_ids};
   await app.evaluate(({Menu})=>Menu.getApplicationMenu().getMenuItemById('locale-zh-CN').click());
   await expect.poll(async()=>(await ui.state()).locale).toBe('zh-CN');
   const diagnostics=[

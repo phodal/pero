@@ -46,6 +46,8 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
 
 #[derive(Default)]
 struct CloudState {
+    agent_reports: Vec<Value>,
+    availability_status: Option<&'static str>,
     run: Value,
     events: Vec<Value>,
     renewals: usize,
@@ -185,7 +187,11 @@ impl Fixture {
                     };
                     let mut state = cloud.lock().unwrap();
                     let mut status = "200 OK";
-                    let response = if path.ends_with("/claims") {
+                    let response = if path.ends_with("/agent-availability") {
+                        state.agent_reports.push(body);
+                        status = state.availability_status.unwrap_or("200 OK");
+                        json!({})
+                    } else if path.ends_with("/claims") {
                         state.claim_keys.push((
                             body["request_id"].as_str().unwrap().into(),
                             body["instance_id"].as_str().unwrap().into(),
@@ -316,6 +322,7 @@ fn executes_once_with_durable_events_and_no_cloud_token_in_agent() {
         String::from_utf8_lossy(&output.stderr)
     );
     let state = fixture.state.lock().unwrap();
+    assert_eq!(state.agent_reports, vec![json!({"agents":[{"workspace_key":"fixture","agent_id":"fixture"}]})]);
     assert_eq!(state.completion.as_ref().unwrap()["outcome"], "succeeded");
     assert!(
         state
@@ -327,6 +334,22 @@ fn executes_once_with_durable_events_and_no_cloud_token_in_agent() {
         std::fs::read_to_string(fixture.root.join("marker")).unwrap(),
         "prompt\n"
     );
+}
+
+#[test]
+fn unavailable_workers_observe_empty_without_claiming() {
+    for (catalogue, status) in [("[]", "404 Not Found"), ("[", "200 OK")] {
+        let fixture = Fixture::new("must not run", false, false);
+        fixture.state.lock().unwrap().availability_status = Some(status);
+        std::fs::write(fixture.root.join("agents.json"), catalogue).unwrap();
+
+        let output = fixture.run();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        let state = fixture.state.lock().unwrap();
+        assert_eq!(state.agent_reports, vec![json!({"agents":[]})]);
+        assert!(state.claim_keys.is_empty(), "an unavailable Worker claimed a Run");
+        assert!(state.completion.is_none());
+    }
 }
 
 #[test]

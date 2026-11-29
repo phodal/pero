@@ -342,7 +342,16 @@ from running/cancel-requested/reconcile Runs, independently of presence. Device
 grants and hide foreign Run identifiers while retaining machine occupancy.
 Desktop permits an explicit compatible machine or any compatible machine at
 dispatch; an offline explicit machine remains queued until it claims work.
-Older servers without observation fields display unknown. See [ADR 0010](../docs/adr/0010-desktop-worker-enrollment.md).
+An enrolled Worker sends `PUT /api/worker/v1/agent-availability` with
+`{"agents":[{"workspace_key":"repo","agent_id":"codex"}]}` on startup, when the installed Agent set changes, and every ten seconds while idle. An empty array reports that none are available.
+The Server intersects the report with enrolled capabilities for placement and claim
+and lists the project-scoped intersection as `available_capabilities` when listing
+Workers with `?view=observed`. A missing or expired report preserves registered
+matching for older Workers. Reports expire after 30 seconds. The default Worker
+list, enrollment receipt and operator provisioning response carry the original
+identity fields for released clients with closed schemas. The report confirms local executable
+and workspace presence, with provider authentication checked during ACP execution.
+See [ADR 0010](../docs/adr/0010-desktop-worker-enrollment.md).
 
 ## Run
 

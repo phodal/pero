@@ -319,7 +319,7 @@ mod tests {
             Some(match path {
                 "/api/client/v1/me" => json!({"id":"owner"}),
                 "/api/client/v1/github/status" => json!({}),
-                "/api/client/v1/workers" => json!({"workers":[]}),
+                "/api/client/v1/workers?view=observed" => json!({"workers":[]}),
                 "/api/client/v1/tasks?limit=50" => json!({"tasks":[],"has_more":false}),
                 path => panic!("Unexpected Cloud route {path}"),
             })

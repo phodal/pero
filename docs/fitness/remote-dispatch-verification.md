@@ -324,3 +324,67 @@ additional model calls. Refreshing Desktop showed the recovered stdout and
 stderr, including both SIGTERM cleanup markers. The restarted Worker exited
 successfully and all five execution PIDs were gone. Evidence is under
 `test-results/exec-server-shell-restart/`.
+
+## Multi-Agent Worker enrollment and placement, 2026-11-29
+
+The macOS Native development window used a disposable profile, a loopback Go
+control plane and local PostgreSQL, based on `c7e906c41` with the implementation
+changes. In Settings → Workers, the shared checkbox replaces the single-select
+menu. Two fixture Agents could be selected at once. After enabling the device,
+the Worker became idle and the service returned both authorized tuples and both
+observed capabilities. The existing project and folder selection, explicit
+enablement and Worker process controls remained part of the flow.
+
+A separate loopback run used the actual Rust Worker and an ACP subprocess
+fixture. The Worker enrolled with two authorized Agents and initially reported
+one installed Agent. Explicit placement for the missing Agent returned 409.
+Making that Agent available refreshed the listing without restarting the Worker.
+The original task then completed through that Agent. Removing both produced
+an empty availability report. The Server regression also checks that reports
+cannot grant an Agent and that the default listing retains its existing schema.
+
+The Native selector now filters machines after the task Agent is selected.
+Its compatibility cases are covered by the Native library suite. The Native
+window was inspected for registration. The task picker was exercised by library
+and placement tests. Electron window, signed packages, real model login and
+hosted deployment are outside this verification.
+
+### Real Codex ACP placement, 2026-11-29
+
+A macOS arm64 loopback Go control plane and isolated PostgreSQL database saw
+three online Worker processes. One had Codex installed and authorized. A
+second was authorized but its local catalogue did not contain Codex. A third
+had Codex installed but was authorized only for the comparator Agent.
+`GET /api/client/v1/workers?view=observed` exposed exactly one Codex candidate.
+Explicit dispatch to either other Worker returned HTTP 409 for the same task.
+
+The compatible Worker launched Codex ACP 2.3.0 and its bundled Codex CLI
+0.164.0, using the advertised `gpt-6.1-sol` model. Run
+`run_675a99f49ce4d70a4127c3f157b26e1d` retained the selected Worker and
+`spec.agent_id=codex`. Its 48 persisted events included the actual adapter
+identity, session readiness, and `end_turn`. The final response exactly matched
+a random value stored only in a read-only probe in the selected workspace.
+The test checked the reply independently of the Run status.
+
+An earlier attempt using the account's configured default model was rejected by
+the provider. The older adapter returned that error as message text and still
+sent `end_turn`; a succeeded Run therefore did not satisfy the probe check.
+The passing run selected a supported model from the adapter's advertised
+catalogue. This used a real model and a local control plane on one host.
+
+### Review follow-up for PR #284
+
+- Replayed listing and enrollment with the published macOS arm64 Electron
+  `v0.1.0-dev.20261112` package. The package checksum and the copied App signature
+  verified. The legacy client rejected a deliberately injected rich response,
+  recovered the same committed enrollment receipt with the identity response,
+  and started its bundled Worker. The development client received the observed
+  capability from the same Go server.
+- PostgreSQL regression tests reject placement and claim with a fresh empty
+  report. After aging the report past its window, the original compatible Run
+  is claimable by a Worker that sends no Agent reports. An authenticated report
+  with more than 256 local pairs keeps only the device's enrolled pairs.
+- Worker subprocess tests check that a missing or unreadable Agent catalogue
+  never consumes a new Run, including when an older Server has no report route.
+- Mixed Worker fleets retain the local Agent choices needed for operator-provisioned
+  Workers. A saved Agent that disappears from the catalogue remains removable.

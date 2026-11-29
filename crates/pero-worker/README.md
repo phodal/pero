@@ -35,7 +35,11 @@ queue once and exits after at most one execution):
 
 Relative configuration paths resolve beside the Worker configuration file. If
 `agents_file` is omitted, the existing local ACP registry supplies the allowed
-Agents. Cloud tasks supply only `workspace_key` and `agent_id`, never executable
+Agents. An enrolled machine can authorize multiple Agent IDs for the same workspace.
+The Worker reports available workspace/Agent pairs at startup, when they change, and every ten seconds while idle. If no Agent is
+available, the Worker sends an empty report and waits before claiming new work. The control plane matches the selected Agent against enrollment and
+this report before assigning a Run. Provider login is checked during ACP execution.
+Cloud tasks supply only `workspace_key` and `agent_id`, never executable
 commands or directory paths. Protect local configuration and provider credentials
 with the Worker OS account's file permissions.
 

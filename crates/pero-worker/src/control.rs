@@ -1,4 +1,5 @@
 use crate::{
+    executor::WorkerAgent,
     journal::{Active, Claim},
     model::{Event, Outcome, RemoteGrant, Run},
 };
@@ -15,6 +16,7 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 pub struct CloudFailure {
     message: String,
     pub retryable: bool,
+    status: Option<reqwest::StatusCode>,
 }
 impl std::fmt::Display for CloudFailure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -46,6 +48,7 @@ impl CloudFailure {
         Self {
             message: message.into(),
             retryable: false,
+            status: None,
         }
     }
 }
@@ -119,11 +122,13 @@ impl Control {
         let response = request.send().map_err(|_| CloudFailure {
             message: "Cloud connection failed".into(),
             retryable: true,
+            status: None,
         })?;
         let status = response.status();
         if !status.is_success() {
             return Err(CloudFailure {
                 message: format!("Cloud returned HTTP {}", status.as_u16()),
+                status: Some(status),
                 retryable: status.is_server_error() || matches!(status.as_u16(), 408 | 429),
             });
         }
@@ -137,6 +142,25 @@ impl Control {
         }
         serde_json::from_slice(&bytes)
             .map_err(|_| CloudFailure::permanent("Invalid Cloud response"))
+    }
+
+    pub fn sync_agent_availability(&self, agents: &[WorkerAgent<'_>]) -> Result<(), CloudFailure> {
+        match self.request::<Value>(
+            reqwest::Method::PUT,
+            "/api/worker/v1/agent-availability",
+            Some(json!({"agents": agents})),
+        ) {
+            Ok(_) => Ok(()),
+            Err(error)
+                if matches!(
+                    error.status,
+                    Some(reqwest::StatusCode::NOT_FOUND | reqwest::StatusCode::METHOD_NOT_ALLOWED)
+                ) =>
+            {
+                Ok(())
+            }
+            Err(error) => Err(error),
+        }
     }
 
     pub fn claim(&self, claim: &Claim) -> Result<Option<Run>, CloudFailure> {

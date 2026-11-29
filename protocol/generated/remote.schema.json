@@ -619,6 +619,9 @@
           "$ref": "#/$defs/WorkerCapability"
         },
         {
+          "$ref": "#/$defs/WorkerAgentAvailability"
+        },
+        {
           "$ref": "#/$defs/DisableWorkerResult"
         },
         {
@@ -1630,6 +1633,12 @@
             "$ref": "#/$defs/WorkerCapability"
           }
         },
+        "available_capabilities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkerCapability"
+          }
+        },
         "current_run_id": {
           "type": "string"
         },
@@ -1675,6 +1684,39 @@
         "id",
         "name",
         "projects"
+      ],
+      "additionalProperties": false
+    },
+    "WorkerAgent": {
+      "title": "WorkerAgent",
+      "type": "object",
+      "properties": {
+        "workspace_key": {
+          "$ref": "#/$defs/Id"
+        },
+        "agent_id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "workspace_key",
+        "agent_id"
+      ],
+      "additionalProperties": false
+    },
+    "WorkerAgentAvailability": {
+      "title": "WorkerAgentAvailability",
+      "type": "object",
+      "properties": {
+        "agents": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkerAgent"
+          }
+        }
+      },
+      "required": [
+        "agents"
       ],
       "additionalProperties": false
     },

@@ -5,7 +5,33 @@ impl Workbench {
         let p = &pero_theme::UiAppearance::global(cx).palette.clone();
         let busy = self.remote.loading() || self.remote.submitting;
         let agent = self.remote_agent(cx);
-        let agents = self.chat.read(cx).agents.clone();
+        let project = self.remote.project.read(cx).value().trim().to_string();
+        let workspace = self.remote.workspace.read(cx).value().trim().to_string();
+        let target = json!({"project_id": project, "workspace_key": workspace, "agent_id": agent});
+        let mut agents = self.remote.workers().iter()
+            .filter(|worker| worker["enabled"].as_bool() != Some(false))
+            .filter_map(|worker| worker["capabilities"].as_array())
+            .flatten()
+            .filter(|cap| string(cap, "project_id") == project && string(cap, "workspace_key") == workspace)
+            .map(|cap| string(cap, "agent_id").to_string())
+            .collect::<std::collections::BTreeSet<_>>();
+        let chat = self.chat.read(cx);
+        let has_legacy_worker = self.remote.workers().iter().any(|worker| {
+            worker["enabled"].as_bool() != Some(false)
+                && worker["projects"].as_array().is_some_and(|projects| {
+                    projects.iter().any(|id| id.as_str() == Some(&project))
+                })
+                && worker["capabilities"].as_array().is_none_or(Vec::is_empty)
+        });
+        if agents.is_empty() || has_legacy_worker {
+            agents.extend(chat.agents.iter().map(|entry| entry.id.clone()));
+        }
+        agents.insert(agent.clone());
+        let agents = agents.into_iter().map(|id| {
+            let label = chat.agents.iter().find(|entry| entry.id == id)
+                .map(|entry| entry.name.clone()).unwrap_or_else(|| id.clone());
+            (id, label)
+        }).collect::<Vec<_>>();
         let caption = pero_theme::UiAppearance::global(cx).text(pero_theme::TextRole::Caption);
         let field = |label: &str, child: AnyElement| {
             div()
@@ -91,30 +117,32 @@ impl Workbench {
                                 )),
                             ),
                     )
-                    .child(self.remote_target_picker(None, busy, cx))
                     .child(field(
                         self.t("remote.agent"),
                         div()
                             .flex()
                             .flex_wrap()
                             .gap(px(6.))
-                            .child(agent.clone())
-                            .children(agents.iter().enumerate().map(|(i, a)| {
-                                let id = a.id.clone();
+                            .children(agents.into_iter().enumerate().map(|(i, (id, label))| {
+                                let selected = agent == id;
                                 Button::new(("remote-agent", i))
                                     .outline()
                                     .small()
-                                    .label(a.name.clone())
-                                    .toggled(agent == a.id)
-                                    .when(agent == a.id, |b| b.bg(p.accent_soft))
+                                    .label(label)
+                                    .toggled(selected)
+                                    .when(selected, |b| b.bg(p.accent_soft))
                                     .disabled(busy)
                                     .on_click(cx.listener(move |this, _, _, cx| {
+                                        if this.remote.agent.as_deref() != Some(&id) {
+                                            this.remote.target_worker = None;
+                                        }
                                         this.remote.agent = Some(id.clone());
                                         cx.notify();
                                     }))
                             }))
                             .into_any_element(),
                     ))
+                    .child(self.remote_target_picker(&target, busy, cx))
                     .when_some(self.remote.form_error, |el, key| {
                         el.child(
                             div()

@@ -14,6 +14,30 @@ type executionInput struct {
 
 func validExecution(in executionInput) bool { return in.Generation > 0 && bounded(in.InstanceID, 128) }
 
+func (a *API) observeWorkerAgents(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Agents []store.WorkerAgent `json:"agents"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if in.Agents == nil {
+		invalid(w)
+		return
+	}
+	for _, agent := range in.Agents {
+		if !bounded(agent.WorkspaceKey, 128) || !bounded(agent.AgentID, 128) {
+			invalid(w)
+			return
+		}
+	}
+	if err := a.db.ObserveWorkerAgents(r.Context(), workerID(r), in.Agents); err != nil {
+		failure(w, err)
+		return
+	}
+	respond(w, http.StatusOK, struct{}{})
+}
+
 func (a *API) claim(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		RequestID     string `json:"request_id"`
