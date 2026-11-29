@@ -45,9 +45,11 @@ type Snapshot struct {
 	Error          string              `json:"error"`
 	Environment    EnvironmentIdentity `json:"environment,omitempty"`
 	Artifacts      []ArtifactNote      `json:"artifacts,omitempty"`
+	Limits         Limits              `json:"limits,omitempty"`
 }
 
 const kernelIdleLimit = 30 * time.Minute
+const cellExecutionLimit = 10 * time.Minute
 
 // computation is the imperative shell around Journal and the existing Kernel.
 // Its lock protects observations; it is never held while executing user code.
@@ -65,6 +67,7 @@ type computation struct {
 	closing     bool
 	idleLimit   time.Duration
 	activeAt    time.Time
+	cellStarted time.Time
 }
 
 // DispatchJSON validates external input once, then calls the typed owner.
@@ -145,7 +148,8 @@ func (e *Env) computation(agent *harness.Agent, language Language) (*computation
 	}
 	current := languages[language]
 	if current == nil {
-		current = &computation{env: e, agent: agent, language: language, journal: Journal{Status: "closed", History: []Cell{}}, idleLimit: kernelIdleLimit}
+		limits := Limits{Idle: kernelIdleLimit, Cell: cellExecutionLimit}
+		current = &computation{env: e, agent: agent, language: language, journal: Journal{Status: "closed", History: []Cell{}, Limits: limits}, idleLimit: limits.Idle}
 		for _, event := range agent.Session().Events() {
 			switch event.Type {
 			case "science/cell":
@@ -181,7 +185,8 @@ func (c *computation) snapshot() Snapshot {
 	history := append([]Cell{}, c.journal.History...)
 	value := Snapshot{Session: string(c.agent.ID()), Language: c.language, Status: c.journal.Status,
 		Generation: c.journal.Generation, History: history, Error: c.journal.Error, Outputs: []NotebookOutput{},
-		Environment: c.journal.Environment, Artifacts: append([]ArtifactNote(nil), c.journal.Artifacts...)}
+		Environment: c.journal.Environment, Artifacts: append([]ArtifactNote(nil), c.journal.Artifacts...),
+		Limits: c.journal.Limits}
 	if len(history) > 0 && history[len(history)-1].Generation == c.journal.Generation {
 		latest := history[len(history)-1]
 		value.Outputs, value.ExecutionCount = latest.Outputs, &latest.ExecutionCount
@@ -286,7 +291,12 @@ func (c *computation) begin(ctx context.Context, code string, origin CellOrigin)
 	c.journal = journal
 	c.interrupted = false
 	c.done = make(chan struct{})
-	cellContext, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	limit := c.journal.Limits.Cell
+	if limit <= 0 {
+		limit = cellExecutionLimit
+	}
+	c.cellStarted = time.Now()
+	cellContext, cancel := context.WithTimeout(ctx, limit)
 	c.cancel = cancel
 	return cellContext, c.kernel, nil
 }
@@ -329,9 +339,11 @@ func (c *computation) run(ctx context.Context, kernel *Kernel, code string, load
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	elapsed := time.Since(c.cellStarted)
 	c.cancel()
 	c.cancel = nil
-	c.journal = c.journal.finish(out, err, c.interrupted)
+	c.cellStarted = time.Time{}
+	c.journal = c.settle(elapsed, out, err)
 	if c.journal.Status == KernelIdle {
 		c.activeAt = time.Now()
 	}
@@ -343,6 +355,17 @@ func (c *computation) run(ctx context.Context, kernel *Kernel, code string, load
 	close(c.done)
 	c.done = nil
 	return out, errors.Join(err, appendErr)
+}
+
+// settle records the cell limit when the caller-supplied elapsed time reaches
+// the bound. A user interrupt stays an interrupt. The caller holds c.mu.
+func (c *computation) settle(elapsed time.Duration, out Output, err error) Journal {
+	if !c.interrupted {
+		if next, limitErr := c.journal.limitCell(elapsed, out); limitErr == nil {
+			return next
+		}
+	}
+	return c.journal.finish(out, err, c.interrupted)
 }
 
 func (c *computation) stopRunning(interrupted bool) {

@@ -89,6 +89,56 @@ func TestJournalIdleExpiry(t *testing.T) {
 	}
 }
 
+func TestJournalCellLimit(t *testing.T) {
+	limits := Limits{Idle: 30 * time.Minute, Cell: 10 * time.Minute}
+	cell := Cell{ID: 1, Code: "while True: pass", Status: CellRunning, Generation: 4, Outputs: []NotebookOutput{}}
+	running := Journal{Status: KernelRunning, Generation: 4, History: []Cell{cell}, Limits: limits, Artifacts: []ArtifactNote{{Name: "plot.png", Digest: strings.Repeat("ab", 32)}}}
+	for _, test := range []struct {
+		name    string
+		journal Journal
+		elapsed time.Duration
+		out     Output
+		status  CellStatus
+		wantErr bool
+	}{
+		{name: "at the limit", journal: running, elapsed: limits.Cell, out: Output{Stdout: "partial\n"}, status: CellLimited},
+		{name: "past the limit", journal: running, elapsed: time.Hour, status: CellLimited},
+		{name: "inside the limit", journal: running, elapsed: time.Minute, wantErr: true},
+		{name: "idle kernel", journal: Journal{Status: KernelIdle, Limits: limits, History: []Cell{cell}}, elapsed: time.Hour, wantErr: true},
+		{name: "unbound", journal: Journal{Status: KernelRunning, History: []Cell{cell}}, elapsed: time.Hour, wantErr: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			other := running
+			after, err := test.journal.limitCell(test.elapsed, test.out)
+			if (err != nil) != test.wantErr {
+				t.Fatal(err)
+			}
+			if test.wantErr {
+				if after.Status != test.journal.Status || len(after.History) == 0 || after.History[0].Status != test.journal.History[0].Status {
+					t.Fatalf("%+v", after)
+				}
+				return
+			}
+			if after.Status != KernelClosed || after.Error != cellLimitReached || after.History[0].Status != test.status || after.History[0].Code != cell.Code {
+				t.Fatalf("%+v", after)
+			}
+			if test.out.Stdout != "" && (len(after.History[0].Outputs) < 2 || after.History[0].Outputs[0].Text != "partial\n") {
+				t.Fatalf("partial output lost: %+v", after.History[0].Outputs)
+			}
+			replay := after.Replay()
+			if replay.Limits != limits || len(replay.Cells) != 1 || replay.Cells[0].Status != CellLimited || len(replay.Artifacts) != 1 {
+				t.Fatalf("%+v", replay)
+			}
+			if _, err := after.begin("print(1)", UserCell); err == nil {
+				t.Fatal("limited kernel accepted a cell")
+			}
+			if other.Status != KernelRunning || other.History[0].Status != CellRunning || test.journal.History[0].Status != CellRunning {
+				t.Fatal("limit applied to another journal or mutated its input")
+			}
+		})
+	}
+}
+
 func TestReplaySeparatesCodeFromKernel(t *testing.T) {
 	digest := strings.Repeat("ab", 32)
 	identity := EnvironmentIdentity{Language: Python, Interpreter: "/usr/bin/python3", LockDigest: digest}
