@@ -86,10 +86,23 @@ async function reveal(bounds) {
 }
 async function click(name) {
   progress(`click ${name}`);
-  await expect.poll(async () => (await mcp()).controls[name]?.width || 0).toBeGreaterThan(0);
   const dialog = name === 'mcp-confirm' || name === 'mcp-cancel-confirm';
-  const b = dialog ? (await mcp()).controls[name] : await reveal(mcp=>mcp.controls[name]);
+  let b;
+  if (dialog) {
+    // The dialog moves during its entrance. Measure the button after it settles.
+    let stable = 0;
+    await expect.poll(async () => {
+      const next = (await mcp()).controls[name];
+      stable = next?.width > 0 && JSON.stringify(next) === JSON.stringify(b) ? stable + 1 : 0;
+      b = next;
+      return stable;
+    }, { intervals: [50] }).toBeGreaterThanOrEqual(4);
+  } else {
+    await expect.poll(async () => (await mcp()).controls[name]?.width || 0).toBeGreaterThan(0);
+    b = await reveal(mcp => mcp.controls[name]);
+  }
   await page.mouse.click(b.x+b.width/2,b.y+b.height/2);
+  if (name === 'mcp-cancel-confirm') await expect.poll(async () => (await mcp()).confirm).toBeNull();
 }
 async function input(index, text) {
   progress(`fill field ${index}`);
@@ -282,6 +295,7 @@ async function lifecycle() {
   await click('mcp-edit-0'); await click('mcp-policy-legacy'); await click('mcp-save'); await settled();
   expect((await mcp()).config.servers[0].tool_policy).toBeUndefined();
   await click('mcp-remove-0'); await click('mcp-confirm'); await settled();
+  expect((await mcp()).config.servers).toEqual([]);
   // Exercise the existing trusted Host-event seam for presentation only. The Go
   // transport fixtures separately prove these observations come from real MCP.
   const projection = { incarnation: 1, agent_id: 'fixture', thread_id: 'ui-runtime-projection', session_id: 'fixture-session',
