@@ -229,6 +229,55 @@ class StoreTest(unittest.TestCase):
             self.assertEqual(reopened.export(identity)['experiment']['report']['evidence'],evidence)
 
 
+    def test_search_trials_run_in_a_bounded_pool_and_keep_failures(self):
+        import threading
+        spec = ExperimentSpec.parse({'templateId': 'robust-pid', 'candidateBudget': 1, 'parameters': {'horizon': 6, 'samples': 601}})
+        lock = threading.Lock()
+        current = 0
+        peak = 0
+        entered = threading.Event()
+        release = threading.Event()
+        def execute(_engine, _model, _parameters, scenario, _directory, _cancelled):
+            nonlocal current, peak
+            with lock:
+                current += 1
+                peak = max(peak, current)
+                if current >= 2:
+                    entered.set()
+            self.assertTrue(entered.wait(2))
+            self.assertTrue(release.wait(2))
+            with lock:
+                current -= 1
+            if scenario.get('damping') == 0.8:
+                raise RuntimeError('constraint failed')
+            matched = next(item for item in spec.scenarios if dict(item.parameters) == scenario and item.role == 'search')
+            return observed(spec, matched).to_dict()
+        with tempfile.TemporaryDirectory() as root:
+            store = ExperimentStore(root, execute)
+            self.addCleanup(store.close)
+            identity = store.create({'templateId': 'robust-pid', 'candidateBudget': 1, 'parameters': {'horizon': 6, 'samples': 601}})['id']
+            store.start(identity, 'baseline')
+            self.assertTrue(entered.wait(2))
+            release.set()
+            store.worker.join(timeout=5)
+            self.assertFalse(store.worker.is_alive())
+            self.assertGreaterEqual(peak, 2)
+            self.assertLessEqual(peak, 4)
+            record = store.read(identity)
+            self.assertEqual(record['status'], 'failed')
+            self.assertIn('failed', {trial['status'] for trial in record['trials']})
+            self.assertIn('completed', {trial['status'] for trial in record['trials']})
+            self.assertEqual(len(record['candidates']), 1)
+            before = len(record['trials'])
+            store.start(identity, 'search-next')
+            store.worker.join(timeout=5)
+            self.assertFalse(store.worker.is_alive())
+            again = store.read(identity)
+            self.assertEqual(len(again['candidates']), 1)
+            self.assertGreaterEqual(len(again['trials']), before)
+            self.assertTrue(any(trial['status'] == 'failed' for trial in again['trials']))
+
+
 if __name__=='__main__':unittest.main()
 
 class RealProposalTest(unittest.TestCase):
