@@ -5,6 +5,7 @@ use crate::{
     workspace::{WorkbenchPage, WorkspaceItem},
 };
 use gpui_kit::{
+    base::TestTextExt as _,
     component::{
         button::*,
         input::Input,
@@ -14,6 +15,11 @@ use gpui_kit::{
     *,
 };
 use serde_json::{Value, json};
+
+fn shown(text: impl Into<SharedString>) -> impl IntoElement {
+    let text = text.into();
+    text.clone().test_text(text)
+}
 
 impl Workbench {
     pub(crate) fn project_catalog(&self, cx: &App) -> Vec<Project> {
@@ -434,28 +440,28 @@ impl Workbench {
             .child(
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(self.t("project.workspace")),
+                    .child(shown(self.t("project.workspace"))),
             )
             .child(
-                div().mt(px(8.)).text_color(p.text_muted).child(
+                div().mt(px(8.)).text_color(p.text_muted).child(shown(
                     project
                         .as_ref()
                         .and_then(|project| project.workspace.clone())
                         .unwrap_or_else(|| self.t("project.no_workspace").into()),
-                ),
+                )),
             )
             .child(
                 div()
                     .mt(px(pero_theme::WorkbenchStyle::SECTION))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(self.t("nav.workers")),
+                    .child(shown(self.t("nav.workers"))),
             )
             .when(compute.workers.is_empty(), |el| {
                 el.child(
                     div()
                         .py(px(8.))
                         .text_color(p.text_muted)
-                        .child(self.t("project.no_workers")),
+                        .child(shown(self.t("project.no_workers"))),
                 )
             })
             .children(compute.workers.iter().map(|worker| {
@@ -463,34 +469,34 @@ impl Workbench {
                     .py(px(12.))
                     .border_b(px(0.5))
                     .border_color(p.border)
-                    .child(worker.name.clone())
-                    .child(div().text_color(p.text_muted).child(self.t(worker.status_key).to_string()))
+                    .child(shown(worker.name.clone()))
+                    .child(div().text_color(p.text_muted).child(shown(self.t(worker.status_key))))
             }))
             .child(
                 div()
                     .mt(px(pero_theme::WorkbenchStyle::SECTION))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(self.t("cloud.col.task")),
+                    .child(shown(self.t("cloud.col.task"))),
             )
             .children(compute.runs.iter().map(|run| {
                 div()
                     .py(px(8.))
                     .border_b(px(0.5))
                     .border_color(p.border)
-                    .child(run.title.clone())
-                    .child(div().text_color(p.text_muted).child(format!("{} · {}", self.t(run.queue_key), self.t(run.actual_key))))
-                    .child(div().mt(px(4.)).child(self.t("remote.events").to_string()))
-                    .child(div().text_color(p.text_muted).child(if run.logs.is_empty() { self.t("remote.no_events").to_string() } else { run.logs.join("\n") }))
-                    .child(div().mt(px(4.)).child(self.t("artifacts.title").to_string()))
-                    .child(div().text_color(p.text_muted).child(run.artifact_digest.clone().unwrap_or_else(|| self.t(run.artifact_key).to_string())))
-                    .child(div().mt(px(4.)).child(format!("{} · {}", self.t("campaign.check"), self.t(run.validation_key))))
+                    .child(shown(run.title.clone()))
+                    .child(div().text_color(p.text_muted).child(shown(format!("{} · {}", self.t(run.queue_key), self.t(run.actual_key)))))
+                    .child(div().mt(px(4.)).child(shown(self.t("remote.events"))))
+                    .child(div().text_color(p.text_muted).child(shown(if run.logs.is_empty() { self.t("remote.no_events").to_string() } else { run.logs.join("\n") })))
+                    .child(div().mt(px(4.)).child(shown(self.t("artifacts.title"))))
+                    .child(div().text_color(p.text_muted).child(shown(run.artifact_digest.clone().unwrap_or_else(|| self.t(run.artifact_key).to_string()))))
+                    .child(div().mt(px(4.)).child(shown(format!("{} · {}", self.t("campaign.check"), self.t(run.validation_key)))))
             }))
             .child(
                 div()
                     .mt(px(pero_theme::WorkbenchStyle::SECTION))
                     .text_color(p.text_muted)
                     .whitespace_normal()
-                    .child(self.t("project.environment_limit")),
+                    .child(shown(self.t("project.environment_limit"))),
             )
             .child(
                 div().mt(px(16.)).child(
@@ -602,5 +608,146 @@ impl Workbench {
             .when(project.is_none(), |el| {
                 el.child(div().child(self.t("project.choose_first")))
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Workbench;
+    use gpui_kit::prelude::*;
+    use gpui_kit::{Entity, TestAppContext, Window, px, size};
+    use pero_theme::Palettes;
+    use serde_json::json;
+
+    struct ExecutionHost {
+        workbench: Entity<Workbench>,
+    }
+
+    impl Render for ExecutionHost {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            self.workbench.update(cx, |workbench, cx| {
+                workbench.project_execution(cx).into_any_element()
+            })
+        }
+    }
+
+    #[gpui_kit::test]
+    fn project_execution_shows_known_projection_and_keeps_missing_digest_missing(
+        cx: &mut TestAppContext,
+    ) {
+        let palettes: Palettes =
+            serde_json::from_str(include_str!("../../../web/src/theme.generated.json"))
+                .expect("palettes");
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            pero_theme::ResolvedAppearance::resolve(&Default::default(), false, &palettes)
+                .install(cx);
+        });
+        let palettes = palettes.clone();
+        let mut host = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let workbench = cx.new(|cx| {
+                Workbench::new(palettes.clone(), false, "en".into(), window, cx)
+            });
+            let view = cx.new(|_| ExecutionHost { workbench });
+            host = Some(view.clone());
+            gpui_kit::base::Root::new(view, window, cx)
+        });
+        host.expect("execution host").update(cx, |host, cx| {
+            host.workbench.update(cx, |workbench, cx| {
+                workbench.remote.data = json!({
+                    "configured": true,
+                    "identity": {"role": "client", "id": "acct", "projects": ["lab"]},
+                    "connection": {"url": "https://example.test"},
+                    "workers": [
+                        {"name":"bench","projects":["lab"],"enabled":true,"occupied":true,"presence":{"state":"online"},"current_run_status":"running"},
+                        {"name":"other","projects":["other"],"enabled":true,"presence":{"state":"online"}}
+                    ],
+                    "tasks": [
+                        {"id":"task-1","title":"Quadrature","project_id":"lab","state":"running","run":{"id":"run-1","status":""}},
+                        {"id":"task-2","title":"Elsewhere","project_id":"other","state":"succeeded","run":{"id":"run-2","status":"succeeded"}}
+                    ],
+                    "detail": {"task":{"id":"task-1","project_id":"lab"},"run":{"id":"run-1","status":"running"},"events":[{"text":"stdout retained"}]}
+                });
+                workbench.selected_project = Some("shared:lab".into());
+                assert!(workbench.accept_campaign_detail_for_test(
+                    "campaign",
+                    json!({
+                        "plan": {"id": "campaign", "project_id": "lab"},
+                        "phase": "running",
+                        "can_review": false,
+                        "trial_titles": [],
+                        "result": {
+                            "trials": [],
+                            "evidence": [
+                                {
+                                    "status": "consistent",
+                                    "experiment": "c05",
+                                    "run": {"run_id": "run-1", "task_id": "task-1", "generation": 1},
+                                    "digest": "",
+                                    "method_digest": "method",
+                                    "environment_digest": null,
+                                    "checker_digest": "checker",
+                                    "result_digest": "",
+                                    "reason": null
+                                },
+                                {
+                                    "status": "failed",
+                                    "experiment": "c05",
+                                    "run": {"run_id": "run-9", "task_id": "task-9", "generation": 1},
+                                    "digest": "abc",
+                                    "method_digest": "method",
+                                    "environment_digest": null,
+                                    "checker_digest": "checker",
+                                    "result_digest": "abc",
+                                    "reason": null
+                                }
+                            ]
+                        }
+                    }),
+                    cx,
+                ));
+            });
+            cx.notify();
+        });
+        cx.simulate_resize(size(px(960.), px(1400.)));
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            let painted = gpui_kit::base::test_support::texts(window);
+            let visible: Vec<&str> = painted
+                .iter()
+                .filter(|item| item.visible())
+                .map(|item| item.text())
+                .collect();
+            let expected = [
+                "Workers",
+                "bench",
+                "Running",
+                "Task",
+                "Quadrature",
+                "Running · Running",
+                "Execution log",
+                "stdout retained",
+                "Artifacts",
+                "Evidence missing",
+                "Independent check · Evidence missing",
+            ];
+            let mut rest = visible.as_slice();
+            for text in expected {
+                let Some(index) = rest.iter().position(|item| *item == text) else {
+                    panic!("missing {text:?} in {visible:?}");
+                };
+                rest = &rest[index + 1..];
+            }
+            assert!(!visible.contains(&"other"), "{visible:?}");
+            assert!(!visible.contains(&"Elsewhere"), "{visible:?}");
+            assert!(!visible.iter().any(|text| text.contains("abc")), "{visible:?}");
+            assert!(!visible.iter().any(|text| text.contains("Not checked")), "{visible:?}");
+            assert_eq!(
+                pero_contracts::i18n::text("en", "campaign.missing"),
+                "Evidence missing"
+            );
+        });
     }
 }

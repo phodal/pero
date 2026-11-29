@@ -762,6 +762,33 @@ impl Workbench {
 }
 
 #[cfg(test)]
+impl Workbench {
+    pub(crate) fn accept_campaign_detail_for_test(
+        &mut self,
+        id: &str,
+        detail: Value,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(target) = self.shared_web_source_target(cx) else {
+            return false;
+        };
+        self.research.campaigns = CampaignsView {
+            target: Some(target),
+            selected: Some(id.to_string()),
+            request: Some(("project-campaigns-test".into(), Request::Read)),
+            ..Default::default()
+        };
+        let mut event = HostEvent::new(
+            "project_campaigns_result",
+            Some("project-campaigns-test".into()),
+            String::new(),
+        );
+        event.data = json!({"ok": true, "value": detail});
+        self.receive_campaigns(&event, cx) && self.research.campaigns.detail.is_some()
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::{retain_observed_campaign, Detail};
 
