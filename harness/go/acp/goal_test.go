@@ -120,6 +120,27 @@ func TestGoalACPExplicitResumeAndCap(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect(second, "/goal status", "end_turn")
+	events := record.agent.Session().Events()
+	checkpoint := foldGoal(events)
+	view := checkpoint.toolView(false)
+	if checkpoint.ref() != ref || checkpoint.Rounds != 1 || checkpoint.StopBy != goalStopOperator ||
+		view.Goal == nil || view.Goal.Phase != "paused" || view.Activation != "disarmed" {
+		t.Fatalf("operator Stop did not persist the admitted Goal as paused: %+v", checkpoint)
+	}
+	pauses := 0
+	for _, event := range events {
+		var stop goalStop
+		if event.Type == goalStopped && json.Unmarshal(event.Data, &stop) == nil && stop.goalRef == ref &&
+			stop.By == goalStopOperator && stop.Reason == string(goalPaused) {
+			pauses++
+		}
+	}
+	if pauses != 1 {
+		t.Fatalf("operator Stop wrote %d pause markers, want one", pauses)
+	}
+	if _, err := planGoalMutation(checkpoint, goalMutationArgs{Action: "resume", ID: ref.GoalID, Revision: ref.Revision}, ""); err == nil || !strings.Contains(err.Error(), "only the operator") {
+		t.Fatalf("delegated model resume should not rearm an operator-paused Goal: %v", err)
+	}
 	assertStartRejected := func() {
 		t.Helper()
 		journal := record.agent.Session()
@@ -150,6 +171,72 @@ func TestGoalACPExplicitResumeAndCap(t *testing.T) {
 	next := foldGoal(record.agent.Session().Events())
 	if next.ID == "" || next.ID == old.ID || next.Revision != 1 || next.Rounds != 1 || next.Objective != "Verify the new result" {
 		t.Fatalf("explicit completion did not allow a fresh Goal: old=%+v next=%+v", old, next)
+	}
+}
+
+func TestGoalStopDoesNotTreatDisposalOrOrdinaryCancellationAsPause(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	started := make(chan string, 4)
+	adapter := harness.AdapterFunc(func(ctx context.Context, req harness.GenerateRequest, _ func(harness.StreamChunk) error) (harness.Completion, error) {
+		started <- req.Messages[len(req.Messages)-1].Content[0].Text
+		<-ctx.Done()
+		return harness.Completion{}, ctx.Err()
+	})
+	home, cwd := t.TempDir(), t.TempDir()
+	first := newGoalTestServer(t, ctx, home, adapter, false, 0)
+	id, err := first.newSession(ctx, NewSessionParams{CWD: cwd})
+	if err != nil {
+		t.Fatal(err)
+	}
+	heldPrompt := func(s *Server, text, wantStart string) <-chan string {
+		t.Helper()
+		done := make(chan string, 1)
+		go func() {
+			stop, err := s.prompt(ctx, PromptParams{SessionID: string(id), Prompt: []PromptContent{{Type: "text", Text: text}}})
+			if err != nil {
+				stop = err.Error()
+			}
+			done <- stop
+		}()
+		select {
+		case got := <-started:
+			if !strings.HasPrefix(got, wantStart) {
+				t.Fatalf("provider got %q, want prefix %q", got, wantStart)
+			}
+		case <-ctx.Done():
+			t.Fatal("provider was not reached")
+		}
+		return done
+	}
+	goalDone := heldPrompt(first, "/goal start 2 Keep the checkpoint", "Goal round 1/2.")
+	if err := first.closeSession(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-goalDone; got != "cancelled" {
+		t.Fatalf("close result=%q", got)
+	}
+	second := newGoalTestServer(t, ctx, home, adapter, false, 0)
+	if err := second.resumeSession(ctx, ResumeSessionParams{SessionID: string(id), CWD: cwd}); err != nil {
+		t.Fatal(err)
+	}
+	record, err := second.currentRecord(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkpoint := foldGoal(record.agent.Session().Events())
+	if view := checkpoint.toolView(false); view.Goal == nil || view.Goal.Phase != "active" ||
+		view.Activation != "disarmed" || checkpoint.Rounds != 1 || checkpoint.Stop != "" {
+		t.Fatalf("disposal modified the Goal phase or round checkpoint: %+v", checkpoint)
+	}
+	userDone := heldPrompt(second, "Ordinary chat", "Ordinary chat")
+	params, _ := json.Marshal(SessionParams{SessionID: string(id)})
+	second.handleNotification(request{Method: "session/cancel", Params: params})
+	if got := <-userDone; got != "cancelled" {
+		t.Fatalf("ordinary cancel result=%q", got)
+	}
+	if after := foldGoal(record.agent.Session().Events()); after != checkpoint || len(started) != 0 {
+		t.Fatalf("ordinary cancellation altered the Goal or scheduled work: %+v", after)
 	}
 }
 

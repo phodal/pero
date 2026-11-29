@@ -172,8 +172,10 @@ The native Go ACP harness now has an opt-in bounded Goal slice. Start
   its history. It records the next revision of the same ID as cleared, does not
   run the model, and is a no-op if no Goal is current. A later start uses a new ID.
 - `/goal complete` records an operator's completion decision while idle.
-  `session/cancel` stops active execution without refunding a round that already
-  entered history.
+  `session/cancel` during an admitted Goal round persists an operator pause,
+  retaining the consumed round. Closing the session disarms continuation
+  without recording an operator pause. Ordinary chat cancellation does not
+  change the saved Goal.
 
 The cap is 1–10 rounds per goal revision, not a request/token quota. Provider
 budgets, tool policy, permissions and configured scientific review still apply.

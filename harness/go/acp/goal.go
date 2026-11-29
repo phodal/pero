@@ -277,7 +277,7 @@ func (s *Server) runGoalCommand(ctx context.Context, record *activeSession, inpu
 	return s.runGoalRounds(ctx, record, state)
 }
 
-func (s *Server) runGoalRounds(ctx context.Context, record *activeSession, state goalState) (harness.FinishKind, error) {
+func (s *Server) runGoalRounds(ctx context.Context, record *activeSession, state goalState) (_ harness.FinishKind, resultErr error) {
 	agent := record.agent
 	session := agent.Session()
 	owner := harness.NewOwnedFollowupOwner("pero-goal")
@@ -290,7 +290,27 @@ func (s *Server) runGoalRounds(ctx context.Context, record *activeSession, state
 		record.goalRound = nil
 		record.mu.Unlock()
 	}()
-	defer func() { _ = owner.BeginRetire(ctx).Drain(context.WithoutCancel(ctx)) }()
+	var cancelledRound int
+	defer func() {
+		settleCtx := context.WithoutCancel(ctx)
+		_ = owner.BeginRetire(ctx).Drain(settleCtx)
+		if cancelledRound == 0 {
+			return
+		}
+		record.mu.Lock()
+		operatorStop := record.cancelRequested && !record.closing
+		record.mu.Unlock()
+		if !operatorStop {
+			return
+		}
+		// A queued-but-not-admitted attempt consumes no round and cannot
+		// pause the checkpoint. Close/disposal does not change its phase.
+		current := foldGoal(session.Events())
+		if current.ref() == state.ref() && current.Rounds == cancelledRound && current.Stop == "" {
+			resultErr = errors.Join(resultErr, s.stopGoal(settleCtx, record, state.ref(),
+				goalStop{Reason: string(goalPaused), By: goalStopOperator}))
+		}
+	}()
 	source, _ := json.Marshal(struct {
 		Kind string `json:"kind"`
 		goalRef
@@ -344,9 +364,11 @@ func (s *Server) runGoalRounds(ctx context.Context, record *activeSession, state
 			return harness.FinishStop, s.stopGoal(ctx, record, state.ref(), goalStop{Reason: "busy", By: goalStopDriver})
 		}
 		outcome, err := receipt.Wait(ctx)
+		if ctx.Err() != nil && (err != nil || outcome.Err != nil) {
+			cancelledRound = expected + 1
+			return harness.FinishAborted, ctx.Err()
+		}
 		if err != nil {
-			// The exact work context is already cancelled. The owner retirement
-			// above joins it before ACP releases this session's prompt slot.
 			return harness.FinishAborted, err
 		}
 		// An accepted terminal update remains terminal even if its one
@@ -356,9 +378,6 @@ func (s *Server) runGoalRounds(ctx context.Context, record *activeSession, state
 			return outcome.Turn.Reason, errors.Join(outcome.Err, stopErr)
 		}
 		if outcome.Err != nil {
-			if ctx.Err() != nil {
-				return harness.FinishAborted, ctx.Err()
-			}
 			stop := "error"
 			if harness.ProviderFailureFromError(outcome.Err).Code == harness.RequestBudgetExhaustedCode {
 				stop = "request-budget"
