@@ -5,9 +5,23 @@ import { join } from 'node:path';
 
 export const swatches = [
   'iVBORw0KGgoAAAANSUhEUgAAACAAAAAgAQMAAABJtOi3AAAAA1BMVEX/AAAZ4gk3AAAADElEQVQI12NgGNwAAACgAAFhJX1HAAAAAElFTkSuQmCC',
-  'iVBORw0KGgoAAAANSUhEUgAAACAAAAAgAQMAAABJtOi3AAAAA1BMVEUAAP+KeNJXAAAADElEQVQI12NgGNwAAACgAAFhJX1HAAAAAElFTkSuQmCC',
+  'iVBORw0KGgoAAAANSUhEUgAAACEAAAAgCAIAAAAT2oadAAAAJUlEQVR4nO3NMQ0AAAwEofNv+quiGwk71f45HA6Hw+FwOBwORzuppRwdpq0zbwAAAABJRU5ErkJggg==',
 ];
 const beta = 'files-api-2025-04-14';
+
+// Fixture PNGs have different widths so we can identify each normalized
+// raster without assuming the encoder's compressed bytes or POST order.
+export function assertFilesSwatchOrder(sources, uploads) {
+  const byID = new Map(uploads.map(({id, image}) => [id, image]));
+  assert.deepEqual(sources.map(source => {
+    assert.equal(source.type, 'file');
+    const raster = byID.get(source.file_id);
+    assert.ok(raster, `Unknown fixture file ID: ${source.file_id}`);
+    assert.equal(raster.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+    assert.equal(raster.subarray(12, 16).toString('ascii'), 'IHDR');
+    return [raster.readUInt32BE(16), raster.readUInt32BE(20)];
+  }), [[32, 32], [33, 32]]);
+}
 
 export function createFilesFixture(key) {
   const uploads = [];
@@ -118,7 +132,12 @@ export async function comparePeroImages({root, peroBinary, withAgent, fixture, f
   ]};
   const {uploads, inference} = fixture;
   const run = createImageSessions(withAgent, {home, workspace}, fixture);
-  if (files) return verifyFileReplay(run, engine, fixture, key, 'Pero opt-in loopback Files');
+  if (files) {
+    const evidence = await verifyFileReplay(run, engine, fixture, key, 'Pero opt-in loopback Files');
+    assertFilesSwatchOrder(inference[0].sources, uploads.slice(0, 2));
+    assertFilesSwatchOrder(inference[1].sources, uploads.slice(0, 2));
+    return evidence;
+  }
   const id = await run(engine);
   await run(engine, id);
   assert.equal(uploads.length, 0);

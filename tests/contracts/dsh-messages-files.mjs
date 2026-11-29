@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { closeLoopback } from '../fixtures/loopback-model.mjs';
-import { createFilesFixture, swatches } from '../../scripts/harness/compare-dsh-alpha2-files.mjs';
+import { assertFilesSwatchOrder, createFilesFixture, swatches } from '../../scripts/harness/compare-dsh-alpha2-files.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
 const home = await realpath(await mkdtemp(join(tmpdir(), 'pero-host-messages-files-')));
@@ -120,8 +120,7 @@ try {
     assert.equal((await threadEvent('turn_finished', thread)).stopReason, 'end_turn');
     assert.deepEqual(counts(), [2, 1]);
     assert.ok(fixture.inference[0].userText.includes(initial));
-    assert.notDeepEqual(fixture.uploads[0].image, fixture.uploads[1].image);
-    assert.deepEqual(fixture.inference[0].sources.map(source => source.file_id), fixture.uploads.map(upload => upload.id));
+    assertFilesSwatchOrder(fixture.inference[0].sources, fixture.uploads);
   });
   await withHost(async ({ request, threadEvent }) => {
     const snapshot = await request('snapshot');
