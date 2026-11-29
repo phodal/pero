@@ -82,6 +82,7 @@ func (s *Server) teamConfig(agent *harness.Agent) (map[string]any, error) {
 	return map[string]any{
 		"id": "team", "name": "Agent Teams", "category": "team", "type": "select",
 		"currentValue": current,
+		"_meta":        map[string]bool{"pero.confirmTeamDisable": agent.Session().HasModelRequest()},
 		"options": []any{
 			map[string]any{"value": "off", "name": "Off", "description": "Hide shared task tools and retain the board."},
 			map[string]any{"value": "on", "name": "On", "description": "Share the root session's task board with its agents."},

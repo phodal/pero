@@ -62,11 +62,13 @@ func TestTeamModeACPWire(t *testing.T) {
 	type settings struct {
 		SessionID string `json:"sessionId"`
 		Options   []struct {
-			ID      string `json:"id"`
-			Current string `json:"currentValue"`
+			ID      string          `json:"id"`
+			Current string          `json:"currentValue"`
+			Meta    map[string]bool `json:"_meta"`
 		} `json:"configOptions"`
 	}
-	check := func(raw json.RawMessage, teamValue, model string) string {
+	used := map[string]bool{}
+	check := func(raw json.RawMessage, teamValue, model string, session ...string) string {
 		t.Helper()
 		var state settings
 		if err := json.Unmarshal(raw, &state); err != nil {
@@ -75,6 +77,15 @@ func TestTeamModeACPWire(t *testing.T) {
 		values := map[string]string{}
 		for _, option := range state.Options {
 			values[option.ID] = option.Current
+			if option.ID == "team" {
+				id := state.SessionID
+				if len(session) != 0 {
+					id = session[0]
+				}
+				if option.Meta["pero.confirmTeamDisable"] != used[id] {
+					t.Fatalf("unexpected model-use confirmation for %s: %s", id, raw)
+				}
+			}
 		}
 		if values["team"] != teamValue || values["model"] != model || values["permission"] == "" {
 			t.Fatalf("unrelated configuration changed or missing Team value: %s", raw)
@@ -200,6 +211,9 @@ func TestTeamModeACPWire(t *testing.T) {
 		t.Fatalf("disable must hide retained tasks at a later revision: %+v", hidden)
 	}
 	assertTools(server, a, 0)
+	wire.rpc("session/prompt", map[string]any{"sessionId": a, "prompt": []any{map[string]string{"type": "text", "text": "One explicit model request"}}})
+	used[a] = true
+	check(set(wire, a, "team", "off"), "off", "b", a)
 	if len(wire.teamChanges) != 0 {
 		t.Fatal("Team hints must not reach a client that did not opt in")
 	}
@@ -207,7 +221,7 @@ func TestTeamModeACPWire(t *testing.T) {
 
 	server, wire, stop = start(true)
 	wire.rpc("initialize", map[string]any{"protocolVersion": 1, "clientCapabilities": map[string]any{"_meta": map[string]int{"pero.teamBoardLive": 1}}})
-	check(wire.rpc("session/load", map[string]any{"sessionId": a, "cwd": cwd, "mcpServers": []any{}}), "off", "b")
+	check(wire.rpc("session/load", map[string]any{"sessionId": a, "cwd": cwd, "mcpServers": []any{}}), "off", "b", a)
 	check(wire.rpc("session/load", map[string]any{"sessionId": b, "cwd": cwd, "mcpServers": []any{}}), "on", "a")
 	assertTools(server, a, 0)
 	assertTools(server, b, 4)
@@ -218,7 +232,7 @@ func TestTeamModeACPWire(t *testing.T) {
 	if len(wire.teamChanges) != 0 {
 		t.Fatalf("quiet reads and load must not send live hints: %s", wire.teamChanges)
 	}
-	check(set(wire, a, "team", "on"), "on", "b")
+	check(set(wire, a, "team", "on"), "on", "b", a)
 	assertTools(server, a, 4)
 	enabled := checkProjection(wire)
 	if enabled.Revision <= reopened.Revision {
@@ -246,7 +260,7 @@ func TestTeamModeACPWire(t *testing.T) {
 	assertTools(server, a, 0)
 	adapter.mu.Lock()
 	defer adapter.mu.Unlock()
-	if len(adapter.calls) != 0 {
+	if len(adapter.calls) != 1 || adapter.calls[0] != "b" {
 		t.Fatalf("Team settings or restore invoked the model: %v", adapter.calls)
 	}
 }

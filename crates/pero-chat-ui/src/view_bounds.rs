@@ -18,6 +18,8 @@ pub(crate) struct ComposerBounds {
     pub team: ViewBounds,
     pub team_refresh: ViewBounds,
     pub team_task: ViewBounds,
+    pub team_disable_cancel: ViewBounds,
+    pub team_disable_confirm: ViewBounds,
     pub authentication: ViewBounds,
 }
 
@@ -33,6 +35,8 @@ impl ComposerBounds {
             "permissions":self.permissions.snapshot(),
             "reconnect":self.reconnect.snapshot(),
             "authentication":self.authentication.snapshot(),
+            "teamDisableCancel":self.team_disable_cancel.snapshot(),
+            "teamDisableConfirm":self.team_disable_confirm.snapshot(),
         })
     }
 }
@@ -43,6 +47,10 @@ impl ViewBounds {
         canvas(move |bounds, _, _| value.set(Some(bounds)), |_, _, _, _| {})
             .absolute().top_0().left_0()
             .size_full()
+    }
+
+    pub(crate) fn clear(&self) {
+        self.0.set(None);
     }
 
     pub fn snapshot(&self) -> serde_json::Value {

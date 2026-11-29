@@ -49,6 +49,9 @@ func (s *Server) prompt(ctx context.Context, params PromptParams) (string, error
 	var promptErr error
 	var result harness.TurnResult
 	var cleanup func()
+	// New/load and setting acknowledgements already publish the durable state.
+	// Publish its first transition before returning this turn to the client.
+	awaitingTeamUse := s.teamBoard != nil && record.agent.Parent() == nil && !record.agent.Session().HasModelRequest()
 	manualReview := false
 	manualGoal := false
 	var grant *goalDelegation
@@ -171,6 +174,17 @@ func (s *Server) prompt(ctx context.Context, params PromptParams) (string, error
 	// prompt must not race cleanup of an earlier rejected/cancelled candidate.
 	if cleanup != nil {
 		cleanup()
+	}
+	if awaitingTeamUse && record.agent.Session().HasModelRequest() {
+		options, err := s.configOptions(record.agent)
+		if err == nil {
+			err = s.writer.write(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{
+				"sessionId": record.agent.ID(), "update": map[string]any{"sessionUpdate": "config_option_update", "configOptions": options},
+			}})
+		}
+		if err != nil {
+			promptErr = errors.Join(promptErr, err)
+		}
 	}
 	record.mu.Lock()
 	cancelled := record.cancelRequested

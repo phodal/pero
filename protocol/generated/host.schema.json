@@ -17915,6 +17915,9 @@
           "items": {
             "$ref": "#/$defs/SettingChoice"
           }
+        },
+        "confirm_team_disable": {
+          "type": "boolean"
         }
       },
       "required": [

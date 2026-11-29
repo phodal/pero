@@ -149,6 +149,9 @@ impl Configuration {
                 category: category.into(),
                 current: option["currentValue"].as_str().unwrap_or_default().into(),
                 choices: available,
+                confirm_team_disable: category == "team"
+                    && option["id"] == "team"
+                    && option["_meta"]["pero.confirmTeamDisable"].as_bool() == Some(true),
             });
         }
         let modern_mode = options
@@ -163,6 +166,7 @@ impl Configuration {
                         id: "mode".into(),
                         name: "Mode".into(),
                         category: "mode".into(),
+                        confirm_team_disable: false,
                         current: session["modes"]["currentModeId"]
                             .as_str()
                             .unwrap_or_default()

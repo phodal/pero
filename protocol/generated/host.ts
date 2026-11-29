@@ -3862,6 +3862,7 @@ export interface SessionSetting {
   category: string;
   current: string;
   choices: SettingChoice[];
+  confirm_team_disable?: boolean;
 }
 export interface SettingChoice {
   value: string;

@@ -586,7 +586,7 @@ model TurnFinishedEvent { kind: "turn_finished"; ...ThreadEventBase; data: AcpPa
 /** `data` is the ACP SetSessionConfigOptionResponse. */
 model ModelChangedEvent { kind: "model_changed"; ...ThreadEventBase; data: AcpPayload }
 model SettingChoice { value: string; label: string; description: string; ...Closed }
-model SessionSetting { id: string; name: string; category: string; current: string; choices: SettingChoice[]; ...Closed }
+model SessionSetting { id: string; name: string; category: string; current: string; choices: SettingChoice[]; confirm_team_disable?: boolean; ...Closed }
 model SessionSettings { options: SessionSetting[]; ...Closed }
 model ConfigurationChangedEvent { kind: "configuration_changed"; ...ThreadEventBase; data: SessionSettings }
 model SessionErrorEvent { kind: "session_error"; ...ThreadEventBase }
