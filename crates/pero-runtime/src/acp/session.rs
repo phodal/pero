@@ -2,7 +2,7 @@ use super::app_use::APP_TOOL_LOADING_CAPABILITY;
 use super::configuration::{Configuration, SupervisedPermission};
 use super::prompt::{
     project_prompt_blocks, prompt_blocks, PromptLayers, ReceiptMode, APP_USE_CONTEXT_CAPABILITY,
-    TURN_RECEIPT_CAPABILITY,
+    HOST_PROMPT_CONTEXT_CAPABILITY, TURN_RECEIPT_CAPABILITY,
 };
 use super::{AgentConfig, AppToolLoading};
 use agent_client_protocol::schema::{v1::*, ProtocolVersion};
@@ -477,6 +477,7 @@ async fn run(
             let science_negotiated = initialized["agentCapabilities"]["_meta"][super::science::CAPABILITY] == json!(1);
             let mcp_session_negotiated = initialized["agentCapabilities"]["_meta"][super::mcp_session::CAPABILITY] == json!(1);
             let app_use_context_negotiated = initialized["agentCapabilities"]["_meta"][APP_USE_CONTEXT_CAPABILITY] == json!(1);
+            let separate_host_context = initialized["agentCapabilities"]["_meta"][HOST_PROMPT_CONTEXT_CAPABILITY] == json!(1);
             let app_tool_loading = app_tool_loading.filter(|_| initialized["agentCapabilities"]["_meta"][APP_TOOL_LOADING_CAPABILITY] == json!(1));
             let receipt_mode = match (acquire_workspace, initialized["agentCapabilities"]["_meta"][TURN_RECEIPT_CAPABILITY] == json!(1)) {
                 (false, _) => ReceiptMode::Disabled,
@@ -665,6 +666,7 @@ async fn run(
                         let layers = PromptLayers {
                             app_use: app_use.is_some() && initialized.agent_capabilities.mcp_capabilities.http,
                             tag_app_use: app_use_context_negotiated,
+                            separate_host_context,
                             app_plugin: &config.session_instructions,
                             project: project_prompt.as_ref(),
                             memory: &config.memory_instructions,

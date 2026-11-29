@@ -58,7 +58,7 @@ func (s *Server) prompt(ctx context.Context, params PromptParams) (string, error
 	if s.goal && len(params.Prompt) > 0 && params.Prompt[0].Type == "text" {
 		if command, matched := harness.ParseCommand(params.Prompt[0].Text); matched && command.Name == "goal" {
 			manualGoal = true
-			if len(params.Prompt) != 1 {
+			if !params.singleGoalInput() {
 				promptErr = invalidError("/goal expects one text block and no attachments")
 			} else if action, instructions, _ := strings.Cut(strings.TrimSpace(command.RawInput), " "); action == "delegate" {
 				instructions = strings.TrimSpace(instructions)

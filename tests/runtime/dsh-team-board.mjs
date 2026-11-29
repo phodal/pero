@@ -60,7 +60,7 @@ const {server,url}=await listenJson((_req,res,body)=>{
 const registry=join(root,'agents.json');
 await writeFile(registry,JSON.stringify([{id:'team-fixture',name:'Team fixture',command:agent,
   args:['--endpoint',url+'/v1','--model','fixture-model','--api-key-env','FIXTURE_KEY',
-    '--selectable-model','other-fixture-model','--enable-subagents','--enable-team','--session-dir',join(root,'acp'),'--max-retries','0'],
+    '--selectable-model','other-fixture-model','--enable-subagents','--enable-team','--enable-goal','--session-dir',join(root,'acp'),'--max-retries','0'],
   env:{FIXTURE_KEY:'team-fixture'},
 }]));
 const inherited=Object.fromEntries(Object.entries(process.env).filter(([name])=>
@@ -149,7 +149,7 @@ async function checkElectron(boards, sessionIds){
     await page.exposeFunction('captureTeamReceipt',receipt=>receipts.push(receipt));
     await page.evaluate(()=>{
       window.pero.onEvent(event=>{
-        if(['team_board','team_board_error','team_board_changed','team_task_detail','configuration_changed','model_changed','session_ready','turn_finished','session_error','command_rejected'].includes(event.kind)){
+        if(['team_board','team_board_error','team_board_changed','team_task_detail','configuration_changed','model_changed','session_ready','turn_finished','session_error','command_rejected','acp_prompt_receipt'].includes(event.kind)){
           void window.captureTeamReceipt({thread:event.thread_id,id:event.request_id,kind:event.kind,data:event.data,text:event.text});
         }
       });
@@ -227,6 +227,22 @@ async function checkElectron(boards, sessionIds){
     await expect.poll(async()=>team(active(await snapshot()))?.current,poll).toBe('off');
     await expect.poll(()=>receipts.slice(freshOff).filter(e=>e.kind==='configuration_changed').map(e=>e.thread),poll).toEqual([fresh]);
     assert.equal((await snapshot()).composerBounds.teamDisableConfirm,null);
+
+    phase='resolve a Goal command locally with Desktop App Use enabled';
+    for(const hasSelection of [false,true]){
+      const before=receipts.length;
+      const selection={id:'goal-selected',kind:'selection',label:'Explicit context',source:'fixture:selection',
+        content:{type:'text',text:'This is a user selection, not automatic Host context.'}};
+      await command({action:'prompt',thread_id:fresh,text:'/goal status',...(hasSelection?{contexts:[selection]}:{})});
+      await expect.poll(()=>receipts.slice(before).find(e=>e.kind==='session_error' && e.thread===fresh)?.text,poll)
+        .toMatch(hasSelection ? /no attachments/ : /no goal in this session/);
+      const assembly=receipts.slice(before).find(e=>e.kind==='acp_prompt_receipt' && e.thread===fresh);
+      assert.deepEqual(assembly?.data.blocks.map(block=>block.source),
+        hasSelection ? ['user','user_selected','app_use'] : ['user','app_use']);
+      assert.equal(modelRequests,originalRequests,'Goal status must not call the model');
+    }
+    console.log('Electron Goal status: App Use context is accepted; explicit selection is rejected; no inference');
+
 
     const connected=new Set();
     for(const thread of ['team-a','team-b','team-a']){

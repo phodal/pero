@@ -111,6 +111,25 @@ try {
   await acp(async ({rpc,prompt,replies}) => {
     await rpc('session/load',{...options,sessionId});
     assert.equal(count,before,'opening a saved Goal did not start it');
+    const status = {sessionId,prompt:[{type:'text',text:'/goal status'}]};
+    const beforeStatus = replies.length;
+    await prompt(sessionId,'/goal status');
+    const rawStatus = replies.slice(beforeStatus).join('');
+    assert.match(rawStatus,/Verify the revised experiment/);
+    const automatic = {type:'text',text:'Host-provided App Use workflow fixture'};
+    const merged = {...status,prompt:[...status.prompt,automatic],_meta:{'pero.hostPromptContext':1}};
+    const beforeEnriched = replies.length;
+    assert.equal((await rpc('session/prompt',merged)).stopReason,'end_turn');
+    assert.equal(replies.slice(beforeEnriched).join(''),rawStatus);
+    for(const rejected of [
+      {...merged,_meta:undefined},
+      {...merged,_meta:{'pero.hostPromptContext':2}},
+      {...merged,_meta:{'pero.hostPromptContext':0}},
+      {...merged,_meta:{'pero.hostPromptContext':'1'}},
+      {...merged,prompt:[...status.prompt,{type:'image',data:'AA==',mimeType:'image/png'}]},
+    ]) await assert.rejects(rpc('session/prompt',rejected),/no attachments/);
+    assert.equal(count,before,'Goal status must never call the model');
+
     await prompt(sessionId,'Read the retained Goal without mutating.',
       ...read(({goal,activation}) => {
         assert.deepEqual([goal.id,goal.revision,goal.roundsStarted,goal.phase,goal.objective,activation],

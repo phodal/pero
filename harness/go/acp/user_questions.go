@@ -50,6 +50,9 @@ func (s *Server) extensionCapabilities() map[string]int {
 		quietLoadCapability:        1,
 		model.AppUseContextMetaKey: 1,
 	}
+	if s.goal {
+		result[hostPromptContextCapability] = 1
+	}
 	if s.questionTools {
 		result[UserQuestionsCapability] = 1
 	}

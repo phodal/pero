@@ -141,6 +141,28 @@ func (g goalState) canRun() bool {
 	return g.ID != "" && g.Rounds < g.Limit && g.Stop != string(goalCompleted)
 }
 
+// The optional ACP metadata marks the length of the user-supplied prefix,
+// including explicit context selections. It does not grant Goal authority.
+const hostPromptContextCapability = "pero.hostPromptContext"
+
+func (p PromptParams) singleGoalInput() bool {
+	raw, hasHostContext := p.Meta[hostPromptContextCapability]
+	if !hasHostContext {
+		return len(p.Prompt) == 1
+	}
+	var userBlocks int
+	if json.Unmarshal(raw, &userBlocks) != nil || userBlocks != 1 {
+		return false
+	}
+	// All automatically assembled layers are text, never an attachment.
+	for _, block := range p.Prompt[1:] {
+		if block.Type != "text" {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *Server) goalAvailable(agent *harness.Agent) bool {
 	return s.goal && !agent.IsExternal() && s.preparePrompt == nil && agent.Session().DurabilityAttached()
 }

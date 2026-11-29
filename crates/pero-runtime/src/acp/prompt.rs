@@ -7,12 +7,14 @@ use sha2::{Digest, Sha256};
 
 pub(super) const TURN_RECEIPT_CAPABILITY: &str = "pero.turnReceipt";
 pub(super) const APP_USE_CONTEXT_CAPABILITY: &str = "pero.appUseContext";
+pub(super) const HOST_PROMPT_CONTEXT_CAPABILITY: &str = "pero.hostPromptContext";
 const APP_USE_REFERENCE: &str = "pero-skill:app-use";
 
 #[derive(Default)]
 pub(super) struct PromptLayers<'a> {
     pub app_use: bool,
     pub tag_app_use: bool,
+    pub separate_host_context: bool,
     pub app_plugin: &'a str,
     pub project: Option<&'a [ContentBlock; 2]>,
     pub memory: &'a str,
@@ -21,6 +23,7 @@ pub(super) struct PromptLayers<'a> {
 pub(super) struct PromptAssembly {
     entries: Vec<(&'static str, ContentBlock)>,
     suppressed_sources: Vec<&'static str>,
+    user_block_count: Option<usize>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -36,9 +39,15 @@ impl PromptAssembly {
         session_id: SessionId,
         mode: ReceiptMode,
     ) -> agent_client_protocol::Result<(PromptRequest, Option<Value>)> {
+        let mut meta = Meta::new();
+        if let Some(count) = self.user_block_count {
+            meta.insert(HOST_PROMPT_CONTEXT_CAPABILITY.into(), json!(count));
+        }
         if mode == ReceiptMode::Disabled {
             let blocks = self.entries.into_iter().map(|(_, block)| block).collect();
-            return Ok((PromptRequest::new(session_id, blocks), None));
+            let mut request = PromptRequest::new(session_id, blocks);
+            request.meta = (!meta.is_empty()).then_some(meta);
+            return Ok((request, None));
         }
         let prompt_id = uuid::Uuid::new_v4().to_string();
         let mut blocks = Vec::with_capacity(self.entries.len());
@@ -64,11 +73,9 @@ impl PromptAssembly {
         });
         let mut request = PromptRequest::new(session_id, blocks);
         if mode == ReceiptMode::Correlate {
-            request.meta = Some(Meta::from_iter([(
-                TURN_RECEIPT_CAPABILITY.into(),
-                json!({"id": prompt_id}),
-            )]));
+            meta.insert(TURN_RECEIPT_CAPABILITY.into(), json!({"id": prompt_id}));
         }
+        request.meta = (!meta.is_empty()).then_some(meta);
         Ok((request, Some(receipt)))
     }
 }
@@ -164,6 +171,8 @@ pub(super) fn prompt_blocks(
         };
         entries.push(("user_selected", block));
     }
+    // The prefix includes all explicit selections, even when they use text.
+    let user_block_count = entries.len();
     let mut suppressed_sources = Vec::new();
     if layers.app_use {
         if app_use_selected {
@@ -195,6 +204,8 @@ pub(super) fn prompt_blocks(
         ));
     }
     Ok(PromptAssembly {
+        user_block_count: (layers.separate_host_context && user_block_count < entries.len())
+            .then_some(user_block_count),
         entries,
         suppressed_sources,
     })
@@ -413,6 +424,7 @@ mod tests {
                     PromptLayers {
                         app_use: mounted,
                         tag_app_use,
+                        separate_host_context: tag_app_use,
                         app_plugin: "app instructions",
                         memory: "local memory",
                         ..PromptLayers::default()
@@ -428,6 +440,10 @@ mod tests {
                     receipt["promptId"]
                 );
                 let layer_index = 2 + usize::from(extra_block);
+                assert_eq!(
+                    wire_meta.get(HOST_PROMPT_CONTEXT_CAPABILITY),
+                    tag_app_use.then(|| json!(2)).as_ref()
+                );
                 assert_eq!(request.prompt.len(), layer_index + 2);
                 assert_eq!(
                     receipt["suppressedSources"],
