@@ -5,7 +5,7 @@ mod artifacts;
 mod compose;
 mod docker;
 pub use accelerator::discover_local_accelerator;
-pub use artifacts::{CollectedReceipt, dataset_reference, receive_output};
+pub use artifacts::{CollectedReceipt, StageInput, StagedBytes, dataset_reference, receive_output, stage_selection};
 mod locked_script;
 mod receipt;
 mod remote_method;

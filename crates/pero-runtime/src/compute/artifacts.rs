@@ -56,6 +56,96 @@ pub fn dataset_reference(
     Ok(reference)
 }
 
+/// Bytes above this size stay at the data location unless that location is the worker.
+pub const INPUT_STAGE_LIMIT: u64 = 1024 * 1024;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StageInput {
+    pub name: String,
+    pub sha256: ContentDigest,
+    pub size: u64,
+    pub bytes: Vec<u8>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StagedBytes {
+    pub name: String,
+    pub sha256: ContentDigest,
+    pub reference: String,
+    pub moved: bool,
+    pub bytes: Vec<u8>,
+}
+
+/// A large input stays remote unless the worker is the data location.
+/// Selective staging copies only the named inputs that are within the limit.
+/// Every other input stays a reference and must not carry bytes.
+pub fn stage_selection(
+    worker: &str,
+    data_location: &str,
+    inputs: &[StageInput],
+    selected: &[&str],
+) -> Result<Vec<StagedBytes>, String> {
+    if worker.is_empty() || worker.contains('\0') || worker.len() > 256 {
+        return Err("Authorized worker is required".into());
+    }
+    if data_location.is_empty() || data_location.contains('\0') || data_location.len() > 256 {
+        return Err("Data location is required".into());
+    }
+    if inputs.iter().any(|input| {
+        inputs
+            .iter()
+            .filter(|other| other.name == input.name)
+            .count()
+            != 1
+    }) {
+        return Err("Input names must be unique".into());
+    }
+    if selected
+        .iter()
+        .any(|name| !inputs.iter().any(|input| input.name == *name))
+    {
+        return Err("Selective staging names an unknown input".into());
+    }
+    let local = worker == data_location;
+    inputs
+        .iter()
+        .map(|input| {
+            let chosen = selected.contains(&input.name.as_str());
+            let reference = format!(
+                "{}:{}",
+                if local { "local" } else { "remote" },
+                input.sha256.as_str()
+            );
+            if local || !chosen || input.size > INPUT_STAGE_LIMIT {
+                if !input.bytes.is_empty() {
+                    return Err(
+                        "An input that stays in place included bytes; it was not copied".into(),
+                    );
+                }
+                return Ok(StagedBytes {
+                    name: input.name.clone(),
+                    sha256: input.sha256.clone(),
+                    reference,
+                    moved: false,
+                    bytes: Vec::new(),
+                });
+            }
+            if input.bytes.len() as u64 != input.size
+                || format!("{:x}", Sha256::digest(&input.bytes)) != input.sha256.as_str()
+            {
+                return Err("Selected input digest does not match its bytes".into());
+            }
+            Ok(StagedBytes {
+                name: input.name.clone(),
+                sha256: input.sha256.clone(),
+                reference: format!("staged:{}", input.sha256.as_str()),
+                moved: true,
+                bytes: input.bytes.clone(),
+            })
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -116,5 +206,59 @@ mod tests {
         assert_eq!(stayed, "dataset:lab:version-3");
         assert!(!stayed.contains(location));
         assert!(dataset_reference(&id("lab"), &id("version-3"), "").is_err());
+    }
+
+    #[test]
+    fn selective_staging_moves_only_named_bytes() {
+        let note = b"public-note";
+        let note_sha = digest(note);
+        let large_sha = digest(b"large-identity");
+        let other_sha = digest(b"other-identity");
+        let inputs = [
+            StageInput {
+                name: "trace.bin".into(),
+                sha256: large_sha.clone(),
+                size: INPUT_STAGE_LIMIT + 1,
+                bytes: Vec::new(),
+            },
+            StageInput {
+                name: "note.txt".into(),
+                sha256: note_sha.clone(),
+                size: note.len() as u64,
+                bytes: note.to_vec(),
+            },
+            StageInput {
+                name: "other.txt".into(),
+                sha256: other_sha.clone(),
+                size: 4,
+                bytes: Vec::new(),
+            },
+        ];
+        let staged =
+            stage_selection("worker-a", "lab-node", &inputs, &["trace.bin", "note.txt"]).unwrap();
+        assert!(!staged[0].moved);
+        assert!(staged[0].bytes.is_empty());
+        assert_eq!(
+            staged[0].reference,
+            format!("remote:{}", large_sha.as_str())
+        );
+        assert!(staged[1].moved);
+        assert_eq!(staged[1].bytes, note);
+        assert_eq!(staged[1].reference, format!("staged:{}", note_sha.as_str()));
+        assert!(!staged[2].moved);
+        assert!(staged[2].bytes.is_empty());
+        assert!(staged.iter().all(
+            |item| !item.reference.contains("lab-node") && !item.reference.contains("worker-a")
+        ));
+        let mut local_inputs = inputs.clone();
+        for input in &mut local_inputs {
+            input.bytes.clear();
+        }
+        let local = stage_selection("lab-node", "lab-node", &local_inputs, &["note.txt"]).unwrap();
+        assert!(local.iter().all(|item| !item.moved
+            && item.bytes.is_empty()
+            && item.reference.starts_with("local:")));
+        assert!(stage_selection("lab-node", "lab-node", &inputs, &["note.txt"]).is_err());
+        assert!(stage_selection("worker-a", "lab-node", &inputs, &["missing"]).is_err());
     }
 }
