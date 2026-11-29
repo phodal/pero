@@ -63,6 +63,10 @@ func (m Manifest) Artifact(kind Kind) ArtifactLink {
 
 var Kinds = [...]Kind{Proposal, Candidate, Approval, Report}
 
+func (m Manifest) hasArtifacts() bool {
+	return m.Proposal != nil || m.Candidate != nil || m.Approval != nil || m.Report != nil
+}
+
 func (m Manifest) Validate() error {
 	if strings.TrimSpace(m.Title) == "" || utf8.RuneCountInString(m.Title) > 240 || strings.ContainsRune(m.Title, 0) ||
 		!validBaseSHA.MatchString(m.BaseSHA) || (m.Analysis == nil && m.CampaignID == "") ||

@@ -25,6 +25,10 @@ type DeliveryOutputPreview = delivery.Preview
 type DeliveryReview = delivery.Review
 type DeliveryDecision = delivery.Decision
 
+func (run *Run) deliveryEvidence(project string) delivery.Run {
+	return delivery.Run{CreatedAt: run.createdAt, Tags: run.Spec.Tags, Succeeded: run.Spec.ProjectID == project && run.Status == "succeeded"}
+}
+
 func deliveryError(err error) error {
 	switch err {
 	case delivery.ErrConflict:
@@ -41,11 +45,11 @@ func loadDeliveryState(ctx context.Context, tx pgx.Tx, record DeliveryRecord) (d
 	if err != nil {
 		return delivery.State{}, err
 	}
-	state := delivery.State{Manifest: record.DeliveryManifest, Outputs: outputs}
+	state := delivery.State{ID: record.ID, Manifest: record.DeliveryManifest, Outputs: outputs}
 	if _, ok := outputs[delivery.Approval]; ok {
 		var content string
-		if err := tx.QueryRow(ctx, `SELECT content FROM delivery_outputs WHERE delivery_id=$1 AND kind=$2`,
-			record.ID, delivery.Approval).Scan(&content); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT content,created_at FROM delivery_outputs WHERE delivery_id=$1 AND kind=$2`,
+			record.ID, delivery.Approval).Scan(&content, &state.DecisionAt); err != nil {
 			return delivery.State{}, err
 		}
 		var decision delivery.Decision
@@ -86,7 +90,7 @@ func (s *Store) ClientPublishDeliveryOutput(ctx context.Context, client *Client,
 	if err != nil {
 		return DeliveryOutputRef{}, err
 	}
-	output, err := state.Publish(kind, input, run.Spec.ProjectID == record.ProjectID && run.Status == "succeeded", verification)
+	output, err := state.Publish(kind, input, run.deliveryEvidence(record.ProjectID), verification)
 	if err != nil {
 		return DeliveryOutputRef{}, deliveryError(err)
 	}

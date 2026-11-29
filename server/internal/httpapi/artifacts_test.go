@@ -242,8 +242,10 @@ func TestProjectDeliveryPublishesExactWorkerOutputs(t *testing.T) {
 	ctx := context.Background()
 	var owner, reviewer, foreign string
 	var originalAnalysis store.RunRef
+	var db *store.Store
 	stages := map[string]store.RunRef{}
-	server := testAPI(t, func(db *store.Store) http.Handler {
+	server := testAPI(t, func(s *store.Store) http.Handler {
+		db = s
 		for _, actor := range []struct {
 			name, project string
 			token         *string
@@ -301,7 +303,7 @@ func TestProjectDeliveryPublishesExactWorkerOutputs(t *testing.T) {
 	})
 	base := strings.Repeat("a", 40)
 	digest := func(content string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(content))) }
-	analysis, implementation, verification := stages["proposal"], stages["candidate"], stages["report"]
+	analysis, implementation, staleVerification := stages["proposal"], stages["candidate"], stages["report"]
 	manifest := store.DeliveryManifest{Title: "Archive and restore", BaseSHA: base, Analysis: &originalAnalysis,
 		AnalysisRetry: &analysis, Implementation: &implementation}
 	collection := "/api/client/v1/projects/project/coding-deliveries"
@@ -320,7 +322,7 @@ func TestProjectDeliveryPublishesExactWorkerOutputs(t *testing.T) {
 	publish("proposal", "plan", analysis, 200)
 	publish("proposal", "different plan", analysis, 409)
 	publish("candidate", "patch", implementation, 200)
-	manifest.Verification = &verification
+	manifest.Verification = &staleVerification
 	request(t, server, "PUT", route, owner, manifest, "", 409)
 	approved := true
 	review := store.DeliveryReview{BaseSHA: base, PatchSHA256: digest("patch"), Approved: &approved}
@@ -335,7 +337,31 @@ func TestProjectDeliveryPublishesExactWorkerOutputs(t *testing.T) {
 	if !bytes.Equal(first, replay) {
 		t.Fatal("repeated review produced different receipts")
 	}
+	request(t, server, "PUT", route, owner, manifest, "", 409)
+	worker, _, err := db.CreateWorker(ctx, "approved verification", []string{"project"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := db.CreateTask(ctx, store.Spec{Title: "Approved verification", Prompt: "Verify the patch", Acceptance: "Exact evidence",
+		ProjectID: "project", WorkspaceKey: "repo", AgentID: "fixture",
+		Tags: []string{"delivery:" + created.ID, "candidate-sha256:" + digest("patch")}}, "approved-verification")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := db.Dispatch(ctx, task.ID, worker.ID, "dispatch-approved-verification")
+	if err != nil {
+		t.Fatal(err)
+	}
+	claim, err := db.Claim(ctx, worker.ID, "instance", "approved-verification")
+	if err != nil || claim == nil || claim.Ref() != run.Ref() {
+		t.Fatalf("claim verification: %+v %v", claim, err)
+	}
+	verification := run.Ref()
+	manifest.Verification = &verification
 	request(t, server, "PUT", route, owner, manifest, "", 200)
+	if _, err := db.Complete(ctx, run.ID, worker.ID, "instance", run.Generation, store.Completion{Outcome: "succeeded"}); err != nil {
+		t.Fatal(err)
+	}
 	report := fmt.Sprintf(`{"passed":true,"base_sha":%q,"patch_sha256":%q,"checks":["HTTP","SQLite"]}`, base, digest("patch"))
 	publish("report", strings.Replace(report, digest("patch"), digest("other"), 1), verification, 409)
 	publish("report", report, verification, 200)

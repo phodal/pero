@@ -3,7 +3,9 @@ package delivery
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/phodal/pero/server/internal/runref"
@@ -87,6 +89,12 @@ type Verification struct {
 	Checks      []string `json:"checks"`
 }
 
+type Run struct {
+	CreatedAt time.Time
+	Tags      []string
+	Succeeded bool
+}
+
 func Digest(content string) string {
 	digest := sha256.Sum256([]byte(content))
 	return hex.EncodeToString(digest[:])
@@ -94,32 +102,32 @@ func Digest(content string) string {
 
 type State struct {
 	Manifest
-	Outputs  map[Kind]OutputRef
-	Decision *Decision
+	ID         string
+	Outputs    map[Kind]OutputRef
+	Decision   *Decision
+	DecisionAt time.Time
 }
 
-func (state State) Append(next Manifest) error {
+func (state State) Append(next Manifest, run Run) error {
 	if err := next.preserve(state.Manifest); err != nil {
 		return err
 	}
-	for kind := range state.Outputs {
-		if next.Artifact(kind).Artifact != nil {
-			return ErrConflict
-		}
+	if len(state.Outputs) != 0 && next.hasArtifacts() {
+		return ErrConflict
 	}
-	if _, managed := state.Outputs[Proposal]; managed && state.Verification == nil && next.Verification != nil && !state.approved() {
+	if _, managed := state.Outputs[Proposal]; managed && state.Verification == nil && next.Verification != nil && !state.permitsVerification(run) {
 		return ErrConflict
 	}
 	return nil
 }
 
-func (state State) Publish(kind Kind, input Output, succeeded bool, verification Verification) (Preview, error) {
+func (state State) Publish(kind Kind, input Output, run Run, verification Verification) (Preview, error) {
 	link := state.Artifact(kind)
 	source := link.Run
 	if kind == Proposal && state.AnalysisRetry != nil {
 		source = state.AnalysisRetry
 	}
-	if source == nil || link.Artifact != nil || *source != input.Run || !succeeded || state.BaseSHA != input.BaseSHA {
+	if source == nil || state.hasArtifacts() || *source != input.Run || !run.Succeeded || state.BaseSHA != input.BaseSHA {
 		return Preview{}, ErrConflict
 	}
 	prior, exists := state.Outputs[kind]
@@ -137,7 +145,7 @@ func (state State) Publish(kind Kind, input Output, succeeded bool, verification
 			return Preview{}, ErrNotFound
 		}
 	case Report:
-		if !state.approved() || !verification.Passed || len(verification.Checks) == 0 ||
+		if !state.permitsVerification(run) || !verification.Passed || len(verification.Checks) == 0 ||
 			verification.BaseSHA != state.Decision.BaseSHA || verification.PatchSHA256 != state.Decision.PatchSHA256 {
 			return Preview{}, ErrConflict
 		}
@@ -160,6 +168,9 @@ func (state State) Decide(review Review, reviewer string) (Decision, error) {
 	return Decision{Review: review, ReviewerID: reviewer}, nil
 }
 
-func (state State) approved() bool {
-	return state.Decision != nil && state.Decision.Approved != nil && *state.Decision.Approved
+func (state State) permitsVerification(run Run) bool {
+	return state.Decision != nil && state.Decision.Approved != nil && *state.Decision.Approved &&
+		run.CreatedAt.After(state.DecisionAt) &&
+		slices.Contains(run.Tags, "delivery:"+state.ID) &&
+		slices.Contains(run.Tags, "candidate-sha256:"+state.Decision.PatchSHA256)
 }

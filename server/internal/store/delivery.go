@@ -41,6 +41,7 @@ type DeliveryRunView struct {
 	WorkerID       string             `json:"worker_id,omitempty"`
 	Status         string             `json:"status"`
 	Reconciliation *RunReconciliation `json:"reconciliation,omitempty"`
+	evidence       delivery.Run
 }
 
 type DeliveryRunChoice struct {
@@ -174,7 +175,8 @@ func (s *Store) projectDelivery(ctx context.Context, client *Client, record Deli
 			worker = run.targetWorkerID
 		}
 		*link.view = &DeliveryRunView{RunRef: run.Ref(), AgentID: run.Spec.AgentID,
-			WorkspaceKey: run.Spec.WorkspaceKey, WorkerID: worker, Status: run.Status, Reconciliation: run.Reconciliation()}
+			WorkspaceKey: run.Spec.WorkspaceKey, WorkerID: worker, Status: run.Status, Reconciliation: run.Reconciliation(),
+			evidence: run.deliveryEvidence(record.ProjectID)}
 	}
 	if view.AnalysisRetryRun != nil && view.AnalysisRun.Reconciliation == nil {
 		return DeliveryView{}, ErrConflict
@@ -190,7 +192,8 @@ func (s *Store) ClientWriteDelivery(ctx context.Context, client *Client, project
 		return DeliveryRecord{}, err
 	}
 	entry := DeliveryRecord{ID: id, ProjectID: project, DeliveryManifest: manifest}
-	if _, err := s.projectDelivery(ctx, client, entry); err != nil {
+	view, err := s.projectDelivery(ctx, client, entry)
+	if err != nil {
 		return DeliveryRecord{}, err
 	}
 	for _, kind := range delivery.Kinds {
@@ -220,7 +223,11 @@ func (s *Store) ClientWriteDelivery(ctx context.Context, client *Client, project
 		if err != nil {
 			return DeliveryRecord{}, err
 		}
-		if err := state.Append(manifest); err != nil {
+		var verification delivery.Run
+		if view.VerificationRun != nil {
+			verification = view.VerificationRun.evidence
+		}
+		if err := state.Append(manifest, verification); err != nil {
 			return DeliveryRecord{}, deliveryError(err)
 		}
 		entry, err = readDelivery(tx.QueryRow(ctx, "UPDATE project_deliveries SET manifest=$2 WHERE id=$1 RETURNING "+deliveryColumns, id, raw))
