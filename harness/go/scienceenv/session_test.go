@@ -171,3 +171,20 @@ func TestSharedComputationLifecycle(t *testing.T) {
 		t.Fatal("untrusted session selector accepted")
 	}
 }
+
+func TestIdleKernelClosesWithoutReplaying(t *testing.T) {
+	current := &computation{
+		journal: Journal{Status: KernelIdle, Generation: 2, History: []Cell{{
+			ID: 1, Code: "x = 1", Status: CellCompleted, Generation: 2,
+		}}},
+		idleLimit: time.Second,
+		activeAt:  time.Now().Add(-time.Minute),
+	}
+	current.mu.Lock()
+	current.applyIdle(time.Now())
+	_, err := current.journal.begin("print(x)", UserCell)
+	current.mu.Unlock()
+	if current.journal.Status != KernelClosed || current.journal.Error != idleExpired || current.journal.History[0].Code != "x = 1" || current.kernel != nil || err == nil {
+		t.Fatalf("idle kernel %+v err=%v", current.journal, err)
+	}
+}

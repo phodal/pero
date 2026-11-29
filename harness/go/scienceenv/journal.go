@@ -1,6 +1,9 @@
 package scienceenv
 
-import "errors"
+import (
+	"errors"
+	"time"
+)
 
 // KernelStatus distinguishes interpreter availability from the outcome of a cell.
 type KernelStatus string
@@ -11,6 +14,8 @@ const (
 	KernelRunning     KernelStatus = "running"
 	KernelUnavailable KernelStatus = "unavailable"
 )
+
+const idleExpired = "Kernel idle time expired. Saved cells remain; start the kernel again before running another cell."
 
 type CellStatus string
 
@@ -81,6 +86,17 @@ func (j Journal) restore(cell Cell) Journal {
 		j.History = append(j.History, cell)
 	}
 	j.Generation = cell.Generation
+	return j
+}
+
+// expire closes an idle kernel after the caller-supplied idle duration. It
+// does not read a clock and does not drop retained cells.
+func (j Journal) expire(idle, limit time.Duration) Journal {
+	if j.Status != KernelIdle || limit <= 0 || idle < limit {
+		return j
+	}
+	j.Status = KernelClosed
+	j.Error = idleExpired
 	return j
 }
 

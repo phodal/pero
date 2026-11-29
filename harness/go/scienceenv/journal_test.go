@@ -3,6 +3,7 @@ package scienceenv
 import (
 	"errors"
 	"testing"
+	"time"
 )
 
 func TestComputationJournal(t *testing.T) {
@@ -39,6 +40,41 @@ func TestComputationJournal(t *testing.T) {
 				t.Fatal("execution identity lost")
 			}
 		})
+	}
+}
+
+func TestJournalIdleExpiry(t *testing.T) {
+	cell := Cell{ID: 1, Code: "x = 1", Status: CellCompleted, Generation: 2}
+	journal := Journal{Status: KernelIdle, Generation: 2, History: []Cell{cell}}
+	for _, test := range []struct {
+		name   string
+		idle   time.Duration
+		status KernelStatus
+	}{
+		{"inside the limit", time.Minute, KernelIdle},
+		{"at the limit", 30 * time.Minute, KernelClosed},
+		{"past the limit", time.Hour, KernelClosed},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			after := journal.expire(test.idle, 30*time.Minute)
+			if after.Status != test.status || len(after.History) != 1 || after.History[0].Code != "x = 1" {
+				t.Fatalf("%+v", after)
+			}
+			if test.status == KernelClosed && after.Error != idleExpired {
+				t.Fatal(after.Error)
+			}
+			if journal.Status != KernelIdle || journal.History[0].Code != cell.Code {
+				t.Fatal("expiry mutated its input")
+			}
+			if test.status == KernelClosed {
+				if _, err := after.begin("x = 2", UserCell); err == nil {
+					t.Fatal("expired kernel accepted a cell")
+				}
+			}
+		})
+	}
+	if busy := (Journal{Status: KernelRunning}).expire(time.Hour, time.Minute); busy.Status != KernelRunning {
+		t.Fatal("a running cell expired")
 	}
 }
 

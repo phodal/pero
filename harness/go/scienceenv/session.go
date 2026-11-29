@@ -45,6 +45,8 @@ type Snapshot struct {
 	Error          string           `json:"error"`
 }
 
+const kernelIdleLimit = 30 * time.Minute
+
 // computation is the imperative shell around Journal and the existing Kernel.
 // Its lock protects observations; it is never held while executing user code.
 type computation struct {
@@ -59,6 +61,8 @@ type computation struct {
 	interrupted bool
 	retired     bool
 	closing     bool
+	idleLimit   time.Duration
+	activeAt    time.Time
 }
 
 // DispatchJSON validates external input once, then calls the typed owner.
@@ -139,7 +143,7 @@ func (e *Env) computation(agent *harness.Agent, language Language) (*computation
 	}
 	current := languages[language]
 	if current == nil {
-		current = &computation{env: e, agent: agent, language: language, journal: Journal{Status: "closed", History: []Cell{}}}
+		current = &computation{env: e, agent: agent, language: language, journal: Journal{Status: "closed", History: []Cell{}}, idleLimit: kernelIdleLimit}
 		for _, event := range agent.Session().Events() {
 			if event.Type != "science/cell" {
 				continue
@@ -157,6 +161,7 @@ func (e *Env) computation(agent *harness.Agent, language Language) (*computation
 func (c *computation) snapshot() Snapshot {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.applyIdle(time.Now())
 	history := append([]Cell{}, c.journal.History...)
 	value := Snapshot{Session: string(c.agent.ID()), Language: c.language, Status: c.journal.Status,
 		Generation: c.journal.Generation, History: history, Error: c.journal.Error, Outputs: []NotebookOutput{}}
@@ -167,9 +172,31 @@ func (c *computation) snapshot() Snapshot {
 	return value
 }
 
+// applyIdle closes a live idle kernel once the caller-supplied clock passes
+// the limit. The caller holds c.mu. A failed process stop stays idle so the
+// receipt does not claim the interpreter is gone.
+func (c *computation) applyIdle(now time.Time) {
+	if c.idleLimit <= 0 || c.activeAt.IsZero() || c.journal.Status != KernelIdle {
+		return
+	}
+	next := c.journal.expire(now.Sub(c.activeAt), c.idleLimit)
+	if next.Status == c.journal.Status {
+		return
+	}
+	if c.kernel != nil {
+		if err := c.kernel.Close(); err != nil {
+			c.journal.Error = "Kernel idle time expired, but the process did not confirm it stopped: " + err.Error()
+			return
+		}
+		c.kernel = nil
+	}
+	c.journal = next
+}
+
 func (c *computation) start(restart bool) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.applyIdle(time.Now())
 	if c.retired || c.closing {
 		return errors.New("Agent session is closed")
 	}
@@ -205,6 +232,7 @@ func (c *computation) start(restart bool) error {
 	c.kernel = kernel
 	c.journal.Status, c.journal.Error = "idle", ""
 	c.journal.Generation++
+	c.activeAt = time.Now()
 	return nil
 }
 
@@ -214,6 +242,7 @@ func (c *computation) begin(ctx context.Context, code string, origin CellOrigin)
 	if c.retired || c.closing {
 		return nil, nil, errors.New("Agent session is closed")
 	}
+	c.applyIdle(time.Now())
 	journal, err := c.journal.begin(code, origin)
 	if err != nil {
 		if c.journal.Status == "unavailable" {
@@ -273,6 +302,9 @@ func (c *computation) run(ctx context.Context, kernel *Kernel, code string, load
 	c.cancel()
 	c.cancel = nil
 	c.journal = c.journal.finish(out, err, c.interrupted)
+	if c.journal.Status == KernelIdle {
+		c.activeAt = time.Now()
+	}
 	receipt := CellReceipt{c.language, c.journal.History[len(c.journal.History)-1]}
 	_, appendErr := c.agent.Session().Append("science/cell", receipt)
 	if appendErr != nil {
