@@ -45,6 +45,8 @@ pub(crate) struct SettingsPanel {
     pub error: Option<String>,
     pub computer: Option<pero_contracts::computer_runtime::ComputerUseState>,
     pub computer_pending: bool,
+    #[cfg(target_family = "wasm")]
+    pub(crate) computer_toggle_bounds: Bounds<Pixels>,
     pub(crate) engram: pero_contracts::engram::EngramSettings,
     pub(crate) engram_binary: Entity<InputState>,
     pub(crate) memory_global: Entity<TextareaState>,
@@ -201,6 +203,8 @@ impl SettingsPanel {
             harness: None, harness_inputs, harness_sync: true,
             computer: None,
             computer_pending: false,
+            #[cfg(target_family = "wasm")]
+            computer_toggle_bounds: Bounds::default(),
             engram: Default::default(),
             engram_binary,
             memory_global,
@@ -280,6 +284,7 @@ impl SettingsPanel {
         };
         serde_json::json!({"query":self.search.read(cx).value().as_ref(),"section":self.section.key(),
             "preferences":self.preferences,"error":self.error,"computer":self.computer,"computerPending":self.computer_pending,"mcp":self.mcp.snapshot(cx),"bounds":bounds(self.bounds),"iconTheme":&*pero_chat_ui::icon_theme::snapshot(),
+            "computerToggleBounds":bounds(self.computer_toggle_bounds),
             "scroll":{"bounds":bounds(self.content_scroll.bounds()),"offsetY":f32::from(self.content_scroll.offset().y),
                 "maxY":f32::from(self.content_scroll.max_offset().y),"anchors":(0..self.content_scroll.children_count()).filter_map(|index|self.content_scroll.bounds_for_item(index).map(bounds)).collect::<Vec<_>>()},
             "matches":self.matching_sections(cx).iter().map(|section|section.key()).collect::<Vec<_>>(),

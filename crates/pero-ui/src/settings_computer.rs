@@ -66,6 +66,17 @@ impl SettingsPanel {
                 ComputerPermissionState::Unsupported => "computer.unsupported",
             })
         };
+        let toggle = Checkbox::new("computer-enable")
+            .accessibility_label(self.t("computer.enable"))
+            .checked(enabled)
+            .disabled((unavailable && !enabled) || self.computer_pending)
+            .on_click(cx.listener(|this, enabled: &bool, _, cx| {
+                this.computer_control(ComputerControl::Set { enabled: *enabled }, cx)
+            }));
+        #[cfg(target_family = "wasm")]
+        let toggle = div()
+            .on_prepaint(cx.processor(|this, bounds, _, _| this.computer_toggle_bounds = bounds))
+            .child(toggle);
         let mut body =
             div()
                 .id("computer-settings")
@@ -75,14 +86,7 @@ impl SettingsPanel {
                     self.t("computer.enable"),
                     None,
                     None,
-                    Checkbox::new("computer-enable")
-                        .accessibility_label(self.t("computer.enable"))
-                        .checked(enabled)
-                        .disabled((unavailable && !enabled) || self.computer_pending)
-                        .on_click(cx.listener(|this, enabled: &bool, _, cx| {
-                            this.computer_control(ComputerControl::Set { enabled: *enabled }, cx)
-                        }))
-                        .into_any_element(),
+                    toggle.into_any_element(),
                     pero_theme::Chrome::from_app(cx),
                 ));
         if let Some(state) = state {

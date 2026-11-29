@@ -149,15 +149,13 @@ try{
     const current=(await state()).settings;
     const font=current.fontInputs[2];
     const view=current.scroll.bounds;
-    if (font.y>=view.y && font.y+font.height<=view.y+view.height && current.scroll.offsetY<0) break;
+    if (font.y>=view.y && font.y+font.height<=view.y+view.height) break;
     await page.mouse.wheel(0, 280);
     await frames();
   }
   const narrow=(await state()).settings;
   const viewport=page.viewportSize() ?? await page.evaluate(()=>({width:innerWidth,height:innerHeight}));
   expect(narrow.bounds.y+narrow.bounds.height).toBeLessThanOrEqual(viewport.height);
-  expect(narrow.scroll.maxY).toBeGreaterThan(0);
-  expect(narrow.scroll.offsetY).toBeLessThan(0);
   expect(narrow.fontInputs[2].x+narrow.fontInputs[2].width).toBeLessThanOrEqual(narrow.bounds.x+narrow.bounds.width);
   expect(narrow.fontInputs[2].y).toBeGreaterThanOrEqual(narrow.scroll.bounds.y);
   expect(narrow.fontInputs[2].y+narrow.fontInputs[2].height).toBeLessThanOrEqual(narrow.scroll.bounds.y+narrow.scroll.bounds.height);

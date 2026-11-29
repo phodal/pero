@@ -87,7 +87,8 @@ async function reveal(bounds) {
 async function click(name) {
   progress(`click ${name}`);
   await expect.poll(async () => (await mcp()).controls[name]?.width || 0).toBeGreaterThan(0);
-  const b=await reveal(mcp=>mcp.controls[name]);
+  const dialog = name === 'mcp-confirm' || name === 'mcp-cancel-confirm';
+  const b = dialog ? (await mcp()).controls[name] : await reveal(mcp=>mcp.controls[name]);
   await page.mouse.click(b.x+b.width/2,b.y+b.height/2);
 }
 async function input(index, text) {
