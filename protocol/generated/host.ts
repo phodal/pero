@@ -2505,6 +2505,7 @@ export interface TeamBoardTask {
   status: "pending" | "in_progress" | "completed";
   ready: boolean;
   owner?: string;
+  ownerName?: string;
 }
 export interface TeamBoardErrorEvent {
   kind: "team_board_error";

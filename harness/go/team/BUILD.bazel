@@ -24,6 +24,7 @@ go_test(
     embed = [":team"],
     deps = [
         "//harness",
+        "//runtime",
         "//subagents",
         "//tasks",
     ],

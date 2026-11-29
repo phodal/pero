@@ -151,7 +151,7 @@ func TestTeamModeACPWire(t *testing.T) {
 		t.Helper()
 		snapshot := boardSnapshot(w, a, true)
 		rows := snapshot.Tasks
-		if len(rows) != 1 || rows[0].ID != task.ID || rows[0].Revision != task.Revision || rows[0].Owner != harness.SessionID(a) || rows[0].Title != task.Title || rows[0].Status != team.InProgress || rows[0].Ready || rows[0].Details != "" {
+		if len(rows) != 1 || rows[0].ID != task.ID || rows[0].Revision != task.Revision || rows[0].Owner != harness.SessionID(a) || rows[0].OwnerName != "lead" || rows[0].Title != task.Title || rows[0].Status != team.InProgress || rows[0].Ready || rows[0].Details != "" {
 			t.Fatalf("saved task was not projected accurately or exposed its body/tombstone: %+v", rows)
 		}
 		independent := boardSnapshot(w, b, true)

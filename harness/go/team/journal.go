@@ -152,6 +152,9 @@ func (b Board) update(ctx context.Context, caller *harness.Agent, ref TaskRef, i
 			return change{}, ErrDisabled
 		}
 		task, err := s.update(ref, input, caller.ID(), root.ID())
+		if err == nil && input.operation == Claim {
+			task.OwnerName = b.ownerName(ctx, root, task.Owner)
+		}
 		return change{Task: &task}, err
 	})
 }
@@ -184,8 +187,30 @@ func (b Board) Reassign(ctx context.Context, caller *harness.Agent, ref TaskRef,
 		if err != nil {
 			return change{}, err
 		}
+		task.OwnerName = b.ownerName(ctx, root, task.Owner)
 		return change{Task: &task}, nil
 	})
+}
+
+// The owner ID has already been admitted. Canonical names are display data,
+// never selectors or permission grants. An unnamed or unavailable branch
+// leaves the exact Session ID as the display fallback.
+func (b Board) ownerName(ctx context.Context, root *harness.Agent, owner harness.SessionID) string {
+	switch owner {
+	case "":
+		return ""
+	case root.ID():
+		return "lead"
+	}
+	rows, err := b.Registry.ListAgentsDSH(ctx, root, true)
+	if err == nil {
+		for _, row := range rows {
+			if row.ID == owner && row.Kind == "child" {
+				return row.Path
+			}
+		}
+	}
+	return ""
 }
 
 func (b Board) commit(ctx context.Context, caller *harness.Agent, apply func(state, *harness.Agent) (change, error)) (TaskView, error) {

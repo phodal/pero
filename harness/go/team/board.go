@@ -110,6 +110,7 @@ type Task struct {
 	Revision     uint64            `json:"revision"`
 	Status       Status            `json:"status"`
 	Owner        harness.SessionID `json:"owner,omitempty"`
+	OwnerName    string            `json:"ownerName,omitempty"`
 }
 
 type NewTask struct {
@@ -366,7 +367,7 @@ func (s state) reassign(ref TaskRef, target harness.SessionID) (Task, error) {
 		return Task{}, ErrTransition
 	}
 	if target == "" {
-		task.Status, task.Owner = Pending, ""
+		task.Status, task.Owner, task.OwnerName = Pending, "", ""
 	} else {
 		if err := s.ready(task); err != nil {
 			return Task{}, err
@@ -404,7 +405,7 @@ func (s state) update(ref TaskRef, input mutation, actor, root harness.SessionID
 		if input.operation == Complete {
 			task.Status = Completed
 		} else {
-			task.Status, task.Owner = Pending, ""
+			task.Status, task.Owner, task.OwnerName = Pending, "", ""
 		}
 	case Edit:
 		if input.title == nil && input.details == nil && input.writeScopes == nil {
@@ -440,7 +441,7 @@ func (s state) update(ref TaskRef, input mutation, actor, root harness.SessionID
 		if task.Status != Completed {
 			return Task{}, ErrTransition
 		}
-		task.Status, task.Owner = Pending, ""
+		task.Status, task.Owner, task.OwnerName = Pending, "", ""
 	case Delete:
 		for _, dependent := range s.tasks {
 			if dependent.Status != Deleted && slices.Contains(dependent.Dependencies, task.ID) {

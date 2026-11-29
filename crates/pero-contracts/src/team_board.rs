@@ -17,6 +17,8 @@ pub struct TeamTaskSummary {
     pub ready: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub owner: Option<String>,
+    #[serde(rename = "ownerName", skip_serializing_if = "Option::is_none")]
+    pub owner_name: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]

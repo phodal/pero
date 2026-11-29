@@ -19223,6 +19223,9 @@
         },
         "owner": {
           "type": "string"
+        },
+        "ownerName": {
+          "type": "string"
         }
       },
       "required": [

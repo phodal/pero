@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/phodal/pero/harness/go/harness"
+	point "github.com/phodal/pero/harness/go/runtime"
 	"github.com/phodal/pero/harness/go/subagents"
 )
 
@@ -213,5 +214,177 @@ func TestLeadReassignsOnlyReachableContinuableMembers(t *testing.T) {
 	exact, err := board.Reassign(ctx, reopened, TaskRef{task.ID, 5}, b.ChildID)
 	if err != nil || exact.Owner != b.ChildID || exact.Revision != 6 {
 		t.Fatalf("ambiguous label changed the original revision or exact ID route: %+v, %v", exact, err)
+	}
+}
+
+func TestOwnerPathsAreSavedWithExactIDs(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	disk, err := harness.NewJSONLSessionPersistence(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var requests atomic.Int32
+	leave := make(chan struct{})
+	unblock := sync.OnceFunc(func() { close(leave) })
+	defer unblock()
+	entered := make(chan struct{}, 4)
+	boot := func() *harness.Harness {
+		t.Helper()
+		h, err := harness.Boot(ctx, harness.Options{EnableSubagents: true, AdapterProviders: []string{"fixture"},
+			Adapter: harness.AdapterFunc(func(ctx context.Context, _ harness.GenerateRequest, _ func(harness.StreamChunk) error) (harness.Completion, error) {
+				requests.Add(1)
+				entered <- struct{}{}
+				select {
+				case <-leave:
+				case <-ctx.Done():
+					return harness.Completion{}, ctx.Err()
+				}
+				return harness.Completion{Finish: harness.FinishStop, Message: harness.Message{Role: harness.RoleAssistant,
+					Content: []harness.ContentBlock{{Type: harness.BlockText, Text: "done"}}}}, nil
+			})})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = h.Dispose(context.Background()); _ = h.Drain(context.Background()) })
+		if _, err := subagents.MountInProcess(ctx, h, subagents.InProcessOptions{Name: "dsh-spawn", Persistence: disk, Managed: true, DSHTreeResume: true}); err != nil {
+			t.Fatal(err)
+		}
+		const catalog = "test/team-owner-catalog"
+		def := point.Define(point.Descriptor{ID: catalog, Provides: []point.AnyKey{harness.SubagentCatalogQueryKey.Any()}},
+			point.DecodeJSON[struct{}], func(run *point.Run, _ struct{}) (point.Dispose, error) {
+				return nil, h.ProvideSubagentCatalogQuery(run, disk)
+			})
+		instance, err := h.Runtime().Mount(nil, catalog, def, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := instance.WaitStable(ctx); err != nil {
+			t.Fatal(err)
+		}
+		return h
+	}
+	h := boot()
+	opts := harness.AgentOptions{ID: "owner-fixture", CWD: t.TempDir(), Provider: "fixture", Model: "fixture"}
+	root, err := h.Agents().Create(ctx, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	detach, err := disk.Attach(ctx, root.Session())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = detach() })
+	var runs []harness.SubagentActivation
+	start := func(parent *harness.Agent, name string) *harness.Agent {
+		t.Helper()
+		run, err := h.Subagents().StartActivation(ctx, "dsh-spawn", harness.SubagentRequest{
+			Parent: parent, Prompt: "Seed the named child", Label: "same flat label", AgentName: &name, MaxDepth: 4,
+		}, "caller")
+		if err != nil {
+			t.Fatal(err)
+		}
+		runs = append(runs, run)
+		select {
+		case <-entered:
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+		child, ok := h.Agents().Get(run.ChildID)
+		if !ok {
+			t.Fatal("managed child did not remain resident")
+		}
+		return child
+	}
+	verify := start(start(root, "verify"), "checker")
+	test := start(start(root, "test"), "checker")
+	board := Board{Registry: h.Subagents()}
+	if err := board.SetEnabled(ctx, root, true); err != nil {
+		t.Fatal(err)
+	}
+	task, err := board.Create(ctx, root, NewTask{Title: "Check the report", Details: "Review the original evidence"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	claimed, err := board.Update(ctx, verify, TaskRef{task.ID, task.Revision}, Claim)
+	if err != nil || claimed.Owner != verify.ID() || claimed.OwnerName != "verify/checker" {
+		t.Fatalf("claim = %+v, %v", claimed, err)
+	}
+	reassigned, err := board.Reassign(ctx, root, TaskRef{task.ID, claimed.Revision}, test.ID())
+	if err != nil || reassigned.Owner != test.ID() || reassigned.OwnerName != "test/checker" {
+		t.Fatalf("reassign = %+v, %v", reassigned, err)
+	}
+	// A journal row with an owner but no ownerName models older installations.
+	legacy := Task{ID: 2, Title: "Historical task", Details: "No saved name", Revision: 1, Status: InProgress, Owner: verify.ID()}
+	if _, err := root.Session().Append(eventType, change{Root: root.ID(), Task: &legacy}); err != nil {
+		t.Fatal(err)
+	}
+	unblock()
+	for _, run := range runs {
+		if err := run.Wait(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := detach(); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Dispose(ctx); err != nil && !errors.Is(err, harness.ErrHarnessDisposalInProgress) {
+		t.Fatal(err)
+	}
+	if err := h.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	fresh := boot()
+	history, err := disk.Load(ctx, root.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err = fresh.Agents().Resume(ctx, history, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	freshDetach, err := disk.Attach(ctx, history)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = freshDetach() })
+	board = Board{Registry: fresh.Subagents()}
+	saved, err := board.Snapshot(root)
+	if err != nil || len(saved.Tasks) != 2 || saved.Tasks[0].Owner != test.ID() || saved.Tasks[0].OwnerName != "test/checker" ||
+		saved.Tasks[1].Owner != verify.ID() || saved.Tasks[1].OwnerName != "" {
+		t.Fatalf("restored ownership = %+v, %v", saved.Tasks, err)
+	}
+	for _, id := range []harness.SessionID{verify.ID(), test.ID()} {
+		if _, woke := fresh.Agents().Get(id); woke {
+			t.Fatal("reading saved owner paths started an agent")
+		}
+	}
+	if requests.Load() != 4 {
+		t.Fatalf("expected only four seed prompts; got %d", requests.Load())
+	}
+	released, err := board.Update(ctx, root, TaskRef{task.ID, reassigned.Revision}, Release)
+	if err != nil || released.Owner != "" || released.OwnerName != "" {
+		t.Fatalf("release = %+v, %v", released, err)
+	}
+	lead, err := board.Update(ctx, root, TaskRef{task.ID, released.Revision}, Claim)
+	if err != nil || lead.Owner != root.ID() || lead.OwnerName != "lead" {
+		t.Fatalf("lead claim = %+v, %v", lead, err)
+	}
+	completed, err := board.Update(ctx, root, TaskRef{task.ID, lead.Revision}, Complete)
+	if err != nil || completed.OwnerName != "lead" {
+		t.Fatalf("complete = %+v, %v", completed, err)
+	}
+	reopened, err := board.Update(ctx, root, TaskRef{task.ID, completed.Revision}, Reopen)
+	if err != nil || reopened.Owner != "" || reopened.OwnerName != "" {
+		t.Fatalf("reopen = %+v, %v", reopened, err)
+	}
+	owned, err := board.Reassign(ctx, root, TaskRef{task.ID, reopened.Revision}, "lead")
+	if err != nil || owned.OwnerName != "lead" {
+		t.Fatalf("reassign to lead = %+v, %v", owned, err)
+	}
+	unassigned, err := board.Reassign(ctx, root, TaskRef{task.ID, owned.Revision}, "")
+	if err != nil || unassigned.Owner != "" || unassigned.OwnerName != "" {
+		t.Fatalf("unassign = %+v, %v", unassigned, err)
 	}
 }

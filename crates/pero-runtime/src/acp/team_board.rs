@@ -107,11 +107,11 @@ mod tests {
     #[test]
     fn board_is_validated_against_the_exact_session_and_only_exposes_display_fields() {
         let mut board = json!({"sessionId":"b","revision":5,"enabled":true,
-            "tasks":[{"id":"1","subject":"Verify","description":"hidden","status":"in_progress","revision":2,"ready":false}]});
+            "tasks":[{"id":"1","subject":"Verify","description":"hidden","owner":"session-x","ownerName":"verify/checker","status":"in_progress","revision":2,"ready":false}]});
         assert_eq!(project(board.clone(), "a"), Err("invalid_response"));
         assert_eq!(
             project(board.clone(), "b").unwrap()["tasks"][0],
-            json!({"id":"1","subject":"Verify","status":"in_progress","revision":2,"ready":false})
+            json!({"id":"1","subject":"Verify","owner":"session-x","ownerName":"verify/checker","status":"in_progress","revision":2,"ready":false})
         );
         board["enabled"] = json!(false);
         assert_eq!(project(board, "b"), Err("invalid_response"));

@@ -199,6 +199,7 @@ impl ChatPanel {
                                         TeamTaskStatus::InProgress => "chat.team_running",
                                         TeamTaskStatus::Completed => "chat.team_completed",
                                     };
+                                    let owner = task.owner_name.clone().or_else(|| task.owner.clone());
                                     div()
                                         .flex()
                                         .items_start()
@@ -210,7 +211,15 @@ impl ChatPanel {
                                         .child(
                                             div()
                                                 .min_w_0()
-                                                .child(format!("#{} {}", task.id, task.subject)),
+                                                .child(format!("#{} {}", task.id, task.subject))
+                                                .when_some(owner, |subject, owner| {
+                                                    subject.child(
+                                                        div()
+                                                            .text_size(caption)
+                                                            .text_color(p.palette.text_muted)
+                                                            .child(owner),
+                                                    )
+                                                }),
                                         )
                                         .child(
                                             div()
