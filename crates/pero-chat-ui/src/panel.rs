@@ -615,6 +615,13 @@ impl ChatPanel {
             "renderedBytes":self.chats.iter().map(|c|c.messages.iter().map(|m|m.view.read(cx).rendered_bytes(cx)).collect::<Vec<_>>()).collect::<Vec<_>>()});
         value["mcpHistory"] = Value::Array(mcp_history);
         if let Some(chat) = self.active_chat.and_then(|index| self.chats.get(index)) {
+            if self.connected && chat.team.incarnation.is_some() {
+                value["teamBoard"] = chat.team.diagnostics();
+                value["teamButtonBounds"] = self.composer_bounds.team.snapshot();
+                if chat.team.open {
+                    value["teamRefreshBounds"] = self.composer_bounds.team_refresh.snapshot();
+                }
+            }
             value["reconnectEligibility"] = json!({
                 "allowed": chat.can_reconnect(),
                 "historyComplete": chat.history.complete(),

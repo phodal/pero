@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {EventEmitter,once} from 'node:events';
-import {mkdtemp,rm,writeFile} from 'node:fs/promises';
+import {mkdir,mkdtemp,realpath,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {createInterface} from 'node:readline';
@@ -10,12 +10,15 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import schema from '../../protocol/generated/host.schema.json' with {type:'json'};
 import {closeLoopback,listenJson,streamCompletion} from '../fixtures/loopback-model.mjs';
 
-const [host,agent]=process.argv.slice(2).map(path=>resolve(path));
+const [host,agent]=process.argv.slice(2,4).map(path=>resolve(path));
+const withElectron=process.argv.includes('--electron');
+const repo=resolve(import.meta.dirname,'../..');
 assert.ok(host && agent,'supply the built pero-host and pero-agent-acp');
-const root=await mkdtemp(join(tmpdir(),'pero-team-board-'));
-let serial=0;
+const root=await realpath(await mkdtemp(join(tmpdir(),'pero-team-board-')));
+let serial=0, modelRequests=0;
 const modelErrors=[];
 const {server,url}=await listenJson((_req,res,body)=>{
+  modelRequests++;
   const last=body.messages.at(-1);
   const id='team-fixture-'+(++serial);
   if(last.role==='user'){
@@ -35,8 +38,13 @@ await writeFile(registry,JSON.stringify([{id:'team-fixture',name:'Team fixture',
     '--enable-subagents','--enable-team','--session-dir',join(root,'acp'),'--max-retries','0'],
   env:{FIXTURE_KEY:'team-fixture'},
 }]));
-const peer=spawn(host,['--stdio'],{cwd:root,env:{...process.env,PERO_AGENTS_FILE:registry,
-  PERO_SETTINGS_PATH:join(root,'settings.json'),PERO_HISTORY_PATH:join(root,'history.jsonl')},
+const inherited=Object.fromEntries(Object.entries(process.env).filter(([name])=>
+  !/^(PERO_|XDG_|HOME$|USERPROFILE$)/.test(name) && !/(KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|PROXY)/i.test(name)));
+const fixtureEnv={...inherited,HOME:root,USERPROFILE:root,PERO_AGENTS_FILE:registry,
+  PERO_SETTINGS_PATH:join(root,'settings.json'),PERO_HISTORY_PATH:join(root,'history.jsonl'),
+  PERO_ENV_FILE:join(root,'no-env'),PERO_BUILTIN_APPS_ROOT:'',PERO_BUILTIN_APPS:'',PERO_REQUIRED_APPS:'',
+};
+const peer=spawn(host,['--stdio'],{cwd:root,env:fixtureEnv,
   stdio:['pipe','pipe','pipe']});
 let stderr='';
 peer.stderr.on('data',data=>{stderr+=data});
@@ -47,7 +55,16 @@ createInterface({input:peer.stdout}).on('line',line=>{
   events.push(event);
   signal.emit('event',event);
 });
-const exit=once(peer,'exit');
+const exit=once(peer,'close');
+void exit.catch(()=>{});
+let peerStopped=false;
+async function stopPeer(){
+  if(peerStopped)return;
+  peerStopped=true;
+  peer.stdin.end();
+  const kill=setTimeout(()=>peer.kill('SIGKILL'),15_000);
+  try { assert.deepEqual(await exit,[0,null],stderr); } finally { clearTimeout(kill); }
+}
 const send=value=>peer.stdin.write(JSON.stringify(value)+'\n');
 function waitFor(label,predicate,after=0){
   const existing=events.slice(after).find(predicate);
@@ -81,15 +98,106 @@ async function configure(thread,value){
   send({action:'configure',thread_id:thread,config_id:'team',value});
   await waitKind(thread,'configuration_changed',after);
 }
+async function checkElectron(boards, sessionIds){
+  const {expect}=await import('@playwright/test');
+  const {electron}=await import('../e2e/electron.mjs');
+  const out=join(repo,'test-results/dsh-team-board');
+  await mkdir(out,{recursive:true});
+  const app=await electron.launch({
+    args:[...(process.platform==='darwin'?['--use-mock-keychain']:[]),join(repo,'desktop')],
+    cwd:repo,env:{...fixtureEnv,PERO_HOST_EXECUTABLE:host,PERO_DESKTOP_DATA_DIR:join(root,'profile'),PERO_LOCALE:'en'},
+  });
+  let page, snapshot, phase='load Electron';
+  const rendererErrors=[], receipts=[];
+  const poll={timeout:30_000};
+  const originalRequests=modelRequests;
+  try {
+    page=await app.firstWindow();
+    page.on('pageerror',error=>rendererErrors.push(error.message));
+    await page.waitForFunction(()=>!document.getElementById('loading') && window.peroDiagnostics);
+    snapshot=()=>page.evaluate(()=>JSON.parse(window.peroDiagnostics.snapshot()));
+    await page.exposeFunction('captureTeamReceipt',receipt=>receipts.push(receipt));
+    await page.evaluate(()=>{
+      window.pero.onEvent(event=>{
+        if(event.kind==='team_board' || event.kind==='team_board_error'){
+          void window.captureTeamReceipt({thread:event.thread_id,id:event.request_id,kind:event.kind});
+        }
+      });
+    });
+    const click=async locate=>{
+      await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+      let bounds;
+      await expect.poll(async()=>{
+        bounds=locate(await snapshot());
+        return !!bounds && [bounds.x,bounds.y,bounds.width,bounds.height].every(Number.isFinite)
+          && bounds.width>0 && bounds.height>0;
+      },poll).toBe(true);
+      await page.mouse.click(bounds.x+bounds.width/2,bounds.y+bounds.height/2);
+    };
+    const active=state=>state.chats[state.activeChat];
+    const readBoard=async (thread,bounds)=>{
+      const before=receipts.length;
+      await click(state=>state[bounds]);
+      await expect.poll(()=>receipts.length,poll).toBe(before+1);
+      const receipt=receipts[before];
+      assert.equal(receipt.kind,'team_board');
+      assert.equal(receipt.thread,thread);
+      assert.ok(receipt.id && !receipts.slice(0,before).some(old=>old.id===receipt.id));
+
+      await expect.poll(async()=>{
+        const view=(await snapshot()).teamBoard;
+        return view?.open && !view.pending && !view.failed ? view.board : null;
+      },poll).toEqual(boards[thread]);
+    };
+    await click(state=>state.sidebarButtonBounds?.sessions);
+    const connected=new Set();
+    for(const thread of ['team-a','team-b','team-a']){
+      phase='select '+thread;
+      await click(state=>state.sessionRowBounds?.[thread]);
+      await expect.poll(async()=>(await snapshot()).activeContent,poll).toEqual({kind:'conversation',value:thread});
+      assert.ok(!(await snapshot()).teamBoard?.open,'switching roots must close the old panel');
+      if(!connected.has(thread)){
+        phase='reconnect '+thread;
+        await expect.poll(async()=>(await snapshot()).reconnectEligibility?.allowed,poll).toBe(true);
+        await click(state=>state.retryButtonBounds);
+        await expect.poll(async()=>active(await snapshot())?.state,poll).toBe('idle');
+        connected.add(thread);
+      }
+      assert.equal(active(await snapshot())?.session_id,sessionIds[thread]);
+      phase='open Team board '+thread;
+      await readBoard(thread,'teamButtonBounds');
+      phase='refresh Team board '+thread;
+      await readBoard(thread,'teamRefreshBounds');
+      await page.screenshot({path:join(out,thread+'.png')});
+    }
+    assert.equal(modelRequests,originalRequests,'desktop reconnect and board reads cannot run inference');
+    assert.deepEqual(rendererErrors,[]);
+    console.log('Electron Team board: real clicks on two saved roots, exact repeated task IDs and zero inference');
+  } catch(error) {
+    const state=await snapshot?.().catch(()=>null);
+    await Promise.allSettled([
+      writeFile(join(out,'failure.json'),JSON.stringify({phase,activeContent:state?.activeContent,
+        chatState:state?.chats[state.activeChat]?.state,teamBoard:state?.teamBoard,
+        teamButtonBounds:state?.teamButtonBounds,modelRequests,receipts,rendererErrors,error:error.message},null,2)),
+      page?.screenshot({path:join(out,'failure.png'),timeout:5_000}),
+    ]);
+    throw error;
+  } finally {
+    await app.close();
+  }
+}
+
 try{
   await waitFor('Host ready',e=>e.kind==='ready');
   for(const thread of ['team-a','team-b'])send({action:'new_session',thread_id:thread,agent_id:'team-fixture'});
-  const a=(await waitKind('team-a','session_ready')).data.peroTeamBoard.incarnation;
-  const b=(await waitKind('team-b','session_ready')).data.peroTeamBoard.incarnation;
+  const readyA=(await waitKind('team-a','session_ready')).data;
+  const readyB=(await waitKind('team-b','session_ready')).data;
+  const a=readyA.peroTeamBoard.incarnation;
+  const b=readyB.peroTeamBoard.incarnation;
   assert.notEqual(a,b);
   assert.deepEqual(await read('team-a',a),{revision:0,enabled:false,tasks:[]});
   assert.equal(await read('team-b',a,'team_board_error'),'stale');
-  assert.equal(serial,2,'reads of a board cannot cause model inference');
+  assert.equal(modelRequests,0,'reads of a board cannot cause model inference');
   for(const thread of ['team-a','team-b']){
     await configure(thread,'on');
     const after=events.length;
@@ -116,14 +224,24 @@ try{
   const rebound=(await waitKind('team-a','session_ready',resumed)).data.peroTeamBoard.incarnation;
   assert.notEqual(a,rebound);
   assert.equal(await read('team-a',a,'team_board_error'),'stale');
-  assert.deepEqual((await read('team-a',rebound)).tasks,first.tasks);
+  const recovered=await read('team-a',rebound);
+  assert.deepEqual(recovered.tasks,first.tasks);
+  assert.equal(modelRequests,4,'only the two seeded turns can run inference');
+  if(withElectron){
+    for(const thread of ['team-a','team-b']){
+      const after=events.length;
+      send({action:'close',thread_id:thread});
+      await waitKind(thread,'session_closed',after);
+    }
+    await stopPeer();
+    await checkElectron({'team-a':recovered,'team-b':second},
+      {'team-a':readyA.sessionId,'team-b':readyB.sessionId});
+  }
   assert.deepEqual(modelErrors,[]);
   console.log('Host Team board: overlap-safe roots, off/on persistence, close and exact reconnect passed');
 } finally {
-  peer.stdin.end();
-  const kill=setTimeout(()=>peer.kill(),5000);
-  await exit;
-  clearTimeout(kill);
-  await closeLoopback(server);
-  await rm(root,{recursive:true,force:true});
+  try { await stopPeer(); } finally {
+    await closeLoopback(server);
+    await rm(root,{recursive:true,force:true});
+  }
 }

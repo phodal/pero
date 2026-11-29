@@ -55,6 +55,16 @@ impl TeamPanel {
         Some((incarnation, id))
     }
 
+    #[cfg(any(target_family = "wasm", feature = "native"))]
+    pub(crate) fn diagnostics(&self) -> serde_json::Value {
+        json!({
+            "open": self.open,
+            "pending": self.open && self.pending.is_some(),
+            "failed": self.open && self.failed,
+            "board": self.snapshot.as_ref().filter(|_| self.open),
+        })
+    }
+
     pub fn receive(&mut self, event: &HostEvent) {
         if !self.open
             || self.pending.is_none()
@@ -93,6 +103,8 @@ impl ChatPanel {
         }
         Some(
             W::composer_control(Button::new("team-board-toggle").ghost(), cx)
+                .relative()
+                .child(self.composer_bounds.team.probe())
                 .label(self.t("chat.team_board"))
                 .on_click(cx.listener(|this, _, _, cx| {
                     if let Some(chat) = this.active_chat.and_then(|i| this.chats.get_mut(i)) {
@@ -156,6 +168,8 @@ impl ChatPanel {
                         )
                         .child(
                             W::composer_control(Button::new("team-board-refresh").ghost(), cx)
+                                .relative()
+                                .child(self.composer_bounds.team_refresh.probe())
                                 .label(self.t("chat.team_refresh"))
                                 .disabled(team.pending.is_some())
                                 .on_click(cx.listener(|this, _, _, cx| this.refresh_team(cx))),

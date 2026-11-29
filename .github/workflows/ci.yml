@@ -734,6 +734,8 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Reconnect a saved conversation in Electron
         run: xvfb-run -a env PERO_TEST_SOFTWARE_GL=1 node tests/contracts/desktop-chat-reconnect.mjs --electron
+      - name: Inspect separate saved Team boards in Electron
+        run: xvfb-run -a env PERO_TEST_SOFTWARE_GL=1 node tests/runtime/dsh-team-board.mjs "$PWD/target/debug/pero-host" "$PWD/target/debug/pero-agent-acp" --electron
       - name: Official conversation, including same-process close and restart
         run: |
           npm install --prefix target/mcp-official-example --save-exact --ignore-scripts --no-audit --no-fund @modelcontextprotocol/server-basic-vanillajs@2.0.4
@@ -748,6 +750,7 @@ jobs:
             test-results/mcp-apps-conversation/
             test-results/mcp-notebook-conversation/
             test-results/desktop-chat-reconnect/
+            test-results/dsh-team-board/
           if-no-files-found: warn
 
   complete:
