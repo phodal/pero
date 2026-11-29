@@ -117,6 +117,7 @@ func (a *Adapter) generate(ctx context.Context, request harness.GenerateRequest,
 		}
 	}()
 	var fallback *messagesFilesRetry
+	var filesProgress chan struct{}
 	// A journaled omission is independent of the current protocol and Files
 	// availability. Only the outbound projection changes.
 	request.Messages, _ = media.ProjectOffloadedImages(request.Messages, func(block harness.ContentBlock) (string, error) {
@@ -157,7 +158,7 @@ func (a *Adapter) generate(ctx context.Context, request harness.GenerateRequest,
 			if err != nil {
 				return harness.Completion{}, err
 			}
-			files, restore := a.preferMessagesFiles(ctx, &wire)
+			files, restore := a.preferMessagesFiles(ctx, &wire, nil)
 			if err := ctx.Err(); err != nil {
 				return harness.Completion{}, err
 			}
@@ -166,6 +167,8 @@ func (a *Adapter) generate(ctx context.Context, request harness.GenerateRequest,
 					return harness.Completion{}, harness.NewImageOffloadRequired(count)
 				}
 			} else {
+				// Files progress renews the idle window but is not model output.
+				filesProgress = make(chan struct{}, 1)
 				fallback = &messagesFilesRetry{files: files, prepare: func(retryCtx context.Context) ([]byte, []messagesFileUse, error) {
 					if err := retryCtx.Err(); err != nil {
 						return nil, nil, err
@@ -182,7 +185,12 @@ func (a *Adapter) generate(ctx context.Context, request harness.GenerateRequest,
 						}
 					}()
 					restore()
-					fresh, applied := a.preferMessagesFiles(retryCtx, &wire)
+					fresh, applied := a.preferMessagesFiles(retryCtx, &wire, func() {
+						select {
+						case filesProgress <- struct{}{}:
+						default:
+						}
+					})
 					if err := retryCtx.Err(); err != nil {
 						return nil, nil, err
 					}
@@ -340,6 +348,9 @@ func (a *Adapter) generate(ctx context.Context, request harness.GenerateRequest,
 				observedStream = true
 				timer.Reset(a.streamIdleTimeout)
 				continue
+			case <-filesProgress:
+				timer.Reset(a.streamIdleTimeout)
+				continue
 			default:
 			}
 			if err := ctx.Err(); err != nil {
@@ -355,6 +366,8 @@ func (a *Adapter) generate(ctx context.Context, request harness.GenerateRequest,
 			)
 		case <-ctx.Done():
 			return harness.Completion{}, ctx.Err()
+		case <-filesProgress:
+			resetTimer(timer, a.streamIdleTimeout)
 		case <-activity:
 			observedStream = true
 			resetTimer(timer, a.streamIdleTimeout)

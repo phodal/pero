@@ -618,3 +618,129 @@ func TestDeepSeekFilesRefreshesNamedRasterBeforeOffloading(t *testing.T) {
 		})
 	}
 }
+
+// These delays are provider behavior under test, not synchronization between
+// test actors. Each starts only when its corresponding HTTP request arrives.
+func TestDeepSeekFilesRefreshIdleProgress(t *testing.T) {
+	const idle = 500 * time.Millisecond
+	const step = 320 * time.Millisecond
+	for _, tc := range []struct {
+		name, wantCode                                            string
+		stallUpload, stallStream, emitBeforeStall, callerDeadline bool
+	}{
+		{name: "upload and SSE each progress within idle window"},
+		{name: "upload stalls", stallUpload: true, wantCode: "TIMEOUT"},
+		{name: "replacement produces no SSE", stallStream: true, wantCode: "TIMEOUT"},
+		{name: "replacement stalls after SSE", stallStream: true, emitBeforeStall: true, wantCode: harness.StreamClosedCode},
+		{name: "caller deadline remains authoritative", callerDeadline: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var uploads, prompts atomic.Int32
+			provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				delay := func() bool {
+					timer := time.NewTimer(step)
+					defer timer.Stop()
+					select {
+					case <-timer.C:
+						return true
+					case <-r.Context().Done():
+						return false
+					}
+				}
+				switch r.URL.Path {
+				case "/v1/files":
+					n := uploads.Add(1)
+					raw, err := fileBatchRaster(r)
+					if err != nil {
+						t.Error(err)
+						w.WriteHeader(http.StatusBadRequest)
+						return
+					}
+					if n == 2 {
+						if tc.stallUpload {
+							<-r.Context().Done()
+							return
+						}
+						if !delay() {
+							return
+						}
+					}
+					w.Header().Set("Content-Type", "application/json")
+					_ = json.NewEncoder(w).Encode(map[string]any{"type": "file", "id": fmt.Sprintf("file-test-%d", n),
+						"created_at": time.Now(), "mime_type": "image/png", "size_bytes": len(raw)})
+				case "/v1/messages":
+					n := prompts.Add(1)
+					raw, _ := io.ReadAll(r.Body)
+					if !bytes.Contains(raw, []byte(fmt.Sprintf(`"file_id":"file-test-%d"`, n))) {
+						t.Errorf("attempt %d did not use the expected file ID", n)
+					}
+					if n == 1 {
+						w.WriteHeader(http.StatusBadRequest)
+						_, _ = io.WriteString(w, `{"error":{"type":"file_expired","message":"file ID file-test-1 expired"}}`)
+						return
+					}
+					w.Header().Set("Content-Type", "text/event-stream")
+					if tc.stallStream {
+						if tc.emitBeforeStall {
+							event(w, `{"type":"message_start","message":{"usage":{"input_tokens":1}}}`)
+							w.(http.Flusher).Flush()
+						}
+						<-r.Context().Done()
+						return
+					}
+					if !delay() {
+						return
+					}
+					event(w, `{"type":"message_start","message":{"usage":{"input_tokens":1}}}`)
+					event(w, `{"type":"content_block_start","index":0,"content_block":{"type":"text","text":"Done"}}`)
+					event(w, `{"type":"content_block_stop","index":0}`)
+					event(w, `{"type":"message_delta","delta":{"stop_reason":"end_turn"}}`)
+					event(w, `{"type":"message_stop"}`)
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			defer provider.Close()
+
+			a, err := New(Config{
+				APIFormat: DeepSeekMessages, Endpoint: provider.URL + "/v1/messages", APIKey: "synthetic", ProviderName: "fixture",
+				Models:                 []ModelConfig{{ID: "vision", MaxTokens: 128, InputModalities: []string{"text", "image"}}},
+				MessagesFilesDirectory: t.TempDir(), MessagesFilesKey: make([]byte, 32), StreamIdleTimeoutMS: idle.Milliseconds(),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			req := harness.GenerateRequest{Provider: "fixture", Model: "vision", Messages: []harness.Message{
+				{Role: harness.RoleUser, Content: []harness.ContentBlock{{Type: harness.BlockImage, MIMEType: "image/png", Data: ownedPNG(t, 4, 4)}}},
+			}}
+			deadline := 3 * time.Second
+			if tc.callerDeadline {
+				deadline = 560 * time.Millisecond
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), deadline)
+			defer cancel()
+			result, err := a.Generate(ctx, req, nil)
+			switch {
+			case tc.callerDeadline:
+				if err != context.DeadlineExceeded || ctx.Err() != context.DeadlineExceeded {
+					t.Fatalf("caller deadline must win: %v (caller: %v)", err, ctx.Err())
+				}
+			case tc.wantCode != "":
+				if err == nil || harness.ProviderFailureFromError(err).Code != tc.wantCode {
+					t.Fatalf("want %s, got %v", tc.wantCode, err)
+				}
+			default:
+				if err != nil || result.Finish != harness.FinishStop || len(result.Message.Content) != 1 || result.Message.Content[0].Text != "Done" {
+					t.Fatalf("refresh progress did not preserve successful completion: %+v %v", result, err)
+				}
+			}
+			wantPrompts := int32(2)
+			if tc.stallUpload {
+				wantPrompts = 1
+			}
+			if uploads.Load() != 2 || prompts.Load() != wantPrompts {
+				t.Fatalf("got %d uploads and %d prompts; want 2 and %d", uploads.Load(), prompts.Load(), wantPrompts)
+			}
+		})
+	}
+}

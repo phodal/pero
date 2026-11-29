@@ -92,7 +92,7 @@ type messagesFilesRetry struct {
 	prepare func(context.Context) ([]byte, []messagesFileUse, error)
 }
 
-func (a *Adapter) preferMessagesFiles(ctx context.Context, wire *messages.Request) ([]messagesFileUse, func()) {
+func (a *Adapter) preferMessagesFiles(ctx context.Context, wire *messages.Request, onResolved func()) ([]messagesFileUse, func()) {
 	var used []messagesFileUse
 	restore := wire.PreferFiles(func(sources []messages.ImageOccurrence) []string {
 		type distinctImage struct {
@@ -139,6 +139,9 @@ func (a *Adapter) preferMessagesFiles(ctx context.Context, wire *messages.Reques
 						return
 					}
 					resolved[i] = record.ID
+					if onResolved != nil {
+						onResolved()
+					}
 				}
 			})
 		}

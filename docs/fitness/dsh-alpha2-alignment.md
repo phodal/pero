@@ -560,7 +560,14 @@ The pinned
 also permits invalidation for unnamed or multiple IDs; Pero keeps the
 individual exact-ID requirement. Loopback checks cover selective refresh,
 wire order, insufficient attempt budget, failed refresh and a second stale
-rejection. Live-provider acceptance remains open.
+rejection. Resolved rasters during stale-ID recovery renew the inference
+idle window, like the pinned DSH watchdog. Files progress is not SSE:
+a replacement that never sends stream data still reports a pre-stream
+timeout, while one that stalls after data reports a closed stream. No
+progress leaves the idle bound in effect, and progress does not extend
+the caller deadline or an upload's own timeout. Loopback tests cover
+both phases making progress over a combined period longer than the idle
+window and verify the stalled controls. Live-provider acceptance remains open.
 
 ## Project Agent Host acceptance for Messages Files
 
