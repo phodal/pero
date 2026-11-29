@@ -416,19 +416,14 @@ impl Workbench {
     fn project_execution(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let p = &pero_theme::UiAppearance::global(cx).palette.clone();
         let project = self.current_project(cx);
-        let workers = self
-            .remote
-            .workers()
-            .iter()
-            .filter(|worker| {
-                project.as_ref().is_none_or(|project| {
-                    worker["projects"].as_array().is_some_and(|ids| {
-                        ids.iter()
-                            .any(|id| project.shared_id.as_deref() == id.as_str())
-                    })
-                })
-            })
-            .collect::<Vec<_>>();
+        let project_id = project.as_ref().and_then(|project| project.shared_id.clone()).unwrap_or_default();
+        let snapshot = self.campaign_snapshot(cx);
+        let evidence = if snapshot["detail"]["result"]["evidence"].is_array() {
+            &snapshot["detail"]["result"]["evidence"]
+        } else {
+            &snapshot["detail"]["progress"]["evidence"]
+        };
+        let compute = crate::project_compute::project_compute(&project_id, self.remote.workers(), self.remote.tasks(), &self.remote.data["detail"], evidence);
         div()
             .id("project-execution")
             .id("project-execution-scroll")
@@ -455,7 +450,7 @@ impl Workbench {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(self.t("nav.workers")),
             )
-            .when(workers.is_empty(), |el| {
+            .when(compute.workers.is_empty(), |el| {
                 el.child(
                     div()
                         .py(px(8.))
@@ -463,12 +458,32 @@ impl Workbench {
                         .child(self.t("project.no_workers")),
                 )
             })
-            .children(workers.iter().map(|worker| {
+            .children(compute.workers.iter().map(|worker| {
                 div()
                     .py(px(12.))
                     .border_b(px(0.5))
                     .border_color(p.border)
-                    .child(string(worker, "name").to_string())
+                    .child(worker.name.clone())
+                    .child(div().text_color(p.text_muted).child(self.t(worker.status_key).to_string()))
+            }))
+            .child(
+                div()
+                    .mt(px(pero_theme::WorkbenchStyle::SECTION))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(self.t("cloud.col.task")),
+            )
+            .children(compute.runs.iter().map(|run| {
+                div()
+                    .py(px(8.))
+                    .border_b(px(0.5))
+                    .border_color(p.border)
+                    .child(run.title.clone())
+                    .child(div().text_color(p.text_muted).child(format!("{} · {}", self.t(run.queue_key), self.t(run.actual_key))))
+                    .child(div().mt(px(4.)).child(self.t("remote.events").to_string()))
+                    .child(div().text_color(p.text_muted).child(if run.logs.is_empty() { self.t("remote.no_events").to_string() } else { run.logs.join("\n") }))
+                    .child(div().mt(px(4.)).child(self.t("artifacts.title").to_string()))
+                    .child(div().text_color(p.text_muted).child(run.artifact_digest.clone().unwrap_or_else(|| self.t(run.artifact_key).to_string())))
+                    .child(div().mt(px(4.)).child(format!("{} · {}", self.t("campaign.check"), self.t(run.validation_key))))
             }))
             .child(
                 div()
