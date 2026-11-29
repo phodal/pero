@@ -147,6 +147,30 @@ fn ssh_operations_keep_identity_outputs_and_confirmed_stop_through_the_transport
 }
 
 #[test]
+#[cfg(unix)]
+fn oversized_outputs_stay_remote_references() {
+    let root = std::env::temp_dir().join(format!("pero-ssh-large-{}", uuid::Uuid::new_v4()));
+    fs::create_dir(&root).unwrap();
+    let transport = fixture_transport(&root);
+    let remote = root.join("large");
+    transport.stage(&remote, &[]).unwrap();
+    let bytes = vec![7u8; 1024 * 1024 + 1];
+    fs::write(remote.join("trace.bin"), &bytes).unwrap();
+    let collected = transport.collect(&remote, &["trace.bin".into()]).unwrap();
+    assert!(collected[0].retained_remote);
+    assert!(collected[0].bytes.is_empty());
+    assert_eq!(
+        collected[0].sha256.as_str(),
+        format!("{:x}", Sha256::digest(&bytes))
+    );
+    fs::write(remote.join("note.txt"), b"ok").unwrap();
+    let copied = transport.collect(&remote, &["note.txt".into()]).unwrap();
+    assert!(!copied[0].retained_remote);
+    assert_eq!(copied[0].bytes, b"ok");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 #[ignore = "requires an explicitly configured OpenSSH loopback or authorized site"]
 fn ssh_live_method_logs_collection_and_cancellation() {
     let ssh = std::env::var("PERO_TEST_SSH").unwrap_or_else(|_| "/usr/bin/ssh".into());
