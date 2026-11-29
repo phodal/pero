@@ -57,7 +57,10 @@ try{
   await page.keyboard.press('ArrowDown');
   await expect.poll(async()=>(await state()).settings.section).toBe('settings.theme');
   await page.keyboard.press('ArrowDown');
+  await expect.poll(async()=>(await state()).settings.section).toBe('shortcuts.title');
+  await page.keyboard.press('ArrowDown');
   await expect.poll(async()=>(await state()).settings.section).toBe('settings.page.agents');
+  await page.keyboard.press('ArrowUp');
   await page.keyboard.press('ArrowUp');
   await expect.poll(async()=>(await state()).settings.section).toBe('settings.theme');
   await capture('01-tree-fonts');
@@ -182,10 +185,9 @@ try{
   await page.keyboard.insertText('Models');
   await expect.poll(async()=>(await state()).settingsSearch).toBe('Models');
   await page.keyboard.press('ArrowDown');
-  expect((await state()).settingsOpen).toBe(true);
+  await expect.poll(async()=>(await state()).settings.section).toBe('settings.page.agents');
   await page.keyboard.press('Enter');
-  await expect.poll(async()=>(await state()).settingsOpen).toBe(false);
-  await expect.poll(async()=>(await state()).navigation).toBe(2);
+  expect((await state()).settingsOpen).toBe(true);
   expect(errors).toEqual([]);
   await writeFile(resolve(out,'state.json'),JSON.stringify(await state(),null,2));
   console.log('Passed: default compatibility, live palette/CSS, independent font scopes, language without reset, restart, inheritance, system appearance, narrow large text, rejected size, failed save preservation, recovery.');
