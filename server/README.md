@@ -351,6 +351,16 @@ matching for older Workers. Reports expire after 30 seconds. The default Worker
 list, enrollment receipt and operator provisioning response carry the original
 identity fields for released clients with closed schemas. The report confirms local executable
 and workspace presence, with provider authentication checked during ACP execution.
+
+When the report receipt advertises `mcp_inventory: true`, the Worker also
+reports discovery for MCP servers configured on each local Agent binding. It
+initializes configured stdio and Streamable HTTP servers and lists tool names
+in the background. A server with no `tools` field could not be discovered.
+An empty `tools` array is a successful discovery with no available tools.
+The report contains only server and tool names. Desktop requests
+`?view=observed&include=mcp_tools` for the project-scoped `mcp_inventory` and
+shows it in Settings → Workers. The existing observation window applies to
+the catalog. Tool discovery does not change placement or authorize a call.
 See [ADR 0010](../docs/adr/0010-desktop-worker-enrollment.md).
 
 ## Run
