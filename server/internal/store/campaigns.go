@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -21,6 +22,7 @@ type CampaignRecord struct {
 	Result          *campaign.Progress `json:"result,omitempty"`
 	Decision        *campaign.Decision `json:"decision,omitempty"`
 	trials          []TrialInput
+	matrixInputs    []string
 	checkerDigest   string
 	runnerID        string
 }
@@ -40,6 +42,21 @@ func scanCampaign(row pgx.Row) (CampaignRecord, error) {
 		return c, err
 	}
 	c.Plan.TrialCount = len(c.trials)
+	if c.Plan.Mode == campaign.InputMatrix {
+		inFlight, conv := strconv.Atoi(c.checkerDigest)
+		if conv != nil || inFlight < 1 || inFlight > campaign.MaxInFlight {
+			return c, ErrCampaignInput
+		}
+		c.Plan.InFlight = inFlight
+		c.matrixInputs = make([]string, len(c.trials))
+		for i, trial := range c.trials {
+			digest, err := inputDigest(trial)
+			if err != nil {
+				return c, err
+			}
+			c.matrixInputs[i] = digest
+		}
+	}
 	if decision != nil {
 		if err := json.Unmarshal(decision, &c.Decision); err != nil {
 			return c, err
@@ -58,6 +75,8 @@ func (c CampaignRecord) TrialTitles() []string {
 	}
 	return titles
 }
+
+func (c CampaignRecord) MatrixInputs() []string { return c.matrixInputs }
 
 func (c CampaignRecord) CanReview(client *Client) bool {
 	return c.Plan.Mode == campaign.ReviewedPyBaMM && c.runnerID != client.ID
@@ -91,14 +110,25 @@ func (s *Store) ListReviewedCampaigns(ctx context.Context, client *Client, proje
 }
 
 // AdmitCampaign freezes the plan before the caller attempts the Temporal RPC.
-func (s *Store) AdmitCampaign(ctx context.Context, caller *Client, project, request, runner string, trials []TrialInput, mode, checker string) (CampaignRecord, error) {
+func (s *Store) AdmitCampaign(ctx context.Context, caller *Client, project, request, runner string, trials []TrialInput, mode, checker string, inFlight int) (CampaignRecord, error) {
 	if !slices.Contains(caller.Projects, project) {
 		return CampaignRecord{}, ErrNotFound
 	}
-	if len(trials) == 0 || len(trials) > campaign.MaxTrials {
-		return CampaignRecord{}, ErrCampaignInput
-	}
-	if mode != "" && (mode != campaign.ReviewedPyBaMM || len(trials) != 2 || checker == "") {
+	switch mode {
+	case campaign.InputMatrix:
+		if inFlight < 1 || inFlight > campaign.MaxInFlight || len(trials) == 0 || len(trials) > campaign.MaxMatrixInputs {
+			return CampaignRecord{}, ErrCampaignInput
+		}
+		checker = strconv.Itoa(inFlight)
+	case campaign.ReviewedPyBaMM:
+		if inFlight != 0 || len(trials) != 2 || checker == "" {
+			return CampaignRecord{}, ErrCampaignInput
+		}
+	case "":
+		if inFlight != 0 || len(trials) == 0 || len(trials) > campaign.MaxTrials {
+			return CampaignRecord{}, ErrCampaignInput
+		}
+	default:
 		return CampaignRecord{}, ErrCampaignInput
 	}
 	for _, trial := range trials {
