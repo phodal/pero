@@ -309,10 +309,14 @@ impl ChatPanel {
                                             .ghost()
                                             .small()
                                             .relative()
+                                            .min_w_0()
+                                            .justify_start()
                                             .toggled(expanded.is_some())
+                                            .accessibility_label(title.clone())
                                             .when(index == 0, |button| button.child(self.composer_bounds.team_task.probe()))
-                                            .child(self.icon(if expanded.is_some() { "chevron-down" } else { "chevron-right" }).size(px(12.)))
-                                            .label(title)
+                                            .child(self.icon(if expanded.is_some() { "chevron-down" } else { "chevron-right" })
+                                                .size(px(12.)).flex_shrink_0().text_color(p.palette.text_muted))
+                                            .child(div().min_w_0().truncate().child(title))
                                             .on_click(cx.listener(move |this, _, _, cx| {
                                                 if let Some(chat) = this.active_chat.and_then(|i| this.chats.get_mut(i)) {
                                                     chat.team.toggle_task(target.clone());
