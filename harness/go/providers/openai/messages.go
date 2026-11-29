@@ -61,7 +61,7 @@ func (a *Adapter) pumpMessages(ctx context.Context, payload []byte, route messag
 			decodeErr := json.NewDecoder(io.LimitReader(response.Body, 8192)).Decode(&info)
 			_ = response.Body.Close()
 			if fallback != nil && decodeErr == nil {
-				stale := confirmedStaleMessagesID(response.StatusCode, info.Error.Type, info.Error.Code, info.Error.Message, fallback.ids)
+				stale := confirmedStaleMessagesID(response.StatusCode, info.Error.Type, info.Error.Code, info.Error.Message, fallback.files)
 				if stale != "" {
 					a.messagesFiles.markStale(stale)
 					payload, err = fallback.prepare(ctx)
@@ -74,9 +74,16 @@ func (a *Adapter) pumpMessages(ctx context.Context, payload []byte, route messag
 				}
 			}
 			status := response.StatusCode
+			message := fmt.Sprintf("messages adapter: HTTP %d: %s", status, http.StatusText(status))
+			code := httpErrorCode(status, info.Error.Type+" "+info.Error.Message)
+			if fallback != nil && decodeErr == nil && code == "INVALID_REQUEST" && status == http.StatusBadRequest {
+				if diagnosis := messagesFilesImageRejection(info.Error.Type, info.Error.Code, info.Error.Message, fallback.files); diagnosis != "" {
+					message = diagnosis
+				}
+			}
 			_ = send(openAIStreamEvent{decoded: true, err: harness.NewProviderErrorWithFailure(harness.ProviderFailure{
-				Message: fmt.Sprintf("messages adapter: HTTP %d: %s", status, http.StatusText(status)),
-				Code:    httpErrorCode(status, info.Error.Type+" "+info.Error.Message), Status: status,
+				Message: message,
+				Code:    code, Status: status,
 				ProviderRetryAfterMS: retryAfterMilliseconds(response.Header, time.Now()),
 			}, nil)})
 			return

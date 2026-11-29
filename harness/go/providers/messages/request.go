@@ -231,13 +231,21 @@ func (r Request) WireAccounting() (tools []byte, resultBytes, results int) {
 	return
 }
 
+// ImageOccurrence is a local-only position in the serialized Messages history.
+type ImageOccurrence struct {
+	Source  ImageSource
+	Message int // one-based position in the wire messages array
+	Image   int // one-based image position within that message, including tool results
+}
+
 // PreferFiles replaces every image only after all resolutions succeed. The
 // returned function restores the original inline sources without re-reading
 // attachments. A nil function leaves the request unchanged.
-func (r *Request) PreferFiles(resolve func([]ImageSource) []string) func() {
+func (r *Request) PreferFiles(resolve func([]ImageOccurrence) []string) func() {
 	var sources []*ImageSource
-	var inline []ImageSource
-	for _, msg := range r.Messages {
+	var inline []ImageOccurrence
+	for messageIndex, msg := range r.Messages {
+		imageIndex := 0
 		for _, block := range msg.Content {
 			parts := []requestBlock{block}
 			if block.Type == "tool_result" {
@@ -246,7 +254,8 @@ func (r *Request) PreferFiles(resolve func([]ImageSource) []string) func() {
 			for _, part := range parts {
 				if part.Source != nil {
 					sources = append(sources, part.Source)
-					inline = append(inline, *part.Source)
+					imageIndex++
+					inline = append(inline, ImageOccurrence{*part.Source, messageIndex + 1, imageIndex})
 				}
 			}
 		}
@@ -268,7 +277,7 @@ func (r *Request) PreferFiles(resolve func([]ImageSource) []string) func() {
 	}
 	return func() {
 		for i, source := range sources {
-			*source = inline[i]
+			*source = inline[i].Source
 		}
 	}
 }

@@ -157,7 +157,7 @@ func (a *Adapter) generate(ctx context.Context, request harness.GenerateRequest,
 			if err != nil {
 				return harness.Completion{}, err
 			}
-			ids, restore := a.preferMessagesFiles(ctx, &wire)
+			files, restore := a.preferMessagesFiles(ctx, &wire)
 			if err := ctx.Err(); err != nil {
 				return harness.Completion{}, err
 			}
@@ -166,7 +166,7 @@ func (a *Adapter) generate(ctx context.Context, request harness.GenerateRequest,
 					return harness.Completion{}, harness.NewImageOffloadRequired(count)
 				}
 			} else {
-				fallback = &messagesInlineRetry{ids: ids, prepare: func(retryCtx context.Context) ([]byte, error) {
+				fallback = &messagesInlineRetry{files: files, prepare: func(retryCtx context.Context) ([]byte, error) {
 					if err := retryCtx.Err(); err != nil {
 						return nil, err
 					}

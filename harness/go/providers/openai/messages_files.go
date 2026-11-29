@@ -8,6 +8,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"image"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -80,14 +82,19 @@ type messagesFileRecord struct {
 	Filename string    `json:"filename,omitempty"`
 }
 
+type messagesFileUse struct {
+	id    string
+	image messages.ImageOccurrence
+}
+
 type messagesInlineRetry struct {
-	ids     []string
+	files   []messagesFileUse
 	prepare func(context.Context) ([]byte, error)
 }
 
-func (a *Adapter) preferMessagesFiles(ctx context.Context, wire *messages.Request) ([]string, func()) {
-	var usedIDs []string
-	restore := wire.PreferFiles(func(sources []messages.ImageSource) []string {
+func (a *Adapter) preferMessagesFiles(ctx context.Context, wire *messages.Request) ([]messagesFileUse, func()) {
+	var used []messagesFileUse
+	restore := wire.PreferFiles(func(sources []messages.ImageOccurrence) []string {
 		type distinctImage struct {
 			digest [32]byte
 			source messages.ImageSource
@@ -95,7 +102,8 @@ func (a *Adapter) preferMessagesFiles(ctx context.Context, wire *messages.Reques
 		var distinct []distinctImage
 		index := make(map[[32]byte]int)
 		occurrences := make([]int, len(sources))
-		for i, src := range sources {
+		for i, occurrence := range sources {
+			src := occurrence.Source
 			if ctx.Err() != nil {
 				return nil
 			}
@@ -151,11 +159,11 @@ func (a *Adapter) preferMessagesFiles(ctx context.Context, wire *messages.Reques
 		ids := make([]string, len(occurrences))
 		for i, slot := range occurrences {
 			ids[i] = resolved[slot]
+			used = append(used, messagesFileUse{ids[i], sources[i]})
 		}
-		usedIDs = resolved
 		return ids
 	})
-	return usedIDs, restore
+	return used, restore
 }
 
 // An upload belongs to its adapter (route and credentials), not to whichever
@@ -271,7 +279,7 @@ func (f *messagesFiles) markStale(id string) {
 
 var staleFileReason = regexp.MustCompile(`(?i)\bfile(?:[_ -]?id)?\b[^\n]{0,120}(?:expired|not[ _-]found|deleted|does not exist|not created under)|(?:expired|missing|deleted)[^\n]{0,40}\bfile(?:[_ -]?id)?\b`)
 
-func confirmedStaleMessagesID(status int, kind, code, message string, used []string) string {
+func confirmedStaleMessagesID(status int, kind, code, message string, used []messagesFileUse) string {
 	switch status {
 	case http.StatusBadRequest, http.StatusNotFound, http.StatusGone:
 	default:
@@ -289,9 +297,9 @@ func confirmedStaleMessagesID(status int, kind, code, message string, used []str
 		return ""
 	}
 	var found string
-	for _, id := range used {
-		exact := regexp.MustCompile(`(?:^|[^\p{L}\p{N}_-])` + regexp.QuoteMeta(id) + `(?:$|[^\p{L}\p{N}_-])`)
-		if exact.MatchString(message) {
+	for _, file := range used {
+		id := file.id
+		if detailNamesMessagesFile(message, id) {
 			if found != "" && found != id {
 				return ""
 			}
@@ -299,6 +307,51 @@ func confirmedStaleMessagesID(status int, kind, code, message string, used []str
 		}
 	}
 	return found
+}
+
+func detailNamesMessagesFile(detail, id string) bool {
+	exact := regexp.MustCompile(`(?:^|[^\p{L}\p{N}_-])` + regexp.QuoteMeta(id) + `(?:$|[^\p{L}\p{N}_-])`)
+	return exact.MatchString(detail)
+}
+
+var rejectedMessagesImage = regexp.MustCompile(`(?i)(?:unsupported|invalid|cannot read|failed to (?:decode|process)).{0,40}\bimage\b|\bimage\b.{0,40}(?:unsupported|invalid|cannot be decoded)`)
+
+// Only use sanitized facts from the normalized wire raster. Provider text,
+// attachment names, paths, file IDs and image data do not enter the error.
+func messagesFilesImageRejection(kind, code, detail string, used []messagesFileUse) string {
+	rejected := func(value string) bool {
+		switch strings.ToLower(value) {
+		case "invalid_image", "unsupported_image", "invalid_image_format", "image_decode_error":
+			return true
+		}
+		return false
+	}
+	if !rejected(kind) && !rejected(code) && !rejectedMessagesImage.MatchString(detail) {
+		return ""
+	}
+	matched := make([]messagesFileUse, 0, len(used))
+	for _, file := range used {
+		if detailNamesMessagesFile(detail, file.id) {
+			matched = append(matched, file)
+		}
+	}
+	label := "rejected normalized Files image"
+	if len(matched) == 0 {
+		matched = used
+		if len(matched) > 1 {
+			label = "rejected a normalized Files image; candidates"
+		}
+	}
+	facts := make([]string, 0, len(matched))
+	for _, file := range matched {
+		occurrence := file.image
+		format := occurrence.Source.MediaType
+		if dimensions, _, err := image.DecodeConfig(bytes.NewReader(occurrence.Source.Data)); err == nil {
+			format += fmt.Sprintf(", %dx%d", dimensions.Width, dimensions.Height)
+		}
+		facts = append(facts, fmt.Sprintf("message %d image %d (%s)", occurrence.Message, occurrence.Image, format))
+	}
+	return "messages adapter: " + label + ": " + strings.Join(facts, "; ")
 }
 
 func (f *messagesFiles) upload(ctx context.Context, key string, source messages.ImageSource, now time.Time) (messagesFileRecord, error) {

@@ -364,3 +364,81 @@ func TestDeepSeekFilesDeadlineBelongsToEachRaster(t *testing.T) {
 		})
 	}
 }
+
+func TestDeepSeekFilesReportsRejectedNormalizedOccurrences(t *testing.T) {
+	for _, tc := range []struct {
+		name, providerDetail, providerCode, want string
+	}{
+		{"exact ID", "failed to decode image (file-width-5)", "", "rejected normalized Files image: message 3 image 1 (image/png, 5x4)"},
+		{"same raster in two places", "invalid image file-width-4", "", "rejected normalized Files image: message 1 image 1 (image/png, 4x4); message 3 image 2 (image/png, 4x4)"},
+		{"not an exact ID", "file-width-5-extra was rejected", "image_decode_error", "rejected a normalized Files image; candidates: message 1 image 1 (image/png, 4x4); message 3 image 1 (image/png, 5x4); message 3 image 2 (image/png, 4x4)"},
+		{"unrelated rejection", "unrelated request shape", "", "HTTP 400: Bad Request"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var uploads, inference, audits atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if r.URL.Path == "/v1/files" {
+					uploads.Add(1)
+					raw, err := fileBatchRaster(r)
+					if err != nil {
+						t.Error(err)
+						w.WriteHeader(http.StatusBadRequest)
+						return
+					}
+					cfg, err := png.DecodeConfig(bytes.NewReader(raw))
+					if err != nil {
+						t.Error(err)
+						w.WriteHeader(http.StatusBadRequest)
+						return
+					}
+					_ = json.NewEncoder(w).Encode(map[string]any{
+						"type": "file", "id": fmt.Sprintf("file-width-%d", cfg.Width), "created_at": time.Now(),
+						"mime_type": "image/png", "size_bytes": len(raw),
+					})
+					return
+				}
+				inference.Add(1)
+				w.WriteHeader(http.StatusBadRequest)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{
+					"type": "invalid_request_error", "code": tc.providerCode,
+					"message": tc.providerDetail + " [private-provider-marker]",
+				}})
+			}))
+			defer server.Close()
+			a, err := New(Config{
+				APIFormat: DeepSeekMessages, Endpoint: server.URL + "/v1/messages", APIKey: "synthetic", ProviderName: "fixture",
+				Models:                 []ModelConfig{{ID: "vision", MaxTokens: 128, InputModalities: []string{"text", "image"}}},
+				MessagesFilesDirectory: t.TempDir(), MessagesFilesKey: make([]byte, 32),
+				MaxRequests: 3, BeforeHTTPAttempt: func() error { audits.Add(1); return nil },
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			red := harness.ContentBlock{Type: harness.BlockImage, MIMEType: "image/png", Data: ownedPNG(t, 4, 4)}
+			blue := harness.ContentBlock{Type: harness.BlockImage, MIMEType: "image/png", Data: ownedPNG(t, 5, 4)}
+			const callID = "fixture-call"
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			_, err = a.Generate(ctx, harness.GenerateRequest{Provider: "fixture", Model: "vision",
+				Messages: []harness.Message{
+					{Role: harness.RoleUser, Content: []harness.ContentBlock{red}},
+					{Role: harness.RoleAssistant, Content: []harness.ContentBlock{
+						{Type: harness.BlockToolCall, ToolCallID: callID, Name: "render", Arguments: json.RawMessage(`{}`)},
+					}},
+					{Role: harness.RoleTool, Content: []harness.ContentBlock{
+						{Type: harness.BlockToolResult, ToolCallID: callID, Content: []harness.ContentBlock{blue, red}},
+					}},
+				}}, nil)
+			failure := harness.ProviderFailureFromError(err)
+			if failure.Code != "INVALID_REQUEST" || failure.Status != http.StatusBadRequest ||
+				failure.Message != "messages adapter: "+tc.want {
+				t.Fatalf("unexpected normalized raster diagnostic: %+v (%v)", failure, err)
+			}
+			if uploads.Load() != 2 || inference.Load() != 1 || audits.Load() != 3 || a.requests.Load() != 3 {
+				t.Fatalf("diagnostic changed upload, inference, audit or attempt count: %d/%d/%d/%d",
+					uploads.Load(), inference.Load(), audits.Load(), a.requests.Load())
+			}
+		})
+	}
+}

@@ -485,7 +485,11 @@ The opt-in quota-reclamation path stays serial per request. Ordinary HTTP
 500 ms or the provider's longer `Retry-After`. A delay that will not fit
 inside the upload deadline falls back immediately. The same two-POST allowance
 covers a quota recovery retry, and listing/deletion still count toward the
-adapter's HTTP attempt cap. The already-reserved
+adapter's HTTP attempt cap. A confirmed normalized-image rejection on the
+Files inference identifies the original message/image positions and wire
+raster dimensions. With no exact matching file ID, the error lists candidates
+instead of guessing. It never echoes provider text, IDs, filenames or image
+data, and makes no additional request. The already-reserved
 inference budget stays available; uploads consume the same attempt budget
 and audit gate. Concurrent requests on the same adapter share one POST and
 one budget debit for identical raster bytes and MIME. Canceling the first
