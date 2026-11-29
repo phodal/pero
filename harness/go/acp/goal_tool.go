@@ -120,6 +120,10 @@ func (g goalState) toolView(armed bool) goalReadResult {
 	switch g.Stop {
 	case string(goalCompleted):
 		view.Phase = "complete"
+	case goalRoundLimit:
+		view.Phase = "blocked"
+		view.BlockedReason = &goalBlockView{Code: goalRoundLimit,
+			Message: "Goal reached its round limit. Increase the cap if needed, then resume explicitly."}
 	case string(goalBlocked):
 		view.Phase = "blocked"
 		view.BlockedReason = &goalBlockView{Code: "model-reported", Message: g.StopDetail}
@@ -128,7 +132,7 @@ func (g goalState) toolView(armed bool) goalReadResult {
 			view.Phase = "paused"
 		}
 	default:
-		// Pero checkpoints exhaustion, cancellation and provider failures
+		// Pero checkpoints cancellation and provider failures
 		// without reporting that the operator's objective was complete.
 		view.Phase = "paused"
 	}

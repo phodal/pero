@@ -832,7 +832,7 @@ func TestGoalEditPreservesRoundsAndFencesStaleRevision(t *testing.T) {
 	run(first, fmt.Sprintf("/goal edit %s 3 Verify the revised evidence", before.ref()), "")
 	after := saved(first)
 	if after.ID != before.ID || after.Revision != 2 || after.Rounds != 1 || after.Limit != 3 ||
-		after.Objective != "Verify the revised evidence" || after.Stop != "" || len(roundPrompts) != 1 {
+		after.Objective != "Verify the revised evidence" || after.Stop != "round-limit" || len(roundPrompts) != 1 {
 		t.Fatalf("edit changed round admission or did not persist: %+v, prompts=%v", after, roundPrompts)
 	}
 	run(first, fmt.Sprintf("/goal edit %s 4 Stale", before.ref()), "stale or missing")
@@ -866,6 +866,18 @@ func TestGoalEditPreservesRoundsAndFencesStaleRevision(t *testing.T) {
 	run(second, "/goal status", "")
 	if got := saved(second); got != after || len(roundPrompts) != 1 {
 		t.Fatalf("restart changed goal or ran work: %+v, prompts=%v", got, roundPrompts)
+	}
+	view := saved(second).toolView(false)
+	if view.Goal == nil || view.Goal.Phase != "blocked" || view.Activation != "disarmed" ||
+		view.Goal.BlockedReason == nil || view.Goal.BlockedReason.Code != "round-limit" {
+		t.Fatalf("replayed cap edit did not keep its round-limit blocker: %+v", view)
+	}
+	if _, err := planGoalMutation(after, goalMutationArgs{Action: "resume", ID: after.ID, Revision: after.Revision}, ""); err == nil ||
+		!strings.Contains(err.Error(), "only the operator") {
+		t.Fatalf("delegated model resume unexpectedly cleared the edited cap blocker: %v", err)
+	}
+	if len(roundPrompts) != 1 {
+		t.Fatal("local checks or the delegated planner dispatched inference")
 	}
 	run(second, "/goal resume", "")
 	if len(roundPrompts) != 3 || !strings.Contains(roundPrompts[1], `Goal round 2/3. The operator's objective is "Verify the revised evidence"`) ||

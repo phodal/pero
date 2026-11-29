@@ -179,9 +179,29 @@ try {
     assert.equal(count,beforeClear,'clear and repeated clear must not call the model');
     await prompt(other,'Read after the operator cleared the Goal.',
       ...read(value => assert.deepEqual(value, {goal:null})));
+
+    const beforeCap = count;
+    const firstCapReply = replies.length;
+    await prompt(other,'/goal start 1 Verify the cap checkpoint',
+      {update:true,text:/Goal round 1\/1/});
+    const capRef = replies.slice(firstCapReply).join('').match(/Ref: ([a-zA-Z0-9_-]+)@1/)?.[1];
+    assert.ok(capRef,'the exhausted Goal must report its original reference');
+    await prompt(other,`/goal edit ${capRef}@1 2`);
+    assert.equal(count,beforeCap+1,'raising the cap must not trigger another round');
+    await prompt(other,'/goal delegate Try to rearm the exhausted Goal after raising its cap.',
+      {create:true,update:true,call:() => ['update_goal',{goal_id:capRef,revision:2,action:'resume'}]},
+      {create:true,update:true,call:last => assert.match(last.content,/only the operator can resume/)});
+    assert.equal(count,beforeCap+3,'delegation must not run a Goal round');
+    await prompt(other,'/goal resume',
+      {update:true,text:/Goal round 2\/2/});
+    assert.equal(count,beforeCap+4,'operator resume consumes only the next round');
+    await prompt(other,'Read the exhausted Goal after explicit resume.',
+      ...read(({goal,activation}) => assert.deepEqual(
+        [goal.id,goal.revision,goal.roundsStarted,goal.phase,goal.blockedReason.code,activation],
+        [capRef,2,2,'blocked','round-limit','disarmed'])));
   });
   assert.deepEqual(errors,[]);
-  console.log('DSH Goal delegation passed through two real ACP processes: exact tool authority, no synthetic replay mutations, revision and pause preserved, explicit resume, model completion and operator clear.');
+  console.log('DSH Goal delegation passed through two real ACP processes: exact tool authority, no synthetic replay mutations, revision and pause preserved, explicit resume, model completion, operator clear and durable cap blocking.');
 } finally {
   await closeLoopback(server);
   await rm(home,{recursive:true,force:true});

@@ -163,8 +163,8 @@ The native Go ACP harness now has an opt-in bounded Goal slice. Start
 - `/goal edit <id@revision> <rounds or -> [objective]` updates the cap and/or
   objective in place. Use `-` to retain the cap. Edits require an idle prompt
   slot, preserve consumed rounds and completion, and never schedule work.
-  Increasing an exhausted cap makes remaining rounds available to an explicit
-  `/goal resume`. A stale reference is rejected; a pre-revision journal is
+  Raising an exhausted cap keeps the `round-limit` blocker until an explicit
+  `/goal resume` admits another round. A stale reference is rejected; a pre-revision journal is
   read as revision 1.
 - `/goal resume` explicitly runs the remaining rounds. Session resume/load
   alone does not start a goal; ordinary durable inbox recovery still works.

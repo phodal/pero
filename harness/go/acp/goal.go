@@ -13,12 +13,13 @@ import (
 )
 
 const (
-	goalDefined   = "pero/goal/defined"
-	goalEdited    = "pero/goal/edited"
-	goalAdmitted  = "pero/goal/admitted"
-	goalStopped   = "pero/goal/stopped"
-	goalCleared   = "pero/goal/cleared"
-	goalMaxRounds = 10
+	goalDefined    = "pero/goal/defined"
+	goalEdited     = "pero/goal/edited"
+	goalAdmitted   = "pero/goal/admitted"
+	goalStopped    = "pero/goal/stopped"
+	goalCleared    = "pero/goal/cleared"
+	goalMaxRounds  = 10
+	goalRoundLimit = "round-limit"
 )
 
 type goalDefinition struct {
@@ -80,16 +81,14 @@ type goalState struct {
 }
 
 // edit changes the definition in place without refunding rounds, reopening a
-// completed goal or activating the driver. A raised cap can undo only exhaustion.
+// completed goal or activating the driver. Raising a cap preserves any stop
+// until the next explicit operator resume actually admits a round.
 func (g *goalState) edit(next goalDefinition) bool {
 	if g.ID == "" || next.ID != g.ID || next.Revision != g.ref().Revision+1 || !next.valid() ||
 		next.Limit < g.Rounds || (next.Limit == g.Limit && next.Objective == g.Objective) {
 		return false
 	}
 	g.goalDefinition = next
-	if g.Stop == "round-limit" && g.Rounds < g.Limit {
-		g.Stop, g.StopBy, g.StopDetail = "", "", ""
-	}
 	return true
 }
 
@@ -404,7 +403,7 @@ func (s *Server) runGoalRounds(ctx context.Context, record *activeSession, state
 			return outcome.Turn.Reason, s.stopGoal(ctx, record, state.ref(), goalStop{Reason: "interrupted", By: goalStopDriver})
 		}
 	}
-	return harness.FinishStop, s.stopGoal(ctx, record, state.ref(), goalStop{Reason: "round-limit", By: goalStopDriver})
+	return harness.FinishStop, s.stopGoal(ctx, record, state.ref(), goalStop{Reason: goalRoundLimit, By: goalStopDriver})
 }
 
 func (s *Server) stopGoal(ctx context.Context, record *activeSession, ref goalRef, stop goalStop) error {
@@ -429,7 +428,7 @@ func (s *Server) showGoalStatus(record *activeSession, state goalState) error {
 	if reason == "" {
 		reason = "awaiting explicit resume"
 		if state.Rounds == state.Limit {
-			reason = "round-limit"
+			reason = goalRoundLimit
 		}
 	}
 	if state.StopBy == goalStopModel {
