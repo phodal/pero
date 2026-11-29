@@ -472,6 +472,7 @@ async fn run(
             if quiet_reconnect && (resume_id.is_none() || !quiet_load_capable) {
                 return Err(failure("This Harness cannot reconnect without resuming queued work; no session was opened"));
             }
+            let team_task_details = initialized["agentCapabilities"]["_meta"][super::team_board::DETAIL_CAPABILITY] == json!(1);
             let team_board_negotiated = initialized["agentCapabilities"]["_meta"][super::team_board::CAPABILITY] == json!(1);
             let science_negotiated = initialized["agentCapabilities"]["_meta"][super::science::CAPABILITY] == json!(1);
             let mcp_session_negotiated = initialized["agentCapabilities"]["_meta"][super::mcp_session::CAPABILITY] == json!(1);
@@ -624,7 +625,7 @@ async fn run(
                 configuration.lock().unwrap().settings.options.iter().any(|option| option.id == "team" && option.category == "team");
             if team_board_available {
                 team_live.store(true, std::sync::atomic::Ordering::Release);
-                session_data["peroTeamBoard"] = json!({"incarnation":mcp_runtime.lock().unwrap().incarnation});
+                session_data["peroTeamBoard"] = json!({"incarnation":mcp_runtime.lock().unwrap().incarnation,"details":team_task_details});
             } else if let Some(data) = session_data.as_object_mut() {
                 data.remove("peroTeamBoard");
             }
@@ -699,7 +700,7 @@ async fn run(
                                 },
                                 command = commands.recv() => match command {
                                     Some(SessionCommand::Science(request)) => super::science::dispatch(&connection, &session_id, science_negotiated, request),
-                                    Some(SessionCommand::TeamBoard(request)) => super::team_board::dispatch(&connection, &session_id, team_board_available, mcp_runtime.clone(), request),
+                                    Some(SessionCommand::TeamBoard(request)) => super::team_board::dispatch(&connection, &session_id, team_board_available, team_task_details, mcp_runtime.clone(), request),
                                     Some(SessionCommand::Cancel) => {
                                         user_questions.clear();
                                         permissions.lock().unwrap().clear();
@@ -743,7 +744,7 @@ async fn run(
                         }
                     },
                     Some(SessionCommand::Science(request)) => super::science::dispatch(&connection, &session_id, science_negotiated, request),
-                    Some(SessionCommand::TeamBoard(request)) => super::team_board::dispatch(&connection, &session_id, team_board_available, mcp_runtime.clone(), request),
+                    Some(SessionCommand::TeamBoard(request)) => super::team_board::dispatch(&connection, &session_id, team_board_available, team_task_details, mcp_runtime.clone(), request),
                     Some(SessionCommand::McpSession { request, reply }) => {
                         use pero_contracts::mcp_session::McpSessionError;
                         let target = request.target();

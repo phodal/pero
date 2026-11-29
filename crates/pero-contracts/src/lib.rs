@@ -96,6 +96,8 @@ pub enum HostCommand {
         request_id: String,
         thread_id: String,
         incarnation: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        task: Option<team_board::TeamTaskRef>,
     },
     Workspace {
         path: String,

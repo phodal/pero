@@ -162,6 +162,30 @@ func TestTeamModeACPWire(t *testing.T) {
 		return snapshot
 	}
 	before := len(root.Session().Events())
+	detailParams := func(id string, taskID team.TaskID, revision uint64) map[string]any {
+		return map[string]any{"sessionId": id, "task": map[string]any{"id": taskID, "revision": revision}}
+	}
+	readDetail := func(session string, id team.TaskID, revision uint64, want string) {
+		t.Helper()
+		got := wire.rpc(teamBoardMethod, detailParams(session, id, revision))
+		var detail team.TaskDetail
+		if err := json.Unmarshal(got, &detail); err != nil || string(detail.SessionID) != session ||
+			detail.ID != id || detail.Revision != revision || detail.Description != want {
+			t.Fatalf("read exact task %v/%d: %s (%v)", session, id, got, err)
+		}
+	}
+	rejectDetail := func(session string, id team.TaskID, revision uint64) {
+		t.Helper()
+		params, _ := json.Marshal(detailParams(session, id, revision))
+		if result, denial := server.handle(ctx, request{Method: teamBoardMethod, Params: params}); denial == nil {
+			t.Fatalf("ineligible task version read succeeded: %+v", result)
+		}
+	}
+	readDetail(a, task.ID, task.Revision, "Compare the frozen input")
+	readDetail(b, other.ID, other.Revision, "Independent board")
+	rejectDetail(a, task.ID, 1)
+	rejectDetail(a, tombstone.ID, tombstone.Revision+1)
+	rejectDetail("foreign", task.ID, task.Revision)
 	initial := checkProjection(wire)
 	if initial.Revision == 0 || checkProjection(wire).Revision != initial.Revision {
 		t.Fatal("board reads did not preserve the revision")
@@ -171,6 +195,7 @@ func TestTeamModeACPWire(t *testing.T) {
 	}
 	check(set(wire, a, "team", "off"), "off", "b")
 	hidden := boardSnapshot(wire, a, false)
+	rejectDetail(a, task.ID, task.Revision)
 	if len(hidden.Tasks) != 0 || hidden.Revision <= initial.Revision {
 		t.Fatalf("disable must hide retained tasks at a later revision: %+v", hidden)
 	}

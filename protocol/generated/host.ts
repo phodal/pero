@@ -239,6 +239,7 @@ export type HostEvent =
   | TeamBoardEvent
   | TeamBoardErrorEvent
   | TeamBoardChangedEvent
+  | TeamTaskDetailEvent
   | DocumentSaveChooseEvent
   | DocumentSavePathEvent
   | DocumentSaveCancelledEvent
@@ -1953,6 +1954,11 @@ export interface ReadTeamBoardCommand {
   request_id: string;
   thread_id: ThreadId;
   incarnation: number;
+  task?: TeamTaskRef;
+}
+export interface TeamTaskRef {
+  id: string;
+  revision: number;
 }
 export interface CloseCommand {
   action: "close";
@@ -2529,6 +2535,29 @@ export interface TeamBoardChangedEvent {
     incarnation: number;
     revision: number;
   };
+}
+export interface TeamTaskDetailEvent {
+  kind: "team_task_detail";
+  version: 1;
+  request_id: string | null;
+  text: string;
+  thread_id: string;
+  data: {
+    incarnation: number;
+    task: TeamTaskDetail;
+  };
+}
+export interface TeamTaskDetail {
+  id: string;
+  revision: number;
+  description: string;
+  [k: string]:
+    | {
+        [k: string]: unknown | undefined;
+      }
+    | string
+    | number
+    | undefined;
 }
 export interface DocumentSaveChooseEvent {
   kind: "document_save_choose";

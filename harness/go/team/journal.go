@@ -103,6 +103,35 @@ func (b Board) Snapshot(caller *harness.Agent) (BoardSnapshot, error) {
 	return snapshot, nil
 }
 
+// TaskDetail is the single explicitly requested row, not part of the live summary.
+type TaskDetail struct {
+	SessionID   harness.SessionID `json:"sessionId"`
+	ID          TaskID            `json:"id"`
+	Revision    uint64            `json:"revision"`
+	Description string            `json:"description"`
+}
+
+func (b Board) Detail(caller *harness.Agent, ref TaskRef) (TaskDetail, error) {
+	s, err := b.rootState(caller)
+	if err != nil {
+		return TaskDetail{}, err
+	}
+	if !s.enabled {
+		return TaskDetail{}, ErrDisabled
+	}
+	task, err := s.get(ref.ID)
+	if err != nil {
+		return TaskDetail{}, err
+	}
+	if task.Status == Deleted {
+		return TaskDetail{}, ErrDeleted
+	}
+	if ref.Revision != task.Revision {
+		return TaskDetail{}, ErrStale
+	}
+	return TaskDetail{SessionID: caller.ID(), ID: task.ID, Revision: task.Revision, Description: task.Details}, nil
+}
+
 func (b Board) SetEnabled(ctx context.Context, caller *harness.Agent, enabled bool) error {
 	_, err := b.commit(ctx, caller, func(s state, root *harness.Agent) (change, error) {
 		if caller != root {

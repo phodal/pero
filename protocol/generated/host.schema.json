@@ -9244,6 +9244,9 @@
           "$ref": "#/$defs/TeamBoardChangedEvent"
         },
         {
+          "$ref": "#/$defs/TeamTaskDetailEvent"
+        },
+        {
           "$ref": "#/$defs/DocumentSaveChooseEvent"
         },
         {
@@ -15753,6 +15756,9 @@
         },
         "incarnation": {
           "type": "integer"
+        },
+        "task": {
+          "$ref": "#/$defs/TeamTaskRef"
         }
       },
       "required": [
@@ -19292,6 +19298,108 @@
         "revision",
         "status",
         "ready"
+      ],
+      "additionalProperties": false
+    },
+    "TeamTaskDetail": {
+      "title": "TeamTaskDetail",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "integer"
+        },
+        "description": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "revision",
+        "description"
+      ],
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "not": {}
+          },
+          {
+            "not": {}
+          }
+        ]
+      }
+    },
+    "TeamTaskDetailEvent": {
+      "title": "TeamTaskDetailEvent",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "team_task_detail"
+        },
+        "version": {
+          "type": "number",
+          "const": 1
+        },
+        "request_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "thread_id": {
+          "type": "string"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "incarnation": {
+              "type": "integer"
+            },
+            "task": {
+              "$ref": "#/$defs/TeamTaskDetail"
+            }
+          },
+          "required": [
+            "incarnation",
+            "task"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "kind",
+        "version",
+        "request_id",
+        "text",
+        "thread_id",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "TeamTaskRef": {
+      "title": "TeamTaskRef",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "revision"
       ],
       "additionalProperties": false
     },

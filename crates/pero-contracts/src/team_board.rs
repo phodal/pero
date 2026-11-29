@@ -1,6 +1,20 @@
 //! Read-only projection shared by the Host and Desktop Team panel.
 use serde::{Deserialize, Serialize};
 
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct TeamTaskRef {
+    pub id: String,
+    pub revision: u64,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct TeamTaskDetail {
+    pub id: String,
+    pub revision: u64,
+    pub description: String,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct TeamBoard {
     pub revision: u64,

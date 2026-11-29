@@ -3,12 +3,13 @@ use agent_client_protocol::schema::v1::SessionId;
 use agent_client_protocol::{Agent, ConnectionTo, UntypedMessage};
 use pero_contracts::HostEvent;
 use pero_contracts::mcp_runtime::McpRuntimeSession;
-use pero_contracts::team_board::TeamBoard;
+use pero_contracts::team_board::{TeamBoard, TeamTaskDetail, TeamTaskRef};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex, mpsc::Sender};
 
 pub(super) const CAPABILITY: &str = "pero.teamBoard";
+pub(super) const DETAIL_CAPABILITY: &str = "pero.teamTaskDetail";
 pub(super) const LIVE_CAPABILITY: &str = "pero.teamBoardLive";
 pub(super) const CHANGE_METHOD: &str = "_pero/team/board_changed";
 const METHOD: &str = "_pero/team/board";
@@ -18,6 +19,7 @@ pub struct TeamBoardRead {
     pub request_id: String,
     pub thread_id: String,
     pub incarnation: u64,
+    pub task: Option<TeamTaskRef>,
     pub reply: Sender<HostEvent>,
 }
 
@@ -53,6 +55,17 @@ fn project(response: Value, session_id: &str) -> Result<Value, &'static str> {
     Ok(json!(board.snapshot))
 }
 
+fn project_detail(response: Value, session_id: &str, task: &TeamTaskRef) -> Result<Value, &'static str> {
+    if response["sessionId"].as_str() != Some(session_id) {
+        return Err("invalid_response");
+    }
+    let detail: TeamTaskDetail = serde_json::from_value(response).map_err(|_| "invalid_response")?;
+    if detail.id != task.id || detail.revision != task.revision || detail.description.len() > 16_384 {
+        return Err("invalid_response");
+    }
+    Ok(json!(detail))
+}
+
 impl TeamBoardRead {
     fn matches(&self, state: &McpRuntimeSession, session: &str) -> bool {
         !state.closed
@@ -63,6 +76,10 @@ impl TeamBoardRead {
 
     pub fn finish(self, result: Result<Value, &'static str>) {
         let (kind, data) = match result {
+            Ok(detail) if self.task.is_some() => (
+                "team_task_detail",
+                json!({"incarnation":self.incarnation,"task":detail}),
+            ),
             Ok(board) => (
                 "team_board",
                 json!({"incarnation":self.incarnation,"board":board}),
@@ -83,6 +100,7 @@ pub(super) fn dispatch(
     connection: &ConnectionTo<Agent>,
     session: &SessionId,
     available: bool,
+    details_available: bool,
     live: Arc<Mutex<McpRuntimeSession>>,
     request: TeamBoardRead,
 ) {
@@ -91,11 +109,15 @@ pub(super) fn dispatch(
         request.finish(Err("stale"));
         return;
     }
-    if !available {
+    if !available || (request.task.is_some() && !details_available) {
         request.finish(Err("unsupported"));
         return;
     }
-    let Ok(message) = UntypedMessage::new(METHOD, json!({"sessionId":session})) else {
+    let mut params = json!({"sessionId":session});
+    if let Some(task) = &request.task {
+        params["task"] = json!(task);
+    }
+    let Ok(message) = UntypedMessage::new(METHOD, params) else {
         request.finish(Err("unavailable"));
         return;
     };
@@ -106,10 +128,14 @@ pub(super) fn dispatch(
             request.finish(Err("stale"));
             return;
         }
-        request.finish(match result {
-            Ok(Ok(board)) => project(board, &session_id),
+        let result = match result {
+            Ok(Ok(value)) => match &request.task {
+                Some(task) => project_detail(value, &session_id, task),
+                None => project(value, &session_id),
+            },
             _ => Err("unavailable"),
-        });
+        };
+        request.finish(result);
     });
 }
 
@@ -129,6 +155,16 @@ mod tests {
         assert_eq!(invalidation(json!({"sessionId":"root","revision":0}), &state), None);
         state.closed = true;
         assert_eq!(invalidation(hint, &state), None);
+    }
+
+    #[test]
+    fn expanded_detail_is_bound_to_the_expected_root_task_and_revision() {
+        let value = json!({"sessionId":"root","id":"1","revision":3,"description":"Line 1\nLine 2","other":"private"});
+        let target = TeamTaskRef { id: "1".into(), revision: 3 };
+        assert_eq!(project_detail(value.clone(),"foreign",&target),Err("invalid_response"));
+        assert_eq!(project_detail(value.clone(),"root",&TeamTaskRef { id:"2".into(), revision:3 }),Err("invalid_response"));
+        assert_eq!(project_detail(value.clone(),"root",&TeamTaskRef { id:"1".into(), revision:4 }),Err("invalid_response"));
+        assert_eq!(project_detail(value,"root",&target).unwrap(),json!({"id":"1","revision":3,"description":"Line 1\nLine 2"}));
     }
 
     #[test]

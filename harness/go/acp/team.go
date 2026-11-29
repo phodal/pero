@@ -11,6 +11,7 @@ import (
 
 const teamBoardCapability = "pero.teamBoard"
 const teamBoardMethod = "_pero/team/board"
+const teamTaskDetailCapability = "pero.teamTaskDetail"
 const teamBoardChanged = "_pero/team/board_changed"
 
 func (s *Server) projectTeamChange(root harness.SessionID, event harness.Event) {
@@ -33,7 +34,13 @@ func (s *Server) teamBoardRequest(raw json.RawMessage) (any, *rpcError) {
 	if s.teamBoard == nil {
 		return nil, invalid("Agent Teams are not available")
 	}
-	var params SessionParams
+	var params struct {
+		SessionParams
+		Task *struct {
+			ID       team.TaskID `json:"id"`
+			Revision uint64      `json:"revision"`
+		} `json:"task,omitempty"`
+	}
 	if err := decodeParams(raw, &params); err != nil {
 		return nil, invalid(err.Error())
 	}
@@ -42,14 +49,19 @@ func (s *Server) teamBoardRequest(raw json.RawMessage) (any, *rpcError) {
 		return nil, classify(err)
 	}
 	defer finish()
-	snapshot, err := s.teamBoard.Snapshot(record.agent)
+	var projection any
+	if params.Task == nil {
+		projection, err = s.teamBoard.Snapshot(record.agent)
+	} else {
+		projection, err = s.teamBoard.Detail(record.agent, team.TaskRef{ID: params.Task.ID, Revision: params.Task.Revision})
+	}
 	if errors.Is(err, team.ErrDisabled) || errors.Is(err, team.ErrForbidden) {
 		return nil, invalid("Agent Teams are only available on an eligible root session")
 	}
 	if err != nil {
 		return nil, classify(err)
 	}
-	return snapshot, nil
+	return projection, nil
 }
 
 func (s *Server) teamConfig(agent *harness.Agent) (map[string]any, error) {

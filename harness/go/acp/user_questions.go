@@ -55,6 +55,7 @@ func (s *Server) extensionCapabilities() map[string]int {
 	}
 	if s.teamBoard != nil {
 		result[teamBoardCapability] = 1
+		result[teamTaskDetailCapability] = 1
 	}
 	if s.science != nil {
 		result[ScienceSessionCapability] = 1

@@ -534,8 +534,8 @@ impl Manager {
                 };
                 let _ = self.tx.send(event);
             }
-            HostCommand::ReadTeamBoard { request_id, thread_id, incarnation } => {
-                let request = acp::TeamBoardRead { request_id, thread_id, incarnation, reply: self.tx.clone() };
+            HostCommand::ReadTeamBoard { request_id, thread_id, incarnation, task } => {
+                let request = acp::TeamBoardRead { request_id, thread_id, incarnation, task, reply: self.tx.clone() };
                 if request.request_id.is_empty() || request.request_id.len() > 128 || request.thread_id.is_empty()
                     || request.incarnation == 0 || self.automation_threads.contains(&request.thread_id) {
                     request.finish(Err("unavailable"));
