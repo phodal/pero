@@ -1,6 +1,6 @@
 # Protocol Ready harness
 
-Scope: P0.7 of #256. Leave issue 256 open; reference it only with Refs. Baseline for this record is `81fa1409d6d2b61a515606c1421d14098775d0a4` on `cursor/protocol-ready-live-256`. Dispatch uses the existing control-plane receipts. Browser pairing of a Worker is out of this record.
+Scope: P0.7 of #256. Leave issue 256 open; reference it only with Refs. Baseline for this record is `fbc1244cbc8c012269ef60263c49d85e755fa394` on `cursor/protocol-ready-live-256`. Dispatch uses the existing control-plane receipts. Browser pairing of a Worker is out of this record.
 
 The corpus is `protocol/fixtures/protocol-ready/corpus.json`. Contract checks, loopback execution, and a physical device are separate columns. Emulation is not a device result.
 
