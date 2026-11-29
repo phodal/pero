@@ -997,7 +997,7 @@
   "worker.local.workspace_hint": "Match the workspace name used by cloud tasks. Only the folder below is mapped to it.",
   "worker.local.directory": "Local folder",
   "worker.local.choose_directory": "Choose folder…",
-  "worker.local.agent": "Allowed Agent",
+  "worker.local.agent": "Allowed Agents",
   "worker.local.select_agent": "Select Agent",
   "worker.local.no_agents": "No Agent is available. Configure an ACP Agent before enabling this device.",
   "worker.local.enable_hint": "Enabling allows this device to receive tasks for the selected project, workspace and Agent.",

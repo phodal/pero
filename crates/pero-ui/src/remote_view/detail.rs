@@ -300,7 +300,7 @@ impl Workbench {
                                     .on_click(cx.listener(move |this, _, window, cx| {
                                         if this.local_execution.setup.configuration.is_none() {
                                             this.local_execution.project_id = project_id.clone();
-                                            this.local_execution.agent_id = agent_id.clone();
+                                            this.local_execution.agent_ids = vec![agent_id.clone()];
                                             this.local_execution.path = path.clone();
                                             this.local_execution.workspace_key.update(
                                                 cx,

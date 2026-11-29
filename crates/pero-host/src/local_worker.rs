@@ -162,11 +162,9 @@ fn prepare(
         workspaces.insert(binding.workspace_key.clone(), path);
         allowed_agents.insert(binding.workspace_key.clone(), binding.agent_ids.clone());
         for id in &binding.agent_ids {
-            let agent = catalog
-                .iter()
-                .find(|agent| agent.id == *id && agent.available())
-                .ok_or_else(|| format!("Agent {id} is not installed locally"))?;
-            if !selected.iter().any(|a: &acp::AgentConfig| a.id == *id) {
+            if let Some(agent) = catalog.iter().find(|agent| agent.id == *id)
+                && !selected.iter().any(|a: &acp::AgentConfig| a.id == *id)
+            {
                 selected.push(agent.clone());
             }
         }

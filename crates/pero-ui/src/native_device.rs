@@ -18,14 +18,31 @@ struct DeviceForm {
     project_id: String,
     workspace_key: String,
     path: String,
-    agent_id: String,
+    #[serde(alias = "agent_id", deserialize_with = "decode_agent_ids")]
+    agent_ids: Vec<String>,
 }
+fn decode_agent_ids<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum AgentIds {
+        Multiple(Vec<String>),
+        Single(String),
+    }
+    Ok(match AgentIds::deserialize(deserializer)? {
+        AgentIds::Multiple(ids) => ids,
+        AgentIds::Single(id) => vec![id],
+    })
+}
+
 impl DeviceForm {
     fn validate(&self) -> Result<(), String> {
         if self.name.trim().is_empty() || self.name.len() > 128 {
             return Err("Enter a device name up to 128 bytes.".into());
         }
-        for value in [&self.project_id, &self.workspace_key, &self.agent_id] {
+        if self.agent_ids.is_empty() || self.agent_ids.len() > 16 {
+            return Err("Choose at least one installed Agent.".into());
+        }
+        for value in [&self.project_id, &self.workspace_key].into_iter().chain(&self.agent_ids) {
             if value.is_empty()
                 || value.len() > 128
                 || !value
@@ -54,7 +71,8 @@ enum DeviceCommand {
         project_id: String,
         workspace_key: String,
         path: String,
-        agent_id: String,
+        #[serde(alias = "agent_id", deserialize_with = "decode_agent_ids")]
+        agent_ids: Vec<String>,
     },
     #[serde(rename = "local_worker_resume")]
     Resume,
@@ -211,7 +229,7 @@ impl NativeDevice {
                 project_id: form.project_id.clone(),
                 workspace_key: form.workspace_key.clone(),
                 path: form.path.clone(),
-                agent_ids: vec![form.agent_id.clone()],
+                agent_ids: form.agent_ids.clone(),
             }],
         })
     }
@@ -370,7 +388,7 @@ impl NativeDevice {
                 project_id,
                 workspace_key,
                 path,
-                agent_id,
+                agent_ids,
             } => {
                 if self.record.enabled {
                     return Err(SetupFailure::StopRequired(
@@ -382,8 +400,10 @@ impl NativeDevice {
                     project_id,
                     workspace_key,
                     path,
-                    agent_id,
+                    agent_ids,
                 };
+                form.agent_ids.sort();
+                form.agent_ids.dedup();
                 form.validate()
                     .map_err(SetupFailure::InvalidConfiguration)?;
                 form.path = std::fs::canonicalize(&form.path)
@@ -407,7 +427,14 @@ impl NativeDevice {
                 }
                 // The recoverable enrollment secret is durable BEFORE the Cloud mutation.
                 self.save()?;
-                let response=cloud.enroll_local_worker(&json!({"device_id":self.record.device_id,"request_id":self.record.request_id,"name":form.name,"projects":[form.project_id],"capabilities":[{"project_id":form.project_id,"workspace_key":form.workspace_key,"agent_id":form.agent_id}],"enrollment_secret":self.record.enrollment_secret}))?;
+                let capabilities = form.agent_ids.iter().map(|id| json!({
+                    "project_id":form.project_id,"workspace_key":form.workspace_key,"agent_id":id
+                })).collect::<Vec<_>>();
+                let response = cloud.enroll_local_worker(&json!({
+                    "device_id":self.record.device_id, "request_id":self.record.request_id,
+                    "name":form.name, "projects":[form.project_id], "capabilities":capabilities,
+                    "enrollment_secret":self.record.enrollment_secret
+                }))?;
                 let id = response.worker.id;
                 let token = response.token;
                 let worker = LocalWorkerConfig {
@@ -419,7 +446,7 @@ impl NativeDevice {
                         project_id: form.project_id,
                         workspace_key: form.workspace_key,
                         path: form.path,
-                        agent_ids: vec![form.agent_id],
+                        agent_ids: form.agent_ids,
                     }],
                 };
                 worker
@@ -472,7 +499,7 @@ mod tests {
             project_id: "project".into(),
             workspace_key: "workspace".into(),
             path: std::env::temp_dir().to_string_lossy().into(),
-            agent_id: "fixture".into(),
+            agent_ids: vec!["fixture".into()],
         };
         device.record.account = Some(account("owner"));
         device.record.form = Some(form.clone());
@@ -485,7 +512,7 @@ mod tests {
                 project_id: form.project_id,
                 workspace_key: form.workspace_key,
                 path: form.path,
-                agent_ids: vec![form.agent_id],
+                agent_ids: form.agent_ids,
             }],
         });
         device.record.enabled = enabled;
