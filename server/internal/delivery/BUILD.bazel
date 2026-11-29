@@ -1,0 +1,16 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "delivery",
+    srcs = ["manifest.go", "outputs.go"],
+    importpath = "github.com/phodal/pero/server/internal/delivery",
+    visibility = ["//server:__subpackages__"],
+    deps = ["//server/internal/runref"],
+)
+
+go_test(
+    name = "delivery_test",
+    srcs = ["outputs_test.go"],
+    embed = [":delivery"],
+    deps = ["//server/internal/runref"],
+)

@@ -238,6 +238,157 @@ func TestArtifactCollectorAndAuthorizedDownload(t *testing.T) {
 	}
 }
 
+func TestProjectDeliveryPublishesExactWorkerOutputs(t *testing.T) {
+	ctx := context.Background()
+	var owner, reviewer, foreign string
+	var originalAnalysis store.RunRef
+	var db *store.Store
+	stages := map[string]store.RunRef{}
+	server := testAPI(t, func(s *store.Store) http.Handler {
+		db = s
+		for _, actor := range []struct {
+			name, project string
+			token         *string
+		}{{"owner", "project", &owner}, {"reviewer", "project", &reviewer}, {"foreign", "other", &foreign}} {
+			_, token, err := db.CreateClient(ctx, actor.name, []string{actor.project})
+			if err != nil {
+				t.Fatal(err)
+			}
+			*actor.token = token
+		}
+		for _, stage := range []string{"proposal", "candidate", "report"} {
+			worker, _, err := db.CreateWorker(ctx, stage, []string{"project"}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			task, err := db.CreateTask(ctx, store.Spec{Title: stage, Prompt: "Produce output", Acceptance: "Exact evidence",
+				ProjectID: "project", WorkspaceKey: "repo", AgentID: "fixture"}, stage)
+			if err != nil {
+				t.Fatal(err)
+			}
+			run, err := db.Dispatch(ctx, task.ID, worker.ID, "dispatch-"+stage)
+			if err != nil {
+				t.Fatal(err)
+			}
+			claimed, err := db.Claim(ctx, worker.ID, "instance", stage)
+			if err != nil || claimed == nil || run.Ref() != claimed.Ref() {
+				t.Fatalf("claim %s: %+v %v", stage, claimed, err)
+			}
+			if stage == "proposal" {
+				originalAnalysis = run.Ref()
+				if _, err := db.Complete(ctx, run.ID, worker.ID, "instance", run.Generation, store.Completion{Outcome: "reconcile"}); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := db.ResolveRun(ctx, originalAnalysis, store.RunReconciliationDecision{
+					Disposition: store.RunConfirmedStopped, Evidence: "original analysis process stopped",
+				}); err != nil {
+					t.Fatal(err)
+				}
+				run, err = db.Dispatch(ctx, task.ID, worker.ID, "dispatch-proposal-retry")
+				if err != nil {
+					t.Fatal(err)
+				}
+				claimed, err = db.Claim(ctx, worker.ID, "instance", "proposal-retry")
+				if err != nil || claimed == nil || run.Ref() != claimed.Ref() {
+					t.Fatalf("claim analysis retry: %+v %v", claimed, err)
+				}
+			}
+			run, err = db.Complete(ctx, run.ID, worker.ID, "instance", run.Generation, store.Completion{Outcome: "succeeded"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			stages[stage] = run.Ref()
+		}
+		return httpapi.Handler(db, "test-operator")
+	})
+	base := strings.Repeat("a", 40)
+	digest := func(content string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(content))) }
+	analysis, implementation, staleVerification := stages["proposal"], stages["candidate"], stages["report"]
+	manifest := store.DeliveryManifest{Title: "Archive and restore", BaseSHA: base, Analysis: &originalAnalysis,
+		AnalysisRetry: &analysis, Implementation: &implementation}
+	collection := "/api/client/v1/projects/project/coding-deliveries"
+	var created store.DeliveryRecord
+	if err := json.Unmarshal(request(t, server, "POST", collection, owner, manifest, "delivery", 200), &created); err != nil {
+		t.Fatal(err)
+	}
+	route := collection + "/" + created.ID
+	publish := func(kind, text string, run store.RunRef, want int) {
+		t.Helper()
+		request(t, server, "PUT", route+"/evidence/"+kind, owner,
+			store.DeliveryOutput{Run: run, BaseSHA: base, SHA256: digest(text), Content: text}, "", want)
+	}
+	publish("proposal", "plan", originalAnalysis, 409)
+	publish("proposal", "plan", analysis, 200)
+	publish("proposal", "plan", analysis, 200)
+	publish("proposal", "different plan", analysis, 409)
+	publish("candidate", "patch", implementation, 200)
+	manifest.Verification = &staleVerification
+	request(t, server, "PUT", route, owner, manifest, "", 409)
+	approved := true
+	review := store.DeliveryReview{BaseSHA: base, PatchSHA256: digest("patch"), Approved: &approved}
+	for _, token := range []string{owner, foreign} {
+		request(t, server, "POST", route+"/review", token, review, "", 404)
+	}
+	otherPatch := review
+	otherPatch.PatchSHA256 = digest("other")
+	request(t, server, "POST", route+"/review", reviewer, otherPatch, "", 409)
+	first := request(t, server, "POST", route+"/review", reviewer, review, "", 200)
+	replay := request(t, server, "POST", route+"/review", reviewer, review, "", 200)
+	if !bytes.Equal(first, replay) {
+		t.Fatal("repeated review produced different receipts")
+	}
+	request(t, server, "PUT", route, owner, manifest, "", 409)
+	worker, _, err := db.CreateWorker(ctx, "approved verification", []string{"project"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := db.CreateTask(ctx, store.Spec{Title: "Approved verification", Prompt: "Verify the patch", Acceptance: "Exact evidence",
+		ProjectID: "project", WorkspaceKey: "repo", AgentID: "fixture",
+		Tags: []string{"delivery:" + created.ID, "candidate-sha256:" + digest("patch")}}, "approved-verification")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := db.Dispatch(ctx, task.ID, worker.ID, "dispatch-approved-verification")
+	if err != nil {
+		t.Fatal(err)
+	}
+	claim, err := db.Claim(ctx, worker.ID, "instance", "approved-verification")
+	if err != nil || claim == nil || claim.Ref() != run.Ref() {
+		t.Fatalf("claim verification: %+v %v", claim, err)
+	}
+	verification := run.Ref()
+	manifest.Verification = &verification
+	request(t, server, "PUT", route, owner, manifest, "", 200)
+	if _, err := db.Complete(ctx, run.ID, worker.ID, "instance", run.Generation, store.Completion{Outcome: "succeeded"}); err != nil {
+		t.Fatal(err)
+	}
+	report := fmt.Sprintf(`{"passed":true,"base_sha":%q,"patch_sha256":%q,"checks":["HTTP","SQLite"]}`, base, digest("patch"))
+	publish("report", strings.Replace(report, digest("patch"), digest("other"), 1), verification, 409)
+	publish("report", report, verification, 200)
+	var view store.DeliveryView
+	if err := json.Unmarshal(request(t, server, "GET", route, reviewer, nil, "", 200), &view); err != nil {
+		t.Fatal(err)
+	}
+	if view.AnalysisRun == nil || view.AnalysisRun.Reconciliation == nil ||
+		view.AnalysisRun.RunRef != originalAnalysis || view.AnalysisRetryRun == nil || view.AnalysisRetryRun.RunRef != analysis {
+		t.Fatal("publishing from analysis retry changed the original Run or reconciliation receipt")
+	}
+	for kind, run := range map[store.DeliveryOutputKind]store.RunRef{
+		store.DeliveryProposal: analysis, store.DeliveryCandidate: implementation,
+		store.DeliveryApproval: implementation, store.DeliveryReport: verification,
+	} {
+		endpoint := route + "/evidence/" + string(kind)
+		request(t, server, "GET", endpoint, foreign, nil, "", 404)
+		var output store.DeliveryOutputPreview
+		if err := json.Unmarshal(request(t, server, "GET", endpoint, reviewer, nil, "", 200), &output); err != nil {
+			t.Fatal(err)
+		}
+		if output.RunID != run.RunID || output.SHA256 != digest(output.Content) || view.Outputs[kind] != output.OutputRef {
+			t.Fatalf("incorrect %s output link: %+v", kind, output.OutputRef)
+		}
+	}
+}
+
 func seedArtifactExport(t *testing.T, s *store.Store, lifetime time.Duration) artifacts.Export {
 	t.Helper()
 	ctx := context.Background()
