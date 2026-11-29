@@ -23,21 +23,22 @@ func TestLeadReassignsOnlyReachableContinuableMembers(t *testing.T) {
 	leave := make(chan struct{})
 	unblock := sync.OnceFunc(func() { close(leave) })
 	defer unblock()
-	adapter := harness.AdapterFunc(func(ctx context.Context, _ harness.GenerateRequest, _ func(harness.StreamChunk) error) (harness.Completion, error) {
-		attempts.Add(1)
-		entered <- struct{}{}
-		select {
-		case <-leave:
-		case <-ctx.Done():
-			return harness.Completion{}, ctx.Err()
-		}
-		return harness.Completion{Finish: harness.FinishStop, Message: harness.Message{
-			Role: harness.RoleAssistant, Content: []harness.ContentBlock{{Type: harness.BlockText, Text: "done"}},
-		}}, nil
-	})
+
 	home := t.TempDir()
-	boot := func() (*harness.Harness, *harness.JSONLSessionPersistence, *subagents.ClaudeContribution) {
+	boot := func(leave <-chan struct{}) (*harness.Harness, *harness.JSONLSessionPersistence, *subagents.ClaudeContribution) {
 		t.Helper()
+		adapter := harness.AdapterFunc(func(ctx context.Context, _ harness.GenerateRequest, _ func(harness.StreamChunk) error) (harness.Completion, error) {
+			attempts.Add(1)
+			entered <- struct{}{}
+			select {
+			case <-leave:
+			case <-ctx.Done():
+				return harness.Completion{}, ctx.Err()
+			}
+			return harness.Completion{Finish: harness.FinishStop, Message: harness.Message{
+				Role: harness.RoleAssistant, Content: []harness.ContentBlock{{Type: harness.BlockText, Text: "done"}},
+			}}, nil
+		})
 		disk, err := harness.NewJSONLSessionPersistence(home)
 		if err != nil {
 			t.Fatal(err)
@@ -57,7 +58,7 @@ func TestLeadReassignsOnlyReachableContinuableMembers(t *testing.T) {
 		}
 		return h, disk, contribution
 	}
-	h, disk, claude := boot()
+	h, disk, claude := boot(leave)
 	if _, err := subagents.MountInProcess(ctx, h, subagents.InProcessOptions{Persistence: disk}); err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +152,11 @@ func TestLeadReassignsOnlyReachableContinuableMembers(t *testing.T) {
 	if err := detach(); err != nil {
 		t.Fatal(err)
 	}
-	fresh, freshDisk, freshClaude := boot()
+	// Keep the duplicate activation live until both routing assertions
+	// finish. The pre-restart gate is already open.
+	duplicateLeave := make(chan struct{})
+	defer close(duplicateLeave)
+	fresh, freshDisk, freshClaude := boot(duplicateLeave)
 	history, err := freshDisk.Load(ctx, lead.ID())
 	if err != nil {
 		t.Fatal(err)
@@ -196,6 +201,11 @@ func TestLeadReassignsOnlyReachableContinuableMembers(t *testing.T) {
 	}
 	if _, err := freshClaude.Start(ctx, reopened, subagents.ClaudeInvocation{Definition: "checker", Prompt: "Duplicate label control", Description: "receipt checker", Background: true}); err != nil {
 		t.Fatal(err)
+	}
+	select {
+	case <-entered:
+	case <-ctx.Done():
+		t.Fatal("duplicate member did not start")
 	}
 	if _, err := board.Reassign(ctx, reopened, TaskRef{task.ID, 5}, "receipt checker"); err == nil || !strings.Contains(err.Error(), "more than one continuable child") {
 		t.Fatalf("ambiguous label silently selected an owner: %v", err)
