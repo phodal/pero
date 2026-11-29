@@ -143,7 +143,7 @@ async function checkElectron(boards, sessionIds){
     await page.exposeFunction('captureTeamReceipt',receipt=>receipts.push(receipt));
     await page.evaluate(()=>{
       window.pero.onEvent(event=>{
-        if(['team_board','team_board_error','team_board_changed','team_task_detail','configuration_changed','model_changed','turn_finished','session_error','command_rejected'].includes(event.kind)){
+        if(['team_board','team_board_error','team_board_changed','team_task_detail','configuration_changed','model_changed','session_ready','turn_finished','session_error','command_rejected'].includes(event.kind)){
           void window.captureTeamReceipt({thread:event.thread_id,id:event.request_id,kind:event.kind,data:event.data,text:event.text});
         }
       });
@@ -202,8 +202,28 @@ async function checkElectron(boards, sessionIds){
       assert.deepEqual(receipts.slice(before).filter(e=>e.kind==='team_task_detail').map(e=>e.thread),[thread]);
     };
     await click(state=>state.sidebarButtonBounds?.sessions);
+    // An untouched, closed draft is deliberately omitted from Desktop's saved
+    // conversation catalog. Exercise it live, without faking a first message.
+    const fresh='team-fresh';
+    phase='open a live unused root in Electron';
+    await command({action:'new_session',thread_id:fresh,agent_id:'team-fixture'});
+    await expect.poll(()=>receipts.find(e=>e.kind==='session_ready' && e.thread===fresh)?.data.sessionId,poll).toEqual(expect.any(String));
+    await click(state=>state.sessionRowBounds?.[fresh]);
+    await expect.poll(async()=>(await snapshot()).activeContent,poll).toEqual({kind:'conversation',value:fresh});
+    await command({action:'model',thread_id:fresh,model_id:'other-fixture-model'});
+    await expect.poll(async()=>active(await snapshot())?.model,poll).toBe('other-fixture-model');
+    await focusTeamMenu('on');
+    await expect.poll(async()=>team(active(await snapshot()))?.current,poll).toBe('on');
+    phase='turn off a model-selected but unused root from the real menu';
+    const freshOff=receipts.length;
+    assert.equal(team(active(await snapshot())).confirm_team_disable,undefined);
+    await focusTeamMenu('off');
+    await expect.poll(async()=>team(active(await snapshot()))?.current,poll).toBe('off');
+    await expect.poll(()=>receipts.slice(freshOff).filter(e=>e.kind==='configuration_changed').map(e=>e.thread),poll).toEqual([fresh]);
+    assert.equal((await snapshot()).composerBounds.teamDisableConfirm,null);
+
     const connected=new Set();
-    for(const thread of ['team-fresh','team-a','team-b','team-a']){
+    for(const thread of ['team-a','team-b','team-a']){
       phase='select '+thread;
       await click(state=>state.sessionRowBounds?.[thread]);
       await expect.poll(async()=>(await snapshot()).activeContent,poll).toEqual({kind:'conversation',value:thread});
@@ -216,16 +236,6 @@ async function checkElectron(boards, sessionIds){
         connected.add(thread);
       }
       assert.equal(active(await snapshot())?.session_id,sessionIds[thread]);
-      if(thread==='team-fresh'){
-        phase='turn off a model-selected but unused root from the real menu';
-        const before=receipts.length;
-        assert.equal(team(active(await snapshot())).confirm_team_disable,undefined);
-        await focusTeamMenu('off');
-        await expect.poll(async()=>team(active(await snapshot()))?.current,poll).toBe('off');
-        assert.deepEqual(receipts.slice(before).filter(e=>e.kind==='configuration_changed').map(e=>e.thread),[thread]);
-        assert.equal((await snapshot()).composerBounds.teamDisableConfirm,null);
-        continue;
-      }
       assert.equal(team(active(await snapshot())).confirm_team_disable,true,'reconnect retains model-use confirmation');
       phase='open Team board '+thread;
       await readBoard(thread,'teamButtonBounds');
@@ -260,6 +270,8 @@ async function checkElectron(boards, sessionIds){
     const changes=()=>receipts.slice(beforeDisable).filter(e=>['configuration_changed','team_board_changed'].includes(e.kind));
     phase='cancel the real Team off confirmation on restored root A';
     await focusTeamMenu('off');
+    await expect.poll(async()=>(await snapshot()).composerBounds.teamDisableCancel,poll).toMatchObject({width:expect.any(Number)});
+    await page.screenshot({path:join(out,'team-confirm-disable.png')});
     await click(state=>state.composerBounds?.teamDisableCancel);
     assert.equal(team(active(await snapshot())).current,'on');
     assert.deepEqual(changes(),[]);
@@ -393,22 +405,14 @@ try{
   assert.deepEqual(recovered.tasks,first.tasks);
   assert.equal(modelRequests,4,'only the two seeded turns can run inference');
   if(withElectron){
-    const fresh='team-fresh';
-    send({action:'new_session',thread_id:fresh,agent_id:'team-fixture'});
-    const readyFresh=(await waitKind(fresh,'session_ready')).data;
-    const afterModel=events.length;
-    send({action:'model',thread_id:fresh,model_id:'other-fixture-model'});
-    const selected=await waitKind(fresh,'model_changed',afterModel);
-    assert.ok(selected.data.configOptions.some(option=>option.id==='model' && option.currentValue==='other-fixture-model'));
-    await configure(fresh,'on');
-    for(const thread of ['team-a','team-b',fresh]){
+    for(const thread of ['team-a','team-b']){
       const after=events.length;
       send({action:'close',thread_id:thread});
       await waitKind(thread,'session_closed',after);
     }
     await stopPeer();
     await checkElectron({'team-a':recovered,'team-b':second},
-      {'team-a':readyA.sessionId,'team-b':readyB.sessionId,[fresh]:readyFresh.sessionId});
+      {'team-a':readyA.sessionId,'team-b':readyB.sessionId});
   }
   assert.deepEqual(modelErrors,[]);
   assert.equal(created.size,0);
