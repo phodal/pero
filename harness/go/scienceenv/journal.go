@@ -2,6 +2,7 @@ package scienceenv
 
 import (
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -64,11 +65,33 @@ type CellReceipt struct {
 }
 
 // Journal owns the observable computation transition. It performs no I/O.
+// EnvironmentIdentity is the interpreter bound to the session. It is not the live kernel status.
+type EnvironmentIdentity struct {
+	Language    Language `json:"language"`
+	Interpreter string   `json:"interpreter"`
+	LockDigest  string   `json:"lock_digest,omitempty"`
+}
+
+// ArtifactNote is a replayable file receipt. The live path is not part of the note.
+type ArtifactNote struct {
+	Name   string `json:"name"`
+	Digest string `json:"digest"`
+}
+
+// Replay is code, environment, and artifact notes. It has no kernel status.
+type Replay struct {
+	Environment EnvironmentIdentity
+	Cells       []Cell
+	Artifacts   []ArtifactNote
+}
+
 type Journal struct {
-	Status     KernelStatus
-	Generation int
-	History    []Cell
-	Error      string
+	Status      KernelStatus
+	Generation  int
+	History     []Cell
+	Error       string
+	Environment EnvironmentIdentity
+	Artifacts   []ArtifactNote
 }
 
 // restore folds saved receipts without restoring an interpreter or replaying
@@ -107,6 +130,9 @@ func (j Journal) begin(code string, origin CellOrigin) (Journal, error) {
 	if j.Status != "idle" {
 		return j, errors.New("Start or restart the kernel before running a cell")
 	}
+	if j.Environment.Interpreter == "" {
+		return j, errors.New("Bind the environment before running a cell")
+	}
 	j.History = append(append([]Cell(nil), j.History...), Cell{
 		ID: len(j.History) + 1, Origin: origin, Code: code, Status: "running",
 		Generation: j.Generation, ExecutionCount: len(j.History) + 1, Outputs: []NotebookOutput{},
@@ -144,4 +170,55 @@ func (j Journal) finish(out Output, executionError error, interrupted bool) Jour
 	}
 	j.Error = cell.Error
 	return j
+}
+
+func (j Journal) bindEnvironment(id EnvironmentIdentity) (Journal, error) {
+	if id.Language != Python && id.Language != R && id.Language != Repl {
+		return j, errors.New("environment language is required")
+	}
+	if id.Interpreter == "" || strings.ContainsRune(id.Interpreter, 0) || len(id.Interpreter) > 4096 {
+		return j, errors.New("environment interpreter is required")
+	}
+	if id.LockDigest != "" && !hex64(id.LockDigest) {
+		return j, errors.New("environment lock digest is not sha256")
+	}
+	if j.Environment.Interpreter != "" && j.Environment != id {
+		return j, errors.New("environment identity does not match the bound session")
+	}
+	j.Environment = id
+	j.Artifacts = append([]ArtifactNote(nil), j.Artifacts...)
+	return j, nil
+}
+
+func (j Journal) noteArtifact(note ArtifactNote) (Journal, error) {
+	if note.Name == "" || len(note.Name) > 255 || strings.ContainsAny(note.Name, `/\`) || strings.ContainsRune(note.Name, 0) || !hex64(note.Digest) {
+		return j, errors.New("artifact note needs a file name and sha256 digest")
+	}
+	for _, existing := range j.Artifacts {
+		if existing == note {
+			return j, nil
+		}
+	}
+	j.Artifacts = append(append([]ArtifactNote(nil), j.Artifacts...), note)
+	return j, nil
+}
+
+func (j Journal) Replay() Replay {
+	return Replay{
+		Environment: j.Environment,
+		Cells:       append([]Cell(nil), j.History...),
+		Artifacts:   append([]ArtifactNote(nil), j.Artifacts...),
+	}
+}
+
+func hex64(value string) bool {
+	if len(value) != 64 {
+		return false
+	}
+	for _, c := range value {
+		if c < '0' || (c > '9' && c < 'a') || c > 'f' {
+			return false
+		}
+	}
+	return true
 }

@@ -2,6 +2,7 @@ package scienceenv
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -22,6 +23,13 @@ func TestComputationJournal(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			before := Journal{Status: KernelStatus(test.before), Generation: 3}
+			if test.before == "idle" {
+				var bindErr error
+				before, bindErr = before.bindEnvironment(EnvironmentIdentity{Language: Python, Interpreter: "python3"})
+				if bindErr != nil {
+					t.Fatal(bindErr)
+				}
+			}
 			started, err := before.begin("result = 42", UserCell)
 			if (err != nil) != test.reject {
 				t.Fatalf("begin: %v", err)
@@ -36,10 +44,13 @@ func TestComputationJournal(t *testing.T) {
 			if before.Status != KernelStatus(test.before) || len(before.History) != 0 || started.History[0].Status != "running" {
 				t.Fatal("transition mutated its input")
 			}
-			if after.History[0].Origin != UserCell || after.History[0].Generation != 3 {
+			if after.History[0].Origin != UserCell || after.History[0].Generation != 3 || after.Environment.Interpreter != "python3" {
 				t.Fatal("execution identity lost")
 			}
 		})
+	}
+	if _, err := (Journal{Status: KernelIdle}).begin("x = 1", UserCell); err == nil {
+		t.Fatal("unbound environment ran a cell")
 	}
 }
 
@@ -75,6 +86,60 @@ func TestJournalIdleExpiry(t *testing.T) {
 	}
 	if busy := (Journal{Status: KernelRunning}).expire(time.Hour, time.Minute); busy.Status != KernelRunning {
 		t.Fatal("a running cell expired")
+	}
+}
+
+func TestReplaySeparatesCodeFromKernel(t *testing.T) {
+	digest := strings.Repeat("ab", 32)
+	identity := EnvironmentIdentity{Language: Python, Interpreter: "/usr/bin/python3", LockDigest: digest}
+	for _, test := range []struct {
+		name    string
+		note    ArtifactNote
+		expire  bool
+		rebind  string
+		wantErr bool
+	}{
+		{name: "retained after close", note: ArtifactNote{Name: "plot.png", Digest: digest}, expire: true},
+		{name: "same environment", note: ArtifactNote{Name: "plot.png", Digest: digest}, rebind: "/usr/bin/python3"},
+		{name: "different environment", note: ArtifactNote{Name: "plot.png", Digest: digest}, rebind: "/other/python3", wantErr: true},
+		{name: "unnamed artifact", note: ArtifactNote{Digest: digest}, wantErr: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			bound, err := (Journal{Status: KernelIdle, Generation: 1}).bindEnvironment(identity)
+			if err != nil {
+				t.Fatal(err)
+			}
+			started, err := bound.begin("print(1)", UserCell)
+			if err != nil {
+				t.Fatal(err)
+			}
+			finished := started.finish(Output{Stdout: "1\n"}, nil, false)
+			noted, err := finished.noteArtifact(test.note)
+			if (err != nil) != test.wantErr && test.rebind == "" {
+				t.Fatal(err)
+			}
+			if test.wantErr && test.rebind == "" {
+				return
+			}
+			live := noted
+			if test.expire {
+				live = noted.expire(time.Hour, 30*time.Minute)
+			}
+			replay := live.Replay()
+			if replay.Environment != identity || len(replay.Cells) != 1 || replay.Cells[0].Code != "print(1)" || len(replay.Artifacts) != 1 || replay.Artifacts[0] != test.note {
+				t.Fatalf("%+v", replay)
+			}
+			if live.Status == KernelRunning {
+				t.Fatal("replay included a live running kernel")
+			}
+			if test.rebind == "" {
+				return
+			}
+			_, err = bound.bindEnvironment(EnvironmentIdentity{Language: Python, Interpreter: test.rebind, LockDigest: digest})
+			if (err != nil) != test.wantErr {
+				t.Fatal(err)
+			}
+		})
 	}
 }
 

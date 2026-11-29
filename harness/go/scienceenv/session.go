@@ -35,14 +35,16 @@ type Command struct {
 
 // Snapshot observes the same computation that the python/r/repl tools mutate.
 type Snapshot struct {
-	Session        string           `json:"session"`
-	Language       Language         `json:"language"`
-	Status         KernelStatus     `json:"status"`
-	Generation     int              `json:"generation"`
-	History        []Cell           `json:"history"`
-	Outputs        []NotebookOutput `json:"outputs"`
-	ExecutionCount *int             `json:"execution_count"`
-	Error          string           `json:"error"`
+	Session        string              `json:"session"`
+	Language       Language            `json:"language"`
+	Status         KernelStatus        `json:"status"`
+	Generation     int                 `json:"generation"`
+	History        []Cell              `json:"history"`
+	Outputs        []NotebookOutput    `json:"outputs"`
+	ExecutionCount *int                `json:"execution_count"`
+	Error          string              `json:"error"`
+	Environment    EnvironmentIdentity `json:"environment,omitempty"`
+	Artifacts      []ArtifactNote      `json:"artifacts,omitempty"`
 }
 
 const kernelIdleLimit = 30 * time.Minute
@@ -145,12 +147,26 @@ func (e *Env) computation(agent *harness.Agent, language Language) (*computation
 	if current == nil {
 		current = &computation{env: e, agent: agent, language: language, journal: Journal{Status: "closed", History: []Cell{}}, idleLimit: kernelIdleLimit}
 		for _, event := range agent.Session().Events() {
-			if event.Type != "science/cell" {
-				continue
-			}
-			var receipt CellReceipt
-			if json.Unmarshal(event.Data, &receipt) == nil && receipt.Language == language {
-				current.journal = current.journal.restore(receipt.Cell)
+			switch event.Type {
+			case "science/cell":
+				var receipt CellReceipt
+				if json.Unmarshal(event.Data, &receipt) == nil && receipt.Language == language {
+					current.journal = current.journal.restore(receipt.Cell)
+				}
+			case "science/environment":
+				var identity EnvironmentIdentity
+				if json.Unmarshal(event.Data, &identity) == nil && identity.Language == language {
+					if bound, err := current.journal.bindEnvironment(identity); err == nil {
+						current.journal = bound
+					}
+				}
+			case "science/artifact":
+				var note ArtifactNote
+				if json.Unmarshal(event.Data, &note) == nil {
+					if noted, err := current.journal.noteArtifact(note); err == nil {
+						current.journal = noted
+					}
+				}
 			}
 		}
 		languages[language] = current
@@ -164,7 +180,8 @@ func (c *computation) snapshot() Snapshot {
 	c.applyIdle(time.Now())
 	history := append([]Cell{}, c.journal.History...)
 	value := Snapshot{Session: string(c.agent.ID()), Language: c.language, Status: c.journal.Status,
-		Generation: c.journal.Generation, History: history, Error: c.journal.Error, Outputs: []NotebookOutput{}}
+		Generation: c.journal.Generation, History: history, Error: c.journal.Error, Outputs: []NotebookOutput{},
+		Environment: c.journal.Environment, Artifacts: append([]ArtifactNote(nil), c.journal.Artifacts...)}
 	if len(history) > 0 && history[len(history)-1].Generation == c.journal.Generation {
 		latest := history[len(history)-1]
 		value.Outputs, value.ExecutionCount = latest.Outputs, &latest.ExecutionCount
@@ -229,10 +246,23 @@ func (c *computation) start(restart bool) error {
 		c.journal.Status, c.journal.Error = "unavailable", fmt.Sprintf("%s could not start; check %s and retry Start: %v", c.language, option, err)
 		return nil
 	}
+	bound, bindErr := c.journal.bindEnvironment(EnvironmentIdentity{Language: c.language, Interpreter: interpreter})
+	if bindErr != nil {
+		_ = kernel.Close()
+		c.journal.Status, c.journal.Error = "unavailable", bindErr.Error()
+		return bindErr
+	}
 	c.kernel = kernel
+	c.journal = bound
 	c.journal.Status, c.journal.Error = "idle", ""
 	c.journal.Generation++
 	c.activeAt = time.Now()
+	if _, err := c.agent.Session().Append("science/environment", c.journal.Environment); err != nil {
+		_ = kernel.Close()
+		c.kernel = nil
+		c.journal.Status, c.journal.Error = "unavailable", err.Error()
+		return err
+	}
 	return nil
 }
 
