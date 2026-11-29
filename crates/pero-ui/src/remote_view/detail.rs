@@ -265,7 +265,7 @@ impl Workbench {
                         .child(string(run, "summary").to_string()),
                 )
             })
-            .when(can_dispatch, |el|el.child(self.remote_target_picker(Some(task),busy,cx)))
+            .when(can_dispatch, |el|el.child(self.remote_target_picker(task,busy,cx)))
             .child(
                 div()
                     .flex()
