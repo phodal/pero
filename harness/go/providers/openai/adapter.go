@@ -241,7 +241,7 @@ func New(c Config) (*Adapter, error) {
 			}
 			adapter.messagesFiles = &messagesFiles{
 				client: &filesClient, url: filesURL, root: filepath.Join(c.MessagesFilesDirectory, scope),
-				reclaim: c.MessagesFilesReclaim, uploadConcurrency: concurrency,
+				reclaim: c.MessagesFilesReclaim, uploadConcurrency: concurrency, uploadTimeout: defaultMessagesFilesUploadTimeout,
 			}
 		}
 	} else {

@@ -25,7 +25,7 @@ import (
 const messagesFilesBeta = "files-api-2025-04-14"
 const messagesFileRefreshMargin = time.Hour
 const messagesFileLifetime = 7 * 24 * time.Hour
-const messagesFilesDeadline = 20 * time.Second
+const defaultMessagesFilesUploadTimeout = 20 * time.Second
 const maxMessagesFileRecord = 4096
 const maxMessagesFilesBackoff = 8
 const maxMessagesFilesUploadConcurrency = 3
@@ -35,6 +35,7 @@ type messagesFiles struct {
 	url, root         string
 	reclaim           bool
 	uploadConcurrency int
+	uploadTimeout     time.Duration
 
 	mu                                sync.Mutex
 	uploads                           map[[32]byte]*messagesFileUpload
@@ -85,8 +86,6 @@ type messagesInlineRetry struct {
 }
 
 func (a *Adapter) preferMessagesFiles(ctx context.Context, wire *messages.Request) ([]string, func()) {
-	bounded, release := context.WithTimeout(ctx, messagesFilesDeadline)
-	defer release()
 	var usedIDs []string
 	restore := wire.PreferFiles(func(sources []messages.ImageSource) []string {
 		type distinctImage struct {
@@ -97,7 +96,7 @@ func (a *Adapter) preferMessagesFiles(ctx context.Context, wire *messages.Reques
 		index := make(map[[32]byte]int)
 		occurrences := make([]int, len(sources))
 		for i, src := range sources {
-			if bounded.Err() != nil {
+			if ctx.Err() != nil {
 				return nil
 			}
 			// Hash the exact wire raster and its media type. The adapter
@@ -116,7 +115,7 @@ func (a *Adapter) preferMessagesFiles(ctx context.Context, wire *messages.Reques
 			}
 			occurrences[i] = slot
 		}
-		batch, cancel := context.WithCancel(bounded)
+		batch, cancel := context.WithCancel(ctx)
 		defer cancel()
 		var workers sync.WaitGroup
 		var admission messagesFilesRequestAdmission
@@ -126,7 +125,7 @@ func (a *Adapter) preferMessagesFiles(ctx context.Context, wire *messages.Reques
 			workers.Go(func() {
 				for i := range pending {
 					image := distinct[i]
-					record, err := a.resolveMessagesFile(batch, ctx, &admission, image.digest, image.source)
+					record, err := a.resolveMessagesFile(batch, &admission, image.digest, image.source)
 					if err != nil {
 						cancel()
 						return
@@ -165,12 +164,11 @@ type messagesFileUpload struct {
 	done    chan struct{}
 	cancel  context.CancelFunc
 	waiters int
-	version uint64
 	record  messagesFileRecord
 	err     error
 }
 
-func (a *Adapter) resolveMessagesFile(ctx, parent context.Context, request *messagesFilesRequestAdmission, digest [32]byte, src messages.ImageSource) (messagesFileRecord, error) {
+func (a *Adapter) resolveMessagesFile(ctx context.Context, request *messagesFilesRequestAdmission, digest [32]byte, src messages.ImageSource) (messagesFileRecord, error) {
 	var zero messagesFileRecord
 	f := a.messagesFiles
 	location := filepath.Join(f.root, hex.EncodeToString(digest[:])+".json")
@@ -197,8 +195,11 @@ func (a *Adapter) resolveMessagesFile(ctx, parent context.Context, request *mess
 			f.mu.Unlock()
 			return zero, err
 		}
-		uploadCtx, cancel := context.WithTimeout(context.Background(), messagesFilesDeadline)
-		op = &messagesFileUpload{done: make(chan struct{}), cancel: cancel, version: version}
+		// The worker has reached this raster. Its shared deadline starts
+		// here, not while it was queued behind other images. Joiners inherit
+		// this operation's remaining time; their own context can exit earlier.
+		uploadCtx, cancel := context.WithTimeout(context.Background(), f.uploadTimeout)
+		op = &messagesFileUpload{done: make(chan struct{}), cancel: cancel}
 		if f.uploads == nil {
 			f.uploads = make(map[[32]byte]*messagesFileUpload)
 		}
@@ -239,12 +240,6 @@ func (a *Adapter) resolveMessagesFile(ctx, parent context.Context, request *mess
 		f.mu.Lock()
 		op.waiters--
 		if op.waiters == 0 && f.uploads[digest] == op {
-			// The capped resolution deadline can precede the shared HTTP
-			// deadline. Neither user cancellation nor a caller's own
-			// deadline counts as a provider timeout.
-			if errors.Is(ctx.Err(), context.DeadlineExceeded) && parent.Err() == nil {
-				f.finishUploadLocked(op.version, true)
-			}
 			delete(f.uploads, digest)
 			op.cancel()
 		}

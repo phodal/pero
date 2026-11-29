@@ -228,3 +228,139 @@ func TestDeepSeekFilesCooldownSkipsRequestsNotImages(t *testing.T) {
 		t.Fatal("an overlapping successful upload must clear cooldown")
 	}
 }
+
+func TestDeepSeekFilesDeadlineBelongsToEachRaster(t *testing.T) {
+	const timeout = 450 * time.Millisecond
+	for _, scenario := range []string{"serial queue", "slow upload", "overlong Retry-After", "caller cancellation"} {
+		t.Run(scenario, func(t *testing.T) {
+			var uploads, attempts atomic.Int32
+			arrived := make(chan struct{})
+			inferences := make(chan []byte, 2)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/v1/files" {
+					n := uploads.Add(1)
+					raw, err := fileBatchRaster(r)
+					if err != nil {
+						t.Error(err)
+						w.WriteHeader(http.StatusBadRequest)
+						return
+					}
+					switch {
+					case scenario == "serial queue":
+						// Both uploads fit separately, but cannot fit in one window.
+						timer := time.NewTimer(275 * time.Millisecond)
+						defer timer.Stop()
+						select {
+						case <-timer.C:
+						case <-r.Context().Done():
+							return
+						}
+					case n == 1 && (scenario == "slow upload" || scenario == "caller cancellation"):
+						close(arrived)
+						<-r.Context().Done()
+						return
+					case n == 1 && scenario == "overlong Retry-After":
+						w.Header().Set("Retry-After", "10")
+						w.WriteHeader(http.StatusTooManyRequests)
+						return
+					}
+					w.Header().Set("Content-Type", "application/json")
+					_ = json.NewEncoder(w).Encode(map[string]any{
+						"type": "file", "id": fmt.Sprintf("file-deadline-%d", n), "created_at": time.Now(),
+						"mime_type": "image/png", "size_bytes": len(raw),
+					})
+					return
+				}
+				body, err := io.ReadAll(r.Body)
+				if err != nil {
+					t.Error(err)
+				}
+				inferences <- body
+				w.Header().Set("Content-Type", "text/event-stream")
+				event(w, `{"type":"message_start","message":{"usage":{"input_tokens":1}}}`)
+				event(w, `{"type":"content_block_start","index":0,"content_block":{"type":"text","text":"Done"}}`)
+				event(w, `{"type":"content_block_stop","index":0}`)
+				event(w, `{"type":"message_delta","delta":{"stop_reason":"end_turn"}}`)
+				event(w, `{"type":"message_stop"}`)
+			}))
+			defer server.Close()
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			wantUploads, wantModels := int32(2), int32(1)
+			if scenario == "slow upload" {
+				wantUploads, wantModels = 1, 2
+			} else if scenario == "overlong Retry-After" {
+				wantModels = 2
+			}
+			a, err := New(Config{
+				APIFormat: DeepSeekMessages, Endpoint: server.URL + "/v1/messages", APIKey: "synthetic", ProviderName: "fixture",
+				Models:                 []ModelConfig{{ID: "vision", MaxTokens: 128, InputModalities: []string{"text", "image"}}},
+				MessagesFilesDirectory: t.TempDir(), MessagesFilesKey: make([]byte, 32),
+				MessagesFilesUploadConcurrency: 1, MaxRequests: int(wantUploads + wantModels),
+				BeforeHTTPAttempt: func() error { attempts.Add(1); return nil },
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.messagesFiles.uploadTimeout = timeout
+			var images []harness.ContentBlock
+			widths := []int{4}
+			if scenario == "serial queue" {
+				widths = append(widths, 5)
+			}
+			for _, width := range widths {
+				images = append(images, harness.ContentBlock{Type: harness.BlockImage, MIMEType: "image/png", Data: ownedPNG(t, width, 4)})
+			}
+			req := harness.GenerateRequest{Provider: "fixture", Model: "vision",
+				Messages: []harness.Message{{Role: harness.RoleUser, Content: images}}}
+			prompt := func() []byte {
+				t.Helper()
+				if _, err := a.Generate(ctx, req, nil); err != nil {
+					t.Fatal(err)
+				}
+				return fileFixtureReceive(t, ctx, inferences)
+			}
+			switch scenario {
+			case "serial queue":
+				body := prompt()
+				first := bytes.Index(body, []byte("file-deadline-1"))
+				second := bytes.Index(body, []byte("file-deadline-2"))
+				if first < 0 || second <= first {
+					t.Fatalf("serial queue did not preserve both uploaded IDs in order: %s", body)
+				}
+			case "slow upload", "overlong Retry-After":
+				if body := prompt(); !bytes.Contains(body, []byte(`"type":"base64"`)) {
+					t.Fatalf("first request did not fall back: %s", body)
+				}
+				want := "file-deadline-2"
+				if scenario == "slow upload" {
+					want = `"type":"base64"`
+				}
+				if body := prompt(); !bytes.Contains(body, []byte(want)) {
+					t.Fatalf("unexpected cooldown behavior: %s", body)
+				}
+			case "caller cancellation":
+				caller, stop := context.WithCancel(ctx)
+				defer stop()
+				done := make(chan error, 1)
+				go func() {
+					_, err := a.Generate(caller, req, nil)
+					done <- err
+				}()
+				fileFixtureReceive(t, ctx, arrived)
+				stop()
+				if err := fileFixtureReceive(t, ctx, done); err != context.Canceled {
+					t.Fatalf("caller cancellation was not preserved: %v", err)
+				}
+				if body := prompt(); !bytes.Contains(body, []byte("file-deadline-2")) {
+					t.Fatalf("caller cancellation started cooldown: %s", body)
+				}
+			}
+			if uploads.Load() != wantUploads || attempts.Load() != wantUploads+wantModels ||
+				a.requests.Load() != int64(attempts.Load()) {
+				t.Fatalf("upload/audit/budget %d/%d/%d; want %d uploads and %d inference attempts",
+					uploads.Load(), attempts.Load(), a.requests.Load(), wantUploads, wantModels)
+			}
+		})
+	}
+}

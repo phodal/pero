@@ -472,7 +472,10 @@ credential, using the independent local key; entries represent exact raster
 bytes and MIME. A seven-day requested lifetime, bounded locally by creation
 time, is refreshed with an hour left. Identical images in one request reuse
 one ID. Missing, near-expiry or invalid records need a new upload. Up to
-three distinct rasters resolve concurrently under the request deadline.
+three distinct rasters resolve concurrently. Each starts its own 20-second
+upload deadline when a worker reaches it, including retry waits. A request
+cancellation still stops that request's waits immediately; another caller
+can keep the same in-flight upload alive.
 Use `--messages-files-upload-concurrency` to select 1–3.
 Responses may arrive out of order, but the model sees original image order
 including duplicates. A failed resolution stops that request's sibling waits
