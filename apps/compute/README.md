@@ -30,16 +30,25 @@ after durable original stop evidence. Host snapshots collected files by SHA-256;
 Downloads return those local immutable bytes even if remote files change.
 Repeated collection retains existing references. Missing files are reported as
 partial collection, keeping the remote directory and allowing an explicit retry
-of missing files only. Files are bounded to 1 MiB each, 4 MiB per transport read;
-oversized files remain remote and the limitation is displayed.
+of missing files only. Files are bounded to 1 MiB each, 4 MiB per transport read.
+A file over 1 MiB stays at `compute:<attempt>:<sha256>` and is not copied into
+the local artifact directory. A project dataset version stays at its authorized
+location; its reference is `dataset:<project>:<version>` and does not include
+the path or the bytes.
 
 The first connected method is an intentionally fixed numerical reference, with
 samples and repetitions as inputs. Its result records a numerical check and
-`scientificAcceptance: unreviewed`. Domain Apps retain their own methods and
-verification; this does not dispatch arbitrary scripts, PyBaMM, HPC ReFrame,
-OpenFOAM, packages, or scientific acceptance. Cloud GPU workstations may use an
-existing SSH alias through the same provider; there is no GPU allocation or
-Modal API adapter in the current owner seams, and this change creates neither.
+`scientificAcceptance: unreviewed`. The public remote API still accepts only
+that method: a caller cannot submit a command. A host-side script runs only
+after admission of its bytes, a non-empty `uv.lock`, immutable input digests,
+and declared output names. The worker launches `python -I -B script.py`. A
+missing declared output stays missing. Domain Apps retain their own methods and
+verification; this does not dispatch PyBaMM, HPC ReFrame, OpenFOAM, packages,
+or scientific acceptance. Cloud GPU workstations may use an existing SSH alias
+through the same provider; there is no GPU allocation or Modal API adapter in
+the current owner seams, and this change creates neither. When a Slurm
+connection has no observed controller identity, the gateway is unavailable and
+no job id is invented.
 
 **Owner receipts** reads the existing `executions/` directory. Submission and
 later scheduler observation replace the same owner receipt, rather than creating
@@ -50,8 +59,11 @@ collector observations are separate from the remote method.
 The standard Python backend stores configuration in `clusters.json`; the Host
 stores private remote invocation/evidence files under `.remote/` in Compute's
 App data. The private JSONL capability is injected only into this App backend.
-There is no public arbitrary-command, approval queue, retry scheduler or generic
-artifact database. GET/POST `/api/remote` forwards typed operations; original
+There is no public arbitrary-command API, approval queue, retry scheduler or
+generic artifact database. A compute Run that is not already covered by the HPC
+or campaign checkers can be packed with `apps/compute/evidence` and rechecked by
+`python3 -I verify.py <package>`; a missing file stays missing. GET/POST
+`/api/remote` forwards typed operations; original
 configuration/report APIs remain compatible with legacy Slurm drafts.
 
 Validation:
