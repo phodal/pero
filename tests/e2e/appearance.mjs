@@ -44,7 +44,7 @@ async function settingsPage(){
 }
 try{
   await launch();
-  expect((await state()).appearance.typography).toEqual({ui:14,chat:16,code:14});
+  expect((await state()).appearance.typography).toEqual({ui:14,chat:12,code:14});
   await settingsPage();await capture('01-theme');
   let bounds=(await state()).settings.bounds;
   await page.mouse.click(bounds.x+100,bounds.y+24);await frames();await page.keyboard.insertText('字体');
