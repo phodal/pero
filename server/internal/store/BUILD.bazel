@@ -38,6 +38,7 @@ go_library(
     visibility = ["//server:__subpackages__"],
     deps = [
         "//server/internal/campaign",
+        "//server/internal/delivery",
         "//server/internal/paperdomain",
         "//server/internal/runlifecycle",
         "//server/internal/runref",

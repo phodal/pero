@@ -241,6 +241,7 @@ func TestArtifactCollectorAndAuthorizedDownload(t *testing.T) {
 func TestProjectDeliveryPublishesExactWorkerOutputs(t *testing.T) {
 	ctx := context.Background()
 	var owner, reviewer, foreign string
+	var originalAnalysis store.RunRef
 	stages := map[string]store.RunRef{}
 	server := testAPI(t, func(db *store.Store) http.Handler {
 		for _, actor := range []struct {
@@ -271,6 +272,25 @@ func TestProjectDeliveryPublishesExactWorkerOutputs(t *testing.T) {
 			if err != nil || claimed == nil || run.Ref() != claimed.Ref() {
 				t.Fatalf("claim %s: %+v %v", stage, claimed, err)
 			}
+			if stage == "proposal" {
+				originalAnalysis = run.Ref()
+				if _, err := db.Complete(ctx, run.ID, worker.ID, "instance", run.Generation, store.Completion{Outcome: "reconcile"}); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := db.ResolveRun(ctx, originalAnalysis, store.RunReconciliationDecision{
+					Disposition: store.RunConfirmedStopped, Evidence: "original analysis process stopped",
+				}); err != nil {
+					t.Fatal(err)
+				}
+				run, err = db.Dispatch(ctx, task.ID, worker.ID, "dispatch-proposal-retry")
+				if err != nil {
+					t.Fatal(err)
+				}
+				claimed, err = db.Claim(ctx, worker.ID, "instance", "proposal-retry")
+				if err != nil || claimed == nil || run.Ref() != claimed.Ref() {
+					t.Fatalf("claim analysis retry: %+v %v", claimed, err)
+				}
+			}
 			run, err = db.Complete(ctx, run.ID, worker.ID, "instance", run.Generation, store.Completion{Outcome: "succeeded"})
 			if err != nil {
 				t.Fatal(err)
@@ -282,7 +302,8 @@ func TestProjectDeliveryPublishesExactWorkerOutputs(t *testing.T) {
 	base := strings.Repeat("a", 40)
 	digest := func(content string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(content))) }
 	analysis, implementation, verification := stages["proposal"], stages["candidate"], stages["report"]
-	manifest := store.DeliveryManifest{Title: "Archive and restore", BaseSHA: base, Analysis: &analysis, Implementation: &implementation}
+	manifest := store.DeliveryManifest{Title: "Archive and restore", BaseSHA: base, Analysis: &originalAnalysis,
+		AnalysisRetry: &analysis, Implementation: &implementation}
 	collection := "/api/client/v1/projects/project/coding-deliveries"
 	var created store.DeliveryRecord
 	if err := json.Unmarshal(request(t, server, "POST", collection, owner, manifest, "delivery", 200), &created); err != nil {
@@ -294,7 +315,7 @@ func TestProjectDeliveryPublishesExactWorkerOutputs(t *testing.T) {
 		request(t, server, "PUT", route+"/evidence/"+kind, owner,
 			store.DeliveryOutput{Run: run, BaseSHA: base, SHA256: digest(text), Content: text}, "", want)
 	}
-	publish("proposal", "plan", implementation, 409)
+	publish("proposal", "plan", originalAnalysis, 409)
 	publish("proposal", "plan", analysis, 200)
 	publish("proposal", "plan", analysis, 200)
 	publish("proposal", "different plan", analysis, 409)
@@ -322,6 +343,10 @@ func TestProjectDeliveryPublishesExactWorkerOutputs(t *testing.T) {
 	if err := json.Unmarshal(request(t, server, "GET", route, reviewer, nil, "", 200), &view); err != nil {
 		t.Fatal(err)
 	}
+	if view.AnalysisRun == nil || view.AnalysisRun.Reconciliation == nil ||
+		view.AnalysisRun.RunRef != originalAnalysis || view.AnalysisRetryRun == nil || view.AnalysisRetryRun.RunRef != analysis {
+		t.Fatal("publishing from analysis retry changed the original Run or reconciliation receipt")
+	}
 	for kind, run := range map[store.DeliveryOutputKind]store.RunRef{
 		store.DeliveryProposal: analysis, store.DeliveryCandidate: implementation,
 		store.DeliveryApproval: implementation, store.DeliveryReport: verification,
@@ -332,8 +357,8 @@ func TestProjectDeliveryPublishesExactWorkerOutputs(t *testing.T) {
 		if err := json.Unmarshal(request(t, server, "GET", endpoint, reviewer, nil, "", 200), &output); err != nil {
 			t.Fatal(err)
 		}
-		if output.RunID != run.RunID || output.SHA256 != digest(output.Content) || view.Outputs[kind] != output.DeliveryOutputRef {
-			t.Fatalf("incorrect %s output link: %+v", kind, output.DeliveryOutputRef)
+		if output.RunID != run.RunID || output.SHA256 != digest(output.Content) || view.Outputs[kind] != output.OutputRef {
+			t.Fatalf("incorrect %s output link: %+v", kind, output.OutputRef)
 		}
 	}
 }
