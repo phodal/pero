@@ -187,7 +187,7 @@ fn ssh_live_method_logs_collection_and_cancellation() {
 #[cfg(unix)]
 fn slurm_over_ssh_preserves_queue_errors_original_identity_and_cancel_observation() {
     use crate::{
-        compute::{SlurmInvocation, SlurmSite},
+        compute::{HPC_BUNDLE, SlurmInvocation, SlurmSite},
         environments::{BatchConstraints, BatchState},
     };
     use std::os::unix::fs::PermissionsExt;
@@ -206,6 +206,7 @@ if kind == 'sbatch':
     account = sys.argv[sys.argv.index('--account')+1]
     assert account == 'science-account'
     marker = sys.argv[sys.argv.index('--comment')+1]
+    (root/'command.txt').write_text(sys.argv[sys.argv.index('--wrap')+1])
     job = {'job_id':731,'cluster':'fixture-cluster','comment':marker,
         'submit_time': {'set':True,'infinite':False,'number':100},
         'start_time': {'set':False,'infinite':False,'number':0},
@@ -234,13 +235,14 @@ else:
     assert_eq!(site.cluster(), &id("fixture-cluster"));
     let record = root.join("submission.json");
     let executions = root.join("executions");
+    let entry = root.join(HPC_BUNDLE);
     let submit = || {
         site.submit_staged(
             SlurmInvocation {
                 operation: id("attempt"),
                 constraints: BatchConstraints::new(id("short"), 1, 32, 60).unwrap(),
-                payload: ContentDigest::of(&"fixed payload"),
-                entry: &root.join("method.sh"),
+                payload: ContentDigest::of(&HPC_BUNDLE),
+                entry: &entry,
                 directory: &root,
                 account: Some(&id("science-account")),
             },
@@ -249,6 +251,10 @@ else:
         )
     };
     let submission = submit().unwrap();
+    let command = fs::read_to_string(root.join("command.txt")).unwrap();
+    assert!(command.contains(HPC_BUNDLE));
+    assert!(!command.contains("entry.py"));
+    assert!(!command.contains("quadrature"));
     assert!(submit().is_err(), "exclusive intent blocks repeated sbatch");
     let queued = site.observe(&executions, &submission).unwrap();
     assert_eq!(queued.states, vec![BatchState::Pending]);

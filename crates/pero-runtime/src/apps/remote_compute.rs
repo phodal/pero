@@ -279,14 +279,15 @@ impl Owner<'_> {
             }
         }
         attempts.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
-        let gateway = gateway_state(
+        let decision = hpc_gateway(
             self.probe
                 .as_ref()
                 .and_then(|probe| probe.get("cluster"))
                 .and_then(|value| value.as_str()),
+            openfoam_available(),
         );
         Ok(
-            serde_json::json!({"available":true,"attempts":attempts,"probe":self.probe,"gateway":gateway}),
+            serde_json::json!({"available":true,"attempts":attempts,"probe":self.probe,"gateway":decision.state,"hpcBundle":decision.bundle}),
         )
     }
     fn view(&self, a: &Attempt) -> Result<serde_json::Value, String> {
@@ -429,6 +430,22 @@ impl Owner<'_> {
                 if !a.staged || a.error.is_some() {
                     return Err("Preparation did not complete; prepare a new attempt".into());
                 }
+                if matches!(a.cluster.scheduler, Scheduler::Slurm) {
+                    let cluster = a.snapshot.binding().map(|binding| binding.owner.clone());
+                    let decision = hpc_gateway(
+                        cluster.as_ref().map(|identity| identity.as_str()),
+                        openfoam_available(),
+                    );
+                    if decision.state != "ready" {
+                        let error = format!(
+                            "HPC bundle {} is unavailable and was not submitted",
+                            decision.bundle
+                        );
+                        a.error = Some(error.clone());
+                        self.save(&a)?;
+                        return Err(error);
+                    }
+                }
                 let (probe, site) = self.inspect(&a.cluster)?;
                 let current =
                     snapshot(&probe, site.as_ref().unwrap_or(&a.cluster.id), &a.id, now())?;
@@ -517,19 +534,24 @@ impl Owner<'_> {
             }
             Scheduler::Slurm => {
                 let request = a.slurm.as_ref().ok_or("Missing frozen Slurm request")?;
-                let digest = digest_bytes(
-                    &staged_files(&a.input)
-                        .into_iter()
-                        .find(|f| f.name == "entry.py")
-                        .unwrap()
-                        .bytes,
+                let cluster = a.snapshot.binding().map(|binding| binding.owner.clone());
+                let decision = hpc_gateway(
+                    cluster.as_ref().map(|identity| identity.as_str()),
+                    openfoam_available(),
                 );
+                if decision.state != "ready" {
+                    return Err(format!(
+                        "HPC bundle {} is unavailable and was not submitted",
+                        decision.bundle
+                    ));
+                }
+                let entry = a.directory.join(decision.bundle);
                 a.batch = Some(self.slurm(a)?.submit_staged(
                     SlurmInvocation {
                         operation: a.id.clone(),
                         constraints: request.constraints.clone(),
-                        payload: digest,
-                        entry: &a.directory.join("entry.py"),
+                        payload: ContentDigest::of(&decision.bundle),
+                        entry: &entry,
                         directory: &a.directory,
                         account: request.account.as_ref(),
                     },
@@ -720,6 +742,11 @@ impl Owner<'_> {
         }
         Ok(())
     }
+}
+/// The apps/hpc definition records OpenFOAM as environment-unavailable.
+/// This shell does not probe a solver.
+fn openfoam_available() -> bool {
+    false
 }
 fn digest_bytes(bytes: &[u8]) -> ContentDigest {
     use sha2::{Digest, Sha256};
