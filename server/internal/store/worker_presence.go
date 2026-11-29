@@ -100,13 +100,20 @@ func (s *Store) listWorkers(ctx context.Context, projects []string) ([]Worker, e
 				return nil, err
 			}
 			available := []WorkerCapability{}
-			observed := make(map[WorkerAgent]bool, len(agents))
+			type binding struct{ workspace, agent string }
+			observed := make(map[binding]WorkerAgent, len(agents))
 			for _, agent := range agents {
-				observed[agent] = true
+				observed[binding{agent.WorkspaceKey, agent.AgentID}] = agent
 			}
 			for _, capability := range worker.Capabilities {
-				if observed[WorkerAgent{WorkspaceKey: capability.WorkspaceKey, AgentID: capability.AgentID}] {
+				if agent, ok := observed[binding{capability.WorkspaceKey, capability.AgentID}]; ok {
 					available = append(available, capability)
+					if agent.MCPServers != nil {
+						worker.MCPInventory = append(worker.MCPInventory, WorkerMCPInventory{
+							WorkerCapability: capability,
+							MCPServers:       *agent.MCPServers,
+						})
+					}
 				}
 			}
 			if capabilities != nil {

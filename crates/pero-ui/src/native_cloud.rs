@@ -519,7 +519,7 @@ impl CloudSession {
         let api = self.api();
         let identity = self.get(&format!("{api}/me"))?;
         let github = self.get(&format!("{api}/github/status"))?;
-        let workers = self.get(&format!("{api}/workers?view=observed"))?;
+        let workers = self.get(&format!("{api}/workers?view=observed&include=mcp_tools"))?;
         if !workers["workers"].is_array() {
             return Err("Invalid remote Worker list".into());
         }

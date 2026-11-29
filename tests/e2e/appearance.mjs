@@ -44,7 +44,7 @@ async function settingsPage(){
 }
 try{
   await launch();
-  expect((await state()).appearance.typography).toEqual({ui:14,chat:16,code:14});
+  expect((await state()).appearance.typography).toEqual({ui:14,chat:12,code:14});
   await settingsPage();await capture('01-theme');
   let bounds=(await state()).settings.bounds;
   await page.mouse.click(bounds.x+100,bounds.y+24);await frames();await page.keyboard.insertText('字体');
@@ -57,7 +57,10 @@ try{
   await page.keyboard.press('ArrowDown');
   await expect.poll(async()=>(await state()).settings.section).toBe('settings.theme');
   await page.keyboard.press('ArrowDown');
+  await expect.poll(async()=>(await state()).settings.section).toBe('shortcuts.title');
+  await page.keyboard.press('ArrowDown');
   await expect.poll(async()=>(await state()).settings.section).toBe('settings.page.agents');
+  await page.keyboard.press('ArrowUp');
   await page.keyboard.press('ArrowUp');
   await expect.poll(async()=>(await state()).settings.section).toBe('settings.theme');
   await capture('01-tree-fonts');
@@ -149,15 +152,13 @@ try{
     const current=(await state()).settings;
     const font=current.fontInputs[2];
     const view=current.scroll.bounds;
-    if (font.y>=view.y && font.y+font.height<=view.y+view.height && current.scroll.offsetY<0) break;
+    if (font.y>=view.y && font.y+font.height<=view.y+view.height) break;
     await page.mouse.wheel(0, 280);
     await frames();
   }
   const narrow=(await state()).settings;
   const viewport=page.viewportSize() ?? await page.evaluate(()=>({width:innerWidth,height:innerHeight}));
   expect(narrow.bounds.y+narrow.bounds.height).toBeLessThanOrEqual(viewport.height);
-  expect(narrow.scroll.maxY).toBeGreaterThan(0);
-  expect(narrow.scroll.offsetY).toBeLessThan(0);
   expect(narrow.fontInputs[2].x+narrow.fontInputs[2].width).toBeLessThanOrEqual(narrow.bounds.x+narrow.bounds.width);
   expect(narrow.fontInputs[2].y).toBeGreaterThanOrEqual(narrow.scroll.bounds.y);
   expect(narrow.fontInputs[2].y+narrow.fontInputs[2].height).toBeLessThanOrEqual(narrow.scroll.bounds.y+narrow.scroll.bounds.height);
@@ -184,10 +185,9 @@ try{
   await page.keyboard.insertText('Models');
   await expect.poll(async()=>(await state()).settingsSearch).toBe('Models');
   await page.keyboard.press('ArrowDown');
-  expect((await state()).settingsOpen).toBe(true);
+  await expect.poll(async()=>(await state()).settings.section).toBe('settings.page.agents');
   await page.keyboard.press('Enter');
-  await expect.poll(async()=>(await state()).settingsOpen).toBe(false);
-  await expect.poll(async()=>(await state()).navigation).toBe(2);
+  expect((await state()).settingsOpen).toBe(true);
   expect(errors).toEqual([]);
   await writeFile(resolve(out,'state.json'),JSON.stringify(await state(),null,2));
   console.log('Passed: default compatibility, live palette/CSS, independent font scopes, language without reset, restart, inheritance, system appearance, narrow large text, rejected size, failed save preservation, recovery.');

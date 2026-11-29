@@ -21,7 +21,7 @@ use pero_contracts::{
     appearance::{AccentColor, FontScope, FontSize},
     workbench::{Appearance, LinkSurface, WorkbenchPreferences},
 };
-use pero_theme::{TextRole, UiAppearance, WorkbenchStyle as W};
+use pero_theme::{TextRole, UiAppearance};
 
 gpui_kit::actions!(settings, [FocusSettingsSearch, FocusSettingsNavigation]);
 
@@ -45,6 +45,8 @@ pub(crate) struct SettingsPanel {
     pub error: Option<String>,
     pub computer: Option<pero_contracts::computer_runtime::ComputerUseState>,
     pub computer_pending: bool,
+    #[cfg(target_family = "wasm")]
+    pub(crate) computer_toggle_bounds: Bounds<Pixels>,
     pub(crate) engram: pero_contracts::engram::EngramSettings,
     pub(crate) engram_binary: Entity<InputState>,
     pub(crate) memory_global: Entity<TextareaState>,
@@ -57,7 +59,6 @@ pub(crate) struct SettingsPanel {
     pub(crate) harness: Option<pero_contracts::harness_settings::HarnessState>,
     pub(crate) harness_inputs: [Entity<InputState>; 3],
     pub(crate) harness_sync: bool,
-    pub(crate) harness_remove_confirm: bool,
     pub(crate) workbench: Option<WeakEntity<Workbench>>,
     navigation: Entity<TreeState>,
     navigation_focus: FocusHandle,
@@ -199,9 +200,11 @@ impl SettingsPanel {
             bounds: Bounds::default(),
             preferences_status: Default::default(),
             error: None,
-            harness: None, harness_inputs, harness_sync: true, harness_remove_confirm: false,
+            harness: None, harness_inputs, harness_sync: true,
             computer: None,
             computer_pending: false,
+            #[cfg(target_family = "wasm")]
+            computer_toggle_bounds: Bounds::default(),
             engram: Default::default(),
             engram_binary,
             memory_global,
@@ -281,6 +284,7 @@ impl SettingsPanel {
         };
         serde_json::json!({"query":self.search.read(cx).value().as_ref(),"section":self.section.key(),
             "preferences":self.preferences,"error":self.error,"computer":self.computer,"computerPending":self.computer_pending,"mcp":self.mcp.snapshot(cx),"bounds":bounds(self.bounds),"iconTheme":&*pero_chat_ui::icon_theme::snapshot(),
+            "computerToggleBounds":bounds(self.computer_toggle_bounds),
             "scroll":{"bounds":bounds(self.content_scroll.bounds()),"offsetY":f32::from(self.content_scroll.offset().y),
                 "maxY":f32::from(self.content_scroll.max_offset().y),"anchors":(0..self.content_scroll.children_count()).filter_map(|index|self.content_scroll.bounds_for_item(index).map(bounds)).collect::<Vec<_>>()},
             "matches":self.matching_sections(cx).iter().map(|section|section.key()).collect::<Vec<_>>(),
@@ -343,7 +347,7 @@ impl SettingsPanel {
                 .into_any_element()
         });
         setting_row(
-            self.t("settings.font_size"),
+            self.t(section.key()),
             self.t(match scope {
                 FontScope::Interface => "settings.interface_font_hint",
                 FontScope::Chat => "settings.chat_font_hint",
@@ -494,18 +498,10 @@ impl SettingsPanel {
                 )
             })
         });
-        div()
-            .flex()
-            .flex_col()
-            .child(language)
-            .child(setting_row(
-                self.t("links.surface"),
-                "",
-                None,
-                link_control.into_any_element(),
-                cx,
-            ))
-            .into_any_element()
+        pero_theme::settings_rows([
+            language.into_any_element(),
+            setting_row(self.t("links.surface"), "", None, link_control.into_any_element(), cx).into_any_element(),
+        ], pero_theme::Chrome::from_app(cx)).into_any_element()
     }
 
     pub(crate) fn matching_sections(&self, cx: &App) -> Vec<SettingsSection> {
@@ -542,7 +538,7 @@ impl SettingsPanel {
                         "settings.appearance",
                     ],
                     SettingsSection::Agents => &["agents.description", "agents.installed", "agents.missing", "chat.new", "settings.agents"],
-                    SettingsSection::Workers => &["settings.resources", "worker.local.title", "worker.local.enable", "cloud.workers_hint", "cloud.no_workers", "remote.refresh"],
+                    SettingsSection::Workers => &["settings.resources", "worker.local.title", "worker.local.set_up", "worker.local.configure_title", "worker.local.enable", "cloud.no_workers", "remote.refresh"],
                     SettingsSection::Connections => &["settings.connections", "connector.description", "connector.url", "connector.token", "connector.login", "connector.connect"],
                 };
                 for key in keys {
@@ -596,8 +592,18 @@ impl SettingsPanel {
             .px(px(16.))
             .pt(px(8.))
             .pb(px(12.));
+        let grouped_fonts = query.is_empty() && self.section.is_appearance();
         for section in visible.iter().copied() {
+            if grouped_fonts && matches!(section, SettingsSection::ChatFont | SettingsSection::CodeFont) {
+                continue;
+            }
             let body = match section {
+                SettingsSection::InterfaceFont if grouped_fonts => {
+                    let rows = [SettingsSection::InterfaceFont, SettingsSection::ChatFont, SettingsSection::CodeFont]
+                        .map(|font| div().id(("typography-row", font as usize))
+                            .child(self.font_settings(font, window, cx)).into_any_element());
+                    pero_theme::settings_rows(rows, pero_theme::Chrome::from_app(cx)).into_any_element()
+                }
                 SettingsSection::Theme => self.theme_settings(cx),
                 SettingsSection::General => self.language_settings(cx),
                 #[cfg(all(feature = "native", target_os = "macos"))]
@@ -610,14 +616,20 @@ impl SettingsPanel {
                 SettingsSection::Agents | SettingsSection::Workers | SettingsSection::Connections => self.category_page(section, cx),
                 _ => self.font_settings(section, window, cx),
             };
-            let heading = self.t(section.key());
+            let heading = self.t(if grouped_fonts && section == SettingsSection::InterfaceFont {
+                "settings.typography"
+            } else { section.key() });
             content = content.child(
                 div()
                     .id(("settings-page", section as usize))
-                    .mb(px(W::SECTION))
+                    .mb(px(pero_theme::SPACE_16))
                     .child(pero_theme::settings_group(
                         (heading != page_title).then(|| SharedString::from(heading)),
-                        std::iter::once(body),
+                        std::iter::once(if matches!(section,
+                            SettingsSection::Theme | SettingsSection::Harness | SettingsSection::Connections
+                        ) {
+                            pero_theme::settings_panel(body, pero_theme::Chrome::from_app(cx)).into_any_element()
+                        } else { body }),
                         pero_theme::Chrome::from_app(cx),
                     )),
             );
@@ -632,7 +644,7 @@ impl SettingsPanel {
             );
         }
         let navigation = self.navigation.clone();
-        let row_height = pero_theme::ROW_NAV;
+        let row_height = pero_theme::Chrome::from_app(cx).control(pero_theme::ROW_NAV);
         let navigation_focused =
             self.navigation_focus.contains_focused(window, cx) && window.last_input_was_keyboard();
         div()
@@ -646,12 +658,13 @@ impl SettingsPanel {
                     .flex_shrink_0()
                     .flex()
                     .flex_col()
-                    .bg(p.surface_muted)
+                    .bg(Hsla { s: p.surface_muted.s * 0.25, ..p.surface_muted })
                     .border_r_1()
                     .border_color(p.border)
                     .child(
                         div().p(px(pero_theme::SPACE_12)).child(
-                            pero_theme::search_field(Input::new(&self.search), pero_theme::Chrome::from_app(cx))
+                            pero_theme::settings_input(Input::new(&self.search), pero_theme::Chrome::from_app(cx), cx)
+                                .prefix(Icon::default().path("icons/search.svg").size(px(14.)).text_color(p.text_muted))
                                 .cleanable(true)
                                 .aria_label(self.t("settings.search")),
                         ),
@@ -673,14 +686,14 @@ impl SettingsPanel {
                                     .item(move |_, entry, state, _, _| {
                                         div()
                                             .id("settings-nav-row")
-                                            .h(px(row_height))
+                                            .h(row_height)
                                             .px(px(pero_theme::SPACE_8))
                                             .flex()
                                             .items_center()
                                             .gap(px(pero_theme::ICON_GAP))
                                             .rounded(px(pero_theme::RADIUS_SELECTION))
                                             .text_color(p.text)
-                                            .when(state.is_selected(), |el| el.bg(p.accent_soft))
+                                            .when(state.is_selected(), |el| el.bg(p.text.opacity(pero_theme::NAVIGATION_SELECTED_OPACITY)))
                                             .when(state.is_selected() && navigation_focused, |el| {
                                                 el.border_1().border_color(p.focus)
                                             })
@@ -689,34 +702,14 @@ impl SettingsPanel {
                                             })
                                             .child(
                                                 div()
-                                                    .w(px(if entry.depth() > 0 {
-                                                        22.
-                                                    } else {
-                                                        14.
-                                                    }))
-                                                    .h_full()
+                                                    .w(px(18.))
                                                     .flex_shrink_0()
                                                     .flex()
-                                                    .items_center()
                                                     .justify_center()
-                                                    .when(entry.depth() > 0, |el| {
-                                                        el.child(
-                                                            div()
-                                                                .w(px(0.5))
-                                                                .h(px(row_height))
-                                                                .bg(p.border),
-                                                        )
-                                                    })
-                                                    .when(entry.is_folder(), |el| {
-                                                        el.child(
-                                                            Icon::new(if entry.is_expanded() {
-                                                                IconName::ChevronDown
-                                                            } else {
-                                                                IconName::ChevronRight
-                                                            })
-                                                            .size(px(12.)),
-                                                        )
-                                                    }),
+                                                    .child(Icon::default()
+                                                        .path(crate::settings_pages::navigation_icon(entry.item().id.as_ref()))
+                                                        .size(px(15.))
+                                                        .text_color(if state.is_selected() { p.text } else { p.text_muted })),
                                             )
                                             .child(
                                                 div()
@@ -741,7 +734,10 @@ impl SettingsPanel {
                         div()
                             .min_h(px(appearance.typography.row_height() + 8.))
                             .flex_shrink_0()
-                            .px(px(16.))
+                            .px(px(20.))
+                            .py(px(8.))
+                            .border_b_1()
+                            .border_color(p.border)
                             .flex()
                             .items_center()
                             .gap(px(12.))
@@ -750,24 +746,18 @@ impl SettingsPanel {
                                     .id("settings-page-title")
                                     .role(Role::Heading)
                                     .aria_level(1)
-                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_size(appearance.text(TextRole::Heading))
+                                    .font_weight(FontWeight::SEMIBOLD)
                                     .child(page_title),
                             )
                             .child(div().flex_1())
-                            .when(self.preferences_status != PreferenceSaveState::Idle, |el| {
+                            .when(self.preferences_status == PreferenceSaveState::Saving, |el| {
                                 el.child(
                                     div()
                                         .text_size(appearance.text(TextRole::Caption))
                                         .text_color(p.text_muted)
-                                        .child(self.t(
-                                            if self.preferences_status
-                                                == PreferenceSaveState::Saving
-                                            {
-                                                "settings.saving"
-                                            } else {
-                                                "settings.saved"
-                                            },
-                                        )),
+                                        .id("settings-saving").role(Role::Status)
+                                        .child(self.t("settings.saving")),
                                 )
                             })
                             .when(cfg!(target_family = "wasm"), |el| {

@@ -1,7 +1,6 @@
 use super::{ActionHandler, Ui, click};
 use crate::settings_controls::setting_row;
 use gpui_kit::{
-    component::{Disableable, Sizable, button::*},
     prelude::*,
     *,
 };
@@ -20,12 +19,28 @@ pub(crate) fn environments(
     cx: &App,
 ) -> Div {
     let chrome = ui.chrome();
-    div().flex().flex_col()
-        .child(pero_theme::settings_message(ui.t("agents.description"), pero_theme::SettingMessage::Help, chrome))
-        .children(agents.iter().enumerate().map(|(i, agent)| {
-            setting_row(&agent.name, "", Some(ui.badge(ui.t(if agent.available { "agents.installed" } else { "agents.missing" }), if agent.available { "success" } else { "warning" }).into_any_element()),
-                Button::new(("connect-agent", i)).outline().small().h(px(pero_theme::ACTION_BUTTON_HEIGHT)).label(ui.t("chat.new")).disabled(!agent.available)
-                    .on_click(click(&on_action, WorkspaceAction::NewSession(i))).into_any_element(),
-                cx)
-        }))
+    let installed = agents.iter().filter(|agent| agent.available).count();
+    let summary = ui.t("agents.summary").replace("{installed}", &installed.to_string())
+        .replace("{total}", &agents.len().to_string());
+    let rows = agents.iter().enumerate().map(|(index, agent)| {
+        let status = ui.t(if agent.available { "agents.installed" } else { "agents.missing" });
+        let action = div().flex().items_center().gap(px(8.))
+            .child(ui.badge(status, if agent.available { "success" } else { "muted" }))
+            .when(agent.available, |row| row.child(
+                pero_theme::action_button(("connect-agent", index), ui.t("chat.new"), pero_theme::ActionKind::Ghost, chrome, cx)
+                    .accessibility_label(format!("{} · {}", ui.t("chat.new"), agent.name))
+                    .on_click(click(&on_action, WorkspaceAction::NewSession(index)))
+            ));
+        setting_row(&agent.name, "", None, action.into_any_element(), cx).into_any_element()
+    });
+    div().flex().flex_col().gap(px(8.))
+        .child(pero_theme::settings_row(
+            summary, None, None,
+            crate::settings_controls::settings_help(
+                "agents-settings-help", ui.t("settings.about"), [ui.t("agents.description").into()],
+                ui.t("settings.dismiss"), cx,
+            ).into_any_element(),
+            chrome,
+        ))
+        .child(pero_theme::settings_rows(rows, chrome))
 }

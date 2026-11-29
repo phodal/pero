@@ -1,4 +1,5 @@
 use crate::{
+    mcp_inventory::Candidate,
     approval::{Gate, Policy, protected_path},
     model::{Outcome, RemoteGrant, Run},
     run_desktop::{HandoffMonitor, HandoffStatus},
@@ -38,12 +39,6 @@ pub struct Config {
     pub native_approvals: BTreeMap<String, Policy>,
     #[serde(default)]
     pub allowed_agents: BTreeMap<String, Vec<String>>,
-}
-
-#[derive(Clone, Eq, Ord, PartialEq, PartialOrd, Serialize)]
-pub struct WorkerAgent<'a> {
-    workspace_key: &'a str,
-    agent_id: String,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -108,7 +103,7 @@ impl Config {
                 .is_some_and(|ids| ids.iter().any(|id| id == agent_id))
     }
 
-    pub fn available_agents(&self) -> Result<Vec<WorkerAgent<'_>>, String> {
+    pub fn available_agents(&self) -> Result<Vec<Candidate>, String> {
         let agents = self.agents()?;
         let installed = agents
             .iter()
@@ -119,16 +114,13 @@ impl Config {
             if path.is_dir() {
                 for agent in &installed {
                     if self.allows_agent(key, &agent.id) {
-                        available.push(WorkerAgent {
-                            workspace_key: key,
-                            agent_id: agent.id.clone(),
-                        });
+                        available.push(Candidate::new(key, path, agent));
                     }
                 }
             }
         }
-        available.sort_unstable();
-        available.dedup();
+        available.sort_by(|a, b| a.binding.cmp(&b.binding));
+        available.dedup_by(|a, b| a.binding == b.binding);
         Ok(available)
     }
 

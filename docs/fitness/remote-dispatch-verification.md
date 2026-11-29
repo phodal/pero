@@ -388,3 +388,40 @@ catalogue. This used a real model and a local control plane on one host.
   never consumes a new Run, including when an older Server has no report route.
 - Mixed Worker fleets retain the local Agent choices needed for operator-provisioned
   Workers. A saved Agent that disappears from the catalogue remains removable.
+
+## Worker MCP inventory, 2026-11-29
+
+A macOS arm64 Native development build from `4254b0830` with the inventory
+changes connected to a loopback Go control plane and isolated PostgreSQL.
+An independent Rust Worker initialized an authenticated Streamable HTTP MCP
+fixture, read two pages, and reported `get_document` and `search_documents`.
+The report exposed server and tool names. It omitted the HTTP credential and
+tool descriptions. A second server on the same Worker could not start.
+The Native Settings → Workers window showed both tool names and the failed
+server under Research machine. Two other enrolled machines displayed their
+registered Agents with no discovery report. The dark-theme settings window
+was reviewed at 760 × 673 logical pixels.
+
+The Worker subprocess regression covered stdio pagination, configured tool
+policy, unavailable servers and continued claim polling. The Go race suite
+with PostgreSQL covered project scope, unenrolled bindings, distinct empty and
+failed discovery states, and the legacy observed response. Electron runtime,
+signed packages, and hosted deployment were outside this verification.
+
+The follow-up Native layout review used the same loopback fixture and window
+size. Workers opened directly on the compact machine list. Set up this device
+opened a dedicated configuration view with the project, local folder and
+Agent choices first. Selecting the granted project preserved the selected
+value and kept submission disabled while the other required fields were
+empty. Cancel returned to the list with the observed tools still visible.
+No device was enrolled during this layout check.
+
+The Workers directory redesign was checked in the macOS Native preview,
+with the same Go/PostgreSQL fixture and actual Worker inventory. The directory
+showed compact rows and distinguished observed Agents from registered Agents.
+From Research machine, the MCP group expanded to show both names while the
+unavailable server kept its discovery state visible. Returning restored the
+directory. The setup form showed the selected project, folder, workspace and
+Agent next to Enable this device. Cancel returned without enrolling.
+Dark mode was checked across list, details and setup, and light mode was
+checked on the directory at 760 × 673 logical pixels.

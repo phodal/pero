@@ -293,7 +293,7 @@ export class RemoteAdapter {
   }
   private async load() {
     const [first, workerData, identity, github] = await Promise.all([
-      this.request(this.taskQuery()), this.request(`${this.api}/workers?view=observed`) as Promise<{ workers: unknown[] }>,
+      this.request(this.taskQuery()), this.request(`${this.api}/workers?view=observed&include=mcp_tools`) as Promise<{ workers: unknown[] }>,
       this.request(`${this.api}/me`), this.request(`${this.api}/github/status`),
     ]);
     this.state.identity = checked<Identity>('Identity', identity);

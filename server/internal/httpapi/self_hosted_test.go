@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -69,9 +70,13 @@ func TestScopedTaskCreationAndWorkerObservation(t *testing.T) {
 		request(t, api, "PUT", "/api/worker/v1/agent-availability", worker.Token, map[string]any{"agents": agents}, "", 200)
 	}
 	agents := []store.WorkerAgent{
-		{WorkspaceKey: "repo", AgentID: "fixture"},
-		{WorkspaceKey: "repo", AgentID: "unauthorized"},
-		{WorkspaceKey: "secret", AgentID: "fixture"},
+		{WorkspaceKey: "repo", AgentID: "fixture", MCPServers: &[]store.WorkerMCPServer{
+			{Name: "docs", Tools: &[]string{"lookup"}},
+			{Name: "empty", Tools: &[]string{}},
+			{Name: "unreachable"},
+		}},
+		{WorkspaceKey: "repo", AgentID: "unauthorized", MCPServers: &[]store.WorkerMCPServer{{Name: "unenrolled", Tools: &[]string{"ignored"}}}},
+		{WorkspaceKey: "secret", AgentID: "fixture", MCPServers: &[]store.WorkerMCPServer{{Name: "private", Tools: &[]string{"private_search"}}}},
 	}
 	// A standalone catalogue can contain more pairs than the enrolled device.
 	for i := 0; i < 256; i++ {
@@ -83,6 +88,25 @@ func TestScopedTaskCreationAndWorkerObservation(t *testing.T) {
 		(*listed.AvailableCapabilities)[0] != (store.WorkerCapability{ProjectID: "team", WorkspaceKey: "repo", AgentID: "fixture"}) {
 		t.Fatalf("availability must intersect enrollment and caller grants: %+v", listed)
 	}
+	if listed.MCPInventory != nil {
+		t.Fatalf("legacy observed view included the new catalog: %+v", listed.MCPInventory)
+	}
+	const inventoryView = "/api/client/v1/workers?view=observed&include=mcp_tools"
+	bobInventory := parse[workerList](t, request(t, api, "GET", inventoryView, bob.Token, nil, "", 200)).Workers[0].MCPInventory
+	if len(bobInventory) != 1 || bobInventory[0].WorkerCapability != (*listed.AvailableCapabilities)[0] {
+		t.Fatalf("catalog must follow caller grants and enrolled bindings: %+v", bobInventory)
+	}
+	servers := bobInventory[0].MCPServers
+	if len(servers) != 3 || servers[0].Name != "docs" || servers[0].Tools == nil ||
+		!slices.Equal(*servers[0].Tools, []string{"lookup"}) ||
+		servers[1].Tools == nil || len(*servers[1].Tools) != 0 || servers[2].Tools != nil {
+		t.Fatalf("catalog lost found, empty, or unavailable state: %+v", servers)
+	}
+	aliceInventory := parse[workerList](t, request(t, api, "GET", inventoryView, alice.Token, nil, "", 200)).Workers[0].MCPInventory
+	if len(aliceInventory) != 2 {
+		t.Fatalf("owner should see both enrolled catalogs: %+v", aliceInventory)
+	}
+
 	for _, agent := range []string{"second", "unauthorized"} {
 		candidate := spec
 		candidate.AgentID = agent

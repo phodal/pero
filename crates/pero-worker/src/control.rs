@@ -1,5 +1,5 @@
 use crate::{
-    executor::WorkerAgent,
+    mcp_inventory::AgentObservation,
     journal::{Active, Claim},
     model::{Event, Outcome, RemoteGrant, Run},
 };
@@ -67,7 +67,7 @@ pub struct Renewal {
 
 // Leave room below Go's 512 KiB body cap. Count encoded JSON bytes, including
 // escapes and the Run envelope, rather than text characters or event count.
-const MAX_EVENT_BATCH_BYTES: usize = 480 * 1024;
+const MAX_REQUEST_BYTES: usize = 480 * 1024;
 
 fn event_batch(active: &Active) -> Result<Vec<&Event>, String> {
     let mut bytes = serde_json::to_vec(&json!({"generation":active.run.generation,"instance_id":active.run.instance_id,"events":[]})).map_err(|e| e.to_string())?.len();
@@ -81,7 +81,7 @@ fn event_batch(active: &Active) -> Result<Vec<&Event>, String> {
         event.validate()?;
         let encoded = serde_json::to_vec(event).map_err(|e| e.to_string())?.len()
             + usize::from(!batch.is_empty());
-        if bytes + encoded > MAX_EVENT_BATCH_BYTES {
+        if bytes + encoded > MAX_REQUEST_BYTES {
             break;
         }
         bytes += encoded;
@@ -144,21 +144,34 @@ impl Control {
             .map_err(|_| CloudFailure::permanent("Invalid Cloud response"))
     }
 
-    pub fn sync_agent_availability(&self, agents: &[WorkerAgent<'_>]) -> Result<(), CloudFailure> {
-        match self.request::<Value>(
-            reqwest::Method::PUT,
-            "/api/worker/v1/agent-availability",
-            Some(json!({"agents": agents})),
-        ) {
-            Ok(_) => Ok(()),
-            Err(error)
-                if matches!(
-                    error.status,
-                    Some(reqwest::StatusCode::NOT_FOUND | reqwest::StatusCode::METHOD_NOT_ALLOWED)
-                ) =>
-            {
-                Ok(())
+    pub fn sync_agent_availability(&self, agents: &[AgentObservation]) -> Result<bool, CloudFailure> {
+        #[derive(Deserialize)]
+        struct Receipt {
+            #[serde(default)]
+            mcp_inventory: bool,
+        }
+        let report = |body| self.request::<Receipt>(
+            reqwest::Method::PUT, "/api/worker/v1/agent-availability", Some(body),
+        );
+        let bindings = || json!({"agents": agents.iter().map(|agent| &agent.binding).collect::<Vec<_>>()});
+        let extended = agents.iter().any(|agent| agent.mcp_servers.is_some());
+        let response = if extended {
+            let body = json!({"agents": agents});
+            if body.to_string().len() > MAX_REQUEST_BYTES {
+                report(bindings())
+            } else {
+                match report(body) {
+                    // Old Servers reject unknown JSON fields after a rollback.
+                    Err(error) if error.status == Some(reqwest::StatusCode::BAD_REQUEST) => report(bindings()),
+                    response => response,
+                }
             }
+        } else {
+            report(bindings())
+        };
+        match response {
+            Ok(receipt) => Ok(receipt.mcp_inventory),
+            Err(error) if matches!(error.status, Some(reqwest::StatusCode::NOT_FOUND | reqwest::StatusCode::METHOD_NOT_ALLOWED)) => Ok(false),
             Err(error) => Err(error),
         }
     }
@@ -298,7 +311,7 @@ mod tests {
                 "near-64-KiB events must split into multiple requests"
             );
             let body = json!({"generation":active.run.generation,"instance_id":active.run.instance_id,"events":batch});
-            assert!(serde_json::to_vec(&body).unwrap().len() <= MAX_EVENT_BATCH_BYTES);
+            assert!(serde_json::to_vec(&body).unwrap().len() <= MAX_REQUEST_BYTES);
             delivered.extend(batch.iter().map(|event| event.seq));
             active.acknowledged = batch.last().unwrap().seq;
         }

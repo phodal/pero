@@ -27,8 +27,40 @@ type WorkerCapability struct {
 
 // WorkerAgent names a local execution binding observed by an authenticated Worker.
 type WorkerAgent struct {
-	WorkspaceKey string `json:"workspace_key"`
-	AgentID      string `json:"agent_id"`
+	WorkspaceKey string             `json:"workspace_key"`
+	AgentID      string             `json:"agent_id"`
+	MCPServers   *[]WorkerMCPServer `json:"mcp_servers,omitempty"`
+}
+
+// WorkerMCPServer contains only names. A missing catalog records a failed probe.
+type WorkerMCPServer struct {
+	Name  string    `json:"name"`
+	Tools *[]string `json:"tools,omitempty"`
+}
+
+type WorkerMCPInventory struct {
+	WorkerCapability
+	MCPServers []WorkerMCPServer `json:"mcp_servers"`
+}
+
+func (server WorkerMCPServer) Valid() bool {
+	validName := func(name string) bool {
+		return strings.TrimSpace(name) != "" && len(name) <= 128 && !strings.ContainsFunc(name, unicode.IsControl)
+	}
+	if !validName(server.Name) {
+		return false
+	}
+	if server.Tools != nil {
+		if len(*server.Tools) > 512 {
+			return false
+		}
+		for _, tool := range *server.Tools {
+			if !validName(tool) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func (s *Store) ObserveWorkerAgents(ctx context.Context, workerID string, agents []WorkerAgent) error {

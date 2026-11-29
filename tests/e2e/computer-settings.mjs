@@ -30,9 +30,9 @@ async function open(){
  await expect.poll(async()=>(await state()).settings.matches).toEqual(['computer.title']);await frames();
 }
 async function toggle(){
- const section=(await state()).settings.scroll.anchors[0];
- // The checkbox sits inside the settings row's 16px horizontal padding.
- await page.mouse.click(section.x+23,section.y+44);
+ const box=(await state()).settings.computerToggleBounds;
+ expect(box.width).toBeGreaterThan(0);
+ await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
 }
 try {
  await launch();await expect.poll(async()=>(await computer())?.enabled).toBe(false);await open();await capture('settings-light-disabled');

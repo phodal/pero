@@ -2,6 +2,7 @@ mod approval;
 mod control;
 mod executor;
 mod journal;
+mod mcp_inventory;
 mod model;
 mod run_desktop;
 mod supervisor;
@@ -269,27 +270,29 @@ fn run() -> Result<(), String> {
     let instance_id = uuid::Uuid::new_v4().to_string();
     backoff = ReconnectBackoff::default();
     let mut idle = false;
-    let mut last_report: Option<(Vec<executor::WorkerAgent<'_>>, Instant)> = None;
+    let mut last_report: Option<(Vec<mcp_inventory::AgentObservation>, Instant)> = None;
+    let mut discovery = mcp_inventory::Discovery::default();
+    let mut report_mcp = false;
     loop {
         let availability = (config.remote_bridge.is_none()).then(|| config.available_agents());
         let unavailable = match &availability {
             Some(Ok(agents)) if agents.is_empty() => {
-                Some("No authorized Agent is currently installed for a local workspace")
+                Some("No authorized Agent is currently installed for a local workspace".into())
             }
-            Some(Err(message)) => Some(message.as_str()),
+            Some(Err(message)) => Some(message.clone()),
             _ => None,
         };
         let (started, claimed) = match (|| {
-            if let Some(availability) = availability.as_ref() {
-                let agents = availability.as_deref().unwrap_or(&[]);
+            if let Some(availability) = availability {
+                let agents = discovery.observe(availability.unwrap_or_default(), report_mcp);
                 let changed = last_report
                     .as_ref()
-                    .is_none_or(|(previous, _)| previous != agents);
+                    .is_none_or(|(previous, _)| previous != &agents);
                 // Keep contact alive without claiming work, and detect a Server
                 // upgraded in place after an unsupported observation response.
                 if changed || last_report.as_ref().is_some_and(|(_, sent)| sent.elapsed() >= Duration::from_secs(10)) {
-                    control.sync_agent_availability(agents)?;
-                    last_report = Some((agents.to_vec(), Instant::now()));
+                    report_mcp = control.sync_agent_availability(&agents)?;
+                    last_report = Some((agents, Instant::now()));
                     idle &= !changed;
                 }
                 if unavailable.is_some() && journal.state.pending_claim.is_none() {
@@ -330,7 +333,7 @@ fn run() -> Result<(), String> {
             journal.save()?;
             if !idle {
                 if let Some(message) = unavailable {
-                    progress(LocalWorkerStatus::Unavailable, message, None);
+                    progress(LocalWorkerStatus::Unavailable, &message, None);
                 } else {
                     progress(LocalWorkerStatus::Idle, "Ready for assigned tasks", None);
                 }
