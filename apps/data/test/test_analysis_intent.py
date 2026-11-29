@@ -1,11 +1,13 @@
 import base64
+from hashlib import sha256
+import json
 from pathlib import Path
 import sys
 import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'backend'))
-from analysis_intent import record_version
+from analysis_intent import arrive, record_version
 from catalog import Catalog, ImportFile
 
 
@@ -32,15 +34,32 @@ class AnalysisIntentTest(unittest.TestCase):
             self.assertTrue(all(item.project == 'lab' for item in catalog.intents))
             reopened = Catalog(root)
             self.assertEqual(reopened.intents, catalog.intents)
-            self.assertNotIn('analysisIntents', Path(root, 'catalog.json').read_text())
-            unauthorized = record_version(dataset, first.id, ('other',), ())
+            self.assertEqual(reopened.results, catalog.results)
+            catalog_text = Path(root, 'catalog.json').read_text()
+            self.assertNotIn('analysisIntents', catalog_text)
+            self.assertNotIn('analysisResults', catalog_text)
+            saved = json.loads((Path(root) / 'analysis-results.json').read_text())
+            self.assertEqual({item['version'] for item in saved}, {first.id, second.id})
+            self.assertEqual(saved[0]['status'], 'ready')
+            self.assertEqual(saved[0]['rows'], 1)
+            self.assertEqual(saved[0]['sha256'], sha256(b'id,value\n1,2\n').hexdigest())
+            calls = []
+            duplicate, result = arrive(dataset, first.id, ('lab',), catalog.intents, lambda *_: calls.append(1))
+            self.assertEqual(duplicate, catalog.intents)
+            self.assertIsNone(result)
+            self.assertEqual(calls, [])
+            unauthorized, result = arrive(dataset, first.id, ('other',), (), lambda *_: calls.append(1))
             self.assertEqual(unauthorized, ())
+            self.assertIsNone(result)
+            self.assertEqual(calls, [])
 
         with tempfile.TemporaryDirectory() as root:
             catalog = Catalog(root)
             publish(catalog, '', b'id,value\n1,2\n')
             self.assertEqual(catalog.intents, ())
+            self.assertEqual(catalog.results, ())
             self.assertFalse((Path(root) / 'analysis-intents.json').exists())
+            self.assertFalse((Path(root) / 'analysis-results.json').exists())
 
 
 if __name__ == '__main__':
