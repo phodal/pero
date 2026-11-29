@@ -241,9 +241,6 @@ export interface EnrollWorker {
   enrollment_secret: string;
 }
 export interface WorkerAgentAvailability {
-  /**
-   * @maxItems 256
-   */
   agents: WorkerAgent[];
 }
 export interface WorkerAgent {

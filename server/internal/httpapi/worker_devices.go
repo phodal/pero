@@ -6,14 +6,28 @@ import (
 	"github.com/phodal/pero/server/internal/store"
 )
 
+// Released Electron clients validate Worker objects against a closed v1 schema.
+type workerIdentity struct {
+	ID       string   `json:"id"`
+	Name     string   `json:"name"`
+	Projects []string `json:"projects"`
+	Labels   []string `json:"labels"`
+}
+
+func workerIdentityOf(worker store.Worker) workerIdentity {
+	return workerIdentity{ID: worker.ID, Name: worker.Name, Projects: worker.Projects, Labels: worker.Labels}
+}
+
 func respondWorkers(w http.ResponseWriter, r *http.Request, workers []store.Worker) {
-	// Released Desktop clients validate Worker objects against a closed schema.
-	if r.URL.Query().Get("view") != "observed" {
-		for i := range workers {
-			workers[i].AvailableCapabilities = nil
-		}
+	if r.URL.Query().Get("view") == "observed" {
+		respond(w, http.StatusOK, map[string][]store.Worker{"workers": workers})
+		return
 	}
-	respond(w, http.StatusOK, map[string]any{"workers": workers})
+	identities := make([]workerIdentity, 0, len(workers))
+	for _, worker := range workers {
+		identities = append(identities, workerIdentityOf(worker))
+	}
+	respond(w, http.StatusOK, map[string][]workerIdentity{"workers": identities})
 }
 
 func (a *API) enrollWorker(w http.ResponseWriter, r *http.Request) {
@@ -35,7 +49,7 @@ func (a *API) enrollWorker(w http.ResponseWriter, r *http.Request) {
 		failure(w, err)
 		return
 	}
-	respond(w, 200, map[string]any{"worker": worker, "token": token})
+	respond(w, 200, map[string]any{"worker": workerIdentityOf(worker), "token": token})
 }
 
 func (a *API) disableOwnedWorker(w http.ResponseWriter, r *http.Request) {

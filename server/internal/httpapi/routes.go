@@ -377,5 +377,5 @@ func (a *API) createWorker(w http.ResponseWriter, r *http.Request) {
 		failure(w, err)
 		return
 	}
-	respond(w, 201, map[string]any{"worker": worker, "token": token})
+	respond(w, 201, map[string]any{"worker": workerIdentityOf(worker), "token": token})
 }

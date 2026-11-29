@@ -21,7 +21,7 @@ func (a *API) observeWorkerAgents(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	if in.Agents == nil || len(in.Agents) > 256 {
+	if in.Agents == nil {
 		invalid(w)
 		return
 	}

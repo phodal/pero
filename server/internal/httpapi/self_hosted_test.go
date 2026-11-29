@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -28,13 +29,13 @@ func TestScopedTaskCreationAndWorkerObservation(t *testing.T) {
 	type workerList struct {
 		Workers []store.Worker `json:"workers"`
 	}
-	listed := parse[workerList](t, request(t, api, "GET", "/api/client/v1/workers", bob.Token, nil, "", 200)).Workers[0]
+	listed := parse[workerList](t, request(t, api, "GET", "/api/client/v1/workers?view=observed", bob.Token, nil, "", 200)).Workers[0]
 	if listed.Presence.State != store.WorkerUnknown || len(listed.Capabilities) != 2 || listed.AvailableCapabilities != nil || listed.Capabilities[0].ProjectID != "team" || len(listed.Projects) != 1 {
 		t.Fatalf("uncontacted/scoped machine: %+v", listed)
 	}
 	claim := map[string]any{"request_id": "idle", "instance_id": "one"}
 	request(t, api, "POST", "/api/worker/v1/claims", worker.Token, claim, "", 200)
-	listed = parse[workerList](t, request(t, api, "GET", "/api/client/v1/workers", alice.Token, nil, "", 200)).Workers[0]
+	listed = parse[workerList](t, request(t, api, "GET", "/api/client/v1/workers?view=observed", alice.Token, nil, "", 200)).Workers[0]
 	if listed.Presence.State != store.WorkerOnline || listed.Occupied {
 		t.Fatalf("idle contact: %+v", listed)
 	}
@@ -67,15 +68,16 @@ func TestScopedTaskCreationAndWorkerObservation(t *testing.T) {
 	report := func(agents []store.WorkerAgent) {
 		request(t, api, "PUT", "/api/worker/v1/agent-availability", worker.Token, map[string]any{"agents": agents}, "", 200)
 	}
-	report([]store.WorkerAgent{
+	agents := []store.WorkerAgent{
 		{WorkspaceKey: "repo", AgentID: "fixture"},
 		{WorkspaceKey: "repo", AgentID: "unauthorized"},
 		{WorkspaceKey: "secret", AgentID: "fixture"},
-	})
-	legacyList := parse[workerList](t, request(t, api, "GET", "/api/client/v1/workers", bob.Token, nil, "", 200))
-	if legacyList.Workers[0].AvailableCapabilities != nil {
-		t.Fatal("default Worker listing must retain the existing wire shape")
 	}
+	// A standalone catalogue can contain more pairs than the enrolled device.
+	for i := 0; i < 256; i++ {
+		agents = append(agents, store.WorkerAgent{WorkspaceKey: "other-" + strconv.Itoa(i), AgentID: "fixture"})
+	}
+	report(agents)
 	listed = parse[workerList](t, request(t, api, "GET", "/api/client/v1/workers?view=observed", bob.Token, nil, "", 200)).Workers[0]
 	if listed.AvailableCapabilities == nil || len(*listed.AvailableCapabilities) != 1 ||
 		(*listed.AvailableCapabilities)[0] != (store.WorkerCapability{ProjectID: "team", WorkspaceKey: "repo", AgentID: "fixture"}) {
@@ -103,7 +105,7 @@ func TestScopedTaskCreationAndWorkerObservation(t *testing.T) {
 	if claimed.ID != run.ID {
 		t.Fatal("chosen compatible Worker did not claim original Run")
 	}
-	listed = parse[workerList](t, request(t, api, "GET", "/api/client/v1/workers", bob.Token, nil, "", 200)).Workers[0]
+	listed = parse[workerList](t, request(t, api, "GET", "/api/client/v1/workers?view=observed", bob.Token, nil, "", 200)).Workers[0]
 	if !listed.Occupied || listed.CurrentRunID != run.ID || listed.CurrentTaskID != task.ID {
 		t.Fatalf("active Run observation: %+v", listed)
 	}
@@ -116,14 +118,14 @@ func TestScopedTaskCreationAndWorkerObservation(t *testing.T) {
 	privateRun := parse[store.Run](t, request(t, api, "POST", "/api/client/v1/tasks/"+privateTask.ID+"/dispatch", alice.Token, map[string]any{"worker_id": worker.Worker.ID}, "private-run", 200))
 	claim["request_id"] = "private"
 	request(t, api, "POST", "/api/worker/v1/claims", worker.Token, claim, "", 200)
-	listed = parse[workerList](t, request(t, api, "GET", "/api/client/v1/workers", bob.Token, nil, "", 200)).Workers[0]
+	listed = parse[workerList](t, request(t, api, "GET", "/api/client/v1/workers?view=observed", bob.Token, nil, "", 200)).Workers[0]
 	if !listed.Occupied || listed.CurrentRunID != "" || listed.CurrentTaskID != "" || listed.CurrentRunStatus != "" {
 		t.Fatalf("private Run should expose only machine occupancy: %+v", listed)
 	}
 	request(t, api, "POST", "/api/client/v1/tasks/"+privateTask.ID+"/cancel", alice.Token, map[string]any{}, "", 200)
 	request(t, api, "POST", "/api/worker/v1/runs/"+privateRun.ID+"/complete", worker.Token, map[string]any{"instance_id": "one", "generation": privateRun.Generation, "outcome": "cancelled", "summary": "Stopped"}, "", 200)
 	request(t, api, "POST", "/api/client/v1/workers/"+worker.Worker.ID+"/disable", alice.Token, map[string]any{}, "", 200)
-	listed = parse[workerList](t, request(t, api, "GET", "/api/client/v1/workers", alice.Token, nil, "", 200)).Workers[0]
+	listed = parse[workerList](t, request(t, api, "GET", "/api/client/v1/workers?view=observed", alice.Token, nil, "", 200)).Workers[0]
 	if listed.Enabled == nil || *listed.Enabled || listed.Occupied {
 		t.Fatalf("disabled device: %+v", listed)
 	}
