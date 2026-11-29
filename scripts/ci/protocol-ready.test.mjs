@@ -31,7 +31,7 @@ test('version negotiation fails closed before a transport call', () => {
     const snapshot = createCapabilitySnapshot({
       protocolVersion: item.protocolVersion,
       providerGeneration: 'browser-1',
-      operations: { 'paper/read': { version: 1 }, 'run/observe': { version: 1 }, 'device/pick': { version: 1 } },
+      operations: { 'paper/read': { version: 1 }, 'run/observe': { version: 1 }, 'run/dispatch': { version: 1 }, 'device/pick': { version: 1 } },
     });
     assert.equal(capabilityOutcome(snapshot, item.capability, item.operation), item.outcome, item.id);
   }
@@ -63,6 +63,7 @@ test('local-only operations are not remote grants', () => {
   const clients = readFileSync(new URL('server/internal/httpapi/clients.go', root), 'utf8');
   assert.match(clients, /app-resources\/paper/);
   assert.match(clients, /runs\/observe/);
+  assert.match(clients, /runs\/dispatch/);
   assert.match(clients, /device-handles/);
   assert.doesNotMatch(clients, /\/host\/app-agent/);
   const electron = readFileSync(new URL('desktop/src/main/capability-dispatch.mjs', root), 'utf8');
@@ -72,7 +73,7 @@ test('local-only operations are not remote grants', () => {
   const harness = readFileSync(new URL('web/protocol-harness/session.mjs', root), 'utf8');
   assert.doesNotMatch(harness, /electron|capacitor|preload/);
   const exports = JSON.parse(readFileSync(new URL('packages/app-sdk/test/contracts/public-exports.json', root), 'utf8'));
-  for (const name of ['readPaperResource', 'observeRun', 'interpretDevicePick', 'planDeviceTransfer', 'capabilityOutcome']) {
+  for (const name of ['readPaperResource', 'observeRun', 'dispatchResearchRun', 'interpretDevicePick', 'planDeviceTransfer', 'capabilityOutcome']) {
     assert.equal(exports.entries['.'].includes(name), true, name);
   }
 });

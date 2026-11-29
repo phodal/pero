@@ -20,9 +20,22 @@
       <button type="submit">Run slice</button>
     </form>
     <pre id="result"></pre>
+    <form id="dispatch">
+      <h2>Dispatch a research Run</h2>
+      <p>Uses an already enrolled machine. This page does not pair a Worker.</p>
+      <label>Worker <input name="worker" required></label>
+      <label>Title <input name="title" required value="Read the notes"></label>
+      <label>Prompt <input name="prompt" required value="Summarize the granted notes"></label>
+      <label>Acceptance <input name="acceptance" required value="Return the cited evidence"></label>
+      <label>Workspace <input name="workspace" required value="repo"></label>
+      <label>Agent <input name="agent" required value="fixture"></label>
+      <label>Request <input name="request" required></label>
+      <button type="submit">Dispatch run</button>
+    </form>
+    <pre id="dispatch-result"></pre>
   </main>
   <script type="module">
-    import { runProtocolSlice } from './session.mjs';
+    import { dispatchRemoteResearchRun, runProtocolSlice } from './session.mjs';
 
     const origin = document.querySelector('[name=origin]');
     origin.value = location.origin;
@@ -62,6 +75,33 @@
         }, null, 2);
       } catch (error) {
         result.textContent = error.code || error.message;
+      }
+    });
+    const request = document.querySelector('#dispatch [name=request]');
+    request.value = globalThis.crypto?.randomUUID?.() ?? String(Date.now());
+    document.querySelector('#dispatch').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const data = new FormData(event.currentTarget);
+      const output = document.querySelector('#dispatch-result');
+      output.textContent = '';
+      try {
+        const dispatched = await dispatchRemoteResearchRun({
+          origin: origin.value,
+          token: data.get('token') || document.querySelector('#session [name=token]').value,
+          project: data.get('project') || document.querySelector('#session [name=project]').value,
+          request: {
+            requestId: data.get('request'),
+            workerId: data.get('worker'),
+            title: data.get('title'),
+            prompt: data.get('prompt'),
+            acceptance: data.get('acceptance'),
+            workspaceKey: data.get('workspace'),
+            agentId: data.get('agent'),
+          },
+        });
+        output.textContent = JSON.stringify(dispatched, null, 2);
+      } catch (error) {
+        output.textContent = error.code || error.message;
       }
     });
   </script>
