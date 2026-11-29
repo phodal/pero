@@ -559,6 +559,7 @@ os.execve(str(root/'pero-worker'),[str(root/'pero-worker')],env)
         reviewing = HTTP(origin, reviewer['token'])
         foreign = HTTP(origin, outsider['token'])
         delivery.wait_for_approval(reviewing, foreign, patch_sha, wait_for, restart_for_review)
+        receipt['checks']['code_candidate']['state'] = 'verification_pending'
         verification = delivery.verify((verifier['worker']['id'], HTTP(origin, verifier['token'])),
                                        args.fixture_repo, wait_for, launch)
         _, reopened_origin, _ = control('control-reopened')
@@ -584,7 +585,7 @@ try:
     receipt['passed']=True
 finally:
     receipt['model_requests']=requests
-    receipt['review_approval_required']=bool(receipt['checks'].get('code_candidate')) and 'project_delivery' not in receipt['checks']
+    receipt['review_approval_required']=bool(receipt['checks'].get('code_candidate')) and not (out/'approval.json').is_file()
     path=out/'receipt.json'
     path.write_text(json.dumps(receipt,indent=2)+'\n')
     print(path,flush=True)

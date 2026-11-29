@@ -88,15 +88,17 @@ class ProjectDelivery:
 
     def verify(self, worker, repo, wait, launch):
         label = "verify-reviewed-inbox"
+        operation = self.id + "-verify"
         task = self.api.call("POST", "/api/client/v1/tasks", {
             "title": label, "prompt": "Run the independent Task Inbox verifier on the approved candidate.",
             "acceptance": "Record the exact verified candidate and executed HTTP/SQLite checks.",
             "project_id": self.project, "workspace_key": "verification", "agent_id": "inbox-verifier",
-        }, label)
+        }, operation + "-task")
+        dispatch_key = operation + "-dispatch"
         run = self.api.call("POST", f"/api/client/v1/tasks/{task['id']}/dispatch",
-                            {"worker_id": worker[0]}, label)
+                            {"worker_id": worker[0]}, dispatch_key)
         assert self.api.call("POST", f"/api/client/v1/tasks/{task['id']}/dispatch",
-                             {"worker_id": worker[0]}, label)["id"] == run["id"]
+                             {"worker_id": worker[0]}, dispatch_key)["id"] == run["id"]
         ref = exact(run)
         self.stage("verification", ref)
         params = {"instance_id": "inbox-verifier-" + uuid4().hex, "generation": ref["generation"]}
