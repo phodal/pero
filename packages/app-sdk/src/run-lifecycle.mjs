@@ -49,3 +49,43 @@ export async function observeRun(transport, request) {
     continuation: value.continuation,
   };
 }
+
+function dispatchError(code) {
+  const error = new Error(code);
+  error.code = code;
+  return error;
+}
+
+/**
+ * Dispatch one research Run through the existing control-plane owner.
+ * A closed consumer is not sent. This function does not enroll a machine
+ * and does not choose another Host.
+ */
+export async function dispatchResearchRun(transport, request) {
+  if (!transport || typeof transport.dispatch !== 'function' || !request) throw dispatchError('missing');
+  if (request.path || request.token || request.fallbackHost || request.ownerHost || request.operatorToken) throw dispatchError('spoofed');
+  if (request.consumerClosed) throw dispatchError('transport_abort');
+  for (const field of ['requestId', 'project', 'title', 'prompt', 'acceptance', 'workspaceKey', 'agentId']) {
+    if (typeof request[field] !== 'string' || request[field].trim() === '') throw dispatchError('missing');
+  }
+  if (typeof request.workerId !== 'string' || request.workerId.trim() === '') throw dispatchError('no_enrolled_machine');
+  let value;
+  try {
+    value = await transport.dispatch(request);
+  } catch (error) {
+    if (error && typeof error === 'object' && error.code) throw error;
+    throw dispatchError('unknown');
+  }
+  if (!value || typeof value.runId !== 'string' || typeof value.taskId !== 'string' || !Number.isInteger(value.generation) || value.generation < 1) {
+    throw dispatchError('unknown');
+  }
+  return {
+    outcome: value.outcome,
+    taskId: value.taskId,
+    runId: value.runId,
+    generation: value.generation,
+    status: value.status,
+    workerId: value.workerId,
+    project: value.project,
+  };
+}

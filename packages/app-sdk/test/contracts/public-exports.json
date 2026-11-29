@@ -45,6 +45,7 @@
       "interpretDevicePick",
       "normalizeAllowedApiPaths",
       "normalizeAppLocale",
+      "dispatchResearchRun",
       "observeRun",
       "parseOptions",
       "planDeviceTransfer",

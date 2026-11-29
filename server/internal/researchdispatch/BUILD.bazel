@@ -1,0 +1,14 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "researchdispatch",
+    srcs = ["dispatch.go"],
+    importpath = "github.com/phodal/pero/server/internal/researchdispatch",
+    visibility = ["//server:__subpackages__"],
+)
+
+go_test(
+    name = "researchdispatch_test",
+    srcs = ["dispatch_test.go"],
+    embed = [":researchdispatch"],
+)

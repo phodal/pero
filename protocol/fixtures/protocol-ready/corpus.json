@@ -14,10 +14,11 @@
   "pdf": "%PDF-1.1\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n",
   "runId": "run-1",
   "runOwner": "control-plane",
-  "remoteAllow": ["paper.read", "run.observe", "device.files.pick", "device.files.transfer"],
+  "remoteAllow": ["paper.read", "run.observe", "run.dispatch", "device.files.pick", "device.files.transfer"],
   "notRemote": ["agent/start", "agent/cancel", "agent/retry", "agent/prepare", "agent/terminal", "connectors/secret.set"],
   "version": [
     {"id": "current", "protocolVersion": 1, "capability": "paper", "operation": "read", "outcome": "ready"},
+    {"id": "dispatch-ready", "protocolVersion": 1, "capability": "run", "operation": "dispatch", "outcome": "ready"},
     {"id": "zero", "protocolVersion": 0, "capability": "paper", "operation": "read", "outcome": "incompatible"},
     {"id": "next", "protocolVersion": 2, "capability": "run", "operation": "observe", "outcome": "incompatible"},
     {"id": "unknown-operation", "protocolVersion": 1, "capability": "paper", "operation": "compile", "outcome": "unsupported"}
@@ -61,5 +62,19 @@
     {"id": "missing-token", "expect": "authentication required"},
     {"id": "operator-route", "expect": "absent"},
     {"id": "path-handle", "expect": "traversal"}
+  ],
+  "researchDispatch": [
+    {"id": "dispatch-run", "expect": "dispatched"},
+    {"id": "dispatch-retry", "expect": "same-run"},
+    {"id": "dispatch-changed-input", "expect": "conflict"},
+    {"id": "dispatch-changed-worker", "expect": "conflict"},
+    {"id": "dispatch-unauthorized", "expect": "unauthorized"},
+    {"id": "dispatch-wrong-project", "expect": "wrong_project"},
+    {"id": "dispatch-no-machine", "expect": "no_enrolled_machine"},
+    {"id": "dispatch-presence", "expect": "no_enrolled_machine"},
+    {"id": "dispatch-unavailable", "expect": "worker_unavailable"},
+    {"id": "dispatch-busy", "expect": "worker_busy"},
+    {"id": "dispatch-disconnect", "expect": "transport_abort"},
+    {"id": "dispatch-cancel", "expect": "execution_cancel"}
   ]
 }
