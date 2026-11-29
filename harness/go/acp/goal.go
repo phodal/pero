@@ -289,6 +289,9 @@ func (s *Server) runGoalRounds(ctx context.Context, record *activeSession, state
 		record.goalRound = nil
 		record.mu.Unlock()
 	}()
+	settleDecision := func(ctx context.Context, decision goalDecisionArgs) error {
+		return s.stopGoal(ctx, record, state.ref(), goalStop{Reason: string(decision.Outcome), By: goalStopModel, Detail: decision.BlockedReason})
+	}
 	var cancelledRound int
 	defer func() {
 		settleCtx := context.WithoutCancel(ctx)
@@ -296,16 +299,23 @@ func (s *Server) runGoalRounds(ctx context.Context, record *activeSession, state
 		if cancelledRound == 0 {
 			return
 		}
+		// A queued-but-not-admitted attempt consumes no round and cannot
+		// change the Goal. Inspect receipts only after the owned turn retires.
+		events := session.Events()
+		current := foldGoal(events)
+		if current.ref() != state.ref() || current.Rounds != cancelledRound || current.Stop != "" {
+			return
+		}
+		// Stop can interrupt the closing explanation, not an accepted
+		// terminal decision with an exact successful tool receipt.
+		if decision := control.settledDecision(events); decision.Wrapup {
+			resultErr = errors.Join(resultErr, settleDecision(settleCtx, decision))
+			return
+		}
 		record.mu.Lock()
 		operatorStop := record.cancelRequested && !record.closing
 		record.mu.Unlock()
-		if !operatorStop {
-			return
-		}
-		// A queued-but-not-admitted attempt consumes no round and cannot
-		// pause the checkpoint. Close/disposal does not change its phase.
-		current := foldGoal(session.Events())
-		if current.ref() == state.ref() && current.Rounds == cancelledRound && current.Stop == "" {
+		if operatorStop {
 			resultErr = errors.Join(resultErr, s.stopGoal(settleCtx, record, state.ref(),
 				goalStop{Reason: string(goalPaused), By: goalStopOperator}))
 		}
@@ -372,8 +382,8 @@ func (s *Server) runGoalRounds(ctx context.Context, record *activeSession, state
 		}
 		// An accepted terminal update remains terminal even if its one
 		// closing reply is truncated or the provider fails after the receipt.
-		if decision := control.settledDecision(session.Events()); decision.Wrapup && ctx.Err() == nil {
-			stopErr := s.stopGoal(ctx, record, state.ref(), goalStop{Reason: string(decision.Outcome), By: goalStopModel, Detail: decision.BlockedReason})
+		if decision := control.settledDecision(session.Events()); decision.Wrapup {
+			stopErr := settleDecision(context.WithoutCancel(ctx), decision)
 			return outcome.Turn.Reason, errors.Join(outcome.Err, stopErr)
 		}
 		if outcome.Err != nil {
@@ -393,7 +403,7 @@ func (s *Server) runGoalRounds(ctx context.Context, record *activeSession, state
 			// Only a normally settled round can stop by model decision or
 			// lead to another automatic round.
 			if decision := control.settledDecision(session.Events()); decision.Outcome != "" {
-				return harness.FinishStop, s.stopGoal(ctx, record, state.ref(), goalStop{Reason: string(decision.Outcome), By: goalStopModel, Detail: decision.BlockedReason})
+				return harness.FinishStop, settleDecision(ctx, decision)
 			}
 		case harness.FinishRefusal:
 			return harness.FinishRefusal, s.stopGoal(ctx, record, state.ref(), goalStop{Reason: "refusal", By: goalStopDriver})

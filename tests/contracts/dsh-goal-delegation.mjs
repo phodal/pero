@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -25,6 +25,11 @@ const {server, url} = await listenJson((request, response, body) => {
   assert.equal(names.includes('create_goal'), script.create ?? false, 'create_goal request '+count+' '+JSON.stringify(last));
   assert.equal(names.includes('update_goal'), script.update ?? false, 'update_goal request '+count+' '+JSON.stringify(last));
   if (script.text) assert.match(last.content, script.text);
+  if (script.hold) {
+    count++;
+    script.hold();
+    return; // Leave the request open until ACP cancels it.
+  }
   const command = script.call?.(last);
   const finish = command ? 'tool_calls' : (script.finish ?? 'stop');
   const delta = command ? {tool_calls: [{index: 0, id: 'call-'+count, type: 'function',
@@ -61,7 +66,8 @@ async function acp(run) {
   });
   try {
     await rpc('initialize',{protocolVersion:1, clientCapabilities:{}});
-    await run({rpc, replies, prompt:async (sessionId, text, ...steps) => {
+    const cancel = sessionId => child.stdin.write(JSON.stringify({jsonrpc:'2.0', method:'session/cancel', params:{sessionId}})+'\n');
+    await run({rpc, replies, cancel, prompt:async (sessionId, text, ...steps) => {
       scripts.push(...steps);
       assert.equal((await rpc('session/prompt',{sessionId, prompt:[{type:'text',text}]})).stopReason, 'end_turn');
       assert.deepEqual(errors, []);
@@ -82,6 +88,8 @@ const mutation = (action, fields={}) => ['update_goal',{goal_id:currentGoal.id, 
 const options = {cwd, mcpServers:[]};
 try {
   let sessionId;
+  const cancelled = [];
+  const blocker = 'The frozen source is unavailable.';
   await acp(async ({rpc,prompt}) => {
     sessionId = (await rpc('session/new',options)).sessionId;
     await prompt(sessionId, 'Ordinary input has no mutation authority.',
@@ -108,7 +116,7 @@ try {
       {create:true,update:true,call:() => mutation('edit',{objective:'Verify the revised experiment',max_goal_rounds:3})});
   });
   const before = count;
-  await acp(async ({rpc,prompt,replies}) => {
+  await acp(async ({rpc,prompt,replies,cancel}) => {
     await rpc('session/load',{...options,sessionId});
     assert.equal(count,before,'opening a saved Goal did not start it');
     const status = {sessionId,prompt:[{type:'text',text:'/goal status'}]};
@@ -199,9 +207,59 @@ try {
       ...read(({goal,activation}) => assert.deepEqual(
         [goal.id,goal.revision,goal.roundsStarted,goal.phase,goal.blockedReason.code,activation],
         [capRef,2,2,'blocked','round-limit','disarmed'])));
+    for (const action of ['complete','blocked']) {
+      const id = (await rpc('session/new',options)).sessionId;
+      const round = action === 'complete' ? 1 : 3;
+      const beforeStop = count;
+      let notifyClosing;
+      const closing = new Promise(resolve => { notifyClosing = resolve; });
+      let goalRef;
+      for (let n = 1; n < round; n++) scripts.push({update:true,text:new RegExp('Goal round '+n+'/4')});
+      scripts.push(
+        {update:true,text:new RegExp('Goal round '+round+'/4'),call:() => ['get_goal',{}]},
+        {update:true,call:last => {
+          const {goal} = JSON.parse(last.content);
+          goalRef = [goal.id,goal.revision,goal.roundsStarted];
+          return ['update_goal',{goal_id:goal.id,revision:goal.revision,action,
+            ...(action === 'blocked' ? {blocked_reason:blocker} : {})}];
+        }},
+        {final:true,text:/write a closing response/i,hold:notifyClosing});
+      const turn = rpc('session/prompt',{sessionId:id,prompt:[{type:'text',text:'/goal start 4 Verify interrupted wrap-up'}]});
+      await Promise.race([closing, turn.then(() => assert.fail('turn ended before the closing request'))]);
+      cancel(id);
+      assert.equal((await turn).stopReason,'cancelled','Stop cancels the reply, not the accepted decision');
+      assert.equal(count,beforeStop+round+2,'Stop must not trigger an extra request');
+      cancelled.push({id,goalRef,action});
+    }
   });
+  const beforeReopen = count;
+  await acp(async ({rpc,prompt,replies}) => {
+    for (const {id,goalRef,action} of cancelled) {
+      await rpc('session/load',{...options,sessionId:id});
+      const offset = replies.length;
+      const beforeStatus = count;
+      await prompt(id,'/goal status');
+      assert.equal(count,beforeStatus);
+      assert.match(replies.slice(offset).join(''),action === 'complete' ? /completed by model/ : /blocked by model/);
+      await prompt(id,'Read the Goal that was settled before Stop.',...read(({goal,activation}) => {
+        assert.deepEqual([goal.id,goal.revision,goal.roundsStarted],goalRef);
+        assert.equal(goal.phase,action);
+        assert.equal(activation,'disarmed');
+        if (action === 'blocked') assert.deepEqual(goal.blockedReason,{code:'model-reported',message:blocker});
+      }));
+    }
+  });
+  assert.equal(count,beforeReopen+4,'two reloads and statuses do not run Goal rounds');
+  for (const {id,goalRef,action} of cancelled) {
+    const rows = (await readFile(join(home,'journal',id+'.jsonl'),'utf8')).trimEnd().split('\n').map(line => JSON.parse(line));
+    const stops = rows.flatMap(({event}) => event?.type === 'pero/goal/stopped' ? [event.data] : []);
+    assert.deepEqual(stops,[{
+      goalId:goalRef[0],revision:goalRef[1],reason:action === 'complete' ? 'completed' : 'blocked',by:'model',
+      ...(action === 'blocked' ? {detail:blocker} : {})
+    }],'the original decision settles exactly once without a pause marker');
+  }
   assert.deepEqual(errors,[]);
-  console.log('DSH Goal delegation passed through two real ACP processes: exact tool authority, no synthetic replay mutations, revision and pause preserved, explicit resume, model completion, operator clear and durable cap blocking.');
+  console.log('DSH Goal delegation passed through real ACP processes: exact tool authority, no synthetic replay mutations, revision and pause preserved, explicit resume, model completion, operator clear, durable cap blocking and terminal decisions surviving Stop during the closing reply.');
 } finally {
   await closeLoopback(server);
   await rm(home,{recursive:true,force:true});
