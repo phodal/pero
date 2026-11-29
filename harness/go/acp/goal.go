@@ -280,7 +280,7 @@ func (s *Server) runGoalRounds(ctx context.Context, record *activeSession, state
 	agent := record.agent
 	session := agent.Session()
 	owner := harness.NewOwnedFollowupOwner("pero-goal")
-	control := &goalRoundControl{owner: owner}
+	control := &goalRoundControl{owner: owner, ref: state.ref()}
 	record.mu.Lock()
 	record.goalRound = control
 	record.mu.Unlock()
@@ -291,6 +291,13 @@ func (s *Server) runGoalRounds(ctx context.Context, record *activeSession, state
 	}()
 	settleDecision := func(ctx context.Context, decision goalDecisionArgs) error {
 		return s.stopGoal(ctx, record, state.ref(), goalStop{Reason: string(decision.Outcome), By: goalStopModel, Detail: decision.BlockedReason})
+	}
+	showWrapup := func(ctx context.Context, decision goalDecisionArgs) error {
+		saved, err := control.checkpointWrapup(ctx, session, decision)
+		if err != nil {
+			return err
+		}
+		return s.showGoalStatus(record, saved)
 	}
 	var cancelledRound int
 	defer func() {
@@ -309,7 +316,7 @@ func (s *Server) runGoalRounds(ctx context.Context, record *activeSession, state
 		// Stop can interrupt the closing explanation, not an accepted
 		// terminal decision with an exact successful tool receipt.
 		if decision := control.settledDecision(events); decision.Wrapup {
-			resultErr = errors.Join(resultErr, settleDecision(settleCtx, decision))
+			resultErr = errors.Join(resultErr, showWrapup(settleCtx, decision))
 			return
 		}
 		record.mu.Lock()
@@ -383,7 +390,7 @@ func (s *Server) runGoalRounds(ctx context.Context, record *activeSession, state
 		// An accepted terminal update remains terminal even if its one
 		// closing reply is truncated or the provider fails after the receipt.
 		if decision := control.settledDecision(session.Events()); decision.Wrapup {
-			stopErr := settleDecision(context.WithoutCancel(ctx), decision)
+			stopErr := showWrapup(context.WithoutCancel(ctx), decision)
 			return outcome.Turn.Reason, errors.Join(outcome.Err, stopErr)
 		}
 		if outcome.Err != nil {
@@ -417,20 +424,27 @@ func (s *Server) runGoalRounds(ctx context.Context, record *activeSession, state
 }
 
 func (s *Server) stopGoal(ctx context.Context, record *activeSession, ref goalRef, stop goalStop) error {
-	session := record.agent.Session()
+	state, err := recordGoalStop(ctx, record.agent.Session(), ref, stop)
+	if err != nil {
+		return err
+	}
+	return s.showGoalStatus(record, state)
+}
+
+func recordGoalStop(ctx context.Context, session *harness.Session, ref goalRef, stop goalStop) (goalState, error) {
 	state := foldGoal(session.Events())
 	if state.ref() != ref {
-		return invalidError("Goal revision changed before settlement")
+		return state, invalidError("Goal revision changed before settlement")
 	}
 	stop.goalRef = ref
 	if _, err := session.Append(goalStopped, stop); err != nil {
-		return err
+		return state, err
 	}
 	if err := session.Flush(ctx); err != nil {
-		return err
+		return state, err
 	}
 	state.Stop, state.StopBy, state.StopDetail = stop.Reason, stop.By, stop.Detail
-	return s.showGoalStatus(record, state)
+	return state, nil
 }
 
 func (s *Server) showGoalStatus(record *activeSession, state goalState) error {

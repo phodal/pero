@@ -37,6 +37,7 @@ type goalDecisionArgs struct {
 // settle. It has no authority to start work or change a goal's round limit.
 type goalRoundControl struct {
 	owner   *harness.OwnedFollowupOwner
+	ref     goalRef
 	mu      sync.Mutex
 	call    harness.ToolCallID
 	receipt json.RawMessage
@@ -83,6 +84,36 @@ func (r *goalRoundControl) settledDecision(events []harness.Event) goalDecisionA
 		return r.value
 	}
 	return goalDecisionArgs{}
+}
+
+func (r *goalRoundControl) checkpointBeforeReply(ctx context.Context, session *harness.Session) error {
+	r.mu.Lock()
+	call, receipt, decision := r.call, r.receipt, r.value
+	r.mu.Unlock()
+	if !decision.Wrapup || !goalToolReceiptSettled(session.Events(), call, receipt) {
+		return nil
+	}
+	_, err := r.checkpointWrapup(ctx, session, decision)
+	return err
+}
+
+// checkpointWrapup is called both before the optional explanatory request and
+// on retirement (for example when there was no step budget for an explanation).
+// Only the decision correlated with this owned round's successful result is
+// passed here. A second call only flushes the existing fact.
+func (r *goalRoundControl) checkpointWrapup(ctx context.Context, session *harness.Session, decision goalDecisionArgs) (goalState, error) {
+	current := foldGoal(session.Events())
+	r.mu.Lock()
+	number := r.number
+	r.mu.Unlock()
+	if current.ref() != r.ref || current.Rounds != number {
+		return current, invalidError("Goal round changed before wrap-up")
+	}
+	stop := goalStop{Reason: string(decision.Outcome), By: goalStopModel, Detail: decision.BlockedReason}
+	if current.Stop == stop.Reason && current.StopBy == stop.By && current.StopDetail == stop.Detail {
+		return current, session.Flush(ctx)
+	}
+	return recordGoalStop(ctx, session, r.ref, stop)
 }
 
 type goalBlockView struct {
@@ -162,6 +193,20 @@ func (s *Server) registerGoalTool(run *point.Run, agent *harness.Agent) error {
 			return nil
 		}
 		return round
+	}
+	// The previous step's tool results are durable when PreStep runs. Save
+	// the exact terminal decision before dispatching the tool-free explanation.
+	if _, err := s.h.Hooks().PreStep.Use(run, func(ctx context.Context, input harness.StepInput, next point.Next[harness.StepInput]) (harness.StepInput, error) {
+		if input.Agent == agent && input.Continue {
+			if round := active(ctx, agent); round != nil {
+				if err := round.checkpointBeforeReply(ctx, agent.Session()); err != nil {
+					return input, err
+				}
+			}
+		}
+		return next(input)
+	}); err != nil {
+		return err
 	}
 	propose := func(round *goalRoundControl, call harness.ToolCallID, args goalDecisionArgs) (harness.ToolResult, error) {
 		id, err := randomSessionID()

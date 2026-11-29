@@ -43,9 +43,12 @@ async function acp(run) {
     '--enable-goal', '--max-retries', '0', '--output-limit-recoveries', '1', '--workspace', cwd, '--session-dir', join(home, 'journal')],
   {cwd, env:{PATH:process.env.PATH, HOME:home, USERPROFILE:home, FIXTURE_KEY:'goal-fixture'}, stdio:['pipe','pipe','inherit']});
   const done = once(child, 'close');
-  let id = 0;
+  let id = 0, killed = false;
   const waiters = new Map();
   const replies = [];
+  child.once('close', () => {
+    for (const [id, reply] of waiters) reply({id,error:{message:'ACP process exited'}});
+  });
   const lines = createInterface({input:child.stdout});
   lines.on('line', line => {
     const message = JSON.parse(line);
@@ -67,7 +70,12 @@ async function acp(run) {
   try {
     await rpc('initialize',{protocolVersion:1, clientCapabilities:{}});
     const cancel = sessionId => child.stdin.write(JSON.stringify({jsonrpc:'2.0', method:'session/cancel', params:{sessionId}})+'\n');
-    await run({rpc, replies, cancel, prompt:async (sessionId, text, ...steps) => {
+    const crash = async () => {
+      killed = child.kill('SIGKILL');
+      assert.ok(killed, 'the running ACP child must receive SIGKILL');
+      await done;
+    };
+    await run({rpc, replies, cancel, crash, prompt:async (sessionId, text, ...steps) => {
       scripts.push(...steps);
       assert.equal((await rpc('session/prompt',{sessionId, prompt:[{type:'text',text}]})).stopReason, 'end_turn');
       assert.deepEqual(errors, []);
@@ -76,7 +84,7 @@ async function acp(run) {
   } finally {
     child.stdin.end();
     const timer = setTimeout(() => child.kill('SIGKILL'), 10_000);
-    try { assert.deepEqual(await done, [0,null]); } finally { clearTimeout(timer); }
+    try { assert.deepEqual(await done, killed ? [null,'SIGKILL'] : [0,null]); } finally { clearTimeout(timer); }
   }
 }
 
@@ -86,9 +94,38 @@ const read = (observe, exposed={}) => [
 ];
 const mutation = (action, fields={}) => ['update_goal',{goal_id:currentGoal.id, revision:currentGoal.revision, action, ...fields}];
 const options = {cwd, mcpServers:[]};
+const journal = async id => (await readFile(join(home,'journal',id+'.jsonl'),'utf8')).trimEnd().split('\n').map(line => JSON.parse(line).event).filter(Boolean);
+async function heldTerminalTurn(rpc, id, action, blocker) {
+  const before = count;
+  const round = action === 'blocked' ? 3 : 1;
+  let notify;
+  const held = new Promise(resolve => { notify = resolve; });
+  let goalRef, toolCallId;
+  for (let n = 1; n < round; n++) scripts.push({update:true,text:new RegExp('Goal round '+n+'/4')});
+  if (action) {
+    scripts.push(
+      {update:true,text:new RegExp('Goal round '+round+'/4'),call:() => ['get_goal',{}]},
+      {update:true,call:last => {
+        const {goal} = JSON.parse(last.content);
+        goalRef = [goal.id,goal.revision,goal.roundsStarted];
+        toolCallId = 'call-'+count;
+        return ['update_goal',{goal_id:goal.id,revision:goal.revision,action,
+          ...(action === 'blocked' ? {blocked_reason:blocker} : {})}];
+      }},
+      {final:true,text:/write a closing response/i,hold:notify});
+  } else {
+    scripts.push({update:true,text:/Goal round 1\/4/,hold:notify});
+  }
+  const turn = rpc('session/prompt',{sessionId:id,prompt:[{type:'text',text:'/goal start 4 Verify interrupted wrap-up'}]});
+  await Promise.race([held, turn.then(() => assert.fail('turn ended before the held request'))]);
+  assert.equal(count,before+round+(action ? 2 : 0));
+  assert.deepEqual(errors,[]);
+  return {turn,goalRef,toolCallId};
+}
+
 try {
   let sessionId;
-  const cancelled = [];
+  const settled = [];
   const blocker = 'The frozen source is unavailable.';
   await acp(async ({rpc,prompt}) => {
     sessionId = (await rpc('session/new',options)).sessionId;
@@ -209,57 +246,64 @@ try {
         [capRef,2,2,'blocked','round-limit','disarmed'])));
     for (const action of ['complete','blocked']) {
       const id = (await rpc('session/new',options)).sessionId;
-      const round = action === 'complete' ? 1 : 3;
+      const {turn,goalRef} = await heldTerminalTurn(rpc,id,action,blocker);
       const beforeStop = count;
-      let notifyClosing;
-      const closing = new Promise(resolve => { notifyClosing = resolve; });
-      let goalRef;
-      for (let n = 1; n < round; n++) scripts.push({update:true,text:new RegExp('Goal round '+n+'/4')});
-      scripts.push(
-        {update:true,text:new RegExp('Goal round '+round+'/4'),call:() => ['get_goal',{}]},
-        {update:true,call:last => {
-          const {goal} = JSON.parse(last.content);
-          goalRef = [goal.id,goal.revision,goal.roundsStarted];
-          return ['update_goal',{goal_id:goal.id,revision:goal.revision,action,
-            ...(action === 'blocked' ? {blocked_reason:blocker} : {})}];
-        }},
-        {final:true,text:/write a closing response/i,hold:notifyClosing});
-      const turn = rpc('session/prompt',{sessionId:id,prompt:[{type:'text',text:'/goal start 4 Verify interrupted wrap-up'}]});
-      await Promise.race([closing, turn.then(() => assert.fail('turn ended before the closing request'))]);
       cancel(id);
       assert.equal((await turn).stopReason,'cancelled','Stop cancels the reply, not the accepted decision');
-      assert.equal(count,beforeStop+round+2,'Stop must not trigger an extra request');
-      cancelled.push({id,goalRef,action});
+      assert.equal(count,beforeStop,'Stop must not trigger an extra request');
+      settled.push({id,goalRef,action});
     }
   });
+  let interrupted;
+  for (const action of ['complete','blocked',null]) {
+    await acp(async ({rpc,crash}) => {
+      const id = (await rpc('session/new',options)).sessionId;
+      const {turn,goalRef,toolCallId} = await heldTerminalTurn(rpc,id,action,blocker);
+      const rejected = assert.rejects(turn,/ACP process exited/);
+      const events = await journal(id);
+      assert.equal(events.some(({type,data}) => type === 'tool/result' && data.toolCallId === toolCallId
+        && !data.isError && data.meta?.peroGoalReceipt), Boolean(action),'exact successful decision receipt is durable at the held request');
+      const admitted = events.findLast(({type}) => type === 'pero/goal/admitted').data;
+      await crash();
+      await rejected;
+      if (action) settled.push({id,goalRef,action});
+      else interrupted = {id,goalRef:[admitted.goalId,admitted.revision,admitted.number]};
+    });
+  }
   const beforeReopen = count;
   await acp(async ({rpc,prompt,replies}) => {
-    for (const {id,goalRef,action} of cancelled) {
+    for (const {id,goalRef,action} of settled) {
       await rpc('session/load',{...options,sessionId:id});
       const offset = replies.length;
       const beforeStatus = count;
       await prompt(id,'/goal status');
       assert.equal(count,beforeStatus);
       assert.match(replies.slice(offset).join(''),action === 'complete' ? /completed by model/ : /blocked by model/);
-      await prompt(id,'Read the Goal that was settled before Stop.',...read(({goal,activation}) => {
+      await prompt(id,'Read the Goal settled before the interrupted summary.',...read(({goal,activation}) => {
         assert.deepEqual([goal.id,goal.revision,goal.roundsStarted],goalRef);
         assert.equal(goal.phase,action);
         assert.equal(activation,'disarmed');
         if (action === 'blocked') assert.deepEqual(goal.blockedReason,{code:'model-reported',message:blocker});
       }));
     }
+    await rpc('session/load',{...options,sessionId:interrupted.id});
+    await prompt(interrupted.id,'Read the Goal interrupted before any decision.',...read(({goal,activation}) => {
+      assert.deepEqual([goal.id,goal.revision,goal.roundsStarted],interrupted.goalRef);
+      assert.equal(goal.phase,'active');
+      assert.equal(activation,'disarmed');
+    }));
   });
-  assert.equal(count,beforeReopen+4,'two reloads and statuses do not run Goal rounds');
-  for (const {id,goalRef,action} of cancelled) {
-    const rows = (await readFile(join(home,'journal',id+'.jsonl'),'utf8')).trimEnd().split('\n').map(line => JSON.parse(line));
-    const stops = rows.flatMap(({event}) => event?.type === 'pero/goal/stopped' ? [event.data] : []);
+  assert.equal(count,beforeReopen+2*(settled.length+1),'loads and statuses do not run Goal rounds');
+  assert.ok(!(await journal(interrupted.id)).some(({type}) => type === 'pero/goal/stopped'),'no terminal fact without a successful receipt');
+  for (const {id,goalRef,action} of settled) {
+    const stops = (await journal(id)).flatMap(({type,data}) => type === 'pero/goal/stopped' ? [data] : []);
     assert.deepEqual(stops,[{
       goalId:goalRef[0],revision:goalRef[1],reason:action === 'complete' ? 'completed' : 'blocked',by:'model',
       ...(action === 'blocked' ? {detail:blocker} : {})
     }],'the original decision settles exactly once without a pause marker');
   }
   assert.deepEqual(errors,[]);
-  console.log('DSH Goal delegation passed through real ACP processes: exact tool authority, no synthetic replay mutations, revision and pause preserved, explicit resume, model completion, operator clear, durable cap blocking and terminal decisions surviving Stop during the closing reply.');
+  console.log('DSH Goal delegation passed through real ACP processes: exact tool authority, no synthetic replay mutations, revision and pause preserved, explicit resume, model completion, operator clear, durable cap blocking and terminal decisions surviving Stop and SIGKILL during the closing reply.');
 } finally {
   await closeLoopback(server);
   await rm(home,{recursive:true,force:true});

@@ -663,14 +663,15 @@ Run `node tests/contracts/dsh-goal-delegation.mjs <pero-agent-acp>` for a
 multi-process loopback acceptance: unauthorized ordinary and recovery turns,
 create, early-block rejection, pause, revision edit and stale-ref rejection,
 quiet load, model resume rejection, explicit resume, and model completion/blockage
-when Stop interrupts the closing explanation.
+when Stop or a process kill interrupts the closing explanation.
 
 
 An owned automatic round's `update_goal` completion or blockage adds grounded
 closing context after the tool results and permits one final model step without
 tools. It does not admit another Goal round, claim queued input into the
-closing step, or restore Goal mutation access. A terminal receipt is retained
-if the closing reply truncates or is cancelled. Stop cancels that turn, but
-reopening the session retains the exact completed/blocked Goal and blocker.
+closing step, or restore Goal mutation access. The exact completed/blocked
+Goal and blocker are checkpointed after the successful tool result and before
+the closing request. Truncation, Stop, and a process kill during that request
+do not roll back the recorded decision or rearm continuation.
 Stop before there is a successful terminal receipt still pauses an admitted Goal.
 The older `pero_goal_stop` and directly delegated mutations do not use this step.
