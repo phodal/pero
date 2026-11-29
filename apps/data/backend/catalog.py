@@ -117,6 +117,14 @@ class Catalog:
             self.dataset(view.datasetId).require_version(view.assetId)
             if known[view.assetId].sha256 != view.sha256:
                 raise ValueError('Saved view does not match its immutable asset reference')
+        self.intents = ()
+        intent_path = self.directory / 'analysis-intents.json'
+        if intent_path.is_file():
+            from analysis_intent import AnalysisIntent
+            self.intents = tuple(AnalysisIntent.from_dict(item) for item in json.loads(intent_path.read_text(encoding='utf-8')))
+            known_versions = {(dataset.id, version) for dataset in self.datasets for version in dataset.versions}
+            if any((intent.dataset_id, intent.version) not in known_versions for intent in self.intents):
+                raise ValueError('Analysis intent names a dataset version that is not in the catalog')
 
     def atomic(self, name, value):
         path = self.directory / name
@@ -197,7 +205,17 @@ class Catalog:
             except OSError:
                 destination.unlink(missing_ok=True)
                 raise
+            owner = next(item for item in datasets if asset.id in item.versions)
+            self._remember_intent(owner, asset.id)
         return asset
+
+    def _remember_intent(self, dataset, version):
+        from analysis_intent import record_version
+        updated = record_version(dataset, version, (dataset.projectRef,), tuple(self.intents))
+        if updated == tuple(self.intents):
+            return
+        self.intents = updated
+        self.atomic('analysis-intents.json', [item.public() for item in updated])
 
     def matching_source(self, source):
         checksum = next(c.value for c in source.checksums if c.algorithm == 'sha256')
