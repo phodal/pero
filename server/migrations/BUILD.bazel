@@ -28,6 +28,7 @@ go_library(
         "027_paper_revisions.sql",
         "028_project_deliveries.sql",
         "029_delivery_outputs.sql",
+        "030_worker_agent_availability.sql",
     ],
     importpath = "github.com/phodal/pero/server/migrations",
     visibility = ["//server:__subpackages__"],

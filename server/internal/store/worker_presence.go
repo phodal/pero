@@ -36,7 +36,7 @@ func ObserveWorkerPresence(lastSeen *time.Time, now time.Time) WorkerPresence {
 
 func (s *Store) listWorkers(ctx context.Context, projects []string) ([]Worker, error) {
 	rows, err := s.pool.Query(ctx, `SELECT w.id,w.name,w.projects,w.labels,w.last_seen_at,
-		COALESCE(d.enabled,true),d.capabilities,COALESCE(r.id,''),COALESCE(r.task_id,''),COALESCE(r.status,''),COALESCE(r.project_id,'')
+		COALESCE(d.enabled,true),d.capabilities,w.available_agents,COALESCE(r.id,''),COALESCE(r.task_id,''),COALESCE(r.status,''),COALESCE(r.project_id,'')
 		FROM workers w LEFT JOIN worker_devices d ON d.worker_id=w.id
 		LEFT JOIN LATERAL (SELECT id,task_id,status,spec->>'project_id' AS project_id FROM runs WHERE worker_id=w.id
 		AND `+holdsWorkerSlot+` ORDER BY created_at DESC LIMIT 1) r ON true
@@ -50,10 +50,10 @@ func (s *Store) listWorkers(ctx context.Context, projects []string) ([]Worker, e
 	for rows.Next() {
 		var worker Worker
 		var lastSeen *time.Time
-		var capabilities []byte
+		var capabilities, availableAgents []byte
 		var runProject string
 		if err = rows.Scan(&worker.ID, &worker.Name, &worker.Projects, &worker.Labels, &lastSeen,
-			&worker.Enabled, &capabilities, &worker.CurrentRunID, &worker.CurrentTaskID, &worker.CurrentRunStatus, &runProject); err != nil {
+			&worker.Enabled, &capabilities, &availableAgents, &worker.CurrentRunID, &worker.CurrentTaskID, &worker.CurrentRunStatus, &runProject); err != nil {
 			return nil, err
 		}
 		presence := ObserveWorkerPresence(lastSeen, now)
@@ -89,6 +89,25 @@ func (s *Store) listWorkers(ctx context.Context, projects []string) ([]Worker, e
 				worker.CurrentRunID, worker.CurrentTaskID, worker.CurrentRunStatus = "", "", ""
 			}
 
+		}
+		if availableAgents != nil {
+			var agents []WorkerAgent
+			if err = json.Unmarshal(availableAgents, &agents); err != nil {
+				return nil, err
+			}
+			available := []WorkerCapability{}
+			observed := make(map[WorkerAgent]bool, len(agents))
+			for _, agent := range agents {
+				observed[agent] = true
+			}
+			for _, capability := range worker.Capabilities {
+				if observed[WorkerAgent{WorkspaceKey: capability.WorkspaceKey, AgentID: capability.AgentID}] {
+					available = append(available, capability)
+				}
+			}
+			if capabilities != nil {
+				worker.AvailableCapabilities = &available
+			}
 		}
 		workers = append(workers, worker)
 	}
