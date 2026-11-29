@@ -113,7 +113,7 @@ impl SettingsPanel {
                 self.shortcuts.saving = next != self.preferences;
                 if !self.shortcuts.saving {
                     self.shortcuts.editing = None;
-                            }
+                }
                 self.save_preferences(next, cx);
             }
             Err(error) => {
@@ -223,7 +223,11 @@ impl SettingsPanel {
             .flex()
             .flex_col()
             .gap(px(12.))
-            .child(pero_theme::settings_input(Input::new(&self.shortcuts.search), pero_theme::Chrome::from_app(cx), cx))
+            .child(pero_theme::settings_input(
+                Input::new(&self.shortcuts.search),
+                pero_theme::Chrome::from_app(cx),
+                cx,
+            ))
             .child(
                 div()
                     .flex()
@@ -251,17 +255,22 @@ impl SettingsPanel {
                             .disabled(saving)
                             .on_click(cx.listener(|this, _, window, cx| {
                                 crate::settings_controls::confirm_settings_change(
-                                    window, cx, this.t("shortcuts.reset_all"), this.t("shortcuts.reset_confirm"),
+                                    window,
+                                    cx,
+                                    this.t("shortcuts.reset_all"),
+                                    this.t("shortcuts.reset_confirm"),
                                     this.t("shortcuts.cancel"),
                                     |this, cx| this.apply_shortcut_edit(ShortcutEdit::ResetAll, cx),
                                 );
                             })),
                     )
                     .child(crate::settings_controls::settings_help(
-                        "shortcuts-help", self.t("settings.about"), [self.t("shortcuts.hint").into()],
-                        self.t("settings.dismiss"), cx,
-                    )
-                    ),
+                        "shortcuts-help",
+                        self.t("settings.about"),
+                        [self.t("shortcuts.hint").into()],
+                        self.t("settings.dismiss"),
+                        cx,
+                    )),
             );
         if let Some((command, _)) = self.shortcuts.editing {
             list = list.child(
@@ -272,7 +281,14 @@ impl SettingsPanel {
                     .flex_col()
                     .gap(px(8.))
                     .child(self.t(command.label_key()))
-                    .child(pero_theme::settings_input(Input::new(&self.shortcuts.input), pero_theme::Chrome::from_app(cx), cx).disabled(saving))
+                    .child(
+                        pero_theme::settings_input(
+                            Input::new(&self.shortcuts.input),
+                            pero_theme::Chrome::from_app(cx),
+                            cx,
+                        )
+                        .disabled(saving),
+                    )
                     .child(div().text_color(p.text_muted).child(self.t(
                         if self.shortcuts.recording {
                             "shortcuts.recording"
@@ -442,8 +458,13 @@ impl SettingsPanel {
                 pero_theme::settings_row(
                     label,
                     None,
-                    matches!(command.scope(), pero_contracts::shortcuts::ShortcutScope::Settings)
-                        .then(|| pero_theme::badge(self.t("shortcuts.settings"), chrome).into_any_element()),
+                    matches!(
+                        command.scope(),
+                        pero_contracts::shortcuts::ShortcutScope::Settings
+                    )
+                    .then(|| {
+                        pero_theme::badge(self.t("shortcuts.settings"), chrome).into_any_element()
+                    }),
                     controls.justify_end().into_any_element(),
                     chrome,
                 )
@@ -454,7 +475,10 @@ impl SettingsPanel {
         if rows.is_empty() {
             list = list.child(self.t("shortcuts.empty"));
         } else {
-            list = list.child(pero_theme::settings_rows(rows, pero_theme::Chrome::from_app(cx)));
+            list = list.child(pero_theme::settings_rows(
+                rows,
+                pero_theme::Chrome::from_app(cx),
+            ));
         }
         list.into_any_element()
     }

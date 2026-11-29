@@ -174,24 +174,39 @@ pub(crate) fn settings_help(
     close: &'static str,
     cx: &App,
 ) -> Button {
-    let paragraphs: Vec<_> = paragraphs.into_iter().filter(|text| !text.is_empty()).collect();
+    let paragraphs: Vec<_> = paragraphs
+        .into_iter()
+        .filter(|text| !text.is_empty())
+        .collect();
     let chrome = pero_theme::Chrome::from_app(cx);
-    pero_theme::action_button(id, label, pero_theme::ActionKind::Ghost, chrome, cx).on_click(move |_, window, cx| {
-        let paragraphs = paragraphs.clone();
-        window.open_dialog(cx, move |dialog, _, cx| {
-            let chrome = pero_theme::Chrome::from_app(cx);
-            pero_theme::settings_dialog_frame(dialog, chrome)
-                .w(px(440.))
-                .title(label)
-                .child(div().flex().flex_col().gap(px(12.)).children(paragraphs.iter().cloned().map(|text| {
-                    div().whitespace_normal().text_color(chrome.palette.text_muted).child(text)
-                })))
-                .footer(pero_theme::settings_dialog_actions([
-                    Button::new("settings-help-close").outline().small().label(close)
-                        .on_click(|_, window, cx| window.close_dialog(cx)).into_any_element()
-                ], chrome))
-        });
-    })
+    pero_theme::action_button(id, label, pero_theme::ActionKind::Ghost, chrome, cx).on_click(
+        move |_, window, cx| {
+            let paragraphs = paragraphs.clone();
+            window.open_dialog(cx, move |dialog, _, cx| {
+                let chrome = pero_theme::Chrome::from_app(cx);
+                pero_theme::settings_dialog_frame(dialog, chrome)
+                    .w(px(440.))
+                    .title(label)
+                    .child(div().flex().flex_col().gap(px(12.)).children(
+                        paragraphs.iter().cloned().map(|text| {
+                            div()
+                                .whitespace_normal()
+                                .text_color(chrome.palette.text_muted)
+                                .child(text)
+                        }),
+                    ))
+                    .footer(pero_theme::settings_dialog_actions(
+                        [Button::new("settings-help-close")
+                            .outline()
+                            .small()
+                            .label(close)
+                            .on_click(|_, window, cx| window.close_dialog(cx))
+                            .into_any_element()],
+                        chrome,
+                    ))
+            });
+        },
+    )
 }
 
 pub(crate) fn confirm_settings_change(
@@ -200,7 +215,10 @@ pub(crate) fn confirm_settings_change(
     title: &'static str,
     message: &'static str,
     cancel: &'static str,
-    apply: impl Fn(&mut crate::settings_view::SettingsPanel, &mut Context<crate::settings_view::SettingsPanel>) + 'static,
+    apply: impl Fn(
+        &mut crate::settings_view::SettingsPanel,
+        &mut Context<crate::settings_view::SettingsPanel>,
+    ) + 'static,
 ) {
     let owner = cx.entity().downgrade();
     let apply = Rc::new(apply);
@@ -211,16 +229,34 @@ pub(crate) fn confirm_settings_change(
         pero_theme::settings_dialog_frame(dialog, chrome)
             .w(px(440.))
             .title(title)
-            .child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(message))
-            .footer(pero_theme::settings_dialog_actions([
-                Button::new("settings-confirm-cancel").ghost().small().label(cancel)
-                    .on_click(|_, window, cx| window.close_dialog(cx)).into_any_element(),
-                pero_theme::action_button("settings-confirm-apply", title,
-                    pero_theme::ActionKind::Danger, chrome, cx)
+            .child(
+                div()
+                    .whitespace_normal()
+                    .text_color(chrome.palette.text_muted)
+                    .child(message),
+            )
+            .footer(pero_theme::settings_dialog_actions(
+                [
+                    Button::new("settings-confirm-cancel")
+                        .ghost()
+                        .small()
+                        .label(cancel)
+                        .on_click(|_, window, cx| window.close_dialog(cx))
+                        .into_any_element(),
+                    pero_theme::action_button(
+                        "settings-confirm-apply",
+                        title,
+                        pero_theme::ActionKind::Danger,
+                        chrome,
+                        cx,
+                    )
                     .on_click(move |_, window, cx| {
                         let _ = owner.update(cx, |panel, cx| apply(panel, cx));
                         window.close_dialog(cx);
-                    }).into_any_element()
-            ], chrome))
+                    })
+                    .into_any_element(),
+                ],
+                chrome,
+            ))
     });
 }
