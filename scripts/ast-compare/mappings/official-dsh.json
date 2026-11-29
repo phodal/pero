@@ -278,7 +278,7 @@
         "path": "harness/go/acp/server.go",
         "language": "go",
         "symbol": "Server.handleNotification",
-        "sha256": "2b99ad23148017fd9e32ab3cf0097d3b722993d2ee8544151e05a4c2c949f145"
+        "sha256": "937289503ba9344c6a5fbee4883c8dd4c70b395e0e6f5c24bbd046884e54aa3f"
       },
       "notes": "Default Go composition retains its synchronous subset. Opt-in native continuations now join tree work and root output on normal completion; this cancellation extraction still compares the existing handler. Compare actual cancellation wiring, not full ACP feature parity. Issue #50 also cancels outstanding same-session MCP App operations before Agent cancellation; the existing prompt admission and active-turn cancellation remain intact. PR #225 adds the shared science-session request and Reviewer setup elsewhere in this file. The selected Server.handleNotification cancellation handler is unchanged from master 60c800888; its file receipt is refreshed after reviewing the added composition and existing ACP cancellation tests, not to claim new upstream parity. The opt-in Goal option and shared session menu change composition elsewhere in server.go; the selected cancellation handler remains unchanged and cancels the Goal command through the existing promptCancel path.",
       "landmarks": [

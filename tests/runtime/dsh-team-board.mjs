@@ -17,18 +17,29 @@ assert.ok(host && agent,'supply the built pero-host and pero-agent-acp');
 const root=await realpath(await mkdtemp(join(tmpdir(),'pero-team-board-')));
 let serial=0, modelRequests=0;
 const modelErrors=[];
+const fixtureSubjects=new Set(['Task from team-a','Task from team-b','Other root live task','Active root live task']);
+const created=new Map();
 const {server,url}=await listenJson((_req,res,body)=>{
   modelRequests++;
   const last=body.messages.at(-1);
   const id='team-fixture-'+(++serial);
   if(last.role==='user'){
     assert.ok(body.tools?.some(tool=>tool.function.name==='team_task_create'));
+    // Desktop appends its App Use context to the first user line. That context
+    // is not a task subject and would exceed the tool's 200-character limit.
+    assert.equal(typeof last.content,'string');
+    const subject=last.content.split('\n',1)[0];
+    assert.ok(fixtureSubjects.has(subject),'unexpected user prompt for the fixture');
+    created.set(id,subject);
     streamCompletion(res,{id,model:body.model,finish:'tool_calls',delta:{tool_calls:[{
       index:0,id,type:'function',function:{name:'team_task_create',
-        arguments:JSON.stringify({subject:last.content,description:'not exposed to Host'})},
+        arguments:JSON.stringify({subject,description:'not exposed to Host'})},
     }]}});
   }else{
     assert.equal(last.role,'tool');
+    assert.ok(created.has(last.tool_call_id),'tool reply must belong to the current fixture call');
+    assert.equal(JSON.parse(last.content).subject,created.get(last.tool_call_id),'task creation must succeed');
+    created.delete(last.tool_call_id);
     streamCompletion(res,{id,model:body.model,finish:'stop',delta:{content:'task recorded'}});
   }
 },modelErrors);
@@ -124,8 +135,8 @@ async function checkElectron(boards, sessionIds){
     await page.exposeFunction('captureTeamReceipt',receipt=>receipts.push(receipt));
     await page.evaluate(()=>{
       window.pero.onEvent(event=>{
-        if(['team_board','team_board_error','team_board_changed','turn_finished'].includes(event.kind)){
-          void window.captureTeamReceipt({thread:event.thread_id,id:event.request_id,kind:event.kind,data:event.data});
+        if(['team_board','team_board_error','team_board_changed','turn_finished','session_error','command_rejected'].includes(event.kind)){
+          void window.captureTeamReceipt({thread:event.thread_id,id:event.request_id,kind:event.kind,data:event.data,text:event.text});
         }
       });
     });
@@ -182,11 +193,19 @@ async function checkElectron(boards, sessionIds){
     const live=async (value, expected)=>{
       const before=receipts.length;
       await command(value);
-      await expect.poll(()=>receipts.slice(before).filter(e=>e.kind==='team_board_changed' && e.thread===value.thread_id).length,poll).toBe(1);
+      const hints=()=>receipts.slice(before).filter(e=>e.kind==='team_board_changed' && e.thread===value.thread_id);
+      await expect.poll(()=>{
+        assert.deepEqual(modelErrors,[]);
+        assert.deepEqual(receipts.slice(before).filter(e=>e.kind==='session_error' || e.kind==='command_rejected'),[]);
+        return hints().length;
+      },poll).toBe(1);
+      const hint=hints()[0].data;
+      if(value.thread_id==='team-a')expected={...expected,revision:hint.revision};
       await expect.poll(async()=>{
         const view=(await snapshot()).teamBoard;
         return view?.open && !view.pending && !view.failed ? view.board : null;
       },poll).toMatchObject(expected);
+      return hint;
     };
     phase='live mode-only changes, without closing the Team board';
     const a='team-a', b='team-b';
@@ -194,14 +213,25 @@ async function checkElectron(boards, sessionIds){
     await live({action:'configure',thread_id:a,config_id:'team',value:'on'},{enabled:true,tasks:boards[a].tasks});
     assert.equal(modelRequests,originalRequests,'live mode changes cannot run inference');
 
-    phase='live task creation in the active root and isolation from an inactive root';
+    phase='mutate inactive root B while root A remains open';
     const before=responses().length;
-    await live({action:'prompt',thread_id:b,text:'Other root live task'}, {enabled:true,tasks:boards[a].tasks});
+    const hintB=await live({action:'prompt',thread_id:b,text:'Other root live task'}, {enabled:true,tasks:boards[a].tasks});
+    // Read B explicitly after its hint to prove it really changed. The reader
+    // remains on A; this tagged test request is not a renderer auto-refresh.
+    const request_id='confirm-inactive-team-b';
+    await command({action:'read_team_board',thread_id:b,incarnation:hintB.incarnation,request_id});
+    await expect.poll(()=>responses().find(e=>e.id===request_id),poll).toMatchObject({
+      kind:'team_board',thread:b,data:{board:{revision:hintB.revision,tasks:[
+        boards[b].tasks[0],expect.objectContaining({subject:'Other root live task'}),
+      ]}},
+    });
+    assert.ok(hintB.revision>boards[b].revision);
+    phase='refresh active root A after its own task mutation';
     await live({action:'prompt',thread_id:a,text:'Active root live task'}, {
       enabled:true,tasks:[boards[a].tasks[0],expect.objectContaining({subject:'Active root live task'})],
     });
     await expect.poll(()=>receipts.filter(e=>e.kind==='turn_finished').length,poll).toBe(2);
-    assert.deepEqual(responses().slice(before).map(e=>e.thread),[a],'inactive hints must not issue board reads');
+    assert.deepEqual(responses().slice(before).filter(e=>e.id!==request_id).map(e=>e.thread),[a],'inactive hints must not issue board reads');
     assert.equal(modelRequests,originalRequests+4,'only the two explicit live fixture turns can run inference');
     await page.screenshot({path:join(out,'team-live.png')});
     assert.deepEqual(rendererErrors,[]);
@@ -211,7 +241,7 @@ async function checkElectron(boards, sessionIds){
     await Promise.allSettled([
       writeFile(join(out,'failure.json'),JSON.stringify({phase,activeContent:state?.activeContent,
         chatState:state?.chats[state.activeChat]?.state,teamBoard:state?.teamBoard,
-        teamButtonBounds:state?.teamButtonBounds,modelRequests,receipts,rendererErrors,error:error.message},null,2)),
+        teamButtonBounds:state?.teamButtonBounds,modelRequests,modelErrors,receipts,rendererErrors,error:error.message},null,2)),
       page?.screenshot({path:join(out,'failure.png'),timeout:5_000}),
     ]);
     throw error;
@@ -280,6 +310,7 @@ try{
       {'team-a':readyA.sessionId,'team-b':readyB.sessionId});
   }
   assert.deepEqual(modelErrors,[]);
+  assert.equal(created.size,0);
   console.log('Host Team board: overlap-safe roots, off/on persistence, close and exact reconnect passed');
 } finally {
   try { await stopPeer(); } finally {
