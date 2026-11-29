@@ -329,10 +329,14 @@ impl Workbench {
             self.worker_name(worker)
         };
         let label = format!("{} · {}\n{}", title, self.t(state.label_key()), context);
+        let chosen = self.viewed_task_id() == Some(id.as_str());
         Button::new(("remote-task", i))
             .ghost()
             .w_full()
             .h(px(56.))
+            .selected(chosen)
+            .toggled(chosen)
+            .when(chosen, |el| el.bg(p.accent_soft))
             .when(!self.project_agent_active(), |el| {
                 el.rounded_none().border_b_1().border_color(p.border)
             })
@@ -434,7 +438,7 @@ impl Workbench {
         if self.remote.client() && self.remote.public_contributions {
             return false;
         }
-        !self.remote.creating && !matches!(self.navigation.current(), Some(WorkspaceItem::Task(_)))
+        true
     }
 
     fn task_scroll_wants_more(&self) -> bool {

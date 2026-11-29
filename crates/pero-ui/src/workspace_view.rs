@@ -233,18 +233,53 @@ impl Workbench {
             .child(self.chat.clone())
     }
     pub(crate) fn record_task_selection(&mut self, task: Option<String>) {
+        // A selected task stays on the project list. Opening a task tab would
+        // leave the conversation and replace the list with a detail page.
         match task {
-            Some(id) => {
-                self.navigation.open(WorkspaceItem::Task(id));
-            }
-            None => {
-                if let Some(key) = self.selected_project.clone() {
-                    self.navigation.open(WorkspaceItem::Project(key));
-                } else {
-                    self.navigation.show(WorkbenchPage::Tasks);
-                }
-            }
+            Some(_) => self.keep_task_with_list(),
+            None => self.leave_detail_only_task(),
         }
+    }
+
+    fn keep_task_with_list(&mut self) {
+        let on_project = match self.navigation.current() {
+            Some(WorkspaceItem::Project(key)) => {
+                self.selected_project.as_deref() == Some(key.as_str())
+            }
+            _ => false,
+        };
+        let on_all_tasks = self.selected_project.is_none()
+            && matches!(
+                self.navigation.route(),
+                WorkspaceRoute::Page(WorkbenchPage::Tasks)
+            );
+        if on_project || on_all_tasks {
+            return;
+        }
+        let leaving = match self.navigation.current() {
+            Some(WorkspaceItem::Task(id)) => Some(WorkspaceItem::Task(id.clone())),
+            _ => None,
+        };
+        if let Some(key) = self.selected_project.clone() {
+            self.navigation.open(WorkspaceItem::Project(key));
+        } else {
+            self.navigation.show(WorkbenchPage::Tasks);
+        }
+        if let Some(item) = leaving {
+            let _ = self.navigation.close(&item);
+        }
+    }
+
+    fn leave_detail_only_task(&mut self) {
+        let Some(item @ WorkspaceItem::Task(_)) = self.navigation.current().cloned() else {
+            return;
+        };
+        if let Some(key) = self.selected_project.clone() {
+            self.navigation.open(WorkspaceItem::Project(key));
+        } else {
+            self.navigation.show(WorkbenchPage::Tasks);
+        }
+        let _ = self.navigation.close(&item);
     }
 
     pub(crate) fn reconcile_content(&mut self, window: &mut Window, cx: &mut Context<Self>) {
