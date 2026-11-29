@@ -328,9 +328,11 @@ Session ID and, when available, the canonical descendant path such as
 `verify/checker` in the same revision. Desktop prefers the stored name
 and falls back to the Session ID for legacy or unnamed rows. Release,
 reopen and unassignment clear both; completion preserves the owner.
-Reading the board never wakes a member. Reassignment eligibility is
-unchanged (the existing chooser cannot assign to a cold native DSH
-descendant after process restart, even though its saved path displays). Desktop exposes a read-only board, tied to
+Reading the board never wakes a member. The lead can also reassign by
+exact ID to a continuable native descendant after restart, using the
+durable DSH catalog within that root. This saves one task revision but
+does not resume the assignee or send a message. Archived or foreign-root
+targets remain ineligible; legacy unique-label resolution is retained. Desktop exposes a read-only board, tied to
 the selected conversation and its live Host
 connection. The renderer state test exercises late replies without GPUI;
 the Electron fixture clicks the real Team control on two saved roots

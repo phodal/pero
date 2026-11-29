@@ -355,6 +355,42 @@ func TestOwnerPathsAreSavedWithExactIDs(t *testing.T) {
 		saved.Tasks[1].Owner != verify.ID() || saved.Tasks[1].OwnerName != "" {
 		t.Fatalf("restored ownership = %+v, %v", saved.Tasks, err)
 	}
+	opts.ID = "independent-owner-fixture"
+	foreign, err := fresh.Agents().Create(ctx, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreignDetach, err := disk.Attach(ctx, foreign.Session())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = foreignDetach() })
+	if err := board.SetEnabled(ctx, foreign, true); err != nil {
+		t.Fatal(err)
+	}
+	other, err := board.Create(ctx, foreign, NewTask{Title: "Separate task", Details: "Own separate evidence"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := board.Reassign(ctx, foreign, TaskRef{other.ID, other.Revision}, verify.ID()); !errors.Is(err, ErrMemberNotFound) {
+		t.Fatalf("foreign tree resolved a cold owner: %v", err)
+	}
+	ref := TaskRef{task.ID, reassigned.Revision}
+	unarchive := fresh.Subagents().RegisterArchivedSessionCheck(func(id harness.SessionID) bool { return id == verify.ID() })
+	if _, err := board.Reassign(ctx, root, ref, verify.ID()); !errors.Is(err, ErrMemberNotFound) {
+		t.Fatalf("archived native descendant was selected: %v", err)
+	}
+	unarchive()
+	cold, err := board.Reassign(ctx, root, ref, verify.ID())
+	if err != nil || cold.OwnerName != "verify/checker" || cold.Owner != verify.ID() || cold.Revision != ref.Revision+1 {
+		t.Fatalf("cold reassign = %+v, %v", cold, err)
+	}
+	after, err := board.Snapshot(root)
+	if err != nil || len(after.Tasks) != 2 || after.Tasks[0].Owner != verify.ID() ||
+		after.Tasks[0].OwnerName != "verify/checker" || after.Tasks[0].Revision != cold.Revision ||
+		after.Tasks[1].Revision != saved.Tasks[1].Revision {
+		t.Fatalf("cold commit changed unexpected facts: %+v, %v", after, err)
+	}
 	for _, id := range []harness.SessionID{verify.ID(), test.ID()} {
 		if _, woke := fresh.Agents().Get(id); woke {
 			t.Fatal("reading saved owner paths started an agent")
@@ -363,7 +399,7 @@ func TestOwnerPathsAreSavedWithExactIDs(t *testing.T) {
 	if requests.Load() != 4 {
 		t.Fatalf("expected only four seed prompts; got %d", requests.Load())
 	}
-	released, err := board.Update(ctx, root, TaskRef{task.ID, reassigned.Revision}, Release)
+	released, err := board.Update(ctx, root, TaskRef{task.ID, cold.Revision}, Release)
 	if err != nil || released.Owner != "" || released.OwnerName != "" {
 		t.Fatalf("release = %+v, %v", released, err)
 	}

@@ -503,22 +503,8 @@ func (r *SubagentRegistry) resolveContinuableDescendant(ctx context.Context, roo
 		if !reachable[entry.Parent] || entry.Kind != SubagentCatalogChild || entry.Mode != SubagentDescriptorContinuable {
 			continue
 		}
-		archived := false
-		for _, check := range r.archiveChecks {
-			if check(entry.ID) {
-				archived = true
-				break
-			}
-		}
-		if archived {
+		if !r.acceptsTeamOwnerLocked(entry.ID, entry.Parent) {
 			continue
-		}
-		if live, found := r.agents.Get(entry.ID); found {
-			record := r.records[entry.ID]
-			if record == nil || record.child != live || record.parent.ID() != entry.Parent ||
-				!r.parentAdmitsLocked(live) || !r.activationAcceptsInput(record) {
-				continue
-			}
 		}
 		reachable[entry.ID] = true
 		if string(entry.ID) == target {
@@ -533,4 +519,65 @@ func (r *SubagentRegistry) resolveContinuableDescendant(ctx context.Context, roo
 		return "", fmt.Errorf("harness: more than one continuable child uses label %q; select an exact session ID", target)
 	}
 	return labelMatch, nil
+}
+
+// ResolveTeamAssignee admits an exact continuable descendant from the durable
+// DSH catalog, with its display path from the same observation. Existing team
+// selectors may still use the legacy unique-label lookup. Neither path resumes
+// an Agent or creates a message.
+func (r *SubagentRegistry) ResolveTeamAssignee(ctx context.Context, root *Agent, target string) (SessionID, string, error) {
+	rows, err := r.ListAgentsDSH(ctx, root, true)
+	if err != nil && !errors.Is(err, ErrSubagentCatalogQueryUnavailable) {
+		return "", "", err
+	}
+	r.mu.RLock()
+	if r.disposed || !r.parentAdmitsLocked(root) {
+		r.mu.RUnlock()
+		return "", "", ErrSubagentAdmissionClosed
+	}
+	reachable := map[SessionID]bool{root.ID(): true}
+	for _, row := range rows {
+		canOwn := reachable[row.ParentID] && row.Kind == "child" &&
+			row.Mode == "continuable" && r.acceptsTeamOwnerLocked(row.ID, row.ParentID)
+		if string(row.ID) == target {
+			r.mu.RUnlock()
+			if canOwn {
+				return row.ID, row.Path, nil
+			}
+			// A known but ineligible exact ID cannot fall back to a label.
+			return "", "", nil
+		}
+		reachable[row.ID] = canOwn
+	}
+	r.mu.RUnlock()
+
+	id, err := r.ResolveContinuableDescendant(ctx, root, target)
+	if err != nil || id == "" {
+		return "", "", err
+	}
+	for _, row := range rows {
+		if row.ID == id {
+			if reachable[id] {
+				return id, row.Path, nil
+			}
+			return "", "", nil
+		}
+	}
+	return id, "", nil
+}
+
+// Check the mutable registry conditions shared by both Team lookup paths.
+// The caller holds the registry read lock and has verified root admission.
+func (r *SubagentRegistry) acceptsTeamOwnerLocked(id, parent SessionID) bool {
+	for _, archived := range r.archiveChecks {
+		if archived(id) {
+			return false
+		}
+	}
+	if live, found := r.agents.Get(id); found {
+		record := r.records[id]
+		return record != nil && record.child == live && record.parent.ID() == parent &&
+			r.parentAdmitsLocked(live) && r.activationAcceptsInput(record)
+	}
+	return true
 }

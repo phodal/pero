@@ -169,25 +169,26 @@ func (b Board) Reassign(ctx context.Context, caller *harness.Agent, ref TaskRef,
 		if caller != root {
 			return change{}, ErrLeadRequired
 		}
-		assignee := target
-		if assignee == "lead" {
-			assignee = root.ID()
-		}
-		if assignee != "" && assignee != root.ID() {
-			resolved, err := b.Registry.ResolveContinuableDescendant(ctx, root, string(assignee))
+		assignee, name := target, ""
+		switch assignee {
+		case "":
+		case "lead", root.ID():
+			assignee, name = root.ID(), "lead"
+		default:
+			resolved, path, err := b.Registry.ResolveTeamAssignee(ctx, root, string(assignee))
 			if err != nil {
 				return change{}, err
 			}
 			if resolved == "" {
 				return change{}, fmt.Errorf("%w: %q", ErrMemberNotFound, assignee)
 			}
-			assignee = resolved
+			assignee, name = resolved, path
 		}
 		task, err := s.reassign(ref, assignee)
 		if err != nil {
 			return change{}, err
 		}
-		task.OwnerName = b.ownerName(ctx, root, task.Owner)
+		task.OwnerName = name
 		return change{Task: &task}, nil
 	})
 }
