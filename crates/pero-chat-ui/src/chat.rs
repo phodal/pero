@@ -694,6 +694,7 @@ impl ChatPanel {
         chat.notice.observe(&event.kind, self.visible && self.active_chat == Some(index));
         let mut followup = None;
         let mut restore_queue = false;
+        let mut refresh_team = false;
         match event.kind.as_str() {
             "session_created" => {
                 chat.state = SessionState::Connecting;
@@ -783,7 +784,9 @@ impl ChatPanel {
                     followup = Some(value);
                 }
             }
-            "team_board" | "team_board_error" if active => chat.team.receive(event),
+            "team_board" | "team_board_error" | "team_board_changed" if active => {
+                refresh_team = chat.team.receive(event);
+            }
             "mcp_runtime" => {
                 if let Ok(snapshot) = serde_json::from_value::<pero_contracts::mcp_runtime::McpRuntimeSession>(event.data.clone()) {
                     if chat.mcp.as_ref().is_none_or(|current| snapshot.can_replace(current)) { chat.mcp = Some(snapshot); }
@@ -799,14 +802,10 @@ impl ChatPanel {
                 chat.pending_model = None;
             }
             "configuration_changed" => {
-                let old_team = chat.settings.options.iter().find(|option| option.id == "team").map(|option| option.current.clone());
                 if let Ok(settings) = serde_json::from_value(event.data.clone()) {
                     chat.settings = settings;
                 }
                 chat.pending_setting = None;
-                if chat.settings.options.iter().find(|option| option.id == "team").map(|option| &option.current) != old_team.as_ref() {
-                    chat.team.changed();
-                }
             }
             "session_usage" => {
                 if let Ok(usage) = serde_json::from_value(event.data.clone()) {
@@ -886,6 +885,9 @@ impl ChatPanel {
         }
         if let Some(value) = followup {
             self.command(value, cx);
+        }
+        if refresh_team {
+            self.refresh_team(cx);
         }
         if self.active_chat == Some(index)
             && (matches!(event.kind.as_str(), "session_ready" | "mcp_runtime" | "session_closed")

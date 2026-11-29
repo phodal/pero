@@ -326,6 +326,7 @@ model ReadTeamBoardCommand { action: "read_team_board"; request_id: string; thre
 model TeamBoardTask { id: string; subject: string; revision: safeint; status: "pending" | "in_progress" | "completed"; ready: boolean; owner?: string; ownerName?: string; ...Closed }
 model TeamBoard { revision: safeint; enabled: boolean; tasks: TeamBoardTask[]; ...Closed }
 model TeamBoardEvent { kind: "team_board"; ...ThreadEventBase; data: { incarnation: safeint; board: TeamBoard; ...Closed } }
+model TeamBoardChangedEvent { kind: "team_board_changed"; ...ThreadEventBase; data: { incarnation: safeint; revision: safeint; ...Closed } }
 model TeamBoardErrorEvent { kind: "team_board_error"; ...ThreadEventBase; data: { incarnation: safeint; reason: "stale" | "unsupported" | "unavailable" | "invalid_response"; ...Closed } }
 model CloseCommand { action: "close"; thread_id: string; ...Closed }
 model DeleteCommand { action: "delete"; thread_id: ThreadId; ...Closed }
@@ -646,7 +647,7 @@ model ContributorSessionEvent { kind: "contributor_session"; ...ThreadEventBase;
 union HostEvent {
   TerminalEvent,
   McpSettingsEvent, McpSettingsErrorEvent, McpRuntimeEvent, McpSessionEvent, McpSessionErrorEvent, McpResourceSelectedEvent,
-  TeamBoardEvent, TeamBoardErrorEvent,
+  TeamBoardEvent, TeamBoardErrorEvent, TeamBoardChangedEvent,
   DocumentSaveChooseEvent,DocumentSavePathEvent,DocumentSaveCancelledEvent,
   WorkspaceRestoredEvent,WorkspaceSavedEvent,WorkspaceErrorEvent,WorkspaceSourceEvent,WorkspaceSourceErrorEvent,WorkspaceResetEvent,WorkspaceSourceStoredEvent,DraftStoredEvent,
   WebOpenedEvent,WebStateEvent,WebClosedEvent,WebErrorEvent,WebChooseEvent,WebFocusedEvent,IconThemesEvent,

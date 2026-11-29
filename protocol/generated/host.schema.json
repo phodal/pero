@@ -9241,6 +9241,9 @@
           "$ref": "#/$defs/TeamBoardErrorEvent"
         },
         {
+          "$ref": "#/$defs/TeamBoardChangedEvent"
+        },
+        {
           "$ref": "#/$defs/DocumentSaveChooseEvent"
         },
         {
@@ -19059,6 +19062,61 @@
         "revision",
         "enabled",
         "tasks"
+      ],
+      "additionalProperties": false
+    },
+    "TeamBoardChangedEvent": {
+      "title": "TeamBoardChangedEvent",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "team_board_changed"
+        },
+        "version": {
+          "type": "number",
+          "const": 1
+        },
+        "request_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "thread_id": {
+          "type": "string"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "incarnation": {
+              "type": "integer"
+            },
+            "revision": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "incarnation",
+            "revision"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "kind",
+        "version",
+        "request_id",
+        "text",
+        "thread_id",
+        "data"
       ],
       "additionalProperties": false
     },

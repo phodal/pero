@@ -9,6 +9,8 @@ use serde_json::{Value, json};
 use std::sync::{Arc, Mutex, mpsc::Sender};
 
 pub(super) const CAPABILITY: &str = "pero.teamBoard";
+pub(super) const LIVE_CAPABILITY: &str = "pero.teamBoardLive";
+pub(super) const CHANGE_METHOD: &str = "_pero/team/board_changed";
 const METHOD: &str = "_pero/team/board";
 const READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(8);
 
@@ -25,6 +27,17 @@ struct Board {
     session_id: String,
     #[serde(flatten)]
     snapshot: TeamBoard,
+}
+
+pub(super) fn invalidation(params: Value, state: &McpRuntimeSession) -> Option<Value> {
+    let session = params["sessionId"].as_str()?;
+    let revision = params["revision"].as_u64()?;
+    if state.closed || state.session_id.as_deref() != Some(session)
+        || !(1..=9_007_199_254_740_991).contains(&revision)
+    {
+        return None;
+    }
+    Some(json!({"incarnation": state.incarnation, "revision": revision}))
 }
 
 fn project(response: Value, session_id: &str) -> Result<Value, &'static str> {
@@ -103,6 +116,20 @@ pub(super) fn dispatch(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn invalidation_cannot_cross_sessions_or_outlive_the_connection() {
+        let mut state = McpRuntimeSession::new("pero".into(), "a".into(), 9, 0, vec![]);
+        let hint = json!({"sessionId": "root", "revision": 4, "description": "not a projection"});
+        assert_eq!(invalidation(hint.clone(), &state), None);
+        state.session_id = Some("other".into());
+        assert_eq!(invalidation(hint.clone(), &state), None);
+        state.session_id = Some("root".into());
+        assert_eq!(invalidation(hint.clone(), &state), Some(json!({"incarnation":9,"revision":4})));
+        assert_eq!(invalidation(json!({"sessionId":"root","revision":0}), &state), None);
+        state.closed = true;
+        assert_eq!(invalidation(hint, &state), None);
+    }
 
     #[test]
     fn board_is_validated_against_the_exact_session_and_only_exposes_display_fields() {

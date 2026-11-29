@@ -340,6 +340,9 @@ async fn run(
     let notification_configuration = configuration.clone();
     let loading_history = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let notification_loading = loading_history.clone();
+    let team_live = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let notify_team_live = team_live.clone();
+    let notify_team_session = mcp_runtime.clone();
     let notify_tx = tx.clone();
     let notify_thread = thread.clone();
     let perm_tx = tx.clone();
@@ -358,6 +361,15 @@ async fn run(
                 }
                 if notification.method == "_pero/mcp/runtime" {
                     notification_observations.lock().unwrap().receive(notification.params, &notify_tx);
+                    return Ok(());
+                }
+                if notification.method == super::team_board::CHANGE_METHOD {
+                    if notify_team_live.load(std::sync::atomic::Ordering::Acquire) {
+                        let state = notify_team_session.lock().unwrap();
+                        if let Some(data) = super::team_board::invalidation(notification.params, &state) {
+                            event(&notify_tx, &notify_thread, "team_board_changed", "", data);
+                        }
+                    }
                     return Ok(());
                 }
                 if notification.method != "session/update" { return Ok(()); }
@@ -438,7 +450,10 @@ async fn run(
         .connect_with(agent, move |connection: ConnectionTo<Agent>| async move {
             let mut deferred = VecDeque::new();
             let mut capabilities = json!({"_meta": {"pero.mcpRuntime": 1, "pero.mcpToolPolicy": 1, "pero.mcpSession": 1, "pero.scienceSession": 1}});
-            if interactive { capabilities["_meta"][super::user_questions::CAPABILITY] = json!(1); }
+            if interactive {
+                capabilities["_meta"][super::user_questions::CAPABILITY] = json!(1);
+                capabilities["_meta"][super::team_board::LIVE_CAPABILITY] = json!(1);
+            }
             if app_tool_loading.is_some() { capabilities["_meta"][APP_TOOL_LOADING_CAPABILITY] = json!(1); }
             let Some(initialized) = setup_request(
                 connection.send_request(UntypedMessage::new("initialize", json!({
@@ -608,6 +623,7 @@ async fn run(
             let team_board_available = interactive && team_board_negotiated &&
                 configuration.lock().unwrap().settings.options.iter().any(|option| option.id == "team" && option.category == "team");
             if team_board_available {
+                team_live.store(true, std::sync::atomic::Ordering::Release);
                 session_data["peroTeamBoard"] = json!({"incarnation":mcp_runtime.lock().unwrap().incarnation});
             } else if let Some(data) = session_data.as_object_mut() {
                 data.remove("peroTeamBoard");

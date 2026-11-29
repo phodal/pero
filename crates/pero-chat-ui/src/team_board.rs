@@ -17,7 +17,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 pub(crate) struct TeamPanel {
     pub incarnation: Option<u64>,
     pub open: bool,
-    pending: Option<String>,
+    // The revision wanted when the request began, independently of later hints.
+    pending: Option<(String, u64)>,
+    announced: u64,
     snapshot: Option<TeamBoard>,
     failed: bool,
 }
@@ -35,10 +37,7 @@ impl TeamPanel {
     pub fn dismiss(&mut self) {
         self.open = false;
         self.pending = None;
-    }
-
-    pub fn changed(&mut self) {
-        self.dismiss();
+        self.announced = 0;
         self.snapshot = None;
         self.failed = false;
     }
@@ -50,7 +49,7 @@ impl TeamPanel {
         }
         static NEXT: AtomicU64 = AtomicU64::new(1);
         let id = format!("team-{}", NEXT.fetch_add(1, Ordering::Relaxed));
-        self.pending = Some(id.clone());
+        self.pending = Some((id.clone(), self.announced));
         self.failed = false;
         Some((incarnation, id))
     }
@@ -65,28 +64,49 @@ impl TeamPanel {
         })
     }
 
-    pub fn receive(&mut self, event: &HostEvent) {
-        if !self.open
-            || self.pending.is_none()
-            || event.request_id != self.pending
+    // True means the live panel needs another read, never that the hint itself
+    // is a snapshot. A newer hint can overtake a pending snapshot response.
+    pub fn receive(&mut self, event: &HostEvent) -> bool {
+        if !self.open || self.incarnation.is_none()
             || event.data["incarnation"].as_u64() != self.incarnation
         {
-            return;
+            return false;
         }
+        if event.kind == "team_board_changed" {
+            let Some(revision) = event.data["revision"].as_u64() else { return false };
+            if revision <= self.announced
+                || self.snapshot.as_ref().is_some_and(|board| revision <= board.revision)
+            {
+                return false;
+            }
+            self.announced = revision;
+            return self.pending.is_none();
+        }
+        let Some((id, requested)) = self.pending.as_ref() else { return false };
+        if event.request_id.as_ref() != Some(id) {
+            return false;
+        }
+        let requested = *requested;
         self.pending = None;
         if event.kind == "team_board"
             && let Ok(next) = serde_json::from_value::<TeamBoard>(event.data["board"].clone())
+            && next.revision >= requested
+            && self.snapshot.as_ref().is_none_or(|board| next.revision >= board.revision)
         {
-            self.snapshot = Some(next);
-        } else {
-            self.failed = true;
+            let behind = next.revision < self.announced;
+            if !behind {
+                self.snapshot = Some(next);
+            }
+            return behind;
         }
+        self.failed = true;
+        self.announced > requested
     }
 }
 
 #[cfg(any(target_family = "wasm", feature = "native"))]
 impl ChatPanel {
-    fn refresh_team(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn refresh_team(&mut self, cx: &mut Context<Self>) {
         let Some(chat) = self.active_chat.and_then(|i| self.chats.get_mut(i)) else {
             return;
         };
@@ -241,6 +261,36 @@ mod tests {
     use super::*;
 
     #[test]
+    fn newer_hints_are_coalesced_even_if_an_older_read_is_pending() {
+        let event = |kind, id, incarnation, revision| {
+            let mut event = HostEvent::new(kind, id, String::new());
+            event.data = json!({"incarnation": incarnation, "revision": revision,
+                "board": {"revision": revision, "enabled": true, "tasks": []}});
+            event
+        };
+        let mut panel = TeamPanel::default();
+        panel.connect(Some(3));
+        panel.open = true;
+        let old = panel.begin().unwrap().1;
+        assert!(!panel.receive(&event("team_board_changed", None, 4, 90)));
+        assert!(!panel.receive(&event("team_board_changed", None, 3, 5)));
+        assert!(!panel.receive(&event("team_board_changed", None, 3, 7)));
+        assert!(!panel.receive(&event("team_board_changed", None, 3, 6)));
+        assert!(panel.begin().is_none());
+        assert!(panel.receive(&event("team_board", Some(old), 3, 4)));
+        assert!(panel.snapshot.is_none());
+        let next = panel.begin().unwrap().1;
+        assert!(!panel.receive(&event("team_board", Some(next), 3, 7)));
+        assert_eq!(panel.snapshot.as_ref().unwrap().revision, 7);
+        assert!(!panel.receive(&event("team_board_changed", None, 3, 7)));
+        assert!(panel.receive(&event("team_board_changed", None, 3, 8)));
+        let next = panel.begin().unwrap().1;
+        assert!(!panel.receive(&event("team_board", Some(next), 3, 7)));
+        assert!(panel.failed, "inconsistent responses must not cause a read loop");
+        assert_eq!(panel.snapshot.as_ref().unwrap().revision, 7);
+    }
+
+    #[test]
     fn old_requests_cannot_show_after_switch_or_reconnect() {
         let mut panel = TeamPanel::default();
         panel.connect(Some(3));
@@ -284,7 +334,7 @@ mod tests {
             panel.snapshot.as_ref().unwrap().tasks[0].subject,
             "Refreshed original"
         );
-        panel.changed();
+        panel.dismiss();
         assert!(!panel.open);
         assert!(panel.snapshot.is_none());
     }

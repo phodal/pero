@@ -238,6 +238,7 @@ export type HostEvent =
   | McpResourceSelectedEvent
   | TeamBoardEvent
   | TeamBoardErrorEvent
+  | TeamBoardChangedEvent
   | DocumentSaveChooseEvent
   | DocumentSavePathEvent
   | DocumentSaveCancelledEvent
@@ -2516,6 +2517,17 @@ export interface TeamBoardErrorEvent {
   data: {
     incarnation: number;
     reason: "stale" | "unsupported" | "unavailable" | "invalid_response";
+  };
+}
+export interface TeamBoardChangedEvent {
+  kind: "team_board_changed";
+  version: 1;
+  request_id: string | null;
+  text: string;
+  thread_id: string;
+  data: {
+    incarnation: number;
+    revision: number;
   };
 }
 export interface DocumentSaveChooseEvent {

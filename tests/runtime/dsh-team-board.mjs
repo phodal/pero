@@ -93,6 +93,11 @@ async function read(thread,incarnation,kind='team_board'){
   assert.ok(validate(event),JSON.stringify(validate.errors));
   return event.data.board ?? event.data.reason;
 }
+function assertHint(event, incarnation, revision) {
+  const validate=ajv.getSchema(`${schema.$id}#/$defs/TeamBoardChangedEvent`);
+  assert.ok(validate(event),JSON.stringify(validate.errors));
+  assert.deepEqual(event.data,{incarnation,revision});
+}
 async function configure(thread,value){
   const after=events.length;
   send({action:'configure',thread_id:thread,config_id:'team',value});
@@ -119,8 +124,8 @@ async function checkElectron(boards, sessionIds){
     await page.exposeFunction('captureTeamReceipt',receipt=>receipts.push(receipt));
     await page.evaluate(()=>{
       window.pero.onEvent(event=>{
-        if(event.kind==='team_board' || event.kind==='team_board_error'){
-          void window.captureTeamReceipt({thread:event.thread_id,id:event.request_id,kind:event.kind});
+        if(['team_board','team_board_error','team_board_changed','turn_finished'].includes(event.kind)){
+          void window.captureTeamReceipt({thread:event.thread_id,id:event.request_id,kind:event.kind,data:event.data});
         }
       });
     });
@@ -135,14 +140,15 @@ async function checkElectron(boards, sessionIds){
       await page.mouse.click(bounds.x+bounds.width/2,bounds.y+bounds.height/2);
     };
     const active=state=>state.chats[state.activeChat];
+    const responses=()=>receipts.filter(e=>e.kind==='team_board' || e.kind==='team_board_error');
     const readBoard=async (thread,bounds)=>{
-      const before=receipts.length;
+      const before=responses().length;
       await click(state=>state[bounds]);
-      await expect.poll(()=>receipts.length,poll).toBe(before+1);
-      const receipt=receipts[before];
+      await expect.poll(()=>responses().length,poll).toBe(before+1);
+      const receipt=responses()[before];
       assert.equal(receipt.kind,'team_board');
       assert.equal(receipt.thread,thread);
-      assert.ok(receipt.id && !receipts.slice(0,before).some(old=>old.id===receipt.id));
+      assert.ok(receipt.id && !responses().slice(0,before).some(old=>old.id===receipt.id));
 
       await expect.poll(async()=>{
         const view=(await snapshot()).teamBoard;
@@ -171,8 +177,35 @@ async function checkElectron(boards, sessionIds){
       await page.screenshot({path:join(out,thread+'.png')});
     }
     assert.equal(modelRequests,originalRequests,'desktop reconnect and board reads cannot run inference');
+
+    const command=value=>page.evaluate(command=>window.pero.sessionCommand(command),value);
+    const live=async (value, expected)=>{
+      const before=receipts.length;
+      await command(value);
+      await expect.poll(()=>receipts.slice(before).filter(e=>e.kind==='team_board_changed' && e.thread===value.thread_id).length,poll).toBe(1);
+      await expect.poll(async()=>{
+        const view=(await snapshot()).teamBoard;
+        return view?.open && !view.pending && !view.failed ? view.board : null;
+      },poll).toMatchObject(expected);
+    };
+    phase='live mode-only changes, without closing the Team board';
+    const a='team-a', b='team-b';
+    await live({action:'configure',thread_id:a,config_id:'team',value:'off'},{enabled:false,tasks:[]});
+    await live({action:'configure',thread_id:a,config_id:'team',value:'on'},{enabled:true,tasks:boards[a].tasks});
+    assert.equal(modelRequests,originalRequests,'live mode changes cannot run inference');
+
+    phase='live task creation in the active root and isolation from an inactive root';
+    const before=responses().length;
+    await live({action:'prompt',thread_id:b,text:'Other root live task'}, {enabled:true,tasks:boards[a].tasks});
+    await live({action:'prompt',thread_id:a,text:'Active root live task'}, {
+      enabled:true,tasks:[boards[a].tasks[0],expect.objectContaining({subject:'Active root live task'})],
+    });
+    await expect.poll(()=>receipts.filter(e=>e.kind==='turn_finished').length,poll).toBe(2);
+    assert.deepEqual(responses().slice(before).map(e=>e.thread),[a],'inactive hints must not issue board reads');
+    assert.equal(modelRequests,originalRequests+4,'only the two explicit live fixture turns can run inference');
+    await page.screenshot({path:join(out,'team-live.png')});
     assert.deepEqual(rendererErrors,[]);
-    console.log('Electron Team board: real clicks on two saved roots, exact repeated task IDs and zero inference');
+    console.log('Electron Team board: real clicks on two saved roots, live mode and task updates, no extra inference');
   } catch(error) {
     const state=await snapshot?.().catch(()=>null);
     await Promise.allSettled([
@@ -198,11 +231,20 @@ try{
   assert.deepEqual(await read('team-a',a),{revision:0,enabled:false,tasks:[]});
   assert.equal(await read('team-b',a,'team_board_error'),'stale');
   assert.equal(modelRequests,0,'reads of a board cannot cause model inference');
-  for(const thread of ['team-a','team-b']){
+  for(const [thread,incarnation] of [['team-a',a],['team-b',b]]){
+    const configStart=events.length;
     await configure(thread,'on');
+    const modeHint=await waitKind(thread,'team_board_changed',configStart);
+    const empty=await read(thread,incarnation);
+    assert.deepEqual(empty.tasks,[]);
+    assertHint(modeHint,incarnation,empty.revision);
     const after=events.length;
     send({action:'prompt',thread_id:thread,text:`Task from ${thread}`});
+    const taskHint=await waitKind(thread,'team_board_changed',after);
     await waitKind(thread,'turn_finished',after);
+    const current=await read(thread,incarnation);
+    assert.ok(current.revision>empty.revision);
+    assertHint(taskHint,incarnation,current.revision);
   }
   const first=await read('team-a',a);
   const second=await read('team-b',b);
