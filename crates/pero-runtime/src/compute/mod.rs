@@ -15,7 +15,7 @@ mod slurm;
 mod ssh;
 pub use compose::{ComposeDeployment, ComposeEvidence, ComposeMember};
 pub use receipt::{ProcessReceipt, store_batch_receipt, store_process_receipt};
-pub use slurm::{SlurmInvocation, SlurmSite};
+pub use slurm::{SlurmInvocation, SlurmSite, gateway_state, reported_job_id};
 pub use ssh::{CollectedFile, RemoteProcessObservation, SshProbe, SshTransport, StagedFile};
 mod local;
 use crate::environments::{Identity, ResourceBinding};

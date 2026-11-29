@@ -90,6 +90,13 @@ struct Output {
     path: String,
     sha256: ContentDigest,
     reference: String,
+    /// False when the bytes stayed at `reference` and were not copied locally.
+    #[serde(default = "output_was_copied")]
+    copied: bool,
+}
+
+fn output_was_copied() -> bool {
+    true
 }
 
 impl Attempt {
@@ -272,7 +279,15 @@ impl Owner<'_> {
             }
         }
         attempts.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
-        Ok(serde_json::json!({"available":true,"attempts":attempts,"probe":self.probe}))
+        let gateway = gateway_state(
+            self.probe
+                .as_ref()
+                .and_then(|probe| probe.get("cluster"))
+                .and_then(|value| value.as_str()),
+        );
+        Ok(
+            serde_json::json!({"available":true,"attempts":attempts,"probe":self.probe,"gateway":gateway}),
+        )
     }
     fn view(&self, a: &Attempt) -> Result<serde_json::Value, String> {
         let use_state = self
@@ -292,7 +307,7 @@ impl Owner<'_> {
         Ok(
             serde_json::json!({"id":a.id,"clusterId":a.cluster.id,"host":a.cluster.host,"scheduler":a.cluster.scheduler,"account":a.cluster.account,"partition":a.cluster.partition,"directory":a.directory,"digest":a.digest,
             "samples":a.input.samples(),"repetitions":a.input.repetitions(),"useState":use_state,"state":a.display_state(),"logs":{"stdout":logs("stdout.log"),"stderr":logs("stderr.log")},
-            "outputs":a.outputs,"collected":!a.outputs.is_empty(),"collectionComplete":a.collection_complete(),"error":a.error.as_ref().or(a.collection_error.as_ref()),"exitCode":a.process.as_ref().and_then(|p| p.exit_code),"jobId":a.batch.as_ref().map(|b| b.job_id)}),
+            "outputs":a.outputs,"collected":!a.outputs.is_empty(),"collectionComplete":a.collection_complete(),"error":a.error.as_ref().or(a.collection_error.as_ref()),"exitCode":a.process.as_ref().and_then(|p| p.exit_code),"jobId":reported_job_id(a.batch.as_ref().map(|b| b.job_id))}),
         )
     }
     fn apply(&mut self, request: Request) -> Result<serde_json::Value, String> {
@@ -310,6 +325,12 @@ impl Owner<'_> {
                     .join(".remote/artifacts")
                     .join(id.as_str())
                     .join(format!("{}-{}", digest.as_str(), output.path));
+                if !output.copied {
+                    return Err(format!(
+                        "Output {} remains at {} and was not copied",
+                        output.path, output.reference
+                    ));
+                }
                 let bytes = fs::read(path).map_err(|e| e.to_string())?;
                 use sha2::{Digest, Sha256};
                 if format!("{:x}", Sha256::digest(&bytes)) != digest.as_str() {
@@ -573,29 +594,29 @@ impl Owner<'_> {
                         match transport.collect(&a.directory, &[name]) {
                             Ok(files) => {
                                 for file in files {
-                                    let target = directory.join(format!(
-                                        "{}-{}",
-                                        file.sha256.as_str(),
-                                        file.name
-                                    ));
-                                    if !target.exists() {
-                                        let mut out = fs::OpenOptions::new()
-                                            .write(true)
-                                            .create_new(true)
-                                            .open(target)
-                                            .map_err(|e| e.to_string())?;
-                                        out.write_all(&file.bytes)
-                                            .and_then(|_| out.sync_all())
-                                            .map_err(|e| e.to_string())?;
+                                    let received = receive_output(id.as_str(), &file)?;
+                                    if received.copied {
+                                        let target = directory.join(format!(
+                                            "{}-{}",
+                                            received.sha256.as_str(),
+                                            received.path
+                                        ));
+                                        if !target.exists() {
+                                            let mut out = fs::OpenOptions::new()
+                                                .write(true)
+                                                .create_new(true)
+                                                .open(target)
+                                                .map_err(|e| e.to_string())?;
+                                            out.write_all(&received.bytes)
+                                                .and_then(|_| out.sync_all())
+                                                .map_err(|e| e.to_string())?;
+                                        }
                                     }
                                     a.outputs.push(Output {
-                                        path: file.name,
-                                        reference: format!(
-                                            "compute:{}:{}",
-                                            id.as_str(),
-                                            file.sha256.as_str()
-                                        ),
-                                        sha256: file.sha256,
+                                        path: received.path,
+                                        reference: received.reference,
+                                        sha256: received.sha256,
+                                        copied: received.copied,
                                     });
                                 }
                             }

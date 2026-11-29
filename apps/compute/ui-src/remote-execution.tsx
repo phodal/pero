@@ -33,6 +33,7 @@ const messages: AppMessages = {
   loading: { en: 'Loading remote execution evidence…', zh: '正在读取远程执行证据…' },
   busy: { en: 'Waiting for Host…', zh: '正在等待 Host…' },
   unavailable: { en: 'Remote execution is unavailable in this Host.', zh: '当前 Host 无法提供远程执行。' },
+  gatewayUnavailable: { en: 'No Slurm controller identity has been observed. No job will be submitted.', zh: '尚未观察到 Slurm 控制器身份，不会提交作业。' },
   retained: { en: 'The previous observation is retained.', zh: '已保留上次观察。' },
   requestFailed: { en: 'The request failed. Refresh or observe the original execution to reconcile its state.', zh: '本次请求失败。请刷新或读取原执行状态进行核对。' },
   submissionUnknown: { en: 'The submission reply was lost. Refresh or observe this original attempt; do not submit another copy.', zh: '未收到提交回执。请刷新或读取这次原始尝试，不要重复提交。' },
@@ -78,7 +79,7 @@ export type RemoteAttempt = {
   logs: { stdout: string; stderr: string }; outputs: { path: string; sha256: string; reference: string }[];
   error?: string; exitCode?: number; jobId?: number; collected: boolean; collectionComplete: boolean; account?: string; partition?: string;
 };
-type RemoteState = { available: boolean; error?: string; attempts: RemoteAttempt[];
+type RemoteState = { available: boolean; error?: string; attempts: RemoteAttempt[]; gateway?: 'unavailable' | 'ready';
   probe?: { clusterId: string; endpoint?: string; host: string; platform: string; python: string; cluster?: string } };
 
 export function RemoteExecution({ active, clusters, selectedClusterId, onManage }: {
@@ -179,6 +180,7 @@ export function RemoteExecution({ active, clusters, selectedClusterId, onManage 
             <Button variant="primary" disabled={disabled || !cluster} onClick={prepare}>{t('prepare')}</Button></div>
         </form>
         <p className="compute-help">{t('connectionHelp')}</p>
+        {cluster?.scheduler === 'slurm' && state?.available && state.gateway !== 'ready' ? <Feedback kind="warning" variant="block">{t('gatewayUnavailable')}</Feedback> : null}
         {cluster?.scheduler === 'slurm' || !cluster?.scheduler ? <MetadataList items={[
           { id: 'resources', label: t('resources'), value: t('resourceValue') },
           { id: 'account', label: t('account'), value: cluster?.account || t('siteDefault') },
