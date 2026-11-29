@@ -132,6 +132,7 @@ type Server struct {
 	science             func(context.Context, *harness.Agent, json.RawMessage) (any, error)
 	scientificReviewer  *scientificreviewer.App
 	teamBoard           *team.Board
+	teamBoardLive       bool
 }
 
 type clientResponse struct {

@@ -49,6 +49,7 @@ func (s *Server) negotiateMCPRuntime(raw json.RawMessage) error {
 				ToolPolicy     int `json:"pero.mcpToolPolicy"`
 				Session        int `json:"pero.mcpSession"`
 				AppToolLoading int `json:"pero.appToolLoading"`
+				TeamBoardLive  int `json:"pero.teamBoardLive"`
 			} `json:"_meta"`
 		} `json:"clientCapabilities"`
 	}
@@ -59,6 +60,7 @@ func (s *Server) negotiateMCPRuntime(raw json.RawMessage) error {
 	}
 	s.mu.Lock()
 	s.mcpRuntime = params.Capabilities.Meta.Runtime == 1
+	s.teamBoardLive = s.teamBoard != nil && params.Capabilities.Meta.TeamBoardLive == 1
 	s.mcpToolPolicy = params.Capabilities.Meta.ToolPolicy == 1
 	s.mcpSession = params.Capabilities.Meta.Session == 1
 	s.appToolLoading = s.registerAppDeferredTools != nil && params.Capabilities.Meta.AppToolLoading == 1

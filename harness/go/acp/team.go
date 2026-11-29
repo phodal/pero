@@ -11,6 +11,23 @@ import (
 
 const teamBoardCapability = "pero.teamBoard"
 const teamBoardMethod = "_pero/team/board"
+const teamBoardChanged = "_pero/team/board_changed"
+
+func (s *Server) projectTeamChange(root harness.SessionID, event harness.Event) {
+	revision, ok := team.ChangeRevision(root, event)
+	if !ok || revision > maxJSONSafeInteger {
+		return
+	}
+	s.mu.Lock()
+	negotiated, writer := s.teamBoardLive, s.writer
+	s.mu.Unlock()
+	if negotiated && writer != nil {
+		_ = writer.write(map[string]any{
+			"jsonrpc": "2.0", "method": teamBoardChanged,
+			"params": map[string]any{"sessionId": root, "revision": revision},
+		})
+	}
+}
 
 func (s *Server) teamBoardRequest(raw json.RawMessage) (any, *rpcError) {
 	if s.teamBoard == nil {

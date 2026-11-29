@@ -9,6 +9,18 @@ import (
 	"github.com/phodal/pero/harness/go/harness"
 )
 
+// ChangeRevision identifies a journal update that actually belongs to this
+// root. A fork may retain another root's records as historical context.
+func ChangeRevision(root harness.SessionID, event harness.Event) (uint64, bool) {
+	if event.Type != eventType || event.Seq == 0 {
+		return 0, false
+	}
+	var source struct {
+		Root harness.SessionID `json:"root"`
+	}
+	return event.Seq, json.Unmarshal(event.Data, &source) == nil && source.Root == root
+}
+
 func fold(root harness.SessionID, events []harness.Event) (state, error) {
 	board := state{tasks: []Task{}}
 	for _, event := range events {

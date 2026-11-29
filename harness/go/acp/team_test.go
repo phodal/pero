@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"net"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -174,9 +175,13 @@ func TestTeamModeACPWire(t *testing.T) {
 		t.Fatalf("disable must hide retained tasks at a later revision: %+v", hidden)
 	}
 	assertTools(server, a, 0)
+	if len(wire.teamChanges) != 0 {
+		t.Fatal("Team hints must not reach a client that did not opt in")
+	}
 	stop()
 
 	server, wire, stop = start(true)
+	wire.rpc("initialize", map[string]any{"protocolVersion": 1, "clientCapabilities": map[string]any{"_meta": map[string]int{"pero.teamBoardLive": 1}}})
 	check(wire.rpc("session/load", map[string]any{"sessionId": a, "cwd": cwd, "mcpServers": []any{}}), "off", "b")
 	check(wire.rpc("session/load", map[string]any{"sessionId": b, "cwd": cwd, "mcpServers": []any{}}), "on", "a")
 	assertTools(server, a, 0)
@@ -185,12 +190,25 @@ func TestTeamModeACPWire(t *testing.T) {
 	if reopened.Revision != hidden.Revision || len(reopened.Tasks) != 0 {
 		t.Fatalf("restart changed hidden board snapshot: %+v", reopened)
 	}
+	if len(wire.teamChanges) != 0 {
+		t.Fatalf("quiet reads and load must not send live hints: %s", wire.teamChanges)
+	}
 	check(set(wire, a, "team", "on"), "on", "b")
 	assertTools(server, a, 4)
-	if enabled := checkProjection(wire); enabled.Revision <= reopened.Revision {
+	enabled := checkProjection(wire)
+	if enabled.Revision <= reopened.Revision {
 		t.Fatalf("re-enable must advance the board revision: %+v", enabled)
 	}
 	assertTools(server, b, 4)
+	if len(wire.teamChanges) != 1 {
+		t.Fatalf("expected exactly one hint for the mode change, got %s", wire.teamChanges)
+	}
+	var hint map[string]json.RawMessage
+	if err := json.Unmarshal(wire.teamChanges[0], &hint); err != nil ||
+		len(hint) != 2 || string(hint["sessionId"]) != `"`+a+`"` ||
+		string(hint["revision"]) != strconv.FormatUint(enabled.Revision, 10) {
+		t.Fatalf("hint must carry only the exact root and revision: %s", wire.teamChanges[0])
+	}
 	stop()
 
 	server, wire, _ = start(false)
