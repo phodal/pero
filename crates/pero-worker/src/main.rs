@@ -269,19 +269,30 @@ fn run() -> Result<(), String> {
     let instance_id = uuid::Uuid::new_v4().to_string();
     backoff = ReconnectBackoff::default();
     let mut idle = false;
+    let mut report_agents = config.remote_bridge.is_none();
+    let mut last_report = None;
     loop {
-        if journal.state.pending_claim.is_none() {
-            journal.state.pending_claim = Some(Claim {
-                request_id: uuid::Uuid::new_v4().to_string(),
-                instance_id: instance_id.clone(),
-                runtime_pod_uid: runtime_pod_uid.clone(),
-            });
-        }
-        journal.save()?;
-        let started = Instant::now();
-        let claim = journal.state.pending_claim.as_ref().unwrap();
-        let request_id = claim.request_id.clone();
-        let claimed = match control.claim(claim) {
+        let (started, claimed) = match (|| {
+            if report_agents {
+                let agents = config.available_agents()?;
+                if last_report.as_ref() != Some(&agents) {
+                    report_agents = control.sync_agent_availability(&agents)?;
+                    last_report = Some(agents);
+                    idle = false;
+                }
+            }
+            if journal.state.pending_claim.is_none() {
+                journal.state.pending_claim = Some(Claim {
+                    request_id: uuid::Uuid::new_v4().to_string(),
+                    instance_id: instance_id.clone(),
+                    runtime_pod_uid: runtime_pod_uid.clone(),
+                });
+            }
+            journal.save()?;
+            let started = Instant::now();
+            let claim = journal.state.pending_claim.as_ref().unwrap();
+            control.claim(claim).map(|run| (started, run))
+        })() {
             Ok(claimed) => {
                 backoff = ReconnectBackoff::default();
                 claimed
@@ -299,11 +310,15 @@ fn run() -> Result<(), String> {
             }
             Err(error) => return Err(error.into()),
         };
-        journal.state.pending_claim = None;
+        let request_id = journal.state.pending_claim.take().unwrap().request_id;
         let Some(run) = claimed else {
             journal.save()?;
             if !idle {
-                progress(LocalWorkerStatus::Idle, "Ready for assigned tasks", None);
+                if last_report.as_ref().is_some_and(Vec::is_empty) {
+                    progress(LocalWorkerStatus::Unavailable, "No authorized Agent is currently installed for a local workspace", None);
+                } else {
+                    progress(LocalWorkerStatus::Idle, "Ready for assigned tasks", None);
+                }
                 idle = true;
             }
             if once {

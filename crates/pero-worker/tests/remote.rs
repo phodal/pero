@@ -46,6 +46,7 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
 
 #[derive(Default)]
 struct CloudState {
+    agent_reports: Vec<Value>,
     run: Value,
     events: Vec<Value>,
     renewals: usize,
@@ -185,7 +186,10 @@ impl Fixture {
                     };
                     let mut state = cloud.lock().unwrap();
                     let mut status = "200 OK";
-                    let response = if path.ends_with("/claims") {
+                    let response = if path.ends_with("/agent-availability") {
+                        state.agent_reports.push(body);
+                        json!({})
+                    } else if path.ends_with("/claims") {
                         state.claim_keys.push((
                             body["request_id"].as_str().unwrap().into(),
                             body["instance_id"].as_str().unwrap().into(),
@@ -316,6 +320,7 @@ fn executes_once_with_durable_events_and_no_cloud_token_in_agent() {
         String::from_utf8_lossy(&output.stderr)
     );
     let state = fixture.state.lock().unwrap();
+    assert_eq!(state.agent_reports, vec![json!({"agents":[{"workspace_key":"fixture","agent_id":"fixture"}]})]);
     assert_eq!(state.completion.as_ref().unwrap()["outcome"], "succeeded");
     assert!(
         state
