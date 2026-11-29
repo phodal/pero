@@ -6,9 +6,10 @@ import { run } from './run.mjs';
 import { prepareWebBackend, webBackend } from './gpui-web.mjs';
 import {patchedKit,prepareKit} from './gpui-kit.mjs';
 import {fastBackend,prepareFastBackend} from './gpui-fast.mjs';
+import {fastMacos,preMacos,prepareMacosBackends} from './gpui-macos.mjs';
 export {kit} from './gpui-kit.mjs';
 
-const patchedCrates = ['gpui-kit', 'gpui-base', 'gpui-component', 'gpui-component-macros', 'gpui-kit-assets', 'gpui-webview', 'gpui-pre-web', 'gpui-fast'];
+const patchedCrates = ['gpui-kit', 'gpui-base', 'gpui-component', 'gpui-component-macros', 'gpui-kit-assets', 'gpui-webview', 'gpui-pre-web', 'gpui-fast', 'gpui-pre-macos', 'gpui-fast-macos'];
 
 export function cargoArgs(args) {
   const crates = { 'gpui-kit': 'kit', 'gpui-base': 'base', 'gpui-component': 'component',
@@ -17,7 +18,9 @@ export function cargoArgs(args) {
   return [...toolchain, ...Object.entries(crates).flatMap(([name, path]) => [
     '--config', `patch.crates-io.${name}.path=${JSON.stringify(resolve(patchedKit, 'crates', path))}`,
   ]), '--config', `patch.crates-io.gpui-pre-web.path=${JSON.stringify(webBackend)}`,
-  '--config', `patch.crates-io.gpui-fast.path=${JSON.stringify(fastBackend)}`, ...args];
+  '--config', `patch.crates-io.gpui-fast.path=${JSON.stringify(fastBackend)}`,
+  '--config', `patch.crates-io.gpui-pre-macos.path=${JSON.stringify(preMacos)}`,
+  '--config', `patch.crates-io.gpui-fast-macos.path=${JSON.stringify(fastMacos)}`, ...args];
 }
 
 function lockUsesRegistryGpui() {
@@ -36,6 +39,7 @@ export async function ensureGpuiLock() {
   await prepareKit();
   await prepareWebBackend();
   await prepareFastBackend();
+  await prepareMacosBackends();
   if (!lockUsesRegistryGpui()) return;
   const lock = resolve(root, 'Cargo.lock');
   const backup = resolve(tmpdir(), `pero-Cargo.lock.${process.pid}`);

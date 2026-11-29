@@ -1,0 +1,29 @@
+--- a/src/window.rs
++++ b/src/window.rs
+@@ -897,7 +897,7 @@
+         let screen_frame = self
+             .native_window()
+             .screen()
+-            .map_or_default(|screen| screen.visibleFrame());
++            .map(|screen| screen.visibleFrame()).unwrap_or_default();
+         bounds.size == rect_to_size(screen_frame)
+     }
+ 
+@@ -958,7 +958,7 @@
+         let NSSize { width, height } = self
+             .native_window()
+             .contentView()
+-            .map_or_default(|view| view.frame().size);
++            .map(|view| view.frame().size).unwrap_or_default();
+         size(px(width as f32), px(height as f32))
+     }
+ 
+@@ -1070,7 +1070,7 @@
+             let target_screen = target_screen.or_else(|| NSScreen::mainScreen(marker));
+             let screen_frame = target_screen
+                 .as_ref()
+-                .map_or_default(|screen| screen.frame());
++                .map(|screen| screen.frame()).unwrap_or_default();
+ 
+             let window_rect = NSRect::new(
+                 NSPoint::new(
