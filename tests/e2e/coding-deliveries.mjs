@@ -48,10 +48,10 @@ async function publishReviewedDelivery(endpoint, project, owner, operator) {
   const base = '7f4425c9'.repeat(5);
   const patch = 'diff --git a/api.py b/api.py\n+def archive(id): ...\n';
   const digest = content => createHash('sha256').update(content).digest('hex');
-  for (const stage of ['analysis', 'implementation', 'verification']) {
+  async function complete(stage, tags = []) {
     const task = await api('/api/v1/tasks', operator, {
       title: 'Evidence ' + stage, prompt: 'Produce an output', acceptance: 'Retain the output',
-      project_id: project, workspace_key: 'task-inbox', agent_id: 'fixture',
+      project_id: project, workspace_key: 'task-inbox', agent_id: 'fixture', tags,
     }, project + '-evidence-' + stage);
     const run = await api('/api/v1/tasks/' + task.id + '/dispatch', operator, { worker_id: projectWorker.worker.id }, task.id);
     const instance_id = 'delivery-fixture';
@@ -62,6 +62,8 @@ async function publishReviewedDelivery(endpoint, project, owner, operator) {
     });
     stages[stage] = { task_id: task.id, run_id: run.id, generation: run.generation };
   }
+  await complete('analysis');
+  await complete('implementation');
   const manifest = { title: 'Reviewed archive and restore', base_sha: base, analysis: stages.analysis, implementation: stages.implementation };
   const delivery = await api(endpoint, owner, manifest, 'reviewed-delivery');
   const route = endpoint + '/' + delivery.id;
@@ -70,6 +72,7 @@ async function publishReviewedDelivery(endpoint, project, owner, operator) {
   await publish('proposal', stages.analysis, 'Archive and restore the Task Inbox.');
   await publish('candidate', stages.implementation, patch);
   await api(route + '/review', reviewer.token, { approved: true, base_sha: base, patch_sha256: digest(patch) });
+  await complete('verification', ['delivery:' + delivery.id, 'candidate-sha256:' + digest(patch)]);
   await api(route, owner, { ...manifest, verification: stages.verification }, '', 'PUT');
   await publish('report', stages.verification, JSON.stringify({
     passed: true, base_sha: base, patch_sha256: digest(patch), checks: ['HTTP', 'SQLite'],

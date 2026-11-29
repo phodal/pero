@@ -89,10 +89,12 @@ class ProjectDelivery:
     def verify(self, worker, repo, wait, launch):
         label = "verify-reviewed-inbox"
         operation = self.id + "-verify"
+        approved_patch = json.loads((self.output / "approval.json").read_text())["patch_sha256"]
         task = self.api.call("POST", "/api/client/v1/tasks", {
             "title": label, "prompt": "Run the independent Task Inbox verifier on the approved candidate.",
             "acceptance": "Record the exact verified candidate and executed HTTP/SQLite checks.",
             "project_id": self.project, "workspace_key": "verification", "agent_id": "inbox-verifier",
+            "tags": [f"delivery:{self.id}", f"candidate-sha256:{approved_patch}"],
         }, operation + "-task")
         dispatch_key = operation + "-dispatch"
         run = self.api.call("POST", f"/api/client/v1/tasks/{task['id']}/dispatch",
@@ -120,7 +122,7 @@ class ProjectDelivery:
                 renewal = worker[1].call("POST", route + "/renew", params)
                 if renewal.get("cancel_requested"):
                     verify.terminate()
-                    verify.wait(timeout=5)
+                    verify.wait(timeout=8)
                     return "cancelled"
                 return None
             return "succeeded" if verify.returncode == 0 else "failed"

@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import select
+import signal
 import sqlite3
 import subprocess
 import sys
@@ -109,6 +110,9 @@ def main():
     args = parser.parse_args()
     if not __debug__:
         parser.error("run with Python assertions enabled")
+    def cancel(signum, _frame):
+        raise SystemExit(128 + signum)
+    signal.signal(signal.SIGTERM, cancel)
     patch = args.patch.read_bytes()
     approved = json.loads(args.approval.read_text())
     digest = hashlib.sha256(patch).hexdigest()

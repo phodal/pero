@@ -527,6 +527,7 @@ os.execve(str(root/'pero-worker'),[str(root/'pero-worker')],env)
         wait_for(lambda: task_view(codex_task)['run']['status'] == 'running', 'Codex began implementation', timeout=35)
         current.kill()
         assert current.wait(timeout=8) == -signal.SIGKILL
+        assert task_view(codex_task)['run']['status'] == 'running', 'Codex finished before its orchestrator stopped'
         current = orchestrate('orchestrator-coding')
         assert coding_run() == coding_ref
         codex_run = task_view(codex_task)['run']
