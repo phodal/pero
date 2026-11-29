@@ -49,7 +49,7 @@ func (a *API) clientWorkers(w http.ResponseWriter, r *http.Request) {
 		failure(w, err)
 		return
 	}
-	respond(w, 200, map[string]any{"workers": workers})
+	respondWorkers(w, r, workers)
 }
 
 func (a *API) createClient(w http.ResponseWriter, r *http.Request) {

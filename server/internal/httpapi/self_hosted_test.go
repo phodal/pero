@@ -21,6 +21,7 @@ func TestScopedTaskCreationAndWorkerObservation(t *testing.T) {
 	}
 	device := store.WorkerEnrollmentRequest{DeviceID: "device", RequestID: "enroll", Name: "Research machine", Projects: []string{"team", "private"}, EnrollmentSecret: strings.Repeat("ab", 32), Capabilities: []store.WorkerCapability{
 		{ProjectID: "team", WorkspaceKey: "repo", AgentID: "fixture"},
+		{ProjectID: "team", WorkspaceKey: "repo", AgentID: "second"},
 		{ProjectID: "private", WorkspaceKey: "secret", AgentID: "fixture"},
 	}}
 	worker := parse[workerCredential](t, request(t, api, "POST", "/api/client/v1/workers", alice.Token, device, "", 200))
@@ -28,7 +29,7 @@ func TestScopedTaskCreationAndWorkerObservation(t *testing.T) {
 		Workers []store.Worker `json:"workers"`
 	}
 	listed := parse[workerList](t, request(t, api, "GET", "/api/client/v1/workers", bob.Token, nil, "", 200)).Workers[0]
-	if listed.Presence.State != store.WorkerUnknown || len(listed.Capabilities) != 1 || listed.Capabilities[0].ProjectID != "team" || len(listed.Projects) != 1 {
+	if listed.Presence.State != store.WorkerUnknown || len(listed.Capabilities) != 2 || listed.AvailableCapabilities != nil || listed.Capabilities[0].ProjectID != "team" || len(listed.Projects) != 1 {
 		t.Fatalf("uncontacted/scoped machine: %+v", listed)
 	}
 	claim := map[string]any{"request_id": "idle", "instance_id": "one"}
@@ -62,6 +63,37 @@ func TestScopedTaskCreationAndWorkerObservation(t *testing.T) {
 	other := parse[store.Task](t, request(t, api, "POST", "/api/client/v1/tasks", bob.Token, spec, "create", 201))
 	if other.ID == task.ID {
 		t.Fatal("creation receipt leaked across principals")
+	}
+	report := func(agents []store.WorkerAgent) {
+		request(t, api, "PUT", "/api/worker/v1/agent-availability", worker.Token, map[string]any{"agents": agents}, "", 200)
+	}
+	report([]store.WorkerAgent{
+		{WorkspaceKey: "repo", AgentID: "fixture"},
+		{WorkspaceKey: "repo", AgentID: "unauthorized"},
+		{WorkspaceKey: "secret", AgentID: "fixture"},
+	})
+	legacyList := parse[workerList](t, request(t, api, "GET", "/api/client/v1/workers", bob.Token, nil, "", 200))
+	if legacyList.Workers[0].AvailableCapabilities != nil {
+		t.Fatal("default Worker listing must retain the existing wire shape")
+	}
+	listed = parse[workerList](t, request(t, api, "GET", "/api/client/v1/workers?view=observed", bob.Token, nil, "", 200)).Workers[0]
+	if listed.AvailableCapabilities == nil || len(*listed.AvailableCapabilities) != 1 ||
+		(*listed.AvailableCapabilities)[0] != (store.WorkerCapability{ProjectID: "team", WorkspaceKey: "repo", AgentID: "fixture"}) {
+		t.Fatalf("availability must intersect enrollment and caller grants: %+v", listed)
+	}
+	for _, agent := range []string{"second", "unauthorized"} {
+		candidate := spec
+		candidate.AgentID = agent
+		unavailable := parse[store.Task](t, request(t, api, "POST", "/api/client/v1/tasks", alice.Token, candidate, "create-"+agent, 201))
+		request(t, api, "POST", "/api/client/v1/tasks/"+unavailable.ID+"/dispatch", alice.Token, map[string]any{"worker_id": worker.Worker.ID}, "reject-"+agent, 409)
+		request(t, api, "POST", "/api/client/v1/tasks/"+unavailable.ID+"/dispatch", alice.Token, map[string]any{}, "queue-"+agent, 200)
+	}
+	claim["request_id"] = "unavailable-agents"
+	noRun := parse[struct {
+		Run *store.Run `json:"run"`
+	}](t, request(t, api, "POST", "/api/worker/v1/claims", worker.Token, claim, "", 200))
+	if noRun.Run != nil {
+		t.Fatalf("claim took a Run for an unavailable or unauthorized Agent: %+v", noRun.Run)
 	}
 	run := parse[store.Run](t, request(t, api, "POST", "/api/client/v1/tasks/"+task.ID+"/dispatch", alice.Token, map[string]any{"worker_id": worker.Worker.ID}, "dispatch", 200))
 	claim["request_id"] = "execute"

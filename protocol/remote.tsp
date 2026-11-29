@@ -108,6 +108,7 @@ model Worker {
   enabled?: boolean;
   occupied?: boolean;
   capabilities?: WorkerCapability[];
+  available_capabilities?: WorkerCapability[];
   current_run_id?: string;
   current_task_id?: string;
   current_run_status?: RunStatus;
@@ -164,6 +165,8 @@ model RemoteConnection {
 }
 model ProvisionWorker { name: string; projects: string[]; labels?: string[]; ...Closed }
 model WorkerCapability { project_id: Id; workspace_key: Id; agent_id: Id; ...Closed }
+model WorkerAgent { workspace_key: Id; agent_id: Id; ...Closed }
+model WorkerAgentAvailability { @maxItems(256) agents: WorkerAgent[]; ...Closed }
 model EnrollWorker { device_id: Id; request_id: Id; name: string; projects: string[]; capabilities: WorkerCapability[]; @minLength(64) @maxLength(64) enrollment_secret: string; ...Closed }
 model DisableWorkerResult { disabled: boolean; ...Closed }
 model WorkerCredential { worker: Worker; token: string; ...Closed }
@@ -212,4 +215,4 @@ model RuntimeBinding {
 model SandboxDispatchResult { run: Run; runtime: RuntimeBinding; ...Closed }
 
 @oneOf
-union RemoteProtocol { TaskSpec, Task, Run, Worker, RunEvent, RemoteState, TaskPage, EventReceipt, ProvisionWorker, EnrollWorker, WorkerCapability, DisableWorkerResult, WorkerCredential, ClientCredential, Identity, GitHubStatus, GitHubSyncResult, Dispatch, Claim, ClaimResult, LeaseIdentity, RenewResult, EventBatch, Complete, RuntimeBinding, SandboxDispatchResult, ErrorResponse }
+union RemoteProtocol { TaskSpec, Task, Run, Worker, RunEvent, RemoteState, TaskPage, EventReceipt, ProvisionWorker, EnrollWorker, WorkerCapability, WorkerAgentAvailability, DisableWorkerResult, WorkerCredential, ClientCredential, Identity, GitHubStatus, GitHubSyncResult, Dispatch, Claim, ClaimResult, LeaseIdentity, RenewResult, EventBatch, Complete, RuntimeBinding, SandboxDispatchResult, ErrorResponse }

@@ -1,9 +1,20 @@
 package httpapi
 
 import (
-	"github.com/phodal/pero/server/internal/store"
 	"net/http"
+
+	"github.com/phodal/pero/server/internal/store"
 )
+
+func respondWorkers(w http.ResponseWriter, r *http.Request, workers []store.Worker) {
+	// Released Desktop clients validate Worker objects against a closed schema.
+	if r.URL.Query().Get("view") != "observed" {
+		for i := range workers {
+			workers[i].AvailableCapabilities = nil
+		}
+	}
+	respond(w, http.StatusOK, map[string]any{"workers": workers})
+}
 
 func (a *API) enrollWorker(w http.ResponseWriter, r *http.Request) {
 	var request store.WorkerEnrollmentRequest
