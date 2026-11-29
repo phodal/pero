@@ -20,16 +20,20 @@ func TestDeepSeekFilesReclaimsOnlyExactOwnedNearExpiryReceipt(t *testing.T) {
 	for _, tc := range []struct {
 		name, failure      string
 		enabled, malformed bool
-		budget             int
-		want               string
+		budget, first429   int
+		retryAfter, want   string
 	}{
-		{"owned", "storage_quota_exceeded", true, false, 5, "POST,GET,DELETE,POST,file"},
-		{"rate limit", "rate_limit_error", true, false, 5, "POST,base64"},
-		{"authentication", "authentication_error", true, false, 5, "POST,base64"},
-		{"persistent quota", "file_count_limit_exceeded", true, false, 5, "POST,GET,DELETE,POST,base64"},
-		{"off by default", "storage_quota_exceeded", false, false, 5, "POST,base64"},
-		{"malformed shared listing", "storage_quota_exceeded", true, true, 5, "POST,GET,base64"},
-		{"insufficient recovery budget", "storage_quota_exceeded", true, false, 4, "POST,base64"},
+		{"owned", "storage_quota_exceeded", true, false, 5, 0, "", "POST,GET,DELETE,POST,file"},
+		{"persistent rate limit", "rate_limit_error", true, false, 5, 0, "", "POST,POST,POST,base64"},
+		{"retry exceeds deadline", "rate_limit_error", true, false, 5, 0, "120", "POST,base64"},
+		{"authentication", "authentication_error", true, false, 5, 0, "", "POST,base64"},
+		{"persistent quota", "file_count_limit_exceeded", true, false, 5, 0, "", "POST,GET,DELETE,POST,base64"},
+		{"off by default", "storage_quota_exceeded", false, false, 5, 0, "", "POST,base64"},
+		{"malformed shared listing", "storage_quota_exceeded", true, true, 5, 0, "", "POST,GET,base64"},
+		{"insufficient recovery budget", "storage_quota_exceeded", true, false, 4, 0, "", "POST,base64"},
+		{"rate limit then quota", "storage_quota_exceeded", true, false, 6, 1, "", "POST,POST,GET,DELETE,POST,file"},
+		{"rate limit spends only affordable retry", "storage_quota_exceeded", true, false, 3, 1, "", "POST,POST,base64"},
+		{"rate limits exhaust raster retries", "storage_quota_exceeded", true, false, 9, 2, "", "POST,POST,POST,base64"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			type file struct {
@@ -49,6 +53,7 @@ func TestDeepSeekFilesReclaimsOnlyExactOwnedNearExpiryReceipt(t *testing.T) {
 				{ID: "file-document", Type: "file", Filename: "paper.pdf"},
 			}
 			deleted := false
+			rateLimits := tc.first429
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				mu.Lock()
 				defer mu.Unlock()
@@ -80,10 +85,19 @@ func TestDeepSeekFilesReclaimsOnlyExactOwnedNearExpiryReceipt(t *testing.T) {
 				}
 				switch r.Method {
 				case http.MethodPost:
+					if !bootstrapping && rateLimits > 0 {
+						rateLimits--
+						w.WriteHeader(http.StatusTooManyRequests)
+						_, _ = io.WriteString(w, `{"error":{"code":"rate_limit_error"}}`)
+						return
+					}
 					if !bootstrapping && (!deleted || tc.name == "persistent quota") {
 						status := http.StatusTooManyRequests
 						if tc.name == "authentication" {
 							status = http.StatusForbidden
+						}
+						if tc.retryAfter != "" {
+							w.Header().Set("Retry-After", tc.retryAfter)
 						}
 						w.WriteHeader(status)
 						_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"code": tc.failure}})

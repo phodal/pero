@@ -16,6 +16,13 @@ import (
 	"github.com/phodal/pero/harness/go/providers/messages"
 )
 
+const messagesFilesUploadRetries = 2
+const messagesFilesRetryFloor = 500 * time.Millisecond
+
+type messagesFilesRateLimit struct{ delayMillis int64 }
+
+func (messagesFilesRateLimit) Error() string { return "messages: Files upload rate limited" }
+
 var errMessagesFilesQuota = errors.New("messages: Files storage quota exhausted")
 var reclaimableMessagesID = regexp.MustCompile(`^file-[a-zA-Z0-9_-]{1,240}$`)
 var messagesFilesStorageQuota = regexp.MustCompile(`(?i)\b(storage (?:quota|limit)|file (?:count|storage) (?:quota|limit)|too many (?:stored )?files|stored files limit)\b`)
@@ -38,6 +45,9 @@ func messagesFilesUploadError(response *http.Response) error {
 			}
 		}
 	}
+	if response.StatusCode == http.StatusTooManyRequests {
+		return messagesFilesRateLimit{retryAfterMilliseconds(response.Header, time.Now())}
+	}
 	return errors.New("messages: Files upload failed")
 }
 
@@ -46,12 +56,55 @@ func (f *messagesFiles) ownedReceipt(id string) string {
 	return filepath.Join(f.root, hex.EncodeToString(digest[:])+".owned")
 }
 
+// Both ordinary rate limits and explicit quota recovery spend the same
+// POST retry allowance for this raster. Listing and deletion also spend
+// separate HTTP attempts from the adapter-wide request budget.
 func (a *Adapter) uploadMessagesFile(ctx context.Context, src messages.ImageSource, now time.Time) (messagesFileRecord, error) {
 	f := a.messagesFiles
 	record, err := f.upload(ctx, a.messagesKey, src, now)
-	if !f.reclaim || !errors.Is(err, errMessagesFilesQuota) || ctx.Err() != nil {
-		return record, err
+	reclaimed := false
+	for range messagesFilesUploadRetries {
+		if err == nil || ctx.Err() != nil {
+			break
+		}
+		var rateLimit messagesFilesRateLimit
+		switch {
+		case errors.Is(err, errMessagesFilesQuota) && f.reclaim && !reclaimed:
+			reclaimed = true
+			record, err = a.reclaimMessagesFile(ctx, src, time.Now(), err)
+		case errors.As(err, &rateLimit):
+			deadline, _ := ctx.Deadline() // the shared upload always has a deadline
+			remaining := time.Until(deadline)
+			// Compare in milliseconds before conversion, even for untrusted
+			// Retry-After values wider than time.Duration can represent.
+			if remaining <= messagesFilesRetryFloor ||
+				rateLimit.delayMillis > int64((remaining-1)/time.Millisecond) {
+				return record, err
+			}
+			wait := max(messagesFilesRetryFloor, time.Duration(rateLimit.delayMillis)*time.Millisecond)
+			timer := time.NewTimer(wait)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				// Reaching the budget while waiting to retry a 429 is not
+				// an upload timeout and must not start Files cooldown.
+				return record, err
+			case <-timer.C:
+			}
+			if ctx.Err() != nil || a.reserveHTTPRequest() != nil {
+				return record, err
+			}
+			record, err = f.upload(ctx, a.messagesKey, src, time.Now())
+		default:
+			return record, err
+		}
 	}
+	return record, err
+}
+
+func (a *Adapter) reclaimMessagesFile(ctx context.Context, src messages.ImageSource, now time.Time, err error) (messagesFileRecord, error) {
+	f := a.messagesFiles
+	var record messagesFileRecord
 	// Reserve the complete recovery before listing. Never delete a file when
 	// the inference would have insufficient budget to retry the original POST.
 	const recoveryAttempts = 3

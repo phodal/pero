@@ -477,7 +477,12 @@ Use `--messages-files-upload-concurrency` to select 1–3.
 Responses may arrive out of order, but the model sees original image order
 including duplicates. A failed resolution stops that request's sibling waits
 and falls back entirely inline, including any images already uploaded.
-The opt-in quota-reclamation path stays serial per request. The already-reserved
+The opt-in quota-reclamation path stays serial per request. Ordinary HTTP
+429 upload responses retry at most twice per distinct raster, waiting at least
+500 ms or the provider's longer `Retry-After`. A delay that will not fit
+inside the upload deadline falls back immediately. The same two-POST allowance
+covers a quota recovery retry, and listing/deletion still count toward the
+adapter's HTTP attempt cap. The already-reserved
 inference budget stays available; uploads consume the same attempt budget
 and audit gate. Concurrent requests on the same adapter share one POST and
 one budget debit for identical raster bytes and MIME. Canceling the first
