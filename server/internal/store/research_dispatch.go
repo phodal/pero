@@ -100,14 +100,17 @@ func loadResearchMachine(ctx context.Context, tx pgx.Tx, workerID string) (*rese
 	}
 	var machine researchdispatch.Machine
 	var lastSeen *time.Time
-	err := tx.QueryRow(ctx, `SELECT w.id,COALESCE(d.enabled,false),d.worker_id IS NOT NULL,
-		EXISTS(SELECT 1 FROM runs WHERE worker_id=w.id AND `+holdsWorkerSlot+`),w.last_seen_at
+	err := tx.QueryRow(ctx, `SELECT w.id,COALESCE(d.enabled,false),d.worker_id IS NOT NULL,w.last_seen_at
 		FROM workers w LEFT JOIN worker_devices d ON d.worker_id=w.id WHERE w.id=$1 FOR UPDATE OF w`, workerID).Scan(
-		&machine.ID, &machine.Enabled, &machine.Enrolled, &machine.Occupied, &lastSeen)
+		&machine.ID, &machine.Enabled, &machine.Enrolled, &lastSeen)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
+		return nil, err
+	}
+	// A new statement sees commits that landed while this transaction waited for the worker lock.
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM runs WHERE worker_id=$1 AND `+holdsWorkerSlot+`)`, workerID).Scan(&machine.Occupied); err != nil {
 		return nil, err
 	}
 	machine.Online = ObserveWorkerPresence(lastSeen, time.Now().UTC()).State == WorkerOnline
