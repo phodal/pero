@@ -103,24 +103,54 @@ impl Workbench {
     }
 
     pub(crate) fn remote_connection_view(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let p = &pero_theme::UiAppearance::global(cx).palette.clone();
-        let busy = self.remote.connection.submitting
-            || self.remote.data["loading"].as_bool().unwrap_or(false);
-        let configured = self.remote.data["configured"].as_bool().unwrap_or(false);
-        let authenticating = self.remote.data["connection"]["authenticating"]
-            .as_bool()
-            .unwrap_or(false);
-        let storage = self.remote.data["connection"]["persistence_available"]
-            .as_bool()
-            .unwrap_or(true);
-        let height = px(pero_theme::UiAppearance::global(cx).typography.control_height());
-        let url = pero_theme::WorkbenchStyle::input(Input::new(&self.remote.connection.url), cx)
+        let chrome = pero_theme::Chrome::from_app(cx);
+        let p = chrome.palette;
+        let busy = self.remote.connection.submitting || self.remote.loading();
+        let configured = self.remote.configured();
+        let editing = self.remote.connection.editing;
+        let authenticating = self.remote.data["connection"]["authenticating"].as_bool().unwrap_or(false);
+        let storage = self.remote.data["connection"]["persistence_available"].as_bool().unwrap_or(true);
+        let height = chrome.control(pero_theme::ACTION_BUTTON_HEIGHT);
+        let help = crate::settings_controls::settings_help(
+            "connector-help", self.t("settings.about"), [self.t("connector.description").into()],
+            self.t("settings.dismiss"), cx,
+        );
+        if configured && !editing {
+            let account = &self.remote.data["identity"];
+            let connection = &self.remote.data["connection"];
+            let role = self.t(if self.remote.operator() { "connector.operator" } else { "connector.client" });
+            let caption = format!("{} · {role}", connection["url"].as_str().unwrap_or_default());
+            let name = account["name"].as_str().filter(|name| !name.is_empty()).unwrap_or(self.t("connector.connection"));
+            let mut summary = div().id("connector-summary").flex().flex_col()
+                .child(pero_theme::settings_row(
+                    name.to_owned(), Some(caption.into()), Some(pero_theme::badge(self.t("connector.connected"), chrome).into_any_element()),
+                    help.into_any_element(), chrome,
+                )).child(pero_theme::settings_actions([
+                    pero_theme::action_button("connector-edit", self.t("connector.change"), pero_theme::ActionKind::Ghost, chrome, cx)
+                        .disabled(busy)
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.prepare_remote_connection(window, cx);
+                            this.remote.connection.editing = true;
+                            cx.notify();
+                        })).into_any_element(),
+                    pero_theme::action_button("connector-disconnect", self.t("connector.disconnect"), pero_theme::ActionKind::Ghost, chrome, cx)
+                        .disabled(busy)
+                        .on_click(cx.listener(|this, _, _, cx| this.command(json!({"action":"remote_disconnect"}), cx)))
+                        .into_any_element(),
+                ], chrome));
+            if let Some(error) = self.remote.data["error"].as_str().filter(|s| !s.is_empty()) {
+                summary = summary.child(pero_theme::settings_message(error.to_owned(), pero_theme::SettingMessage::Error, chrome)
+                    .id("connector-error").role(Role::Alert));
+            }
+            return summary;
+        }
+        let url = pero_theme::settings_input(Input::new(&self.remote.connection.url), pero_theme::Chrome::from_app(cx), cx)
             .id("connector-url")
             .aria_label(self.t("connector.url"))
             .w_full()
             .disabled(busy)
             .into_any_element();
-        let token = Input::new(&self.remote.connection.token)
+        let token = pero_theme::settings_input(Input::new(&self.remote.connection.token), pero_theme::Chrome::from_app(cx), cx)
             .id("connector-token")
             .aria_label(self.t("connector.token"))
             .w_full()
@@ -187,66 +217,39 @@ impl Workbench {
             .disabled(busy || !storage)
             .on_click(cx.listener(|this, _, window, cx| this.save_remote_connection(window, cx)))
             .into_any_element()];
-        if configured && self.remote.connection.editing {
-            save.push(
-                Button::new("connector-cancel")
-                    .outline()
-                    .label(self.t("connector.cancel"))
-                    .disabled(busy)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.remote.connection.editing = false;
-                        cx.notify();
-                    }))
-                    .into_any_element(),
-            );
-        }
-        if configured {
-            save.push(
-                Button::new("connector-disconnect")
-                    .outline()
-                    .label(self.t("connector.disconnect"))
-                    .disabled(busy)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.remote.connection.editing = false;
-                        this.command(json!({"action":"remote_disconnect"}), cx);
-                    }))
-                    .into_any_element(),
-            );
+        if editing {
+            save.push(Button::new("connector-cancel").ghost().small().label(self.t("shortcuts.cancel"))
+                .disabled(busy).on_click(cx.listener(|this, _, window, cx| {
+                    this.remote.connection.token.update(cx, |input, cx| input.set_value("", window, cx));
+                    this.remote.connection.error = false;
+                    this.remote.connection.editing = false;
+                    cx.notify();
+                })).into_any_element());
+        } else {
+            login.push(pero_theme::action_button("connector-token-choice", self.t("connector.use_token"), pero_theme::ActionKind::Ghost, chrome, cx)
+                .disabled(busy || authenticating)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.remote.connection.editing = true;
+                    cx.notify();
+                })).into_any_element());
+            login.push(help.into_any_element());
         }
         let mut form = div()
             .id("connector-form")
             .flex()
             .flex_col()
-            .child(pero_theme::settings_message(
-                self.t("connector.description"),
-                pero_theme::SettingMessage::Help,
-                pero_theme::Chrome::from_app(cx),
-            ))
-            .child(pero_theme::settings_field(
-                self.t("connector.url"),
-                None,
-                url,
-                pero_theme::Chrome::from_app(cx),
-            ))
-            .child(pero_theme::settings_actions(
-                login,
-                pero_theme::Chrome::from_app(cx),
-            ))
-            .child(pero_theme::settings_message(
-                self.t("connector.manual"),
-                pero_theme::SettingMessage::Help,
-                pero_theme::Chrome::from_app(cx),
-            ))
-            .child(pero_theme::settings_field(
-                self.t("connector.token"),
-                Some(self.t("connector.token_help").into()),
-                token,
-                pero_theme::Chrome::from_app(cx),
-            ))
-            .child(pero_theme::settings_actions(
-                modes,
-                pero_theme::Chrome::from_app(cx),
-            ));
+            .child(pero_theme::settings_field(self.t("connector.url"), None, url, chrome))
+            .when(!editing, |body| body.child(pero_theme::settings_actions(login, chrome)))
+            .when(editing, |body| body
+                .child(pero_theme::settings_field(
+                    self.t("connector.token"), Some(self.t("connector.token_help").into()), token, chrome,
+                ))
+                .child(pero_theme::settings_actions(modes, chrome))
+            );
+        if let Some(error) = self.remote.data["error"].as_str().filter(|s| !s.is_empty()) {
+            form = form.child(pero_theme::settings_message(error.to_owned(), pero_theme::SettingMessage::Error, chrome)
+                .id("connector-error").role(Role::Alert));
+        }
         if self.remote.connection.error {
             form = form.child(
                 pero_theme::settings_message(
@@ -269,9 +272,6 @@ impl Workbench {
                 .role(Role::Alert),
             );
         }
-        form.child(pero_theme::settings_actions(
-            save,
-            pero_theme::Chrome::from_app(cx),
-        ))
+        form.when(editing, |body| body.child(pero_theme::settings_actions(save, chrome)))
     }
 }
