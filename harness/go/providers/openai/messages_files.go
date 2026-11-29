@@ -282,31 +282,66 @@ func (f *messagesFiles) markStale(id string) {
 
 var staleFileReason = regexp.MustCompile(`(?i)\bfile(?:[_ -]?id)?\b[^\n]{0,120}(?:expired|not[ _-]found|deleted|does not exist|not created under)|(?:expired|missing|deleted)[^\n]{0,40}\bfile(?:[_ -]?id)?\b`)
 
-func confirmedStaleMessagesID(status int, kind, code, message string, used []messagesFileUse) string {
+// Recognize explicit clauses, not every ID that happens to appear in a stale
+// response. A valid ID mentioned separately is not part of a rejected list.
+const staleFileName = `["'\x60]?[\p{L}\p{N}_-]+["'\x60]?`
+const staleFileSeparator = `[ \t]*,[ \t]*(?:and[ \t]+)?|[ \t]+and[ \t]+`
+const staleFileNames = staleFileName + `(?:(?:` + staleFileSeparator + `)` + staleFileName + `)*`
+const staleFileLabel = `files?(?:[_ -]?ids?)?`
+
+var staleFileListSeparator = regexp.MustCompile(`(?i)` + staleFileSeparator)
+var staleFileLists = [...]*regexp.Regexp{
+	regexp.MustCompile(`(?i)^` + staleFileLabel + `\b[ \t]*:?[ \t]+(` + staleFileNames + `)[ \t]+(?:(?:is|are|was|were|has|have)[ \t]+)?(?:expired|deleted|missing|invalid|not[ _-]found|do(?:es)? not exist)\.?$`),
+	regexp.MustCompile(`(?i)^(?:expired|deleted|missing|invalid)[ \t]+` + staleFileLabel + `\b[ \t]*:?[ \t]+(` + staleFileNames + `)\.?$`),
+}
+
+func confirmedStaleMessagesIDs(status int, kind, code, message string, used []messagesFileUse) []string {
 	switch status {
 	case http.StatusBadRequest, http.StatusNotFound, http.StatusGone:
 	default:
-		return ""
+		return nil
 	}
-	rejected := func(code string) bool {
-		switch strings.ToLower(code) {
-		case "file_not_found", "file_expired", "file_deleted", "invalid_file_id":
-			return true
-		default:
-			return false
+	named := make(map[string]bool)
+	for _, clause := range strings.FieldsFunc(message, func(r rune) bool { return r == ';' || r == '\n' }) {
+		for _, pattern := range staleFileLists {
+			if match := pattern.FindStringSubmatch(strings.TrimSpace(clause)); match != nil {
+				for _, id := range staleFileListSeparator.Split(match[1], -1) {
+					named[strings.Trim(id, "\"'\x60")] = true
+				}
+				break
+			}
 		}
 	}
-	if !rejected(kind) && !rejected(code) && !staleFileReason.MatchString(message) {
-		return ""
-	}
-	var found string
-	for _, file := range used {
-		id := file.id
-		if detailNamesMessagesFile(message, id) {
-			if found != "" && found != id {
-				return ""
+	explicit := len(named) != 0
+	if !explicit {
+		rejected := func(code string) bool {
+			switch strings.ToLower(code) {
+			case "file_not_found", "file_expired", "file_deleted", "invalid_file_id":
+				return true
 			}
-			found = id
+			return false
+		}
+		if !rejected(kind) && !rejected(code) && !staleFileReason.MatchString(message) {
+			return nil
+		}
+	}
+	var found []string
+	seen := make(map[string]bool)
+	for _, file := range used {
+		if seen[file.id] {
+			continue
+		}
+		seen[file.id] = true
+		if explicit {
+			if named[file.id] {
+				found = append(found, file.id)
+			}
+		} else if detailNamesMessagesFile(message, file.id) {
+			// Preserve legacy single-ID provider prose, not ambiguous sets.
+			if len(found) != 0 {
+				return nil
+			}
+			found = append(found, file.id)
 		}
 	}
 	return found

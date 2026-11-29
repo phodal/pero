@@ -543,13 +543,14 @@ falls back inline without deleting anything.
 ### Rejected remote file IDs
 
 If the Files-mode Messages request receives HTTP 400, 404 or 410 before
-streaming, and the structured error explicitly identifies one used ID as
-expired, deleted, missing or invalid, Pero tombstones that ID in the
+streaming, and the structured error explicitly identifies used IDs as
+expired, deleted, missing or invalid, Pero tombstones those IDs in the
 current endpoint/credential cache. It reserves a replacement inference
-slot, resolves Files again, and retries at most once. A fresh ID can
-preserve a payload that does not fit inline. If resolution fails, the
+slot, resolves Files again, and retries at most once. Refreshing only
+those IDs can preserve a payload that does not fit inline. If resolution
+fails, the
 replacement may use inline images only after the existing byte/count
-preflight. A second named stale response invalidates that ID without
+preflight. A second named stale response invalidates its named IDs without
 another inference. Each dispatched payload has its own budget slot,
 HTTP audit and durable wire-size receipt. An unnamed or ambiguous
 rejection, unrelated provider failure, or truncated SSE never triggers
@@ -557,11 +558,15 @@ this recovery.
 
 The pinned
 [DSH implementation](https://github.com/deepseek-ai/deepseek-harness/blob/4b399c39a6d1479cd84ca591b4d7c88e24d38a96/packages/llm/llm-deepseek/src/request-files.ts)
-also permits invalidation for unnamed or multiple IDs; Pero keeps the
-individual exact-ID requirement. Loopback checks cover selective refresh,
-wire order, insufficient attempt budget, failed refresh and a second stale
-rejection. Resolved rasters during stale-ID recovery renew the inference
-idle window, like the pinned DSH watchdog. Files progress is not SSE:
+also permits fallback invalidation of unnamed IDs. Pero requires exact
+names from the sent payload. For multiple IDs it requires an explicit
+rejected list or separately qualified clauses; IDs mentioned only as
+context are not part of the set. Loopback checks cover selective refresh,
+wire order (including duplicates and a shared prefix), insufficient
+attempt budget, failed refresh and a second stale rejection.
+
+Resolved rasters during stale-ID recovery renew the inference idle
+window, like the pinned DSH watchdog. Files progress is not SSE:
 a replacement that never sends stream data still reports a pre-stream
 timeout, while one that stalls after data reports a closed stream. No
 progress leaves the idle bound in effect, and progress does not extend

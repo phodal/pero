@@ -447,15 +447,27 @@ func TestDeepSeekFilesRefreshesNamedRasterBeforeOffloading(t *testing.T) {
 	for _, tc := range []struct {
 		name                   string
 		budget, uploads, posts int
+		multiple, repeatReject bool
 	}{
-		{"fresh ID preserves all three", 3, 1, 2},
-		{"last slot is reserved for inference", 2, 0, 1},
-		{"refresh failed", 3, 1, 1},
-		{"fresh ID rejected again", 5, 1, 2},
+		{"fresh ID preserves all three", 3, 1, 2, false, false},
+		{"last slot is reserved for inference", 2, 0, 1, false, false},
+		{"refresh failed", 3, 1, 1, false, false},
+		{"fresh ID rejected again", 5, 1, 2, false, true},
+		{"two stale IDs preserve repeated raster and stable order", 4, 2, 2, true, false},
+		{"two fresh IDs rejected again without a third inference", 7, 2, 2, true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var uploads, prompts, audits atomic.Int32
 			var refresh atomic.Bool
+			oldIDs := map[int]string{4: "file-old-4", 5: "file-old-5", 6: "file-old-6"}
+			if tc.multiple {
+				oldIDs[4] = "file-old-5-prefix" // longer ID with a shared exact prefix
+			}
+			widths := []int{4, 5, 6}
+			if tc.multiple {
+				widths = append(widths, 5)
+			}
+			staleWidth := func(width int) bool { return width == 5 || (tc.multiple && width == 6) }
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path == "/v1/files" {
 					raw, err := fileBatchRaster(r)
@@ -470,17 +482,17 @@ func TestDeepSeekFilesRefreshesNamedRasterBeforeOffloading(t *testing.T) {
 						w.WriteHeader(http.StatusBadRequest)
 						return
 					}
-					id := fmt.Sprintf("file-old-%d", cfg.Width)
+					id := oldIDs[cfg.Width]
 					if refresh.Load() {
 						uploads.Add(1)
-						if cfg.Width != 5 {
+						if !staleWidth(cfg.Width) {
 							t.Errorf("unrelated cached raster was uploaded: %d", cfg.Width)
 						}
 						if tc.name == "refresh failed" {
 							w.WriteHeader(http.StatusServiceUnavailable)
 							return
 						}
-						id = "file-fresh-5"
+						id = fmt.Sprintf("file-fresh-%d", cfg.Width)
 					}
 					w.Header().Set("Content-Type", "application/json")
 					_ = json.NewEncoder(w).Encode(map[string]any{
@@ -513,20 +525,31 @@ func TestDeepSeekFilesRefreshesNamedRasterBeforeOffloading(t *testing.T) {
 						}
 					}
 				}
-				want := []string{"file-old-4", "file-old-5", "file-old-6"}
+				var want []string
+				for _, width := range widths {
+					want = append(want, oldIDs[width])
+				}
 				if refresh.Load() {
 					n := prompts.Add(1)
 					if n == 2 {
-						want[1] = "file-fresh-5"
+						for i, width := range widths {
+							if staleWidth(width) {
+								want[i] = fmt.Sprintf("file-fresh-%d", width)
+							}
+						}
 					}
 					if !slices.Equal(seen, want) || r.Header.Get("Anthropic-Beta") != messagesFilesBeta {
 						t.Errorf("inference %d: got %v, want %v", n, seen, want)
 					}
-					if n == 1 || tc.name == "fresh ID rejected again" {
+					if n == 1 || tc.repeatReject {
 						w.Header().Set("Content-Type", "application/json")
 						w.WriteHeader(http.StatusBadRequest)
+						rejection := "file ID " + want[1] + " expired"
+						if tc.multiple {
+							rejection = fmt.Sprintf("file IDs %q, %q and %q have expired; file ID %s is valid", want[1], want[2], "file-not-in-request", want[0])
+						}
 						_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{
-							"type": "file_expired", "message": "file ID " + want[1] + " expired",
+							"type": "file_expired", "message": rejection,
 						}})
 						return
 					}
@@ -549,7 +572,7 @@ func TestDeepSeekFilesRefreshesNamedRasterBeforeOffloading(t *testing.T) {
 			defer cancel()
 			var images []harness.ContentBlock
 			var encodedBytes int64
-			for _, width := range []int{4, 5, 6} {
+			for _, width := range widths {
 				block := harness.ContentBlock{Type: harness.BlockImage, MIMEType: "image/png", Data: ownedPNG(t, width, 4)}
 				source, err := resolveMessagesImage(ctx, nil, block)
 				if err != nil {
@@ -577,7 +600,7 @@ func TestDeepSeekFilesRefreshesNamedRasterBeforeOffloading(t *testing.T) {
 			}
 			a.messagesImageLimits.inline = encodedBytes - 1 // all three fit Files, not inline
 
-			if tc.name == "fresh ID preserves all three" {
+			if tc.posts == 2 && !tc.repeatReject {
 				h, err := harness.Boot(ctx, harness.Options{Adapter: a})
 				if err != nil {
 					t.Fatal(err)
@@ -599,8 +622,8 @@ func TestDeepSeekFilesRefreshesNamedRasterBeforeOffloading(t *testing.T) {
 			} else {
 				_, err := a.Generate(ctx, req, nil)
 				failure := harness.ProviderFailureFromError(err)
-				if tc.name == "fresh ID rejected again" {
-					if failure.Status != http.StatusBadRequest || !a.messagesFiles.isStale("file-fresh-5") {
+				if tc.repeatReject {
+					if failure.Status != http.StatusBadRequest || !a.messagesFiles.isStale("file-fresh-5") || a.messagesFiles.isStale("file-fresh-6") != tc.multiple {
 						t.Fatalf("second rejection was not returned and invalidated: %+v", failure)
 					}
 				} else if failure.Code != harness.ImageOffloadRequiredCode || failure.OffloadImages == nil || *failure.OffloadImages != 1 {
@@ -612,7 +635,7 @@ func TestDeepSeekFilesRefreshesNamedRasterBeforeOffloading(t *testing.T) {
 				int64(audits.Load()) != wantAttempts || a.requests.Load() != wantAttempts {
 				t.Fatalf("upload/inference/audit/budget %d/%d/%d/%d", uploads.Load(), prompts.Load(), audits.Load(), a.requests.Load())
 			}
-			if !a.messagesFiles.isStale("file-old-5") || a.messagesFiles.isStale("file-old-4") || a.messagesFiles.isStale("file-old-6") {
+			if !a.messagesFiles.isStale(oldIDs[5]) || a.messagesFiles.isStale(oldIDs[4]) || a.messagesFiles.isStale(oldIDs[6]) != tc.multiple || a.messagesFiles.isStale("file-not-in-request") {
 				t.Fatal("stale recovery did not isolate exactly the named cached ID")
 			}
 		})
@@ -740,6 +763,30 @@ func TestDeepSeekFilesRefreshIdleProgress(t *testing.T) {
 			}
 			if uploads.Load() != 2 || prompts.Load() != wantPrompts {
 				t.Fatalf("got %d uploads and %d prompts; want 2 and %d", uploads.Load(), prompts.Load(), wantPrompts)
+			}
+		})
+	}
+}
+
+func TestConfirmedStaleMessagesIDs(t *testing.T) {
+	used := []messagesFileUse{{id: "file-A"}, {id: "file-A-long"}, {id: "file-B"}, {id: "file-A"}}
+	for _, tc := range []struct {
+		name, code, detail string
+		status             int
+		want               []string
+	}{
+		{"one matching list", "", "File IDs: 'file-A-long', file-B, and file-B have expired.", 400, []string{"file-A-long", "file-B"}},
+		{"separate explicit clauses", "", "File ID file-B not found; invalid file ID: file-A", 404, []string{"file-A", "file-B"}},
+		{"unknown stale ID plus valid used ID", "file_expired", "file ID file-elsewhere expired; file ID file-A is valid", 410, nil},
+		{"named without individual qualification", "file_expired", "An ID expired. The request referenced file-A and file-B.", 400, nil},
+		{"no named ID", "file_expired", "a file ID expired", 400, nil},
+		{"a rate limit cannot invalidate IDs", "file_expired", "file IDs file-A and file-B expired", 429, nil},
+		{"valid image format failure is not stale", "invalid_image", "file ID file-A contains an invalid image", 400, nil},
+		{"legacy single ID provider prose", "file_not_found", "Violation in field input[3]: file-A", 404, []string{"file-A"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := confirmedStaleMessagesIDs(tc.status, "", tc.code, tc.detail, used); !slices.Equal(got, tc.want) {
+				t.Fatalf("stale IDs: got %v, want %v", got, tc.want)
 			}
 		})
 	}

@@ -65,9 +65,11 @@ func (a *Adapter) pumpMessages(ctx context.Context, payload []byte, route messag
 			decodeErr := json.NewDecoder(io.LimitReader(response.Body, 8192)).Decode(&info)
 			_ = response.Body.Close()
 			if len(files) != 0 && decodeErr == nil {
-				stale := confirmedStaleMessagesID(response.StatusCode, info.Error.Type, info.Error.Code, info.Error.Message, files)
-				if stale != "" {
-					a.messagesFiles.markStale(stale)
+				stale := confirmedStaleMessagesIDs(response.StatusCode, info.Error.Type, info.Error.Code, info.Error.Message, files)
+				if len(stale) != 0 {
+					for _, id := range stale {
+						a.messagesFiles.markStale(id)
+					}
 					if fallback != nil {
 						payload, files, err = fallback.prepare(ctx)
 						if err != nil {
