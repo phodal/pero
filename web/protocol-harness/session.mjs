@@ -104,12 +104,30 @@ export async function runProtocolSlice({ origin, corpus, pdfBytes, fetchImpl = g
   const observeStatus = new Map();
   const runs = {
     async observe(call) {
-      const response = await fetchImpl(`${origin}/api/client/v1/projects/${corpus.project}/runs/observe`, {
-        method: 'POST', headers: jsonHeaders, body: JSON.stringify({ binding: call.binding, request: call.request }),
-      });
-      const payload = await response.json();
+      let response;
+      try {
+        response = await fetchImpl(`${origin}/api/client/v1/projects/${corpus.project}/runs/observe`, {
+          method: 'POST', headers: jsonHeaders, body: JSON.stringify({ binding: call.binding, request: call.request }),
+        });
+      } catch (error) {
+        throw Object.assign(new Error('unknown'), { code: 'unknown', cause: error });
+      }
+      let payload;
+      try {
+        payload = await response.json();
+      } catch (error) {
+        observeStatus.set(call.request.requestId, response.status);
+        throw Object.assign(new Error('unknown'), { code: 'unknown', cause: error });
+      }
       observeStatus.set(call.request.requestId, response.status);
-      if (!response.ok) throw Object.assign(new Error(payload.outcome || payload.error || 'unknown'), { code: payload.outcome || payload.error || 'unknown' });
+      if (!response.ok) {
+        const code = payload.outcome || payload.error;
+        // Control plane answers a missing Run with 404 + outcome unknown.
+        if (response.status === 404 && code === 'unknown') {
+          throw Object.assign(new Error('absent'), { code: 'absent' });
+        }
+        throw Object.assign(new Error(code || 'unknown'), { code: code || 'unknown' });
+      }
       return payload;
     },
   };
@@ -117,16 +135,29 @@ export async function runProtocolSlice({ origin, corpus, pdfBytes, fetchImpl = g
     kind: 'control_plane_run', ownerHost: corpus.runOwner, project: corpus.project,
     id: corpus.runId, generation: 1, scope: corpus.project,
   };
-  const observed = await observeRun(runs, {
-    binding, request: { operation: 'status', requestId, inputHash: 'same', generation: 1 },
-  });
-  const disconnected = await observeRun(runs, {
-    binding, knownStatus: observed.status,
-    request: { operation: 'status', requestId: `disconnect-${stamp}`, inputHash: 'same', generation: 1, consumerClosed: true },
-  });
-  const replay = await observeRun(runs, {
-    binding, request: { operation: 'status', requestId, inputHash: 'same', generation: 1 },
-  });
+  // Production may have no seeded Run. Soft-fail only that absent first observe.
+  let observed;
+  let disconnected;
+  let replay;
+  try {
+    observed = await observeRun(runs, {
+      binding, request: { operation: 'status', requestId, inputHash: 'same', generation: 1 },
+    });
+  } catch (error) {
+    if (!error || error.code !== 'absent') throw error;
+    observed = { outcome: 'unknown', effect: 'none' };
+    disconnected = { outcome: 'unknown', effect: 'none' };
+    replay = { outcome: 'unknown', effect: 'none' };
+  }
+  if (disconnected === undefined) {
+    disconnected = await observeRun(runs, {
+      binding, knownStatus: observed.status,
+      request: { operation: 'status', requestId: `disconnect-${stamp}`, inputHash: 'same', generation: 1, consumerClosed: true },
+    });
+    replay = await observeRun(runs, {
+      binding, request: { operation: 'status', requestId, inputHash: 'same', generation: 1 },
+    });
+  }
   return {
     me, opened, first, second, imported, reopened, observed, disconnected, replay, digest,
     disconnectStatus: observeStatus.get(`disconnect-${stamp}`),

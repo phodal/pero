@@ -44,16 +44,18 @@ func TestProtocolReadyCorpus(t *testing.T) {
 	}
 	pageBody, _ := io.ReadAll(page.Body)
 	page.Body.Close()
-	if page.StatusCode != 200 || !bytes.Contains(pageBody, []byte("session.mjs")) || page.Header.Get("Access-Control-Allow-Origin") != "" || !strings.Contains(page.Header.Get("Content-Type"), "text/html") {
+	if page.StatusCode != 200 || !bytes.Contains(pageBody, []byte("page.mjs")) || bytes.Contains(pageBody, []byte("<script type=\"module\">")) || page.Header.Get("Access-Control-Allow-Origin") != "" || !strings.Contains(page.Header.Get("Content-Type"), "text/html") {
 		t.Fatalf("page %d %s %s", page.StatusCode, page.Header.Get("Content-Type"), pageBody)
 	}
-	module, err := http.Get(server.URL + "/web/protocol-harness/session.mjs")
-	if err != nil {
-		t.Fatal(err)
-	}
-	module.Body.Close()
-	if module.StatusCode != 200 || module.Header.Get("Content-Type") != "text/javascript; charset=utf-8" {
-		t.Fatalf("module %d %s", module.StatusCode, module.Header.Get("Content-Type"))
+	for _, path := range []string{"/web/protocol-harness/page.mjs", "/web/protocol-harness/session.mjs"} {
+		module, err := http.Get(server.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		module.Body.Close()
+		if module.StatusCode != 200 || module.Header.Get("Content-Type") != "text/javascript; charset=utf-8" {
+			t.Fatalf("%s %d %s", path, module.StatusCode, module.Header.Get("Content-Type"))
+		}
 	}
 	for _, path := range []string{
 		"/packages/app-sdk/src/capability-client.mjs",

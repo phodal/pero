@@ -155,6 +155,7 @@ func harnessFile(root, urlPath string) (string, bool) {
 	rel := strings.TrimPrefix(urlPath, "/")
 	switch rel {
 	case "web/protocol-harness/index.html",
+		"web/protocol-harness/page.mjs",
 		"web/protocol-harness/session.mjs",
 		"packages/app-sdk/src/capability-client.mjs",
 		"packages/app-sdk/src/device-files.mjs",

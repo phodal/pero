@@ -270,6 +270,29 @@ mod native_adapter {
     }
 
     #[test]
+    fn native_shell_dispatches_protocol_ready_agent_envelopes() {
+        let (host, requests) = mpsc::channel();
+        let (events, _) = async_channel::unbounded();
+        let apps = NativeApps::new(host, events, None);
+        let corpus: Value = serde_json::from_str(include_str!(
+            "../../../protocol/fixtures/protocol-ready/corpus.json"
+        ))
+        .unwrap();
+        for case in corpus["dispatch"].as_array().unwrap() {
+            let id = case["id"].as_str().unwrap();
+            if id != "agent-status" && id != "agent-start-stays-local" {
+                continue;
+            }
+            assert_eq!(case["remote"].as_bool(), Some(false), "{id}");
+            assert_eq!(case["route"].as_str(), Some("/host/app-agent"), "{id}");
+            let response = spawn_serve(&apps, "/host/capability", &case["body"]);
+            finish(&apps, &requests, "agentrun", &case["forward"]);
+            assert_eq!(response.join().unwrap().status(), 200, "{id}");
+        }
+        assert!(requests.try_recv().is_err());
+    }
+
+    #[test]
     fn native_adapter_forwards_the_corpus_and_denies_unknown_operations() {
         let (host, requests) = mpsc::channel();
         let (events, _) = async_channel::unbounded();
