@@ -341,3 +341,31 @@ impl SlurmSite {
 fn quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }
+
+/// A Slurm controller identity is observed, or the gateway is unavailable.
+/// An unavailable gateway does not invent a job id.
+pub fn gateway_state(cluster_identity: Option<&str>) -> &'static str {
+    match cluster_identity {
+        Some(identity) if !identity.is_empty() => "ready",
+        _ => "unavailable",
+    }
+}
+
+pub fn reported_job_id(job_id: Option<u64>) -> Option<u64> {
+    job_id.filter(|id| *id > 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_unconfigured_site_is_unavailable_and_has_no_job_id() {
+        assert_eq!(gateway_state(None), "unavailable");
+        assert_eq!(gateway_state(Some("")), "unavailable");
+        assert_eq!(gateway_state(Some("campus")), "ready");
+        assert_eq!(reported_job_id(None), None);
+        assert_eq!(reported_job_id(Some(0)), None);
+        assert_eq!(reported_job_id(Some(4102)), Some(4102));
+    }
+}
