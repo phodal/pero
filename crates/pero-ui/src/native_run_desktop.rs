@@ -1,8 +1,7 @@
 use crate::{
     app::Workbench,
-    projects::ProjectTab,
     remote::RemoteState,
-    workspace::{WorkbenchPage, WorkspaceItem},
+    workspace::WorkbenchPage,
 };
 use gpui_kit::{
     base::Selectable,
@@ -135,12 +134,8 @@ impl DesktopRun {
 
 impl Workbench {
     fn selected_desktop_run(&self) -> Option<DesktopRun> {
-        let Some(WorkspaceItem::Task(selected)) = self.navigation.current() else {
-            return None;
-        };
-        if self.project_tab != ProjectTab::Tasks
-            || self.remote.data["selected_task_id"] != *selected
-        {
+        let selected = self.viewed_task_id()?;
+        if !self.viewing_task(selected) {
             return None;
         }
         DesktopRun::from_detail(&self.remote, &self.remote.data["detail"], selected)

@@ -439,19 +439,15 @@ impl Workbench {
             )
     }
 
-    pub(crate) fn remote_detail(&self, narrow: bool, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(crate) fn remote_detail(&self, _narrow: bool, cx: &mut Context<Self>) -> impl IntoElement {
         let p = &pero_theme::UiAppearance::global(cx).palette.clone();
+        let selected_id = self.viewed_task_id().unwrap_or("").to_string();
         let detail = &self.remote.data["detail"];
         let task = &detail["task"];
         let run = &detail["run"];
         let id = string(task, "id").to_string();
-        let selected = match self.navigation.current() {
-            Some(WorkspaceItem::Task(id)) => id.as_str(),
-            _ => "",
-        };
-        let active = !id.is_empty()
-            && id == selected
-            && self.remote.data["selected_task_id"].as_str() == Some(selected);
+        let selected = selected_id.as_str();
+        let active = !id.is_empty() && id == selected;
         let events = detail["events"]
             .as_array()
             .map(Vec::as_slice)
@@ -468,18 +464,19 @@ impl Workbench {
             .overflow_x_hidden()
             .overflow_y_scroll()
             .whitespace_normal()
-            .when(narrow, |el| {
+            .when(!selected.is_empty(), |el| {
+                let label = self.t("remote.close_form");
                 el.child(
-                    div().flex().px(px(12.)).pt(px(10.)).child(
-                        Button::new("remote-back")
-                            .ghost()
-                            .small()
-                            .icon(Icon::default().path("icons/arrow-left.svg"))
-                            .label(self.t("remote.back"))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.remote.creating = false;
-                                this.command(json!({"action":"remote_select","task_id":null}), cx);
-                            })),
+                    div().flex().justify_end().px(px(12.)).pt(px(8.)).child(
+                        pero_theme::ghost_icon_button(
+                            "remote-detail-close",
+                            pero_theme::Chrome::from_app(cx),
+                            cx,
+                        )
+                        .icon(Icon::default().path("icons/x.svg"))
+                        .accessibility_label(label)
+                        .tooltip(label)
+                        .on_click(cx.listener(|this, _, _, cx| this.clear_task_selection(cx))),
                     ),
                 )
             })
@@ -580,9 +577,7 @@ impl Workbench {
                                                 .label(self.t("remote.parent_task"))
                                                 .on_click(cx.listener({
                                                     let parent = string(task, "parent_task_id").to_string();
-                                                    move |this, _, _, cx| {
-                                                        this.command(json!({"action":"remote_select","task_id":parent}), cx)
-                                                    }
+                                                    move |this, _, _, cx| this.open_task(parent.clone(), cx)
                                                 })),
                                         )
                                     })
