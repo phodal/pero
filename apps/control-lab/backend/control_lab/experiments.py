@@ -324,3 +324,35 @@ def admit_attempts(spec, existing_samples, new_attempts):
     required=existing_samples+new_attempts*sample_reservation(template(spec.template_id).engine, dict(spec.parameters)['samples'])
     if required>MAX_EVIDENCE_SAMPLES:
         raise Invalid('This experiment has reached its 40000 evidence sample-point budget; export it and create a new experiment rather than growing an unreadable ledger')
+
+
+@dataclass(frozen=True)
+class SearchDecision:
+    """One retained search decision. It does not choose the next candidate."""
+    candidate: str
+    observation: str
+    decision: str
+
+    def public(self):
+        return {'candidate': self.candidate, 'observation': self.observation, 'decision': self.decision}
+
+
+def remember_decision(existing, budget, candidate, observation, verdict):
+    """Retain one decision until the numeric budget is full.
+
+    A full budget terminates with ``decision_budget``. That reason is not the
+    end of the frozen candidate matrix, and a later observation is not retained.
+    """
+    if isinstance(budget, bool) or not isinstance(budget, int) or budget < 1:
+        raise Invalid('Decision budget must be a positive integer')
+    if not isinstance(candidate, str) or not candidate or not isinstance(observation, str) or len(observation) != 64:
+        raise Invalid('A decision needs a candidate and an observation digest')
+    if verdict not in ('PASS', 'FAIL', 'INCONCLUSIVE'):
+        raise Invalid('A decision verdict must be PASS, FAIL, or INCONCLUSIVE')
+    history = tuple(SearchDecision(item['candidate'], item['observation'], item['decision']) if isinstance(item, dict) else item for item in existing)
+    if any(not isinstance(item, SearchDecision) for item in history):
+        raise Invalid('A decision record is incomplete')
+    if len(history) >= budget:
+        return history, 'decision_budget'
+    history = history + (SearchDecision(candidate, observation, verdict),)
+    return history, 'decision_budget' if len(history) >= budget else None

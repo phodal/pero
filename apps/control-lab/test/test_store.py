@@ -277,6 +277,34 @@ class StoreTest(unittest.TestCase):
             self.assertGreaterEqual(len(again['trials']), before)
             self.assertTrue(any(trial['status'] == 'failed' for trial in again['trials']))
 
+    def test_decision_budget_keeps_search_next_on_the_frozen_matrix(self):
+        spec = ExperimentSpec.parse({'templateId': 'robust-pid', 'candidateBudget': 2, 'parameters': {'horizon': 6, 'samples': 601}})
+        def execute(_engine, _model, _parameters, scenario, _directory, _cancelled):
+            matched = next(item for item in spec.scenarios if dict(item.parameters) == scenario and item.role == 'search')
+            return observed(spec, matched).to_dict()
+        with tempfile.TemporaryDirectory() as root:
+            store = ExperimentStore(root, execute)
+            self.addCleanup(store.close)
+            identity = store.create({'templateId': 'robust-pid', 'candidateBudget': 2, 'parameters': {'horizon': 6, 'samples': 601}})['id']
+            search = sum(item.role == 'search' for item in spec.scenarios)
+            store.start(identity, 'baseline')
+            store.worker.join(timeout=5)
+            record = store.read(identity)
+            self.assertEqual(len(record['trials']), search)
+            self.assertEqual(len(record['decisions']), 2)
+            self.assertEqual(record['termination'], 'decision_budget')
+            self.assertTrue(all(item['candidate'] == 'baseline' and len(item['observation']) == 64 for item in record['decisions']))
+            store.start(identity, 'search-next')
+            store.worker.join(timeout=5)
+            advanced = store.read(identity)
+            self.assertEqual([item['id'] for item in advanced['candidates']], ['baseline', 'candidate-01'])
+            self.assertEqual(len(advanced['trials']), search * 2)
+            self.assertEqual(len(advanced['decisions']), 2)
+            self.assertEqual(advanced['termination'], 'decision_budget')
+            with self.assertRaises(Invalid):
+                store.start(identity, 'search-next')
+            self.assertEqual([item['id'] for item in store.read(identity)['candidates']], ['baseline', 'candidate-01'])
+
 
 if __name__=='__main__':unittest.main()
 

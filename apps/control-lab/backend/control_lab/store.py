@@ -10,7 +10,7 @@ import uuid
 import platform
 
 from .conversation import project_candidate
-from .experiments import MAX_EVIDENCE_ATTEMPTS, Attempt, Candidate, ExperimentSpec, Invalid, Trial, admit_attempts, candidates, canonical, input_digest, proposal, sample_reservation, template
+from .experiments import MAX_EVIDENCE_ATTEMPTS, Attempt, Candidate, ExperimentSpec, Invalid, Trial, admit_attempts, candidates, canonical, digest, input_digest, proposal, remember_decision, sample_reservation, template
 from .verification import Observation, aggregate, verify_observation
 from . import engines, compute_runtime
 from .canvas import NotebookExperiment
@@ -130,7 +130,7 @@ class ExperimentStore:
         record = dict(id=identity, title=item.title, createdAt=now(), specHash=spec.hash,
                       **spec.to_dict(), status='idle', operation=None, progress=dict(completed=0,total=0),
                       error=None, candidates=[], lockedCandidateId=None, trials=[], report=None,
-                      reports=[], candidateLock=None, provenance=deepcopy(self.provenance),
+                      reports=[], candidateLock=None, decisions=[], termination=None, provenance=deepcopy(self.provenance),
                       limitations=['Numerical verification is not scientific or physical-device acceptance.',
                                    'Finite observation windows do not establish asymptotic steady state.',
                                    'No arbitrary Python, netlist, remote execution, or automatic model calls.'])
@@ -360,6 +360,10 @@ class ExperimentStore:
             record['trials'][index] = deepcopy(trial)
             record['progress']['completed'] += 1
             selected = next(c for c in record['candidates'] if c['id']==candidate['id'])
+            if phase == 'search' and trial['status'] == 'completed':
+                history, reason = remember_decision(record.get('decisions') or (), spec.candidate_budget, candidate['id'], digest(trial['observation']), trial['report']['verdict'])
+                record['decisions'] = [item.public() for item in history]
+                record['termination'] = reason
             if phase == 'search':
                 summary = aggregate(spec, candidate['id'], record['trials'], 'search', candidate_override=Candidate(candidate['id'],candidate['label'],tuple(candidate['parameters'].items()))).to_dict()
                 selected['verdict'] = summary['verdict']
