@@ -170,9 +170,18 @@ try {
       }});
     await prompt(other,'/goal delegate Complete the paused Goal with no autonomous wrap-up.',
       {create:true,update:true,call:() => mutation('complete')});
+    const beforeClear = count;
+    for(const expected of ['Goal cleared.','No goal to clear.']){
+      const last = replies.length;
+      await prompt(other,'/goal clear');
+      assert.equal(replies.slice(last).join(''),expected);
+    }
+    assert.equal(count,beforeClear,'clear and repeated clear must not call the model');
+    await prompt(other,'Read after the operator cleared the Goal.',
+      ...read(value => assert.deepEqual(value, {goal:null})));
   });
   assert.deepEqual(errors,[]);
-  console.log('DSH Goal delegation passed through two real ACP processes: exact tool authority, no synthetic replay mutations, revision and pause preserved, explicit resume and model completion.');
+  console.log('DSH Goal delegation passed through two real ACP processes: exact tool authority, no synthetic replay mutations, revision and pause preserved, explicit resume, model completion and operator clear.');
 } finally {
   await closeLoopback(server);
   await rm(home,{recursive:true,force:true});

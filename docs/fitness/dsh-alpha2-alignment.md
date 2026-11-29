@@ -157,7 +157,7 @@ The native Go ACP harness now has an opt-in bounded Goal slice. Start
 - `/goal start 2 Verify the recorded result` creates a new Goal and runs up
   to two rounds in the same conversation.
   An unfinished Goal stays current after interruption or quota exhaustion.
-  Use `/goal edit` to revise it, or explicitly complete it before starting another.
+  Use `/goal edit` to revise it, or explicitly complete or clear it before starting another.
 - `/goal status` reads the current objective, consumed rounds, stop status and
   exact `id@revision`.
 - `/goal edit <id@revision> <rounds or -> [objective]` updates the cap and/or
@@ -168,6 +168,9 @@ The native Go ACP harness now has an opt-in bounded Goal slice. Start
   read as revision 1.
 - `/goal resume` explicitly runs the remaining rounds. Session resume/load
   alone does not start a goal; ordinary durable inbox recovery still works.
+- `/goal clear` abandons the current Goal without marking it complete or deleting
+  its history. It records the next revision of the same ID as cleared, does not
+  run the model, and is a no-op if no Goal is current. A later start uses a new ID.
 - `/goal complete` records an operator's completion decision while idle.
   `session/cancel` stops active execution without refunding a round that already
   entered history.

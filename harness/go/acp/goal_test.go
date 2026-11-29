@@ -153,6 +153,106 @@ func TestGoalACPExplicitResumeAndCap(t *testing.T) {
 	}
 }
 
+func TestGoalClearRetainsHistoryAcrossForkAndRestore(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	var requests int
+	adapter := harness.AdapterFunc(func(context.Context, harness.GenerateRequest, func(harness.StreamChunk) error) (harness.Completion, error) {
+		requests++
+		return harness.Completion{Finish: harness.FinishStop, Message: harness.Message{
+			Role: harness.RoleAssistant, Content: []harness.ContentBlock{{Type: harness.BlockText, Text: "Evidence recorded"}},
+		}}, nil
+	})
+	home, cwd := t.TempDir(), t.TempDir()
+	first := newGoalTestServer(t, ctx, home, adapter, false, 0)
+	id, err := first.newSession(ctx, NewSessionParams{CWD: cwd})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(s *Server, line, wantError string) {
+		t.Helper()
+		stop, err := s.prompt(ctx, PromptParams{SessionID: string(id), Prompt: []PromptContent{{Type: "text", Text: line}}})
+		if wantError != "" {
+			if err == nil || !strings.Contains(err.Error(), wantError) {
+				t.Fatalf("%s: stop=%q error=%v, want %q", line, stop, err, wantError)
+			}
+			return
+		}
+		if err != nil || stop != "end_turn" {
+			t.Fatalf("%s: stop=%q error=%v", line, stop, err)
+		}
+	}
+	run(first, "/goal start 1 Verify the original evidence", "")
+	run(first, "Evidence before clearing", "")
+	record, err := first.currentRecord(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	journal := record.agent.Session()
+	beforeAnchor := journal.LastEventSeq()
+	old := foldGoal(journal.Events())
+	run(first, "/goal clear extra", "does not take arguments")
+	run(first, "/goal clear", "")
+	cleared := journal.Events()
+	if len(cleared) != int(beforeAnchor)+1 || foldGoal(cleared) != (goalState{}) {
+		t.Fatalf("clear must append one event and remove the current projection; events=%d", len(cleared))
+	}
+	marker := cleared[len(cleared)-1]
+	var ref goalRef
+	if marker.Type != goalCleared || json.Unmarshal(marker.Data, &ref) != nil || ref != (goalRef{old.ID, old.Revision + 1}) {
+		t.Fatalf("incorrect tombstone: %+v", marker)
+	}
+	run(first, "/goal clear", "")
+	if journal.LastEventSeq() != marker.Seq || requests != 2 {
+		t.Fatalf("repeated clear added an event or model request; seq=%d requests=%d", journal.LastEventSeq(), requests)
+	}
+	run(first, "Evidence after clearing", "")
+	afterAnchor := journal.LastEventSeq()
+	for _, row := range []struct {
+		id   harness.SessionID
+		seq  uint64
+		want goalState
+	}{{"fork-before-clear", beforeAnchor, old}, {"fork-after-clear", afterAnchor, goalState{}}} {
+		forked, err := journal.ForkPublic(row.id, &row.seq)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := foldGoal(forked.Events()); got != row.want {
+			t.Fatalf("%s: got %+v, want %+v", row.id, got, row.want)
+		}
+	}
+	if err := first.closeSession(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	second := newGoalTestServer(t, ctx, home, adapter, false, 0)
+	if err := second.resumeSession(ctx, ResumeSessionParams{SessionID: string(id), CWD: cwd}); err != nil {
+		t.Fatal(err)
+	}
+	run(second, "/goal status", "no goal in this session")
+	run(second, "/goal resume", "no goal in this session")
+	run(second, "/goal clear", "")
+	if requests != 3 {
+		t.Fatalf("restored cleared Goal dispatched work; requests=%d", requests)
+	}
+	run(second, "/goal start 1 Verify a different result", "")
+	record, err = second.currentRecord(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	journal = record.agent.Session()
+	next := foldGoal(journal.Events())
+	if next.ID == old.ID || next.ID == "" || next.Revision != 1 || next.Rounds != 1 || requests != 4 {
+		t.Fatalf("new Goal did not get a fresh identity and budget: %+v; requests=%d", next, requests)
+	}
+	run(second, fmt.Sprintf("/goal edit %s 2 Stale edit", old.ref()), "stale or missing")
+	if _, err := journal.Append(goalCleared, ref); err != nil {
+		t.Fatal(err)
+	}
+	if after := foldGoal(journal.Events()); after != next {
+		t.Fatalf("stale old tombstone affected the new Goal: %+v", after)
+	}
+}
+
 func TestGoalWaitsForOwnedDescendantsBetweenRounds(t *testing.T) {
 	for _, name := range []string{"settle", "cancel", "admitting next turn"} {
 		t.Run(name, func(t *testing.T) {

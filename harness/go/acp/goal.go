@@ -17,6 +17,7 @@ const (
 	goalEdited    = "pero/goal/edited"
 	goalAdmitted  = "pero/goal/admitted"
 	goalStopped   = "pero/goal/stopped"
+	goalCleared   = "pero/goal/cleared"
 	goalMaxRounds = 10
 )
 
@@ -92,6 +93,13 @@ func (g *goalState) edit(next goalDefinition) bool {
 	return true
 }
 
+// clearRef advances the current revision without changing the Goal identity.
+func (g goalState) clearRef() goalRef {
+	ref := g.ref()
+	ref.Revision++
+	return ref
+}
+
 // foldGoal is session intent and consumed rounds only. There is no persisted
 // permission to start work; only the current explicit command owns that.
 func foldGoal(events []harness.Event) goalState {
@@ -126,6 +134,11 @@ func foldGoal(events []harness.Event) goalState {
 					state.Stop, state.StopBy, state.StopDetail = "", "", ""
 					break
 				}
+			}
+		case goalCleared:
+			var ref goalRef
+			if state.ID != "" && json.Unmarshal(event.Data, &ref) == nil && ref == state.clearRef() {
+				state = goalState{}
 			}
 		case goalStopped:
 			var stop goalStop
@@ -231,6 +244,20 @@ func (s *Server) runGoalCommand(ctx context.Context, record *activeSession, inpu
 			return "", err
 		}
 		return harness.FinishStop, s.showGoalStatus(record, state)
+	case "clear":
+		if args != "" {
+			return "", invalidError("/goal clear does not take arguments")
+		}
+		if state.ID == "" {
+			return harness.FinishStop, s.showGoalMessage(record, "No goal to clear.")
+		}
+		if _, err := session.Append(goalCleared, state.clearRef()); err != nil {
+			return "", err
+		}
+		if err := session.Flush(ctx); err != nil {
+			return "", err
+		}
+		return harness.FinishStop, s.showGoalMessage(record, "Goal cleared.")
 	case "resume", "status", "complete":
 		if args != "" {
 			return "", invalidError("/goal " + action + " does not take arguments")
@@ -245,7 +272,7 @@ func (s *Server) runGoalCommand(ctx context.Context, record *activeSession, inpu
 			return harness.FinishStop, s.stopGoal(ctx, record, state.ref(), goalStop{Reason: string(goalCompleted), By: goalStopOperator})
 		}
 	default:
-		return "", invalidError("usage: /goal start <rounds> <objective> | /goal edit <id@revision> <rounds or -> [objective] | /goal resume | /goal status | /goal complete | /goal delegate <instruction>")
+		return "", invalidError("usage: /goal start <rounds> <objective> | /goal edit <id@revision> <rounds or -> [objective] | /goal resume | /goal status | /goal complete | /goal clear | /goal delegate <instruction>")
 	}
 	return s.runGoalRounds(ctx, record, state)
 }
@@ -394,6 +421,10 @@ func (s *Server) showGoalStatus(record *activeSession, state goalState) error {
 	if state.StopDetail != "" {
 		text += "\nBlocker: " + state.StopDetail
 	}
+	return s.showGoalMessage(record, text)
+}
+
+func (s *Server) showGoalMessage(record *activeSession, text string) error {
 	return s.writer.write(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{
 		"sessionId": record.agent.ID(), "update": map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": text}},
 	}})
