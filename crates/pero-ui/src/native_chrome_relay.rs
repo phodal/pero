@@ -1,5 +1,4 @@
 use crate::app::Workbench;
-use crate::workspace::WorkspaceItem;
 use gpui_kit::component::{button::*, *};
 use gpui_kit::{prelude::*, *};
 use serde::Deserialize;
@@ -285,8 +284,8 @@ impl Workbench {
         match data["state"].as_str() {
             Some("confirm") => {
                 if probe { return; }
-                let task = WorkspaceItem::Task(data["taskId"].as_str().unwrap_or_default().into());
-                if self.navigation.current() != Some(&task) {
+                let task_id = data["taskId"].as_str().unwrap_or_default();
+                if !self.viewing_task(task_id) {
                     self.command(json!({"action":"remote_browser_dismiss"}), cx);
                     return;
                 }
@@ -307,11 +306,12 @@ impl Workbench {
                     cx,
                 );
                 let id = id.to_owned();
+                let task_id = task_id.to_owned();
                 cx.spawn_in(window, async move |view, cx| {
                     let approved = answer.await == Ok(1);
                     let _ = view.update_in(cx, |view, _, cx| {
                         view.command(
-                            if approved && view.navigation.current() == Some(&task) {
+                            if approved && view.viewing_task(&task_id) {
                                 json!({"action":"remote_browser_approve","id":id})
                             } else {
                                 json!({"action":"remote_browser_dismiss"})

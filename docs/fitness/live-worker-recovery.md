@@ -8,7 +8,7 @@ renewal and completion from the old lease.
 ```sh
 PERO_TEST_TEMPORAL=1 PERO_REQUIRE_TEST_DATABASE=1 \
   go -C server test -race -count=1 -v ./internal/httpapi \
-  -run '^(TestResearchCampaignTemporal|TestAgentWorkerReconciliationReleasesOnlyTheOriginalFence)$'
+  -run '^(TestResearchCampaignTemporal|TestAgentWorkerReconciliationReleasesOnlyTheOriginalFence|TestProjectDeliveryPublishesExactWorkerOutputs)$'
 ```
 
 The CI gate uses a disposable PostgreSQL database. Set
@@ -74,7 +74,7 @@ python3 tests/runtime/live-worker-recovery.py \
   --known-hosts "$KNOWN_HOSTS" --remote-dir "$REMOTE_DIR"
 ```
 
-The harness leaves the candidate waiting for human validation approval. Read
+Without `--project-evidence`, the harness leaves the candidate waiting for human validation approval. Read
 the proposed patch and record approval for its exact base and digest. Store
 the approval as JSON with `approved: true`, `base_sha` and `patch_sha256`.
 Use the independent verifier from the source checkout. It opens a fresh
@@ -91,5 +91,31 @@ python3 tests/runtime/verify-agent-delivery.py \
 The live receipt records the source revision, Worker binary digest, exact Run
 references, ACP session IDs and server statuses. Keep it with the independent
 verification receipt. These runs use a private control plane and a synthetic
-source repository with real models. Physical NIC shutdown and general
-Campaign-managed Coding approval remain separate acceptance cases.
+source repository with real models. The fault injection drops A's test Worker
+connection while the machine stays reachable.
+
+## Shared Project delivery
+
+Pass `--project-evidence` to the same runner to publish the DSH proposal and
+Codex patch to **Code Delivery** in the isolated shared Project. The candidate's
+Campaign retains the exact implementation Run across poller replacement. The
+runner pauses for a human decision on the candidate's Git base and SHA-256.
+
+Review `candidate.patch` and compare its digest with the request saved in the
+private output directory. Submit the matching decision to the Project's
+`POST /api/client/v1/projects/{project}/coding-deliveries/{delivery}/review`
+using the distinct reviewer identity recorded in `review-request.json`.
+That file contains a disposable credential. Keep it out of issue attachments and
+published evidence.
+
+After approval, the runner creates a dedicated verification Run and executes
+the independent verifier on a fresh detached checkout. It publishes the
+verification report and the server-issued approval receipt to the same
+Delivery. A fresh control-plane process reads all four outputs and checks their
+digests, and an account from another Project is denied. Desktop opens these
+outputs through the existing preview controls and can copy the displayed digest.
+
+The API accepts up to 64 KiB of UTF-8 evidence per output. The control
+plane stores the content in the shared Project's database. The runner supplies
+the evidence for this handoff, and the sandbox export contract continues to
+serve its existing artifact links.

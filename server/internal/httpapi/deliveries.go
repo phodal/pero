@@ -3,6 +3,7 @@ package httpapi
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"unicode/utf8"
 
@@ -15,8 +16,20 @@ func (a *API) registerDeliveries(mux *http.ServeMux, reader ArtifactReader) {
 	mux.HandleFunc("POST "+route, a.writeDelivery)
 	mux.HandleFunc("GET "+route+"/{delivery}", a.readDelivery)
 	mux.HandleFunc("PUT "+route+"/{delivery}", a.writeDelivery)
+	mux.HandleFunc("PUT "+route+"/{delivery}/evidence/{kind}", a.publishDeliveryOutput)
+	mux.HandleFunc("POST "+route+"/{delivery}/review", a.reviewDelivery)
 	downloads := make(chan struct{}, 2)
 	mux.HandleFunc("GET "+route+"/{delivery}/evidence/{kind}", func(w http.ResponseWriter, r *http.Request) {
+		output, err := a.db.ClientDeliveryOutput(r.Context(), clientIdentity(r), r.PathValue("project"), r.PathValue("delivery"), store.DeliveryOutputKind(r.PathValue("kind")))
+		if err == nil {
+			w.Header().Set("Cache-Control", "no-store")
+			respond(w, http.StatusOK, output)
+			return
+		}
+		if !errors.Is(err, store.ErrNotFound) {
+			failure(w, err)
+			return
+		}
 		entry, err := a.db.ClientDeliveryEvidence(r.Context(), clientIdentity(r), r.PathValue("project"), r.PathValue("delivery"), r.PathValue("kind"))
 		if err != nil {
 			failure(w, err)
@@ -107,4 +120,31 @@ func (a *API) writeDelivery(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	respond(w, 200, result)
+}
+
+func (a *API) publishDeliveryOutput(w http.ResponseWriter, r *http.Request) {
+	var output store.DeliveryOutput
+	if !decode(w, r, &output) {
+		return
+	}
+	ref, err := a.db.ClientPublishDeliveryOutput(r.Context(), clientIdentity(r), r.PathValue("project"),
+		r.PathValue("delivery"), store.DeliveryOutputKind(r.PathValue("kind")), output)
+	if err != nil {
+		failure(w, err)
+		return
+	}
+	respond(w, http.StatusOK, ref)
+}
+
+func (a *API) reviewDelivery(w http.ResponseWriter, r *http.Request) {
+	var review store.DeliveryReview
+	if !decode(w, r, &review) {
+		return
+	}
+	decision, err := a.db.ClientReviewDelivery(r.Context(), clientIdentity(r), r.PathValue("project"), r.PathValue("delivery"), review)
+	if err != nil {
+		failure(w, err)
+		return
+	}
+	respond(w, http.StatusOK, decision)
 }

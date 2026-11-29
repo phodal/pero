@@ -4,38 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"regexp"
 	"slices"
-	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/phodal/pero/server/internal/artifacts"
+	"github.com/phodal/pero/server/internal/delivery"
 )
 
-// DeliveryManifest links execution and evidence. Execution, approval and
-// reconciliation still belong to the Run or Campaign that supplied the record.
-type DeliveryManifest struct {
-	Title          string            `json:"title"`
-	BaseSHA        string            `json:"base_sha"`
-	CampaignID     string            `json:"campaign_id,omitempty"`
-	Analysis       *RunRef           `json:"analysis,omitempty"`
-	AnalysisRetry  *RunRef           `json:"analysis_retry,omitempty"`
-	Implementation *RunRef           `json:"implementation,omitempty"`
-	Verification   *RunRef           `json:"verification,omitempty"`
-	Proposal       *DeliveryEvidence `json:"proposal,omitempty"`
-	Candidate      *DeliveryEvidence `json:"candidate,omitempty"`
-	Approval       *DeliveryEvidence `json:"approval,omitempty"`
-	Report         *DeliveryEvidence `json:"report,omitempty"`
-}
+type DeliveryManifest = delivery.Manifest
+type DeliveryEvidence = delivery.Artifact
 
-// DeliveryEvidence identifies an entry in the committed manifest of its Run.
-type DeliveryEvidence struct {
-	ExportID string `json:"export_id"`
-	FileID   string `json:"file_id"`
-	SHA256   string `json:"sha256"`
-}
+var ErrDeliveryInput = delivery.ErrInput
 
 type DeliveryRecord struct {
 	ID        string `json:"id"`
@@ -46,11 +26,12 @@ type DeliveryRecord struct {
 
 type DeliveryView struct {
 	DeliveryRecord
-	AnalysisRun       *DeliveryRunView `json:"analysis_run,omitempty"`
-	AnalysisRetryRun  *DeliveryRunView `json:"analysis_retry_run,omitempty"`
-	ImplementationRun *DeliveryRunView `json:"implementation_run,omitempty"`
-	VerificationRun   *DeliveryRunView `json:"verification_run,omitempty"`
-	Campaign          *CampaignRecord  `json:"campaign,omitempty"`
+	AnalysisRun       *DeliveryRunView                         `json:"analysis_run,omitempty"`
+	AnalysisRetryRun  *DeliveryRunView                         `json:"analysis_retry_run,omitempty"`
+	ImplementationRun *DeliveryRunView                         `json:"implementation_run,omitempty"`
+	VerificationRun   *DeliveryRunView                         `json:"verification_run,omitempty"`
+	Campaign          *CampaignRecord                          `json:"campaign,omitempty"`
+	Outputs           map[DeliveryOutputKind]DeliveryOutputRef `json:"outputs,omitempty"`
 }
 
 type DeliveryRunView struct {
@@ -60,6 +41,7 @@ type DeliveryRunView struct {
 	WorkerID       string             `json:"worker_id,omitempty"`
 	Status         string             `json:"status"`
 	Reconciliation *RunReconciliation `json:"reconciliation,omitempty"`
+	evidence       delivery.Run
 }
 
 type DeliveryRunChoice struct {
@@ -68,86 +50,9 @@ type DeliveryRunChoice struct {
 	WorkerName string `json:"worker_name,omitempty"`
 }
 
-var ErrDeliveryInput = errors.New("invalid delivery manifest or evidence binding")
-var deliveryKey = regexp.MustCompile("^[a-zA-Z0-9_-]{1,128}$")
-var deliveryBaseSHA = regexp.MustCompile("^([a-f0-9]{40}|[a-f0-9]{64})$")
-var deliveryDigest = regexp.MustCompile("^[a-f0-9]{64}$")
-
 type deliveryRunLink struct {
 	ref  *RunRef
 	view **DeliveryRunView
-}
-
-type deliveryEvidenceLink struct {
-	ref      *RunRef
-	evidence *DeliveryEvidence
-}
-
-func (m DeliveryManifest) evidence(kind string) deliveryEvidenceLink {
-	switch kind {
-	case "proposal":
-		return deliveryEvidenceLink{m.Analysis, m.Proposal}
-	case "candidate":
-		return deliveryEvidenceLink{m.Implementation, m.Candidate}
-	case "approval":
-		return deliveryEvidenceLink{m.Implementation, m.Approval}
-	case "report":
-		return deliveryEvidenceLink{m.Verification, m.Report}
-	default:
-		return deliveryEvidenceLink{}
-	}
-}
-
-var deliveryEvidenceKinds = [...]string{"proposal", "candidate", "approval", "report"}
-
-func (m DeliveryManifest) validate() error {
-	if strings.TrimSpace(m.Title) == "" || utf8.RuneCountInString(m.Title) > 240 || strings.ContainsRune(m.Title, 0) ||
-		!deliveryBaseSHA.MatchString(m.BaseSHA) || (m.Analysis == nil && m.CampaignID == "") ||
-		(m.CampaignID != "" && !deliveryKey.MatchString(m.CampaignID)) {
-		return ErrDeliveryInput
-	}
-	if m.AnalysisRetry != nil && (m.Analysis == nil || m.Analysis.TaskID != m.AnalysisRetry.TaskID || m.AnalysisRetry.Generation <= m.Analysis.Generation) {
-		return ErrDeliveryInput
-	}
-	seen := map[string]bool{}
-	for _, run := range []*RunRef{m.Analysis, m.AnalysisRetry, m.Implementation, m.Verification} {
-		if run == nil {
-			continue
-		}
-		if run.Generation < 1 || !deliveryKey.MatchString(run.TaskID) || !deliveryKey.MatchString(run.RunID) || seen[run.RunID] {
-			return ErrDeliveryInput
-		}
-		seen[run.RunID] = true
-	}
-	for _, kind := range deliveryEvidenceKinds {
-		link := m.evidence(kind)
-		e := link.evidence
-		if e != nil && (link.ref == nil || e.ExportID == "" || len(e.ExportID) > 128 ||
-			!deliveryKey.MatchString(e.FileID) || !deliveryDigest.MatchString(e.SHA256)) {
-			return ErrDeliveryInput
-		}
-	}
-	return nil
-}
-
-// validateAppend preserves the published baseline and evidence.
-func (m DeliveryManifest) validateAppend(prior DeliveryManifest) error {
-	if m.Title != prior.Title || m.BaseSHA != prior.BaseSHA ||
-		(prior.CampaignID != "" && prior.CampaignID != m.CampaignID) {
-		return ErrConflict
-	}
-	for _, pair := range [][2]*RunRef{{prior.Analysis, m.Analysis}, {prior.AnalysisRetry, m.AnalysisRetry}, {prior.Implementation, m.Implementation}, {prior.Verification, m.Verification}} {
-		if pair[0] != nil && (pair[1] == nil || *pair[0] != *pair[1]) {
-			return ErrConflict
-		}
-	}
-	for _, kind := range deliveryEvidenceKinds {
-		old, next := prior.evidence(kind).evidence, m.evidence(kind).evidence
-		if old != nil && (next == nil || *old != *next) {
-			return ErrConflict
-		}
-	}
-	return nil
 }
 
 const deliveryColumns = "id,project_id,manifest,created_at"
@@ -235,7 +140,12 @@ func (s *Store) ClientDelivery(ctx context.Context, client *Client, project, id 
 	if err != nil {
 		return DeliveryView{}, err
 	}
-	return s.projectDelivery(ctx, client, record)
+	view, err := s.projectDelivery(ctx, client, record)
+	if err != nil {
+		return DeliveryView{}, err
+	}
+	view.Outputs, err = deliveryOutputRefs(ctx, s.pool, id)
+	return view, err
 }
 
 func (s *Store) projectDelivery(ctx context.Context, client *Client, record DeliveryRecord) (DeliveryView, error) {
@@ -265,7 +175,8 @@ func (s *Store) projectDelivery(ctx context.Context, client *Client, record Deli
 			worker = run.targetWorkerID
 		}
 		*link.view = &DeliveryRunView{RunRef: run.Ref(), AgentID: run.Spec.AgentID,
-			WorkspaceKey: run.Spec.WorkspaceKey, WorkerID: worker, Status: run.Status, Reconciliation: run.Reconciliation()}
+			WorkspaceKey: run.Spec.WorkspaceKey, WorkerID: worker, Status: run.Status, Reconciliation: run.Reconciliation(),
+			evidence: run.deliveryEvidence(record.ProjectID)}
 	}
 	if view.AnalysisRetryRun != nil && view.AnalysisRun.Reconciliation == nil {
 		return DeliveryView{}, ErrConflict
@@ -277,15 +188,16 @@ func (s *Store) ClientWriteDelivery(ctx context.Context, client *Client, project
 	if !slices.Contains(client.Projects, project) {
 		return DeliveryRecord{}, ErrNotFound
 	}
-	if err := manifest.validate(); err != nil {
+	if err := manifest.Validate(); err != nil {
 		return DeliveryRecord{}, err
 	}
 	entry := DeliveryRecord{ID: id, ProjectID: project, DeliveryManifest: manifest}
-	if _, err := s.projectDelivery(ctx, client, entry); err != nil {
+	view, err := s.projectDelivery(ctx, client, entry)
+	if err != nil {
 		return DeliveryRecord{}, err
 	}
-	for _, kind := range deliveryEvidenceKinds {
-		if link := manifest.evidence(kind); link.evidence != nil {
+	for _, kind := range delivery.Kinds {
+		if link := manifest.Artifact(kind); link.Artifact != nil {
 			if _, err := s.resolveDeliveryEvidence(ctx, project, link); err != nil {
 				return DeliveryRecord{}, err
 			}
@@ -307,8 +219,16 @@ func (s *Store) ClientWriteDelivery(ctx context.Context, client *Client, project
 		if err != nil {
 			return DeliveryRecord{}, err
 		}
-		if err := manifest.validateAppend(prior.DeliveryManifest); err != nil {
+		state, err := loadDeliveryState(ctx, tx, prior)
+		if err != nil {
 			return DeliveryRecord{}, err
+		}
+		var verification delivery.Run
+		if view.VerificationRun != nil {
+			verification = view.VerificationRun.evidence
+		}
+		if err := state.Append(manifest, verification); err != nil {
+			return DeliveryRecord{}, deliveryError(err)
 		}
 		entry, err = readDelivery(tx.QueryRow(ctx, "UPDATE project_deliveries SET manifest=$2 WHERE id=$1 RETURNING "+deliveryColumns, id, raw))
 		if err != nil {
@@ -346,21 +266,21 @@ func (s *Store) ClientDeliveryEvidence(ctx context.Context, client *Client, proj
 	if err != nil {
 		return artifacts.Entry{}, err
 	}
-	return s.resolveDeliveryEvidence(ctx, project, record.evidence(kind))
+	return s.resolveDeliveryEvidence(ctx, project, record.Artifact(delivery.Kind(kind)))
 }
 
-func (s *Store) resolveDeliveryEvidence(ctx context.Context, project string, link deliveryEvidenceLink) (artifacts.Entry, error) {
-	if link.ref == nil || link.evidence == nil {
+func (s *Store) resolveDeliveryEvidence(ctx context.Context, project string, link delivery.ArtifactLink) (artifacts.Entry, error) {
+	if link.Run == nil || link.Artifact == nil {
 		return artifacts.Entry{}, ErrNotFound
 	}
-	file := link.evidence
+	file := link.Artifact
 	export, err := s.ArtifactExport(ctx, file.ExportID)
 	if err != nil {
 		return artifacts.Entry{}, err
 	}
 	source := export.Source
 	if export.Phase != artifacts.Committed || export.Manifest == nil || source.ProjectID != project ||
-		source.TaskID != link.ref.TaskID || source.RunID != link.ref.RunID || source.Generation != link.ref.Generation {
+		source.TaskID != link.Run.TaskID || source.RunID != link.Run.RunID || source.Generation != link.Run.Generation {
 		return artifacts.Entry{}, ErrNotFound
 	}
 	for _, entry := range export.Manifest.Entries {

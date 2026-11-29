@@ -6,6 +6,7 @@ go_library(
         "campaign_review.go",
         "campaigns.go",
         "delivery.go",
+        "delivery_outputs.go",
         "clients.go",
         "project_sources.go",
         "artifacts.go",
@@ -37,6 +38,7 @@ go_library(
     visibility = ["//server:__subpackages__"],
     deps = [
         "//server/internal/campaign",
+        "//server/internal/delivery",
         "//server/internal/paperdomain",
         "//server/internal/runlifecycle",
         "//server/internal/runref",

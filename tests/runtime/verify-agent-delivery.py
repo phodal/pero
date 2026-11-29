@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import select
+import signal
 import sqlite3
 import subprocess
 import sys
@@ -109,19 +110,24 @@ def main():
     args = parser.parse_args()
     if not __debug__:
         parser.error("run with Python assertions enabled")
-    patch = args.patch.resolve(strict=True)
+    def cancel(signum, _frame):
+        raise SystemExit(128 + signum)
+    signal.signal(signal.SIGTERM, cancel)
+    patch = args.patch.read_bytes()
     approved = json.loads(args.approval.read_text())
-    digest = hashlib.sha256(patch.read_bytes()).hexdigest()
+    digest = hashlib.sha256(patch).hexdigest()
     base = git(args.repo, "rev-parse", "HEAD")
     if approved.get("approved") is not True or approved.get("base_sha") != base or approved.get("patch_sha256") != digest:
         raise SystemExit("Approval does not match the exact patch and base SHA")
     with tempfile.TemporaryDirectory(prefix="pero-inbox-check-") as location:
         scratch = Path(location)
+        frozen_patch = scratch / "approved.patch"
+        frozen_patch.write_bytes(patch)
         worktree = scratch / "worktree"
         git(args.repo, "worktree", "add", "--detach", str(worktree), base)
         try:
-            git(worktree, "apply", "--check", str(patch))
-            git(worktree, "apply", str(patch))
+            git(worktree, "apply", "--check", str(frozen_patch))
+            git(worktree, "apply", str(frozen_patch))
             if set(git(worktree, "diff", "--name-only").splitlines()) != {"api.py", "store.py"}:
                 raise AssertionError("Patch must change only api.py and store.py")
             if git(worktree, "ls-files", "--others", "--exclude-standard"):

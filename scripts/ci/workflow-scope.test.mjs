@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import YAML from 'yaml';
-import { ciScope, ciScopeGlobs, computerUseGlobs, matchesPath, shouldRun } from './workflow-scope.mjs';
+import { ciScope, ciScopeGlobs, computerUseGlobs, fisherSelected, matchesPath, shouldRun } from './workflow-scope.mjs';
 
 test('CI selects affected expensive consumers on PR and push while full and unknown diffs retain them', () => {
   for (const event of ['pull_request', 'push']) {
@@ -20,8 +20,11 @@ test('CI selects affected expensive consumers on PR and push while full and unkn
       [['apps/virtual-cell/backend/store.py'], ['virtual-cell']],
       [['harness/go/mcp/tools.go'], ['mcp-browser', 'notebook-python']],
       [['harness/go/providers/openai/messages_files.go'], ['mcp-browser', 'notebook-python']],
+      [['harness/go/providers/openai/generate.go'], ['mcp-browser', 'notebook-python']],
+      [['tests/runtime/dsh-team-board.mjs'], ['mcp-browser', 'notebook-python']],
       [['tests/runtime/paper-study/fixture-provider.mjs'], ['mcp-browser', 'notebook-python']],
       [['tests/contracts/desktop-chat-reconnect.mjs'], ['mcp-browser', 'notebook-python']],
+      [['scripts/harness/compare-dsh-alpha2-files.mjs'], ['mcp-browser', 'notebook-python']],
     ]) {
       const flags = ciScope({ event, files });
       assert.deepEqual(Object.keys(flags).filter(name => flags[name]).sort(), expected.sort(), `${event} ${files}`);
@@ -162,30 +165,51 @@ test('Computer Use is manual and PR packaging is opt-in without cancelling tagge
 
   const release = YAML.parse(readFileSync('.github/workflows/release.yml', 'utf8'));
   assert.equal(release.on.push.branches, undefined);
-  assert.deepEqual(release.on.pull_request.types, ['opened', 'synchronize', 'reopened', 'labeled', 'unlabeled']);
-  assert.equal(release.on.pull_request.paths, undefined);
-  assert.equal(release.concurrency['cancel-in-progress'], "${{ github.event_name == 'pull_request' }}");
+  assert.equal(release.on.pull_request, undefined);
+  assert.equal(release.concurrency['cancel-in-progress'], false);
+  assert.equal(release.jobs.scope.if, "github.event_name == 'schedule'");
   assert.equal(release.jobs.scope.steps.at(-1).run, 'node scripts/ci/workflow-scope.mjs < /dev/null');
   assert.equal(release.jobs.scope.steps.at(-1).env.SCOPE_BASE, undefined);
   assert.equal(release.jobs.scope.steps.at(-1).env.SCOPE_KIND, 'release-package');
   const sandbox = YAML.parse(readFileSync('.github/workflows/acceptance.yml', 'utf8'));
-  const isolated = sandbox;
-  assert.deepEqual(sandbox.on.pull_request.types, ['opened', 'reopened', 'synchronize', 'labeled']);
-  for (const workflow of [sandbox, isolated]) {
-    assert.ok(workflow.on.pull_request.paths.includes('server/**'));
-    assert.ok(workflow.on.pull_request.paths.includes('crates/pero-contracts/**'));
-    assert.ok(workflow.on.pull_request.paths.includes('crates/pero-runtime/**'));
-    assert.ok(workflow.on.pull_request.paths.includes('scripts/cargo.mjs'));
-  }
+  assert.deepEqual(Object.keys(sandbox.on), ['workflow_dispatch']);
+  assert.equal(sandbox.jobs.kind.if, "github.event_name == 'workflow_dispatch' && inputs.suite == 'sandbox-standard'");
+  assert.equal(sandbox.jobs['isolated-kind'].if, "github.event_name == 'workflow_dispatch' && inputs.suite == 'sandbox-isolated'");
   assert.equal(matchesPath('server/**', 'server/internal/httpapi/routes.go'), true);
   assert.equal(matchesPath('server/**', 'server/internal/artifacts/s3/store.go'), true);
   assert.equal(matchesPath('server/**', 'services/http.go'), false);
   assert.equal(matchesPath('crates/pero-runtime/**', 'crates/pero-runtime/src/lib.rs'), true);
   assert.equal(matchesPath('crates/pero-runtime/**', 'crates/pero-host/src/lib.rs'), false);
-  assert.match(sandbox.jobs.kind.if, /agent-sandbox-e2e/);
-  assert.match(isolated.jobs['isolated-kind'].if, /agent-sandbox-isolated-e2e/);
-  assert.match(release.jobs.build.if, /pull_request/);
+  assert.equal(fisherSelected({ event: 'pull_request', files: ['apps/paper-agent/README.md'] }), true);
+  assert.equal(fisherSelected({ event: 'pull_request', files: ['README.md'] }), false);
+  assert.doesNotMatch(release.jobs.build.if, /pull_request/);
   assert.match(release.jobs.build.if, /schedule/);
   assert.match(release.jobs.build.strategy.matrix.include, /workflow_dispatch/);
   assert.match(release.jobs.build.strategy.matrix.include, /virtual-cell/);
+});
+
+test('DSH contracts stay inside the existing Linux harness and MCP checks', () => {
+  const read = name => YAML.parse(readFileSync(`.github/workflows/${name}.yml`, 'utf8'));
+  const { jobs } = read('ci');
+  const harness = read('ci-harness');
+  assert.ok(Object.keys(jobs).length < 20);
+  assert.equal(jobs.harness.uses, './.github/workflows/ci-harness.yml');
+  assert.match(jobs.harness.with.published_dsh_comparator, /schedule.*workflow_dispatch.*ci:full/);
+  assert.deepEqual(harness.on.workflow_call.inputs.published_dsh_comparator, { type: 'boolean', default: false });
+  const steps = harness.jobs.harness.steps;
+  for (const script of ['dsh-goal-delegation.mjs', 'dsh-native-continuations.mjs']) {
+    const step = steps.find(step => step.run?.includes(script));
+    assert.equal(step?.if, "runner.os == 'Linux'");
+    assert.equal(step['continue-on-error'], undefined);
+  }
+  const comparator = steps.find(step => step.run?.includes('check-dsh-alpha2.sh'));
+  assert.equal(comparator?.if, "runner.os == 'Linux' && inputs.published_dsh_comparator");
+  const browser = jobs['mcp-browser'].steps;
+  const build = browser.findIndex(step => step.name === 'Build Host, Harness, Wasm, Workbench and Desktop');
+  for (const command of ['desktop-chat-reconnect.mjs', 'dsh-team-board.mjs', 'dsh-messages-files.mjs', '--fixture vision-files', 'desktop-chat-reconnect.mjs --electron']) {
+    const index = browser.findIndex(step => step.run?.includes(command));
+    assert.ok(index > build && build >= 0, command);
+    assert.equal(browser[index].if, undefined, command);
+    assert.equal(browser[index]['continue-on-error'], undefined, command);
+  }
 });

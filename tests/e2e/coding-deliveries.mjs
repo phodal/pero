@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer, request } from 'node:http';
@@ -30,14 +30,54 @@ let page;
 let connectionFixture;
 const snapshot = () => page.evaluate(() => JSON.parse(window.peroDiagnostics.snapshot()));
 
-async function api(path, token, payload, key = '') {
+async function api(path, token, payload, key = '', method = payload ? 'POST' : 'GET') {
   const result = await fetch(origin + path, {
-    method: payload ? 'POST' : 'GET',
+    method,
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', ...(key && { 'Idempotency-Key': key }) },
     body: payload ? JSON.stringify(payload) : undefined,
   });
   assert.ok(result.ok, `Request failed with status ${result.status} for ${path}`);
   return result.json();
+}
+
+async function publishReviewedDelivery(endpoint, project, owner, operator) {
+  const reviewer = await api('/api/v1/clients', operator, { name: 'Delivery reviewer', projects: [project] });
+  const projectWorker = await api('/api/v1/workers', operator, { name: 'Evidence Worker', projects: [project] });
+  const stages = {};
+  const worker = '/api/worker/v1';
+  const base = '7f4425c9'.repeat(5);
+  const patch = 'diff --git a/api.py b/api.py\n+def archive(id): ...\n';
+  const digest = content => createHash('sha256').update(content).digest('hex');
+  async function complete(stage, tags = []) {
+    const task = await api('/api/v1/tasks', operator, {
+      title: 'Evidence ' + stage, prompt: 'Produce an output', acceptance: 'Retain the output',
+      project_id: project, workspace_key: 'task-inbox', agent_id: 'fixture', tags,
+    }, project + '-evidence-' + stage);
+    const run = await api('/api/v1/tasks/' + task.id + '/dispatch', operator, { worker_id: projectWorker.worker.id }, task.id);
+    const instance_id = 'delivery-fixture';
+    const claim = await api(worker + '/claims', projectWorker.token, { request_id: stage, instance_id });
+    assert.equal(claim.run.id, run.id);
+    await api(worker + '/runs/' + run.id + '/complete', projectWorker.token, {
+      instance_id, generation: run.generation, outcome: 'succeeded',
+    });
+    stages[stage] = { task_id: task.id, run_id: run.id, generation: run.generation };
+  }
+  await complete('analysis');
+  await complete('implementation');
+  const manifest = { title: 'Reviewed archive and restore', base_sha: base, analysis: stages.analysis, implementation: stages.implementation };
+  const delivery = await api(endpoint, owner, manifest, 'reviewed-delivery');
+  const route = endpoint + '/' + delivery.id;
+  const publish = (kind, run, content) => api(route + '/evidence/' + kind, owner,
+    { run, base_sha: base, sha256: digest(content), content }, '', 'PUT');
+  await publish('proposal', stages.analysis, 'Archive and restore the Task Inbox.');
+  await publish('candidate', stages.implementation, patch);
+  await api(route + '/review', reviewer.token, { approved: true, base_sha: base, patch_sha256: digest(patch) });
+  await complete('verification', ['delivery:' + delivery.id, 'candidate-sha256:' + digest(patch)]);
+  await api(route, owner, { ...manifest, verification: stages.verification }, '', 'PUT');
+  await publish('report', stages.verification, JSON.stringify({
+    passed: true, base_sha: base, patch_sha256: digest(patch), checks: ['HTTP', 'SQLite'],
+  }, null, 2));
+  return delivery;
 }
 
 async function bounds(key) {
@@ -85,6 +125,7 @@ try {
   const delivery = await api(endpoint, account.token, {
     title: 'Archive and restore tasks', base_sha: '7f4425c9'.repeat(5), ...stages,
   }, 'archive-and-restore');
+  const reviewedDelivery = await publishReviewedDelivery(endpoint, project, account.token, operator);
   // Change the active identity at the loopback HTTP seam. The test covers
   // delivery cache isolation independently of the runner's OS keychain.
   let activeToken = account.token;
@@ -153,6 +194,12 @@ try {
   }).toEqual([savedProject, 'deliveries']);
   await click('delivery:record:' + delivery.id);
   await bounds(`delivery:status:${runId}:cancelled`);
+  await click('delivery:record:' + reviewedDelivery.id);
+  for (const [kind, file] of [['proposal', 'proposal.md'], ['candidate', 'candidate.patch'],
+    ['approval', 'approval.json'], ['report', 'verified.json']]) {
+    await click('delivery:evidence:' + kind);
+    await bounds('delivery:preview:' + file);
+  }
   await page.screenshot({ path: join(output, 'coding-delivery.png'), scale: 'css' });
   activeToken = outsider.token;
   await page.evaluate(() => window.pero.remoteCommand({ action: 'remote_refresh' }));
@@ -161,9 +208,10 @@ try {
   }).toBe(outsider.client.id);
   await expect.poll(async () => {
     const controls = (await snapshot()).projectControls;
-    return Boolean(controls['delivery:record:' + delivery.id] || controls['delivery:run:' + runId]);
+    return Boolean(controls['delivery:record:' + delivery.id] || controls['delivery:record:' + reviewedDelivery.id] ||
+      controls['delivery:run:' + runId] || controls['delivery:preview:verified.json']);
   }).toBe(false);
-  console.log('Desktop retained three exact Runs through refresh and Project switching, and cleared them on account change.');
+  console.log('Desktop retained three exact Runs through refresh and Project switching, opened all four evidence previews, and cleared the Project on account change.');
 } catch (error) {
   await page?.screenshot({ path: join(output, 'coding-delivery-failure.png'), scale: 'css' }).catch(() => {});
   throw error;

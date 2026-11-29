@@ -1,9 +1,9 @@
 ---
 kind: analysis
-status: active
+status: resolved
 date: 2026-11-28
 github_issue: 277
-github_state: open
+github_state: closed
 github_url: https://github.com/phodal/pero/issues/277
 github_updated_at: 2026-11-28T14:54:39Z
 related: https://github.com/phodal/pero/issues/249
@@ -331,3 +331,25 @@ admit project request
 - approval request、reviewer 和 decision receipt
 
 完成这条最小路径后，再决定哪些阶段值得抽象成通用 durable worker 能力。
+
+## 2026-11-29 双机验收
+
+隔离 PostgreSQL 与 Temporal 上的共享 Project `physical-agent-f11d85d413`
+保存了交付 `delivery_268a36ba10e2cbad643a3040fac73f47`。Mac Studio
+上的 DSH Go 用 DeepSeek 读取三个基线文件并发布方案。MacBook 上的
+Codex ACP 用 GPT-6.2 Astra 实现 Task Inbox 归档与恢复，发布绑定
+Git 基线和 SHA-256 的补丁。
+
+替换编排器后，Codex 保持原 Run 和一次 Agent turn，对应 Temporal
+历史通过回放。断开 A 的 Worker 控制连接后，原 Run 保留对账回执，
+控制面拒绝提前重派和旧租约写入。确认旧进程退出后，B 完成同一 Task
+的新一代 Run，并执行单独的 Codex 实现任务。
+
+人工批准了精确的补丁。创建与派发验证任务的幂等键冲突曾返回 409，
+修复后从原交付和审批继续。独立验证覆盖新旧 SQLite、筛选、错误路径、
+归档与恢复幂等性，以及两次重启。新控制面读取并核对了四份产物，
+外部 Project 账号读取均返回 404。macOS Electron 经实际 Project
+入口打开了方案、补丁、审批回执和验证报告。
+
+本次覆盖隔离控制面和测试 Worker 的连接中断。生产部署、整机断网和
+跨设备迁移 Agent 会话留待后续验收。

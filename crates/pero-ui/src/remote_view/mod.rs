@@ -96,10 +96,27 @@ impl Workbench {
             .filter(|name| !name.is_empty())
             .unwrap_or_else(|| id.to_string())
     }
+
+    /// The task open beside the list. Host selection wins; a restored task tab
+    /// still names its task until that tab is folded back into the list.
+    pub(crate) fn viewed_task_id(&self) -> Option<&str> {
+        self.remote.data["selected_task_id"]
+            .as_str()
+            .filter(|id| !id.is_empty())
+            .or_else(|| match self.navigation.current() {
+                Some(WorkspaceItem::Task(id)) if !id.is_empty() => Some(id.as_str()),
+                _ => None,
+            })
+    }
+
+    pub(crate) fn viewing_task(&self, id: &str) -> bool {
+        self.viewed_task_id() == Some(id)
+            && self.navigation.page() == WorkbenchPage::Tasks
+            && self.project_tab == crate::projects::ProjectTab::Tasks
+    }
+
     pub fn remote_view(&self, narrow: bool, cx: &mut Context<Self>) -> impl IntoElement {
         let p = &pero_theme::UiAppearance::global(cx).palette.clone();
-        let detail_visible = self.remote.creating
-            || matches!(self.navigation.current(), Some(WorkspaceItem::Task(_)));
         let configured = self.remote.configured();
         let editing = self.remote.connection.editing;
         div()
@@ -160,25 +177,57 @@ impl Workbench {
                 |el| el.child(self.contribution_view(narrow, cx)),
             )
             .when(
-                configured && !editing && (!self.remote.public_contributions || !self.remote.client()),
+                configured
+                    && !editing
+                    && (!self.remote.public_contributions || !self.remote.client()),
                 |el| {
+                    // The list stays mounted. Selecting a task opens its detail
+                    // beside or under the list instead of replacing the page.
+                    let detail_open = self.remote.creating || self.viewed_task_id().is_some();
+                    let list_narrow = narrow || detail_open;
                     el.child(
                         div()
                             .flex_1()
                             .min_h_0()
+                            .overflow_hidden()
                             .flex()
-                            .when(!detail_visible, |el| {
-                                el.child(self.remote_list(narrow, cx))
-                            })
-                            .when(detail_visible, |el| {
+                            .when(detail_open && !narrow, |el| el.flex_row())
+                            .when(!detail_open || narrow, |el| el.flex_col())
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .min_h_0()
+                                    .overflow_hidden()
+                                    .flex()
+                                    .flex_col()
+                                    .when(!detail_open, |el| el.flex_1())
+                                    .when(detail_open && narrow, |el| {
+                                        el.flex_grow(1.)
+                                            .flex_shrink(1.)
+                                            .flex_basis(px(0.))
+                                            .min_h(px(168.))
+                                    })
+                                    .when(detail_open && !narrow, |el| {
+                                        el.w(px(360.))
+                                            .h_full()
+                                            .flex_shrink_0()
+                                            .border_r_1()
+                                            .border_color(p.border)
+                                    })
+                                    .child(self.remote_list(list_narrow, cx)),
+                            )
+                            .when(detail_open, |el| {
                                 el.child(
                                     div()
                                         .flex_1()
                                         .min_w_0()
+                                        .min_h_0()
                                         .flex()
                                         .flex_col()
-                                        .child(div().px(px(pero_theme::WorkbenchStyle::PAGE)).py(px(8.)).child(Button::new("project-task-back").ghost().small().icon(IconName::ArrowLeft).label(self.t("project.back_tasks"))
-                                            .on_click(cx.listener(|this,_,_,cx|{this.remote.creating=false;this.command(json!({"action":"remote_select","task_id":null}),cx);}))))
+                                        .overflow_hidden()
+                                        .when(narrow, |el| {
+                                            el.border_t_1().border_color(p.border).flex_grow(2.)
+                                        })
                                         .when(self.remote.creating, |el| {
                                             el.child(self.remote_form(narrow, cx))
                                         })

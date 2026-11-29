@@ -101,6 +101,7 @@ type Run struct {
 	Summary         string             `json:"summary"`
 	targetWorkerID  string
 	reconciliation  *RunReconciliation
+	createdAt       time.Time
 }
 
 type Worker struct {

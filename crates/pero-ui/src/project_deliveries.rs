@@ -475,11 +475,20 @@ impl Workbench {
                     .or_else(|| self.deliveries.choices.iter().find(|choice| string(&choice.reference, "run_id") == value("run_id")).map(|choice| choice.worker.as_str()))
                     .unwrap_or_else(|| value("worker_id"));
                 let phase = Phase::of(value("status"), false);
-                let status = if run.get("reconciliation").is_some_and(Value::is_object) {
-                    self.t("delivery.reconciled")
+                let status_key = if run.get("reconciliation").is_some_and(Value::is_object) {
+                    "delivery.reconciled"
                 } else {
-                    self.t(phase.label_key())
+                    match (phase, key) {
+                        (Phase::Succeeded, "implementation_run")
+                            if detail["outputs"]["candidate"].is_object() && !detail["outputs"]["approval"].is_object() =>
+                            "delivery.awaiting_approval",
+                        (Phase::Succeeded, "verification_run") if detail["outputs"]["report"].is_object() =>
+                            "delivery.verified",
+                        (Phase::Succeeded, _) => "delivery.completed",
+                        _ => phase.label_key(),
+                    }
                 };
+                let status = self.t(status_key);
                 let id = value("run_id").to_owned();
                 let short_id = id.trim_start_matches("run_").chars().take(10).collect::<String>();
                 let machine = [worker, value("agent_id")].into_iter().filter(|label| !label.is_empty()).collect::<Vec<_>>().join(" · ");
@@ -499,10 +508,12 @@ impl Workbench {
                             .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(id.clone()))))))
 
             }))
-            .when(EVIDENCE.iter().any(|(key, _)| detail[*key].is_object()), |el| el
+            .when(EVIDENCE.iter().any(|(key, _)| detail[*key].is_object() || detail["outputs"][*key].is_object()), |el| el
                 .child(div().flex().flex_wrap().gap(px(6.)).children(EVIDENCE.into_iter().enumerate().filter_map(|(index, (key,label))| {
-                    if !detail[key].is_object() { return None; }
+                    if !detail[key].is_object() && !detail["outputs"][key].is_object() { return None; }
                     Some(Button::new(("delivery-evidence", index)).outline().small().label(self.t(label))
+                        .relative()
+                        .child(self.view_bounds.projects.probe(format!("delivery:evidence:{key}")))
                         .disabled(self.deliveries.pending.is_some())
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.deliveries.evidence = Value::Null;
@@ -510,9 +521,21 @@ impl Workbench {
                             cx.notify();
                         })))
                 }))))
-            .when(self.deliveries.evidence.is_object(), |el| el.child(div().flex().flex_col().gap(px(6.)).p(px(9.))
-                .bg(p.surface_muted).rounded(px(6.))
-                .child(div().font_weight(FontWeight::SEMIBOLD).child(string(&self.deliveries.evidence,"path").to_owned()))
-                .child(div().whitespace_normal().font_family("JetBrains Mono").child(string(&self.deliveries.evidence,"content").to_owned()))))
+            .when(self.deliveries.evidence.is_object(), |el| {
+                let path = string(&self.deliveries.evidence, "path");
+                let digest = string(&self.deliveries.evidence, "sha256").trim_start_matches("sha256:").to_owned();
+                el.child(div().relative().flex().flex_col().gap(px(6.)).p(px(9.))
+                    .child(self.view_bounds.projects.probe(format!("delivery:preview:{path}")))
+                    .bg(p.surface_muted).rounded(px(6.))
+                    .child(div().flex().items_center().gap(px(6.))
+                        .child(div().font_weight(FontWeight::SEMIBOLD).child(path.to_owned()))
+                        .when(!digest.is_empty(), |header| header.child(
+                            Button::new("copy-delivery-evidence-digest").ghost().xsmall()
+                                .label(digest.chars().take(12).collect::<String>())
+                                .tooltip(self.t("pr.copy_sha"))
+                                .accessibility_label(format!("{} {digest}", self.t("pr.copy_sha")))
+                                .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(digest.clone()))))))
+                    .child(div().whitespace_normal().font_family("JetBrains Mono").child(string(&self.deliveries.evidence, "content").to_owned())))
+            })
     }
 }

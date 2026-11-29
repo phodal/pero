@@ -184,15 +184,22 @@ impl Workbench {
                     .map(|project| project.key);
             }
         }
-        self.navigation.open(WorkspaceItem::Task(id.clone()));
         self.project_tab = ProjectTab::Tasks;
         self.local_roadmap.show_cloud = true;
         self.remote.creating = false;
         self.remote.connection.editing = false;
         self.remote.public_contributions = false;
         self.remote.confirm_cancel = None;
+        // Show the detail immediately. The host selection replaces this value.
+        self.remote.data["selected_task_id"] = Value::String(id.clone());
         self.command(json!({"action":"remote_select","task_id":id}), cx);
         self.sync_follow(cx);
+    }
+
+    pub(crate) fn clear_task_selection(&mut self, cx: &mut Context<Self>) {
+        self.remote.creating = false;
+        self.remote.data["selected_task_id"] = Value::Null;
+        self.command(json!({"action":"remote_select","task_id":null}), cx);
     }
 
     pub(crate) fn projects_view(&self, cx: &mut Context<Self>) -> impl IntoElement {
