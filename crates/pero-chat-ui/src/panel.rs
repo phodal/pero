@@ -619,6 +619,7 @@ impl ChatPanel {
                 value["teamBoard"] = chat.team.diagnostics();
                 value["teamButtonBounds"] = self.composer_bounds.team.snapshot();
                 if chat.team.open {
+                    value["teamFoldBounds"] = self.composer_bounds.team_fold.snapshot();
                     value["teamRefreshBounds"] = self.composer_bounds.team_refresh.snapshot();
                     if chat.team.details_available {
                         value["teamTaskBounds"] = self.composer_bounds.team_task.snapshot();

@@ -18,6 +18,7 @@ pub(crate) struct ComposerBounds {
     pub team: ViewBounds,
     pub team_refresh: ViewBounds,
     pub team_task: ViewBounds,
+    pub team_fold: ViewBounds,
     pub team_disable_cancel: ViewBounds,
     pub team_disable_confirm: ViewBounds,
     pub authentication: ViewBounds,

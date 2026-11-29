@@ -17,10 +17,15 @@ assert.ok(host && agent,'supply the built pero-host and pero-agent-acp');
 const root=await realpath(await mkdtemp(join(tmpdir(),'pero-team-board-')));
 let serial=0, modelRequests=0;
 const modelErrors=[];
-const fixtureSubjects=new Set(['Task from team-a','Task from team-b','Other root live task','Active root live task']);
+const additionalTasks=Array.from({length:5},(_,i)=>`Team display task ${i+3}`);
+const fixtureSubjects=new Set(['Task from team-a','Task from team-b','Other root live task','Active root live task',...additionalTasks]);
 const descriptionFor=subject=>`Evidence for ${subject}.\nIndependent second line.`;
 const editPrompt='Revise the description of the selected active task';
 const editedDescription='Revised evidence for A.\nCompare both receipts.';
+const statePrompts=new Map([
+  ['Claim the first Team display task',{task_id:'1',expected_revision:2,action:'claim'}],
+  ['Complete the first Team display task',{task_id:'1',expected_revision:3,action:'complete'}],
+]);
 const created=new Map();
 const {server,url}=await listenJson((_req,res,body)=>{
   modelRequests++;
@@ -32,12 +37,13 @@ const {server,url}=await listenJson((_req,res,body)=>{
     assert.equal(typeof last.content,'string');
     const subject=last.content.split('\n',1)[0];
     const edit=subject===editPrompt;
-    assert.ok(edit || fixtureSubjects.has(subject),'unexpected user prompt for the fixture');
-    const name=edit?'team_task_update':'team_task_create';
+    const state=statePrompts.get(subject);
+    assert.ok(edit || state || fixtureSubjects.has(subject),'unexpected user prompt for the fixture');
+    const name=edit || state?'team_task_update':'team_task_create';
     assert.ok(body.tools?.some(tool=>tool.function.name===name));
-    const description=edit?editedDescription:descriptionFor(subject);
-    created.set(id,{subject:edit?'Task from team-a':subject,description});
-    const input=edit?{task_id:'1',expected_revision:1,action:'edit',description}:{subject,description};
+    const description=edit || state?editedDescription:descriptionFor(subject);
+    created.set(id,{subject:edit || state?'Task from team-a':subject,description});
+    const input=state ?? (edit?{task_id:'1',expected_revision:1,action:'edit',description}:{subject,description});
     streamCompletion(res,{id,model:body.model,finish:'tool_calls',delta:{tool_calls:[{
       index:0,id,type:'function',function:{name,
         arguments:JSON.stringify(input)},
@@ -327,6 +333,56 @@ async function checkElectron(boards, sessionIds){
     assert.deepEqual(responses().slice(before).filter(e=>e.id!==request_id).map(e=>e.thread),[a,a],'inactive hints must not issue board reads');
     assert.equal(modelRequests,originalRequests+6,'only the three explicit live fixture turns can run inference');
     await page.screenshot({path:join(out,'team-live.png')});
+
+    const rows=async()=>(await snapshot()).teamBoard?.rows;
+    const nextTurn=async (text, expected)=>{
+      const finished=receipts.filter(e=>e.thread===a && e.kind==='turn_finished').length;
+      await live({action:'prompt',thread_id:a,text},expected);
+      await expect.poll(()=>receipts.filter(e=>e.thread===a && e.kind==='turn_finished').length,poll).toBe(finished+1);
+    };
+    phase='six tasks display in full; seven tasks fold without losing counts';
+    for(const [i,text] of additionalTasks.entries()){
+      const total=3+i;
+      await nextTurn(text,{tasks: Array.from({length:total},(_,index)=>expect.objectContaining({id:String(index+1)}))});
+      if(total===6) await expect.poll(rows,poll).toEqual({
+        ids:['1','2','3','4','5','6'],completed:0,running:0,pending:6,hiddenWhenFolded:0,showAll:false,
+      });
+    }
+    await expect.poll(rows,poll).toEqual({
+      ids:['1','2','3','4','5'],completed:0,running:0,pending:7,hiddenWhenFolded:2,showAll:false,
+    });
+    await click(state=>state.teamFoldBounds);
+    await expect.poll(rows,poll).toMatchObject({ids:['1','2','3','4','5','6','7'],showAll:true});
+    await page.screenshot({path:join(out,'team-unfolded.png')});
+
+    phase='keep the fold choice within the selected session';
+    await click(state=>state.teamButtonBounds);
+    await expect.poll(async()=>(await snapshot()).teamBoard?.open,poll).toBe(false);
+    await click(state=>state.teamButtonBounds);
+    await expect.poll(rows,poll).toMatchObject({showAll:true});
+    await click(state=>state.sessionRowBounds?.[b]);
+    await expect.poll(async()=>(await snapshot()).activeContent,poll).toEqual({kind:'conversation',value:b});
+    await click(state=>state.teamButtonBounds);
+    await expect.poll(rows,poll).toMatchObject({ids:['1','2'],showAll:false});
+    await click(state=>state.sessionRowBounds?.[a]);
+    await expect.poll(async()=>(await snapshot()).activeContent,poll).toEqual({kind:'conversation',value:a});
+    await click(state=>state.teamButtonBounds);
+    await expect.poll(rows,poll).toMatchObject({ids:['1','2','3','4','5','6','7'],showAll:true});
+
+    phase='keep the expanded task identity when completion moves it to the end';
+    await click(state=>state.teamTaskBounds);
+    await expect.poll(async()=>taskDetail(await snapshot()),poll).toEqual({id:'1',revision:2,description:editedDescription});
+    await nextTurn('Claim the first Team display task',{enabled:true});
+    await expect.poll(rows,poll).toMatchObject({running:1,pending:6});
+    await nextTurn('Complete the first Team display task',{enabled:true});
+    await expect.poll(rows,poll).toMatchObject({
+      ids:['2','3','4','5','6','7','1'],completed:1,running:0,pending:6,
+    });
+    await expect.poll(async()=>taskDetail(await snapshot()),poll).toEqual({id:'1',revision:4,description:editedDescription});
+    await click(state=>state.teamFoldBounds);
+    await expect.poll(rows,poll).toMatchObject({ids:['2','3','4','5','6'],showAll:false});
+    await page.screenshot({path:join(out,'team-folded.png')});
+    assert.equal(modelRequests,originalRequests+20,'only the ten explicit fixture turns can run inference');
     assert.deepEqual(rendererErrors,[]);
     console.log('Electron Team board: real clicks on two saved roots, live mode and task updates, no extra inference');
   } catch(error) {

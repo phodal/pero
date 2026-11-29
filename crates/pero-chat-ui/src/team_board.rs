@@ -7,9 +7,7 @@ use gpui_kit::{
     prelude::*,
     *,
 };
-#[cfg(any(target_family = "wasm", feature = "native"))]
-use pero_contracts::team_board::TeamTaskStatus;
-use pero_contracts::{HostEvent, team_board::{TeamBoard, TeamTaskDetail, TeamTaskRef}};
+use pero_contracts::{HostEvent, team_board::{TeamBoard, TeamTaskDetail, TeamTaskRef, TeamTaskStatus, TeamTaskSummary}};
 use serde_json::json;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -27,11 +25,46 @@ impl ExpandedTask {
     }
 }
 
+// Desktop presentation only: never reorder the Host snapshot or model pagination.
+struct TeamBoardRows<'a> {
+    items: Vec<&'a TeamTaskSummary>,
+    completed: usize,
+    running: usize,
+    pending: usize,
+    hidden: usize,
+}
+
+impl<'a> TeamBoardRows<'a> {
+    fn new(tasks: &'a [TeamTaskSummary], show_all: bool) -> Self {
+        let mut running = Vec::new();
+        let mut pending = Vec::new();
+        let mut completed = Vec::new();
+        for task in tasks {
+            match task.status {
+                TeamTaskStatus::InProgress => running.push(task),
+                TeamTaskStatus::Pending => pending.push(task),
+                TeamTaskStatus::Completed => completed.push(task),
+            }
+        }
+        let (running_count, pending_count, completed_count) =
+            (running.len(), pending.len(), completed.len());
+        // DSH keeps all six rows visible rather than folding a single row.
+        let hidden = if tasks.len() >= 7 { tasks.len() - 5 } else { 0 };
+        running.extend(pending);
+        running.extend(completed.into_iter().rev());
+        if hidden > 0 && !show_all {
+            running.truncate(5);
+        }
+        Self { items: running, completed: completed_count, running: running_count, pending: pending_count, hidden }
+    }
+}
+
 #[derive(Clone, Default)]
 pub(crate) struct TeamPanel {
     pub incarnation: Option<u64>,
     pub open: bool,
     pub details_available: bool,
+    show_all: bool,
     expanded: Option<ExpandedTask>,
     // The revision wanted when the request began, independently of later hints.
     pending: Option<(String, u64)>,
@@ -45,6 +78,7 @@ impl TeamPanel {
         if self.incarnation != incarnation {
             *self = Self {
                 incarnation,
+                show_all: self.show_all,
                 ..Self::default()
             };
         }
@@ -57,6 +91,11 @@ impl TeamPanel {
         self.expanded = None;
         self.snapshot = None;
         self.failed = false;
+    }
+
+    fn rows(&self) -> Option<TeamBoardRows<'_>> {
+        let board = self.snapshot.as_ref().filter(|board| self.open && board.enabled && !board.tasks.is_empty())?;
+        Some(TeamBoardRows::new(&board.tasks, self.show_all))
     }
 
     fn begin(&mut self) -> Option<(u64, String)> {
@@ -103,6 +142,11 @@ impl TeamPanel {
             "pending": self.open && self.pending.is_some(),
             "failed": self.open && self.failed,
             "board": self.snapshot.as_ref().filter(|_| self.open),
+            "rows": self.rows().map(|rows| json!({
+                "ids": rows.items.iter().map(|task| &task.id).collect::<Vec<_>>(),
+                "completed": rows.completed, "running": rows.running, "pending": rows.pending,
+                "hiddenWhenFolded": rows.hidden, "showAll": self.show_all,
+            })),
             "expanded": self.expanded.as_ref().map(|row| json!({
                 "task": row.target, "pending": row.pending.is_some(), "failed": row.failed, "detail": row.detail,
             })),
@@ -229,6 +273,14 @@ impl ChatPanel {
         }
         let p = pero_theme::Chrome::from_app(cx);
         let caption = pero_theme::UiAppearance::global(cx).text(pero_theme::TextRole::Caption);
+        let rows = team.rows();
+        let counts = rows.as_ref().map(|rows| [
+            ("chat.team_count_completed", rows.completed),
+            ("chat.team_count_running", rows.running),
+            ("chat.team_count_pending", rows.pending),
+        ].into_iter().filter(|(_, count)| *count > 0)
+            .map(|(key, count)| self.t(key).replace("{count}", &count.to_string()))
+            .collect::<Vec<_>>().join(" · "));
         let status = if team.failed {
             Some("chat.team_unavailable")
         } else if team.pending.is_some() {
@@ -265,7 +317,11 @@ impl ChatPanel {
                         .child(
                             div()
                                 .font_weight(FontWeight::MEDIUM)
-                                .child(self.t("chat.team_board")),
+                                .child(self.t("chat.team_board"))
+                                .when_some(counts, |heading, counts| heading.child(
+                                    div().text_size(caption).font_weight(FontWeight::NORMAL)
+                                        .text_color(p.palette.text_muted).child(counts)
+                                )),
                         )
                         .child(
                             W::composer_control(Button::new("team-board-refresh").ghost(), cx)
@@ -285,15 +341,12 @@ impl ChatPanel {
                     )
                 })
                 .children(
-                    team.snapshot
-                        .as_ref()
-                        .filter(|board| board.enabled && !board.tasks.is_empty())
-                        .map(|board| {
+                    rows.as_ref().map(|rows| {
                             div()
                                 .id("team-board-tasks")
                                 .max_h(px(170.))
                                 .overflow_y_scroll()
-                                .children(board.tasks.iter().enumerate().map(|(index, task)| {
+                                .children(rows.items.iter().enumerate().map(|(index, task)| {
                                     let label = match task.status {
                                         TeamTaskStatus::Pending if task.ready => "chat.team_ready",
                                         TeamTaskStatus::Pending => "chat.team_pending",
@@ -305,7 +358,7 @@ impl ChatPanel {
                                     let expanded = team.expanded.as_ref().filter(|row| row.target.id == task.id);
                                     let title = format!("#{} {}", task.id, task.subject);
                                     let subject = if team.details_available {
-                                        Button::new(("team-task-disclosure", index))
+                                        Button::new(SharedString::from(format!("team-task-disclosure:{}", task.id)))
                                             .ghost()
                                             .small()
                                             .relative()
@@ -358,6 +411,25 @@ impl ChatPanel {
                                 }))
                         }),
                 )
+                .when_some(rows.as_ref().filter(|rows| rows.hidden > 0), |panel, rows| {
+                    let label = if team.show_all {
+                        self.t("chat.team_show_less").to_owned()
+                    } else {
+                        self.t("chat.team_show_more").replace("{count}", &rows.hidden.to_string())
+                    };
+                    panel.child(
+                        W::composer_control(Button::new("team-board-fold").ghost(), cx)
+                            .relative()
+                            .child(self.composer_bounds.team_fold.probe())
+                            .label(label)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                if let Some(chat) = this.active_chat.and_then(|i| this.chats.get_mut(i)) {
+                                    chat.team.show_all = !chat.team.show_all;
+                                    cx.notify();
+                                }
+                            })),
+                    )
+                })
                 .into_any_element(),
         )
     }
@@ -366,6 +438,27 @@ impl ChatPanel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn orders_before_folding_and_counts_blocked_tasks_as_pending() {
+        let tasks = [
+            ("1", "completed", false, 10), ("2", "pending", false, 2),
+            ("3", "in_progress", false, 1), ("4", "completed", false, 9),
+            ("5", "pending", true, 3), ("6", "in_progress", false, 4),
+            ("7", "completed", false, 2),
+        ].map(|(id, status, ready, revision)| serde_json::from_value::<TeamTaskSummary>(json!({
+            "id": id, "subject": id, "status": status, "ready": ready, "revision": revision,
+        })).unwrap());
+        let ids = |rows: &TeamBoardRows<'_>| rows.items.iter().map(|task| task.id.clone()).collect::<Vec<_>>();
+        let six = TeamBoardRows::new(&tasks[..6], false);
+        assert_eq!(six.hidden, 0);
+        assert_eq!(ids(&six), ["3", "6", "2", "5", "4", "1"]);
+        let folded = TeamBoardRows::new(&tasks, false);
+        assert_eq!((folded.completed, folded.running, folded.pending, folded.hidden), (3, 2, 2, 2));
+        assert_eq!(ids(&folded), ["3", "6", "2", "5", "7"]);
+        assert_eq!(ids(&TeamBoardRows::new(&tasks, true)), ["3", "6", "2", "5", "7", "4", "1"]);
+        assert_eq!(tasks.map(|task| task.id), ["1", "2", "3", "4", "5", "6", "7"]);
+    }
 
     #[test]
     fn newer_hints_are_coalesced_even_if_an_older_read_is_pending() {
