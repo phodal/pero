@@ -102,6 +102,7 @@ func TestProtocolReadyCorpus(t *testing.T) {
 		{"wrong-project", http.MethodPost, "/api/client/v1/projects/" + corpus.Project + "/app-resources/paper", corpus.ClientToken, slicePaperRef(corpus, "other"), 403, "error", "wrong_project"},
 		{"run-gap", http.MethodPost, "/api/client/v1/projects/" + corpus.Project + "/runs/observe", corpus.ClientToken, sliceRunBody(corpus, "events", "gap-1", 1), 200, "outcome", "gap"},
 		{"path-handle", http.MethodPost, "/api/client/v1/projects/" + corpus.Project + "/device-handles", corpus.ClientToken, map[string]any{"id": "handle-1", "provider": "browser", "mediaType": "application/pdf", "size": 1, "name": "note.pdf", "path": "/tmp/note.pdf"}, 400, "error", "traversal"},
+		{"dispatch-stays-off-harness", http.MethodPost, "/api/client/v1/projects/" + corpus.Project + "/runs/dispatch", corpus.ClientToken, map[string]any{"requestId": "req-1"}, 404, "error", "absent"},
 	} {
 		status, payload := sliceCall(t, server.URL, item.method, item.path, item.token, item.body)
 		if status != item.status || payload[item.field] != item.want {
