@@ -6,14 +6,14 @@ use crate::design_tokens::{
     PROSE_H2_GAP, PROSE_H2_LINE, PROSE_H2_SCALE, PROSE_H3_GAP, PROSE_H3_LINE, PROSE_H3_SCALE,
     PROSE_H4_GAP, PROSE_H4_LINE, PROSE_H4_SCALE, PROSE_H5_GAP, PROSE_H5_LINE, PROSE_H5_SCALE,
     PROSE_H6_GAP, PROSE_H6_LINE, PROSE_H6_SCALE, PROSE_PARAGRAPH_GAP, RADIUS_BADGE, RADIUS_BUTTON,
-    RADIUS_SELECTION,
+    RADIUS_SELECTION, RADIUS_PANEL,
     READER_MAX_WIDTH, ROW_NAV, ROW_SUB, SEARCH_FIELD_HEIGHT, SPACE_12, SPACE_16, SPACE_24, SPACE_4,
     SPACE_8, SUB_INDENT, TYPE_BODY, TYPE_CAPTION, TYPE_HEADING, TYPE_LABEL, TYPE_TITLE, WEIGHT_BODY,
     WEIGHT_HEADING, WEIGHT_LIST_TITLE, WEIGHT_TITLE,
 };
 use crate::{Palette, TextRole};
 use gpui_kit::{
-    component::{ActiveTheme, Selectable, Sizable, button::*, input::Input},
+    component::{ActiveTheme, Selectable, Sizable, button::*, dialog::Dialog, input::Input},
     prelude::*,
     *,
 };
@@ -235,6 +235,20 @@ pub fn library_header(
         }))
 }
 
+/// Quiet shared surface for a collection of rows or a short confirmation.
+pub fn list_surface(chrome: Chrome) -> Div {
+    div()
+        .w_full()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .rounded(chrome.geo(RADIUS_PANEL))
+        .border_1()
+        .border_color(chrome.palette.border)
+        .bg(chrome.palette.surface)
+        .overflow_hidden()
+}
+
 pub fn list_row(
     id: impl Into<ElementId>,
     title: impl Into<SharedString>,
@@ -246,7 +260,7 @@ pub fn list_row(
 ) -> Stateful<Div> {
     let text = chrome.palette.text;
     let muted = chrome.palette.text_muted;
-    let selected = chrome.palette.accent_soft;
+    let selected = chrome.navigation_selected();
     let hover = wash(chrome);
     div()
         .id(id)
@@ -278,7 +292,7 @@ pub fn list_row(
                 )
                 .children(caption.filter(|text| !text.is_empty()).map(|caption| {
                     div()
-                        .text_ellipsis()
+                        .whitespace_normal()
                         .text_size(chrome.text(TYPE_CAPTION))
                         .text_color(muted)
                         .child(caption)
@@ -554,7 +568,10 @@ pub fn settings_status(
         )
         .children(value.map(|value| {
             div()
-                .flex_shrink_0()
+                .min_w_0()
+                .max_w(relative(0.56))
+                .text_right()
+                .whitespace_normal()
                 .text_size(chrome.text(TYPE_CAPTION))
                 .text_color(chrome.palette.text_muted)
                 .child(value)
@@ -602,9 +619,38 @@ pub fn settings_actions(actions: impl IntoIterator<Item = AnyElement>, chrome: C
         .children(actions)
 }
 
-/// Flat settings body. Rows supply their own inset.
-pub fn settings_panel(child: AnyElement, _chrome: Chrome) -> Div {
-    div().flex().flex_col().child(child)
+/// One outline per related settings section.
+pub fn settings_panel(child: AnyElement, chrome: Chrome) -> Div {
+    list_surface(chrome).child(child)
+}
+
+/// A directory of settings rows shares one boundary and one divider rhythm.
+pub fn settings_rows(rows: impl IntoIterator<Item = AnyElement>, chrome: Chrome) -> Div {
+    list_surface(chrome).children(rows.into_iter().enumerate().map(|(index, row)| {
+        div().when(index > 0, |row| row.border_t_1().border_color(chrome.palette.border))
+            .child(row)
+    }))
+}
+
+pub fn settings_input(input: Input, chrome: Chrome, cx: &App) -> Input {
+    crate::WorkbenchStyle::input(input, cx)
+        .rounded(chrome.geo(RADIUS_BUTTON))
+        .bg(chrome.palette.surface)
+        .border_color(chrome.palette.border)
+}
+
+pub fn settings_dialog_frame(dialog: Dialog, chrome: Chrome) -> Dialog {
+    dialog
+        .rounded(chrome.geo(RADIUS_PANEL))
+        .bg(chrome.palette.surface)
+        .border_1()
+        .border_color(chrome.palette.border)
+        .overlay_closable(false)
+}
+
+pub fn settings_dialog_actions(actions: impl IntoIterator<Item = AnyElement>, chrome: Chrome) -> Div {
+    div().flex().flex_wrap().justify_end().items_center()
+        .gap(chrome.geo(SPACE_8)).children(actions)
 }
 
 fn ghost_colors(chrome: Chrome, cx: &App, active: Hsla) -> ButtonCustomVariant {

@@ -1,6 +1,4 @@
-//! Settings controls follow the IntelliJ Kotlin UI DSL row factories:
-//! `row`, `checkBox`, `textField`, `comment`, and `group`.
-//! Help text that repeats a label is dropped by those factories.
+//! Shared Settings row, field and dialog composition.
 use gpui_kit::{
     component::{
         button::*,
@@ -21,6 +19,8 @@ pub(crate) fn selection_button(
 ) -> Button {
     let chrome = pero_theme::Chrome::from_app(cx);
     pero_theme::action_button(id, label, pero_theme::ActionKind::Ghost, chrome, cx)
+        .bg(chrome.palette.surface)
+        .border_color(chrome.palette.border)
         .accessibility_label(name)
         .dropdown_caret(true)
 }
@@ -93,12 +93,12 @@ impl RenderOnce for FontSizeField {
             .items_center()
             .min_h(height)
             .rounded(chrome.geo(pero_theme::RADIUS_SELECTION))
-            .bg(p.surface_muted)
+            .bg(p.surface)
             .border_1()
             .border_color(if focused && !self.disabled {
                 p.focus
             } else {
-                p.surface_muted
+                p.border
             })
             .capture_key_down(move |event, window, cx| {
                 if self.disabled
@@ -164,4 +164,63 @@ impl RenderOnce for FontSizeField {
                 .on_click(move |_, window, cx| increment(1, window, cx)),
             )
     }
+}
+
+/// Long setup instructions stay beside their settings, available when needed.
+pub(crate) fn settings_help(
+    id: &'static str,
+    label: &'static str,
+    paragraphs: impl IntoIterator<Item = SharedString>,
+    close: &'static str,
+    cx: &App,
+) -> Button {
+    let paragraphs: Vec<_> = paragraphs.into_iter().filter(|text| !text.is_empty()).collect();
+    let chrome = pero_theme::Chrome::from_app(cx);
+    pero_theme::action_button(id, label, pero_theme::ActionKind::Ghost, chrome, cx).on_click(move |_, window, cx| {
+        let paragraphs = paragraphs.clone();
+        window.open_dialog(cx, move |dialog, _, cx| {
+            let chrome = pero_theme::Chrome::from_app(cx);
+            pero_theme::settings_dialog_frame(dialog, chrome)
+                .w(px(440.))
+                .title(label)
+                .child(div().flex().flex_col().gap(px(12.)).children(paragraphs.iter().cloned().map(|text| {
+                    div().whitespace_normal().text_color(chrome.palette.text_muted).child(text)
+                })))
+                .footer(pero_theme::settings_dialog_actions([
+                    Button::new("settings-help-close").outline().small().label(close)
+                        .on_click(|_, window, cx| window.close_dialog(cx)).into_any_element()
+                ], chrome))
+        });
+    })
+}
+
+pub(crate) fn confirm_settings_change(
+    window: &mut Window,
+    cx: &mut Context<crate::settings_view::SettingsPanel>,
+    title: &'static str,
+    message: &'static str,
+    cancel: &'static str,
+    apply: impl Fn(&mut crate::settings_view::SettingsPanel, &mut Context<crate::settings_view::SettingsPanel>) + 'static,
+) {
+    let owner = cx.entity().downgrade();
+    let apply = Rc::new(apply);
+    window.open_dialog(cx, move |dialog, _, cx| {
+        let chrome = pero_theme::Chrome::from_app(cx);
+        let owner = owner.clone();
+        let apply = apply.clone();
+        pero_theme::settings_dialog_frame(dialog, chrome)
+            .w(px(440.))
+            .title(title)
+            .child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(message))
+            .footer(pero_theme::settings_dialog_actions([
+                Button::new("settings-confirm-cancel").ghost().small().label(cancel)
+                    .on_click(|_, window, cx| window.close_dialog(cx)).into_any_element(),
+                pero_theme::action_button("settings-confirm-apply", title,
+                    pero_theme::ActionKind::Danger, chrome, cx)
+                    .on_click(move |_, window, cx| {
+                        let _ = owner.update(cx, |panel, cx| apply(panel, cx));
+                        window.close_dialog(cx);
+                    }).into_any_element()
+            ], chrome))
+    });
 }

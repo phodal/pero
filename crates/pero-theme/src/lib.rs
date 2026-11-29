@@ -11,9 +11,9 @@ mod design;
 #[cfg(any(target_family = "wasm", feature = "native"))]
 pub use design::{
     action_button, badge, chat_heading, empty_state, ghost_icon_button, hairline, interaction_row,
-    library_header, list_row, outline_badge, pane_view_tab, reader_frame, search_field, sidebar_hover_row,
+    library_header, list_row, list_surface, outline_badge, pane_view_tab, reader_frame, search_field, sidebar_hover_row,
     sidebar_menu_button, settings_actions, settings_check, settings_field, settings_group,
-    settings_message, settings_panel, settings_row, settings_status, sidebar_row, ActionKind,
+    settings_message, settings_panel, settings_rows, settings_input, settings_dialog_actions, settings_dialog_frame, settings_row, settings_status, sidebar_row, ActionKind,
     Chrome, RowLevel, SettingMessage,
 };
 #[cfg(any(target_family = "wasm", feature = "native"))]
