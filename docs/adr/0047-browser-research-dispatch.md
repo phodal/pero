@@ -10,7 +10,7 @@ The browser client dispatches one research Run by calling `POST /api/client/v1/p
 
 One browser request id becomes two existing receipt keys, because one stored key cannot name both create and dispatch. The same id and the same input return the same Run. A different prompt or a different machine with that id conflicts. Closing the browser is an observation with `consumerClosed`. It does not cancel the Run. Cancel stays the existing observation.
 
-Admission is enrollment, an enabled capability for the project, workspace, and Agent, and a free execution slot. A recent contact is not an execution grant. No named enrolled machine, a disabled or incompatible machine, and a busy machine fail before a new Run is inserted. The in-memory protocol harness does not mount this route.
+Admission requires an enrolled device, an enabled device, and a free execution slot. The project, workspace, and Agent tuple is the existing placement predicate shared with ordinary dispatch and claim. A recent contact is not an execution grant. No named enrolled machine, a disabled or incompatible machine, and a busy machine fail before a new Run is inserted. The in-memory protocol harness does not mount this route.
 
 ## Residual
 

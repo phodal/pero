@@ -3,21 +3,13 @@ package researchdispatch
 import "testing"
 
 func TestAdmitNamesTheMachineOutcome(t *testing.T) {
-	work := Work{ProjectID: "lab", WorkspaceKey: "repo", AgentID: "fixture"}
-	enrolled := Machine{
-		ID: "worker", Enrolled: true, Enabled: true, Projects: []string{"lab"},
-		Capabilities: []Capability{{ProjectID: "lab", WorkspaceKey: "repo", AgentID: "fixture"}},
-	}
+	enrolled := Machine{ID: "worker", Enrolled: true, Enabled: true}
 	onlineOnly := enrolled
 	onlineOnly.Enrolled = false
 	onlineOnly.Online = true
-	onlineOnly.Capabilities = nil
 	disabled := enrolled
 	disabled.Enabled = false
 	disabled.Online = true
-	otherAgent := enrolled
-	otherAgent.Online = true
-	otherAgent.Capabilities = []Capability{{ProjectID: "lab", WorkspaceKey: "repo", AgentID: "other"}}
 	busy := enrolled
 	busy.Occupied = true
 	busy.Online = true
@@ -31,12 +23,11 @@ func TestAdmitNamesTheMachineOutcome(t *testing.T) {
 		{name: "missing", want: ErrNoMachine},
 		{name: "online without enrollment", machine: &onlineOnly, want: ErrNoMachine},
 		{name: "disabled", machine: &disabled, want: ErrUnavailable},
-		{name: "online wrong agent", machine: &otherAgent, want: ErrUnavailable},
 		{name: "busy", machine: &busy, want: ErrBusy},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if err := Admit(work, tc.machine); err != tc.want {
+			if err := Admit(tc.machine); err != tc.want {
 				t.Fatalf("Admit() = %v, want %v", err, tc.want)
 			}
 		})

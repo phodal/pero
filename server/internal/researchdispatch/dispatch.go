@@ -19,36 +19,22 @@ var (
 	ErrRequest = errors.New("invalid research dispatch")
 	// ErrNoMachine means the caller did not name an enrolled execution machine.
 	ErrNoMachine = errors.New("no enrolled machine")
-	// ErrUnavailable means the named machine cannot execute this workspace and Agent.
+	// ErrUnavailable means the named device is disabled. Workspace and Agent
+	// compatibility stays on the placement predicate and uses the same message.
 	ErrUnavailable = errors.New("worker unavailable")
 	// ErrBusy means the named machine already holds an execution slot.
 	ErrBusy = errors.New("worker busy")
 )
 
-// Work is the research tuple the existing task spec already carries.
-type Work struct {
-	ProjectID    string
-	WorkspaceKey string
-	AgentID      string
-}
-
-// Capability is one enrolled execution tuple. Project membership is not enough.
-type Capability struct {
-	ProjectID    string `json:"project_id"`
-	WorkspaceKey string `json:"workspace_key"`
-	AgentID      string `json:"agent_id"`
-}
-
 // Machine is the enrollment and slot fact the store loads for one Worker.
-// Online is contact only. Admit does not read it.
+// Project, workspace, and Agent compatibility stay in the store placement
+// predicate. Online is contact only. Admit does not read it.
 type Machine struct {
-	ID           string
-	Enrolled     bool
-	Enabled      bool
-	Occupied     bool
-	Online       bool
-	Projects     []string
-	Capabilities []Capability
+	ID       string
+	Enrolled bool
+	Enabled  bool
+	Occupied bool
+	Online   bool
 }
 
 // ReceiptKeys splits one browser request id into the two existing receipt keys.
@@ -66,37 +52,17 @@ func token(value string) bool {
 }
 
 // Admit allows a dispatch only when the named machine is enrolled, enabled,
-// compatible, and idle. A recent contact does not admit a machine.
-func Admit(work Work, machine *Machine) error {
+// and idle. The existing placement predicate decides the workspace and Agent.
+// A recent contact does not admit a machine.
+func Admit(machine *Machine) error {
 	if machine == nil || !machine.Enrolled {
 		return ErrNoMachine
 	}
-	if !machine.Enabled || !compatible(work, machine) {
+	if !machine.Enabled {
 		return ErrUnavailable
 	}
 	if machine.Occupied {
 		return ErrBusy
 	}
 	return nil
-}
-
-func compatible(work Work, machine *Machine) bool {
-	if work.ProjectID == "" || work.WorkspaceKey == "" || work.AgentID == "" || !contains(machine.Projects, work.ProjectID) {
-		return false
-	}
-	for _, capability := range machine.Capabilities {
-		if capability.ProjectID == work.ProjectID && capability.WorkspaceKey == work.WorkspaceKey && capability.AgentID == work.AgentID {
-			return true
-		}
-	}
-	return false
-}
-
-func contains(values []string, want string) bool {
-	for _, value := range values {
-		if value == want {
-			return true
-		}
-	}
-	return false
 }

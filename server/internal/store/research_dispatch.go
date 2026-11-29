@@ -65,7 +65,16 @@ func (s *Store) DispatchResearch(ctx context.Context, client *Client, spec Spec,
 	if err != nil {
 		return nil, nil, err
 	}
-	if err = researchdispatch.Admit(researchdispatch.Work{ProjectID: draft.spec.ProjectID, WorkspaceKey: draft.spec.WorkspaceKey, AgentID: draft.spec.AgentID}, machine); err != nil {
+	if err = researchdispatch.Admit(machine); err != nil {
+		return nil, nil, err
+	}
+	encoded, err := json.Marshal(draft.spec)
+	if err != nil {
+		return nil, nil, err
+	}
+	// The project, workspace, and Agent tuple belongs to the placement predicate
+	// shared with ordinary dispatch and claim. Reject it before inserting a task.
+	if err = checkWorkerPlacement(ctx, tx, workerID, encoded, ordinaryDispatch); err != nil {
 		return nil, nil, err
 	}
 	task, err := createTaskTx(ctx, tx, draft.spec, createKey, &draft.creator, true)
@@ -90,22 +99,16 @@ func loadResearchMachine(ctx context.Context, tx pgx.Tx, workerID string) (*rese
 		return nil, nil
 	}
 	var machine researchdispatch.Machine
-	var capabilities []byte
 	var lastSeen *time.Time
-	err := tx.QueryRow(ctx, `SELECT w.id,w.projects,COALESCE(d.enabled,false),d.worker_id IS NOT NULL,COALESCE(d.capabilities,'[]'::jsonb),
+	err := tx.QueryRow(ctx, `SELECT w.id,COALESCE(d.enabled,false),d.worker_id IS NOT NULL,
 		EXISTS(SELECT 1 FROM runs WHERE worker_id=w.id AND `+holdsWorkerSlot+`),w.last_seen_at
 		FROM workers w LEFT JOIN worker_devices d ON d.worker_id=w.id WHERE w.id=$1 FOR UPDATE OF w`, workerID).Scan(
-		&machine.ID, &machine.Projects, &machine.Enabled, &machine.Enrolled, &capabilities, &machine.Occupied, &lastSeen)
+		&machine.ID, &machine.Enabled, &machine.Enrolled, &machine.Occupied, &lastSeen)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
-	}
-	if len(capabilities) > 0 {
-		if err = json.Unmarshal(capabilities, &machine.Capabilities); err != nil {
-			return nil, err
-		}
 	}
 	machine.Online = ObserveWorkerPresence(lastSeen, time.Now().UTC()).State == WorkerOnline
 	return &machine, nil

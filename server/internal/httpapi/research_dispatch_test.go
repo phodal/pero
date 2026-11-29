@@ -191,19 +191,25 @@ func TestBrowserDispatchesRemoteResearch(t *testing.T) {
 
 func researchRepoRoot(t *testing.T) string {
 	t.Helper()
-	dir, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
+	var starts []string
+	if wd, err := os.Getwd(); err == nil {
+		starts = append(starts, wd)
 	}
-	for range 8 {
-		if _, err := os.Stat(filepath.Join(dir, "web/protocol-harness/dispatch.test.mjs")); err == nil {
-			return dir
+	if src := os.Getenv("TEST_SRCDIR"); src != "" {
+		starts = append(starts, filepath.Join(src, "pero"), src)
+	}
+	for _, start := range starts {
+		dir := start
+		for range 8 {
+			if _, err := os.Stat(filepath.Join(dir, "web/protocol-harness/dispatch.test.mjs")); err == nil {
+				return dir
+			}
+			parent := filepath.Dir(dir)
+			if parent == dir {
+				break
+			}
+			dir = parent
 		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			break
-		}
-		dir = parent
 	}
 	t.Fatal("dispatch browser test not found")
 	return ""
