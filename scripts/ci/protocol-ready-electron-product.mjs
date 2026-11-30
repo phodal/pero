@@ -10,7 +10,8 @@
  *   node scripts/ci/protocol-ready-electron-product.mjs
  */
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, chmodSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, chmodSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -287,5 +288,41 @@ try {
   if (!ok) process.exitCode = 1;
 } finally {
   await closeOwnedElectron(electronApp).catch(() => {});
-  writeFileSync(join(evidenceDir, 'started-pids.json'), JSON.stringify({ startedPids, cleaned: true }, null, 2));
+  // App backends live under this run's profile. Wait for the Host to stop them;
+  // anything still running from this run dir is a leak: record it and stop it.
+  const leftovers = await waitForRunProcesses(runDir, 15000);
+  for (const pid of leftovers.map((item) => item.pid)) {
+    try { process.kill(pid, 'SIGTERM'); } catch { /* already gone */ }
+  }
+  writeFileSync(join(evidenceDir, 'started-pids.json'), JSON.stringify({
+    startedPids,
+    leftoverRunProcesses: leftovers,
+    cleaned: true,
+  }, null, 2));
+  if (leftovers.length) {
+    console.error(`stopped ${leftovers.length} leftover process(es) from ${runDir}`);
+    process.exitCode = 1;
+  }
+}
+
+async function waitForRunProcesses(dir, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  let found = [];
+  while (Date.now() < deadline) {
+    found = runProcesses(dir);
+    if (!found.length) return found;
+    await new Promise((resolveWait) => setTimeout(resolveWait, 250));
+  }
+  return found;
+}
+
+function runProcesses(dir) {
+  if (process.platform === 'win32') return [];
+  const result = spawnSync('ps', ['-axo', 'pid=,command='], { encoding: 'utf8' });
+  const real = realpathSync(dir);
+  return (result.stdout || '').split('\n')
+    .map((line) => line.trim().match(/^(\d+)\s+(.*)$/))
+    .filter(Boolean)
+    .map(([, pid, command]) => ({ pid: Number(pid), command }))
+    .filter((item) => item.pid !== process.pid && (item.command.includes(dir) || item.command.includes(real)));
 }

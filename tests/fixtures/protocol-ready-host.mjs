@@ -22,15 +22,24 @@ const child = spawn(host, ['--stdio'], { stdio: ['pipe', 'pipe', 'pipe'], env: p
 child.stderr.pipe(process.stderr);
 child.on('error', (error) => { console.error(error); process.exit(1); });
 child.on('exit', (code) => process.exit(code ?? 1));
-process.on('SIGTERM', () => child.kill('SIGTERM'));
-process.on('SIGINT', () => child.kill('SIGINT'));
+// Shut the real Host down the way the shells do: close its stdin and let it
+// stop its App backends. Signal only if it has not exited after a grace period.
+let stopping = false;
+const stop = () => {
+  if (stopping) return;
+  stopping = true;
+  child.stdin.end();
+  setTimeout(() => child.kill('SIGTERM'), 10000).unref();
+};
+process.on('SIGTERM', stop);
+process.on('SIGINT', stop);
 
 createInterface({ input: child.stdout }).on('line', (line) => {
   process.stdout.write(line + '\n');
 });
 
 const input = createInterface({ input: process.stdin });
-input.on('close', () => { child.kill('SIGTERM'); process.exit(0); });
+input.on('close', stop);
 input.on('line', (line) => {
   let message;
   try { message = JSON.parse(line); } catch {
