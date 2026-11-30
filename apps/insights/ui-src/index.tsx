@@ -281,7 +281,7 @@ function WorkBrief({ projectId, selectedThread, active }: { projectId: string | 
   const discuss = discussAction ? <Button variant={projectId ? 'ghost' : 'primary'} busy={discussAction.discussing}
     onClick={() => discussRef.current?.(discussAction.label)}>{discussAction.label}</Button> : undefined;
   const startContent = <>
-          {!projectId && selectedThread === null && <p className="point-insights-start-title">{locale === 'zh' ? '今天有哪些值得关注的事？' : 'What deserves your attention today?'}</p>}
+          {selectedThread === null && <p className="point-insights-start-title">{locale === 'zh' ? '今天有哪些值得关注的事？' : 'What deserves your attention today?'}</p>}
           {error || restoreError || generationError ? <div className="point-insights-feedback">{feedback}</div>
             : waiting || running ? <Feedback kind="status">{waiting
               ? (locale === 'zh' ? '正在读取工作记录与 Agent 状态…' : 'Loading work records and Agent availability…')
@@ -302,8 +302,7 @@ function WorkBrief({ projectId, selectedThread, active }: { projectId: string | 
     running={running} locale={locale} notice={feedback} onDiscuss={onDiscuss}
     header={projectId ? undefined : <LibraryHeader density="compact" className="point-pulse-top" title={briefTitle} />}
     supplement={!projectId && selectedThread === null ? <ResearchUpdates hideEmpty={!!brief} /> : undefined}
-    fallback={projectId ? <div className="point-insights-start">{startContent}</div>
-      : <Card tone="blue" variant="soft" className="point-insights-start">{startContent}</Card>} />;
+    fallback={<Card tone="blue" variant="soft" className="point-insights-start">{startContent}</Card>} />;
   if (projectId) return <AppFrame className="point-pulse-page point-insights-embedded" label={briefTitle}>
     <section aria-labelledby="project-brief-title">
       <header className="point-embedded-brief-header">

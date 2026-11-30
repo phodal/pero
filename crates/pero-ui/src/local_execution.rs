@@ -102,7 +102,7 @@ impl LocalExecution {
 }
 
 impl Workbench {
-    fn connect_local_execution_account(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn connect_local_execution_account(&mut self, cx: &mut Context<Self>) {
         let url = self.remote.data["connection"]["url"]
             .as_str()
             .unwrap_or("https://app.openpero.com")

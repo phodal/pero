@@ -328,10 +328,8 @@ impl Workbench {
 
     fn project_sources(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let chrome = Chrome::from_app(cx);
-        let project = self.current_project(cx);
-        let repositories = self.remote.repositories().iter().filter(|repo| {
-            project.as_ref().is_none_or(|project| project.contains_task(string(repo, "project_id")))
-        }).collect::<Vec<_>>();
+        let repositories = self.listed_repositories(cx);
+        let remote = self.remote.repositories();
         let connections = action_button("project-source-connection", self.t("settings.connections"),
             ActionKind::Ghost, chrome, cx)
             .on_click(cx.listener(|this, _, window, cx| {
@@ -355,10 +353,13 @@ impl Workbench {
                 empty_state_icon("icons/git-branch.svg", self.t("project.no_sources"), None, chrome).into_any_element()
             }
         } else {
-            settings_rows(repositories.iter().enumerate().map(|(index, repo)| {
-                let slug = format!("{}/{}", string(repo, "owner"), string(repo, "repo"));
-                let roadmap = string(repo, "roadmap_path");
-                settings_row(slug, (!roadmap.is_empty()).then(|| SharedString::from(roadmap.to_owned())),
+            settings_rows(repositories.iter().enumerate().map(|(index, slug)| {
+                let roadmap = remote.iter().find_map(|repo| {
+                    (format!("{}/{}", string(repo, "owner"), string(repo, "repo")) == *slug)
+                        .then(|| string(repo, "roadmap_path"))
+                        .filter(|path| !path.is_empty())
+                });
+                settings_row(slug.clone(), roadmap.map(SharedString::from),
                     None, div().into_any_element(), chrome)
                     .id(("project-repository", index)).into_any_element()
             }), chrome).into_any_element()
@@ -400,7 +401,24 @@ impl Workbench {
         let worker_rows = if workers.is_empty() {
             match (self.remote.configured(), self.remote.loading()) {
                 (true, false) => empty_state_icon("icons/server.svg", self.t("project.no_workers"), None, chrome).into_any_element(),
-                (false, _) => empty_state(self.t("project.workers_sign_in"), None, chrome).into_any_element(),
+                (false, _) => {
+                    let authenticating = self.remote.data["connection"]["authenticating"].as_bool().unwrap_or(false);
+                    let connect = action_button(
+                        "project-worker-connect",
+                        self.t("worker.local.connect"),
+                        ActionKind::Primary,
+                        chrome,
+                        cx,
+                    )
+                    .disabled(authenticating)
+                    .on_click(cx.listener(|this, _, _, cx| this.connect_local_execution_account(cx)));
+                    div()
+                        .flex()
+                        .flex_col()
+                        .child(empty_state(self.t("project.workers_sign_in"), None, chrome))
+                        .child(settings_actions([connect.into_any_element()], chrome))
+                        .into_any_element()
+                }
                 (true, true) => empty_state(self.t("remote.loading"), None, chrome).into_any_element(),
             }
         } else {

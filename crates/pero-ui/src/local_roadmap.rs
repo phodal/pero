@@ -43,6 +43,19 @@ struct RoadmapSession {
     thread_id: String,
 }
 
+/// Local checklist state. A missing session is not a Cloud queue.
+fn roadmap_item_status(session: Option<&str>, checked: bool) -> (Tone, &'static str) {
+    match session {
+        Some("running" | "connecting") => (Tone::Info, "cloud.phase.running"),
+        Some("stopping") => (Tone::Warning, "cloud.phase.stopping"),
+        Some("idle" | "closed") => (Tone::Success, "settings.dismiss"),
+        Some("auth_required" | "awaiting_app") => (Tone::Warning, "insights.attention"),
+        Some(_) => (Tone::Warning, "insights.attention"),
+        None if checked => (Tone::Success, "settings.dismiss"),
+        None => (Tone::Muted, "project.ready"),
+    }
+}
+
 impl Workbench {
     pub(crate) fn receive_roadmap(&mut self, event: &HostEvent, cx: &mut Context<Self>) -> bool {
         if event.kind != "local_roadmap" {
@@ -139,7 +152,7 @@ impl Workbench {
                                 })
                             }),
                         ))
-                        .child(section_header("project-tasks-heading", self.t("nav.tasks"), [], chrome).flex_1())
+                        .child(div().flex_1())
                         .when(!cloud, |el| {
                             el.child(
                                 Button::new("local-roadmap-refresh")
@@ -483,15 +496,7 @@ impl Workbench {
         }).and_then(|session| {
             self.chat.read(cx).chats.iter().find(|chat| chat.id == session.thread_id).map(|chat| chat.state.as_str())
         });
-        match session {
-            Some("running" | "connecting") => (Tone::Info, "cloud.phase.running"),
-            Some("stopping") => (Tone::Warning, "cloud.phase.stopping"),
-            Some("idle" | "closed") => (Tone::Success, "settings.dismiss"),
-            Some("auth_required" | "awaiting_app") => (Tone::Warning, "insights.attention"),
-            Some(_) => (Tone::Warning, "insights.attention"),
-            None if item.checked => (Tone::Success, "settings.dismiss"),
-            None => (Tone::Warning, "cloud.phase.queued"),
-        }
+        roadmap_item_status(session, item.checked)
     }
 
     fn roadmap_rows(
@@ -626,5 +631,29 @@ impl Workbench {
             }
         }
         rows
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::roadmap_item_status;
+    use crate::cloud::Tone;
+
+    #[test]
+    fn local_items_stay_out_of_the_cloud_queue() {
+        for (session, checked, tone, label) in [
+            (None, false, Tone::Muted, "project.ready"),
+            (None, true, Tone::Success, "settings.dismiss"),
+            (Some("running"), false, Tone::Info, "cloud.phase.running"),
+            (Some("connecting"), false, Tone::Info, "cloud.phase.running"),
+            (Some("stopping"), false, Tone::Warning, "cloud.phase.stopping"),
+            (Some("idle"), false, Tone::Success, "settings.dismiss"),
+            (Some("closed"), true, Tone::Success, "settings.dismiss"),
+            (Some("auth_required"), false, Tone::Warning, "insights.attention"),
+            (Some("awaiting_app"), false, Tone::Warning, "insights.attention"),
+            (Some("failed"), false, Tone::Warning, "insights.attention"),
+        ] {
+            assert_eq!(roadmap_item_status(session, checked), (tone, label));
+        }
     }
 }

@@ -593,6 +593,22 @@ impl Workbench {
         } else {
             app_label.to_string()
         };
+        let detail = current.filter(|_| !reference.is_data_dataset() || !changed).and_then(|record| {
+            let summary = match record.summary.as_str() {
+                "simulation" => self.t("research.simulation").to_owned(),
+                "import" => String::new(),
+                _ => record.summary.clone(),
+            };
+            let show_summary = !summary.is_empty() && reference.app != "control-lab";
+            let status = (!record.status.is_empty()).then(|| self.research_status(&record.status));
+            match (show_summary, status) {
+                (false, None) => None,
+                (true, None) => Some(summary),
+                (false, Some(status)) => Some(status),
+                (true, Some(status)) => Some(format!("{summary} · {status}")),
+            }
+        });
+        let trailing = detail.unwrap_or(linked_identity);
         let remove = reference.clone();
         let chrome = Chrome::from_app(cx);
         div()
@@ -622,7 +638,7 @@ impl Workbench {
                             .text_ellipsis()
                             .text_size(px(pero_theme::TYPE_CAPTION))
                             .text_color(p.text_muted)
-                            .child(linked_identity),
+                            .child(trailing),
                     )
                     .when_some(href, |el, href| {
                         el.child(
@@ -651,25 +667,6 @@ impl Workbench {
                             ),
                     ),
             )
-            .when_some(current.filter(|_| !reference.is_data_dataset() || !changed), |el, record| {
-                let summary = match record.summary.as_str() {
-                    "simulation" => self.t("research.simulation"),
-                    "import" => "",
-                    _ => record.summary.as_str(),
-                };
-                let status = (!record.status.is_empty()).then(|| self.research_status(&record.status));
-                let show_summary = !summary.is_empty() && reference.app != "control-lab";
-                el.when(show_summary || status.is_some(), |el| {
-                    el.child(
-                        div()
-                            .whitespace_normal()
-                            .text_size(chrome.text(pero_theme::TYPE_BODY))
-                            .child(if show_summary { summary.to_string() } else { String::new() })
-                            .when(show_summary && status.is_some(), |el| el.child(" "))
-                            .children(status),
-                    )
-                })
-            })
             .when_some(
                 current.and_then(|record| record.verification.as_ref()),
                 |el, verdict| {
