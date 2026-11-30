@@ -152,7 +152,7 @@ func TestProtocolReadyListen(t *testing.T) {
 func runBrowserHarness(t *testing.T, origin string, corpus readyCorpus) []string {
 	t.Helper()
 	script := filepath.Join(protocolRepoRoot(t), "web", "protocol-harness", "session.test.mjs")
-	command := exec.Command("node", "--test", script)
+	command := exec.Command(protocolNode(t), "--test", script)
 	command.Env = append(os.Environ(), "PROTOCOL_READY_ORIGIN="+origin)
 	output, err := command.CombinedOutput()
 	t.Log(string(output))
@@ -177,6 +177,36 @@ type readyCorpus struct {
 	Remote       []struct {
 		ID string `json:"id"`
 	} `json:"remote"`
+}
+
+func protocolNode(t *testing.T) string {
+	t.Helper()
+	if bin := os.Getenv("PERO_NODE"); bin != "" {
+		return bin
+	}
+	if bin, err := exec.LookPath("node"); err == nil {
+		return bin
+	}
+	src := os.Getenv("TEST_SRCDIR")
+	if src == "" {
+		t.Fatal("node not found")
+	}
+	for _, pattern := range []string{
+		filepath.Join(src, "*", "bin", "nodejs", "bin", "node"),
+		filepath.Join(src, "*", "*", "bin", "nodejs", "bin", "node"),
+	} {
+		matches, err := filepath.Glob(pattern)
+		if err != nil {
+			continue
+		}
+		for _, match := range matches {
+			if info, err := os.Stat(match); err == nil && !info.IsDir() {
+				return match
+			}
+		}
+	}
+	t.Fatal("node not found")
+	return ""
 }
 
 func protocolRepoRoot(t *testing.T) string {

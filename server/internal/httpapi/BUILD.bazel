@@ -78,7 +78,10 @@ go_test(
         "capability_negotiate_test.go",
         "protocol_ready_test.go",
     ],
-    data = ["//:protocol_ready_harness"],
+    data = [
+        "//:protocol_ready_harness",
+        "@rules_nodejs//nodejs:current_node_runtime",
+    ],
     embed = [":httpapi"],
     deps = [
         "//server/internal/capabilitywire",
