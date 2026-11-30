@@ -383,7 +383,7 @@ impl Workbench {
                             | WorkspaceItem::PullRequest(_)
                     )))
                     && if matches!(leaf.route(), Some(WorkspaceRoute::Content(WorkspaceItem::PullRequest(_)))) {
-                        !self.chat_dock_visible()
+                        !self.layout.narrow && !self.chat_dock_visible()
                     } else {
                         !self.preferences.layout.chat_open
                     },

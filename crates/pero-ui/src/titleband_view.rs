@@ -91,8 +91,10 @@ impl Workbench {
             return false;
         }
         let pull_request = matches!(self.focused_item(), Some(WorkspaceItem::PullRequest(_)));
+        // A narrow pull request keeps the review primary: the layout never
+        // docks a chat there, so the control is absent instead of inert.
         let closed = if pull_request {
-            !self.chat_dock_visible()
+            !self.layout.narrow && !self.chat_dock_visible()
         } else {
             !self.preferences.layout.chat_open
         };
