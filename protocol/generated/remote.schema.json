@@ -9,6 +9,123 @@
     }
   ],
   "$defs": {
+    "Artifact": {
+      "title": "Artifact",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "run_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "generation": {
+          "type": "integer"
+        },
+        "phase": {
+          "$ref": "#/$defs/ArtifactPhase"
+        },
+        "manifest_digest": {
+          "type": "string"
+        },
+        "outcome": {
+          "$ref": "#/$defs/ArtifactOutcome"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ArtifactFile"
+          }
+        },
+        "missing": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "run_id",
+        "generation",
+        "phase",
+        "files"
+      ],
+      "additionalProperties": false
+    },
+    "ArtifactFile": {
+      "title": "ArtifactFile",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sha256": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "path",
+        "bytes",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "ArtifactOutcome": {
+      "title": "ArtifactOutcome",
+      "anyOf": [
+        {
+          "type": "string",
+          "const": "complete"
+        },
+        {
+          "type": "string",
+          "const": "partial"
+        }
+      ]
+    },
+    "ArtifactPage": {
+      "title": "ArtifactPage",
+      "type": "object",
+      "properties": {
+        "artifacts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Artifact"
+          }
+        }
+      },
+      "required": [
+        "artifacts"
+      ],
+      "additionalProperties": false
+    },
+    "ArtifactPhase": {
+      "title": "ArtifactPhase",
+      "anyOf": [
+        {
+          "type": "string",
+          "const": "reserved"
+        },
+        {
+          "type": "string",
+          "const": "collecting"
+        },
+        {
+          "type": "string",
+          "const": "committed"
+        }
+      ]
+    },
     "Claim": {
       "title": "Claim",
       "type": "object",
@@ -605,6 +722,15 @@
         },
         {
           "$ref": "#/$defs/TaskPage"
+        },
+        {
+          "$ref": "#/$defs/ArtifactFile"
+        },
+        {
+          "$ref": "#/$defs/Artifact"
+        },
+        {
+          "$ref": "#/$defs/ArtifactPage"
         },
         {
           "$ref": "#/$defs/EventReceipt"

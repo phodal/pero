@@ -9,6 +9,8 @@ model Closed { ...Record<never>; }
 union RunStatus { "queued", "running", "cancel_requested", "succeeded", "failed", "cancelled", "reconcile" }
 union TaskStatus { "draft", RunStatus }
 union Outcome { "succeeded", "failed", "cancelled", "reconcile" }
+union ArtifactPhase { "reserved", "collecting", "committed" }
+union ArtifactOutcome { "complete", "partial" }
 
 model Source {
   kind: "github" | "roadmap";
@@ -139,6 +141,26 @@ model Detail {
   ...Closed;
 }
 model TaskPage { tasks: Task[]; has_more: boolean; next_cursor: string | null; ...Closed }
+// HTTP projection of GET /runs/{id}/artifacts. Not Host SessionArtifact.
+model ArtifactFile {
+  id: Id;
+  @minLength(1) path: string;
+  @minValue(0) bytes: safeint;
+  sha256: string;
+  ...Closed;
+}
+model Artifact {
+  id: Id;
+  run_id: Id;
+  generation: safeint;
+  phase: ArtifactPhase;
+  manifest_digest?: string;
+  outcome?: ArtifactOutcome;
+  files: ArtifactFile[];
+  missing?: string[];
+  ...Closed;
+}
+model ArtifactPage { artifacts: Artifact[]; ...Closed }
 model EventReceipt { accepted: safeint; last_seq: safeint; ...Closed }
 model RemoteState {
   configured: boolean;
@@ -224,4 +246,4 @@ model RuntimeBinding {
 model SandboxDispatchResult { run: Run; runtime: RuntimeBinding; ...Closed }
 
 @oneOf
-union RemoteProtocol { TaskSpec, Task, Run, Worker, RunEvent, RemoteState, TaskPage, EventReceipt, ProvisionWorker, EnrollWorker, WorkerCapability, WorkerMcpInventory, WorkerAgentAvailability, DisableWorkerResult, WorkerCredential, ClientCredential, Identity, GitHubStatus, GitHubSyncResult, Dispatch, Claim, ClaimResult, LeaseIdentity, RenewResult, EventBatch, Complete, RuntimeBinding, SandboxDispatchResult, ErrorResponse }
+union RemoteProtocol { TaskSpec, Task, Run, Worker, RunEvent, RemoteState, TaskPage, ArtifactFile, Artifact, ArtifactPage, EventReceipt, ProvisionWorker, EnrollWorker, WorkerCapability, WorkerMcpInventory, WorkerAgentAvailability, DisableWorkerResult, WorkerCredential, ClientCredential, Identity, GitHubStatus, GitHubSyncResult, Dispatch, Claim, ClaimResult, LeaseIdentity, RenewResult, EventBatch, Complete, RuntimeBinding, SandboxDispatchResult, ErrorResponse }

@@ -12,6 +12,9 @@ export type RemoteProtocol1 =
   | RunEvent
   | RemoteState
   | TaskPage
+  | ArtifactFile
+  | Artifact
+  | ArtifactPage
   | EventReceipt
   | ProvisionWorker
   | EnrollWorker
@@ -37,6 +40,8 @@ export type RemoteProtocol1 =
 export type Id = string;
 export type TaskStatus = "draft" | RunStatus;
 export type RunStatus = "queued" | "running" | "cancel_requested" | "succeeded" | "failed" | "cancelled" | "reconcile";
+export type ArtifactPhase = "reserved" | "collecting" | "committed";
+export type ArtifactOutcome = "complete" | "partial";
 export type Outcome = "succeeded" | "failed" | "cancelled" | "reconcile";
 
 export interface TaskSpec {
@@ -234,6 +239,25 @@ export interface TaskPage {
   tasks: Task[];
   has_more: boolean;
   next_cursor: string | null;
+}
+export interface ArtifactFile {
+  id: Id;
+  path: string;
+  bytes: number;
+  sha256: string;
+}
+export interface Artifact {
+  id: Id;
+  run_id: Id;
+  generation: number;
+  phase: ArtifactPhase;
+  manifest_digest?: string;
+  outcome?: ArtifactOutcome;
+  files: ArtifactFile[];
+  missing?: string[];
+}
+export interface ArtifactPage {
+  artifacts: Artifact[];
 }
 export interface EventReceipt {
   accepted: number;

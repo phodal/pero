@@ -35,7 +35,9 @@ Go control plane owns remote Task/Run coordination; a persistent local Desktop
 daemon remains a later slice.
 
 `remote.tsp` describes implemented operator and Worker HTTP payloads. Contract
-generation produces JSON Schema and TypeScript for Host and remote APIs. The
+generation produces JSON Schema and TypeScript for Host and remote APIs.
+`Artifact` / `ArtifactPage` are the GET `/runs/{id}/artifacts` projection; they
+are not Host `SessionArtifact`. The
 Desktop main-process adapter validates responses before forwarding credential-free
 `remote_state` snapshots. Go owns authorization and Run transitions; ACP remains
 the Worker-to-Agent protocol. Progress polls persisted state and an explicitly

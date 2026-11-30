@@ -151,7 +151,8 @@ func (a *API) authorizedArtifacts(r *http.Request, client bool) ([]artifacts.Exp
 	return a.db.RunArtifactExports(r.Context(), r.PathValue("id"))
 }
 
-// HTTP projection intentionally omits private bucket keys and storage identities.
+// HTTP projection of protocol/remote.tsp Artifact. Omits private bucket keys
+// and storage identities. Clients import the generated protocol type.
 type artifactView struct {
 	ID             string             `json:"id"`
 	RunID          string             `json:"run_id"`
