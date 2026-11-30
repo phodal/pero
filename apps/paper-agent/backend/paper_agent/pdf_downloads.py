@@ -42,7 +42,7 @@ class PdfDownloads:
         for identity in store._list('pdf-downloads'):
             job = self._read(identity)
             if job.status == 'running':
-                self._save(job.finish('interrupted', 'Download interrupted by restart. Retry this file.'))
+                self._save(job.interrupt())
 
     def _read(self, identity):
         return PdfDownload.from_record(self.store._read('pdf-downloads', identity))
@@ -56,6 +56,8 @@ class PdfDownloads:
             resource = self.store.imports.approved_pdf(command.bundle_id, command.resource_id)
             empty = PdfDownload.create(command.bundle_id, command.resource_id)
             job = self._read(empty.id) if empty.id in self.store._list('pdf-downloads') else empty
+            if job.id not in self.running:
+                job = job.interrupt()
             if command.operation == 'cancel' and job.status == 'running':
                 self.running[job.id][0].set()
                 # Terminal cancellation is written only after the child exits.

@@ -59,12 +59,12 @@ func (s *Store) Claim(ctx context.Context, worker, instance, request string, run
 	var r *Run
 	if !occupied {
 		var runID string
-		err = tx.QueryRow(ctx, `SELECT id FROM runs WHERE status='queued' AND `+workerMatchesSpec+`
+		err = tx.QueryRow(ctx, `SELECT id FROM runs WHERE status='queued' AND `+workerMatchesSpec+` AND `+workerAgentAvailable("$7")+`
 			AND (target_worker_id IS NULL OR target_worker_id=$3)
 			AND (($4=false AND NOT EXISTS(SELECT 1 FROM runtime_bindings b WHERE b.run_id=runs.id)) OR ($4=true AND EXISTS(
 			SELECT 1 FROM runtime_bindings b WHERE b.run_id=runs.id AND b.worker_id=$3 AND b.phase='ready'
 			AND ($6='isolated-agent-v1' OR b.pod_uid=$5) AND b.valid_until>clock_timestamp())))
-			ORDER BY created_at,id FOR UPDATE SKIP LOCKED LIMIT 1`, a.projects, a.capabilities, worker, a.runtimeOnly, podUID, a.runtimeProfile).Scan(&runID)
+			ORDER BY created_at,id FOR UPDATE SKIP LOCKED LIMIT 1`, a.projects, a.capabilities, worker, a.runtimeOnly, podUID, a.runtimeProfile, a.availableAgents).Scan(&runID)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return nil, err
 		}

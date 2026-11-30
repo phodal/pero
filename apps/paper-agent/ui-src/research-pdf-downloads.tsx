@@ -25,7 +25,7 @@ const labels = {
   scanned: { zh: '没有可选文本；暂不支持 OCR。', en: 'No selectable text. OCR unavailable.' },
   restoring: { zh: '正在恢复 PDF…', en: 'Restoring PDF…' }, parsing: { zh: '正在检查页面文本…', en: 'Checking page text…' },
   running: { zh: '正在下载 PDF…', en: 'Downloading PDF…' }, failed: { zh: '下载失败', en: 'Download failed' },
-  cancelled: { zh: '已取消下载', en: 'Download cancelled' }, interrupted: { zh: '重启中断了下载', en: 'Download interrupted by restart' },
+  cancelled: { zh: '已取消下载', en: 'Download cancelled' }, interrupted: { zh: '下载已中断', en: 'Download interrupted' },
   not_started: { zh: '尚未下载', en: 'Not downloaded' }, pages: { zh: '{count} 页', en: '{count} pages' },
   textPages: { zh: '{count} 页可提取文本', en: 'Text on {count} pages' },
   read: { zh: '阅读 PDF', en: 'Open saved PDF' }, details: { zh: '来源与下载信息', en: 'PDF source and version' },

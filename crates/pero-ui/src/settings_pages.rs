@@ -2,6 +2,22 @@
 use crate::settings_view::{SettingsPanel, SettingsSection};
 use gpui_kit::{component::tree::TreeItem, prelude::*, *};
 
+pub(crate) fn navigation_icon(key: &str) -> &'static str {
+    match key {
+        "settings.appearance" => "icons/sun.svg",
+        "shortcuts.title" => "icons/code.svg",
+        "settings.page.agents" => "icons/sparkles.svg",
+        "harness.title" => "icons/terminal.svg",
+        "nav.workers" => "icons/server.svg",
+        "connector.title" => "icons/brand-github.svg",
+        "mcp.title" => "icons/git-branch.svg",
+        "engram.title" => "icons/database.svg",
+        "browser_use.settings" => "icons/globe.svg",
+        "computer.title" => "icons/devices.svg",
+        _ => "icons/settings.svg",
+    }
+}
+
 pub(crate) fn navigation_roots(panel: &SettingsPanel, cx: &App) -> Vec<TreeItem> {
     let sections = panel.matching_sections(cx);
     let mut roots = Vec::new();

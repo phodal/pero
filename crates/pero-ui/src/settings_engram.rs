@@ -66,7 +66,6 @@ impl SettingsPanel {
         let global = self.memory_editor(
             "engram-global",
             self.t("engram.global"),
-            self.t("engram.global_hint"),
             &self.memory_global,
             "global",
             global_dirty,
@@ -76,7 +75,6 @@ impl SettingsPanel {
             self.memory_editor(
                 "engram-project",
                 format!("{} — {name}", self.t("engram.project")),
-                self.t("engram.project_hint"),
                 &self.memory_project,
                 "project",
                 project_dirty,
@@ -84,45 +82,38 @@ impl SettingsPanel {
             )
         });
         let chrome = pero_theme::Chrome::from_app(cx);
-        div().id("engram-settings").flex().flex_col()
-            .child(pero_theme::settings_check(
-                self.t("engram.enable"),
-                Some(self.t("engram.hint").into()),
-                Checkbox::new("engram-enable")
-                    .label(self.t("engram.enable"))
-                    .checked(self.engram.enabled)
-                    .on_click(cx.listener(|this, enabled: &bool, _, cx| {
-                        this.engram.enabled = *enabled;
-                        let binary = this.engram_binary.read(cx).value().to_string();
-                        this.save_engram(binary, cx);
-                    }))
+        let controls = div().flex().flex_col()
+            .child(pero_theme::settings_row(
+                self.t("engram.enable"), None, None,
+                div().flex().items_center().gap(px(8.))
+                    .child(crate::settings_controls::settings_help(
+                        "memory-help", self.t("settings.about"),
+                        [self.t("engram.hint").into(), self.t("engram.global_hint").into(),
+                            self.t("engram.project_hint").into(), self.t("engram.binary_hint").into()],
+                        self.t("settings.dismiss"), cx,
+                    ))
+                    .child(Checkbox::new("engram-enable").accessibility_label(self.t("engram.enable"))
+                        .checked(self.engram.enabled)
+                        .on_click(cx.listener(|this, enabled: &bool, _, cx| {
+                            this.engram.enabled = *enabled;
+                            let binary = this.engram_binary.read(cx).value().to_string();
+                            this.save_engram(binary, cx);
+                        })))
                     .into_any_element(),
                 chrome,
             ))
-            .child(global)
-            .child(project.unwrap_or_else(|| {
-                pero_theme::settings_field(
-                    self.t("engram.project"),
-                    Some(self.t("engram.project_hint").into()),
-                    div().text_color(chrome.palette.text_muted).child(self.t("engram.project_none")).into_any_element(),
-                    chrome,
-                ).into_any_element()
-            }))
-            .when(!self.engram.enabled, |page| {
-                page.child(
-                    div()
-                        .px(chrome.geo(pero_theme::SPACE_16))
-                        .text_size(chrome.text(pero_theme::TYPE_CAPTION))
-                        .text_color(chrome.palette.text_muted)
-                        .child(self.t("engram.disabled_note")),
-                )
-            })
             .child(pero_theme::settings_field(
-                self.t("engram.binary"),
-                Some(self.t("engram.binary_hint").into()),
-                Input::new(&self.engram_binary).small().w_full().into_any_element(),
+                self.t("engram.binary"), None,
+                pero_theme::settings_input(Input::new(&self.engram_binary), chrome, cx).w_full().into_any_element(),
                 chrome,
-            ))
+            ));
+        let project = project.unwrap_or_else(|| pero_theme::settings_status(
+            self.t("engram.project"), self.t("engram.project_none"), chrome,
+        ).into_any_element());
+        div().id("engram-settings").flex().flex_col().gap(px(12.))
+            .child(pero_theme::settings_panel(controls.into_any_element(), chrome))
+            .child(pero_theme::settings_panel(global, chrome))
+            .child(pero_theme::settings_panel(project, chrome))
             .into_any_element()
     }
 
@@ -130,21 +121,21 @@ impl SettingsPanel {
         &self,
         id: &'static str,
         title: impl Into<SharedString>,
-        hint: impl Into<SharedString>,
         state: &Entity<TextareaState>,
         scope: &'static str,
         dirty: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let chrome = pero_theme::Chrome::from_app(cx);
+        let title = title.into();
         pero_theme::settings_field(
-            title,
-            Some(hint.into()),
+            title.clone(),
+            None,
             div()
                 .flex()
                 .flex_col()
                 .gap(chrome.geo(pero_theme::SPACE_8))
-                .child(Textarea::new(state).aria_label(self.t("engram.title")).h(px(140.)))
+                .child(Textarea::new(state).aria_label(title).h(px(140.)))
                 .child(
                     div().flex().justify_end().child(
                         Button::new(id)

@@ -45,6 +45,7 @@
       "interpretDevicePick",
       "normalizeAllowedApiPaths",
       "normalizeAppLocale",
+      "dispatchResearchRun",
       "observeRun",
       "parseOptions",
       "planDeviceTransfer",
@@ -72,7 +73,8 @@
       "useNavigate",
       "useNotify",
       "useTheme",
-      "validateParameters"
+      "validateParameters",
+      "wireAdmissionToOutcome"
     ],
     "./client": [
       "APP_OBJECT_LIMITS",

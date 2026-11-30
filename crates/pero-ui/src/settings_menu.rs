@@ -107,8 +107,32 @@ impl Workbench {
                 let mut menu = menu.check_side(Side::Right);
                 let target = workbench.clone();
                 let account_label = account_label.clone();
-                menu = menu.item(
+                let account_host = host.clone();
+                let account = if account_host.is_empty() {
                     PopupMenuItem::new(account_label)
+                } else {
+                    let title = account_label.clone();
+                    PopupMenuItem::element(move |_window, cx| {
+                        let chrome = pero_theme::Chrome::from_app(cx);
+                        div()
+                            .flex_1()
+                            .flex()
+                            .items_center()
+                            .gap(px(12.))
+                            .child(div().whitespace_nowrap().child(title.clone()))
+                            .child(div().flex_1())
+                            .child(
+                                div()
+                                    .whitespace_nowrap()
+                                    .text_ellipsis()
+                                    .text_size(chrome.text(pero_theme::TYPE_CAPTION))
+                                    .text_color(chrome.palette.text_muted)
+                                    .child(account_host.clone()),
+                            )
+                    })
+                };
+                menu = menu.item(
+                    account
                         .icon(Icon::default().path("icons/brand-github.svg"))
                         .on_click(move |_, window, cx| {
                             let _ = target.update(cx, |this, cx| {
@@ -116,9 +140,6 @@ impl Workbench {
                             });
                         }),
                 );
-                if !host.is_empty() {
-                    menu = menu.item(PopupMenuItem::label(host.clone()));
-                }
                 menu = menu.separator();
                 let target = workbench.clone();
                 let saved = preferences.clone();

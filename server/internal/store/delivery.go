@@ -14,6 +14,7 @@ import (
 
 type DeliveryManifest = delivery.Manifest
 type DeliveryEvidence = delivery.Artifact
+type DeliveryVerificationTarget = delivery.VerificationTarget
 
 var ErrDeliveryInput = delivery.ErrInput
 
@@ -32,6 +33,7 @@ type DeliveryView struct {
 	VerificationRun   *DeliveryRunView                         `json:"verification_run,omitempty"`
 	Campaign          *CampaignRecord                          `json:"campaign,omitempty"`
 	Outputs           map[DeliveryOutputKind]DeliveryOutputRef `json:"outputs,omitempty"`
+	Attention         delivery.Attention                       `json:"attention,omitempty"`
 }
 
 type DeliveryRunView struct {
@@ -144,8 +146,13 @@ func (s *Store) ClientDelivery(ctx context.Context, client *Client, project, id 
 	if err != nil {
 		return DeliveryView{}, err
 	}
-	view.Outputs, err = deliveryOutputRefs(ctx, s.pool, id)
-	return view, err
+	state, err := loadDeliveryState(ctx, s.pool, record)
+	if err != nil {
+		return DeliveryView{}, err
+	}
+	view.Outputs = state.Outputs
+	view.Attention = state.Attention(view.ImplementationRun != nil && view.ImplementationRun.evidence.Succeeded)
+	return view, nil
 }
 
 func (s *Store) projectDelivery(ctx context.Context, client *Client, record DeliveryRecord) (DeliveryView, error) {
@@ -188,7 +195,7 @@ func (s *Store) ClientWriteDelivery(ctx context.Context, client *Client, project
 	if !slices.Contains(client.Projects, project) {
 		return DeliveryRecord{}, ErrNotFound
 	}
-	if err := manifest.Validate(); err != nil {
+	if err := manifest.Validate(id == ""); err != nil {
 		return DeliveryRecord{}, err
 	}
 	entry := DeliveryRecord{ID: id, ProjectID: project, DeliveryManifest: manifest}
@@ -230,6 +237,11 @@ func (s *Store) ClientWriteDelivery(ctx context.Context, client *Client, project
 		if err := state.Append(manifest, verification); err != nil {
 			return DeliveryRecord{}, deliveryError(err)
 		}
+		if target := manifest.VerificationTarget; target != nil && (prior.VerificationTarget == nil || *prior.VerificationTarget != *target) {
+			if err := requireProjectWorker(ctx, tx, project, target); err != nil {
+				return DeliveryRecord{}, err
+			}
+		}
 		entry, err = readDelivery(tx.QueryRow(ctx, "UPDATE project_deliveries SET manifest=$2 WHERE id=$1 RETURNING "+deliveryColumns, id, raw))
 		if err != nil {
 			return DeliveryRecord{}, err
@@ -249,6 +261,9 @@ func (s *Store) ClientWriteDelivery(ctx context.Context, client *Client, project
 	if prior != "" {
 		return readDelivery(tx.QueryRow(ctx, "SELECT "+deliveryColumns+" FROM project_deliveries WHERE project_id=$1 AND id=$2", project, prior))
 	}
+	if err := requireProjectWorker(ctx, tx, project, manifest.VerificationTarget); err != nil {
+		return DeliveryRecord{}, err
+	}
 	id = newID("delivery")
 	entry, err = readDelivery(tx.QueryRow(ctx, "INSERT INTO project_deliveries(id,project_id,owner_id,manifest) VALUES($1,$2,$3,$4) RETURNING "+deliveryColumns,
 		id, project, client.ID, raw))
@@ -259,6 +274,23 @@ func (s *Store) ClientWriteDelivery(ctx context.Context, client *Client, project
 		return DeliveryRecord{}, err
 	}
 	return entry, tx.Commit(ctx)
+}
+
+// requireProjectWorker accepts a nil target. A configured Worker must have an
+// effective grant for this Project. Temporary ineligibility is checked later
+// at approval dispatch so a briefly unavailable Worker can be retried.
+func requireProjectWorker(ctx context.Context, tx pgx.Tx, project string, target *DeliveryVerificationTarget) error {
+	if target == nil {
+		return nil
+	}
+	admission, err := readWorkerAdmission(ctx, tx, target.WorkerID, false)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(admission.projects, project) {
+		return ErrForbidden
+	}
+	return nil
 }
 
 func (s *Store) ClientDeliveryEvidence(ctx context.Context, client *Client, project, id, kind string) (artifacts.Entry, error) {

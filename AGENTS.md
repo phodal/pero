@@ -100,6 +100,13 @@ hierarchy. Use color to identify content, guide attention and express character.
   work and decision-critical information directly accessible.
   Reuse the shared icon families and content registry. Follow DESIGN's icon
   rules before adding artwork; regenerate shared assets instead of editing outputs.
+- When editing Settings or Projects UI, a settings row, project section title,
+  or list row shows only its name. A value, status, or action may sit at the
+  end of that row. Do not add a caption, comment, hint, description, or
+  explanatory paragraph under the title. Put operating conditions in an
+  existing About or confirmation dialog, or in the control value. An empty
+  state is its own block. A path, URL, or binding id that must stay visible is
+  a trailing value. [DESIGN.md](DESIGN.md) states the rule; components consume it.
 - Edit token sources and run their generators; do not hand-edit generated files.
   Map colors by purpose, not by matching hex values across unrelated contexts.
   Follow DESIGN's tonal roles for surfaces, selection, emphasis and foregrounds;

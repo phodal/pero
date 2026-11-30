@@ -313,7 +313,7 @@ pub fn registry(root: &Path) -> Result<Vec<AgentConfig>, String> {
 
 impl AgentConfig {
     /// Validate before spawning the ACP agent. Errors intentionally omit operator values.
-    pub(crate) fn validate_mcp(&self) -> Result<(), String> {
+    pub fn validate_mcp(&self) -> Result<(), String> {
         let mut names = HashSet::new();
         for server in &self.mcp_servers {
             let name = match server {

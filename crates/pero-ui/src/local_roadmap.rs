@@ -1,4 +1,6 @@
 use crate::app::Workbench;
+use crate::cloud::Tone;
+use crate::remote_view::phase_tag;
 use crate::workspace::{ConversationTab, WorkbenchPage};
 use gpui_kit::{
     component::{
@@ -13,6 +15,10 @@ use gpui_kit::{
 use pero_contracts::{
     HostEvent,
     roadmap::{LocalRoadmap, RoadmapError, RoadmapItem},
+};
+use pero_theme::{
+    ActionKind, Chrome, SettingMessage, action_button, inspector_page, section_header, section_message,
+    settings_actions, settings_message, settings_panel,
 };
 use serde::Serialize;
 use serde_json::json;
@@ -57,31 +63,29 @@ impl Workbench {
                 && project.workspace.is_none()
                 && project.shared_id.is_none()
         }) {
-            return div()
-                .flex_1()
-                .p(px(12.))
-                .flex()
-                .flex_col()
-                .gap(px(12.))
-                .child(self.t("research.directory_needed"))
-                .child(
-                    Button::new("research-add-directory")
-                        .outline()
-                        .label(self.t("research.edit"))
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.select_project_view(crate::projects::ProjectTab::Overview, cx);
-                            this.edit_research_project(
-                                crate::research_projects::ProjectEdit::Details,
-                                window,
-                                cx,
-                            );
-                        })),
-                );
+            let chrome = Chrome::from_app(cx);
+            let edit = action_button("research-add-directory", self.t("project.open_folder"),
+                ActionKind::Primary, chrome, cx)
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.select_project_view(crate::projects::ProjectTab::Overview, cx);
+                    this.edit_research_project(crate::research_projects::ProjectEdit::Details, window, cx);
+                }));
+            return inspector_page("project-tasks", chrome)
+                .child(section_header("project-tasks-heading", self.t("nav.tasks"), [], chrome))
+                .child(settings_panel(div()
+                    .child(pero_theme::empty_state(
+                        self.t("research.directory_needed"),
+                        None,
+                        chrome,
+                    ))
+                    .child(settings_actions([edit.into_any_element()], chrome))
+                    .into_any_element(), chrome));
         }
         let local = self
             .current_project(cx)
             .is_some_and(|project| project.workspace.is_some());
-        div()
+        let chrome = Chrome::from_app(cx);
+        div().id("project-tasks")
             .flex_1()
             .min_h_0()
             .flex()
@@ -92,11 +96,12 @@ impl Workbench {
                 let owner = cx.weak_entity();
                 el.child(
                     div()
-                        .px(px(12.))
-                        .py(px(6.))
+                        .px(chrome.geo(pero_theme::SPACE_16))
+                        .pt(chrome.geo(pero_theme::SPACE_12))
+                        .pb(chrome.geo(pero_theme::SPACE_8))
                         .flex()
                         .items_center()
-                        .gap(px(4.))
+                        .gap(chrome.geo(pero_theme::SPACE_4))
                         .when(!cloud && self.local_roadmap.selected_line.is_some(), |el| {
                             el.child(
                                 pero_theme::ghost_icon_button(
@@ -115,36 +120,25 @@ impl Workbench {
                                 )),
                             )
                         })
-                        .child(
-                            Button::new("task-location")
-                                .ghost()
-                                .small()
-                                .label(sources[usize::from(cloud)])
-                                .dropdown_caret(true)
-                                .dropdown_menu_with_anchor(
-                                    Anchor::BottomLeft,
-                                    move |menu, _, _| {
-                                        sources.into_iter().enumerate().fold(
-                                            menu,
-                                            |menu, (index, label)| {
-                                                let owner = owner.clone();
-                                                menu.item(
-                                                    PopupMenuItem::new(label)
-                                                        .checked((index == 1) == cloud)
-                                                        .on_click(move |_, _, cx| {
-                                                            let _ = owner.update(cx, |this, cx| {
-                                                                this.local_roadmap.show_cloud =
-                                                                    index == 1;
-                                                                cx.notify();
-                                                            });
-                                                        }),
-                                                )
-                                            },
-                                        )
-                                    },
-                                ),
-                        )
-                        .child(div().flex_1())
+                        .child(pero_theme::segmented_track(chrome).children(
+                            sources.into_iter().enumerate().map(|(index, label)| {
+                                let owner = owner.clone();
+                                pero_theme::segmented_option(
+                                    ("task-location", index),
+                                    label,
+                                    (index == 1) == cloud,
+                                    chrome,
+                                    cx,
+                                )
+                                .on_click(move |_, _, cx| {
+                                    let _ = owner.update(cx, |this, cx| {
+                                        this.local_roadmap.show_cloud = index == 1;
+                                        cx.notify();
+                                    });
+                                })
+                            }),
+                        ))
+                        .child(section_header("project-tasks-heading", self.t("nav.tasks"), [], chrome).flex_1())
                         .when(!cloud, |el| {
                             el.child(
                                 Button::new("local-roadmap-refresh")
@@ -238,7 +232,8 @@ impl Workbench {
     }
 
     fn local_roadmap_view(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let p = &pero_theme::UiAppearance::global(cx).palette.clone();
+        let chrome = Chrome::from_app(cx);
+        let p = chrome.palette;
         let agents = self.chat.read(cx).agents.clone();
         let agent_index = self.chat.read(cx).agent_index;
         let workspace = self
@@ -281,25 +276,19 @@ impl Workbench {
             .flex_col()
             .when(loading, |el| {
                 el.child(
-                    div()
-                        .px(px(12.))
-                        .text_color(p.text_muted)
-                        .child(self.t("roadmap.loading")),
+                    settings_message(self.t("roadmap.loading"), SettingMessage::Status, chrome)
+                        .id("local-roadmap-loading").role(Role::Status),
                 )
             })
-            .when(data.and_then(|data| data.error.as_ref()).is_some(), |el| {
+            .when_some(data.and_then(|data| data.error.as_ref()), |el, error| {
                 el.child(
-                    div()
-                        .id("local-roadmap-error")
-                        .px(px(12.))
-                        .py(px(16.))
-                        .role(Role::Alert)
-                        .whitespace_normal()
-                        .child(self.t(match data.unwrap().error.as_ref().unwrap() {
+                    div().px(chrome.geo(pero_theme::SPACE_16)).child(
+                        section_message(self.t(match error {
                             RoadmapError::NotFound => "roadmap.not_found",
                             RoadmapError::Read => "roadmap.read_error",
                             RoadmapError::Invalid => "roadmap.invalid",
-                        })),
+                        }), SettingMessage::Error, chrome).id("local-roadmap-error").role(Role::Alert),
+                    ),
                 )
             })
             .when(
@@ -307,8 +296,8 @@ impl Workbench {
                 |el| {
                     el.child(
                         div()
-                            .px(px(12.))
-                            .pb(px(12.))
+                            .px(chrome.geo(pero_theme::SPACE_16))
+                            .pb(chrome.geo(pero_theme::SPACE_12))
                             .flex()
                             .items_center()
                             .gap(px(8.))
@@ -342,16 +331,15 @@ impl Workbench {
                             .flex_1()
                             .min_h_0()
                             .overflow_y_scroll()
-                            .px(px(12.))
-                            .when(visible.is_empty(), |el| {
-                                el.child(
-                                    div()
-                                        .py(px(20.))
-                                        .text_color(p.text_muted)
-                                        .child(self.t("roadmap.empty")),
-                                )
-                            })
-                            .children(self.roadmap_rows(&visible, &workspace, !query.is_empty(), usize::from(skip_title), 0, true, p, cx)),
+                            .px(chrome.geo(pero_theme::SPACE_16))
+                            .when(visible.is_empty(), |el| el.child(pero_theme::empty_state(
+                                self.t("roadmap.empty"), None, chrome,
+                            )))
+                            .when(!visible.is_empty(), |el| el.child(
+                                pero_theme::list_surface(chrome).children(
+                                    self.roadmap_rows(&visible, &workspace, !query.is_empty(), usize::from(skip_title), 0, true, p, cx),
+                                ),
+                            )),
                     )
                 },
             )
@@ -379,17 +367,38 @@ impl Workbench {
                 el.child(
                     div().id("local-roadmap-detail").flex_1().min_h_0().overflow_y_scroll()
                         .p(chrome.geo(pero_theme::SPACE_16))
-                        .child(div().text_size(chrome.text(pero_theme::TYPE_HEADING))
-                            .font_weight(FontWeight::SEMIBOLD).whitespace_normal().child(item.title.clone()))
+                        .child({
+                            let (tone, status_key) = self.roadmap_status(item, &workspace, cx);
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(8.))
+                                .min_w_0()
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .text_ellipsis()
+                                        .text_size(chrome.text(pero_theme::TYPE_BODY))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .child(item.title.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .min_w_0()
+                                        .max_w(relative(0.4))
+                                        .text_ellipsis()
+                                        .text_size(chrome.text(pero_theme::TYPE_CAPTION))
+                                        .text_color(p.text_muted)
+                                        .child(format!("{}:{}", data.unwrap().path, item.line)),
+                                )
+                                .child(phase_tag(p, &self.t(status_key), tone))
+                        })
                         .when(!description.is_empty(), |el| el.child(div().mt(px(8.))
                             .whitespace_normal().child(description.to_owned())))
-                        .when_some(acceptance, |el, criterion| el.child(div().mt(px(16.))
-                            .child(div().text_size(chrome.text(pero_theme::TYPE_CAPTION)).text_color(p.text_muted)
-                                .child(self.t("remote.acceptance")))
-                            .child(div().mt(px(4.)).whitespace_normal().child(criterion.to_owned()))))
-                        .child(div().mt(px(12.)).text_size(chrome.text(pero_theme::TYPE_CAPTION))
-                            .text_color(p.text_muted).whitespace_normal()
-                            .child(format!("{}:{}  ·  {}", data.unwrap().path, item.line, item.headings.join(" / "))))
+                        .when_some(acceptance, |el, criterion| el.child(div().mt(px(16.)).flex().flex_col().gap(px(4.))
+                            .child(pero_theme::eyebrow(self.t("remote.acceptance"), chrome))
+                            .child(div().whitespace_normal().child(criterion.to_owned()))))
                         .when(item.checked, |el| {
                             el.child(
                                 div()
@@ -460,19 +469,28 @@ impl Workbench {
                                     )
                                 },
                             )
-                            .when_some(session, |el, chat| {
-                                el.child(div().mt(px(12.)).text_color(p.text_muted).child(self.t(
-                                    match chat.as_str() {
-                                        "running" | "connecting" => "roadmap.running",
-                                        "idle" => "roadmap.finished",
-                                        "auth_required" => "roadmap.auth_required",
-                                        _ => "roadmap.attention",
-                                    },
-                                )))
-                            })
                         }),
                 )
             })
+    }
+
+    fn roadmap_status(&self, item: &RoadmapItem, workspace: &str, cx: &Context<Self>) -> (Tone, &'static str) {
+        let session = self.local_roadmap.data.as_ref().filter(|data| data.workspace == workspace).and_then(|data| {
+            self.local_roadmap.sessions.iter().find(|session| {
+                session.workspace == data.workspace && session.path == data.path && session.goal == item.text
+            })
+        }).and_then(|session| {
+            self.chat.read(cx).chats.iter().find(|chat| chat.id == session.thread_id).map(|chat| chat.state.as_str())
+        });
+        match session {
+            Some("running" | "connecting") => (Tone::Info, "cloud.phase.running"),
+            Some("stopping") => (Tone::Warning, "cloud.phase.stopping"),
+            Some("idle" | "closed") => (Tone::Success, "settings.dismiss"),
+            Some("auth_required" | "awaiting_app") => (Tone::Warning, "insights.attention"),
+            Some(_) => (Tone::Warning, "insights.attention"),
+            None if item.checked => (Tone::Success, "settings.dismiss"),
+            None => (Tone::Warning, "cloud.phase.queued"),
+        }
     }
 
     fn roadmap_rows(
@@ -484,9 +502,9 @@ impl Workbench {
         indent: usize,
         first_branch: bool,
         p: &pero_theme::Palette,
-        cx: &mut Context<Self>,
+        cx: &Context<Self>,
     ) -> Vec<AnyElement> {
-        let caption = pero_theme::UiAppearance::global(cx).text(pero_theme::TextRole::Caption);
+        let chrome = Chrome::from_app(cx);
         let mut rows = Vec::new();
         for (index, group) in items
             .chunk_by(|left, right| left.headings.get(depth) == right.headings.get(depth))
@@ -503,12 +521,10 @@ impl Workbench {
                         .copied()
                         .unwrap_or(first_branch && index == 0);
                 let header = div()
-                    .flex_1()
-                    .min_w_0()
+                    .w_full()
                     .flex()
                     .items_center()
-                    .gap(px(6.))
-                    .text_size(caption)
+                    .gap(px(4.))
                     .text_color(p.text_muted)
                     .child(
                         Icon::default().path(if expanded {
@@ -519,30 +535,34 @@ impl Workbench {
                         .size(px(12.)),
                     )
                     .child(
-                        div()
+                        pero_theme::eyebrow(section.clone(), chrome)
                             .flex_1()
                             .min_w_0()
-                            .truncate()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(section.clone()),
+                            .truncate(),
                     )
-                    .child(group.len().to_string());
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .text_size(chrome.text(pero_theme::TYPE_EYEBROW))
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(group.len().to_string()),
+                    );
                 rows.push(
                     div()
+                        .id(SharedString::from(format!("roadmap-heading-{}-{depth}", first.line)))
                         .pl(px(indent as f32 * 12.))
-                        .pt(px(if indent == 0 { 4. } else { 0. }))
+                        .pt(chrome.geo(pero_theme::SPACE_8))
+                        .role(Role::Heading)
+                        .aria_level(2 + depth)
                         .child(if searching {
-                            div()
-                                .px(px(8.))
-                                .py(px(4.))
-                                .flex()
-                                .child(header)
-                                .into_any_element()
+                            header.into_any_element()
                         } else {
                             Button::new(SharedString::from(format!("roadmap-section-{}-{depth}", first.line)))
                                 .ghost()
-                                .small()
                                 .w_full()
+                                .h(px(20.))
+                                .px(px(0.))
+                                .justify_start()
                                 .accessibility_label(format!("{section} ({})", group.len()))
                                 .tooltip(first.headings[..=depth].join(" / "))
                                 .child(header)
@@ -564,18 +584,17 @@ impl Workbench {
             }
             for item in group {
                 let line = item.line;
-                let title = format!("{}{}", if item.checked { "✓  " } else { "○  " }, item.title);
+                let (tone, label) = self.roadmap_status(item, workspace, cx);
                 rows.push(
                     div()
                         .child(
                             Button::new(("local-roadmap-item", line))
                                 .ghost()
                                 .w_full()
-                                .h_auto()
-                                .min_h(px(30.))
+                                .h(px(pero_theme::ROW_NAV))
                                 .justify_start()
                                 .tooltip(format!("{} · L{line}", item.title))
-                                .accessibility_label(item.title.clone())
+                                .accessibility_label(format!("{} · {}", item.title, self.t(label)))
                                 .child(
                                     div()
                                         .flex_1()
@@ -588,12 +607,13 @@ impl Workbench {
                                             div()
                                                 .flex_1()
                                                 .min_w_0()
-                                                .whitespace_normal()
+                                                .text_ellipsis()
                                                 .when(item.checked, |el| {
                                                     el.text_color(p.text_muted)
                                                 })
-                                                .child(title),
-                                        ),
+                                                .child(item.title.clone()),
+                                        )
+                                        .child(phase_tag(p, self.t(label), tone)),
                                 )
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.local_roadmap.selected_line = Some(line);

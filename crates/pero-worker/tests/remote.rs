@@ -46,6 +46,10 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
 
 #[derive(Default)]
 struct CloudState {
+    agent_reports: Vec<Value>,
+    availability_status: Option<&'static str>,
+    mcp_inventory: bool,
+    idle: bool,
     run: Value,
     events: Vec<Value>,
     renewals: usize,
@@ -185,7 +189,11 @@ impl Fixture {
                     };
                     let mut state = cloud.lock().unwrap();
                     let mut status = "200 OK";
-                    let response = if path.ends_with("/claims") {
+                    let response = if path.ends_with("/agent-availability") {
+                        state.agent_reports.push(body);
+                        status = state.availability_status.unwrap_or("200 OK");
+                        if state.mcp_inventory { json!({"mcp_inventory":true}) } else { json!({}) }
+                    } else if path.ends_with("/claims") {
                         state.claim_keys.push((
                             body["request_id"].as_str().unwrap().into(),
                             body["instance_id"].as_str().unwrap().into(),
@@ -195,6 +203,8 @@ impl Fixture {
                             state.claim_failures -= 1;
                             status = state.claim_status.unwrap_or("503 Service Unavailable");
                             json!({"error":"unavailable"})
+                        } else if state.idle {
+                            json!({"run":null})
                         } else {
                             state.run["instance_id"] = body["instance_id"].clone();
                             state.run["lease_expires_at"] = json!(expiry());
@@ -316,6 +326,7 @@ fn executes_once_with_durable_events_and_no_cloud_token_in_agent() {
         String::from_utf8_lossy(&output.stderr)
     );
     let state = fixture.state.lock().unwrap();
+    assert_eq!(state.agent_reports, vec![json!({"agents":[{"workspace_key":"fixture","agent_id":"fixture"}]})]);
     assert_eq!(state.completion.as_ref().unwrap()["outcome"], "succeeded");
     assert!(
         state
@@ -327,6 +338,77 @@ fn executes_once_with_durable_events_and_no_cloud_token_in_agent() {
         std::fs::read_to_string(fixture.root.join("marker")).unwrap(),
         "prompt\n"
     );
+}
+
+#[test]
+fn unavailable_workers_observe_empty_without_claiming() {
+    for (catalogue, status) in [("[]", "404 Not Found"), ("[", "200 OK")] {
+        let fixture = Fixture::new("must not run", false, false);
+        fixture.state.lock().unwrap().availability_status = Some(status);
+        std::fs::write(fixture.root.join("agents.json"), catalogue).unwrap();
+
+        let output = fixture.run();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        let state = fixture.state.lock().unwrap();
+        assert_eq!(state.agent_reports, vec![json!({"agents":[]})]);
+        assert!(state.claim_keys.is_empty(), "an unavailable Worker claimed a Run");
+        assert!(state.completion.is_none());
+    }
+}
+
+#[test]
+fn reports_only_discovered_mcp_tool_names_for_the_worker_binding() {
+    let fixture = Fixture::new("never dispatch", false, false);
+    {
+        let mut state = fixture.state.lock().unwrap();
+        state.mcp_inventory = true;
+        state.idle = true;
+    }
+    let mcp = fixture.root.join("mcp.mjs");
+    std::fs::write(&mcp, r#"
+import readline from 'node:readline';
+if (process.env.PERO_WORKER_TOKEN || process.env.MCP_FIXTURE_KEY !== 'private-fixture-key') process.exit(2);
+const tool = name => ({ name, description:'private-description', inputSchema:{type:'object'} });
+readline.createInterface({input:process.stdin}).on('line', line => {
+  const m = JSON.parse(line);
+  let result;
+  if (m.method === 'initialize') result = {
+    protocolVersion:m.params.protocolVersion, capabilities:{tools:{}}, serverInfo:{name:'fixture',version:'1'},
+  };
+  else if (m.method === 'tools/list') result = m.params?.cursor
+    ? {tools:[tool('beta')]} : {tools:[tool('alpha'),tool('denied')],nextCursor:'2'};
+  else if (m.id !== undefined) process.exit(3);
+  if (result) console.log(JSON.stringify({jsonrpc:'2.0',id:m.id,result}));
+});
+"#).unwrap();
+    let path = fixture.root.join("agents.json");
+    let mut agents: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    agents[0]["mcp_servers"] = json!([
+        {"name":"docs","command":agents[0]["command"],"args":[mcp],
+         "env":[{"name":"MCP_FIXTURE_KEY","value":"private-fixture-key"}],
+         "_meta":{"pero.mcpToolPolicy":{"default":"allow","tools":{"denied":"deny"}}}},
+        {"name":"missing","command":fixture.root.join("missing"),"args":[],"env":[]}
+    ]);
+    std::fs::write(&path, agents.to_string()).unwrap();
+
+    let mut child = fixture.command_mode(false).stdout(Stdio::null()).stderr(Stdio::inherit()).spawn().unwrap();
+    let expected = json!({"agents":[{"workspace_key":"fixture","agent_id":"fixture",
+        "mcp_servers":[{"name":"docs","tools":["alpha","beta"]},{"name":"missing"}]}]});
+    let deadline = Instant::now() + Duration::from_secs(12);
+    let result = loop {
+        if fixture.state.lock().unwrap().agent_reports.contains(&expected) {
+            break true;
+        }
+        if Instant::now() >= deadline || child.try_wait().unwrap().is_some() {
+            break false;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    };
+    let _ = child.kill();
+    let _ = child.wait();
+    let state = fixture.state.lock().unwrap();
+    assert!(result, "catalog not reported: {:?}", state.agent_reports);
+    assert!(!state.claim_keys.is_empty(), "discovery prevented claim polling");
 }
 
 #[test]

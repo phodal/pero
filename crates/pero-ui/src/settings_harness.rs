@@ -39,7 +39,6 @@ impl SettingsPanel {
             return;
         }
         self.harness_sync = false;
-        self.harness_remove_confirm = false;
         if let Some(state) = &self.harness {
             for (index, value) in [state.endpoint.clone(), state.model.clone(), String::new()]
                 .into_iter()
@@ -68,7 +67,7 @@ impl SettingsPanel {
             body = body.child(pero_theme::settings_field(
                 self.t(label),
                 None,
-                Input::new(&self.harness_inputs[index])
+                pero_theme::settings_input(Input::new(&self.harness_inputs[index]), pero_theme::Chrome::from_app(cx), cx)
                     .small()
                     .w_full()
                     .disabled(disabled)
@@ -77,13 +76,13 @@ impl SettingsPanel {
             ));
         }
         if let Some(state) = state {
-            body = body.child(pero_theme::settings_message(
+            body = body.child(pero_theme::settings_status(
+                self.t("harness.api_key"),
                 self.t(if state.source == "settings" {
                     "harness.source_settings"
                 } else {
                     "harness.source_env"
                 }),
-                SettingMessage::Help,
                 pero_theme::Chrome::from_app(cx),
             ));
             if let Some(error) = &state.error {
@@ -133,11 +132,7 @@ impl SettingsPanel {
                     .into_any_element(),
                     pero_theme::action_button(
                         "harness-clear-key",
-                        self.t(if self.harness_remove_confirm {
-                            "harness.confirm_remove"
-                        } else {
-                            "harness.clear_key"
-                        }),
+                        self.t("harness.clear_key"),
                         pero_theme::ActionKind::Ghost,
                         pero_theme::Chrome::from_app(cx),
                         cx,
@@ -147,24 +142,22 @@ impl SettingsPanel {
                                     || !state.credential_configured
                                     || !state.persistence_available,
                             )
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                if !this.harness_remove_confirm {
-                                    this.harness_remove_confirm = true;
-                                    cx.notify();
-                                    return;
-                                }
-                                let Some(state) = this.harness.as_mut() else {
-                                    return;
-                                };
-                                state.status = "saving".into();
-                                state.error = None;
-                                cx.emit(SettingsAction::Harness(HarnessControl::Save {
-                                    endpoint: state.endpoint.clone(),
-                                    model: state.model.clone(),
-                                    api_key: String::new(),
-                                    clear_key: true,
-                                }));
-                                cx.notify();
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                crate::settings_controls::confirm_settings_change(
+                                    window, cx, this.t("harness.clear_key"), this.t("harness.confirm_remove"),
+                                    this.t("shortcuts.cancel"), |this, cx| {
+                                        let Some(state) = this.harness.as_mut() else { return };
+                                        state.status = "saving".into();
+                                        state.error = None;
+                                        cx.emit(SettingsAction::Harness(HarnessControl::Save {
+                                            endpoint: state.endpoint.clone(),
+                                            model: state.model.clone(),
+                                            api_key: String::new(),
+                                            clear_key: true,
+                                        }));
+                                        cx.notify();
+                                    },
+                                );
                             }))
                     .into_any_element(),
                 ],
@@ -188,11 +181,11 @@ impl SettingsPanel {
                 pero_theme::Chrome::from_app(cx),
             ));
         }
-        body.child(pero_theme::settings_message(
-            self.t("harness.new_sessions"),
-            SettingMessage::Help,
-            pero_theme::Chrome::from_app(cx),
-        ))
-        .into_any_element()
+        body.child(pero_theme::settings_actions([
+            crate::settings_controls::settings_help(
+                "harness-help", self.t("settings.about"), [self.t("harness.new_sessions").into()],
+                self.t("settings.dismiss"), cx,
+            ).into_any_element(),
+        ], pero_theme::Chrome::from_app(cx))).into_any_element()
     }
 }

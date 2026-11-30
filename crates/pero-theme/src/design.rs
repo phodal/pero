@@ -6,14 +6,14 @@ use crate::design_tokens::{
     PROSE_H2_GAP, PROSE_H2_LINE, PROSE_H2_SCALE, PROSE_H3_GAP, PROSE_H3_LINE, PROSE_H3_SCALE,
     PROSE_H4_GAP, PROSE_H4_LINE, PROSE_H4_SCALE, PROSE_H5_GAP, PROSE_H5_LINE, PROSE_H5_SCALE,
     PROSE_H6_GAP, PROSE_H6_LINE, PROSE_H6_SCALE, PROSE_PARAGRAPH_GAP, RADIUS_BADGE, RADIUS_BUTTON,
-    RADIUS_SELECTION,
+    RADIUS_SELECTION, RADIUS_PANEL,
     READER_MAX_WIDTH, ROW_NAV, ROW_SUB, SEARCH_FIELD_HEIGHT, SPACE_12, SPACE_16, SPACE_24, SPACE_4,
-    SPACE_8, SUB_INDENT, TYPE_BODY, TYPE_CAPTION, TYPE_HEADING, TYPE_LABEL, TYPE_TITLE, WEIGHT_BODY,
+    SPACE_8, SUB_INDENT, TYPE_BODY, TYPE_CAPTION, TYPE_EYEBROW, TYPE_HEADING, TYPE_LABEL, TYPE_TITLE, WEIGHT_BODY,
     WEIGHT_HEADING, WEIGHT_LIST_TITLE, WEIGHT_TITLE,
 };
 use crate::{Palette, TextRole};
 use gpui_kit::{
-    component::{ActiveTheme, Selectable, Sizable, button::*, input::Input},
+    component::{ActiveTheme, Selectable, Sizable, button::*, dialog::Dialog, input::Input},
     prelude::*,
     *,
 };
@@ -50,6 +50,8 @@ impl<'a> Chrome<'a> {
             TextRole::Title.pixels(self.ui)
         } else if base == TYPE_HEADING {
             TextRole::Heading.pixels(self.ui)
+        } else if base == TYPE_EYEBROW {
+            base * self.ui / TYPE_BODY
         } else {
             (base * self.ui / TYPE_BODY).max(TYPE_CAPTION)
         })
@@ -235,6 +237,82 @@ pub fn library_header(
         }))
 }
 
+/// Quiet shared surface for a collection of rows or a short confirmation.
+pub fn list_surface(chrome: Chrome) -> Div {
+    div()
+        .w_full()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .rounded(chrome.geo(RADIUS_PANEL))
+        .border(px(0.5))
+        .border_color(directory_border(chrome))
+        .bg(chrome.palette.surface)
+        .overflow_hidden()
+}
+
+/// A scrollable detail pane with the same insets and section spacing at each entry point.
+pub fn inspector_page(id: impl Into<ElementId>, chrome: Chrome) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex_1()
+        .min_w_0()
+        .min_h_0()
+        .flex()
+        .flex_col()
+        .overflow_y_scroll()
+        .p(chrome.geo(SPACE_16))
+        .gap(chrome.geo(SPACE_16))
+}
+
+/// A section title and its actions. Actions wrap together when the pane is narrow.
+pub fn section_header(
+    id: impl Into<ElementId>,
+    title: impl Into<SharedString>,
+    actions: impl IntoIterator<Item = AnyElement>,
+    chrome: Chrome,
+) -> Stateful<Div> {
+    let title = title.into();
+    div()
+        .id(id)
+        .min_w_0()
+        .flex()
+        .items_center()
+        .flex_wrap()
+        .gap(chrome.geo(SPACE_8))
+        .child(
+            div()
+                .id("heading")
+                .role(Role::Heading)
+                .aria_level(2)
+                .aria_label(title.clone())
+                .flex_1()
+                .min_w_0()
+                .whitespace_normal()
+                .text_size(chrome.text(TYPE_BODY))
+                .font_weight(weight(WEIGHT_HEADING))
+                .child(title),
+        )
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .flex_wrap()
+                .gap(chrome.geo(SPACE_4))
+                .children(actions),
+        )
+}
+
+/// A compact empty state or status inside a section that already has a heading.
+pub fn section_message(text: impl Into<SharedString>, kind: SettingMessage, chrome: Chrome) -> Div {
+    settings_panel(
+        settings_message(text, kind, chrome)
+            .py(chrome.geo(SPACE_12))
+            .into_any_element(),
+        chrome,
+    )
+}
+
 pub fn list_row(
     id: impl Into<ElementId>,
     title: impl Into<SharedString>,
@@ -245,16 +323,16 @@ pub fn list_row(
     chrome: Chrome,
 ) -> Stateful<Div> {
     let text = chrome.palette.text;
-    let muted = chrome.palette.text_muted;
-    let selected = chrome.palette.accent_soft;
+    let selected = chrome.navigation_selected();
     let hover = wash(chrome);
     div()
         .id(id)
         .w_full()
         .min_w_0()
         .rounded(chrome.geo(RADIUS_SELECTION))
+        .min_h(chrome.geo(ROW_NAV))
+        .h(chrome.geo(ROW_NAV))
         .px(chrome.geo(SPACE_12))
-        .py(chrome.geo(SPACE_8))
         .flex()
         .items_center()
         .gap(chrome.geo(SPACE_8))
@@ -265,25 +343,13 @@ pub fn list_row(
             div()
                 .flex_1()
                 .min_w_0()
-                .flex()
-                .flex_col()
-                .gap(chrome.geo(SPACE_4))
-                .child(
-                    div()
-                        .text_ellipsis()
-                        .text_size(chrome.text(TYPE_BODY))
-                        .font_weight(weight(WEIGHT_LIST_TITLE))
-                        .text_color(text)
-                        .child(title.into()),
-                )
-                .children(caption.filter(|text| !text.is_empty()).map(|caption| {
-                    div()
-                        .text_ellipsis()
-                        .text_size(chrome.text(TYPE_CAPTION))
-                        .text_color(muted)
-                        .child(caption)
-                })),
+                .text_ellipsis()
+                .text_size(chrome.text(TYPE_BODY))
+                .font_weight(weight(WEIGHT_LIST_TITLE))
+                .text_color(text)
+                .child(title.into()),
         )
+        .children(caption.filter(|text| !text.is_empty()).map(|caption| trailing_value(caption, chrome)))
         .children(count.map(|count| badge(count, chrome)))
         .children(actions)
 }
@@ -408,11 +474,14 @@ fn setting_help(label: &str, text: Option<SharedString>) -> Option<SharedString>
     })
 }
 
-fn setting_caption(text: SharedString, chrome: Chrome) -> Div {
+/// A path, URL, count, or id on the same row as its name.
+fn trailing_value(text: SharedString, chrome: Chrome) -> Div {
     div()
+        .min_w_0()
+        .max_w(relative(0.56))
+        .text_ellipsis()
         .text_size(chrome.text(TYPE_CAPTION))
         .text_color(chrome.palette.text_muted)
-        .whitespace_normal()
         .child(text)
 }
 
@@ -435,10 +504,7 @@ pub fn settings_group(
                 .aria_level(2)
                 .px(chrome.geo(SPACE_16))
                 .pt(chrome.geo(SPACE_8))
-                .text_size(chrome.text(TYPE_LABEL))
-                .font_weight(weight(WEIGHT_LIST_TITLE))
-                .text_color(chrome.palette.text_muted)
-                .child(label)
+                .child(eyebrow(label, chrome))
         }))
         .children(rows)
 }
@@ -455,8 +521,8 @@ pub fn settings_row(
     let caption = setting_help(&label, caption);
     div()
         .min_h(chrome.geo(ROW_NAV))
+        .h(chrome.geo(ROW_NAV))
         .px(chrome.geo(SPACE_16))
-        .py(chrome.geo(SPACE_8))
         .flex()
         .items_center()
         .gap(chrome.geo(ICON_GAP))
@@ -465,22 +531,15 @@ pub fn settings_row(
                 .flex_1()
                 .min_w_0()
                 .flex()
-                .flex_col()
-                .gap(chrome.geo(SPACE_4))
-                .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .items_center()
-                        .gap(chrome.geo(SPACE_8))
-                        .text_size(chrome.text(TYPE_BODY))
-                        .font_weight(weight(WEIGHT_BODY))
-                        .text_color(chrome.palette.text)
-                        .child(label)
-                        .children(accessory),
-                )
-                .children(caption.map(|caption| setting_caption(caption, chrome))),
+                .items_center()
+                .gap(chrome.geo(SPACE_8))
+                .text_size(chrome.text(TYPE_BODY))
+                .font_weight(weight(WEIGHT_BODY))
+                .text_color(chrome.palette.text)
+                .child(div().min_w_0().text_ellipsis().child(label))
+                .children(accessory),
         )
+        .children(caption.map(|caption| trailing_value(caption, chrome)))
         .child(div().flex_shrink_0().child(actions))
 }
 
@@ -494,24 +553,24 @@ pub fn settings_check(
     let label = label.into();
     let comment = setting_help(&label, comment);
     div()
+        .min_h(chrome.geo(ROW_NAV))
+        .h(chrome.geo(ROW_NAV))
         .px(chrome.geo(SPACE_16))
-        .py(chrome.geo(SPACE_8))
         .flex()
-        .flex_col()
-        .gap(chrome.geo(SPACE_4))
-        .child(control)
-        .children(comment.map(|comment| setting_caption(comment, chrome).pl(chrome.geo(SPACE_24))))
+        .items_center()
+        .gap(chrome.geo(SPACE_12))
+        .child(div().flex_1().min_w_0().child(control))
+        .children(comment.map(|comment| trailing_value(comment, chrome)))
 }
 
 /// `textField().label(text, TOP)` for a field that fills the row.
 pub fn settings_field(
     label: impl Into<SharedString>,
-    comment: Option<SharedString>,
+    _comment: Option<SharedString>,
     control: AnyElement,
     chrome: Chrome,
 ) -> Div {
     let label = label.into();
-    let comment = setting_help(&label, comment);
     div()
         .min_w_0()
         .px(chrome.geo(SPACE_16))
@@ -526,7 +585,6 @@ pub fn settings_field(
                 .child(label),
         )
         .child(control)
-        .children(comment.map(|comment| setting_caption(comment, chrome)))
 }
 
 /// Label and a trailing value. A value that repeats the label is omitted.
@@ -539,8 +597,8 @@ pub fn settings_status(
     let value = setting_help(&label, Some(value.into()));
     div()
         .min_h(chrome.geo(ROW_NAV))
+        .h(chrome.geo(ROW_NAV))
         .px(chrome.geo(SPACE_16))
-        .py(chrome.geo(SPACE_8))
         .flex()
         .items_center()
         .justify_between()
@@ -554,7 +612,10 @@ pub fn settings_status(
         )
         .children(value.map(|value| {
             div()
-                .flex_shrink_0()
+                .min_w_0()
+                .max_w(relative(0.56))
+                .text_right()
+                .text_ellipsis()
                 .text_size(chrome.text(TYPE_CAPTION))
                 .text_color(chrome.palette.text_muted)
                 .child(value)
@@ -602,9 +663,97 @@ pub fn settings_actions(actions: impl IntoIterator<Item = AnyElement>, chrome: C
         .children(actions)
 }
 
-/// Flat settings body. Rows supply their own inset.
-pub fn settings_panel(child: AnyElement, _chrome: Chrome) -> Div {
-    div().flex().flex_col().child(child)
+/// Local/cloud and cloud filters share one muted track. The track radius is 10
+/// and the segment radius is 7; the scale's nearest steps are 12/8 and 8/6.
+pub fn segmented_track(chrome: Chrome) -> Div {
+    div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .p(px(3.))
+        .rounded(px(10.))
+        .bg(chrome.palette.surface_muted)
+}
+
+pub fn segmented_option(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    selected: bool,
+    chrome: Chrome,
+    cx: &App,
+) -> Button {
+    let fill = if selected { chrome.palette.surface } else { chrome.palette.text.opacity(0.) };
+    let foreground = if selected { chrome.palette.text } else { chrome.palette.text_muted };
+    Button::new(id)
+        .custom(
+            ButtonCustomVariant::new(cx)
+                .color(fill)
+                .foreground(foreground)
+                .hover(if selected { chrome.palette.surface } else { wash(chrome) })
+                .active(chrome.palette.surface),
+        )
+        .selected(selected)
+        .toggled(selected)
+        .small()
+        .h(chrome.geo(ROW_SUB))
+        .px(px(10.))
+        .rounded(px(7.))
+        .border_0()
+        .label(label)
+}
+
+/// One outline per related settings section.
+pub fn settings_panel(child: AnyElement, chrome: Chrome) -> Div {
+    list_surface(chrome).child(child)
+}
+
+/// A directory of settings rows shares one boundary and one divider rhythm.
+pub fn settings_rows(rows: impl IntoIterator<Item = AnyElement>, chrome: Chrome) -> Div {
+    list_surface(chrome).children(rows.into_iter().enumerate().map(|(index, row)| {
+        div().when(index > 0, |row| row.border_t(px(0.5)).border_color(directory_border(chrome)))
+            .child(row)
+    }))
+}
+
+/// Directory outline. Light uses the border role at lower emphasis. Dark uses
+/// text at low opacity so the hairline is lighter than `border` `#34485D`.
+pub fn directory_border(chrome: Chrome) -> Hsla {
+    if chrome.dark {
+        chrome.palette.text.opacity(0.28)
+    } else {
+        chrome.palette.border.opacity(0.55)
+    }
+}
+
+/// Group label above a directory. GPUI text has no letter-spacing, so the
+/// eyebrow is size, medium weight, and muted color.
+pub fn eyebrow(label: impl Into<SharedString>, chrome: Chrome) -> Div {
+    div()
+        .text_size(chrome.text(TYPE_EYEBROW))
+        .font_weight(weight(WEIGHT_LIST_TITLE))
+        .text_color(chrome.palette.text_muted)
+        .child(label.into())
+}
+
+pub fn settings_input(input: Input, chrome: Chrome, cx: &App) -> Input {
+    crate::WorkbenchStyle::input(input, cx)
+        .rounded(chrome.geo(RADIUS_BUTTON))
+        .bg(chrome.palette.surface)
+        .border_color(chrome.palette.border)
+}
+
+pub fn settings_dialog_frame(dialog: Dialog, chrome: Chrome) -> Dialog {
+    dialog
+        .rounded(chrome.geo(RADIUS_PANEL))
+        .bg(chrome.palette.surface)
+        .border_1()
+        .border_color(chrome.palette.border)
+        .overlay_closable(false)
+}
+
+pub fn settings_dialog_actions(actions: impl IntoIterator<Item = AnyElement>, chrome: Chrome) -> Div {
+    div().flex().flex_wrap().justify_end().items_center()
+        .gap(chrome.geo(SPACE_8)).children(actions)
 }
 
 fn ghost_colors(chrome: Chrome, cx: &App, active: Hsla) -> ButtonCustomVariant {

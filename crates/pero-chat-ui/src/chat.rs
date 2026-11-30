@@ -834,7 +834,7 @@ impl ChatPanel {
                 }
             }
             "user_questions_resolved" => {
-                if let Some(id)=event.data["request_id"].as_str() {chat.user_questions.retain(|form|form.batch.request_id!=id);}
+                if let Some(id)=event.data["request_id"].as_str() { chat.resolve_question(id); }
             }
             "user_questions_error" => {
                 if let Some(form)=chat.user_questions.iter_mut().find(|form|Some(form.batch.request_id.as_str())==event.data["request_id"].as_str()) {

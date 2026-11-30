@@ -410,7 +410,7 @@ os.execve(str(root/'pero-worker'),[str(root/'pero-worker')],env)
                                       'session_id':proposal_session,'model':'deepseek-flash','read_paths':['README.md','api.py','store.py']}
 
     if args.project_evidence:
-        delivery = ProjectDelivery(api, project, base_sha, proposal_run, out)
+        delivery = ProjectDelivery(api, project, base_sha, proposal_run, verifier['worker']['id'], out)
 
     item, path, ref, detail, session_id, release = initiate('CASE_PARTITION')
     old_instance=detail()['run']['instance_id']
@@ -561,7 +561,7 @@ os.execve(str(root/'pero-worker'),[str(root/'pero-worker')],env)
         foreign = HTTP(origin, outsider['token'])
         delivery.wait_for_approval(reviewing, foreign, patch_sha, wait_for, restart_for_review)
         receipt['checks']['code_candidate']['state'] = 'verification_pending'
-        verification = delivery.verify((verifier['worker']['id'], HTTP(origin, verifier['token'])),
+        verification = delivery.verify(HTTP(origin, verifier['token']),
                                        args.fixture_repo, wait_for, launch)
         _, reopened_origin, _ = control('control-reopened')
         reopened = HTTP(reopened_origin, owner['token'])

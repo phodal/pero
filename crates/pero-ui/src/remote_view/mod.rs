@@ -19,7 +19,6 @@ use gpui_kit::{
     component::{
         button::*,
         input::{Editor, Input},
-        tag::Tag,
         *,
     },
     prelude::*,
@@ -42,11 +41,20 @@ pub(crate) fn tone_colors(tone: Tone) -> (&'static str, &'static str) {
     }
 }
 
-pub(crate) fn phase_tag(p: &Palette, label: &str, tone: Tone) -> Tag {
+pub(crate) fn phase_tag(p: &Palette, label: &str, tone: Tone) -> Div {
     let (bg, fg) = tone_colors(tone);
-    Tag::custom(p.color(bg), p.color(fg), p.color(bg))
-        .small()
-        .rounded(px(4.))
+    div()
+        .flex()
+        .flex_shrink_0()
+        .items_center()
+        .h(px(18.))
+        .px(px(6.))
+        .rounded(px(pero_theme::RADIUS_KBD))
+        .text_size(px(pero_theme::TYPE_EYEBROW))
+        .font_weight(FontWeight::MEDIUM)
+        .line_height(px(18.))
+        .bg(p.color(bg))
+        .text_color(p.color(fg))
         .child(label.to_string())
 }
 

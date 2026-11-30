@@ -49,3 +49,5 @@
 - [0044: Protocol harness for a browser client](0044-protocol-ready-harness.md) — P0.7 conformance corpus and browser slice; leave issue 256 open; reference it only with Refs
 - [0045: Production Paper owner and durable run receipts](0045-production-paper-owner.md) — the control-plane binary reads and imports Paper, and stores run receipts
 - [0046: Durable Coding Delivery and Worker Recovery](0046-durable-coding-delivery.md) — proposed for #277; narrowed to integration over the existing Campaign and Worker recovery paths
+- [0047: Browser dispatch of a research Run](0047-browser-research-dispatch.md) — the protocol client calls the existing control-plane receipts; leave issues 256 and 223 open; reference them only with Refs
+- [0048: Native Shell-first Research Workspace](0048-native-shell-research-workspace.md) — #255 首个跨设备工作台切片

@@ -28,6 +28,9 @@ impl Workbench {
             .ml_auto()
             .flex()
             .flex_wrap()
+            .flex_shrink_0()
+            .max_w_full()
+            .justify_end()
             .items_center()
             .gap(px(SPACE_8))
             .child(

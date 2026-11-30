@@ -1,4 +1,5 @@
 use crate::{
+    mcp_inventory::AgentObservation,
     journal::{Active, Claim},
     model::{Event, Outcome, RemoteGrant, Run},
 };
@@ -15,6 +16,7 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 pub struct CloudFailure {
     message: String,
     pub retryable: bool,
+    status: Option<reqwest::StatusCode>,
 }
 impl std::fmt::Display for CloudFailure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -46,6 +48,7 @@ impl CloudFailure {
         Self {
             message: message.into(),
             retryable: false,
+            status: None,
         }
     }
 }
@@ -64,7 +67,7 @@ pub struct Renewal {
 
 // Leave room below Go's 512 KiB body cap. Count encoded JSON bytes, including
 // escapes and the Run envelope, rather than text characters or event count.
-const MAX_EVENT_BATCH_BYTES: usize = 480 * 1024;
+const MAX_REQUEST_BYTES: usize = 480 * 1024;
 
 fn event_batch(active: &Active) -> Result<Vec<&Event>, String> {
     let mut bytes = serde_json::to_vec(&json!({"generation":active.run.generation,"instance_id":active.run.instance_id,"events":[]})).map_err(|e| e.to_string())?.len();
@@ -78,7 +81,7 @@ fn event_batch(active: &Active) -> Result<Vec<&Event>, String> {
         event.validate()?;
         let encoded = serde_json::to_vec(event).map_err(|e| e.to_string())?.len()
             + usize::from(!batch.is_empty());
-        if bytes + encoded > MAX_EVENT_BATCH_BYTES {
+        if bytes + encoded > MAX_REQUEST_BYTES {
             break;
         }
         bytes += encoded;
@@ -119,11 +122,13 @@ impl Control {
         let response = request.send().map_err(|_| CloudFailure {
             message: "Cloud connection failed".into(),
             retryable: true,
+            status: None,
         })?;
         let status = response.status();
         if !status.is_success() {
             return Err(CloudFailure {
                 message: format!("Cloud returned HTTP {}", status.as_u16()),
+                status: Some(status),
                 retryable: status.is_server_error() || matches!(status.as_u16(), 408 | 429),
             });
         }
@@ -137,6 +142,38 @@ impl Control {
         }
         serde_json::from_slice(&bytes)
             .map_err(|_| CloudFailure::permanent("Invalid Cloud response"))
+    }
+
+    pub fn sync_agent_availability(&self, agents: &[AgentObservation]) -> Result<bool, CloudFailure> {
+        #[derive(Deserialize)]
+        struct Receipt {
+            #[serde(default)]
+            mcp_inventory: bool,
+        }
+        let report = |body| self.request::<Receipt>(
+            reqwest::Method::PUT, "/api/worker/v1/agent-availability", Some(body),
+        );
+        let bindings = || json!({"agents": agents.iter().map(|agent| &agent.binding).collect::<Vec<_>>()});
+        let extended = agents.iter().any(|agent| agent.mcp_servers.is_some());
+        let response = if extended {
+            let body = json!({"agents": agents});
+            if body.to_string().len() > MAX_REQUEST_BYTES {
+                report(bindings())
+            } else {
+                match report(body) {
+                    // Old Servers reject unknown JSON fields after a rollback.
+                    Err(error) if error.status == Some(reqwest::StatusCode::BAD_REQUEST) => report(bindings()),
+                    response => response,
+                }
+            }
+        } else {
+            report(bindings())
+        };
+        match response {
+            Ok(receipt) => Ok(receipt.mcp_inventory),
+            Err(error) if matches!(error.status, Some(reqwest::StatusCode::NOT_FOUND | reqwest::StatusCode::METHOD_NOT_ALLOWED)) => Ok(false),
+            Err(error) => Err(error),
+        }
     }
 
     pub fn claim(&self, claim: &Claim) -> Result<Option<Run>, CloudFailure> {
@@ -274,7 +311,7 @@ mod tests {
                 "near-64-KiB events must split into multiple requests"
             );
             let body = json!({"generation":active.run.generation,"instance_id":active.run.instance_id,"events":batch});
-            assert!(serde_json::to_vec(&body).unwrap().len() <= MAX_EVENT_BATCH_BYTES);
+            assert!(serde_json::to_vec(&body).unwrap().len() <= MAX_REQUEST_BYTES);
             delivered.extend(batch.iter().map(|event| event.seq));
             active.acknowledged = batch.last().unwrap().seq;
         }

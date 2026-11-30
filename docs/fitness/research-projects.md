@@ -671,3 +671,35 @@ The menu displayed Execution environment, Settings and Delete project.
 Selecting Execution environment with the keyboard brought it into the tab
 row. Dragging the inspector to 640 displayed all six tabs and left Delete
 project as the only menu action. The signed release was outside this run.
+
+## Project inspector design components — 2026-11-30
+
+Based on `2fa594462`. Overview, Materials, Tasks, Repositories & PRs,
+Environment, and Settings share the existing project navigation and the
+same section spacing, controls and quiet status text. The shared-only Code
+deliveries and Campaigns use those components as well.
+
+- Replaced pane-local padding, headings and empty paragraphs with
+  `inspector_page`, `section_header`, and `section_message`. Tasks keeps
+  its existing list scroll and pagination. Local ROADMAP, Cloud tasks, web
+  sources and pull requests use shared list surfaces, with the existing
+  filters and selection handlers.
+- Project and delivery forms reuse the Settings panel, field, input and action
+  layouts. Materials reuses the Settings confirmation frame and puts Chrome
+  capture instructions under About. Project bindings, read/write ownership,
+  and permission and review flows keep their existing entry points.
+
+In the isolated macOS Native preview, opened all six views at a 320-point
+inspector width. Checked goal and project-details editing and cancellation,
+the materials picker, the Chrome capture help dialog, local ROADMAP, the
+pull-request filter, and the signed-out Workers state. A read-only loopback
+Cloud fixture opened Campaigns, Code deliveries (including opening and
+cancelling its form) and Cloud Tasks. Environment showed the fixture worker
+assigned to the selected project and omitted the other project's worker. The
+final 640-point preview showed all six standard tabs together and loaded a
+pull-request row from the local checkout's GitHub repository.
+
+Native build and 92 UI unit tests passed, as did the Wasm UI check, repository
+checks, and the Project Agent Host integration with its scripted loopback
+model. Connected UI checks used fixture responses. Hosted review, delivery
+submission and installed release behavior were outside this run.

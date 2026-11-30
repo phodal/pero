@@ -108,12 +108,26 @@ using the distinct reviewer identity recorded in `review-request.json`.
 That file contains a disposable credential. Keep it out of issue attachments and
 published evidence.
 
-After approval, the runner creates a dedicated verification Run and executes
-the independent verifier on a fresh detached checkout. It publishes the
-verification report and the server-issued approval receipt to the same
-Delivery. A fresh control-plane process reads all four outputs and checks their
-digests, and an account from another Project is denied. Desktop opens these
-outputs through the existing preview controls and can copy the displayed digest.
+Create rejects a `verification_target` whose Worker is missing or not granted
+to the Project. While the Delivery is still pending approval, the owner may
+change or clear that target (clearing falls back to manual verification). After
+approval or rejection the target stays frozen. The control plane commits the
+positive decision, the exact verification Run and its trial receipt together.
+If the selected Worker is only temporarily ineligible, approval is rolled back
+and can be retried once the Worker is eligible again. If the Worker has been
+deleted or lost Project membership, approval fails with a verification-target
+fault; recover by updating the pending target, then approve again. Reopening
+the Delivery shows the same Run after a lost approval response. A rejected
+decision creates no Run, and a Delivery without a target retains manual
+verification.
+
+The runner claims that exact Run, checks the patch supplied in its Task prompt
+against the approval digest, executes the independent verifier on a fresh
+detached checkout, and publishes the report to the same Delivery as the
+server-issued approval receipt. A fresh control-plane process reads all four
+outputs and checks their digests, and an account from another Project is denied.
+Desktop opens these outputs through the existing preview controls and can copy
+the displayed digest.
 
 The API accepts up to 64 KiB of UTF-8 evidence per output. The control
 plane stores the content in the shared Project's database. The runner supplies

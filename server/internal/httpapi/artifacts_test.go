@@ -11,11 +11,13 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/phodal/pero/server/internal/artifacts"
 	"github.com/phodal/pero/server/internal/httpapi"
 	"github.com/phodal/pero/server/internal/store"
@@ -386,6 +388,281 @@ func TestProjectDeliveryPublishesExactWorkerOutputs(t *testing.T) {
 		if output.RunID != run.RunID || output.SHA256 != digest(output.Content) || view.Outputs[kind] != output.OutputRef {
 			t.Fatalf("incorrect %s output link: %+v", kind, output.OutputRef)
 		}
+	}
+}
+
+func TestProjectDeliveryVerificationSurvivesLostReply(t *testing.T) {
+	ctx := context.Background()
+	dsn := testAPIDatabase(t)
+	open := func() *store.Store {
+		db, err := store.Open(ctx, dsn, time.Minute)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(db.Close)
+		return db
+	}
+	db := open()
+	_, owner, err := db.CreateClient(ctx, "Delivery owner", []string{"project"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reviewer, reviewerToken, err := db.CreateClient(ctx, "Reviewer", []string{"project"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	coder, _, err := db.CreateWorker(ctx, "Coding Worker", []string{"project"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	verifier, _, err := db.CreateWorker(ctx, "Verification Worker", []string{"project"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	finishRun := func(stage string) store.RunRef {
+		t.Helper()
+		task, err := db.CreateTask(ctx, store.Spec{Title: stage, Prompt: "Produce evidence", Acceptance: "Fixed output",
+			ProjectID: "project", WorkspaceKey: "coding", AgentID: "fixture"}, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		run, err := db.Dispatch(ctx, task.ID, coder.ID, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		claimed, err := db.Claim(ctx, coder.ID, "coder", stage)
+		if err != nil || claimed == nil || claimed.Ref() != run.Ref() {
+			t.Fatalf("claim %s: %+v, %v", stage, claimed, err)
+		}
+		if _, err := db.Complete(ctx, run.ID, coder.ID, "coder", run.Generation, store.Completion{Outcome: "succeeded"}); err != nil {
+			t.Fatal(err)
+		}
+		return run.Ref()
+	}
+	analysis, implementation := finishRun("analysis"), finishRun("implementation")
+	handler := httpapi.Handler(db, "test-operator")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Test-Drop-Reply") == "" {
+			handler.ServeHTTP(w, r)
+			return
+		}
+		result := httptest.NewRecorder()
+		handler.ServeHTTP(result, r)
+		if result.Code != http.StatusOK {
+			http.Error(w, result.Body.String(), result.Code)
+			return
+		}
+		// The real handler has committed, but the client never receives the reply.
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		_ = conn.Close()
+	}))
+	t.Cleanup(server.Close)
+	digest := func(content string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(content))) }
+	base, patch := strings.Repeat("a", 40), strings.Repeat("x", 64*1024-1)+"\n"
+	manifest := store.DeliveryManifest{Title: "Durable verification", BaseSHA: base, Analysis: &analysis, Implementation: &implementation,
+		VerificationTarget: &store.DeliveryVerificationTarget{WorkerID: coder.ID, WorkspaceKey: "verify", AgentID: "fixture"}}
+	collection := "/api/client/v1/projects/project/coding-deliveries"
+	missing := manifest
+	missing.VerificationTarget = &store.DeliveryVerificationTarget{WorkerID: "worker_missing", WorkspaceKey: "verify", AgentID: "fixture"}
+	request(t, server, "POST", collection, owner, missing, "missing-worker", 404)
+	foreignWorker, _, err := db.CreateWorker(ctx, "Foreign Worker", []string{"other"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreign := manifest
+	foreign.VerificationTarget = &store.DeliveryVerificationTarget{WorkerID: foreignWorker.ID, WorkspaceKey: "verify", AgentID: "fixture"}
+	request(t, server, "POST", collection, owner, foreign, "foreign-worker", 403)
+	created := parse[store.DeliveryRecord](t, request(t, server, "POST", collection, owner, manifest, "delivery", 200))
+	route := collection + "/" + created.ID
+	changedTarget := manifest
+	changedTarget.VerificationTarget = &store.DeliveryVerificationTarget{WorkerID: verifier.ID, WorkspaceKey: "verification", AgentID: "fixture"}
+	request(t, server, "PUT", route, owner, changedTarget, "", 200)
+	for _, entry := range []struct {
+		kind, content string
+		run           store.RunRef
+	}{{"proposal", "plan", analysis}, {"candidate", patch, implementation}} {
+		request(t, server, "PUT", route+"/evidence/"+entry.kind, owner,
+			store.DeliveryOutput{Run: entry.run, BaseSHA: base, SHA256: digest(entry.content), Content: entry.content}, "", 200)
+	}
+	approved := true
+	review := store.DeliveryReview{BaseSHA: base, PatchSHA256: digest(patch), Approved: &approved}
+	request(t, server, "POST", route+"/review", owner, review, "", 404)
+	before := parse[store.DeliveryView](t, request(t, server, "GET", route, owner, nil, "", 200))
+	if before.Verification != nil {
+		t.Fatal("verification dispatched before approval")
+	}
+	payload, err := json.Marshal(review)
+	if err != nil {
+		t.Fatal(err)
+	}
+	approveWithoutReply := func() error {
+		approve, err := http.NewRequest(http.MethodPost, server.URL+route+"/review", bytes.NewReader(payload))
+		if err != nil {
+			return err
+		}
+		approve.Header.Set("Authorization", "Bearer "+reviewerToken)
+		approve.Header.Set("Content-Type", "application/json")
+		approve.Header.Set("X-Test-Drop-Reply", "yes")
+		reply, err := server.Client().Do(approve)
+		if reply != nil {
+			reply.Body.Close()
+			return fmt.Errorf("unexpected approval response: HTTP %d", reply.StatusCode)
+		}
+		return err
+	}
+	start, replies := make(chan struct{}), make(chan error, 2)
+	for range 2 {
+		go func() {
+			<-start
+			replies <- approveWithoutReply()
+		}()
+	}
+	close(start)
+	for range 2 {
+		if err := <-replies; !errors.Is(err, io.EOF) {
+			t.Fatalf("expected lost response from concurrent approval, got %v", err)
+		}
+	}
+	op, err := reviewer.TrialOperation("project", created.ID+"-verification")
+	if err != nil {
+		t.Fatal(err)
+	}
+	original, err := db.TrialReceipt(ctx, op)
+	if err != nil || original.Run == nil {
+		t.Fatalf("approval did not commit a Run receipt: %+v, %v", original, err)
+	}
+	server.Close()
+	db.Close()
+
+	restartedDB := open()
+	restarted := httptest.NewServer(httpapi.Handler(restartedDB, "test-operator"))
+	t.Cleanup(restarted.Close)
+	view := parse[store.DeliveryView](t, request(t, restarted, "GET", route, owner, nil, "", 200))
+	if view.Verification == nil || *view.Verification != *original.Run || view.VerificationRun == nil ||
+		view.VerificationRun.WorkerID != verifier.ID || view.VerificationRun.Status != "queued" {
+		t.Fatalf("restarted control plane lost the original verification: %+v", view)
+	}
+	approval := request(t, restarted, "POST", route+"/review", reviewerToken, review, "", 200)
+	saved := parse[store.DeliveryOutputPreview](t, request(t, restarted, "GET", route+"/evidence/approval", owner, nil, "", 200))
+	var compact bytes.Buffer
+	if err := json.Compact(&compact, []byte(saved.Content)); err != nil {
+		t.Fatal(err)
+	}
+	if parse[store.DeliveryDecision](t, approval).ReviewerID != reviewer.ID ||
+		!bytes.Equal(bytes.TrimSpace(approval), compact.Bytes()) {
+		t.Fatal("replayed approval differs from saved decision")
+	}
+	frozen := manifest
+	frozen.Verification = view.Verification
+	request(t, restarted, "PUT", route, owner, frozen, "", 409)
+	claim, err := restartedDB.Claim(ctx, verifier.ID, "verifier", "first")
+	if err != nil || claim == nil || claim.Ref() != *original.Run {
+		t.Fatalf("worker claim did not use original Run: %+v, %v", claim, err)
+	}
+	if !strings.HasSuffix(claim.Spec.Prompt, patch) || !strings.Contains(claim.Spec.Prompt, review.PatchSHA256) {
+		t.Fatal("the original claim did not supply the exact approved patch and digest")
+	}
+	request(t, restarted, "POST", route+"/review", reviewerToken, review, "", 200)
+	if _, err := restartedDB.Complete(ctx, claim.ID, verifier.ID, "verifier", claim.Generation, store.Completion{Outcome: "succeeded"}); err != nil {
+		t.Fatal(err)
+	}
+	if duplicate, err := restartedDB.Claim(ctx, verifier.ID, "verifier", "second"); err != nil || duplicate != nil {
+		t.Fatalf("replayed approval left another verification to execute: %+v, %v", duplicate, err)
+	}
+	report := fmt.Sprintf(`{"passed":true,"base_sha":%q,"patch_sha256":%q,"checks":["HTTP"]}`, base, digest(patch))
+	request(t, restarted, "PUT", route+"/evidence/report", owner,
+		store.DeliveryOutput{Run: *original.Run, BaseSHA: base, SHA256: digest(report), Content: report}, "", 200)
+}
+
+func TestProjectDeliveryVerificationTargetFaultMapping(t *testing.T) {
+	ctx := context.Background()
+	dsn := testAPIDatabase(t)
+	db, err := store.Open(ctx, dsn, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	_, owner, err := db.CreateClient(ctx, "owner", []string{"project"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, reviewer, err := db.CreateClient(ctx, "reviewer", []string{"project"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	coder, _, err := db.CreateWorker(ctx, "coder", []string{"project"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	verifier, _, err := db.CreateWorker(ctx, "verifier", []string{"project"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	finish := func(label string) store.RunRef {
+		t.Helper()
+		task, err := db.CreateTask(ctx, store.Spec{Title: label, Prompt: "evidence", Acceptance: "ok",
+			ProjectID: "project", WorkspaceKey: "coding", AgentID: "fixture"}, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		run, err := db.Dispatch(ctx, task.ID, coder.ID, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		claimed, err := db.Claim(ctx, coder.ID, "coder", label)
+		if err != nil || claimed == nil {
+			t.Fatalf("claim %s: %+v %v", label, claimed, err)
+		}
+		if _, err := db.Complete(ctx, run.ID, coder.ID, "coder", run.Generation, store.Completion{Outcome: "succeeded"}); err != nil {
+			t.Fatal(err)
+		}
+		return run.Ref()
+	}
+	analysis, implementation := finish("analysis"), finish("implementation")
+	server := httptest.NewServer(httpapi.Handler(db, "test-operator"))
+	t.Cleanup(server.Close)
+	base, patch := strings.Repeat("a", 40), "candidate"
+	digest := func(content string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(content))) }
+	manifest := store.DeliveryManifest{Title: "Target fault", BaseSHA: base, Analysis: &analysis, Implementation: &implementation,
+		VerificationTarget: &store.DeliveryVerificationTarget{WorkerID: verifier.ID, WorkspaceKey: "verify", AgentID: "fixture"}}
+	collection := "/api/client/v1/projects/project/coding-deliveries"
+	created := parse[store.DeliveryRecord](t, request(t, server, "POST", collection, owner, manifest, "target-fault", 200))
+	route := collection + "/" + created.ID
+	for _, entry := range []struct {
+		kind, content string
+		run           store.RunRef
+	}{{"proposal", "plan", analysis}, {"candidate", patch, implementation}} {
+		request(t, server, "PUT", route+"/evidence/"+entry.kind, owner,
+			store.DeliveryOutput{Run: entry.run, BaseSHA: base, SHA256: digest(entry.content), Content: entry.content}, "", 200)
+	}
+	admin, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(admin.Close)
+	if _, err := admin.Exec(ctx, `DELETE FROM workers WHERE id=$1`, verifier.ID); err != nil {
+		t.Fatal(err)
+	}
+	approved := true
+	review := store.DeliveryReview{BaseSHA: base, PatchSHA256: digest(patch), Approved: &approved}
+	body := parse[map[string]string](t, request(t, server, "POST", route+"/review", reviewer, review, "", 409))
+	if body["error"] != store.ErrVerificationTarget.Error() {
+		t.Fatalf("approval fault = %q, want verification target message", body["error"])
+	}
+	replacement, _, err := db.CreateWorker(ctx, "replacement", []string{"project"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest.VerificationTarget = &store.DeliveryVerificationTarget{WorkerID: replacement.ID, WorkspaceKey: "verify", AgentID: "fixture"}
+	request(t, server, "PUT", route, owner, manifest, "", 200)
+	request(t, server, "POST", route+"/review", reviewer, review, "", 200)
+	view := parse[store.DeliveryView](t, request(t, server, "GET", route, owner, nil, "", 200))
+	if view.Verification == nil || view.VerificationRun == nil || view.VerificationRun.WorkerID != replacement.ID {
+		t.Fatalf("HTTP recovery did not dispatch replacement Run: %+v", view)
 	}
 }
 

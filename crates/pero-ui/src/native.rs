@@ -295,6 +295,8 @@ pub fn run() -> anyhow::Result<()> {
         CONNECTORS.with(|slot| *slot.borrow_mut() = Some(std::sync::Arc::downgrade(owner)));
     }
     APPS.with(|slot| *slot.borrow_mut() = Some(app_client.clone()));
+    #[cfg(feature = "protocol-ready-harness")]
+    crate::native_protocol_ready::maybe_start(app_client.clone());
     let writer_events = events.clone();
     let cloud_replies = app_client.clone();
     std::thread::spawn(move || {
@@ -764,7 +766,15 @@ pub fn run() -> anyhow::Result<()> {
                     break;
                 }
                 if verifying_installation && host_ready && harness_ready && apps_ready && let Some(computer) = &computer_check {
-                    let receipt = serde_json::json!({"passed":computer.status.available,"root":installation_root,"hostReady":true,"harnessReady":true,"apps":included_apps,"computer":computer});
+                    let receipt = serde_json::json!({
+                        "passed": computer.status.available,
+                        "root": installation_root,
+                        "hostReady": true,
+                        "harnessReady": true,
+                        "apps": included_apps,
+                        "researchWorkspace": cfg!(all(feature = "native-shell", target_os = "macos")),
+                        "computer": computer,
+                    });
                     if let Err(error) = std::fs::write(installation_receipt.as_ref().unwrap(), receipt.to_string()) {
                         eprintln!("Installation receipt: {error}");
                         std::process::exit(1);

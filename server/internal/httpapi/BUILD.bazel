@@ -16,7 +16,9 @@ go_library(
         "device_transfer.go",
         "persisted_paper.go",
         "protocol_ready.go",
+        "capability_negotiate.go",
         "resource_read.go",
+        "research_dispatch.go",
         "run_observe.go",
         "routes.go",
         "run_desktop.go",
@@ -36,9 +38,11 @@ go_library(
         "//server/internal/sandbox",
         "//server/internal/runtimebinding",
         "//server/internal/artifacts",
+        "//server/internal/capabilitywire",
         "//server/internal/devicetransfer",
         "//server/internal/paperdomain",
         "//server/internal/resourceref",
+        "//server/internal/researchdispatch",
         "//server/internal/runlifecycle",
         "//server/internal/runtimeauth",
         "//server/internal/runtimechannel",
@@ -70,11 +74,16 @@ go_test(
 
 go_test(
     name = "httpapi_protocol_test",
-    srcs = ["protocol_ready_test.go"],
+    srcs = [
+        "capability_negotiate_test.go",
+        "protocol_ready_test.go",
+    ],
     data = ["//:protocol_ready_harness"],
     embed = [":httpapi"],
     deps = [
+        "//server/internal/capabilitywire",
         "//server/internal/resourceref",
+        "//server/internal/store",
     ],
 )
 
@@ -106,9 +115,11 @@ go_test(
         "github_test.go",
         "integration_test.go",
         "production_paper_test.go",
+        "research_dispatch_test.go",
         "run_observe_store_test.go",
         "runtime_browser_test.go",
     ],
+    data = ["//:protocol_ready_harness"],
     env = {"PERO_REQUIRE_TEST_DATABASE": "1"},
     env_inherit = ["PERO_TEST_DATABASE_URL", "PERO_TEST_TEMPORAL", "PERO_TEST_TEMPORAL_CLI", "PERO_TEST_TEMPORAL_HISTORY", "PERO_ISOLATED_PROCESS_E2E", "PERO_SANDBOX_WORKER_BINARY", "PERO_REMOTE_BRIDGE_BINARY", "PERO_REMOTE_CONNECT_BINARY", "PERO_TEST_CLOUD_BROWSER_ELECTRON", "PERO_TEST_SHARED_SOURCES_NATIVE", "PERO_TEST_SHARED_SOURCES_APP"],
     tags = [

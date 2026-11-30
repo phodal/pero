@@ -119,6 +119,29 @@ function latest(commands: HostCommand[]): HostCommand {
   return command;
 }
 
+test('protocol-ready agent envelopes reach agentrun through DesktopApps.serve', async () => {
+  const ready = JSON.parse(readFileSync(new URL('../../../protocol/fixtures/protocol-ready/corpus.json', import.meta.url), 'utf8'));
+  const { apps, commands } = hostDouble();
+  try {
+    for (const item of ready.dispatch) {
+      if (item.id !== 'agent-status' && item.id !== 'agent-start-stays-local') continue;
+      assert.equal(item.remote, false, item.id);
+      assert.equal(item.route, '/host/app-agent', item.id);
+      const before = commands.length;
+      const response = await apps.serve(new Request('pero-app://paper-agent/host/capability', {
+        method: 'POST',
+        headers: { Origin: 'pero-app://paper-agent', 'Content-Type': 'application/json' },
+        body: JSON.stringify(item.body),
+      }));
+      assert.equal(response.status, 200, item.id);
+      assert.equal(commands.length, before + 1, item.id);
+      assert.equal(latest(commands).action, 'agentrun', item.id);
+      assert.deepEqual(latest(commands).request, item.forward, item.id);
+      assert.deepEqual(await response.json(), { state: 'queued' }, item.id);
+    }
+  } finally { apps.close(); }
+});
+
 test('Electron serves the corpus and does not call the Host for a denied operation', async () => {
   const { apps, commands } = hostDouble();
   try {

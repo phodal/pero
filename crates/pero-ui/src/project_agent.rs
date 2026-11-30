@@ -9,7 +9,7 @@ use gpui_kit::{
     prelude::*,
     *,
 };
-use pero_contracts::{HostEvent, project_agent::ProjectAgentSnapshot};
+use pero_contracts::{HostEvent, project_agent::{ProjectAgentSnapshot, ProjectQuestion}};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -259,6 +259,13 @@ impl Workbench {
     pub(crate) fn project_agent_active(&self) -> bool {
         self.saved_research_project().is_some()
             && matches!(self.navigation.current(), Some(crate::workspace::WorkspaceItem::Project(key)) if Some(key.as_str()) == self.selected_project.as_deref())
+    }
+
+    pub(crate) fn project_agent_chat_active(&self, cx: &App) -> bool {
+        let chat = self.chat.read(cx);
+        chat.active_chat
+            .and_then(|index| chat.chats.get(index))
+            .is_some_and(|chat| chat.project_agent.is_some())
     }
 
     pub(crate) fn select_primary_project_agent(&mut self, key: &str) {
@@ -547,19 +554,50 @@ impl Workbench {
             .into_any_element()
     }
 
-    fn delegate_roster(&self, project: &str, cx: &mut Context<Self>) -> AnyElement {
-        let chat = self.chat.read(cx);
-        let snapshot = self.project_agents.snapshot_for(project);
-        let rows = chat.chats.iter().filter_map(|session| {
-            let binding = session.project_agent.as_ref()?;
-            if binding.project_id != project || binding.parent_thread.is_none() { return None; }
-            Some((session.id.clone(), binding.label.clone(),
-                snapshot.and_then(|state| state.sessions.iter().find(|s| s.thread_id == session.id))
-                    .is_some_and(|s| !s.result.is_empty())))
-        }).collect::<Vec<_>>();
-        div().id("delegate-roster").max_h(px(180.)).overflow_y_scroll().px(px(12.))
-            .children(rows.into_iter().enumerate().map(|(index, (thread, label, has_result))| {
-                let open = thread.clone();
+    fn coordinator_child_questions(&self, project: &str, cx: &App) -> Vec<(String, ProjectQuestion)> {
+        let selected = {
+            let panel = self.chat.read(cx);
+            panel.active_chat.and_then(|index| panel.chats.get(index)).and_then(|chat| {
+                chat.project_agent.as_ref()
+                    .filter(|binding| binding.project_id == project && binding.parent_thread.is_none())
+                    .map(|_| chat.id.clone())
+            })
+        };
+        let Some(selected) = selected else { return Vec::new() };
+        self.project_agents.snapshot_for(project).map(|snapshot| {
+            snapshot.coordinator_questions(&selected).into_iter()
+                .map(|(thread, question)| (thread.to_owned(), question.clone())).collect()
+        }).unwrap_or_default()
+    }
+
+    fn delegate_roster(&self, project: &str, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let roster_open = self.project_agents.delegate_roster.as_deref() == Some(project);
+        let pending = self.coordinator_child_questions(project, cx);
+        let rows = {
+            let chat = self.chat.read(cx);
+            let snapshot = self.project_agents.snapshot_for(project);
+            chat.chats.iter().filter_map(|session| {
+                let binding = session.project_agent.as_ref()?;
+                if binding.project_id != project || binding.parent_thread.is_none() { return None; }
+                Some((session.id.clone(), binding.label.clone(),
+                    snapshot.and_then(|state| state.sessions.iter().find(|s| s.thread_id == session.id))
+                        .is_some_and(|s| !s.result.is_empty())))
+            }).collect::<Vec<_>>()
+        };
+        let visible: Vec<_> = rows.into_iter().filter(|(thread, _, _)| {
+            roster_open || pending.iter().any(|(id, _)| id == thread)
+        }).collect();
+        if visible.is_empty() {
+            return div().id("delegate-roster").into_any_element();
+        }
+        // Child questions stay beside the child that asked. The primary transcript keeps its own events.
+        let mut blocks = Vec::new();
+        for (index, (thread, label, has_result)) in visible.into_iter().enumerate() {
+            let cards = pending.iter().filter(|(id, _)| id == &thread).filter_map(|(_, question)| {
+                self.chat.update(cx, |panel, cx| panel.project_question_card(&thread, question, window, cx))
+            }).collect::<Vec<_>>();
+            let open = thread.clone();
+            blocks.push(div().flex().flex_col().child(
                 div().flex().items_center().justify_between().child(
                     Button::new(("open-delegate", index)).ghost().small().label(label)
                         .relative().child(self.view_bounds.projects.probe(format!("delegate:open:{thread}")))
@@ -574,7 +612,13 @@ impl Workbench {
                             this.cite_delegate_result(&thread, window, cx);
                         }))
                 ))
-            })).into_any_element()
+            ).children(cards).into_any_element());
+        }
+        div().id("delegate-roster")
+            .max_h(px(if pending.is_empty() { 180. } else { 560. }))
+            .overflow_y_scroll().px(px(12.))
+            .children(blocks)
+            .into_any_element()
     }
 
     fn cite_delegate_result(&mut self, thread: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -711,7 +755,7 @@ impl Workbench {
             .into_any_element()
     }
 
-    pub(crate) fn project_agent_view(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn project_agent_view(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = pero_theme::UiAppearance::global(cx).palette.clone();
         let Some(project) = self.saved_research_project() else {
             return div().into_any_element();
@@ -759,7 +803,9 @@ impl Workbench {
                         }))))
             })
             .child(self.project_conversation_toolbar(cx))
-            .when(self.project_agents.delegate_roster.as_ref() == Some(&id), |el| el.child(self.delegate_roster(&id, cx)))
+            .when(self.project_agents.delegate_roster.as_deref() == Some(id.as_str()) || !self.coordinator_child_questions(&id, cx).is_empty(), |el| {
+                el.child(self.delegate_roster(&id, window, cx))
+            })
             .when_some(error, |el, error| {
                 el.child(
                     div()

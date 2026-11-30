@@ -16,6 +16,8 @@ export type RemoteProtocol1 =
   | ProvisionWorker
   | EnrollWorker
   | WorkerCapability
+  | WorkerMcpInventory
+  | WorkerAgentAvailability
   | DisableWorkerResult
   | WorkerCredential
   | ClientCredential
@@ -136,6 +138,8 @@ export interface Worker {
   enabled?: boolean;
   occupied?: boolean;
   capabilities?: WorkerCapability[];
+  available_capabilities?: WorkerCapability[];
+  mcp_inventory?: WorkerMcpInventory[];
   current_run_id?: string;
   current_task_id?: string;
   current_run_status?: RunStatus;
@@ -155,6 +159,16 @@ export interface WorkerCapability {
   project_id: Id;
   workspace_key: Id;
   agent_id: Id;
+}
+export interface WorkerMcpInventory {
+  project_id: Id;
+  workspace_key: Id;
+  agent_id: Id;
+  mcp_servers: WorkerMcpServer[];
+}
+export interface WorkerMcpServer {
+  name: Id;
+  tools?: Id[];
 }
 export interface RunEvent {
   seq: number;
@@ -237,6 +251,14 @@ export interface EnrollWorker {
   projects: string[];
   capabilities: WorkerCapability[];
   enrollment_secret: string;
+}
+export interface WorkerAgentAvailability {
+  agents: WorkerAgent[];
+}
+export interface WorkerAgent {
+  workspace_key: Id;
+  agent_id: Id;
+  mcp_servers?: WorkerMcpServer[];
 }
 export interface DisableWorkerResult {
   disabled: boolean;

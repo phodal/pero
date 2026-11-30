@@ -19,6 +19,8 @@ export interface CapabilitySnapshotInput {
 }
 export function createCapabilitySnapshot(input: CapabilitySnapshotInput): CapabilitySnapshot;
 export function capabilityOutcome(snapshot: CapabilitySnapshot | null | undefined, capability: string, operation: string): CapabilityOutcomeName;
+/** Map wire admission / CapabilityError.code to an SDK outcome name. */
+export function wireAdmissionToOutcome(admission: string): CapabilityOutcomeName;
 
 export type CorrelationResult = 'accepted' | 'late' | 'duplicate';
 export interface CorrelationRequestOptions { timeoutMs?: number; generation?: string }

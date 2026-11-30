@@ -12,58 +12,28 @@
     <form id="session">
       <label>Origin <input name="origin" required></label>
       <label>Project <input name="project" required value="lab"></label>
-      <label>Owner <input name="owner" required value="paper-owner"></label>
-      <label>Local project <input name="local" required value="local-lab"></label>
+      <label>Owner <input name="owner" required value="pero-paper"></label>
+      <label>Local project <input name="local" required value="lab"></label>
       <label>Run <input name="run" required value="run-1"></label>
       <label>Client token <input name="token" required autocomplete="off"></label>
       <label>PDF <input name="pdf" type="file" accept="application/pdf"></label>
       <button type="submit">Run slice</button>
     </form>
     <pre id="result"></pre>
+    <form id="dispatch">
+      <h2>Dispatch a research Run</h2>
+      <p>Uses an already enrolled machine. This page does not pair a Worker.</p>
+      <label>Worker <input name="worker" required></label>
+      <label>Title <input name="title" required value="Read the notes"></label>
+      <label>Prompt <input name="prompt" required value="Summarize the granted notes"></label>
+      <label>Acceptance <input name="acceptance" required value="Return the cited evidence"></label>
+      <label>Workspace <input name="workspace" required value="repo"></label>
+      <label>Agent <input name="agent" required value="fixture"></label>
+      <label>Request <input name="request" required></label>
+      <button type="submit">Dispatch run</button>
+    </form>
+    <pre id="dispatch-result"></pre>
   </main>
-  <script type="module">
-    import { runProtocolSlice } from './session.mjs';
-
-    const origin = document.querySelector('[name=origin]');
-    origin.value = location.origin;
-    const result = document.querySelector('#result');
-    document.querySelector('#session').addEventListener('submit', async (event) => {
-      event.preventDefault();
-      const data = new FormData(event.currentTarget);
-      const file = data.get('pdf');
-      const owner = data.get('owner');
-      const corpus = {
-        project: data.get('project'),
-        clientToken: data.get('token'),
-        ownerHost: owner,
-        localProject: data.get('local'),
-        app: 'paper-agent',
-        appInstance: 'paper-agent@' + owner,
-        appVersion: '1',
-        paperId: 'paper-1',
-        revision: '34ad712113ddbb4f4c4dc5f46380924a5ff69f53e0e5bc1b63e03c5bb6d44f90',
-        evidence: 'pero-paper-evidence-v1',
-        pdf: '%PDF-1.1\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n',
-        runId: data.get('run'),
-        runOwner: 'control-plane',
-      };
-      result.textContent = '';
-      try {
-        const picked = file && file.size ? new Uint8Array(await file.arrayBuffer()) : undefined;
-        const slice = await runProtocolSlice({ origin: data.get('origin'), corpus, pdfBytes: picked });
-        result.textContent = JSON.stringify({
-          role: slice.me.role,
-          opened: slice.opened ? slice.opened.digest : '',
-          paperId: slice.first.paperId,
-          createdAgain: slice.second.created,
-          run: slice.observed.outcome,
-          disconnect: slice.disconnected.outcome,
-          replay: slice.replay.outcome,
-        }, null, 2);
-      } catch (error) {
-        result.textContent = error.code || error.message;
-      }
-    });
-  </script>
+  <script type="module" src="./page.mjs"></script>
 </body>
 </html>

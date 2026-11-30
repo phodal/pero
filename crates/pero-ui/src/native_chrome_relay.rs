@@ -65,6 +65,7 @@ impl ChromeMode {
     }
 }
 
+#[derive(Clone)]
 enum ChromeAction {
     Pair(String),
     Stop,
@@ -384,94 +385,45 @@ impl Workbench {
                 this.native_chrome_relay(ChromeAction::Pair(thread), window, cx);
             }
         }));
-        let folder = pero_theme::action_button(
-            "settings-chrome-folder",
-            self.t("browser_use.extension_folder"),
-            pero_theme::ActionKind::Ghost,
-            chrome,
-            cx,
-        )
-        .disabled(!available)
-        .on_click(cx.listener(|this, _, window, cx| {
-            this.native_chrome_relay(ChromeAction::PrepareFolder, window, cx)
-        }));
-        let stop = pero_theme::action_button(
-            "settings-chrome-stop",
-            self.t("browser_use.chrome_stop"),
-            pero_theme::ActionKind::Ghost,
-            chrome,
-            cx,
-        )
-        .disabled(!available)
-        .on_click(cx.listener(|this, _, window, cx| {
-            this.native_chrome_relay(ChromeAction::Stop, window, cx)
-        }));
-        let sites = pero_theme::action_button(
-            "settings-chrome-sites",
-            self.t("browser_use.site_settings"),
-            pero_theme::ActionKind::Ghost,
-            chrome,
-            cx,
-        )
-        .disabled(!available)
-        .on_click(cx.listener(|this, _, window, cx| {
-            this.native_chrome_relay(ChromeAction::SiteRules, window, cx)
-        }));
-        let developer = pero_theme::action_button(
-            "settings-chrome-developer",
-            self.t("browser_use.developer_mode"),
-            pero_theme::ActionKind::Ghost,
-            chrome,
-            cx,
-        ).disabled(!available).on_click(cx.listener(|this, _, window, cx| {
-            this.native_chrome_relay(ChromeAction::Mode(ChromeMode::Developer, None), window, cx)
-        }));
-        let site_tools = pero_theme::action_button(
-            "settings-chrome-site-tools",
-            self.t("browser_use.site_tools"),
-            pero_theme::ActionKind::Ghost,
-            chrome,
-            cx,
-        ).disabled(!available).on_click(cx.listener(|this, _, window, cx| {
-            this.native_chrome_relay(ChromeAction::Mode(ChromeMode::SiteTools, None), window, cx)
-        }));
-        div()
-            .flex()
-            .flex_col()
-            .child(pero_theme::settings_status(
-                self.t("browser_use.chrome_selected_chat"),
-                title,
-                chrome,
-            ))
-            .child(pero_theme::settings_status(
-                self.t("browser_use.chrome_status"),
-                self.t(status_key),
-                chrome,
-            ))
-            .child(pero_theme::settings_message(
-                self.t("browser_use.setup_hint"),
-                pero_theme::SettingMessage::Help,
-                chrome,
-            ))
-            .when(!available, |body| {
-                body.child(pero_theme::settings_message(
-                    self.t("browser_use.unavailable"),
-                    pero_theme::SettingMessage::Error,
-                    chrome,
-                ))
-            })
-            .child(pero_theme::settings_actions(
+        use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
+        let owner = cx.entity().downgrade();
+        let locale = self.locale.clone();
+        let more = Button::new("settings-chrome-more").outline().small()
+            .label(self.t("settings.more_actions")).dropdown_caret(true).disabled(!available)
+            .dropdown_menu_with_anchor(Anchor::BottomRight, move |menu, _, _| {
+                let owner = owner.clone();
                 [
-                    pair.into_any_element(),
-                    folder.into_any_element(),
-                    stop.into_any_element(),
-                    sites.into_any_element(),
-                    developer.into_any_element(),
-                    site_tools.into_any_element(),
-                ],
+                    ("browser_use.extension_folder", ChromeAction::PrepareFolder),
+                    ("browser_use.chrome_stop", ChromeAction::Stop),
+                    ("browser_use.site_settings", ChromeAction::SiteRules),
+                    ("browser_use.developer_mode", ChromeAction::Mode(ChromeMode::Developer, None)),
+                    ("browser_use.site_tools", ChromeAction::Mode(ChromeMode::SiteTools, None)),
+                ].into_iter().fold(menu, |menu, (key, action)| {
+                    let owner = owner.clone();
+                    menu.item(PopupMenuItem::new(pero_contracts::i18n::text(&locale, key))
+                        .on_click(move |_, window, cx| {
+                            let _ = owner.update(cx, |this, cx| {
+                                this.native_chrome_relay(action.clone(), window, cx);
+                            });
+                        }))
+                })
+            });
+        let help = crate::settings_controls::settings_help(
+            "settings-chrome-help",
+            self.t("settings.setup_help"),
+            [self.t("browser_use.setup_hint").into()],
+            self.t("settings.dismiss"),
+            cx,
+        );
+        let connection = div()
+            .flex().flex_col()
+            .child(pero_theme::settings_status(self.t("browser_use.chrome_selected_chat"), title, chrome))
+            .child(pero_theme::settings_status(self.t("browser_use.chrome_status"), self.t(status_key), chrome))
+            .child(pero_theme::settings_actions(
+                [pair.into_any_element(), more.into_any_element(), help.into_any_element()],
                 chrome,
-            ))
-            .into_any_element()
+            ));
+        pero_theme::settings_panel(connection.into_any_element(), chrome).into_any_element()
     }
 
     pub(super) fn pair_sidebar_conversation(&mut self, thread: String, window: &mut Window, cx: &mut Context<Self>) {

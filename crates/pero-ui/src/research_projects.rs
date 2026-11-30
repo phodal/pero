@@ -8,7 +8,6 @@ use crate::{app::Workbench, projects::{Project, ProjectTab}, workspace::Workspac
 use gpui_kit::{
     component::{
         button::*,
-        dialog::DialogFooter,
         input::{Input, InputEvent, InputState, Editor, EditorState},
         *,
     },
@@ -19,6 +18,11 @@ use pero_contracts::{
     HostEvent,
     project_resources::{ProjectResourceCatalog, ProjectResourceSummary},
     research_project::{ProjectResourceRef, ResearchProject, ResearchProjectError},
+};
+use pero_theme::{
+    ActionKind, Chrome, SettingMessage, action_button, empty_state, ghost_icon_button,
+    inspector_page, section_header, settings_dialog_actions, settings_dialog_frame,
+    settings_message, settings_panel, settings_rows,
 };
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
@@ -71,14 +75,14 @@ impl Workbench {
             let bounds = &workbench.read(cx).view_bounds.projects;
             let owner = owner.clone();
             let key = project.key.clone();
-            dialog.title(title.clone())
-                .child(message.clone())
-                .overlay_closable(false)
-                .footer(DialogFooter::new()
-                    .child(Button::new("cancel-project-deletion").label(cancel)
+            let chrome = Chrome::from_app(cx);
+            settings_dialog_frame(dialog, chrome).title(title.clone())
+                .child(div().whitespace_normal().child(message.clone()))
+                .footer(settings_dialog_actions([
+                    action_button("cancel-project-deletion", cancel, ActionKind::Ghost, chrome, cx)
                         .relative().child(bounds.probe("delete-project:cancel".into()))
-                        .on_click(|_, window, cx| window.close_dialog(cx)))
-                    .child(Button::new("confirm-project-deletion").danger().label(title.clone())
+                        .on_click(|_, window, cx| window.close_dialog(cx)).into_any_element(),
+                    action_button("confirm-project-deletion", title.clone(), ActionKind::Danger, chrome, cx)
                         .relative().child(bounds.probe("delete-project:confirm".into()))
                         .on_click(move |_, window, cx| {
                             window.close_dialog(cx);
@@ -96,7 +100,8 @@ impl Workbench {
                                     this.save_preferences(preferences, cx);
                                 }
                             });
-                        })))
+                        }).into_any_element(),
+                ], chrome))
         });
     }
 
@@ -436,179 +441,112 @@ impl Workbench {
     }
 
     pub(crate) fn project_overview(&self, project: Option<&Project>, cx: &mut Context<Self>) -> AnyElement {
-        let p = &pero_theme::UiAppearance::global(cx).palette.clone();
-        let saved = self.saved_research_project();
-        let workspace = project.and_then(|project| project.workspace.as_ref());
-        let saving =
-            (self.research.pending.is_some() || self.research.resolving_workspace.is_some()) && self.error.is_none();
-        let overview = div()
-            .id("project-overview")
-            .flex_1()
-            .min_h_0()
-            .flex()
-            .flex_col()
-            .overflow_y_scroll();
+        let chrome = Chrome::from_app(cx);
+        let page = inspector_page("project-overview", chrome);
+        let saving = (self.research.pending.is_some() || self.research.resolving_workspace.is_some())
+            && self.error.is_none();
         if self.active_research_editor().is_some() {
-            return overview.p(px(pero_theme::WorkbenchStyle::PAGE))
-                .child(self.research_editor(cx)).into_any_element();
+            return page.child(self.research_editor(cx)).into_any_element();
         }
-        if let Some(saved) = saved {
+        if let Some(saved) = self.saved_research_project() {
             let has_goal = !saved.goal.is_empty();
-            let chrome = pero_theme::Chrome::from_app(cx);
-            let edit = if has_goal {
-                pero_theme::action_button("project-overview-edit", self.t("research.edit"),
-                    pero_theme::ActionKind::Ghost, chrome, cx)
+            let edit = action_button(
+                "project-overview-edit",
+                self.t(if has_goal { "research.edit" } else { "research.add_goal" }),
+                ActionKind::Ghost,
+                chrome,
+                cx,
+            )
+            .disabled(saving)
+            .relative().child(self.view_bounds.projects.probe("edit".into()))
+            .on_click(cx.listener(|this, _, window, cx| this.edit_research_project(ProjectEdit::Goal, window, cx)));
+            let goal = if has_goal {
+                settings_panel(
+                    div().id("project-goal-body").max_h(px(120.)).overflow_y_scroll()
+                        .px(chrome.geo(pero_theme::SPACE_16)).py(chrome.geo(pero_theme::SPACE_12))
+                        .child(gpui_kit::component::text::TextView::markdown("project-goal", saved.goal.clone()).selectable(true))
+                        .into_any_element(),
+                    chrome,
+                )
             } else {
-                pero_theme::ghost_icon_button("project-overview-edit", chrome, cx)
-                    .icon(Icon::default().path("icons/plus.svg"))
-                    .accessibility_label(self.t("research.add_goal")).tooltip(self.t("research.add_goal"))
-            }
-                .disabled(saving)
-                .relative().child(self.view_bounds.projects.probe("edit".into()))
-                .on_click(cx.listener(|this, _, window, cx| this.edit_research_project(ProjectEdit::Goal, window, cx)));
-            return overview.px(chrome.geo(pero_theme::SPACE_16)).child(
-                div().flex_shrink_0().py(chrome.geo(pero_theme::SPACE_16))
-                    .flex().flex_col().gap(chrome.geo(pero_theme::SPACE_8))
-                    .child(div().flex().items_center().gap(chrome.geo(pero_theme::SPACE_8))
-                        .child(self.icon("target").text_color(p.text_muted))
-                        .child(div().flex_1().text_size(chrome.text(pero_theme::TYPE_BODY))
-                            .font_weight(FontWeight::SEMIBOLD).child(self.t("research.goal")))
-                        .child(edit))
-                    .child(div().whitespace_normal()
-                        .text_size(chrome.text(if has_goal { pero_theme::TYPE_BODY } else { pero_theme::TYPE_CAPTION }))
-                        .text_color(if has_goal { p.text } else { p.text_muted })
-                        .child(if has_goal { div().id("project-goal-body").max_h(px(120.)).overflow_y_scroll()
-                            .child(gpui_kit::component::text::TextView::markdown("project-goal", saved.goal.clone()).selectable(true)).into_any_element()
-                        } else { div().child(self.t("research.goal_empty")).into_any_element() })),
-            ).child(self.project_insights_panel(cx)).into_any_element();
+                empty_state(self.t("research.goal_empty"), None, chrome)
+            };
+            return page.child(div().flex_shrink_0().flex().flex_col().gap(chrome.geo(pero_theme::SPACE_8))
+                .child(section_header("project-goal-heading", self.t("research.goal"), [edit.into_any_element()], chrome))
+                .child(goal))
+                .child(self.project_insights_panel(cx)).into_any_element();
         }
-        overview.p(px(pero_theme::WorkbenchStyle::PAGE)).child(
-            div().flex().flex_col().gap(px(12.))
-                .child(div().font_weight(FontWeight::SEMIBOLD).child(self.t(if workspace.is_some() {
-                    "project.workspace"
-                } else {
-                    "project.shared"
-                })))
-                .when_some(workspace.cloned(), |el, path| {
-                    el.child(div().text_color(p.text_muted).whitespace_normal().child(path))
-                })
-                .child(
-                    div().flex().flex_wrap().gap(px(8.))
-                        .child(
-                            Button::new("project-view-tasks")
-                                .primary()
-                                .label(self.t("project.view_tasks"))
-                                .relative().child(self.view_bounds.projects.probe("view-tasks".into()))
-                                .on_click(cx.listener(|this, _, _, cx| this.select_project_view(ProjectTab::Tasks, cx))),
-                        )
-                        .when(workspace.is_some(), |el| {
-                            el.child(
-                                Button::new("project-start-research")
-                                    .ghost()
-                                    .label(self.t("research.from_workspace"))
-                                    .disabled(saving)
-                                    .on_click(cx.listener(|this, _, window, cx| this.edit_research_project(crate::research_projects::ProjectEdit::Details, window, cx))),
-                            )
-                        }),
-                ),
-        ).into_any_element()
+
+        let workspace = project.and_then(|project| project.workspace.as_ref());
+        let tasks = action_button("project-view-tasks", self.t("project.view_tasks"), ActionKind::Primary, chrome, cx)
+            .relative().child(self.view_bounds.projects.probe("view-tasks".into()))
+            .on_click(cx.listener(|this, _, _, cx| this.select_project_view(ProjectTab::Tasks, cx)));
+        let research = workspace.map(|_| {
+            action_button("project-start-research", self.t("research.from_workspace"), ActionKind::Ghost, chrome, cx)
+                .disabled(saving)
+                .on_click(cx.listener(|this, _, window, cx| this.edit_research_project(ProjectEdit::Details, window, cx)))
+                .into_any_element()
+        });
+        let workspace = pero_theme::settings_row(
+            self.t(if workspace.is_some() { "project.workspace" } else { "project.shared" }),
+            workspace.cloned().map(Into::into), None, div().into_any_element(), chrome,
+        );
+        page.child(settings_panel(
+            div().child(workspace)
+                .child(pero_theme::settings_actions([tasks.into_any_element()].into_iter().chain(research), chrome))
+                .into_any_element(),
+            chrome,
+        )).into_any_element()
     }
 
     pub(crate) fn research_resources(&self, cx: &mut Context<Self>) -> AnyElement {
-        if self.saved_research_project().is_none() {
-            return div()
-                .id("shared-research-resources")
-                .p(px(pero_theme::WorkbenchStyle::PAGE))
-                .flex_1()
-                .min_h_0()
-                .overflow_y_scroll()
-                .children(self.project_web_sources(cx))
-                .into_any_element();
-        }
-        let p = &pero_theme::UiAppearance::global(cx).palette.clone();
-        let references = self.saved_research_project().map(|project| project.resources.as_slice()).unwrap_or_default();
+        let chrome = Chrome::from_app(cx);
+        let page = inspector_page("research-resources", chrome);
+        let Some(project) = self.saved_research_project() else {
+            return page.children(self.project_web_sources(cx)).into_any_element();
+        };
+        let references = &project.resources;
         let saving = self.research.pending.is_some() && self.error.is_none();
-        let compact = self.project_agent_active();
-        div()
-            .id("research-resources")
-            .when(!compact, |el| el.flex_1().min_h_0().overflow_y_scroll())
-            .when(compact, |el| el.flex_shrink_0())
-            .p(px(if compact { pero_theme::SPACE_16 } else { pero_theme::WorkbenchStyle::PAGE }))
-            .flex()
-            .flex_col()
-            .gap(px(12.))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .flex_wrap()
-                    .gap(px(8.))
-                    .child(
-                        div()
-                            .flex_1()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(self.t("research.linked")),
-                    )
-                    .child(
-                        Button::new("research-link")
-                            .when(compact, |button| button.ghost().small()
-                                .icon(Icon::default().path(if self.research.choosing {"icons/x.svg"} else {"icons/plus.svg"}))
-                                .accessibility_label(self.t(if self.research.choosing {"worker.local.cancel"} else {"research.link"}))
-                                .tooltip(self.t(if self.research.choosing {"worker.local.cancel"} else {"research.link"})))
-                            .when(!compact, |button| button
-                                .when(references.is_empty() && !self.research.choosing, |button| button.primary())
-                                .when(!references.is_empty() || self.research.choosing, |button| button.outline())
-                                .label(self.t(if self.research.choosing {"worker.local.cancel"} else {"research.link"})))
-                            .disabled(saving)
-                            .relative()
-                            .child(self.view_bounds.projects.probe("link".into()))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.research.choosing = !this.research.choosing;
-                                cx.notify();
-                            })),
-                    )
-                    .when(!references.is_empty(), |el| el.child(
-                        Button::new("research-refresh")
-                            .ghost()
-                            .when(compact, |button| button.small().icon(Icon::default().path("icons/refresh.svg")).accessibility_label(self.t("remote.refresh")).tooltip(self.t("remote.refresh")))
-                            .when(!compact, |button| button.label(self.t("remote.refresh")))
-                            .disabled(saving || !self.research.loading.is_empty())
-                            .relative()
-                            .child(self.view_bounds.projects.probe("refresh".into()))
-                            .on_click(cx.listener(|this, _, _, cx| this.refresh_project_resources(cx))),
-                    )),
-            )
-            .when_some(
-                self.error.as_ref().filter(|_| self.active_research_editor().is_none()),
-                |el, error| {
-                    el.child(
-                        div()
-                            .id("research-alert")
-                            .role(Role::Alert)
-                            .text_color(p.error)
-                            .whitespace_normal()
-                            .child(self.t(error).to_string()),
-                    )
-                },
-            )
-            .when(references.is_empty() && !self.research.choosing, |el| {
-                el.child(div().text_color(p.text_muted).whitespace_normal()
-                    .when(compact, |el| el.text_size(pero_theme::Chrome::from_app(cx).text(pero_theme::TYPE_CAPTION)))
-                    .child(self.t("research.links_empty")))
+        let choosing = self.research.choosing;
+        let link = action_button(
+            "research-link", self.t(if choosing { "worker.local.cancel" } else { "research.link" }),
+            if choosing { ActionKind::Ghost } else { ActionKind::Primary }, chrome, cx,
+        ).disabled(saving)
+            .relative().child(self.view_bounds.projects.probe("link".into()))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.research.choosing = !this.research.choosing;
+                cx.notify();
+            }));
+        let refresh = (!references.is_empty()).then(|| {
+            ghost_icon_button("research-refresh", chrome, cx)
+                .icon(Icon::default().path("icons/refresh.svg"))
+                .accessibility_label(self.t("remote.refresh")).tooltip(self.t("remote.refresh"))
+                .disabled(saving || !self.research.loading.is_empty())
+                .relative().child(self.view_bounds.projects.probe("refresh".into()))
+                .on_click(cx.listener(|this, _, _, cx| this.refresh_project_resources(cx)))
+                .into_any_element()
+        });
+        let materials = div().flex().flex_col().gap(chrome.geo(pero_theme::SPACE_8))
+            .child(section_header("project-materials-heading", self.t("research.linked"),
+                refresh.into_iter().chain([link.into_any_element()]), chrome))
+            .when_some(self.error.as_ref().filter(|_| self.active_research_editor().is_none()), |body, error| {
+                body.child(settings_message(self.t(error), SettingMessage::Error, chrome)
+                    .id("research-alert").role(Role::Alert))
             })
-            .children(references.iter().enumerate().map(|(index, reference)| {
-                let catalog = self.research.catalogs.get(&reference.app);
-                let current = catalog.and_then(|catalog| {
-                    catalog
-                        .resources
-                        .iter()
-                        .find(|r| r.reference.kind == reference.kind && r.reference.id == reference.id)
-                });
-                self.research_resource_row(index, reference, current, catalog.and_then(|c| c.error.as_deref()), cx)
-            }))
-            .when(self.research.choosing, |el| el.child(self.research_resource_picker(cx)))
-            .children(self.project_web_sources(cx))
-            .into_any_element()
+            .when(choosing, |body| body.child(settings_panel(self.research_resource_picker(cx), chrome)))
+            .when(references.is_empty() && !choosing, |body| body.child(empty_state(
+                self.t("research.links_empty"), None, chrome,
+            )))
+            .when(!references.is_empty(), |body| body.child(settings_rows(
+                references.iter().enumerate().map(|(index, reference)| {
+                    let catalog = self.research.catalogs.get(&reference.app);
+                    let item = catalog.and_then(|catalog| catalog.resources.iter().find(|item| {
+                        item.reference.kind == reference.kind && item.reference.id == reference.id
+                    }));
+                    self.research_resource_row(index, reference, item, catalog.and_then(|catalog| catalog.error.as_deref()), cx)
+                }), chrome,
+            )));
+        page.child(materials).children(self.project_web_sources(cx)).into_any_element()
     }
 
     fn research_resource_row(
@@ -617,7 +555,7 @@ impl Workbench {
         reference: &ProjectResourceRef,
         current: Option<&ProjectResourceSummary>,
         error: Option<&str>,
-        cx: &mut Context<Self>,
+        cx: &Context<Self>,
     ) -> AnyElement {
         let p = &pero_theme::UiAppearance::global(cx).palette.clone();
         let loading = self.research.loading.contains(&reference.app);
@@ -656,10 +594,11 @@ impl Workbench {
             app_label.to_string()
         };
         let remove = reference.clone();
+        let chrome = Chrome::from_app(cx);
         div()
-            .py(px(8.))
-            .border_b(px(0.5))
-            .border_color(p.border)
+            .id(("linked-material", index))
+            .px(chrome.geo(pero_theme::SPACE_16))
+            .py(chrome.geo(pero_theme::SPACE_8))
             .flex()
             .flex_col()
             .gap(px(4.))
@@ -668,14 +607,22 @@ impl Workbench {
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .flex_wrap()
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
-                            .whitespace_normal()
+                            .text_ellipsis()
                             .font_weight(FontWeight::MEDIUM)
                             .child(title),
+                    )
+                    .child(
+                        div()
+                            .min_w_0()
+                            .max_w(relative(0.4))
+                            .text_ellipsis()
+                            .text_size(px(pero_theme::TYPE_CAPTION))
+                            .text_color(p.text_muted)
+                            .child(linked_identity),
                     )
                     .when_some(href, |el, href| {
                         el.child(
@@ -704,29 +651,25 @@ impl Workbench {
                             ),
                     ),
             )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .flex_wrap()
-                    .gap(px(12.))
-                    .text_size(px(12.))
-                    .text_color(p.text_muted)
-                    .child(linked_identity)
-                    .when_some(current.filter(|_| !reference.is_data_dataset() || !changed), |el, record| {
-                        let summary = match record.summary.as_str() {
-                            "simulation" => self.t("research.simulation"),
-                            "import" => "",
-                            _ => record.summary.as_str(),
-                        };
-                        el.when(!summary.is_empty() && reference.app != "control-lab", |el| {
-                            el.child(summary.to_string())
-                        })
-                        .when(!record.status.is_empty(), |el| {
-                            el.child(self.research_status(&record.status))
-                        })
-                    }),
-            )
+            .when_some(current.filter(|_| !reference.is_data_dataset() || !changed), |el, record| {
+                let summary = match record.summary.as_str() {
+                    "simulation" => self.t("research.simulation"),
+                    "import" => "",
+                    _ => record.summary.as_str(),
+                };
+                let status = (!record.status.is_empty()).then(|| self.research_status(&record.status));
+                let show_summary = !summary.is_empty() && reference.app != "control-lab";
+                el.when(show_summary || status.is_some(), |el| {
+                    el.child(
+                        div()
+                            .whitespace_normal()
+                            .text_size(chrome.text(pero_theme::TYPE_BODY))
+                            .child(if show_summary { summary.to_string() } else { String::new() })
+                            .when(show_summary && status.is_some(), |el| el.child(" "))
+                            .children(status),
+                    )
+                })
+            })
             .when_some(
                 current.and_then(|record| record.verification.as_ref()),
                 |el, verdict| {
@@ -809,7 +752,7 @@ impl Workbench {
         self.t(key).into()
     }
 
-    fn research_resource_picker(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn research_resource_picker(&self, cx: &Context<Self>) -> AnyElement {
         let p = &pero_theme::UiAppearance::global(cx).palette.clone();
         let saved = self.saved_research_project();
         div()

@@ -9,10 +9,11 @@ import (
 )
 
 var (
-	ErrNotFound  = errors.New("not found")
-	ErrConflict  = errors.New("operation conflicts with current state or receipt")
-	ErrForbidden = errors.New("worker is not authorized for this operation")
-	ErrLease     = errors.New("execution lease is no longer valid")
+	ErrNotFound           = errors.New("not found")
+	ErrConflict           = errors.New("operation conflicts with current state or receipt")
+	ErrForbidden          = errors.New("worker is not authorized for this operation")
+	ErrVerificationTarget = errors.New("verification target Worker is missing or not authorized for this Project")
+	ErrLease              = errors.New("execution lease is no longer valid")
 )
 
 type Spec struct {
@@ -105,17 +106,19 @@ type Run struct {
 }
 
 type Worker struct {
-	Occupied         bool               `json:"occupied"`
-	Presence         *WorkerPresence    `json:"presence,omitempty"`
-	Enabled          *bool              `json:"enabled,omitempty"`
-	Capabilities     []WorkerCapability `json:"capabilities,omitempty"`
-	CurrentRunID     string             `json:"current_run_id,omitempty"`
-	CurrentTaskID    string             `json:"current_task_id,omitempty"`
-	CurrentRunStatus string             `json:"current_run_status,omitempty"`
-	ID               string             `json:"id"`
-	Name             string             `json:"name"`
-	Projects         []string           `json:"projects"`
-	Labels           []string           `json:"labels"`
+	Occupied              bool                 `json:"occupied"`
+	Presence              *WorkerPresence      `json:"presence,omitempty"`
+	Enabled               *bool                `json:"enabled,omitempty"`
+	Capabilities          []WorkerCapability   `json:"capabilities,omitempty"`
+	AvailableCapabilities *[]WorkerCapability  `json:"available_capabilities,omitempty"`
+	MCPInventory          []WorkerMCPInventory `json:"mcp_inventory,omitempty"`
+	CurrentRunID          string               `json:"current_run_id,omitempty"`
+	CurrentTaskID         string               `json:"current_task_id,omitempty"`
+	CurrentRunStatus      string               `json:"current_run_status,omitempty"`
+	ID                    string               `json:"id"`
+	Name                  string               `json:"name"`
+	Projects              []string             `json:"projects"`
+	Labels                []string             `json:"labels"`
 }
 
 type Event struct {

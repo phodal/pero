@@ -111,7 +111,7 @@ try {
     const { run, events } = await read(waiting.route);
     return run.status === 'running' && events.some(event => event.kind === 'turn_started');
   }).toBe(true);
-  await poll(async () => (await read('/workers')).workers.find(worker => worker.id === chosen.worker.id)?.occupied).toBe(true);
+  await poll(async () => (await read('/workers?view=observed')).workers.find(worker => worker.id === chosen.worker.id)?.occupied).toBe(true);
   console.log('The selected Worker has started the ACP turn. Observe progress, click Stop, then confirm Stop execution.');
   await poll(async () => (await read(waiting.route)).run.status).toBe('cancelled');
   const cancelled = await read(waiting.route);

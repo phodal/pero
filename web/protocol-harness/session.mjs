@@ -1,9 +1,30 @@
-import { capabilityOutcome, createCapabilitySnapshot } from '../../packages/app-sdk/src/capability-client.mjs';
+import { capabilityOutcome, createCapabilitySnapshot, wireAdmissionToOutcome } from '../../packages/app-sdk/src/capability-client.mjs';
 import { interpretDevicePick, planDeviceTransfer } from '../../packages/app-sdk/src/device-files.mjs';
 import { readPaperResource } from '../../packages/app-sdk/src/resource-read.mjs';
 import { observeRun } from '../../packages/app-sdk/src/run-lifecycle.mjs';
+import { remotePaperTransport } from '../../packages/app-sdk/src/remote-research.mjs';
+
+export { dispatchRemoteResearchRun } from '../../packages/app-sdk/src/remote-research.mjs';
 
 const textEncoder = new TextEncoder();
+
+async function negotiateRemote(origin, token, capability, operation, fetchImpl) {
+  const response = await fetchImpl(`${origin}/api/client/v1/capabilities/negotiate`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      protocolVersion: 1,
+      capability,
+      operation,
+      declaredHost: [capability],
+      advertised: true,
+    }),
+  });
+  if (response.status === 401) throw Object.assign(new Error('revoked'), { code: 'revoked' });
+  const payload = await response.json();
+  if (payload?.outcome === 'accepted' && payload.grant === false) return 'accepted';
+  return typeof payload?.code === 'string' ? payload.code : 'invalid_input';
+}
 
 async function sha256(bytes) {
   const digest = await crypto.subtle.digest('SHA-256', bytes);
@@ -31,10 +52,16 @@ function paperResource(corpus, id, revision) {
  * and it does not call a route outside the selected set.
  */
 export async function runProtocolSlice({ origin, corpus, pdfBytes, fetchImpl = globalThis.fetch }) {
-  const snapshot = createCapabilitySnapshot({
-    providerGeneration: 'browser-1',
-    operations: { 'paper/read': { version: 1 }, 'run/observe': { version: 1 }, 'device/pick': { version: 1 } },
-  });
+  const operations = {};
+  for (const [capability, operation] of [['paper', 'read'], ['run', 'observe'], ['device', 'pick']]) {
+    const admission = await negotiateRemote(origin, corpus.clientToken, capability, operation, fetchImpl);
+    const outcome = wireAdmissionToOutcome(admission);
+    if (outcome !== 'ready') {
+      throw Object.assign(new Error(outcome), { code: outcome });
+    }
+    operations[`${capability}/${operation}`] = { version: 1 };
+  }
+  const snapshot = createCapabilitySnapshot({ providerGeneration: 'browser-1', operations });
   for (const [capability, operation] of [['paper', 'read'], ['run', 'observe'], ['device', 'pick']]) {
     if (capabilityOutcome(snapshot, capability, operation) !== 'ready') {
       throw Object.assign(new Error('incompatible'), { code: 'incompatible' });
@@ -47,16 +74,7 @@ export async function runProtocolSlice({ origin, corpus, pdfBytes, fetchImpl = g
     throw Object.assign(new Error('revoked'), { code: 'revoked' });
   }
   const jsonHeaders = { ...headers, 'Content-Type': 'application/json' };
-  const papers = {
-    async read(request) {
-      const response = await fetchImpl(`${origin}/api/client/v1/projects/${corpus.project}/app-resources/paper`, {
-        method: 'POST', headers: jsonHeaders, body: JSON.stringify(request.resource),
-      });
-      const payload = await response.json();
-      if (!response.ok) throw Object.assign(new Error(payload.error || 'owner_unavailable'), { code: payload.error || 'owner_unavailable' });
-      return payload;
-    },
-  };
+  const papers = remotePaperTransport({ origin, token: corpus.clientToken, project: corpus.project, fetchImpl });
   let opened;
   try {
     opened = await readPaperResource(papers, { resource: paperResource(corpus, corpus.paperId, corpus.revision) });
@@ -104,12 +122,30 @@ export async function runProtocolSlice({ origin, corpus, pdfBytes, fetchImpl = g
   const observeStatus = new Map();
   const runs = {
     async observe(call) {
-      const response = await fetchImpl(`${origin}/api/client/v1/projects/${corpus.project}/runs/observe`, {
-        method: 'POST', headers: jsonHeaders, body: JSON.stringify({ binding: call.binding, request: call.request }),
-      });
-      const payload = await response.json();
+      let response;
+      try {
+        response = await fetchImpl(`${origin}/api/client/v1/projects/${corpus.project}/runs/observe`, {
+          method: 'POST', headers: jsonHeaders, body: JSON.stringify({ binding: call.binding, request: call.request }),
+        });
+      } catch (error) {
+        throw Object.assign(new Error('unknown'), { code: 'unknown', cause: error });
+      }
+      let payload;
+      try {
+        payload = await response.json();
+      } catch (error) {
+        observeStatus.set(call.request.requestId, response.status);
+        throw Object.assign(new Error('unknown'), { code: 'unknown', cause: error });
+      }
       observeStatus.set(call.request.requestId, response.status);
-      if (!response.ok) throw Object.assign(new Error(payload.outcome || payload.error || 'unknown'), { code: payload.outcome || payload.error || 'unknown' });
+      if (!response.ok) {
+        const code = payload.outcome || payload.error;
+        // Control plane answers a missing Run with 404 + outcome unknown.
+        if (response.status === 404 && code === 'unknown') {
+          throw Object.assign(new Error('absent'), { code: 'absent' });
+        }
+        throw Object.assign(new Error(code || 'unknown'), { code: code || 'unknown' });
+      }
       return payload;
     },
   };
@@ -117,16 +153,29 @@ export async function runProtocolSlice({ origin, corpus, pdfBytes, fetchImpl = g
     kind: 'control_plane_run', ownerHost: corpus.runOwner, project: corpus.project,
     id: corpus.runId, generation: 1, scope: corpus.project,
   };
-  const observed = await observeRun(runs, {
-    binding, request: { operation: 'status', requestId, inputHash: 'same', generation: 1 },
-  });
-  const disconnected = await observeRun(runs, {
-    binding, knownStatus: observed.status,
-    request: { operation: 'status', requestId: `disconnect-${stamp}`, inputHash: 'same', generation: 1, consumerClosed: true },
-  });
-  const replay = await observeRun(runs, {
-    binding, request: { operation: 'status', requestId, inputHash: 'same', generation: 1 },
-  });
+  // Production may have no seeded Run. Soft-fail only that absent first observe.
+  let observed;
+  let disconnected;
+  let replay;
+  try {
+    observed = await observeRun(runs, {
+      binding, request: { operation: 'status', requestId, inputHash: 'same', generation: 1 },
+    });
+  } catch (error) {
+    if (!error || error.code !== 'absent') throw error;
+    observed = { outcome: 'unknown', effect: 'none' };
+    disconnected = { outcome: 'unknown', effect: 'none' };
+    replay = { outcome: 'unknown', effect: 'none' };
+  }
+  if (disconnected === undefined) {
+    disconnected = await observeRun(runs, {
+      binding, knownStatus: observed.status,
+      request: { operation: 'status', requestId: `disconnect-${stamp}`, inputHash: 'same', generation: 1, consumerClosed: true },
+    });
+    replay = await observeRun(runs, {
+      binding, request: { operation: 'status', requestId, inputHash: 'same', generation: 1 },
+    });
+  }
   return {
     me, opened, first, second, imported, reopened, observed, disconnected, replay, digest,
     disconnectStatus: observeStatus.get(`disconnect-${stamp}`),

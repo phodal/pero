@@ -1,5 +1,6 @@
 use super::*;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
+use pero_theme::{Chrome, SettingMessage, section_message, settings_rows};
 
 impl Workbench {
     pub(crate) fn remote_list(&self, narrow: bool, cx: &mut Context<Self>) -> impl IntoElement {
@@ -28,8 +29,9 @@ impl Workbench {
             })
             .collect::<Vec<_>>();
         let inspector = self.project_agent_active();
+        let chrome = Chrome::from_app(cx);
         let inset = if inspector {
-            12.
+            f32::from(chrome.geo(pero_theme::SPACE_16))
         } else {
             pero_theme::WorkbenchStyle::PAGE
         };
@@ -43,7 +45,7 @@ impl Workbench {
                 div().flex_1().min_w_0().child(
                     pero_theme::search_field(
                         Input::new(&self.remote.search),
-                        pero_theme::Chrome::from_app(cx),
+                        chrome,
                     )
                     .prefix(self.icon("search"))
                     .w_full(),
@@ -146,25 +148,27 @@ impl Workbench {
             .flex_wrap()
             .gap(px(6.))
             .when(self.remote.client(), |el| {
-                el.children(
+                el.child(pero_theme::segmented_track(chrome).children(
                     ["remote.available", "remote.mine", "filter.all"]
                         .into_iter()
                         .enumerate()
                         .map(|(i, key)| {
-                            Button::new(("remote-filter", i))
-                                .ghost()
-                                .xsmall()
-                                .label(self.t(key))
-                                .toggled(self.remote.filter == i)
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.remote.filter = i;
-                                    cx.notify();
-                                }))
+                            pero_theme::segmented_option(
+                                ("remote-filter", i),
+                                self.t(key),
+                                self.remote.filter == i,
+                                chrome,
+                                cx,
+                            )
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.remote.filter = i;
+                                cx.notify();
+                            }))
                         }),
-                )
+                ))
             })
             .when(!self.remote.repositories().is_empty(), |el| {
-                el.children(
+                el.child(pero_theme::segmented_track(chrome).children(
                     [
                         ("", "filter.all"),
                         ("github", "remote.issues"),
@@ -173,20 +177,22 @@ impl Workbench {
                     .into_iter()
                     .enumerate()
                     .map(|(i, (kind, key))| {
-                        Button::new(("remote-source-filter", i))
-                            .ghost()
-                            .xsmall()
-                            .label(self.t(key))
-                            .toggled(string(&self.remote.data, "source_kind") == kind)
-                            .disabled(loading)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.command(
-                                    json!({"action":"remote_filter","source_kind":kind,"tag":""}),
-                                    cx,
-                                )
-                            }))
+                        pero_theme::segmented_option(
+                            ("remote-source-filter", i),
+                            self.t(key),
+                            string(&self.remote.data, "source_kind") == kind,
+                            chrome,
+                            cx,
+                        )
+                        .disabled(loading)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.command(
+                                json!({"action":"remote_filter","source_kind":kind,"tag":""}),
+                                cx,
+                            )
+                        }))
                     }),
-                )
+                ))
             });
         let header = div()
             .h(px(38.))
@@ -203,6 +209,16 @@ impl Workbench {
                 el.child(div().w(px(100.)).child(self.t("field.agent")))
                     .child(div().w(px(150.)).child(self.t("project.execution_target")))
             });
+        let rows: Vec<_> = visible
+            .iter()
+            .enumerate()
+            .map(|(index, task)| self.task_row(task, index, narrow, cx).into_any_element())
+            .collect();
+        let rows = if inspector && !rows.is_empty() {
+            vec![settings_rows(rows, chrome).into_any_element()]
+        } else {
+            rows
+        };
         let scroll = div()
             .id("remote-task-scroll")
             .flex_1()
@@ -214,19 +230,20 @@ impl Workbench {
             .pb(px(16.))
             .when(!inspector, |el| el.child(header))
             .when(visible.is_empty(), |el| {
+                let message = self.t(if loading {
+                    "remote.loading"
+                } else if unbound {
+                    "project.no_binding"
+                } else {
+                    "remote.no_matching_tasks"
+                });
+                let status = if inspector {
+                    section_message(message, SettingMessage::Help, chrome)
+                } else {
+                    pero_theme::empty_state(message, None, chrome)
+                };
                 el.child(
-                    div()
-                        .child(pero_theme::empty_state(
-                            self.t(if loading {
-                                "remote.loading"
-                            } else if unbound {
-                                "project.no_binding"
-                            } else {
-                                "remote.no_matching_tasks"
-                            }),
-                            None,
-                            pero_theme::Chrome::from_app(cx),
-                        ))
+                    div().child(status)
                         .when(unbound, |el| {
                             el.child(
                                 div().mt(px(12.)).child(
@@ -245,12 +262,7 @@ impl Workbench {
                         }),
                 )
             })
-            .children(
-                visible
-                    .into_iter()
-                    .enumerate()
-                    .map(|(i, task)| self.task_row(task, i, narrow, cx).into_any_element()),
-            )
+            .children(rows)
             .when(self.remote.data["has_more"] == true, |el| {
                 el.child(
                     div().py(px(6.)).child(
@@ -281,7 +293,7 @@ impl Workbench {
             .min_h_0()
             .flex()
             .flex_col()
-            .bg(pero_theme::Chrome::from_app(cx).list())
+            .when(!inspector, |el| el.bg(chrome.list()))
             .child(toolbar)
             .child(filters)
             .when(
@@ -314,14 +326,13 @@ impl Workbench {
         task: &Value,
         i: usize,
         narrow: bool,
-        cx: &mut Context<Self>,
+        cx: &Context<Self>,
     ) -> Button {
         let p = &pero_theme::UiAppearance::global(cx).palette.clone();
         let id = string(task, "id").to_string();
         let title = string(task, "title").to_string();
         let state = phase(task);
         let context = source_context(task);
-        let source = source_label(task);
         let worker = string(&task["run"], "worker_id");
         let target = if worker.is_empty() {
             string(task, "workspace_key").to_string()
@@ -333,7 +344,7 @@ impl Workbench {
         Button::new(("remote-task", i))
             .ghost()
             .w_full()
-            .h(px(56.))
+            .h(px(pero_theme::ROW_NAV))
             .selected(chosen)
             .toggled(chosen)
             .when(chosen, |el| el.bg(p.accent_soft))
@@ -357,30 +368,14 @@ impl Workbench {
                                     .truncate()
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(title),
-                            )
-                            .when(!source.is_empty(), |el| {
-                                el.child(
-                                    div()
-                                        .mt(px(4.))
-                                        .truncate()
-                                        .text_size(
-                                            pero_theme::UiAppearance::global(cx)
-                                                .text(pero_theme::TextRole::Caption),
-                                        )
-                                        .text_color(p.text_muted)
-                                        .child(source),
-                                )
-                            }),
+                            ),
                     )
                     .child(
                         div()
                             .when(!self.project_agent_active(), |el| el.w(px(105.)))
-                            .text_size(
-                                pero_theme::UiAppearance::global(cx)
-                                    .text(pero_theme::TextRole::Caption),
-                            )
-                            .text_color(p.color(tone_colors(state.tone()).1))
-                            .child(self.t(state.label_key())),
+                            .flex()
+                            .justify_end()
+                            .child(phase_tag(p, self.t(state.label_key()), state.tone())),
                     )
                     .when(!narrow, |el| {
                         el.child(

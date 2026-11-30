@@ -506,6 +506,16 @@ impl Workbench {
         self.sync_follow(cx);
     }
 
+    /// Opens the companion dock on an ordinary thread. A project-agent session
+    /// stays with the project instead of filling the dock.
+    pub(crate) fn open_companion_chat(&mut self, cx: &mut Context<Self>) {
+        if self.project_agent_chat_active(cx) {
+            self.chat
+                .update(cx, |chat, cx| chat.ensure_ordinary_chat(cx));
+        }
+        self.set_chat_dock(true, cx);
+    }
+
     pub(crate) fn content_label(&self, item: &WorkspaceItem, cx: &App) -> (String, String) {
         match item {
             WorkspaceItem::Conversation(id) => (

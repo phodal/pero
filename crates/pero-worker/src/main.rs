@@ -2,6 +2,7 @@ mod approval;
 mod control;
 mod executor;
 mod journal;
+mod mcp_inventory;
 mod model;
 mod run_desktop;
 mod supervisor;
@@ -269,19 +270,47 @@ fn run() -> Result<(), String> {
     let instance_id = uuid::Uuid::new_v4().to_string();
     backoff = ReconnectBackoff::default();
     let mut idle = false;
+    let mut last_report: Option<(Vec<mcp_inventory::AgentObservation>, Instant)> = None;
+    let mut discovery = mcp_inventory::Discovery::default();
+    let mut report_mcp = false;
     loop {
-        if journal.state.pending_claim.is_none() {
-            journal.state.pending_claim = Some(Claim {
-                request_id: uuid::Uuid::new_v4().to_string(),
-                instance_id: instance_id.clone(),
-                runtime_pod_uid: runtime_pod_uid.clone(),
-            });
-        }
-        journal.save()?;
-        let started = Instant::now();
-        let claim = journal.state.pending_claim.as_ref().unwrap();
-        let request_id = claim.request_id.clone();
-        let claimed = match control.claim(claim) {
+        let availability = (config.remote_bridge.is_none()).then(|| config.available_agents());
+        let unavailable = match &availability {
+            Some(Ok(agents)) if agents.is_empty() => {
+                Some("No authorized Agent is currently installed for a local workspace".into())
+            }
+            Some(Err(message)) => Some(message.clone()),
+            _ => None,
+        };
+        let (started, claimed) = match (|| {
+            if let Some(availability) = availability {
+                let agents = discovery.observe(availability.unwrap_or_default(), report_mcp);
+                let changed = last_report
+                    .as_ref()
+                    .is_none_or(|(previous, _)| previous != &agents);
+                // Keep contact alive without claiming work, and detect a Server
+                // upgraded in place after an unsupported observation response.
+                if changed || last_report.as_ref().is_some_and(|(_, sent)| sent.elapsed() >= Duration::from_secs(10)) {
+                    report_mcp = control.sync_agent_availability(&agents)?;
+                    last_report = Some((agents, Instant::now()));
+                    idle &= !changed;
+                }
+                if unavailable.is_some() && journal.state.pending_claim.is_none() {
+                    return Ok((Instant::now(), None));
+                }
+            }
+            if journal.state.pending_claim.is_none() {
+                journal.state.pending_claim = Some(Claim {
+                    request_id: uuid::Uuid::new_v4().to_string(),
+                    instance_id: instance_id.clone(),
+                    runtime_pod_uid: runtime_pod_uid.clone(),
+                });
+            }
+            journal.save()?;
+            let started = Instant::now();
+            let claim = journal.state.pending_claim.as_ref().unwrap();
+            control.claim(claim).map(|run| (started, run))
+        })() {
             Ok(claimed) => {
                 backoff = ReconnectBackoff::default();
                 claimed
@@ -299,11 +328,15 @@ fn run() -> Result<(), String> {
             }
             Err(error) => return Err(error.into()),
         };
-        journal.state.pending_claim = None;
+        let claim = journal.state.pending_claim.take();
         let Some(run) = claimed else {
             journal.save()?;
             if !idle {
-                progress(LocalWorkerStatus::Idle, "Ready for assigned tasks", None);
+                if let Some(message) = unavailable {
+                    progress(LocalWorkerStatus::Unavailable, &message, None);
+                } else {
+                    progress(LocalWorkerStatus::Idle, "Ready for assigned tasks", None);
+                }
                 idle = true;
             }
             if once {
@@ -312,6 +345,7 @@ fn run() -> Result<(), String> {
             std::thread::sleep(Duration::from_secs(2));
             continue;
         };
+        let request_id = claim.unwrap().request_id;
         if terminal(&run.status) {
             journal.save()?;
             continue;

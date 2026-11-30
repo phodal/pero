@@ -21,6 +21,24 @@ import (
 
 func testAPI(t *testing.T, setup ...func(*store.Store) http.Handler) *httptest.Server {
 	t.Helper()
+	db, err := store.Open(context.Background(), testAPIDatabase(t), time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := httpapi.Handler(db, "test-operator")
+	if len(setup) > 0 {
+		handler = setup[0](db)
+	}
+	server := httptest.NewServer(handler)
+	t.Cleanup(func() {
+		server.Close()
+		db.Close()
+	})
+	return server
+}
+
+func testAPIDatabase(t *testing.T) string {
+	t.Helper()
 	dsn := os.Getenv("PERO_TEST_DATABASE_URL")
 	if dsn == "" {
 		if os.Getenv("PERO_REQUIRE_TEST_DATABASE") == "1" {
@@ -41,22 +59,11 @@ func testAPI(t *testing.T, setup ...func(*store.Store) http.Handler) *httptest.S
 	q := u.Query()
 	q.Set("search_path", schema)
 	u.RawQuery = q.Encode()
-	db, err := store.Open(ctx, u.String(), time.Minute)
-	if err != nil {
-		t.Fatal(err)
-	}
-	handler := httpapi.Handler(db, "test-operator")
-	if len(setup) > 0 {
-		handler = setup[0](db)
-	}
-	server := httptest.NewServer(handler)
 	t.Cleanup(func() {
-		server.Close()
-		db.Close()
 		_, _ = admin.Exec(ctx, "DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE")
 		admin.Close()
 	})
-	return server
+	return u.String()
 }
 
 func request(t *testing.T, server *httptest.Server, method, path, token string, body any, key string, status int) []byte {

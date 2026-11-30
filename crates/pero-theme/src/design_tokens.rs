@@ -13,6 +13,7 @@ pub const TYPE_BODY: f32 = 14.;
 pub const TYPE_TAB: f32 = 13.;
 pub const TYPE_CAPTION: f32 = 12.;
 pub const TYPE_LABEL: f32 = 12.;
+pub const TYPE_EYEBROW: f32 = 11.;
 pub const WEIGHT_TITLE: &str = "semibold";
 pub const WEIGHT_HEADING: &str = "semibold";
 pub const WEIGHT_LIST_TITLE: &str = "medium";

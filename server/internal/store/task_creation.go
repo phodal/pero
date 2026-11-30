@@ -17,11 +17,13 @@ func taskReceiptPrefix(clientID string) string { return "client:" + clientID + "
 var ErrTaskInput = errors.New("invalid manual task")
 
 func (spec Spec) Validate() error {
+	// A verification prompt can carry a 64 KiB candidate plus its instructions.
+	const maxPromptRunes = 66 * 1024
 	for _, field := range []struct {
 		value string
 		limit int
 	}{
-		{spec.Title, 240}, {spec.Prompt, 64000}, {spec.Acceptance, 16000},
+		{spec.Title, 240}, {spec.Prompt, maxPromptRunes}, {spec.Acceptance, 16000},
 		{spec.ProjectID, 128}, {spec.WorkspaceKey, 128}, {spec.AgentID, 128},
 	} {
 		if strings.TrimSpace(field.value) == "" || utf8.RuneCountInString(field.value) > field.limit || strings.ContainsRune(field.value, 0) {

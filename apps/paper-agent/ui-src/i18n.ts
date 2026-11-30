@@ -16,6 +16,7 @@ export const messages = {
   openReader: { zh: '打开阅读器', en: 'Open Reader' },
   openOriginal: { zh: '打开原文', en: 'Open original' },
   moreActions: { zh: '更多操作', en: 'More actions' },
+  openResearchWorkspace: { zh: '打开研究工作台', en: 'Open Research Workspace' },
   showAllAuthors: { zh: '展开作者', en: 'Show all authors' },
   showFewerAuthors: { zh: '收起作者', en: 'Show fewer authors' },
   cycleReadingStatus: { zh: '切换阅读状态', en: 'Cycle reading status' },

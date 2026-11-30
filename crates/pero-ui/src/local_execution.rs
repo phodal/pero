@@ -3,6 +3,7 @@ use crate::app::Workbench;
 use gpui_kit::{
     component::{
         button::*,
+        checkbox::Checkbox,
         input::{Input, InputEvent, InputState},
         menu::{DropdownMenu, PopupMenuItem},
         *,
@@ -56,7 +57,7 @@ pub(crate) struct LocalExecution {
     pub workspace_key: Entity<InputState>,
     pub project_id: String,
     pub path: String,
-    pub agent_id: String,
+    pub agent_ids: Vec<String>,
     pub editing: bool,
     pub pending: bool,
     pending_configuration: Option<LocalWorkerSummary>,
@@ -83,7 +84,7 @@ impl LocalExecution {
             workspace_key,
             project_id: String::new(),
             path: String::new(),
-            agent_id: String::new(),
+            agent_ids: Vec::new(),
             editing: false,
             pending: false,
             pending_configuration: None,
@@ -96,7 +97,7 @@ impl LocalExecution {
         json!({"setup":self.setup,"status":self.status,"editing":self.editing,"pending":self.pending,
             "error_message":self.setup.error_message(locale),
             "name":self.name.read(cx).value().as_ref(),"workspace_key":self.workspace_key.read(cx).value().as_ref(),
-            "project_id":self.project_id,"path":self.path,"agent_id":self.agent_id})
+            "project_id":self.project_id,"path":self.path,"agent_ids":self.agent_ids})
     }
 }
 
@@ -173,7 +174,7 @@ impl Workbench {
         if let Some(binding) = configuration.bindings.first() {
             self.local_execution.project_id = binding.project_id.clone();
             self.local_execution.path = binding.path.clone();
-            self.local_execution.agent_id = binding.agent_ids.first().cloned().unwrap_or_default();
+            self.local_execution.agent_ids = binding.agent_ids.clone();
             self.local_execution.workspace_key.update(cx, |input, cx| {
                 input.set_value(binding.workspace_key.clone(), window, cx)
             });
@@ -182,7 +183,6 @@ impl Workbench {
 
     pub(crate) fn local_execution_setup_view(
         &self,
-        first_run: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let p = &pero_theme::UiAppearance::global(cx).palette.clone();
@@ -197,7 +197,7 @@ impl Workbench {
                 local.status.status,
                 LocalWorkerStatus::Starting | LocalWorkerStatus::Stopping
             );
-        let show_form = connected && (first_run || local.editing);
+        let show_form = connected && local.editing;
         let mut project_ids = self.remote.data["identity"]["projects"]
             .as_array()
             .into_iter()
@@ -214,19 +214,19 @@ impl Workbench {
             project_ids.dedup();
         }
         let no_projects = project_ids.is_empty();
-        let agents = self
+        let mut agents = self
             .chat
             .read(cx)
             .agents
             .iter()
-            .filter(|agent| agent.available)
-            .cloned()
+            .filter(|agent| agent.available || local.agent_ids.contains(&agent.id))
+            .map(|agent| (agent.id.clone(), agent.name.clone(), agent.available))
             .collect::<Vec<_>>();
-        let agent_label = agents
-            .iter()
-            .find(|agent| agent.id == local.agent_id)
-            .map(|agent| agent.name.clone())
-            .unwrap_or_else(|| self.t("worker.local.select_agent").into());
+        for id in &local.agent_ids {
+            if !agents.iter().any(|(known, _, _)| known == id) {
+                agents.push((id.clone(), id.clone(), false));
+            }
+        }
         let project_label = if local.project_id.is_empty() {
             self.t("worker.local.select_project").into()
         } else {
@@ -242,7 +242,8 @@ impl Workbench {
             && !local.workspace_key.read(cx).value().trim().is_empty()
             && !local.path.is_empty()
             && project_ids.contains(&local.project_id)
-            && agents.iter().any(|agent| agent.id == local.agent_id);
+            && !local.agent_ids.is_empty()
+            && local.agent_ids.iter().all(|id| agents.iter().any(|(known, _, available)| known == id && *available));
         let field = |label: &str, element: AnyElement| {
             div()
                 .flex()
@@ -268,23 +269,31 @@ impl Workbench {
             LocalWorkerStatus::NeedsAttention => "worker.local.needs_attention",
             LocalWorkerStatus::Unavailable => "worker.local.unavailable",
         };
-        div().id("local-execution").flex().flex_col().gap(px(pero_theme::WorkbenchStyle::SECTION)).max_w(px(pero_theme::READER_MAX_WIDTH))
-            .when(first_run,|el|el.p(px(pero_theme::WorkbenchStyle::PAGE)).w_full())
-            .child(div().flex().items_center().gap(px(8.))
+        div().id("local-execution").flex().flex_col().gap(px(8.)).max_w(px(pero_theme::READER_MAX_WIDTH))
+            .child(div().flex().items_center().flex_wrap().gap(px(8.))
                 .child(Icon::default().path("icons/devices.svg"))
-                .child(div().flex_1().text_size(pero_theme::UiAppearance::global(cx).text(if first_run {pero_theme::TextRole::Heading} else {pero_theme::TextRole::Body})).font_weight(if first_run {FontWeight::SEMIBOLD} else {FontWeight::MEDIUM})
-                    .child(self.t(if first_run {"worker.local.first_title"}else{"worker.local.title"})))
-                .when(!first_run,|el|el.child(div().text_size(pero_theme::UiAppearance::global(cx).text(pero_theme::TextRole::Caption)).text_color(p.text_muted).child(self.t(status_key)))))
-            .when(first_run,|el|el.child(div().whitespace_normal().text_color(p.text_muted).child(self.t("worker.local.first_hint"))))
-            .when(!connected,|el|el.child(div().flex().flex_col().gap(px(8.))
-                .child(div().whitespace_normal().child(self.t("worker.local.restore_hint")))
-                .child(Button::new("local-worker-connect").primary().label(self.t(if restoring {"worker.local.restoring"}else{"worker.local.connect"}))
+                .child(div().text_size(pero_theme::UiAppearance::global(cx).text(pero_theme::TextRole::Body)).font_weight(FontWeight::MEDIUM)
+                    .child(self.t(if show_form {"worker.local.configure_title"}else{"worker.local.title"})))
+                .when(!show_form && (local.setup.configuration.is_some() || busy), |el| el.child(div()
+                    .text_size(pero_theme::UiAppearance::global(cx).text(pero_theme::TextRole::Caption))
+                    .text_color(p.text_muted).child(self.t(status_key))))
+                .child(div().flex_1())
+                .when(show_form, |el| el.child(Button::new("local-worker-configure-cancel").ghost().small().label(self.t("worker.local.cancel"))
+                    .disabled(busy).on_click(cx.listener(|this,_,_,cx|{this.local_execution.editing=false;cx.notify();}))))
+                .when(!connected, |el| el.child(Button::new("local-worker-connect").outline().small()
+                    .label(self.t(if restoring {"worker.local.restoring"}else{"worker.local.connect"}))
                     .loading(authenticating || restoring).disabled(authenticating || restoring)
                     .on_click(cx.listener(|this,_,_,cx|this.connect_local_execution_account(cx))))
-                .when(authenticating,|el|el.child(Button::new("local-worker-login-cancel").ghost().label(self.t("connector.login_cancel"))
-                    .on_click(cx.listener(|this,_,_,cx|this.command(json!({"action":"remote_login_cancel"}),cx)))))))
-            .when(connected && first_run,|el|el.child(div().text_size(pero_theme::UiAppearance::global(cx).text(pero_theme::TextRole::Caption)).text_color(p.text_muted)
-                .child(format!("{} · {}",self.t("worker.local.connected"),self.remote.data["identity"]["name"].as_str().unwrap_or_default()))))
+                    .when(authenticating,|el|el.child(Button::new("local-worker-login-cancel").ghost().small().label(self.t("connector.login_cancel"))
+                        .on_click(cx.listener(|this,_,_,cx|this.command(json!({"action":"remote_login_cancel"}),cx))))))
+                .when(connected && !show_form && local.setup.configuration.is_none(),|el|el.child(Button::new("local-worker-setup").outline().small().label(self.t("worker.local.set_up"))
+                    .on_click(cx.listener(|this,_,_,cx|{this.local_execution.editing=true;cx.notify();}))))
+                .when(!show_form && local.setup.configuration.is_some(),|el|el
+                    .child(Button::new("local-worker-toggle").outline().small().label(self.t(if local.setup.enabled{"worker.local.stop"}else{"worker.local.resume"}))
+                        .loading(busy).disabled(busy || !connected && !local.setup.enabled)
+                        .on_click(cx.listener(|this,_,_,cx|{this.local_execution.pending=true;this.command(json!({"action":if this.local_execution.setup.enabled{"local_worker_disable"}else{"local_worker_resume"}}),cx);})))
+                    .child(Button::new("local-worker-configure").ghost().small().label(self.t("worker.local.configure")).disabled(busy || !connected)
+                        .on_click(cx.listener(|this,_,window,cx|{this.local_execution.pending_configuration=this.local_execution.setup.configuration.clone();this.apply_local_execution(window,cx);this.local_execution.editing=true;cx.notify();})))))
             .when_some(local.setup.error_message(&self.locale),|el,error|el.child(div().id("local-worker-error").role(Role::Alert)
                 .text_color(p.error).whitespace_normal().child(error)
                 .when_some(local.setup.error_status,|el,status|el.child(div().text_size(pero_theme::UiAppearance::global(cx).text(pero_theme::TextRole::Caption)).text_color(p.text_muted).child(format!("HTTP {status}"))))))
@@ -296,14 +305,7 @@ impl Workbench {
             .when(!local.status.message.is_empty() && !matches!(local.status.status,LocalWorkerStatus::Idle|LocalWorkerStatus::Stopped),|el| {
                 el.child(div().whitespace_normal().text_color(p.color(if matches!(local.status.status,LocalWorkerStatus::NeedsAttention|LocalWorkerStatus::Unavailable){"warning"}else{"text-muted"})).child(local.status.message.clone()))
             })
-            .when(!show_form,|el| {
-                if let Some(configuration)=&local.setup.configuration {
-                    el.child(div().text_size(pero_theme::UiAppearance::global(cx).text(pero_theme::TextRole::Caption)).text_color(p.text_muted).whitespace_normal()
-                        .child(configuration.bindings.iter().map(|binding|format!("{} / {} · {} · {}",binding.project_id,binding.workspace_key,binding.path,binding.agent_ids.join(", "))).collect::<Vec<_>>().join("\n")))
-                } else {el}
-            })
             .when(show_form,|el|el.child(div().flex().flex_col().gap(px(12.))
-                .child(field(self.t("worker.local.name"),pero_theme::WorkbenchStyle::input(Input::new(&local.name), cx).accessibility_id("local-worker-name").aria_label(self.t("worker.local.name")).disabled(busy).into_any_element()))
                 .child(field(self.t("worker.local.project"),Button::new("local-worker-project").outline().w_full().justify_start().label(project_label)
                     .dropdown_caret(true).disabled(busy || project_ids.is_empty())
                     .dropdown_menu_with_anchor(Anchor::BottomLeft,move|menu,_,_|project_ids.iter().fold(menu.min_w(px(220.)),|menu,id|{
@@ -311,37 +313,42 @@ impl Workbench {
                         menu.item(PopupMenuItem::new(id.clone()).on_click(move|_,_,cx|{let _=workbench.update(cx,|this,cx|{this.local_execution.project_id=id.clone();cx.notify();});}))
                     })).into_any_element()))
                 .when(no_projects,|el|el.child(div().text_size(pero_theme::UiAppearance::global(cx).text(pero_theme::TextRole::Caption)).text_color(p.warning).child(self.t("worker.local.no_projects"))))
-                .child(field(self.t("worker.local.workspace_key"),pero_theme::WorkbenchStyle::input(Input::new(&local.workspace_key), cx).accessibility_id("local-worker-workspace-key").aria_label(self.t("worker.local.workspace_key")).disabled(busy).into_any_element()))
-                .child(div().text_size(pero_theme::UiAppearance::global(cx).text(pero_theme::TextRole::Caption)).whitespace_normal().text_color(p.text_muted).child(self.t("worker.local.workspace_hint")))
                 .child(field(self.t("worker.local.directory"),Button::new("local-worker-directory").outline().w_full().justify_start().icon(IconName::Folder)
                     .label(path_label).tooltip(local.path.clone()).disabled(busy).on_click(cx.listener(|this,_,_,cx|this.command(json!({"action":"choose_worker_workspace"}),cx))).into_any_element()))
-                .child(field(self.t("worker.local.agent"),Button::new("local-worker-agent").outline().w_full().justify_start().label(agent_label)
-                    .dropdown_caret(true).disabled(busy || agents.is_empty())
-                    .dropdown_menu_with_anchor(Anchor::BottomLeft,move|menu,_,_|agents.iter().fold(menu.min_w(px(220.)),|menu,agent|{
-                        let id=agent.id.clone();let workbench=agent_workbench.clone();
-                        menu.item(PopupMenuItem::new(agent.name.clone()).on_click(move|_,_,cx|{let _=workbench.update(cx,|this,cx|{this.local_execution.agent_id=id.clone();cx.notify();});}))
+                .child(field(self.t("worker.local.agent"),div().flex().flex_wrap().gap(px(12.))
+                    .children(agents.iter().map(|(id, name, available)| {
+                        let id = id.clone();
+                        let checked = local.agent_ids.contains(&id);
+                        let workbench = agent_workbench.clone();
+                        Checkbox::new(SharedString::from(format!("local-worker-agent-{id}")))
+                            .label(name.clone())
+                            .checked(checked)
+                            .disabled(busy || !checked && (!*available || local.agent_ids.len() >= 16))
+                            .on_click(move |checked, _, cx| {
+                                let _ = workbench.update(cx, |this, cx| {
+                                    if *checked {
+                                        this.local_execution.agent_ids.push(id.clone());
+                                    } else {
+                                        this.local_execution.agent_ids.retain(|selected| selected != &id);
+                                    }
+                                    cx.notify();
+                                });
+                            })
                     })).into_any_element()))
                 .when(self.chat.read(cx).agents.iter().all(|agent|!agent.available),|el|el.child(div().text_size(pero_theme::UiAppearance::global(cx).text(pero_theme::TextRole::Caption)).text_color(p.warning).child(self.t("worker.local.no_agents"))))
-                .child(div().whitespace_normal().text_size(pero_theme::UiAppearance::global(cx).text(pero_theme::TextRole::Caption)).text_color(p.text_muted).child(self.t("worker.local.enable_hint")))
-                .child(Button::new("local-worker-enable").primary().label(self.t("worker.local.enable")).loading(local.pending).disabled(!ready)
+                .child(div().flex().flex_wrap().gap(px(12.))
+                    .child(div().flex_1().min_w(px(145.)).child(field(self.t("worker.local.name"),pero_theme::settings_input(Input::new(&local.name), pero_theme::Chrome::from_app(cx), cx).accessibility_id("local-worker-name").aria_label(self.t("worker.local.name")).disabled(busy).into_any_element())))
+                    .child(div().flex_1().min_w(px(145.)).child(field(self.t("worker.local.workspace_key"),pero_theme::settings_input(Input::new(&local.workspace_key), pero_theme::Chrome::from_app(cx), cx).accessibility_id("local-worker-workspace-key").aria_label(self.t("worker.local.workspace_key")).disabled(busy).into_any_element()))))
+                .child(pero_theme::list_surface(pero_theme::Chrome::from_app(cx)).p(px(12.)).gap(px(6.))
+                    .when(ready, |el| el.child(div().whitespace_normal().text_size(pero_theme::UiAppearance::global(cx).text(pero_theme::TextRole::Caption))
+                        .child(format!("{} / {} · {}", local.project_id, local.workspace_key.read(cx).value(), local.agent_ids.join(", ")))
+                        .child(div().text_color(p.text_muted).child(local.path.clone()))))
+                    .child(Button::new("local-worker-enable").self_start().primary().label(self.t("worker.local.enable")).loading(local.pending).disabled(!ready)
                     .on_click(cx.listener(|this,_,_,cx|{
                         this.local_execution.pending=true;
                         this.command(json!({"action":"local_worker_enroll","name":this.local_execution.name.read(cx).value().trim(),
                             "project_id":this.local_execution.project_id,"workspace_key":this.local_execution.workspace_key.read(cx).value().trim(),
-                            "path":this.local_execution.path,"agent_id":this.local_execution.agent_id}),cx);
-                    })))))
-            .when(!first_run && local.editing,|el|el.child(Button::new("local-worker-configure-cancel").ghost().label(self.t("worker.local.cancel"))
-                .disabled(busy).on_click(cx.listener(|this,_,_,cx|{this.local_execution.editing=false;cx.notify();}))))
-            .when(!first_run && !local.editing,|el|el.child(div().flex().flex_wrap().gap(px(8.))
-                .when(connected && local.setup.configuration.is_none(),|el|el.child(Button::new("local-worker-setup").primary().label(self.t("worker.local.enable"))
-                    .on_click(cx.listener(|this,_,_,cx|{this.local_execution.editing=true;cx.notify();}))))
-                .when(local.setup.configuration.is_some(),|el|el
-                    .child(Button::new("local-worker-toggle").outline().label(self.t(if local.setup.enabled{"worker.local.stop"}else{"worker.local.resume"}))
-                        .loading(busy).disabled(busy || !connected && !local.setup.enabled)
-                        .on_click(cx.listener(|this,_,_,cx|{this.local_execution.pending=true;this.command(json!({"action":if this.local_execution.setup.enabled{"local_worker_disable"}else{"local_worker_resume"}}),cx);})))
-                    .child(Button::new("local-worker-configure").ghost().label(self.t("worker.local.configure")).disabled(busy)
-                        .on_click(cx.listener(|this,_,window,cx|{this.local_execution.pending_configuration=this.local_execution.setup.configuration.clone();this.apply_local_execution(window,cx);this.local_execution.editing=true;cx.notify();}))))))
-            .when(first_run,|el|el.child(Button::new("local-worker-skip").ghost().label(self.t("worker.local.skip")).disabled(busy)
-                .on_click(cx.listener(|this,_,_,cx|this.command(json!({"action":"local_worker_skip"}),cx)))))
+                            "path":this.local_execution.path,"agent_ids":this.local_execution.agent_ids}),cx);
+                    }))))))
     }
 }

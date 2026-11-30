@@ -44,21 +44,24 @@ func TestProtocolReadyCorpus(t *testing.T) {
 	}
 	pageBody, _ := io.ReadAll(page.Body)
 	page.Body.Close()
-	if page.StatusCode != 200 || !bytes.Contains(pageBody, []byte("session.mjs")) || page.Header.Get("Access-Control-Allow-Origin") != "" || !strings.Contains(page.Header.Get("Content-Type"), "text/html") {
+	if page.StatusCode != 200 || !bytes.Contains(pageBody, []byte("page.mjs")) || bytes.Contains(pageBody, []byte("<script type=\"module\">")) || page.Header.Get("Access-Control-Allow-Origin") != "" || !strings.Contains(page.Header.Get("Content-Type"), "text/html") {
 		t.Fatalf("page %d %s %s", page.StatusCode, page.Header.Get("Content-Type"), pageBody)
 	}
-	module, err := http.Get(server.URL + "/web/protocol-harness/session.mjs")
-	if err != nil {
-		t.Fatal(err)
-	}
-	module.Body.Close()
-	if module.StatusCode != 200 || module.Header.Get("Content-Type") != "text/javascript; charset=utf-8" {
-		t.Fatalf("module %d %s", module.StatusCode, module.Header.Get("Content-Type"))
+	for _, path := range []string{"/web/protocol-harness/page.mjs", "/web/protocol-harness/session.mjs"} {
+		module, err := http.Get(server.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		module.Body.Close()
+		if module.StatusCode != 200 || module.Header.Get("Content-Type") != "text/javascript; charset=utf-8" {
+			t.Fatalf("%s %d %s", path, module.StatusCode, module.Header.Get("Content-Type"))
+		}
 	}
 	for _, path := range []string{
 		"/packages/app-sdk/src/capability-client.mjs",
 		"/packages/app-sdk/src/device-files.mjs",
 		"/packages/app-sdk/src/resource-read.mjs",
+		"/packages/app-sdk/src/remote-research.mjs",
 		"/packages/app-sdk/src/run-lifecycle.mjs",
 	} {
 		asset, err := http.Get(server.URL + path)
@@ -102,6 +105,7 @@ func TestProtocolReadyCorpus(t *testing.T) {
 		{"wrong-project", http.MethodPost, "/api/client/v1/projects/" + corpus.Project + "/app-resources/paper", corpus.ClientToken, slicePaperRef(corpus, "other"), 403, "error", "wrong_project"},
 		{"run-gap", http.MethodPost, "/api/client/v1/projects/" + corpus.Project + "/runs/observe", corpus.ClientToken, sliceRunBody(corpus, "events", "gap-1", 1), 200, "outcome", "gap"},
 		{"path-handle", http.MethodPost, "/api/client/v1/projects/" + corpus.Project + "/device-handles", corpus.ClientToken, map[string]any{"id": "handle-1", "provider": "browser", "mediaType": "application/pdf", "size": 1, "name": "note.pdf", "path": "/tmp/note.pdf"}, 400, "error", "traversal"},
+		{"dispatch-stays-off-harness", http.MethodPost, "/api/client/v1/projects/" + corpus.Project + "/runs/dispatch", corpus.ClientToken, map[string]any{"requestId": "req-1"}, 404, "error", "absent"},
 	} {
 		status, payload := sliceCall(t, server.URL, item.method, item.path, item.token, item.body)
 		if status != item.status || payload[item.field] != item.want {

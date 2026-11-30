@@ -7,7 +7,7 @@ import type { LocalWorkerConfig, LocalWorkerState, LocalWorkerSummary } from '..
 import type { EnrollWorker } from '../../../protocol/generated/remote';
 import { RemoteRequestError, type RemoteAdapter } from './remote';
 
-type Form = { name: string; project_id: string; workspace_key: string; path: string; agent_id: string };
+type Form = { name: string; project_id: string; workspace_key: string; path: string; agent_ids: string[] };
 type Connection = { url: string; mode: 'client' | 'operator'; owner_id: string };
 type Pending = { request_id: string; enrollment_secret: string; form: Form };
 type RecordState = {
@@ -25,7 +25,10 @@ function field(value: unknown, max = 128): string {
   return value.trim();
 }
 function form(input: Record<string, unknown>): Form {
-  const result = { name: field(input.name), project_id: field(input.project_id), workspace_key: field(input.workspace_key), path: field(input.path,4096), agent_id: field(input.agent_id) };
+  const agents = input.agent_ids ?? [input.agent_id];
+  if (!Array.isArray(agents) || agents.length === 0 || agents.length > 16) throw new SetupFailure('invalid_configuration');
+  const agent_ids = [...new Set(agents.map(agent => field(agent)))].sort();
+  const result = { name: field(input.name), project_id: field(input.project_id), workspace_key: field(input.workspace_key), path: field(input.path,4096), agent_ids };
   if (!isAbsolute(result.path)) throw new SetupFailure('invalid_configuration');
   return result;
 }
@@ -73,7 +76,7 @@ export class LocalExecutionController {
     if (record?.pending && !record.enabled) {
       const selected = record.pending.form;
       return {id:worker?.id ?? '',name:selected.name,url:record.connection?.url ?? '',bindings:[
-        {project_id:selected.project_id,workspace_key:selected.workspace_key,path:selected.path,agent_ids:[selected.agent_id]},
+        {project_id:selected.project_id,workspace_key:selected.workspace_key,path:selected.path,agent_ids:selected.agent_ids},
       ]};
     }
     if (!worker) return null;
@@ -120,7 +123,7 @@ export class LocalExecutionController {
         const value = JSON.parse(decrypted.result) as RecordState;
         if (value.version !== 1 || typeof value.device_id !== 'string' || !value.device_id || typeof value.enabled !== 'boolean' || typeof value.onboarding_complete !== 'boolean') throw new Error('Invalid device record');
         if (value.pending) {
-          field(value.pending.request_id); field(value.pending.enrollment_secret,64); form(value.pending.form);
+          field(value.pending.request_id); field(value.pending.enrollment_secret,64); value.pending.form = form(value.pending.form);
         }
         if (value.worker && (!value.connection || value.worker.url !== value.connection.url || !value.worker.id || !value.worker.token || !Array.isArray(value.worker.bindings))) throw new Error('Invalid saved Worker configuration');
         this.record = value;
@@ -231,10 +234,10 @@ export class LocalExecutionController {
       // This is the recovery point for an HTTP reply lost after server commit.
       await this.save({...this.record,enabled:false,connection,pending:enrollment});
       const body: EnrollWorker={device_id:this.record.device_id,request_id:enrollment.request_id,name:selected.name,projects:[selected.project_id],
-        capabilities:[{project_id:selected.project_id,workspace_key:selected.workspace_key,agent_id:selected.agent_id}],enrollment_secret:enrollment.enrollment_secret};
+        capabilities:selected.agent_ids.map(agent_id=>({project_id:selected.project_id,workspace_key:selected.workspace_key,agent_id})),enrollment_secret:enrollment.enrollment_secret};
       const receipt=await this.remote.enrollLocalWorker(body,connection);
       const worker: LocalWorkerConfig={id:receipt.worker.id,name:receipt.worker.name,url:connection.url,token:receipt.token,
-        bindings:[{project_id:selected.project_id,workspace_key:selected.workspace_key,path:selected.path,agent_ids:[selected.agent_id]}]};
+        bindings:[{project_id:selected.project_id,workspace_key:selected.workspace_key,path:selected.path,agent_ids:selected.agent_ids}]};
       await this.save({...this.record,connection,pending:undefined,worker,enabled:true,onboarding_complete:true});
       if (sameConnection(connection,this.connection())) await this.syncAccount();
       else {this.stop();this.setError('account_changed');}

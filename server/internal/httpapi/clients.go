@@ -19,6 +19,7 @@ func (a *API) registerClients(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("POST /api/v1/clients", a.createClient)
 	mux.HandleFunc("GET /api/client/v1/me", func(w http.ResponseWriter, r *http.Request) { respond(w, 200, clientIdentity(r)) })
+	mux.HandleFunc("POST /api/client/v1/capabilities/negotiate", a.negotiateCapability)
 	mux.HandleFunc("GET /api/client/v1/projects/{project}/web-sources", a.listProjectWebSources)
 	mux.HandleFunc("POST /api/client/v1/projects/{project}/web-sources", a.saveProjectWebSource)
 	mux.HandleFunc("GET /api/client/v1/projects/{project}/web-sources/{capture}", a.readProjectWebSource)
@@ -34,6 +35,7 @@ func (a *API) registerClients(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/client/v1/tasks/{id}/cancel", a.clientCancel)
 	mux.HandleFunc("POST /api/client/v1/projects/{project}/app-resources/paper", a.readPaperResource)
 	mux.HandleFunc("POST /api/client/v1/projects/{project}/runs/observe", a.observeRun)
+	mux.HandleFunc("POST /api/client/v1/projects/{project}/runs/dispatch", a.dispatchResearch)
 	if a.files != nil {
 		mux.HandleFunc("POST /api/client/v1/projects/{project}/device-handles", a.acceptDeviceHandle)
 		mux.HandleFunc("POST /api/client/v1/projects/{project}/device-transfers/{upload}", a.acceptDeviceBytes)
@@ -48,7 +50,7 @@ func (a *API) clientWorkers(w http.ResponseWriter, r *http.Request) {
 		failure(w, err)
 		return
 	}
-	respond(w, 200, map[string]any{"workers": workers})
+	respondWorkers(w, r, workers)
 }
 
 func (a *API) createClient(w http.ResponseWriter, r *http.Request) {

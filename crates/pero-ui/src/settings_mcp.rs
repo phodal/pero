@@ -20,10 +20,12 @@ use pero_contracts::{
         McpConfiguration, McpServerConfig, McpSettingsProjection, McpToolDecision,
         McpToolPolicy, McpTransport,
     },
-    mcp_runtime::{McpRuntimeSession, McpRuntimeStatus, McpSessionPresentation},
+    mcp_runtime::McpRuntimeSession,
 };
 use pero_theme::SettingMessage;
 use serde_json::json;
+
+mod sessions;
 
 pub(crate) struct McpEditor {
     pub agents: Vec<AgentChoice>,
@@ -46,7 +48,13 @@ pub(crate) struct McpEditor {
     policy_default: Option<McpToolDecision>,
     policy_tools: Entity<TextareaState>,
     controls: std::rc::Rc<std::cell::RefCell<std::collections::BTreeMap<String, Bounds<Pixels>>>>,
-    confirm: Option<(usize, bool)>, // true: enable with saved permissions; false: remove
+    confirm: Option<McpConfirmation>,
+}
+
+struct McpConfirmation {
+    index: usize,
+    enable: bool,
+    window: AnyWindowHandle,
 }
 impl McpEditor {
     pub fn new(window: &mut Window, cx: &mut Context<SettingsPanel>) -> Self {
@@ -90,7 +98,7 @@ impl McpEditor {
     #[cfg(target_family = "wasm")]
     pub fn snapshot(&self, cx: &App) -> serde_json::Value {
         json!({"controls":self.controls.borrow().iter().map(|(key,b)| (key.clone(),json!({"x":f32::from(b.origin.x),"y":f32::from(b.origin.y),"width":f32::from(b.size.width),"height":f32::from(b.size.height)}))).collect::<std::collections::BTreeMap<_,_>>(),"agent":self.agent,"config":self.config,"sessions":self.sessions,"pending":self.request.is_some(),"request_id":self.request,"saving":self.saving,"needs_reload":self.needs_reload,
-            "error":self.error,"saved":self.saved,"editing":self.editing,"selected":self.selected,"http":self.http,"confirm":self.confirm,
+            "error":self.error,"saved":self.saved,"editing":self.editing,"selected":self.selected,"http":self.http,"confirm":self.confirm.as_ref().map(|confirm| (confirm.index, confirm.enable)),
             "policy_default":self.policy_default,"importing":self.importing,"inputs":self.inputs.iter().map(|input| {let input=input.read(cx);let b=input.input_bounds();json!({"value":input.value().as_ref(),"x":f32::from(b.origin.x),"y":f32::from(b.origin.y),"width":f32::from(b.size.width),"height":f32::from(b.size.height)})}).chain(std::iter::once({let input=self.import.read(cx);let b=input.input_bounds();json!({"value":input.value().as_ref(),"x":f32::from(b.origin.x),"y":f32::from(b.origin.y),"width":f32::from(b.size.width),"height":f32::from(b.size.height)})})).chain(std::iter::once({let input=self.policy_tools.read(cx);let b=input.input_bounds();json!({"value":input.value().as_ref(),"x":f32::from(b.origin.x),"y":f32::from(b.origin.y),"width":f32::from(b.size.width),"height":f32::from(b.size.height)})})).collect::<Vec<_>>()})
     }
 }
@@ -201,7 +209,11 @@ impl Workbench {
                             if state.saving {
                                 state.editing = false;
                                 state.importing = false;
-                                state.confirm = None;
+                                if let Some(confirmation) = state.confirm.take() {
+                                    cx.defer(move |cx| {
+                                        let _ = confirmation.window.update(cx, |_, window, cx| window.close_dialog(cx));
+                                    });
+                                }
                             }
                         }
                         Err(_) => state.error = Some("mcp.error.unavailable".into()),
@@ -341,20 +353,26 @@ impl SettingsPanel {
                 self.t("mcp.agent"),
                 None,
                 None,
-                self.mcp_agent_controls(cx),
-                pero_theme::Chrome::from_app(cx),
-            ))
-            .child(pero_theme::settings_message(
-                self.t("mcp.new_sessions"),
-                SettingMessage::Help,
-                pero_theme::Chrome::from_app(cx),
-            ))
-            .child(pero_theme::settings_message(
-                self.t("mcp.internal"),
-                SettingMessage::Help,
+                div().flex().items_center().gap(px(4.))
+                    .child(self.mcp_agent_controls(cx))
+                    .child(crate::settings_controls::settings_help(
+                        "mcp-settings-help",
+                        self.t("settings.about"),
+                        [
+                            self.t("mcp.new_sessions").into(),
+                            self.t("mcp.internal").into(),
+                            self.t("mcp.policy.help").into(),
+                            self.t("mcp.policy.tools_hint").into(),
+                            self.t("mcp.no_secrets").into(),
+                            self.t("mcp.import_hint").into(),
+                        ],
+                        self.t("settings.dismiss"),
+                        cx,
+                    ))
+                    .into_any_element(),
                 pero_theme::Chrome::from_app(cx),
             ));
-        if let Some(error) = &self.mcp.error {
+        if let Some(error) = self.mcp.error.as_ref().filter(|_| self.mcp.confirm.is_none()) {
             body = body.child(
                 pero_theme::settings_message(self.t(error), SettingMessage::Error, pero_theme::Chrome::from_app(cx))
                     .id("mcp-error")
@@ -381,17 +399,14 @@ impl SettingsPanel {
         }
         if let Some(config) = &self.mcp.config {
             if config.servers.is_empty() {
-                body = body.child(pero_theme::settings_message(
+                body = body.child(pero_theme::empty_state(
                     self.t("mcp.empty"),
-                    SettingMessage::Help,
+                    None,
                     pero_theme::Chrome::from_app(cx),
                 ));
             }
             for (index, server) in config.servers.iter().enumerate() {
                 body = body.child(self.mcp_server_row(index, server, cx));
-            }
-            if let Some((index, enable)) = self.mcp.confirm {
-                body = body.child(self.mcp_confirmation(index, enable, cx));
             }
             if self.mcp.importing {
                 body = body.child(self.mcp_import_form(cx));
@@ -434,60 +449,12 @@ impl SettingsPanel {
                 body = body.child(self.mcp_editor(cx));
             }
         }
-        body.child(self.mcp_runtime_sessions(cx)).into_any_element()
-    }
-    fn mcp_runtime_sessions(&self, cx: &mut Context<Self>) -> AnyElement {
+        let sessions = self.mcp_runtime_sessions(cx);
         let chrome = pero_theme::Chrome::from_app(cx);
-        let mut section = div().id("mcp-runtime-sessions").flex().flex_col().min_w_0()
-            .child(pero_theme::settings_message(self.t("mcp.runtime.title"), SettingMessage::Status, chrome));
-        if self.mcp.sessions.is_empty() {
-            section = section.child(pero_theme::settings_message(
-                self.t("mcp.runtime.empty"), SettingMessage::Help, chrome));
-        }
-        for (index, session) in self.mcp.sessions.iter().enumerate() {
-            let revision = format!("{} {} — {} {}", self.t("mcp.runtime.session"), session.thread_id,
-                self.t("mcp.runtime.revision"), session.revision);
-            section = section.child(pero_theme::settings_message(revision, SettingMessage::Status, chrome)
-                .id(("mcp-runtime-session", index)));
-            if self.mcp.config.as_ref().is_some_and(|c| c.revision != session.revision) {
-                section = section.child(pero_theme::settings_message(
-                    self.t("mcp.runtime.previous_config"), SettingMessage::Help, chrome));
-            }
-            let presentation = session.presentation();
-            match presentation {
-                McpSessionPresentation::Closed | McpSessionPresentation::Unobservable => {
-                    let key = if presentation == McpSessionPresentation::Closed { "mcp.runtime.closed" } else { "mcp.runtime.unobservable" };
-                    section = section.child(pero_theme::settings_message(self.t(key), SettingMessage::Help, chrome));
-                    continue;
-                }
-                McpSessionPresentation::Starting => {
-                    section = section.child(pero_theme::settings_message(
-                        self.t("mcp.runtime.connecting"), SettingMessage::Status, chrome));
-                }
-                McpSessionPresentation::Ready if session.servers.is_empty() => {
-                    section = section.child(pero_theme::settings_message(
-                        self.t("mcp.runtime.no_servers"), SettingMessage::Help, chrome));
-                }
-                McpSessionPresentation::Ready => {}
-            }
-            for server in &session.servers {
-                let key = match server.status {
-                    McpRuntimeStatus::Connecting => "mcp.runtime.connecting",
-                    McpRuntimeStatus::Connected => "mcp.runtime.connected",
-                    McpRuntimeStatus::Disconnected => "mcp.runtime.disconnected",
-                    McpRuntimeStatus::Error => "mcp.runtime.error",
-                    McpRuntimeStatus::Closed => "mcp.runtime.closed",
-                };
-                section = section.child(pero_theme::settings_message(
-                    format!("{} — {}", server.server, self.t(key)), SettingMessage::Status, chrome));
-                if server.status == McpRuntimeStatus::Connected {
-                    let tools = if server.tools.is_empty() { self.t("mcp.runtime.no_tools").to_string() }
-                        else { format!("{}: {}", self.t("mcp.runtime.tools"), server.tools.join(", ")) };
-                    section = section.child(pero_theme::settings_message(tools, SettingMessage::Help, chrome));
-                }
-            }
-        }
-        section.into_any_element()
+        div().flex().flex_col().gap(px(12.))
+            .child(pero_theme::settings_panel(body.into_any_element(), chrome))
+            .child(sessions)
+            .into_any_element()
     }
     fn mcp_agent_controls(&self, cx: &mut Context<Self>) -> AnyElement {
         let busy = self.mcp.request.is_some();
@@ -598,14 +565,13 @@ impl SettingsPanel {
                             "mcp.enable"
                         }))
                         .disabled(busy || self.mcp.needs_reload || self.mcp.editing || self.mcp.importing)
-                        .on_click(cx.listener(move |this, _, _, cx| {
+                        .on_click(cx.listener(move |this, _, window, cx| {
                             let mut servers = this.mcp.config.as_ref().unwrap().servers.clone();
                             if servers[index].enabled {
                                 servers[index].enabled = false;
                                 this.mcp_save(servers, cx);
                             } else {
-                                this.mcp.confirm = Some((index, true));
-                                cx.notify();
+                                this.open_mcp_confirmation(index, true, window, cx);
                             }
                         })),
                 ),
@@ -618,9 +584,8 @@ impl SettingsPanel {
                         .ghost()
                         .label(self.t("mcp.remove"))
                         .disabled(busy || self.mcp.needs_reload || self.mcp.editing || self.mcp.importing)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.mcp.confirm = Some((index, false));
-                            cx.notify();
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.open_mcp_confirmation(index, false, window, cx);
                         })),
                 ),
             )
@@ -630,66 +595,152 @@ impl SettingsPanel {
         .id(("mcp-server", index))
         .into_any_element()
     }
-    fn mcp_confirmation(&self, index: usize, enable: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn open_mcp_confirmation(
+        &mut self,
+        index: usize,
+        enable: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use gpui_kit::component::WindowExt;
+        let Some(server) = self.mcp.config.as_ref().and_then(|c| c.servers.get(index)) else {
+            return;
+        };
+        let title = server.name.clone();
+        self.mcp.confirm = Some(McpConfirmation {
+            index,
+            enable,
+            window: window.window_handle(),
+        });
+        let panel = cx.entity().downgrade();
+        window.open_dialog(cx, move |dialog, _, cx| {
+            let content = panel
+                .update(cx, |this, cx| {
+                    this.mcp
+                        .confirm
+                        .as_ref()
+                        .map(|confirmation| this.mcp_confirmation(confirmation, cx))
+                })
+                .ok()
+                .flatten();
+            let panel = panel.clone();
+            pero_theme::settings_dialog_frame(dialog, pero_theme::Chrome::from_app(cx))
+                .w(px(440.))
+                .title(title.clone())
+                .when_some(content, |dialog, (message, actions)| {
+                    dialog.child(message).footer(actions)
+                })
+                .on_cancel(move |_, _, cx| {
+                    panel
+                        .update(cx, |this, cx| {
+                            if this.mcp.request.is_some() {
+                                return false;
+                            }
+                            this.mcp.confirm = None;
+                            cx.notify();
+                            true
+                        })
+                        .unwrap_or(true)
+                })
+        });
+    }
+    fn mcp_confirmation(
+        &self,
+        confirmation: &McpConfirmation,
+        cx: &mut Context<Self>,
+    ) -> (Div, Div) {
+        let McpConfirmation { index, enable, .. } = *confirmation;
         let busy = self.mcp.request.is_some();
-        let policy = self.mcp.config.as_ref().is_some_and(|c| c.servers[index].tool_policy.is_some());
-        div()
-            .id("mcp-confirmation")
-            .flex()
-            .flex_col()
-            .child(pero_theme::settings_message(
-                self.t(if enable {
-                    if policy { "mcp.policy.grant" } else { "mcp.grant" }
+        let policy = self.mcp.config.as_ref().is_some_and(|c| {
+            c.servers
+                .get(index)
+                .is_some_and(|server| server.tool_policy.is_some())
+        });
+        let chrome = pero_theme::Chrome::from_app(cx);
+        let message = div()
+            .whitespace_normal()
+            .text_color(chrome.palette.text_muted)
+            .child(self.t(if enable {
+                if policy {
+                    "mcp.policy.grant"
                 } else {
-                    "mcp.remove_confirm"
-                }),
-                SettingMessage::Help,
-                pero_theme::Chrome::from_app(cx),
-            ))
-            .child(pero_theme::settings_actions(
-                [
-                    self.mcp
-                        .measured(
-                            "mcp-confirm".into(),
-                            Button::new("mcp-confirm")
-                                .small()
-                                .primary()
-                                .label(self.t(if enable {
-                                    if policy { "mcp.policy.enable" } else { "mcp.grant_enable" }
+                    "mcp.grant"
+                }
+            } else {
+                "mcp.remove_confirm"
+            }))
+            .when_some(self.mcp.error.as_deref(), |body, error| {
+                body.child(
+                    pero_theme::settings_message(self.t(error), SettingMessage::Error, chrome)
+                        .id("mcp-confirm-error")
+                        .role(Role::Alert),
+                )
+            });
+        let actions = pero_theme::settings_dialog_actions(
+            [
+                self.mcp
+                    .measured(
+                        "mcp-cancel-confirm".into(),
+                        Button::new("mcp-cancel-confirm")
+                            .small()
+                            .ghost()
+                            .label(self.t("mcp.cancel"))
+                            .disabled(busy)
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.mcp.confirm = None;
+                                window.close_dialog(cx);
+                                cx.notify();
+                            })),
+                    )
+                    .into_any_element(),
+                self.mcp
+                    .measured(
+                        "mcp-confirm".into(),
+                        pero_theme::action_button(
+                            "mcp-confirm",
+                            self.t(if enable {
+                                if policy {
+                                    "mcp.policy.enable"
                                 } else {
-                                    "mcp.remove"
-                                }))
-                                .disabled(busy || self.mcp.needs_reload)
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    let mut servers =
-                                        this.mcp.config.as_ref().unwrap().servers.clone();
-                                    if enable {
-                                        servers[index].enabled = true;
-                                    } else {
-                                        servers.remove(index);
-                                    }
-                                    this.mcp_save(servers, cx);
-                                })),
+                                    "mcp.grant_enable"
+                                }
+                            } else {
+                                "mcp.remove"
+                            }),
+                            if enable {
+                                pero_theme::ActionKind::Primary
+                            } else {
+                                pero_theme::ActionKind::Danger
+                            },
+                            chrome,
+                            cx,
                         )
-                        .into_any_element(),
-                    self.mcp
-                        .measured(
-                            "mcp-cancel-confirm".into(),
-                            Button::new("mcp-cancel-confirm")
-                                .small()
-                                .ghost()
-                                .label(self.t("mcp.cancel"))
-                                .disabled(busy)
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.mcp.confirm = None;
-                                    cx.notify();
-                                })),
-                        )
-                        .into_any_element(),
-                ],
-                pero_theme::Chrome::from_app(cx),
-            ))
-            .into_any_element()
+                        .disabled(busy || self.mcp.needs_reload)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let Some(mut servers) = this
+                                .mcp
+                                .config
+                                .as_ref()
+                                .map(|config| config.servers.clone())
+                            else {
+                                return;
+                            };
+                            if index >= servers.len() {
+                                return;
+                            }
+                            if enable {
+                                servers[index].enabled = true;
+                            } else {
+                                servers.remove(index);
+                            }
+                            this.mcp_save(servers, cx);
+                        })),
+                    )
+                    .into_any_element(),
+            ],
+            chrome,
+        );
+        (message, actions)
     }
     fn mcp_import_form(&self, cx: &mut Context<Self>) -> AnyElement {
         let busy = self.mcp.request.is_some();
@@ -698,7 +749,7 @@ impl SettingsPanel {
             .flex_col()
             .child(pero_theme::settings_field(
                 self.t("mcp.import"),
-                Some(self.t("mcp.import_hint").into()),
+                None,
                 Textarea::new(&self.mcp.import)
                     .aria_label(self.t("mcp.import"))
                     .h(px(96.))
@@ -767,7 +818,6 @@ impl SettingsPanel {
         ];
         let mut section = div().flex().flex_col().min_w_0()
             .child(pero_theme::settings_message(self.t("mcp.policy.default"), SettingMessage::Status, chrome))
-            .child(pero_theme::settings_message(self.t("mcp.policy.help"), SettingMessage::Help, chrome))
             .child(pero_theme::settings_actions(choices.into_iter().map(|(id, decision, label)| {
                 let id = format!("mcp-policy-{id}");
                 self.mcp.measured(id.clone(), Button::new(SharedString::from(id))
@@ -780,7 +830,7 @@ impl SettingsPanel {
             }), chrome));
         if self.mcp.policy_default.is_some() {
             section = section.child(pero_theme::settings_field(
-                self.t("mcp.policy.tools"), Some(self.t("mcp.policy.tools_hint").into()),
+                self.t("mcp.policy.tools"), None,
                 Textarea::new(&self.mcp.policy_tools).aria_label(self.t("mcp.policy.tools"))
                     .h(px(96.)).disabled(busy).into_any_element(), chrome));
         }
@@ -846,7 +896,7 @@ impl SettingsPanel {
             editor = editor.child(pero_theme::settings_field(
                 self.t(key),
                 None,
-                Input::new(&self.mcp.inputs[index])
+                pero_theme::settings_input(Input::new(&self.mcp.inputs[index]), pero_theme::Chrome::from_app(cx), cx)
                     .aria_label(self.t(key))
                     .small()
                     .disabled(busy)
@@ -857,11 +907,6 @@ impl SettingsPanel {
         }
         editor
             .child(self.mcp_policy_editor(cx))
-            .child(pero_theme::settings_message(
-                self.t("mcp.no_secrets"),
-                SettingMessage::Help,
-                pero_theme::Chrome::from_app(cx),
-            ))
             .child(pero_theme::settings_actions(
                 [
                     self.mcp

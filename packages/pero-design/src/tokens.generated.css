@@ -13,6 +13,7 @@
   --pero-font-tab: max(12px, calc(13px * var(--pero-font-scale, 1)));
   --pero-font-caption: max(12px, calc(12px * var(--pero-font-scale, 1)));
   --pero-font-label: max(12px, calc(12px * var(--pero-font-scale, 1)));
+  --pero-font-eyebrow: calc(11px * var(--pero-font-scale, 1));
   --pero-radius-bubble: 20px;
   --pero-radius-panel: 12px;
   --pero-modal-backdrop: rgb(0 0 0 / 0.33);

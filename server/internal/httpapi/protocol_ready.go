@@ -155,10 +155,12 @@ func harnessFile(root, urlPath string) (string, bool) {
 	rel := strings.TrimPrefix(urlPath, "/")
 	switch rel {
 	case "web/protocol-harness/index.html",
+		"web/protocol-harness/page.mjs",
 		"web/protocol-harness/session.mjs",
 		"packages/app-sdk/src/capability-client.mjs",
 		"packages/app-sdk/src/device-files.mjs",
 		"packages/app-sdk/src/resource-read.mjs",
+		"packages/app-sdk/src/remote-research.mjs",
 		"packages/app-sdk/src/run-lifecycle.mjs":
 	default:
 		return "", false
@@ -190,6 +192,9 @@ func serveHarnessFile(w http.ResponseWriter, file string) {
 
 func protocolRoute(method, path string) bool {
 	if method == http.MethodGet && path == "/api/client/v1/me" {
+		return true
+	}
+	if method == http.MethodPost && path == "/api/client/v1/capabilities/negotiate" {
 		return true
 	}
 	if method != http.MethodPost || !strings.HasPrefix(path, "/api/client/v1/projects/") {

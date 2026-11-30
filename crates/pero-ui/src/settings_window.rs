@@ -272,12 +272,12 @@ impl Workbench {
         let panel = cx.new(|cx| SettingsPanel::new(preferences, locale, window, cx));
         self.attach_settings(panel.clone(), window, cx);
         let owner = cx.entity().downgrade();
-        window.open_dialog(cx, move |dialog, window, _| {
+        window.open_dialog(cx, move |dialog, window, cx| {
             let viewport = window.viewport_size();
             let owner = owner.clone();
             let cancel_owner = owner.clone();
             let cancel_panel = panel.clone();
-            dialog
+            pero_theme::settings_dialog_frame(dialog, pero_theme::Chrome::from_app(cx))
                 .w((viewport.width - px(48.)).min(px(SETTINGS_WIDTH)))
                 .h((viewport.height - px(80.)).min(px(640.)))
                 .p_0()

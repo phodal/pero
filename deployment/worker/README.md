@@ -32,8 +32,8 @@ Service registration and startup are explicit steps below.
 
 ## Configure one authorized machine
 
-An operator enrolls the device with the project's exact `project_id`,
-`workspace_key` and `agent_id` tuple using the
+An operator enrolls the device with one `capabilities` entry per authorized
+`project_id`, `workspace_key` and `agent_id` combination using the
 [existing Worker enrollment API](../../server/README.md#local-device-enrollment).
 Use the returned Worker token. The workspace path and Agent executable belong
 in the machine's local configuration.
@@ -64,7 +64,7 @@ workspace key to an existing writable directory owned by the Worker account.
 ```
 
 Place `agents.json` in the same directory. The `id` must match enrollment.
-Use an absolute executable path and supply any provider settings for that Agent
+Add one entry per Agent. Use an absolute executable path and supply provider settings
 locally, as described in the [Worker runtime guide](../../crates/pero-worker/README.md).
 
 ```json

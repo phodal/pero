@@ -313,6 +313,9 @@ pub struct Conversation {
         std::collections::HashMap<String, pero_contracts::context::ContextReference>,
     pub permission: Option<Value>,
     pub(crate) user_questions: Vec<crate::user_questions::QuestionForm>,
+    /// Request ids already resolved on this chat. A stale project snapshot must not open them again.
+    #[serde(default)]
+    pub(crate) resolved_questions: Vec<String>,
     #[serde(skip)]
     pub(crate) permission_bounds: Vec<crate::view_bounds::ViewBounds>,
     pub auth_methods: Vec<crate::authentication::AuthenticationMethod>,
@@ -366,6 +369,7 @@ impl Conversation {
             draft_references: Default::default(),
             permission: None,
             user_questions: vec![],
+            resolved_questions: vec![],
             permission_bounds: vec![],
             auth_methods: vec![],
             models: vec![],
