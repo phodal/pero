@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -493,8 +494,14 @@ func (p *admissionPersistence) Load(ctx context.Context, id harness.SessionID) (
 
 func TestWorkingDirectoryAdmissionBeforeMCPAndPersistence(t *testing.T) {
 	ctx := t.Context()
-	root := t.TempDir()
-	outside := t.TempDir()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	outside, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	providerCalls := 0
 	h, err := harness.Boot(ctx, harness.Options{AdapterProviders: []string{"fixture"}, Adapter: harness.AdapterFunc(func(context.Context, harness.GenerateRequest, func(harness.StreamChunk) error) (harness.Completion, error) {
 		providerCalls++
@@ -552,6 +559,56 @@ func TestWorkingDirectoryAdmissionBeforeMCPAndPersistence(t *testing.T) {
 	}
 	if p.loads != 1 || providerCalls != 0 {
 		t.Fatalf("accepted resume loads=%d provider=%d", p.loads, providerCalls)
+	}
+}
+
+func TestNewSessionAdmitsSymlinkAliasOfConfiguredWorkspace(t *testing.T) {
+	ctx := t.Context()
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	real := filepath.Join(base, "workspace")
+	if err := os.Mkdir(real, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(base, "alias")
+	if err := os.Symlink(real, alias); err != nil {
+		t.Fatal(err)
+	}
+	h, err := harness.Boot(ctx, harness.Options{AdapterProviders: []string{"fixture"}, Adapter: harness.AdapterFunc(func(context.Context, harness.GenerateRequest, func(harness.StreamChunk) error) (harness.Completion, error) {
+		return harness.Completion{Finish: harness.FinishStop}, nil
+	})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { h.Dispose(context.Background()); h.Drain(context.Background()) }()
+	disk, err := harness.NewJSONLSessionPersistence(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := NewServer(Options{Harness: h, Persistence: disk, Provider: "fixture", Model: "fixture", ValidateWorkingDirectory: func(cwd string) error {
+		// Mirrors native CheckCWD: both the allowed root and the admitted cwd are physical.
+		if cwd != real {
+			return errors.New("native workspace mismatch")
+		}
+		return nil
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.writer = &wireWriter{encoder: json.NewEncoder(io.Discard)}
+	defer s.closeAll(context.Background())
+	id, err := s.newSession(ctx, NewSessionParams{CWD: alias})
+	if err != nil {
+		t.Fatalf("symlink cwd rejected: %v", err)
+	}
+	agent, ok := h.Agents().Get(id)
+	if !ok {
+		t.Fatal("session missing after admission")
+	}
+	if got := agent.Session().WorkingDirectory(); got != real {
+		t.Fatalf("persisted cwd=%q want physical %q", got, real)
 	}
 }
 

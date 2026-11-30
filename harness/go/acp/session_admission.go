@@ -306,8 +306,14 @@ func (s *Server) checkWorkingDirectory(cwd string) error {
 	if err := validateCWD(cwd); err != nil {
 		return err
 	}
+	// Native workspace roots are stored in physical form. Admit the same form so a
+	// macOS /tmp or /var alias is not compared as a different directory.
+	physical := cwd
+	if canonical, err := filepath.EvalSymlinks(cwd); err == nil {
+		physical = canonical
+	}
 	if s.validateWorkingDirectory != nil {
-		if err := s.validateWorkingDirectory(cwd); err != nil {
+		if err := s.validateWorkingDirectory(physical); err != nil {
 			return invalidError("session working directory is unavailable: " + err.Error())
 		}
 	}
