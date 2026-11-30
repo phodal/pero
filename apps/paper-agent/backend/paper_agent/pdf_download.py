@@ -66,6 +66,9 @@ class PdfDownload:
             raise Invalid('Invalid PDF download transition')
         return replace(self, status=status, stage='readable' if receipt else self.stage, error=error, receipt=receipt or self.receipt)
 
+    def interrupt(self):
+        return self.finish('interrupted', 'Download interrupted. Retry this file.')
+
     def to_dict(self):
         return asdict(self)
 

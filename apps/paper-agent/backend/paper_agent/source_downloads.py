@@ -56,6 +56,11 @@ class SourceDownload:
     def to_dict(self):
         return asdict(self)
 
+    def interrupt(self):
+        if self.status != 'running':
+            return self
+        return replace(self, status='interrupted', error='Source acquisition interrupted. Retry explicitly.')
+
     @classmethod
     def from_record(cls, value):
         return cls(**{**value, 'receipt': SourceReceipt(**value['receipt']) if value.get('receipt') else None})
@@ -122,7 +127,7 @@ class SourceDownloads:
         for identity in store._list('source-downloads'):
             job = self._read(identity)
             if job.status == 'running':
-                self._save(replace(job, status='interrupted', error='Source acquisition interrupted by restart. Retry explicitly.'))
+                self._save(job.interrupt())
 
     def _read(self, identity):
         return SourceDownload.from_record(self.store._read('source-downloads', identity))
@@ -194,6 +199,8 @@ class SourceDownloads:
         command = PdfDownloadCommand.parse(value)
         with self.store.lock:
             resource, job = self.job(command.bundle_id, command.resource_id)
+            if job.id not in self.running:
+                job = job.interrupt()
             if command.operation == 'cancel' and job.status == 'running':
                 self.running[job.id][0].set()
             if command.operation == 'start' and job.status != 'running' and (job.status not in TERMINAL_SOURCES or not self.available(job)):

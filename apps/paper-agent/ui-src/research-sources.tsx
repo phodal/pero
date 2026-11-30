@@ -29,7 +29,7 @@ const labels = {
   source_available: { zh: '已下载', en: 'Downloaded' }, pdf_only: { zh: '来源只提供 PDF，没有 TeX 源码', en: 'PDF only; no TeX source' },
   no_tex: { zh: '归档已保存，未找到 TeX 文件', en: 'Archive saved; no TeX files' }, unavailable: { zh: '本地文件不可用', en: 'Local files unavailable' },
   denied: { zh: '无法访问源码', en: 'Source access denied' }, failed: { zh: '下载失败', en: 'Download failed' },
-  cancelled: { zh: '已取消下载', en: 'Download cancelled' }, interrupted: { zh: '重启中断了下载', en: 'Download interrupted by restart' },
+  cancelled: { zh: '已取消下载', en: 'Download cancelled' }, interrupted: { zh: '下载已中断', en: 'Download interrupted' },
   scope: { zh: '源码与插图用于论文排版，不等于复现实验代码。查看文件不会编译或运行代码。', en: 'These are typesetting files and figures, not experiment code. Browsing does not compile or run files.' },
   version: { zh: '版本未确认', en: 'Version unresolved' }, files: { zh: '{count} 个文件', en: '{count} files' }, tex: { zh: '{count} 个 TeX 文件', en: '{count} TeX files' },
   details: { zh: '来源与下载信息', en: 'Source and download details' }, discovery: { zh: '发现时的记录', en: 'Discovery record' },
