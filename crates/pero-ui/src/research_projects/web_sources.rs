@@ -202,38 +202,27 @@ impl Workbench {
         };
         let preview = view.preview.as_ref().filter(|_| current);
         let pending = current && view.pending.is_some();
-        let palette = pero_theme::UiAppearance::global(cx).palette.clone();
+        let chrome = pero_theme::Chrome::from_app(cx);
+        let palette = chrome.palette;
+        let refresh = pero_theme::ghost_icon_button("project-web-sources-refresh", chrome, cx)
+            .icon(Icon::default().path("icons/refresh.svg"))
+            .accessibility_label(self.t("remote.refresh"))
+            .tooltip(self.t("remote.refresh"))
+            .disabled(pending)
+            .on_click(cx.listener(|this, _, _, cx| this.refresh_project_web_sources(cx)));
+        let help = crate::settings_controls::settings_help(
+            "project-web-sources-help", self.t("settings.about"),
+            [self.t("research.web_sources_empty").into()], self.t("settings.dismiss"), cx,
+        );
         Some(
             div()
                 .id("project-web-sources")
                 .min_w_0()
                 .flex()
                 .flex_col()
-                .gap(px(8.))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(8.))
-                        .child(
-                            div()
-                                .flex_1()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(self.t("research.web_sources")),
-                        )
-                        .child(
-                            Button::new("project-web-sources-refresh")
-                                .ghost()
-                                .small()
-                                .icon(Icon::default().path("icons/refresh.svg"))
-                                .accessibility_label(self.t("remote.refresh"))
-                                .tooltip(self.t("remote.refresh"))
-                                .disabled(pending)
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.refresh_project_web_sources(cx)
-                                })),
-                        ),
-                )
+                .gap(chrome.geo(pero_theme::SPACE_8))
+                .child(pero_theme::section_header("project-web-sources-heading",
+                    self.t("research.web_sources"), [refresh.into_any_element(), help.into_any_element()], chrome))
                 .when(choices[1].is_some(), |panel| {
                     panel.child(
                         div().flex().items_center().gap(px(8.)).children(
@@ -288,39 +277,30 @@ impl Workbench {
                     current && sources.is_empty() && !pending && view.error.is_none(),
                     |panel| {
                         panel.child(
-                            div()
-                                .text_color(palette.text_muted)
-                                .whitespace_normal()
-                                .child(self.t("research.web_sources_empty")),
+                            pero_theme::section_message(
+                                self.t("research.web_sources_no_items"), pero_theme::SettingMessage::Help, chrome,
+                            ),
                         )
                     },
                 )
-                .children(sources.iter().enumerate().map(|(index, source)| {
+                .when(!sources.is_empty(), |body| body.child(pero_theme::settings_rows(
+                    sources.iter().enumerate().map(|(index, source)| {
                     let id = source.id.clone();
                     let selected = preview.is_some_and(|source| source.source.capture().id == id);
-                    div()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .child(
-                            Button::new(("project-web-source", index))
-                                .ghost()
-                                .selected(selected)
-                                .label(source.title.clone())
-                                .tooltip(source.title.clone())
-                                .disabled(pending)
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.request_project_web_source(Some(id.clone()), None, cx)
-                                })),
-                        )
-                        .child(
-                            div()
-                                .px(px(8.))
-                                .text_color(palette.text_muted)
-                                .whitespace_normal()
-                                .child(source.url.clone()),
-                        )
-                }))
+                    pero_theme::settings_row(
+                        source.title.clone(), Some(source.url.clone().into()), None,
+                        pero_theme::action_button(("project-web-source", index),
+                            self.t("project.open"), pero_theme::ActionKind::Ghost, chrome, cx)
+                            .selected(selected)
+                            .accessibility_label(source.title.clone())
+                            .tooltip(source.title.clone())
+                            .disabled(pending)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.request_project_web_source(Some(id.clone()), None, cx)
+                            })).into_any_element(),
+                        chrome,
+                    ).into_any_element()
+                }), chrome)))
                 .when_some(preview, |panel, source| {
                     let capture = source.source.capture();
                     let sections: [(&str, &str); 2] = [

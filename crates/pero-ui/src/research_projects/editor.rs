@@ -5,44 +5,33 @@ impl Workbench {
         let Some(editor) = self.active_research_editor() else {
             return div().into_any_element();
         };
-        let p = &pero_theme::UiAppearance::global(cx).palette.clone();
+        let chrome = Chrome::from_app(cx);
+        let p = chrome.palette;
         let saving = (self.research.pending.is_some()
             || self.research.resolving_workspace.is_some())
             && self.error.is_none();
         let goal_only = editor.mode == ProjectEdit::Goal;
         let field = |label: &str, id: &str, element: AnyElement| {
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(4.))
-                .child(div().text_color(p.text_muted).child(label.to_string()))
-                .child(
-                    div()
-                        .relative()
-                        .child(element)
-                        .child(self.view_bounds.projects.probe(id.to_string())),
-                )
+            pero_theme::settings_field(
+                label.to_owned(), None,
+                div().relative().child(element)
+                    .child(self.view_bounds.projects.probe(id.to_string())).into_any_element(),
+                chrome,
+            )
         };
-        div()
-            .id("research-editor")
-            .w_full()
-            .max_w(px(760.))
-            .py(px(12.))
-            .flex()
-            .flex_col()
-            .gap(px(12.))
+        let body = div().id("research-editor").flex().flex_col()
             .when(!goal_only, |el| {
                 el.child(field(
                     self.t("research.title"),
                     "research-title",
-                    pero_theme::WorkbenchStyle::input(Input::new(&editor.title), cx)
+                    pero_theme::settings_input(Input::new(&editor.title), chrome, cx)
                         .aria_label(self.t("research.title"))
                         .disabled(saving)
                         .into_any_element(),
                 ))
             })
             .when(editor.mode != ProjectEdit::Details, |el| {
-                el.child(
+                el.child(div().px(chrome.geo(pero_theme::SPACE_16)).child(
                     div()
                         .flex()
                         .items_center()
@@ -107,13 +96,13 @@ impl Workbench {
                         )
                         .child(self.view_bounds.projects.probe("research-goal".into()))
                         .into_any_element()
-                })
+                }))
             })
             .when(!goal_only, |el| {
                 el.child(field(
                     self.t("research.workspace"),
                     "research-workspace",
-                    pero_theme::WorkbenchStyle::input(Input::new(&editor.workspace), cx)
+                    pero_theme::settings_input(Input::new(&editor.workspace), chrome, cx)
                         .aria_label(self.t("research.workspace"))
                         .disabled(saving)
                         .into_any_element(),
@@ -135,30 +124,22 @@ impl Workbench {
                     )
                 },
             )
-            .child(
-                div()
-                    .flex()
-                    .gap(px(8.))
-                    .child(
-                        Button::new("research-save")
-                            .primary()
-                            .label(self.t(if goal_only {
+            .child(pero_theme::settings_actions([
+                        action_button("research-save", self.t(if goal_only {
                                 "content.save"
                             } else {
                                 "research.save"
-                            }))
+                            }), ActionKind::Primary, chrome, cx)
                             .loading(saving)
                             .disabled(saving)
                             .relative()
                             .child(self.view_bounds.projects.probe("save".into()))
-                            .on_click(cx.listener(|this, _, _, cx| this.save_research_editor(cx))),
-                    )
-                    .child(
-                        Button::new("research-cancel")
+                            .on_click(cx.listener(|this, _, _, cx| this.save_research_editor(cx)))
+                            .into_any_element(),
+                        action_button("research-cancel", self.t("worker.local.cancel"),
+                            ActionKind::Ghost, chrome, cx)
                             .relative()
                             .child(self.view_bounds.projects.probe("edit-cancel".into()))
-                            .ghost()
-                            .label(self.t("worker.local.cancel"))
                             .disabled(saving)
                             .on_click(cx.listener(|this, _, _, cx| {
                                 let source = this
@@ -189,9 +170,8 @@ impl Workbench {
                                     this.research.resolving_workspace = None;
                                 }
                                 cx.notify();
-                            })),
-                    ),
-            )
-            .into_any_element()
+                            })).into_any_element(),
+            ], chrome));
+        settings_panel(body.into_any_element(), chrome).into_any_element()
     }
 }
