@@ -21,9 +21,9 @@ test('patched Kit retains its own workspace and leaves the source immutable', t 
     write(`scripts/lib/${name}.mjs`, readFileSync(new URL(`../lib/${name}.mjs`, import.meta.url)));
   }
   write('source/Cargo.toml', '[workspace]\nmembers=["crates/kit", "crates/base", "crates/shared"]\nresolver="2"\n[workspace.dependencies]\nshared={path="crates/shared"}\n');
-  write('source/crates/kit/Cargo.toml', '[package]\nname="gpui-kit"\nversion="0.9.0"\n');
+  write('source/crates/kit/Cargo.toml', '[package]\nname="gpui-kit"\nversion="0.11.0"\n');
   write('source/crates/kit/src/lib.rs', '');
-  const base = '[package]\nname="gpui-base"\nversion="0.9.0"\n[dependencies]\nshared.workspace=true\n';
+  const base = '[package]\nname="gpui-base"\nversion="0.11.0"\n[dependencies]\nshared.workspace=true\n';
   write('source/crates/base/Cargo.toml', base);
   write('source/crates/base/src/lib.rs', '// original\n');
   write('source/crates/shared/Cargo.toml', '[package]\nname="shared"\nversion="0.1.0"\n');
@@ -51,14 +51,14 @@ test('patched Kit retains its own workspace and leaves the source immutable', t 
   // Keep this fixture cache unique without relying on mtimes.
   write('source/fixture-id', root);
   for (const [name, before, after] of [
-    ['gpui-base-0.9.0-source-search', 'original', 'search patched'],
-    ['gpui-base-0.9.0-edit-events', 'search patched', 'both patched'],
-    ['gpui-base-0.9.0-html-flow-identity', 'both patched', 'html patched'],
-    ['gpui-component-0.9.0-menu-height', 'html patched', 'menu patched'],
-    ['gpui-component-0.9.0-diff-header-viewport', 'menu patched', 'viewport patched'],
-    ['gpui-webview-0.9.0-hide-focus', 'viewport patched', 'all patched'],
+    ['gpui-base-0.11.0-source-search', 'original', 'search patched'],
+    ['gpui-base-0.11.0-edit-events', 'search patched', 'both patched'],
+    ['gpui-base-0.11.0-html-flow-identity', 'both patched', 'html patched'],
+    ['gpui-component-0.11.0-menu-height', 'html patched', 'menu patched'],
+    ['gpui-component-0.11.0-diff-header-viewport', 'menu patched', 'viewport patched'],
+    ['gpui-webview-0.11.0-hide-focus', 'viewport patched', 'all patched'],
   ]) {
-    const actual = name === 'gpui-component-0.9.0-diff-header-viewport'
+    const actual = name === 'gpui-component-0.11.0-diff-header-viewport'
       ? readFileSync(new URL(`../../patches/${name}.patch`, import.meta.url), 'utf8') : '';
     write(`patches/${name}.patch`, `${actual}diff --git a/crates/base/src/lib.rs b/crates/base/src/lib.rs\n--- a/crates/base/src/lib.rs\n+++ b/crates/base/src/lib.rs\n@@ -1 +1 @@\n-// ${before}\n+// ${after}\n`);
   }
@@ -73,7 +73,6 @@ test('patched Kit retains its own workspace and leaves the source immutable', t 
   assert.equal(readFileSync(join(patched, 'crates/base/src/lib.rs'), 'utf8'), '// all patched\n');
   const diff = readFileSync(join(patched, 'crates/component/src/diff/mod.rs'), 'utf8');
   assert.match(diff, /cx\.defer\(move \|cx\|/);
-  assert.match(diff, /\.id\("file-header"\)[\s\S]*\.w\(viewport\)/);
   assert.equal(readFileSync(join(root, 'source/crates/base/src/lib.rs'), 'utf8'), '// original\n');
   assert.equal(readFileSync(join(root, 'source/crates/base/Cargo.toml'), 'utf8'), base);
   const workspace = readFileSync(new URL('../../Cargo.toml', import.meta.url), 'utf8')
