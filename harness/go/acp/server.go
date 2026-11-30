@@ -255,7 +255,17 @@ func (s *Server) Serve(ctx context.Context, input io.Reader, output io.Writer) e
 		wait.Add(1)
 		go func() {
 			defer wait.Done()
-			result, rpcErr := s.handle(ctx, message)
+			requestCtx := ctx
+			var background *goalBackgroundReply
+			if s.goal && message.Method == "session/prompt" {
+				background = &goalBackgroundReply{id: message.ID}
+				requestCtx = context.WithValue(ctx, goalBackgroundKey{}, background)
+			}
+			result, rpcErr := s.handle(requestCtx, message)
+			if background != nil && background.sent {
+				s.finishGoalBackground(background, result, rpcErr)
+				return
+			}
 			_ = s.writer.write(response{JSONRPC: "2.0", ID: message.ID, Result: result, Error: rpcErr})
 		}()
 	}
@@ -393,6 +403,16 @@ func (s *Server) handle(ctx context.Context, message request) (any, *rpcError) {
 		var params PromptParams
 		if err := decodeParams(message.Params, &params); err != nil {
 			return nil, invalid(err.Error())
+		}
+		if reply, _ := ctx.Value(goalBackgroundKey{}).(*goalBackgroundReply); reply != nil {
+			if raw, ok := params.Meta[goalBackgroundCapability]; ok {
+				if string(raw) != "true" && string(raw) != "false" {
+					return nil, invalid("pero.goalBackground must be a boolean")
+				}
+				if string(raw) == "true" {
+					reply.sessionID = params.SessionID
+				}
+			}
 		}
 		stop, err := s.prompt(ctx, params)
 		if err != nil {

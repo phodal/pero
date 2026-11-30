@@ -52,6 +52,7 @@ func (s *Server) extensionCapabilities() map[string]int {
 	}
 	if s.goal {
 		result[hostPromptContextCapability] = 1
+		result[goalBackgroundCapability] = 1
 	}
 	if s.questionTools {
 		result[UserQuestionsCapability] = 1

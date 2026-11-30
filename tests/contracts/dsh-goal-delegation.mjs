@@ -45,7 +45,7 @@ async function acp(run) {
   const done = once(child, 'close');
   let id = 0, killed = false;
   const waiters = new Map();
-  const replies = [];
+  const replies = [], notifications = [];
   child.once('close', () => {
     for (const [id, reply] of waiters) reply({id,error:{message:'ACP process exited'}});
   });
@@ -54,6 +54,7 @@ async function acp(run) {
     const message = JSON.parse(line);
     if (message.method === 'session/update' && message.params.update.sessionUpdate === 'agent_message_chunk')
       replies.push(message.params.update.content.text);
+    if (message.method === '_pero/goal/background_finished') notifications.push(message.params);
     waiters.get(message.id)?.(message);
   });
   const rpc = (method, params) => new Promise((ok, fail) => {
@@ -68,14 +69,14 @@ async function acp(run) {
     child.stdin.write(JSON.stringify({jsonrpc:'2.0', id:request, method, params})+'\n');
   });
   try {
-    await rpc('initialize',{protocolVersion:1, clientCapabilities:{}});
+    const init = await rpc('initialize',{protocolVersion:1, clientCapabilities:{}});
     const cancel = sessionId => child.stdin.write(JSON.stringify({jsonrpc:'2.0', method:'session/cancel', params:{sessionId}})+'\n');
     const crash = async () => {
       killed = child.kill('SIGKILL');
       assert.ok(killed, 'the running ACP child must receive SIGKILL');
       await done;
     };
-    await run({rpc, replies, cancel, crash, prompt:async (sessionId, text, ...steps) => {
+    await run({rpc, replies, notifications, init, cancel, crash, prompt:async (sessionId, text, ...steps) => {
       scripts.push(...steps);
       assert.equal((await rpc('session/prompt',{sessionId, prompt:[{type:'text',text}]})).stopReason, 'end_turn');
       assert.deepEqual(errors, []);
@@ -325,6 +326,54 @@ try {
     await prompt(interrupted.id,'/goal resume',
       {update:true,text:/Goal round 2\/4/,call:() => ['update_goal',{goal_id:interruptedGoalID,revision:interruptedRevision+1,action:'complete'}]},
       {final:true});
+  });
+  let backgroundID, backgroundGoal;
+  await acp(async ({rpc,notifications,init,cancel}) => {
+    assert.equal(init.agentCapabilities._meta['pero.goalBackground'],1);
+    backgroundID = (await rpc('session/new',options)).sessionId;
+    const current = {sessionId:backgroundID, prompt:[{type:'text',text:'/goal status'}]};
+    const beforeMalformed = count;
+    await assert.rejects(rpc('session/prompt',{...current,_meta:{'pero.goalBackground':'true'}}),/must be a boolean/);
+    assert.equal(count,beforeMalformed);
+    let roundStarted;
+    const admitted = new Promise(resolve => { roundStarted = resolve; });
+    scripts.push(
+      {create:true,update:true,call:() => ['create_goal',{objective:'Run two detached fixture rounds',max_goal_rounds:2}]},
+      {update:true,text:/Goal round 1\/2/,reply:'Round one passed'},
+      {update:true,text:/Goal round 2\/2/,hold:roundStarted},
+    );
+    const start = await rpc('session/prompt',{sessionId:backgroundID,
+      prompt:[{type:'text',text:'/goal delegate Create a two-round fixture Goal.'}],
+      _meta:{'pero.goalBackground':true}});
+    assert.equal(start.stopReason,'end_turn','background admission must respond while round two can still be held');
+    assert.equal(start._meta['pero.goalBackground'],true);
+    let hardDeadline;
+    try {
+      await Promise.race([admitted,new Promise((_,reject) => {
+        hardDeadline=setTimeout(() => reject(Error('background round did not start')),4000);
+      })]);
+    } finally { clearTimeout(hardDeadline); }
+    await assert.rejects(rpc('session/prompt',{sessionId:backgroundID,prompt:[{type:'text',text:'Do not run concurrently'}]}),/active prompt/);
+    cancel(backgroundID);
+    for (let i=0; notifications.length===0 && i<100; i++) await new Promise(resolve => setTimeout(resolve,20));
+    assert.equal(notifications.length,1);
+    assert.equal(notifications[0].sessionId,backgroundID);
+    assert.deepEqual(notifications[0].result,{stopReason:'cancelled'});
+    assert.equal(typeof notifications[0].requestId,'number');
+    const events = await journal(backgroundID);
+    const admittedFacts = events.filter(({type})=>type==='pero/goal/admitted').map(({data})=>data);
+    assert.deepEqual(admittedFacts.map(x=>x.number),[1,2]);
+    backgroundGoal=admittedFacts[0].goalId;
+    assert.deepEqual(events.filter(({type})=>type==='pero/goal/stopped').map(({data})=>data),
+      [{goalId:backgroundGoal,revision:1,nextRevision:2,reason:'paused',by:'operator'}]);
+  });
+  await acp(async ({rpc,prompt}) => {
+    const beforeLoad = count;
+    await rpc('session/resume',{...options,sessionId:backgroundID});
+    assert.equal(count,beforeLoad,'background authority does not survive reconnect');
+    await prompt(backgroundID,'Read the paused background Goal.',...read(({goal,activation}) => {
+      assert.deepEqual([goal.id,goal.revision,goal.roundsStarted,goal.phase,activation],[backgroundGoal,2,2,'paused','disarmed']);
+    }));
   });
   for (const {id,goalRef,action} of settled) {
     const stops = (await journal(id)).flatMap(({type,data}) => type === 'pero/goal/stopped' ? [data] : []);

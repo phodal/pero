@@ -123,7 +123,8 @@ func TestGoalACPExplicitResumeAndCap(t *testing.T) {
 	events := record.agent.Session().Events()
 	checkpoint := foldGoal(events)
 	view := checkpoint.toolView(false)
-	if checkpoint.ref() != ref || checkpoint.Rounds != 1 || checkpoint.StopBy != goalStopOperator ||
+	pausedRef := goalRef{GoalID: ref.GoalID, Revision: ref.Revision + 1}
+	if checkpoint.ref() != pausedRef || checkpoint.Rounds != 1 || checkpoint.StopBy != goalStopOperator ||
 		view.Goal == nil || view.Goal.Phase != "paused" || view.Activation != "disarmed" {
 		t.Fatalf("operator Stop did not persist the admitted Goal as paused: %+v", checkpoint)
 	}
@@ -131,14 +132,14 @@ func TestGoalACPExplicitResumeAndCap(t *testing.T) {
 	for _, event := range events {
 		var stop goalStop
 		if event.Type == goalStopped && json.Unmarshal(event.Data, &stop) == nil && stop.goalRef == ref &&
-			stop.By == goalStopOperator && stop.Reason == string(goalPaused) {
+			stop.By == goalStopOperator && stop.Reason == string(goalPaused) && stop.NextRevision == pausedRef.Revision {
 			pauses++
 		}
 	}
 	if pauses != 1 {
 		t.Fatalf("operator Stop wrote %d pause markers, want one", pauses)
 	}
-	if _, err := planGoalMutation(checkpoint, goalMutationArgs{Action: "resume", ID: ref.GoalID, Revision: ref.Revision}, ""); err == nil || !strings.Contains(err.Error(), "only the operator") {
+	if _, err := planGoalMutation(checkpoint, goalMutationArgs{Action: "resume", ID: ref.GoalID, Revision: pausedRef.Revision}, ""); err == nil || !strings.Contains(err.Error(), "only the operator") {
 		t.Fatalf("delegated model resume should not rearm an operator-paused Goal: %v", err)
 	}
 	assertStartRejected := func() {

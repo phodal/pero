@@ -100,7 +100,7 @@ func (g goalState) clearRef() goalRef {
 	return ref
 }
 
-// A direct operator pause advances the Goal reference without changing its
+// An operator pause advances the Goal reference without changing its
 // definition or consuming a round. Older stop events retain their revision.
 func (g *goalState) applyStop(stop goalStop) bool {
 	if g.ID == "" || stop.goalRef.normalized() != g.ref() {
@@ -347,7 +347,7 @@ func (s *Server) runGoalRounds(ctx context.Context, record *activeSession, state
 		record.mu.Unlock()
 		if operatorStop {
 			resultErr = errors.Join(resultErr, s.stopGoal(settleCtx, record, state.ref(),
-				goalStop{Reason: string(goalPaused), By: goalStopOperator}))
+				goalStop{Reason: string(goalPaused), By: goalStopOperator, NextRevision: state.ref().Revision + 1}))
 		}
 	}()
 	source, _ := json.Marshal(struct {

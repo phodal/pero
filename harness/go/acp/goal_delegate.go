@@ -176,6 +176,9 @@ func (s *Server) settleDelegatedGoal(ctx context.Context, record *activeSession,
 		return result, s.stopGoal(ctx, record, m.before, goalStop{Reason: m.state.Stop, By: m.state.StopBy, Detail: m.state.StopDetail})
 	}
 	if m.arm {
+		if err := s.acknowledgeGoalBackground(ctx); err != nil {
+			return result, err
+		}
 		var err error
 		result.Reason, err = s.runGoalRounds(ctx, record, m.state)
 		return result, err
