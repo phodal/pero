@@ -8,14 +8,14 @@ import { run } from './run.mjs';
 
 const target = resolve(root, process.env.CARGO_TARGET_DIR || 'target');
 mkdirSync(target, { recursive: true });
-const patch = resolve(root, 'patches/gpui-fast-0.1.13-a11y-prepaint-rollback.patch');
+const patch = resolve(root, 'patches/gpui-fast-0.1.19-a11y-prepaint-rollback.patch');
 const digest = createHash('sha256').update(readFileSync(patch)).digest('hex');
-export const fastBackend = resolve(realpathSync(target), `patched-dependencies/gpui-fast-0.1.13-${digest.slice(0,12)}`);
+export const fastBackend = resolve(realpathSync(target), `patched-dependencies/gpui-fast-0.1.19-${digest.slice(0,12)}`);
 
 export async function prepareFastBackend() {
   const stamp = resolve(fastBackend, '.pero-patch');
   if (existsSync(stamp) && readFileSync(stamp, 'utf8') === digest) return;
-  const name = 'gpui-fast-0.1.13.crate';
+  const name = 'gpui-fast-0.1.19.crate';
   const cache = resolve(process.env.CARGO_HOME || resolve(homedir(), '.cargo'), 'registry/cache');
   const cached = existsSync(cache) && readdirSync(cache)
     .map(directory => resolve(cache, directory, name)).find(path => existsSync(path));
@@ -26,7 +26,7 @@ export async function prepareFastBackend() {
     if (!response.ok) throw new Error(`Cannot fetch ${name}: ${response.status}`);
     archive = Buffer.from(await response.arrayBuffer());
   }
-  if (createHash('sha256').update(archive).digest('hex') !== '7ee67914f779fdcfce4c7f59f6ba8fa68f680bd137648b25a801cd5d9cb1b8ab') {
+  if (createHash('sha256').update(archive).digest('hex') !== '4c5e62370ab67c28a7fcb865fa3521cc8dbcfbd52ed7bb38fa81e75db4ee4c30') {
     throw new Error(`${name} does not match the pinned crates.io checksum`);
   }
   rmSync(fastBackend, { recursive: true, force: true });

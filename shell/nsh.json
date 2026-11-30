@@ -1,0 +1,20 @@
+{
+  "name": "Pero Research Workspace",
+  "id": "dev.pero.research-workspace",
+  "version": "0.1.0",
+  "build": 1,
+  "capabilities": {
+    "network": {
+      "http": [
+        { "host": "*", "schemes": ["https"], "methods": ["GET", "POST"], "pathPrefixes": ["/api/client/v1/"] },
+        { "host": "127.0.0.1", "schemes": ["http"], "methods": ["GET", "POST"], "pathPrefixes": ["/api/client/v1/"] },
+        { "host": "localhost", "schemes": ["http"], "methods": ["GET", "POST"], "pathPrefixes": ["/api/client/v1/"] }
+      ]
+    },
+    "picker": true,
+    "fs": { "read": ["${dataDir}"], "write": ["${dataDir}"] },
+    "webview": { "hosts": [] },
+    "openUrl": { "schemes": ["https"] }
+  },
+  "ios": { "privacyManifest": { "NSPrivacyTracking": false } }
+}

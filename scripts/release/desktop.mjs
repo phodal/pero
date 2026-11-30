@@ -10,7 +10,7 @@ import { withMountedMacOSDmg } from '../lib/macos-dmg.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
 const taskCenter = 'https://app.openpero.com';
-const kitRevision = '7591a35eced761e3613c01e71ff04c10129dae1a';
+const kitRevision = 'e97fe438129c5e4ccab504f2e6fafd9a4e396bba';
 const tag = process.env.RELEASE_TAG || null;
 const operation = process.argv[2];
 const localSmoke = operation === 'smoke' && process.env.GITHUB_ACTIONS !== 'true';
