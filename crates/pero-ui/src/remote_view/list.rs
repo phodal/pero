@@ -148,26 +148,27 @@ impl Workbench {
             .flex_wrap()
             .gap(px(6.))
             .when(self.remote.client(), |el| {
-                el.children(
+                el.child(pero_theme::segmented_track(chrome).children(
                     ["remote.available", "remote.mine", "filter.all"]
                         .into_iter()
                         .enumerate()
                         .map(|(i, key)| {
-                            Button::new(("remote-filter", i))
-                                .ghost()
-                                .xsmall()
-                                .label(self.t(key))
-                                .selected(self.remote.filter == i)
-                                .toggled(self.remote.filter == i)
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.remote.filter = i;
-                                    cx.notify();
-                                }))
+                            pero_theme::segmented_option(
+                                ("remote-filter", i),
+                                self.t(key),
+                                self.remote.filter == i,
+                                chrome,
+                                cx,
+                            )
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.remote.filter = i;
+                                cx.notify();
+                            }))
                         }),
-                )
+                ))
             })
             .when(!self.remote.repositories().is_empty(), |el| {
-                el.children(
+                el.child(pero_theme::segmented_track(chrome).children(
                     [
                         ("", "filter.all"),
                         ("github", "remote.issues"),
@@ -176,20 +177,22 @@ impl Workbench {
                     .into_iter()
                     .enumerate()
                     .map(|(i, (kind, key))| {
-                        Button::new(("remote-source-filter", i))
-                            .ghost()
-                            .xsmall()
-                            .label(self.t(key))
-                            .toggled(string(&self.remote.data, "source_kind") == kind)
-                            .disabled(loading)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.command(
-                                    json!({"action":"remote_filter","source_kind":kind,"tag":""}),
-                                    cx,
-                                )
-                            }))
+                        pero_theme::segmented_option(
+                            ("remote-source-filter", i),
+                            self.t(key),
+                            string(&self.remote.data, "source_kind") == kind,
+                            chrome,
+                            cx,
+                        )
+                        .disabled(loading)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.command(
+                                json!({"action":"remote_filter","source_kind":kind,"tag":""}),
+                                cx,
+                            )
+                        }))
                     }),
-                )
+                ))
             });
         let header = div()
             .h(px(38.))
@@ -341,7 +344,7 @@ impl Workbench {
         Button::new(("remote-task", i))
             .ghost()
             .w_full()
-            .h(px(56.))
+            .h(px(pero_theme::ROW_NAV))
             .selected(chosen)
             .toggled(chosen)
             .when(chosen, |el| el.bg(p.accent_soft))

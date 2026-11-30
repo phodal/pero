@@ -330,8 +330,9 @@ pub fn list_row(
         .w_full()
         .min_w_0()
         .rounded(chrome.geo(RADIUS_SELECTION))
+        .min_h(chrome.geo(ROW_NAV))
+        .h(chrome.geo(ROW_NAV))
         .px(chrome.geo(SPACE_12))
-        .py(chrome.geo(SPACE_8))
         .flex()
         .items_center()
         .gap(chrome.geo(SPACE_8))
@@ -520,8 +521,8 @@ pub fn settings_row(
     let caption = setting_help(&label, caption);
     div()
         .min_h(chrome.geo(ROW_NAV))
+        .h(chrome.geo(ROW_NAV))
         .px(chrome.geo(SPACE_16))
-        .py(chrome.geo(SPACE_8))
         .flex()
         .items_center()
         .gap(chrome.geo(ICON_GAP))
@@ -553,8 +554,8 @@ pub fn settings_check(
     let comment = setting_help(&label, comment);
     div()
         .min_h(chrome.geo(ROW_NAV))
+        .h(chrome.geo(ROW_NAV))
         .px(chrome.geo(SPACE_16))
-        .py(chrome.geo(SPACE_8))
         .flex()
         .items_center()
         .gap(chrome.geo(SPACE_12))
@@ -596,8 +597,8 @@ pub fn settings_status(
     let value = setting_help(&label, Some(value.into()));
     div()
         .min_h(chrome.geo(ROW_NAV))
+        .h(chrome.geo(ROW_NAV))
         .px(chrome.geo(SPACE_16))
-        .py(chrome.geo(SPACE_8))
         .flex()
         .items_center()
         .justify_between()
@@ -614,7 +615,7 @@ pub fn settings_status(
                 .min_w_0()
                 .max_w(relative(0.56))
                 .text_right()
-                .whitespace_normal()
+                .text_ellipsis()
                 .text_size(chrome.text(TYPE_CAPTION))
                 .text_color(chrome.palette.text_muted)
                 .child(value)
@@ -660,6 +661,45 @@ pub fn settings_actions(actions: impl IntoIterator<Item = AnyElement>, chrome: C
         .items_center()
         .gap(chrome.geo(SPACE_8))
         .children(actions)
+}
+
+/// Local/cloud and cloud filters share one muted track. The track radius is 10
+/// and the segment radius is 7; the scale's nearest steps are 12/8 and 8/6.
+pub fn segmented_track(chrome: Chrome) -> Div {
+    div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .p(px(3.))
+        .rounded(px(10.))
+        .bg(chrome.palette.surface_muted)
+}
+
+pub fn segmented_option(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    selected: bool,
+    chrome: Chrome,
+    cx: &App,
+) -> Button {
+    let fill = if selected { chrome.palette.surface } else { chrome.palette.text.opacity(0.) };
+    let foreground = if selected { chrome.palette.text } else { chrome.palette.text_muted };
+    Button::new(id)
+        .custom(
+            ButtonCustomVariant::new(cx)
+                .color(fill)
+                .foreground(foreground)
+                .hover(if selected { chrome.palette.surface } else { wash(chrome) })
+                .active(chrome.palette.surface),
+        )
+        .selected(selected)
+        .toggled(selected)
+        .small()
+        .h(chrome.geo(ROW_SUB))
+        .px(px(10.))
+        .rounded(px(7.))
+        .border_0()
+        .label(label)
 }
 
 /// One outline per related settings section.

@@ -118,35 +118,24 @@ impl Workbench {
                                 )),
                             )
                         })
-                        .child(
-                            Button::new("task-location")
-                                .ghost()
-                                .small()
-                                .label(sources[usize::from(cloud)])
-                                .dropdown_caret(true)
-                                .dropdown_menu_with_anchor(
-                                    Anchor::BottomLeft,
-                                    move |menu, _, _| {
-                                        sources.into_iter().enumerate().fold(
-                                            menu,
-                                            |menu, (index, label)| {
-                                                let owner = owner.clone();
-                                                menu.item(
-                                                    PopupMenuItem::new(label)
-                                                        .checked((index == 1) == cloud)
-                                                        .on_click(move |_, _, cx| {
-                                                            let _ = owner.update(cx, |this, cx| {
-                                                                this.local_roadmap.show_cloud =
-                                                                    index == 1;
-                                                                cx.notify();
-                                                            });
-                                                        }),
-                                                )
-                                            },
-                                        )
-                                    },
-                                ),
-                        )
+                        .child(pero_theme::segmented_track(chrome).children(
+                            sources.into_iter().enumerate().map(|(index, label)| {
+                                let owner = owner.clone();
+                                pero_theme::segmented_option(
+                                    ("task-location", index),
+                                    label,
+                                    (index == 1) == cloud,
+                                    chrome,
+                                    cx,
+                                )
+                                .on_click(move |_, _, cx| {
+                                    let _ = owner.update(cx, |this, cx| {
+                                        this.local_roadmap.show_cloud = index == 1;
+                                        cx.notify();
+                                    });
+                                })
+                            }),
+                        ))
                         .child(section_header("project-tasks-heading", self.t("nav.tasks"), [], chrome).flex_1())
                         .when(!cloud, |el| {
                             el.child(
@@ -587,8 +576,7 @@ impl Workbench {
                             Button::new(("local-roadmap-item", line))
                                 .ghost()
                                 .w_full()
-                                .h_auto()
-                                .min_h(px(30.))
+                                .h(px(pero_theme::ROW_NAV))
                                 .justify_start()
                                 .tooltip(format!("{} · L{line}", item.title))
                                 .accessibility_label(format!("{} · {}", item.title, self.t(label)))

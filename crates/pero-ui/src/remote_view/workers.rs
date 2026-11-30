@@ -116,7 +116,7 @@ impl Workbench {
                                     Button::new(("worker-open", index))
                                         .ghost()
                                         .w_full()
-                                        .h_auto()
+                                        .h(px(pero_theme::ROW_NAV))
                                         .p_0()
                                         .accessibility_label(description)
                                         .child(list_row(
@@ -347,7 +347,7 @@ impl Workbench {
                                     Button::new(("worker-server-toggle", server_index))
                                         .ghost()
                                         .w_full()
-                                        .h_auto()
+                                        .h(px(pero_theme::ROW_NAV))
                                         .p_0()
                                         .accessibility_label(format!(
                                             "{name}, {summary}, {}",
