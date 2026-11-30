@@ -220,6 +220,9 @@ func (s *Store) ClientWriteDelivery(ctx context.Context, client *Client, project
 		if err != nil {
 			return DeliveryRecord{}, err
 		}
+		if err := requireChangedVerificationTarget(ctx, tx, project, prior.VerificationTarget, manifest.VerificationTarget); err != nil {
+			return DeliveryRecord{}, err
+		}
 		state, err := loadDeliveryState(ctx, tx, prior)
 		if err != nil {
 			return DeliveryRecord{}, err
@@ -238,6 +241,9 @@ func (s *Store) ClientWriteDelivery(ctx context.Context, client *Client, project
 		return entry, tx.Commit(ctx)
 	}
 
+	if err := requireProjectWorker(ctx, tx, project, manifest.VerificationTarget); err != nil {
+		return DeliveryRecord{}, err
+	}
 	if request == "" || len(request) > 128 {
 		return DeliveryRecord{}, ErrDeliveryInput
 	}
@@ -260,6 +266,37 @@ func (s *Store) ClientWriteDelivery(ctx context.Context, client *Client, project
 		return DeliveryRecord{}, err
 	}
 	return entry, tx.Commit(ctx)
+}
+
+// requireProjectWorker accepts a nil target. A non-nil target must name a Worker
+// that exists and lists this Project; temporary ineligibility is checked later
+// at approval dispatch so a briefly unavailable Worker can be retried.
+func requireProjectWorker(ctx context.Context, tx pgx.Tx, project string, target *DeliveryVerificationTarget) error {
+	if target == nil {
+		return nil
+	}
+	var projects []string
+	err := tx.QueryRow(ctx, `SELECT projects FROM workers WHERE id=$1`, target.WorkerID).Scan(&projects)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(projects, project) {
+		return ErrForbidden
+	}
+	return nil
+}
+
+func requireChangedVerificationTarget(ctx context.Context, tx pgx.Tx, project string, prior, next *DeliveryVerificationTarget) error {
+	if next == nil {
+		return nil
+	}
+	if prior != nil && *prior == *next {
+		return nil
+	}
+	return requireProjectWorker(ctx, tx, project, next)
 }
 
 func (s *Store) ClientDeliveryEvidence(ctx context.Context, client *Client, project, id, kind string) (artifacts.Entry, error) {

@@ -9,10 +9,11 @@ import (
 )
 
 var (
-	ErrNotFound  = errors.New("not found")
-	ErrConflict  = errors.New("operation conflicts with current state or receipt")
-	ErrForbidden = errors.New("worker is not authorized for this operation")
-	ErrLease     = errors.New("execution lease is no longer valid")
+	ErrNotFound           = errors.New("not found")
+	ErrConflict           = errors.New("operation conflicts with current state or receipt")
+	ErrForbidden          = errors.New("worker is not authorized for this operation")
+	ErrVerificationTarget = errors.New("verification target Worker is missing or not authorized for this Project")
+	ErrLease              = errors.New("execution lease is no longer valid")
 )
 
 type Spec struct {

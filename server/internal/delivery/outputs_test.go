@@ -109,6 +109,25 @@ func TestDeliveryTransitions(t *testing.T) {
 			next.Verification = &verify
 			return state.Append(next, bound)
 		}, nil},
+		{"pending delivery can replace or clear the verification target", func(state State) error {
+			state.VerificationTarget = &target
+			next := state.Manifest
+			replaced := VerificationTarget{WorkerID: "other-worker", WorkspaceKey: "verification", AgentID: "verifier"}
+			next.VerificationTarget = &replaced
+			if err := state.Append(next, Run{}); err != nil {
+				return err
+			}
+			cleared := state.Manifest
+			cleared.VerificationTarget = nil
+			return state.Append(cleared, Run{})
+		}, nil},
+		{"decided delivery freezes the verification target", func(state State) error {
+			state.VerificationTarget = &target
+			state.Decision = &Decision{Review: review, ReviewerID: "reviewer"}
+			next := state.Manifest
+			next.VerificationTarget = &VerificationTarget{WorkerID: "other-worker", WorkspaceKey: "verification", AgentID: "verifier"}
+			return state.Append(next, Run{})
+		}, ErrConflict},
 		{"an automatic verifier cannot be replaced by a manually dispatched Run", func(state State) error {
 			state.VerificationTarget = &target
 			state.Outputs[Proposal] = OutputRef{RunID: analysis.RunID}

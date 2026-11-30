@@ -114,14 +114,16 @@ func (m Manifest) Validate(creating bool) error {
 	return nil
 }
 
-// preserve preserves the published baseline and evidence.
-func (m Manifest) preserve(prior Manifest) error {
+// preserve preserves the published baseline and evidence. The verification
+// target may change or clear only while the Delivery is still pending a
+// decision; after approval or rejection it stays frozen.
+func (m Manifest) preserve(prior Manifest, decided bool) error {
 	if m.Title != prior.Title || m.BaseSHA != prior.BaseSHA ||
 		(prior.CampaignID != "" && prior.CampaignID != m.CampaignID) {
 		return ErrConflict
 	}
-	if (m.VerificationTarget == nil) != (prior.VerificationTarget == nil) ||
-		(m.VerificationTarget != nil && *m.VerificationTarget != *prior.VerificationTarget) {
+	if decided && ((m.VerificationTarget == nil) != (prior.VerificationTarget == nil) ||
+		(m.VerificationTarget != nil && *m.VerificationTarget != *prior.VerificationTarget)) {
 		return ErrConflict
 	}
 	for _, pair := range [][2]*runref.Ref{{prior.Analysis, m.Analysis}, {prior.AnalysisRetry, m.AnalysisRetry}, {prior.Implementation, m.Implementation}, {prior.Verification, m.Verification}} {

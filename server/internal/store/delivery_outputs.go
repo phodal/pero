@@ -154,6 +154,8 @@ func (s *Store) ClientReviewDelivery(ctx context.Context, client *Client, projec
 }
 
 func dispatchDeliveryVerification(ctx context.Context, tx pgx.Tx, client *Client, project string, dispatch delivery.VerificationDispatch) error {
+	// Trial receipt and Task are owned by the approving client; OperationID is
+	// Delivery-scoped (see VerificationDispatch.OperationID).
 	op, err := client.TrialOperation(project, dispatch.OperationID())
 	if err != nil {
 		return err
@@ -172,6 +174,11 @@ func dispatchDeliveryVerification(ctx context.Context, tx pgx.Tx, client *Client
 	}}
 	receipt, created, err := ensureTrialRunTx(ctx, tx, op, input)
 	if err != nil {
+		// ErrWorkerIneligible stays retryable. Missing or foreign Workers are
+		// not the approver's permission fault; recover by changing the target.
+		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) {
+			return ErrVerificationTarget
+		}
 		return err
 	}
 	if !created {

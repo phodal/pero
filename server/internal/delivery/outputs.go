@@ -109,12 +109,15 @@ type State struct {
 }
 
 func (state State) Append(next Manifest, run Run) error {
-	if err := next.preserve(state.Manifest); err != nil {
+	if err := next.preserve(state.Manifest, state.Decision != nil); err != nil {
 		return err
 	}
 	if len(state.Outputs) != 0 && next.hasArtifacts() {
 		return ErrConflict
 	}
+	// With a verification_target, only the approval transaction may attach
+	// Verification; manual Append is rejected here so permitsVerification can
+	// trust the tag check alone for auto-dispatched Runs.
 	if state.VerificationTarget != nil && state.Verification == nil && next.Verification != nil {
 		return ErrConflict
 	}
@@ -193,6 +196,10 @@ type VerificationDispatch struct {
 	PatchSHA256 string
 }
 
+// OperationID is scoped to the Delivery. The trial receipt is recorded under
+// the approving client's identity, not the owner's; a prior independent trial
+// with this same operation id would conflict forever, so the id stays Delivery-
+// unique and is not reused for manual trials.
 func (dispatch VerificationDispatch) OperationID() string {
 	return dispatch.DeliveryID + "-verification"
 }
@@ -211,7 +218,9 @@ func (state State) permitsVerification(run Run) bool {
 		return false
 	}
 	deliveryTag, patchTag := verificationTags(state.ID, state.Decision.PatchSHA256)
-	// Automatic dispatch attaches the exact Run in the approval transaction.
+	// With verification_target, Append rejects any manually supplied Verification
+	// Run, so the tag check alone identifies the approval-transaction dispatch.
+	// Without a target, CreatedAt must still fall after the decision.
 	return (state.VerificationTarget != nil || run.CreatedAt.After(state.DecisionAt)) &&
 		slices.Contains(run.Tags, deliveryTag) && slices.Contains(run.Tags, patchTag)
 }
