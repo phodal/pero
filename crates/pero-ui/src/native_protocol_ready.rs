@@ -102,9 +102,25 @@ fn serve_loop(apps: NativeApps, addr_path: PathBuf, token: String) -> anyhow::Re
             };
             let body = error.to_string();
             let _ = write_http(&mut stream, status, "text/plain; charset=utf-8", body.as_bytes());
+            // A refused request may still have unread body bytes. Closing with
+            // them queued resets the connection and the caller loses the
+            // status, so half-close and drain (bounded by the read timeout).
+            let _ = stream.shutdown(std::net::Shutdown::Write);
+            drain(&mut stream);
         }
     }
     Ok(())
+}
+
+fn drain(stream: &mut TcpStream) {
+    let mut chunk = [0_u8; 4096];
+    let mut total = 0_usize;
+    while total <= 300_000 {
+        match stream.read(&mut chunk) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => total += n,
+        }
+    }
 }
 
 fn handle_client(apps: &NativeApps, stream: &mut TcpStream, token: &str) -> anyhow::Result<()> {
