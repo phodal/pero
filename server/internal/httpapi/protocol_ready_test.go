@@ -153,7 +153,8 @@ func TestProtocolReadyListen(t *testing.T) {
 func runBrowserHarness(t *testing.T, origin string, corpus readyCorpus) []string {
 	t.Helper()
 	script := filepath.Join(protocolRepoRoot(t), "web", "protocol-harness", "session.test.mjs")
-	command := exec.Command("node", "--test", script)
+	node := protocolNode(t)
+	command := exec.Command(node, "--test", script)
 	command.Env = append(os.Environ(), "PROTOCOL_READY_ORIGIN="+origin)
 	output, err := command.CombinedOutput()
 	t.Log(string(output))
@@ -178,6 +179,40 @@ type readyCorpus struct {
 	Remote       []struct {
 		ID string `json:"id"`
 	} `json:"remote"`
+}
+
+func protocolNode(t *testing.T) string {
+	t.Helper()
+	if raw := os.Getenv("PERO_NODE"); raw != "" {
+		bin, err := resolvePinnedNode(raw)
+		if err != nil {
+			t.Fatalf("PERO_NODE=%q: %v", raw, err)
+		}
+		if info, err := os.Stat(bin); err != nil || info.IsDir() {
+			t.Fatalf("PERO_NODE=%q resolved to %q: %v", raw, bin, err)
+		}
+		logProtocolNode(t, bin)
+		return bin
+	}
+	if os.Getenv("TEST_SRCDIR") != "" || os.Getenv("RUNFILES_DIR") != "" {
+		t.Fatal("under Bazel but PERO_NODE is unset; pass $(rlocationpath :protocol_node) from BUILD")
+	}
+	bin, err := exec.LookPath("node")
+	if err != nil {
+		t.Fatal("node not found on PATH")
+	}
+	logProtocolNode(t, bin)
+	return bin
+}
+
+func logProtocolNode(t *testing.T, bin string) {
+	t.Helper()
+	t.Logf("protocol node: %s", bin)
+	out, err := exec.Command(bin, "-p", "process.version").CombinedOutput()
+	if err != nil {
+		t.Fatalf("protocol node version: %v\n%s", err, out)
+	}
+	t.Logf("protocol node version: %s", strings.TrimSpace(string(out)))
 }
 
 func protocolRepoRoot(t *testing.T) string {
