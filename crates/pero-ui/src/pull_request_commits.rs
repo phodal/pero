@@ -24,12 +24,9 @@ impl Workbench {
             .text_size(chrome.text(pero_theme::TYPE_BODY))
             .font_weight(FontWeight::NORMAL);
         if snapshot.commits.items.is_empty() && snapshot.commits.error.is_none() {
-            list = list.child(
-                div()
-                    .p(px(pero_theme::SPACE_20))
-                    .text_color(p.text_muted)
-                    .child(self.t("pr.no_commits")),
-            );
+            list = list.child(pero_theme::empty_state_icon(
+                "icons/git-branch.svg", self.t("pr.no_commits"), None, chrome,
+            ));
         }
         for (index, commit) in snapshot.commits.items.iter().enumerate() {
             let (subject, details) = commit

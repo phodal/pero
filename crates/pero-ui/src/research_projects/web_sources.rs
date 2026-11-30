@@ -277,7 +277,7 @@ impl Workbench {
                     current && sources.is_empty() && !pending && view.error.is_none(),
                     |panel| {
                         panel.child(
-                            pero_theme::empty_state(self.t("research.web_sources_no_items"), None, chrome),
+                            pero_theme::empty_state_icon("icons/globe.svg", self.t("research.web_sources_no_items"), None, chrome),
                         )
                     },
                 )

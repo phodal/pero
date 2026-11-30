@@ -383,8 +383,8 @@ impl Workbench {
             })
             .when(inventory.is_some_and(<[_]>::is_empty) && !pending, |el| {
                 el.child(
-                    pero_theme::section_message(
-                        self.t("campaign.empty"), pero_theme::SettingMessage::Help, chrome,
+                    pero_theme::empty_state_icon(
+                        "icons/flask-conical.svg", self.t("campaign.empty"), None, chrome,
                     ),
                 )
             })

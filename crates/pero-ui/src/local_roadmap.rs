@@ -73,7 +73,8 @@ impl Workbench {
             return inspector_page("project-tasks", chrome)
                 .child(section_header("project-tasks-heading", self.t("nav.tasks"), [], chrome))
                 .child(settings_panel(div()
-                    .child(pero_theme::empty_state(
+                    .child(pero_theme::empty_state_icon(
+                        "icons/folder.svg",
                         self.t("research.directory_needed"),
                         None,
                         chrome,
@@ -332,8 +333,8 @@ impl Workbench {
                             .min_h_0()
                             .overflow_y_scroll()
                             .px(chrome.geo(pero_theme::SPACE_16))
-                            .when(visible.is_empty(), |el| el.child(pero_theme::empty_state(
-                                self.t("roadmap.empty"), None, chrome,
+                            .when(visible.is_empty(), |el| el.child(pero_theme::empty_state_icon(
+                                "icons/search.svg", self.t("roadmap.empty"), None, chrome,
                             )))
                             .when(!visible.is_empty(), |el| el.child(
                                 pero_theme::list_surface(chrome).children(
