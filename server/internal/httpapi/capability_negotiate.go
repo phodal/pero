@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/phodal/pero/server/internal/capabilitywire"
 )
@@ -56,10 +57,11 @@ func (a *API) negotiateCapability(w http.ResponseWriter, r *http.Request) {
 
 func capabilityError(code, capability, operation string) map[string]any {
 	body := map[string]any{"code": code, "message": "capability negotiation refused"}
-	if capability != "" {
+	// CapabilityError limits both fields to 64 runes; omit oversize diagnostics.
+	if capability != "" && utf8.RuneCountInString(capability) <= 64 {
 		body["capability"] = capability
 	}
-	if operation != "" {
+	if operation != "" && utf8.RuneCountInString(operation) <= 64 {
 		body["operation"] = operation
 	}
 	return body
