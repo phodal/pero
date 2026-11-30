@@ -94,13 +94,17 @@ class ProjectDelivery:
         ref = self.api.call("GET", self.route)["verification"]
         params = {"instance_id": "inbox-verifier-" + uuid4().hex, "generation": ref["generation"]}
         claim = worker.call("POST", "/api/worker/v1/claims",
-                               {"instance_id": params["instance_id"], "request_id": label})["run"]
+                            {"instance_id": params["instance_id"], "request_id": label})["run"]
         assert exact(claim) == ref
+        _, found, patch = claim["spec"]["prompt"].partition("\n\ncandidate.patch:\n")
+        assert found and patch
+        claimed_patch = self.output / "claimed-candidate.patch"
+        claimed_patch.write_bytes(patch.encode("utf-8"))
         route = f"/api/worker/v1/runs/{ref['run_id']}"
         report = self.output / "verified.json"
         verify = launch(sys.executable, "independent-verifier", (
             str(Path(__file__).with_name("verify-agent-delivery.py")), "--repo", str(repo),
-            "--patch", str(self.output / "candidate.patch"), "--approval", str(self.output / "approval.json"),
+            "--patch", str(claimed_patch), "--approval", str(self.output / "approval.json"),
             "--output", str(report),
         ))
 

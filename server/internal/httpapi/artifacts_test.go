@@ -461,7 +461,7 @@ func TestProjectDeliveryVerificationSurvivesLostReply(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 	digest := func(content string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(content))) }
-	base, patch := strings.Repeat("a", 40), "candidate patch"
+	base, patch := strings.Repeat("a", 40), strings.Repeat("x", 64*1024-1)+"\n"
 	manifest := store.DeliveryManifest{Title: "Durable verification", BaseSHA: base, Analysis: &analysis, Implementation: &implementation,
 		VerificationTarget: &store.DeliveryVerificationTarget{WorkerID: verifier.ID, WorkspaceKey: "verify", AgentID: "fixture"}}
 	collection := "/api/client/v1/projects/project/coding-deliveries"
@@ -548,6 +548,9 @@ func TestProjectDeliveryVerificationSurvivesLostReply(t *testing.T) {
 	claim, err := restartedDB.Claim(ctx, verifier.ID, "verifier", "first")
 	if err != nil || claim == nil || claim.Ref() != *original.Run {
 		t.Fatalf("worker claim did not use original Run: %+v, %v", claim, err)
+	}
+	if !strings.HasSuffix(claim.Spec.Prompt, patch) || !strings.Contains(claim.Spec.Prompt, review.PatchSHA256) {
+		t.Fatal("the original claim did not supply the exact approved patch and digest")
 	}
 	request(t, restarted, "POST", route+"/review", reviewerToken, review, "", 200)
 	if _, err := restartedDB.Complete(ctx, claim.ID, verifier.ID, "verifier", claim.Generation, store.Completion{Outcome: "succeeded"}); err != nil {

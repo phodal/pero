@@ -117,8 +117,9 @@ can be retried when the Worker is eligible. Reopening the Delivery shows the
 same Run after a lost approval response. A rejected decision creates no Run,
 and a Delivery without a target retains manual verification.
 
-The runner claims that exact Run, executes the independent verifier on a
-fresh detached checkout, and publishes the report to the same Delivery as the
+The runner claims that exact Run, checks the patch supplied in its Task prompt
+against the approval digest, executes the independent verifier on a fresh
+detached checkout, and publishes the report to the same Delivery as the
 server-issued approval receipt. A fresh control-plane process reads all four
 outputs and checks their digests, and an account from another Project is denied.
 Desktop opens these outputs through the existing preview controls and can copy
