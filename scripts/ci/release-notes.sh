@@ -56,7 +56,6 @@ EOF_NOTES
     echo '- Pero Worker: standalone Linux x86_64 archive for an enrolled execution machine, with a systemd user unit. Build and smoke baseline is Ubuntu 24.04.'
   fi
   echo
-  echo "Changes since ${base}:"
-  echo
-  git log --format='- %h %s' "${base}..${GATE_TARGET_SHA}"
+  git log --format='%h%x09%s' "${base}..${GATE_TARGET_SHA}" \
+    | node "$(dirname "$0")/changelog.mjs" --since "$base"
 } >> release-notes.md

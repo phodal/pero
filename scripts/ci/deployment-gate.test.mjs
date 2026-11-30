@@ -236,7 +236,8 @@ test('Pages builds the admitted SHA only after trusted CI, and Release republish
   assert.match(published, /bash scripts\/ci\/release-notes\.sh/);
   const notesScript = readFileSync('scripts/ci/release-notes.sh', 'utf8');
   assert.ok(notesScript.indexOf('git fetch --unshallow origin') < notesScript.indexOf("git describe --tags --match 'v0.1.0-dev.*'"));
-  assert.match(notesScript, /git log --format='- %h %s'/);
+  assert.match(notesScript, /git log --format='%h%x09%s'/);
+  assert.match(notesScript, /changelog\.mjs" --since "\$base"/);
   assert.doesNotMatch(notesScript, /--max-count/);
   assert.doesNotMatch(notesScript, /AI4S migration is complete/);
   assert.equal(release.jobs.publish.env.GATE_WORKER_PACKAGE, '${{ needs.resolve.outputs.worker }}');
@@ -295,8 +296,7 @@ test('release notes use the published ancestor after a shallow checkout, and sto
     runNotes(shallow, target, 'v0.1.0-dev.20261104');
     const written = readFileSync(resolve(shallow, 'release-notes.md'), 'utf8');
     assert.match(written, /Changes since v0\.1\.0-dev\.20261104:/);
-    assert.match(written, /between releases/);
-    assert.match(written, /release target/);
+    assert.match(written, /### Other\n\n- release target \(`[0-9a-f]+`\)\n- between releases \(`[0-9a-f]+`\)/);
     assert.doesNotMatch(written, /--max-count/);
 
     const other = resolve(root, 'other');
@@ -313,7 +313,7 @@ test('release notes use the published ancestor after a shallow checkout, and sto
     runNotes(other, stableTarget, 'v1.0.0');
     const stableNotes = readFileSync(resolve(other, 'release-notes.md'), 'utf8');
     assert.match(stableNotes, /Changes since v1\.0\.0:/);
-    assert.match(stableNotes, /after the stable tag/);
+    assert.match(stableNotes, /### Other\n\n- after the stable tag \(`[0-9a-f]+`\)/);
 
     const empty = resolve(root, 'empty');
     git(root, ['init', '-q', empty]);
