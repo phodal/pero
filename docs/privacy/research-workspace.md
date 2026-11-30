@@ -1,7 +1,11 @@
 # Pero Research Workspace Privacy Policy
 
-Pero Research Workspace connects to a server you choose. Your workspace
-administrator issues the project token and controls access to your workspace.
+The local paper library works offline and without an account. PDFs imported
+from Files are copied into the app's local storage. Opening a local copy sends
+no document data to a workspace server.
+
+You can also connect to a shared workspace on a server you choose. Your
+workspace administrator issues the project token and controls access.
 
 - The app sends the token to the configured server to authorize requests. It
   reads your workspace identity, projects, Paper revisions, Run status and

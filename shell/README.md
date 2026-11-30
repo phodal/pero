@@ -1,6 +1,6 @@
 # Pero Research Workspace
 
-Native Shell 工作台的首个可运行版本。使用项目客户端令牌连接已有 Go 控制面，打开获准项目、Paper 的固定 PDF 修订，以及 Worker Run 和它发布的产物。参见 [#255](https://github.com/phodal/pero/issues/255) 和 [架构决策](../docs/adr/0048-native-shell-research-workspace.md)。
+Native Shell 工作台支持离线导入和阅读本地 PDF。连接已有 Go 控制面后，可以打开获准项目、Paper 的固定 PDF 修订，以及 Worker Run 和它发布的产物。参见 [#255](https://github.com/phodal/pero/issues/255) 和 [架构决策](../docs/adr/0048-native-shell-research-workspace.md)。
 
 ## 开发
 
@@ -32,7 +32,7 @@ target/debug/pero-native
 ```
 
 可选的 `native-shell` Cargo feature 将 JS 源码和声明的 capabilities 编译进桌面程序。
-`AppView` 在当前窗口运行该工作台。关闭后回到原来的桌面会话，再次打开需要重新连接。
+`AppView` 在当前窗口运行该工作台。关闭后回到原来的桌面会话。再次打开时可直接访问本地 Papers，进入共享工作区时重新连接。
 
 ## iPhone、iPad 与 App Store
 
@@ -66,9 +66,16 @@ nsh package shell --target ios --icon target/ios/Pero.png \
 参见 [Apple 审核指南](https://developer.apple.com/app-store/review/guidelines/) 和
 [Apple 提交要求](https://developer.apple.com/news/upcoming-requirements/)。
 
-## 连接与使用
+## 本地 Papers
 
-1. 在已经运行的 Pero 控制面上准备一个获准访问共享项目的 client token，并为提交执行登记项目 Worker。输入服务 origin 和该令牌，选择共享项目。桌面开发可用 `http://127.0.0.1:<port>`，设备连接使用设备信任的 HTTPS。
+打开工作台直接进入本地书库。点「Import PDF」，在系统文件选择器选择不超过
+32 MiB 的 PDF。iPhone 和 iPad 可以选「我的 iPhone／iPad」或 Files 提供的
+iCloud Drive 等位置。云端文件需要先下载。导入后，工作台保留本地副本，
+可以退出后离线重开。来源详情中可以查看原文 SHA-256。
+
+## 共享工作区
+
+1. 点「Shared workspace」。在已经运行的 Pero 控制面上准备一个获准访问共享项目的 client token，并为提交执行登记项目 Worker。输入服务 origin 和该令牌，选择共享项目。桌面开发可用 `http://127.0.0.1:<port>`，设备连接使用设备信任的 HTTPS。
 2. 在 Paper 中输入已导入的 `paperId` 和 64 位修订 SHA-256。两项取自现有导入回执。阅读器校验原文后打开，并提供逐页浏览。
 3. 在 Runs 中选 Worker，填写任务目标、验收条件和执行配置。提交成功后可在项目概览或 Runs 重新打开这条 Run。通过刷新查看最新状态、产物清单与 SHA-256。64 KiB 以内的纯文本、Markdown、JSON、CSV、TSV 和日志支持只读预览。
 4. 若派发回执丢失，在同一草稿上重试会沿用请求 ID。若已经关闭连接或应用，先从项目重开已有 Run 核对提交结果。

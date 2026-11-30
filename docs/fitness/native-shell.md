@@ -62,6 +62,19 @@ Chromium 与 UIKit WebView 显示同一修订。浏览器提交和 iPad 重开�
 - 无预填的模拟器包安装并启动。真机、生产账号和提审仍待验收。
   [前后对比](https://github.com/phodal/pero/pull/293)。
 
+## 本地 Papers
+
+- iPhone 17 与 iPad Pro 11-inch 的无网络验收包使用预填的文件选择结果导入上述
+  PDF。两个模拟器的本地副本 SHA-256 与原件相同。安装普通包并重启后，论文仍在
+  书库中。另一份无网络验收包从已有本地副本读取并渲染原文。iPad 的共享 Paper、
+  Run 与产物预览也通过了原生交互回归。
+- macOS arm64 从新版 DMG 安装，两份 App 的 ad hoc 签名均通过严格校验。
+  通过侧栏进入内嵌 GPUI 书库，从系统选择器导入真实 PDF。关闭再打开工作台后，
+  可从同一条目重开原文。磁盘副本与原件 SHA-256 相同。DMG SHA-256 为
+  `da09f2d4d99843fb9bd16fd351ab5f766a6e00532c1ded7793822467018d7a45`。
+- iCloud Drive 实际文件提供方和 iOS 真机仍待验收。
+  [离线书库与正文截图](https://github.com/phodal/pero/pull/293)。
+
 ## 回归命令
 
 - `nsh check shell` 与 `nsh package shell --target web`。
