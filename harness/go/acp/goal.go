@@ -362,6 +362,9 @@ func (s *Server) runGoalRounds(ctx context.Context, record *activeSession, state
 		goalRef
 	}{"pero-goal", state.ref()})
 	for expected := state.Rounds; expected < state.Limit; expected++ {
+		if !s.runGoalHuman(ctx, record, false) {
+			return harness.FinishStop, ctx.Err()
+		}
 		if err := agent.WhenIdle(ctx); err != nil {
 			return harness.FinishAborted, err
 		}

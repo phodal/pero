@@ -34,6 +34,14 @@ func (s *Server) prompt(ctx context.Context, params PromptParams) (string, error
 		return "", invalidError("session is closing: " + params.SessionID)
 	}
 	if record.inflight || record.modelChanging {
+		if record.goalBackground != nil && !record.cancelRequested && goalBackgroundRequested(ctx) {
+			followup, err := record.goalBackground.offer(ctx, params)
+			record.mu.Unlock()
+			if err != nil {
+				return "", err
+			}
+			return followup.wait(ctx)
+		}
 		record.mu.Unlock()
 		return "", invalidError("session already has an active prompt: " + params.SessionID)
 	}

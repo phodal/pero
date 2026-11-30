@@ -30,6 +30,10 @@ export function createGoalFixture(key) {
         const round = /^(?:Goal round (\d+)\/2|<goal_round>[\s\S]*?\nRound: (\d+)\/2)/.exec(text);
         assert.equal(Number(round?.[1] ?? round?.[2]), stage.round);
       }
+      if (stage.human) {
+        assert.equal(blocks.findLast(b => b.type === 'text')?.text, stage.human);
+        if (stage.restricted) assert.ok(!body.tools.some(t => t.name === 'create_goal' || t.name === 'update_goal'));
+      }
       if (stage.check) {
         const block = blocks.findLast(b => b.type === 'tool_result' && b.tool_use_id === stage.check.id);
         assert.ok(block && !block.is_error, `missing successful ${stage.check.id} result`);
@@ -47,7 +51,8 @@ export function createGoalFixture(key) {
       if (stage.hold) {
         res.once('close', stage.hold.closed);
         stage.hold.started();
-        return;
+        if (!stage.hold.release) return;
+        await stage.hold.release;
       }
       if (stage.tool) {
         assert.ok(body.tools.some(t => t.name === stage.tool));
@@ -78,7 +83,7 @@ async function readJournal(home, dsh, sessionId) {
 
 export async function compareDSHGoal({root, dshEntry, peroBinary, withAgent, fixture, requestCount}) {
   const results = [];
-  for (const dsh of [true,false]) for (const scenario of ['cancel','max-tokens','provider-error']) {
+  for (const dsh of [true,false]) for (const scenario of ['cancel','max-tokens','provider-error','human-followup']) {
     const name = dsh ? 'dsh' : 'pero';
     const home = join(root,`${name}-${scenario}`), workspace = join(home,'workspace');
     const patch = join(home,'goal.yml');
@@ -90,9 +95,13 @@ export async function compareDSHGoal({root, dshEntry, peroBinary, withAgent, fix
         '--workspace',workspace,'--session-dir',join(home,'sessions'),'--api-key-env','PERO_FIXTURE_API_KEY',
         '--enable-goal','--max-retries','0','--max-tokens','128','--approval','never']};
     const paths = {home,workspace}, params = {cwd:workspace,mcpServers:[]};
-    const cancellation = scenario === 'cancel';
+    const humanFollowup = scenario === 'human-followup';
+    const cancellation = scenario === 'cancel' || humanFollowup;
+    const firstRound = Promise.withResolvers(), releaseFirst = Promise.withResolvers();
+    const human = 'OPERATOR-FOLLOWUP-218';
     const started = Promise.withResolvers(), closed = Promise.withResolvers();
-    const round1 = {round:1,limit:scenario === 'max-tokens',providerError:scenario === 'provider-error'};
+    const round1 = {round:1,limit:scenario === 'max-tokens',providerError:scenario === 'provider-error',
+      ...(humanFollowup && {hold:{started:firstRound.resolve,closed:()=>{},release:releaseFirst.promise}})};
     let goalID, sessionId, rounds;
     fixture.prepare([
       {tool:'create_goal',args:{objective,max_goal_rounds:2}},
@@ -102,6 +111,7 @@ export async function compareDSHGoal({root, dshEntry, peroBinary, withAgent, fix
         goalID = value.goal.id;
       }},...(!dsh && round1)},
       ...(dsh ? [round1] : []),
+      ...(humanFollowup ? [{human,restricted:!dsh}] : []),
       ...(cancellation ? [{round:2,hold:{started:started.resolve,closed:closed.resolve}}] : []),
     ]);
     await withAgent(engine,paths,async ({request,notify,bounded,capabilities}) => {
@@ -112,6 +122,31 @@ export async function compareDSHGoal({root, dshEntry, peroBinary, withAgent, fix
         ...(!dsh && {_meta:{[optIn]:true}})});
       assert.equal(ack.stopReason,'end_turn','must return the initiating reply independently of Goal rounds');
       if (!dsh) assert.equal(ack._meta[optIn],true);
+      if (humanFollowup) {
+        await bounded(firstRound.promise,'first round reached model');
+        const before = requestCount();
+        const reply = request('session/prompt',{sessionId,prompt:[{type:'text',text:human}],...(!dsh&&{_meta:{[optIn]:true}})});
+        // In DSH the pending item is journaled; Pero deliberately holds it
+        // in the live ACP request until the held round reaches its boundary.
+        if (dsh) {
+          let observed = false;
+          for (let i=0; i<100; i++) {
+            let entries;
+            try { entries = await readJournal(home,dsh,sessionId); } catch {}
+            if (entries?.some(e => e.type === 'agent/inbox/spliced' && JSON.stringify(e).includes(human))) {
+              observed = true;
+              break;
+            }
+            await delay(40);
+          }
+          assert.ok(observed,'DSH did not queue the human turn before releasing round 1');
+        } else {
+          assert.equal(await Promise.race([reply.then(()=>true),delay(100,false)]),false);
+        }
+        assert.equal(requestCount(),before,'human inference must wait until the held round ends');
+        releaseFirst.resolve();
+        assert.equal((await reply).stopReason,'end_turn');
+      }
       if (cancellation) {
         await bounded(started.promise,'round two reached model');
         notify('session/cancel',{sessionId});
@@ -154,7 +189,7 @@ export async function compareDSHGoal({root, dshEntry, peroBinary, withAgent, fix
     });
     fixture.drained();
     results.push({engine:name,scenario,acknowledged:true,rounds,revision:cancellation ? 2 : 1,
-      restoredPhase:cancellation ? 'paused' : 'active',activation:'disarmed',autoRequestsOnResume:0});
+      restoredPhase:cancellation ? 'paused' : 'active',...(humanFollowup && {humanBeforeNextRound:true}),activation:'disarmed',autoRequestsOnResume:0});
   }
   return {scope:'Goal over actual ACP processes and synthetic Messages',results};
 }

@@ -152,6 +152,7 @@ type activeSession struct {
 	promptCancel    context.CancelFunc
 	goalRound       *goalRoundControl
 	goalDelegation  *goalDelegation
+	goalBackground  *goalBackgroundReply
 	modelChanging   bool
 	cancelRequested bool
 	closing         bool

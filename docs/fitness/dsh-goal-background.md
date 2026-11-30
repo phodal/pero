@@ -26,9 +26,19 @@ prompt slot through settlement. Session updates continue normally, and
 An ordinary prompt, non-arming mutation, or any prompt without the opt-in
 retains its original response behavior.
 
+While the acknowledged Goal is running, a client can opt an ordinary
+one-block text prompt in with the same metadata flag. One pending human
+turn can be accepted. It runs after the current round and before the next
+one, on the same Agent and with its own ACP reply. Commands, attachments,
+and another pending human turn are rejected. The request grants no model
+permission to mutate the Goal. Session cancellation withdraws a waiting
+turn without inference. Unlike DSH's durable inbox, the waiting turn in
+Pero lives in the current ACP request until normal Agent admission; a
+restart cannot replay a pending request that never ran.
+
 The split reply matches the order observed in DSH alpha.2 ACP for a
 model-created Goal. This does not change Pero's explicit mutation grants,
-allow overlapping prompts, or introduce slash command dispatch in stock
+run overlapping model turns, or introduce slash command dispatch in stock
 DSH ACP. A client must opt in to the revised reply so existing Pero clients
 do not lose the Stop affordance when the first response arrives.
 
@@ -42,6 +52,7 @@ PERO_ACP_GOAL=1 node scripts/harness/compare-acp-alpha2.mjs \
 ```
 
 The fixture launches both real executables with disposable journals and local
-scripted Messages responses. It checks cancellation during round 2 and both
-an output-token limit and an HTTP 400 rejection during round 1, including the
-saved phase and the absence of automatic inference after reconnect. No provider credential is required.
+scripted Messages responses. It checks cancellation during round 2,
+round 1 output truncation and HTTP rejection, and a human turn inserted
+between the two rounds. It also verifies the saved phase and the absence
+of automatic inference after reconnect. No provider credential is required.

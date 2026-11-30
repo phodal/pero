@@ -13,7 +13,7 @@ const cwd = join(home, 'workspace');
 await mkdir(cwd);
 const errors = [], scripts = [];
 let count = 0, currentGoal;
-const {server, url} = await listenJson((request, response, body) => {
+const {server, url} = await listenJson(async (request, response, body) => {
   assert.equal(request.url, '/v1/chat/completions');
   assert.equal(request.headers.authorization, 'Bearer goal-fixture');
   const script = scripts.shift();
@@ -32,6 +32,7 @@ const {server, url} = await listenJson((request, response, body) => {
     }));
     return;
   }
+  if (script.wait) await script.wait();
   if (script.hold) {
     count++;
     script.hold();
@@ -393,8 +394,18 @@ try {
         hardDeadline=setTimeout(() => reject(Error('background round did not start')),4000);
       })]);
     } finally { clearTimeout(hardDeadline); }
+    const followup = text => rpc('session/prompt',{sessionId:backgroundID,prompt:[{type:'text',text}],_meta:{'pero.goalBackground':true}});
     await assert.rejects(rpc('session/prompt',{sessionId:backgroundID,prompt:[{type:'text',text:'Do not run concurrently'}]}),/active prompt/);
+    await assert.rejects(followup('/goal clear'),/not a command/);
+    const beforePending = count;
+    const queued = followup('Pending human text must not dispatch after cancellation.');
+    assert.equal(await Promise.race([queued.then(()=>true),new Promise(resolve=>setTimeout(resolve,80,false))]),false);
+    await assert.rejects(followup('An additional pending human turn.'),/already has a human follow-up/);
+    assert.equal(count,beforePending);
     cancel(backgroundID);
+    assert.deepEqual(await queued,{stopReason:'cancelled'});
+    assert.equal(count,beforePending);
+
     for (let i=0; notifications.length===0 && i<100; i++) await new Promise(resolve => setTimeout(resolve,20));
     assert.equal(notifications.length,1);
     assert.equal(notifications[0].sessionId,backgroundID);
@@ -414,6 +425,29 @@ try {
     await prompt(backgroundID,'Read the paused background Goal.',...read(({goal,activation}) => {
       assert.deepEqual([goal.id,goal.revision,goal.roundsStarted,goal.phase,activation],[backgroundGoal,2,2,'paused','disarmed']);
     }));
+  });
+  await acp(async ({rpc,notifications}) => {
+    const sessionId=(await rpc('session/new',options)).sessionId;
+    const first=Promise.withResolvers(),release=Promise.withResolvers();
+    scripts.push(
+      {create:true,update:true,call:()=>['create_goal',{objective:'Observe operator input before round two',max_goal_rounds:2}]},
+      {update:true,text:/Goal round 1\/2/,wait:()=>{first.resolve();return release.promise;}},
+      {text:/^Operator input for the next round\.$/},
+      {update:true,text:/Goal round 2\/2/},
+    );
+    const send=text=>rpc('session/prompt',{sessionId,prompt:[{type:'text',text}],_meta:{'pero.goalBackground':true}});
+    assert.equal((await send('/goal delegate Create a fixture Goal.')).stopReason,'end_turn');
+    await first.promise;
+    const pending=send('Operator input for the next round.');
+    assert.equal(await Promise.race([pending.then(()=>true),new Promise(resolve=>setTimeout(resolve,80,false))]),false);
+    release.resolve();
+    assert.equal((await pending).stopReason,'end_turn');
+    for(let i=0;notifications.length===0&&i<100;i++)await new Promise(resolve=>setTimeout(resolve,20));
+    assert.deepEqual(notifications.map(n=>n.result),[{stopReason:'end_turn'}]);
+    const events=await journal(sessionId);
+    const timeline=events.filter(e=>e.type==='pero/goal/admitted' || e.type==='user/message' && e.data.content?.some(x=>x.text==='Operator input for the next round.'));
+    assert.deepEqual(timeline.map(e=>e.type==='pero/goal/admitted'?e.data.number:'human'),[1,'human',2]);
+    assert.equal(timeline[1].data.source?.kind,'user');
   });
   for (const {id,goalRef,action} of settled) {
     const stops = (await journal(id)).flatMap(({type,data}) => type === 'pero/goal/stopped' ? [data] : []);
