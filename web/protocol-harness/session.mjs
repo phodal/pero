@@ -1,7 +1,10 @@
 import { capabilityOutcome, createCapabilitySnapshot } from '../../packages/app-sdk/src/capability-client.mjs';
 import { interpretDevicePick, planDeviceTransfer } from '../../packages/app-sdk/src/device-files.mjs';
 import { readPaperResource } from '../../packages/app-sdk/src/resource-read.mjs';
-import { dispatchResearchRun, observeRun } from '../../packages/app-sdk/src/run-lifecycle.mjs';
+import { observeRun } from '../../packages/app-sdk/src/run-lifecycle.mjs';
+import { remotePaperTransport } from '../../packages/app-sdk/src/remote-research.mjs';
+
+export { dispatchRemoteResearchRun } from '../../packages/app-sdk/src/remote-research.mjs';
 
 const textEncoder = new TextEncoder();
 
@@ -47,16 +50,7 @@ export async function runProtocolSlice({ origin, corpus, pdfBytes, fetchImpl = g
     throw Object.assign(new Error('revoked'), { code: 'revoked' });
   }
   const jsonHeaders = { ...headers, 'Content-Type': 'application/json' };
-  const papers = {
-    async read(request) {
-      const response = await fetchImpl(`${origin}/api/client/v1/projects/${corpus.project}/app-resources/paper`, {
-        method: 'POST', headers: jsonHeaders, body: JSON.stringify(request.resource),
-      });
-      const payload = await response.json();
-      if (!response.ok) throw Object.assign(new Error(payload.error || 'owner_unavailable'), { code: payload.error || 'owner_unavailable' });
-      return payload;
-    },
-  };
+  const papers = remotePaperTransport({ origin, token: corpus.clientToken, project: corpus.project, fetchImpl });
   let opened;
   try {
     opened = await readPaperResource(papers, { resource: paperResource(corpus, corpus.paperId, corpus.revision) });
@@ -162,51 +156,4 @@ export async function runProtocolSlice({ origin, corpus, pdfBytes, fetchImpl = g
     me, opened, first, second, imported, reopened, observed, disconnected, replay, digest,
     disconnectStatus: observeStatus.get(`disconnect-${stamp}`),
   };
-}
-
-const dispatchErrors = {
-  'no enrolled machine': 'no_enrolled_machine',
-  'worker unavailable': 'worker_unavailable',
-  'worker busy': 'worker_busy',
-  'wrong project': 'wrong_project',
-  'authentication required': 'unauthorized',
-  'invalid client credentials': 'unauthorized',
-  'invalid research dispatch': 'invalid',
-};
-
-function dispatchFailure(status, error) {
-  let code = dispatchErrors[error];
-  if (!code && status === 401) code = 'unauthorized';
-  if (!code && status === 403) code = 'wrong_project';
-  if (!code && status === 409 && String(error).includes('conflict')) code = 'conflict';
-  if (!code) code = 'unknown';
-  return Object.assign(new Error(error || code), { code });
-}
-
-/**
- * Create and dispatch one research Run on the persistent control plane.
- * The token is a project client. An empty machine is refused before the request.
- */
-export async function dispatchRemoteResearchRun({ origin, token, project, request, fetchImpl = globalThis.fetch }) {
-  const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
-  return dispatchResearchRun({
-    async dispatch(call) {
-      const response = await fetchImpl(`${origin}/api/client/v1/projects/${project}/runs/dispatch`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          requestId: call.requestId,
-          workerId: call.workerId,
-          title: call.title,
-          prompt: call.prompt,
-          acceptance: call.acceptance,
-          workspaceKey: call.workspaceKey,
-          agentId: call.agentId,
-        }),
-      });
-      const payload = await response.json();
-      if (!response.ok) throw dispatchFailure(response.status, payload.error);
-      return payload;
-    },
-  }, { ...request, project });
 }

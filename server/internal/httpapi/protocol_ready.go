@@ -160,6 +160,7 @@ func harnessFile(root, urlPath string) (string, bool) {
 		"packages/app-sdk/src/capability-client.mjs",
 		"packages/app-sdk/src/device-files.mjs",
 		"packages/app-sdk/src/resource-read.mjs",
+		"packages/app-sdk/src/remote-research.mjs",
 		"packages/app-sdk/src/run-lifecycle.mjs":
 	default:
 		return "", false
