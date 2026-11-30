@@ -18,7 +18,7 @@ type goalBackgroundReply struct {
 	id        json.RawMessage
 	sessionID string
 	sent      bool
-	human     *goalHumanPrompt // guarded by the owning record.mu
+	human     *goalHumanPrompt // guarded by the owning record.goalHumanMu
 }
 
 func goalBackgroundRequested(ctx context.Context) bool {
@@ -65,12 +65,12 @@ func (s *Server) finishGoalBackground(reply *goalBackgroundReply, result any, fa
 }
 
 // A human follow-up is an ordinary text turn, not permission to alter the
-// Goal. It is pending only in this live ACP request until Agent.Prompt admits
-// it normally, and it has its own correlated response.
+// Goal. Its journal entry survives the live ACP reply and is only replayed
+// by a later explicit prompt.
 type goalHumanPrompt struct {
-	ctx  context.Context
-	text string
-	done chan goalHumanResult
+	ctx   context.Context
+	entry goalHumanEntry
+	done  chan goalHumanResult
 }
 
 type goalHumanResult struct {
@@ -78,7 +78,17 @@ type goalHumanResult struct {
 	err  error
 }
 
-func (b *goalBackgroundReply) offer(ctx context.Context, params PromptParams) (*goalHumanPrompt, error) {
+func (record *activeSession) offerGoalHuman(ctx context.Context, b *goalBackgroundReply, params PromptParams) (*goalHumanPrompt, error) {
+	record.goalHumanMu.Lock()
+	defer record.goalHumanMu.Unlock()
+	record.mu.Lock()
+	open := record.goalBackground == b && !record.cancelRequested && !record.closing
+	record.mu.Unlock()
+	if !open {
+		return nil, invalidError("the background Goal no longer accepts a human follow-up")
+	}
+	session := record.agent.Session()
+
 	if len(params.Prompt) != 1 || params.Prompt[0].Type != "text" {
 		return nil, invalidError("a background Goal follow-up requires one ordinary text block")
 	}
@@ -86,10 +96,18 @@ func (b *goalBackgroundReply) offer(ctx context.Context, params PromptParams) (*
 	if text == "" || strings.HasPrefix(text, "/") {
 		return nil, invalidError("a background Goal follow-up requires nonempty text, not a command")
 	}
-	if b.human != nil {
+	if b.human != nil || pendingGoalHuman(session).ID != "" {
 		return nil, invalidError("the background Goal already has a human follow-up")
 	}
-	human := &goalHumanPrompt{ctx: ctx, text: params.Prompt[0].Text, done: make(chan goalHumanResult, 1)}
+	id, err := randomSessionID()
+	if err != nil {
+		return nil, err
+	}
+	entry := goalHumanEntry{Owner: session.Header().ID, ID: string(id), Text: params.Prompt[0].Text}
+	if err := recordGoalHuman(ctx, session, goalHumanQueued, entry); err != nil {
+		return nil, err
+	}
+	human := &goalHumanPrompt{ctx: ctx, entry: entry, done: make(chan goalHumanResult, 1)}
 	b.human = human
 	return human, nil
 }
@@ -107,6 +125,7 @@ func (p *goalHumanPrompt) wait(ctx context.Context) (string, error) {
 // Therefore the human request and the next automatic round cannot compete
 // for the Agent's queue, and the Goal's existing slot still owns cancellation.
 func (s *Server) runGoalHuman(ctx context.Context, record *activeSession, finish bool) bool {
+	record.goalHumanMu.Lock()
 	record.mu.Lock()
 	background := record.goalBackground
 	if finish {
@@ -114,43 +133,50 @@ func (s *Server) runGoalHuman(ctx context.Context, record *activeSession, finish
 	}
 	if background == nil || background.human == nil {
 		record.mu.Unlock()
+		record.goalHumanMu.Unlock()
 		return true
 	}
 	human := background.human
 	record.mu.Unlock()
+	record.goalHumanMu.Unlock()
 
 	humanCtx, cancel := context.WithCancel(human.ctx)
 	unbind := context.AfterFunc(ctx, cancel)
 	defer unbind()
 	defer cancel()
-	var result goalHumanResult
-	if ctx.Err() != nil || humanCtx.Err() != nil {
-		result.stop = "cancelled"
-	} else {
-		turn, err := record.agent.Prompt(humanCtx, harness.Message{Role: harness.RoleUser, Content: []harness.ContentBlock{
-			{Type: harness.BlockText, Text: human.text},
-		}})
-		if err == nil && s.scientificReviewer != nil {
-			err = s.scientificReviewer.AfterTurn(humanCtx, record.agent, turn)
-		}
-		if err == nil && s.waitForSubagentTree {
-			turn, err = s.settleSubagentTree(humanCtx, record.agent, turn)
-		}
-		switch {
-		case ctx.Err() != nil || humanCtx.Err() != nil:
-			_ = record.agent.WhenIdle(context.WithoutCancel(ctx))
-			result.stop = "cancelled"
-		case harness.ProviderFailureFromError(err).Code == harness.RequestBudgetExhaustedCode:
-			result.stop = "max_turn_requests"
-		case err != nil:
-			result.err = err
-		default:
-			result.stop = promptStopReason(turn.Reason)
-		}
+	if ctx.Err() != nil {
+		cancel()
 	}
-	record.mu.Lock()
+	result := s.executeGoalHuman(humanCtx, record.agent, human.entry)
+	record.goalHumanMu.Lock()
 	background.human = nil
-	record.mu.Unlock()
+	record.goalHumanMu.Unlock()
 	human.done <- result
 	return result.err == nil && result.stop == "end_turn"
+}
+
+// Use the normal Agent turn, retaining the stable staged message ID and the
+// original no-Goal-authority semantics. The live and recovered paths share it.
+func (s *Server) executeGoalHuman(ctx context.Context, agent *harness.Agent, entry goalHumanEntry) goalHumanResult {
+	if ctx.Err() != nil {
+		return goalHumanResult{stop: "cancelled"}
+	}
+	turn, err := agent.Prompt(ctx, entry.message())
+	if err == nil && s.scientificReviewer != nil {
+		err = s.scientificReviewer.AfterTurn(ctx, agent, turn)
+	}
+	if err == nil && s.waitForSubagentTree {
+		turn, err = s.settleSubagentTree(ctx, agent, turn)
+	}
+	switch {
+	case ctx.Err() != nil:
+		_ = agent.WhenIdle(context.WithoutCancel(ctx))
+		return goalHumanResult{stop: "cancelled"}
+	case harness.ProviderFailureFromError(err).Code == harness.RequestBudgetExhaustedCode:
+		return goalHumanResult{stop: "max_turn_requests"}
+	case err != nil:
+		return goalHumanResult{err: err}
+	default:
+		return goalHumanResult{stop: promptStopReason(turn.Reason)}
+	}
 }

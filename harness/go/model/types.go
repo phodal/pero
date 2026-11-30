@@ -110,6 +110,18 @@ type Message struct {
 	Source  json.RawMessage `json:"source,omitempty"`
 }
 
+// DeferredUserOwner identifies a user prompt staged outside the ordinary Agent queue.
+func (m Message) DeferredUserOwner() SessionID {
+	var source struct {
+		Kind  string    `json:"kind"`
+		Owner SessionID `json:"deferredUserOwner"`
+	}
+	if json.Unmarshal(m.Source, &source) == nil && source.Kind == "user" {
+		return source.Owner
+	}
+	return ""
+}
+
 type FinishKind string
 
 const (
