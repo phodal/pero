@@ -1,9 +1,9 @@
 ---
 kind: issue
-status: open
+status: resolved
 date: 2026-11-27
 github_issue: 254
-github_state: open
+github_state: closed
 github_url: https://github.com/phodal/pero/issues/254
 related: https://github.com/phodal/pero/issues/249
 ---
@@ -80,3 +80,10 @@ Requires [exact Run control](2026-11-27-campaign-run-control.md), the
 [Campaign runtime](2026-11-27-temporal-campaign-runtime.md), and
 [review and evidence](2026-11-27-campaign-review-evidence.md). See
 [ADR 0037](../adr/0037-temporal-research-campaigns.md).
+
+## Issue hygiene review — 2026-11-30
+
+Closed the stale local lifecycle status using the completed acceptance evidence
+already recorded above. GitHub #254 closed completed on 2026-11-29. Physical
+battery validity and hosted rollout remain the separate checks already recorded
+above. This review did not rerun the historical runtime.
