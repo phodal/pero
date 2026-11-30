@@ -1,6 +1,6 @@
 export interface RunObservationRequest {
-  binding: { kind: string; ownerHost: string; project: string; id: string; generation: number; path?: string };
-  request: { operation: string; requestId: string; inputHash: string; consumerClosed?: boolean };
+  binding: { kind: string; ownerHost: string; project: string; id: string; generation: number; path?: string; scope?: string };
+  request: { operation: string; requestId: string; inputHash: string; consumerClosed?: boolean; cursor?: number; generation?: number };
   prompt?: string;
   fallbackHost?: string;
   knownStatus?: string;

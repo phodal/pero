@@ -1,11 +1,11 @@
 import { horizontalSizeClass, keyboardFrame, type JSX, platform, Scroll, signal, Text, View, windowSize } from 'nsh';
 import { MenuButton } from 'nsh/base';
 import { TabBar } from 'nsh/mobile';
-import type { AppHost, Task } from './app-host';
+import { detailFromTask, type AppHost, type Detail, type Task } from './app-host';
 import { paperDocument } from './reader/document';
 import { PaperReader, type PaperSource } from './PaperReader';
 import { Runs } from './Runs';
-import { Action, colors, Field, ios, Label, MoreMenu } from './ui';
+import { Action, colors, Field, ios, Label, MoreMenu, NameStatusRow } from './ui';
 
 type Page = 'Overview' | 'Paper' | 'Runs';
 const pages: Page[] = ['Overview', 'Paper', 'Runs'];
@@ -111,7 +111,7 @@ function Project(props: {
   const tasks = signal<Task[]>();
   const error = signal('');
   const loading = signal(false);
-  const selectedTask = signal<Task>();
+  const selected = signal<Detail>();
   const taskLoading = signal(false);
   const taskError = signal('');
   let taskRequest = 0;
@@ -131,14 +131,14 @@ function Project(props: {
   void refresh();
 
   async function refreshTask() {
-    const current = selectedTask();
+    const current = selected();
     if (!current) return;
     const request = ++taskRequest;
     taskLoading.set(true);
     taskError.set('');
     try {
-      const task = await props.host.task(current.id);
-      if (request === taskRequest) selectedTask.set(task);
+      const detail = await props.host.task(current.task.id);
+      if (request === taskRequest) selected.set(detail);
     } catch (err) {
       if (request === taskRequest) taskError.set(err instanceof Error ? err.message : 'Could not load the run.');
     } finally {
@@ -148,10 +148,10 @@ function Project(props: {
 
   function selectTask(task?: Task) {
     ++taskRequest;
-    selectedTask.set(task);
+    selected.set(task ? detailFromTask(task) : undefined);
     taskError.set('');
     taskLoading.set(false);
-    if (task && !task.run) void refreshTask();
+    if (task) void refreshTask();
   }
 
   function openRuns(task: Task) {
@@ -159,7 +159,7 @@ function Project(props: {
     props.setPage('Runs');
   }
 
-  const showingDetail = () => (props.page === 'Paper' && paper()) || (props.page === 'Runs' && selectedTask());
+  const showingDetail = () => (props.page === 'Paper' && paper()) || (props.page === 'Runs' && selected());
 
   return <View style={{ flex: 1, minWidth: 0, gap: ios ? 0 : 12, padding: ios ? 0 : 16, backgroundColor: ios ? colors().surface : undefined }}>
     <If when={props.compactIos && !showingDetail()}>{props.compactToolbar}</If>
@@ -182,19 +182,15 @@ function Project(props: {
             <If when={error()}><Label text={error()} tone="error" /></If>
             <If when={tasks()?.length === 0}><Label text="No tasks in this project yet." tone="muted" /></If>
             <Each of={tasks()} key={(task) => task.id}>{(task) =>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, justifyContent: 'space-between' }}>
-                <View style={{ flex: 1 }}>
-                  <Action text={task().title} onPress={() => openRuns(task())} />
-                </View>
-                <Label text={task().run?.status ?? task().state} tone="muted" />
-              </View>
+              <NameStatusRow name={task().title} status={task().run?.status ?? task().state}
+                onPress={() => openRuns(task())} />
             }</Each>
           </View>
         </Scroll>
       </If>
       <Paper host={props.host} project={props.id} visible={props.page === 'Paper'} source={paper()} setSource={paper.set} />
       <Runs host={props.host} project={props.id} visible={props.page === 'Runs'}
-        tasks={tasks()} listError={error()} listLoading={loading()} task={selectedTask()}
+        tasks={tasks()} listError={error()} listLoading={loading()} detail={selected()}
         selectTask={selectTask} refreshTasks={refresh} refreshTask={refreshTask} taskError={taskError()} taskLoading={taskLoading()} />
     </View>
     <If when={props.compactIos && keyboardFrame().height === 0 && !(props.page === 'Paper' && paper())}>

@@ -1,4 +1,4 @@
-import { dispatchResearchRun } from './run-lifecycle.mjs';
+import { dispatchResearchRun, observeRun } from './run-lifecycle.mjs';
 
 export function remotePaperTransport({ origin, token, project, fetchImpl = globalThis.fetch }) {
   return {
@@ -35,6 +35,53 @@ function dispatchFailure(status, error) {
   if (!code && status === 409 && String(error).includes('conflict')) code = 'conflict';
   if (!code) code = 'unknown';
   return Object.assign(new Error(error || code), { code });
+}
+
+function observeFailure(status, payload) {
+  const code = payload.outcome || payload.error || 'unknown';
+  if (status === 404 && code === 'unknown') return Object.assign(new Error('absent'), { code: 'absent' });
+  return Object.assign(new Error(code), { code });
+}
+
+/**
+ * Observe one control-plane Run. The body is the existing observe envelope:
+ * binding plus request. Extra fields on the SDK call are not sent.
+ */
+export function remoteRunTransport({ origin, token, project, fetchImpl = globalThis.fetch }) {
+  return {
+    async observe(call) {
+      const request = {
+        operation: call.request.operation,
+        requestId: call.request.requestId,
+        inputHash: call.request.inputHash,
+        generation: call.request.generation ?? call.binding.generation,
+      };
+      if (call.request.cursor != null) request.cursor = call.request.cursor;
+      if (call.request.consumerClosed) request.consumerClosed = true;
+      const response = await fetchImpl(`${origin}/api/client/v1/projects/${encodeURIComponent(project)}/runs/observe`, {
+        method: 'POST', redirect: 'error',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          binding: {
+            kind: call.binding.kind,
+            ownerHost: call.binding.ownerHost,
+            project: call.binding.project,
+            id: call.binding.id,
+            generation: call.binding.generation,
+            scope: call.binding.scope ?? project,
+          },
+          request,
+        }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw observeFailure(response.status, payload);
+      return payload;
+    },
+  };
+}
+
+export function observeRemoteRun({ origin, token, project, request, fetchImpl = globalThis.fetch }) {
+  return observeRun(remoteRunTransport({ origin, token, project, fetchImpl }), request);
 }
 
 /**

@@ -40,6 +40,15 @@ export function Action(props: {
   </Button>;
 }
 
+export function NameStatusRow(props: { name: string; status?: string; onPress: () => void; disabled?: boolean }) {
+  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, justifyContent: 'space-between' }}>
+    <View style={{ flex: 1, minWidth: 0 }}>
+      <Action text={props.name} onPress={props.onPress} disabled={props.disabled} />
+    </View>
+    <If when={props.status}><Label text={props.status ?? ''} tone="muted" /></If>
+  </View>;
+}
+
 export function MoreMenu(props: { label: string; items: MenuButtonItem[]; select: (id: string) => void }) {
   return <MenuButton accessibilityLabel={props.label} items={props.items} onSelect={({ id }) => props.select(id)}
     style={{ minWidth: 44, minHeight: controlHeight(), alignItems: 'center', justifyContent: 'center' }}>
