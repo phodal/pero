@@ -43,6 +43,7 @@ try {
   assert.doesNotMatch(log, /\bEPIPE\b/, log);
   const result = JSON.parse(readFileSync(receipt, 'utf8'));
   assert.equal(result.passed, true, JSON.stringify(result));
+  assert.equal(result.researchWorkspace, true);
   assert.equal(result.computer.enabled, false);
   assert.match(result.computer.status.message, /^Permission owner: Pero Computer Use\./);
   assert.equal(result.root, realpathSync(payload));

@@ -23,6 +23,10 @@ await stageWorkbenchRuntime(payload, product, join(runtime, 'bin/node'));
 mkdirSync(join(payload, 'products'), { recursive: true });
 cpSync(join(root, 'products/pero.json'), join(payload, 'products/pero.json'));
 cpSync(join(runtime, 'LICENSE'), join(payload, 'Node.LICENSE'));
+for (const [source, name] of [
+  ['target/nsh-0.7.2/nsh/LICENSE-APACHE', 'Native-Shell.LICENSE'],
+  ['apps/scientific-viewer/node_modules/pdfjs-dist/LICENSE', 'PDF.js.LICENSE'],
+]) cpSync(join(root, source), join(payload, name));
 if (existsSync(join(root, 'desktop/dist/release.json'))) {
   mkdirSync(join(payload, 'desktop/dist'), { recursive: true });
   cpSync(join(root, 'desktop/dist/release.json'), join(payload, 'desktop/dist/release.json'));
