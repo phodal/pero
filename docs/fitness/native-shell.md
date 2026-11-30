@@ -75,6 +75,13 @@ Chromium 与 UIKit WebView 显示同一修订。浏览器提交和 iPad 重开�
 - iCloud Drive 实际文件提供方和 iOS 真机仍待验收。
   [离线书库与正文截图](https://github.com/phodal/pero/pull/293)。
 
+## 论文库入口
+
+- 在 `cf052628f` 加本次未提交改动的 macOS arm64 `native-shell` 构建中，用独立 Pero
+  配置启动真实 GPUI 窗口和 Papers WebView。检查浅色主题的侧栏和论文库截图，使用
+  共享 AppBar 与 DropdownMenu 从「…」打开「研究工作台」。检查内嵌本地书库、关闭
+  对话框，并确认原 Papers 标签页恢复显示。本轮覆盖入口迁移、打开和返回。
+
 ## 回归命令
 
 - `nsh check shell` 与 `nsh package shell --target web`。

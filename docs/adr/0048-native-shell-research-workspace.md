@@ -34,7 +34,7 @@ flowchart LR
 
 首版以 Native Shell v0.7.2 为可复跑基线。Pero 和 NSH `AppView` 共用
 `gpui-fast` 0.1.19。原有 Workbench 通过 GPUI Kit 0.11.0 继续使用同一个窗口。
-macOS 的 `native-shell` 开发构建从侧栏创建内嵌 `AppView`，使用随二进制编译的源码和 NSH 能力清单。
+macOS 启用 `native-shell` 的构建从论文库的「…」菜单创建内嵌 `AppView`，使用随二进制编译的源码和 NSH 能力清单。
 用户在工作台中输入项目 client token。关闭视图会停止其运行，并释放连接和阅读状态。
 
 [构建入口](../../shell/README.md) · [运行证据](../fitness/native-shell.md)

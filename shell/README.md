@@ -18,7 +18,7 @@ nsh run shell --target macos
 
 ## 在 Pero Desktop 中打开
 
-macOS arm64 安装包和开发构建均通过侧栏底部的「研究工作台」进入。正式打包运行
+在启用 `native-shell` 的 macOS 版 Pero 打开「论文」，从论文库顶部的「…」菜单选择「打开研究工作台」。正式打包运行
 `npm run package:macos-native`，生成 `target/native-package/Pero-macos-arm64.dmg`。
 该入口固定 Native Shell v0.7.2、校验下载并将工作台编译进桌面二进制。
 从 DMG 将 Pero 和 Pero Computer Use 一起复制到 Applications。公开分发需要单独完成 Developer ID 签名和公证。
