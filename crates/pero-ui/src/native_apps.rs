@@ -444,7 +444,12 @@ impl NativeApps {
             return Ok(Response::builder().header("Content-Type","application/json").header("Cache-Control","no-store").body(serde_json::to_vec(&info)?)?);
         }
         if path == "/host/capability/negotiate" {
-            anyhow::ensure!(method == "POST" && body.len() <= 256000, "Invalid Host request");
+            if method != "POST" {
+                return Ok(Response::builder().status(405).body(b"Method refused".to_vec())?);
+            }
+            if body.len() > 256000 {
+                return Ok(Response::builder().status(413).body(b"Host request too large".to_vec())?);
+            }
             // Malformed JSON is an invalid negotiation, not a shell failure.
             let call: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
             return Ok(crate::capability_dispatch::negotiate_local(&call));
