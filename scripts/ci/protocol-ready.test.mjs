@@ -54,6 +54,8 @@ test('wire admission maps to SDK outcomes and remote known matches corpus', () =
   assert.equal(wireAdmissionToOutcome('accepted'), 'ready');
   assert.equal(wireAdmissionToOutcome('missing_version'), 'incompatible');
   assert.equal(wireAdmissionToOutcome('version_mismatch'), 'incompatible');
+  assert.equal(wireAdmissionToOutcome('denied'), 'denied');
+  assert.equal(wireAdmissionToOutcome('unavailable'), 'offline');
   assert.equal(wireAdmissionToOutcome('unknown_operation'), 'unsupported');
   const known = remoteNegotiationKnown();
   for (const item of corpus.version) {

@@ -37,8 +37,8 @@ export function capabilityOutcome(snapshot, capability, operation) {
 /**
  * One mapping from CapabilityAdmission / CapabilityError.code to SDK outcomes.
  * accepted → ready; missing_version|version_mismatch → incompatible;
- * unknown_operation → unsupported. invalid_input stays unsupported for the
- * snapshot gate (the transport still returns the wire code).
+ * denied → denied; unavailable → offline; unknown_operation|invalid_input →
+ * unsupported (the transport still returns the wire code).
  */
 export function wireAdmissionToOutcome(admission) {
   switch (admission) {
@@ -47,6 +47,10 @@ export function wireAdmissionToOutcome(admission) {
     case 'missing_version':
     case 'version_mismatch':
       return 'incompatible';
+    case 'denied':
+      return 'denied';
+    case 'unavailable':
+      return 'offline';
     case 'unknown_operation':
     case 'invalid_input':
       return 'unsupported';
