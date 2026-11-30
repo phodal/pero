@@ -1,5 +1,5 @@
 //! A repository's pull requests open the existing pull request page.
-use crate::{app::Workbench, remote::string};
+use crate::{app::Workbench, cloud::Tone, remote::string, remote_view::phase_tag};
 use gpui_kit::{
     component::{button::*, *},
     prelude::*,
@@ -223,7 +223,7 @@ impl Workbench {
                 let tooltip = [
                     row.title.clone(),
                     row.number.clone(),
-                    status_label,
+                    status_label.clone(),
                     row.author.clone(),
                 ]
                 .into_iter()
@@ -235,21 +235,24 @@ impl Workbench {
                 let title = format!("{} {}", row.number, row.title);
                 let meta = [format!("+{} −{}", row.additions, row.deletions)]
                     .into_iter().chain(opened).chain(blocked).collect::<Vec<_>>().join(" · ");
+                let tone = status_tone(row.status);
                 Button::new(("pr-row", row.index))
                     .ghost()
                     .w_full()
-                    .h(chrome.text(pero_theme::TYPE_BODY) + chrome.text(pero_theme::TYPE_CAPTION) + px(24.))
+                    .h(px(pero_theme::ROW_NAV))
                     .justify_start()
                     .tooltip(tooltip)
-                    .accessibility_label(title.clone())
+                    .accessibility_label(format!("{title} · {status_label}"))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.open_pull_request(reference.clone(), window, cx);
                     }))
-                    .child(status_mark(row.status, cx))
                     .children(author_face(&row.author))
-                    .child(div().flex_1().min_w_0().flex().flex_col().items_start()
-                        .child(div().w_full().text_ellipsis().text_size(chrome.text(pero_theme::TYPE_BODY)).child(title))
-                        .child(div().w_full().text_ellipsis().text_size(chrome.text(pero_theme::TYPE_CAPTION))
+                    .child(div().flex_1().min_w_0().w_full().flex().items_center().gap(px(8.))
+                        .child(div().flex_1().min_w_0().text_ellipsis()
+                            .text_size(chrome.text(pero_theme::TYPE_BODY)).child(title))
+                        .child(phase_tag(p, &status_label, tone))
+                        .child(div().min_w_0().max_w(relative(0.46)).flex_shrink_0().text_ellipsis()
+                            .text_size(chrome.text(pero_theme::TYPE_CAPTION))
                             .text_color(p.text_muted).child(meta)))
                     .into_any_element()
             }), chrome));
@@ -301,17 +304,11 @@ fn opened_phrase(opened_at: &str, label: impl Fn(&str) -> &'static str) -> Optio
     opened_day(opened_at).map(|day| format!("{} {day}", label("pr.opened")))
 }
 
-fn status_mark(status: PullRequestStatus, cx: &App) -> AnyElement {
-    let p = &pero_theme::UiAppearance::global(cx).palette;
-    let color = match status {
-        PullRequestStatus::Merged => p.info,
-        PullRequestStatus::Open => p.success,
-        PullRequestStatus::Closed => p.error,
-        PullRequestStatus::Draft => p.text_muted,
-    };
-    div()
-        .size(px(8.))
-        .rounded_full()
-        .bg(color)
-        .into_any_element()
+fn status_tone(status: PullRequestStatus) -> Tone {
+    match status {
+        PullRequestStatus::Open => Tone::Info,
+        PullRequestStatus::Merged => Tone::Success,
+        PullRequestStatus::Closed => Tone::Danger,
+        PullRequestStatus::Draft => Tone::Muted,
+    }
 }

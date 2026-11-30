@@ -504,7 +504,7 @@ impl Workbench {
         p: &pero_theme::Palette,
         cx: &Context<Self>,
     ) -> Vec<AnyElement> {
-        let caption = pero_theme::UiAppearance::global(cx).text(pero_theme::TextRole::Caption);
+        let chrome = Chrome::from_app(cx);
         let mut rows = Vec::new();
         for (index, group) in items
             .chunk_by(|left, right| left.headings.get(depth) == right.headings.get(depth))
@@ -521,12 +521,10 @@ impl Workbench {
                         .copied()
                         .unwrap_or(first_branch && index == 0);
                 let header = div()
-                    .flex_1()
-                    .min_w_0()
+                    .w_full()
                     .flex()
                     .items_center()
-                    .gap(px(6.))
-                    .text_size(caption)
+                    .gap(px(4.))
                     .text_color(p.text_muted)
                     .child(
                         Icon::default().path(if expanded {
@@ -537,30 +535,34 @@ impl Workbench {
                         .size(px(12.)),
                     )
                     .child(
-                        div()
+                        pero_theme::eyebrow(section.clone(), chrome)
                             .flex_1()
                             .min_w_0()
-                            .truncate()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(section.clone()),
+                            .truncate(),
                     )
-                    .child(group.len().to_string());
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .text_size(chrome.text(pero_theme::TYPE_EYEBROW))
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(group.len().to_string()),
+                    );
                 rows.push(
                     div()
+                        .id(SharedString::from(format!("roadmap-heading-{}-{depth}", first.line)))
                         .pl(px(indent as f32 * 12.))
-                        .pt(px(if indent == 0 { 4. } else { 0. }))
+                        .pt(chrome.geo(pero_theme::SPACE_8))
+                        .role(Role::Heading)
+                        .aria_level(2 + depth)
                         .child(if searching {
-                            div()
-                                .px(px(8.))
-                                .py(px(4.))
-                                .flex()
-                                .child(header)
-                                .into_any_element()
+                            header.into_any_element()
                         } else {
                             Button::new(SharedString::from(format!("roadmap-section-{}-{depth}", first.line)))
                                 .ghost()
-                                .small()
                                 .w_full()
+                                .h(px(20.))
+                                .px(px(0.))
+                                .justify_start()
                                 .accessibility_label(format!("{section} ({})", group.len()))
                                 .tooltip(first.headings[..=depth].join(" / "))
                                 .child(header)
