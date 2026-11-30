@@ -1,6 +1,6 @@
 # Protocol Ready harness
 
-Scope: P0.7 of #256. Leave issue 256 open; reference it only with Refs. Baseline branch `cursor/protocol-ready-windows-256` from origin/master `e0852799fc062feb226d25b89cb908eba52ee72c`. This record's run SHA is the tip that executed the window harnesses (see git log on the branch). Dispatch uses the existing control-plane receipts. Browser pairing of a Worker is out of this record.
+Scope: P0.7 of #256. Leave issue 256 open; reference it only with Refs. Baseline branch `cursor/protocol-ready-windows-256` from origin/master `e0852799fc062feb226d25b89cb908eba52ee72c`. Window harness evidence in Round 2 was captured from harness commits through `941f4e355` / docs tip `8f42cd8c8`. Dispatch uses the existing control-plane receipts. Browser pairing of a Worker is out of this record.
 
 The corpus is `protocol/fixtures/protocol-ready/corpus.json`. Contract checks, loopback execution, and a physical device are separate columns. Emulation is not a device result.
 
