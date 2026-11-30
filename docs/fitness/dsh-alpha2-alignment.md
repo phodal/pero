@@ -96,9 +96,9 @@ use a real provider key, user profile, or private research data.
 | Surface | Covered by this branch or existing behavior | Still open / deliberate difference |
 | --- | --- | --- |
 | Native ACP lifecycle | New/list/close/resume, canonical workspace, cancellation without replay; Pero `session/load` also restores the saved model and effort through the Host runtime. The ordinary Desktop composer explicitly reconnects through the original Host thread. | App/Project/Automation retain their own lifecycles; signed-package and Native UI acceptance are separate. DSH does not advertise Pero's ACP load capability. |
-| Messages and Files | Text/tool SSE, signed replay at the same credential and route, explicit image upload/reuse, fallback, stale-ID handling and durable oldest-image offload; Rust Host restart and Paper source-provenance contracts. | Live DeepSeek round trip, broader DSH Files file lifecycle/quota/budget behavior, and real Desktop Paper link navigation remain open. Pero deliberately avoids widening uploads or retrying ambiguous stale IDs. Unsigned thinking is omitted from completed text replies; unsigned tool continuation is not accepted. |
+| Messages and Files | Text/tool SSE, signed replay at the same credential and route, explicit image upload/reuse, fallback, stale-ID handling and durable oldest-image offload; Rust Host restart and Paper source-provenance contracts. The [real DeepSeek Go ACP check](#real-deepseek-acceptance-for-signed-continuation-and-files) covers a signed tool result and two-image Files reuse after restart. | Broader DSH Files lifecycle/quota/budget behavior and the real-provider Desktop and Paper GUI flows remain open. Pero deliberately avoids widening uploads or retrying ambiguous stale IDs. Unsigned thinking is omitted from completed text replies; unsigned tool continuation is not accepted. |
 | Compaction, Skills and policy | Latest-request pressure, explicit summary override, frozen source identity; existing Skill catalog/permission tests and separately pinned AST comparison. | Pero intentionally does not choose a last-answered model implicitly or adopt DSH's dynamic filesystem Skill roots. Source/AST extraction is not whole-runtime execution. |
-| Goal | Explicit ACP start/status/edit/resume/complete, durable admission, cancellation, scoped descendant waits, and model stop with configurable blocker threshold. One-shot `/goal delegate` enables the model to create, edit, pause, complete or block the exact Goal; it can resume only an active checkpoint. | Pero requires explicit delegation instead of inferring permission from ordinary chat. Autonomous terminal updates have a same-turn closing reply; legacy hard-stop and operator actions do not request one. Shipped Electron/Native controls and live-model acceptance remain open. |
+| Goal | Explicit ACP start/status/edit/resume/complete, durable admission, cancellation, scoped descendant waits, and model stop with configurable blocker threshold. One-shot `/goal delegate` enables the model to create, edit, pause, complete or block the exact Goal; it can resume only an active checkpoint. | Pero requires explicit delegation instead of inferring permission from ordinary chat. Autonomous terminal updates have a same-turn closing reply; legacy hard-stop and operator actions do not request one. Electron loopback verifies saved status in the composer; packaged GUI and live-model Goal lifecycle acceptance remain open. |
 | Team / subagents | Root mode, exact-ID board reads and unique saved-label assignment/filtering, optimistic claims/reassignment, dependencies and advisory scopes. Model guidance follows the effective Board tools. Managed catalog names, full-path resolution, opt-in `list_agents`, `wait_agent`, and guarded same-tree delivery to live members at the DSH service seam. Native asynchronous spawn/fork, ACP tree settlement and model-facing `send_message` / `interrupt_agent` are separately opt-in. The real ACP fixture covers live sibling delivery, sibling interrupt rejection, ancestor interrupt and later wake of parked input. Cross-level cold delivery resumes the exact original child even with its creator offline. The two-process ACP regression checks duplicate leaf names, a foreign root, cold sibling delivery, and the rejoined creator’s interrupt authority. | Desktop exposes a read-only Team board, as does the pinned DSH client. Agents edit via model tools, not the panel. Open Team boards refresh from revision hints and read one expanded task description at a time. Electron click-through is checked separately from the Native GUI. The Host protocol retains its direct-parent boundary. |
 | DSH product/runtime distribution | Go has its own composition; Pero already owns permissions, Host/Project research workflows and Task/Run. | DSH Web/live settings, compatible Cordis plugin loading/hot reload, SDK distribution and PTC execution are not supplied by this PR. Do not claim parity for them based on the ACP wire suite. |
 
@@ -438,9 +438,35 @@ text or signature may be transmitted, the previous tool ID is still present,
 and the already executed write must not run again. Neither replay key nor
 signature enters ACP surface events. Expect ten loopback requests total.
 
-This is synthetic protocol and session-restart evidence. Real DeepSeek
-acceptance, Files and Desktop Host wiring are separate; signed mode remains
-opt-in and existing launch defaults are unchanged.
+This fixture is synthetic protocol and session-restart evidence. The live
+provider check below is separate; signed mode remains opt-in, and launch
+defaults are unchanged.
+
+## Real DeepSeek acceptance for signed continuation and Files
+
+The [PR acceptance receipt](https://github.com/phodal/pero/pull/247) records a
+Linux Go ACP executable built from `96f49923`, using the official DeepSeek
+Anthropic-compatible Messages endpoint with `deepseek-flash`. A disposable
+local observer recorded result shapes and HTTP statuses, not credentials or
+reasoning content. The test sent no project data.
+
+- **Signed tool continuation:** DeepSeek returned a signed response with one
+  read-only `get_goal` call. Pero sent a signed thinking block with the tool
+  result, and DeepSeek accepted it with HTTP 200 and `end_turn`.
+- **Files reuse:** two synthetic red/blue PNG uploads succeeded. The original
+  request and the follow-up both used the same ordered file IDs, and the model
+  identified both colors in order. Reopening the same ACP session in a new
+  process made no remote requests; the explicit follow-up made no new uploads.
+  The deletion of the two test uploads was not confirmed.
+
+This is a narrow Linux ACP observation, not a real-provider Desktop, signed
+continuation across process restart, or provider quota/lifecycle result.
+[Exact-head Electron CI](https://github.com/phodal/pero/actions/runs/46322680365/job/141534289596)
+used a local provider fixture. The packaged Native GUI is a separate lane.
+Record the app and ACP binary commits and signing type; use a disposable
+profile and a separately built same-head ACP executable if the Native package
+does not ship it. A package startup check is not a session reconnect, Goal
+composer, or Team board acceptance result.
 
 ## Upstream-only Files replay and fallback baseline
 
