@@ -330,7 +330,6 @@ impl Workbench {
         let title = string(task, "title").to_string();
         let state = phase(task);
         let context = source_context(task);
-        let source = source_label(task);
         let worker = string(&task["run"], "worker_id");
         let target = if worker.is_empty() {
             string(task, "workspace_key").to_string()
@@ -366,30 +365,14 @@ impl Workbench {
                                     .truncate()
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(title),
-                            )
-                            .when(!source.is_empty(), |el| {
-                                el.child(
-                                    div()
-                                        .mt(px(4.))
-                                        .truncate()
-                                        .text_size(
-                                            pero_theme::UiAppearance::global(cx)
-                                                .text(pero_theme::TextRole::Caption),
-                                        )
-                                        .text_color(p.text_muted)
-                                        .child(source),
-                                )
-                            }),
+                            ),
                     )
                     .child(
                         div()
                             .when(!self.project_agent_active(), |el| el.w(px(105.)))
-                            .text_size(
-                                pero_theme::UiAppearance::global(cx)
-                                    .text(pero_theme::TextRole::Caption),
-                            )
-                            .text_color(p.color(tone_colors(state.tone()).1))
-                            .child(self.t(state.label_key())),
+                            .flex()
+                            .justify_end()
+                            .child(phase_tag(p, self.t(state.label_key()), state.tone())),
                     )
                     .when(!narrow, |el| {
                         el.child(

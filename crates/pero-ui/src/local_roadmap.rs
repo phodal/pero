@@ -1,4 +1,6 @@
 use crate::app::Workbench;
+use crate::cloud::Tone;
+use crate::remote_view::phase_tag;
 use crate::workspace::{ConversationTab, WorkbenchPage};
 use gpui_kit::{
     component::{
@@ -470,6 +472,25 @@ impl Workbench {
             })
     }
 
+    fn roadmap_status(&self, item: &RoadmapItem, workspace: &str, cx: &Context<Self>) -> (Tone, &'static str) {
+        let session = self.local_roadmap.data.as_ref().filter(|data| data.workspace == workspace).and_then(|data| {
+            self.local_roadmap.sessions.iter().find(|session| {
+                session.workspace == data.workspace && session.path == data.path && session.goal == item.text
+            })
+        }).and_then(|session| {
+            self.chat.read(cx).chats.iter().find(|chat| chat.id == session.thread_id).map(|chat| chat.state.as_str())
+        });
+        match session {
+            Some("running" | "connecting") => (Tone::Info, "cloud.phase.running"),
+            Some("stopping") => (Tone::Warning, "cloud.phase.stopping"),
+            Some("idle" | "closed") => (Tone::Success, "settings.dismiss"),
+            Some("auth_required" | "awaiting_app") => (Tone::Warning, "insights.attention"),
+            Some(_) => (Tone::Warning, "insights.attention"),
+            None if item.checked => (Tone::Success, "settings.dismiss"),
+            None => (Tone::Warning, "cloud.phase.queued"),
+        }
+    }
+
     fn roadmap_rows(
         &self,
         items: &[&RoadmapItem],
@@ -559,7 +580,7 @@ impl Workbench {
             }
             for item in group {
                 let line = item.line;
-                let title = format!("{}{}", if item.checked { "✓  " } else { "○  " }, item.title);
+                let (tone, label) = self.roadmap_status(item, workspace, cx);
                 rows.push(
                     div()
                         .child(
@@ -570,7 +591,7 @@ impl Workbench {
                                 .min_h(px(30.))
                                 .justify_start()
                                 .tooltip(format!("{} · L{line}", item.title))
-                                .accessibility_label(item.title.clone())
+                                .accessibility_label(format!("{} · {}", item.title, self.t(label)))
                                 .child(
                                     div()
                                         .flex_1()
@@ -583,12 +604,13 @@ impl Workbench {
                                             div()
                                                 .flex_1()
                                                 .min_w_0()
-                                                .whitespace_normal()
+                                                .text_ellipsis()
                                                 .when(item.checked, |el| {
                                                     el.text_color(p.text_muted)
                                                 })
-                                                .child(title),
-                                        ),
+                                                .child(item.title.clone()),
+                                        )
+                                        .child(phase_tag(p, self.t(label), tone)),
                                 )
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.local_roadmap.selected_line = Some(line);
