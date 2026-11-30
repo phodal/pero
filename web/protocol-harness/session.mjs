@@ -17,6 +17,7 @@ async function negotiateRemote(origin, token, capability, operation, fetchImpl) 
       advertised: true,
     }),
   });
+  if (response.status === 401) throw Object.assign(new Error('revoked'), { code: 'revoked' });
   const payload = await response.json();
   if (payload?.outcome === 'accepted' && payload.grant === false) return 'accepted';
   return typeof payload?.code === 'string' ? payload.code : 'invalid_input';
