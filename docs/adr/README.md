@@ -51,3 +51,4 @@
 - [0046: Durable Coding Delivery and Worker Recovery](0046-durable-coding-delivery.md) — proposed for #277; narrowed to integration over the existing Campaign and Worker recovery paths
 - [0047: Browser dispatch of a research Run](0047-browser-research-dispatch.md) — the protocol client calls the existing control-plane receipts; leave issues 256 and 223 open; reference them only with Refs
 - [0048: Native Shell-first Research Workspace](0048-native-shell-research-workspace.md) — #255 首个跨设备工作台切片
+- [0049: Browser pairing of a Worker](0049-browser-worker-pairing.md) — #282 short-lived grant confirmed on the machine through the existing device identity

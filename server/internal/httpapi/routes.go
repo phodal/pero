@@ -117,6 +117,7 @@ func configuredHandler(db *store.Store, operatorToken string, runtime *sandbox.R
 	mux.HandleFunc("GET /api/v1/workers", a.workers)
 	mux.HandleFunc("POST /api/v1/workers", a.createWorker)
 	mux.HandleFunc("POST /api/v1/workers/enroll", a.enrollWorker)
+	mux.HandleFunc("POST /api/pair/v1/workers", a.confirmWorkerPairing)
 	mux.HandleFunc("POST /api/v1/workers/{id}/disable", a.disableOwnedWorker)
 	mux.HandleFunc("POST /api/worker/v1/claims", a.claim)
 	mux.HandleFunc("PUT /api/worker/v1/agent-availability", a.observeWorkerAgents)
@@ -147,7 +148,7 @@ func configuredHandler(db *store.Store, operatorToken string, runtime *sandbox.R
 		r = r.WithContext(ctx)
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		if r.URL.Path == "/healthz" {
+		if r.URL.Path == "/healthz" || strings.HasPrefix(r.URL.Path, "/api/pair/") {
 			mux.ServeHTTP(w, r)
 			return
 		}

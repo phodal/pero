@@ -1,4 +1,4 @@
-import { dispatchRemoteResearchRun, runProtocolSlice } from './session.mjs';
+import { dispatchRemoteResearchRun, issueWorkerPairing, listProjectWorkers, runProtocolSlice } from './session.mjs';
 
 const origin = document.querySelector('[name=origin]');
 origin.value = location.origin;
@@ -63,6 +63,36 @@ document.querySelector('#dispatch').addEventListener('submit', async (event) => 
       },
     });
     output.textContent = JSON.stringify(dispatched, null, 2);
+  } catch (error) {
+    output.textContent = error.code || error.message;
+  }
+});
+const token = () => document.querySelector('#session [name=token]').value;
+const project = () => document.querySelector('#session [name=project]').value;
+document.querySelector('#pair').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const output = document.querySelector('#pair-result');
+  output.textContent = '';
+  try {
+    const issued = await issueWorkerPairing({ origin: origin.value, token: token(), projects: [project()] });
+    output.textContent = JSON.stringify({
+      id: issued.pairing.id,
+      status: issued.pairing.status,
+      projects: issued.pairing.projects,
+      expires_at: issued.pairing.expires_at,
+      code: issued.code,
+    }, null, 2);
+  } catch (error) {
+    output.textContent = error.code || error.message;
+  }
+});
+document.querySelector('#machines').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const output = document.querySelector('#machines-result');
+  output.textContent = '';
+  try {
+    const workers = await listProjectWorkers({ origin: origin.value, token: token() });
+    output.textContent = JSON.stringify(workers.map(worker => ({ id: worker.id, name: worker.name, projects: worker.projects })), null, 2);
   } catch (error) {
     output.textContent = error.code || error.message;
   }

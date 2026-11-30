@@ -22,7 +22,7 @@
     <pre id="result"></pre>
     <form id="dispatch">
       <h2>Dispatch a research Run</h2>
-      <p>Uses an already enrolled machine. This page does not pair a Worker.</p>
+      <p>Selects a machine that is already paired. Closing this page does not cancel the Run.</p>
       <label>Worker <input name="worker" required></label>
       <label>Title <input name="title" required value="Read the notes"></label>
       <label>Prompt <input name="prompt" required value="Summarize the granted notes"></label>
@@ -33,6 +33,16 @@
       <button type="submit">Dispatch run</button>
     </form>
     <pre id="dispatch-result"></pre>
+    <form id="pair">
+      <h2>Pair an execution machine</h2>
+      <p>Issues a short-lived code for the project above. On the machine, run <code>pero-worker pair</code> with that code. The machine then uses the existing device enrollment.</p>
+      <button type="submit">Issue pairing</button>
+    </form>
+    <pre id="pair-result"></pre>
+    <form id="machines">
+      <button type="submit">Refresh machines</button>
+    </form>
+    <pre id="machines-result"></pre>
   </main>
   <script type="module" src="./page.mjs"></script>
 </body>

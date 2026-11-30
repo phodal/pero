@@ -363,6 +363,26 @@ shows it in Settings → Workers. The existing observation window applies to
 the catalog. Tool discovery does not change placement or authorize a call.
 See [ADR 0010](../docs/adr/0010-desktop-worker-enrollment.md).
 
+A signed-in browser client can issue a short-lived pairing without placing a
+Worker credential or an operator token in the page:
+
+```text
+POST /api/client/v1/worker-pairings
+{"projects":["lab"]}
+```
+
+The response is `{pairing, code}`. `pairing.status` is `issued`. The code is
+returned once and is not a Worker token. On the machine, `pero-worker pair`
+confirms that code and submits the same enrollment fields Desktop uses
+(`device_id`, `request_id`, `name`, `projects`, `capabilities`,
+`enrollment_secret`) to `POST /api/pair/v1/workers` with `"confirmed": true`.
+That route does not accept an `Authorization` header or an `operator_token`.
+Unconfirmed, expired, cross-project, and operator-token requests are rejected
+and do not create a device. A confirmed request enrolls through the existing
+device identity: the same owner and `device_id` stay one Worker, and that
+Worker appears in the client machine list for the existing dispatch flow.
+The code expires after 10 minutes. See [ADR 0049](../docs/adr/0049-browser-worker-pairing.md).
+
 ## Run
 
 Set `PERO_DATABASE_URL` to a PostgreSQL database and `PERO_OPERATOR_TOKEN` to a

@@ -27,6 +27,7 @@ func (a *API) registerClients(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/client/v1/tasks", a.clientCreateTask)
 	mux.HandleFunc("GET /api/client/v1/workers", a.clientWorkers)
 	mux.HandleFunc("POST /api/client/v1/workers", a.enrollWorker)
+	mux.HandleFunc("POST /api/client/v1/worker-pairings", a.issueWorkerPairing)
 	mux.HandleFunc("POST /api/client/v1/workers/{id}/disable", a.disableOwnedWorker)
 	mux.HandleFunc("GET /api/client/v1/tasks/{id}", a.clientTask)
 	mux.HandleFunc("POST /api/client/v1/tasks/{id}/claim", a.claimTask)

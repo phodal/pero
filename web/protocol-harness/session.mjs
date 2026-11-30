@@ -181,3 +181,28 @@ export async function runProtocolSlice({ origin, corpus, pdfBytes, fetchImpl = g
     disconnectStatus: observeStatus.get(`disconnect-${stamp}`),
   };
 }
+
+/**
+ * Issue a short-lived machine pairing for projects this client already has.
+ * The code is confirmed on the machine. This call does not send an operator credential.
+ */
+export async function issueWorkerPairing({ origin, token, projects, operatorToken, fetchImpl = globalThis.fetch }) {
+  if (operatorToken) throw Object.assign(new Error('operator token'), { code: 'operator_token' });
+  const response = await fetchImpl(`${origin}/api/client/v1/worker-pairings`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ projects }),
+  });
+  const payload = await response.json();
+  if (!response.ok) throw Object.assign(new Error(payload.error || 'pairing failed'), { code: payload.error || 'pairing_failed' });
+  return payload;
+}
+
+export async function listProjectWorkers({ origin, token, fetchImpl = globalThis.fetch }) {
+  const response = await fetchImpl(`${origin}/api/client/v1/workers?view=observed`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const payload = await response.json();
+  if (!response.ok) throw Object.assign(new Error(payload.error || 'workers failed'), { code: payload.error || 'workers_failed' });
+  return payload.workers ?? [];
+}
