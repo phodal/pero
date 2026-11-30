@@ -16,6 +16,8 @@ pub struct SessionSetting {
     pub category: String,
     pub current: String,
     pub choices: Vec<SettingChoice>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub confirm_team_disable: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
@@ -91,6 +93,7 @@ mod tests {
             name: "Thinking effort".into(),
             category: "thought_level".into(),
             current: "high".into(),
+            confirm_team_disable: false,
             choices: vec![
                 SettingChoice {
                     value: "high".into(),

@@ -11,6 +11,8 @@ pub mod icon_theme;
 #[cfg(any(target_family = "wasm", feature = "native"))]
 mod chat;
 #[cfg(any(target_family = "wasm", feature = "native"))]
+mod chat_events;
+#[cfg(any(target_family = "wasm", feature = "native"))]
 mod composer;
 #[cfg_attr(not(any(target_family = "wasm", feature = "native")), allow(dead_code))]
 mod composer_workspace;
@@ -34,6 +36,8 @@ mod project_composer;
 pub use project_composer::ProjectComposerScope;
 #[cfg(any(target_family = "wasm", feature = "native"))]
 mod session_controls;
+#[cfg(any(test, target_family = "wasm", feature = "native"))]
+mod team_board;
 pub mod stream;
 #[cfg(any(target_family = "wasm", feature = "native"))]
 pub mod comparison;

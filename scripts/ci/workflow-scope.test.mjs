@@ -19,6 +19,12 @@ test('CI selects affected expensive consumers on PR and push while full and unkn
       [['apps/lcms2yield/ui-src/index.tsx'], ['lcms2yield']],
       [['apps/virtual-cell/backend/store.py'], ['virtual-cell']],
       [['harness/go/mcp/tools.go'], ['mcp-browser', 'notebook-python']],
+      [['harness/go/providers/openai/messages_files.go'], ['mcp-browser', 'notebook-python']],
+      [['harness/go/providers/openai/generate.go'], ['mcp-browser', 'notebook-python']],
+      [['tests/runtime/dsh-team-board.mjs'], ['mcp-browser', 'notebook-python']],
+      [['tests/runtime/paper-study/fixture-provider.mjs'], ['mcp-browser', 'notebook-python']],
+      [['tests/contracts/desktop-chat-reconnect.mjs'], ['mcp-browser', 'notebook-python']],
+      [['scripts/harness/compare-dsh-alpha2-files.mjs'], ['mcp-browser', 'notebook-python']],
     ]) {
       const flags = ciScope({ event, files });
       assert.deepEqual(Object.keys(flags).filter(name => flags[name]).sort(), expected.sort(), `${event} ${files}`);
@@ -180,4 +186,30 @@ test('Computer Use is manual and PR packaging is opt-in without cancelling tagge
   assert.match(release.jobs.build.if, /schedule/);
   assert.match(release.jobs.build.strategy.matrix.include, /workflow_dispatch/);
   assert.match(release.jobs.build.strategy.matrix.include, /virtual-cell/);
+});
+
+test('DSH contracts stay inside the existing Linux harness and MCP checks', () => {
+  const read = name => YAML.parse(readFileSync(`.github/workflows/${name}.yml`, 'utf8'));
+  const { jobs } = read('ci');
+  const harness = read('ci-harness');
+  assert.ok(Object.keys(jobs).length < 20);
+  assert.equal(jobs.harness.uses, './.github/workflows/ci-harness.yml');
+  assert.match(jobs.harness.with.published_dsh_comparator, /schedule.*workflow_dispatch.*ci:full/);
+  assert.deepEqual(harness.on.workflow_call.inputs.published_dsh_comparator, { type: 'boolean', default: false });
+  const steps = harness.jobs.harness.steps;
+  for (const script of ['dsh-goal-delegation.mjs', 'dsh-native-continuations.mjs']) {
+    const step = steps.find(step => step.run?.includes(script));
+    assert.equal(step?.if, "runner.os == 'Linux'");
+    assert.equal(step['continue-on-error'], undefined);
+  }
+  const comparator = steps.find(step => step.run?.includes('check-dsh-alpha2.sh'));
+  assert.equal(comparator?.if, "runner.os == 'Linux' && inputs.published_dsh_comparator");
+  const browser = jobs['mcp-browser'].steps;
+  const build = browser.findIndex(step => step.name === 'Build Host, Harness, Wasm, Workbench and Desktop');
+  for (const command of ['desktop-chat-reconnect.mjs', 'dsh-team-board.mjs', 'dsh-messages-files.mjs', '--fixture vision-files', 'desktop-chat-reconnect.mjs --electron']) {
+    const index = browser.findIndex(step => step.run?.includes(command));
+    assert.ok(index > build && build >= 0, command);
+    assert.equal(browser[index].if, undefined, command);
+    assert.equal(browser[index]['continue-on-error'], undefined, command);
+  }
 });

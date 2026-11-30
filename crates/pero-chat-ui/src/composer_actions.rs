@@ -30,7 +30,7 @@ impl ChatPanel {
         let Some(chat) = self.chats.iter_mut().find(|chat| chat.id == thread) else {
             return;
         };
-        if chat.busy() || chat.pending_setting.is_some() || chat.pending_model.is_some() {
+        if chat.state != SessionState::Idle || chat.busy() || chat.pending_setting.is_some() || chat.pending_model.is_some() {
             return;
         }
         let Ok(pending) = chat.settings.select(config_id, value) else {
