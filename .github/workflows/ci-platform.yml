@@ -41,6 +41,13 @@ jobs:
         if: ${{ !cancelled() && runner.os != 'Windows' }}
         run: bazel test --config=ci //:checks
 
+      # Prove the protocol-ready harness (including page.mjs) ships in runfiles and
+      # the pinned rules_nodejs runtime can execute the Node session tests. Kept
+      # as its own step so Windows still runs it when //:checks is skipped.
+      - name: Test protocol-ready harness
+        if: ${{ !cancelled() }}
+        run: bazel test --config=ci //server/internal/httpapi:httpapi_protocol_test
+
       - name: Build control plane
         if: ${{ !cancelled() }}
         run: bazel build //server/cmd/server
