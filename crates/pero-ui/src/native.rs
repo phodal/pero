@@ -295,6 +295,8 @@ pub fn run() -> anyhow::Result<()> {
         CONNECTORS.with(|slot| *slot.borrow_mut() = Some(std::sync::Arc::downgrade(owner)));
     }
     APPS.with(|slot| *slot.borrow_mut() = Some(app_client.clone()));
+    #[cfg(feature = "protocol-ready-harness")]
+    crate::native_protocol_ready::maybe_start(app_client.clone());
     let writer_events = events.clone();
     let cloud_replies = app_client.clone();
     std::thread::spawn(move || {

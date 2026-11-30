@@ -194,6 +194,9 @@ func protocolRoute(method, path string) bool {
 	if method == http.MethodGet && path == "/api/client/v1/me" {
 		return true
 	}
+	if method == http.MethodPost && path == "/api/client/v1/capabilities/negotiate" {
+		return true
+	}
 	if method != http.MethodPost || !strings.HasPrefix(path, "/api/client/v1/projects/") {
 		return false
 	}

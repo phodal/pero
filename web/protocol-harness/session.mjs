@@ -1,4 +1,4 @@
-import { capabilityOutcome, createCapabilitySnapshot } from '../../packages/app-sdk/src/capability-client.mjs';
+import { capabilityOutcome, createCapabilitySnapshot, wireAdmissionToOutcome } from '../../packages/app-sdk/src/capability-client.mjs';
 import { interpretDevicePick, planDeviceTransfer } from '../../packages/app-sdk/src/device-files.mjs';
 import { readPaperResource } from '../../packages/app-sdk/src/resource-read.mjs';
 import { observeRun } from '../../packages/app-sdk/src/run-lifecycle.mjs';
@@ -7,6 +7,24 @@ import { remotePaperTransport } from '../../packages/app-sdk/src/remote-research
 export { dispatchRemoteResearchRun } from '../../packages/app-sdk/src/remote-research.mjs';
 
 const textEncoder = new TextEncoder();
+
+async function negotiateRemote(origin, token, capability, operation, fetchImpl) {
+  const response = await fetchImpl(`${origin}/api/client/v1/capabilities/negotiate`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      protocolVersion: 1,
+      capability,
+      operation,
+      declaredHost: [capability],
+      advertised: true,
+    }),
+  });
+  if (response.status === 401) throw Object.assign(new Error('revoked'), { code: 'revoked' });
+  const payload = await response.json();
+  if (payload?.outcome === 'accepted' && payload.grant === false) return 'accepted';
+  return typeof payload?.code === 'string' ? payload.code : 'invalid_input';
+}
 
 async function sha256(bytes) {
   const digest = await crypto.subtle.digest('SHA-256', bytes);
@@ -34,10 +52,16 @@ function paperResource(corpus, id, revision) {
  * and it does not call a route outside the selected set.
  */
 export async function runProtocolSlice({ origin, corpus, pdfBytes, fetchImpl = globalThis.fetch }) {
-  const snapshot = createCapabilitySnapshot({
-    providerGeneration: 'browser-1',
-    operations: { 'paper/read': { version: 1 }, 'run/observe': { version: 1 }, 'device/pick': { version: 1 } },
-  });
+  const operations = {};
+  for (const [capability, operation] of [['paper', 'read'], ['run', 'observe'], ['device', 'pick']]) {
+    const admission = await negotiateRemote(origin, corpus.clientToken, capability, operation, fetchImpl);
+    const outcome = wireAdmissionToOutcome(admission);
+    if (outcome !== 'ready') {
+      throw Object.assign(new Error(outcome), { code: outcome });
+    }
+    operations[`${capability}/${operation}`] = { version: 1 };
+  }
+  const snapshot = createCapabilitySnapshot({ providerGeneration: 'browser-1', operations });
   for (const [capability, operation] of [['paper', 'read'], ['run', 'observe'], ['device', 'pick']]) {
     if (capabilityOutcome(snapshot, capability, operation) !== 'ready') {
       throw Object.assign(new Error('incompatible'), { code: 'incompatible' });
