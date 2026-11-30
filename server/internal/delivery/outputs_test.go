@@ -129,22 +129,26 @@ func TestDeliveryAttention(t *testing.T) {
 	approval := func(ok *bool) *Decision { return &Decision{Review: Review{Approved: ok}} }
 	report := OutputRef{Path: Report.Filename(), RunID: "report"}
 	artifact := &Artifact{ExportID: "export", FileID: "report"}
+	approvalArtifact := &Artifact{ExportID: "export", FileID: "approval"}
 	for _, test := range []struct {
 		name      string
 		succeeded bool
 		decision  *Decision
 		output    bool
 		manifest  bool
+		approval  bool
 		want      Attention
 	}{
-		{"succeeded implementation without a decision needs you", true, nil, false, false, AttentionNeedsYou},
-		{"rejected implementation without a report needs nothing", true, approval(&rejected), false, false, AttentionNone},
-		{"approved implementation without a report needs nothing", true, approval(&approved), false, false, AttentionNone},
-		{"approved report output is delivered", true, approval(&approved), true, false, AttentionDelivered},
-		{"approved manifest report is delivered", true, approval(&approved), false, true, AttentionDelivered},
-		{"unsuccessful implementation without a report needs nothing", false, nil, false, false, AttentionNone},
-		{"report output is delivered when implementation did not succeed", false, nil, true, false, AttentionDelivered},
-		{"manifest report is delivered when implementation did not succeed", false, nil, false, true, AttentionDelivered},
+		{"succeeded implementation without a decision needs you", true, nil, false, false, false, AttentionNeedsYou},
+		{"rejected implementation without a report needs nothing", true, approval(&rejected), false, false, false, AttentionNone},
+		{"approved implementation without a report needs nothing", true, approval(&approved), false, false, false, AttentionNone},
+		{"manifest approval without a managed decision needs nothing", true, nil, false, false, true, AttentionNone},
+		{"approved report output is delivered", true, approval(&approved), true, false, false, AttentionDelivered},
+		{"approved manifest report is delivered", true, approval(&approved), false, true, false, AttentionDelivered},
+		{"manifest approval with a report is delivered", true, nil, false, true, true, AttentionDelivered},
+		{"unsuccessful implementation without a report needs nothing", false, nil, false, false, false, AttentionNone},
+		{"report output is delivered when implementation did not succeed", false, nil, true, false, false, AttentionDelivered},
+		{"manifest report is delivered when implementation did not succeed", false, nil, false, true, false, AttentionDelivered},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			state := State{Decision: test.decision, Outputs: map[Kind]OutputRef{}}
@@ -153,6 +157,9 @@ func TestDeliveryAttention(t *testing.T) {
 			}
 			if test.manifest {
 				state.Report = artifact
+			}
+			if test.approval {
+				state.Approval = approvalArtifact
 			}
 			if got := state.Attention(test.succeeded); got != test.want {
 				t.Fatalf("Attention(%v) = %q, want %q", test.succeeded, got, test.want)

@@ -120,7 +120,7 @@ func (state State) Attention(implementationSucceeded bool) Attention {
 	if _, ok := state.Outputs[Report]; ok || state.Report != nil {
 		return AttentionDelivered
 	}
-	if implementationSucceeded && state.Decision == nil {
+	if implementationSucceeded && state.Decision == nil && state.Approval == nil {
 		return AttentionNeedsYou
 	}
 	return AttentionNone
