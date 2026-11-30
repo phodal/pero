@@ -1,10 +1,11 @@
-import { horizontalSizeClass, keyboardFrame, type JSX, platform, Scroll, signal, Text, View, WebView, windowSize } from 'nsh';
+import { horizontalSizeClass, keyboardFrame, type JSX, platform, Scroll, signal, Text, View, windowSize } from 'nsh';
 import { MenuButton } from 'nsh/base';
 import { TabBar } from 'nsh/mobile';
 import type { AppHost, Task } from './app-host';
 import { paperDocument } from './reader/document';
+import { PaperReader, type PaperSource } from './PaperReader';
 import { Runs } from './Runs';
-import { Action, colors, DetailsSheet, DetailValue, Field, ios, Label, MoreMenu } from './ui';
+import { Action, colors, Field, ios, Label, MoreMenu } from './ui';
 
 type Page = 'Overview' | 'Paper' | 'Runs';
 const pages: Page[] = ['Overview', 'Paper', 'Runs'];
@@ -13,9 +14,8 @@ const tabs = [
   { title: 'Paper', icon: 'doc.text' },
   { title: 'Runs', icon: 'list.bullet.rectangle' },
 ];
-type PaperSource = { html: string; id: string; digest: string };
 
-export function Workspace(props: { host: AppHost; signOut: () => void; showPrivacy: () => void }) {
+export function Workspace(props: { host: AppHost; signOut: () => void; showPrivacy: () => void; openLocal: () => void }) {
   const project = signal(props.host.projects[0]);
   const page = signal<Page>('Overview');
   const compactIos = () => ios && (platform.idiom === 'phone' || horizontalSizeClass() === 'compact' || windowSize().width < 760);
@@ -29,9 +29,14 @@ export function Workspace(props: { host: AppHost; signOut: () => void; showPriva
 
   function WorkspaceMenu() {
     return <MoreMenu label="Workspace actions" items={[
+      { id: 'local', label: 'Local papers', icon: 'doc.text' },
       { id: 'privacy', label: 'Privacy policy', icon: 'hand.raised' },
       { id: 'disconnect', label: 'Disconnect', icon: 'rectangle.portrait.and.arrow.right' },
-    ]} select={id => { if (id === 'privacy') props.showPrivacy(); else props.signOut(); }} />;
+    ]} select={id => {
+      if (id === 'local') props.openLocal();
+      else if (id === 'privacy') props.showPrivacy();
+      else props.signOut();
+    }} />;
   }
 
   function CompactToolbar() {
@@ -60,6 +65,7 @@ export function Workspace(props: { host: AppHost; signOut: () => void; showPriva
               <Label text="Pero" size={24} bold />
               <Action text="Disconnect" onPress={props.signOut} />
             </View>
+            <Action text="Local papers" onPress={props.openLocal} />
             <If when={wide()}><Label text="Projects" size={18} bold /></If>
           </>
         }>
@@ -205,7 +211,6 @@ function Paper(props: {
 }) {
   const id = signal('');
   const revision = signal('');
-  const details = signal(false);
   const error = signal('');
   const busy = signal(false);
 
@@ -239,30 +244,7 @@ function Paper(props: {
           </View>
         </Scroll>
       }>{(source) =>
-        <View style={{ flex: 1, minHeight: 0 }}>
-          <If when={ios} else={
-            <View style={{ gap: 8, padding: 12 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                <View style={{ flex: 1, minWidth: 0 }}><Label text={source().id} bold /></View>
-                <Action text="Close PDF" onPress={() => props.setSource(undefined)} />
-              </View>
-              <View selectable><Label text={source().digest} tone="muted" size={12} /></View>
-            </View>
-          }>
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 }}>
-              <Action text="‹ Paper" accessibilityLabel="Back to Paper" plain onPress={() => props.setSource(undefined)} />
-              <MoreMenu label="Paper actions" items={[{ id: 'source', label: 'Source details', icon: 'info.circle' }]}
-                select={() => details.set(true)} />
-            </View>
-            <DetailsSheet title="Source details" open={details()} close={() => details.set(false)}>
-              <DetailValue label="Paper ID" value={source().id} />
-              <DetailValue label="Revision SHA-256" value={source().digest} />
-            </DetailsSheet>
-          </If>
-          <If when={error()}><View style={{ paddingHorizontal: 16 }}><Label text={error()} tone="error" /></View></If>
-          <WebView html={source().html} style={{ flex: 1, minHeight: 0 }}
-            onError={() => error.set('The PDF viewer could not load. Close it and reopen the revision.')} />
-        </View>
+        <PaperReader source={source()} back={() => props.setSource(undefined)} />
       }</If>
     </View>
   </If>;

@@ -6,9 +6,10 @@ export const colors = () => theme[colorScheme()];
 export const ios = platform.os === 'ios';
 const controlHeight = () => ios ? Math.max(44, Math.ceil(22 * fontScale()) + 18) : 42;
 
-export function Label(props: { text: string; tone?: 'muted' | 'error'; size?: number; bold?: boolean }) {
+export function Label(props: { text: string; tone?: 'muted' | 'error'; size?: number; bold?: boolean; lines?: number }) {
   return <Text style={{
     fontSize: props.size ?? 14, fontWeight: props.bold ? '600' : '400',
+    numberOfLines: props.lines, textOverflow: props.lines ? 'ellipsis' : undefined,
     color: props.tone === 'error' ? colors().error : props.tone === 'muted' ? colors()['text-muted'] : colors().text,
   }}>{props.text}</Text>;
 }
