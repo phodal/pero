@@ -32,9 +32,16 @@ turn can be accepted. It runs after the current round and before the next
 one, on the same Agent and with its own ACP reply. Commands, attachments,
 and another pending human turn are rejected. The request grants no model
 permission to mutate the Goal. Session cancellation withdraws a waiting
-turn without inference. Unlike DSH's durable inbox, the waiting turn in
-Pero lives in the current ACP request until normal Agent admission; a
-restart cannot replay a pending request that never ran.
+turn without inference. The turn's text and stable message ID are checkpointed
+before it can run. If the connection or process ends before its first step,
+the original session keeps it parked. Loading, resuming or viewing Goal
+status does not infer; the next ordinary prompt explicitly wakes the
+original text ahead of its own turn. A pre-step preparation error leaves
+the input pending, while policy rejection or operator cancellation discards
+it. A fork cannot wake a parent's parked turn. Once a step starts, the
+parked input is not replayed, even if its inference does not finish.
+Automatic Goal rounds and their mutation authority are never restored by
+this input recovery.
 
 The split reply matches the order observed in DSH alpha.2 ACP for a
 model-created Goal. This does not change Pero's explicit mutation grants,
@@ -55,4 +62,9 @@ The fixture launches both real executables with disposable journals and local
 scripted Messages responses. It checks cancellation during round 2,
 round 1 output truncation and HTTP rejection, and a human turn inserted
 between the two rounds. It also verifies the saved phase and the absence
-of automatic inference after reconnect. No provider credential is required.
+of automatic inference after reconnect. The Pero ACP contract also kills a
+real child process with a journaled follow-up while a round is held,
+then checks quiet reopen and one ordered admission of the original ID.
+The Go ACP test separately covers same-process pre-step failure and
+policy rejection. These are scripted-provider checks; no provider
+credential is required.

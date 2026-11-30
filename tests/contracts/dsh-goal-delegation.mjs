@@ -412,6 +412,9 @@ try {
     assert.deepEqual(notifications[0].result,{stopReason:'cancelled'});
     assert.equal(typeof notifications[0].requestId,'number');
     const events = await journal(backgroundID);
+    const queuedFact=events.find(e=>e.type==='pero/goal/human-queued').data;
+    assert.ok(events.some(e=>e.type==='pero/goal/human-withdrawn' && e.data.id===queuedFact.id));
+    assert.ok(!events.some(e=>e.type==='user/message' && e.data.id===queuedFact.id));
     const admittedFacts = events.filter(({type})=>type==='pero/goal/admitted').map(({data})=>data);
     assert.deepEqual(admittedFacts.map(x=>x.number),[1,2]);
     backgroundGoal=admittedFacts[0].goalId;
@@ -449,6 +452,56 @@ try {
     assert.deepEqual(timeline.map(e=>e.type==='pero/goal/admitted'?e.data.number:'human'),[1,'human',2]);
     assert.equal(timeline[1].data.source?.kind,'user');
   });
+  let interruptedID, stagedID;
+  const stagedText='Recover this accepted human message exactly once.';
+  await acp(async ({rpc,crash}) => {
+    interruptedID=(await rpc('session/new',options)).sessionId;
+    const running=Promise.withResolvers();
+    scripts.push(
+      {create:true,update:true,call:()=>['create_goal',{objective:'Hold the Goal while a human turn is queued',max_goal_rounds:2}]},
+      {update:true,text:/Goal round 1\/2/,hold:running.resolve},
+    );
+    const send=text=>rpc('session/prompt',{sessionId:interruptedID,prompt:[{type:'text',text}],_meta:{'pero.goalBackground':true}});
+    assert.equal((await send('/goal delegate Create a fixture Goal.')).stopReason,'end_turn');
+    await running.promise;
+    const pending=assert.rejects(send(stagedText),/ACP process exited/);
+    const deadline=Date.now()+3500;
+    for (;;) {
+      const entry=(await journal(interruptedID)).find(e=>e.type==='pero/goal/human-queued');
+      if (entry) {
+        stagedID=entry.data.id;
+        assert.equal(entry.data.text,stagedText);
+        assert.equal(entry.data.owner,interruptedID);
+        break;
+      }
+      assert.ok(Date.now()<deadline,'the follow-up must be durable before the crash');
+      await new Promise(resolve=>setTimeout(resolve,15));
+    }
+    const before=count;
+    await crash();
+    await pending;
+    assert.equal(count,before,'no queued inference runs before the crash');
+  });
+  await acp(async ({rpc,prompt}) => {
+    const before=count;
+    await rpc('session/load',{...options,sessionId:interruptedID,_meta:{'pero.quietLoad':1}});
+    await prompt(interruptedID,'/goal status');
+    assert.equal(count,before,'quiet load and status must not wake the queued prompt');
+    await prompt(interruptedID,'Deliberately continue after reconnect.',
+      {text:/^Recover this accepted human message exactly once\.$/},
+      {text:/^Deliberately continue after reconnect\.$/});
+    const entries=(await journal(interruptedID)).filter(e=>e.type==='user/message' && e.data.id===stagedID);
+    assert.equal(entries.length,1,'one canonical user admission for the original ID');
+    const receipts=(await journal(interruptedID)).filter(e=>e.type==='step/start' && e.data.deferredUser===stagedID);
+    assert.equal(receipts.length,1,'first step durably consumes the staged identity');
+  });
+  await acp(async ({rpc,prompt}) => {
+    const before=count;
+    await rpc('session/resume',{...options,sessionId:interruptedID});
+    await prompt(interruptedID,'Another unrelated turn.',{text:/^Another unrelated turn\.$/});
+    assert.equal(count,before+1,'normal resume must not replay a started message');
+    assert.equal((await journal(interruptedID)).filter(e=>e.type==='user/message' && e.data.id===stagedID).length,1);
+  });
   for (const {id,goalRef,action} of settled) {
     const stops = (await journal(id)).flatMap(({type,data}) => type === 'pero/goal/stopped' ? [data] : []);
     assert.deepEqual(stops,[{
@@ -457,7 +510,7 @@ try {
     }],'the original decision settles exactly once without a pause marker');
   }
   assert.deepEqual(errors,[]);
-  console.log('DSH Goal delegation passed through real ACP processes: exact tool authority, no synthetic replay mutations, revision and pause preserved, idle operator pause, explicit resume, model completion, operator clear, durable cap blocking and terminal decisions surviving Stop and SIGKILL during the closing reply.');
+  console.log('DSH Goal delegation passed through real ACP processes: exact tool authority, no synthetic replay mutations, revision and pause preserved, idle operator pause, explicit resume, model completion, operator clear, durable cap blocking and terminal decisions surviving Stop and SIGKILL during the closing reply, and exactly-once human input recovery after SIGKILL before admission.');
 } finally {
   await closeLoopback(server);
   await rm(home,{recursive:true,force:true});
