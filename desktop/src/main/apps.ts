@@ -302,7 +302,9 @@ export class DesktopApps {
         if (request.method !== 'POST') return new Response('Method refused', { status: 405 });
         const body = await request.text();
         if (Buffer.byteLength(body) > 256000) return new Response('Host request too large', { status: 413 });
-        return negotiateLocal(JSON.parse(body));
+        let negotiation: unknown;
+        try { negotiation = JSON.parse(body); } catch { negotiation = undefined; }
+        return negotiateLocal(negotiation);
       }
       if (url.pathname === '/host/capability') {
         if (request.method !== 'POST') return new Response('Method refused', {status:405});

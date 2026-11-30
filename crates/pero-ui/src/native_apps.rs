@@ -445,7 +445,8 @@ impl NativeApps {
         }
         if path == "/host/capability/negotiate" {
             anyhow::ensure!(method == "POST" && body.len() <= 256000, "Invalid Host request");
-            let call: Value = serde_json::from_slice(body)?;
+            // Malformed JSON is an invalid negotiation, not a shell failure.
+            let call: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
             return Ok(crate::capability_dispatch::negotiate_local(&call));
         }
         if path == "/host/capability" {

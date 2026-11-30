@@ -422,6 +422,18 @@ mod native_adapter {
         assert_eq!(response.status(), 403);
         let payload: Value = serde_json::from_slice(response.body()).unwrap();
         assert_eq!(payload["code"], "missing_version");
+        let malformed = apps.serve(
+            "paper-agent",
+            Request::builder()
+                .method("POST")
+                .uri("pero-app://paper-agent/host/capability/negotiate")
+                .header("Origin", "pero-app://paper-agent")
+                .body(br#"{"protocolVersion":1,"#.to_vec())
+                .unwrap(),
+        );
+        assert_eq!(malformed.status(), 403);
+        let payload: Value = serde_json::from_slice(malformed.body()).unwrap();
+        assert_eq!(payload["code"], "invalid_input");
         assert!(requests.try_recv().is_err());
     }
 

@@ -104,6 +104,19 @@ test('DesktopApps.serve forwards protocol-ready agent envelopes to agentrun', as
       }));
       assert.equal(missing.status, 403);
       assert.equal((await missing.json()).code, 'missing_version');
+      const malformed = await apps.serve(new Request('pero-app://paper-agent/host/capability/negotiate', {
+        method: 'POST',
+        headers: { Origin: 'pero-app://paper-agent', 'Content-Type': 'application/json' },
+        body: '{"protocolVersion":1,',
+      }));
+      assert.equal(malformed.status, 403);
+      assert.equal((await malformed.json()).code, 'invalid_input');
+      const foreign = await apps.serve(new Request('pero-app://paper-agent/host/capability/negotiate', {
+        method: 'POST',
+        headers: { Origin: 'pero-app://notebook', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ protocolVersion: 1, capability: 'paper', operation: 'read', declaredHost: ['paper'], advertised: true }),
+      }));
+      assert.equal(foreign.status, 403);
       assert.equal(commands.length, beforeNegotiate);
     } finally {
       apps.close();
