@@ -375,20 +375,46 @@ impl Workbench {
             .when(placement == TabBarPlacement::Pane && !connector, |bar| bar.child(self.pane_actions(pane, cx)))
             .when(
                 placement == TabBarPlacement::Pane
-                    && !self.preferences.layout.chat_open
                     && self.navigation.pane_layout()
                         .is_some_and(|layout| layout.conversation().is_none())
                     && matches!(leaf.route(), Some(WorkspaceRoute::Content(
                         WorkspaceItem::App { .. } | WorkspaceItem::Web(_)
                             | WorkspaceItem::Document { .. } | WorkspaceItem::Task(_)
-                    ))),
+                            | WorkspaceItem::PullRequest(_)
+                    )))
+                    && if matches!(leaf.route(), Some(WorkspaceRoute::Content(WorkspaceItem::PullRequest(_)))) {
+                        !self.chat_dock_visible()
+                    } else {
+                        !self.preferences.layout.chat_open
+                    },
                 |bar| {
+                    let review = matches!(leaf.route(), Some(WorkspaceRoute::Content(WorkspaceItem::PullRequest(_))));
                     bar.child(
                         pero_theme::ghost_icon_button(("pane-chat-open", pane.0 as usize), pero_theme::Chrome::from_app(cx), cx)
                             .icon(Icon::default().path("icons/panel-right-open.svg"))
                             .tooltip(self.t("chat.open_panel"))
                             .accessibility_label(self.t("chat.open_panel"))
-                            .on_click(cx.listener(|this, _, _, cx| this.set_chat_dock(true, cx))),
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if review {
+                                    this.open_companion_chat(cx);
+                                } else {
+                                    this.set_chat_dock(true, cx);
+                                }
+                            })),
+                    )
+                },
+            )
+            .when(
+                placement == TabBarPlacement::Pane
+                    && self.chat_dock_visible()
+                    && matches!(leaf.route(), Some(WorkspaceRoute::Content(WorkspaceItem::PullRequest(_)))),
+                |bar| {
+                    bar.child(
+                        pero_theme::ghost_icon_button(("pane-chat-close", pane.0 as usize), pero_theme::Chrome::from_app(cx), cx)
+                            .icon(Icon::default().path("icons/panel-right-close.svg"))
+                            .tooltip(self.t("chat.close_panel"))
+                            .accessibility_label(self.t("chat.close_panel"))
+                            .on_click(cx.listener(|this, _, _, cx| this.set_chat_dock(false, cx))),
                     )
                 },
             )

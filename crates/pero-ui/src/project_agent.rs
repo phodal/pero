@@ -261,6 +261,13 @@ impl Workbench {
             && matches!(self.navigation.current(), Some(crate::workspace::WorkspaceItem::Project(key)) if Some(key.as_str()) == self.selected_project.as_deref())
     }
 
+    pub(crate) fn project_agent_chat_active(&self, cx: &App) -> bool {
+        let chat = self.chat.read(cx);
+        chat.active_chat
+            .and_then(|index| chat.chats.get(index))
+            .is_some_and(|chat| chat.project_agent.is_some())
+    }
+
     pub(crate) fn select_primary_project_agent(&mut self, key: &str) {
         if let Some(id) = key.strip_prefix("research:") {
             self.project_agents.selected_threads.remove(id);
