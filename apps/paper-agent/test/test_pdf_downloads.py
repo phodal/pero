@@ -48,9 +48,10 @@ def finish(downloads, selection):
     result = downloads.request(dict(operation='status', **selection))
     worker = downloads.running.get(result['id'])
     if worker:
-        worker[1].join(timeout=8)
+        # Allow the acquisition's own deadline and its bounded child teardown.
+        worker[1].join(timeout=downloads.seconds + 5)
         if worker[1].is_alive():
-            raise AssertionError('PDF worker did not terminate')
+            raise AssertionError('Acquisition worker did not terminate')
     return downloads.request(dict(operation='status', **selection))
 
 

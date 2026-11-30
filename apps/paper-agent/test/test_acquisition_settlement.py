@@ -1,4 +1,5 @@
 """Terminal acquisition visibility includes staging cleanup and owner retirement."""
+from contextlib import ExitStack
 from pathlib import Path
 import sys
 import tempfile
@@ -21,7 +22,7 @@ class AcquisitionSettlementTest(unittest.TestCase):
     def test_terminal_state_waits_for_cleanup_and_releases_admission(self):
         for kind in ('source', 'pdf'):
             for outcome in ('failed', 'cancelled', 'ready', 'ready_first', 'cleanup_error'):
-                with self.subTest(kind=kind, outcome=outcome), tempfile.TemporaryDirectory() as root:
+                with self.subTest(kind=kind, outcome=outcome), tempfile.TemporaryDirectory() as root, ExitStack() as owners:
                     store = ResearchStore(root)
                     source, pdf = bundle(store)
                     selections = {'source': source, 'pdf': dict(bundleId=source['bundleId'], resourceId=pdf.id)}
@@ -29,6 +30,8 @@ class AcquisitionSettlementTest(unittest.TestCase):
                     store.pdf_downloads = PdfDownloads(store, PdfTransport(pdf_fixture()))
                     owner = getattr(store, kind + '_downloads')
                     other = getattr(store, ('pdf' if kind == 'source' else 'source') + '_downloads')
+                    owners.callback(owner.close)
+                    owners.callback(other.close)
                     selection = selections[kind]
                     receipt = None
                     if outcome != 'ready_first':
@@ -91,12 +94,10 @@ class AcquisitionSettlementTest(unittest.TestCase):
                         self.assertEqual(retried['receipt'], receipt)
                     finally:
                         release.set()
-                        owner.close()
-                        other.close()
 
     def test_failed_terminal_write_leaves_restart_recovery_record(self):
         for kind in ('source', 'pdf'):
-            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as root:
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as root, ExitStack() as owners:
                 store = ResearchStore(root)
                 selection, pdf = bundle(store)
                 if kind == 'pdf':
@@ -104,6 +105,7 @@ class AcquisitionSettlementTest(unittest.TestCase):
                 store.source_downloads = SourceDownloads(store, SourceTransport(archive_bytes([('main.tex', TEX.encode())])))
                 store.pdf_downloads = PdfDownloads(store, PdfTransport(pdf_fixture()))
                 owner = getattr(store, kind + '_downloads')
+                owners.callback(owner.close)
                 owner.request(dict(operation='start', **selection))
                 receipt = finish(owner, selection)['receipt']
                 filename = ('source-files/' + receipt['archiveDigest'] + '.bin') if kind == 'source' else ('pdf-files/' + receipt['fileDigest'] + '.pdf')
@@ -121,17 +123,31 @@ class AcquisitionSettlementTest(unittest.TestCase):
                         raise OSError('Synthetic terminal persistence failure')
                     original_save(job)
 
-                with patch.object(owner, '_save', side_effect=save), patch('paper_agent.' + kind + '_downloads.acquire_bounded', return_value=('failed', 'Synthetic acquisition failure')), patch.object(threading, 'excepthook', side_effect=failed_thread):
+                with (
+                    patch.object(owner, '_save', side_effect=save),
+                    patch('paper_agent.' + kind + '_downloads.acquire_bounded',
+                          return_value=('failed', 'Synthetic acquisition failure')),
+                    patch.object(threading, 'excepthook', side_effect=failed_thread),
+                ):
                     owner.request(dict(operation='start', **selection))
                     result = finish(owner, selection)
                     self.assertTrue(failed.wait(5), 'Worker did not report terminal persistence failure')
-                self.assertEqual(result['status'], 'running')
-                self.assertEqual(result['receipt'], receipt)
-                self.assertFalse(owner.running)
-                self.assertEqual(len(failures), 1)
-                self.assertIsInstance(failures[0], OSError)
+                    self.assertEqual(owner._read(result['id']).status, 'running')
+                    self.assertEqual(result['status'], 'interrupted')
+                    self.assertEqual(result['receipt'], receipt)
+                    self.assertFalse(owner.running)
+                    cancelled = owner.request(dict(operation='cancel', **selection))
+                    self.assertEqual(cancelled['status'], 'interrupted')
+                    self.assertEqual(cancelled['receipt'], receipt)
+                    self.assertEqual(len(failures), 1)
+                    self.assertIsInstance(failures[0], OSError)
+                    failed.clear()
+                    self.assertEqual(owner.request(dict(operation='start', **selection))['status'], 'running')
+                    self.assertEqual(finish(owner, selection)['status'], 'interrupted')
+                    self.assertTrue(failed.wait(5), 'Retry did not report terminal persistence failure')
                 reopened = ResearchStore(root)
                 recovered = getattr(reopened, kind + '_downloads')
+                owners.callback(recovered.close)
                 result = recovered.request(dict(operation='status', **selection))
                 self.assertEqual(result['status'], 'interrupted')
                 self.assertEqual(result['receipt'], receipt)
