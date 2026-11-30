@@ -11,7 +11,8 @@ use gpui_kit::{
 };
 use pero_contracts::{
     HostCommand,
-    user_questions::{PendingQuestions, QuestionAnswer, QuestionReply},
+    project_agent::ProjectQuestion,
+    user_questions::{PendingQuestions, QuestionAnswer, QuestionReply, QuestionRequest},
 };
 use serde::Serialize;
 use std::{cell::OnceCell, rc::Rc};
@@ -160,14 +161,68 @@ impl ChatPanel {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let chat = self.active_chat.and_then(|index| self.chats.get(index))?;
-        let form = chat.user_questions.first()?;
-        let controls = form.controls(&chat.id, &self.locale, window, cx);
+        let request = chat.user_questions.first()?.batch.request_id.clone();
+        let thread = chat.id.clone();
+        self.question_card(&thread, &request, false, window, cx)
+    }
+
+    /// Render one pending question for `thread_id`. The answer command uses that thread.
+    pub fn project_question_card(
+        &mut self,
+        thread_id: &str,
+        question: &ProjectQuestion,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        self.ensure_project_question(thread_id, question);
+        self.question_card(thread_id, &question.request_id, true, window, cx)
+    }
+
+    fn ensure_project_question(&mut self, thread_id: &str, question: &ProjectQuestion) {
+        let Some(index) = self.chats.iter().position(|chat| chat.id == thread_id) else { return };
+        let (child, present, session_id) = {
+            let chat = &self.chats[index];
+            (
+                chat.project_agent.as_ref().is_some_and(|binding| binding.parent_thread.is_some()),
+                chat.user_questions.iter().any(|form| form.batch.request_id == question.request_id),
+                if chat.session_id.is_empty() { thread_id.to_owned() } else { chat.session_id.clone() },
+            )
+        };
+        if !child || present { return; }
+        let request = QuestionRequest {
+            session_id,
+            tool_call_id: question.tool_call_id.clone(),
+            questions: question.questions.clone(),
+        };
+        if request.validate().is_err() { return; }
+        self.chats[index].user_questions.push(QuestionForm::new(PendingQuestions {
+            request_id: question.request_id.clone(),
+            request,
+        }));
+    }
+
+    fn question_card(
+        &self,
+        thread: &str,
+        request: &str,
+        scoped: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let chat = self.chats.iter().find(|chat| chat.id == thread)?;
+        let form = chat.user_questions.iter().find(|form| form.batch.request_id == request)?;
+        let controls = form.controls(thread, &self.locale, window, cx);
         let valid = form.reply(cx).validate(&form.batch.request).is_ok();
         let p = pero_theme::UiAppearance::global(cx).palette.clone();
-        let thread = chat.id.clone();
-        let request = form.batch.request_id.clone();
+        let thread = thread.to_owned();
+        let request = request.to_owned();
+        let scope = format!("{thread}-{request}");
+        let list_id = if scoped { format!("user-question-list-{scope}") } else { "user-question-list".to_owned() };
+        let root_id = if scoped { format!("user-questions-{scope}") } else { "user-questions".to_owned() };
+        let submit_id = if scoped { format!("submit-user-questions-{scope}") } else { "submit-user-questions".to_owned() };
+        let cancel_id = if scoped { format!("cancel-user-questions-{scope}") } else { "cancel-user-questions".to_owned() };
         let mut questions = div()
-            .id("user-question-list")
+            .id(list_id)
             .max_h(px(360.))
             .overflow_y_scroll()
             .flex()
@@ -184,7 +239,11 @@ impl ChatPanel {
                     .flex_col()
                     .gap(px(4.))
                     .child(
-                        Button::new(("question-option", index * 4 + option_index))
+                        (if scoped {
+                            Button::new(format!("question-option-{scope}-{index}-{option_index}"))
+                        } else {
+                            Button::new(("question-option", index * 4 + option_index))
+                        })
                             .outline()
                             .small()
                             .w_full()
@@ -289,7 +348,7 @@ impl ChatPanel {
         let submit_request = request.clone();
         Some(
             div()
-                .id("user-questions")
+                .id(root_id)
                 .w_full()
                 .max_w(px(pero_theme::COMPOSER_MAX))
                 .min_w_0()
@@ -312,7 +371,7 @@ impl ChatPanel {
                         .flex()
                         .gap(px(8.))
                         .child(
-                            Button::new("submit-user-questions")
+                            Button::new(submit_id)
                                 .primary()
                                 .small()
                                 .label(self.t("chat.question_submit"))
@@ -329,7 +388,7 @@ impl ChatPanel {
                                 })),
                         )
                         .child(
-                            Button::new("cancel-user-questions")
+                            Button::new(cancel_id)
                                 .ghost()
                                 .small()
                                 .label(self.t("chat.question_cancel"))

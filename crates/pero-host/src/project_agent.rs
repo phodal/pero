@@ -2,7 +2,7 @@
 use super::Manager;
 use pero_contracts::{
     project_agent::prompt::{ProjectAgentPrompt, ProjectAgentRole, ProjectPromptAgent},
-    project_agent::{request_key, ProjectAgentAction, ProjectAgentRequest, ProjectAgentSession, ProjectAgentSnapshot, ProjectSessionBinding, ProjectAgentEvidence, ProjectAgentEvidenceUpdate, ProjectDelegationPolicy},
+    project_agent::{request_key, ProjectAgentAction, ProjectAgentRequest, ProjectAgentSession, ProjectAgentSnapshot, ProjectSessionBinding, ProjectAgentEvidence, ProjectAgentEvidenceUpdate, ProjectDelegationPolicy, ProjectQuestion},
     research_project::ResearchProject,
     HostCommand, HostEvent,
 };
@@ -126,10 +126,12 @@ impl Manager {
             let run = Run::project(&thread, &run_binding, &events, active);
             let mut result = String::new();
             let mut evidence = Vec::new();
+            let mut questions = Vec::new();
             let mut submitted = false;
             for event in &events {
                 if event.kind == "user_message" {submitted = true;}
                 if event.kind == "turn_started" {result.clear(); evidence.clear();}
+                ProjectQuestion::observe(&mut questions, &event.kind, &event.data);
                 if event.kind == "session_update" && event.data["sessionUpdate"] == "agent_message_chunk" {
                     if let Some(text) = event.data["content"]["text"].as_str() {result.push_str(text);}
                 }
@@ -154,7 +156,7 @@ impl Manager {
             Some(ProjectAgentSession {
                 thread_id: thread, binding, agent_id: run_binding.harness_id, workspace, active,
                 status: if !submitted && active {"ready".into()} else {run.status},
-                result, error: run.error, evidence,
+                result, error: run.error, evidence, questions,
             })
         }).collect()
     }
