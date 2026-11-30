@@ -100,12 +100,30 @@ func Digest(content string) string {
 	return hex.EncodeToString(digest[:])
 }
 
+type Attention string
+
+const (
+	AttentionNone      Attention = ""
+	AttentionNeedsYou  Attention = "needs_you"
+	AttentionDelivered Attention = "delivered"
+)
+
 type State struct {
 	Manifest
 	ID         string
 	Outputs    map[Kind]OutputRef
 	Decision   *Decision
 	DecisionAt time.Time
+}
+
+func (state State) Attention(implementationSucceeded bool) Attention {
+	if _, ok := state.Outputs[Report]; ok || state.Report != nil {
+		return AttentionDelivered
+	}
+	if implementationSucceeded && state.Decision == nil && state.Approval == nil {
+		return AttentionNeedsYou
+	}
+	return AttentionNone
 }
 
 func (state State) Append(next Manifest, run Run) error {

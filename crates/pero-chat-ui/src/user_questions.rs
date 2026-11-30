@@ -11,7 +11,8 @@ use gpui_kit::{
 };
 use pero_contracts::{
     HostCommand,
-    user_questions::{PendingQuestions, QuestionAnswer, QuestionReply},
+    project_agent::ProjectQuestion,
+    user_questions::{PendingQuestions, QuestionAnswer, QuestionReply, QuestionRequest},
 };
 use serde::Serialize;
 use std::{cell::OnceCell, rc::Rc};
@@ -153,6 +154,23 @@ impl QuestionForm {
     }
 }
 
+impl crate::conversation::Conversation {
+    /// Remember a resolved request. A later roster render must not open it from a stale snapshot.
+    pub(crate) fn resolve_question(&mut self, request_id: &str) {
+        if request_id.is_empty() { return; }
+        if !self.resolved_questions.iter().any(|id| id == request_id) {
+            self.resolved_questions.push(request_id.to_owned());
+        }
+        self.user_questions.retain(|form| form.batch.request_id != request_id);
+    }
+
+    pub(crate) fn accepts_project_question(&self, request_id: &str) -> bool {
+        self.project_agent.as_ref().is_some_and(|binding| binding.parent_thread.is_some())
+            && !self.resolved_questions.iter().any(|id| id == request_id)
+            && !self.user_questions.iter().any(|form| form.batch.request_id == request_id)
+    }
+}
+
 impl ChatPanel {
     pub(crate) fn user_questions(
         &self,
@@ -160,14 +178,64 @@ impl ChatPanel {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let chat = self.active_chat.and_then(|index| self.chats.get(index))?;
-        let form = chat.user_questions.first()?;
-        let controls = form.controls(&chat.id, &self.locale, window, cx);
+        let request = chat.user_questions.first()?.batch.request_id.clone();
+        let thread = chat.id.clone();
+        self.question_card(&thread, &request, false, window, cx)
+    }
+
+    /// Render one pending question for `thread_id`. The answer command uses that thread.
+    pub fn project_question_card(
+        &mut self,
+        thread_id: &str,
+        question: &ProjectQuestion,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        self.ensure_project_question(thread_id, question);
+        self.question_card(thread_id, &question.request_id, true, window, cx)
+    }
+
+    fn ensure_project_question(&mut self, thread_id: &str, question: &ProjectQuestion) {
+        let Some(index) = self.chats.iter().position(|chat| chat.id == thread_id) else { return };
+        if !self.chats[index].accepts_project_question(&question.request_id) { return; }
+        let session_id = {
+            let chat = &self.chats[index];
+            if chat.session_id.is_empty() { thread_id.to_owned() } else { chat.session_id.clone() }
+        };
+        let request = QuestionRequest {
+            session_id,
+            tool_call_id: question.tool_call_id.clone(),
+            questions: question.questions.clone(),
+        };
+        if request.validate().is_err() { return; }
+        self.chats[index].user_questions.push(QuestionForm::new(PendingQuestions {
+            request_id: question.request_id.clone(),
+            request,
+        }));
+    }
+
+    fn question_card(
+        &self,
+        thread: &str,
+        request: &str,
+        scoped: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let chat = self.chats.iter().find(|chat| chat.id == thread)?;
+        let form = chat.user_questions.iter().find(|form| form.batch.request_id == request)?;
+        let controls = form.controls(thread, &self.locale, window, cx);
         let valid = form.reply(cx).validate(&form.batch.request).is_ok();
         let p = pero_theme::UiAppearance::global(cx).palette.clone();
-        let thread = chat.id.clone();
-        let request = form.batch.request_id.clone();
+        let thread = thread.to_owned();
+        let request = request.to_owned();
+        let scope = format!("{thread}-{request}");
+        let list_id = if scoped { format!("user-question-list-{scope}") } else { "user-question-list".to_owned() };
+        let root_id = if scoped { format!("user-questions-{scope}") } else { "user-questions".to_owned() };
+        let submit_id = if scoped { format!("submit-user-questions-{scope}") } else { "submit-user-questions".to_owned() };
+        let cancel_id = if scoped { format!("cancel-user-questions-{scope}") } else { "cancel-user-questions".to_owned() };
         let mut questions = div()
-            .id("user-question-list")
+            .id(list_id)
             .max_h(px(360.))
             .overflow_y_scroll()
             .flex()
@@ -184,7 +252,11 @@ impl ChatPanel {
                     .flex_col()
                     .gap(px(4.))
                     .child(
-                        Button::new(("question-option", index * 4 + option_index))
+                        (if scoped {
+                            Button::new(format!("question-option-{scope}-{index}-{option_index}"))
+                        } else {
+                            Button::new(("question-option", index * 4 + option_index))
+                        })
                             .outline()
                             .small()
                             .w_full()
@@ -289,7 +361,7 @@ impl ChatPanel {
         let submit_request = request.clone();
         Some(
             div()
-                .id("user-questions")
+                .id(root_id)
                 .w_full()
                 .max_w(px(pero_theme::COMPOSER_MAX))
                 .min_w_0()
@@ -312,7 +384,7 @@ impl ChatPanel {
                         .flex()
                         .gap(px(8.))
                         .child(
-                            Button::new("submit-user-questions")
+                            Button::new(submit_id)
                                 .primary()
                                 .small()
                                 .label(self.t("chat.question_submit"))
@@ -329,7 +401,7 @@ impl ChatPanel {
                                 })),
                         )
                         .child(
-                            Button::new("cancel-user-questions")
+                            Button::new(cancel_id)
                                 .ghost()
                                 .small()
                                 .label(self.t("chat.question_cancel"))
@@ -385,5 +457,54 @@ impl ChatPanel {
             },
         ));
         cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{QuestionForm, QuestionRequest};
+    use crate::conversation::Conversation;
+    use pero_contracts::project_agent::ProjectSessionBinding;
+    use pero_contracts::user_questions::PendingQuestions;
+
+    fn form(id: &str) -> QuestionForm {
+        QuestionForm::new(PendingQuestions {
+            request_id: id.into(),
+            request: QuestionRequest {
+                session_id: "session".into(),
+                tool_call_id: "call".into(),
+                questions: vec![],
+            },
+        })
+    }
+
+    #[test]
+    fn resolved_child_question_stays_closed_while_the_snapshot_is_stale() {
+        for (name, is_child, resolve, present, request, want) in [
+            ("open child request hydrates", true, None, None, "q1", true),
+            ("resolved request stays closed", true, Some("q1"), Some("q1"), "q1", false),
+            ("a later request still hydrates", true, Some("q1"), None, "q2", true),
+            ("empty resolution does not close a request", true, Some(""), None, "q2", true),
+            ("an open form is not duplicated", true, None, Some("q1"), "q1", false),
+            ("the coordinator does not take a child question", false, None, None, "q1", false),
+        ] {
+            let mut chat = Conversation::new("thread".into(), "pero".into(), "Work".into());
+            let binding = ProjectSessionBinding::primary("p".into(), "Primary".into()).unwrap();
+            chat.project_agent = Some(if is_child {
+                binding.child("primary".into(), "Work".into()).unwrap()
+            } else {
+                binding
+            });
+            if let Some(id) = present {
+                chat.user_questions.push(form(id));
+            }
+            if let Some(id) = resolve {
+                chat.resolve_question(id);
+            }
+            assert_eq!(chat.accepts_project_question(request), want, "{name}");
+            if resolve == Some(request) && !request.is_empty() {
+                assert!(chat.user_questions.iter().all(|item| item.batch.request_id != request), "{name}");
+            }
+        }
     }
 }

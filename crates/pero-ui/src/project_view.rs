@@ -282,7 +282,7 @@ impl Workbench {
     pub(crate) fn project_workspace(
         &self,
         narrow: bool,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         if self.project_agent_active() {
