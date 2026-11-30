@@ -1,4 +1,11 @@
 load("@rules_go//go:def.bzl", "go_library", "go_test")
+load(":node_runtime_bin.bzl", "node_runtime_bin")
+
+# Kept on httpapi_protocol_test with gotags=["bazel"]; not part of the default suite.
+# gazelle:exclude protocol_node_bazel_test.go
+# gazelle:exclude protocol_node_nobazel_test.go
+
+node_runtime_bin(name = "protocol_node")
 
 go_library(
     name = "httpapi",
@@ -76,17 +83,24 @@ go_test(
     name = "httpapi_protocol_test",
     srcs = [
         "capability_negotiate_test.go",
+        "protocol_node_bazel_test.go",
+        "protocol_node_nobazel_test.go",
         "protocol_ready_test.go",
     ],
     data = [
+        ":protocol_node",
         "//:protocol_ready_harness",
-        "@rules_nodejs//nodejs:current_node_runtime",
     ],
     embed = [":httpapi"],
+    env = {
+        "PERO_NODE": "$(rlocationpath :protocol_node)",
+    },
+    gotags = ["bazel"],
     deps = [
         "//server/internal/capabilitywire",
         "//server/internal/resourceref",
         "//server/internal/store",
+        "@rules_go//go/runfiles",  # keep
     ],
 )
 
