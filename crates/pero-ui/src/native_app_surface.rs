@@ -573,6 +573,11 @@ impl Workbench {
                             anyhow::ensure!(this.apps.contains_panel(&address.scope.app, &address.scope.panel), "Research source App is unavailable");
                             this.open_app_location(address, cx);
                         }
+                        #[cfg(all(feature = "native-shell", target_os = "macos"))]
+                        Some("open-research-workspace") => {
+                            anyhow::ensure!(scope.app == "paper-agent" && scope.panel == "main", "Open the research workspace from Papers");
+                            crate::native_shell::open(this.t("nav.research_workspace").to_owned(), window, cx);
+                        }
                         Some("navigate") => {
                             let path=input["path"].as_str().ok_or_else(||anyhow::anyhow!("Choose a Pero page"))?;
                             if let Some(target)=path.strip_prefix("/apps/") {
@@ -698,6 +703,10 @@ impl Workbench {
             let active = self.native_app_presented(&item, cx);
             page.view.update(cx, |view,cx| {
                 let mut context = json!({"active":active,"dark":pero_theme::UiAppearance::global(cx).dark,"appearance":pero_theme::UiAppearance::global(cx),"locale":self.locale});
+                #[cfg(all(feature = "native-shell", target_os = "macos"))]
+                if name == "paper-agent" && panel == "main" {
+                    context["nativeResearchWorkspace"] = json!(true);
+                }
                 if name == "insights" {
                     context["projectId"] = if active { json!(self.project_insights_id()) } else { view.context["projectId"].clone() };
                 }

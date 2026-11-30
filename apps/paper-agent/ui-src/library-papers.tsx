@@ -1,5 +1,5 @@
 import React, { useRef, useState, type ReactNode } from 'react';
-import { AppBar, Button, ContentPane, EmptyIllustration, EmptyState, Icon, IconButton, LibraryHeader, LoadingSkeleton, SkeletonBlock, Split, SplitPane } from '@pero/app-sdk/ui';
+import { AppBar, Button, ContentPane, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, EmptyIllustration, EmptyState, Icon, IconButton, LibraryHeader, LoadingSkeleton, SkeletonBlock, Split, SplitPane } from '@pero/app-sdk/ui';
 import { PaperList } from './library';
 import { LibrarySearch } from './library-search';
 import { PaperInspector } from './paper-inspector';
@@ -8,13 +8,14 @@ import type { Api, Library, LocalSearchHit, Paper } from './types';
 import type { Translator } from './i18n';
 
 /** Preview owns no source copy: every action uses the selected saved Paper. */
-export function LibraryPapers({ api, papers, shelf, library, filter, loading, unavailable = false, savingId, activeHitId, locked, showDetails, scope, t, onFilter, onStatus, onRefresh, onImport, onRead, onRecords, onDiscover, onDownload, onSearchHit, onFind, onCompare, onAsk }: {
+export function LibraryPapers({ api, papers, shelf, library, filter, loading, unavailable = false, savingId, activeHitId, locked, showDetails, scope, t, onFilter, onStatus, onRefresh, onImport, onRead, onRecords, onDiscover, onDownload, onSearchHit, onFind, onCompare, onAsk, onOpenResearchWorkspace }: {
   api: Api; papers: Paper[]; shelf: Shelf; library?: Pick<Library, 'intents' | 'studies' | 'discoveries' | 'favorites'>;
   filter: ShelfFilter; loading: boolean; unavailable?: boolean; savingId?: string; activeHitId?: string; locked: boolean; showDetails: boolean; scope?: ReactNode; t: Translator;
   onFilter(value: ShelfFilter): void; onStatus(id: string, value: ShelfStatus): void; onRefresh(): void; onImport(): void;
   onRead(paper: Paper): void; onRecords(paper: Paper): void; onDiscover(paper: Paper): void; onDownload(paper: Paper, format: 'pdf' | 'tex'): void;
   onSearchHit(hit: LocalSearchHit): Promise<void>; onFind(): void; onCompare(ids: string[]): void;
   onAsk?(paper: Paper, message: string): void;
+  onOpenResearchWorkspace?(): void;
 }) {
   const [sort, setSort] = useState<'recent' | 'title'>('recent');
   const [previewId, setPreviewId] = useState<string | null>(null), [selected, setSelected] = useState<string[]>([]), [query, setQuery] = useState('');
@@ -25,6 +26,14 @@ export function LibraryPapers({ api, papers, shelf, library, filter, loading, un
   const selectedIds = selected.filter(id => papers.some(paper => paper.id === id));
   const title = filter === 'all' ? 'allPapers' : filter === 'reading' ? 'statusReading' : filter === 'to-read' ? 'statusToRead' : 'statusReviewed';
   const compare = selectedIds.length > 1 ? <Button variant="ghost" disabled={locked} onClick={() => onCompare(selectedIds)}><Icon name="columns" size={14}/>{t('comparePapers')}</Button> : null;
+  const more = onOpenResearchWorkspace ? <DropdownMenu>
+    <DropdownMenuTrigger asChild>
+      <IconButton label={t('moreActions')} variant="ghost"><Icon name="dots" size={16}/></IconButton>
+    </DropdownMenuTrigger>
+    <DropdownMenuContent align="end">
+      <DropdownMenuItem onSelect={onOpenResearchWorkspace}>{t('openResearchWorkspace')}</DropdownMenuItem>
+    </DropdownMenuContent>
+  </DropdownMenu> : null;
   function preview(paper: Paper) {
     setPreviewId(paper.id);
     if (window.matchMedia('(max-width: 940px)').matches) requestAnimationFrame(() => inspector.current?.focus());
@@ -32,7 +41,7 @@ export function LibraryPapers({ api, papers, shelf, library, filter, loading, un
   return <div className="pa-library-papers-screen"><AppBar
     scope={scope}
     utilities={<IconButton label={t('refresh')} onClick={onRefresh}><Icon name="refresh" size={15}/></IconButton>}
-    commands={compare ?? undefined}
+    commands={more ? <>{more}{compare}</> : compare}
     primary={<Button variant="primary" onClick={onImport}><Icon name="plus" size={15}/>{t('add')}</Button>}/>
   <Split storageKey="paper-agent.library-preview" collapseBelow={940} className="pa-library-papers">
     <SplitPane id="paper-library-list" min={360} className="pa-library-list-pane">

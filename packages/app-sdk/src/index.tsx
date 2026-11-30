@@ -39,7 +39,7 @@ import {setActiveIconTheme,type IconThemePackage} from '../../icons/theme';
 export {getActiveIconTheme} from '../../icons/theme';
 export type {IconThemePackage} from '../../icons/theme';
 
-export type AppContext = { locale: 'en' | 'zh-CN'; dark: boolean; active: boolean; projectId?: string | null; hostColumnHeader?: boolean; appearance?: AppearanceSnapshot; iconTheme?:IconThemePackage|null; name?: string; version?: string; slots?: string[]; permissions?: { api: string[]; events: string[]; host: string[] } };
+export type AppContext = { locale: 'en' | 'zh-CN'; dark: boolean; active: boolean; projectId?: string | null; hostColumnHeader?: boolean; nativeResearchWorkspace?: boolean; appearance?: AppearanceSnapshot; iconTheme?:IconThemePackage|null; name?: string; version?: string; slots?: string[]; permissions?: { api: string[]; events: string[]; host: string[] } };
 const Context = createContext<AppContext>({ locale: 'en', dark: false, active: true });
 
 /** The parent owns context; the App frame never receives Desktop credentials. */
@@ -57,6 +57,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!value || !['en', 'zh-CN'].includes(value.locale) || typeof value.dark !== 'boolean' || typeof value.active !== 'boolean') return;
       const appearance = readAppearance(value.appearance);
       const projectId = typeof value.projectId === 'string' || value.projectId === null ? value.projectId : undefined;
+      const nativeResearchWorkspace = value.nativeResearchWorkspace === true;
       // Locale, activity and theme mode stay usable when an optional palette is incompatible.
       setContext(previous => {
         if (
@@ -65,9 +66,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           && previous.active === value.active
           && previous.projectId === projectId
           && previous.hostColumnHeader === (value.hostColumnHeader === true)
+          && previous.nativeResearchWorkspace === nativeResearchWorkspace
           && JSON.stringify(previous.appearance) === JSON.stringify(appearance)
         ) return previous;
-        return { ...previous, locale: value.locale, dark: value.dark, active: value.active, projectId, hostColumnHeader: value.hostColumnHeader === true, appearance, iconTheme: previous.iconTheme };
+        return { ...previous, locale: value.locale, dark: value.dark, active: value.active, projectId, hostColumnHeader: value.hostColumnHeader === true, nativeResearchWorkspace, appearance, iconTheme: previous.iconTheme };
       });
     };
     const stopAppUse = installAppUseBridge();

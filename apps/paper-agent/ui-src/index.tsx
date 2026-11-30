@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useAppApi, useAppI18n, useAppInfo, useAppChat, useAppObject, useAppDataChanged, useAppContext, useAppEvents, appObjectProps } from '@pero/app-sdk';
+import { useAppApi, useAppI18n, useAppInfo, useAppChat, useAppObject, useAppDataChanged, useAppContext, useAppEvents, appObjectProps, requestAppShell } from '@pero/app-sdk';
 import { Disclosure, AppBar, Button, ContentPane, Feedback, Icon, IconButton, InspectorHeader, LibraryHeader, Split, SplitPane } from '@pero/app-sdk/ui';
 import { messages } from './i18n';
 import { ImportPanel } from './library';
@@ -459,6 +459,7 @@ export default function PaperAgent() {
       <div className="pa-library-content" hidden={libraryScreen !== 'papers'}>
         <LibraryPapers api={api} papers={library.papers} shelf={shelf} library={library} filter={shelfFilter} loading={loading} unavailable={!libraryLoaded && !!libraryError} savingId={savingPaper?.id} activeHitId={openHit?.id} locked={!!chatRequest} showDetails={screen === 'library'} scope={<WorkspaceNav t={t} paperCount={library.papers.length} readingCount={readingCount} toReadCount={toReadCount} bundles={bundles} libraryScreen={libraryScreen} shelfFilter={shelfFilter} openBundleId={bundleOpening?.id ?? null} onLibrary={() => { setShelfFilter('all'); setLibraryScreen('papers'); }} onDiscover={() => setLibraryScreen('find')} onResults={() => setLibraryScreen('results')} onPrograms={() => { setProgramSeed(null); setLibraryScreen('programs'); }} onShelf={filter => { setShelfFilter(filter); setLibraryScreen('papers'); }} onBundle={openBundle}/>} t={t}
           onFilter={setShelfFilter} onStatus={(id, value) => setShelf(current => withStatus(current, id, value))} onRefresh={() => void refresh().catch(() => {})} onImport={openImport}
+          onOpenResearchWorkspace={sdkContext.nativeResearchWorkspace && screen === 'library' ? () => void requestAppShell<void>('open-research-workspace', {}).catch(onError) : undefined}
           onRead={paper => void read(paper)} onRecords={paper => void read(paper).then(() => setShowResearch(true))} onDiscover={discover}
           onDownload={(paper, format) => { setSaveFormat(format); setSavingPaper(paper); }} onSearchHit={openSearchHit} onFind={() => setLibraryScreen('find')}
           onCompare={paperIds => { setComparison({ paperIds, from: 'papers', question: t('compareQuestion') }); setLibraryScreen('compare'); }}
