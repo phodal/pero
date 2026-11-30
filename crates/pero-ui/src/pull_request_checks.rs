@@ -20,12 +20,11 @@ impl Workbench {
         };
         let checks = &snapshot.checks;
         if checks.items.is_empty() {
-            return div()
-                .p(px(pero_theme::SPACE_20))
-                .when(checks.error.is_none(), |el| {
-                    el.child(self.t("pr.no_checks"))
-                })
-                .into_any_element();
+            return if checks.error.is_none() {
+                pero_theme::empty_state_icon("icons/activity.svg", self.t("pr.no_checks"), None, chrome).into_any_element()
+            } else {
+                div().into_any_element()
+            };
         }
         let summary = CheckSummary::from_checks(&checks.items);
         let mut groups = div().flex().flex_col().min_w_0();

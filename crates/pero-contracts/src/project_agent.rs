@@ -471,6 +471,7 @@ mod tests {
         ] {
             let settings = SessionSettings::new(permission.map(|value| SessionSetting {
                 id: "permission".into(), name: "Permission".into(), category: "mode".into(), current: value.into(),
+                confirm_team_disable: false,
                 choices: vec![SettingChoice {value: value.into(), label: value.into(), description: String::new()}],
             }).into_iter().collect()).unwrap();
             let actual = ProjectDelegationPolicy::inherit(parent, child, &settings);

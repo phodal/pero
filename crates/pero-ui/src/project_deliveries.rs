@@ -305,8 +305,8 @@ impl Workbench {
                                     && self.deliveries.error.is_empty(),
                                 |el| {
                                     el.child(
-                                        pero_theme::section_message(
-                                            self.t("delivery.empty"), pero_theme::SettingMessage::Help, chrome,
+                                        pero_theme::empty_state_icon(
+                                            "icons/box.svg", self.t("delivery.empty"), None, chrome,
                                         ).relative().child(self.view_bounds.projects.probe("delivery:empty".into())),
                                     )
                                 },

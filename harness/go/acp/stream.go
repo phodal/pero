@@ -123,6 +123,7 @@ func (s *Server) projectLive(record *activeSession, event harness.Event) {
 	case "assistant/attempt", "turn/start", "turn/end":
 		record.stream = liveStream{}
 	default:
+		s.projectTeamChange(record.agent.ID(), event)
 		s.project(record, event)
 	}
 }

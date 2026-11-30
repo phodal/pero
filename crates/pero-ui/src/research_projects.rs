@@ -20,7 +20,7 @@ use pero_contracts::{
     research_project::{ProjectResourceRef, ResearchProject, ResearchProjectError},
 };
 use pero_theme::{
-    ActionKind, Chrome, SettingMessage, action_button, empty_state, ghost_icon_button,
+    ActionKind, Chrome, SettingMessage, action_button, empty_state_icon, ghost_icon_button,
     inspector_page, section_header, settings_dialog_actions, settings_dialog_frame,
     settings_message, settings_panel, settings_rows,
 };
@@ -469,7 +469,7 @@ impl Workbench {
                     chrome,
                 )
             } else {
-                empty_state(self.t("research.goal_empty"), None, chrome)
+                empty_state_icon("icons/target.svg", self.t("research.goal_empty"), None, chrome)
             };
             return page.child(div().flex_shrink_0().flex().flex_col().gap(chrome.geo(pero_theme::SPACE_8))
                 .child(section_header("project-goal-heading", self.t("research.goal"), [edit.into_any_element()], chrome))
@@ -534,8 +534,8 @@ impl Workbench {
                     .id("research-alert").role(Role::Alert))
             })
             .when(choosing, |body| body.child(settings_panel(self.research_resource_picker(cx), chrome)))
-            .when(references.is_empty() && !choosing, |body| body.child(empty_state(
-                self.t("research.links_empty"), None, chrome,
+            .when(references.is_empty() && !choosing, |body| body.child(empty_state_icon(
+                "icons/external-link.svg", self.t("research.links_empty"), None, chrome,
             )))
             .when(!references.is_empty(), |body| body.child(settings_rows(
                 references.iter().enumerate().map(|(index, reference)| {

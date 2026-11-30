@@ -9,7 +9,7 @@ use pero_contracts::pull_request::{
     PullRequestList, PullRequestListState, PullRequestRef, PullRequestStatus, PullRequestSummary,
     RepositoryName, opened_ago, opened_day, present_statuses,
 };
-use pero_theme::{Chrome, SettingMessage, section_header, section_message, settings_message, settings_rows};
+use pero_theme::{Chrome, SettingMessage, empty_state_icon, section_header, settings_message, settings_rows};
 use serde_json::json;
 
 #[derive(Default)]
@@ -135,7 +135,7 @@ impl Workbench {
             .gap(chrome.geo(pero_theme::SPACE_8))
             .child(section_header("project-pull-requests-heading", self.t("pr.list"), [], chrome));
         if repositories.is_empty() {
-            return column.child(section_message(self.t("pr.list_empty"), SettingMessage::Help, chrome)).into_any_element();
+            return column.child(empty_state_icon("icons/brand-github.svg", self.t("pr.list_empty"), None, chrome)).into_any_element();
         }
         if repositories.len() > 1 {
             column = column.child(div().flex().flex_wrap().gap(px(4.)).children(
@@ -186,7 +186,7 @@ impl Workbench {
                 .eq_ignore_ascii_case(&selected)
             && !selected.is_empty()
         {
-            column = column.child(section_message(self.t("pr.list_empty"), SettingMessage::Help, chrome));
+            column = column.child(empty_state_icon("icons/brand-github.svg", self.t("pr.list_empty"), None, chrome));
         }
         let rows: Vec<ListedRow> = self
             .pull_request_index

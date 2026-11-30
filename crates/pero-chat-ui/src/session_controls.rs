@@ -5,6 +5,7 @@ use crate::theme::WorkbenchStyle as W;
 use gpui_kit::{
     component::{
         button::*,
+        dialog::DialogFooter,
         menu::{DropdownMenu, PopupMenu, PopupMenuItem},
         *,
     },
@@ -81,9 +82,9 @@ fn setting_menu(
             };
             item = item.icon(Icon::default().path(icon));
         }
-        menu = menu.item(item.on_click(move |_, _, cx| {
+        menu = menu.item(item.on_click(move |_, window, cx| {
             let _ = workbench.update(cx, |this, cx| {
-                this.select_session_setting(&thread, &id, &value, cx)
+                this.choose_session_setting(&thread, &id, &value, window, cx);
             });
         }));
         if setting.id != "permission" && !choice.description.is_empty() {
@@ -94,6 +95,75 @@ fn setting_menu(
 }
 
 impl ChatPanel {
+    fn choose_session_setting(
+        &mut self,
+        thread: &str,
+        id: &str,
+        value: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if id != "team" || value != "off" {
+            return self.select_session_setting(thread, id, value, cx);
+        }
+        let Some(chat) = self.chats.iter().find(|chat| chat.id == thread) else {
+            return;
+        };
+        let Some(team) = chat.settings.options.iter().find(|option| option.id == id) else {
+            return;
+        };
+        if team.current == "off" {
+            return;
+        }
+        if !team.confirm_team_disable {
+            return self.select_session_setting(thread, id, value, cx);
+        }
+
+        let owner = cx.entity().downgrade();
+        let thread = thread.to_owned();
+        let incarnation = chat.team.incarnation;
+        let title = self.t("composer.team.disable_title");
+        let description = self.t("composer.team.disable_description");
+        let cancel = self.t("composer.team.keep_enabled");
+        let confirm = self.t("composer.team.disable");
+        let cancel_bounds = self.composer_bounds.team_disable_cancel.clone();
+        let confirm_bounds = self.composer_bounds.team_disable_confirm.clone();
+        cancel_bounds.clear();
+        confirm_bounds.clear();
+        // The popup owns focus until dismissal; the modal must acquire it after.
+        window.defer(cx, move |window, cx| {
+            window.open_dialog(cx, move |dialog, _, _| {
+                let owner = owner.clone();
+                let thread = thread.clone();
+                dialog
+                    .title(title)
+                    .child(description)
+                    .overlay_closable(false)
+                    .on_ok(|_, window, cx| {
+                        window.close_dialog(cx);
+                        false
+                    })
+                    .footer(DialogFooter::new()
+                        .child(Button::new("team-disable-cancel")
+                            .relative().child(cancel_bounds.probe()).label(cancel)
+                            .on_click(|_, window, cx| window.close_dialog(cx)))
+                        .child(Button::new("team-disable-confirm")
+                            .primary().relative().child(confirm_bounds.probe()).label(confirm)
+                            .on_click(move |_, window, cx| {
+                                window.close_dialog(cx);
+                                let _ = owner.update(cx, |this, cx| {
+                                    if this.chats.iter().any(|chat| chat.id == thread
+                                        && chat.team.incarnation == incarnation
+                                        && chat.settings.options.iter().any(|option| option.id == "team" && option.current == "on"))
+                                    {
+                                        this.select_session_setting(&thread, "team", "off", cx);
+                                    }
+                                });
+                            })))
+            });
+        });
+    }
+
     pub(crate) fn session_setting_controls(
         &self,
         category: &str,
@@ -241,6 +311,7 @@ mod tests {
             name: "Permission".into(),
             category: "mode".into(),
             current: "auto-review".into(),
+            confirm_team_disable: false,
             choices: vec![SettingChoice {
                 value: "auto-review".into(),
                 label: "Auto-review".into(),

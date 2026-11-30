@@ -558,6 +558,28 @@ func (s *Session) Events() []Event {
 	return events
 }
 
+// HasModelRequest distinguishes a root model dispatch from a selected model or
+// a command that added transcript content without dispatching. The logical
+// receipt is checkpointed at the adapter boundary, even if the request fails.
+func (s *Session) HasModelRequest() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for i := len(s.events) - 1; i >= 0; i-- {
+		event := s.events[i]
+		if event.Type == "request/prompt-receipt" && !event.IsOpaque() {
+			return true
+		}
+	}
+	return false
+}
+
+// LastEventSeq is a cheap quiescence receipt for the current log.
+func (s *Session) LastEventSeq() uint64 {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return uint64(len(s.events))
+}
+
 // EventsAfter copies only the events with Seq greater than after. Durable
 // sequences are contiguous from 1, so it reports false when after is beyond the
 // log rather than returning an empty suffix that would hide a diverged cache.

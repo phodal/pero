@@ -157,6 +157,7 @@ type questionWire struct {
 	cancel        bool
 	asks          int
 	cancelNotices int
+	teamChanges   []json.RawMessage
 }
 
 func (w *questionWire) rpc(method string, params any) json.RawMessage {
@@ -170,6 +171,8 @@ func (w *questionWire) rpc(method string, params any) json.RawMessage {
 			w.t.Fatal(err)
 		}
 		switch message.Method {
+		case teamBoardChanged:
+			w.teamChanges = append(w.teamChanges, message.Params)
 		case "session/request_permission":
 			w.t.Fatal("human questions were encoded as permission requests")
 		case UserQuestionsCancelMethod:
