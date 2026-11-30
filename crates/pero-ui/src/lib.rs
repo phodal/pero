@@ -182,6 +182,8 @@ mod spotlight;
 
 #[cfg(all(feature="native",not(target_family="wasm")))]
 mod native_apps;
+#[cfg(all(feature = "native", not(target_family = "wasm")))]
+mod native_protocol_ready;
 mod capability_dispatch;
 #[cfg(all(not(target_family = "wasm"), any(test, feature = "native")))]
 mod native_docling;
