@@ -18,7 +18,11 @@ nsh run shell --target macos
 
 ## 在 Pero Desktop 中打开
 
-macOS 开发构建通过侧栏底部的「研究工作台」进入。在准备好 [Pero Native 开发依赖](../desktop/README.md) 后，运行：
+macOS arm64 安装包和开发构建均通过侧栏底部的「研究工作台」进入。正式打包运行
+`npm run package:macos-native`，生成 `target/native-package/Pero-macos-arm64.dmg`。
+该入口固定 Native Shell v0.7.2、校验下载并将工作台编译进桌面二进制。
+从 DMG 将 Pero 和 Pero Computer Use 一起复制到 Applications。公开分发需要单独完成 Developer ID 签名和公证。
+在准备好 [Pero Native 开发依赖](../desktop/README.md) 后，运行：
 
 ```sh
 node shell/reader/prepare.mjs
@@ -29,6 +33,36 @@ target/debug/pero-native
 
 可选的 `native-shell` Cargo feature 将 JS 源码和声明的 capabilities 编译进桌面程序。
 `AppView` 在当前窗口运行该工作台。关闭后回到原来的桌面会话，再次打开需要重新连接。
+
+## iPhone、iPad 与 App Store
+
+iPhone 和紧凑的 iPad 窗口使用项目选择面板与系统底部标签栏。宽 iPad 窗口保留项目
+侧栏，使用系统分段控件切换 Overview、Paper 和 Runs。Paper 同时提供 PDF 画面与可供
+辅助技术读取的原文文本层，内容取决于原 PDF 是否带文字。
+
+用与 `nsh.json` 中 Bundle ID 匹配的 App Store 发行描述文件构建：
+
+```sh
+node shell/reader/prepare.mjs
+mkdir -p target/ios
+rsvg-convert --width 1024 --height 1024 --output target/ios/Pero.png resources/app-icon.svg
+nsh package shell --target ios --icon target/ios/Pero.png \
+  --sign "$PERO_IOS_DISTRIBUTION_IDENTITY" --profile "$PERO_IOS_APP_STORE_PROFILE" \
+  -o target/ios
+```
+
+省略 `--sign` 和 `--profile` 可生成供检查的未签名设备包。提审前：
+
+- 以 Apple 当期要求核对包内可执行文件的 SDK（`xcrun vtool -show-build`）和
+  `PrivacyInfo.xcprivacy`。用签名包实测 iPhone、iPad，并在 App Store Connect 验证 IPA。
+- 在 App Store Connect 填写公开的隐私政策 URL、支持 URL、隐私披露、年龄分级和出口合规。
+  [隐私政策](../docs/privacy/research-workspace.md) 的应用内链接使用默认分支，发布该页面后
+  验证未登录也能打开。隐私披露应涵盖实际服务部署及其数据留存。
+- 在 App Review Notes 提供可用的 HTTPS 服务地址、受限测试令牌、Paper ID 和修订
+  SHA-256，并安排测试项目、可执行的示例 Run 和可读产物。审核全程保持服务和测试令牌可用。
+
+参见 [Apple 审核指南](https://developer.apple.com/app-store/review/guidelines/) 和
+[Apple 提交要求](https://developer.apple.com/news/upcoming-requirements/)。
 
 ## 连接与使用
 
