@@ -14,6 +14,7 @@ import (
 
 type DeliveryManifest = delivery.Manifest
 type DeliveryEvidence = delivery.Artifact
+type DeliveryVerificationTarget = delivery.VerificationTarget
 
 var ErrDeliveryInput = delivery.ErrInput
 
@@ -188,7 +189,7 @@ func (s *Store) ClientWriteDelivery(ctx context.Context, client *Client, project
 	if !slices.Contains(client.Projects, project) {
 		return DeliveryRecord{}, ErrNotFound
 	}
-	if err := manifest.Validate(); err != nil {
+	if err := manifest.Validate(id == ""); err != nil {
 		return DeliveryRecord{}, err
 	}
 	entry := DeliveryRecord{ID: id, ProjectID: project, DeliveryManifest: manifest}

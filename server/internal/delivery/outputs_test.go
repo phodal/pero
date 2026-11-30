@@ -21,6 +21,7 @@ func TestDeliveryTransitions(t *testing.T) {
 	bound := Run{CreatedAt: decisionAt.Add(time.Second), Tags: []string{"delivery:delivery-test", "candidate-sha256:" + patch}, Succeeded: true}
 	approved, rejected := true, false
 	review := Review{BaseSHA: base, PatchSHA256: patch, Approved: &approved}
+	target := VerificationTarget{WorkerID: "verify-worker", WorkspaceKey: "verification", AgentID: "verifier"}
 	verification := Verification{BaseSHA: base, PatchSHA256: patch, Passed: true, Checks: []string{"HTTP"}}
 	for _, test := range []struct {
 		name  string
@@ -65,6 +66,36 @@ func TestDeliveryTransitions(t *testing.T) {
 			_, err := state.Decide(changed, "reviewer")
 			return err
 		}, ErrConflict},
+		{"only a first positive decision dispatches the frozen verifier", func(state State) error {
+			state.VerificationTarget = &target
+			state.Outputs[Candidate] = OutputRef{RunID: implementation.RunID, SHA256: patch}
+			outcome, err := state.Decide(review, "reviewer")
+			if err != nil {
+				return err
+			}
+			if outcome.Dispatch == nil || outcome.Dispatch.VerificationTarget != target ||
+				outcome.Dispatch.PatchSHA256 != patch || outcome.Dispatch.BaseSHA != base ||
+				outcome.Dispatch.OperationID() != "delivery-test-verification" {
+				t.Fatal("approval did not bind the frozen verifier and candidate")
+			}
+			state.Decision = &outcome.Decision
+			replay, err := state.Decide(review, "reviewer")
+			if replay.Dispatch != nil {
+				t.Fatal("approval replay emitted another dispatch")
+			}
+			return err
+		}, nil},
+		{"rejection does not dispatch", func(state State) error {
+			state.VerificationTarget = &target
+			state.Outputs[Candidate] = OutputRef{RunID: implementation.RunID, SHA256: patch}
+			rejection := review
+			rejection.Approved = &rejected
+			outcome, err := state.Decide(rejection, "reviewer")
+			if outcome.Dispatch != nil {
+				t.Fatal("rejection emitted a dispatch")
+			}
+			return err
+		}, nil},
 		{"verification cannot link before approval", func(state State) error {
 			state.Outputs[Proposal] = OutputRef{RunID: analysis.RunID}
 			next := state.Manifest
@@ -78,6 +109,14 @@ func TestDeliveryTransitions(t *testing.T) {
 			next.Verification = &verify
 			return state.Append(next, bound)
 		}, nil},
+		{"an automatic verifier cannot be replaced by a manually dispatched Run", func(state State) error {
+			state.VerificationTarget = &target
+			state.Outputs[Proposal] = OutputRef{RunID: analysis.RunID}
+			state.Decision = &Decision{Review: review, ReviewerID: "reviewer"}
+			next := state.Manifest
+			next.Verification = &verify
+			return state.Append(next, bound)
+		}, ErrConflict},
 		{"verification dispatched before approval cannot link", func(state State) error {
 			state.Outputs[Proposal] = OutputRef{RunID: analysis.RunID}
 			state.Decision = &Decision{Review: review, ReviewerID: "reviewer"}

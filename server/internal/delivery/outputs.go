@@ -115,6 +115,9 @@ func (state State) Append(next Manifest, run Run) error {
 	if len(state.Outputs) != 0 && next.hasArtifacts() {
 		return ErrConflict
 	}
+	if state.VerificationTarget != nil && state.Verification == nil && next.Verification != nil {
+		return ErrConflict
+	}
 	if _, managed := state.Outputs[Proposal]; managed && state.Verification == nil && next.Verification != nil && !state.permitsVerification(run) {
 		return ErrConflict
 	}
@@ -153,24 +156,62 @@ func (state State) Publish(kind Kind, input Output, run Run, verification Verifi
 	return result, nil
 }
 
-func (state State) Decide(review Review, reviewer string) (Decision, error) {
+type ReviewOutcome struct {
+	Decision Decision
+	Dispatch *VerificationDispatch
+}
+
+func (state State) Decide(review Review, reviewer string) (ReviewOutcome, error) {
 	candidate, exists := state.Outputs[Candidate]
 	if !exists {
-		return Decision{}, ErrNotFound
+		return ReviewOutcome{}, ErrNotFound
 	}
 	if review.BaseSHA != state.BaseSHA || review.PatchSHA256 != candidate.SHA256 || state.Manifest.Approval != nil {
-		return Decision{}, ErrConflict
+		return ReviewOutcome{}, ErrConflict
 	}
-	if prior := state.Decision; prior != nil &&
-		(prior.ReviewerID != reviewer || prior.Approved == nil || *prior.Approved != *review.Approved) {
-		return Decision{}, ErrConflict
+	if prior := state.Decision; prior != nil {
+		if prior.ReviewerID != reviewer || prior.Approved == nil || *prior.Approved != *review.Approved {
+			return ReviewOutcome{}, ErrConflict
+		}
+		return ReviewOutcome{Decision: *prior}, nil
 	}
-	return Decision{Review: review, ReviewerID: reviewer}, nil
+	outcome := ReviewOutcome{Decision: Decision{Review: review, ReviewerID: reviewer}}
+	if state.VerificationTarget != nil && *review.Approved {
+		outcome.Dispatch = &VerificationDispatch{
+			VerificationTarget: *state.VerificationTarget, DeliveryID: state.ID,
+			BaseSHA: review.BaseSHA, PatchSHA256: review.PatchSHA256,
+		}
+	}
+	return outcome, nil
+}
+
+// VerificationDispatch binds the selected verifier to the approved candidate.
+type VerificationDispatch struct {
+	VerificationTarget
+	DeliveryID  string
+	BaseSHA     string
+	PatchSHA256 string
+}
+
+func (dispatch VerificationDispatch) OperationID() string {
+	return dispatch.DeliveryID + "-verification"
+}
+
+func (dispatch VerificationDispatch) Tags() []string {
+	deliveryTag, patchTag := verificationTags(dispatch.DeliveryID, dispatch.PatchSHA256)
+	return []string{deliveryTag, patchTag}
+}
+
+func verificationTags(deliveryID, patchSHA256 string) (string, string) {
+	return "delivery:" + deliveryID, "candidate-sha256:" + patchSHA256
 }
 
 func (state State) permitsVerification(run Run) bool {
-	return state.Decision != nil && state.Decision.Approved != nil && *state.Decision.Approved &&
-		run.CreatedAt.After(state.DecisionAt) &&
-		slices.Contains(run.Tags, "delivery:"+state.ID) &&
-		slices.Contains(run.Tags, "candidate-sha256:"+state.Decision.PatchSHA256)
+	if state.Decision == nil || state.Decision.Approved == nil || !*state.Decision.Approved {
+		return false
+	}
+	deliveryTag, patchTag := verificationTags(state.ID, state.Decision.PatchSHA256)
+	// Automatic dispatch attaches the exact Run in the approval transaction.
+	return (state.VerificationTarget != nil || run.CreatedAt.After(state.DecisionAt)) &&
+		slices.Contains(run.Tags, deliveryTag) && slices.Contains(run.Tags, patchTag)
 }

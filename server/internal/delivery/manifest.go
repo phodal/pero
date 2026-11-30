@@ -10,20 +10,27 @@ import (
 	"github.com/phodal/pero/server/internal/runref"
 )
 
-// Manifest links execution and evidence. Execution, approval and
-// reconciliation still belong to the Run or Campaign that supplied the record.
+// Manifest links a Coding Delivery to its execution, verification target, and evidence.
 type Manifest struct {
-	Title          string      `json:"title"`
-	BaseSHA        string      `json:"base_sha"`
-	CampaignID     string      `json:"campaign_id,omitempty"`
-	Analysis       *runref.Ref `json:"analysis,omitempty"`
-	AnalysisRetry  *runref.Ref `json:"analysis_retry,omitempty"`
-	Implementation *runref.Ref `json:"implementation,omitempty"`
-	Verification   *runref.Ref `json:"verification,omitempty"`
-	Proposal       *Artifact   `json:"proposal,omitempty"`
-	Candidate      *Artifact   `json:"candidate,omitempty"`
-	Approval       *Artifact   `json:"approval,omitempty"`
-	Report         *Artifact   `json:"report,omitempty"`
+	Title              string              `json:"title"`
+	BaseSHA            string              `json:"base_sha"`
+	CampaignID         string              `json:"campaign_id,omitempty"`
+	Analysis           *runref.Ref         `json:"analysis,omitempty"`
+	AnalysisRetry      *runref.Ref         `json:"analysis_retry,omitempty"`
+	Implementation     *runref.Ref         `json:"implementation,omitempty"`
+	Verification       *runref.Ref         `json:"verification,omitempty"`
+	VerificationTarget *VerificationTarget `json:"verification_target,omitempty"`
+	Proposal           *Artifact           `json:"proposal,omitempty"`
+	Candidate          *Artifact           `json:"candidate,omitempty"`
+	Approval           *Artifact           `json:"approval,omitempty"`
+	Report             *Artifact           `json:"report,omitempty"`
+}
+
+// VerificationTarget identifies the verifier selected by the delivery owner.
+type VerificationTarget struct {
+	WorkerID     string `json:"worker_id"`
+	WorkspaceKey string `json:"workspace_key"`
+	AgentID      string `json:"agent_id"`
 }
 
 // Artifact identifies an entry in the committed manifest of its Run.
@@ -67,11 +74,21 @@ func (m Manifest) hasArtifacts() bool {
 	return m.Proposal != nil || m.Candidate != nil || m.Approval != nil || m.Report != nil
 }
 
-func (m Manifest) Validate() error {
+func (m Manifest) Validate(creating bool) error {
 	if strings.TrimSpace(m.Title) == "" || utf8.RuneCountInString(m.Title) > 240 || strings.ContainsRune(m.Title, 0) ||
 		!validBaseSHA.MatchString(m.BaseSHA) || (m.Analysis == nil && m.CampaignID == "") ||
 		(m.CampaignID != "" && !validKey.MatchString(m.CampaignID)) {
 		return ErrInput
+	}
+	if target := m.VerificationTarget; target != nil {
+		if !validKey.MatchString(target.WorkerID) || m.hasArtifacts() || (creating && m.Verification != nil) {
+			return ErrInput
+		}
+		for _, field := range []string{target.WorkspaceKey, target.AgentID} {
+			if strings.TrimSpace(field) == "" || utf8.RuneCountInString(field) > 128 || strings.ContainsRune(field, 0) {
+				return ErrInput
+			}
+		}
 	}
 	if m.AnalysisRetry != nil && (m.Analysis == nil || m.Analysis.TaskID != m.AnalysisRetry.TaskID || m.AnalysisRetry.Generation <= m.Analysis.Generation) {
 		return ErrInput
@@ -101,6 +118,10 @@ func (m Manifest) Validate() error {
 func (m Manifest) preserve(prior Manifest) error {
 	if m.Title != prior.Title || m.BaseSHA != prior.BaseSHA ||
 		(prior.CampaignID != "" && prior.CampaignID != m.CampaignID) {
+		return ErrConflict
+	}
+	if (m.VerificationTarget == nil) != (prior.VerificationTarget == nil) ||
+		(m.VerificationTarget != nil && *m.VerificationTarget != *prior.VerificationTarget) {
 		return ErrConflict
 	}
 	for _, pair := range [][2]*runref.Ref{{prior.Analysis, m.Analysis}, {prior.AnalysisRetry, m.AnalysisRetry}, {prior.Implementation, m.Implementation}, {prior.Verification, m.Verification}} {

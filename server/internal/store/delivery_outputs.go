@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 
 	"github.com/jackc/pgx/v5"
@@ -127,10 +128,14 @@ func (s *Store) ClientReviewDelivery(ctx context.Context, client *Client, projec
 	if err != nil {
 		return DeliveryDecision{}, err
 	}
-	decision, err := state.Decide(review, client.ID)
+	outcome, err := state.Decide(review, client.ID)
 	if err != nil {
 		return DeliveryDecision{}, deliveryError(err)
 	}
+	if state.Decision != nil {
+		return outcome.Decision, nil
+	}
+	decision := outcome.Decision
 	body, err := json.MarshalIndent(decision, "", "  ")
 	if err != nil {
 		return DeliveryDecision{}, err
@@ -140,7 +145,42 @@ func (s *Store) ClientReviewDelivery(ctx context.Context, client *Client, projec
 	if err := saveDeliveryOutput(ctx, tx, id, delivery.Approval, output); err != nil {
 		return DeliveryDecision{}, err
 	}
+	if dispatch := outcome.Dispatch; dispatch != nil {
+		if err := dispatchDeliveryVerification(ctx, tx, client, project, *dispatch); err != nil {
+			return DeliveryDecision{}, err
+		}
+	}
 	return decision, tx.Commit(ctx)
+}
+
+func dispatchDeliveryVerification(ctx context.Context, tx pgx.Tx, client *Client, project string, dispatch delivery.VerificationDispatch) error {
+	op, err := client.TrialOperation(project, dispatch.OperationID())
+	if err != nil {
+		return err
+	}
+	input := TrialInput{WorkerID: dispatch.WorkerID, Task: Spec{
+		Title: "Verify approved coding delivery",
+		Prompt: fmt.Sprintf("Independently verify Delivery %s at Git base %s using only the approved candidate patch with SHA-256 %s.",
+			dispatch.DeliveryID, dispatch.BaseSHA, dispatch.PatchSHA256),
+		Acceptance: "Report the exact Git base, patch digest, and independent checks.",
+		ProjectID:  project, WorkspaceKey: dispatch.WorkspaceKey, AgentID: dispatch.AgentID, Tags: dispatch.Tags(),
+	}}
+	receipt, created, err := ensureTrialRunTx(ctx, tx, op, input)
+	if err != nil {
+		return err
+	}
+	if !created {
+		// The locked Delivery has no prior decision. Any existing receipt belongs
+		// to an operation submitted independently of this approval.
+		return ErrConflict
+	}
+	verification, err := json.Marshal(receipt.Run)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `UPDATE project_deliveries SET manifest=jsonb_set(manifest,'{verification}',$2::jsonb)
+		WHERE id=$1`, dispatch.DeliveryID, verification)
+	return err
 }
 
 func (s *Store) ClientDeliveryOutput(ctx context.Context, client *Client, project, id string, kind DeliveryOutputKind) (DeliveryOutputPreview, error) {
