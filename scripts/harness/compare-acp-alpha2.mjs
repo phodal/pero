@@ -8,9 +8,11 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
+import { createGoalFixture, compareDSHGoal } from './compare-dsh-alpha2-goal.mjs';
 import { createFilesFixture, compareDSHFiles, comparePeroImages } from './compare-dsh-alpha2-files.mjs';
 
 const [dshPackage, peroBinary] = process.argv.slice(2);
+const goalLane = process.env.PERO_ACP_GOAL === '1';
 const filesLane = process.env.PERO_ACP_DSH_FILES === '1';
 const peroFilesLane = process.env.PERO_ACP_PERO_FILES === '1';
 const imageLane = peroFilesLane || process.env.PERO_ACP_PERO_IMAGES === '1';
@@ -36,10 +38,12 @@ const key = 'offline-fixture-only';
 const replayKey = 'ab'.repeat(32);
 const thought = 'synthetic fixture thought';
 const signature = 'synthetic-fixture-signature';
+const goalFixture = goalLane ? createGoalFixture(key) : null;
 const filesFixture = filesLane || imageLane ? createFilesFixture(key) : null;
 const provider = createServer(async (request, response) => {
   providerRequests++;
   try {
+    if (goalFixture) return await goalFixture.handle(request,response);
     if (filesFixture) return await filesFixture.handle(request, response);
     assert.ok(plan, 'unexpected provider request');
     const { engine, sessionId, cancel, cancelled, stages } = plan;
@@ -195,6 +199,7 @@ async function withAgent(engine, paths, run) {
           updates.push(message.params?.update?.sessionUpdate);
           continue;
         }
+        if (goalLane && message.id === undefined && message.method === '_pero/goal/background_finished') continue;
         if (message.method === 'session/request_permission') {
           const call = message.params.toolCall.toolCallId;
           assert.equal(call, 'fixture-write');
@@ -365,7 +370,13 @@ async function compare(engine) {
 try {
   provider.listen(0, '127.0.0.1');
   await once(provider, 'listening');
-  if (filesFixture) {
+  if (goalFixture) {
+    const result = await compareDSHGoal({root,dshEntry,peroBinary:resolve(peroBinary),withAgent,
+      fixture:goalFixture,requestCount:() => providerRequests});
+    assert.deepEqual(fixtureErrors, []);
+    assert.equal(providerRequests,20);
+    console.log(JSON.stringify({dshVersion,providerRequests,...result},null,2));
+  } else if (filesFixture) {
     const result = imageLane
       ? await comparePeroImages({root, peroBinary: resolve(peroBinary), withAgent, fixture: filesFixture, files: peroFilesLane, key})
       : await compareDSHFiles({root, dshEntry, key, withAgent, fixture: filesFixture});

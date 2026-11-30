@@ -20,6 +20,7 @@ const (
 	goalCleared    = "pero/goal/cleared"
 	goalMaxRounds  = 10
 	goalRoundLimit = "round-limit"
+	goalMaxTokens  = "max-tokens"
 )
 
 type goalDefinition struct {
@@ -108,7 +109,7 @@ func (g *goalState) applyStop(stop goalStop) bool {
 	}
 	if stop.NextRevision != 0 {
 		if stop.NextRevision != g.ref().Revision+1 || stop.Reason != string(goalPaused) ||
-			stop.By != goalStopOperator || g.Stop != "" {
+			stop.By != goalStopOperator || (g.Stop != "" && g.Stop != goalMaxTokens) {
 			return false
 		}
 		g.Revision = stop.NextRevision
@@ -438,7 +439,7 @@ func (s *Server) runGoalRounds(ctx context.Context, record *activeSession, state
 		case harness.FinishRefusal:
 			return harness.FinishRefusal, s.stopGoal(ctx, record, state.ref(), goalStop{Reason: "refusal", By: goalStopDriver})
 		case harness.FinishMaxTokens:
-			return harness.FinishMaxTokens, s.stopGoal(ctx, record, state.ref(), goalStop{Reason: "max-tokens", By: goalStopDriver})
+			return harness.FinishMaxTokens, s.stopGoal(ctx, record, state.ref(), goalStop{Reason: goalMaxTokens, By: goalStopDriver})
 		default:
 			return outcome.Turn.Reason, s.stopGoal(ctx, record, state.ref(), goalStop{Reason: "interrupted", By: goalStopDriver})
 		}

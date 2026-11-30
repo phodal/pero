@@ -158,6 +158,9 @@ func (g goalState) toolView(armed bool) goalReadResult {
 	case string(goalBlocked):
 		view.Phase = "blocked"
 		view.BlockedReason = &goalBlockView{Code: "model-reported", Message: g.StopDetail}
+	case goalMaxTokens:
+		// A truncated provider response disarms the driver but does not
+		// constitute a pause or a decision about the objective.
 	case "":
 		if !armed && g.Rounds >= g.Limit {
 			view.Phase = "paused"

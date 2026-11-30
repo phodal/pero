@@ -8,7 +8,7 @@ if [[ $# -ne 2 ]]; then
 fi
 
 runner="$(dirname "${BASH_SOURCE[0]}")/compare-acp-alpha2.mjs"
-lanes=(EFFECTS MESSAGES SIGNED DSH_FILES PERO_IMAGES PERO_FILES)
+lanes=(EFFECTS MESSAGES SIGNED DSH_FILES PERO_IMAGES PERO_FILES GOAL)
 for lane in "${lanes[@]}"; do unset "PERO_ACP_$lane"; done
 echo '=== EMPTY ==='
 node "$runner" "$@"

@@ -327,6 +327,33 @@ try {
       {update:true,text:/Goal round 2\/4/,call:() => ['update_goal',{goal_id:interruptedGoalID,revision:interruptedRevision+1,action:'complete'}]},
       {final:true});
   });
+  let limitedSession, limitedGoal;
+  await acp(async ({rpc,replies}) => {
+    limitedSession = (await rpc('session/new',options)).sessionId;
+    scripts.push({update:true,text:/Goal round 1\/2/,finish:'length',reply:'Partial Goal output.'});
+    const response = await rpc('session/prompt',{sessionId:limitedSession,
+      prompt:[{type:'text',text:'/goal start 2 Keep the Goal when the model runs out of tokens'}]});
+    assert.equal(response.stopReason,'max_tokens');
+    assert.match(replies.join(''),/max-tokens/);
+    const events = await journal(limitedSession);
+    limitedGoal = events.find(({type})=>type==='pero/goal/admitted').data.goalId;
+    assert.equal(events.filter(({type})=>type==='pero/goal/admitted').length,1);
+  });
+  await acp(async ({rpc,prompt}) => {
+    const beforeLoad = count;
+    await rpc('session/resume',{...options,sessionId:limitedSession});
+    assert.equal(count,beforeLoad);
+    await prompt(limitedSession,'Read the output-limited Goal without rearming it.',...read(({goal,activation}) => {
+      assert.deepEqual([goal.id,goal.revision,goal.roundsStarted,goal.phase,activation],
+        [limitedGoal,1,1,'active','disarmed']);
+    }));
+    const beforePause = count;
+    await prompt(limitedSession,'/goal pause');
+    assert.equal(count,beforePause);
+    await prompt(limitedSession,'/goal resume',
+      {update:true,text:/Goal round 2\/2/,call:() => ['update_goal',{goal_id:limitedGoal,revision:2,action:'complete'}]},
+      {final:true});
+  });
   let backgroundID, backgroundGoal;
   await acp(async ({rpc,notifications,init,cancel}) => {
     assert.equal(init.agentCapabilities._meta['pero.goalBackground'],1);
