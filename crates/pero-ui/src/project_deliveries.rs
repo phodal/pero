@@ -436,9 +436,40 @@ impl Workbench {
     fn delivery_detail(&self, cx: &Context<Self>) -> impl IntoElement {
         let detail = &self.deliveries.detail;
         let p = pero_theme::UiAppearance::global(cx).palette.clone();
+        let attention_key = match string(detail, "attention") {
+            "needs_you" => Some("delivery.needs_you"),
+            "delivered" => Some("delivery.delivered"),
+            _ => None,
+        };
+        let attention_name = attention_key.map(|_| {
+            self.deliveries
+                .records
+                .iter()
+                .find(|record| string(record, "id") == self.deliveries.selected)
+                .map(|record| string(record, "title"))
+                .filter(|title| !title.is_empty())
+                .unwrap_or_else(|| self.t("delivery.title"))
+                .to_owned()
+        });
+        let attention_color = attention_key.map(|key| {
+            if key == "delivery.needs_you" {
+                p.warning.clone()
+            } else {
+                p.success.clone()
+            }
+        });
         let base = string(detail, "base_sha").to_owned();
         div().id("project-delivery-detail").flex().flex_col().gap(px(7.)).p(px(12.))
             .border_1().border_color(p.border).rounded(px(8.))
+            .when(attention_key.is_some(), |el| {
+                el.child(div().flex().items_center().justify_between().gap(px(8.))
+                    .child(div().min_w_0().font_weight(FontWeight::MEDIUM).text_ellipsis()
+                        .child(attention_name.clone().unwrap_or_default()))
+                    .child(div().flex_shrink_0().text_color(attention_color.clone().unwrap())
+                        .relative()
+                        .child(self.view_bounds.projects.probe(format!("delivery:attention:{}", string(detail, "attention"))))
+                        .child(self.t(attention_key.unwrap()).to_owned())))
+            })
             .child(div().flex().items_center().gap(px(4.)).text_color(p.text_muted)
                 .child(self.t("delivery.baseline"))
                 .child(Button::new("copy-delivery-baseline").ghost().xsmall()
@@ -464,15 +495,7 @@ impl Workbench {
                 let status_key = if run.get("reconciliation").is_some_and(Value::is_object) {
                     "delivery.reconciled"
                 } else {
-                    match (phase, key) {
-                        (Phase::Succeeded, "implementation_run")
-                            if detail["outputs"]["candidate"].is_object() && !detail["outputs"]["approval"].is_object() =>
-                            "delivery.awaiting_approval",
-                        (Phase::Succeeded, "verification_run") if detail["outputs"]["report"].is_object() =>
-                            "delivery.verified",
-                        (Phase::Succeeded, _) => "delivery.completed",
-                        _ => phase.label_key(),
-                    }
+                    phase.label_key()
                 };
                 let status = self.t(status_key);
                 let id = value("run_id").to_owned();

@@ -123,3 +123,40 @@ func TestDeliveryTransitions(t *testing.T) {
 		})
 	}
 }
+
+func TestDeliveryAttention(t *testing.T) {
+	approved, rejected := true, false
+	approval := func(ok *bool) *Decision { return &Decision{Review: Review{Approved: ok}} }
+	report := OutputRef{Path: Report.Filename(), RunID: "report"}
+	artifact := &Artifact{ExportID: "export", FileID: "report"}
+	for _, test := range []struct {
+		name      string
+		succeeded bool
+		decision  *Decision
+		output    bool
+		manifest  bool
+		want      Attention
+	}{
+		{"succeeded implementation without a decision needs you", true, nil, false, false, AttentionNeedsYou},
+		{"rejected implementation without a report needs nothing", true, approval(&rejected), false, false, AttentionNone},
+		{"approved implementation without a report needs nothing", true, approval(&approved), false, false, AttentionNone},
+		{"approved report output is delivered", true, approval(&approved), true, false, AttentionDelivered},
+		{"approved manifest report is delivered", true, approval(&approved), false, true, AttentionDelivered},
+		{"unsuccessful implementation without a report needs nothing", false, nil, false, false, AttentionNone},
+		{"report output is delivered when implementation did not succeed", false, nil, true, false, AttentionDelivered},
+		{"manifest report is delivered when implementation did not succeed", false, nil, false, true, AttentionDelivered},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			state := State{Decision: test.decision, Outputs: map[Kind]OutputRef{}}
+			if test.output {
+				state.Outputs[Report] = report
+			}
+			if test.manifest {
+				state.Report = artifact
+			}
+			if got := state.Attention(test.succeeded); got != test.want {
+				t.Fatalf("Attention(%v) = %q, want %q", test.succeeded, got, test.want)
+			}
+		})
+	}
+}

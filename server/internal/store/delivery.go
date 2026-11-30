@@ -32,6 +32,7 @@ type DeliveryView struct {
 	VerificationRun   *DeliveryRunView                         `json:"verification_run,omitempty"`
 	Campaign          *CampaignRecord                          `json:"campaign,omitempty"`
 	Outputs           map[DeliveryOutputKind]DeliveryOutputRef `json:"outputs,omitempty"`
+	Attention         delivery.Attention                       `json:"attention,omitempty"`
 }
 
 type DeliveryRunView struct {
@@ -144,8 +145,13 @@ func (s *Store) ClientDelivery(ctx context.Context, client *Client, project, id 
 	if err != nil {
 		return DeliveryView{}, err
 	}
-	view.Outputs, err = deliveryOutputRefs(ctx, s.pool, id)
-	return view, err
+	state, err := loadDeliveryState(ctx, s.pool, record)
+	if err != nil {
+		return DeliveryView{}, err
+	}
+	view.Outputs = state.Outputs
+	view.Attention = state.Attention(view.ImplementationRun != nil && view.ImplementationRun.evidence.Succeeded)
+	return view, nil
 }
 
 func (s *Store) projectDelivery(ctx context.Context, client *Client, record DeliveryRecord) (DeliveryView, error) {

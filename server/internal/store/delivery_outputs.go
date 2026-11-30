@@ -40,15 +40,15 @@ func deliveryError(err error) error {
 	}
 }
 
-func loadDeliveryState(ctx context.Context, tx pgx.Tx, record DeliveryRecord) (delivery.State, error) {
-	outputs, err := deliveryOutputRefs(ctx, tx, record.ID)
+func loadDeliveryState(ctx context.Context, q deliveryOutputQuery, record DeliveryRecord) (delivery.State, error) {
+	outputs, err := deliveryOutputRefs(ctx, q, record.ID)
 	if err != nil {
 		return delivery.State{}, err
 	}
 	state := delivery.State{ID: record.ID, Manifest: record.DeliveryManifest, Outputs: outputs}
 	if _, ok := outputs[delivery.Approval]; ok {
 		var content string
-		if err := tx.QueryRow(ctx, `SELECT content,created_at FROM delivery_outputs WHERE delivery_id=$1 AND kind=$2`,
+		if err := q.QueryRow(ctx, `SELECT content,created_at FROM delivery_outputs WHERE delivery_id=$1 AND kind=$2`,
 			record.ID, delivery.Approval).Scan(&content, &state.DecisionAt); err != nil {
 			return delivery.State{}, err
 		}
@@ -184,4 +184,5 @@ func deliveryOutputRefs(ctx context.Context, q deliveryOutputQuery, id string) (
 
 type deliveryOutputQuery interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
+	QueryRow(context.Context, string, ...any) pgx.Row
 }
