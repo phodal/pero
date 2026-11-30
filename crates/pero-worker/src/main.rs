@@ -4,6 +4,7 @@ mod executor;
 mod journal;
 mod mcp_inventory;
 mod model;
+mod pair;
 mod run_desktop;
 mod supervisor;
 
@@ -19,14 +20,15 @@ use std::{
 };
 
 fn main() {
-    let result = if std::env::args().nth(1).as_deref() == Some("--execute") {
-        executor::child_execute()
-    } else {
-        run()
+    let command = std::env::args().nth(1);
+    let result = match command.as_deref() {
+        Some("--execute") => executor::child_execute(),
+        Some("pair") => pair::run(),
+        _ => run(),
     };
     if let Err(error) = result {
         eprintln!("pero-worker: {error}");
-        if std::env::args().nth(1).as_deref() != Some("--execute") {
+        if !matches!(command.as_deref(), Some("--execute") | Some("pair")) {
             progress(LocalWorkerStatus::NeedsAttention, &error, None);
         }
         std::process::exit(1);

@@ -14,4 +14,4 @@ Admission requires an enrolled device, an enabled device, and a free execution s
 
 ## Residual
 
-Safari on a physical iPad and Android Chrome or WebView are not part of this decision. A Worker still has to be enrolled by the existing device flow before this route can select it.
+Safari on a physical iPad and Android Chrome or WebView are not part of this decision. A Worker still has to be enrolled before this route can select it. Browser pairing is that enrollment's short-lived grant, confirmed on the machine through the same device identity ([ADR 0049](0049-browser-worker-pairing.md)).

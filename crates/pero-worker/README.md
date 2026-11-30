@@ -18,6 +18,21 @@ queue once and exits after at most one execution):
 - `PERO_WORKER_CONFIG`: path to the local configuration below.
 - `PERO_WORKER_STATE`: path to a persistent local journal, on durable local storage.
 
+To confirm a browser pairing on this machine, run `pero-worker pair` instead of
+the execution loop. The command refuses `PERO_OPERATOR_TOKEN`. It keeps one
+device identity in `PERO_WORKER_DEVICE` and posts the enrollment in
+`PERO_PAIRING_SPEC` with `PERO_CLOUD_URL` and `PERO_PAIRING_CODE`. A repeated
+run of the same device file recovers the same Worker. The receipt's `token` is
+the Worker credential for `PERO_WORKER_TOKEN`.
+
+```json
+{
+  "name": "Lab machine",
+  "projects": ["lab"],
+  "capabilities": [{ "project_id": "lab", "workspace_key": "repo", "agent_id": "fixture" }]
+}
+```
+
 ```json
 {
   "workspaces": { "default": "/srv/pero/workspaces/example" },

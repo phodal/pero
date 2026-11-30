@@ -95,12 +95,18 @@ type DeviceEnrollment struct {
 	request WorkerEnrollmentRequest
 }
 
+func validEnrollmentID(v string) bool {
+	return strings.TrimSpace(v) != "" && len(v) <= 128 && utf8.ValidString(v) && !strings.ContainsFunc(v, unicode.IsControl)
+}
+
+func (e DeviceEnrollment) fingerprint() [32]byte {
+	encoded, _ := json.Marshal(e.request)
+	return sha256.Sum256(encoded)
+}
+
 func (r WorkerEnrollmentRequest) Authorize(client *Client) (DeviceEnrollment, error) {
-	validID := func(v string) bool {
-		return strings.TrimSpace(v) != "" && len(v) <= 128 && utf8.ValidString(v) && !strings.ContainsFunc(v, unicode.IsControl)
-	}
 	secret, err := hex.DecodeString(r.EnrollmentSecret)
-	if !validID(r.DeviceID) || !validID(r.RequestID) || !validID(r.Name) || err != nil || len(secret) != 32 || len(r.EnrollmentSecret) != 64 || strings.ToLower(r.EnrollmentSecret) != r.EnrollmentSecret || len(r.Projects) == 0 || len(r.Projects) > 64 || len(r.Capabilities) == 0 || len(r.Capabilities) > 256 {
+	if !validEnrollmentID(r.DeviceID) || !validEnrollmentID(r.RequestID) || !validEnrollmentID(r.Name) || err != nil || len(secret) != 32 || len(r.EnrollmentSecret) != 64 || strings.ToLower(r.EnrollmentSecret) != r.EnrollmentSecret || len(r.Projects) == 0 || len(r.Projects) > 64 || len(r.Capabilities) == 0 || len(r.Capabilities) > 256 {
 		return DeviceEnrollment{}, ErrEnrollmentInput
 	}
 	r.Projects = append([]string(nil), r.Projects...)
@@ -110,7 +116,7 @@ func (r WorkerEnrollmentRequest) Authorize(client *Client) (DeviceEnrollment, er
 	covered := map[string]bool{}
 	capabilities := make([]WorkerCapability, 0, len(r.Capabilities))
 	for _, capability := range r.Capabilities {
-		if !validID(capability.ProjectID) || !validID(capability.WorkspaceKey) || !validID(capability.AgentID) || !slices.Contains(r.Projects, capability.ProjectID) {
+		if !validEnrollmentID(capability.ProjectID) || !validEnrollmentID(capability.WorkspaceKey) || !validEnrollmentID(capability.AgentID) || !slices.Contains(r.Projects, capability.ProjectID) {
 			return DeviceEnrollment{}, ErrEnrollmentInput
 		}
 		covered[capability.ProjectID] = true
@@ -120,7 +126,7 @@ func (r WorkerEnrollmentRequest) Authorize(client *Client) (DeviceEnrollment, er
 		}
 	}
 	for _, project := range r.Projects {
-		if !validID(project) || !covered[project] {
+		if !validEnrollmentID(project) || !covered[project] {
 			return DeviceEnrollment{}, ErrEnrollmentInput
 		}
 		if client.Role != "operator" && !slices.Contains(client.Projects, project) {
@@ -135,22 +141,32 @@ func (r WorkerEnrollmentRequest) Authorize(client *Client) (DeviceEnrollment, er
 }
 
 func (s *Store) EnrollWorker(ctx context.Context, enrollment DeviceEnrollment) (Worker, string, error) {
-	r := enrollment.request
-	encoded, _ := json.Marshal(r)
-	fingerprint := sha256.Sum256(encoded)
-	capabilities, _ := json.Marshal(r.Capabilities)
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return Worker{}, "", err
 	}
 	defer tx.Rollback(ctx)
+	worker, token, err := enrollWorkerTx(ctx, tx, enrollment)
+	if err != nil {
+		return Worker{}, "", err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return Worker{}, "", err
+	}
+	return worker, token, nil
+}
+
+func enrollWorkerTx(ctx context.Context, tx pgx.Tx, enrollment DeviceEnrollment) (Worker, string, error) {
+	r := enrollment.request
+	fingerprint := enrollment.fingerprint()
+	capabilities, _ := json.Marshal(r.Capabilities)
 	// Serialize enrollment retries for the stable device, including first use.
-	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, enrollment.ownerID+":"+r.DeviceID); err != nil {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, enrollment.ownerID+":"+r.DeviceID); err != nil {
 		return Worker{}, "", err
 	}
 	var w Worker
 	var last string
-	err = tx.QueryRow(ctx, `SELECT w.id,w.name,w.projects,w.labels,d.last_request_id FROM worker_devices d JOIN workers w ON w.id=d.worker_id WHERE d.owner_id=$1 AND d.device_id=$2 FOR UPDATE OF w`, enrollment.ownerID, r.DeviceID).Scan(&w.ID, &w.Name, &w.Projects, &w.Labels, &last)
+	err := tx.QueryRow(ctx, `SELECT w.id,w.name,w.projects,w.labels,d.last_request_id FROM worker_devices d JOIN workers w ON w.id=d.worker_id WHERE d.owner_id=$1 AND d.device_id=$2 FOR UPDATE OF w`, enrollment.ownerID, r.DeviceID).Scan(&w.ID, &w.Name, &w.Projects, &w.Labels, &last)
 	exists := err == nil
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return Worker{}, "", err
@@ -168,7 +184,7 @@ func (s *Store) EnrollWorker(ctx context.Context, enrollment DeviceEnrollment) (
 		if !enabled {
 			return Worker{}, "", ErrConflict
 		}
-		return w, w.ID + "." + r.EnrollmentSecret, tx.Commit(ctx)
+		return w, w.ID + "." + r.EnrollmentSecret, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return Worker{}, "", err
@@ -198,7 +214,7 @@ func (s *Store) EnrollWorker(ctx context.Context, enrollment DeviceEnrollment) (
 	if _, err = tx.Exec(ctx, `INSERT INTO worker_enrollment_receipts(owner_id,device_id,request_id,worker_id,fingerprint) VALUES($1,$2,$3,$4,$5)`, enrollment.ownerID, r.DeviceID, r.RequestID, w.ID, fingerprint[:]); err != nil {
 		return Worker{}, "", err
 	}
-	return w, token, tx.Commit(ctx)
+	return w, token, nil
 }
 
 func (s *Store) DisableOwnedWorker(ctx context.Context, ownerID, workerID string) error {
