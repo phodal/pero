@@ -53,6 +53,13 @@ Skills 市场复用这些执行边界：内置 Skills App 读取固定来源目�
 继续保留为直接 ACP 授权。当前开发验收与账号、平台及安装包缺口见
 [Connectors 验证](fitness/connectors.md)。
 
+## 跨设备研究工作台
+
+[ADR 0048](adr/0048-native-shell-research-workspace.md) 定义 [#255](https://github.com/phodal/pero/issues/255) 的 Native Shell-first 路线。
+`shell/` 以同一套 NSH TSX 装配共享 Project、Paper 和 Runs，Paper 原文通过隔离的 PDF.js 阅读器展示。
+App SDK 复用 scoped Client API，Go 控制面继续拥有项目授权、任务和 Run，Paper owner 保留修订身份，Worker 执行与发布回执。
+运行情况见 [Native Shell 验证](fitness/native-shell.md)。
+
 ## 本地研究项目
 
 [ADR 0028](adr/0028-local-research-projects.md) 定义本地 `ResearchProject`：独立身份、

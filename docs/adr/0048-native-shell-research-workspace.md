@@ -1,0 +1,34 @@
+# 0048 Native Shell-first Research Workspace
+
+日期 2026-11-30。面向 [#255](https://github.com/phodal/pero/issues/255) 首个跨设备工作台切片。依赖 [#256](https://github.com/phodal/pero/issues/256) 已合入的 [Paper 资源身份](0041-resource-identity.md) 和 [Research Run 派发](0047-browser-research-dispatch.md)。
+
+## 架构
+
+```mermaid
+flowchart LR
+  S["Native Shell · Project / Paper / Runs"]
+  D["Pero Design Tokens"]
+  V["Paper PDF.js · WebView / iframe"]
+  SDK["App SDK · capabilities / resources / runs"]
+  CP["Go · Project grants / Task / Run"]
+  P["Paper owner · immutable revision"]
+  W["Worker · execution / receipts / artifacts"]
+  D --> S
+  S --> SDK
+  S -->|"校验后的 PDF 字节"| V
+  SDK -->|"Scoped Client API"| CP
+  CP --> P
+  CP <-->|"既有执行协议"| W
+```
+
+`shell/` 使用同一套 NSH TSX 装配 Web、原生 macOS 与 iPadOS，宽窗给项目独立侧栏，窄窗使用横向项目入口。视图使用 NSH 基础输入和按钮，并消费由 `DESIGN.md` 生成的 Pero 明暗色板。现有 Rust/GPUI Desktop 和 Electron 继续承担本地工作台和 ACP 会话。
+
+控制面按 project client 身份授权。Shell 在内存中保留令牌。现有 App SDK 校验 Paper owner、revision、provenance 和内容摘要，派发重复请求由控制面原有回执归并。Paper 阅读器只接收 PDF 字节，脚本随 App 构建，Web iframe 不获取控制面令牌或宿主接口。Remote Run 直接读取原 Task/Run 和 Artifact 投影。小型文本产物以纯文本呈现并比对清单摘要。
+
+## 交付边界
+
+首版通过已有导入回执重开 Paper，显式选择已登记 Worker 派发 Run。共享 Chat 需要 ACP 会话 owner 的远程授权接口。Paper 目录、直接导入、批注、Finding、设备安全存储和离线交接属于后续工作。
+
+首版以 Native Shell v0.7.2 为可复跑基线。已有 Pero Desktop 使用 `gpui-fast` 0.1.13，NSH 的 GPUI `AppView` 依赖 0.1.19。嵌入到同一个 Pero Desktop 窗口需要先对齐两者的 GPUI 依赖，再验收真实工作台。当前可通过独立原生 App 和 GPUI 开发宿主运行同一界面。
+
+[构建入口](../../shell/README.md) · [运行证据](../fitness/native-shell.md)

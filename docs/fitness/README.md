@@ -3,6 +3,9 @@
 Protocol corpus, browser harness, and separate device columns:
 [Protocol Ready harness](protocol-ready.md).
 
+Native Shell Workbench builds and shared Project, Paper and Run evidence:
+[Native Shell Research Workspace](native-shell.md).
+
 Combined shared computation, provenance, Reviewer and P1 workflow verification:
 [Scientific workflow integration](science-p0-p1-integration.md).
 

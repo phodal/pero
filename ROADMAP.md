@@ -429,6 +429,10 @@
 
 ## 浏览器与设备
 
+### 跨设备研究工作台
+
+- [ ] Native Shell Foundation（[#255](https://github.com/phodal/pero/issues/255)）. 首版复用共享 Project 授权、Paper 固定修订、Worker Run 和 Artifact；验收覆盖 Web、GPUI 和真实 iPad，嵌入 Pero Desktop 需要先对齐 GPUI 版本。见 [架构决策](docs/adr/0048-native-shell-research-workspace.md) 和 [验证记录](docs/fitness/native-shell.md)。
+
 ### 浏览器
 
 - [ ] 协议浏览器切片. 浏览器通过 App SDK 读取指定 Paper 修订、导入一份授权 PDF，并观察已有 Run。断开后同一请求不产生第二次执行。回环证据见 [Protocol Ready harness](docs/fitness/protocol-ready.md)。验收：在一台真实 iPad Safari 和一台 Android Chrome 上各留一条记录；模拟器不能代替。Leave issue 256 open; reference it only with Refs.
