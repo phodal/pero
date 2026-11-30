@@ -1,16 +1,20 @@
-//! Opt-in, local-only automation entry for protocol-ready window evidence.
-//! Disabled unless `PERO_PROTOCOL_READY_NATIVE=1` and an addr file path are set.
-//! Binds `127.0.0.1:0` only, writes the bound address into a run-local file, and
-//! routes POSTs into the same `NativeApps.serve` instance the GPUI window uses.
-//! No new remote surface and no Origin/route loosening.
+//! Opt-in local harness for protocol-ready window evidence.
+//! Compiled only with `--features protocol-ready-harness` (not release/native alone).
+//! Disabled unless `PERO_PROTOCOL_READY_NATIVE=1`, an absolute addr file, and a
+//! ≥32-hex `PERO_PROTOCOL_READY_TOKEN` are set. Binds `127.0.0.1:0` only and
+//! routes POSTs into the same `NativeApps.serve` the GPUI window holds.
+//! Origin is fixed to `pero-app://paper-agent` (caller Origin ignored).
 
 use crate::native_apps::NativeApps;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 use wry::http::Request;
 
+const APP_ORIGIN: &str = "pero-app://paper-agent";
+const STREAM_TIMEOUT: Duration = Duration::from_secs(5);
 static STARTED: AtomicBool = AtomicBool::new(false);
 
 /// Start the loopback bridge when the opt-in env gate is set. No-op otherwise.
@@ -27,16 +31,30 @@ pub fn maybe_start(apps: NativeApps) {
         eprintln!("PERO_PROTOCOL_READY_ADDR_FILE must be absolute");
         return;
     }
-    let token = std::env::var("PERO_PROTOCOL_READY_TOKEN").unwrap_or_else(|_| {
-        format!(
-            "{:x}",
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(0)
-        )
-    });
+    let Ok(token) = std::env::var("PERO_PROTOCOL_READY_TOKEN") else {
+        eprintln!("PERO_PROTOCOL_READY_NATIVE=1 requires PERO_PROTOCOL_READY_TOKEN (≥32 hex)");
+        return;
+    };
+    if !token_ok(&token) {
+        eprintln!("PERO_PROTOCOL_READY_TOKEN must be ≥32 hexadecimal characters");
+        return;
+    }
     start(apps, addr_path, token);
+}
+
+fn token_ok(token: &str) -> bool {
+    token.len() >= 32 && token.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0_u8;
+    for (left, right) in a.iter().zip(b.iter()) {
+        diff |= left ^ right;
+    }
+    diff == 0
 }
 
 fn start(apps: NativeApps, addr_path: PathBuf, token: String) {
@@ -60,22 +78,30 @@ fn serve_loop(apps: NativeApps, addr_path: PathBuf, token: String) -> anyhow::Re
     if let Some(parent) = addr_path.parent() {
         std::fs::create_dir_all(parent)?;
     }
+    // Token stays in the process env only — never written to the addr file.
     let payload = serde_json::json!({
         "pid": std::process::id(),
         "addr": addr.to_string(),
-        "token": token,
         "adapter": "NativeApps.serve",
         "mode": "gpui-window-loopback",
+        "path": "harness-loopback-not-wry-pero-app-scheme",
     });
-    atomic_write(&addr_path, serde_json::to_vec_pretty(&payload)?)?;
+    atomic_write_private(&addr_path, serde_json::to_vec_pretty(&payload)?)?;
     for stream in listener.incoming() {
         let mut stream = match stream {
             Ok(stream) => stream,
             Err(_) => continue,
         };
+        let _ = stream.set_read_timeout(Some(STREAM_TIMEOUT));
+        let _ = stream.set_write_timeout(Some(STREAM_TIMEOUT));
         if let Err(error) = handle_client(&apps, &mut stream, &token) {
+            let status = if error.to_string().contains("unauthorized") {
+                401
+            } else {
+                500
+            };
             let body = error.to_string();
-            let _ = write_http(&mut stream, 500, "text/plain; charset=utf-8", body.as_bytes());
+            let _ = write_http(&mut stream, status, "text/plain; charset=utf-8", body.as_bytes());
         }
     }
     Ok(())
@@ -110,7 +136,6 @@ fn handle_client(apps: &NativeApps, stream: &mut TcpStream, token: &str) -> anyh
     anyhow::ensure!(path == "/host/capability", "path refused");
     let mut content_length = 0_usize;
     let mut authorization = None;
-    let mut origin = None;
     for line in lines {
         let Some((name, value)) = line.split_once(':') else {
             continue;
@@ -120,12 +145,17 @@ fn handle_client(apps: &NativeApps, stream: &mut TcpStream, token: &str) -> anyh
         match name.as_str() {
             "content-length" => content_length = value.parse().unwrap_or(0),
             "authorization" => authorization = Some(value.to_owned()),
-            "origin" => origin = Some(value.to_owned()),
+            // Caller Origin is ignored; serve always uses APP_ORIGIN.
+            "origin" => {}
             _ => {}
         }
     }
     let expected = format!("Bearer {token}");
-    anyhow::ensure!(authorization.as_deref() == Some(expected.as_str()), "unauthorized");
+    let authorized = authorization
+        .as_deref()
+        .map(|value| constant_time_eq(value.as_bytes(), expected.as_bytes()))
+        .unwrap_or(false);
+    anyhow::ensure!(authorized, "unauthorized");
     anyhow::ensure!(content_length <= 256_000, "body too large");
     let mut body = rest.to_vec();
     while body.len() < content_length {
@@ -137,11 +167,10 @@ fn handle_client(apps: &NativeApps, stream: &mut TcpStream, token: &str) -> anyh
         anyhow::ensure!(body.len() <= 300_000, "body too large");
     }
     body.truncate(content_length);
-    let origin = origin.unwrap_or_else(|| "pero-app://paper-agent".into());
     let request = Request::builder()
         .method("POST")
         .uri("pero-app://paper-agent/host/capability")
-        .header("Origin", origin)
+        .header("Origin", APP_ORIGIN)
         .header("Content-Type", "application/json")
         .body(body)?;
     let response = apps.serve("paper-agent", request);
@@ -190,14 +219,29 @@ fn write_http(
     Ok(())
 }
 
-fn atomic_write(path: &Path, bytes: Vec<u8>) -> anyhow::Result<()> {
+fn atomic_write_private(path: &Path, bytes: Vec<u8>) -> anyhow::Result<()> {
     let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, bytes)?;
-    std::fs::rename(tmp, path)?;
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(&tmp)?;
+        file.write_all(&bytes)?;
+        file.sync_all()?;
+    }
+    std::fs::rename(&tmp, path)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+    }
     Ok(())
 }
 
-#[cfg(all(test, feature = "native"))]
+#[cfg(all(test, feature = "protocol-ready-harness"))]
 mod tests {
     use super::*;
     use pero_contracts::HostEvent;
@@ -230,15 +274,23 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let addr_file = dir.join("addr.json");
-        let token = "protocol-ready-token";
+        let token = "0123456789abcdef0123456789abcdef";
 
         let (host, requests) = mpsc::channel();
         let (events, _) = async_channel::unbounded();
         let apps = NativeApps::new(host, events, None);
-        // Tests call spawn_bridge directly so they do not share the process-once gate.
         spawn_bridge(apps.clone(), addr_file.clone(), token.into());
 
         let addr = wait_addr(&addr_file);
+        let written: Value = serde_json::from_slice(&std::fs::read(&addr_file).unwrap()).unwrap();
+        assert!(written.get("token").is_none(), "token must not appear in addr file");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&addr_file).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+
         let corpus: Value = serde_json::from_str(include_str!(
             "../../../protocol/fixtures/protocol-ready/corpus.json"
         ))
@@ -252,7 +304,7 @@ mod tests {
             let response_thread = std::thread::spawn({
                 let addr = addr.clone();
                 let token = token.to_owned();
-                move || post_capability(&addr, &token, &body)
+                move || post_capability(&addr, &token, &body, Some("https://evil.example"))
             });
             finish(&apps, &requests, "agentrun", &case["forward"]);
             let (status, payload) = response_thread.join().unwrap();
@@ -264,8 +316,47 @@ mod tests {
     }
 
     #[test]
+    fn wrong_token_is_refused() {
+        let dir = std::env::temp_dir().join(format!(
+            "pero-protocol-ready-native-deny-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let addr_file = dir.join("addr.json");
+        let token = "0123456789abcdef0123456789abcdef";
+        let (host, requests) = mpsc::channel();
+        let (events, _) = async_channel::unbounded();
+        let apps = NativeApps::new(host, events, None);
+        spawn_bridge(apps, addr_file.clone(), token.into());
+        let addr = wait_addr(&addr_file);
+        let (status, _) = post_capability(
+            &addr,
+            "ffffffffffffffffffffffffffffffff",
+            br#"{"capability":"agent","operation":"status","input":{"runId":"run-1"}}"#,
+            None,
+        );
+        assert_eq!(status, 401);
+        assert!(requests.try_recv().is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn short_or_missing_token_does_not_start() {
+        assert!(!token_ok("abc"));
+        assert!(!token_ok("0123456789abcdef0123456789abcdeg"));
+        assert!(token_ok("0123456789abcdef0123456789abcdef"));
+        assert!(std::env::var_os("PERO_PROTOCOL_READY_NATIVE").is_none());
+        let before = STARTED.load(Ordering::SeqCst);
+        let (host, _) = mpsc::channel();
+        let (events, _) = async_channel::unbounded();
+        let apps = NativeApps::new(host, events, None);
+        maybe_start(apps);
+        assert_eq!(STARTED.load(Ordering::SeqCst), before);
+    }
+
+    #[test]
     fn bridge_stays_off_without_opt_in() {
-        // Cargo tests do not set PERO_PROTOCOL_READY_NATIVE; maybe_start must no-op.
         assert!(std::env::var_os("PERO_PROTOCOL_READY_NATIVE").is_none());
         let before = STARTED.load(Ordering::SeqCst);
         let (host, _) = mpsc::channel();
@@ -290,11 +381,19 @@ mod tests {
         panic!("addr file was not written");
     }
 
-    fn post_capability(addr: &str, token: &str, body: &[u8]) -> (u16, Value) {
+    fn post_capability(
+        addr: &str,
+        token: &str,
+        body: &[u8],
+        origin: Option<&str>,
+    ) -> (u16, Value) {
         let mut stream = TcpStream::connect(addr).unwrap();
         stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let origin_header = origin
+            .map(|value| format!("Origin: {value}\r\n"))
+            .unwrap_or_default();
         let header = format!(
-            "POST /host/capability HTTP/1.1\r\nHost: {addr}\r\nOrigin: pero-app://paper-agent\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            "POST /host/capability HTTP/1.1\r\nHost: {addr}\r\n{origin_header}Authorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
             body.len()
         );
         stream.write_all(header.as_bytes()).unwrap();
