@@ -292,9 +292,40 @@ try {
       assert.equal(goal.phase,'active');
       assert.equal(activation,'disarmed');
     }));
+    assert.ok(!(await journal(interrupted.id)).some(({type}) => type === 'pero/goal/stopped'),'no terminal fact without a successful receipt');
+    const beforePause = count;
+    const offset = replies.length;
+    await prompt(interrupted.id,'/goal pause');
+    assert.match(replies.slice(offset).join(''),/paused by operator/);
+    assert.equal(count,beforePause,'operator pause must not call the model');
+    for (const [sessionId,text] of [
+      [interrupted.id,'/goal pause'], [interrupted.id,'/goal pause unexpected'],
+      [settled[0].id,'/goal pause'], [settled[1].id,'/goal pause'],
+      [(await rpc('session/new',options)).sessionId,'/goal pause'],
+    ]) {
+      await assert.rejects(rpc('session/prompt',{sessionId,prompt:[{type:'text',text}]}), /pause|no goal/);
+    }
+    assert.equal(count,beforePause,'rejected pauses must not call the model');
   });
   assert.equal(count,beforeReopen+2*(settled.length+1),'loads and statuses do not run Goal rounds');
-  assert.ok(!(await journal(interrupted.id)).some(({type}) => type === 'pero/goal/stopped'),'no terminal fact without a successful receipt');
+  const [interruptedGoalID, interruptedRevision, consumedRound] = interrupted.goalRef;
+  assert.deepEqual((await journal(interrupted.id)).filter(({type}) => type === 'pero/goal/stopped').map(({data})=>data),
+    [{goalId:interruptedGoalID,revision:interruptedRevision,nextRevision:interruptedRevision+1,reason:'paused',by:'operator'}]);
+  await acp(async ({rpc,prompt}) => {
+    const beforeLoad = count;
+    await rpc('session/resume',{...options,sessionId:interrupted.id});
+    assert.equal(count,beforeLoad,'reopening the explicitly paused Goal must not run a round');
+    await prompt(interrupted.id,'Read the explicitly paused Goal.',...read(({goal,activation}) => {
+      assert.deepEqual([goal.id,goal.revision,goal.roundsStarted,goal.phase,activation],
+        [interruptedGoalID,interruptedRevision+1,consumedRound,'paused','disarmed']);
+    }));
+    await prompt(interrupted.id,'/goal delegate Try the pre-pause reference.',
+      {create:true,update:true,call:() => ['update_goal',{goal_id:interruptedGoalID,revision:interruptedRevision,action:'complete'}]},
+      {create:true,update:true,call:last => assert.match(last.content,/stale or missing Goal reference/)});
+    await prompt(interrupted.id,'/goal resume',
+      {update:true,text:/Goal round 2\/4/,call:() => ['update_goal',{goal_id:interruptedGoalID,revision:interruptedRevision+1,action:'complete'}]},
+      {final:true});
+  });
   for (const {id,goalRef,action} of settled) {
     const stops = (await journal(id)).flatMap(({type,data}) => type === 'pero/goal/stopped' ? [data] : []);
     assert.deepEqual(stops,[{
@@ -303,7 +334,7 @@ try {
     }],'the original decision settles exactly once without a pause marker');
   }
   assert.deepEqual(errors,[]);
-  console.log('DSH Goal delegation passed through real ACP processes: exact tool authority, no synthetic replay mutations, revision and pause preserved, explicit resume, model completion, operator clear, durable cap blocking and terminal decisions surviving Stop and SIGKILL during the closing reply.');
+  console.log('DSH Goal delegation passed through real ACP processes: exact tool authority, no synthetic replay mutations, revision and pause preserved, idle operator pause, explicit resume, model completion, operator clear, durable cap blocking and terminal decisions surviving Stop and SIGKILL during the closing reply.');
 } finally {
   await closeLoopback(server);
   await rm(home,{recursive:true,force:true});

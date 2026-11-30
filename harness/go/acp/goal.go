@@ -59,9 +59,10 @@ type goalRound struct {
 
 type goalStop struct {
 	goalRef
-	Reason string         `json:"reason"`
-	By     goalStopSource `json:"by,omitempty"`
-	Detail string         `json:"detail,omitempty"`
+	Reason       string         `json:"reason"`
+	By           goalStopSource `json:"by,omitempty"`
+	Detail       string         `json:"detail,omitempty"`
+	NextRevision int            `json:"nextRevision,omitempty"`
 }
 
 type goalStopSource string
@@ -97,6 +98,23 @@ func (g goalState) clearRef() goalRef {
 	ref := g.ref()
 	ref.Revision++
 	return ref
+}
+
+// A direct operator pause advances the Goal reference without changing its
+// definition or consuming a round. Older stop events retain their revision.
+func (g *goalState) applyStop(stop goalStop) bool {
+	if g.ID == "" || stop.goalRef.normalized() != g.ref() {
+		return false
+	}
+	if stop.NextRevision != 0 {
+		if stop.NextRevision != g.ref().Revision+1 || stop.Reason != string(goalPaused) ||
+			stop.By != goalStopOperator || g.Stop != "" {
+			return false
+		}
+		g.Revision = stop.NextRevision
+	}
+	g.Stop, g.StopBy, g.StopDetail = stop.Reason, stop.By, stop.Detail
+	return true
 }
 
 // foldGoal is session intent and consumed rounds only. There is no persisted
@@ -141,8 +159,8 @@ func foldGoal(events []harness.Event) goalState {
 			}
 		case goalStopped:
 			var stop goalStop
-			if state.ID != "" && json.Unmarshal(event.Data, &stop) == nil && stop.goalRef.normalized() == state.ref() {
-				state.Stop, state.StopBy, state.StopDetail = stop.Reason, stop.By, stop.Detail
+			if json.Unmarshal(event.Data, &stop) == nil {
+				state.applyStop(stop)
 			}
 		}
 	}
@@ -257,7 +275,7 @@ func (s *Server) runGoalCommand(ctx context.Context, record *activeSession, inpu
 			return "", err
 		}
 		return harness.FinishStop, s.showGoalMessage(record, "Goal cleared.")
-	case "resume", "status", "complete":
+	case "resume", "status", "complete", "pause":
 		if args != "" {
 			return "", invalidError("/goal " + action + " does not take arguments")
 		}
@@ -267,11 +285,16 @@ func (s *Server) runGoalCommand(ctx context.Context, record *activeSession, inpu
 		if action == "status" || action == "resume" && !state.canRun() {
 			return harness.FinishStop, s.showGoalStatus(record, state)
 		}
+		if action == "pause" {
+			return harness.FinishStop, s.stopGoal(ctx, record, state.ref(), goalStop{
+				Reason: string(goalPaused), By: goalStopOperator, NextRevision: state.ref().Revision + 1,
+			})
+		}
 		if action == "complete" {
 			return harness.FinishStop, s.stopGoal(ctx, record, state.ref(), goalStop{Reason: string(goalCompleted), By: goalStopOperator})
 		}
 	default:
-		return "", invalidError("usage: /goal start <rounds> <objective> | /goal edit <id@revision> <rounds or -> [objective] | /goal resume | /goal status | /goal complete | /goal clear | /goal delegate <instruction>")
+		return "", invalidError("usage: /goal start <rounds> <objective> | /goal edit <id@revision> <rounds or -> [objective] | /goal pause | /goal resume | /goal status | /goal complete | /goal clear | /goal delegate <instruction>")
 	}
 	return s.runGoalRounds(ctx, record, state)
 }
@@ -437,14 +460,17 @@ func recordGoalStop(ctx context.Context, session *harness.Session, ref goalRef, 
 		return state, invalidError("Goal revision changed before settlement")
 	}
 	stop.goalRef = ref
+	next := state
+	if !next.applyStop(stop) {
+		return state, invalidError("cannot pause a Goal that is not active")
+	}
 	if _, err := session.Append(goalStopped, stop); err != nil {
 		return state, err
 	}
 	if err := session.Flush(ctx); err != nil {
 		return state, err
 	}
-	state.Stop, state.StopBy, state.StopDetail = stop.Reason, stop.By, stop.Detail
-	return state, nil
+	return next, nil
 }
 
 func (s *Server) showGoalStatus(record *activeSession, state goalState) error {
@@ -457,6 +483,8 @@ func (s *Server) showGoalStatus(record *activeSession, state goalState) error {
 	}
 	if state.StopBy == goalStopModel {
 		reason += " by model"
+	} else if state.StopBy == goalStopOperator && state.Stop == string(goalPaused) {
+		reason += " by operator"
 	}
 	text := fmt.Sprintf("Goal: %s\nRounds: %d/%d (%s)", state.Objective, state.Rounds, state.Limit, reason)
 	text += "\nRef: " + state.ref().String()
