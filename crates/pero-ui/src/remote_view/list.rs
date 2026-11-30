@@ -1,5 +1,6 @@
 use super::*;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
+use pero_theme::{Chrome, SettingMessage, section_message, settings_rows};
 
 impl Workbench {
     pub(crate) fn remote_list(&self, narrow: bool, cx: &mut Context<Self>) -> impl IntoElement {
@@ -28,8 +29,9 @@ impl Workbench {
             })
             .collect::<Vec<_>>();
         let inspector = self.project_agent_active();
+        let chrome = Chrome::from_app(cx);
         let inset = if inspector {
-            12.
+            f32::from(chrome.geo(pero_theme::SPACE_16))
         } else {
             pero_theme::WorkbenchStyle::PAGE
         };
@@ -43,7 +45,7 @@ impl Workbench {
                 div().flex_1().min_w_0().child(
                     pero_theme::search_field(
                         Input::new(&self.remote.search),
-                        pero_theme::Chrome::from_app(cx),
+                        chrome,
                     )
                     .prefix(self.icon("search"))
                     .w_full(),
@@ -155,6 +157,7 @@ impl Workbench {
                                 .ghost()
                                 .xsmall()
                                 .label(self.t(key))
+                                .selected(self.remote.filter == i)
                                 .toggled(self.remote.filter == i)
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.remote.filter = i;
@@ -203,6 +206,16 @@ impl Workbench {
                 el.child(div().w(px(100.)).child(self.t("field.agent")))
                     .child(div().w(px(150.)).child(self.t("project.execution_target")))
             });
+        let rows: Vec<_> = visible
+            .iter()
+            .enumerate()
+            .map(|(index, task)| self.task_row(task, index, narrow, cx).into_any_element())
+            .collect();
+        let rows = if inspector && !rows.is_empty() {
+            vec![settings_rows(rows, chrome).into_any_element()]
+        } else {
+            rows
+        };
         let scroll = div()
             .id("remote-task-scroll")
             .flex_1()
@@ -214,19 +227,20 @@ impl Workbench {
             .pb(px(16.))
             .when(!inspector, |el| el.child(header))
             .when(visible.is_empty(), |el| {
+                let message = self.t(if loading {
+                    "remote.loading"
+                } else if unbound {
+                    "project.no_binding"
+                } else {
+                    "remote.no_matching_tasks"
+                });
+                let status = if inspector {
+                    section_message(message, SettingMessage::Help, chrome)
+                } else {
+                    pero_theme::empty_state(message, None, chrome)
+                };
                 el.child(
-                    div()
-                        .child(pero_theme::empty_state(
-                            self.t(if loading {
-                                "remote.loading"
-                            } else if unbound {
-                                "project.no_binding"
-                            } else {
-                                "remote.no_matching_tasks"
-                            }),
-                            None,
-                            pero_theme::Chrome::from_app(cx),
-                        ))
+                    div().child(status)
                         .when(unbound, |el| {
                             el.child(
                                 div().mt(px(12.)).child(
@@ -245,12 +259,7 @@ impl Workbench {
                         }),
                 )
             })
-            .children(
-                visible
-                    .into_iter()
-                    .enumerate()
-                    .map(|(i, task)| self.task_row(task, i, narrow, cx).into_any_element()),
-            )
+            .children(rows)
             .when(self.remote.data["has_more"] == true, |el| {
                 el.child(
                     div().py(px(6.)).child(
@@ -281,7 +290,7 @@ impl Workbench {
             .min_h_0()
             .flex()
             .flex_col()
-            .bg(pero_theme::Chrome::from_app(cx).list())
+            .when(!inspector, |el| el.bg(chrome.list()))
             .child(toolbar)
             .child(filters)
             .when(
@@ -314,7 +323,7 @@ impl Workbench {
         task: &Value,
         i: usize,
         narrow: bool,
-        cx: &mut Context<Self>,
+        cx: &Context<Self>,
     ) -> Button {
         let p = &pero_theme::UiAppearance::global(cx).palette.clone();
         let id = string(task, "id").to_string();
