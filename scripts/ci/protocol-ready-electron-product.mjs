@@ -2,14 +2,14 @@
  * Opt-in: dispatch protocol-ready agent envelopes through the REAL Pero desktop
  * workbench window (`desktop/src/main/index.ts` / `npm run start --workspace
  * @pero/desktop`), via `protocol.handle('pero-app')` → `DesktopApps.serve`,
- * from the real `pero-app://paper-agent` App iframe.
+ * from a workbench-opened App iframe (paper-agent via real prepare/open, or
+ * another products/pero.json App with host `agent` that opens without prepare).
  * Host is real pero-host behind the recording pass-through; only `agentrun`
  * is answered locally. Not part of normal CI.
  *
  *   node scripts/ci/protocol-ready-electron-product.mjs
  */
 import { createHash } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -46,8 +46,19 @@ const hostSha256 = createHash('sha256').update(readFileSync(hostPath)).digest('h
 if (!existsSync(resolve(root, 'desktop/dist/main.cjs'))) {
   throw new Error('Missing desktop/dist/main.cjs. Run node scripts/build/desktop.mjs first.');
 }
-if (!existsSync(resolve(root, 'apps/paper-agent/dist/index.html'))) {
-  throw new Error('Missing apps/paper-agent/dist/index.html. Build or stage the real paper-agent App.');
+
+const preferredApp = process.env.PERO_PROTOCOL_READY_APP || 'paper-agent';
+const preferredEntry = resolve(root, `apps/${preferredApp}/dist/index.html`);
+if (!existsSync(preferredEntry)) {
+  throw new Error(`Missing ${preferredEntry}. Build or stage the real ${preferredApp} App.`);
+}
+// paper-agent / notebook backends import a generated copy of the shared
+// source-extraction module; without it Host resolve fails after prepare.
+if (preferredApp === 'paper-agent' || preferredApp === 'notebook') {
+  const generated = resolve(root, `apps/${preferredApp}/backend/pero_source_tools.py`);
+  if (!existsSync(generated)) {
+    throw new Error(`Missing ${generated}. Run node scripts/build/source-parsers.mjs first.`);
+  }
 }
 
 const wrappedHost = join(runDir, hostName);
@@ -67,12 +78,11 @@ writeFileSync(agents, JSON.stringify([{
   command: process.execPath,
   args: [resolve(root, 'tests/fixtures/acp-agent.mjs')],
 }]));
-const appPython = join(runDir, 'app-python');
-execFileSync(process.env.PERO_APP_PYTHON || 'python3', ['-m', 'venv', '--without-pip', appPython], { stdio: 'pipe' });
+// Do not bind a synthetic empty venv. Managed Python under the isolated profile
+// is prepared by the workbench "Prepare environment" action when needed.
 writeFileSync(join(runDir, 'settings.json'), JSON.stringify({
   chat_agent: 'fixture',
   locale: 'en',
-  app_python: { default: appPython, apps: { 'paper-agent': appPython } },
 }));
 
 const env = {
@@ -83,12 +93,12 @@ const env = {
   PERO_HISTORY_PATH: join(runDir, 'sessions.jsonl'),
   PERO_AGENTS_FILE: agents,
   PERO_HOST_EXECUTABLE: wrappedHost,
-  PERO_BUILTIN_APPS: process.env.PERO_BUILTIN_APPS || 'paper-agent',
-  // Required so the workbench paints a paper-agent sidebar shortcut.
-  PERO_REQUIRED_APPS: process.env.PERO_REQUIRED_APPS || 'paper-agent',
+  PERO_BUILTIN_APPS: process.env.PERO_BUILTIN_APPS || preferredApp,
+  PERO_REQUIRED_APPS: process.env.PERO_REQUIRED_APPS || preferredApp,
   PERO_PROTOCOL_READY_EVIDENCE: evidencePath,
 };
 delete env.ELECTRON_RUN_AS_NODE;
+delete env.PERO_APP_PYTHON;
 
 const electronApp = await electron.launch({
   args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve(root, 'desktop')],
@@ -118,45 +128,79 @@ try {
   };
   await waitUntil('workbench did not become connected', (snapshot) =>
     !!(snapshot?.connected) && page.evaluate(() => !document.getElementById('loading')).catch(() => false));
-  const readySnapshot = await waitUntil('paper-agent sidebar shortcut was not painted', (snapshot) => {
-    const bounds = snapshot?.sidebarButtonBounds?.['paper-agent'];
+  const readySnapshot = await waitUntil(`${preferredApp} sidebar shortcut was not painted`, (snapshot) => {
+    const bounds = snapshot?.sidebarButtonBounds?.[preferredApp];
     return !!(bounds && bounds.width > 0 && bounds.height > 0
-      && snapshot?.apps?.some((item) => item.name === 'paper-agent' && item.enabled));
+      && snapshot?.apps?.some((item) => item.name === preferredApp && item.enabled));
   });
-  const shortcut = readySnapshot.sidebarButtonBounds['paper-agent'];
+  const shortcut = readySnapshot.sidebarButtonBounds[preferredApp];
   await page.mouse.click(shortcut.x + shortcut.width / 2, shortcut.y + shortcut.height / 2);
 
-  // Sidebar selection uses the real paper-agent shortcut. Host may refuse
-  // resolve until "Prepare environment" installs locked deps; in that case attach
-  // the same App entry URL the workbench would use so fetch still goes through
-  // production protocol.handle('pero-app') → DesktopApps.serve.
-  let frameOpenPath = 'sidebar-apps-opened';
-  const natural = Date.now() + 15000;
-  while (Date.now() < natural) {
-    if (page.frames().some((item) => item.url().startsWith('pero-app://paper-agent'))) break;
+  let frameOpenPath = `sidebar-click:${preferredApp}`;
+  const appOrigin = `pero-app://${preferredApp}`;
+  const findAppFrame = () => page.frames().find((item) => item.url().startsWith(appOrigin));
+
+  // Wait briefly for a natural open (env already ready) before driving prepare.
+  const naturalUntil = Date.now() + 20000;
+  while (Date.now() < naturalUntil && !findAppFrame()) {
     await new Promise((resolveWait) => setTimeout(resolveWait, 200));
   }
-  if (!page.frames().some((item) => item.url().startsWith('pero-app://paper-agent'))) {
-    frameOpenPath = 'injected-real-entry-url-after-prepare-block';
-    await page.evaluate(() => new Promise((resolve, reject) => {
-      const iframe = document.createElement('iframe');
-      iframe.title = 'paper-agent';
-      iframe.src = 'pero-app://paper-agent/dist/index.html';
-      const timer = setTimeout(() => reject(new Error('paper-agent entry iframe load timeout')), 20000);
-      iframe.onload = () => { clearTimeout(timer); resolve(); };
-      iframe.onerror = () => { clearTimeout(timer); reject(new Error('paper-agent entry iframe error')); };
-      document.body.appendChild(iframe);
-    }));
+
+  if (!findAppFrame()) {
+    // Product path: panel status button "Prepare environment" → apps_prepare →
+    // on ready the workbench re-issues apps_open and creates the iframe itself.
+    const prepareButton = page.locator('.app-panel-status button', { hasText: 'Prepare environment' });
+    const prepareVisible = await prepareButton.isVisible().catch(() => false);
+    const snapshot = await snapshotOf();
+    writeFileSync(join(evidenceDir, 'electron-before-prepare.json'), JSON.stringify({
+      appError: snapshot?.appError || null,
+      activeApp: snapshot?.activeApp || null,
+      prepareVisible,
+      frames: page.frames().map((item) => item.url()),
+    }, null, 2));
+    if (!prepareVisible) {
+      throw new Error(
+        `${preferredApp} App iframe did not open after sidebar click, and the workbench `
+        + `Prepare environment control was not shown. See electron-before-prepare.json `
+        + `(appError=${snapshot?.appError || 'none'}).`,
+      );
+    }
+    frameOpenPath = `sidebar-click:${preferredApp}+Prepare-environment-button`;
+    await prepareButton.click();
+    const preparedUntil = Date.now() + 300000;
+    while (Date.now() < preparedUntil && !findAppFrame()) {
+      const failed = page.locator('.app-panel-status button', { hasText: 'Retry' });
+      if (await failed.isVisible().catch(() => false)) {
+        const after = await snapshotOf();
+        writeFileSync(join(evidenceDir, 'electron-prepare-failed.json'), JSON.stringify({
+          appError: after?.appError || null,
+          frames: page.frames().map((item) => item.url()),
+        }, null, 2));
+        throw new Error(
+          `${preferredApp} Prepare environment failed in the isolated profile. `
+          + `See electron-prepare-failed.json (appError=${after?.appError || 'none'}).`,
+        );
+      }
+      await new Promise((resolveWait) => setTimeout(resolveWait, 500));
+    }
   }
-  const frame = page.frames().find((item) => item.url().startsWith('pero-app://paper-agent'));
-  if (!frame) throw new Error('real paper-agent App iframe did not open in the workbench window');
+
+  const frame = findAppFrame();
+  if (!frame) {
+    const last = await snapshotOf();
+    writeFileSync(join(evidenceDir, 'electron-last-snapshot.json'), JSON.stringify(last, null, 2));
+    throw new Error(
+      `workbench-created ${preferredApp} App iframe did not open `
+      + `(path=${frameOpenPath}; appError=${last?.appError || 'none'}). `
+      + 'No synthetic iframe injection is permitted.',
+    );
+  }
 
   const windowMeta = await page.evaluate(() => ({
     title: document.title || '',
     url: location.href,
     productTitle: document.title,
   }));
-  // Prefer BrowserWindow title from the main process (matches on-screen chrome).
   const nativeTitle = await electronApp.evaluate(({ BrowserWindow }) => {
     const win = BrowserWindow.getAllWindows()[0];
     return win ? { title: win.getTitle(), visible: win.isVisible(), id: win.id } : null;
@@ -171,6 +215,7 @@ try {
   windowMeta.appError = await page.evaluate(() => {
     try { return JSON.parse(window.peroDiagnostics.snapshot()).appError || null; } catch { return null; }
   });
+  windowMeta.app = preferredApp;
 
   const corpus = JSON.parse(readFileSync(resolve(root, 'protocol/fixtures/protocol-ready/corpus.json'), 'utf8'));
   const cases = corpus.dispatch.filter((item) => item.id === 'agent-status' || item.id === 'agent-start-stays-local');
