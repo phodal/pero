@@ -205,7 +205,7 @@ func failure(w http.ResponseWriter, err error) {
 	case errors.Is(err, store.ErrForbidden):
 		status = 403
 		message = err.Error()
-	case errors.Is(err, store.ErrConflict), errors.Is(err, store.ErrLease), errors.Is(err, store.ErrWorkerIneligible):
+	case errors.Is(err, store.ErrConflict), errors.Is(err, store.ErrLease), errors.Is(err, store.ErrWorkerIneligible), errors.Is(err, store.ErrVerificationTarget):
 		status = 409
 		message = err.Error()
 	case errors.Is(err, context.DeadlineExceeded):

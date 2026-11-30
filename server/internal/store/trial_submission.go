@@ -74,46 +74,54 @@ func (op TrialOperation) reserve(ctx context.Context, tx pgx.Tx) (bool, error) {
 }
 
 func (s *Store) EnsureTrialRun(ctx context.Context, op TrialOperation, input TrialInput) (TrialReceipt, error) {
-	if input.Task.ProjectID != op.projectID {
-		return TrialReceipt{}, ErrTaskInput
-	}
-	if err := input.Task.validateManual(); err != nil {
-		return TrialReceipt{}, err
-	}
-	digest, err := inputDigest(input)
-	if err != nil {
-		return TrialReceipt{}, err
-	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return TrialReceipt{}, err
 	}
 	defer tx.Rollback(ctx)
+	receipt, created, err := ensureTrialRunTx(ctx, tx, op, input)
+	if err != nil || !created {
+		return receipt, err
+	}
+	return receipt, tx.Commit(ctx)
+}
+
+func ensureTrialRunTx(ctx context.Context, tx pgx.Tx, op TrialOperation, input TrialInput) (TrialReceipt, bool, error) {
+	if input.Task.ProjectID != op.projectID {
+		return TrialReceipt{}, false, ErrTaskInput
+	}
+	if err := input.Task.validateManual(); err != nil {
+		return TrialReceipt{}, false, err
+	}
+	digest, err := inputDigest(input)
+	if err != nil {
+		return TrialReceipt{}, false, err
+	}
 	created, err := op.reserve(ctx, tx)
 	if err != nil {
-		return TrialReceipt{}, err
+		return TrialReceipt{}, false, err
 	}
 	if !created {
 		receipt, original, err := readTrialReceipt(tx.QueryRow(ctx, trialReceiptQuery, op.projectID, op.client.ID, op.id))
 		if err == nil && receipt.Run != nil && original != digest {
-			return TrialReceipt{}, ErrConflict
+			return TrialReceipt{}, false, ErrConflict
 		}
-		return receipt, err
+		return receipt, false, err
 	}
 	task, err := createTaskTx(ctx, tx, input.Task, "", &op.client, false)
 	if err != nil {
-		return TrialReceipt{}, err
+		return TrialReceipt{}, false, err
 	}
 	run, err := dispatchTx(ctx, tx, task.ID, input.WorkerID, "", ordinaryDispatch)
 	if err != nil {
-		return TrialReceipt{}, err
+		return TrialReceipt{}, false, err
 	}
 	if _, err = tx.Exec(ctx, `UPDATE trial_submissions SET input_digest=$4,run_id=$5
 		WHERE project_id=$1 AND client_id=$2 AND operation_id=$3`, op.projectID, op.client.ID, op.id, digest, run.ID); err != nil {
-		return TrialReceipt{}, err
+		return TrialReceipt{}, false, err
 	}
 	ref := run.Ref()
-	return TrialReceipt{Status: TrialDispatched, Run: &ref}, tx.Commit(ctx)
+	return TrialReceipt{Status: TrialDispatched, Run: &ref}, true, nil
 }
 
 func (s *Store) CancelTrial(ctx context.Context, op TrialOperation) (TrialReceipt, error) {
