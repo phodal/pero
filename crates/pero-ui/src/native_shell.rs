@@ -7,6 +7,7 @@ use nsh_platform_gpui::{App as ShellApp, AppOptions, AppView, Appearance, Bundle
 
 const SOURCE: &str = include_str!("../../../shell/.nsh/out/bundle.js");
 const CAPABILITIES: &str = include_str!("../../../shell/.nsh/out/capabilities.json");
+const APP_ID: &str = "dev.pero.research-workspace";
 
 pub(crate) fn launcher(label: String, collapsed: bool, cx: &App) -> impl IntoElement {
     let chrome = pero_theme::Chrome::from_app(cx);
@@ -28,7 +29,9 @@ pub(crate) fn launcher(label: String, collapsed: bool, cx: &App) -> impl IntoEle
         .dropdown_caret(false)
     };
     button.accessibility_label(label.clone()).on_click(move |_, window, cx| {
-        let bundle = Bundle::source(SOURCE.to_owned()).with_capabilities_json(Some(CAPABILITIES));
+        let bundle = Bundle::source(SOURCE.to_owned())
+            .with_app_id(Some(APP_ID))
+            .with_capabilities_json(Some(CAPABILITIES));
         let view = bundle.map(|bundle| {
             let appearance = if pero_theme::UiAppearance::global(cx).dark {
                 Appearance::Dark
@@ -38,7 +41,7 @@ pub(crate) fn launcher(label: String, collapsed: bool, cx: &App) -> impl IntoEle
             cx.new(|cx| {
                 let view = AppView::new(
                     AppOptions {
-                        app_id: "dev.pero.research-workspace".into(),
+                        app_id: APP_ID.into(),
                         appearance,
                         inline_root: true,
                         ..AppOptions::default()
@@ -46,6 +49,7 @@ pub(crate) fn launcher(label: String, collapsed: bool, cx: &App) -> impl IntoEle
                     window,
                     cx,
                 );
+                view.on_error(|error| eprintln!("Research Workspace: {error}"));
                 view.load(ShellApp::Js(bundle));
                 view
             })
