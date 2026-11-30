@@ -374,7 +374,7 @@ try {
     const result = await compareDSHGoal({root,dshEntry,peroBinary:resolve(peroBinary),withAgent,
       fixture:goalFixture,requestCount:() => providerRequests});
     assert.deepEqual(fixtureErrors, []);
-    assert.equal(providerRequests,20);
+    assert.equal(providerRequests,29);
     console.log(JSON.stringify({dshVersion,providerRequests,...result},null,2));
   } else if (filesFixture) {
     const result = imageLane

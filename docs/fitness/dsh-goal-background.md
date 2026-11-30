@@ -7,9 +7,10 @@ pause during an admitted round. Either operator pause advances the Goal
 reference by one, retaining its ID and all consumed rounds; old pause events
 still replay with their original revision. Reopening never starts new work.
 `/goal resume` is explicit and skips rounds already consumed. If a round
-runs out of model output tokens, the Goal remains active but disarmed, as
-in DSH alpha.2. Pero retains the diagnostic reason without treating it as
-an operator pause or retrying through the round limit.
+runs out of model output tokens or receives a terminal provider HTTP error,
+the Goal remains active but disarmed, as in DSH alpha.2. Pero retains the
+diagnostic reason without treating it as an operator pause. The local
+request-budget gate and non-provider execution failures are unchanged.
 
 ## Optional background reply
 
@@ -41,6 +42,6 @@ PERO_ACP_GOAL=1 node scripts/harness/compare-acp-alpha2.mjs \
 ```
 
 The fixture launches both real executables with disposable journals and local
-scripted Messages responses. It checks cancellation during round 2 and an
-output-token limit during round 1, including the saved phase and the absence
-of automatic inference after reconnect. No provider credential is required.
+scripted Messages responses. It checks cancellation during round 2 and both
+an output-token limit and an HTTP 400 rejection during round 1, including the
+saved phase and the absence of automatic inference after reconnect. No provider credential is required.

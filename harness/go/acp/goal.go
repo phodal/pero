@@ -13,14 +13,15 @@ import (
 )
 
 const (
-	goalDefined    = "pero/goal/defined"
-	goalEdited     = "pero/goal/edited"
-	goalAdmitted   = "pero/goal/admitted"
-	goalStopped    = "pero/goal/stopped"
-	goalCleared    = "pero/goal/cleared"
-	goalMaxRounds  = 10
-	goalRoundLimit = "round-limit"
-	goalMaxTokens  = "max-tokens"
+	goalDefined       = "pero/goal/defined"
+	goalEdited        = "pero/goal/edited"
+	goalAdmitted      = "pero/goal/admitted"
+	goalStopped       = "pero/goal/stopped"
+	goalCleared       = "pero/goal/cleared"
+	goalMaxRounds     = 10
+	goalRoundLimit    = "round-limit"
+	goalMaxTokens     = "max-tokens"
+	goalProviderError = "provider-error"
 )
 
 type goalDefinition struct {
@@ -101,6 +102,11 @@ func (g goalState) clearRef() goalRef {
 	return ref
 }
 
+// A provider interruption removes automatic authority, not the active Goal.
+func (g goalState) interruptedByProvider() bool {
+	return g.Stop == goalMaxTokens || g.Stop == goalProviderError
+}
+
 // An operator pause advances the Goal reference without changing its
 // definition or consuming a round. Older stop events retain their revision.
 func (g *goalState) applyStop(stop goalStop) bool {
@@ -109,7 +115,7 @@ func (g *goalState) applyStop(stop goalStop) bool {
 	}
 	if stop.NextRevision != 0 {
 		if stop.NextRevision != g.ref().Revision+1 || stop.Reason != string(goalPaused) ||
-			stop.By != goalStopOperator || (g.Stop != "" && g.Stop != goalMaxTokens) {
+			stop.By != goalStopOperator || (g.Stop != "" && !g.interruptedByProvider()) {
 			return false
 		}
 		g.Revision = stop.NextRevision
@@ -419,8 +425,12 @@ func (s *Server) runGoalRounds(ctx context.Context, record *activeSession, state
 		}
 		if outcome.Err != nil {
 			stop := "error"
-			if harness.ProviderFailureFromError(outcome.Err).Code == harness.RequestBudgetExhaustedCode {
+			failure := harness.ProviderFailureFromError(outcome.Err)
+			switch {
+			case failure.Code == harness.RequestBudgetExhaustedCode:
 				stop = "request-budget"
+			case failure.Status >= 400:
+				stop = goalProviderError
 			}
 			return outcome.Turn.Reason, errors.Join(outcome.Err, s.stopGoal(ctx, record, state.ref(), goalStop{Reason: stop, By: goalStopDriver}))
 		}

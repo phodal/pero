@@ -35,6 +35,11 @@ export function createGoalFixture(key) {
         assert.ok(block && !block.is_error, `missing successful ${stage.check.id} result`);
         stage.check.verify(JSON.parse(typeof block.content === 'string' ? block.content : block.content.find(b => b.type === 'text').text));
       }
+      if (stage.providerError) {
+        res.writeHead(400,{'content-type':'application/json'});
+        res.end(JSON.stringify({type:'error',error:{type:'invalid_request_error',message:'Synthetic Goal round rejected'}}));
+        return;
+      }
       res.writeHead(200, {'content-type':'text/event-stream'});
       const send = v => res.write(`event: ${v.type}\ndata: ${JSON.stringify(v)}\n\n`);
       send({type:'message_start',message:{id:'goal-fixture',type:'message',role:'assistant',model:body.model,content:[],
@@ -73,7 +78,7 @@ async function readJournal(home, dsh, sessionId) {
 
 export async function compareDSHGoal({root, dshEntry, peroBinary, withAgent, fixture, requestCount}) {
   const results = [];
-  for (const dsh of [true,false]) for (const scenario of ['cancel','max-tokens']) {
+  for (const dsh of [true,false]) for (const scenario of ['cancel','max-tokens','provider-error']) {
     const name = dsh ? 'dsh' : 'pero';
     const home = join(root,`${name}-${scenario}`), workspace = join(home,'workspace');
     const patch = join(home,'goal.yml');
@@ -87,7 +92,7 @@ export async function compareDSHGoal({root, dshEntry, peroBinary, withAgent, fix
     const paths = {home,workspace}, params = {cwd:workspace,mcpServers:[]};
     const cancellation = scenario === 'cancel';
     const started = Promise.withResolvers(), closed = Promise.withResolvers();
-    const round1 = {round:1,limit:!cancellation};
+    const round1 = {round:1,limit:scenario === 'max-tokens',providerError:scenario === 'provider-error'};
     let goalID, sessionId, rounds;
     fixture.prepare([
       {tool:'create_goal',args:{objective,max_goal_rounds:2}},
@@ -115,7 +120,7 @@ export async function compareDSHGoal({root, dshEntry, peroBinary, withAgent, fix
       const finished = e => {
         if (!dsh) return e.type === 'pero/goal/stopped' && e.data.reason === (cancellation ? 'paused' : scenario);
         return cancellation ? e.type === 'goal/change' && e.data.operation === 'pause'
-          : e.type === 'turn/end' && e.data.reason.kind === 'max-tokens';
+          : e.type === 'turn/end' && e.data.reason.kind === (scenario === 'provider-error' ? 'error' : 'max-tokens');
       };
       for (let i=0; i<100; i++) {
         let events;
