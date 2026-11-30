@@ -3,7 +3,10 @@ import {
   retainedObserveCursor, taskFromDispatch, taskFromRun, type AppHost, type Artifact, type ArtifactFile,
   type Detail, type Run, type RunDraft, type RunObservation, type Task, type Worker,
 } from './app-host';
+import { PaperReader, type PaperSource } from './PaperReader';
+import { paperDocument } from './reader/document';
 import { Action, DetailsSheet, DetailValue, Field, ios, Label, MoreMenu, NameStatusRow } from './ui';
+import { artifactFileName, viewerDesktopReason, viewerDocument, viewerKind, viewerOpensInShell } from './viewer';
 
 const fields = [
   ['title', 'Run title'],
@@ -20,6 +23,7 @@ export function Runs(props: {
   tasks?: readonly Task[]; listError: string; listLoading: boolean;
   detail?: Detail; selectTask: (task?: Task) => void; refreshTasks: () => Promise<void>;
   refreshTask: () => Promise<void>; taskLoading: boolean; taskError: string;
+  wide: boolean; viewer?: PaperSource; setViewer: (source: PaperSource | undefined) => void;
 }) {
   const form = signal<'create' | 'existing' | ''>('');
   const input = signal(empty);
@@ -117,6 +121,7 @@ export function Runs(props: {
   }
 
   function show(task?: Task) {
+    props.setViewer(undefined);
     props.selectTask(task);
   }
 
@@ -128,7 +133,15 @@ export function Runs(props: {
     }
   };
 
+  const split = () => props.wide && props.viewer;
+
   return <If when={props.visible}>
+    <If when={props.viewer && !props.wide}>
+      <PaperReader source={props.viewer!} back={() => props.setViewer(undefined)}
+        backLabel="‹ Artifacts" closeLabel="Close file" />
+    </If>
+    <If when={!props.viewer || props.wide}>
+    <View style={{ flex: 1, flexDirection: split() ? 'row' : 'column', minHeight: 0 }}>
     <Scroll keyboardDismissMode="interactive" style={{ flex: 1 }}>
       <View style={{ padding: 16, gap: 12 }}>
         <If when={!ios || form() || !props.detail}>
@@ -173,7 +186,8 @@ export function Runs(props: {
                 <Each of={[run()]} key={(value) => value.id}>{(value) =>
                   <RunDetails detail={selected()} run={value()} project={props.project} back={close}
                     host={props.host} refreshTask={props.refreshTask} dispatchTask={() => openForm('existing')}
-                    cancelTask={cancelTask} releaseTask={releaseTask} acting={acting()} actionError={actionError()} />
+                    cancelTask={cancelTask} releaseTask={releaseTask} acting={acting()} actionError={actionError()}
+                    openViewer={props.setViewer} />
                 }</Each>
               }</If>
               <If when={!selected().run}>
@@ -222,6 +236,14 @@ export function Runs(props: {
         </If>
       </View>
     </Scroll>
+    <If when={props.viewer && props.wide}>
+      <View style={{ flex: 2, minWidth: 0 }}>
+        <PaperReader source={props.viewer!} back={() => props.setViewer(undefined)}
+          backLabel="‹ Artifacts" closeLabel="Close file" />
+      </View>
+    </If>
+    </View>
+    </If>
   </If>;
 }
 
@@ -238,13 +260,13 @@ function RunDetails(props: {
   detail: Detail; run: Run; project: string; back: () => void; host: AppHost;
   refreshTask: () => Promise<void>; dispatchTask: () => void;
   cancelTask: () => void; releaseTask: () => void; acting: boolean; actionError: string;
+  openViewer: (source: PaperSource | undefined) => void;
 }) {
   const artifacts = signal<Artifact[]>();
   const observation = signal<RunObservation>();
   const details = signal(false);
   const loading = signal(false);
   const error = signal('');
-  const preview = signal<{ path: string; body: string }>();
   const observeError = signal('');
   const reading = signal(false);
   const previewError = signal('');
@@ -283,11 +305,23 @@ function RunDetails(props: {
 
   async function open(artifact: Artifact, file: ArtifactFile) {
     if (reading()) return;
+    const name = artifactFileName(file.path);
+    const kind = viewerKind(name);
+    const blocked = viewerDesktopReason(kind);
+    if (blocked || !viewerOpensInShell(kind)) {
+      previewError.set(blocked ?? 'This format has no Scientific Viewer preview.');
+      return;
+    }
     reading.set(true);
     previewError.set('');
     try {
       const bytes = await props.host.readArtifact(props.run.id, artifact, file);
-      preview.set({ path: file.path, body: new TextDecoder().decode(bytes) });
+      props.openViewer({
+        html: viewerDocument({ name, bytes, digest: file.sha256.replace(/^sha256:/, '') }, ios, paperDocument),
+        digest: file.sha256.replace(/^sha256:/, ''),
+        title: name,
+        app: 'Scientific Viewer',
+      });
     } catch (err) {
       previewError.set(err instanceof Error ? err.message : 'Could not open artifact.');
     } finally {
@@ -363,23 +397,12 @@ function RunDetails(props: {
           <Label text={`Missing from manifest: ${artifact().missing?.join(', ')}`} tone="muted" />
         </If>
         <Each of={artifact().files ?? []} key={(file) => file.id}>{(file) =>
-          <View style={{ gap: 4 }}>
-            <If when={file().bytes <= 64 * 1024 && /\.(txt|md|json|csv|tsv|log)$/i.test(file().path)}
-              else={<Label text={file().path} />}>
-              <Action text={file().path} disabled={reading()} onPress={() => open(artifact(), file())} />
-            </If>
-            <If when={!ios}><Label text={file().sha256} tone="muted" size={12} /></If>
-          </View>
+          <NameStatusRow name={artifactFileName(file().path)}
+            status={viewerOpensInShell(viewerKind(artifactFileName(file().path))) ? undefined : 'Desktop'}
+            disabled={reading()} onPress={() => open(artifact(), file())} />
         }</Each>
       </View>
     }</Each>
     <If when={previewError()}><Label text={previewError()} tone="error" /></If>
-    <If when={preview()}>{(file) =>
-      <View style={{ gap: 8 }}>
-        <Label text={file().path} bold />
-        <View selectable><Label text={file().body} /></View>
-        <Action text="Close artifact" onPress={() => preview.set(undefined)} />
-      </View>
-    }</If>
   </View>;
 }

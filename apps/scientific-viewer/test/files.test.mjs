@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseTable, spectrum, defaultNumericColumns, numericSeries, inspect, assetFrom, MAX_FILE, structureText, moleculeRecords } from '../ui-src/files.ts';
+import { HTML_PREVIEW_CSP, htmlPreviewDocument } from '../ui-src/preview-source.ts';
 import { parseNotebook } from '../ui-src/notebook.ts';
 import { examples } from '../ui-src/examples.ts';
 
@@ -79,6 +80,14 @@ test('empty or excessive molecule records fail before loading an engine', () => 
   for (const [name, text] of [['empty.smi', ' \n\t\n'], ['empty.sdf', '$$$$\n']]) assert.throws(() => moleculeRecords(name, bytes(text)), /No molecule records/);
   assert.throws(() => moleculeRecords('large.smi', bytes('O\n'.repeat(201))), /200 records/);
   assert.deepEqual(moleculeRecords('small.smi', bytes('O\nCCO\n')), ['O', 'CCO']);
+});
+
+test('html preview document keeps the opaque sandbox CSP and the source markup', () => {
+  const html = htmlPreviewDocument('<h1>Hi</h1>', 'dark');
+  assert.ok(html.includes(HTML_PREVIEW_CSP));
+  assert.ok(html.includes('color-scheme:dark'));
+  assert.ok(html.includes('<h1>Hi</h1>'));
+  assert.equal(html.includes('script-src'), false);
 });
 
 test('SDF separator consumes its own newline without stripping blank molecule titles', () => {

@@ -3,7 +3,7 @@ import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { useAppContext } from '@pero/app-sdk';
 import { Button, CodeViewer, Feedback, IconButton, type CodeViewerProps } from '@pero/app-sdk/ui';
-import { previewKind, sourceText, type PreviewKind, type PreviewSource } from './preview-source';
+import { htmlPreviewDocument, previewKind, sourceText, type PreviewKind, type PreviewSource } from './preview-source';
 import type { Asset, MeshProvenance } from './files';
 import { TablePreview } from './table-preview';
 import { SequencePreview } from './sequence-preview';
@@ -44,9 +44,8 @@ function ImagePreview({ source, zh, download }: { source: PreviewSource; zh: boo
 
 function HtmlPreview({ text, name }: { text: string; name: string }) {
   const { dark } = useAppContext();
-  // The opaque sandbox has no scripts, parent access or external requests.
-  const source = `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; form-action 'none'; base-uri 'none'"><meta name="color-scheme" content="${dark ? 'dark' : 'light'}"><style>html{color-scheme:${dark ? 'dark' : 'light'}}body{margin:20px;font:16px/1.6 system-ui;overflow-wrap:anywhere}img,svg,table{max-width:100%}pre{overflow:auto}table{border-collapse:collapse}td,th{padding:4px 8px;border-bottom:.5px solid #8885}</style>${text}`;
-  return <iframe className="artifact-html" title={name} sandbox="" referrerPolicy="no-referrer" srcDoc={source} />;
+  return <iframe className="artifact-html" title={name} sandbox="" referrerPolicy="no-referrer"
+    srcDoc={htmlPreviewDocument(text, dark ? 'dark' : 'light')} />;
 }
 
 /** Shared display projection. Acquisition, versions and evidence remain with the owner. */

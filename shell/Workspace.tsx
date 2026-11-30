@@ -5,10 +5,12 @@ import { detailFromTask, type AppHost, type Detail, type Task } from './app-host
 import { paperDocument } from './reader/document';
 import { PaperReader, type PaperSource } from './PaperReader';
 import { Runs } from './Runs';
-import { Action, colors, Field, ios, Label, MoreMenu, NameStatusRow } from './ui';
+import { Action, colors, DetailsSheet, Field, ios, Label, MoreMenu, NameStatusRow } from './ui';
+import { researchWorkspaceApps, workspaceAppReason } from './viewer';
 
 type Page = 'Overview' | 'Paper' | 'Runs';
 const pages: Page[] = ['Overview', 'Paper', 'Runs'];
+const apps = researchWorkspaceApps();
 const tabs = [
   { title: 'Overview', icon: 'square.grid.2x2' },
   { title: 'Paper', icon: 'doc.text' },
@@ -98,16 +100,18 @@ export function Workspace(props: { host: AppHost; signOut: () => void; showPriva
     </If>
     <Each of={project() ? [project()] : []}>{(id) =>
       <Project host={props.host} id={id()} page={page()} setPage={page.set}
-        compactIos={compactIos()} compactToolbar={<CompactToolbar />} />
+        compactIos={compactIos()} wide={wide()} compactToolbar={<CompactToolbar />} />
     }</Each>
   </View>;
 }
 
 function Project(props: {
   host: AppHost; id: string; page: Page; setPage: (page: Page) => void;
-  compactIos: boolean; compactToolbar: JSX.Element;
+  compactIos: boolean; wide: boolean; compactToolbar: JSX.Element;
 }) {
   const paper = signal<PaperSource>();
+  const viewer = signal<PaperSource>();
+  const notebook = signal(false);
   const tasks = signal<Task[]>();
   const error = signal('');
   const loading = signal(false);
@@ -159,7 +163,8 @@ function Project(props: {
     props.setPage('Runs');
   }
 
-  const showingDetail = () => (props.page === 'Paper' && paper()) || (props.page === 'Runs' && selected());
+  const showingApp = () => (props.page === 'Paper' && paper()) || (props.page === 'Runs' && viewer());
+  const showingDetail = () => showingApp() || (props.page === 'Runs' && selected());
 
   return <View style={{ flex: 1, minWidth: 0, gap: ios ? 0 : 12, padding: ios ? 0 : 16, backgroundColor: ios ? colors().surface : undefined }}>
     <If when={props.compactIos && !showingDetail()}>{props.compactToolbar}</If>
@@ -175,6 +180,18 @@ function Project(props: {
       <If when={props.page === 'Overview'}>
         <Scroll style={{ flex: 1 }}>
           <View style={{ padding: 16, gap: 12 }}>
+            <Label text="Apps" size={18} bold />
+            <Each of={apps} key={(item) => item.app}>{(item) =>
+              <NameStatusRow name={item().title} status={item().status === 'desktop' ? 'Desktop' : undefined}
+                onPress={() => {
+                  if (item().app === 'paper-agent') props.setPage('Paper');
+                  else if (item().app === 'scientific-viewer') props.setPage('Runs');
+                  else notebook.set(true);
+                }} />
+            }</Each>
+            <DetailsSheet title="Notebook" open={notebook()} close={() => notebook.set(false)}>
+              <Label text={workspaceAppReason('notebook') ?? ''} />
+            </DetailsSheet>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
               <Label text="Recent tasks" size={18} bold />
               <Action text={loading() ? 'Refreshing…' : 'Refresh'} disabled={loading()} onPress={refresh} />
@@ -188,12 +205,13 @@ function Project(props: {
           </View>
         </Scroll>
       </If>
-      <Paper host={props.host} project={props.id} visible={props.page === 'Paper'} source={paper()} setSource={paper.set} />
+      <Paper host={props.host} project={props.id} visible={props.page === 'Paper'} source={paper()} setSource={paper.set} wide={props.wide} />
       <Runs host={props.host} project={props.id} visible={props.page === 'Runs'}
         tasks={tasks()} listError={error()} listLoading={loading()} detail={selected()}
-        selectTask={selectTask} refreshTasks={refresh} refreshTask={refreshTask} taskError={taskError()} taskLoading={taskLoading()} />
+        selectTask={selectTask} refreshTasks={refresh} refreshTask={refreshTask} taskError={taskError()} taskLoading={taskLoading()}
+        wide={props.wide} viewer={viewer()} setViewer={viewer.set} />
     </View>
-    <If when={props.compactIos && keyboardFrame().height === 0 && !(props.page === 'Paper' && paper())}>
+    <If when={props.compactIos && keyboardFrame().height === 0 && !showingApp()}>
       <View style={{ paddingHorizontal: 16, paddingBottom: 8 }}>
         <TabBar items={tabs} selectedIndex={pages.indexOf(props.page)} onChange={({ index }) => props.setPage(pages[index])} />
       </View>
@@ -202,7 +220,7 @@ function Project(props: {
 }
 
 function Paper(props: {
-  host: AppHost; project: string; visible: boolean; source?: PaperSource;
+  host: AppHost; project: string; visible: boolean; source?: PaperSource; wide: boolean;
   setSource: (source: PaperSource | undefined) => void;
 }) {
   const id = signal('');
@@ -218,7 +236,7 @@ function Paper(props: {
     try {
       const source = await props.host.readPaper(props.project, paperId, revision().trim().toLowerCase());
       if (source.mediaType !== 'application/pdf') throw new Error('This revision is not a PDF.');
-      props.setSource({ html: paperDocument(source.body, ios), id: paperId, digest: source.digest });
+      props.setSource({ html: paperDocument(source.body, ios), id: paperId, digest: source.digest, app: 'Paper Agent' });
     } catch (err) {
       error.set(err instanceof Error ? 'Could not open revision (' + err.message + ').' : 'Could not open revision.');
     } finally {
@@ -226,10 +244,11 @@ function Paper(props: {
     }
   }
 
+  const split = () => props.wide && props.source;
   return <If when={props.visible}>
-    <View style={{ flex: 1, gap: 8 }}>
-      <If when={props.source} else={
-        <Scroll keyboardDismissMode="interactive" style={{ flex: 1 }}>
+    <View style={{ flex: 1, gap: 8, flexDirection: split() ? 'row' : 'column', minHeight: 0 }}>
+      <If when={!props.source || props.wide}>
+        <Scroll keyboardDismissMode="interactive" style={{ flex: 1, maxWidth: split() ? 360 : undefined }}>
           <View style={{ gap: 12, padding: 16, width: '100%', maxWidth: 640 }}>
             <Label text="Open Paper revision" size={18} bold />
             <Field name="Paper ID" value={id()} set={id.set} placeholder="rev_…" />
@@ -239,8 +258,11 @@ function Paper(props: {
               disabled={busy() || !id().trim() || !/^[a-f0-9]{64}$/i.test(revision().trim())} />
           </View>
         </Scroll>
-      }>{(source) =>
-        <PaperReader source={source()} back={() => props.setSource(undefined)} />
+      </If>
+      <If when={props.source}>{(source) =>
+        <View style={{ flex: split() ? 2 : 1, minWidth: 0 }}>
+          <PaperReader source={source()} back={() => props.setSource(undefined)} />
+        </View>
       }</If>
     </View>
   </If>;
