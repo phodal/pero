@@ -1,6 +1,6 @@
 # Protocol Ready harness
 
-Scope: P0.7 of #256. Leave issue 256 open; reference it only with Refs. Baseline branch `cursor/protocol-ready-windows-256` from origin/master `e0852799fc062feb226d25b89cb908eba52ee72c`. Round 3 workbench evidence: real sidebar + Prepare environment open of paper-agent (no synthetic iframe); tip `8f133e6d30c95a9a581d9c14cdeef1fb993ff2c1`. Dispatch uses the existing control-plane receipts. Browser pairing of a Worker is out of this record.
+Scope: P0.7 of #256. Leave issue 256 open; reference it only with Refs. Window runs (Electron workbench, GPUI `pero-native`), the node and cargo protocol-ready tests, and the Go protocol-ready tests against a disposable Postgres were run from `121e5bf5d` on `cursor/protocol-ready-windows-256`, rebased on origin/master `0670ae5aeab98c866bfffd8476e601b5cd515840`. The production-binary browser pass (Paper, PDF, research Run, disconnect, cancel/replay) is the earlier record from `a48f2ef3fa7f4f5b9701e025fe1c1baf8c3f5b92` and was not repeated on this base. Dispatch uses the existing control-plane receipts. Browser pairing of a Worker is out of this record.
 
 The corpus is `protocol/fixtures/protocol-ready/corpus.json`. Contract checks, loopback execution, and a physical device are separate columns. Emulation is not a device result.
 
@@ -31,7 +31,7 @@ Android Chrome and WebView are the same NOT_VERIFIED column. No physical iPad or
 - `node --test scripts/ci/protocol-ready.test.mjs`
 - `node --test scripts/ci/protocol-ready-shell.test.mjs` (production `DesktopApps.serve`; Host/agentrun faked)
 - Opt-in bare Electron: `node scripts/ci/protocol-ready-electron-shell.mjs` (throwaway main; not Pero workbench)
-- Opt-in Pero workbench Electron: `node scripts/ci/protocol-ready-electron-product.mjs` — `index.ts` + sidebar / Prepare environment open of paper-agent (no synthetic iframe); Host agentrun shim; per-run evidence
+- Opt-in Pero workbench Electron: `node scripts/ci/protocol-ready-electron-product.mjs` — `index.ts` + sidebar / Prepare environment open of paper-agent (no synthetic iframe); Host agentrun shim; per-run evidence. The run narrows `PERO_BUILTIN_APPS` and `PERO_REQUIRED_APPS` to `paper-agent` in an isolated `PERO_DESKTOP_DATA_DIR`. With `PERO_TEST_HEADED=1` the `Pero · Workbench` window is visible. The Host shim closes `pero-host` stdin on exit, and the run fails if any process from its run dir is still alive afterwards
 - Opt-in GPUI window: `node scripts/ci/protocol-ready-native-window.mjs` — `pero-native` with `protocol-ready-harness`; loopback into `NativeApps.serve` (not Wry App-frame fetch); Host agentrun shim; CGWindow proof
 - `node scripts/cargo.mjs +nightly-2026-10-28 test -p pero-ui --features native --lib protocol_ready`
 - `node scripts/cargo.mjs +nightly-2026-10-28 test -p pero-ui --features native,protocol-ready-harness --lib protocol_ready`
