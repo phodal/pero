@@ -287,7 +287,12 @@ try {
   console.log(JSON.stringify(evidence, null, 2));
   if (!ok) process.exitCode = 1;
 } finally {
-  await closeOwnedElectron(electronApp).catch(() => {});
+  let closeError;
+  try {
+    await closeOwnedElectron(electronApp);
+  } catch (error) {
+    closeError = error;
+  }
   // App backends live under this run's profile. Wait for the Host to stop them;
   // anything still running from this run dir is a leak: record it and stop it.
   const leftovers = await waitForRunProcesses(runDir, 15000);
@@ -301,6 +306,10 @@ try {
   }, null, 2));
   if (leftovers.length) {
     console.error(`stopped ${leftovers.length} leftover process(es) from ${runDir}`);
+    process.exitCode = 1;
+  }
+  if (closeError) {
+    console.error(closeError);
     process.exitCode = 1;
   }
 }

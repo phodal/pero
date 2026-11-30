@@ -182,7 +182,14 @@ try {
     throw new Error(`timeout waiting for protocol-ready addr at ${addrFile} for pid ${child.pid}`);
   }
 
-  const windowProof = captureWindow(child.pid);
+  let windowProof = captureWindow(child.pid);
+  while (windowProof.windows.length === 0 && Date.now() < deadline) {
+    if (child.exitCode !== null) {
+      throw new Error(`pero-native exited early with code ${child.exitCode}; see ${stderrLog}`);
+    }
+    await new Promise((resolveWait) => setTimeout(resolveWait, 100));
+    windowProof = captureWindow(child.pid);
+  }
   writeFileSync(join(evidenceDir, 'window-proof.json'), JSON.stringify(windowProof, null, 2));
 
   const corpus = JSON.parse(readFileSync(resolve(root, 'protocol/fixtures/protocol-ready/corpus.json'), 'utf8'));
