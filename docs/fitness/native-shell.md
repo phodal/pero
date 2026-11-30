@@ -60,7 +60,7 @@ Chromium 与 UIKit WebView 显示同一修订。浏览器提交和 iPad 重开�
   并打开 `actions.json`、返回结果列表。iPhone 还切换两个项目并重开工作台菜单。
   测试预填授权，iPhone 的 Paper 测试预选页面与修订，实际点击打开和返回。
 - 无预填的模拟器包安装并启动。真机、生产账号和提审仍待验收。
-  [前后对比](https://github.com/phodal/pero/pull/293#ios-前后对比)。
+  [前后对比](https://github.com/phodal/pero/pull/293)。
 
 ## 回归命令
 
