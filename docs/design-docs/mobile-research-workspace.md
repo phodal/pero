@@ -13,10 +13,10 @@
 | 表面 | 所有者 | iPhone | iPad | Desktop | 本规范第一版 |
 | --- | --- | --- | --- | --- | --- |
 | 发现 | 本地副本在应用数据目录；共享项目和 Paper 修订归控制面与 Paper owner | 书库、导入、进入共享项目 | 同一书库；宽窗可与对象并排 | 论文库的「…」打开同一工作台 | 已有本地书库和项目入口。订阅、趋势、评分、收件箱不进入 |
-| 阅读 | Paper 修订。阅读器只接收校验后的 PDF 字节。批注将来记在 Paper 上 | 单列正文，返回进入时的列表 | 正文占阅读区；宽窗侧栏留下导航 | 同一阅读器。Paper App 的阅读布局仍由 Paper App 拥有 | 已有翻页和来源详情。批注、Finding 不进入 |
+| 阅读 | Paper 修订。阅读器只接收校验后的 PDF 字节。批注将来记在 Paper 上 | 单列正文，返回进入时的列表 | 打开表单与正文并排 | 同一 PDF.js。Paper App 的 Ask 与研究布局仍由 Paper App 拥有 | 已有翻页和来源详情。批注、Finding 不进入 |
 | 决策与审批 | Run 回执归控制面。工具审批归既有 ACP 会话。手机只提交一次决定 | 选择已登记 Worker、查看 Run；将来在这里处理待审批 | 同一条 Run 可与列表并排 | 完整会话留在 Desktop。执行留在 Worker | 已有派发、回执归并、状态和产物。扫码、钥匙串、流式对话、工具审批不进入 |
-| Notebook | [Notebook App](../adr/0032-ai4s-notebook-block-editor.md)。执行归领域 App 与 Worker，见 [ADR 0033](../adr/0033-notebook-interop-and-computation.md) | 不编辑笔记本 | 将来打开已保存修订，与阅读并排 | Notebook App | 不进入。设备上不启动内核 |
-| 领域可视化 | [Scientific Viewer](../../apps/scientific-viewer/README.md)。手机上的轻量查看只呈现已发布且核对过摘要的产物 | 小文本产物 | 将来视口与检查器并排，检查器跟随选中 | Scientific Viewer | 已有 64 KiB 以内的文本预览。结构、序列、图表和设备端计算不进入 |
+| Notebook | [Notebook App](../adr/0032-ai4s-notebook-block-editor.md)。执行归领域 App 与 Worker，见 [ADR 0033](../adr/0033-notebook-interop-and-computation.md) | Overview 行尾 Desktop | 同一说明 | Notebook App | 控制面没有修订 HTTP。设备上不启动内核 |
+| 领域可视化 | [Scientific Viewer](../../apps/scientific-viewer/README.md)。手机上的轻量查看只呈现已发布且核对过摘要的产物 | Viewer `inspect` 允许的前端预览 | 宽窗与 Run 详情并排 | Scientific Viewer | 已有 PDF.js、表格/文本/HTML 沙箱、图片和只读 `.ipynb`。Mol*、RDKit、网格、序列和 Jupyter 内核不进入 |
 
 Desktop 上现有的 GPUI 工作台和 Electron 继续承担本地工作台与 ACP 会话。移动表面关闭后回到原来的会话，不把桌面会话搬进手机。
 
@@ -80,7 +80,7 @@ BioViewer 的 `Protein` 保存原子、残基、链和键。`ProteinMetalView` �
 
 RayMol 的 `PyMOLEngine` 持有 PyMOL 会话，SwiftUI 观察它。播放进度放在单独的 `PlaybackState`，避免每秒多次的帧更新重绘检查器。侧栏与底部面板的分工见上文。仓库是 PyMOL 的开源分叉，根目录 `LICENSE` 是 Schrodinger 的 Open-Source PyMOL 许可，并带商标限制。不引入 PyMOL 核心、着色器、内嵌 CPython 或设备上的结构预测。
 
-因此：手机的轻量查看保持现在的文本产物。64 KiB 以内、扩展名为 txt、md、json、csv、tsv、log 的文件，在字节数和 SHA-256 与清单一致之后以纯文本打开；不一致则拒绝，并留下产物列表。结构、序列、图表和分子属性仍由 Scientific Viewer 在它自己的表面呈现。iPad 上若以后并排视口和检查器，检查器跟随当前选中，帧率或相机状态不刷新检查器，也不在壳层里再解析一套分子。
+因此：手机的轻量查看复用 Scientific Viewer 的 `inspect` 与前端沙箱，不把 Viewer 重写成一套 NSH 控件。已发布产物在字节数和 SHA-256 与清单一致之后，PDF、表格、文本、代码、Markdown、JSON、HTML 沙箱、图片和只读 `.ipynb` 单元格在 NSH WebView 打开；不一致则拒绝，并留下产物列表。结构（Mol*）、分子（RDKit Python）、网格和 GenBank 序列仍由 Scientific Viewer 在 Desktop 上呈现。不启动 Jupyter 内核。iPad 宽窗把产物与 Run 详情并排；窄窗产物占阅读区。
 
 ## 远程 Agent 审批
 
@@ -100,12 +100,19 @@ ccpocket 的 `ApprovalBar` 只呈现。`ChatSessionCubit.approve` 标记该 `too
 
 现在可以观察到的行为：
 
-- 打开工作台进入本地 Papers。导入不超过 32 MiB、以 `%PDF-` 开头的文件后，应用数据目录保留副本。退出再开，同一标题仍在，可离线阅读。来源详情给出 SHA-256。
+- 打开工作台进入本地 Papers。导入不超过 32 MiB、以 `%PDF-` 开头的文件后，应用数据目录保留副本。退出再开，同一标题仍在，可离线阅读。来源详情给出 SHA-256。阅读器是 Scientific Viewer 锁定的 PDF.js，由 NSH WebView 托管，不是另一套 Paper App。
 - 「Shared workspace」收取 HTTPS origin 和项目 client token。回环地址允许 HTTP。令牌在连接成功后从输入框清除，不写入磁盘。
-- 共享 Paper 要手填 Paper ID 和 64 位修订 SHA-256。阅读器核对原文，非 PDF 打不开。
-- Runs 列出该项目已启用的 Worker。派发成功后可从 Overview 或 Runs 重开。回执丢失时，同一草稿重试沿用请求 ID。
-- 产物按清单核对字节数和 SHA-256。符合条件的小文本以纯文本预览。项目外身份不能读产物。
+- Overview 的 Apps 行只显示名称：Paper Agent、Scientific Viewer 可打开；Notebook 行尾是 Desktop。点 Paper Agent 进入 Paper；点 Scientific Viewer 进入 Runs 里已发布产物；点 Notebook 打开详情说明，不造控制面目录。
+- Overview 在 Apps 之下列出该项目的 Web sources、Campaigns、Coding deliveries、Contributions，以及已配置时的 GitHub 仓库。行上是名称；Capture ID、Campaign ID、Delivery ID、SHA-256 和证据正文在详情。Campaign 未注册时列表为空。Delivery 证据只读 GET；PUT 写入不提供。Contribution 的 claim/PR 和 Campaign review 仍在 Desktop。
+- 共享 Paper 要手填 Paper ID 和 64 位修订 SHA-256。打开走 App SDK `readPaperResource`（Paper Agent 资源身份）和同一 PDF.js。阅读器核对原文，非 PDF 打不开。控制面没有项目 Paper 目录 API，因此列表入口尚未出现。宽窗把打开表单和正文并排；窄窗正文占阅读区。
+- Overview 与 Runs 列出该项目任务，含尚无 Run 的条目。行上是任务名，状态在行尾。打开已有任务后，详情给出提示、验收条件、workspace 与 agent；有 Run 时还有状态、摘要、App SDK `observeRun` 的 outcome（含 gap）、事件快照和产物。Task ID、Run ID、generation、Worker ID 与 SHA-256 在 Run details。
+- Runs 列出该项目已启用的 Worker。New run 走 `POST .../runs/dispatch` 新建。已有任务走 Desktop 同一条 `POST /tasks/{id}/claim` 再 `POST /tasks/{id}/dispatch`（`Idempotency-Key` 为请求 ID）。Cancel run 走 `POST /tasks/{id}/cancel`，回执是协议 Run；Release claim 走 `POST /tasks/{id}/release`，回执是协议 Task。失败显示控制面错误；成功刷新同一条 Task/Run。派发成功后可从 Overview 或 Runs 重开。回执丢失时，同一草稿重试沿用请求 ID。
+- 产物是协议 `Artifact` 投影（`GET .../runs/{id}/artifacts`），按清单核对字节数和 SHA-256，并标出清单缺失项。文件行只显示名称。能否打开由 Scientific Viewer 的 `inspect` 决定：PDF、表格、文本、代码、Markdown、JSON、HTML 沙箱、图片、只读 `.ipynb` 单元格（无内核）在 NSH WebView 打开，使用 Viewer 的 PDF.js 与 `htmlPreviewDocument` CSP。结构（Mol*）、分子（RDKit Python）、网格、GenBank 序列和 opaque 行尾标 Desktop。窄窗产物占阅读区；宽窗与 Run 详情并排。项目外身份不能读产物。
 - iPhone 与紧凑 iPad 用项目菜单和 Overview、Paper、Runs 标签。宽 iPad 用侧栏。Desktop 从论文库「…」打开内嵌工作台，关闭后回到原会话，再次进入共享区要重新连接。
+
+领域 App 在 Native Shell 上的边界：完整 `pero-app://` 面板、Python backend、Host ACP、`/host/sdk` 仍归 Electron/GPUI `NativeApps`。NSH 没有 Host catalog，也不启动 Jupyter。Notebook App 的修订在 Host SQLite，控制面没有 `app-resources/notebook`，因此不手造目录。其它 Host App（Control Lab、Virtual Cell、Data、Compute、HPC、Lab、LCMS2Yield、Environments、Insights、Automations、Connectors、Skills）同样需要本机 Host，移动端打不开面板。
+
+未接线且不造所有者的客户 API：控制面没有项目 Paper 目录，共享修订仍手填。`web-sources` 的 POST 保存、Campaign 的 POST start/cancel/review、`coding-deliveries` 的 POST/PUT 与证据 PUT、Contribution 的 claim/release/PR，以及 Worker 登记、device-transfer 和 trial-submissions PUT，仍归 Desktop 或 Host。GitHub 只读 `GET .../github/status`；`POST /api/v1/github/sync` 是 operator 路由。
 
 本规范第一版要求这些行为保持，并守住下面的空位：没有信息流，没有批注工具，没有工具审批条，没有笔记本单元格，没有分子或序列视口。共享目录、批注、Notebook、领域视口和远程审批各自仍由上面的所有者接入；接入时不新写一个 SwiftUI 客户端，也不在手机上执行。
 
@@ -116,10 +123,12 @@ ccpocket 的 `ApprovalBar` 只呈现。`ChatSessionCubit.approve` 标记该 `too
 每条都是可以观察的行为。
 
 - **发现。** 冷启动进入 Papers。导入一份合规 PDF 后完全退出再打开，列表里是该标题，离线能打开同一副本，来源详情中的 SHA-256 与导入时一致。本地列表里不出现共享项目。界面上没有 Latest、Trending、Score 或收件箱。
-- **阅读。** 从本地条目打开后正文占满阅读区，翻页在底部，返回后书库仍在。手填的共享修订在摘要一致时打开同一篇；摘要错误或媒体类型不是 PDF 时停留在打开表单并说明失败，不替换另一篇已打开的正文。没有高亮或笔记写入。
+- **阅读。** 从本地条目打开后正文占满阅读区，翻页在底部，返回后书库仍在。手填的共享修订在摘要一致时打开同一篇；摘要错误或媒体类型不是 PDF 时停留在打开表单并说明失败，不替换另一篇已打开的正文。没有高亮或笔记写入。宽 iPad 上打开表单与正文并排。
+- **Apps。** Overview 能看到 Paper Agent、Scientific Viewer、Notebook。Paper 修订来自 Paper Agent 资源读取。已发布产物按 Scientific Viewer `inspect` 打开或标 Desktop。Notebook 行打开后说明没有 HTTP 修订。界面上没有 `pero-app://` 面板、没有 Jupyter 内核、没有 Mol* 或 RDKit。
+- **只读目录。** 已连接项目的 Overview 能打开 Web source、Campaign、Coding delivery 和 Contribution 的名称行，详情里是 ID 与摘要。Delivery 证据 GET 可读；界面上没有保存 source、启动 Campaign、写入 Delivery 或提交 PR。GitHub 行来自 `GET /api/client/v1/github/status`，不发起 OAuth。
 - **决策与审批。** 在已连接项目中选择一台已启用 Worker 并提交。回执丢失后，同一草稿重试得到同一个 Task 与 Run。断开后输入框里没有令牌，重新打开共享区需要再次连接。界面上不能接受或拒绝一次 Agent 工具调用。
 - **Notebook。** 宽 iPad 在侧栏切换 Overview、Paper、Runs；窄窗用底部标签。换项目后屏幕是新项目的 Overview。没有单元格，也没有本机笔记本进程。
-- **领域可视化。** 打开一条已完成 Run 的小文本产物时，内容与清单摘要一致才显示纯文本。摘要不符时列表仍在，并说明内容与已发布摘要不符。没有结构视口、序列图或分子检查器。
+- **领域可视化。** 打开一条已完成 Run 的 Viewer 可预览产物时，内容与清单摘要一致才进入 NSH WebView。摘要不符时列表仍在，并说明内容与已发布摘要不符。Mol*、RDKit、网格和序列行尾为 Desktop。没有结构视口、序列图、分子检查器或 Jupyter 内核。
 
 ## 许可证与对照范围
 
