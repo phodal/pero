@@ -104,6 +104,8 @@ mod cloud_links;
 mod desktop_login;
 #[cfg(all(feature = "native", not(target_family = "wasm")))]
 pub mod native;
+#[cfg(all(feature = "native-shell", target_os = "macos"))]
+mod native_shell;
 #[cfg(all(feature = "native", not(target_family = "wasm")))]
 mod native_distribution;
 #[cfg(all(feature="native",not(target_family="wasm")))]

@@ -6,7 +6,8 @@
 | --- | --- |
 | Web 静态包 / Chromium | 实际同源部署下通过 client token 打开项目，在 1200 px 浅色和 390 px 深色窗口检查导航和状态。窄窗可切换项目。打开原文并翻页，错误 revision 返回 stale。通过现有路由向已登记 Worker 派发。拦截并丢弃首次成功回执后，页面重试沿用请求 ID，返回同一 Task/Run。 |
 | Web / 项目隔离 | 另一个获准客户端重开相同 Task/Run 并读取完成摘要。通过另一条 Run 的既有 Desktop 产物链路写入和读取 `actions.json`，按清单校验 SHA-256 后看到文本。项目外身份访问产物被拒绝。 |
-| macOS AppKit / NSH GPUI 开发宿主 | 真实原生窗口中完成授权、打开项目和请求指定 Paper 修订。GPUI 窗口已检查登录画面，开发宿主脚本进入 Paper 页面。Pero Desktop 内嵌还需对齐 GPUI 依赖。 |
+| macOS AppKit / NSH GPUI 开发宿主 | 真实原生窗口中完成授权、打开项目和请求指定 Paper 修订。GPUI 窗口已检查登录画面，开发宿主脚本进入 Paper 页面。 |
+| macOS Pero Desktop / 内嵌 AppView | 侧栏「研究工作台」在当前窗口打开。手动输入测试凭据，打开同一论文原文和已有 Run，核对 `actions.json` 摘要并显示内容。派发新的 Run、刷新至成功、关闭返回原会话，重新打开显示未连接状态。 |
 | iPad Pro 11-inch M5 模拟器 / iOS 27 | 正常构建的模拟器包安装并启动。NSH 使用预编译 UIKit runner。两个临时验收包自动填入相同控制面的测试凭据，分别实际渲染该论文第一页，并从服务端重开浏览器提交的同一 Run。模拟器输入自动化没有完成，凭据和目标由临时启动代码提供。 |
 | 物理设备、签名安装包、生产账号 | 待验收。 |
 
@@ -16,6 +17,21 @@ Paper 使用 [Attention Is All You Need v7](https://arxiv.org/abs/1706.03762v7)�
 Chromium 与 UIKit WebView 显示同一修订。浏览器提交和 iPad 重开的 Run ID 为
 `run_71d4221d2d81c15bd96b6e0fe5df472d`。测试 Worker 客户端经既有 HTTP 接口领取并完成该 Run。
 第二条 Run 的产物验证使用真实存储和授权路由，文件为测试数据。本轮未执行科研计算。
+
+## Desktop 内嵌验收
+
+- GPUI Kit 0.9.0 → 0.11.0，Fast 0.1.13 → 0.1.19，Web GPUI 0.3.11 → 0.3.14。
+  `cargo tree -i gpui-fast` 确认 NSH、Kit 和现有 WebView 共用一份 Fast。
+  保留原生无障碍回滚和 Web IME 补丁。迁移编辑事件和菜单高度补丁，沿用新版 Kit 的 diff 文件标题定位并保留延迟通知。
+- 使用 `native-shell` 构建在 macOS arm64 运行真实 `pero-native` 主窗口和隔离数据目录。
+  内嵌 NSH 通过 loopback 连接生产 Go 服务命令和独立 PostgreSQL。
+  自 Desktop 派发的 `run_566a70f9a1e6782d401bd798e995a05e` 由本地测试 Worker 经既有 API 领取并完成。
+  通过界面的刷新操作看到同一 ID 从 `queued` 变为 `succeeded`。从先前的 Run
+  读取并校验实际发布的 `actions.json`。本轮使用模拟 Worker 业务输出。
+- 检查了桌面入口、真实首屏 PDF、Run 产物与关闭后回到聊天界面。桌面开发构建使用单独的测试配置，
+  未安装完整领域 App 发行资源。正式安装包、生产账号和物理 iPad 保持待验。
+- GPUI Kit、WebView 与 AppView 的单版本解析、Native 构建、工作台/Chat/Reader 的
+  `wasm32-unknown-unknown` 检查、Rust 库测试和构建脚本测试通过。
 
 ## 回归命令
 

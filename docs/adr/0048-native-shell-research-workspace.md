@@ -29,6 +29,9 @@ flowchart LR
 
 首版通过已有导入回执重开 Paper，显式选择已登记 Worker 派发 Run。共享 Chat 需要 ACP 会话 owner 的远程授权接口。Paper 目录、直接导入、批注、Finding、设备安全存储和离线交接属于后续工作。
 
-首版以 Native Shell v0.7.2 为可复跑基线。已有 Pero Desktop 使用 `gpui-fast` 0.1.13，NSH 的 GPUI `AppView` 依赖 0.1.19。嵌入到同一个 Pero Desktop 窗口需要先对齐两者的 GPUI 依赖，再验收真实工作台。当前可通过独立原生 App 和 GPUI 开发宿主运行同一界面。
+首版以 Native Shell v0.7.2 为可复跑基线。Pero 和 NSH `AppView` 共用
+`gpui-fast` 0.1.19。原有 Workbench 通过 GPUI Kit 0.11.0 继续使用同一个窗口。
+macOS 的 `native-shell` 开发构建从侧栏创建内嵌 `AppView`，使用随二进制编译的源码和 NSH 能力清单。
+用户在工作台中输入项目 client token。关闭视图会停止其运行，并释放连接和阅读状态。
 
 [构建入口](../../shell/README.md) · [运行证据](../fitness/native-shell.md)

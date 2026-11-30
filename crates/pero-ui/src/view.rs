@@ -57,8 +57,12 @@ impl Workbench {
         let actions = self.navigation_actions(cx);
         let settings = div().relative()
             .child(self.settings_menu(self.sidebar_collapsed, cx))
-            .child(self.view_bounds.settings.probe("settings".into()))
-            .into_any_element();
+            .child(self.view_bounds.settings.probe("settings".into()));
+        #[cfg(all(feature = "native-shell", target_os = "macos"))]
+        let settings = div().flex().flex_col().gap(px(4.))
+            .child(crate::native_shell::launcher(self.t("nav.research_workspace").to_owned(), self.sidebar_collapsed, cx))
+            .child(settings);
+        let settings = settings.into_any_element();
         let current_app = match self.navigation.current() {
             Some(WorkspaceItem::App { name, .. }) => Some(name.clone()),
             _ => None,

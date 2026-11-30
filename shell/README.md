@@ -16,6 +16,20 @@ nsh run shell --target macos
 
 `prepare.mjs` 使用 Scientific Viewer 锁定的 PDF.js 生成隔离阅读器。更新 PDF.js 依赖后，重新生成阅读器。GPUI 开发宿主使用 `nsh run shell --target gpui`。iPad 模拟器使用 `nsh run shell --target ios --device <UDID>`，或通过 `nsh package shell --target ios-simulator -o <output>` 构建可安装的模拟器 App。
 
+## 在 Pero Desktop 中打开
+
+macOS 开发构建通过侧栏底部的「研究工作台」进入。在准备好 [Pero Native 开发依赖](../desktop/README.md) 后，运行：
+
+```sh
+node shell/reader/prepare.mjs
+nsh build shell --release -o shell/.nsh/out
+node scripts/cargo.mjs +nightly-2026-10-28 build --locked -p pero-ui --features native-shell --bin pero-native
+target/debug/pero-native
+```
+
+可选的 `native-shell` Cargo feature 将 JS 源码和声明的 capabilities 编译进桌面程序。
+`AppView` 在当前窗口运行该工作台。关闭后回到原来的桌面会话，再次打开需要重新连接。
+
 ## 连接与使用
 
 1. 在已经运行的 Pero 控制面上准备一个获准访问共享项目的 client token，并为提交执行登记项目 Worker。输入服务 origin 和该令牌，选择共享项目。桌面开发可用 `http://127.0.0.1:<port>`，设备连接使用设备信任的 HTTPS。
