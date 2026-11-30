@@ -17,17 +17,18 @@ let page;
 const snapshot = () => page.evaluate(() => JSON.parse(window.peroDiagnostics.snapshot()));
 const campaignState = async () => (await snapshot()).projectCampaign;
 
-async function projectControl(key) {
+async function projectControl(key, isCurrent = () => true) {
   let bounds;
   await expect.poll(async () => {
-    bounds = (await snapshot()).projectControls[key];
-    return bounds?.width ?? 0;
-  }, { timeout: 30000, message: `Project control ${key}` }).toBeGreaterThan(0);
+    const state = await snapshot();
+    bounds = state.projectControls[key];
+    return !!bounds && bounds.width > 0 && bounds.height > 0 && isCurrent(state, bounds);
+  }, { timeout: 30000, message: `Project control ${key}` }).toBe(true);
   return bounds;
 }
 
-async function click(key) {
-  const bounds = await projectControl(key);
+async function click(key, isCurrent) {
+  const bounds = await projectControl(key, isCurrent);
   await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
 }
 
@@ -73,11 +74,15 @@ try {
   const before = (await campaignState()).detail.progress;
   assert.deepEqual(before.trials.map(trial => trial.status), ['succeeded', 'not_started']);
   assert.equal(before.evidence[0].status, 'consistent');
+  const collapsedApprove = await projectControl('campaign:approve');
   await click('campaign:evidence:0');
-  await expect.poll(async () => (await campaignState()).expanded[0]).toBe(true);
+  const expandedApprove = await projectControl('campaign:approve', (state, bounds) =>
+    state.projectCampaign?.expanded[0] === true && bounds.y > collapsedApprove.y);
   await page.screenshot({ path: join(output, '01-campaign-awaiting-review.png'), scale: 'css' });
   await click('campaign:evidence:0');
-  await click('campaign:approve');
+  // The expanded evidence moves approval down. Wait for the collapsed layout to paint.
+  await click('campaign:approve', (state, bounds) =>
+    state.projectCampaign?.expanded[0] === false && bounds.y < expandedApprove.y);
   await expect.poll(async () => {
     const state = await campaignState();
     return state?.detail?.decision?.choice ?? state?.receipt?.choice;
