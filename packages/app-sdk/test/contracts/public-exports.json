@@ -73,7 +73,8 @@
       "useNavigate",
       "useNotify",
       "useTheme",
-      "validateParameters"
+      "validateParameters",
+      "wireAdmissionToOutcome"
     ],
     "./client": [
       "APP_OBJECT_LIMITS",

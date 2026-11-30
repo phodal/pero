@@ -371,8 +371,9 @@ func KnownOperations(inventory []byte) (map[[2]string]bool, error) {
 	return known, nil
 }
 
-// Admit is a reference fail-closed check for P0.2 and P0.3.
-// No shell, Host, or SDK calls it. Accepted is not a grant.
+// Admit is the fail-closed check for CapabilityNegotiation.
+// The remote client negotiate route and the local shell twins call it.
+// Accepted is not a grant.
 func Admit(document []byte, known map[[2]string]bool) Admission {
 	var raw map[string]json.RawMessage
 	if json.Unmarshal(document, &raw) != nil {

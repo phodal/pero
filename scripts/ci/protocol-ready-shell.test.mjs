@@ -64,6 +64,60 @@ test('DesktopApps.serve forwards protocol-ready agent envelopes to agentrun', as
         assert.deepEqual(await response.json(), { state: 'queued' }, item.id);
       }
       assert.equal(commands.every(command => command.action === 'agentrun'), true);
+
+      const wireOutcome = {
+        accepted: 'ready',
+        missing_version: 'incompatible',
+        version_mismatch: 'incompatible',
+        unknown_operation: 'unsupported',
+        invalid_input: 'unsupported',
+      };
+      const beforeNegotiate = commands.length;
+      for (const item of corpus.version) {
+        const response = await apps.serve(new Request('pero-app://paper-agent/host/capability/negotiate', {
+          method: 'POST',
+          headers: { Origin: 'pero-app://paper-agent', 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            protocolVersion: item.protocolVersion,
+            capability: item.capability,
+            operation: item.operation,
+            declaredHost: [item.capability],
+            advertised: true,
+          }),
+        }));
+        const payload = await response.json();
+        const wire = payload.outcome === 'accepted' ? 'accepted' : payload.code;
+        if (wire === 'accepted') {
+          assert.equal(response.status, 200, item.id);
+          assert.equal(payload.grant, false, item.id);
+        } else {
+          assert.equal(response.status, 403, item.id);
+        }
+        assert.equal(wireOutcome[wire], item.outcome, item.id);
+      }
+      const missing = await apps.serve(new Request('pero-app://paper-agent/host/capability/negotiate', {
+        method: 'POST',
+        headers: { Origin: 'pero-app://paper-agent', 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          capability: 'paper', operation: 'read', declaredHost: ['paper'], advertised: true,
+        }),
+      }));
+      assert.equal(missing.status, 403);
+      assert.equal((await missing.json()).code, 'missing_version');
+      const malformed = await apps.serve(new Request('pero-app://paper-agent/host/capability/negotiate', {
+        method: 'POST',
+        headers: { Origin: 'pero-app://paper-agent', 'Content-Type': 'application/json' },
+        body: '{"protocolVersion":1,',
+      }));
+      assert.equal(malformed.status, 403);
+      assert.equal((await malformed.json()).code, 'invalid_input');
+      const foreign = await apps.serve(new Request('pero-app://paper-agent/host/capability/negotiate', {
+        method: 'POST',
+        headers: { Origin: 'pero-app://notebook', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ protocolVersion: 1, capability: 'paper', operation: 'read', declaredHost: ['paper'], advertised: true }),
+      }));
+      assert.equal(foreign.status, 403);
+      assert.equal(commands.length, beforeNegotiate);
     } finally {
       apps.close();
     }

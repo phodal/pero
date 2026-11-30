@@ -19,6 +19,7 @@ func (a *API) registerClients(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("POST /api/v1/clients", a.createClient)
 	mux.HandleFunc("GET /api/client/v1/me", func(w http.ResponseWriter, r *http.Request) { respond(w, 200, clientIdentity(r)) })
+	mux.HandleFunc("POST /api/client/v1/capabilities/negotiate", a.negotiateCapability)
 	mux.HandleFunc("GET /api/client/v1/projects/{project}/web-sources", a.listProjectWebSources)
 	mux.HandleFunc("POST /api/client/v1/projects/{project}/web-sources", a.saveProjectWebSource)
 	mux.HandleFunc("GET /api/client/v1/projects/{project}/web-sources/{capture}", a.readProjectWebSource)

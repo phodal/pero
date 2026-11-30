@@ -16,6 +16,7 @@ export {
   createCapabilitySnapshot,
   createFrameTransport,
   createLocalCapabilityTransport,
+  wireAdmissionToOutcome,
 } from './capability-client.mjs';
 export { readPaperResource } from './resource-read.mjs';
 export { dispatchResearchRun, observeRun } from './run-lifecycle.mjs';
