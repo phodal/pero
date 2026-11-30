@@ -68,7 +68,7 @@ jobs:
           rustup toolchain install 1.99.1 --profile minimal
           rustup default 1.99.1
           kit="$RUNNER_TEMP/gpui-kit"
-          bash scripts/ci/checkout-public-pin.sh "$kit" https://github.com/longbridge/gpui-kit.git 7591a35eced761e3613c01e71ff04c10129dae1a
+          bash scripts/ci/checkout-public-pin.sh "$kit" https://github.com/longbridge/gpui-kit.git e97fe438129c5e4ccab504f2e6fafd9a4e396bba
           echo "PERO_GPUI_KIT_PATH=$kit" >> "$GITHUB_ENV"
       - name: Build the real Worker and ACP agent
         shell: bash
@@ -144,7 +144,7 @@ jobs:
           rustup toolchain install 1.99.1 --profile minimal
           rustup default 1.99.1
           kit="$RUNNER_TEMP/gpui-kit"
-          bash scripts/ci/checkout-public-pin.sh "$kit" https://github.com/longbridge/gpui-kit.git 7591a35eced761e3613c01e71ff04c10129dae1a
+          bash scripts/ci/checkout-public-pin.sh "$kit" https://github.com/longbridge/gpui-kit.git e97fe438129c5e4ccab504f2e6fafd9a4e396bba
           echo "PERO_GPUI_KIT_PATH=$kit" >> "$GITHUB_ENV"
       - name: Build external Worker and isolated ACP transports
         shell: bash
@@ -268,7 +268,7 @@ jobs:
           rustup toolchain install 1.99.1 --profile minimal
           rustup default 1.99.1
           kit="$RUNNER_TEMP/gpui-kit"
-          bash scripts/ci/checkout-public-pin.sh "$kit" https://github.com/longbridge/gpui-kit.git 7591a35eced761e3613c01e71ff04c10129dae1a
+          bash scripts/ci/checkout-public-pin.sh "$kit" https://github.com/longbridge/gpui-kit.git e97fe438129c5e4ccab504f2e6fafd9a4e396bba
           echo "PERO_GPUI_KIT_PATH=$kit" >> "$GITHUB_ENV"
       - name: Install native circuit solver for the actual process-owner gate
         run: |
@@ -404,7 +404,7 @@ jobs:
         run: |
           kit="$RUNNER_TEMP/gpui-kit"
           echo "PERO_GPUI_KIT_PATH=$kit" >> "$GITHUB_ENV"
-          bash scripts/ci/checkout-public-pin.sh "$kit" https://github.com/longbridge/gpui-kit.git 7591a35eced761e3613c01e71ff04c10129dae1a
+          bash scripts/ci/checkout-public-pin.sh "$kit" https://github.com/longbridge/gpui-kit.git e97fe438129c5e4ccab504f2e6fafd9a4e396bba
 
       - name: Compile existing ignored Host installation smoke
         timeout-minutes: 15

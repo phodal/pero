@@ -129,7 +129,7 @@ test('daily keeps all Desktop acceptance; ordinary tier runs independent core co
   assert.ok(core.indexOf('npm ci --prefix apps/paper-agent --ignore-scripts') < core.indexOf('node --test tests/e2e/paper-library-availability.test.mjs'));
   assert.ok(core.indexOf('npm ci --prefix apps/paper-agent --ignore-scripts') < core.indexOf('node --experimental-transform-types --test tests/e2e/paper-manual-evidence.test.ts'));
   assert.doesNotMatch(core, /npm run build|xvfb-run|build:wasm|scripts\/build\/(?:apps|wasm|reader|automation-app|scientific-viewer)\.mjs/);
-  for (const command of ['7591a35eced761e3613c01e71ff04c10129dae1a', 'https://github.com/longbridge/gpui-kit.git',
+  for (const command of ['e97fe438129c5e4ccab504f2e6fafd9a4e396bba', 'https://github.com/longbridge/gpui-kit.git',
     'npm ci --prefix apps/automations --ignore-scripts', 'npm ci --prefix apps/scientific-viewer --ignore-scripts',
     'npm test --prefix apps/automations', 'npm test --prefix apps/scientific-viewer',
     'node tests/runtime/automation-app.mjs', 'node tests/contracts/app-agent-runs.mjs',

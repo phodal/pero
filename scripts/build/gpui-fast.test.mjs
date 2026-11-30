@@ -7,7 +7,7 @@ import { test } from 'node:test';
 
 test('pinned Native backend patch preserves the registry and can be reused', t => {
   const cache = join(process.env.CARGO_HOME || join(homedir(), '.cargo'), 'registry/cache');
-  const name = 'gpui-fast-0.1.13.crate';
+  const name = 'gpui-fast-0.1.19.crate';
   const archive = existsSync(cache) && readdirSync(cache).map(directory => join(cache, directory, name)).find(existsSync);
   if (!archive) { t.skip('Pinned crate is not cached; this check does not use the network'); return; }
   const fixture = mkdtempSync(join(tmpdir(), 'pero-native-a11y-patch-'));
@@ -19,7 +19,7 @@ test('pinned Native backend patch preserves the registry and can be reused', t =
   for (const module of ['gpui-fast', 'paths', 'run']) {
     write(`scripts/lib/${module}.mjs`, readFileSync(new URL(`../lib/${module}.mjs`, import.meta.url)));
   }
-  const patch = 'gpui-fast-0.1.13-a11y-prepaint-rollback.patch';
+  const patch = 'gpui-fast-0.1.19-a11y-prepaint-rollback.patch';
   write(`patches/${patch}`, readFileSync(new URL(`../../patches/${patch}`, import.meta.url)));
   const cargoCache = join(fixture, 'cargo/registry/cache/pinned');
   mkdirSync(cargoCache, { recursive: true });

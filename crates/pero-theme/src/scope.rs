@@ -1,6 +1,6 @@
 use gpui_kit::{
     AnyElement, App, Bounds, Div, DivFrameState, Element, ElementId, GlobalElementId, Hitbox,
-    IntoElement, LayoutId, ParentElement, Pixels, StyleRefinement, Styled, Window, div,
+    LayoutId, ParentElement, Pixels, StyleRefinement, Styled, Window, div,
 };
 
 /// An element that sets a particular rem size for its children.
@@ -92,13 +92,5 @@ impl Element for TypographyScope {
                 cx,
             )
         })
-    }
-}
-
-impl IntoElement for TypographyScope {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
     }
 }
