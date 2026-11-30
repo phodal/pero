@@ -3,7 +3,7 @@ kind: issue
 status: open
 date: 2026-11-13
 github_issue: 218
-github_state: open
+github_state: closed
 github_url: https://github.com/phodal/pero/issues/218
 ---
 
@@ -244,3 +244,12 @@ passed after the receipt refresh: 17 `cross_language_review_required`, zero
 unavailable selectors, exit 0. This restores extraction for review; it does not
 claim algorithmic equivalence or weaken hash checks. The runner used Python 3.14
 locally; remote CI's Python 3.12 result remains a separate observation.
+
+## Issue hygiene review — 2026-11-30
+
+GitHub #218 closed completed on 2026-11-24. `github_state` now records that
+closure. The local tracker stays open: two acceptance items above are still
+unchecked, the A–D table records Native GPUI as not run, and the
+2026-11-28 note already kept this record open. A later table also records the
+Notebook Inspector path as met. This review does not resolve that internal
+difference or rerun the acceptance.

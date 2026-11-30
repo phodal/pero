@@ -1,9 +1,9 @@
 ---
 kind: issue
-status: open
+status: resolved
 date: 2026-11-27
 github_issue: 253
-github_state: open
+github_state: closed
 github_url: https://github.com/phodal/pero/issues/253
 related: https://github.com/phodal/pero/issues/249
 ---
@@ -70,3 +70,9 @@ retains both screenshots, the receipt, and replayable Temporal history.
 Requires the [finite Campaign runtime](2026-11-27-temporal-campaign-runtime.md)
 and [exact Run operations](2026-11-27-campaign-run-control.md). See
 [ADR 0037](../adr/0037-temporal-research-campaigns.md).
+
+## Issue hygiene review — 2026-11-30
+
+Closed the stale local lifecycle status using the completed acceptance evidence
+already recorded above. GitHub #253 closed completed on 2026-11-29. This review
+did not rerun the historical runtime or extend the stated acceptance boundaries.

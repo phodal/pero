@@ -1,9 +1,9 @@
 ---
 kind: issue
-status: open
+status: resolved
 date: 2026-11-27
 github_issue: 252
-github_state: open
+github_state: closed
 github_url: https://github.com/phodal/pero/issues/252
 related: https://github.com/phodal/pero/issues/249
 ---
@@ -76,3 +76,10 @@ Two reviewed rounds with real PyBaMM execution belong to [#254](2026-11-27-tempo
 Requires [exact Run control and retry-safe campaign submission](2026-11-27-campaign-run-control.md).
 See
 [ADR 0037](../adr/0037-temporal-research-campaigns.md).
+
+## Issue hygiene review — 2026-11-30
+
+Closed the stale local lifecycle status using the completed acceptance evidence
+already recorded above. GitHub #252 closed completed on 2026-11-29. Authenticated
+review and the real PyBaMM rounds stay recorded on #253 and #254. This review
+did not rerun the historical runtime or extend those boundaries.

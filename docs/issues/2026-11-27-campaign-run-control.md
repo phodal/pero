@@ -1,9 +1,9 @@
 ---
 kind: issue
-status: open
+status: resolved
 date: 2026-11-27
 github_issue: 251
-github_state: open
+github_state: closed
 github_url: https://github.com/phodal/pero/issues/251
 related: https://github.com/phodal/pero/issues/249
 ---
@@ -86,3 +86,9 @@ one new prompt. The original Run remained `reconcile` throughout.
 
 Design owner and implementation boundary are in
 [ADR 0037](../adr/0037-temporal-research-campaigns.md).
+
+## Issue hygiene review — 2026-11-30
+
+Closed the stale local lifecycle status using the completed acceptance evidence
+already recorded above. GitHub #251 closed completed on 2026-11-29. This review
+did not rerun the historical runtime or extend the stated acceptance boundaries.
