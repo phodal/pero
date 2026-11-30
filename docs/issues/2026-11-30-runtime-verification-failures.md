@@ -36,3 +36,8 @@ The Paper tests preserve both the original receipt and the restart recovery
 record under an injected terminal-write failure. A Chromium fixture exercising
 the actual download controls observed interruption and one start per explicit
 retry. The Paper backend suite passed with 18 skips.
+
+CI full also failed at the standalone Computer Use `--locked` build. Clean
+`11976ca60` reproduces the resolver error because its standalone lockfile
+lacks the SHA-256 dependency already declared by `pero-contracts`. Regenerating
+that lockfile adds the missing packages while retaining the existing versions.
