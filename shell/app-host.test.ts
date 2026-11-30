@@ -1,10 +1,22 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  boundDeliveryKinds,
+  campaignsFromResponse,
   cancelClaimedTask,
   clientArtifacts,
+  clientCampaign,
+  clientCampaigns,
+  clientContribution,
+  clientContributions,
+  clientDeliveries,
+  clientDelivery,
+  clientDeliveryEvidence,
   clientDetail,
+  clientGitHubStatus,
   clientTaskPage,
+  clientWebSource,
+  clientWebSources,
   controlPlaneRunObserve,
   detailFromTask,
   dispatchClaimedTask,
@@ -199,3 +211,74 @@ test('client artifacts keep published files and missing names', () => {
   assert.throws(() => clientArtifacts({ artifacts: [{ ...artifact, run_id: '' }] }), { message: 'invalid client artifact' });
 });
 
+const digest = 'ab'.repeat(32);
+const capture = '12345678-1234-1234-1234-123456789abc';
+
+test('web source list keeps titles and puts identity on the snapshot', () => {
+  const summary = {
+    id: capture, title: 'Portable source', url: 'https://example.test/source',
+    scope: 'selection', truncated: false, sha256: digest, savedAt: 123,
+  };
+  assert.deepEqual(clientWebSources({ sources: [summary] }), [summary]);
+  assert.deepEqual(clientWebSources({ sources: null }), []);
+  const snapshot = clientWebSource({
+    source: {
+      projectId: 'lab', sha256: digest, savedAt: 123,
+      source: {
+        id: capture, url: summary.url, title: summary.title, content: 'excerpt',
+        reason: 'evidence', question: 'why?', scope: 'selection', truncated: false, capturedAt: 123,
+      },
+    },
+  });
+  assert.equal(snapshot.source.title, 'Portable source');
+  assert.equal(snapshot.sha256, digest);
+  assert.throws(() => clientWebSources({ sources: [{ ...summary, title: '' }] }), { message: 'invalid client web source' });
+});
+
+test('campaign inventory is empty when the route is unregistered', () => {
+  assert.deepEqual(campaignsFromResponse(404, null), []);
+  assert.deepEqual(clientCampaigns({ campaigns: [{ id: 'camp_1', title: 'Frozen trial' }] }), [
+    { id: 'camp_1', title: 'Frozen trial' },
+  ]);
+  const detail = clientCampaign({
+    plan: { id: 'camp_1', project_id: 'lab', plan_digest: digest, trial_count: 2 },
+    phase: 'awaiting_review', can_review: true, trial_titles: ['Frozen trial', 'Frozen trial'],
+  });
+  assert.equal(detail.id, 'camp_1');
+  assert.equal(detail.phase, 'awaiting_review');
+  assert.equal(detail.can_review, true);
+  assert.throws(() => clientCampaigns({ campaigns: [{ id: 'camp_1', title: '' }] }), { message: 'invalid client campaign' });
+});
+
+test('coding deliveries keep GET manifests and evidence text, not write envelopes', () => {
+  const record = {
+    id: 'delivery_1', project_id: 'lab', title: 'Artifact handoff', base_sha: 'a'.repeat(40),
+    proposal: { export_id: 'exp_1', file_id: 'file_1', sha256: digest },
+  };
+  assert.deepEqual(clientDeliveries({ deliveries: [record], runs: [] })[0].title, 'Artifact handoff');
+  assert.deepEqual(boundDeliveryKinds(clientDelivery(record)), ['proposal']);
+  const evidence = clientDeliveryEvidence({ path: 'proposal.md', sha256: digest, content: '# proposal' });
+  assert.equal(evidence.content, '# proposal');
+  assert.throws(() => clientDelivery({ ...record, title: '' }), { message: 'invalid client delivery' });
+});
+
+test('contributions and GitHub status reuse the published GET envelopes', () => {
+  const item = {
+    task_id: 'task_1', title: 'Fix the parser', description: 'public goal', project: 'lab',
+    source_url: 'https://github.com/phodal/pero/issues/1', repository: 'phodal/pero', state: 'open',
+  };
+  assert.equal(clientContributions({ contributions: [item] })[0].title, 'Fix the parser');
+  assert.equal(clientContribution(item).project, 'lab');
+  const status = clientGitHubStatus({
+    configured: true, running: false, errors: [],
+    repositories: [{
+      project_id: 'lab', owner: 'phodal', repo: 'pero', auto_dispatch: false,
+      required_label: '', partial: false,
+    }],
+  });
+  assert.equal(status.repositories[0].repo, 'pero');
+  assert.throws(() => clientContributions({ contributions: [{ ...item, title: '' }] }), { message: 'invalid client contribution' });
+  assert.throws(() => clientGitHubStatus({ configured: true, running: false, errors: [], repositories: {} }), {
+    message: 'invalid client github',
+  });
+});

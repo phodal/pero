@@ -1,11 +1,14 @@
 import { horizontalSizeClass, keyboardFrame, type JSX, platform, Scroll, signal, Text, View, windowSize } from 'nsh';
 import { MenuButton } from 'nsh/base';
 import { TabBar } from 'nsh/mobile';
-import { detailFromTask, type AppHost, type Detail, type Task } from './app-host';
+import {
+  boundDeliveryKinds, detailFromTask, type AppHost, type CampaignSummary, type Contribution,
+  type Delivery, type Detail, type GitHubStatus, type Task, type WebSourceSummary,
+} from './app-host';
 import { paperDocument } from './reader/document';
 import { PaperReader, type PaperSource } from './PaperReader';
 import { Runs } from './Runs';
-import { Action, colors, DetailsSheet, Field, ios, Label, MoreMenu, NameStatusRow } from './ui';
+import { Action, colors, DetailsSheet, DetailValue, Field, ios, Label, MoreMenu, NameStatusRow } from './ui';
 import { researchWorkspaceApps, workspaceAppReason } from './viewer';
 
 type Page = 'Overview' | 'Paper' | 'Runs';
@@ -118,21 +121,66 @@ function Project(props: {
   const selected = signal<Detail>();
   const taskLoading = signal(false);
   const taskError = signal('');
+  const sources = signal<WebSourceSummary[]>();
+  const sourceError = signal('');
+  const campaigns = signal<CampaignSummary[]>();
+  const campaignError = signal('');
+  const deliveries = signal<Delivery[]>();
+  const deliveryError = signal('');
+  const contributions = signal<Contribution[]>();
+  const contributionError = signal('');
+  const github = signal<GitHubStatus>();
+  const githubError = signal('');
+  const sheet = signal<{ title: string; rows: { label: string; value: string }[]; error?: string }>();
   let taskRequest = 0;
+
+  function fail(err: unknown, fallback: string) {
+    return err instanceof Error ? err.message : fallback;
+  }
+
+  async function load<T>(work: () => Promise<T>, set: (value: T) => void, setError: (message: string) => void, fallback: string) {
+    try {
+      set(await work());
+      setError('');
+    } catch (err) {
+      setError(fail(err, fallback));
+    }
+  }
 
   async function refresh() {
     if (loading()) return;
     loading.set(true);
     error.set('');
     try {
-      tasks.set(await props.host.tasks(props.id));
-    } catch (err) {
-      error.set(err instanceof Error ? err.message : 'Could not load tasks.');
+      await Promise.all([
+        load(() => props.host.tasks(props.id), tasks.set, error.set, 'Could not load tasks.'),
+        load(() => props.host.webSources(props.id), sources.set, sourceError.set, 'Could not load web sources.'),
+        load(() => props.host.campaigns(props.id), campaigns.set, campaignError.set, 'Could not load campaigns.'),
+        load(() => props.host.deliveries(props.id), deliveries.set, deliveryError.set, 'Could not load deliveries.'),
+        load(() => props.host.contributions(props.id), contributions.set, contributionError.set, 'Could not load contributions.'),
+        load(() => props.host.githubStatus(), github.set, githubError.set, 'Could not load GitHub status.'),
+      ]);
     } finally {
       loading.set(false);
     }
   }
   void refresh();
+
+  async function openSheet(title: string, rows: () => Promise<{ label: string; value: string }[]>) {
+    sheet.set({ title, rows: [] });
+    try {
+      sheet.set({ title, rows: await rows() });
+    } catch (err) {
+      sheet.set({ title, rows: [], error: fail(err, 'Could not load details.') });
+    }
+  }
+
+  function rows(entries: [string, string | undefined][]) {
+    return entries.filter((entry): entry is [string, string] => !!entry[1]).map(([label, value]) => ({ label, value }));
+  }
+
+  const githubRepos = () => github()?.repositories.filter(repo => repo.project_id === props.id) ?? [];
+  const showGitHub = () => !!githubError() || githubRepos().length > 0;
 
   async function refreshTask() {
     const current = selected();
@@ -191,6 +239,101 @@ function Project(props: {
             }</Each>
             <DetailsSheet title="Notebook" open={notebook()} close={() => notebook.set(false)}>
               <Label text={workspaceAppReason('notebook') ?? ''} />
+            </DetailsSheet>
+            <Label text="Web sources" size={18} bold />
+            <If when={sourceError()}><Label text={sourceError()} tone="error" /></If>
+            <If when={sources()?.length === 0}><Label text="No web sources in this project yet." tone="muted" /></If>
+            <Each of={sources()} key={(item) => item.id}>{(item) =>
+              <NameStatusRow name={item().title} status={item().truncated ? 'truncated' : undefined} onPress={() =>
+                openSheet(item().title, async () => {
+                  const detail = await props.host.webSource(props.id, item().id);
+                  return rows([
+                    ['URL', detail.source.url], ['Scope', detail.source.scope],
+                    ['SHA-256', detail.sha256], ['Capture ID', detail.source.id],
+                    ['Content', detail.source.content], ['Why collect it?', detail.source.reason],
+                    ['Question', detail.source.question],
+                  ]);
+                })} />
+            }</Each>
+            <Label text="Campaigns" size={18} bold />
+            <If when={campaignError()}><Label text={campaignError()} tone="error" /></If>
+            <If when={campaigns()?.length === 0}><Label text="No campaigns in this project yet." tone="muted" /></If>
+            <Each of={campaigns()} key={(item) => item.id}>{(item) =>
+              <NameStatusRow name={item().title} onPress={() =>
+                openSheet(item().title, async () => {
+                  const detail = await props.host.campaign(props.id, item().id);
+                  return rows([
+                    ['Campaign ID', detail.id], ['Phase', detail.phase],
+                    ['Plan SHA-256', detail.plan_digest], ['Workflow', detail.workflow_run_id],
+                    ['Trials', detail.trial_titles.join('\n') || undefined],
+                    ['Reviewer', detail.can_review ? 'This client may review on Desktop' : 'Review stays on Desktop'],
+                  ]);
+                })} />
+            }</Each>
+            <Label text="Deliveries" size={18} bold />
+            <If when={deliveryError()}><Label text={deliveryError()} tone="error" /></If>
+            <If when={deliveries()?.length === 0}><Label text="No coding deliveries in this project yet." tone="muted" /></If>
+            <Each of={deliveries()} key={(item) => item.id}>{(item) =>
+              <NameStatusRow name={item().title} onPress={() =>
+                openSheet(item().title, async () => {
+                  const detail = await props.host.delivery(props.id, item().id);
+                  const evidence = await Promise.all(boundDeliveryKinds(detail).map(async kind => {
+                    try {
+                      const preview = await props.host.deliveryEvidence(props.id, detail.id, kind);
+                      return { kind, preview };
+                    } catch (err) {
+                      return { kind, error: fail(err, 'Could not load evidence.') };
+                    }
+                  }));
+                  return [
+                    ...rows([
+                      ['Delivery ID', detail.id], ['Base SHA', detail.base_sha],
+                      ['Campaign ID', detail.campaign_id], ['Created', detail.created_at],
+                    ]),
+                    ...evidence.flatMap(entry => rows([
+                      [entry.kind, entry.preview?.path ?? entry.kind],
+                      [`${entry.kind} SHA-256`, entry.preview?.sha256 ?? detail[entry.kind]?.sha256],
+                      [entry.kind === 'proposal' ? 'Proposal' : entry.kind === 'candidate' ? 'Candidate'
+                        : entry.kind === 'approval' ? 'Approval' : 'Report',
+                      entry.preview?.content ?? entry.error],
+                    ])),
+                  ];
+                })} />
+            }</Each>
+            <Label text="Contributions" size={18} bold />
+            <If when={contributionError()}><Label text={contributionError()} tone="error" /></If>
+            <If when={contributions()?.length === 0}><Label text="No contributions in this project yet." tone="muted" /></If>
+            <Each of={contributions()} key={(item) => item.task_id}>{(item) =>
+              <NameStatusRow name={item().title} status={item().state} onPress={() =>
+                openSheet(item().title, async () => {
+                  const detail = await props.host.contribution(item().task_id);
+                  return rows([
+                    ['Task ID', detail.task_id], ['State', detail.state], ['Repository', detail.repository],
+                    ['Source', detail.source_url], ['Description', detail.description],
+                    ['Claimed by', detail.claimed_by?.name], ['Pull request', detail.pull_request?.url],
+                  ]);
+                })} />
+            }</Each>
+            <If when={showGitHub()}>
+              <Label text="GitHub" size={18} bold />
+              <If when={githubError()}><Label text={githubError()} tone="error" /></If>
+              <Each of={githubRepos()} key={(item) => `${item.project_id}/${item.owner}/${item.repo}`}>{(item) =>
+                <NameStatusRow name={`${item().owner}/${item().repo}`}
+                  status={item().error ? 'error' : item().partial ? 'partial' : undefined}
+                  onPress={() => void openSheet(`${item().owner}/${item().repo}`, async () => rows([
+                    ['Project', item().project_id], ['Owner', item().owner], ['Repository', item().repo],
+                    ['Required label', item().required_label || undefined],
+                    ['Last synced', item().last_synced_at], ['Roadmap', item().roadmap_path],
+                    ['Error', item().error],
+                  ]))} />
+              }</Each>
+            </If>
+            <DetailsSheet title={sheet()?.title ?? ''} open={!!sheet()} close={() => sheet.set(undefined)}>
+              <If when={sheet()?.error}><Label text={sheet()?.error ?? ''} tone="error" /></If>
+              <If when={sheet() && !sheet()?.error && sheet()?.rows.length === 0}><Label text="Loading…" tone="muted" /></If>
+              <Each of={sheet()?.rows}>{(row) =>
+                <DetailValue label={row().label} value={row().value} />
+              }</Each>
             </DetailsSheet>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
               <Label text="Recent tasks" size={18} bold />

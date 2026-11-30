@@ -2,9 +2,9 @@ import { createCapabilityClient, createCapabilitySnapshot } from '../packages/ap
 import { dispatchRemoteResearchRun, observeRemoteRun, remotePaperTransport } from '../packages/app-sdk/src/remote-research.mjs';
 import { readPaperResource } from '../packages/app-sdk/src/resource-read.mjs';
 import type { ResearchDispatch, ResearchDispatchRequest, RunObservation, RunObservationRequest } from '../packages/app-sdk/src/run-lifecycle.mjs';
-import type { Artifact, ArtifactFile, ArtifactPage, Detail, Identity, Run, RunEvent, Task, TaskPage, Worker } from '../protocol/generated/remote.ts';
+import type { Artifact, ArtifactFile, ArtifactPage, Detail, GitHubStatus, Identity, Run, RunEvent, Task, TaskPage, Worker } from '../protocol/generated/remote.ts';
 
-export type { Artifact, ArtifactFile, Detail, Run, RunObservation, Task, Worker };
+export type { Artifact, ArtifactFile, Detail, GitHubStatus, Run, RunObservation, Task, Worker };
 export type RunDraft = Omit<ResearchDispatchRequest, 'project'>;
 export type RunObserve = { requestId: string; operation: 'status' | 'events'; cursor?: number };
 
@@ -182,6 +182,243 @@ export function clientArtifacts(value: unknown): Artifact[] {
   });
 }
 
+function object(value: unknown, kind: string): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) invalid(kind);
+  return value as Record<string, unknown>;
+}
+
+function listed<T>(value: unknown, key: string, kind: string, item: (entry: unknown) => T): T[] {
+  const values = object(value, kind)[key];
+  if (values == null) return [];
+  if (!Array.isArray(values)) invalid(kind);
+  return values.map(item);
+}
+
+export type WebSourceSummary = {
+  id: string; title: string; url: string; scope: string;
+  truncated: boolean; sha256: string; savedAt: number;
+};
+
+export function clientWebSources(value: unknown): WebSourceSummary[] {
+  return listed(value, 'sources', 'web source', entry => {
+    const source = object(entry, 'web source');
+    if (typeof source.id !== 'string' || !source.id || typeof source.title !== 'string' || !source.title.trim() ||
+        typeof source.url !== 'string' || typeof source.scope !== 'string' || typeof source.truncated !== 'boolean' ||
+        typeof source.sha256 !== 'string' || !source.sha256 || typeof source.savedAt !== 'number') {
+      invalid('web source');
+    }
+    return {
+      id: source.id, title: source.title, url: source.url, scope: source.scope,
+      truncated: source.truncated, sha256: source.sha256, savedAt: source.savedAt,
+    } as WebSourceSummary;
+  });
+}
+
+export type WebSource = {
+  projectId: string;
+  sha256: string;
+  savedAt: number;
+  source: {
+    id: string; url: string; title: string; content: string; reason: string; question: string;
+    scope: string; truncated: boolean; capturedAt: number;
+  };
+};
+
+export function clientWebSource(value: unknown): WebSource {
+  const snap = object(object(value, 'web source').source, 'web source');
+  const draft = object(snap.source, 'web source');
+  if (typeof snap.projectId !== 'string' || !snap.projectId || typeof snap.sha256 !== 'string' || !snap.sha256 ||
+      typeof snap.savedAt !== 'number' || typeof draft.id !== 'string' || !draft.id ||
+      typeof draft.title !== 'string' || !draft.title.trim() || typeof draft.url !== 'string' ||
+      typeof draft.content !== 'string' || typeof draft.reason !== 'string' || typeof draft.question !== 'string' ||
+      typeof draft.scope !== 'string' || typeof draft.truncated !== 'boolean' || typeof draft.capturedAt !== 'number') {
+    invalid('web source');
+  }
+  return {
+    projectId: snap.projectId as string, sha256: snap.sha256 as string, savedAt: snap.savedAt as number,
+    source: {
+      id: draft.id as string, url: draft.url as string, title: draft.title as string, content: draft.content as string,
+      reason: draft.reason as string, question: draft.question as string, scope: draft.scope as string,
+      truncated: draft.truncated as boolean, capturedAt: draft.capturedAt as number,
+    },
+  };
+}
+
+export type CampaignSummary = { id: string; title: string };
+
+export function clientCampaigns(value: unknown): CampaignSummary[] {
+  return listed(value, 'campaigns', 'campaign', entry => {
+    const campaign = object(entry, 'campaign');
+    if (typeof campaign.id !== 'string' || !campaign.id || typeof campaign.title !== 'string' || !campaign.title.trim()) {
+      invalid('campaign');
+    }
+    return { id: campaign.id as string, title: campaign.title as string };
+  });
+}
+
+export function campaignsFromResponse(status: number, value: unknown): CampaignSummary[] {
+  if (status === 404) return [];
+  return clientCampaigns(value);
+}
+
+export type Campaign = {
+  id: string; phase: string; trial_titles: string[]; can_review: boolean;
+  plan_digest?: string; workflow_run_id?: string; cancel_requested: boolean;
+};
+
+export function clientCampaign(value: unknown): Campaign {
+  const body = object(value, 'campaign');
+  const plan = object(body.plan, 'campaign');
+  if (typeof plan.id !== 'string' || !plan.id || typeof body.phase !== 'string' || !body.phase ||
+      typeof body.can_review !== 'boolean') {
+    invalid('campaign');
+  }
+  const titles = body.trial_titles;
+  if (titles != null && (!Array.isArray(titles) || titles.some(title => typeof title !== 'string'))) invalid('campaign');
+  return {
+    id: plan.id as string,
+    phase: body.phase as string,
+    trial_titles: Array.isArray(titles) ? titles as string[] : [],
+    can_review: body.can_review as boolean,
+    plan_digest: typeof plan.plan_digest === 'string' ? plan.plan_digest : undefined,
+    workflow_run_id: typeof body.workflow_run_id === 'string' ? body.workflow_run_id : undefined,
+    cancel_requested: body.cancel_requested === true,
+  };
+}
+
+export const deliveryEvidenceKinds = ['proposal', 'candidate', 'approval', 'report'] as const;
+export type DeliveryEvidenceKind = typeof deliveryEvidenceKinds[number];
+export type DeliveryBinding = { export_id: string; file_id: string; sha256: string };
+export type Delivery = {
+  id: string; project_id: string; title: string; base_sha: string; campaign_id?: string; created_at?: string;
+  proposal?: DeliveryBinding; candidate?: DeliveryBinding; approval?: DeliveryBinding; report?: DeliveryBinding;
+};
+export type DeliveryEvidence = { sha256: string; content: string; path?: string };
+
+function deliveryBinding(value: unknown): DeliveryBinding | undefined {
+  if (value == null) return undefined;
+  const body = object(value, 'delivery');
+  if (typeof body.export_id !== 'string' || !body.export_id || typeof body.file_id !== 'string' || !body.file_id ||
+      typeof body.sha256 !== 'string' || !body.sha256) {
+    invalid('delivery');
+  }
+  return { export_id: body.export_id as string, file_id: body.file_id as string, sha256: body.sha256 as string };
+}
+
+function clientDeliveryFields(value: unknown): Delivery {
+  const body = object(value, 'delivery');
+  if (typeof body.id !== 'string' || !body.id || typeof body.project_id !== 'string' || !body.project_id ||
+      typeof body.title !== 'string' || !body.title.trim() || typeof body.base_sha !== 'string' || !body.base_sha) {
+    invalid('delivery');
+  }
+  return {
+    id: body.id as string, project_id: body.project_id as string, title: body.title as string,
+    base_sha: body.base_sha as string,
+    campaign_id: typeof body.campaign_id === 'string' ? body.campaign_id : undefined,
+    created_at: typeof body.created_at === 'string' ? body.created_at : undefined,
+    proposal: deliveryBinding(body.proposal), candidate: deliveryBinding(body.candidate),
+    approval: deliveryBinding(body.approval), report: deliveryBinding(body.report),
+  };
+}
+
+export function clientDeliveries(value: unknown): Delivery[] {
+  return listed(value, 'deliveries', 'delivery', clientDeliveryFields);
+}
+
+export function clientDelivery(value: unknown): Delivery {
+  return clientDeliveryFields(value);
+}
+
+export function boundDeliveryKinds(delivery: Delivery): DeliveryEvidenceKind[] {
+  return deliveryEvidenceKinds.filter(kind => delivery[kind]);
+}
+
+export function clientDeliveryEvidence(value: unknown): DeliveryEvidence {
+  const body = object(value, 'delivery');
+  if (typeof body.sha256 !== 'string' || !body.sha256 || typeof body.content !== 'string') invalid('delivery');
+  return {
+    sha256: body.sha256, content: body.content,
+    path: typeof body.path === 'string' ? body.path : undefined,
+  };
+}
+
+export type Contribution = {
+  task_id: string; title: string; description: string; project: string;
+  source_url: string; repository: string; state: string;
+  claimed_by?: { id: string; name: string };
+  pull_request?: { url: string; branch: string; head_sha: string; source_revision: string };
+};
+
+function clientContributionFields(value: unknown): Contribution {
+  const body = object(value, 'contribution');
+  if (typeof body.task_id !== 'string' || !body.task_id || typeof body.title !== 'string' || !body.title.trim() ||
+      typeof body.description !== 'string' || typeof body.project !== 'string' || !body.project ||
+      typeof body.source_url !== 'string' || typeof body.repository !== 'string' || typeof body.state !== 'string' ||
+      !body.state) {
+    invalid('contribution');
+  }
+  let claimed_by: Contribution['claimed_by'];
+  if (body.claimed_by != null) {
+    const claimed = object(body.claimed_by, 'contribution');
+    if (typeof claimed.id !== 'string' || !claimed.id || typeof claimed.name !== 'string') invalid('contribution');
+    claimed_by = { id: claimed.id as string, name: claimed.name as string };
+  }
+  let pull_request: Contribution['pull_request'];
+  if (body.pull_request != null) {
+    const pr = object(body.pull_request, 'contribution');
+    if (typeof pr.url !== 'string' || !pr.url || typeof pr.branch !== 'string' || typeof pr.head_sha !== 'string' ||
+        typeof pr.source_revision !== 'string') {
+      invalid('contribution');
+    }
+    pull_request = {
+      url: pr.url as string, branch: pr.branch as string, head_sha: pr.head_sha as string,
+      source_revision: pr.source_revision as string,
+    };
+  }
+  return {
+    task_id: body.task_id as string, title: body.title as string, description: body.description as string,
+    project: body.project as string, source_url: body.source_url as string, repository: body.repository as string,
+    state: body.state as string, claimed_by, pull_request,
+  };
+}
+
+export function clientContributions(value: unknown): Contribution[] {
+  return listed(value, 'contributions', 'contribution', clientContributionFields);
+}
+
+export function clientContribution(value: unknown): Contribution {
+  return clientContributionFields(value);
+}
+
+export function clientGitHubStatus(value: unknown): GitHubStatus {
+  const body = object(value, 'github');
+  if (typeof body.configured !== 'boolean' || typeof body.running !== 'boolean' ||
+      !Array.isArray(body.repositories) || !Array.isArray(body.errors) ||
+      body.errors.some(item => typeof item !== 'string')) {
+    invalid('github');
+  }
+  const repositories = body.repositories.map(entry => {
+    const repo = object(entry, 'github');
+    if (typeof repo.project_id !== 'string' || !repo.project_id || typeof repo.owner !== 'string' || !repo.owner ||
+        typeof repo.repo !== 'string' || !repo.repo || typeof repo.auto_dispatch !== 'boolean' ||
+        typeof repo.required_label !== 'string' || typeof repo.partial !== 'boolean') {
+      invalid('github');
+    }
+    return {
+      project_id: repo.project_id as string, owner: repo.owner as string, repo: repo.repo as string,
+      auto_dispatch: repo.auto_dispatch as boolean, required_label: repo.required_label as string,
+      partial: repo.partial as boolean,
+      last_synced_at: typeof repo.last_synced_at === 'string' ? repo.last_synced_at : undefined,
+      error: typeof repo.error === 'string' ? repo.error : undefined,
+      roadmap_path: typeof repo.roadmap_path === 'string' ? repo.roadmap_path : undefined,
+    };
+  });
+  return {
+    configured: body.configured as boolean, running: body.running as boolean,
+    errors: body.errors as string[], repositories,
+  };
+}
+
 export async function connectAppHost(input: string, token: string) {
   const origin = controlPlaneOrigin(input);
   const request: typeof fetch = (url, options) => fetch(url, {
@@ -293,6 +530,47 @@ export async function connectAppHost(input: string, token: string) {
     async readArtifact(run: string, artifact: Artifact, file: ArtifactFile) {
       const response = await get(`runs/${part(run)}/artifacts/${part(artifact.id)}/files/${part(file.id)}`);
       return verifiedArtifactBytes(await response.arrayBuffer(), file);
+    },
+    async webSources(project: string) {
+      return clientWebSources(await (await get(`projects/${part(project)}/web-sources`)).json());
+    },
+    async webSource(project: string, id: string) {
+      return clientWebSource(await (await get(`projects/${part(project)}/web-sources/${part(id)}`)).json());
+    },
+    async campaigns(project: string) {
+      const response = await request(`${origin}/api/client/v1/projects/${part(project)}/campaigns`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (response.status === 404) return campaignsFromResponse(404, null);
+      if (response.status === 401) throw new Error('The project token was rejected.');
+      if (response.status === 403) throw new Error('Your account cannot access this item.');
+      if (!response.ok) throw new Error(`The server returned HTTP ${response.status}.`);
+      return campaignsFromResponse(response.status, await response.json());
+    },
+    async campaign(project: string, id: string) {
+      return clientCampaign(await (await get(`projects/${part(project)}/campaigns/${part(id)}`)).json());
+    },
+    async deliveries(project: string) {
+      return clientDeliveries(await (await get(`projects/${part(project)}/coding-deliveries`)).json());
+    },
+    async delivery(project: string, id: string) {
+      return clientDelivery(await (await get(`projects/${part(project)}/coding-deliveries/${part(id)}`)).json());
+    },
+    async deliveryEvidence(project: string, id: string, kind: DeliveryEvidenceKind) {
+      if (!deliveryEvidenceKinds.includes(kind)) invalid('delivery');
+      return clientDeliveryEvidence(await (await get(
+        `projects/${part(project)}/coding-deliveries/${part(id)}/evidence/${kind}`,
+      )).json());
+    },
+    async contributions(project: string) {
+      return clientContributions(await (await get('contributions?limit=50')).json())
+        .filter(item => item.project === project);
+    },
+    async contribution(id: string) {
+      return clientContribution(await (await get(`contributions/${part(id)}`)).json());
+    },
+    async githubStatus() {
+      return clientGitHubStatus(await (await get('github/status')).json());
     },
     dispose: capabilities.dispose,
   };
