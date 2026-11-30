@@ -277,9 +277,7 @@ impl Workbench {
                     current && sources.is_empty() && !pending && view.error.is_none(),
                     |panel| {
                         panel.child(
-                            pero_theme::section_message(
-                                self.t("research.web_sources_no_items"), pero_theme::SettingMessage::Help, chrome,
-                            ),
+                            pero_theme::empty_state(self.t("research.web_sources_no_items"), None, chrome),
                         )
                     },
                 )

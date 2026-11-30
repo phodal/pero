@@ -321,7 +321,6 @@ pub fn list_row(
     chrome: Chrome,
 ) -> Stateful<Div> {
     let text = chrome.palette.text;
-    let muted = chrome.palette.text_muted;
     let selected = chrome.navigation_selected();
     let hover = wash(chrome);
     div()
@@ -341,25 +340,13 @@ pub fn list_row(
             div()
                 .flex_1()
                 .min_w_0()
-                .flex()
-                .flex_col()
-                .gap(chrome.geo(SPACE_4))
-                .child(
-                    div()
-                        .text_ellipsis()
-                        .text_size(chrome.text(TYPE_BODY))
-                        .font_weight(weight(WEIGHT_LIST_TITLE))
-                        .text_color(text)
-                        .child(title.into()),
-                )
-                .children(caption.filter(|text| !text.is_empty()).map(|caption| {
-                    div()
-                        .whitespace_normal()
-                        .text_size(chrome.text(TYPE_CAPTION))
-                        .text_color(muted)
-                        .child(caption)
-                })),
+                .text_ellipsis()
+                .text_size(chrome.text(TYPE_BODY))
+                .font_weight(weight(WEIGHT_LIST_TITLE))
+                .text_color(text)
+                .child(title.into()),
         )
+        .children(caption.filter(|text| !text.is_empty()).map(|caption| trailing_value(caption, chrome)))
         .children(count.map(|count| badge(count, chrome)))
         .children(actions)
 }
@@ -484,11 +471,14 @@ fn setting_help(label: &str, text: Option<SharedString>) -> Option<SharedString>
     })
 }
 
-fn setting_caption(text: SharedString, chrome: Chrome) -> Div {
+/// A path, URL, count, or id on the same row as its name.
+fn trailing_value(text: SharedString, chrome: Chrome) -> Div {
     div()
+        .min_w_0()
+        .max_w(relative(0.56))
+        .text_ellipsis()
         .text_size(chrome.text(TYPE_CAPTION))
         .text_color(chrome.palette.text_muted)
-        .whitespace_normal()
         .child(text)
 }
 
@@ -541,22 +531,15 @@ pub fn settings_row(
                 .flex_1()
                 .min_w_0()
                 .flex()
-                .flex_col()
-                .gap(chrome.geo(SPACE_4))
-                .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .items_center()
-                        .gap(chrome.geo(SPACE_8))
-                        .text_size(chrome.text(TYPE_BODY))
-                        .font_weight(weight(WEIGHT_BODY))
-                        .text_color(chrome.palette.text)
-                        .child(label)
-                        .children(accessory),
-                )
-                .children(caption.map(|caption| setting_caption(caption, chrome))),
+                .items_center()
+                .gap(chrome.geo(SPACE_8))
+                .text_size(chrome.text(TYPE_BODY))
+                .font_weight(weight(WEIGHT_BODY))
+                .text_color(chrome.palette.text)
+                .child(div().min_w_0().text_ellipsis().child(label))
+                .children(accessory),
         )
+        .children(caption.map(|caption| trailing_value(caption, chrome)))
         .child(div().flex_shrink_0().child(actions))
 }
 
@@ -570,24 +553,24 @@ pub fn settings_check(
     let label = label.into();
     let comment = setting_help(&label, comment);
     div()
+        .min_h(chrome.geo(ROW_NAV))
         .px(chrome.geo(SPACE_16))
         .py(chrome.geo(SPACE_8))
         .flex()
-        .flex_col()
-        .gap(chrome.geo(SPACE_4))
-        .child(control)
-        .children(comment.map(|comment| setting_caption(comment, chrome).pl(chrome.geo(SPACE_24))))
+        .items_center()
+        .gap(chrome.geo(SPACE_12))
+        .child(div().flex_1().min_w_0().child(control))
+        .children(comment.map(|comment| trailing_value(comment, chrome)))
 }
 
 /// `textField().label(text, TOP)` for a field that fills the row.
 pub fn settings_field(
     label: impl Into<SharedString>,
-    comment: Option<SharedString>,
+    _comment: Option<SharedString>,
     control: AnyElement,
     chrome: Chrome,
 ) -> Div {
     let label = label.into();
-    let comment = setting_help(&label, comment);
     div()
         .min_w_0()
         .px(chrome.geo(SPACE_16))
@@ -602,7 +585,6 @@ pub fn settings_field(
                 .child(label),
         )
         .child(control)
-        .children(comment.map(|comment| setting_caption(comment, chrome)))
 }
 
 /// Label and a trailing value. A value that repeats the label is omitted.

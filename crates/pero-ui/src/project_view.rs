@@ -13,9 +13,9 @@ use gpui_kit::{
     *,
 };
 use pero_theme::{
-    ActionKind, Chrome, SettingMessage, action_button, inspector_page, section_header, section_message,
-    settings_actions, settings_field, settings_input, settings_message, settings_panel,
-    settings_row, settings_rows,
+    ActionKind, Chrome, SettingMessage, action_button, empty_state, inspector_page, section_header,
+    section_message, settings_actions, settings_field, settings_input, settings_message,
+    settings_panel, settings_row, settings_rows, settings_status,
 };
 use serde_json::{Value, json};
 
@@ -348,12 +348,12 @@ impl Workbench {
         let header = section_header("project-repositories-heading", self.t("project.repositories"),
             sync.into_iter().chain([connections.into_any_element()]), chrome);
         let repositories = if repositories.is_empty() {
-            let message = if self.remote.configured() && self.remote.loading() {
-                self.t("remote.loading")
+            let loading = self.remote.configured() && self.remote.loading();
+            if loading {
+                section_message(self.t("remote.loading"), SettingMessage::Status, chrome).into_any_element()
             } else {
-                self.t("project.no_sources")
-            };
-            section_message(message, SettingMessage::Help, chrome)
+                empty_state(self.t("project.no_sources"), None, chrome).into_any_element()
+            }
         } else {
             settings_rows(repositories.iter().enumerate().map(|(index, repo)| {
                 let slug = format!("{}/{}", string(repo, "owner"), string(repo, "repo"));
@@ -361,7 +361,7 @@ impl Workbench {
                 settings_row(slug, (!roadmap.is_empty()).then(|| SharedString::from(roadmap.to_owned())),
                     None, div().into_any_element(), chrome)
                     .id(("project-repository", index)).into_any_element()
-            }), chrome)
+            }), chrome).into_any_element()
         };
         inspector_page("project-sources", chrome)
             .child(div().flex().flex_col().gap(chrome.geo(pero_theme::SPACE_8))
@@ -379,29 +379,36 @@ impl Workbench {
                 })
             })
         }).collect::<Vec<_>>();
-        let path = project.and_then(|project| project.workspace)
-            .unwrap_or_else(|| self.t("project.no_workspace").into());
+        let workspace = project.and_then(|project| project.workspace);
         let manage = action_button("project-resource-settings", self.t("project.manage_workers"),
             ActionKind::Ghost, chrome, cx)
             .on_click(cx.listener(|this, _, window, cx| {
                 this.show_settings_page(WorkbenchPage::Workers, window, cx);
             }));
-        let directory = settings_panel(
-            settings_row(self.t("project.workspace"), Some(path.into()), None,
-                div().into_any_element(), chrome).into_any_element(), chrome);
+        let directory = match workspace {
+            Some(path) => settings_panel(
+                settings_status(self.t("project.workspace"), path, chrome).into_any_element(),
+                chrome,
+            ).into_any_element(),
+            None => empty_state(
+                self.t("project.workspace"),
+                Some(self.t("project.no_workspace").into()),
+                chrome,
+            ).into_any_element(),
+        };
         let worker_rows = if workers.is_empty() {
             let message = match (self.remote.configured(), self.remote.loading()) {
                 (false, _) => self.t("project.workers_sign_in"),
                 (true, true) => self.t("remote.loading"),
                 (true, false) => self.t("project.no_workers"),
             };
-            section_message(message, SettingMessage::Help, chrome)
+            empty_state(message, None, chrome).into_any_element()
         } else {
             settings_rows(workers.iter().enumerate().map(|(index, worker)| {
                 settings_row(string(worker, "name").to_owned(), None, None,
                     div().into_any_element(), chrome)
                     .id(("project-worker", index)).into_any_element()
-            }), chrome)
+            }), chrome).into_any_element()
         };
         inspector_page("project-execution-scroll", chrome)
             .child(directory)
@@ -418,9 +425,7 @@ impl Workbench {
         let saving = self.preferences_status == PreferenceSaveState::Saving;
         let page = inspector_page("project-settings", chrome);
         let Some(project) = project else {
-            return page.child(section_message(
-                self.t("project.choose_first"), SettingMessage::Help, chrome,
-            ));
+            return page.child(empty_state(self.t("project.choose_first"), None, chrome));
         };
         let details = self.saved_research_project().map(|_| {
             let edit = action_button("edit-project-details", self.t("research.edit_details"),
@@ -453,7 +458,7 @@ impl Workbench {
                     }
                 }));
             binding = binding
-                .child(settings_field(self.t("project.binding"), Some(self.t("project.binding_hint").into()),
+                .child(settings_field(self.t("project.binding"), None,
                     input.into_any_element(), chrome))
                 .child(settings_actions([save.into_any_element()], chrome));
             if self.preferences_status == PreferenceSaveState::Saved {
@@ -472,8 +477,13 @@ impl Workbench {
                         this.command(json!({"action":"choose_workspace"}), cx);
                     }
                 }));
-            binding = binding.child(settings_row(self.t("project.binding"),
-                Some(self.t("project.no_workspace").into()), None, folder.into_any_element(), chrome));
+            binding = binding
+                .child(empty_state(
+                    self.t("project.binding"),
+                    Some(self.t("project.no_workspace").into()),
+                    chrome,
+                ))
+                .child(settings_actions([folder.into_any_element()], chrome));
         }
         page.children(details).child(settings_panel(binding.into_any_element(), chrome))
     }

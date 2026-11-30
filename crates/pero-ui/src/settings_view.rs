@@ -348,11 +348,7 @@ impl SettingsPanel {
         });
         setting_row(
             self.t(section.key()),
-            self.t(match scope {
-                FontScope::Interface => "settings.interface_font_hint",
-                FontScope::Chat => "settings.chat_font_hint",
-                FontScope::Code => "settings.code_font_hint",
-            }),
+            "",
             accessory,
             control.into_any_element(),
             cx,

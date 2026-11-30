@@ -358,7 +358,14 @@ impl SettingsPanel {
                     .child(crate::settings_controls::settings_help(
                         "mcp-settings-help",
                         self.t("settings.about"),
-                        [self.t("mcp.new_sessions").into(), self.t("mcp.internal").into()],
+                        [
+                            self.t("mcp.new_sessions").into(),
+                            self.t("mcp.internal").into(),
+                            self.t("mcp.policy.help").into(),
+                            self.t("mcp.policy.tools_hint").into(),
+                            self.t("mcp.no_secrets").into(),
+                            self.t("mcp.import_hint").into(),
+                        ],
                         self.t("settings.dismiss"),
                         cx,
                     ))
@@ -392,9 +399,9 @@ impl SettingsPanel {
         }
         if let Some(config) = &self.mcp.config {
             if config.servers.is_empty() {
-                body = body.child(pero_theme::settings_message(
+                body = body.child(pero_theme::empty_state(
                     self.t("mcp.empty"),
-                    SettingMessage::Help,
+                    None,
                     pero_theme::Chrome::from_app(cx),
                 ));
             }
@@ -742,7 +749,7 @@ impl SettingsPanel {
             .flex_col()
             .child(pero_theme::settings_field(
                 self.t("mcp.import"),
-                Some(self.t("mcp.import_hint").into()),
+                None,
                 Textarea::new(&self.mcp.import)
                     .aria_label(self.t("mcp.import"))
                     .h(px(96.))
@@ -811,7 +818,6 @@ impl SettingsPanel {
         ];
         let mut section = div().flex().flex_col().min_w_0()
             .child(pero_theme::settings_message(self.t("mcp.policy.default"), SettingMessage::Status, chrome))
-            .child(pero_theme::settings_message(self.t("mcp.policy.help"), SettingMessage::Help, chrome))
             .child(pero_theme::settings_actions(choices.into_iter().map(|(id, decision, label)| {
                 let id = format!("mcp-policy-{id}");
                 self.mcp.measured(id.clone(), Button::new(SharedString::from(id))
@@ -824,7 +830,7 @@ impl SettingsPanel {
             }), chrome));
         if self.mcp.policy_default.is_some() {
             section = section.child(pero_theme::settings_field(
-                self.t("mcp.policy.tools"), Some(self.t("mcp.policy.tools_hint").into()),
+                self.t("mcp.policy.tools"), None,
                 Textarea::new(&self.mcp.policy_tools).aria_label(self.t("mcp.policy.tools"))
                     .h(px(96.)).disabled(busy).into_any_element(), chrome));
         }
@@ -901,11 +907,6 @@ impl SettingsPanel {
         }
         editor
             .child(self.mcp_policy_editor(cx))
-            .child(pero_theme::settings_message(
-                self.t("mcp.no_secrets"),
-                SettingMessage::Help,
-                pero_theme::Chrome::from_app(cx),
-            ))
             .child(pero_theme::settings_actions(
                 [
                     self.mcp

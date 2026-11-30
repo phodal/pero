@@ -25,13 +25,13 @@ App 从 `@pero/app-sdk/ui` 引用公开组件。GPUI 从 `pero_theme` 引用。
 | SidebarGroup / sidebar_group | 一组相关导航；跨任务域用 separated 分隔，必要时才给标签 | 每组都添加眉标或分隔线 |
 | SidebarRow / sidebar_row | 图标、名称、必要计数和选中态 | 计数外再套徽章、说明段落 |
 | LibraryHeader / library_header | 集合或对象标题与计数 | 页面级按钮、与窗口标签重复的应用名、固定大块留白 |
-| ListRow / list_row | 标题在前，辅助文字可换行。可配合 list_surface 将同类行放进一组；整行操作用单个按钮 | 多层卡片、在可点击行里再嵌套操作按钮 |
+| ListRow / list_row | 只显示名称。路径、计数或状态放在行尾；可配合 list_surface 将同类行放进一组；整行操作用单个按钮 | 标题下的说明、多层卡片、在可点击行里再嵌套操作按钮 |
 | list_surface（GPUI） | 机器目录、工具分组和确认摘要共用浅边框与中性表面 | 把每一行包成单独的卡片 |
 | SessionRow / session_row（GPUI） | 常规字重会话标题、右侧状态、独立行尾菜单 | 状态挤占标题左对齐、读取即解决权限、重复状态文字 |
 | ResearchResult / research_result（GPUI） | 会话中的结果标题与内容；research_note 保留来源和核验边界，research_table_style 复用可选择、可横向滚动的表格 | 格式标签、执行状态机、由显示文案推断验证结果 |
 | ReaderFrame / reader_frame | 单行阅读工具栏与正文面 | 第二套标题或装饰性摘要 |
 | SettingsGroup / settings_group | 设置小节的标题与间距，相关控件可共用一层 settings_panel | 嵌套面板和逐字段描边 |
-| settings_rows（GPUI） | 快捷键、Agent 目录和通用设置共用一层容器及行分隔；动作和状态在行尾 | 每行独立卡片、重复展示默认作用域 |
+| settings_rows（GPUI） | 快捷键、Agent 目录和通用设置共用一层容器及行分隔；值、状态和动作在行尾，标题下不加说明 | 每行独立卡片、重复展示默认作用域、标题下的 hint |
 | settings_panel / settings_input（GPUI） | 表单分组、细边框、中性输入表面，沿用 Kit 的键盘和焦点行为 | 用样式代替字段状态或说明 |
 | settings_dialog_frame / settings_dialog_actions（GPUI） | 设置帮助、授权与确认弹窗共用圆角、边框和右侧操作；取消排在提交之前 | 把检查、状态或主要表单塞进弹窗 |
 | ContentTab / content_tab | 内容名称、固定 / 预览 / 未保存状态、关闭 | 额外的大标题、固定宽度空白、嵌套按钮 |

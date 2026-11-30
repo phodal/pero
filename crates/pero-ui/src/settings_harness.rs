@@ -76,13 +76,13 @@ impl SettingsPanel {
             ));
         }
         if let Some(state) = state {
-            body = body.child(pero_theme::settings_message(
+            body = body.child(pero_theme::settings_status(
+                self.t("harness.api_key"),
                 self.t(if state.source == "settings" {
                     "harness.source_settings"
                 } else {
                     "harness.source_env"
                 }),
-                SettingMessage::Help,
                 pero_theme::Chrome::from_app(cx),
             ));
             if let Some(error) = &state.error {

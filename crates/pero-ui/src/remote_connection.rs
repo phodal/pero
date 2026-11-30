@@ -122,7 +122,7 @@ impl Workbench {
         let help = crate::settings_controls::settings_help(
             "connector-help",
             self.t("settings.about"),
-            [self.t("connector.description").into()],
+            [self.t("connector.description").into(), self.t("connector.token_help").into()],
             self.t("settings.dismiss"),
             cx,
         );
@@ -346,7 +346,7 @@ impl Workbench {
             .when(editing, |body| {
                 body.child(pero_theme::settings_field(
                     self.t("connector.token"),
-                    Some(self.t("connector.token_help").into()),
+                    None,
                     token,
                     chrome,
                 ))

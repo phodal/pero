@@ -20,8 +20,8 @@ use pero_contracts::{
     research_project::{ProjectResourceRef, ResearchProject, ResearchProjectError},
 };
 use pero_theme::{
-    ActionKind, Chrome, SettingMessage, action_button, ghost_icon_button,
-    inspector_page, section_header, section_message, settings_dialog_actions, settings_dialog_frame,
+    ActionKind, Chrome, SettingMessage, action_button, empty_state, ghost_icon_button,
+    inspector_page, section_header, settings_dialog_actions, settings_dialog_frame,
     settings_message, settings_panel, settings_rows,
 };
 use serde_json::json;
@@ -469,7 +469,7 @@ impl Workbench {
                     chrome,
                 )
             } else {
-                section_message(self.t("research.goal_empty"), SettingMessage::Help, chrome)
+                empty_state(self.t("research.goal_empty"), None, chrome)
             };
             return page.child(div().flex_shrink_0().flex().flex_col().gap(chrome.geo(pero_theme::SPACE_8))
                 .child(section_header("project-goal-heading", self.t("research.goal"), [edit.into_any_element()], chrome))
@@ -534,8 +534,8 @@ impl Workbench {
                     .id("research-alert").role(Role::Alert))
             })
             .when(choosing, |body| body.child(settings_panel(self.research_resource_picker(cx), chrome)))
-            .when(references.is_empty() && !choosing, |body| body.child(section_message(
-                self.t("research.links_empty"), SettingMessage::Help, chrome,
+            .when(references.is_empty() && !choosing, |body| body.child(empty_state(
+                self.t("research.links_empty"), None, chrome,
             )))
             .when(!references.is_empty(), |body| body.child(settings_rows(
                 references.iter().enumerate().map(|(index, reference)| {
@@ -607,14 +607,22 @@ impl Workbench {
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .flex_wrap()
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
-                            .whitespace_normal()
+                            .text_ellipsis()
                             .font_weight(FontWeight::MEDIUM)
                             .child(title),
+                    )
+                    .child(
+                        div()
+                            .min_w_0()
+                            .max_w(relative(0.4))
+                            .text_ellipsis()
+                            .text_size(px(pero_theme::TYPE_CAPTION))
+                            .text_color(p.text_muted)
+                            .child(linked_identity),
                     )
                     .when_some(href, |el, href| {
                         el.child(
@@ -643,29 +651,25 @@ impl Workbench {
                             ),
                     ),
             )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .flex_wrap()
-                    .gap(px(12.))
-                    .text_size(px(12.))
-                    .text_color(p.text_muted)
-                    .child(linked_identity)
-                    .when_some(current.filter(|_| !reference.is_data_dataset() || !changed), |el, record| {
-                        let summary = match record.summary.as_str() {
-                            "simulation" => self.t("research.simulation"),
-                            "import" => "",
-                            _ => record.summary.as_str(),
-                        };
-                        el.when(!summary.is_empty() && reference.app != "control-lab", |el| {
-                            el.child(summary.to_string())
-                        })
-                        .when(!record.status.is_empty(), |el| {
-                            el.child(self.research_status(&record.status))
-                        })
-                    }),
-            )
+            .when_some(current.filter(|_| !reference.is_data_dataset() || !changed), |el, record| {
+                let summary = match record.summary.as_str() {
+                    "simulation" => self.t("research.simulation"),
+                    "import" => "",
+                    _ => record.summary.as_str(),
+                };
+                let status = (!record.status.is_empty()).then(|| self.research_status(&record.status));
+                let show_summary = !summary.is_empty() && reference.app != "control-lab";
+                el.when(show_summary || status.is_some(), |el| {
+                    el.child(
+                        div()
+                            .whitespace_normal()
+                            .text_size(chrome.text(pero_theme::TYPE_BODY))
+                            .child(if show_summary { summary.to_string() } else { String::new() })
+                            .when(show_summary && status.is_some(), |el| el.child(" "))
+                            .children(status),
+                    )
+                })
+            })
             .when_some(
                 current.and_then(|record| record.verification.as_ref()),
                 |el, verdict| {
