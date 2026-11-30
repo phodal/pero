@@ -1,5 +1,5 @@
-import { colorScheme, fontScale, platform, Text, View } from 'nsh';
-import { Button, Input } from 'nsh/base';
+import { colorScheme, fontScale, type JSX, platform, Scroll, Text, View } from 'nsh';
+import { Button, Dialog, Input, MenuButton, type MenuButtonItem } from 'nsh/base';
 import theme from '../web/src/theme.generated.json';
 
 export const colors = () => theme[colorScheme()];
@@ -13,10 +13,13 @@ export function Label(props: { text: string; tone?: 'muted' | 'error'; size?: nu
   }}>{props.text}</Text>;
 }
 
-export function Action(props: { text: string; onPress: () => void; primary?: boolean; selected?: boolean; disabled?: boolean }) {
+export function Action(props: {
+  text: string; onPress: () => void; primary?: boolean; selected?: boolean; disabled?: boolean;
+  plain?: boolean; accessibilityLabel?: string;
+}) {
   // An appearance adapter for the NSH base Button.
   return <Button
-    accessibilityLabel={props.text}
+    accessibilityLabel={props.accessibilityLabel ?? props.text}
     onPress={props.onPress}
     disabled={props.disabled}
     selected={props.selected}
@@ -24,15 +27,44 @@ export function Action(props: { text: string; onPress: () => void; primary?: boo
       minHeight: controlHeight(), minWidth: ios ? 44 : undefined, paddingLeft: 12, paddingRight: 12, borderRadius: 8,
       justifyContent: 'center',
       backgroundColor: props.disabled ? colors().disabled : props.primary ? colors().action :
-        props.selected ? colors()['surface-pressed'] : colors()['surface-muted'],
+        props.selected ? colors()['surface-pressed'] : props.plain ? 'transparent' : colors()['surface-muted'],
     }}
     hoverStyle={{ backgroundColor: props.primary ? colors()['action-hover'] : colors()['surface-hover'] }}
     focusVisibleStyle={{ borderWidth: 2, borderColor: colors().focus }}
   >
     <Text style={{ fontSize: 14, fontWeight: props.selected ? '600' : '400',
-      color: props.disabled ? colors()['disabled-text'] : props.primary ? colors()['on-action'] : colors().text,
+      color: props.disabled ? colors()['disabled-text'] : props.primary ? colors()['on-action'] :
+        props.plain && !props.selected ? colors().link : colors().text,
     }}>{props.text}</Text>
   </Button>;
+}
+
+export function MoreMenu(props: { label: string; items: MenuButtonItem[]; select: (id: string) => void }) {
+  return <MenuButton accessibilityLabel={props.label} items={props.items} onSelect={({ id }) => props.select(id)}
+    style={{ minWidth: 44, minHeight: controlHeight(), alignItems: 'center', justifyContent: 'center' }}>
+    <Text style={{ fontSize: 23, fontWeight: '600', color: colors().link }}>⋯</Text>
+  </MenuButton>;
+}
+
+export function DetailsSheet(props: { title: string; open: boolean; close: () => void; children: JSX.Element }) {
+  return <Dialog open={props.open} presentation="pageSheet" detents={['medium', 'large']} grabber
+    accessibilityLabel={props.title} onOpenChange={({ open }) => { if (!open) props.close(); }}
+    style={{ flex: 1, gap: 8, paddingHorizontal: 20, paddingTop: 16, backgroundColor: colors().surface }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+      <Label text={props.title} size={20} bold />
+      <Action text="Done" plain onPress={props.close} />
+    </View>
+    <Scroll style={{ flex: 1 }}>
+      <View style={{ gap: 16, paddingBottom: 20 }}>{props.children}</View>
+    </Scroll>
+  </Dialog>;
+}
+
+export function DetailValue(props: { label: string; value: string }) {
+  return <View style={{ gap: 4 }}>
+    <Label text={props.label} bold />
+    <View selectable><Label text={props.value} tone="muted" /></View>
+  </View>;
 }
 
 export function Field(props: { name: string; value: string; set: (value: string) => void; masked?: boolean; multiline?: boolean; placeholder?: string }) {

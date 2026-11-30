@@ -51,6 +51,17 @@ Chromium 与 UIKit WebView 显示同一修订。浏览器提交和 iPad 重开�
   字段为 iOS 26.5。仍需发行证书和描述文件、可用的审核项目、公开隐私政策与
   App Store Connect 提审。[安装验收截图](https://github.com/phodal/pero/pull/293)。
 
+## iOS 导航与详情
+
+- iPhone 项目选择与更多使用 UIKit 菜单，项目行只显示名称。宽 iPad 用侧栏切换项目和页面。
+  Paper 正文在独立阅读区，翻页在底部。Run 首屏保留任务名、状态、结果和产物。
+- iOS 27 上用 Native Shell 原生交互测试覆盖 iPhone 17、11 英寸 iPad Pro。
+  打开测试控制面的 PDF 和已有成功 Run，核对 ID、摘要打开详情后可见、关闭后收起，
+  并打开 `actions.json`、返回结果列表。iPhone 还切换两个项目并重开工作台菜单。
+  测试预填授权，iPhone 的 Paper 测试预选页面与修订，实际点击打开和返回。
+- 无预填的模拟器包安装并启动。真机、生产账号和提审仍待验收。
+  [前后对比](https://github.com/phodal/pero/pull/293#ios-前后对比)。
+
 ## 回归命令
 
 - `nsh check shell` 与 `nsh package shell --target web`。

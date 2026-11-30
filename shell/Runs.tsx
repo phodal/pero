@@ -1,6 +1,6 @@
 import { Scroll, signal, View } from 'nsh';
 import type { AppHost, Artifact, ArtifactFile, Run, RunDraft, Task, Worker } from './app-host';
-import { Action, Field, Label } from './ui';
+import { Action, DetailsSheet, DetailValue, Field, ios, Label, MoreMenu } from './ui';
 
 const fields = [
   ['title', 'Run title'],
@@ -75,12 +75,14 @@ export function Runs(props: {
   return <If when={props.visible}>
     <Scroll keyboardDismissMode="interactive" style={{ flex: 1 }}>
       <View style={{ padding: 16, gap: 12 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <Label text={form() ? 'Dispatch research run' : 'Research runs'} size={18} bold />
-          <If when={form() || props.task} else={<Action text="New run" primary onPress={openForm} />}>
-            <Action text="Back to runs" onPress={close} disabled={submitting()} />
-          </If>
-        </View>
+        <If when={!ios || form() || !props.task}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <Label text={form() ? 'Dispatch research run' : 'Research runs'} size={18} bold />
+            <If when={form() || props.task} else={<Action text="New run" primary onPress={openForm} />}>
+              <Action text="Back to runs" onPress={close} disabled={submitting()} />
+            </If>
+          </View>
+        </If>
         <If when={form()} else={
           <If when={props.task} else={
             <>
@@ -96,19 +98,23 @@ export function Runs(props: {
             </>
           }>{(selected) =>
             <>
-              <Label text={selected().title} bold />
+              <If when={!ios || !selected().run}>
+                <If when={ios}><Action text="‹ Runs" accessibilityLabel="Back to runs" plain onPress={close} /></If>
+                <Label text={selected().title} bold />
+              </If>
+              <If when={selected().run}>{(run) =>
+                <Each of={[run()]} key={(value) => value.id}>{(value) =>
+                  <RunDetails run={value()} title={selected().title} back={close} host={props.host} refreshTask={props.refreshTask} />
+                }</Each>
+              }</If>
               <If when={props.taskError}>
                 <Label text={props.taskError} tone="error" />
                 <Action text="Retry run details" disabled={props.taskLoading} onPress={props.refreshTask} />
               </If>
               <If when={props.taskLoading}><Label text="Loading run…" tone="muted" /></If>
-              <If when={selected().run} else={
-                <If when={!props.taskLoading && !props.taskError}><Label text="This task has no run yet." tone="muted" /></If>
-              }>{(run) =>
-                <Each of={[run()]} key={(value) => value.id}>{(value) =>
-                  <RunDetails run={value()} host={props.host} refreshTasks={props.refreshTask} />
-                }</Each>
-              }</If>
+              <If when={!selected().run && !props.taskLoading && !props.taskError}>
+                <Label text="This task has no run yet." tone="muted" />
+              </If>
             </>
           }</If>
         }>
@@ -135,8 +141,9 @@ export function Runs(props: {
   </If>;
 }
 
-function RunDetails(props: { run: Run; host: AppHost; refreshTasks: () => Promise<void> }) {
+function RunDetails(props: { run: Run; title: string; back: () => void; host: AppHost; refreshTask: () => Promise<void> }) {
   const artifacts = signal<Artifact[]>();
+  const details = signal(false);
   const loading = signal(false);
   const error = signal('');
   const preview = signal<{ path: string; body: string }>();
@@ -157,6 +164,11 @@ function RunDetails(props: { run: Run; host: AppHost; refreshTasks: () => Promis
   }
   void refresh();
 
+  function refreshRun() {
+    void props.refreshTask();
+    void refresh();
+  }
+
   async function open(artifact: Artifact, file: ArtifactFile) {
     if (reading()) return;
     reading.set(true);
@@ -171,11 +183,32 @@ function RunDetails(props: { run: Run; host: AppHost; refreshTasks: () => Promis
   }
 
   return <View style={{ gap: 12 }}>
+    <If when={ios}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: -12 }}>
+        <Action text="‹ Runs" accessibilityLabel="Back to runs" plain onPress={props.back} />
+        <MoreMenu label="Run actions" items={[
+          { id: 'details', label: 'Run details', icon: 'info.circle' },
+          { id: 'refresh', label: 'Refresh run and artifacts', icon: 'arrow.clockwise', disabled: loading() },
+        ]} select={id => { if (id === 'details') details.set(true); else refreshRun(); }} />
+      </View>
+      <Label text={props.title} size={22} bold />
+      <DetailsSheet title="Run details" open={details()} close={() => details.set(false)}>
+        <DetailValue label="Run ID" value={props.run.id} />
+        <Each of={artifacts()} key={(artifact) => artifact.id}>{(artifact) =>
+          <View style={{ gap: 16 }}>
+            <Each of={artifact().files} key={(file) => file.id}>{(file) =>
+              <DetailValue label={`${file().path} · SHA-256`} value={file().sha256.replace(/^sha256:/, '')} />
+            }</Each>
+          </View>
+        }</Each>
+      </DetailsSheet>
+    </If>
     <Label text={props.run.status} bold />
-    <Label text={props.run.id} tone="muted" size={12} />
+    <If when={!ios}><Label text={props.run.id} tone="muted" size={12} /></If>
     <If when={props.run.summary}><Label text={props.run.summary} /></If>
-    <Action text={loading() ? 'Refreshing…' : 'Refresh run and artifacts'} disabled={loading()}
-      onPress={() => { void props.refreshTasks(); void refresh(); }} />
+    <If when={!ios || error()}>
+      <Action text={loading() ? 'Refreshing…' : 'Refresh run and artifacts'} disabled={loading()} onPress={refreshRun} />
+    </If>
     <Label text="Artifacts" size={18} bold />
     <If when={error()}><Label text={error()} tone="error" /></If>
     <If when={artifacts()?.length === 0}><Label text="No artifacts have been published for this run." tone="muted" /></If>
@@ -188,7 +221,7 @@ function RunDetails(props: { run: Run; host: AppHost; refreshTasks: () => Promis
               else={<Label text={file().path} />}>
               <Action text={file().path} disabled={reading()} onPress={() => open(artifact(), file())} />
             </If>
-            <Label text={file().sha256} tone="muted" size={12} />
+            <If when={!ios}><Label text={file().sha256} tone="muted" size={12} /></If>
           </View>
         }</Each>
       </View>

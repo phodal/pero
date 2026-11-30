@@ -36,9 +36,11 @@ target/debug/pero-native
 
 ## iPhone、iPad 与 App Store
 
-iPhone 和紧凑的 iPad 窗口使用项目选择面板与系统底部标签栏。宽 iPad 窗口保留项目
-侧栏，使用系统分段控件切换 Overview、Paper 和 Runs。Paper 同时提供 PDF 画面与可供
-辅助技术读取的原文文本层，内容取决于原 PDF 是否带文字。
+iPhone 和紧凑的 iPad 窗口通过顶部项目菜单切换项目，通过底部系统标签栏切换
+Overview、Paper 和 Runs。宽 iPad 窗口在侧栏提供这两组导航。Paper 打开后正文占用
+阅读区，翻页控件在底部。Paper ID 和修订 SHA-256 可从「Source details」查看，
+Run ID 和产物 SHA-256 可从「Run details」查看。PDF 的可访问文本取决于原文件
+是否带文字。
 
 用与 `nsh.json` 中 Bundle ID 匹配的 App Store 发行描述文件构建：
 
