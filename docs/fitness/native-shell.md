@@ -9,7 +9,7 @@
 | macOS AppKit / NSH GPUI 开发宿主 | 真实原生窗口中完成授权、打开项目和请求指定 Paper 修订。GPUI 窗口已检查登录画面，开发宿主脚本进入 Paper 页面。 |
 | macOS Pero Desktop / 内嵌 AppView | 侧栏「研究工作台」在当前窗口打开。手动输入测试凭据，打开同一论文原文和已有 Run，核对 `actions.json` 摘要并显示内容。派发新的 Run、刷新至成功、关闭返回原会话，重新打开显示未连接状态。 |
 | iPad Pro 11-inch M5 模拟器 / iOS 27 | 正常构建的模拟器包安装并启动。NSH 使用预编译 UIKit runner。两个临时验收包自动填入相同控制面的测试凭据，分别实际渲染该论文第一页，并从服务端重开浏览器提交的同一 Run。模拟器输入自动化没有完成，凭据和目标由临时启动代码提供。 |
-| 物理设备、签名安装包、生产账号 | 待验收。 |
+| 物理设备、面向公开分发的签名与公证、生产账号 | 待验收。 |
 
 Paper 使用 [Attention Is All You Need v7](https://arxiv.org/abs/1706.03762v7)。
 导入回执的 Paper ID 是 `rev_a45f03b1e776f87f1538134fcb8d1af2`，原文 SHA-256 为
@@ -29,9 +29,27 @@ Chromium 与 UIKit WebView 显示同一修订。浏览器提交和 iPad 重开�
   通过界面的刷新操作看到同一 ID 从 `queued` 变为 `succeeded`。从先前的 Run
   读取并校验实际发布的 `actions.json`。本轮使用模拟 Worker 业务输出。
 - 检查了桌面入口、真实首屏 PDF、Run 产物与关闭后回到聊天界面。桌面开发构建使用单独的测试配置，
-  未安装完整领域 App 发行资源。正式安装包、生产账号和物理 iPad 保持待验。
+  未安装完整领域 App 发行资源。
 - GPUI Kit、WebView 与 AppView 的单版本解析、Native 构建、工作台/Chat/Reader 的
   `wasm32-unknown-unknown` 检查、Rust 库测试和构建脚本测试通过。
+
+## 安装包与 iOS 验收
+
+- `npm run package:macos-native` 生成 arm64 DMG。挂载磁盘映像，从中复制 Pero
+  和 Pero Computer Use 到独立的 Applications 目录，并用 `codesign --verify --deep --strict`
+  验证两个本地 ad hoc 签名。手动通过侧栏打开研究工作台，从本地测试控制面打开上述
+  PDF 修订，重开 `run_da972a3f04899ce58237d93e946b5224` 并读取校验后的
+  `actions.json`。关闭回到会话，重新打开要求连接。
+- 同步 `master`（`a48d21e27`）后重打包，DMG SHA-256 为
+  `171de3761e006a5c23c6dc3c6ad94558e644c9c9ac22bd4349fc759460902353`。
+  干净环境冒烟检查通过，工作台、Host、Harness、Node、CPython 与 14 个内置 App
+  可用。重新安装后已验证侧栏入口和连接，PDF 与 Run 的完整点击验证来自合并前功能包。
+- iPhone 17 与 iPad Pro 11-inch 模拟器安装并启动原始构建。使用同一测试服务的预填
+  验收包查看原文与 Run。检查了紧凑标签栏、iPad 分栏、iPhone 深色和辅助大字，
+  并复拍确认修复 PDF 操作被截断。模拟器自动化未走通登录，真机交互仍待验收。
+- iOS 未签名设备包包含 Pero 图标、静态 NSH 应用载荷及隐私清单。Mach-O 的 SDK
+  字段为 iOS 26.5。仍需发行证书和描述文件、可用的审核项目、公开隐私政策与
+  App Store Connect 提审。[安装验收截图](https://github.com/phodal/pero/pull/293)。
 
 ## 回归命令
 
