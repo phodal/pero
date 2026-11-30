@@ -2,7 +2,10 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
     name = "capabilitywire",
-    srcs = ["wire.go"],
+    srcs = [
+        "remote.go",
+        "wire.go",
+    ],
     importpath = "github.com/phodal/pero/server/internal/capabilitywire",
     visibility = ["//server:__subpackages__"],
 )
