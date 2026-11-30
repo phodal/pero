@@ -11,6 +11,8 @@ pub mod icon_theme;
 #[cfg(any(target_family = "wasm", feature = "native"))]
 mod chat;
 #[cfg(any(target_family = "wasm", feature = "native"))]
+mod chat_events;
+#[cfg(any(target_family = "wasm", feature = "native"))]
 mod composer;
 #[cfg_attr(not(any(target_family = "wasm", feature = "native")), allow(dead_code))]
 mod composer_workspace;

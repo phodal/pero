@@ -1,25 +1,28 @@
 use super::app_use::APP_TOOL_LOADING_CAPABILITY;
-use super::configuration::{Configuration, SupervisedPermission};
+use super::configuration::Configuration;
+use super::model_api::ModelApi;
 use super::prompt::{
     project_prompt_blocks, prompt_blocks, PromptLayers, ReceiptMode, APP_USE_CONTEXT_CAPABILITY,
     HOST_PROMPT_CONTEXT_CAPABILITY, TURN_RECEIPT_CAPABILITY,
 };
-use super::{AgentConfig, AppToolLoading};
+pub(super) use super::session_start::Permissions;
+use super::session_start::{
+    PromptRejection, SessionCommand, SessionHandle, SessionStartOptions,
+};
+use super::AgentConfig;
 use agent_client_protocol::schema::{v1::*, ProtocolVersion};
 use agent_client_protocol::{
     AcpAgent, AcpAgentConfig, Agent, Client, ConnectionTo, UntypedMessage,
 };
-use pero_contracts::context::ContextReference;
 use pero_contracts::{
     composer_capabilities::AgentCapabilities,
-    project_agent::prompt::ProjectAgentPrompt,
     session_settings::SettingSelection,
     usage::{SessionUsage, UsageCost},
     HostEvent,
 };
 use serde_json::{json, Value};
 use std::{
-    collections::{HashMap, HashSet, VecDeque},
+    collections::VecDeque,
     future::Future,
     path::PathBuf,
     sync::{mpsc::Sender, Arc, Mutex},
@@ -30,57 +33,6 @@ use tokio::sync::{mpsc, oneshot};
 pub(super) const SETUP_TIMEOUT: Duration = Duration::from_secs(if cfg!(test) { 3 } else { 45 });
 const CANCEL_TIMEOUT: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 5 });
 const MAX_DEFERRED_COMMANDS: usize = 16;
-
-/// An authoritative rejection before this prompt crossed the ACP submission boundary.
-/// This is not inferred from error text or from the absence of a turn-start event.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum PromptRejection {
-    WorkspaceLease,
-}
-
-pub enum SessionCommand {
-    Science(super::science::ScienceRequest),
-    TeamBoard(super::TeamBoardRead),
-    McpSession { request: pero_contracts::mcp_session::McpSessionRequest, reply: Sender<HostEvent> },
-    Prompt(String),
-    PromptWithContext {
-        text: String,
-        context: Vec<ContextReference>,
-    },
-    Cancel,
-    Model(String),
-    Configure {
-        id: String,
-        value: String,
-    },
-    Authenticate(String),
-    Close,
-}
-pub(super) type Permissions = Arc<Mutex<HashMap<String, oneshot::Sender<Option<String>>>>>;
-
-#[derive(Default)]
-pub struct SessionStartOptions {
-    pub quiet_reconnect: bool,
-    pub initial_settings: Vec<SettingSelection>,
-    pub project_prompt: Option<ProjectAgentPrompt>,
-    pub app_tool_loading: Option<AppToolLoading>,
-    pub supervised_permission: Option<SupervisedPermission>,
-}
-
-pub struct SessionHandle {
-    app_approvals: Arc<Mutex<super::mcp_session::AppApprovals>>,
-    pub user_questions: Arc<super::QuestionInbox>,
-    pub mcp_runtime: Arc<Mutex<pero_contracts::mcp_runtime::McpRuntimeSession>>,
-    pub tx: mpsc::UnboundedSender<SessionCommand>,
-    pub permissions: Permissions,
-}
-
-impl SessionHandle {
-    pub fn revoke_mcp_binding(&self, binding: &str) {
-        self.app_approvals.lock().unwrap().revoke(binding, &self.permissions);
-    }
-}
 
 fn event(tx: &Sender<HostEvent>, thread: &str, kind: &str, text: impl Into<String>, data: Value) {
     let mut e = HostEvent::new(kind, None, text.into());
@@ -93,55 +45,8 @@ fn failure(message: &str) -> agent_client_protocol::Error {
     agent_client_protocol::Error::new(-32603, message)
 }
 
-pub fn start(
-    config: AgentConfig,
-    cwd: PathBuf,
-    thread: String,
-    tx: Sender<HostEvent>,
-) -> SessionHandle {
-    start_with_workspace_access(config, cwd, thread, tx, true, None, None, false, SessionStartOptions::default())
-}
 
-/// A scoped Desktop conversation may use the Host-selected App Use endpoint.
-pub fn start_app(
-    config: AgentConfig,
-    cwd: PathBuf,
-    thread: String,
-    tx: Sender<HostEvent>,
-    endpoint: super::AppUseEndpoint,
-) -> SessionHandle {
-    start_with_workspace_access(config, cwd, thread, tx, true, Some(endpoint), None, false, SessionStartOptions::default())
-}
-
-/// The independent Worker supervisor already owns this checkout's write lease.
-pub fn start_supervised(
-    config: AgentConfig,
-    cwd: PathBuf,
-    thread: String,
-    tx: Sender<HostEvent>,
-    permission: SupervisedPermission,
-) -> SessionHandle {
-    let options = SessionStartOptions { supervised_permission: Some(permission), ..Default::default() };
-    start_with_workspace_access(config, cwd, thread, tx, false, None, None, false, options)
-}
-
-/// Explicitly resume an existing ACP Session; never fall back to session/new.
-pub fn resume_app(config:AgentConfig,cwd:PathBuf,thread:String,tx:Sender<HostEvent>,app_use:Option<super::AppUseEndpoint>,session_id:String)->SessionHandle {
-    start_with_workspace_access(config,cwd,thread,tx,true,app_use,Some(session_id),false,SessionStartOptions::default())
-}
-
-/// Only an interactive Host with a mounted question UI opts into human input.
-pub fn start_interactive(config:AgentConfig,cwd:PathBuf,thread:String,tx:Sender<HostEvent>,app_use:Option<super::AppUseEndpoint>,resume_id:Option<String>)->SessionHandle {
-    start_interactive_configured(config,cwd,thread,tx,app_use,resume_id,SessionStartOptions::default())
-}
-
-/// Apply trusted inherited settings through the Agent's existing configuration
-/// acknowledgement before exposing readiness or admitting a queued prompt.
-pub fn start_interactive_configured(config:AgentConfig,cwd:PathBuf,thread:String,tx:Sender<HostEvent>,app_use:Option<super::AppUseEndpoint>,resume_id:Option<String>,options:SessionStartOptions)->SessionHandle {
-    start_with_workspace_access(config,cwd,thread,tx,true,app_use,resume_id,true,options)
-}
-
-fn start_with_workspace_access(
+pub(super) fn start_with_workspace_access(
     config: AgentConfig,
     cwd: PathBuf,
     thread: String,
@@ -209,13 +114,13 @@ fn start_with_workspace_access(
         // terminal state too, after preserving the established error/closed ordering.
         super::mcp_runtime::publish(&runtime_snapshot.lock().unwrap(), &tx);
     });
-    SessionHandle {
+    SessionHandle::new(
         app_approvals,
         user_questions,
         mcp_runtime,
-        tx: commands,
+        commands,
         permissions,
-    }
+    )
 }
 
 /// Queue commands rather than silently losing a follow-up or model change during a turn.
@@ -924,117 +829,6 @@ async fn run(
         .map_err(|error| error.to_string())
 }
 
-#[derive(Clone, Default)]
-enum ModelApi {
-    Config {
-        id: String,
-        available: HashSet<String>,
-    },
-    Legacy {
-        available: HashSet<String>,
-    },
-    #[default]
-    Unavailable,
-}
-
-impl ModelApi {
-    fn from_session(session: &Value) -> Self {
-        if let Some(config) = session["configOptions"].as_array().and_then(|options| {
-            options
-                .iter()
-                .find(|option| option["category"] == "model" || option["id"] == "model")
-        }) {
-            if let Some(id) = config["id"].as_str() {
-                let mut available = HashSet::new();
-                collect_model_options(&config["options"], &mut available);
-                return Self::Config {
-                    id: id.into(),
-                    available,
-                };
-            }
-        }
-        if let Some(models) = session["models"]["availableModels"].as_array() {
-            let available: HashSet<_> = models
-                .iter()
-                .filter_map(|model| model["modelId"].as_str().map(str::to_owned))
-                .collect();
-            if !available.is_empty() {
-                return Self::Legacy { available };
-            }
-        }
-        Self::Unavailable
-    }
-
-    fn request(
-        &self,
-        session_id: &SessionId,
-        model: &str,
-    ) -> agent_client_protocol::Result<UntypedMessage> {
-        let advertised = match self {
-            Self::Config { available, .. } | Self::Legacy { available } => {
-                available.contains(model)
-            }
-            Self::Unavailable => false,
-        };
-        if !advertised {
-            return Err(agent_client_protocol::Error::new(
-                -32602,
-                "Model is not advertised by this Agent",
-            ));
-        }
-        match self {
-            Self::Config { id, .. } => UntypedMessage::new(
-                "session/set_config_option",
-                SetSessionConfigOptionRequest::new(
-                    session_id.clone(),
-                    SessionConfigId::new(id.clone()),
-                    SessionConfigValueId::new(model.to_owned()),
-                ),
-            ),
-            Self::Legacy { .. } => UntypedMessage::new(
-                "session/set_model",
-                json!({ "sessionId": session_id, "modelId": model }),
-            ),
-            Self::Unavailable => unreachable!(),
-        }
-    }
-
-    fn apply_response(
-        &self,
-        session: &mut Value,
-        response: Value,
-        model: &str,
-    ) -> agent_client_protocol::Result<()> {
-        match self {
-            Self::Config { .. } => {
-                let parsed: SetSessionConfigOptionResponse = serde_json::from_value(response)
-                    .map_err(agent_client_protocol::Error::into_internal_error)?;
-                session["configOptions"] = serde_json::to_value(parsed.config_options)
-                    .map_err(agent_client_protocol::Error::into_internal_error)?;
-            }
-            Self::Legacy { .. } => {
-                if !response.is_object() {
-                    return Err(agent_client_protocol::Error::invalid_params());
-                }
-                session["models"]["currentModelId"] = json!(model);
-            }
-            Self::Unavailable => return Err(agent_client_protocol::Error::invalid_params()),
-        }
-        Ok(())
-    }
-}
-
-fn collect_model_options(options: &Value, available: &mut HashSet<String>) {
-    if let Some(options) = options.as_array() {
-        for option in options {
-            if let Some(value) = option["value"].as_str() {
-                available.insert(value.to_owned());
-            }
-            collect_model_options(&option["options"], available);
-        }
-    }
-}
-
 fn next_permission_id() -> String {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     format!(
@@ -1042,6 +836,14 @@ fn next_permission_id() -> String {
         NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     )
 }
+
+#[cfg(test)]
+pub(super) use super::configuration::SupervisedPermission;
+#[cfg(test)]
+pub(super) use super::session_start::{
+    resume_app, start, start_app, start_interactive, start_interactive_configured,
+    start_supervised,
+};
 
 #[cfg(test)]
 #[path = "../../../../tests/runtime/acp_lifecycle.rs"]

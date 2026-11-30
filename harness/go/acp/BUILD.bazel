@@ -18,6 +18,7 @@ go_library(
         "science.go",
         "scientific_review.go",
         "server.go",
+        "session_admission.go",
         "server_history.go",
         "stream.go",
         "team.go",
