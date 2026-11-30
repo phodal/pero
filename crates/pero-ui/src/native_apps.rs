@@ -443,6 +443,11 @@ impl NativeApps {
             info["slots"] = json!([]);
             return Ok(Response::builder().header("Content-Type","application/json").header("Cache-Control","no-store").body(serde_json::to_vec(&info)?)?);
         }
+        if path == "/host/capability/negotiate" {
+            anyhow::ensure!(method == "POST" && body.len() <= 256000, "Invalid Host request");
+            let call: Value = serde_json::from_slice(body)?;
+            return Ok(crate::capability_dispatch::negotiate_local(&call));
+        }
         if path == "/host/capability" {
             anyhow::ensure!(method == "POST" && body.len() <= 256000, "Invalid Host request");
             let call: Value = serde_json::from_slice(body)?;

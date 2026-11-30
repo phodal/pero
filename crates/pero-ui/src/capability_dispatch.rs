@@ -1,6 +1,10 @@
 //! Native half of the inventory dispatch. The table is
 //! `protocol/inventory/capabilities.json`. Routing is not a grant.
+#[cfg(feature = "native")]
+use pero_contracts::capability_wire::{Admission, admit, known_operations};
 use serde_json::{Map, Value, json};
+#[cfg(feature = "native")]
+use std::collections::BTreeSet;
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
@@ -219,6 +223,83 @@ pub fn admit_route(path: &str, body: &Value) -> Result<(), wry::http::Response<V
     direct_operation(path, body).map_err(|error| rejection_response(&error))
 }
 
+#[cfg(feature = "native")]
+fn remote_allow_pair(id: &str) -> Option<(String, String)> {
+    match id {
+        "device.files.pick" => Some(("device".into(), "pick".into())),
+        "device.files.transfer" => Some(("device".into(), "transfer".into())),
+        _ => {
+            let (capability, operation) = id.split_once('.')?;
+            if operation.contains('.') || capability.is_empty() || operation.is_empty() {
+                return None;
+            }
+            Some((capability.to_owned(), operation.to_owned()))
+        }
+    }
+}
+
+#[cfg(feature = "native")]
+fn local_negotiation_known() -> &'static BTreeSet<(String, String)> {
+    static KNOWN: OnceLock<BTreeSet<(String, String)>> = OnceLock::new();
+    KNOWN.get_or_init(|| {
+        let inventory: Value = serde_json::from_str(include_str!(
+            "../../../protocol/inventory/capabilities.json"
+        ))
+        .expect("capability inventory");
+        let corpus: Value = serde_json::from_str(include_str!(
+            "../../../protocol/fixtures/protocol-ready/corpus.json"
+        ))
+        .expect("protocol-ready corpus");
+        let mut known = known_operations(&inventory);
+        for id in corpus["remoteAllow"].as_array().into_iter().flatten() {
+            if let Some(pair) = id.as_str().and_then(remote_allow_pair) {
+                known.insert(pair);
+            }
+        }
+        known
+    })
+}
+
+#[cfg(feature = "native")]
+fn admission_code(result: Admission) -> &'static str {
+    match result {
+        Admission::Accepted => "accepted",
+        Admission::MissingVersion => "missing_version",
+        Admission::VersionMismatch => "version_mismatch",
+        Admission::UnknownOperation => "unknown_operation",
+        Admission::InvalidInput => "invalid_input",
+    }
+}
+
+/// Answer a CapabilityNegotiation on the local /host surface. Not a grant.
+#[cfg(feature = "native")]
+pub fn negotiate_local(value: &Value) -> wry::http::Response<Vec<u8>> {
+    let result = admit(value, local_negotiation_known());
+    if matches!(result, Admission::Accepted) {
+        return wry::http::Response::builder()
+            .status(200)
+            .header("Content-Type", "application/json")
+            .header("Cache-Control", "no-store")
+            .body(serde_json::to_vec(&json!({"outcome":"accepted","grant":false})).expect("admission"))
+            .expect("admission response");
+    }
+    let mut body = Map::new();
+    body.insert("code".into(), json!(admission_code(result)));
+    body.insert("message".into(), json!("capability negotiation refused"));
+    if let Some(capability) = value.get("capability").and_then(Value::as_str) {
+        body.insert("capability".into(), json!(capability));
+    }
+    if let Some(operation) = value.get("operation").and_then(Value::as_str) {
+        body.insert("operation".into(), json!(operation));
+    }
+    wry::http::Response::builder()
+        .status(403)
+        .header("Content-Type", "application/json")
+        .header("Cache-Control", "no-store")
+        .body(serde_json::to_vec(&Value::Object(body)).expect("negotiation error"))
+        .expect("negotiation error response")
+}
+
 #[cfg(all(test, feature = "native"))]
 mod native_adapter {
     use super::*;
@@ -289,6 +370,58 @@ mod native_adapter {
             finish(&apps, &requests, "agentrun", &case["forward"]);
             assert_eq!(response.join().unwrap().status(), 200, "{id}");
         }
+        assert!(requests.try_recv().is_err());
+    }
+
+    #[test]
+    fn native_shell_negotiates_protocol_ready_version_cases() {
+        let (host, requests) = mpsc::channel();
+        let (events, _) = async_channel::unbounded();
+        let apps = NativeApps::new(host, events, None);
+        let corpus: Value = serde_json::from_str(include_str!(
+            "../../../protocol/fixtures/protocol-ready/corpus.json"
+        ))
+        .unwrap();
+        for case in corpus["version"].as_array().unwrap() {
+            let id = case["id"].as_str().unwrap();
+            let body = json!({
+                "protocolVersion": case["protocolVersion"],
+                "capability": case["capability"],
+                "operation": case["operation"],
+                "declaredHost": [case["capability"]],
+                "advertised": true,
+            });
+            let response = spawn_serve(&apps, "/host/capability/negotiate", &body)
+                .join()
+                .unwrap();
+            let payload: Value = serde_json::from_slice(response.body()).unwrap();
+            let wire = if payload["outcome"] == "accepted" {
+                assert_eq!(response.status(), 200, "{id}");
+                assert_eq!(payload["grant"], false, "{id}");
+                "accepted"
+            } else {
+                assert_eq!(response.status(), 403, "{id}");
+                payload["code"].as_str().unwrap()
+            };
+            let outcome = match wire {
+                "accepted" => "ready",
+                "missing_version" | "version_mismatch" => "incompatible",
+                _ => "unsupported",
+            };
+            assert_eq!(outcome, case["outcome"].as_str().unwrap(), "{id}");
+        }
+        let missing = json!({
+            "capability": "paper",
+            "operation": "read",
+            "declaredHost": ["paper"],
+            "advertised": true,
+        });
+        let response = spawn_serve(&apps, "/host/capability/negotiate", &missing)
+            .join()
+            .unwrap();
+        assert_eq!(response.status(), 403);
+        let payload: Value = serde_json::from_slice(response.body()).unwrap();
+        assert_eq!(payload["code"], "missing_version");
         assert!(requests.try_recv().is_err());
     }
 

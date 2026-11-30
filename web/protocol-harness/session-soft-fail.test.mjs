@@ -40,6 +40,9 @@ async function sliceFetch(observeSequence) {
     const path = new URL(url, 'http://127.0.0.1').pathname;
     const method = init.method || 'GET';
     if (method === 'GET' && path === '/api/client/v1/me') return json(200, { role: 'client', projects: ['lab'] });
+    if (method === 'POST' && path === '/api/client/v1/capabilities/negotiate') {
+      return json(200, { outcome: 'accepted', grant: false });
+    }
     if (method === 'POST' && path === '/api/client/v1/projects/lab/app-resources/paper') {
       const body = JSON.parse(init.body);
       if (body.id === 'paper-1') return json(404, { error: 'missing' });

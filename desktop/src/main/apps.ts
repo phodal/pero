@@ -1,4 +1,5 @@
 import { capabilityErrorResponse, directOperation, dispatchEnvelope } from './capability-dispatch.mjs';
+import { negotiateLocal } from './capability-negotiate.mjs';
 import { NotebookProjectRequests } from './notebook-projects.ts';
 import { AppCanvasRequests } from './app-canvas.ts';
 import { DoclingSetup, doclingInput, doclingStatus } from './docling-runtime.ts';
@@ -296,6 +297,12 @@ export class DesktopApps {
       if (url.pathname === '/host/sdk') {
         if (request.method !== 'GET') return new Response('Method refused', {status:405});
         return Response.json({...await this.request<Record<string,unknown>>('sdkcontext', {name:url.hostname}),slots:['conversation']}, {headers:{'Cache-Control':'no-store'}});
+      }
+      if (url.pathname === '/host/capability/negotiate') {
+        if (request.method !== 'POST') return new Response('Method refused', { status: 405 });
+        const body = await request.text();
+        if (Buffer.byteLength(body) > 256000) return new Response('Host request too large', { status: 413 });
+        return negotiateLocal(JSON.parse(body));
       }
       if (url.pathname === '/host/capability') {
         if (request.method !== 'POST') return new Response('Method refused', {status:405});

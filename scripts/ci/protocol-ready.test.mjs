@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { capabilityOutcome, createCapabilitySnapshot } from '../../packages/app-sdk/src/capability-client.mjs';
+import { capabilityOutcome, createCapabilitySnapshot, wireAdmissionToOutcome } from '../../packages/app-sdk/src/capability-client.mjs';
 import { dispatchEnvelope } from '../../desktop/src/main/capability-dispatch.mjs';
+import { admitNegotiation, remoteNegotiationKnown } from '../../desktop/src/main/capability-negotiate.mjs';
 
 const root = new URL('../../', import.meta.url);
 const corpus = JSON.parse(readFileSync(new URL('protocol/fixtures/protocol-ready/corpus.json', root), 'utf8'));
@@ -49,6 +50,30 @@ test('version negotiation fails closed before a transport call', () => {
   }
 });
 
+test('wire admission maps to SDK outcomes and remote known matches corpus', () => {
+  assert.equal(wireAdmissionToOutcome('accepted'), 'ready');
+  assert.equal(wireAdmissionToOutcome('missing_version'), 'incompatible');
+  assert.equal(wireAdmissionToOutcome('version_mismatch'), 'incompatible');
+  assert.equal(wireAdmissionToOutcome('unknown_operation'), 'unsupported');
+  const known = remoteNegotiationKnown();
+  for (const item of corpus.version) {
+    const wire = admitNegotiation({
+      protocolVersion: item.protocolVersion,
+      capability: item.capability,
+      operation: item.operation,
+      declaredHost: [item.capability],
+      advertised: true,
+    }, known);
+    assert.equal(wireAdmissionToOutcome(wire), item.outcome, item.id);
+  }
+  assert.equal(admitNegotiation({
+    capability: 'paper', operation: 'read', declaredHost: ['paper'], advertised: true,
+  }, known), 'missing_version');
+  assert.equal(admitNegotiation({
+    protocolVersion: 1, capability: 'agent', operation: 'start', declaredHost: ['agent'], advertised: true,
+  }, known), 'unknown_operation');
+});
+
 test('local-only operations are not remote grants', () => {
   const local = new Set();
   const dotted = new Set();
@@ -77,6 +102,7 @@ test('local-only operations are not remote grants', () => {
   assert.match(clients, /runs\/observe/);
   assert.match(clients, /runs\/dispatch/);
   assert.match(clients, /device-handles/);
+  assert.match(clients, /capabilities\/negotiate/);
   assert.doesNotMatch(clients, /\/host\/app-agent/);
   const electron = readFileSync(new URL('desktop/src/main/capability-dispatch.mjs', root), 'utf8');
   const native = readFileSync(new URL('crates/pero-ui/src/capability_dispatch.rs', root), 'utf8');
@@ -85,7 +111,7 @@ test('local-only operations are not remote grants', () => {
   const harness = readFileSync(new URL('web/protocol-harness/session.mjs', root), 'utf8');
   assert.doesNotMatch(harness, /electron|capacitor|preload/);
   const exports = JSON.parse(readFileSync(new URL('packages/app-sdk/test/contracts/public-exports.json', root), 'utf8'));
-  for (const name of ['readPaperResource', 'observeRun', 'dispatchResearchRun', 'interpretDevicePick', 'planDeviceTransfer', 'capabilityOutcome']) {
+  for (const name of ['readPaperResource', 'observeRun', 'dispatchResearchRun', 'interpretDevicePick', 'planDeviceTransfer', 'capabilityOutcome', 'wireAdmissionToOutcome']) {
     assert.equal(exports.entries['.'].includes(name), true, name);
   }
 });
