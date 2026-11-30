@@ -184,26 +184,24 @@ func protocolNode(t *testing.T) string {
 	if bin := os.Getenv("PERO_NODE"); bin != "" {
 		return bin
 	}
-	if bin, err := exec.LookPath("node"); err == nil {
-		return bin
-	}
-	src := os.Getenv("TEST_SRCDIR")
-	if src == "" {
-		t.Fatal("node not found")
-	}
-	for _, pattern := range []string{
-		filepath.Join(src, "*", "bin", "nodejs", "bin", "node"),
-		filepath.Join(src, "*", "*", "bin", "nodejs", "bin", "node"),
-	} {
-		matches, err := filepath.Glob(pattern)
-		if err != nil {
-			continue
-		}
-		for _, match := range matches {
-			if info, err := os.Stat(match); err == nil && !info.IsDir() {
-				return match
+	if src := os.Getenv("TEST_SRCDIR"); src != "" {
+		for _, pattern := range []string{
+			filepath.Join(src, "*", "bin", "nodejs", "bin", "node"),
+			filepath.Join(src, "*", "*", "bin", "nodejs", "bin", "node"),
+		} {
+			matches, err := filepath.Glob(pattern)
+			if err != nil {
+				continue
+			}
+			for _, match := range matches {
+				if info, err := os.Stat(match); err == nil && !info.IsDir() {
+					return match
+				}
 			}
 		}
+	}
+	if bin, err := exec.LookPath("node"); err == nil {
+		return bin
 	}
 	t.Fatal("node not found")
 	return ""
