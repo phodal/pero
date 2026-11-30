@@ -25,9 +25,12 @@ def require_status(call, status):
 
 
 class ProjectDelivery:
-    def __init__(self, api, project, base, analysis, output):
+    def __init__(self, api, project, base, analysis, verifier_id, output):
         self.api, self.project, self.base, self.output = api, project, base, output
-        self.manifest = {"title": "Task Inbox archive and restore", "base_sha": base, "analysis": exact(analysis)}
+        self.manifest = {
+            "title": "Task Inbox archive and restore", "base_sha": base, "analysis": exact(analysis),
+            "verification_target": {"worker_id": verifier_id, "workspace_key": "verification", "agent_id": "inbox-verifier"},
+        }
         self.collection = f"/api/client/v1/projects/{project}/coding-deliveries"
         created = api.call("POST", self.collection, self.manifest, "archive-and-restore-delivery")
         self.id = created["id"]
@@ -88,23 +91,9 @@ class ProjectDelivery:
 
     def verify(self, worker, repo, wait, launch):
         label = "verify-reviewed-inbox"
-        operation = self.id + "-verify"
-        approved_patch = json.loads((self.output / "approval.json").read_text())["patch_sha256"]
-        task = self.api.call("POST", "/api/client/v1/tasks", {
-            "title": label, "prompt": "Run the independent Task Inbox verifier on the approved candidate.",
-            "acceptance": "Record the exact verified candidate and executed HTTP/SQLite checks.",
-            "project_id": self.project, "workspace_key": "verification", "agent_id": "inbox-verifier",
-            "tags": [f"delivery:{self.id}", f"candidate-sha256:{approved_patch}"],
-        }, operation + "-task")
-        dispatch_key = operation + "-dispatch"
-        run = self.api.call("POST", f"/api/client/v1/tasks/{task['id']}/dispatch",
-                            {"worker_id": worker[0]}, dispatch_key)
-        assert self.api.call("POST", f"/api/client/v1/tasks/{task['id']}/dispatch",
-                             {"worker_id": worker[0]}, dispatch_key)["id"] == run["id"]
-        ref = exact(run)
-        self.stage("verification", ref)
+        ref = self.api.call("GET", self.route)["verification"]
         params = {"instance_id": "inbox-verifier-" + uuid4().hex, "generation": ref["generation"]}
-        claim = worker[1].call("POST", "/api/worker/v1/claims",
+        claim = worker.call("POST", "/api/worker/v1/claims",
                                {"instance_id": params["instance_id"], "request_id": label})["run"]
         assert exact(claim) == ref
         route = f"/api/worker/v1/runs/{ref['run_id']}"
@@ -119,7 +108,7 @@ class ProjectDelivery:
             try:
                 verify.wait(timeout=1)
             except subprocess.TimeoutExpired:
-                renewal = worker[1].call("POST", route + "/renew", params)
+                renewal = worker.call("POST", route + "/renew", params)
                 if renewal.get("cancel_requested"):
                     verify.terminate()
                     verify.wait(timeout=8)
@@ -128,7 +117,7 @@ class ProjectDelivery:
             return "succeeded" if verify.returncode == 0 else "failed"
 
         outcome = wait(completion, "independent HTTP/SQLite verification", timeout=120)
-        worker[1].call("POST", route + "/complete", {**params, "outcome": outcome, "summary": "Independent Task Inbox verification"})
+        worker.call("POST", route + "/complete", {**params, "outcome": outcome, "summary": "Independent Task Inbox verification"})
         assert outcome == "succeeded", (self.output / "independent-verifier.log").read_text()
         self.attach("report", ref, report)
         return ref
