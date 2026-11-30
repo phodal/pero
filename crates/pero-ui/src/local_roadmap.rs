@@ -73,9 +73,11 @@ impl Workbench {
             return inspector_page("project-tasks", chrome)
                 .child(section_header("project-tasks-heading", self.t("nav.tasks"), [], chrome))
                 .child(settings_panel(div()
-                    .child(settings_message(
-                        self.t("research.directory_needed"), SettingMessage::Help, chrome,
-                    ).py(chrome.geo(pero_theme::SPACE_12)))
+                    .child(pero_theme::empty_state(
+                        self.t("research.directory_needed"),
+                        None,
+                        chrome,
+                    ))
                     .child(settings_actions([edit.into_any_element()], chrome))
                     .into_any_element(), chrome));
         }
@@ -330,8 +332,8 @@ impl Workbench {
                             .min_h_0()
                             .overflow_y_scroll()
                             .px(chrome.geo(pero_theme::SPACE_16))
-                            .when(visible.is_empty(), |el| el.child(section_message(
-                                self.t("roadmap.empty"), SettingMessage::Help, chrome,
+                            .when(visible.is_empty(), |el| el.child(pero_theme::empty_state(
+                                self.t("roadmap.empty"), None, chrome,
                             )))
                             .when(!visible.is_empty(), |el| el.child(
                                 pero_theme::list_surface(chrome).children(
@@ -365,17 +367,38 @@ impl Workbench {
                 el.child(
                     div().id("local-roadmap-detail").flex_1().min_h_0().overflow_y_scroll()
                         .p(chrome.geo(pero_theme::SPACE_16))
-                        .child(div().text_size(chrome.text(pero_theme::TYPE_HEADING))
-                            .font_weight(FontWeight::SEMIBOLD).whitespace_normal().child(item.title.clone()))
+                        .child({
+                            let (tone, status_key) = self.roadmap_status(item, &workspace, cx);
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(8.))
+                                .min_w_0()
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .text_ellipsis()
+                                        .text_size(chrome.text(pero_theme::TYPE_BODY))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .child(item.title.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .min_w_0()
+                                        .max_w(relative(0.4))
+                                        .text_ellipsis()
+                                        .text_size(chrome.text(pero_theme::TYPE_CAPTION))
+                                        .text_color(p.text_muted)
+                                        .child(format!("{}:{}", data.unwrap().path, item.line)),
+                                )
+                                .child(phase_tag(p, &self.t(status_key), tone))
+                        })
                         .when(!description.is_empty(), |el| el.child(div().mt(px(8.))
                             .whitespace_normal().child(description.to_owned())))
-                        .when_some(acceptance, |el, criterion| el.child(div().mt(px(16.))
-                            .child(div().text_size(chrome.text(pero_theme::TYPE_CAPTION)).text_color(p.text_muted)
-                                .child(self.t("remote.acceptance")))
-                            .child(div().mt(px(4.)).whitespace_normal().child(criterion.to_owned()))))
-                        .child(div().mt(px(12.)).text_size(chrome.text(pero_theme::TYPE_CAPTION))
-                            .text_color(p.text_muted).whitespace_normal()
-                            .child(format!("{}:{}  ·  {}", data.unwrap().path, item.line, item.headings.join(" / "))))
+                        .when_some(acceptance, |el, criterion| el.child(div().mt(px(16.)).flex().flex_col().gap(px(4.))
+                            .child(pero_theme::eyebrow(self.t("remote.acceptance"), chrome))
+                            .child(div().whitespace_normal().child(criterion.to_owned()))))
                         .when(item.checked, |el| {
                             el.child(
                                 div()
@@ -446,16 +469,6 @@ impl Workbench {
                                     )
                                 },
                             )
-                            .when_some(session, |el, chat| {
-                                el.child(div().mt(px(12.)).text_color(p.text_muted).child(self.t(
-                                    match chat.as_str() {
-                                        "running" | "connecting" => "roadmap.running",
-                                        "idle" => "roadmap.finished",
-                                        "auth_required" => "roadmap.auth_required",
-                                        _ => "roadmap.attention",
-                                    },
-                                )))
-                            })
                         }),
                 )
             })
