@@ -154,6 +154,23 @@ impl QuestionForm {
     }
 }
 
+impl crate::conversation::Conversation {
+    /// Remember a resolved request. A later roster render must not open it from a stale snapshot.
+    pub(crate) fn resolve_question(&mut self, request_id: &str) {
+        if request_id.is_empty() { return; }
+        if !self.resolved_questions.iter().any(|id| id == request_id) {
+            self.resolved_questions.push(request_id.to_owned());
+        }
+        self.user_questions.retain(|form| form.batch.request_id != request_id);
+    }
+
+    pub(crate) fn accepts_project_question(&self, request_id: &str) -> bool {
+        self.project_agent.as_ref().is_some_and(|binding| binding.parent_thread.is_some())
+            && !self.resolved_questions.iter().any(|id| id == request_id)
+            && !self.user_questions.iter().any(|form| form.batch.request_id == request_id)
+    }
+}
+
 impl ChatPanel {
     pub(crate) fn user_questions(
         &self,
@@ -180,15 +197,11 @@ impl ChatPanel {
 
     fn ensure_project_question(&mut self, thread_id: &str, question: &ProjectQuestion) {
         let Some(index) = self.chats.iter().position(|chat| chat.id == thread_id) else { return };
-        let (child, present, session_id) = {
+        if !self.chats[index].accepts_project_question(&question.request_id) { return; }
+        let session_id = {
             let chat = &self.chats[index];
-            (
-                chat.project_agent.as_ref().is_some_and(|binding| binding.parent_thread.is_some()),
-                chat.user_questions.iter().any(|form| form.batch.request_id == question.request_id),
-                if chat.session_id.is_empty() { thread_id.to_owned() } else { chat.session_id.clone() },
-            )
+            if chat.session_id.is_empty() { thread_id.to_owned() } else { chat.session_id.clone() }
         };
-        if !child || present { return; }
         let request = QuestionRequest {
             session_id,
             tool_call_id: question.tool_call_id.clone(),
@@ -444,5 +457,54 @@ impl ChatPanel {
             },
         ));
         cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{QuestionForm, QuestionRequest};
+    use crate::conversation::Conversation;
+    use pero_contracts::project_agent::ProjectSessionBinding;
+    use pero_contracts::user_questions::PendingQuestions;
+
+    fn form(id: &str) -> QuestionForm {
+        QuestionForm::new(PendingQuestions {
+            request_id: id.into(),
+            request: QuestionRequest {
+                session_id: "session".into(),
+                tool_call_id: "call".into(),
+                questions: vec![],
+            },
+        })
+    }
+
+    #[test]
+    fn resolved_child_question_stays_closed_while_the_snapshot_is_stale() {
+        for (name, is_child, resolve, present, request, want) in [
+            ("open child request hydrates", true, None, None, "q1", true),
+            ("resolved request stays closed", true, Some("q1"), Some("q1"), "q1", false),
+            ("a later request still hydrates", true, Some("q1"), None, "q2", true),
+            ("empty resolution does not close a request", true, Some(""), None, "q2", true),
+            ("an open form is not duplicated", true, None, Some("q1"), "q1", false),
+            ("the coordinator does not take a child question", false, None, None, "q1", false),
+        ] {
+            let mut chat = Conversation::new("thread".into(), "pero".into(), "Work".into());
+            let binding = ProjectSessionBinding::primary("p".into(), "Primary".into()).unwrap();
+            chat.project_agent = Some(if is_child {
+                binding.child("primary".into(), "Work".into()).unwrap()
+            } else {
+                binding
+            });
+            if let Some(id) = present {
+                chat.user_questions.push(form(id));
+            }
+            if let Some(id) = resolve {
+                chat.resolve_question(id);
+            }
+            assert_eq!(chat.accepts_project_question(request), want, "{name}");
+            if resolve == Some(request) && !request.is_empty() {
+                assert!(chat.user_questions.iter().all(|item| item.batch.request_id != request), "{name}");
+            }
+        }
     }
 }
