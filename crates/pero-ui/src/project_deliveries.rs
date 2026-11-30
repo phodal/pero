@@ -1,7 +1,7 @@
 use crate::{app::Workbench, cloud::Phase, remote::string};
 use gpui_kit::{
     component::{
-        Disableable, Sizable,
+        Disableable, Icon, Sizable,
         button::*,
         input::{Input, InputEvent, InputState},
         menu::{DropdownMenu, PopupMenuItem},
@@ -224,18 +224,13 @@ impl Workbench {
     }
 
     pub(crate) fn coding_delivery_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let palette = pero_theme::UiAppearance::global(cx).palette.clone();
+        let chrome = pero_theme::Chrome::from_app(cx);
+        let palette = chrome.palette;
         let ready = self
             .current_project(cx)
             .and_then(|project| project.shared_id)
             .is_some_and(|project| project == self.deliveries.project && self.remote.client());
-        div()
-            .id("project-deliveries")
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .px(px(pero_theme::WorkbenchStyle::PAGE))
-            .py(px(18.))
+        pero_theme::inspector_page("project-deliveries", chrome)
             .child(
                 div()
                     .max_w(px(880.))
@@ -244,22 +239,18 @@ impl Workbench {
                     .gap(px(12.))
                     .when(!ready, |el| {
                         el.child(
-                            div()
-                                .text_color(palette.text_muted)
-                                .child(self.t("delivery.connect")),
+                            pero_theme::section_message(
+                                self.t("delivery.connect"), pero_theme::SettingMessage::Help, chrome,
+                            ),
                         )
                     })
                     .when(ready, |el| {
                         el.child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(8.))
-                                .child(
-                                    Button::new("delivery-refresh")
-                                        .ghost()
-                                        .small()
-                                        .label(self.t("remote.refresh"))
+                            pero_theme::section_header("project-delivery-heading", self.t("delivery.title"), [
+                                    pero_theme::ghost_icon_button("delivery-refresh", chrome, cx)
+                                        .icon(Icon::default().path("icons/refresh.svg"))
+                                        .accessibility_label(self.t("remote.refresh"))
+                                        .tooltip(self.t("remote.refresh"))
                                         .relative()
                                         .child(
                                             self.view_bounds
@@ -269,13 +260,9 @@ impl Workbench {
                                         .disabled(self.deliveries.pending.is_some())
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.load_project_deliveries(cx)
-                                        })),
-                                )
-                                .child(
-                                    Button::new("delivery-create")
-                                        .primary()
-                                        .small()
-                                        .label(self.t("delivery.link"))
+                                        })).into_any_element(),
+                                    pero_theme::action_button("delivery-create", self.t("delivery.link"),
+                                        pero_theme::ActionKind::Primary, chrome, cx)
                                         .disabled(self.deliveries.pending.is_some())
                                         .on_click(cx.listener(|this, _, window, cx| {
                                             this.deliveries.request =
@@ -291,8 +278,8 @@ impl Workbench {
                                             this.deliveries.detail = Value::Null;
                                             this.deliveries.evidence = Value::Null;
                                             cx.notify();
-                                        })),
-                                ),
+                                        })).into_any_element(),
+                            ], chrome),
                         )
                         .when(!self.deliveries.error.is_empty(), |el| {
                             el.child(
@@ -309,7 +296,7 @@ impl Workbench {
                             )
                         })
                         .when(self.deliveries.request.is_some(), |el| {
-                            el.child(self.delivery_form(cx))
+                            el.child(pero_theme::settings_panel(self.delivery_form(cx).into_any_element(), chrome))
                         })
                         .when(self.deliveries.request.is_none(), |el| {
                             el.when(
@@ -318,19 +305,13 @@ impl Workbench {
                                     && self.deliveries.error.is_empty(),
                                 |el| {
                                     el.child(
-                                        div()
-                                            .relative()
-                                            .child(
-                                                self.view_bounds
-                                                    .projects
-                                                    .probe("delivery:empty".into()),
-                                            )
-                                            .text_color(palette.text_muted)
-                                            .child(self.t("delivery.empty")),
+                                        pero_theme::section_message(
+                                            self.t("delivery.empty"), pero_theme::SettingMessage::Help, chrome,
+                                        ).relative().child(self.view_bounds.projects.probe("delivery:empty".into())),
                                     )
                                 },
                             )
-                            .child(div().flex().flex_col().children(
+                            .when(!self.deliveries.records.is_empty(), |el| el.child(pero_theme::settings_rows(
                                 self.deliveries.records.iter().enumerate().map(
                                     |(index, record)| {
                                         let id = string(record, "id").to_owned();
@@ -349,10 +330,10 @@ impl Workbench {
                                             )
                                             .on_click(cx.listener(move |this, _, _, cx| {
                                                 this.open_delivery(id.clone(), cx)
-                                            }))
+                                            })).into_any_element()
                                     },
-                                ),
-                            ))
+                                ), chrome,
+                            )))
                             .when(!self.deliveries.next_cursor.is_empty(), |el| {
                                 el.child(Button::new("more-deliveries").ghost().small()
                                     .label(self.t("project.show_more")).disabled(self.deliveries.pending.is_some())
@@ -370,8 +351,9 @@ impl Workbench {
             )
     }
 
-    fn delivery_form(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let p = pero_theme::UiAppearance::global(cx).palette.clone();
+    fn delivery_form(&self, cx: &Context<Self>) -> impl IntoElement {
+        let chrome = pero_theme::Chrome::from_app(cx);
+        let p = chrome.palette;
         let title = self.deliveries.title.read(cx).value().trim().to_owned();
         let base = self.deliveries.baseline.read(cx).value().trim().to_owned();
         let valid_base = matches!(base.len(), 40 | 64)
@@ -384,14 +366,15 @@ impl Workbench {
             || self.deliveries.runs[0].is_none();
         let choices = &self.deliveries.choices;
         let workbench = cx.entity().downgrade();
-        div().id("project-delivery-form").flex().flex_col().gap(px(10.)).p(px(12.))
-            .border_1().border_color(p.border).rounded(px(8.))
-            .child(div().child(self.t("remote.title")))
-            .child(pero_theme::WorkbenchStyle::input(Input::new(&self.deliveries.title), cx).aria_label(self.t("remote.title")))
-            .child(div().child(self.t("delivery.baseline")))
-            .child(pero_theme::WorkbenchStyle::input(Input::new(&self.deliveries.baseline), cx).aria_label(self.t("delivery.baseline")))
+        div().id("project-delivery-form").flex().flex_col().gap(chrome.geo(pero_theme::SPACE_4))
+            .child(pero_theme::settings_field(self.t("remote.title"), None,
+                pero_theme::settings_input(Input::new(&self.deliveries.title), chrome, cx)
+                    .aria_label(self.t("remote.title")).into_any_element(), chrome))
+            .child(pero_theme::settings_field(self.t("delivery.baseline"), None,
+                pero_theme::settings_input(Input::new(&self.deliveries.baseline), chrome, cx)
+                    .aria_label(self.t("delivery.baseline")).into_any_element(), chrome))
             .when(choices.is_empty(), |el| el.child(div().text_color(p.text_muted).child(self.t("delivery.no_runs"))))
-            .child(div().flex().flex_wrap().gap(px(8.)).children(STAGES.into_iter().enumerate().map(|(slot, (_, label, _))| {
+            .child(div().px(chrome.geo(pero_theme::SPACE_16)).flex().flex_wrap().gap(px(8.)).children(STAGES.into_iter().enumerate().map(|(slot, (_, label, _))| {
                 let choices = choices.to_vec();
                 let workbench = workbench.clone();
                 let current = self.deliveries.runs[slot].as_ref();
@@ -426,8 +409,9 @@ impl Workbench {
                         menu
                     })
             })))
-            .child(div().flex().gap(px(6.))
-                .child(Button::new("save-delivery-link").primary().small().label(self.t("delivery.save"))
+            .child(pero_theme::settings_actions([
+                pero_theme::action_button("save-delivery-link", self.t("delivery.save"),
+                    pero_theme::ActionKind::Primary, chrome, cx)
                     .disabled(disabled)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let Some(request) = this.deliveries.request.as_ref() else { return; };
@@ -439,15 +423,17 @@ impl Workbench {
                         }
                         this.send_delivery(json!({"action":"remote_delivery_create","project":this.deliveries.project,"request_id":request,"manifest":manifest}), cx);
                         cx.notify();
-                    })))
-                .child(Button::new("cancel-delivery-link").ghost().small().label(self.t("delivery.cancel"))
+                    })).into_any_element(),
+                pero_theme::action_button("cancel-delivery-link", self.t("delivery.cancel"),
+                    pero_theme::ActionKind::Ghost, chrome, cx)
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.deliveries.request = None;
                         cx.notify();
-                    }))))
+                    })).into_any_element(),
+            ], chrome))
     }
 
-    fn delivery_detail(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn delivery_detail(&self, cx: &Context<Self>) -> impl IntoElement {
         let detail = &self.deliveries.detail;
         let p = pero_theme::UiAppearance::global(cx).palette.clone();
         let base = string(detail, "base_sha").to_owned();

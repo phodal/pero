@@ -6,12 +6,16 @@ use crate::{
 };
 use gpui_kit::{
     component::{
-        button::*,
         input::Input,
         *,
     },
     prelude::*,
     *,
+};
+use pero_theme::{
+    ActionKind, Chrome, SettingMessage, action_button, inspector_page, section_header, section_message,
+    settings_actions, settings_field, settings_input, settings_message, settings_panel,
+    settings_row, settings_rows,
 };
 use serde_json::{Value, json};
 
@@ -235,8 +239,8 @@ impl Workbench {
         cx.notify();
     }
 
-    fn project_view_tabs(&self, research: bool, cx: &mut Context<Self>) -> AnyElement {
-        let p = &pero_theme::UiAppearance::global(cx).palette.clone();
+    fn project_view_tabs(&self, research: bool, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
         div()
             .id("project-view-tabs")
             .role(Role::TabList)
@@ -244,7 +248,7 @@ impl Workbench {
             .flex()
             .items_center()
             .gap_x(px(pero_theme::SPACE_4))
-            .flex_shrink_0().flex_wrap().border_b(px(0.5)).border_color(p.border)
+            .flex_shrink_0().flex_wrap()
             .children(ProjectTab::ALL.into_iter().chain(
                     self.shared_web_source_target(cx).map(|_| ProjectTab::Campaigns)).enumerate()
                 .filter(|(_, tab)| *tab != ProjectTab::ResearchResources || research)
@@ -252,11 +256,10 @@ impl Workbench {
                 .map(|(i, tab)| {
                     let label = self.t(tab.label_key());
                     let selected = self.project_tab == tab;
-                    Button::new(("project-tab", i)).role(Role::Tab).ghost().small().flex_shrink_0()
-                        .h(px(pero_theme::UiAppearance::global(cx).typography.row_height()))
-                        .rounded_none().label(label).selected(selected).toggled(selected)
-                        .border_b_2().border_color(if selected { p.action } else { p.text.opacity(0.) })
-                        .accessibility_label(label).tooltip(label)
+                    let (button, _) = pero_theme::pane_view_tab(
+                        ("project-tab", i), self.t(tab.compact_label_key()), selected, chrome, window, cx,
+                    );
+                    button.flex_shrink_0().accessibility_label(label).tooltip(label)
                         .relative().child(self.view_bounds.projects.probe(format!("tab:{}", tab.label_key())))
                         .on_click(cx.listener(move |this, _, _, cx| this.select_project_view(tab, cx)))
                 }))
@@ -266,8 +269,7 @@ impl Workbench {
     pub(crate) fn project_tab_content(&self, narrow: bool, cx: &mut Context<Self>) -> AnyElement {
         match self.project_tab {
             ProjectTab::Overview => self.project_overview(self.current_project(cx).as_ref(), cx),
-            ProjectTab::ResearchResources => div().id("project-resource-tab").flex_1().min_h_0()
-                .flex().flex_col().overflow_y_scroll().child(self.research_resources(cx)).into_any_element(),
+            ProjectTab::ResearchResources => self.research_resources(cx),
             ProjectTab::Tasks => self.project_tasks(narrow, cx).into_any_element(),
             ProjectTab::Deliveries => self.coding_delivery_panel(cx).into_any_element(),
             ProjectTab::Campaigns => self.campaign_view(narrow, cx),
@@ -317,7 +319,7 @@ impl Workbench {
                     ))
                     .child(
                         div()
-                            .mt(px(8.)).child(self.project_view_tabs(is_research, cx)),
+                            .mt(px(8.)).child(self.project_view_tabs(is_research, window, cx)),
                     ),
             )
             .child(self.project_tab_content(narrow, cx))
@@ -325,267 +327,154 @@ impl Workbench {
     }
 
     fn project_sources(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let p = &pero_theme::UiAppearance::global(cx).palette.clone();
+        let chrome = Chrome::from_app(cx);
         let project = self.current_project(cx);
-        let repositories = self
-            .remote
-            .repositories()
-            .iter()
-            .filter(|repo| {
-                project
-                    .as_ref()
-                    .is_none_or(|project| project.contains_task(string(repo, "project_id")))
-            })
-            .collect::<Vec<_>>();
-        div()
-            .id("project-sources")
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .p(px(pero_theme::WorkbenchStyle::PAGE))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .child(
-                        div()
-                            .flex_1()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(self.t("project.sources")),
-                    )
-                    .when(self.remote.operator(), |el| {
-                        el.child(
-                            Button::new("project-sync")
-                                .outline()
-                                .small()
-                                .label(self.t("remote.sync_issues"))
-                                .disabled(
-                                    self.remote.loading()
-                                        || self.remote.data["github"]["running"] == true,
-                                )
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.command(json!({"action":"remote_sync_issues"}), cx)
-                                })),
-                        )
-                    }),
-            )
-            .when(repositories.is_empty(), |el| {
-                el.child(
-                    div()
-                        .py(px(12.))
-                        .text_color(p.text_muted)
-                        .child(self.t("project.no_sources")),
-                )
-            })
-            .children(repositories.iter().map(|repo| {
-                div()
-                    .py(px(8.))
-                    .border_b(px(0.5))
-                    .border_color(p.border)
-                    .child(format!(
-                        "{}/{}",
-                        string(repo, "owner"),
-                        string(repo, "repo")
-                    ))
-                    .child(
-                        div()
-                            .mt(px(4.))
-                            .text_size(
-                                pero_theme::UiAppearance::global(cx)
-                                    .text(pero_theme::TextRole::Caption),
-                            )
-                            .text_color(p.text_muted)
-                            .child(string(repo, "roadmap_path").to_string()),
-                    )
-            }))
+        let repositories = self.remote.repositories().iter().filter(|repo| {
+            project.as_ref().is_none_or(|project| project.contains_task(string(repo, "project_id")))
+        }).collect::<Vec<_>>();
+        let connections = action_button("project-source-connection", self.t("settings.connections"),
+            ActionKind::Ghost, chrome, cx)
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.show_settings_page(WorkbenchPage::Connections, window, cx);
+            }));
+        let sync = self.remote.operator().then(|| {
+            action_button("project-sync", self.t("remote.sync_issues"), ActionKind::Ghost, chrome, cx)
+                .disabled(self.remote.loading() || self.remote.data["github"]["running"] == true)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.command(json!({"action":"remote_sync_issues"}), cx)
+                }))
+                .into_any_element()
+        });
+        let header = section_header("project-repositories-heading", self.t("project.repositories"),
+            sync.into_iter().chain([connections.into_any_element()]), chrome);
+        let repositories = if repositories.is_empty() {
+            let message = if self.remote.configured() && self.remote.loading() {
+                self.t("remote.loading")
+            } else {
+                self.t("project.no_sources")
+            };
+            section_message(message, SettingMessage::Help, chrome)
+        } else {
+            settings_rows(repositories.iter().enumerate().map(|(index, repo)| {
+                let slug = format!("{}/{}", string(repo, "owner"), string(repo, "repo"));
+                let roadmap = string(repo, "roadmap_path");
+                settings_row(slug, (!roadmap.is_empty()).then(|| SharedString::from(roadmap.to_owned())),
+                    None, div().into_any_element(), chrome)
+                    .id(("project-repository", index)).into_any_element()
+            }), chrome)
+        };
+        inspector_page("project-sources", chrome)
+            .child(div().flex().flex_col().gap(chrome.geo(pero_theme::SPACE_8))
+                .child(header).child(repositories))
             .child(self.pull_request_index(cx))
-            .child(
-                div().mt(px(pero_theme::WorkbenchStyle::SECTION)).child(
-                    Button::new("project-source-connection")
-                        .ghost()
-                        .small()
-                        .label(self.t("settings.connections"))
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.show_settings_page(WorkbenchPage::Connections, window, cx);
-                        })),
-                ),
-            )
     }
 
     fn project_execution(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let p = &pero_theme::UiAppearance::global(cx).palette.clone();
+        let chrome = Chrome::from_app(cx);
         let project = self.current_project(cx);
-        let workers = self
-            .remote
-            .workers()
-            .iter()
-            .filter(|worker| {
-                project.as_ref().is_none_or(|project| {
-                    worker["projects"].as_array().is_some_and(|ids| {
-                        ids.iter()
-                            .any(|id| project.shared_id.as_deref() == id.as_str())
-                    })
+        let workers = self.remote.workers().iter().filter(|worker| {
+            project.as_ref().is_none_or(|project| {
+                worker["projects"].as_array().is_some_and(|ids| {
+                    ids.iter().any(|id| project.shared_id.as_deref() == id.as_str())
                 })
             })
-            .collect::<Vec<_>>();
-        div()
-            .id("project-execution")
-            .id("project-execution-scroll")
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .p(px(pero_theme::WorkbenchStyle::PAGE))
-            .child(
-                div()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(self.t("project.workspace")),
-            )
-            .child(
-                div().mt(px(8.)).text_color(p.text_muted).child(
-                    project
-                        .as_ref()
-                        .and_then(|project| project.workspace.clone())
-                        .unwrap_or_else(|| self.t("project.no_workspace").into()),
-                ),
-            )
-            .child(
-                div()
-                    .mt(px(pero_theme::WorkbenchStyle::SECTION))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(self.t("nav.workers")),
-            )
-            .when(workers.is_empty(), |el| {
-                el.child(
-                    div()
-                        .py(px(8.))
-                        .text_color(p.text_muted)
-                        .child(self.t("project.no_workers")),
-                )
-            })
-            .children(workers.iter().map(|worker| {
-                div()
-                    .py(px(12.))
-                    .border_b(px(0.5))
-                    .border_color(p.border)
-                    .child(string(worker, "name").to_string())
-            }))
-            .child(
-                div()
-                    .mt(px(pero_theme::WorkbenchStyle::SECTION))
-                    .text_color(p.text_muted)
-                    .whitespace_normal()
-                    .child(self.t("project.environment_limit")),
-            )
-            .child(
-                div().mt(px(16.)).child(
-                    Button::new("project-resource-settings")
-                        .outline()
-                        .small()
-                        .label(self.t("settings.resources"))
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.show_settings_page(WorkbenchPage::Workers, window, cx);
-                        })),
-                ),
-            )
+        }).collect::<Vec<_>>();
+        let path = project.and_then(|project| project.workspace)
+            .unwrap_or_else(|| self.t("project.no_workspace").into());
+        let manage = action_button("project-resource-settings", self.t("project.manage_workers"),
+            ActionKind::Ghost, chrome, cx)
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.show_settings_page(WorkbenchPage::Workers, window, cx);
+            }));
+        let directory = settings_panel(
+            settings_row(self.t("project.workspace"), Some(path.into()), None,
+                div().into_any_element(), chrome).into_any_element(), chrome);
+        let worker_rows = if workers.is_empty() {
+            let message = match (self.remote.configured(), self.remote.loading()) {
+                (false, _) => self.t("project.workers_sign_in"),
+                (true, true) => self.t("remote.loading"),
+                (true, false) => self.t("project.no_workers"),
+            };
+            section_message(message, SettingMessage::Help, chrome)
+        } else {
+            settings_rows(workers.iter().enumerate().map(|(index, worker)| {
+                settings_row(string(worker, "name").to_owned(), None, None,
+                    div().into_any_element(), chrome)
+                    .id(("project-worker", index)).into_any_element()
+            }), chrome)
+        };
+        inspector_page("project-execution-scroll", chrome)
+            .child(directory)
+            .child(div().flex().flex_col().gap(chrome.geo(pero_theme::SPACE_8))
+                .child(section_header("project-workers-heading", self.t("nav.workers"),
+                    [manage.into_any_element()], chrome))
+                .child(worker_rows))
     }
 
     fn project_settings(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let p = &pero_theme::UiAppearance::global(cx).palette.clone();
+        use crate::settings_menu::PreferenceSaveState;
+        let chrome = Chrome::from_app(cx);
         let project = self.current_project(cx);
-        div()
-            .id("project-settings")
-            .flex_1()
-            .min_w_0()
-            .min_h_0()
-            .overflow_y_scroll()
-            .p(px(pero_theme::WorkbenchStyle::PAGE))
-            .flex()
-            .flex_col()
-            .items_start()
-            .gap(px(12.))
-            .when(self.saved_research_project().is_some(), |el| el.child(
-                Button::new("edit-project-details").ghost().label(self.t("research.edit_details"))
-                    .on_click(cx.listener(|this, _, window, cx| {
+        let saving = self.preferences_status == PreferenceSaveState::Saving;
+        let page = inspector_page("project-settings", chrome);
+        let Some(project) = project else {
+            return page.child(section_message(
+                self.t("project.choose_first"), SettingMessage::Help, chrome,
+            ));
+        };
+        let details = self.saved_research_project().map(|_| {
+            let edit = action_button("edit-project-details", self.t("research.edit_details"),
+                ActionKind::Ghost, chrome, cx)
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.select_project_view(ProjectTab::Overview, cx);
+                    this.edit_research_project(crate::research_projects::ProjectEdit::Details, window, cx);
+                }));
+            settings_panel(settings_row(project.name.clone(), None, None, edit.into_any_element(),
+                chrome).into_any_element(), chrome)
+        });
+        let mut binding = div().flex().flex_col();
+        if project.workspace.is_some() {
+            let input = settings_input(Input::new(&self.project_binding), chrome, cx)
+                .aria_label(self.t("project.binding"))
+                .accessibility_id("project.binding")
+                .w_full();
+            let save = action_button("save-project-binding", self.t(if saving {
+                "project.saving"
+            } else {
+                "project.save"
+            }), ActionKind::Primary, chrome, cx)
+                .disabled(saving)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    if let Some(workspace) = this.current_project(cx).and_then(|project| project.workspace) {
+                        let id = this.project_binding.read(cx).value().trim().to_string();
+                        let mut preferences = this.preferences.clone();
+                        preferences.bind(workspace, id);
+                        this.save_preferences(preferences, cx);
+                    }
+                }));
+            binding = binding
+                .child(settings_field(self.t("project.binding"), Some(self.t("project.binding_hint").into()),
+                    input.into_any_element(), chrome))
+                .child(settings_actions([save.into_any_element()], chrome));
+            if self.preferences_status == PreferenceSaveState::Saved {
+                binding = binding.child(settings_message(self.t("project.saved"), SettingMessage::Success, chrome)
+                    .id("project-binding-saved").role(Role::Status));
+            }
+        } else {
+            let folder = action_button("bind-project-folder", self.t("project.open_folder"),
+                ActionKind::Ghost, chrome, cx)
+                .on_click(cx.listener(|this, _, window, cx| {
+                    if this.saved_research_project().is_some() {
                         this.select_project_view(ProjectTab::Overview, cx);
                         this.edit_research_project(crate::research_projects::ProjectEdit::Details, window, cx);
-                    }))))
-            .child(
-                div()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(self.t("project.binding")),
-            )
-            .child(
-                div()
-                    .text_color(p.text_muted)
-                    .whitespace_normal()
-                    .child(self.t("project.binding_hint")),
-            )
-            .when(
-                project
-                    .as_ref()
-                    .is_some_and(|project| project.workspace.is_some()),
-                |el| {
-                    el.child(
-                        pero_theme::WorkbenchStyle::input(Input::new(&self.project_binding), cx)
-                            .aria_label(self.t("project.binding"))
-                            .accessibility_id("project.binding")
-                            .w(px(320.))
-                            .max_w_full(),
-                    )
-                    .child(
-                        Button::new("save-project-binding")
-                            .primary()
-                            .small()
-                            .label(self.t(match self.preferences_status {
-                                crate::settings_menu::PreferenceSaveState::Saving => {
-                                    "project.saving"
-                                }
-                                crate::settings_menu::PreferenceSaveState::Saved => "project.saved",
-                                crate::settings_menu::PreferenceSaveState::Idle => "project.save",
-                            }))
-                            .disabled(
-                                self.preferences_status
-                                    == crate::settings_menu::PreferenceSaveState::Saving,
-                            )
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                let Some(workspace) = this
-                                    .current_project(cx)
-                                    .and_then(|project| project.workspace)
-                                else {
-                                    return;
-                                };
-                                let id = this.project_binding.read(cx).value().trim().to_string();
-                                let mut preferences = this.preferences.clone();
-                                preferences.bind(workspace, id);
-                                this.save_preferences(preferences, cx);
-                            })),
-                    )
-                },
-            )
-            .when(
-                project
-                    .as_ref()
-                    .is_some_and(|project| project.workspace.is_none()),
-                |el| {
-                    el.child(
-                        Button::new("bind-project-folder")
-                            .outline()
-                            .label(self.t("project.open_folder"))
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                if this.saved_research_project().is_some() {
-                                    this.select_project_view(ProjectTab::Overview, cx);
-                                    this.edit_research_project(crate::research_projects::ProjectEdit::Details, window, cx);
-                                } else {
-                                    this.pending_project_workspace = true;
-                                    this.command(json!({"action":"choose_workspace"}), cx);
-                                }
-                            })),
-                    )
-                },
-            )
-            .when(project.is_none(), |el| {
-                el.child(div().child(self.t("project.choose_first")))
-            })
+                    } else {
+                        this.pending_project_workspace = true;
+                        this.command(json!({"action":"choose_workspace"}), cx);
+                    }
+                }));
+            binding = binding.child(settings_row(self.t("project.binding"),
+                Some(self.t("project.no_workspace").into()), None, folder.into_any_element(), chrome));
+        }
+        page.children(details).child(settings_panel(binding.into_any_element(), chrome))
     }
 }

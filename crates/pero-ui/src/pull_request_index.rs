@@ -9,6 +9,7 @@ use pero_contracts::pull_request::{
     PullRequestList, PullRequestListState, PullRequestRef, PullRequestStatus, PullRequestSummary,
     RepositoryName, opened_ago, opened_day, present_statuses,
 };
+use pero_theme::{Chrome, SettingMessage, section_header, section_message, settings_message, settings_rows};
 use serde_json::json;
 
 #[derive(Default)]
@@ -120,7 +121,8 @@ impl Workbench {
     }
 
     pub(crate) fn pull_request_index(&self, cx: &mut Context<Self>) -> AnyElement {
-        let p = &pero_theme::UiAppearance::global(cx).palette.clone();
+        let chrome = Chrome::from_app(cx);
+        let p = chrome.palette;
         let repositories = self.listed_repositories(cx);
         let selected = if repositories.iter().any(|name| name == &self.pull_request_index.repository)
         {
@@ -129,24 +131,11 @@ impl Workbench {
             repositories.first().cloned().unwrap_or_default()
         };
         let state = self.pull_request_index.state;
-        let mut column = div()
-            .mt(px(pero_theme::WorkbenchStyle::SECTION))
-            .flex()
-            .flex_col()
-            .gap(px(8.))
-            .child(
-                div()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(self.t("pr.list")),
-            );
+        let mut column = div().id("project-pull-requests").flex().flex_col()
+            .gap(chrome.geo(pero_theme::SPACE_8))
+            .child(section_header("project-pull-requests-heading", self.t("pr.list"), [], chrome));
         if repositories.is_empty() {
-            return column
-                .child(
-                    div()
-                        .text_color(p.text_muted)
-                        .child(self.t("pr.list_empty")),
-                )
-                .into_any_element();
+            return column.child(section_message(self.t("pr.list_empty"), SettingMessage::Help, chrome)).into_any_element();
         }
         if repositories.len() > 1 {
             column = column.child(div().flex().flex_wrap().gap(px(4.)).children(
@@ -181,11 +170,12 @@ impl Workbench {
                 }),
         ));
         if self.pull_request_index.pending.is_some() {
-            column = column.child(div().text_color(p.text_muted).child(self.t("pr.loading")));
+            column = column.child(settings_message(self.t("pr.loading"), SettingMessage::Status, chrome)
+                .id("project-pull-requests-loading").role(Role::Status));
         }
-        if let Some(error) = &self.pull_request_index.error {
-            let _ = error;
-            column = column.child(div().text_color(p.error).child(self.t("pr.list_failed")));
+        if self.pull_request_index.error.is_some() {
+            column = column.child(settings_message(self.t("pr.list_failed"), SettingMessage::Error, chrome)
+                .id("project-pull-requests-error").role(Role::Alert));
         }
         if self.pull_request_index.pending.is_none()
             && self.pull_request_index.error.is_none()
@@ -196,11 +186,7 @@ impl Workbench {
                 .eq_ignore_ascii_case(&selected)
             && !selected.is_empty()
         {
-            column = column.child(
-                div()
-                    .text_color(p.text_muted)
-                    .child(self.t("pr.list_empty")),
-            );
+            column = column.child(section_message(self.t("pr.list_empty"), SettingMessage::Help, chrome));
         }
         let rows: Vec<ListedRow> = self
             .pull_request_index
@@ -228,7 +214,7 @@ impl Workbench {
             if headed {
                 column = column.child(div().text_color(p.text_muted).child(self.t(status.key())));
             }
-            for row in rows.iter().filter(|row| row.status == status) {
+            column = column.child(settings_rows(rows.iter().filter(|row| row.status == status).map(|row| {
                 let reference = row.reference.clone();
                 let status_label = self.t(row.status.key()).to_owned();
                 let opened = opened_phrase(&row.opened_at, |key| self.t(key));
@@ -246,31 +232,27 @@ impl Workbench {
                 .chain(blocked.clone())
                 .collect::<Vec<_>>()
                 .join("\n");
-                column = column.child(
-                    Button::new(("pr-row", row.index))
-                        .ghost()
-                        .small()
-                        .w_full()
-                        .justify_start()
-                        .tooltip(tooltip)
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.open_pull_request(reference.clone(), window, cx);
-                        }))
-                        .child(status_mark(row.status, cx))
-                        .children(author_face(&row.author))
-                        .child(row.number.clone())
-                        .child(
-                            div()
-                                .flex_1()
-                                .text_left()
-                                .overflow_hidden()
-                                .child(row.title.clone()),
-                        )
-                        .child(format!("+{} −{}", row.additions, row.deletions))
-                        .children(blocked)
-                        .children(opened),
-                );
-            }
+                let title = format!("{} {}", row.number, row.title);
+                let meta = [format!("+{} −{}", row.additions, row.deletions)]
+                    .into_iter().chain(opened).chain(blocked).collect::<Vec<_>>().join(" · ");
+                Button::new(("pr-row", row.index))
+                    .ghost()
+                    .w_full()
+                    .h(chrome.text(pero_theme::TYPE_BODY) + chrome.text(pero_theme::TYPE_CAPTION) + px(24.))
+                    .justify_start()
+                    .tooltip(tooltip)
+                    .accessibility_label(title.clone())
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.open_pull_request(reference.clone(), window, cx);
+                    }))
+                    .child(status_mark(row.status, cx))
+                    .children(author_face(&row.author))
+                    .child(div().flex_1().min_w_0().flex().flex_col().items_start()
+                        .child(div().w_full().text_ellipsis().text_size(chrome.text(pero_theme::TYPE_BODY)).child(title))
+                        .child(div().w_full().text_ellipsis().text_size(chrome.text(pero_theme::TYPE_CAPTION))
+                            .text_color(p.text_muted).child(meta)))
+                    .into_any_element()
+            }), chrome));
         }
         column.into_any_element()
     }

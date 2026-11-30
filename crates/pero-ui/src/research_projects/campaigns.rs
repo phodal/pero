@@ -338,43 +338,20 @@ impl Workbench {
                     .or(Some(&d.phase))
             })
         };
-        let header = div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap(px(12.))
-            .child(
-                div()
-                    .id("campaign-phase")
-                    .role(Role::Status)
-                    .text_size(chrome.text(pero_theme::TYPE_BODY))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(phase.map_or_else(
-                        || self.t("campaign.title"),
-                        |phase| self.campaign_status(phase),
-                    )),
-            )
-            .child(
-                Button::new("campaign-refresh")
-                    .small()
-                    .ghost()
-                    .icon(Icon::default().path("icons/refresh.svg"))
-                    .accessibility_label(self.t("remote.refresh"))
-                    .tooltip(self.t("remote.refresh"))
-                    .disabled(pending)
-                    .on_click(cx.listener(|this, _, _, cx| this.refresh_campaigns(cx))),
-            );
+        let refresh = pero_theme::ghost_icon_button("campaign-refresh", chrome, cx)
+            .icon(Icon::default().path("icons/refresh.svg"))
+            .accessibility_label(self.t("remote.refresh"))
+            .tooltip(self.t("remote.refresh"))
+            .disabled(pending)
+            .on_click(cx.listener(|this, _, _, cx| this.refresh_campaigns(cx)));
+        let status = phase.map(|phase| {
+            pero_theme::badge(self.campaign_status(phase), chrome)
+                .id("campaign-phase").role(Role::Status).into_any_element()
+        });
         let inventory = view.inventory.as_deref().filter(|_| current);
-        div()
-            .id("project-campaigns")
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .p(px(pero_theme::WorkbenchStyle::PAGE))
-            .flex()
-            .flex_col()
-            .gap(px(16.))
-            .child(header)
+        pero_theme::inspector_page("project-campaigns", chrome)
+            .child(pero_theme::section_header("project-campaign-heading", self.t("campaign.title"),
+                status.into_iter().chain([refresh.into_any_element()]), chrome))
             .when(stale, |el| {
                 el.child(
                     div()
@@ -406,9 +383,9 @@ impl Workbench {
             })
             .when(inventory.is_some_and(<[_]>::is_empty) && !pending, |el| {
                 el.child(
-                    div()
-                        .text_color(p.text_muted)
-                        .child(self.t("campaign.empty")),
+                    pero_theme::section_message(
+                        self.t("campaign.empty"), pero_theme::SettingMessage::Help, chrome,
+                    ),
                 )
             })
             .when(!current && !pending, |el| {
