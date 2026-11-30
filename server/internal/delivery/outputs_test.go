@@ -121,6 +121,18 @@ func TestDeliveryTransitions(t *testing.T) {
 			cleared.VerificationTarget = nil
 			return state.Append(cleared, Run{})
 		}, nil},
+		{"setting a target cannot also attach a manually dispatched Run", func(state State) error {
+			next := state.Manifest
+			next.VerificationTarget = &target
+			next.Verification = &verify
+			return state.Append(next, bound)
+		}, ErrConflict},
+		{"a manual Run cannot become an approval-dispatched Run by adding a target", func(state State) error {
+			state.Verification = &verify
+			next := state.Manifest
+			next.VerificationTarget = &target
+			return state.Append(next, bound)
+		}, ErrConflict},
 		{"decided delivery freezes the verification target", func(state State) error {
 			state.VerificationTarget = &target
 			state.Decision = &Decision{Review: review, ReviewerID: "reviewer"}

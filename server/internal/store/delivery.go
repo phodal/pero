@@ -220,9 +220,6 @@ func (s *Store) ClientWriteDelivery(ctx context.Context, client *Client, project
 		if err != nil {
 			return DeliveryRecord{}, err
 		}
-		if err := requireChangedVerificationTarget(ctx, tx, project, prior.VerificationTarget, manifest.VerificationTarget); err != nil {
-			return DeliveryRecord{}, err
-		}
 		state, err := loadDeliveryState(ctx, tx, prior)
 		if err != nil {
 			return DeliveryRecord{}, err
@@ -234,6 +231,11 @@ func (s *Store) ClientWriteDelivery(ctx context.Context, client *Client, project
 		if err := state.Append(manifest, verification); err != nil {
 			return DeliveryRecord{}, deliveryError(err)
 		}
+		if target := manifest.VerificationTarget; target != nil && (prior.VerificationTarget == nil || *prior.VerificationTarget != *target) {
+			if err := requireProjectWorker(ctx, tx, project, target); err != nil {
+				return DeliveryRecord{}, err
+			}
+		}
 		entry, err = readDelivery(tx.QueryRow(ctx, "UPDATE project_deliveries SET manifest=$2 WHERE id=$1 RETURNING "+deliveryColumns, id, raw))
 		if err != nil {
 			return DeliveryRecord{}, err
@@ -241,9 +243,6 @@ func (s *Store) ClientWriteDelivery(ctx context.Context, client *Client, project
 		return entry, tx.Commit(ctx)
 	}
 
-	if err := requireProjectWorker(ctx, tx, project, manifest.VerificationTarget); err != nil {
-		return DeliveryRecord{}, err
-	}
 	if request == "" || len(request) > 128 {
 		return DeliveryRecord{}, ErrDeliveryInput
 	}
@@ -255,6 +254,9 @@ func (s *Store) ClientWriteDelivery(ctx context.Context, client *Client, project
 	}
 	if prior != "" {
 		return readDelivery(tx.QueryRow(ctx, "SELECT "+deliveryColumns+" FROM project_deliveries WHERE project_id=$1 AND id=$2", project, prior))
+	}
+	if err := requireProjectWorker(ctx, tx, project, manifest.VerificationTarget); err != nil {
+		return DeliveryRecord{}, err
 	}
 	id = newID("delivery")
 	entry, err = readDelivery(tx.QueryRow(ctx, "INSERT INTO project_deliveries(id,project_id,owner_id,manifest) VALUES($1,$2,$3,$4) RETURNING "+deliveryColumns,
@@ -268,35 +270,21 @@ func (s *Store) ClientWriteDelivery(ctx context.Context, client *Client, project
 	return entry, tx.Commit(ctx)
 }
 
-// requireProjectWorker accepts a nil target. A non-nil target must name a Worker
-// that exists and lists this Project; temporary ineligibility is checked later
+// requireProjectWorker accepts a nil target. A configured Worker must have an
+// effective grant for this Project. Temporary ineligibility is checked later
 // at approval dispatch so a briefly unavailable Worker can be retried.
 func requireProjectWorker(ctx context.Context, tx pgx.Tx, project string, target *DeliveryVerificationTarget) error {
 	if target == nil {
 		return nil
 	}
-	var projects []string
-	err := tx.QueryRow(ctx, `SELECT projects FROM workers WHERE id=$1`, target.WorkerID).Scan(&projects)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return ErrNotFound
-	}
+	admission, err := readWorkerAdmission(ctx, tx, target.WorkerID, false)
 	if err != nil {
 		return err
 	}
-	if !slices.Contains(projects, project) {
+	if !slices.Contains(admission.projects, project) {
 		return ErrForbidden
 	}
 	return nil
-}
-
-func requireChangedVerificationTarget(ctx context.Context, tx pgx.Tx, project string, prior, next *DeliveryVerificationTarget) error {
-	if next == nil {
-		return nil
-	}
-	if prior != nil && *prior == *next {
-		return nil
-	}
-	return requireProjectWorker(ctx, tx, project, next)
 }
 
 func (s *Store) ClientDeliveryEvidence(ctx context.Context, client *Client, project, id, kind string) (artifacts.Entry, error) {

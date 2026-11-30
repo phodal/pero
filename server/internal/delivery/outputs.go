@@ -115,10 +115,9 @@ func (state State) Append(next Manifest, run Run) error {
 	if len(state.Outputs) != 0 && next.hasArtifacts() {
 		return ErrConflict
 	}
-	// With a verification_target, only the approval transaction may attach
-	// Verification; manual Append is rejected here so permitsVerification can
-	// trust the tag check alone for auto-dispatched Runs.
-	if state.VerificationTarget != nil && state.Verification == nil && next.Verification != nil {
+	// Only approval can establish a verification Run for a configured target.
+	if next.Verification != nil && (state.VerificationTarget != nil || next.VerificationTarget != nil) &&
+		(state.Verification == nil || state.VerificationTarget == nil) {
 		return ErrConflict
 	}
 	if _, managed := state.Outputs[Proposal]; managed && state.Verification == nil && next.Verification != nil && !state.permitsVerification(run) {

@@ -464,7 +464,7 @@ func TestProjectDeliveryVerificationSurvivesLostReply(t *testing.T) {
 	digest := func(content string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(content))) }
 	base, patch := strings.Repeat("a", 40), strings.Repeat("x", 64*1024-1)+"\n"
 	manifest := store.DeliveryManifest{Title: "Durable verification", BaseSHA: base, Analysis: &analysis, Implementation: &implementation,
-		VerificationTarget: &store.DeliveryVerificationTarget{WorkerID: verifier.ID, WorkspaceKey: "verify", AgentID: "fixture"}}
+		VerificationTarget: &store.DeliveryVerificationTarget{WorkerID: coder.ID, WorkspaceKey: "verify", AgentID: "fixture"}}
 	collection := "/api/client/v1/projects/project/coding-deliveries"
 	missing := manifest
 	missing.VerificationTarget = &store.DeliveryVerificationTarget{WorkerID: "worker_missing", WorkspaceKey: "verify", AgentID: "fixture"}
@@ -479,9 +479,8 @@ func TestProjectDeliveryVerificationSurvivesLostReply(t *testing.T) {
 	created := parse[store.DeliveryRecord](t, request(t, server, "POST", collection, owner, manifest, "delivery", 200))
 	route := collection + "/" + created.ID
 	changedTarget := manifest
-	changedTarget.VerificationTarget = &store.DeliveryVerificationTarget{WorkerID: coder.ID, WorkspaceKey: "verification", AgentID: "fixture"}
+	changedTarget.VerificationTarget = &store.DeliveryVerificationTarget{WorkerID: verifier.ID, WorkspaceKey: "verification", AgentID: "fixture"}
 	request(t, server, "PUT", route, owner, changedTarget, "", 200)
-	request(t, server, "PUT", route, owner, manifest, "", 200)
 	for _, entry := range []struct {
 		kind, content string
 		run           store.RunRef
@@ -558,7 +557,7 @@ func TestProjectDeliveryVerificationSurvivesLostReply(t *testing.T) {
 		t.Fatal("replayed approval differs from saved decision")
 	}
 	frozen := manifest
-	frozen.VerificationTarget = &store.DeliveryVerificationTarget{WorkerID: coder.ID, WorkspaceKey: "verification", AgentID: "fixture"}
+	frozen.Verification = view.Verification
 	request(t, restarted, "PUT", route, owner, frozen, "", 409)
 	claim, err := restartedDB.Claim(ctx, verifier.ID, "verifier", "first")
 	if err != nil || claim == nil || claim.Ref() != *original.Run {

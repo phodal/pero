@@ -67,6 +67,28 @@ func TestDeliveryVerificationTargetWriteAndRecovery(t *testing.T) {
 	if _, err := s.ClientWriteDelivery(ctx, &owner, "project", "", "foreign-worker", manifest(&foreignTarget)); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("foreign Worker create = %v, want ErrForbidden", err)
 	}
+	deviceOwner, _, err := s.CreateClient(ctx, "device owner", []string{"project"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	enrollment := enrollmentRequest()
+	enrollment.Projects = []string{"project"}
+	enrollment.Capabilities = []WorkerCapability{{ProjectID: "project", WorkspaceKey: "verify", AgentID: "fixture"}}
+	authorized, err := enrollment.Authorize(&deviceOwner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enrolled, _, err := s.EnrollWorker(ctx, authorized)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.pool.Exec(ctx, `UPDATE clients SET projects=ARRAY['other'] WHERE id=$1`, deviceOwner.ID); err != nil {
+		t.Fatal(err)
+	}
+	revokedTarget := DeliveryVerificationTarget{WorkerID: enrolled.ID, WorkspaceKey: "verify", AgentID: "fixture"}
+	if _, err := s.ClientWriteDelivery(ctx, &owner, "project", "", "revoked-worker", manifest(&revokedTarget)); !errors.Is(err, ErrForbidden) {
+		t.Errorf("Worker with revoked owner grant create = %v, want ErrForbidden", err)
+	}
 
 	seed := func(name string) (DeliveryRecord, Worker) {
 		t.Helper()
@@ -98,6 +120,10 @@ func TestDeliveryVerificationTargetWriteAndRecovery(t *testing.T) {
 	deletedDelivery, deletedWorker := seed("deleted-worker")
 	if _, err := s.pool.Exec(ctx, `DELETE FROM workers WHERE id=$1`, deletedWorker.ID); err != nil {
 		t.Fatal(err)
+	}
+	replay, err := s.ClientWriteDelivery(ctx, &owner, "project", "", "deleted-worker", deletedDelivery.DeliveryManifest)
+	if err != nil || replay.ID != deletedDelivery.ID {
+		t.Errorf("create receipt after Worker deletion did not recover %s: %s, %v", deletedDelivery.ID, replay.ID, err)
 	}
 	if _, err := s.ClientReviewDelivery(ctx, &reviewer, "project", deletedDelivery.ID, review); !errors.Is(err, ErrVerificationTarget) {
 		t.Fatalf("deleted Worker approval = %v, want ErrVerificationTarget", err)
@@ -164,6 +190,10 @@ func TestDeliveryVerificationTargetWriteAndRecovery(t *testing.T) {
 	frozen.VerificationTarget = &DeliveryVerificationTarget{WorkerID: coder.ID, WorkspaceKey: "verify", AgentID: "fixture"}
 	if _, err := s.ClientWriteDelivery(ctx, &owner, "project", recoverDelivery.ID, "", frozen); !errors.Is(err, ErrConflict) {
 		t.Fatalf("post-approval target change = %v, want ErrConflict", err)
+	}
+	frozen.VerificationTarget = &missing
+	if _, err := s.ClientWriteDelivery(ctx, &owner, "project", recoverDelivery.ID, "", frozen); !errors.Is(err, ErrConflict) {
+		t.Errorf("post-approval change to a missing target = %v, want ErrConflict", err)
 	}
 	cleared := recovered
 	cleared.VerificationTarget = nil
