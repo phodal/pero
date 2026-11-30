@@ -8,7 +8,7 @@ use crate::design_tokens::{
     PROSE_H6_GAP, PROSE_H6_LINE, PROSE_H6_SCALE, PROSE_PARAGRAPH_GAP, RADIUS_BADGE, RADIUS_BUTTON,
     RADIUS_SELECTION, RADIUS_PANEL,
     READER_MAX_WIDTH, ROW_NAV, ROW_SUB, SEARCH_FIELD_HEIGHT, SPACE_12, SPACE_16, SPACE_24, SPACE_4,
-    SPACE_8, SUB_INDENT, TYPE_BODY, TYPE_CAPTION, TYPE_HEADING, TYPE_LABEL, TYPE_TITLE, WEIGHT_BODY,
+    SPACE_8, SUB_INDENT, TYPE_BODY, TYPE_CAPTION, TYPE_EYEBROW, TYPE_HEADING, TYPE_LABEL, TYPE_TITLE, WEIGHT_BODY,
     WEIGHT_HEADING, WEIGHT_LIST_TITLE, WEIGHT_TITLE,
 };
 use crate::{Palette, TextRole};
@@ -50,6 +50,8 @@ impl<'a> Chrome<'a> {
             TextRole::Title.pixels(self.ui)
         } else if base == TYPE_HEADING {
             TextRole::Heading.pixels(self.ui)
+        } else if base == TYPE_EYEBROW {
+            base * self.ui / TYPE_BODY
         } else {
             (base * self.ui / TYPE_BODY).max(TYPE_CAPTION)
         })
@@ -243,8 +245,8 @@ pub fn list_surface(chrome: Chrome) -> Div {
         .flex()
         .flex_col()
         .rounded(chrome.geo(RADIUS_PANEL))
-        .border_1()
-        .border_color(chrome.palette.border)
+        .border(px(0.5))
+        .border_color(directory_border(chrome))
         .bg(chrome.palette.surface)
         .overflow_hidden()
 }
@@ -501,10 +503,7 @@ pub fn settings_group(
                 .aria_level(2)
                 .px(chrome.geo(SPACE_16))
                 .pt(chrome.geo(SPACE_8))
-                .text_size(chrome.text(TYPE_LABEL))
-                .font_weight(weight(WEIGHT_LIST_TITLE))
-                .text_color(chrome.palette.text_muted)
-                .child(label)
+                .child(eyebrow(label, chrome))
         }))
         .children(rows)
 }
@@ -671,9 +670,29 @@ pub fn settings_panel(child: AnyElement, chrome: Chrome) -> Div {
 /// A directory of settings rows shares one boundary and one divider rhythm.
 pub fn settings_rows(rows: impl IntoIterator<Item = AnyElement>, chrome: Chrome) -> Div {
     list_surface(chrome).children(rows.into_iter().enumerate().map(|(index, row)| {
-        div().when(index > 0, |row| row.border_t_1().border_color(chrome.palette.border))
+        div().when(index > 0, |row| row.border_t(px(0.5)).border_color(directory_border(chrome)))
             .child(row)
     }))
+}
+
+/// Directory outline. Light uses the border role at lower emphasis. Dark uses
+/// text at low opacity so the hairline is lighter than `border` `#34485D`.
+pub fn directory_border(chrome: Chrome) -> Hsla {
+    if chrome.dark {
+        chrome.palette.text.opacity(0.28)
+    } else {
+        chrome.palette.border.opacity(0.55)
+    }
+}
+
+/// Group label above a directory. GPUI text has no letter-spacing, so the
+/// eyebrow is size, medium weight, and muted color.
+pub fn eyebrow(label: impl Into<SharedString>, chrome: Chrome) -> Div {
+    div()
+        .text_size(chrome.text(TYPE_EYEBROW))
+        .font_weight(weight(WEIGHT_LIST_TITLE))
+        .text_color(chrome.palette.text_muted)
+        .child(label.into())
 }
 
 pub fn settings_input(input: Input, chrome: Chrome, cx: &App) -> Input {

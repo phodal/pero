@@ -28,6 +28,8 @@ model TypePx {
   tab: 13;
   caption: 12;
   label: 12;
+  /** Group titles above a directory. Smaller than caption so it is not floored to 12. */
+  eyebrow: 11;
 }
 
 model TypeWeight {

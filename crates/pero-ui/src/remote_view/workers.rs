@@ -110,7 +110,7 @@ impl Workbench {
                                 format!("{name}, {}, {summary}", self.t(worker_status(worker)));
                             div()
                                 .when(index != 0, |el| {
-                                    el.border_t_1().border_color(chrome.palette.border)
+                                    el.border_t(px(0.5)).border_color(pero_theme::directory_border(chrome))
                                 })
                                 .child(
                                     Button::new(("worker-open", index))
@@ -339,8 +339,8 @@ impl Workbench {
                             );
                             div()
                                 .id(("worker-server-group", server_index))
-                                .border_t_1()
-                                .border_color(chrome.palette.border)
+                                .border_t(px(0.5))
+                                .border_color(pero_theme::directory_border(chrome))
                                 .child(if count == 0 {
                                     row.into_any_element()
                                 } else {

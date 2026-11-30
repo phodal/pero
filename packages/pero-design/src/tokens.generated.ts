@@ -15,7 +15,8 @@ export const designContract = {
     "body": 14,
     "tab": 13,
     "caption": 12,
-    "label": 12
+    "label": 12,
+    "eyebrow": 11
   },
   "typeWeight": {
     "title": "semibold",

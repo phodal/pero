@@ -50,7 +50,7 @@ pub(crate) fn phase_tag(p: &Palette, label: &str, tone: Tone) -> Div {
         .h(px(18.))
         .px(px(6.))
         .rounded(px(pero_theme::RADIUS_KBD))
-        .text_size(px(pero_theme::TYPE_CAPTION))
+        .text_size(px(pero_theme::TYPE_EYEBROW))
         .font_weight(FontWeight::MEDIUM)
         .line_height(px(18.))
         .bg(p.color(bg))
