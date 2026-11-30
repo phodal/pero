@@ -197,6 +197,30 @@ impl ChatPanel {
         cx.notify();
     }
 
+    /// Side docks use an ordinary thread. The project session stays on the project.
+    pub fn ensure_ordinary_chat(&mut self, cx: &mut Context<Self>) {
+        if self
+            .active_chat
+            .and_then(|index| self.chats.get(index))
+            .is_some_and(|chat| chat.project_agent.is_none())
+        {
+            return;
+        }
+        let empty = self.chats.iter().enumerate().rposition(|(_, chat)| {
+            chat.project_agent.is_none()
+                && chat.scope == self.scope
+                && chat.workspace == self.workspace
+                && chat.can_retarget()
+                && chat.draft.text().trim().is_empty()
+                && chat.draft_references.is_empty()
+        });
+        if let Some(index) = empty {
+            self.focus_chat(Some(index), cx);
+        } else {
+            self.new_draft(cx);
+        }
+    }
+
     pub(crate) fn composer_placeholder(&self) -> &'static str {
         let chat = self.active_chat.and_then(|index| self.chats.get(index));
         self.t(if self.project_composer.scope.is_some() {

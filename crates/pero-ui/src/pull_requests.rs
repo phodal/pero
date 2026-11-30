@@ -29,12 +29,17 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let from_project = self.project_agent_active();
         self.remember_current_location(cx);
         self.ensure_pull_request(reference.clone(), window, cx);
         self.navigation
             .open_with_intent(WorkspaceItem::PullRequest(reference), OpenIntent::Preview);
         self.arm_pull_request_poll(cx);
-        self.set_chat_dock(true, cx);
+        // The project conversation already fills the project. Opening one of
+        // its pull requests leaves that thread there instead of docking a copy.
+        if !from_project {
+            self.set_chat_dock(true, cx);
+        }
         self.sync_follow(cx);
         self.queue_workspace_checkpoint(cx);
         cx.notify();

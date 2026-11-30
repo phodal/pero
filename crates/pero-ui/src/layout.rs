@@ -158,6 +158,17 @@ impl WorkspaceLayout {
         }
     }
 
+    /// A project-agent thread belongs on the project. It does not become the
+    /// companion dock beside a pull request. The saved dock preference stays.
+    pub(crate) fn without_project_companion(mut self, project_conversation: bool) -> Self {
+        if project_conversation && self.chat == ChatPlacement::Dock {
+            self.chat = ChatPlacement::Hidden;
+            self.chat_width = 0.;
+            self.content_visible = true;
+        }
+        self
+    }
+
     /// Uncomposited children step aside for popups that can overlap them.
     /// Dock menus stay in the dock; composited children remain visible during
     /// layout drags and underneath popup menus.
@@ -538,6 +549,42 @@ mod tests {
             assert!(layout.content_visible);assert_eq!(layout.chat,chat);
         }
         assert!(preferences.chat_open);
+    }
+
+    #[test]
+    fn a_project_conversation_is_not_the_pull_request_dock() {
+        let route = WorkspaceRoute::Content(WorkspaceItem::PullRequest(
+            "https://github.com/phodal/pero/pull/164"
+                .to_owned()
+                .try_into()
+                .unwrap(),
+        ));
+        let mut preferences = LayoutPreferences::default();
+        preferences.chat_open = true;
+        let project = WorkspaceLayout::resolve(
+            1488.,
+            &route,
+            ConversationTab::Chat,
+            &preferences,
+            false,
+            None,
+        )
+        .without_project_companion(true);
+        assert_eq!(project.chat, ChatPlacement::Hidden);
+        assert_eq!(project.chat_width, 0.);
+        assert!(project.content_visible);
+        assert!(preferences.chat_open);
+        let ordinary = WorkspaceLayout::resolve(
+            1488.,
+            &route,
+            ConversationTab::Chat,
+            &preferences,
+            false,
+            None,
+        )
+        .without_project_companion(false);
+        assert_eq!(ordinary.chat, ChatPlacement::Dock);
+        assert!(ordinary.content_visible);
     }
 
     #[test]

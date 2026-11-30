@@ -90,7 +90,15 @@ impl Workbench {
         if self.content_tabs_hold_chat_toggle() {
             return false;
         }
-        !self.preferences.layout.chat_open
+        let pull_request = matches!(self.focused_item(), Some(WorkspaceItem::PullRequest(_)));
+        // A narrow pull request keeps the review primary: the layout never
+        // docks a chat there, so the control is absent instead of inert.
+        let closed = if pull_request {
+            !self.layout.narrow && !self.chat_dock_visible()
+        } else {
+            !self.preferences.layout.chat_open
+        };
+        closed
             && self
                 .navigation
                 .pane_layout()
@@ -102,6 +110,7 @@ impl Workbench {
                         | WorkspaceItem::Web(_)
                         | WorkspaceItem::Document { .. }
                         | WorkspaceItem::Task(_)
+                        | WorkspaceItem::PullRequest(_)
                 )
             )
     }
@@ -109,6 +118,9 @@ impl Workbench {
     fn titleband_close_chat(&self, cx: &App) -> bool {
         if self.content_tabs_hold_chat_toggle() {
             return false;
+        }
+        if matches!(self.focused_item(), Some(WorkspaceItem::PullRequest(_))) {
+            return self.chat_dock_visible();
         }
         self.layout.chat == ChatPlacement::Dock && self.resource_band_claimed(cx)
     }
@@ -596,7 +608,13 @@ impl Workbench {
                         .icon(Icon::default().path("icons/panel-right-open.svg"))
                         .tooltip(self.t("chat.open_panel"))
                         .accessibility_label(self.t("chat.open_panel"))
-                        .on_click(cx.listener(|this, _, _, cx| this.set_chat_dock(true, cx)))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            if matches!(this.focused_item(), Some(WorkspaceItem::PullRequest(_))) {
+                                this.open_companion_chat(cx);
+                            } else {
+                                this.set_chat_dock(true, cx);
+                            }
+                        }))
                         .into_any_element(),
                 ),
                 Action::CloseChat => painted.push(

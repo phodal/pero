@@ -439,6 +439,9 @@ impl Render for Workbench {
         if self.project_agent_active() && width - layout.sidebar_width < crate::project_agent::PROJECT_SPLIT_MIN {
             layout.narrow = true;
         }
+        if matches!(self.navigation.current(), Some(WorkspaceItem::PullRequest(_))) {
+            layout = layout.without_project_companion(self.project_agent_chat_active(cx));
+        }
         let project_chat_was_hidden = self.project_context_in_place(cx);
         self.layout = layout;
         let project_insights_visible = !expanded_mcp && self.project_insights_id().is_some()
