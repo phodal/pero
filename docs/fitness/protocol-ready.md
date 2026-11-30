@@ -1,6 +1,6 @@
 # Protocol Ready harness
 
-Scope: P0.7 of #256. Leave issue 256 open; reference it only with Refs. Baseline for this record is `a48f2ef3fa7f4f5b9701e025fe1c1baf8c3f5b92` on `cursor/protocol-ready-live-256`. Dispatch uses the existing control-plane receipts. Browser pairing of a Worker is out of this record.
+Scope: P0.7 of #256. Leave issue 256 open; reference it only with Refs. Baseline for this record is `e0852799fc062feb226d25b89cb908eba52ee72c` on `cursor/protocol-ready-windows-256`. Dispatch uses the existing control-plane receipts. Browser pairing of a Worker is out of this record.
 
 The corpus is `protocol/fixtures/protocol-ready/corpus.json`. Contract checks, loopback execution, and a physical device are separate columns. Emulation is not a device result.
 
@@ -9,9 +9,9 @@ The corpus is `protocol/fixtures/protocol-ready/corpus.json`. Contract checks, l
 | Operation | Carrier | Platform | Contract | Actual execution | Real device |
 | --- | --- | --- | --- | --- | --- |
 | version negotiation | SDK snapshot | browser, Electron, Native | corpus `version` | `scripts/ci/protocol-ready.test.mjs` calls `capabilityOutcome` and does not open a transport | NOT_VERIFIED |
-| agent status dispatch | local `/host` envelope | Electron | corpus `dispatch` `agent-status` | Production `DesktopApps.serve` `/host/capability` → `/host/app-agent` → Host `agentrun` in `scripts/ci/protocol-ready-shell.test.mjs` (CI). Opt-in Electron registers that same adapter on `protocol.handle('pero-app')` via `scripts/ci/protocol-ready-electron-shell.mjs` | NOT_VERIFIED |
-| agent status dispatch | local `/host` envelope | Native | same case | `NativeApps.serve` `/host/capability` in `native_shell_dispatches_protocol_ready_agent_envelopes` (feature `native`, nightly-2026-10-28). Not the GPUI `pero-native` window binary | NOT_VERIFIED |
-| agent start | local `/host` envelope | Electron, Native | `agent-start-stays-local`, `remote: false` | Same production adapters: Electron `DesktopApps.serve` and Native `NativeApps.serve` forward start to Host `agentrun` on `/host/app-agent`; no client API call | NOT_VERIFIED |
+| agent status dispatch | local `/host` envelope | Electron | corpus `dispatch` `agent-status` | Product window: `scripts/ci/protocol-ready-electron-product.mjs` (opt-in) launches real `desktop/src/main/product.ts`, waits for the product window + `pero-app://paper-agent` iframe, and `fetch('/host/capability')` through `protocol.handle('pero-app')` → `DesktopApps.serve` → Host `agentrun`. CI still has `scripts/ci/protocol-ready-shell.test.mjs` (adapter only) and opt-in bare `scripts/ci/protocol-ready-electron-shell.mjs` (not the product window) | NOT_VERIFIED |
+| agent status dispatch | local `/host` envelope | Native | same case | GPUI window: `scripts/ci/protocol-ready-native-window.mjs` (opt-in) launches real `pero-native` and posts corpus envelopes into the window process via the disabled-by-default local loopback (`PERO_PROTOCOL_READY_NATIVE=1`) that calls the same `NativeApps.serve` instance. CI still has cargo `native_shell_dispatches_protocol_ready_agent_envelopes` (adapter only; not the window binary) | NOT_VERIFIED |
+| agent start | local `/host` envelope | Electron, Native | `agent-start-stays-local`, `remote: false` | Same product / GPUI window paths above; start forwards to Host `agentrun` on `/host/app-agent`; no client API call | NOT_VERIFIED |
 | unknown operation | local envelope | Electron, Native | `unknown-operation` | both adapters return `unknown_operation` | NOT_VERIFIED |
 | scoped login | remote HTTP | browser | corpus `scoped-login` | Production binary `GET /api/client/v1/me` with project client token; role `client`; no operator token in body | NOT_VERIFIED |
 | Paper read | remote HTTP | browser | `paper-read`, `paper-reopen`, `wrong-project` | Production `PersistedPaper`: import minted `rev_…`, owner `pero-paper`, local project = shared project; reopen after binary restart kept the same digest | NOT_VERIFIED |
@@ -24,16 +24,18 @@ Android Chrome and WebView are the same NOT_VERIFIED column. No physical iPad or
 
 ## What ran here
 
-- Production binary (earlier live pass on this branch): disposable Postgres and `pero-server` under a per-run temp data home. No TLS (localhost secure context only).
+- Production binary (earlier live pass on prior branch): disposable Postgres and `pero-server` under a per-run temp data home. No TLS (localhost secure context only).
 - Client enrollment via `POST /api/client/v1/workers` with capability `lab/repo/fixture` before browser dispatch.
 - Browser page `http://127.0.0.1:8787/web/protocol-harness/index.html` (production handler + community CSP). Inline script moved to `page.mjs` so `script-src 'self'` allows the harness.
 - `go -C server test -count=1 ./internal/httpapi -run 'TestProtocolReadyCorpus|TestProductionServerKeepsAPaperAndARunReceipt|TestBrowserDispatchesRemoteResearch'` with `PERO_TEST_DATABASE_URL` pointing at the disposable DB.
 - `node --test scripts/ci/protocol-ready.test.mjs`
 - `node --test scripts/ci/protocol-ready-shell.test.mjs` (production `DesktopApps.serve`; Host/agentrun faked)
-- Opt-in: `node scripts/ci/protocol-ready-electron-shell.mjs` (Electron `protocol.handle` → `DesktopApps.serve`; per-run `os.tmpdir()`/`mkdtemp` evidence; accepts only this Electron pid). Not part of `scripts/ci/*.test.mjs`.
-- `node scripts/cargo.mjs +nightly-2026-10-28 test -p pero-ui --features native --lib protocol_ready`
+- Opt-in bare Electron: `node scripts/ci/protocol-ready-electron-shell.mjs` (`protocol.handle` → `DesktopApps.serve` in a throwaway main; not the product window)
+- Opt-in product Electron window: `node scripts/ci/protocol-ready-electron-product.mjs` — real `product.ts` window + App iframe `fetch('/host/capability')`; per-run `mkdtemp` evidence; Host agentrun boundary faked/recorded; only that Electron pid closed
+- Opt-in GPUI window: `node scripts/ci/protocol-ready-native-window.mjs` — real `pero-native` with `PERO_PROTOCOL_READY_NATIVE=1` loopback into `NativeApps.serve`; per-run evidence; only that pid closed
+- `node scripts/cargo.mjs +nightly-2026-10-28 test -p pero-ui --features native --lib protocol_ready` (includes adapter test + loopback unit tests)
 
-Normal CI stays the existing `go test` job and `node --test scripts/ci/*.test.mjs` (includes `protocol-ready-shell.test.mjs`). No new device lane and no timeout change. Physical-device checks and the Electron opt-in shell script stay manual.
+Normal CI stays the existing `go test` job and `node --test scripts/ci/*.test.mjs` (includes `protocol-ready-shell.test.mjs`; does **not** include the product Electron or GPUI window scripts). No new device lane and no timeout change. Physical-device checks and the opt-in window scripts stay manual.
 
 ## Legacy exceptions
 
@@ -52,10 +54,10 @@ Public SDK names `readPaperResource`, `observeRun`, `dispatchResearchRun`, `inte
 - A same-digest retry after the handle expires stays follow-up. Cancel overlapping finalize is reserved on the upload and does not report success.
 - The SDK still accepts a nonempty `path` that does not contain a slash. The HTTP finalize and handle registration refuse a path field. Native pick refusal of every nonempty path is the Rust contract.
 - Version negotiation is the SDK snapshot. The HTTP routes do not carry a second protocol-version field; an unknown route is absent.
-- Full GPUI `pero-native` window binary was not launched in this pass; Native Actual execution is the NativeApps shell adapter under feature `native`.
+- The opt-in Native window bridge is loopback-only and env-gated; it is not a remote surface. Real-device Native / Electron rows remain NOT_VERIFIED.
 
 ## Phodal-Studio
 
 1. Start the production binary, not the harness listener: `PERO_DATABASE_URL=… PERO_OPERATOR_TOKEN=… PERO_PROTOCOL_ROOT=$PWD go -C server run ./cmd/server`. Put TLS in front of that process so the page and the API share one HTTPS origin with a certificate the device trusts. `crypto.subtle` does not run on a plain HTTP LAN address. localhost on the same machine is a secure context; an iPad is not that machine. Create a project client. Enroll a Worker with the existing device flow before opening the page. On a physical iPad, open `https://<that-name>/web/protocol-harness/index.html`. Leave Origin as that page. Set Owner to `pero-paper`, Local project to the shared project id, and the project client token. Submit the fixture PDF, then a different PDF under 32 MiB. The first seeded Paper may be missing; each import returns a `rev_` id, and the second id differs. Use Dispatch run with that enrolled Worker and a fresh request id. Repeat the same request id and confirm the same run. Change the prompt under that id and confirm the conflict. Close the page and confirm the Run is still queued or running. Then cancel from the page's status path, or POST one cancel observation with a fixed request id and input hash. The page's status calls confirm `transport_abort` and `duplicate`. Those status calls do not create a receipt. Restart the binary. POST that same cancel body again and confirm `duplicate` with effect `none`. Confirm no operator token and no `OPTIONS` preflight. A machine that was never enrolled is not a successful dispatch.
 2. Repeat that page on Android Chrome, then in the Android WebView shell if one is installed. Record each as its own row. A desktop Chrome window does not fill either row.
-3. On Electron, run `node scripts/ci/protocol-ready-electron-shell.mjs` (or the product shell) so `agent-status` and `agent-start-stays-local` go through `DesktopApps.serve` on `/host/capability` → `/host/app-agent`. On Native, the cargo `NativeApps.serve` test covers the same envelopes; launching the full `pero-native` window is still a gap. Confirm start stays on `/host/app-agent` and does not appear on the client API.
+3. On Electron, run `node scripts/ci/protocol-ready-electron-product.mjs` so `agent-status` and `agent-start-stays-local` go through the product window's `DesktopApps.serve` on `/host/capability` → `/host/app-agent`. The bare `protocol-ready-electron-shell.mjs` remains an adapter check only. On Native, run `node scripts/ci/protocol-ready-native-window.mjs` against a built `pero-native` so the same envelopes hit the running window's `NativeApps.serve`. Confirm start stays on `/host/app-agent` and does not appear on the client API.
