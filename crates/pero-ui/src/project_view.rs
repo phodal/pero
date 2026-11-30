@@ -13,7 +13,7 @@ use gpui_kit::{
     *,
 };
 use pero_theme::{
-    ActionKind, Chrome, SettingMessage, action_button, empty_state, inspector_page, section_header,
+    ActionKind, Chrome, SettingMessage, action_button, empty_state, empty_state_icon, inspector_page, section_header,
     section_message, settings_actions, settings_field, settings_input, settings_message,
     settings_panel, settings_row, settings_rows, settings_status,
 };
@@ -352,7 +352,7 @@ impl Workbench {
             if loading {
                 section_message(self.t("remote.loading"), SettingMessage::Status, chrome).into_any_element()
             } else {
-                empty_state(self.t("project.no_sources"), None, chrome).into_any_element()
+                empty_state_icon("icons/git-branch.svg", self.t("project.no_sources"), None, chrome).into_any_element()
             }
         } else {
             settings_rows(repositories.iter().enumerate().map(|(index, repo)| {
@@ -390,19 +390,19 @@ impl Workbench {
                 settings_status(self.t("project.workspace"), path, chrome).into_any_element(),
                 chrome,
             ).into_any_element(),
-            None => empty_state(
+            None => empty_state_icon(
+                "icons/folder.svg",
                 self.t("project.workspace"),
                 Some(self.t("project.no_workspace").into()),
                 chrome,
             ).into_any_element(),
         };
         let worker_rows = if workers.is_empty() {
-            let message = match (self.remote.configured(), self.remote.loading()) {
-                (false, _) => self.t("project.workers_sign_in"),
-                (true, true) => self.t("remote.loading"),
-                (true, false) => self.t("project.no_workers"),
-            };
-            empty_state(message, None, chrome).into_any_element()
+            match (self.remote.configured(), self.remote.loading()) {
+                (true, false) => empty_state_icon("icons/server.svg", self.t("project.no_workers"), None, chrome).into_any_element(),
+                (false, _) => empty_state(self.t("project.workers_sign_in"), None, chrome).into_any_element(),
+                (true, true) => empty_state(self.t("remote.loading"), None, chrome).into_any_element(),
+            }
         } else {
             settings_rows(workers.iter().enumerate().map(|(index, worker)| {
                 settings_row(string(worker, "name").to_owned(), None, None,
@@ -425,7 +425,7 @@ impl Workbench {
         let saving = self.preferences_status == PreferenceSaveState::Saving;
         let page = inspector_page("project-settings", chrome);
         let Some(project) = project else {
-            return page.child(empty_state(self.t("project.choose_first"), None, chrome));
+            return page.child(empty_state_icon("icons/folder.svg", self.t("project.choose_first"), None, chrome));
         };
         let details = self.saved_research_project().map(|_| {
             let edit = action_button("edit-project-details", self.t("research.edit_details"),
@@ -478,7 +478,8 @@ impl Workbench {
                     }
                 }));
             binding = binding
-                .child(empty_state(
+                .child(empty_state_icon(
+                    "icons/folder.svg",
                     self.t("project.binding"),
                     Some(self.t("project.no_workspace").into()),
                     chrome,

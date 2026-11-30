@@ -18,14 +18,11 @@ impl Workbench {
             return div().into_any_element();
         };
         if snapshot.reviews.items.is_empty() && snapshot.discussions.items.is_empty() {
-            return div()
-                .px(chrome.geo(pero_theme::SPACE_24))
-                .py(chrome.geo(pero_theme::SPACE_20))
-                .text_color(p.text_muted)
-                .when(snapshot.reviews.error.is_none(), |el| {
-                    el.child(self.t("pr.no_reviews"))
-                })
-                .into_any_element();
+            return if snapshot.reviews.error.is_none() {
+                pero_theme::empty_state_icon("icons/message-circle.svg", self.t("pr.no_reviews"), None, chrome).into_any_element()
+            } else {
+                div().into_any_element()
+            };
         }
         let mut timeline = div()
             .w_full()

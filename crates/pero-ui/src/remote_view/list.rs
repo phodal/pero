@@ -237,10 +237,15 @@ impl Workbench {
                 } else {
                     "remote.no_matching_tasks"
                 });
-                let status = if inspector {
-                    section_message(message, SettingMessage::Help, chrome)
+                let status = if loading {
+                    if inspector {
+                        section_message(message, SettingMessage::Help, chrome).into_any_element()
+                    } else {
+                        pero_theme::empty_state(message, None, chrome).into_any_element()
+                    }
                 } else {
-                    pero_theme::empty_state(message, None, chrome)
+                    let icon = if unbound { "icons/external-link.svg" } else { "icons/search.svg" };
+                    pero_theme::empty_state_icon(icon, message, None, chrome).into_any_element()
                 };
                 el.child(
                     div().child(status)

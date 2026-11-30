@@ -46,6 +46,41 @@ pub fn feedback(
                     .whitespace_normal().child(description.into()))))
 }
 
+/// Loaded-empty content, marked with the same icon tile an App shows as it opens.
+pub fn empty_state_icon(
+    icon: &'static str,
+    heading: impl Into<SharedString>,
+    caption: Option<SharedString>,
+    chrome: Chrome,
+) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(chrome.geo(SPACE_12))
+        .px(chrome.geo(SPACE_24))
+        .py(chrome.geo(SPACE_24))
+        .text_color(chrome.palette.text)
+        .child(opening_tile(icon, 56., chrome))
+        .child(
+            div()
+                .text_size(chrome.text(TYPE_HEADING))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_center()
+                .whitespace_normal()
+                .child(heading.into()),
+        )
+        .children(caption.filter(|text| !text.is_empty()).map(|caption| {
+            div()
+                .max_w(px(360.))
+                .text_size(chrome.text(TYPE_BODY))
+                .text_color(chrome.palette.text_muted)
+                .text_center()
+                .whitespace_normal()
+                .child(caption)
+        }))
+}
+
 /// Full-surface indeterminate progress while an App panel is starting.
 pub fn opening_panel(
     id: impl Into<ElementId>,
