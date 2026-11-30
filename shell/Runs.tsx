@@ -73,7 +73,7 @@ export function Runs(props: {
   };
 
   return <If when={props.visible}>
-    <Scroll style={{ flex: 1 }}>
+    <Scroll keyboardDismissMode="interactive" style={{ flex: 1 }}>
       <View style={{ padding: 16, gap: 12 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <Label text={form() ? 'Dispatch research run' : 'Research runs'} size={18} bold />

@@ -1,8 +1,10 @@
-import { colorScheme, Text, View } from 'nsh';
+import { colorScheme, fontScale, platform, Text, View } from 'nsh';
 import { Button, Input } from 'nsh/base';
 import theme from '../web/src/theme.generated.json';
 
 export const colors = () => theme[colorScheme()];
+export const ios = platform.os === 'ios';
+const controlHeight = () => ios ? Math.max(44, Math.ceil(22 * fontScale()) + 18) : 42;
 
 export function Label(props: { text: string; tone?: 'muted' | 'error'; size?: number; bold?: boolean }) {
   return <Text style={{
@@ -19,7 +21,7 @@ export function Action(props: { text: string; onPress: () => void; primary?: boo
     disabled={props.disabled}
     selected={props.selected}
     style={{
-      minHeight: 42, paddingLeft: 12, paddingRight: 12, borderRadius: 8,
+      minHeight: controlHeight(), minWidth: ios ? 44 : undefined, paddingLeft: 12, paddingRight: 12, borderRadius: 8,
       justifyContent: 'center',
       backgroundColor: props.disabled ? colors().disabled : props.primary ? colors().action :
         props.selected ? colors()['surface-pressed'] : colors()['surface-muted'],
@@ -42,7 +44,7 @@ export function Field(props: { name: string; value: string; set: (value: string)
       autoCorrect={props.multiline ?? false} autoCapitalize={props.multiline ? 'sentences' : 'none'}
       autoComplete={props.masked ? 'off' : undefined}
       style={{
-        height: props.multiline ? 84 : 42, fontSize: 14, color: colors().text,
+        height: props.multiline ? controlHeight() * 2 : controlHeight(), fontSize: 14, color: colors().text,
         borderColor: colors()['input-border'], borderWidth: 1, borderRadius: 8,
         paddingLeft: 10, paddingRight: 10, backgroundColor: colors().surface,
       }}

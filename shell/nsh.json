@@ -11,6 +11,8 @@
         { "host": "localhost", "schemes": ["http"], "methods": ["GET", "POST"], "pathPrefixes": ["/api/client/v1/"] }
       ]
     },
-    "webview": { "hosts": [] }
-  }
+    "webview": { "hosts": [] },
+    "openUrl": { "schemes": ["https"] }
+  },
+  "ios": { "privacyManifest": { "NSPrivacyTracking": false } }
 }

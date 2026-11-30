@@ -5,6 +5,7 @@ import { WorkerMessageHandler } from 'pdfjs-dist/legacy/build/pdf.worker.mjs';
 globalThis.pdfjsWorker = { WorkerMessageHandler };
 const canvas = document.querySelector('canvas');
 const status = document.querySelector('[role=status]');
+const pageText = document.querySelector('#page-text');
 const previous = document.querySelector('#previous');
 const next = document.querySelector('#next');
 
@@ -21,6 +22,7 @@ async function open() {
     renderedWidth = width();
     rendering = true;
     previous.disabled = next.disabled = true;
+    pageText.textContent = '';
     try {
       const page = await pdf.getPage(number);
       const original = page.getViewport({ scale: 1 });
@@ -31,6 +33,8 @@ async function open() {
       canvas.style.width = viewport.width + 'px';
       canvas.style.height = viewport.height + 'px';
       await page.render({ canvas, viewport, transform: [scale, 0, 0, scale, 0, 0] }).promise;
+      const text = await page.getTextContent().catch(() => undefined);
+      pageText.textContent = text?.items.map(item => 'str' in item ? item.str + (item.hasEOL ? '\n' : ' ') : '').join('') ?? '';
       status.textContent = `Page ${number} of ${pdf.numPages}`;
       previous.disabled = number === 1;
       next.disabled = number === pdf.numPages;

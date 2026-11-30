@@ -1,41 +1,78 @@
-import { Scroll, signal, View, WebView, windowSize } from 'nsh';
+import { horizontalSizeClass, keyboardFrame, platform, Scroll, signal, View, WebView, windowSize } from 'nsh';
+import { Dialog } from 'nsh/base';
+import { SegmentedControl, TabBar } from 'nsh/mobile';
 import type { AppHost, Task } from './app-host';
 import { paperDocument } from './reader/document';
 import { Runs } from './Runs';
-import { Action, colors, Field, Label } from './ui';
+import { Action, colors, Field, ios, Label } from './ui';
 
-export function Workspace(props: { host: AppHost; signOut: () => void }) {
+export function Workspace(props: { host: AppHost; signOut: () => void; showPrivacy: () => void }) {
   const project = signal(props.host.projects[0]);
-  const wide = () => windowSize().width >= 760;
+  const projectPicker = signal(false);
+  const compactIos = () => ios && (platform.idiom === 'phone' || horizontalSizeClass() === 'compact');
+  const wide = () => !compactIos() && windowSize().width >= 760;
   return <View style={{ flex: 1, flexDirection: wide() ? 'row' : 'column' }}>
-    <View style={{
-      width: wide() ? 224 : '100%', gap: 12, padding: 16, backgroundColor: colors()['surface-muted'],
-    }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-        <Label text="Pero" size={24} bold />
+    <If when={compactIos()} else={
+      <View style={{
+        width: wide() ? 224 : '100%', gap: 12, padding: 16, backgroundColor: colors()['surface-muted'],
+      }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <Label text="Pero" size={24} bold />
+          <Action text="Disconnect" onPress={props.signOut} />
+        </View>
+        <If when={wide()}><Label text="Projects" size={18} bold /></If>
+        <Scroll horizontal={!wide()} style={{ flex: wide() ? 1 : undefined, minHeight: wide() ? undefined : ios ? 48 : 42 }}>
+          <View style={{ gap: 8, flexDirection: wide() ? 'column' : 'row' }}>
+            <Each of={props.host.projects}>{(id) =>
+              <Action text={id()} selected={project() === id()} onPress={() => project.set(id())} />
+            }</Each>
+          </View>
+        </Scroll>
+        <If when={wide()}><Label text={props.host.name} tone="muted" /></If>
+        <If when={ios}><Action text="Privacy policy" onPress={props.showPrivacy} /></If>
+      </View>
+    }>
+      <View style={{
+        padding: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap',
+        backgroundColor: colors()['surface-muted'],
+      }}>
+        <Action text="Projects" onPress={() => projectPicker.set(true)} />
+        <Label text="Pero" bold size={18} />
         <Action text="Disconnect" onPress={props.signOut} />
       </View>
-      <If when={wide()}><Label text="Projects" size={18} bold /></If>
-      <Scroll horizontal={!wide()} style={{ flex: wide() ? 1 : undefined, height: wide() ? undefined : 42 }}>
-        <View style={{ gap: 8, flexDirection: wide() ? 'column' : 'row' }}>
-          <Each of={props.host.projects}>{(id) =>
-            <Action text={id()} selected={project() === id()} onPress={() => project.set(id())} />
-          }</Each>
-        </View>
-      </Scroll>
-      <If when={wide()}><Label text={props.host.name} tone="muted" /></If>
-    </View>
+      <Dialog open={projectPicker()} accessibilityLabel="Projects" presentation="pageSheet" onOpenChange={({ open }) => projectPicker.set(open)}
+        style={{ gap: 12, padding: 20, backgroundColor: colors().surface }}>
+        <Label text="Projects" size={22} bold />
+        <Scroll style={{ maxHeight: 300 }}>
+          <View style={{ gap: 8 }}>
+            <Each of={props.host.projects}>{(id) =>
+              <Action text={id()} selected={project() === id()} onPress={() => {
+                project.set(id());
+                projectPicker.set(false);
+              }} />
+            }</Each>
+          </View>
+        </Scroll>
+        <Action text="Privacy policy" onPress={() => { projectPicker.set(false); props.showPrivacy(); }} />
+        <Action text="Done" onPress={() => projectPicker.set(false)} />
+      </Dialog>
+    </If>
     <If when={!project()}>
       <View style={{ padding: 24 }}><Label text="This client has no shared projects." /></View>
     </If>
-    <Each of={project() ? [project()] : []}>{(id) => <Project host={props.host} id={id()} />}</Each>
+    <Each of={project() ? [project()] : []}>{(id) => <Project host={props.host} id={id()} compactIos={compactIos()} />}</Each>
   </View>;
 }
 
 type Page = 'Overview' | 'Paper' | 'Runs';
 const pages: Page[] = ['Overview', 'Paper', 'Runs'];
+const tabs = [
+  { title: 'Overview', icon: 'square.grid.2x2' },
+  { title: 'Paper', icon: 'doc.text' },
+  { title: 'Runs', icon: 'list.bullet.rectangle' },
+];
 
-function Project(props: { host: AppHost; id: string }) {
+function Project(props: { host: AppHost; id: string; compactIos: boolean }) {
   const page = signal<Page>('Overview');
   const tasks = signal<Task[]>();
   const error = signal('');
@@ -90,11 +127,18 @@ function Project(props: { host: AppHost; id: string }) {
 
   return <View style={{ flex: 1, minWidth: 0, gap: 12, padding: 16 }}>
     <Label text={props.id} size={24} bold />
-    <View style={{ flexDirection: 'row', gap: 8 }}>
-      <Each of={pages}>{(item) =>
-        <Action text={item()} selected={page() === item()} onPress={() => page.set(item())} />
-      }</Each>
-    </View>
+    <If when={!props.compactIos}>
+      <If when={ios} else={
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Each of={pages}>{(item) =>
+            <Action text={item()} selected={page() === item()} onPress={() => page.set(item())} />
+          }</Each>
+        </View>
+      }>
+        <SegmentedControl items={pages.map(title => ({ title }))} selectedIndex={pages.indexOf(page())}
+          style={{ minHeight: 44 }} onChange={({ index }) => page.set(pages[index])} />
+      </If>
+    </If>
     <View style={{ flex: 1, minHeight: 0, backgroundColor: colors().surface, borderRadius: 12, overflow: 'hidden' }}>
       <If when={page() === 'Overview'}>
         <Scroll style={{ flex: 1 }}>
@@ -121,6 +165,9 @@ function Project(props: { host: AppHost; id: string }) {
         tasks={tasks()} listError={error()} listLoading={loading()} task={selectedTask()}
         selectTask={selectTask} refreshTasks={refresh} refreshTask={refreshTask} taskError={taskError()} taskLoading={taskLoading()} />
     </View>
+    <If when={props.compactIos && keyboardFrame().height === 0}>
+      <TabBar items={tabs} selectedIndex={pages.indexOf(page())} onChange={({ index }) => page.set(pages[index])} />
+    </If>
   </View>;
 }
 
@@ -150,7 +197,7 @@ function Paper(props: { host: AppHost; project: string; visible: boolean }) {
   return <If when={props.visible}>
     <View style={{ flex: 1, gap: 8 }}>
       <If when={document()} else={
-        <Scroll style={{ flex: 1 }}>
+        <Scroll keyboardDismissMode="interactive" style={{ flex: 1 }}>
           <View style={{ gap: 12, padding: 16, width: '100%', maxWidth: 640 }}>
             <Label text="Open Paper revision" size={18} bold />
             <Field name="Paper ID" value={id()} set={id.set} placeholder="rev_…" />
@@ -164,7 +211,7 @@ function Paper(props: { host: AppHost; project: string; visible: boolean }) {
         <View style={{ flex: 1, minHeight: 0 }}>
           <View style={{ gap: 8, padding: 12 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-              <Label text={source().id} bold />
+              <View style={{ flex: 1, minWidth: 0 }}><Label text={source().id} bold /></View>
               <Action text="Close PDF" onPress={() => document.set(undefined)} />
             </View>
             <View selectable><Label text={source().digest} tone="muted" size={12} /></View>
