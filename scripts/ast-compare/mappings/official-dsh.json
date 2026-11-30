@@ -288,7 +288,7 @@
             "admissionController.abort"
           ],
           "right_terms": [
-            "promptCancel"
+            "requestPromptCancellation"
           ],
           "note": "Cancel the admission controller/context, not only an already-active Agent."
         }
