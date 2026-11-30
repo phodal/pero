@@ -41,6 +41,8 @@ App 从 `@pero/app-sdk/ui` 引用公开组件。GPUI 从 `pero_theme` 引用。
 | Toolbar | 光标或选区工具 | 保存、导入、新建、运行、全局导航 |
 | ContentPane | 一块区域的表面、缩进和滚动归属（`pane` 或 `content`）。放在 SplitPane 里面 | 拉数据、判断空态、推断权限、包住整个页面的 status |
 | InspectorHeader | 对象全名（换行）、身份、状态、操作和可选关闭。对象级标题，不是页面 h1 | 查找对象、记住分栏宽度 |
+| inspector_page（GPUI） | 详情栏的共享内边距、小节间距和纵向滚动 | 添加第二个滚动层、改变所在分栏的宽度 |
+| section_header / section_message（GPUI） | 小节标题与就地操作，空态用简短状态行；窄栏可以换行 | 让空态盖过小节标题、重复按钮操作说明 |
 | ContentSection | 一个标题和它的相关内容 | 决定有哪些业务分组 |
 | MetadataList | 标签 / 值、换行、代码格式、可选操作。语义是 dl | 推断格式、校验科学结论、请求数据 |
 | IconButton / ghost_icon_button | 统一点击区域、可访问名称、提示 | 无标签的图标、第二个下拉箭头 |

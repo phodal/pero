@@ -249,6 +249,68 @@ pub fn list_surface(chrome: Chrome) -> Div {
         .overflow_hidden()
 }
 
+/// A scrollable detail pane with the same insets and section spacing at each entry point.
+pub fn inspector_page(id: impl Into<ElementId>, chrome: Chrome) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex_1()
+        .min_w_0()
+        .min_h_0()
+        .flex()
+        .flex_col()
+        .overflow_y_scroll()
+        .p(chrome.geo(SPACE_16))
+        .gap(chrome.geo(SPACE_16))
+}
+
+/// A section title and its actions. Actions wrap together when the pane is narrow.
+pub fn section_header(
+    id: impl Into<ElementId>,
+    title: impl Into<SharedString>,
+    actions: impl IntoIterator<Item = AnyElement>,
+    chrome: Chrome,
+) -> Stateful<Div> {
+    let title = title.into();
+    div()
+        .id(id)
+        .min_w_0()
+        .flex()
+        .items_center()
+        .flex_wrap()
+        .gap(chrome.geo(SPACE_8))
+        .child(
+            div()
+                .id("heading")
+                .role(Role::Heading)
+                .aria_level(2)
+                .aria_label(title.clone())
+                .flex_1()
+                .min_w_0()
+                .whitespace_normal()
+                .text_size(chrome.text(TYPE_BODY))
+                .font_weight(weight(WEIGHT_HEADING))
+                .child(title),
+        )
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .flex_wrap()
+                .gap(chrome.geo(SPACE_4))
+                .children(actions),
+        )
+}
+
+/// A compact empty state or status inside a section that already has a heading.
+pub fn section_message(text: impl Into<SharedString>, kind: SettingMessage, chrome: Chrome) -> Div {
+    settings_panel(
+        settings_message(text, kind, chrome)
+            .py(chrome.geo(SPACE_12))
+            .into_any_element(),
+        chrome,
+    )
+}
+
 pub fn list_row(
     id: impl Into<ElementId>,
     title: impl Into<SharedString>,
