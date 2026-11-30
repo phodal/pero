@@ -12,8 +12,10 @@ filegroup(
     srcs = [
         "protocol/fixtures/protocol-ready/corpus.json",
         "web/protocol-harness/index.html",
+        "web/protocol-harness/page.mjs",
         "web/protocol-harness/session.mjs",
         "web/protocol-harness/session.test.mjs",
+        "web/protocol-harness/session-soft-fail.test.mjs",
         "web/protocol-harness/dispatch.test.mjs",
         "packages/app-sdk/src/capability-client.mjs",
         "packages/app-sdk/src/device-files.mjs",
