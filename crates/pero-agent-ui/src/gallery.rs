@@ -45,7 +45,8 @@ use super::context_map::{context_map_view, ContextMapState};
 use super::context_window::{context_window_view, ContextWindowState};
 use super::cost_waterfall::{cost_waterfall_view, CostWaterfallState};
 use super::critical_path::{critical_path_view, CriticalPathState};
-use super::decision::{decision_view, DecisionState};
+use crate::components::decision::DecisionCard;
+use crate::previews::decision::DecisionState;
 use super::decision_table::{decision_table_view, DecisionTableState};
 use super::decision_tree::{decision_tree_view, DecisionTreeState};
 use super::deep_research_progress::{deep_research_progress_view, DeepResearchProgressState};
@@ -60,7 +61,8 @@ use super::handoff_swimlanes::{handoff_swimlanes_view, HandoffSwimlanesState};
 use super::inbox::{inbox_view, InboxState};
 use super::inline_diff::{inline_diff_view, InlineDiffState};
 use super::judge_bracket::{judge_bracket_view, JudgeBracketState};
-use super::lanes::{lanes_view, LanesDemo, Look};
+use super::lanes::{lanes_view, LanesDemo};
+use crate::look::Look;
 use super::latency::{latency_view, LatencyState};
 use super::live_session::{live_session_view, LiveSessionState};
 use super::memory_graph::{memory_graph_view, MemoryGraphState};
@@ -325,7 +327,7 @@ impl Gallery {
             approval: ApprovalState::new(),
             away: AwayState::new(),
             time_split: TimeSplitState::new(),
-            decision: DecisionState::new(),
+            decision: DecisionState::new(Some(cx.focus_handle())),
             running: RunningState::new(),
             transit: TransitState::new(),
             budget: BudgetState::new(),
@@ -545,7 +547,14 @@ impl Gallery {
             "approval-card" => approval_view(self, cx),
             "away-summary" => away_view(self, cx),
             "agent-time-split" => timesplit_view(self, cx),
-            "decision-card" => decision_view(self, cx),
+            "decision-card" => self.decision.frame(
+                self.look,
+                DecisionCard::new(self.decision.snapshot(), self.look)
+                    .on_event(cx.listener(|gallery, event, _, cx| {
+                        gallery.decision.apply(event);
+                        cx.notify();
+                    })),
+            ),
             "running-now" => running_view(self, self.look, cx),
             "run-transit" => transit_view(self, cx),
             "token-budget" => budget_view(self, cx),
