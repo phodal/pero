@@ -10,6 +10,7 @@ import { MAX_DEVICE_BYTES } from '../packages/app-sdk/src/device-files.mjs';
 import { sharedPaperDownloads, type DownloadedPaper } from './shared-paper-downloads';
 import { PaperReader, type PaperSource } from './PaperReader';
 import { Runs } from './Runs';
+import { ProjectPaperLibrary } from './ProjectPaperLibrary';
 import { ProjectApprovalActivity } from './ProjectApprovalActivity';
 import {
   Action, colors, DetailsSheet, DetailValue, Field, ios, Label, mobileResearchSurface, MoreMenu, NameStatusRow,
@@ -580,6 +581,7 @@ function Paper(props: {
   const error = signal('');
   const busy = signal<'import' | 'open'>();
   const byRevision = signal(false);
+  const libraryVersion = signal(0);
 
   const store = sharedPaperDownloads(props.host.origin, props.host.clientId, props.project);
   const downloads = signal<DownloadedPaper[]>([]);
@@ -658,6 +660,7 @@ function Paper(props: {
       id.set(receipt.paperId);
       revision.set(receipt.revision);
       imported = true;
+      libraryVersion.update(version => version + 1);
       await read(receipt.paperId, receipt.revision, picked.name);
     } catch (err) {
       if (imported) byRevision.set(true);
@@ -677,6 +680,20 @@ function Paper(props: {
             <Label text="Papers" size={ios ? 30 : 24} bold />
             <Action text={busy() === 'import' ? 'Adding PDF…' : 'Add PDF to project'} primary
               accessibilityLabel={`Add PDF to project ${props.project}`} disabled={!!busy()} onPress={importPaper} />
+            <Each of={[libraryVersion()]}>{() =>
+              <ProjectPaperLibrary host={props.host} project={props.project} busy={!!busy()} open={async paper => {
+                if (busy()) return;
+                busy.set('open');
+                error.set('');
+                try {
+                  await read(paper.id, paper.revision, paper.title);
+                } catch (err) {
+                  error.set(err instanceof Error ? err.message : 'Could not open this revision.');
+                } finally {
+                  busy.set(undefined);
+                }
+              }} />
+            }</Each>
             <Action text={byRevision() ? 'Hide revision fields' : 'Open by revision'} plain
               onPress={() => byRevision.set(!byRevision())} />
             <If when={byRevision()}>

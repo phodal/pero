@@ -425,6 +425,8 @@ export function clientGitHubStatus(value: unknown): GitHubStatus {
   };
 }
 
+export type ProjectPaper = { id: string; revision: string; title: string };
+
 export async function connectAppHost(input: string, token: string) {
   const origin = controlPlaneOrigin(input);
   let rejected = false;
@@ -530,6 +532,18 @@ export async function connectAppHost(input: string, token: string) {
       const data: { workers: Worker[] | null } = await (await get('workers?view=observed')).json();
       return (data.workers ?? []).filter(worker => worker.projects.includes(project) && worker.enabled !== false);
     },
+    async projectPapers(project: string, search: string, after: string) {
+      const response = await request(`${origin}/api/client/v1/projects/${part(project)}/papers?q=${part(search)}&after=${part(after)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (response.status === 403) deniedPaperProjects.add(project);
+      if (!response.ok) throw new Error(response.status === 403 ? 'Project access ended.' : `Could not load papers (HTTP ${response.status}).`);
+      const page = await response.json();
+      if (!Array.isArray(page?.papers) || typeof page.next !== 'string' || page.papers.some((paper: ProjectPaper) =>
+        !paper || typeof paper.id !== 'string' || !paper.id || typeof paper.title !== 'string' ||
+        typeof paper.revision !== 'string' || !/^[a-f0-9]{64}$/.test(paper.revision))) invalid('project papers');
+      return { papers: page.papers as ProjectPaper[], next: page.next as string };
+    },
     async importPaper(project: string, provider: DeviceProvider, name: string, bytes: Uint8Array) {
       const transfer = await stageRemotePaper({ origin, token, project, provider, name, bytes, fetchImpl: request });
       return transfer.finalize();
@@ -549,8 +563,14 @@ export async function connectAppHost(input: string, token: string) {
       }
       return value;
     },
-    readPaper: (project: string, id: string, revision: string) =>
-      capabilities.call('paper', 'read', { project, id, revision }) as ReturnType<typeof readPaperResource>,
+    async readPaper(project: string, id: string, revision: string) {
+      try {
+        return await (capabilities.call('paper', 'read', { project, id, revision }) as ReturnType<typeof readPaperResource>);
+      } catch (cause) {
+        if (cause instanceof Error && ['revoked', 'disabled_app'].includes(cause.message)) deniedPaperProjects.add(project);
+        throw cause;
+      }
+    },
     async checkPaperDownload(project: string, id: string, revision: string) {
       if (rejected || !me.projects.includes(project) || deniedPaperProjects.has(project)) return 'project_denied' as const;
       const result = await remotePaperTransport({ origin, token, project, fetchImpl: request })
