@@ -6,6 +6,8 @@ import type { Cluster } from './messages';
 const messages: AppMessages = {
   title: { en: 'Remote execution', zh: '远程执行' },
   method: { en: 'Numerical quadrature', zh: '数值积分' },
+  openfoamMethod: { en: 'OpenFOAM pipe flow', zh: 'OpenFOAM 圆管流动' },
+  openfoamHelp: { en: 'Run the fixed Reynolds 100 pipe-flow benchmark on four MPI ranks. Review the frozen case before submitting it to Slurm.', zh: '使用四个 MPI rank 运行雷诺数为 100 的固定圆管流动基准。核对固定算例后提交给 Slurm。' },
   methodHelp: { en: 'Run the bundled CPU midpoint method for the integral of 4 / (1 + x²) from 0 to 1. Inputs and method are frozen before approval. The result is execution evidence; it does not certify a scientific model.', zh: '运行内置 CPU 中点积分法，计算 4 / (1 + x²) 在 0 到 1 的积分。提交前固定输入与方法。结果是执行证据，不代表科研模型验收通过。' },
   cluster: { en: 'Connection', zh: '连接配置' },
   chooseCluster: { en: 'Choose a saved connection', zh: '选择已保存的连接' },
@@ -33,7 +35,7 @@ const messages: AppMessages = {
   loading: { en: 'Loading remote execution evidence…', zh: '正在读取远程执行证据…' },
   busy: { en: 'Waiting for Host…', zh: '正在等待 Host…' },
   unavailable: { en: 'Remote execution is unavailable in this Host.', zh: '当前 Host 无法提供远程执行。' },
-  gatewayUnavailable: { en: 'No Slurm controller identity has been observed. No job will be submitted.', zh: '尚未观察到 Slurm 控制器身份，不会提交作业。' },
+  gatewayUnavailable: { en: 'Probe the Slurm controller and its OpenFOAM v1912 environment.', zh: '请探测 Slurm 控制器及其 OpenFOAM v1912 环境。' },
   retained: { en: 'The previous observation is retained.', zh: '已保留上次观察。' },
   requestFailed: { en: 'The request failed. Refresh or observe the original execution to reconcile its state.', zh: '本次请求失败。请刷新或读取原执行状态进行核对。' },
   submissionUnknown: { en: 'The submission reply was lost. Refresh or observe this original attempt; do not submit another copy.', zh: '未收到提交回执。请刷新或读取这次原始尝试，不要重复提交。' },
@@ -46,11 +48,13 @@ const messages: AppMessages = {
   scheduler: { en: 'Execution path', zh: '执行路径' },
   use: { en: 'Environment Use', zh: '环境 Use' },
   resources: { en: 'Slurm submission constraints', zh: 'Slurm 提交约束' },
-  resourceValue: { en: '1 CPU · 256 MiB · 600 s walltime', zh: '1 CPU · 256 MiB · 600 秒墙钟时间' },
+  resourceValue: { en: '4 MPI ranks · 1 CPU per rank · 1024 MiB · 300 s walltime', zh: '4 个 MPI rank · 每 rank 1 CPU · 1024 MiB · 300 秒墙钟时间' },
   account: { en: 'Slurm account', zh: 'Slurm 账号' },
   partition: { en: 'Slurm partition', zh: 'Slurm 分区' },
   siteDefault: { en: 'Site default', zh: '站点默认值' },
   job: { en: 'Original Slurm job', zh: '原始 Slurm 作业' },
+  nodes: { en: 'Allocated nodes', zh: '已分配节点' },
+  signal: { en: 'Termination signal', zh: '终止信号' },
   exit: { en: 'Recorded exit code', zh: '记录的退出码' },
   logs: { en: 'Observed logs', zh: '观察到的日志' },
   noLogs: { en: 'No log bytes have been observed yet. Observe the original execution to update them.', zh: '尚未观察到日志内容。读取原执行状态可更新日志。' },
@@ -74,13 +78,14 @@ const messages: AppMessages = {
 
 export type RemoteAttempt = {
   id: string; clusterId: string; host: string; scheduler: 'ssh' | 'slurm'; directory: string; digest: string;
-  samples: number; repetitions: number; useState: string;
+  method?: string; samples?: number; repetitions?: number; useState: string;
+  resources?: { tasks?: number; cpus: number; memory_mib: number; walltime_seconds: number };
   state: 'prepared' | 'preparation_failed' | 'running' | 'queued' | 'completed' | 'failed' | 'cancel_requested' | 'stopped' | 'unknown';
   logs: { stdout: string; stderr: string }; outputs: { path: string; sha256: string; reference: string }[];
-  error?: string; exitCode?: number; jobId?: number; collected: boolean; collectionComplete: boolean; account?: string; partition?: string;
+  error?: string; exitCode?: number; exitSignal?: number; jobId?: number; allocatedNodes?: string; collected: boolean; collectionComplete: boolean; account?: string; partition?: string;
 };
 type RemoteState = { available: boolean; error?: string; attempts: RemoteAttempt[]; gateway?: 'unavailable' | 'ready';
-  probe?: { clusterId: string; endpoint?: string; host: string; platform: string; python: string; cluster?: string } };
+  probe?: { clusterId: string; endpoint?: string; host: string; platform: string; python: string; cluster?: string; openfoam?: string; openfoamError?: string } };
 
 export function RemoteExecution({ active, clusters, selectedClusterId, onManage }: {
   active: boolean; clusters: Cluster[]; selectedClusterId: string | null; onManage(): void;
@@ -96,6 +101,8 @@ export function RemoteExecution({ active, clusters, selectedClusterId, onManage 
   const attempt = state?.attempts.find(item => item.id === opened) ?? state?.attempts[0];
   useEffect(() => { if (attemptBody.current) attemptBody.current.scrollTop = 0; }, [attempt?.id]);
   const probe = state?.probe?.clusterId === cluster?.id && (!state?.probe?.endpoint || state.probe.endpoint === cluster?.host) ? state.probe : null;
+  const onSlurm = cluster?.scheduler === 'slurm';
+  const requiresProbe = onSlurm && (state?.gateway !== 'ready' || !probe?.openfoam);
   const refresh = useCallback(async () => {
     if (pending.current) return;
     pending.current = true; setLoading(true); setError('');
@@ -134,24 +141,32 @@ export function RemoteExecution({ active, clusters, selectedClusterId, onManage 
     finally { pending.current = false; setBusy(false); }
   }
   function prepare() {
-    if (cluster && form.current?.reportValidity()) void update('prepare', { clusterId: cluster.id, samples: Number(samples), repetitions: Number(repetitions) });
+    if (!cluster || requiresProbe || !form.current?.reportValidity()) return;
+    const method = onSlurm ? { method: 'openfoam-poiseuille-v1' } : { samples: Number(samples), repetitions: Number(repetitions) };
+    void update('prepare', { clusterId: cluster.id, ...method });
   }
   const disabled = loading || busy || !state?.available;
   const facts: MetadataItem[] = attempt ? [
     { id: 'id', label: t('id'), value: attempt.id, format: 'code' },
     { id: 'host', label: t('host'), value: attempt.host, format: 'code' },
     { id: 'scheduler', label: t('scheduler'), value: attempt.scheduler === 'ssh' ? 'SSH' : 'Slurm / SSH' },
-    { id: 'samples', label: t('samples'), value: attempt.samples },
-    { id: 'repetitions', label: t('repetitions'), value: attempt.repetitions },
+    ...(attempt.method === 'openfoam-poiseuille-v1' ? [{ id: 'openfoam', label: t('openfoamMethod'), value: 'Re = 100' }] : []),
+    ...(attempt.samples != null ? [{ id: 'samples', label: t('samples'), value: attempt.samples }] : []),
+    ...(attempt.repetitions != null ? [{ id: 'repetitions', label: t('repetitions'), value: attempt.repetitions }] : []),
     { id: 'digest', label: t('digest'), value: attempt.digest, format: 'code' },
     { id: 'directory', label: t('directory'), value: attempt.directory, format: 'code' },
     ...(attempt.scheduler === 'slurm' ? [
-      { id: 'resources', label: t('resources'), value: t('resourceValue') },
+      ...(attempt.resources ? [{
+        id: 'resources', label: t('resources'),
+        value: `${attempt.resources.tasks ?? 1} × ${attempt.resources.cpus} CPU · ${attempt.resources.memory_mib} MiB · ${attempt.resources.walltime_seconds} s`,
+      }] : []),
       { id: 'account', label: t('account'), value: attempt.account || t('siteDefault') },
       { id: 'partition', label: t('partition'), value: attempt.partition || t('siteDefault') },
     ] : []),
     ...(attempt.jobId != null ? [{ id: 'job', label: t('job'), value: attempt.jobId, format: 'code' as const }] : []),
+    ...(attempt.allocatedNodes ? [{ id: 'nodes', label: t('nodes'), value: attempt.allocatedNodes, format: 'code' as const }] : []),
     ...(attempt.exitCode != null ? [{ id: 'exit', label: t('exit'), value: attempt.exitCode }] : []),
+    ...(attempt.exitSignal != null ? [{ id: 'signal', label: t('signal'), value: attempt.exitSignal }] : []),
     ...(attempt.useState ? [{ id: 'use', label: t('use'), value: attempt.useState, format: 'code' as const }] : []),
   ] : [];
   const executionStarted = attempt && !['prepared', 'preparation_failed'].includes(attempt.state);
@@ -165,8 +180,8 @@ export function RemoteExecution({ active, clusters, selectedClusterId, onManage 
     {notice ? <p className="compute-status" role="status">{notice}</p> : null}
     {!state ? loading && <LoadingSkeleton label={t('loading')} className="compute-loading"><SkeletonText /></LoadingSkeleton> : !state.available ? <Feedback kind="warning" variant="block">{t('unavailable')} {state.error}</Feedback> : null}
     {!clusters.length ? <EmptyState className="compute-empty" icon={<EmptyIllustration kind="compute" size="compact" />} heading={<h2>{t('noClusters')}</h2>} description={t('noClustersHelp')} actions={<Button onClick={onManage}>{t('manage')}</Button>} /> : <>
-      <ContentPane id="compute-remote-preparation" label={t('method')} as="section" surface="workspace" inset="compact" scroll="pane" header={<InspectorHeader title={t('method')} />}>
-        <p className="compute-help">{t('methodHelp')}</p>
+      <ContentPane id="compute-remote-preparation" label={t(onSlurm ? 'openfoamMethod' : 'method')} as="section" surface="workspace" inset="compact" scroll="pane" header={<InspectorHeader title={t(onSlurm ? 'openfoamMethod' : 'method')} />}>
+        <p className="compute-help">{t(onSlurm ? 'openfoamHelp' : 'methodHelp')}</p>
         <form ref={form} className="compute-remote-form" onSubmit={event => { event.preventDefault(); prepare(); }} onKeyDown={event => {
           if (event.key !== 'Enter' || !(event.target instanceof HTMLInputElement) || event.defaultPrevented
             || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -174,14 +189,16 @@ export function RemoteExecution({ active, clusters, selectedClusterId, onManage 
         }}>
           <Field label={t('cluster')}>{control => <Select {...control} label={t('cluster')} value={cluster?.id ?? ''} disabled={disabled}
             options={clusters.map(item => ({ value: item.id, label: item.name, hint: item.host }))} onChange={setClusterId} />}</Field>
-          <Field label={t('samples')} description={t('samplesHelp')}>{control => <Input {...control} type="number" min={1000} max={10000000} step={1} required value={samples} disabled={disabled} onChange={event => setSamples(event.target.value)} />}</Field>
-          <Field label={t('repetitions')} description={t('repetitionsHelp')}>{control => <Input {...control} type="number" min={1} max={100000} step={1} required value={repetitions} disabled={disabled} onChange={event => setRepetitions(event.target.value)} />}</Field>
+          {!onSlurm ? <>
+            <Field label={t('samples')} description={t('samplesHelp')}>{control => <Input {...control} type="number" min={1000} max={10000000} step={1} required value={samples} disabled={disabled} onChange={event => setSamples(event.target.value)} />}</Field>
+            <Field label={t('repetitions')} description={t('repetitionsHelp')}>{control => <Input {...control} type="number" min={1} max={100000} step={1} required value={repetitions} disabled={disabled} onChange={event => setRepetitions(event.target.value)} />}</Field>
+          </> : null}
           <div className="compute-report-actions"><Button disabled={disabled || !cluster} onClick={() => cluster && void update('probe', { clusterId: cluster.id })}>{t('probe')}</Button>
-            <Button variant="primary" disabled={disabled || !cluster} onClick={prepare}>{t('prepare')}</Button></div>
+            <Button variant="primary" disabled={disabled || !cluster || requiresProbe} onClick={prepare}>{t('prepare')}</Button></div>
         </form>
         <p className="compute-help">{t('connectionHelp')}</p>
-        {cluster?.scheduler === 'slurm' && state?.available && state.gateway !== 'ready' ? <Feedback kind="warning" variant="block">{t('gatewayUnavailable')}</Feedback> : null}
-        {cluster?.scheduler === 'slurm' || !cluster?.scheduler ? <MetadataList items={[
+        {requiresProbe && state?.available ? <Feedback kind="warning" variant="block">{probe?.openfoamError || t('gatewayUnavailable')}</Feedback> : null}
+        {onSlurm ? <MetadataList items={[
           { id: 'resources', label: t('resources'), value: t('resourceValue') },
           { id: 'account', label: t('account'), value: cluster?.account || t('siteDefault') },
           { id: 'partition', label: t('partition'), value: cluster?.partition || t('siteDefault') },
@@ -189,6 +206,7 @@ export function RemoteExecution({ active, clusters, selectedClusterId, onManage 
         {probe ? <div className="compute-remote-probe"><Badge tone="success">{t('connected')}</Badge><MetadataList items={[
           { id: 'host', label: t('host'), value: probe.host, format: 'code' }, { id: 'platform', label: t('platform'), value: probe.platform },
           { id: 'python', label: t('python'), value: probe.python }, ...(probe.cluster ? [{ id: 'cluster', label: 'Slurm', value: probe.cluster }] : []),
+          ...(probe.openfoam ? [{ id: 'openfoam', label: 'OpenFOAM', value: probe.openfoam }] : []),
         ]} /></div> : <p className="compute-help">{t('connectionUnknown')}</p>}
       </ContentPane>
       {attempt ? <Split storageKey="pero.compute.remote-width" collapseBelow={contentLayout.collapseBelow} className="compute-split">
