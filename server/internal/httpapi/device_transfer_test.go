@@ -27,7 +27,7 @@ type countingImport struct {
 	revision string
 }
 
-func (c *countingImport) ImportPDF(context.Context, string, []byte, string) (string, string, bool) {
+func (c *countingImport) ImportPDF(context.Context, string, string, []byte, string) (string, string, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.n++
@@ -232,7 +232,7 @@ type gateImport struct {
 	fail     bool
 }
 
-func (g *gateImport) ImportPDF(context.Context, string, []byte, string) (string, string, bool) {
+func (g *gateImport) ImportPDF(context.Context, string, string, []byte, string) (string, string, bool) {
 	g.mu.Lock()
 	g.n++
 	g.mu.Unlock()
