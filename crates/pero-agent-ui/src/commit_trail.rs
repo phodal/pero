@@ -565,7 +565,7 @@ pub(super) fn commit_trail_view(
             div()
                 .px(px(10.))
                 .pt(px(8.))
-                .pb(px(if skin.clean { 6. } else { 10. }))
+                .pb(px(if skin.clean { 6. } else { 8. }))
                 .text_size(px(if skin.clean { 12. } else { 13. }))
                 .line_height(px(16.))
                 .text_color(skin.muted)
@@ -1068,6 +1068,8 @@ fn sub_row(
         .items_center()
         .gap(px(12.))
         .rounded(px(6.))
+        .text_size(px(skin.sub_font))
+        .line_height(px(16.))
         .cursor_pointer()
         .on_click(cx.listener(move |g, _, _, cx| {
             g.commit_trail.activate(id, false, clean);
@@ -1092,6 +1094,7 @@ fn sub_row(
             .min_w(px(0.))
             .flex()
             .items_center()
+            .gap(px(12.))
             .opacity(dim_of(state, node.id))
             .child(
                 div()
@@ -1227,7 +1230,7 @@ fn details_el(
     if !node.body.is_empty() {
         info = info.child(
             div()
-                .mt(px(2.))
+                .mt(px(4.))
                 .line_height(px(18.))
                 .text_color(skin.text)
                 .whitespace_normal()
@@ -1528,7 +1531,7 @@ fn kind_chip(kind: Kind) -> Div {
 
 fn time_el(label: String, font: f32, pad: f32, auto: bool, skin: &Skin) -> Div {
     let mut el = div()
-        .min_w(px(30.))
+        .w(px(30. + pad))
         .pl(px(pad))
         .flex_shrink_0()
         .text_align(TextAlign::Right)

@@ -451,7 +451,7 @@ fn paint_spin(
 fn paint_ring(color: Hsla, opacity: f32, scale: f32, bounds: Bounds<Pixels>, window: &mut Window) {
     let (ox, oy) = origin(bounds);
     let mut path = pen(1.5 * scale, true);
-    oval(&mut path, ox, oy, 16., 16., 8. * scale);
+    oval(&mut path, ox, oy, 16., 16., (8. + 0.75) * scale);
     path.close();
     paint(path, color.opacity(opacity), window);
 }
