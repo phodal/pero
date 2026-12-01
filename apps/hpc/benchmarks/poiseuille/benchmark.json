@@ -2,10 +2,26 @@
   "schemaVersion": 1,
   "id": "openfoam-poiseuille-v1",
   "name": "OpenFOAM pipe flow on Slurm",
-  "version": "0.1.0",
-  "availability": "environment-unavailable",
+  "version": "1.0.0",
   "executionKind": "slurm-mpi",
-  "reason": "Requires an approved Slurm site, account/partition, compatible OpenFOAM and MPI environment, a versioned case and real-site acceptance. The current App does not submit this benchmark.",
-  "spec": {"reynoldsNumber": 100},
-  "thresholds": {"massImbalanceMax": 0.001, "pressureDropRelativeErrorMax": 0.02}
+  "environment": {"openfoam": "v1912", "solver": "simpleFoam", "mpiRanks": 4},
+  "spec": {
+    "reynoldsNumber": 100,
+    "diameterM": 0.1,
+    "lengthM": 1.0,
+    "meanVelocityMS": 0.01,
+    "densityKgM3": 1000,
+    "kinematicViscosityM2S": 0.00001,
+    "dynamicViscosityPaS": 0.01,
+    "mesh": {"sideCells": 16, "radialCells": 12, "axialCells": 64},
+    "iterations": 600,
+    "sampleInterval": 25,
+    "firstRetainedSample": 500
+  },
+  "thresholds": {
+    "massImbalanceMax": 0.001,
+    "pressureDropRelativeErrorMax": 0.02,
+    "inletFlowRelativeErrorMax": 0.02,
+    "steadyPressureRelativeRangeMax": 0.001
+  }
 }
