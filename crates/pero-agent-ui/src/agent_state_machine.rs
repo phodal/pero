@@ -923,7 +923,8 @@ fn header(state: &AgentStateMachineState, skin: &Skin, cur: u8, moves: u32) -> A
         .flex()
         .flex_wrap()
         .items_center()
-        .gap(px(12.))
+        .gap_x(px(12.))
+        .gap_y(px(4.))
         .child(
             div()
                 .flex_1()
@@ -1328,7 +1329,7 @@ fn dot(
         .size(px(6.5))
         .rounded_full()
         .bg(hue(0xffffffff))
-        .border_1()
+        .border(px(1.5))
         .border_color(color)
         .opacity(fade)
         .into_any_element()

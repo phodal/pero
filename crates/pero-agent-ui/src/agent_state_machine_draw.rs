@@ -1396,6 +1396,9 @@ fn close_btn(skin: &Skin, cx: &mut Context<Gallery>) -> AnyElement {
             cx.stop_propagation();
             cx.notify();
         }))
+        .mt(px(-2.))
+        .mr(px(-4.))
+        .mb(px(-2.))
         .ml_auto()
         .size(px(22.))
         .rounded(px(5.))
