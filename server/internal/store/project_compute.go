@@ -43,7 +43,7 @@ type DatasetPlacement struct {
 
 type ProjectComputePolicy struct {
 	Quota    *int               `json:"quota"`
-	Datasets []DatasetPlacement `json:"datasets"`
+	Datasets []DatasetPlacement `json:"datasets,omitempty"`
 }
 
 // ComputeAdmission records the policy decision with the claimed Run.

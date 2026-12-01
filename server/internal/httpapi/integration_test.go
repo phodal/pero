@@ -114,15 +114,13 @@ func parse[T any](t *testing.T, data []byte) T {
 func TestSharedProjectComputeThroughWorkerClaim(t *testing.T) {
 	server := testAPI(t)
 	const operator = "test-operator"
-	provisionWorker := func(project string) struct {
+	type workerCredential struct {
 		Worker store.Worker `json:"worker"`
 		Token  string       `json:"token"`
-	} {
+	}
+	provisionWorker := func(project string) workerCredential {
 		t.Helper()
-		return parse[struct {
-			Worker store.Worker `json:"worker"`
-			Token  string       `json:"token"`
-		}](t, request(t, server, "POST", "/api/v1/workers", operator, map[string]any{"name": "fixture worker", "projects": []string{project}}, "", 201))
+		return parse[workerCredential](t, request(t, server, "POST", "/api/v1/workers", operator, map[string]any{"name": "fixture worker", "projects": []string{project}}, "", 201))
 	}
 	provisionClient := func(project string) string {
 		t.Helper()
@@ -131,10 +129,14 @@ func TestSharedProjectComputeThroughWorkerClaim(t *testing.T) {
 		}](t, request(t, server, "POST", "/api/v1/clients", operator, map[string]any{"name": "researcher", "projects": []string{project}}, "", 201)).Token
 	}
 	remote := provisionWorker("lab")
-	resident := provisionWorker("lab")
 	outsiderWorker := provisionWorker("other")
 	client := provisionClient("lab")
 	outsiderClient := provisionClient("other")
+	resident := parse[workerCredential](t, request(t, server, "POST", "/api/client/v1/workers", client, store.WorkerEnrollmentRequest{
+		DeviceID: "lab-machine", RequestID: "enroll", Name: "Lab machine", Projects: []string{"lab"},
+		Capabilities:     []store.WorkerCapability{{ProjectID: "lab", WorkspaceKey: "repo", AgentID: "fixture"}},
+		EnrollmentSecret: strings.Repeat("ab", 32),
+	}, "", 200))
 	policyPath := "/api/v1/projects/lab/compute-policy"
 	request(t, server, "PUT", policyPath, client, `{"quota":1}`, "", 401)
 	request(t, server, "PUT", policyPath, operator, `{"datasets":[]}`, "", 400)
@@ -174,6 +176,12 @@ func TestSharedProjectComputeThroughWorkerClaim(t *testing.T) {
 		t.Fatal("a revoked dataset placement claimed the Run")
 	}
 	request(t, server, "PUT", policyPath, operator, policy, "", 204)
+	availability := "/api/worker/v1/agent-availability"
+	request(t, server, "PUT", availability, resident.Token, `{"agents":[]}`, "", 200)
+	if claim(resident.Token, "agent-unavailable") != nil {
+		t.Fatal("data placement overrode the enrolled Worker’s unavailable Agent")
+	}
+	request(t, server, "PUT", availability, resident.Token, `{"agents":[{"workspace_key":"repo","agent_id":"fixture"}]}`, "", 200)
 	admitted := claim(resident.Token, "resident")
 	want := store.ComputeAdmission{Project: "lab", Quota: 1, WorkerID: resident.Worker.ID, DatasetVersion: "battery-v3"}
 	if admitted == nil || admitted.Ref() != queued.Ref() || admitted.ComputeAdmission == nil || *admitted.ComputeAdmission != want {

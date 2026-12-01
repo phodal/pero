@@ -43,6 +43,12 @@ Desktop main-process adapter validates responses before forwarding credential-fr
 the Worker-to-Agent protocol. Progress polls persisted state and an explicitly
 marked event tail; resumable SSE remains a later slice. See [ADR 0002](../docs/adr/0002-remote-task-dispatch.md).
 
+Compute Tasks may declare an accelerator requirement or a project-owned dataset
+version. Worker claims can carry the observed accelerator state. A configured
+Project's admitted Run includes `compute_admission` with the chosen Worker and
+the quota decision. Dataset paths and contents stay with the data owner.
+Operators configure placements through the [Project compute policy](../server/README.md#shared-compute-quota-and-resident-datasets).
+
 The optional Worker Claim `runtime_pod_uid` is persisted with the original claim
 request. It is a trusted-pool identity guard, not Kubernetes attestation. Runtime
 Worker credentials cannot omit it to consume ordinary tasks. Operator-only

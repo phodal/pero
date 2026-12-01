@@ -30,6 +30,7 @@ export type RemoteProtocol1 =
   | Dispatch
   | Claim
   | ClaimResult
+  | ProjectComputePolicy
   | LeaseIdentity
   | RenewResult
   | EventBatch
@@ -38,6 +39,7 @@ export type RemoteProtocol1 =
   | SandboxDispatchResult
   | ErrorResponse;
 export type Id = string;
+export type AcceleratorBackend = "cuda" | "metal" | "rocm";
 export type TaskStatus = "draft" | RunStatus;
 export type RunStatus = "queued" | "running" | "cancel_requested" | "succeeded" | "failed" | "cancelled" | "reconcile";
 export type ArtifactPhase = "reserved" | "collecting" | "committed";
@@ -54,6 +56,8 @@ export interface TaskSpec {
   source?: Source;
   parent_task_id?: string;
   tags?: string[];
+  accelerator?: AcceleratorNeed;
+  sharing?: RunSharing;
 }
 export interface Source {
   kind: "github" | "roadmap";
@@ -76,6 +80,17 @@ export interface Source {
   blob_sha?: string;
   missing_at_commit?: string;
 }
+export interface AcceleratorNeed {
+  backend: AcceleratorBackend;
+  memory_mib: number;
+}
+export interface RunSharing {
+  data?: DataResidence;
+}
+export interface DataResidence {
+  project: Id;
+  version: Id;
+}
 export interface Task {
   title: string;
   prompt: string;
@@ -86,6 +101,8 @@ export interface Task {
   source?: Source;
   parent_task_id?: string;
   tags?: string[];
+  accelerator?: AcceleratorNeed;
+  sharing?: RunSharing;
   id: Id;
   state: TaskStatus;
   current_run_id?: string;
@@ -102,6 +119,8 @@ export interface Task {
     | string
     | Source
     | string[]
+    | AcceleratorNeed
+    | RunSharing
     | TaskStatus
     | "blender"
     | Run
@@ -118,12 +137,20 @@ export interface Run {
   status: RunStatus;
   lease_expires_at?: string | null;
   spec: TaskSpec;
+  compute_admission?: ComputeAdmission;
   remote_execution?: RemoteExecution;
   desktop_profile?: "blender";
   desktop_handoff?: RunDesktopHandoff;
   summary?: string;
   created_at?: string;
   updated_at?: string;
+}
+export interface ComputeAdmission {
+  project_id: Id;
+  quota: number;
+  active_before: number;
+  worker_id: Id;
+  dataset_version?: Id;
 }
 export interface RemoteExecution {
   session_id: Id;
@@ -311,9 +338,29 @@ export interface Claim {
   request_id: Id;
   instance_id: Id;
   runtime_pod_uid?: Id;
+  accelerator?: AcceleratorObservation;
+}
+export interface AcceleratorObservation {
+  availability: "unknown" | "absent" | "present";
+  backend: AcceleratorBackend | "none" | "unknown";
+  memory_mib?: number | null;
+  model?: string | null;
+  driver?: string | null;
 }
 export interface ClaimResult {
   run: Run | null;
+}
+export interface ProjectComputePolicy {
+  quota: number;
+  /**
+   * @maxItems 256
+   */
+  datasets?: DatasetPlacement[];
+}
+export interface DatasetPlacement {
+  version: Id;
+  worker_id: Id;
+  workspace_key: Id;
 }
 export interface LeaseIdentity {
   generation: number;
