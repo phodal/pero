@@ -10,10 +10,25 @@ import (
 	"github.com/phodal/pero/server/internal/store"
 )
 
+// Both clients use one OAuth provider, community session and S256 grant. Only
+// these server-owned consent paths and callback schemes enter browser links.
+type deviceLogin struct {
+	Consent, Scheme, Label string
+	Class                  store.DeviceClass
+}
+
+func deviceTarget(path string) deviceLogin {
+	if path == "/connect/mobile" || path == "/auth/mobile/token" {
+		return deviceLogin{"/connect/mobile", "pero-research-auth", "Pero 移动工作台", store.MobileDevice}
+	}
+	return deviceLogin{"/connect/desktop", "pero", "Pero Desktop", store.DesktopDevice}
+}
+
 func (s *server) desktopConnect(w http.ResponseWriter, r *http.Request) {
+	target := deviceTarget(r.URL.Path)
 	state, challenge := r.URL.Query().Get("state"), r.URL.Query().Get("code_challenge")
 	if !store.ValidDesktopProof(state) || !store.ValidDesktopProof(challenge) {
-		s.render(w, r, 400, page{Title: "连接已失效", View: "error", Message: "请回到 Pero Desktop，重新点击 GitHub 登录。"})
+		s.render(w, r, 400, page{Title: "连接已失效", View: "error", Message: "请回到 " + target.Label + "，重新点击 GitHub 登录。"})
 		return
 	}
 	session, err := s.session(r)
@@ -22,11 +37,11 @@ func (s *server) desktopConnect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if session == nil || session.ID == 0 {
-		s.cookie(w, "pero_desktop_request", url.Values{"state": {state}, "code_challenge": {challenge}}.Encode(), "/auth/github/callback", 600)
+		s.cookie(w, "pero_desktop_request", url.Values{"state": {state}, "code_challenge": {challenge}, "consent": {target.Consent}}.Encode(), "/auth/github/callback", 600)
 		http.Redirect(w, r, "/auth/github", 303)
 		return
 	}
-	s.render(w, r, 200, page{Title: "连接 Pero Desktop", View: "desktop", Session: session, DesktopState: state, DesktopChallenge: challenge})
+	s.render(w, r, 200, page{Title: "连接 " + target.Label, View: "desktop", Device: target, Session: session, DesktopState: state, DesktopChallenge: challenge})
 }
 func (s *server) desktopAuthorize(w http.ResponseWriter, r *http.Request) {
 	session, ok := s.form(w, r, false)
@@ -44,8 +59,9 @@ func (s *server) desktopAuthorize(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	link := "pero://connect/callback?" + url.Values{"state": {state}, "code": {code}}.Encode()
-	s.render(w, r, 200, page{Title: "返回 Pero Desktop", View: "desktop", Session: session, DesktopLink: template.URL(link)})
+	target := deviceTarget(r.URL.Path)
+	link := target.Scheme + "://connect/callback?" + url.Values{"state": {state}, "code": {code}}.Encode()
+	s.render(w, r, 200, page{Title: "返回 " + target.Label, View: "desktop", Device: target, Session: session, DesktopLink: template.URL(link)})
 }
 func (s *server) desktopToken(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 2048)
@@ -59,7 +75,7 @@ func (s *server) desktopToken(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid Desktop authorization", 400)
 		return
 	}
-	token, err := s.db.ExchangeDesktopGrant(r.Context(), input.Code, input.Verifier, time.Now())
+	token, err := s.db.ExchangeDeviceGrant(r.Context(), input.Code, input.Verifier, time.Now(), deviceTarget(r.URL.Path).Class)
 	if err != nil {
 		s.fail(w, r, err)
 		return

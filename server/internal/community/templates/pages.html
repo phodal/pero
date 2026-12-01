@@ -70,12 +70,12 @@
 <section class="history"><h2>已发布任务</h2><ul class="task-list">{{range .Tasks}}<li><a href="/tasks/{{.ID}}">{{.Title}}</a><span class="badge">{{state .}}</span></li>{{else}}<li>暂无公开任务。</li>{{end}}</ul>{{template "pagination" .}}</section>{{end}}
 {{define "login"}}<section class="login"><p class="eyebrow">社区管理</p><h1>管理员登录</h1><p class="muted">输入服务的管理员凭证。</p>{{if .Message}}<p role="alert">{{.Message}}</p>{{end}}<form method="post" action="/community/admin/login" class="stack"><label for="token">管理员凭证</label><input id="token" name="token" type="password" autocomplete="current-password" maxlength="512" required><button type="submit">登录管理台</button></form></section>{{end}}
 
-{{define "desktop"}}<section class="login"><h1>{{.Title}}</h1>{{if .DesktopLink}}<p role="status">GitHub 身份已确认。请返回 Desktop 完成连接。</p><a class="button" href="{{.DesktopLink}}">打开 Pero Desktop</a><p class="muted">链接 2 分钟内有效。若未打开，请确认已安装 Pero，或回到 Desktop 重新登录。</p>{{else}}<p>以 <strong>{{.Session.Login}}</strong> 连接 Pero Desktop。</p><p class="muted">Desktop 将使用你已获授权的项目权限。</p><form method="post" action="/connect/desktop" class="stack"><input type="hidden" name="csrf" value="{{.Session.CSRF}}"><input type="hidden" name="state" value="{{.DesktopState}}"><input type="hidden" name="code_challenge" value="{{.DesktopChallenge}}"><button type="submit">连接 Desktop</button><a href="/tasks">取消，返回任务广场</a></form>{{end}}</section>{{end}}
+{{define "desktop"}}<section class="login"><h1>{{.Title}}</h1>{{if .DesktopLink}}<p role="status">GitHub 身份已确认。请返回 {{.Device.Label}} 完成连接。</p><a class="button" href="{{.DesktopLink}}">打开 {{.Device.Label}}</a><p class="muted">链接 2 分钟内有效。若未打开，请确认已安装 Pero，或回到 {{.Device.Label}} 重新登录。</p>{{else}}<p>以 <strong>{{.Session.Login}}</strong> 连接 {{.Device.Label}}。</p><p class="muted">{{.Device.Label}} 将使用你已获授权的项目权限。</p><form method="post" action="{{.Device.Consent}}" class="stack"><input type="hidden" name="csrf" value="{{.Session.CSRF}}"><input type="hidden" name="state" value="{{.DesktopState}}"><input type="hidden" name="code_challenge" value="{{.DesktopChallenge}}"><button type="submit">连接 {{.Device.Label}}</button><a href="/tasks">取消，返回任务广场</a></form>{{end}}</section>{{end}}
 
 
 {{define "devices"}}<section><h1>已连接设备</h1>
 {{if .Devices}}<ol class="entries">{{range .Devices}}<li>
-<strong>{{.ID}}</strong> · <time>{{.CreatedAt.UTC.Format "2006-01-02 15:04 UTC"}}</time>
+<strong>{{if .Mobile}}Pero 移动工作台{{else}}Pero Desktop{{end}}</strong> <code>{{.ID}}</code> · <time>{{.CreatedAt.UTC.Format "2006-01-02 15:04 UTC"}}</time>
 <form method="post" action="/my/devices/{{.ID}}/revoke">
 <input type="hidden" name="csrf" value="{{$.Session.CSRF}}"><button type="submit">撤销此设备访问</button>
 </form></li>{{end}}</ol>{{else}}<p>尚无已连接设备。</p>{{end}}</section>{{end}}

@@ -46,6 +46,7 @@ type page struct {
 	Title, View, Period, Login, Message string
 	DesktopState, DesktopChallenge      string
 	DesktopLink                         template.URL
+	Device                              deviceLogin
 	Devices                             []store.DeviceCredential
 	Session                             *store.CommunitySession
 	OAuth                               bool
@@ -125,6 +126,9 @@ func (s *server) routes(fallback http.Handler) http.Handler {
 	mux.HandleFunc("GET /connect/desktop", s.desktopConnect)
 	mux.HandleFunc("POST /connect/desktop", s.desktopAuthorize)
 	mux.HandleFunc("POST /auth/desktop/token", s.desktopToken)
+	mux.HandleFunc("GET /connect/mobile", s.desktopConnect)
+	mux.HandleFunc("POST /connect/mobile", s.desktopAuthorize)
+	mux.HandleFunc("POST /auth/mobile/token", s.desktopToken)
 	mux.HandleFunc("GET /community/admin/login", s.operatorLoginPage)
 	mux.HandleFunc("POST /community/admin/login", s.operatorLogin)
 	mux.HandleFunc("GET /community/admin", s.admin)

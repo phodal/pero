@@ -17,6 +17,12 @@ import (
 )
 
 func TestDesktopAuthorization(t *testing.T) {
+	for _, device := range []struct{ target, scheme string }{{"desktop", "pero"}, {"mobile", "pero-research-auth"}} {
+		t.Run(device.target, func(t *testing.T) { testDeviceAuthorization(t, device.target, device.scheme) })
+	}
+}
+
+func testDeviceAuthorization(t *testing.T, target, scheme string) {
 	f := communityHTTP(t)
 	ctx := context.Background()
 	jar, _ := cookiejar.New(nil)
@@ -24,7 +30,7 @@ func TestDesktopAuthorization(t *testing.T) {
 	verifier := strings.Repeat("a", 43)
 	digest := sha256.Sum256([]byte(verifier))
 	query := url.Values{"state": {strings.Repeat("s", 43)}, "code_challenge": {base64.RawURLEncoding.EncodeToString(digest[:])}}
-	status, body := fetch(t, client, "GET", f.app.URL+"/connect/desktop?"+query.Encode(), "", nil)
+	status, body := fetch(t, client, "GET", f.app.URL+"/connect/"+target+"?"+query.Encode(), "", nil)
 	if status != 200 || !strings.Contains(body, "以 <strong>alice</strong>") {
 		t.Fatalf("browser OAuth continuation: %d %s", status, body)
 	}
@@ -40,12 +46,12 @@ func TestDesktopAuthorization(t *testing.T) {
 		t.Fatal(err)
 	}
 	form := url.Values{"csrf": {session.CSRF}, "state": {query.Get("state")}, "code_challenge": {query.Get("code_challenge")}}
-	status, _ = fetch(t, client, "POST", f.app.URL+"/connect/desktop", "https://other.example", form)
+	status, _ = fetch(t, client, "POST", f.app.URL+"/connect/"+target, "https://other.example", form)
 	if status != 403 {
 		t.Fatalf("cross-origin authorization: %d", status)
 	}
-	status, body = fetch(t, client, "POST", f.app.URL+"/connect/desktop", f.app.URL, form)
-	match := regexp.MustCompile(`href="(pero://connect/callback[^" ]+)"`).FindStringSubmatch(body)
+	status, body = fetch(t, client, "POST", f.app.URL+"/connect/"+target, f.app.URL, form)
+	match := regexp.MustCompile(`href="(` + scheme + `://connect/callback[^" ]+)"`).FindStringSubmatch(body)
 	if status != 200 || len(match) != 2 {
 		t.Fatalf("return link: %d %s", status, body)
 	}
@@ -58,7 +64,7 @@ func TestDesktopAuthorization(t *testing.T) {
 			Code     string `json:"code"`
 			Verifier string `json:"code_verifier"`
 		}{link.Query().Get("code"), proof})
-		res, err := client.Post(f.app.URL+"/auth/desktop/token", "application/json", strings.NewReader(string(input)))
+		res, err := client.Post(f.app.URL+"/auth/"+target+"/token", "application/json", strings.NewReader(string(input)))
 		if err != nil {
 			t.Fatal(err)
 		}
