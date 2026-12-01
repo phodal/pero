@@ -367,7 +367,7 @@ func (a *API) acceptDeviceHandle(w http.ResponseWriter, r *http.Request) {
 		deviceError(w, devicetransfer.Conflict)
 		return
 	}
-	if request.Provider != "browser" && request.Provider != "desktop" {
+	if request.Provider != "browser" && request.Provider != "desktop" && request.Provider != "native" {
 		deviceError(w, devicetransfer.Foreign)
 		return
 	}

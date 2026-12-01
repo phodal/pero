@@ -58,7 +58,7 @@ async function sliceFetch(observeSequence) {
     if (method === 'POST' && path === '/api/client/v1/projects/lab/device-handles') return json(200, { ok: true });
     if (method === 'POST' && path.includes('/device-transfers/') && path.endsWith('/finalize')) {
       finalizes += 1;
-      return json(200, { created: finalizes === 1, paperId: 'paper-imported', revision: digest });
+      return json(200, { created: finalizes === 1, paperId: 'paper-imported', revision: digest, digest });
     }
     if (method === 'POST' && path.includes('/device-transfers/')) {
       return { ok: true, status: 202, async json() { return {}; } };

@@ -51,7 +51,7 @@ func TestProductionServerKeepsAPaperAndARunReceipt(t *testing.T) {
 		return httpapi.ServerHandler(db, "operator-token", httpapi.ServerOptions{Paper: papers, Importer: papers})
 	})
 	request(t, server, "POST", "/api/client/v1/projects/lab/device-handles", token, map[string]any{
-		"id": "handle-prod", "provider": "browser", "mediaType": "application/pdf", "size": len(pdf), "name": "note.pdf",
+		"id": "handle-prod", "provider": "native", "mediaType": "application/pdf", "size": len(pdf), "name": "note.pdf",
 	}, "", 201)
 	upload, err := http.NewRequest(http.MethodPost, server.URL+"/api/client/v1/projects/lab/device-transfers/upload-prod", strings.NewReader(pdf))
 	if err != nil {

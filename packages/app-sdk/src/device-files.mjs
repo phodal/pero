@@ -11,11 +11,11 @@ function badPath(value) {
 }
 
 /**
- * Interpret one user gesture from a Browser or Desktop provider.
+ * Interpret one user gesture from a browser, desktop or native file picker.
  * The result is an opaque handle. A path is refused.
  */
 export function interpretDevicePick(provider, gesture) {
-  if (provider !== 'browser' && provider !== 'desktop') throw fail('foreign');
+  if (provider !== 'browser' && provider !== 'desktop' && provider !== 'native') throw fail('foreign');
   if (!gesture || gesture.outcome === 'offline' || gesture.offline) return { outcome: 'offline' };
   if (gesture.outcome === 'denied') return { outcome: 'denied' };
   if (gesture.outcome === 'cancelled') return { outcome: 'cancelled' };
@@ -38,4 +38,50 @@ export function createBrowserFileProvider(online = () => true) {
 
 export function createDesktopFileProvider() {
   return { pick: gesture => interpretDevicePick('desktop', gesture) };
+}
+
+
+/** Upload only the file selected for this project. The same finalization can be retried. */
+export async function stageRemotePaper({ origin, token, project, provider, name, bytes, fetchImpl = globalThis.fetch }) {
+  if (!(bytes instanceof Uint8Array) || new TextDecoder().decode(bytes.subarray(0, 5)) !== '%PDF-') throw fail('invalid_pdf');
+  const stamp = crypto.randomUUID();
+  const { handle } = interpretDevicePick(provider, {
+    outcome: 'selected',
+    handle: { id: `handle-${stamp}`, name, mediaType: 'application/pdf', size: bytes.byteLength },
+  });
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  const digest = Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('');
+  const plan = planDeviceTransfer(handle, { project, app: 'paper-agent', uploadId: `upload-${stamp}`, digest });
+  const base = `${origin}/api/client/v1/projects/${encodeURIComponent(project)}`;
+  const transfer = `${base}/device-transfers/${plan.uploadId}`;
+  const authorization = `Bearer ${token}`;
+  const headers = { Authorization: authorization, 'Content-Type': 'application/json' };
+
+  async function post(url, options) {
+    const response = await fetchImpl(url, { method: 'POST', redirect: 'error', ...options });
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({}));
+      throw fail(typeof payload?.error === 'string' ? payload.error : `HTTP ${response.status}`);
+    }
+    return response;
+  }
+
+  await post(`${base}/device-handles`, { headers, body: JSON.stringify(handle) });
+  const upload = await post(transfer, {
+    headers: { Authorization: authorization, 'X-Pero-Handle': handle.id, 'Content-Type': plan.mediaType },
+    body: bytes,
+  });
+  if (upload.status !== 202) throw fail('interrupted');
+  return {
+    async finalize() {
+      const response = await post(`${transfer}/finalize`, {
+        headers,
+        body: JSON.stringify({ app: plan.app, digest, mediaType: plan.mediaType, size: plan.size, handle: handle.id }),
+      });
+      const receipt = await response.json();
+      if (typeof receipt?.paperId !== 'string' || !receipt.paperId || receipt.digest !== digest ||
+          receipt.revision !== digest || typeof receipt.created !== 'boolean') throw fail('invalid_receipt');
+      return { paperId: receipt.paperId, revision: digest, digest, created: receipt.created };
+    },
+  };
 }
