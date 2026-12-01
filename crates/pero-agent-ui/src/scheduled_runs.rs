@@ -524,11 +524,50 @@ fn open_shadow(clean: bool, drop: Hsla) -> Vec<BoxShadow> {
     shadows
 }
 
+fn lerp(a: f32, b: f32, t: f32) -> f32 {
+    a + (b - a) * t
+}
+
+fn mix_rgba(from: u32, to: u32, t: f32) -> u32 {
+    let chan = |shift: u32| {
+        let a = ((from >> shift) & 0xff) as f32;
+        let b = ((to >> shift) & 0xff) as f32;
+        (a + (b - a) * t).round().clamp(0., 255.) as u32
+    };
+    (chan(24) << 24) | (chan(16) << 16) | (chan(8) << 8) | chan(0)
+}
+
 fn fly_shadow(p: f32) -> Vec<BoxShadow> {
-    let y = 12. + 4. * (1. - (p - 0.55).abs() / 0.55).clamp(0., 1.);
+    // Flier keyframes at offsets 0, 0.55, and 1.
+    let p = p.clamp(0., 1.);
+    let (y, blur, spread, drop, y2, blur2, spread2, ring) = if p <= 0.55 {
+        let t = (p / 0.55).clamp(0., 1.);
+        (
+            lerp(12., 16., t),
+            lerp(28., 32., t),
+            lerp(-10., -12., t),
+            mix_rgba(0xa651f047, 0xa651f04d, t),
+            0.,
+            0.,
+            1.,
+            0xa651f00f,
+        )
+    } else {
+        let t = ((p - 0.55) / 0.45).clamp(0., 1.);
+        (
+            lerp(16., 0., t),
+            lerp(32., 0., t),
+            lerp(-12., 0.5, t),
+            mix_rgba(0xa651f04d, 0x0000000f, t),
+            lerp(0., 1., t),
+            lerp(0., 2., t),
+            lerp(1., 0., t),
+            mix_rgba(0xa651f00f, 0x0000000d, t),
+        )
+    };
     vec![
-        shade(0., y, 28. + 4. * (1. - p), -10. - 2. * (1. - p), 0xa651f047),
-        shade(0., 0., 0., 1., 0xa651f00f),
+        shade(0., y, blur, spread, drop),
+        shade(0., y2, blur2, spread2, ring),
     ]
 }
 

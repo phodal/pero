@@ -58,8 +58,9 @@ pub(super) fn stat_icon(kind: StatIcon, color: Hsla) -> AnyElement {
                     path.move_to(at(4.5, 5.25));
                     path.line_to(at(4.5, 10.75));
                     path.move_to(at(11.5, 10.75));
-                    path.cubic_bezier_to(at(9.5, 8.75), at(11.5, 9.6), at(10.6, 8.75));
-                    path.line_to(at(7.5, 8.75));
+                    path.line_to(at(11.5, 8.));
+                    path.cubic_bezier_to(at(9.5, 6.), at(11.5, 6.895), at(10.605, 6.));
+                    path.line_to(at(7.5, 6.));
                 }
                 StatIcon::Tests => {
                     circle(&mut path, 8., 8., 5.5, &at);
@@ -80,9 +81,12 @@ pub(super) fn stat_icon(kind: StatIcon, color: Hsla) -> AnyElement {
                 StatIcon::Issues => {
                     circle(&mut path, 8., 8., 5.5, &at);
                     paint(path, color, window);
-                    let mut dot = fill_pen();
+                    let mut dot = pen(1.4 * s);
                     circle(&mut dot, 8., 8., 1., &at);
                     paint(dot, color, window);
+                    let mut fill = fill_pen();
+                    circle(&mut fill, 8., 8., 1., &at);
+                    paint(fill, color, window);
                     return;
                 }
                 StatIcon::Links => {
@@ -90,11 +94,13 @@ pub(super) fn stat_icon(kind: StatIcon, color: Hsla) -> AnyElement {
                     path.line_to(at(9.5, 6.5));
                     path.move_to(at(5.75, 7.25));
                     path.line_to(at(4.75, 8.25));
-                    path.cubic_bezier_to(at(7.75, 11.25), at(4.75, 10.2), at(6.2, 11.25));
+                    path.cubic_bezier_to(at(4.75, 11.25), at(3.92, 9.08), at(3.92, 10.42));
+                    path.cubic_bezier_to(at(7.75, 11.25), at(5.58, 12.08), at(6.92, 12.08));
                     path.line_to(at(8.75, 10.25));
                     path.move_to(at(10.25, 8.75));
                     path.line_to(at(11.25, 7.75));
-                    path.cubic_bezier_to(at(8.25, 4.75), at(11.25, 5.8), at(9.8, 4.75));
+                    path.cubic_bezier_to(at(11.25, 4.75), at(12.08, 6.92), at(12.08, 5.58));
+                    path.cubic_bezier_to(at(8.25, 4.75), at(10.42, 3.92), at(9.08, 3.92));
                     path.line_to(at(7.25, 5.75));
                 }
             }

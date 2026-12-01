@@ -109,7 +109,7 @@ fn bar(state: &ScheduledRunsState, sk: &Skin, cx: &mut Context<Gallery>) -> AnyE
                 .child(
                     div()
                         .text_size(px(12.))
-                        .line_height(px(16.))
+                        .line_height(px(20.))
                         .text_color(sk.muted)
                         .whitespace_nowrap()
                         .font_features(nums())
@@ -118,7 +118,7 @@ fn bar(state: &ScheduledRunsState, sk: &Skin, cx: &mut Context<Gallery>) -> AnyE
                 .child(modes(state, sk, cx)),
         );
     if !sk.clean {
-        row = row.pl(px(12.)).pr(px(8.));
+        row = row.pt(px(6.)).pr(px(8.)).pb(px(8.)).pl(px(12.));
     }
     row.into_any_element()
 }
@@ -360,7 +360,7 @@ fn stack(
             .justify_center()
             .opacity(board.empty)
             .text_size(px(12.))
-            .line_height(px(16.))
+            .line_height(px(20.))
             .text_color(sk.faint)
             .child("Everything's scheduled"),
     );
@@ -883,18 +883,25 @@ fn popover(
     };
     let mut rows = div()
         .pt(px(8.))
-        .flex()
-        .flex_col()
-        .gap(px(4.))
-        .border_t_1()
+        .w_full()
+        .grid()
+        .grid_cols_max_content(2)
+        .gap_x(px(12.))
+        .gap_y(px(4.))
+        .text_size(px(12.))
+        .line_height(px(16.))
+        .border_t(px(0.5))
         .border_color(sk.line);
-    rows = rows
-        .child(info_row("Agent", task.agent.name(), sk))
-        .child(info_row("Session", &session, sk));
+    let (label, value) = info_pair("Agent", task.agent.name(), sk);
+    rows = rows.child(label).child(value);
+    let (label, value) = info_pair("Session", &session, sk);
+    rows = rows.child(label).child(value);
     for stat in task.stats.iter().take(2) {
-        rows = rows.child(info_row(stat.label, &stat.value.to_string(), sk));
+        let (label, value) = info_pair(stat.label, &stat.value.to_string(), sk);
+        rows = rows.child(label).child(value);
     }
-    rows = rows.child(info_row("Needs", &needs, sk));
+    let (label, value) = info_pair("Needs", &needs, sk);
+    rows = rows.child(label).child(value);
     div()
         .absolute()
         .left(px(left))
@@ -942,26 +949,20 @@ fn popover(
         .into_any_element()
 }
 
-fn info_row(label: &str, value: &str, sk: &Skin) -> AnyElement {
-    div()
-        .flex()
-        .justify_between()
-        .gap(px(12.))
-        .text_size(px(12.))
-        .line_height(px(16.))
-        .child(
-            div()
-                .text_color(sk.muted)
-                .whitespace_nowrap()
-                .child(label.to_string()),
-        )
-        .child(
-            div()
-                .text_color(sk.ink)
-                .font_features(nums())
-                .child(value.to_string()),
-        )
-        .into_any_element()
+fn info_pair(label: &str, value: &str, sk: &Skin) -> (AnyElement, AnyElement) {
+    (
+        div()
+            .text_color(sk.muted)
+            .whitespace_nowrap()
+            .child(label.to_string())
+            .into_any_element(),
+        div()
+            .min_w(px(0.))
+            .text_color(sk.ink)
+            .font_features(nums())
+            .child(value.to_string())
+            .into_any_element(),
+    )
 }
 
 fn inset(spread: f32, color: Hsla) -> BoxShadow {
