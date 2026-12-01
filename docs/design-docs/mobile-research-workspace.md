@@ -100,7 +100,16 @@ ccpocket 的 `ApprovalBar` 只呈现。`ChatSessionCubit.approve` 标记该 `too
 
 审批真的进入手机时，一次点击对应一个现有 approval id。等待发出期间再次点击不发送第二次。失败保持未决定，并保留原来的请求。另一客户端持有控制权时，这台设备不能代批。记住规则若存在，也写在会话所有者一侧，不写进壳层的本地开关。
 
-## 与现有 shell 的差距
+## 2026-12-02 的移动工作台
+
+| 在设备上做的事 | 可复核的行为 |
+| --- | --- |
+| 找论文和重读 | 按项目文件名搜索，打开固定修订。选订下载的成员可在登录会话中断网翻页。已有项目副本和本地书库各有入口。[共享与离线阅读](../fitness/native-shell.md) |
+| 批注和记录假设 | 在授予权限的原文页上选取文字并写备注。另一位获准成员从批注返回同一修订、同一页的矩形高亮。[Paper 验收](../fitness/shared-paper-highlights.md) |
+| 和 Worker 对话或审批 | Agent 页发起对话和续写同一会话。项目 Activity 可打开配对 Worker 的命令审批，查看命令和沙箱后允许一次或拒绝。[会话回执](../fitness/conversation-verification.md) · [Worker 审批](../fitness/go-acp-worker-verification.md) |
+| 复核计算结果并写 Finding | 通过 Run 打开 Worker 发布的原件，检查电压曲线和逐点数值。来源详情可在绑定 Notebook 中保存 Evidence 与 Finding，出现冲突时保留草稿。[图表](../fitness/native-shell-scientific-curves.md) · [Notebook 修订](../fitness/shared-notebook-finding.md) |
+
+## 2026-11-30 的首版实现基线
 
 现在可以观察到的行为：
 
@@ -122,7 +131,7 @@ ccpocket 的 `ApprovalBar` 只呈现。`ChatSessionCubit.approve` 标记该 `too
 
 真机、发行签名和 App Store 提审仍以 [Native Shell 验证](../fitness/native-shell.md) 为准。模拟器上的导航和离线书库不能代替钥匙串或扫码。
 
-## 验收
+## 2026-11-30 的首版验收
 
 每条都是可以观察的行为。
 
