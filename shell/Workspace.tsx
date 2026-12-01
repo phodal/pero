@@ -594,10 +594,12 @@ function Paper(props: {
     props.setSource({
       html: paperDocument(source.body, ios), id: paperId, digest: source.digest, title, app: 'Paper Agent',
       location: 'Shared project',
+      highlights: input => props.host.highlights(props.project, paperId, sha, input),
+      renderPage: (page, rects) => paperDocument(source.body, ios, { page, rects }),
       keepOnDevice: async () => {
-        const fresh = await props.host.readPaper(props.project, paperId, sha);
-        if (fresh.mediaType !== 'application/pdf') throw new Error('This revision is not a PDF.');
-        await (await store).save({ id: paperId, digest: sha, title: title ?? paperId, size: fresh.body.length }, fresh.body);
+        const grant = await props.host.checkPaperDownload(props.project, paperId, sha);
+        if (grant !== 'available') throw new Error('Connect to the shared project to save this revision.');
+        await (await store).save({ id: paperId, digest: sha, title: title ?? paperId, size: source.body.length }, source.body);
         await loadDownloads();
       },
     });

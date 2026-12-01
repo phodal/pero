@@ -1,4 +1,5 @@
 import { runArtifactLocation } from '../packages/app-sdk/src/run-artifact.ts';
+import type { HighlightPage, HighlightRequest } from './reader/highlights';
 import { createCapabilityClient, createCapabilitySnapshot } from '../packages/app-sdk/src/capability-client.mjs';
 import { dispatchRemoteResearchRun, observeRemoteRun, remotePaperTransport } from '../packages/app-sdk/src/remote-research.mjs';
 import { stageRemotePaper, type DeviceProvider } from '../packages/app-sdk/src/device-files.mjs';
@@ -530,6 +531,21 @@ export async function connectAppHost(input: string, token: string) {
     async importPaper(project: string, provider: DeviceProvider, name: string, bytes: Uint8Array) {
       const transfer = await stageRemotePaper({ origin, token, project, provider, name, bytes, fetchImpl: request });
       return transfer.finalize();
+    },
+    async highlights(project: string, id: string, revision: string, input: HighlightRequest): Promise<HighlightPage> {
+      const response = await request(`${origin}/api/client/v1/projects/${part(project)}/papers/${part(id)}/revisions/${part(revision)}/highlights`, {
+        method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      });
+      const value = await response.json();
+      if (!response.ok) {
+        if (value.error === 'owner_unavailable') throw new Error('The shared Paper Agent is unavailable.');
+        throw new Error(value.detail || value.error || `Could not open highlights (HTTP ${response.status}).`);
+      }
+      if (value.revision !== revision || value.page !== input.page || typeof value.text !== 'string' || !Array.isArray(value.annotations)) {
+        throw new Error('The Paper Agent returned a different source.');
+      }
+      return value;
     },
     readPaper: (project: string, id: string, revision: string) =>
       capabilities.call('paper', 'read', { project, id, revision }) as ReturnType<typeof readPaperResource>,

@@ -1,6 +1,7 @@
+import type { HighlightRect } from './highlights';
 import runtime from './runtime.generated';
 
-export function paperDocument(bytes: Uint8Array, bottomControls = false) {
+export function paperDocument(bytes: Uint8Array, bottomControls = false, highlight?: { page: number; rects: HighlightRect[] }) {
   const parts: string[] = [];
   for (let offset = 0; offset < bytes.length; offset += 8190) {
     parts.push(btoa(String.fromCharCode(...bytes.subarray(offset, offset + 8190))));
@@ -27,6 +28,7 @@ export function paperDocument(bytes: Uint8Array, bottomControls = false) {
     </nav>
     <canvas aria-label="Paper page"></canvas>
     <p class="page-text" id="page-text" aria-label="Page text"></p>
+    <script id="highlight" type="application/json">${JSON.stringify(highlight ?? null).replaceAll('<', '\\u003c')}</script>
     <script id="source" type="application/octet-stream">${parts.join('')}</script>
     <script>${runtime}</script>
   </html>`;
