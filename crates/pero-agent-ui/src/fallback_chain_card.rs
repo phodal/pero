@@ -81,7 +81,7 @@ fn model_card(
                         .flex()
                         .items_center()
                         .justify_between()
-                        .gap(px(8.))
+                        .gap(px(10.))
                         .min_w_0()
                         .child(
                             div()
@@ -562,6 +562,7 @@ fn pop_head(
                 .flex()
                 .items_center()
                 .text_size(px(if clean { 11. } else { 12. }))
+                .line_height(px(h))
                 .font_weight(weight(clean))
                 .text_color(hue(fg))
                 .whitespace_nowrap()

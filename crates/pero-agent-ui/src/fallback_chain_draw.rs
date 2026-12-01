@@ -369,9 +369,9 @@ pub(super) fn dot_field(w: f32, h: f32, color: u32, r: f32) -> AnyElement {
             let ox = bounds.origin.x.as_f32();
             let oy = bounds.origin.y.as_f32();
             let mut path = fill_pen();
-            let mut y = 6.;
+            let mut y = 0.;
             while y < h {
-                let mut x = 6.;
+                let mut x = 0.;
                 while x < w {
                     disk(&mut path, ox + x, oy + y, r);
                     x += 12.;

@@ -673,7 +673,7 @@ fn board(
             FLOW_W,
             FLOW_H,
             skin.grid,
-            if clean { 0.45 } else { 0.5 },
+            if clean { 0.9 } else { 1. },
         ))
         .child(
             div()
