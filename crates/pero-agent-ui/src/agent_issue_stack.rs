@@ -604,6 +604,7 @@ fn bars(prio: Prio, sk: &Skin) -> Div {
     let mut row = div()
         .w(px(14.))
         .h(px(14.))
+        .pb(px(1.))
         .flex_shrink_0()
         .flex()
         .items_end()
@@ -832,19 +833,19 @@ enum FadeKind {
     FromOpen,
 }
 
-fn span(t: f32, start_ms: f32, dur_ms: f32) -> f32 {
-    ((t - start_ms / 640.) / (dur_ms / 640.)).clamp(0., 1.)
+fn span(t: f32, clock: f32, start_ms: f32, dur_ms: f32) -> f32 {
+    ((t - start_ms / clock) / (dur_ms / clock)).clamp(0., 1.)
 }
 
 fn strip_alpha(kind: FadeKind, t: f32) -> f32 {
     match kind {
         FadeKind::Steady(v) => v,
-        FadeKind::ToOpen => 1. - css_ease(span(t, 0., 160.)),
+        FadeKind::ToOpen => 1. - css_ease(span(t, 640., 0., 160.)),
         FadeKind::FromOpen => {
             if t <= 240. / 640. {
                 0.
             } else {
-                css_ease(span(t, 240., 260.))
+                css_ease(span(t, 640., 240., 260.))
             }
         }
     }
@@ -854,20 +855,21 @@ fn full_alpha(kind: FadeKind, t: f32) -> f32 {
     match kind {
         FadeKind::Steady(v) => v,
         FadeKind::ToOpen => {
-            if t <= 180. / 640. {
+            if t <= 180. / 660. {
                 0.
             } else {
-                css_ease(span(t, 180., 380.))
+                css_ease(span(t, 660., 180., 380.))
             }
         }
-        FadeKind::FromOpen => 1. - css_ease(span(t, 0., 200.)),
+        FadeKind::FromOpen => 1. - css_ease(span(t, 660., 0., 200.)),
     }
 }
 
 fn full_shift(kind: FadeKind, t: f32) -> f32 {
     match kind {
-        FadeKind::ToOpen => 6. * (1. - stack_ease(span(t, 180., 460.))),
-        FadeKind::FromOpen => 6. * css_ease(span(t, 0., 200.)),
+        // 180ms delay + 480ms, which runs 20ms past the 640ms card morph.
+        FadeKind::ToOpen => 6. * (1. - stack_ease(span(t, 660., 180., 480.))),
+        FadeKind::FromOpen => 6. * css_ease(span(t, 660., 0., 200.)),
         FadeKind::Steady(_) => 0.,
     }
 }
@@ -1179,7 +1181,7 @@ fn cycle_shell(
         full_body(issue, sk)
             .with_animation(
                 format!("ais-full-{}-{}", issue.id, state.shift.epoch),
-                Animation::new(Duration::from_millis(640)),
+                Animation::new(Duration::from_millis(660)),
                 move |el, t| el.opacity(full_alpha(kind, t)).mt(px(full_shift(kind, t))),
             )
             .into_any_element()
@@ -1237,8 +1239,10 @@ fn nav(state: &AgentIssueStackState, sk: &Skin, cx: &mut Context<Gallery>) -> Di
 
 fn arrow(id: &'static str, prev: bool, sk: &Skin, cx: &mut Context<Gallery>) -> Stateful<Div> {
     let ink = sk.ink;
+    let rest = sk.text;
     div()
         .id(id)
+        .group(id)
         .size(px(28.))
         .rounded(px(sk.btn_radius))
         .bg(sk.card)
@@ -1247,7 +1251,7 @@ fn arrow(id: &'static str, prev: bool, sk: &Skin, cx: &mut Context<Gallery>) -> 
         .items_center()
         .justify_center()
         .cursor_pointer()
-        .text_color(sk.text)
+        .text_color(rest)
         .hover(move |el| el.text_color(ink))
         .on_click(cx.listener(move |g, _, _, cx| {
             g.agent_issue_stack.auto = false;
@@ -1260,7 +1264,14 @@ fn arrow(id: &'static str, prev: bool, sk: &Skin, cx: &mut Context<Gallery>) -> 
             }
             cx.notify();
         }))
-        .child(glyph(if prev { LEFT } else { RIGHT }, 16., sk.text))
+        .child(
+            svg()
+                .data((if prev { LEFT } else { RIGHT }).as_bytes())
+                .size(px(16.))
+                .flex_shrink_0()
+                .text_color(rest)
+                .group_hover(id, move |el| el.text_color(ink)),
+        )
 }
 
 fn mode_switch(state: &AgentIssueStackState, cx: &mut Context<Gallery>) -> Div {
