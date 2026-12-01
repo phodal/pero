@@ -576,8 +576,7 @@ fn place_node(state: &PetriNetState, index: usize, place: &Place) -> AnyElement 
                 .top(px(4.))
                 .size(px(20.))
                 .rounded_full()
-                .border_1()
-                .border_color(hue(FAINT)),
+                .shadow(vec![BoxShadow::new(px(0.), px(0.), hue(FAINT)).spread_radius(px(0.5)).inset()]),
         );
     }
     shape = shape.child(place_mark(state, index, place.end, count));
@@ -637,11 +636,11 @@ fn place_mark(state: &PetriNetState, index: usize, end: bool, count: u8) -> AnyE
     if count > 3 {
         let label = if count > 99 { "99+".to_string() } else { count.to_string() };
         return div()
-            .h(px(16.))
+            .h(px(20.))
             .flex()
             .items_center()
             .text_size(px(11.5))
-            .line_height(px(16.))
+            .line_height(px(20.))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(hue(TOKEN))
             .child(label)

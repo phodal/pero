@@ -606,7 +606,7 @@ fn fire_button(index: usize, clean: bool, cx: &mut Context<Gallery>, fire: impl 
         .justify_center()
         .rounded(px(if clean { 8. } else { 999. }))
         .bg(hue(STRONG))
-        .text_size(px(if clean { 13. } else { 13.5 }))
+        .text_size(px(13.))
         .line_height(px(28.))
         .font_weight(weight(clean))
         .text_color(hue(CARD))
