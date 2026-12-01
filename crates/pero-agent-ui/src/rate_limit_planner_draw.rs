@@ -88,7 +88,7 @@ pub(crate) fn vlines(lines: Vec<VLine>) -> AnyElement {
 }
 
 pub(crate) fn wave_icon(color: Hsla) -> AnyElement {
-    glyph(16., color, |path, p| {
+    glyph(16., 1.4, color, |path, p| {
         path.move_to(p(2.5, 11.5));
         path.cubic_bezier_to(p(6., 5.5), p(4.1, 11.5), p(4.5, 5.5));
         path.cubic_bezier_to(p(9.5, 11.5), p(7.5, 5.5), p(7.9, 11.5));
@@ -97,7 +97,7 @@ pub(crate) fn wave_icon(color: Hsla) -> AnyElement {
         path.line_to(p(13.5, 13.5)); }) }
 
 pub(crate) fn plus_icon(color: Hsla, size: f32) -> AnyElement {
-    glyph(size, color, move |path, p| {
+    glyph(size, 1.5, color, move |path, p| {
         let s = size / 16.;
         path.move_to(p(8. * s, 3.5 * s));
         path.line_to(p(8. * s, 12.5 * s));
@@ -105,7 +105,7 @@ pub(crate) fn plus_icon(color: Hsla, size: f32) -> AnyElement {
         path.line_to(p(12.5 * s, 8. * s)); }) }
 
 pub(crate) fn cross_icon(color: Hsla, size: f32) -> AnyElement {
-    glyph(size, color, move |path, p| {
+    glyph(size, 1.5, color, move |path, p| {
         let s = size / 16.;
         path.move_to(p(4.5 * s, 4.5 * s));
         path.line_to(p(11.5 * s, 11.5 * s));
@@ -130,14 +130,19 @@ pub(crate) fn mark_icon(bits: [u8; 9], color: Hsla) -> AnyElement {
                 .bg(color), ); }
     grid.into_any_element() }
 
-fn glyph( size: f32, color: Hsla,
+fn glyph( size: f32, stroke: f32, color: Hsla,
     draw: impl Fn(&mut PathBuilder, &dyn Fn(f32, f32) -> Point<Pixels>) + 'static, ) -> AnyElement {
     canvas( |_, _, _| {}, move |bounds, _, window, _| {
             let origin = bounds.origin;
             let p = move |x, y| at(origin, x, y);
-            let mut path = pen(if size > 14. { 1.4 } else { 1.5 }, &[], true);
+            let mut path = pen(stroke * size / 16., &[], true);
             draw(&mut path, &p);
             paint(path, color, window); }, ) .w(px(size)) .h(px(size)) .into_any_element() }
+
+fn slash(color: u32, stripe: f32, period: f32) -> Background {
+    // The slash shader shortens spacing by sin(45°). Scale so the drawn band matches CSS px.
+    let s = std::f32::consts::SQRT_2;
+    pattern_slash(hue(color), stripe * s, (period - stripe) * s) }
 
 fn paint_plot(plot: &Plot, bounds: Bounds<Pixels>, window: &mut Window) {
     let w = bounds.size.width.as_f32().max(1.);
@@ -160,7 +165,7 @@ fn paint_plot(plot: &Plot, bounds: Bounds<Pixels>, window: &mut Window) {
     rule(origin, w, buffer_y, 1., &[2., 3.], hue(plot.hair), window);
     for (x, width) in hatch_spans(&plot.total, w) {
         fill_rect(origin, x, 0., width, h, hue(0xf044380d), window);
-        fill_rect( origin, x, 0., width, h, pattern_slash(hue(0xf044384d), 1.5, 3.), window, ); }
+        fill_rect( origin, x, 0., width, h, slash(0xf044384d, 1.5, 6.), window, ); }
     fill_under(&plan, from, h, hue(plot.wash), origin, window);
     fill_under( &selected, 0, h, hue(plot.accent).opacity(0.15), origin, window, );
     rule( origin, w, y_of(1., h), 1., &[3., 4.], hue(plot.warn).opacity(0.6), window, );
@@ -566,7 +571,7 @@ fn body( state: &RateLimitPlannerState, read: &Readout, plan: &[f32], accent: u3
         lanes.push(lane(state, run, read, sk, cx)); }
     if lanes.is_empty() {
         lanes.push(empty_lane(sk)); }
-    lanes.push(add_row(sk, cx));
+    lanes.push(add_row(state, sk, cx));
     div() .relative() .pt(px(30.)) .pr(px(16.)) .pb(px(4.)) .child( div() .flex() .h(px(CHART_H)) .child(scale(sk))
                 .child(chart(state, read, plan, accent, quiet_now, quiet_cp, sk)), ) .child(axis(sk)) .child( div()
                 .relative() .child( div() .absolute() .left(px(WHO)) .right(px(0.)) .top(px(0.)) .bottom(px(LANE))
@@ -760,29 +765,47 @@ fn bar( state: &RateLimitPlannerState, run: &Run, read: &Readout, tone: u32, on:
             continue; }
         el = el.child( div() .absolute() .top(px(0.)) .bottom(px(0.)) .left(relative((lo - start) as f32 / span))
                 .w(relative((hi - lo) as f32 / span)) .bg(hue(0xf044380d)) .child( div() .absolute() .inset_0()
-                        .bg(pattern_slash(hue(0xf044384d), 1.5, 3.)), ) .id(format!("rlp-over-{id}-{index}")), ); }
+                        .bg(slash(0xf044384d, 1.5, 4.5)), ) .id(format!("rlp-over-{id}-{index}")), ); }
     if width >= 38. {
         el = el.child(compact(run.peak)); }
     el.into_any_element() }
+
+fn set_icon_hot(g: &mut Gallery, over: &bool, key: &str) {
+    let slot = &mut g.rate_limit_planner.icon_hot;
+    if *over {
+        *slot = Some(key.to_string()); } else if slot.as_deref() == Some(key) {
+        *slot = None; } }
 
 fn tools( state: &RateLimitPlannerState, run: &Run, sk: &Skin, cx: &mut Context<Gallery>, ) -> impl IntoElement {
     let id = run.id.clone();
     let remove_id = id.clone();
     let edit_id = id.clone();
+    let remove_key = format!("x-{id}");
+    let edit_key = format!("e-{id}");
+    let open = state.editor.as_deref() == Some(run.id.as_str());
+    let remove_ink = state.icon_hot.as_deref() == Some(remove_key.as_str());
+    let edit_ink = open || state.icon_hot.as_deref() == Some(edit_key.as_str());
     div() .absolute() .top(px(7.)) .right(px(0.)) .flex() .gap(px(4.)) .child( div() .id(format!("rlp-remove-{id}"))
                 .size(px(20.)) .rounded(px(sk.sm_r)) .flex() .items_center() .justify_center() .bg(hue(0x0000000d))
-                .cursor_pointer() .hover(|el| el.bg(hue(0x00000017))) .on_mouse_down( MouseButton::Left,
+                .cursor_pointer() .hover(|el| el.bg(hue(0x00000017))) .on_hover({
+                    let key = remove_key.clone();
+                    cx.listener(move |g, over: &bool, _, cx| {
+                        set_icon_hot(g, over, &key);
+                        cx.notify(); }) }) .on_mouse_down( MouseButton::Left,
                     cx.listener(move |g, _: &MouseDownEvent, _, cx| {
                         g.rate_limit_planner.hold_editor = true;
                         g.rate_limit_planner.remove(&remove_id);
-                        cx.notify(); }), ) .child(cross_icon(hue(sk.text), 12.)), ) .child( div()
-                .id(format!("rlp-edit-{id}")) .size(px(20.)) .rounded(px(sk.sm_r)) .flex() .items_center()
-                .justify_center() .bg(hue(if state.editor.as_deref() == Some(run.id.as_str()) {
-                    0x00000017 } else {
-                    0x0000000d })) .cursor_pointer() .hover(|el| el.bg(hue(0x00000017))) .on_mouse_down(
-                    MouseButton::Left, cx.listener(move |g, _: &MouseDownEvent, _, cx| {
+                        cx.notify(); }), ) .child(cross_icon(hue(if remove_ink { sk.ink } else { sk.text }), 12.)), )
+        .child( div() .id(format!("rlp-edit-{id}")) .size(px(20.)) .rounded(px(sk.sm_r)) .flex() .items_center()
+                .justify_center() .bg(hue(if open { 0x00000017 } else { 0x0000000d })) .cursor_pointer()
+                .hover(|el| el.bg(hue(0x00000017))) .on_hover({
+                    let key = edit_key.clone();
+                    cx.listener(move |g, over: &bool, _, cx| {
+                        set_icon_hot(g, over, &key);
+                        cx.notify(); }) }) .on_mouse_down( MouseButton::Left,
+                    cx.listener(move |g, _: &MouseDownEvent, _, cx| {
                         g.rate_limit_planner.toggle_editor(&edit_id);
-                        cx.notify(); }), ) .child(dots_icon(hue(sk.text), 12.)), ) }
+                        cx.notify(); }), ) .child(dots_icon(hue(if edit_ink { sk.ink } else { sk.text }), 12.)), ) }
 
 fn editor( state: &RateLimitPlannerState, run: &Run, sk: &Skin, cx: &mut Context<Gallery>, ) -> impl IntoElement {
     let t = ease_css(((state.clock - state.editor_at) / 200.).clamp(0., 1.));
@@ -811,15 +834,15 @@ fn field( state: &RateLimitPlannerState, run: &Run, index: u8, label: &'static s
     let on = state.field == Some(index);
     let shown = if on { state.draft.clone() } else { value };
     let id = run.id.clone();
-    let mut input = div() .id(format!("rlp-field-{id}-{index}")) .relative() .h(px(28.)) .w_full() .px(px(8.))
-        .rounded(px(sk.ctrl_r)) .bg(hue(sk.card)) .shadow(vec![inset(if on { sk.hair } else { sk.line }, 1.)]) .flex()
-        .items_center() .text_size(px(12.5)) .line_height(px(28.)) .text_color(hue(sk.ink))
-        .cursor(CursorStyle::IBeam) .on_mouse_down( MouseButton::Left,
+    let mut input = div() .id(format!("rlp-field-{id}-{index}")) .relative() .h(px(28.)) .w_full() .pl(px(8.))
+        .pr(px(if unit.is_some() { 52. } else { 8. })) .rounded(px(sk.ctrl_r)) .bg(hue(sk.card))
+        .shadow(vec![inset(if on { sk.hair } else { sk.line }, 1.)]) .flex() .items_center() .text_size(px(12.5))
+        .line_height(px(28.)) .text_color(hue(sk.ink)) .cursor(CursorStyle::IBeam) .on_mouse_down( MouseButton::Left,
             cx.listener(move |g, _: &MouseDownEvent, window, cx| {
                 g.rate_limit_planner.focus_field(&id, index);
                 if let Some(handle) = g.rate_limit_planner.focus.borrow().clone() {
                     handle.focus(window, cx); }
-                cx.notify(); }), ) .child( div() .pr(px(if unit.is_some() { 52. } else { 0. })) .child(shown), );
+                cx.notify(); }), ) .child(shown);
     if let Some(unit) = unit {
         input = input.child( div() .absolute() .right(px(8.)) .top(px(0.)) .h(px(28.)) .line_height(px(28.))
                 .text_size(px(11.5)) .text_color(hue(sk.faint)) .child(unit), ); }
@@ -832,16 +855,21 @@ fn empty_lane(sk: &Skin) -> AnyElement {
                 .line_height(px(LANE)) .text_size(px(12.5)) .text_color(hue(sk.faint))
                 .child("No runs planned for today yet"), ) .into_any_element() }
 
-fn add_row(sk: &Skin, cx: &mut Context<Gallery>) -> AnyElement {
+fn add_row(state: &RateLimitPlannerState, sk: &Skin, cx: &mut Context<Gallery>) -> AnyElement {
+    let hot = state.icon_hot.as_deref() == Some("add");
+    let ink = if hot { sk.ink } else { sk.muted };
     div() .h(px(LANE)) .flex() .items_center() .child( div() .w(px(WHO)) .h(px(LANE)) .flex() .items_center()
                 .pl(px(10.)) .child( div() .id("rlp-add") .h(px(24.)) .pl(px(6.)) .pr(px(8.)) .flex() .items_center()
                         .gap(px(6.)) .rounded(px(sk.sm_r)) .text_size(px(12.5)) .line_height(px(24.))
-                        .text_color(hue(sk.muted)) .cursor_pointer() .hover({
+                        .text_color(hue(ink)) .cursor_pointer() .hover({
                             let fill = sk.fill;
                             let ink = sk.ink;
-                            move |el| el.bg(hue(fill)).text_color(hue(ink)) }) .on_click(cx.listener(|g, _, _, cx| {
+                            move |el| el.bg(hue(fill)).text_color(hue(ink)) }) .on_hover(cx.listener(
+                            |g, over: &bool, _, cx| {
+                                set_icon_hot(g, over, "add");
+                                cx.notify(); })) .on_click(cx.listener(|g, _, _, cx| {
                             g.rate_limit_planner.add();
-                            cx.notify(); })) .child(plus_icon(hue(sk.muted), 14.)) .child("Add run"), ), )
+                            cx.notify(); })) .child(plus_icon(hue(ink), 14.)) .child("Add run"), ), )
         .into_any_element() }
 
 fn footer( state: &RateLimitPlannerState, read: &Readout, sk: &Skin, cx: &mut Context<Gallery>,
