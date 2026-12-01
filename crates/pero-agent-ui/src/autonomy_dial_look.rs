@@ -486,7 +486,7 @@ pub(super) fn name(id: usize, sk: &Skin) -> impl IntoElement {
         .text_ellipsis()
         .whitespace_nowrap()
         .text_size(px(sk.label_font))
-        .line_height(px(20.))
+        .line_height(px(sk.row))
         .text_color(hue(sk.ink))
         .child(ACTIONS[id].label);
     if !sk.clean {
@@ -517,7 +517,7 @@ fn risk(kind: Risk, sk: &Skin) -> impl IntoElement {
         .gap(px(3.))
         .bg(hue(if danger { sk.danger_bg } else { sk.warn_bg }))
         .text_size(px(sk.risk_font))
-        .line_height(px(16.))
+        .line_height(px(sk.risk_h))
         .font_weight(FontWeight::MEDIUM)
         .whitespace_nowrap()
         .text_color(hue(if danger { sk.danger_fg } else { sk.warn_fg }))

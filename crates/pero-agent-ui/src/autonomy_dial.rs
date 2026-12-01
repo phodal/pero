@@ -332,7 +332,7 @@ fn level_btn(
         .items_center()
         .justify_center()
         .text_size(px(sk.level_font))
-        .line_height(px(if sk.clean { 18. } else { 20. }))
+        .line_height(px(sk.level_h))
         .font_weight(FontWeight::MEDIUM)
         .whitespace_nowrap()
         .cursor_pointer()
