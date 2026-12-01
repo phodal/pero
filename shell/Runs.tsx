@@ -7,6 +7,7 @@ import {
 } from './app-host';
 import { blankRunInput, restoreRunDraft, runDraftKey, submittedRun, type DeviceRunDraft, type RunDraftInput } from './run-draft';
 import { RunApprovals } from './RunApprovals';
+import { ConversationReview } from './AgentConversation';
 import { PaperReader, type PaperSource } from './PaperReader';
 import { paperDocument } from './reader/document';
 import { pybammDocument } from './reader/curve-document';
@@ -578,17 +579,19 @@ function RunDetails(props: {
   }
 
   return <View style={{ gap: mobile() ? 20 : 12 }}>
-    <If when={ios || props.compact}>
+    <If when={ios || props.compact || props.run.conversation}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
         marginLeft: -12, marginRight: mobile() ? 0 : -12, marginBottom: mobile() ? -6 : 0 }}>
-        <RunBack label={props.backLabel} compact={props.compact} back={props.back} />
+        <If when={ios || props.compact} else={<RunTimelineStatus status={props.run.status} />}>
+          <RunBack label={props.backLabel} compact={props.compact} back={props.back} />
+        </If>
         <MoreMenu label="Run actions" items={[
           ...(mobile() ? [] : [{ id: 'details', label: 'Run details', icon: 'info.circle' }]),
-          { id: 'dispatch', label: 'Dispatch this task', icon: 'paperplane', disabled: props.compact && active() },
+          { id: 'dispatch', label: 'Dispatch this task', icon: 'paperplane', disabled: (props.compact || !!props.run.conversation) && active() },
           { id: 'cancel', label: 'Cancel run', icon: 'stop.circle', destructive: ios,
-            disabled: props.acting || (props.compact && props.run.status !== 'queued' && props.run.status !== 'running') },
+            disabled: props.acting || ((props.compact || !!props.run.conversation) && props.run.status !== 'queued' && props.run.status !== 'running') },
           { id: 'release', label: 'Release claim', icon: 'person.crop.circle.badge.minus',
-            disabled: props.acting || (props.compact && active()) },
+            disabled: props.acting || ((props.compact || !!props.run.conversation) && active()) },
           { id: 'refresh', label: 'Refresh run and artifacts', icon: 'arrow.clockwise', disabled: loading() || props.taskLoading },
         ]} select={id => {
           if (id === 'details') details.set(true);
@@ -619,7 +622,7 @@ function RunDetails(props: {
           }</Each>
         </View>
       }</Each>
-      <If when={props.compact}>
+      <If when={props.compact || props.run.conversation}>
         <Label text="Task inputs" size={18} bold />
         <TaskSpec task={props.detail.task} />
         <RunEvents detail={props.detail} />
@@ -627,14 +630,14 @@ function RunDetails(props: {
     </DetailsSheet>
     <If when={props.compact} else={
       <>
-        <Label text={props.run.status} bold />
-        <If when={observation()}>{(seen) => <Label text={seen().outcome} tone="muted" />}</If>
+        <If when={!props.run.conversation}><Label text={props.run.status} bold /></If>
+        <If when={props.run.conversation ? undefined : observation()}>{(seen) => <Label text={seen().outcome} tone="muted" />}</If>
       </>
     }>
       <If when={mobile()} else={
         <>
           <StatusChip text={status().label} tone={status().tone} />
-          <If when={lastEvent()}>{(event) =>
+          <If when={props.run.conversation ? undefined : lastEvent()}>{(event) =>
             <View style={{ gap: 4, padding: 12, borderRadius: 12, backgroundColor: colors()['surface-muted'] }}>
               <Label text="Last recorded activity" tone="muted" />
               <Label text={event().text?.trim() || event().kind.replaceAll('_', ' ')} lines={3} />
@@ -654,7 +657,7 @@ function RunDetails(props: {
           <If when={props.run.status !== 'succeeded' ? props.run.summary : undefined}>{(summary) =>
             <Label text={summary()} tone="muted" size={16} />
           }</If>
-          <If when={lastEvent()}>{(event) =>
+          <If when={props.run.conversation ? undefined : lastEvent()}>{(event) =>
             <View style={{ gap: 4, marginTop: 5, paddingLeft: 12, borderLeftWidth: 2, borderColor: colors()['info-bg'] }}>
               <Label text="Last recorded activity" tone="muted" size={13} bold />
               <Label text={event().text?.trim() || event().kind.replaceAll('_', ' ')} size={16} lines={3} />
@@ -665,21 +668,22 @@ function RunDetails(props: {
       <If when={observationNotice()}><Label text={observationNotice()} tone="muted" /></If>
       <If when={loading() && !props.taskLoading}><Label text="Checking run updates and artifacts…" tone="muted" /></If>
     </If>
+    <If when={props.run.conversation}><ConversationReview host={props.host} detail={props.detail} syncStatus={props.refreshTask} /></If>
     <If when={props.run.status === 'running'}>
       <RunApprovals host={props.host} run={props.run} items={approvals()} error={approvalError()} refresh={refreshApprovals} />
     </If>
     <If when={observeError()}><Label text={observeError()} tone="error" /></If>
     <If when={props.actionError}><Label text={props.actionError} tone="error" /></If>
     <If when={!mobile() ? props.run.summary : undefined}>{(summary) => <Label text={summary()} />}</If>
-    <If when={!props.compact}>
+    <If when={!props.compact && !props.run.conversation}>
       <TaskSpec task={props.detail.task} />
       <RunEvents detail={props.detail} />
     </If>
-    <If when={(!ios && !props.compact) || error() || observeError()}>
+    <If when={(!ios && !props.compact && !props.run.conversation) || error() || observeError()}>
       <Action text={loading() || props.taskLoading ? 'Refreshing…' : 'Refresh run and artifacts'}
         disabled={loading() || props.taskLoading} onPress={refreshRun} />
     </If>
-    <If when={!ios && !props.compact}>
+    <If when={!ios && !props.compact && !props.run.conversation}>
       <Action text="Run details" onPress={() => details.set(true)} />
       <Action text="Dispatch this task" onPress={props.dispatchTask} />
       <Action text="Cancel run" onPress={props.cancelTask} disabled={props.acting} />

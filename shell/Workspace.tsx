@@ -11,6 +11,7 @@ import { sharedPaperDownloads, type DownloadedPaper } from './shared-paper-downl
 import { PaperReader, type PaperSource } from './PaperReader';
 import { Runs } from './Runs';
 import { ProjectPaperLibrary } from './ProjectPaperLibrary';
+import { AgentStart } from './AgentConversation';
 import { ProjectApprovalActivity } from './ProjectApprovalActivity';
 import {
   Action, colors, DetailsSheet, DetailValue, Field, ios, Label, mobileResearchSurface, MoreMenu, NameStatusRow,
@@ -21,17 +22,19 @@ import { researchWorkspaceApps } from './viewer';
 import folderIcon from './assets/icons.generated/folder.svg';
 import paperIcon from './assets/icons.generated/file-text.svg';
 import runsIcon from './assets/icons.generated/layout-list.svg';
+import agentIcon from './assets/icons.generated/message-circle.svg';
 
-type Page = 'Overview' | 'Paper' | 'Runs';
+type Page = 'Overview' | 'Paper' | 'Runs' | 'Agent';
 type ProjectMenuActions = { openApp: (id: string) => void; refresh: () => void; refreshing: () => boolean };
-const pages: Page[] = ['Overview', 'Paper', 'Runs'];
-const pageIcons = { Overview: folderIcon, Paper: paperIcon, Runs: runsIcon };
+const pages: Page[] = ['Overview', 'Paper', 'Runs', 'Agent'];
+const pageIcons = { Overview: folderIcon, Paper: paperIcon, Runs: runsIcon, Agent: agentIcon };
 const compactTaskPreviewLimit = 4;
 const apps = researchWorkspaceApps();
 const tabs = [
   { title: 'Overview', icon: 'square.grid.2x2' },
   { title: 'Paper', icon: 'doc.text' },
   { title: 'Runs', icon: 'list.bullet.rectangle' },
+  { title: 'Agent', icon: 'bubble.left' },
 ];
 
 export function Workspace(props: { host: AppHost; signOut: () => void; showPrivacy: () => void; openLocal: () => void }) {
@@ -512,6 +515,7 @@ function Project(props: {
           </View>
         </Scroll>
       </If>
+      <If when={props.page === 'Agent'}><AgentStart host={props.host} project={props.id} open={task => { returnToOverview.set(false); props.setPage('Runs'); selectTask(task); void refresh(); }} /></If>
       <Paper host={props.host} project={props.id} visible={props.page === 'Paper'} source={paper()} setSource={paper.set} wide={!props.compact} />
       <Runs host={props.host} project={props.id} visible={props.page === 'Runs'}
         tasks={tasks()} listError={error()} listLoading={loading()} detail={selected()}
@@ -534,7 +538,7 @@ function Project(props: {
         }>
           <View style={{ alignItems: 'center', paddingHorizontal: 16, paddingTop: 6, paddingBottom: 12 }}>
             <Tabs accessibilityLabel="Workspace" orientation="horizontal"
-              style={{ flexDirection: 'row', width: '100%', maxWidth: 310, alignItems: 'stretch', padding: 3,
+              style={{ flexDirection: 'row', width: '100%', maxWidth: 370, alignItems: 'stretch', padding: 3,
                 borderRadius: 30, borderWidth: 1, borderColor: colors().border, backgroundColor: colors().surface }}>
               <Each of={pages}>{(item) =>
                 <Tab accessibilityLabel={item()} selected={props.page === item()} onPress={() => props.setPage(item())}

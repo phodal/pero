@@ -1,12 +1,13 @@
 import { findingResult, notebookResult } from './notebook-finding.ts';
 import type { NotebookFindingRequest } from '../protocol/generated/remote.ts';
+import { conversationList, conversationMessage, conversationView, matchesReceipt, type ConversationInput } from './conversation.ts';
 import { runArtifactLocation } from '../packages/app-sdk/src/run-artifact.ts';
 import type { HighlightPage, HighlightRequest } from './reader/highlights';
 import { createCapabilityClient, createCapabilitySnapshot } from '../packages/app-sdk/src/capability-client.mjs';
 import { dispatchRemoteResearchRun, observeRemoteRun, remotePaperTransport } from '../packages/app-sdk/src/remote-research.mjs';
 import { stageRemotePaper, type DeviceProvider } from '../packages/app-sdk/src/device-files.mjs';
 import { readPaperResource } from '../packages/app-sdk/src/resource-read.mjs';
-import type { ResearchDispatch, ResearchDispatchRequest, RunObservation } from '../packages/app-sdk/src/run-lifecycle.mjs';
+import { dispatchResearchRun, type ResearchDispatch, type ResearchDispatchRequest, type RunObservation } from '../packages/app-sdk/src/run-lifecycle.mjs';
 import type { Artifact, ArtifactFile, ArtifactPage, Detail, GitHubStatus, Identity, PendingToolRun, Run, RunEvent, Task, TaskPage, ToolApproval, ToolApprovalDecision, Worker } from '../protocol/generated/remote.ts';
 
 import { controlPlaneRunObserve } from '../packages/app-sdk/src/run-lifecycle.mjs';
@@ -528,8 +529,8 @@ export async function connectAppHost(input: string, token: string) {
     async task(id: string) {
       return clientDetail(await (await get(`tasks/${part(id)}`)).json());
     },
-    async workers(project: string) {
-      const data: { workers: Worker[] | null } = await (await get('workers?view=observed')).json();
+    async workers(project: string, pairedOnly = false) {
+      const data: { workers: Worker[] | null } = await (await get('workers?view=observed' + (pairedOnly ? '&owned=true' : ''))).json();
       return (data.workers ?? []).filter(worker => worker.projects.includes(project) && worker.enabled !== false);
     },
     async projectPapers(project: string, search: string, after: string) {
@@ -599,6 +600,33 @@ export async function connectAppHost(input: string, token: string) {
             !run.requests.length || run.requests.some(id => typeof id !== 'string' || !id)) invalid('project approval');
         return run as unknown as PendingToolRun;
       });
+    },
+    async projectConversations(project: string) {
+      const response = await get(`projects/${part(project)}/conversations`, true);
+      return response.status === 404 ? [] : conversationList(await response.json());
+    },
+    async startConversation(project: string, draft: RunDraft) {
+      const receipt = await dispatchResearchRun({ dispatch: async () => {
+        try {
+          return await post(`projects/${part(project)}/conversations`, draft);
+        } catch (error) {
+          if (error instanceof Error) throw Object.assign(error, { code: 'conversation_start' });
+          throw error;
+        }
+      } }, { ...draft, project });
+      if (receipt.project !== project || receipt.workerId !== draft.workerId) invalid('conversation dispatch');
+      const task = taskFromDispatch(draft, receipt);
+      if (task.run) task.run.conversation = true;
+      return task;
+    },
+    async conversation(run: Run) {
+      const response = await get(`runs/${part(run.id)}/conversation`, true);
+      return response.status === 404 ? undefined : conversationView(await response.json());
+    },
+    async sendConversation(run: Run, input: ConversationInput) {
+      const receipt = conversationMessage(await post(`runs/${part(run.id)}/conversation`, input));
+      if (!matchesReceipt(input, receipt)) invalid('conversation input receipt');
+      return receipt;
     },
     async toolApprovals(run: Run) {
       const response = await get(`runs/${part(run.id)}/approvals`, true);
