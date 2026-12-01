@@ -38,13 +38,13 @@ func ObserveWorkerPresence(lastSeen *time.Time, now time.Time) WorkerPresence {
 	return presence
 }
 
-func (s *Store) listWorkers(ctx context.Context, projects []string) ([]Worker, error) {
+func (s *Store) listWorkers(ctx context.Context, projects []string, owner string) ([]Worker, error) {
 	rows, err := s.pool.Query(ctx, `SELECT w.id,w.name,w.projects,w.labels,w.last_seen_at,
 		COALESCE(d.enabled,true),d.capabilities,`+observedWorkerAgents+`,COALESCE(r.id,''),COALESCE(r.task_id,''),COALESCE(r.status,''),COALESCE(r.project_id,'')
 		FROM workers w LEFT JOIN worker_devices d ON d.worker_id=w.id
 		LEFT JOIN LATERAL (SELECT id,task_id,status,spec->>'project_id' AS project_id FROM runs WHERE worker_id=w.id
 		AND `+holdsWorkerSlot+` ORDER BY created_at DESC LIMIT 1) r ON true
-		WHERE ($1::text[] IS NULL OR w.projects && $1) ORDER BY w.created_at,w.id`, projects)
+		WHERE ($1::text[] IS NULL OR w.projects && $1) AND ($2='' OR (d.owner_id=$2 AND d.enabled)) ORDER BY w.created_at,w.id`, projects, owner)
 	if err != nil {
 		return nil, err
 	}

@@ -174,8 +174,12 @@ func taskSourceStale(t *Task) bool {
 	return t.Source != nil && t.LatestSource != nil && t.Source.Revision != t.LatestSource.Revision
 }
 
+func (s *Store) PairedClientWorkers(ctx context.Context, client *Client) ([]Worker, error) {
+	return s.listWorkers(ctx, append([]string{}, client.Projects...), client.ID)
+}
+
 func (s *Store) ClientWorkers(ctx context.Context, client *Client) ([]Worker, error) {
-	return s.listWorkers(ctx, append([]string{}, client.Projects...))
+	return s.listWorkers(ctx, append([]string{}, client.Projects...), "")
 }
 
 func (s *Store) ClaimTask(ctx context.Context, client *Client, id string) (*Task, error) {

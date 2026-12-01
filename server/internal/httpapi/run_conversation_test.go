@@ -16,6 +16,12 @@ func TestPairedConversationReceipts(t *testing.T) {
 	}](t, request(t, api, "POST", "/api/client/v1/workers", owner, store.WorkerEnrollmentRequest{
 		DeviceID: "desk", RequestID: "enroll", Name: "Lab", Projects: []string{"lab"}, EnrollmentSecret: strings.Repeat("ab", 32), Capabilities: []store.WorkerCapability{{ProjectID: "lab", WorkspaceKey: "lab", AgentID: "fixture"}},
 	}, "", 200))
+	catalog := "/api/client/v1/workers?view=observed&owned=true"
+	available := parse[struct{ Workers []store.Worker }](t, request(t, api, "GET", catalog, owner, nil, "", 200))
+	hidden := parse[struct{ Workers []store.Worker }](t, request(t, api, "GET", catalog, peer, nil, "", 200))
+	if len(available.Workers) != 1 || available.Workers[0].ID != machine.Worker.ID || len(hidden.Workers) != 0 {
+		t.Fatal(available, hidden)
+	}
 	start := "/api/client/v1/projects/lab/conversations"
 	input := map[string]any{"requestId": "start", "workerId": machine.Worker.ID, "workspaceKey": "lab", "agentId": "fixture", "title": "Review observations", "prompt": "Inspect B", "acceptance": "Review the answer"}
 	request(t, api, "POST", start, peer, input, "", 403)

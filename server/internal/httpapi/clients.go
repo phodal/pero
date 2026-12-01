@@ -55,7 +55,11 @@ func (a *API) registerClients(mux *http.ServeMux) {
 }
 
 func (a *API) clientWorkers(w http.ResponseWriter, r *http.Request) {
-	workers, err := a.db.ClientWorkers(r.Context(), clientIdentity(r))
+	list := a.db.ClientWorkers
+	if r.URL.Query().Get("owned") == "true" {
+		list = a.db.PairedClientWorkers
+	}
+	workers, err := list(r.Context(), clientIdentity(r))
 	if err != nil {
 		failure(w, err)
 		return

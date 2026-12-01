@@ -108,7 +108,7 @@ func (s *Store) AuthenticateWorker(ctx context.Context, token string) (string, e
 }
 
 func (s *Store) Workers(ctx context.Context) ([]Worker, error) {
-	return s.listWorkers(ctx, nil)
+	return s.listWorkers(ctx, nil, "")
 }
 
 // Idempotency keys are scoped to their original operation and canonical payload.
