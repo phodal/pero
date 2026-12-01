@@ -25,6 +25,7 @@ Cargo.lock
 !/use/computer/Cargo.lock
 !/use/connectors/worker/Cargo.lock
 target/
+/crates/pero-agent-ui/convert/out/
 /desktop/dist/
 /web/dist/
 /web/src/wasm/

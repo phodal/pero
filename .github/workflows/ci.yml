@@ -94,27 +94,35 @@ jobs:
             bwrap --version
             exit 0
           fi
-          # Avoid runner mirror outages and unrelated third-party repositories.
+          # The release Packages index stalls on archive.ubuntu.com past the apt
+          # deadline. The published bubblewrap deb is small, and libc6, libcap2,
+          # and libselinux1 are already on the GitHub Ubuntu image.
           codename="$(lsb_release --codename --short)"
-          case "$codename" in
-            jammy|noble) ;;
-            *) echo "Unsupported Ubuntu release: $codename" >&2; exit 1 ;;
+          arch="$(dpkg --print-architecture)"
+          case "$codename:$arch" in
+            jammy:amd64) deb_name="bubblewrap_0.6.1-1ubuntu0.3_amd64.deb" ;;
+            noble:amd64) deb_name="bubblewrap_0.9.0-1ubuntu0.3_amd64.deb" ;;
+            *) echo "Unsupported sandbox host: $codename $arch" >&2; exit 1 ;;
           esac
-          sources="$RUNNER_TEMP/strict-sandbox.sources.list"
-          printf '%s\n' \
-            "deb https://archive.ubuntu.com/ubuntu $codename main universe" \
-            "deb https://archive.ubuntu.com/ubuntu $codename-updates main universe" \
-            "deb https://security.ubuntu.com/ubuntu $codename-security main universe" > "$sources"
-          apt_options=(
-            -o "Dir::Etc::sourcelist=$sources"
-            -o 'Dir::Etc::sourceparts=-'
-            -o 'Acquire::Retries=2'
-            -o 'Acquire::http::Timeout=15'
-            -o 'Acquire::https::Timeout=15'
-            -o 'APT::Update::Error-Mode=any'
-          )
-          sudo timeout --kill-after=5s 90s apt-get "${apt_options[@]}" update
-          sudo timeout --kill-after=5s 120s apt-get "${apt_options[@]}" install --yes --no-install-recommends bubblewrap
+          deb="$RUNNER_TEMP/$deb_name"
+          downloaded=0
+          for base in \
+            "https://archive.ubuntu.com/ubuntu/pool/main/b/bubblewrap" \
+            "https://security.ubuntu.com/ubuntu/pool/main/b/bubblewrap"
+          do
+            if curl --fail --location --retry 3 --retry-all-errors --retry-delay 2 \
+                --connect-timeout 15 --max-time 60 \
+                --output "$deb" "${base}/${deb_name}"; then
+              downloaded=1
+              break
+            fi
+          done
+          if [ "$downloaded" -ne 1 ]; then
+            echo "bubblewrap package download failed" >&2
+            exit 1
+          fi
+          sudo dpkg --install "$deb"
+          test -x /usr/bin/bwrap
           bwrap --version
       - name: Require positive isolation contract
         working-directory: harness/go
