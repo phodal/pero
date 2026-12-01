@@ -18,6 +18,7 @@ from agent_read import AgentRead
 from document import NotebookDocument
 from operations import apply_operations, parse_operations
 from server import handler
+from shared_finding import SharedFinding
 from store import EntryStore, RevisionConflict, StoredDocumentError
 
 
@@ -38,6 +39,28 @@ def document(title='Research log'):
 
 
 class NotebookTest(unittest.TestCase):
+    def test_project_finding_replays_only_the_original_saved_claim(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = EntryStore(directory)
+            entry = store.create(NotebookDocument.parse(document()))
+            data = {'entryId': entry.identity, 'baseRevision': 1, 'actor': 'client-A',
+                    'requestId': '1368e902-e332-4846-a865-afe8eeab440c', 'claim': 'Three samples',
+                    'limitations': 'Model output', 'label': 'results.json',
+                    'source': {'app': 'control-plane', 'kind': 'run-artifact-file', 'id': 'run/export/file',
+                               'version': 'a' * 64, 'locator': 'https://client.example/registered-file'}}
+            submitted = SharedFinding.parse(data)
+            receipt = submitted.save(store, entry.identity)
+            stored = store.read(entry.identity)
+            finding = stored.document.block(receipt['findingId'])
+            self.assertEqual(finding['attrs']['evidenceIds'], [receipt['evidenceId']])
+            self.assertEqual(stored.document.block(receipt['evidenceId'])['attrs']['source'], data['source'])
+            store.commit(entry.identity, 2, lambda draft: draft)
+            self.assertEqual(submitted.save(EntryStore(directory), entry.identity), receipt)
+            for changes in [{'actor': 'client-B'}, {'claim': 'Different result'}, {'baseRevision': 8}]:
+                with self.subTest(changes=changes), self.assertRaises(RevisionConflict):
+                    SharedFinding.parse({**data, **changes}).save(store, entry.identity)
+            self.assertEqual(store.read(entry.identity).revision, 3)
+
     def test_revisions_survive_reopen_and_competing_saves_have_one_winner(self):
         with tempfile.TemporaryDirectory() as directory:
             store = EntryStore(directory)
