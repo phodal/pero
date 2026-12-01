@@ -2,7 +2,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
     name = "campaignruntime",
-    srcs = ["activities.go", "review.go", "temporal.go", "workflow.go"],
+    srcs = ["activities.go", "review.go", "temporal.go", "workflow.go", "workflow_matrix.go"],
     importpath = "github.com/phodal/pero/server/internal/campaignruntime",
     visibility = ["//server:__subpackages__"],
     deps = [
@@ -25,8 +25,10 @@ go_test(
     env_inherit = ["PERO_TEST_REVIEW_HISTORY"],
     deps = [
         "//server/internal/campaign",
+        "//server/internal/runref",
         "@io_temporal_go_api//history/v1:history",
         "@io_temporal_go_sdk//activity",
+        "@io_temporal_go_sdk//converter",
         "@io_temporal_go_sdk//testsuite",
         "@io_temporal_go_sdk//worker",
         "@io_temporal_go_sdk//workflow",

@@ -2,6 +2,8 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
+	"io"
 	"net/http"
 	"strconv"
 	"time"
@@ -34,6 +36,7 @@ func (a *API) registerCampaigns(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+base, a.startCampaign)
 	mux.HandleFunc("GET "+base+"/{campaign}", a.readCampaign)
 	mux.HandleFunc("POST "+base+"/{campaign}/cancel", a.cancelCampaign)
+	mux.HandleFunc("POST "+base+"/{campaign}/retry", a.retryCampaignTrial)
 	mux.HandleFunc("POST "+base+"/{campaign}/review", a.reviewCampaign)
 	mux.HandleFunc("GET "+base+"/{campaign}/evidence/{index}", a.readCampaignEvidence)
 	const runner = "/api/client/v1/campaign-runtime/{campaign}"
@@ -67,8 +70,9 @@ func (a *API) startCampaign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
-		Trials []store.TrialInput `json:"trials"`
-		Mode   string             `json:"mode,omitempty"`
+		Trials   []store.TrialInput `json:"trials"`
+		Mode     string             `json:"mode,omitempty"`
+		InFlight int                `json:"in_flight,omitempty"`
 	}
 	if !decode(w, r, &input) {
 		return
@@ -78,7 +82,7 @@ func (a *API) startCampaign(w http.ResponseWriter, r *http.Request) {
 	if a.campaigns.Verifier != nil && input.Mode == campaign.ReviewedPyBaMM {
 		checker = a.campaigns.Verifier.digest
 	}
-	record, err := a.db.AdmitCampaign(ctx, clientIdentity(r), project, request, a.campaigns.RunnerClientID, input.Trials, input.Mode, checker)
+	record, err := a.db.AdmitCampaign(ctx, clientIdentity(r), project, request, a.campaigns.RunnerClientID, input.Trials, input.Mode, checker, input.InFlight)
 	if err != nil {
 		failure(w, err)
 		return
@@ -86,7 +90,7 @@ func (a *API) startCampaign(w http.ResponseWriter, r *http.Request) {
 	// Keep the committed intent readable even if the caller lost the reply or
 	// Temporal could not acknowledge the start.
 	if record.WorkflowRunID == "" && record.Result == nil {
-		id, err := a.campaigns.Temporal.Start(ctx, record.Plan)
+		id, err := a.campaigns.Temporal.Start(ctx, record.Plan, record.MatrixInputs())
 		if err != nil {
 			respond(w, 202, campaignView{CampaignRecord: record, Phase: campaign.Starting})
 			return
@@ -159,6 +163,40 @@ func (a *API) cancelCampaign(w http.ResponseWriter, r *http.Request) {
 	respond(w, 202, campaignView{CampaignRecord: record, Phase: campaign.Cancelling})
 }
 
+func (a *API) retryCampaignTrial(w http.ResponseWriter, r *http.Request) {
+	project, id := r.PathValue("project"), r.PathValue("campaign")
+	if !bounded(project, 128) || !bounded(id, 128) {
+		invalid(w)
+		return
+	}
+	var body struct {
+		Index int `json:"index"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	if body.Index < 0 || body.Index >= campaign.MaxMatrixInputs {
+		invalid(w)
+		return
+	}
+	record, err := a.db.ClientCampaign(r.Context(), clientIdentity(r), project, id)
+	if err != nil {
+		failure(w, err)
+		return
+	}
+	if record.Plan.Mode != campaign.InputMatrix || record.WorkflowRunID == "" || record.Result != nil {
+		failure(w, store.ErrConflict)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	defer cancel()
+	if err := a.campaigns.Temporal.Retry(ctx, record.Plan.ID, body.Index); err != nil {
+		failure(w, err)
+		return
+	}
+	respond(w, 202, campaignView{CampaignRecord: record, Phase: campaign.Waiting})
+}
+
 func (a *API) campaignTrial(w http.ResponseWriter, r *http.Request) {
 	index, err := strconv.Atoi(r.PathValue("index"))
 	if err != nil {
@@ -166,6 +204,21 @@ func (a *API) campaignTrial(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cmd := campaign.TrialCommand{CampaignID: r.PathValue("campaign"), Index: index, Action: campaign.Action(r.PathValue("action"))}
+	var extra struct {
+		OperationID string `json:"operation_id"`
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&extra); err != nil && err != io.EOF {
+		invalid(w)
+		return
+	}
+	var trailing any
+	if err := dec.Decode(&trailing); err != io.EOF {
+		invalid(w)
+		return
+	}
+	cmd.Operation = extra.OperationID
 	trial, err := a.db.CampaignTrial(r.Context(), clientIdentity(r), cmd)
 	if err != nil {
 		failure(w, err)

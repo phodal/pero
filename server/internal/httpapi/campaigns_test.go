@@ -61,7 +61,7 @@ func TestReviewedCampaignInventory(t *testing.T) {
 		}, WorkerID: "worker"}
 		for _, mode := range []string{"", campaign.ReviewedPyBaMM} {
 			record, err := db.AdmitCampaign(t.Context(), &owner, "battery", "seed"+mode,
-				runner.ID, []store.TrialInput{trial, trial}, mode, "checker")
+				runner.ID, []store.TrialInput{trial, trial}, mode, "checker", 0)
 			if err != nil {
 				t.Fatal(err)
 			}
