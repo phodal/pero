@@ -470,10 +470,10 @@ fn summary(state: &ModelRouterState, skin: &Skin, cx: &mut Context<Gallery>) -> 
             .items_center()
             .rounded(px(if skin.clean { 5. } else { 999. }))
             .bg(if up { skin.bad_bg } else { skin.good_bg })
-            .child(reel_el(&state.delta, state.clock, 20., skin.base, FontWeight::MEDIUM, fg, 0., false))
+            .child(reel_el(&state.delta, state.clock, 20., 12., FontWeight::MEDIUM, fg, 0., false))
             .child(
                 div()
-                    .text_size(px(skin.base))
+                    .text_size(px(12.))
                     .line_height(px(20.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(fg)
@@ -509,7 +509,8 @@ fn summary(state: &ModelRouterState, skin: &Skin, cx: &mut Context<Gallery>) -> 
                         .flex()
                         .flex_wrap()
                         .items_center()
-                        .gap(px(8.))
+                        .gap_x(px(8.))
+                        .gap_y(px(4.))
                         .child(
                             div()
                                 .text_size(px(12.))
@@ -811,14 +812,11 @@ fn reel_el(reel: &Reel, clock: f32, height: f32, size: f32, weight: FontWeight, 
 
 fn live_dot(color: Hsla) -> AnyElement {
     div()
-        .relative()
-        .size(px(12.))
+        .size(px(6.))
         .flex_shrink_0()
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(div().absolute().size(px(12.)).rounded_full().bg(color.opacity(0.18)))
-        .child(div().size(px(6.)).rounded_full().bg(color))
+        .rounded_full()
+        .bg(color)
+        .shadow(vec![shade(0., 0., 0., 3., color.opacity(0.18), false)])
         .into_any_element()
 }
 

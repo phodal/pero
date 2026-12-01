@@ -164,7 +164,7 @@ fn pick_button(state: &ModelRouterState, skin: &Skin, which: Pick, cx: &mut Cont
                 .overflow_hidden()
                 .text_ellipsis()
                 .whitespace_nowrap()
-                .text_size(px(skin.base))
+                .text_size(px(12.))
                 .line_height(px(26.))
                 .text_color(skin.ink)
                 .child(MODELS[index].name),
@@ -224,7 +224,7 @@ fn pick_menu(state: &ModelRouterState, skin: &Skin, which: Pick, cx: &mut Contex
                         .overflow_hidden()
                         .text_ellipsis()
                         .whitespace_nowrap()
-                        .text_size(px(skin.base))
+                        .text_size(px(12.))
                         .line_height(px(30.))
                         .text_color(skin.ink)
                         .child(name),
