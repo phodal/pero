@@ -1387,12 +1387,14 @@ fn lay_note(
     } else {
         0.
     };
+    let text_x = if sk.clean { 11. } else { 12. };
+    let text_y = if sk.clean { 27. } else { 30. };
     let flowed = flow(
         &note.text,
         &[],
-        11.,
-        28.,
-        open_w - 22.,
+        text_x,
+        text_y,
+        open_w - if sk.clean { 20. } else { 22. },
         if sk.clean { 20. } else { 19. },
         ts,
         pen(ts, "Inter", FontWeight::NORMAL, 13.),
@@ -1417,7 +1419,7 @@ fn lay_note(
         ay,
         runs: flowed.runs,
         hits,
-        open_h: flowed.h + 78.,
+        open_h: flowed.h + if sk.clean { 72. } else { 80. },
         open_w,
     });
 }
@@ -1557,7 +1559,6 @@ pub(super) fn agent_cursors_view(
                 .relative()
                 .w(px(sk.w))
                 .h(px(sk.h))
-                .mt(px(6.))
                 .child(sheet(state, page, &laid, &sk, cx));
             for note in &page.notes {
                 if let Some(lay) = laid.notes.iter().find(|n| n.id == note.id) {
@@ -1577,6 +1578,67 @@ pub(super) fn agent_cursors_view(
         .into_any_element()
 }
 
+fn pop_shadow(sk: &Skin) -> Vec<BoxShadow> {
+    if sk.clean {
+        vec![
+            BoxShadow::new(px(0.), px(0.), hue(0x00000014)).spread_radius(px(0.5)),
+            BoxShadow::new(px(0.), px(12.), hue(0x0000002e))
+                .blur_radius(px(28.))
+                .spread_radius(px(-10.)),
+            BoxShadow::new(px(0.), px(1.), hue(0x0000000d)).blur_radius(px(2.)),
+        ]
+    } else {
+        vec![
+            BoxShadow::new(px(0.), px(0.), sk.line).spread_radius(px(1.)),
+            BoxShadow::new(px(0.), px(16.), hue(0x00000038))
+                .blur_radius(px(32.))
+                .spread_radius(px(-12.)),
+        ]
+    }
+}
+fn pin_shadow(sk: &Skin, open: bool) -> Vec<BoxShadow> {
+    let (y, blur, spread, color) = if open {
+        (16., 32., -14., 0x00000066)
+    } else {
+        (8., 20., -8., 0x00000073)
+    };
+    vec![
+        BoxShadow::new(px(0.), px(0.), sk.soft).spread_radius(px(1.)),
+        BoxShadow::new(px(0.), px(y), hue(color))
+            .blur_radius(px(blur))
+            .spread_radius(px(spread)),
+    ]
+}
+fn clean_shadow() -> Vec<BoxShadow> {
+    vec![
+        BoxShadow::new(px(0.), px(0.), hue(0x0000000f)).spread_radius(px(0.5)),
+        BoxShadow::new(px(0.), px(1.), hue(0x0000001a))
+            .blur_radius(px(1.))
+            .spread_radius(px(-1.)),
+        BoxShadow::new(px(0.), px(1.), hue(0x0000000d)).blur_radius(px(2.)),
+    ]
+}
+fn tab_shadow(sk: &Skin) -> Vec<BoxShadow> {
+    if sk.clean {
+        clean_shadow()
+    } else {
+        vec![
+            BoxShadow::new(px(0.), px(0.), sk.stroke)
+                .spread_radius(px(1.))
+                .inset(),
+            BoxShadow::new(px(0.), px(1.), hue(0x0000000d)).blur_radius(px(2.)),
+        ]
+    }
+}
+fn sheet_shadow(sk: &Skin) -> Vec<BoxShadow> {
+    vec![
+        BoxShadow::new(px(0.), px(0.), sk.stroke).spread_radius(px(1.)),
+        BoxShadow::new(px(0.), px(1.), hue(if sk.clean { 0x0000000b } else { 0x0000000d }))
+            .blur_radius(px(2.)),
+        BoxShadow::new(px(0.), px(2.), hue(if sk.clean { 0x0000000d } else { 0x0000000e }))
+            .blur_radius(px(10.)),
+    ]
+}
 fn tabs(state: &AgentCursorsState, sk: &Skin, cx: &mut Context<Gallery>) -> impl IntoElement {
     div()
         .flex()
@@ -1604,11 +1666,7 @@ fn tab_btn(
         .text_size(px(13.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(if on { sk.ink } else { sk.muted })
-        .shadow(if on {
-            vec![BoxShadow::new(px(0.), px(1.), hue(0x0000000d)).blur_radius(px(2.))]
-        } else {
-            vec![]
-        })
+        .shadow(if on { tab_shadow(sk) } else { vec![] })
         .cursor_pointer()
         .on_click(cx.listener(move |g, _, _, cx| {
             if g.agent_cursors.tab != tab {
@@ -1634,10 +1692,7 @@ fn sheet(
         .rounded(px(sk.sheet_r))
         .bg(sk.sheet)
         .overflow_hidden()
-        .shadow(vec![
-            BoxShadow::new(px(0.), px(0.), sk.stroke).spread_radius(px(1.)),
-            BoxShadow::new(px(0.), px(2.), hue(0x0000000d)).blur_radius(px(10.)),
-        ])
+        .shadow(sheet_shadow(sk))
         .child(bar(state, page, sk, cx));
     if !sk.clean {
         shell = shell.child(
@@ -1650,7 +1705,8 @@ fn sheet(
                 .rounded(px(sk.paper_r))
                 .bg(sk.card)
                 .shadow(vec![
-                    BoxShadow::new(px(0.), px(1.), hue(0x0000000a)).blur_radius(px(2.))
+                    BoxShadow::new(px(0.), px(0.), sk.line).spread_radius(px(1.)),
+                    BoxShadow::new(px(0.), px(1.), hue(0x0000000a)).blur_radius(px(2.)),
                 ]),
         );
     }
@@ -1745,6 +1801,7 @@ fn bar(state: &AgentCursorsState, page: &Page, sk: &Skin, cx: &mut Context<Galle
                 .flex_1()
                 .min_w_0()
                 .text_size(px(if sk.clean { 13. } else { 13.5 }))
+                .line_height(px(20.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(sk.muted)
                 .child("Product / Launches"),
@@ -1755,6 +1812,7 @@ fn bar(state: &AgentCursorsState, page: &Page, sk: &Skin, cx: &mut Context<Galle
                 .flex()
                 .items_center()
                 .text_size(px(if sk.clean { 12. } else { 12.5 }))
+                .line_height(px(if sk.clean { 16. } else { 20. }))
                 .text_color(sk.muted)
                 .child(label)
                 .children(spent.map(|v| {
@@ -1765,7 +1823,7 @@ fn bar(state: &AgentCursorsState, page: &Page, sk: &Skin, cx: &mut Context<Galle
                         } else {
                             FontWeight::SEMIBOLD
                         })
-                        .text_color(sk.ink)
+                        .text_color(sk.strong)
                         .opacity(if v == 0. { 0.35 } else { 1. })
                         .child(money(v))
                 })),
@@ -1813,7 +1871,7 @@ fn bar(state: &AgentCursorsState, page: &Page, sk: &Skin, cx: &mut Context<Galle
                 .child("Accept all"),
         );
     if sk.clean {
-        row = row.border_b_1().border_color(sk.line);
+        row = row.border_b(px(0.5)).border_color(sk.line);
     }
     row.into_any_element()
 }
@@ -1854,6 +1912,11 @@ fn face_el(
                 .inset(),
         ])
         .opacity(if here { 1. } else { 0.4 })
+        .top(px(if pressed || state.tip == Some(id) {
+            -1.
+        } else {
+            0.
+        }))
         .cursor_pointer()
         .on_hover(cx.listener(move |g, on: &bool, _, cx| {
             g.agent_cursors.tip = if *on {
@@ -1893,13 +1956,25 @@ fn face_el(
                 .absolute()
                 .top(px(sk.face + 8.))
                 .right(px(-6.))
-                .px(px(8.))
-                .py(px(4.))
+                .px(px(if sk.clean { 8. } else { 9. }))
+                .py(px(if sk.clean { 4. } else { 5. }))
                 .rounded(px(if sk.clean { 6. } else { 8. }))
                 .bg(sk.solid)
+                .flex()
+                .flex_col()
+                .gap(px(1.))
                 .text_size(px(12.))
+                .line_height(px(16.))
                 .text_color(sk.on_solid)
-                .child(div().font_weight(FontWeight::MEDIUM).child(name))
+                .child(
+                    div()
+                        .font_weight(if sk.clean {
+                            FontWeight::MEDIUM
+                        } else {
+                            FontWeight::SEMIBOLD
+                        })
+                        .child(name),
+                )
                 .child(div().opacity(0.75).child(sub)),
         );
     }
@@ -1917,6 +1992,9 @@ fn frame_el(state: &AgentCursorsState, page: &Page, frame: &Frame, sk: &Skin) ->
             .h(px(frame.h))
             .rounded(px(sk.code_r))
             .bg(sk.code_bg)
+            .shadow(vec![BoxShadow::new(px(0.), px(0.), sk.line)
+                .spread_radius(px(if sk.clean { 0.5 } else { 1. }))
+                .inset()])
             .into_any_element(),
         3 => div()
             .absolute()
@@ -1927,9 +2005,16 @@ fn frame_el(state: &AgentCursorsState, page: &Page, frame: &Frame, sk: &Skin) ->
             .rounded(px(if sk.clean { 10. } else { 12. }))
             .bg(sk.card)
             .overflow_hidden()
-            .shadow(vec![
-                BoxShadow::new(px(0.), px(0.), sk.line).spread_radius(px(1.))
-            ])
+            .shadow(if sk.clean {
+                clean_shadow()
+            } else {
+                vec![
+                    BoxShadow::new(px(0.), px(0.), sk.line)
+                        .spread_radius(px(1.))
+                        .inset(),
+                    BoxShadow::new(px(0.), px(1.), hue(0x0000000a)).blur_radius(px(2.)),
+                ]
+            })
             .into_any_element(),
         5 => add_el(page, frame, sk),
         _ => div().into_any_element(),
@@ -1971,21 +2056,37 @@ fn image_el(page: &Page, frame: &Frame, sk: &Skin, loop_n: u32) -> AnyElement {
                     .size(px(s))
                     .rounded(px(if sk.clean { 2. } else { 3. }))
                     .bg(sk.card)
-                    .shadow(vec![
-                        BoxShadow::new(px(0.), px(1.), sk.agent).spread_radius(px(1.))
-                    ]),
+                    .shadow(if sk.clean {
+                        vec![
+                            BoxShadow::new(px(0.), px(0.), sk.agent).spread_radius(px(1.)),
+                            BoxShadow::new(px(0.), px(1.), hue(0x00000029)).blur_radius(px(2.)),
+                        ]
+                    } else {
+                        vec![
+                            BoxShadow::new(px(0.), px(0.), sk.agent).spread_radius(px(1.5)),
+                            BoxShadow::new(px(0.), px(1.), hue(0x0000002e)).blur_radius(px(3.)),
+                        ]
+                    }),
             );
         }
         el = el.child(
             div()
                 .absolute()
-                .bottom(px(8.))
+                .bottom(px(10.))
                 .left(px(frame.w / 2. - 40.))
+                .h(px(if sk.clean { 18. } else { 20. }))
                 .px(px(7.))
                 .rounded(px(if sk.clean { 4. } else { 6. }))
+                .flex()
+                .items_center()
                 .bg(sk.agent)
                 .text_size(px(if sk.clean { 11. } else { 11.5 }))
-                .font_weight(FontWeight::SEMIBOLD)
+                .line_height(px(if sk.clean { 18. } else { 20. }))
+                .font_weight(if sk.clean {
+                    FontWeight::MEDIUM
+                } else {
+                    FontWeight::SEMIBOLD
+                })
                 .text_color(hue(0xffffffff))
                 .child(format!(
                     "{} \u{00d7} {}",
@@ -2011,13 +2112,14 @@ fn row_el(
         .w(px(frame.w))
         .h(px(frame.h))
         .overflow_hidden();
-    if laid
-        .frames
-        .iter()
-        .any(|f| f.kind == 4 && f.y < frame.y - 1.)
+    if sk.clean
+        || laid
+            .frames
+            .iter()
+            .any(|f| f.kind == 4 && f.y < frame.y - 1.)
     {
         el = el
-            .border_t_1()
+            .border_t(px(if sk.clean { 0.5 } else { 1. }))
             .border_color(if sk.clean { sk.line } else { sk.grid });
     }
     if !sk.clean {
@@ -2093,7 +2195,7 @@ fn add_el(page: &Page, frame: &Frame, sk: &Skin) -> AnyElement {
         .top(px(frame.y))
         .w(px(frame.w))
         .h(px(if press { sk.foot_h * 0.97 } else { sk.foot_h }))
-        .border_t_1()
+        .border_t(px(if sk.clean { 0.5 } else { 1. }))
         .border_color(if sk.clean { sk.line } else { sk.grid })
         .flex()
         .items_center()
@@ -2178,6 +2280,23 @@ fn run_el(
         .line_height(px(run.h))
         .whitespace_nowrap()
         .text_color(run_color(sk, run.color, run.kind));
+    if run.kind == 2 || (run.kind == 1 && hot) {
+        let fill = if run.kind == 2 {
+            if hot { sk.ins_hot } else { sk.ins }
+        } else {
+            sk.del_hot
+        };
+        el = el.child(
+            div()
+                .absolute()
+                .left_0()
+                .right_0()
+                .top(px(-1.))
+                .h(px(run.h + 2.))
+                .rounded(px(3.))
+                .bg(fill),
+        );
+    }
     if run.pill > 0 {
         let pad = if sk.clean { 7. } else { 8. };
         let ph = if sk.clean { 20. } else { 22. };
@@ -2198,16 +2317,12 @@ fn run_el(
             color: Some(sk.agent),
             wavy: false,
         });
-        el = el.bg(if hot { sk.ins_hot } else { sk.ins });
     }
     if run.kind == 1 {
         el.text_style().strikethrough = Some(StrikethroughStyle {
             thickness: px(sk.ul),
             color: Some(sk.agent),
         });
-        if hot {
-            el = el.bg(sk.del_hot);
-        }
     }
     if !run.text.is_empty() {
         el = el.child(run.text.clone());
@@ -2267,7 +2382,8 @@ fn run_color(sk: &Skin, color: u8, kind: u8) -> Hsla {
         return if sk.clean { sk.faint } else { sk.muted };
     }
     match color {
-        1 | 2 => sk.ink,
+        1 => sk.strong,
+        2 => sk.ink,
         3 => sk.muted,
         4 => sk.faint,
         5 => sk.flag_ink,
@@ -2318,23 +2434,20 @@ fn pin_el(
         .overflow_hidden()
         .bg(sk.flag)
         .text_color(sk.flag_ink)
-        .shadow(vec![BoxShadow::new(
-            px(0.),
-            px(if open { 16. } else { 8. }),
-            hue(0x00000073),
-        )
-        .blur_radius(px(if open { 32. } else { 20. }))]);
+        .shadow(pin_shadow(sk, open));
     if open || closing {
         let who = page.who.iter().find(|w| w.id == note.agent);
         box_el = box_el.child(
             div()
                 .absolute()
                 .top(px(if sk.clean { 9. } else { 10. }))
-                .left(px(11.))
-                .right(px(9.))
+                .left(px(if sk.clean { 11. } else { 12. }))
+                .right(px(if sk.clean { 9. } else { 10. }))
                 .flex()
                 .items_center()
                 .pl(px(if sk.clean { 19. } else { 22. }))
+                .text_size(px(12.))
+                .line_height(px(16.))
                 .child(
                     div()
                         .flex_1()
@@ -2343,10 +2456,9 @@ fn pin_el(
                         } else {
                             FontWeight::SEMIBOLD
                         })
-                        .text_size(px(13.))
                         .child(who.map(|w| w.name).unwrap_or("Agent")),
                 )
-                .child(div().text_size(px(12.)).opacity(0.5).child("now")),
+                .child(div().opacity(0.5).child("now")),
         );
         for run in &lay.runs {
             box_el = box_el.child(
@@ -2370,9 +2482,9 @@ fn pin_el(
             box_el = box_el.child(
                 div()
                     .absolute()
-                    .left(px(9.))
-                    .right(px(9.))
-                    .bottom(px(9.))
+                    .left(px(if sk.clean { 11. } else { 12. }))
+                    .right(px(if sk.clean { 9. } else { 10. }))
+                    .bottom(px(if sk.clean { 9. } else { 10. }))
                     .flex()
                     .gap(px(6.))
                     .child(reply_el(id, reply, sk, cx))
@@ -2497,6 +2609,9 @@ fn reply_el(id: &'static str, reply: String, sk: &Skin, cx: &mut Context<Gallery
         .px(px(if sk.clean { 9. } else { 10. }))
         .rounded(px(if sk.clean { 6. } else { 9. }))
         .bg(sk.soft)
+        .shadow(vec![BoxShadow::new(px(0.), px(0.), sk.soft)
+            .spread_radius(px(1.))
+            .inset()])
         .text_color(sk.flag_ink)
         .text_size(px(13.))
         .flex()
@@ -2638,7 +2753,7 @@ fn cursor_el(state: &AgentCursorsState, w: &Who, laid: &Laid, sk: &Skin) -> Opti
         shell
             .with_animation(
                 format!("agc-mv-{}-{}", w.id, w.wave),
-                Animation::new(Duration::from_millis(50)),
+                Animation::new(Duration::from_millis(110)),
                 move |el, t| el.left(px(x0 + (x1 - x0) * t)).top(px(y0 + (y1 - y0) * t)),
             )
             .into_any_element()
@@ -2712,14 +2827,19 @@ fn flag_el(w: &Who, spot: Spot, sk: &Skin, dim: bool) -> AnyElement {
         .bg(sk.flag)
         .text_color(sk.flag_ink)
         .text_size(px(12.))
+        .line_height(px(16.))
         .font_weight(if sk.clean {
             FontWeight::MEDIUM
         } else {
             FontWeight::SEMIBOLD
         })
         .shadow(vec![
-            BoxShadow::new(px(0.), px(8.), hue(0xee3e9e55)).blur_radius(px(18.)),
-            BoxShadow::new(px(0.), px(2.), hue(0x0000004d)).blur_radius(px(6.)),
+            BoxShadow::new(px(0.), px(8.), hue(0xee3e9e55))
+                .blur_radius(px(18.))
+                .spread_radius(px(-8.)),
+            BoxShadow::new(px(0.), px(2.), hue(0x0000004d))
+                .blur_radius(px(6.))
+                .spread_radius(px(-2.)),
         ])
         .child(
             div()
@@ -2729,26 +2849,39 @@ fn flag_el(w: &Who, spot: Spot, sk: &Skin, dim: bool) -> AnyElement {
                 .child(div().child(w.name.to_string()))
                 .children(w.cost.map(|c| {
                     div()
+                        .h(px(16.))
                         .px(px(5.))
                         .rounded(px(if sk.clean { 4. } else { 5. }))
+                        .flex()
+                        .items_center()
                         .bg(sk.soft)
                         .text_size(px(10.5))
-                        .font_weight(FontWeight::SEMIBOLD)
+                        .line_height(px(16.))
+                        .font_weight(if sk.clean {
+                            FontWeight::MEDIUM
+                        } else {
+                            FontWeight::SEMIBOLD
+                        })
                         .child(money(c))
                 })),
         );
     if !doing.is_empty() && !dim {
         let clean = sk.clean;
         let id = w.id;
+        let op = if clean { 0.88 } else { 0.9 };
         flag = flag.child(
             div()
                 .text_size(px(11.5))
-                .font_weight(FontWeight::NORMAL)
-                .opacity(if sk.clean { 0.88 } else { 0.9 })
+                .line_height(px(16.))
+                .font_weight(if clean {
+                    FontWeight::NORMAL
+                } else {
+                    FontWeight::MEDIUM
+                })
                 .with_animation(
                     format!("agc-do-{id}-{doing}"),
                     Animation::new(Duration::from_millis(320)).with_easing(move |t| ease(clean, t)),
-                    |el, t| el.h(px(16. * t)).opacity(t),
+                    move |el, t| el.h(px(17. * t)).opacity(op * t),
                 )
                 .child(doing),
         );
@@ -2759,7 +2892,7 @@ fn flag_el(w: &Who, spot: Spot, sk: &Skin, dim: bool) -> AnyElement {
             .bottom_0()
             .left_0()
             .right_0()
-            .h(px(2.))
+            .h(px(1.))
             .flex()
             .child(div().flex_1().bg(hue(0xf06db5ff)))
             .child(div().flex_1().bg(hue(0xb98af0ff)))
@@ -2811,10 +2944,7 @@ fn pop_el(
             .p(px(10.))
             .rounded(px(if sk.clean { 10. } else { 14. }))
             .bg(sk.card)
-            .shadow(vec![
-                BoxShadow::new(px(0.), px(16.), hue(0x00000038)).blur_radius(px(32.)),
-                BoxShadow::new(px(0.), px(0.), sk.line).spread_radius(px(1.)),
-            ])
+            .shadow(pop_shadow(sk))
             .on_hover(cx.listener(move |g, on: &bool, _, cx| {
                 if *on {
                     g.agent_cursors.hover_sug = Some(sid);
@@ -2835,6 +2965,7 @@ fn pop_el(
                     .items_center()
                     .gap(px(6.))
                     .text_size(px(if sk.clean { 12. } else { 12.5 }))
+                    .line_height(px(if sk.clean { 16. } else { 18. }))
                     .text_color(sk.muted)
                     .child(logo(
                         who.map(|w| w.logo).unwrap_or(0),
@@ -2847,14 +2978,14 @@ fn pop_el(
                             } else {
                                 FontWeight::SEMIBOLD
                             })
-                            .text_color(sk.ink)
+                            .text_color(sk.strong)
                             .child(who.map(|w| w.name).unwrap_or("Agent")),
                     )
                     .child(verb),
             )
             .child(
                 div()
-                    .mt(px(4.))
+                    .mt(px(if sk.clean { 4. } else { 6. }))
                     .text_size(px(if sk.clean { 13. } else { 12.5 }))
                     .line_height(px(if sk.clean { 20. } else { 18. }))
                     .text_color(sk.text)
@@ -2862,7 +2993,7 @@ fn pop_el(
             )
             .child(
                 div()
-                    .mt(px(6.))
+                    .mt(px(if sk.clean { 6. } else { 8. }))
                     .flex()
                     .gap(px(6.))
                     .justify_end()
@@ -2876,7 +3007,7 @@ fn pop_btn(id: &'static str, keep: bool, sk: &Skin, cx: &mut Context<Gallery>) -
     div()
         .id(format!("agc-pop-{}-{id}", if keep { "ok" } else { "no" }))
         .h(px(if sk.clean { 28. } else { 30. }))
-        .px(px(10.))
+        .px(px(if sk.clean { 10. } else { 12. }))
         .rounded(px(if sk.clean { 6. } else { 9. }))
         .flex()
         .items_center()
@@ -2886,8 +3017,13 @@ fn pop_btn(id: &'static str, keep: bool, sk: &Skin, cx: &mut Context<Gallery>) -
         .text_color(if keep { sk.on_solid } else { sk.ink })
         .shadow(if keep {
             vec![]
+        } else if sk.clean {
+            clean_shadow()
         } else {
-            vec![BoxShadow::new(px(0.), px(1.), hue(0x00000014)).blur_radius(px(2.))]
+            vec![
+                BoxShadow::new(px(0.), px(0.), sk.line).spread_radius(px(1.)),
+                BoxShadow::new(px(0.), px(1.), hue(0x0000000a)).blur_radius(px(2.)),
+            ]
         })
         .cursor_pointer()
         .on_click(cx.listener(move |g, _, _, cx| {
