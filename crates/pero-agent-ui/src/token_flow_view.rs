@@ -76,9 +76,9 @@ fn column(sk: &Skin, state: &TokenFlowState, scene: &FlowScene, cx: &mut Context
 
 fn head_row(sk: &Skin, state: &TokenFlowState, cx: &mut Context<Gallery>) -> AnyElement {
     let title = if sk.clean {
-        div().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().text_size(px(13.)).font_weight(FontWeight::MEDIUM).text_color(sk.strong).child("Answer a refund question")
+        div().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().text_size(px(13.)).line_height(px(28.)).font_weight(FontWeight::MEDIUM).text_color(sk.strong).child("Answer a refund question")
     } else {
-        div().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(sk.strong).child("Answer a refund question")
+        div().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().text_size(px(14.)).line_height(px(52.)).font_weight(FontWeight::SEMIBOLD).text_color(sk.strong).child("Answer a refund question")
     };
     let mut row = div().w_full().flex().items_center().gap(px(if sk.clean { 8. } else { 10. })).child(head_mark(state.streaming(), state.elapsed())).child(title).child(switch(sk, state, cx));
     if sk.clean {
@@ -173,13 +173,13 @@ fn sum_row(sk: &Skin, state: &TokenFlowState) -> AnyElement {
         .gap_x(px(8.))
         .gap_y(px(4.))
         .child(div().text_size(px(big_size)).line_height(px(big_lh)).font_weight(big_w).text_color(sk.strong).font_features(nums()).child(big))
-        .child(div().ml(px(-4.)).text_size(px(12.)).line_height(px(16.)).text_color(sk.muted).child(unit))
+        .child(div().ml(px(-4.)).text_size(px(12.)).line_height(px(20.)).text_color(sk.muted).child(unit))
         .child(
             div()
                 .flex()
                 .items_center()
                 .text_size(px(12.))
-                .line_height(px(16.))
+                .line_height(px(20.))
                 .text_color(sk.muted)
                 .font_features(nums())
                 .child(div().w(px(1.)).h(px(12.)).mr(px(8.)).bg(sk.faint))
@@ -425,7 +425,7 @@ fn tooltip(sk: &Skin, state: &TokenFlowState, scene: &FlowScene) -> Option<AnyEl
     let share = if total > 0. { (tokens / total).min(1.) } else { 0. };
     let right = card.x + card.w + 230. < scene.w;
     let x = if right { card.x + card.w + 10. } else { card.x - 10. };
-    let y = (card.y + card.h * 0.5).clamp(30., scene.h - 30.) - 23.;
+    let y = (card.y + card.h * 0.5).clamp(30., scene.h - 30.) - if sk.clean { 22.5 } else { 23.5 };
     let fade = ease(((state.clock - state.hover_at) / 0.14).clamp(0., 1.), 0.25, 0.1, 0.25, 1.);
     let weight = if sk.clean { FontWeight::MEDIUM } else { FontWeight::SEMIBOLD };
     let num = if sk.clean { sk.text } else { sk.tip_ink };
@@ -514,7 +514,10 @@ fn detail(sk: &Skin, state: &TokenFlowState, scene: &FlowScene, cx: &mut Context
     }
     let cell_w = (width - 24. - 6.) / 2.;
     let mut stat_row = if sk.clean {
-        div().w_full().flex().gap(px(8.)).py(px(8.)).border_t_1().border_b_1().border_color(sk.picked)
+        div().w_full().flex().gap(px(8.)).py(px(8.)).shadow(vec![
+            BoxShadow::new(px(0.), px(0.5), sk.picked).inset(),
+            BoxShadow::new(px(0.), px(-0.5), sk.picked).inset(),
+        ])
     } else {
         div().w_full().flex().flex_wrap().gap(px(6.))
     };
@@ -550,7 +553,7 @@ fn detail(sk: &Skin, state: &TokenFlowState, scene: &FlowScene, cx: &mut Context
         .shadow(open_shadow(sk.clean))
         .opacity(eased);
     let mut head = div().flex().items_center().gap(px(8.)).min_w_0().child(mark(spec.kind, false, false, 0., sk.ink_u)).child(
-        div().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().text_size(px(13.)).line_height(px(20.)).font_weight(weight).text_color(sk.strong).child(spec.label),
+        div().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().text_size(px(13.)).line_height(px(if sk.clean { 20. } else { 44. })).font_weight(weight).text_color(sk.strong).child(spec.label),
     );
     if !sk.clean {
         head = head.h(px(44.)).mx(px(-12.)).px(px(12.)).border_b_1().border_color(sk.line).bg(sk.track);
@@ -598,7 +601,7 @@ fn flow_list(sk: &Skin, state: &TokenFlowState, title: &str, rows: &[FlowRow]) -
                 .items_center()
                 .gap(px(8.))
                 .child(mark(NODES[row.node].kind, true, false, 0., sk.ink_u))
-                .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().text_size(px(12.)).line_height(px(16.)).text_color(sk.ink).child(NODES[row.node].label))
+                .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().text_size(px(12.)).line_height(px(24.)).text_color(sk.ink).child(NODES[row.node].label))
                 .child(
                     div()
                         .w(px(44.))
@@ -609,7 +612,7 @@ fn flow_list(sk: &Skin, state: &TokenFlowState, title: &str, rows: &[FlowRow]) -
                         .bg(sk.track)
                         .child(div().h_full().w(relative(share.max(0.02))).rounded(px(2.)).bg(hue(tint(NODES[row.node].color, if sk.clean { 0.70 } else { 1. })))),
                 )
-                .child(div().min_w(px(42.)).flex_none().text_size(px(12.)).line_height(px(16.)).text_color(sk.muted).text_right().whitespace_nowrap().font_features(nums()).child(number)),
+                .child(div().min_w(px(42.)).flex_none().text_size(px(12.)).line_height(px(24.)).text_color(sk.muted).text_right().whitespace_nowrap().font_features(nums()).child(number)),
         );
     }
     if rows.len() > 3 {

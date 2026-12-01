@@ -801,7 +801,7 @@ pub(super) fn apps(muted: Hsla) -> AnyElement {
         .child(chip(GITHUB_SVG, true))
         .child(chip(LINEAR_SVG, false))
         .child(chip(NOTION_SVG, false))
-        .child(div().ml(px(3.)).text_size(px(11.)).font_weight(FontWeight::MEDIUM).line_height(px(16.)).text_color(muted).child("+6"))
+        .child(div().ml(px(3.)).text_size(px(11.)).font_weight(FontWeight::MEDIUM).line_height(px(20.)).text_color(muted).child("+6"))
         .into_any_element()
 }
 
