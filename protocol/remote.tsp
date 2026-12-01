@@ -244,6 +244,8 @@ model PendingToolRunPage { runs: PendingToolRun[]; ...Closed }
 model ToolApprovalPage { approvals: ToolApproval[]; ...Closed }
 model ToolApprovalDecision { decision: "allowed" | "denied"; ...Closed }
 
+model ConversationSummary { run_id: Id; task_id: Id; title: string; status: RunStatus; ...Closed }
+model ProjectConversations { runs: ConversationSummary[]; ...Closed }
 model ConversationAction { request_id: Id; kind: "reply" | "finish"; @maxLength(8192) text: string; ...Closed }
 model ConversationMessage { ...ConversationAction; turn: safeint; delivery: "accepted" | "unknown" | "delivered"; ...Closed }
 model RunConversation { session_id: string; turn: safeint; can_reply: boolean; messages: ConversationMessage[]; ...Closed }
@@ -293,4 +295,4 @@ model RuntimeBinding {
 model SandboxDispatchResult { run: Run; runtime: RuntimeBinding; ...Closed }
 
 @oneOf
-union RemoteProtocol { TaskSpec, Task, Run, Worker, RunEvent, RemoteState, TaskPage, ArtifactFile, Artifact, ArtifactPage, EventReceipt, ProvisionWorker, EnrollWorker, WorkerCapability, WorkerMcpInventory, WorkerAgentAvailability, DisableWorkerResult, WorkerCredential, ClientCredential, Identity, GitHubStatus, GitHubSyncResult, Dispatch, Claim, ClaimResult, LeaseIdentity, RunConversation, ConversationInput, ConversationPoll, ConversationDelivery, WorkerToolApprovalRequest, ToolApprovalReceipt, ToolApproval, ToolApprovalPage, ToolApprovalDecision, PendingToolRun, PendingToolRunPage, RenewResult, EventBatch, Complete, RuntimeBinding, SandboxDispatchResult, NotebookEntry, NotebookFindingReceipt, NotebookFindingRequest, ErrorResponse }
+union RemoteProtocol { TaskSpec, Task, Run, Worker, RunEvent, RemoteState, TaskPage, ArtifactFile, Artifact, ArtifactPage, EventReceipt, ProvisionWorker, EnrollWorker, WorkerCapability, WorkerMcpInventory, WorkerAgentAvailability, DisableWorkerResult, WorkerCredential, ClientCredential, Identity, GitHubStatus, GitHubSyncResult, Dispatch, Claim, ClaimResult, LeaseIdentity, ProjectConversations, RunConversation, ConversationInput, ConversationPoll, ConversationDelivery, WorkerToolApprovalRequest, ToolApprovalReceipt, ToolApproval, ToolApprovalPage, ToolApprovalDecision, PendingToolRun, PendingToolRunPage, RenewResult, EventBatch, Complete, RuntimeBinding, SandboxDispatchResult, NotebookEntry, NotebookFindingReceipt, NotebookFindingRequest, ErrorResponse }

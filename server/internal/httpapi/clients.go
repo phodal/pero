@@ -39,6 +39,7 @@ func (a *API) registerClients(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/client/v1/projects/{project}/papers/{paper}/revisions/{revision}/highlights", a.sharedHighlights)
 	mux.HandleFunc("POST /api/client/v1/projects/{project}/runs/observe", a.observeRun)
 	mux.HandleFunc("POST /api/client/v1/projects/{project}/runs/dispatch", a.dispatchResearch)
+	mux.HandleFunc("GET /api/client/v1/projects/{project}/conversations", a.projectConversations)
 	mux.HandleFunc("POST /api/client/v1/projects/{project}/conversations", a.dispatchResearch)
 	mux.HandleFunc("GET /api/client/v1/runs/{id}/conversation", a.clientRunConversation)
 	mux.HandleFunc("POST /api/client/v1/runs/{id}/conversation", a.submitRunConversation)

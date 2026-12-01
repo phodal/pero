@@ -87,3 +87,25 @@ func (s *Store) PollConversation(ctx context.Context, runID, worker, instance st
 	}
 	return action, tx.Commit(ctx)
 }
+
+func (s *Store) ProjectConversations(ctx context.Context, client *Client, project string) ([]runconversation.Summary, error) {
+	rows, err := s.pool.Query(ctx, `SELECT r.id,r.task_id,r.spec->>'title',r.status FROM runs r
+ JOIN tasks t ON t.id=r.task_id AND t.current_run_id=r.id
+ JOIN worker_devices d ON d.worker_id=COALESCE(r.worker_id,r.target_worker_id) AND d.enabled
+ JOIN clients c ON d.owner_id=c.id AND c.id=$2
+ WHERE r.conversation->>'owner'=c.id AND r.spec->>'project_id'=$1 AND $1=ANY(c.projects)
+ ORDER BY (r.status IN ('queued','running','cancel_requested')) DESC, r.created_at DESC,r.id DESC LIMIT 50`, project, client.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := []runconversation.Summary{}
+	for rows.Next() {
+		var r runconversation.Summary
+		if err = rows.Scan(&r.RunID, &r.TaskID, &r.Title, &r.Status); err != nil {
+			return nil, err
+		}
+		result = append(result, r)
+	}
+	return result, rows.Err()
+}

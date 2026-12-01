@@ -51,3 +51,14 @@ func (a *API) pollRunConversation(w http.ResponseWriter, r *http.Request) {
 		Action *runconversation.Action `json:"action"`
 	}{in.Review, action})
 }
+
+func (a *API) projectConversations(w http.ResponseWriter, r *http.Request) {
+	runs, err := a.db.ProjectConversations(r.Context(), clientIdentity(r), r.PathValue("project"))
+	if err != nil {
+		failure(w, err)
+		return
+	}
+	respond(w, 200, struct {
+		Runs []runconversation.Summary `json:"runs"`
+	}{runs})
+}

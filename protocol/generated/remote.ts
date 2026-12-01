@@ -31,6 +31,7 @@ export type RemoteProtocol1 =
   | Claim
   | ClaimResult
   | LeaseIdentity
+  | ProjectConversations
   | RunConversation
   | ConversationInput
   | ConversationPoll
@@ -334,6 +335,15 @@ export interface ClaimResult {
 export interface LeaseIdentity {
   generation: number;
   instance_id: Id;
+}
+export interface ProjectConversations {
+  runs: ConversationSummary[];
+}
+export interface ConversationSummary {
+  run_id: Id;
+  task_id: Id;
+  title: string;
+  status: RunStatus;
 }
 export interface RunConversation {
   session_id: string;

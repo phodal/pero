@@ -27,6 +27,15 @@ func TestPairedConversationReceipts(t *testing.T) {
 	if !lease.Run.Conversation {
 		t.Fatal("claim omitted conversation")
 	}
+	ownerList := parse[struct {
+		Runs []struct {
+			RunID string `json:"run_id"`
+		}
+	}](t, request(t, api, "GET", start, owner, nil, "", 200))
+	peerList := parse[struct{ Runs []any }](t, request(t, api, "GET", start, peer, nil, "", 200))
+	if len(ownerList.Runs) != 1 || ownerList.Runs[0].RunID != run.RunID || len(peerList.Runs) != 0 {
+		t.Fatal(ownerList, peerList)
+	}
 	clientRoute := "/api/client/v1/runs/" + run.RunID + "/conversation"
 	workerRoute := "/api/worker/v1/runs/" + run.RunID + "/conversation"
 	review := map[string]any{"generation": lease.Run.Generation, "instance_id": "instance", "session_id": "acp-1", "turn": 1}

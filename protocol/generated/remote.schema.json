@@ -481,6 +481,31 @@
       ],
       "additionalProperties": false
     },
+    "ConversationSummary": {
+      "title": "ConversationSummary",
+      "type": "object",
+      "properties": {
+        "run_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "task_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "title": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/RunStatus"
+        }
+      },
+      "required": [
+        "run_id",
+        "task_id",
+        "title",
+        "status"
+      ],
+      "additionalProperties": false
+    },
     "Detail": {
       "title": "Detail",
       "type": "object",
@@ -1049,6 +1074,22 @@
       ],
       "additionalProperties": false
     },
+    "ProjectConversations": {
+      "title": "ProjectConversations",
+      "type": "object",
+      "properties": {
+        "runs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConversationSummary"
+          }
+        }
+      },
+      "required": [
+        "runs"
+      ],
+      "additionalProperties": false
+    },
     "ProvisionWorker": {
       "title": "ProvisionWorker",
       "type": "object",
@@ -1210,6 +1251,9 @@
         },
         {
           "$ref": "#/$defs/LeaseIdentity"
+        },
+        {
+          "$ref": "#/$defs/ProjectConversations"
         },
         {
           "$ref": "#/$defs/RunConversation"

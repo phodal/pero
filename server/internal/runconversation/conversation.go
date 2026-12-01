@@ -114,3 +114,10 @@ func (s *State) Poll(r Review) (*Action, error) {
 	action := next.Action
 	return &action, nil
 }
+
+type Summary struct {
+	RunID  string `json:"run_id"`
+	TaskID string `json:"task_id"`
+	Title  string `json:"title"`
+	Status string `json:"status"`
+}
