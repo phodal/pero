@@ -1,8 +1,14 @@
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
     name = "appowner",
     srcs = ["owner.go"],
     importpath = "github.com/phodal/pero/server/internal/appowner",
     visibility = ["//server:__subpackages__"],
+)
+
+go_test(
+    name = "appowner_test",
+    srcs = ["owner_test.go"],
+    embed = [":appowner"],
 )
