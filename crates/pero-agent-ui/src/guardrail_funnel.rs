@@ -222,6 +222,7 @@ fn agent_chip(clean: bool) -> AnyElement {
         .flex_shrink_1()
         .max_w(relative(0.46))
         .h(px(if clean { 20. } else { 22. }))
+        .line_height(px(if clean { 20. } else { 22. }))
         .text_size(px(11.))
         .font_weight(if clean { FontWeight::MEDIUM } else { FontWeight::SEMIBOLD })
         .text_color(hue(TEXT))
@@ -286,6 +287,7 @@ fn live_mark(clean: bool) -> AnyElement {
         .items_center()
         .gap(px(6.))
         .text_size(px(11.))
+        .line_height(px(16.))
         .font_weight(if clean { FontWeight::MEDIUM } else { FontWeight::SEMIBOLD })
         .text_color(hue(TEXT))
         .child(div().size(px(6.)).rounded_full().bg(hue(LIVE)))
@@ -308,6 +310,7 @@ fn range_btn(index: usize, on: bool, clean: bool, cx: &mut Context<Gallery>) -> 
     let mut btn = div()
         .id(format!("gdf-range-{index}"))
         .h(px(22.))
+        .line_height(px(22.))
         .px(px(if clean { 7. } else { 9. }))
         .flex()
         .items_center()
@@ -366,12 +369,12 @@ fn stage_block(state: &GuardrailFunnelState, clean: bool, grid: f32, cx: &mut Co
         .w(px(grid))
         .h(px(ROW * 6.))
         .children(rows)
-        .child(funnel(state, c1, c2, clean))
+        .child(funnel(state, c1 + 8., c2, clean))
         .into_any_element()
 }
 
 fn columns(grid: f32) -> (f32, f32, f32) {
-    let rest = grid - 76.;
+    let rest = grid - 16. - 76.;
     let c1 = rest / 2.15;
     (c1, rest - c1, 76.)
 }
@@ -395,6 +398,7 @@ fn stage_row(
         .w_full()
         .flex()
         .items_center()
+        .px(px(8.))
         .rounded(px(if clean { 8. } else { 10. }))
         .cursor_pointer()
         .on_click(cx.listener(move |g, _, _, cx| {
@@ -418,7 +422,6 @@ fn name_cell(i: usize, width: f32, shown: Flow, target: Flow, clean: bool) -> An
     div()
         .w(px(width))
         .h_full()
-        .pl(px(8.))
         .pr(px(12.))
         .flex_shrink_0()
         .flex()
@@ -464,7 +467,6 @@ fn name_cell(i: usize, width: f32, shown: Flow, target: Flow, clean: bool) -> An
 fn num_cell(width: f32, count: String, share: String, clean: bool) -> AnyElement {
     div()
         .w(px(width))
-        .pr(px(8.))
         .h_full()
         .flex_shrink_0()
         .flex()
@@ -719,7 +721,7 @@ fn example_text(ex: &Ex, tone: u32, clean: bool) -> AnyElement {
             .px(px(3.))
             .py(px(1.))
             .rounded(px(4.))
-            .text_size(px(if ex.mask.is_some() || ex.code { 11. } else { 12. }))
+            .text_size(px(if ex.mask.is_some() { 11.04 } else if ex.code { 11. } else { 12. }))
             .bg(hue(alpha(tone, 0.14)))
             .text_color(hue(mix(0x000000ff, tone, 0.55)))
             .whitespace_nowrap()
@@ -771,6 +773,7 @@ fn action_btn(clean: bool, label: &str, bit: u8, cx: &mut Context<Gallery>) -> A
     let mut btn = div()
         .id(format!("gdf-act-{bit}"))
         .h(px(if clean { 24. } else { 26. }))
+        .line_height(px(if clean { 24. } else { 26. }))
         .px(px(if clean { 9. } else { 11. }))
         .flex()
         .items_center()
