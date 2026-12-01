@@ -365,7 +365,7 @@ pub(crate) fn pop_shadow(clean: bool) -> Vec<BoxShadow> {
     if clean {
         vec![
             BoxShadow::new(px(0.), px(0.), hue(0x00000014)).spread_radius(px(0.5)),
-            BoxShadow::new(px(12.), px(28.), hue(0x0000002e))
+            BoxShadow::new(px(0.), px(12.), hue(0x0000002e))
                 .blur_radius(px(28.))
                 .spread_radius(px(-10.)),
             BoxShadow::new(px(0.), px(1.), hue(0x0000000d)).blur_radius(px(2.)),
@@ -373,12 +373,19 @@ pub(crate) fn pop_shadow(clean: bool) -> Vec<BoxShadow> {
     } else {
         vec![
             BoxShadow::new(px(0.), px(0.), hue(0xe8e8e8ff)).spread_radius(px(1.)),
-            BoxShadow::new(px(12.), px(28.), hue(0x0000002e))
+            BoxShadow::new(px(0.), px(12.), hue(0x0000002e))
                 .blur_radius(px(28.))
                 .spread_radius(px(-10.)),
             BoxShadow::new(px(0.), px(1.), hue(0x0000000d)).blur_radius(px(2.)),
         ]
     }
+}
+
+pub(crate) fn hover_shadow() -> Vec<BoxShadow> {
+    vec![
+        BoxShadow::new(px(0.), px(0.), hue(0x0000001a)).spread_radius(px(0.5)),
+        BoxShadow::new(px(0.), px(2.), hue(0x0000001f)).blur_radius(px(6.)).spread_radius(px(-2.)),
+    ]
 }
 
 fn skin(look: Look) -> Skin {
@@ -483,7 +490,7 @@ pub(super) fn live_session_view(
 ) -> AnyElement {
     let sk = skin(look);
     div()
-        .w(px(860.))
+        .w(px(1016.))
         .flex()
         .items_start()
         .gap(px(16.))
@@ -505,7 +512,7 @@ fn stream(state: &LiveSessionState, sk: &Skin, cx: &mut Context<Gallery>) -> Any
     let mut root = div()
         .id("live-session")
         .relative()
-        .w(px(484.))
+        .w(px(640.))
         .font_family("Inter")
         .text_size(px(sk.font))
         .line_height(px(20.))
@@ -535,6 +542,7 @@ fn tabs(state: &LiveSessionState, sk: &Skin, cx: &mut Context<Gallery>) -> AnyEl
         .items_center()
         .gap(px(12.))
         .pb(px(10.))
+        .when(!sk.clean, |row| row.pt(px(2.)).pr(px(12.)).pl(px(2.)))
         .min_w(px(0.));
     let mut bar = div()
         .flex()
@@ -542,9 +550,7 @@ fn tabs(state: &LiveSessionState, sk: &Skin, cx: &mut Context<Gallery>) -> AnyEl
         .gap(px(2.))
         .min_w(px(0.))
         .overflow_hidden();
-    if sk.clean {
-        bar = bar.ml(px(-8.));
-    }
+    bar = if sk.clean { bar.ml(px(-8.)) } else { bar.p(px(2.)) };
     bar = bar.child(tab(None, state.filter.is_none(), false, "Everyone", sk, cx));
     let mut seen = Vec::new();
     for note in NOTES.iter().take(n) {
@@ -623,7 +629,7 @@ fn tab(
     }
     el.child(
         div()
-            .max_w(px(120.))
+            .max_w(px(160.))
             .overflow_hidden()
             .text_ellipsis()
             .whitespace_nowrap()
@@ -720,6 +726,7 @@ fn system_line(index: usize, sk: &Skin, cx: &mut Context<Gallery>) -> Stateful<D
     div()
         .id(format!("ls-sys-{index}"))
         .h(px(30.))
+        .mx(px(-8.))
         .pl(px(34.))
         .flex()
         .items_center()
@@ -768,7 +775,7 @@ fn message(
     let show_quote = note.reply > 0 && index != note.reply as usize;
     let selected = state.selected == Some(index as u8);
     let mut bubble = div()
-        .max_w(px(420.))
+        .max_w(px(560.))
         .pt(px(10.))
         .px(px(12.))
         .pb(px(11.))
@@ -777,22 +784,11 @@ fn message(
         .flex_col()
         .gap(px(7.));
     if you {
-        bubble = bubble.bg(hue(if selected { 0xfbfbfbff } else { sk.you })).shadow(vec![
-            BoxShadow::new(px(0.), px(0.), hue(sk.you_line))
-                .spread_radius(px(1.))
-                .inset(),
+        bubble = bubble.bg(hue(if selected && !sk.clean { 0xfbfbfbff } else { sk.you })).shadow(vec![
+            BoxShadow::new(px(0.), px(0.), hue(sk.you_line)).spread_radius(px(1.)).inset(),
         ]);
-        if sk.clean && selected {
-            bubble = bubble.bg(hue(0x00000010));
-        }
     } else if sk.clean {
-        bubble = bubble
-            .bg(hue(sk.card))
-            .shadow(if selected {
-                pop_shadow(true)
-            } else {
-                card_shadow(true)
-            });
+        bubble = bubble.bg(hue(sk.card)).shadow(if selected { hover_shadow() } else { card_shadow(true) });
     } else {
         bubble = bubble.bg(hue(if selected { sk.bubble_hot } else { sk.bubble }));
     }
@@ -821,7 +817,7 @@ fn message(
             bubble = bubble.child(chips(index, note, sk, cx));
         }
     }
-    let mut col = div().min_w(px(0.)).flex().flex_col().gap(px(4.));
+    let mut col = div().min_w(px(0.)).flex().flex_col().gap(px(2.));
     if you {
         col = col.items_end();
     }
@@ -895,7 +891,7 @@ fn head(index: usize, sk: &Skin, cx: &mut Context<Gallery>) -> AnyElement {
                 .child(who(note.from)),
         );
     if note.kind == HANDOFF {
-        line = line.child(tag("Handoff", sk.fill, sk.text, 7.));
+        line = line.child(tag("Handoff", sk.fill, sk.text, 5.));
     }
     if note.kind == QUESTION && note.to == YOU {
         line = line.child(tag("Needs you", sk.wait_bg, sk.wait_fg, 5.));
@@ -956,7 +952,7 @@ fn quote(index: usize, show_to: bool, you: bool, sk: &Skin) -> AnyElement {
     let mut name = div()
         .flex()
         .items_center()
-        .gap(px(5.))
+        .gap(px(6.))
         .text_size(px(11.5))
         .line_height(px(16.))
         .font_weight(FontWeight::MEDIUM)
@@ -964,6 +960,7 @@ fn quote(index: usize, show_to: bool, you: bool, sk: &Skin) -> AnyElement {
     if show_to {
         name = name.child(
             div()
+                .mr(px(-1.))
                 .font_weight(FontWeight::NORMAL)
                 .text_color(hue(sk.muted))
                 .child("to"),

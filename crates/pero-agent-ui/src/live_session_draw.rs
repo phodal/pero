@@ -14,16 +14,23 @@ use super::live_session::{ALL, ATTS, BEAT_MS, DELAYS, LIMIT, MARKS, MARK_COLOR, 
 
 pub(crate) fn to_line(note: &Note, sk: &Skin) -> AnyElement {
     let label = if note.to == ALL { "everyone" } else { who(note.to) };
-    let mut line = div()
+    let mut name = div()
+        .flex().items_center().gap(px(6.))
+        .text_size(px(11.5)).line_height(px(16.))
+        .child(div().mr(px(-1.)).text_color(hue(sk.muted)).child("to"));
+    if note.to == ALL {
+        name = name.child(div().font_weight(FontWeight::MEDIUM).text_color(hue(sk.text)).child(label));
+    } else {
+        name = name.child(
+            div().ml(px(8.)).flex().items_center().gap(px(6.))
+                .child(mark(&format!("to-{}", note.to), note.to, false, 0.8, sk.ink))
+                .child(div().font_weight(FontWeight::MEDIUM).text_color(hue(sk.text)).child(label)),
+        );
+    }
+    div()
         .pt(px(4.)).pr(px(10.)).pb(px(4.)).pl(px(8.))
         .rounded(px(8.)).bg(hue(sk.well))
-        .flex().items_center().gap(px(5.))
-        .text_size(px(11.5)).line_height(px(16.))
-        .child(div().text_color(hue(sk.muted)).child("to"));
-    if note.to != ALL {
-        line = line.child(mark(&format!("to-{}", note.to), note.to, false, 0.8, sk.ink));
-    }
-    line.child(div().font_weight(FontWeight::MEDIUM).text_color(hue(sk.text)).child(label))
+        .child(name)
         .into_any_element()
 }
 
@@ -35,7 +42,8 @@ pub(crate) fn chips(index: usize, note: &Note, sk: &Skin, cx: &mut Context<Galle
         let mut chip = div()
             .id(format!("ls-file-{index}-{att}"))
             .h(px(24.))
-            .px(px(8.))
+            .pl(px(7.))
+            .pr(px(8.))
             .rounded(px(7.))
             .flex()
             .items_center()
@@ -51,12 +59,7 @@ pub(crate) fn chips(index: usize, note: &Note, sk: &Skin, cx: &mut Context<Galle
                 cx.notify();
             }))
             .child(
-                div()
-                    .w(px(12.))
-                    .h(px(14.))
-                    .rounded(px(2.))
-                    .border_1()
-                    .border_color(hue(sk.muted)),
+                div().size(px(12.)).rounded(px(2.)).border_1().border_color(hue(sk.muted)),
             )
             .child(item.label);
         chip = if sk.clean {
@@ -71,8 +74,10 @@ pub(crate) fn chips(index: usize, note: &Note, sk: &Skin, cx: &mut Context<Galle
 
 pub(crate) fn details(note: &Note, sk: &Skin) -> AnyElement {
     let mut card = div()
-        .max_w(px(420.))
-        .p(px(12.))
+        .max_w(px(560.))
+        .pt(px(10.))
+        .px(px(12.))
+        .pb(px(12.))
         .rounded(px(12.))
         .bg(hue(sk.card))
         .shadow(pop_shadow(sk.clean))
@@ -80,7 +85,7 @@ pub(crate) fn details(note: &Note, sk: &Skin) -> AnyElement {
         .flex_col()
         .gap(px(10.));
     if !note.facts.is_empty() {
-        let mut facts = div().flex().flex_wrap().gap(px(16.));
+        let mut facts = div().flex().flex_wrap().gap_x(px(20.)).gap_y(px(6.));
         for (label, value) in note.facts {
             facts = facts.child(
                 div()
@@ -107,9 +112,9 @@ pub(crate) fn details(note: &Note, sk: &Skin) -> AnyElement {
         card = card.child(facts);
     }
     if !note.items.is_empty() {
-        let mut list = div().flex().flex_col();
+        let mut list = div().flex().flex_col().gap(px(2.));
         if !note.facts.is_empty() {
-            list = list.pt(px(8.)).border_t_1().border_color(hue(sk.line));
+            list = list.pt(px(8.)).shadow(vec![BoxShadow::new(px(0.), px(0.5), hue(0x0000000f)).inset()]);
         }
         for (label, detail) in note.items {
             list = list.child(
@@ -137,6 +142,7 @@ pub(crate) fn details(note: &Note, sk: &Skin) -> AnyElement {
                     .child(
                         div()
                             .text_size(px(12.5))
+                            .line_height(px(26.))
                             .text_color(hue(sk.ink))
                             .child(*label),
                     )
@@ -145,6 +151,7 @@ pub(crate) fn details(note: &Note, sk: &Skin) -> AnyElement {
                             .flex_1()
                             .min_w(px(0.))
                             .text_size(px(12.))
+                            .line_height(px(26.))
                             .text_color(hue(sk.muted))
                             .overflow_hidden()
                             .text_ellipsis()
@@ -179,44 +186,37 @@ pub(crate) fn composer(state: &LiveSessionState, sk: &Skin, cx: &mut Context<Gal
         let note = &NOTES[reply as usize];
         write = write.child(
             div()
-                .rounded(px(8.))
-                .bg(hue(sk.well))
-                .px(px(8.))
-                .py(px(4.))
-                .flex()
-                .items_center()
-                .gap(px(6.))
+                .pt(px(5.)).pr(px(10.)).pb(px(6.)).pl(px(8.))
+                .rounded(px(8.)).bg(hue(sk.well))
+                .flex().flex_col().gap(px(1.))
                 .child(
                     div()
-                        .flex_1()
-                        .min_w(px(0.))
-                        .text_size(px(12.))
-                        .line_height(px(17.))
-                        .text_color(hue(sk.muted))
-                        .overflow_hidden()
-                        .text_ellipsis()
-                        .whitespace_nowrap()
-                        .child(format!("{}  {}", who(note.from), note.text)),
+                        .flex().items_center().gap(px(6.))
+                        .text_size(px(11.5)).line_height(px(16.))
+                        .font_weight(FontWeight::MEDIUM).text_color(hue(sk.text))
+                        .child(div().mr(px(-1.)).font_weight(FontWeight::NORMAL).text_color(hue(sk.muted)).child("to"))
+                        .child(mark(&format!("draft-{reply}"), note.from, false, 0.8, sk.ink))
+                        .child(who(note.from))
+                        .child(
+                            div()
+                                .id("ls-unreply").ml_auto().size(px(18.))
+                                .flex().items_center().justify_center()
+                                .rounded(px(5.)).text_size(px(14.)).line_height(px(18.))
+                                .text_color(hue(sk.muted)).cursor_pointer()
+                                .on_click(cx.listener(|g, _, _, cx| {
+                                    g.live_session.auto = false;
+                                    g.live_session.reply = None;
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                }))
+                                .child("×"),
+                        ),
                 )
                 .child(
                     div()
-                        .id("ls-unreply")
-                        .size(px(18.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded(px(4.))
-                        .text_size(px(14.))
-                        .line_height(px(18.))
-                        .text_color(hue(sk.muted))
-                        .cursor_pointer()
-                        .on_click(cx.listener(|g, _, _, cx| {
-                            g.live_session.auto = false;
-                            g.live_session.reply = None;
-                            cx.stop_propagation();
-                            cx.notify();
-                        }))
-                        .child("×"),
+                        .text_size(px(12.)).line_height(px(17.)).text_color(hue(sk.muted))
+                        .overflow_hidden().text_ellipsis().whitespace_nowrap()
+                        .child(note.text),
                 ),
         );
     }
@@ -258,17 +258,19 @@ pub(crate) fn composer(state: &LiveSessionState, sk: &Skin, cx: &mut Context<Gal
                     }))
                     .child("@"),
             )
-            .child(
-                div()
-                    .flex_1()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .text_size(px(12.))
-                    .line_height(px(16.))
+            .child(if let Some(reply) = state.reply {
+                let from = NOTES[reply as usize].from;
+                div().flex_1().flex().items_center().gap(px(8.)).text_size(px(12.)).line_height(px(16.))
                     .child(div().text_color(hue(sk.muted)).child("to"))
-                    .child(div().text_color(hue(sk.text)).child(addressed)),
-            )
+                    .child(
+                        div().flex().items_center().gap(px(5.))
+                            .child(mark(&format!("for-{from}"), from, false, 0.8, sk.ink))
+                            .child(div().text_color(hue(sk.text)).child(addressed)),
+                    )
+                    .into_any_element()
+            } else {
+                div().flex_1().text_size(px(12.)).line_height(px(16.)).text_color(hue(sk.muted)).child("to everyone").into_any_element()
+            })
             .child(
                 div()
                     .size(px(28.))
@@ -293,7 +295,7 @@ pub(crate) fn preview(state: &LiveSessionState, sk: &Skin, cx: &mut Context<Gall
         sheet(item.preview, sk)
     } else {
         div()
-            .text_size(px(if item.kind == 3 { 12. } else { sk.font }))
+            .text_size(px(if item.kind == 3 || item.kind == 1 { 12. } else { sk.font }))
             .line_height(px(if item.kind == 3 { 19. } else { 20. }))
             .text_color(hue(sk.text))
             .whitespace_normal()
@@ -314,7 +316,8 @@ pub(crate) fn preview(state: &LiveSessionState, sk: &Skin, cx: &mut Context<Gall
             .flex()
             .items_center()
             .justify_center()
-            .p(px(16.))
+            .py(px(24.))
+            .px(px(16.))
             .cursor_pointer()
             .on_click(cx.listener(|g, _, _, cx| {
                 g.live_session.auto = false;
@@ -325,7 +328,8 @@ pub(crate) fn preview(state: &LiveSessionState, sk: &Skin, cx: &mut Context<Gall
                 div()
                     .id("ls-window")
                     .w_full()
-                    .max_h(px(360.))
+                    .max_w(px(560.))
+                    .max_h(px(440.))
                     .rounded(px(14.))
                     .bg(hue(sk.card))
                     .shadow(pop_shadow(sk.clean))
@@ -336,13 +340,13 @@ pub(crate) fn preview(state: &LiveSessionState, sk: &Skin, cx: &mut Context<Gall
                     }))
                     .child(
                         div()
-                            .px(px(14.))
                             .py(px(12.))
+                            .pr(px(12.))
+                            .pl(px(14.))
                             .flex()
                             .items_center()
                             .gap(px(10.))
-                            .border_b_1()
-                            .border_color(hue(sk.line))
+                            .shadow(vec![BoxShadow::new(px(0.), px(0.5), hue(sk.line))])
                             .child(
                                 div()
                                     .size(px(28.))
@@ -352,12 +356,7 @@ pub(crate) fn preview(state: &LiveSessionState, sk: &Skin, cx: &mut Context<Gall
                                     .items_center()
                                     .justify_center()
                                     .child(
-                                        div()
-                                            .w(px(12.))
-                                            .h(px(14.))
-                                            .rounded(px(2.))
-                                            .border_1()
-                                            .border_color(hue(sk.muted)),
+                                        div().size(px(14.)).rounded(px(2.)).border_1().border_color(hue(sk.muted)),
                                     ),
                             )
                             .child(
@@ -402,9 +401,11 @@ pub(crate) fn preview(state: &LiveSessionState, sk: &Skin, cx: &mut Context<Gall
                     .child(
                         div()
                             .id("ls-prev-body")
-                            .max_h(px(280.))
+                            .max_h(px(380.))
                             .overflow_y_scroll()
-                            .p(px(14.))
+                            .pt(px(12.))
+                            .px(px(14.))
+                            .pb(px(14.))
                             .child(body),
                     ),
             )
@@ -419,18 +420,14 @@ fn sheet(text: &str, sk: &Skin) -> AnyElement {
         for (col_i, cell) in line.split(',').enumerate() {
             let mut item = div().w(px(78.)).text_size(px(12.5)).child(cell.to_string());
             if row == 0 {
-                item = item
-                    .text_size(px(11.5))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(hue(sk.muted))
-                    .pb(px(6.));
-            } else if col_i == 0 {
-                item = item
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(hue(sk.ink))
-                    .py(px(4.));
+                item = item.text_size(px(11.5)).font_weight(FontWeight::MEDIUM).text_color(hue(sk.muted)).pb(px(6.));
             } else {
-                item = item.text_color(hue(sk.text)).py(px(4.));
+                item = item.py(px(7.)).shadow(vec![BoxShadow::new(px(0.), px(0.5), hue(sk.line)).inset()]);
+                item = if col_i == 0 {
+                    item.font_weight(FontWeight::MEDIUM).text_color(hue(sk.ink))
+                } else {
+                    item.text_color(hue(sk.text))
+                };
             }
             cells = cells.child(item);
         }
@@ -470,11 +467,14 @@ fn plan_head(state: &LiveSessionState, sk: &Skin, step_n: usize) -> AnyElement {
             .h(px(26.))
             .px(px(10.))
             .rounded_full()
-            .bg(hue(sk.chip));
+            .bg(hue(sk.chip))
+            .font_weight(FontWeight::MEDIUM);
     }
     div()
-        .px(px(if sk.clean { 14. } else { 16. }))
-        .py(px(12.))
+        .pt(px(if sk.clean { 12. } else { 14. }))
+        .pr(px(if sk.clean { 12. } else { 14. }))
+        .pb(px(12.))
+        .pl(px(if sk.clean { 14. } else { 16. }))
         .flex()
         .items_center()
         .gap(px(if sk.clean { 10. } else { 12. }))
@@ -534,12 +534,7 @@ fn plan_list(state: &LiveSessionState, sk: &Skin, j: usize) -> AnyElement {
         } else if phase == 1 {
             spinner((state.spin / 900.).rem_euclid(1.), sk.accent)
         } else {
-            div()
-                .size(px(16.))
-                .rounded_full()
-                .border_1()
-                .border_color(hue(sk.faint))
-                .into_any_element()
+            pending(sk.faint)
         };
         let title = div()
             .flex_1()
@@ -560,7 +555,7 @@ fn plan_list(state: &LiveSessionState, sk: &Skin, j: usize) -> AnyElement {
         };
         let mut row = div()
             .relative()
-            .py(px(6.))
+            .py(px(if sk.clean { 5. } else { 6. }))
             .flex()
             .items_center()
             .gap(px(if sk.clean { 10. } else { 12. }))
@@ -569,7 +564,7 @@ fn plan_list(state: &LiveSessionState, sk: &Skin, j: usize) -> AnyElement {
             .child(title)
             .child(
                 div()
-                    .text_size(px(12.5))
+                    .text_size(px(if sk.clean { 12. } else { 12.5 }))
                     .line_height(px(16.))
                     .text_color(hue(sk.faint))
                     .child(time),
@@ -587,16 +582,19 @@ fn plan_list(state: &LiveSessionState, sk: &Skin, j: usize) -> AnyElement {
         }
         rows.push(row.into_any_element());
     }
-    div()
-        .px(px(16.))
+    let mut list = div()
         .pt(px(10.))
-        .pb(px(14.))
-        .border_t_1()
-        .border_color(hue(if sk.clean { 0x0000000f } else { sk.line }))
+        .pr(px(if sk.clean { 14. } else { 16. }))
+        .pb(px(if sk.clean { 12. } else { 14. }))
+        .pl(px(if sk.clean { 14. } else { 16. }))
         .flex()
-        .flex_col()
-        .children(rows)
-        .into_any_element()
+        .flex_col();
+    list = if sk.clean {
+        list.shadow(vec![BoxShadow::new(px(0.), px(0.5), hue(0x0000000f)).inset()])
+    } else {
+        list.border_t_1().border_color(hue(sk.line))
+    };
+    list.children(rows).into_any_element()
 }
 
 pub(crate) fn context(state: &LiveSessionState, sk: &Skin, cx: &mut Context<Gallery>) -> AnyElement {
@@ -617,20 +615,21 @@ pub(crate) fn context(state: &LiveSessionState, sk: &Skin, cx: &mut Context<Gall
     } else {
         format!("{} free", fmt_tok((LIMIT - used).max(0.)))
     };
-    let mut parts = div().mt(px(8.)).flex().flex_col();
+    let row_h = if sk.clean { 32. } else { 30. };
+    let mut parts = div().mt(px(if sk.clean { 10. } else { 8. })).flex().flex_col();
     for index in 0..5 {
         let hot = state.hover == Some(index as u8);
         let dim = state.hover.is_some_and(|part| part != index as u8);
         parts = parts.child(
             div()
                 .id(format!("ls-part-{index}"))
-                .h(px(30.))
+                .h(px(row_h))
                 .px(px(8.))
                 .mx(px(-8.))
-                .rounded(px(8.))
+                .rounded(px(if sk.clean { 6. } else { 10. }))
                 .flex()
                 .items_center()
-                .gap(px(8.))
+                .gap(px(if sk.clean { 10. } else { 9. }))
                 .bg(hue(if hot { sk.hot } else { 0x00000000 }))
                 .opacity(if dim { if sk.clean { 0.5 } else { 0.55 } } else { 1. })
                 .cursor_pointer()
@@ -645,8 +644,8 @@ pub(crate) fn context(state: &LiveSessionState, sk: &Skin, cx: &mut Context<Gall
                 }))
                 .child(
                     div()
-                        .size(px(7.))
-                        .rounded(px(2.))
+                        .size(px(if sk.clean { 8. } else { 7. }))
+                        .rounded(px(if sk.clean { 2. } else { 1.82 }))
                         .bg(hue(sk.parts[index])),
                 )
                 .child(
@@ -654,7 +653,8 @@ pub(crate) fn context(state: &LiveSessionState, sk: &Skin, cx: &mut Context<Gall
                         .flex_1()
                         .min_w(px(0.))
                         .text_size(px(13.))
-                        .text_color(hue(sk.cw_ink))
+                        .line_height(px(row_h))
+                        .text_color(hue(if sk.clean { sk.cw_ink } else { sk.cw_text }))
                         .overflow_hidden()
                         .text_ellipsis()
                         .whitespace_nowrap()
@@ -663,7 +663,8 @@ pub(crate) fn context(state: &LiveSessionState, sk: &Skin, cx: &mut Context<Gall
                 .child(
                     div()
                         .text_size(px(13.))
-                        .text_color(hue(if hot { sk.cw_ink } else { sk.cw_text }))
+                        .line_height(px(row_h))
+                        .text_color(hue(if !sk.clean || hot { sk.cw_ink } else { sk.cw_text }))
                         .child(fmt_tok(state.shown[index])),
                 ),
         );
@@ -688,33 +689,32 @@ pub(crate) fn context(state: &LiveSessionState, sk: &Skin, cx: &mut Context<Gall
                         .text_color(hue(if sk.clean { sk.strong } else { sk.cw_text }))
                         .child("Shared context"),
                 )
-                .child(
-                    div()
-                        .h(px(20.))
-                        .px(px(6.))
-                        .rounded(px(5.))
-                        .bg(hue(if sk.clean { sk.fill } else { sk.well }))
-                        .flex()
-                        .items_center()
-                        .gap(px(5.))
-                        .text_size(px(11.))
-                        .line_height(px(20.))
-                        .font_weight(FontWeight::MEDIUM)
+                .child(if sk.clean {
+                    div().h(px(20.)).px(px(6.)).rounded(px(5.)).bg(hue(0x0000000f))
+                        .flex().items_center().gap(px(5.))
+                        .text_size(px(11.)).line_height(px(20.)).font_weight(FontWeight::MEDIUM)
+                        .text_color(hue(sk.cw_text))
+                        .child(div().size(px(12.)).rounded(px(3.)).bg(hue(0xd97757ff)))
+                        .child("Opus 5.5").into_any_element()
+                } else {
+                    div().h(px(20.)).pl(px(6.)).pr(px(7.)).rounded(px(5.)).bg(hue(sk.hot))
+                        .flex().items_center().gap(px(5.))
+                        .text_size(px(11.)).line_height(px(20.)).font_family("Menlo")
                         .text_color(hue(sk.cw_muted))
                         .child(div().size(px(12.)).rounded(px(3.)).bg(hue(0xd97757ff)))
-                        .child("Opus 5.5"),
-                ),
+                        .child("Opus 5.5").into_any_element()
+                }),
         )
         .child(
             div()
-                .mt(px(8.))
+                .mt(px(if sk.clean { 10. } else { 8. }))
                 .flex()
                 .items_center()
-                .gap(px(7.))
+                .gap(px(if sk.clean { 8. } else { 7. }))
                 .child(
                     div()
                         .text_size(px(24.))
-                        .line_height(px(30.))
+                        .line_height(px(if sk.clean { 32. } else { 30. }))
                         .font_weight(if sk.clean {
                             FontWeight::MEDIUM
                         } else {
@@ -727,46 +727,45 @@ pub(crate) fn context(state: &LiveSessionState, sk: &Skin, cx: &mut Context<Gall
                     div()
                         .flex_1()
                         .min_w(px(0.))
-                        .text_size(px(12.))
+                        .pt(px(if sk.clean { 4. } else { 0. }))
+                        .text_size(px(if sk.clean { 12. } else { 12.5 }))
+                        .line_height(px(if sk.clean { 16. } else { 20. }))
                         .text_color(hue(sk.cw_muted))
                         .overflow_hidden()
                         .text_ellipsis()
                         .whitespace_nowrap()
                         .child(of),
                 )
-                .child(
-                    div()
-                        .h(px(20.))
-                        .when(sk.clean, |el| {
-                            el.px(px(6.)).rounded(px(5.)).bg(hue(sk.fill))
-                        })
-                        .flex()
-                        .items_center()
-                        .text_size(px(12.))
-                        .line_height(px(20.))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(hue(sk.cw_muted))
-                        .child(format!("{pct}%")),
-                ),
+                .child(if sk.clean {
+                    div().h(px(20.)).px(px(6.)).rounded(px(5.)).bg(hue(0x0000000f))
+                        .flex().items_center()
+                        .text_size(px(12.)).line_height(px(20.)).font_weight(FontWeight::MEDIUM)
+                        .text_color(hue(sk.cw_text))
+                        .child(format!("{pct}%")).into_any_element()
+                } else {
+                    div().text_size(px(12.5)).line_height(px(20.)).text_color(hue(sk.cw_muted))
+                        .child(format!("{pct}%")).into_any_element()
+                }),
         )
         .child(cells(&state.shown, state.hover, sk))
         .child(parts)
-        .child(
-            div()
-                .mt(px(4.))
-                .min_h(px(38.))
-                .flex()
-                .items_center()
-                .when(sk.clean, |el| el.border_t_1().border_color(hue(sk.line)))
-                .text_size(px(12.5))
-                .text_color(hue(sk.cw_muted))
-                .child(caption),
-        );
+        .child(if sk.clean {
+            div().h(px(44.)).pl(px(16.)).pr(px(8.)).flex().items_center()
+                .text_size(px(12.)).line_height(px(44.)).text_color(hue(sk.cw_muted))
+                .shadow(vec![BoxShadow::new(px(0.), px(0.5), hue(0x0000000f)).inset()])
+                .child(caption).into_any_element()
+        } else {
+            div().min_h(px(38.)).pt(px(4.)).pl(px(10.)).pr(px(4.)).flex().items_center()
+                .text_size(px(12.5)).line_height(px(20.)).text_color(hue(sk.cw_muted))
+                .child(caption).into_any_element()
+        });
     shell(sk, body.into_any_element())
 }
 
 fn cells(shown: &[f32; 5], hover: Option<u8>, sk: &Skin) -> AnyElement {
     let slots = assign(shown);
+    let cell = if sk.clean { 9. } else { 266. / 30. };
+    let radius = if sk.clean { 2. } else { cell * 0.26 };
     let mut grid = div().mt(px(10.)).flex().flex_col().gap(px(2.));
     for row in 0..4 {
         let mut line = div().flex().gap(px(2.));
@@ -788,8 +787,8 @@ fn cells(shown: &[f32; 5], hover: Option<u8>, sk: &Skin) -> AnyElement {
             };
             line = line.child(
                 div()
-                    .size(px(8.))
-                    .rounded(px(2.))
+                    .size(px(cell))
+                    .rounded(px(radius))
                     .bg(hue(color))
                     .opacity(opacity),
             );
@@ -904,6 +903,19 @@ pub(crate) fn writing(key: &str, color: u32, size: f32) -> AnyElement {
     row.into_any_element()
 }
 
+fn pending(color: u32) -> AnyElement {
+    let color = hue(color);
+    canvas(move |_, _, _| {}, move |bounds, _, window, _| {
+        let ox = bounds.origin.x.as_f32();
+        let oy = bounds.origin.y.as_f32();
+        let s = bounds.size.width.as_f32() / 16.;
+        let mut ring = pen(1.2 * s).dash_array(&[px(2. * s), px(2.2 * s)]);
+        if let PathStyle::Stroke(ref mut opt) = ring.style { opt.line_cap = LineCap::Butt; }
+        circle(&mut ring, ox, oy, 8. * s, 8. * s, 5.8 * s);
+        paint(ring, color, window);
+    }).size(px(16.)).flex_shrink_0().into_any_element()
+}
+
 fn check(color: u32, index: usize, loop_n: u32) -> AnyElement {
     let color = hue(color);
     canvas(
@@ -913,11 +925,14 @@ fn check(color: u32, index: usize, loop_n: u32) -> AnyElement {
             let oy = bounds.origin.y.as_f32();
             let s = bounds.size.width.as_f32() / 16.;
             let p = |x: f32, y: f32| point(px(ox + x * s), px(oy + y * s));
-            let mut path = pen(1.6 * s);
-            path.move_to(p(3.2, 8.4));
-            path.line_to(p(6.4, 11.4));
-            path.line_to(p(12.8, 4.6));
-            paint(path, color, window);
+            let mut disc = PathBuilder::fill();
+            circle(&mut disc, ox, oy, 8. * s, 8. * s, 6.5 * s);
+            paint(disc, color, window);
+            let mut path = pen(1.5 * s);
+            path.move_to(p(5.4, 8.2));
+            path.line_to(p(7.2, 10.));
+            path.line_to(p(10.6, 6.3));
+            paint(path, hue(0xffffffff), window);
         },
     )
     .size(px(16.))
@@ -939,13 +954,15 @@ fn spinner(phase: f32, color: u32) -> AnyElement {
             let ox = bounds.origin.x.as_f32();
             let oy = bounds.origin.y.as_f32();
             let s = bounds.size.width.as_f32() / 16.;
-            let c = 8. * s;
-            let r = 5.4 * s;
+            let p = |x: f32, y: f32| point(px(ox + x * s), px(oy + y * s));
             let mut ring = pen(1.6 * s);
-            circle(&mut ring, ox, oy, c, c, r);
-            paint(ring, color.opacity(0.28), window);
+            circle(&mut ring, ox, oy, 8. * s, 8. * s, 5.8 * s);
+            paint(ring, color.opacity(0.2), window);
+            let a0 = -PI / 2. + phase * TAU;
+            let a1 = a0 + PI / 2.;
             let mut arc = pen(1.6 * s);
-            quarter(&mut arc, ox, oy, c, c, r, -PI / 2. + phase * TAU);
+            arc.move_to(p(8. + 5.8 * a0.cos(), 8. + 5.8 * a0.sin()));
+            arc.arc_to(point(px(5.8 * s), px(5.8 * s)), px(0.), false, true, p(8. + 5.8 * a1.cos(), 8. + 5.8 * a1.sin()));
             paint(arc, color, window);
         },
     )
@@ -980,17 +997,4 @@ fn circle(path: &mut PathBuilder, ox: f32, oy: f32, x: f32, y: f32, r: f32) {
     path.close();
 }
 
-fn quarter(path: &mut PathBuilder, ox: f32, oy: f32, x: f32, y: f32, r: f32, angle: f32) {
-    let a1 = angle + PI / 2.;
-    let p = |x: f32, y: f32| point(px(ox + x), px(oy + y));
-    let (x0, y0) = (x + r * angle.cos(), y + r * angle.sin());
-    let (x1, y1) = (x + r * a1.cos(), y + r * a1.sin());
-    let k = 0.552_284_8 * r;
-    path.move_to(p(x0, y0));
-    path.cubic_bezier_to(
-        p(x1, y1),
-        p(x0 - k * angle.sin(), y0 + k * angle.cos()),
-        p(x1 + k * a1.sin(), y1 - k * a1.cos()),
-    );
-}
 }
