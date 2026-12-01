@@ -341,3 +341,61 @@ impl SlurmSite {
 fn quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }
+
+/// The apps/hpc benchmark this gateway names. The App owns that definition.
+pub const HPC_BUNDLE: &str = "openfoam-poiseuille-v1";
+
+/// Whether this gateway will submit `HPC_BUNDLE`. An unconfigured site, or a
+/// site whose OpenFOAM environment is unavailable, does not submit it and has
+/// no job id.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HpcGateway {
+    pub bundle: &'static str,
+    pub state: &'static str,
+}
+
+pub fn hpc_gateway(cluster_identity: Option<&str>, openfoam_available: bool) -> HpcGateway {
+    let configured = matches!(cluster_identity, Some(identity) if !identity.is_empty());
+    HpcGateway {
+        bundle: HPC_BUNDLE,
+        state: if configured && openfoam_available {
+            "ready"
+        } else {
+            "unavailable"
+        },
+    }
+}
+
+/// The string the Compute page reads. It is the same decision as `hpc_gateway`.
+pub fn gateway_state(cluster_identity: Option<&str>, openfoam_available: bool) -> &'static str {
+    hpc_gateway(cluster_identity, openfoam_available).state
+}
+
+pub fn reported_job_id(job_id: Option<u64>) -> Option<u64> {
+    job_id.filter(|id| *id > 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_unconfigured_site_is_unavailable_and_has_no_job_id() {
+        for (cluster, openfoam, state) in [
+            (None, false, "unavailable"),
+            (Some(""), false, "unavailable"),
+            (Some("campus"), false, "unavailable"),
+            (None, true, "unavailable"),
+            (Some(""), true, "unavailable"),
+            (Some("campus"), true, "ready"),
+        ] {
+            let decision = hpc_gateway(cluster, openfoam);
+            assert_eq!(decision.bundle, HPC_BUNDLE);
+            assert_eq!(decision.state, state);
+            assert_eq!(gateway_state(cluster, openfoam), state);
+            assert_eq!(reported_job_id(None), None);
+        }
+        assert_eq!(reported_job_id(Some(0)), None);
+        assert_eq!(reported_job_id(Some(4102)), Some(4102));
+    }
+}

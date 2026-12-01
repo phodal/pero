@@ -104,6 +104,7 @@ fn remote_presentation_does_not_infer_queued_or_stopped_from_incomplete_owner_fa
                 path: "stdout.log".into(),
                 sha256: ContentDigest::of(&"log"),
                 reference: "compute:attempt:log".into(),
+                copied: true,
             }]
         } else {
             vec![]

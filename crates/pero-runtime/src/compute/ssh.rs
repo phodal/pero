@@ -41,6 +41,8 @@ pub struct CollectedFile {
     pub name: String,
     pub bytes: Vec<u8>,
     pub sha256: ContentDigest,
+    /// The file stayed on the remote side. `bytes` is empty and must not be stored as a copy.
+    pub retained_remote: bool,
 }
 impl SshTransport {
     /// The composition root chooses OpenSSH; the connection supplies only a host
@@ -136,8 +138,8 @@ impl SshTransport {
     ) -> Result<RemoteProcessObservation, String> {
         self.request(json!({"action":"cancel","directory":directory,"operation":operation}))
     }
-    /// Explicit bounded files only. A missing/oversized output is an error;
-    /// callers retain the remote location instead of inventing an artifact.
+    /// Explicit files only. A missing file is an error. A file over 1 MiB is a
+    /// reference: its digest is kept and its bytes are not copied.
     pub fn collect(
         &self,
         directory: &Path,
@@ -148,12 +150,27 @@ impl SshTransport {
             name: String,
             bytes: String,
             sha256: ContentDigest,
+            #[serde(default)]
+            reference: bool,
         }
         let files: Vec<File> =
             self.request(json!({"action":"collect","directory":directory,"names":names}))?;
         files
             .into_iter()
             .map(|f| {
+                if f.reference {
+                    if !f.bytes.is_empty() {
+                        return Err(
+                            "A large output reference included bytes; it was not stored".into()
+                        );
+                    }
+                    return Ok(CollectedFile {
+                        name: f.name,
+                        bytes: Vec::new(),
+                        sha256: f.sha256,
+                        retained_remote: true,
+                    });
+                }
                 let bytes = STANDARD.decode(f.bytes).map_err(|e| e.to_string())?;
                 if format!("{:x}", Sha256::digest(&bytes)) != f.sha256.as_str() {
                     return Err("Collected output digest does not match its bytes".into());
@@ -162,6 +179,7 @@ impl SshTransport {
                     name: f.name,
                     bytes,
                     sha256: f.sha256,
+                    retained_remote: false,
                 })
             })
             .collect()

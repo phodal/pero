@@ -158,17 +158,30 @@ else:
     elif action == 'collect':
         value = []
         total = 0
+        limit = 1024 * 1024
         for name in request['names']:
             target = root / filename(name)
             if target.is_symlink() or not target.is_file():
                 raise ValueError('Output is missing or is not a regular file: ' + name)
+            size = target.stat().st_size
+            digest = hashlib.sha256()
             with target.open('rb') as file:
-                data = file.read(1024 * 1024 + 1)
+                if size > limit:
+                    while True:
+                        chunk = file.read(limit)
+                        if not chunk:
+                            break
+                        digest.update(chunk)
+                    # The digest identifies the remote file. The bytes stay there.
+                    value.append({'name': name, 'bytes': '', 'sha256': digest.hexdigest(), 'reference': True})
+                    continue
+                data = file.read()
+            digest.update(data)
             total += len(data)
-            if len(data) > 1024 * 1024 or total > 4 * 1024 * 1024:
+            if total > 4 * limit:
                 raise ValueError('Output collection limit exceeded; remote paths are retained')
             value.append({'name': name, 'bytes': base64.b64encode(data).decode(),
-                          'sha256': hashlib.sha256(data).hexdigest()})
+                          'sha256': digest.hexdigest(), 'reference': False})
     else:
         raise ValueError('Unsupported transport operation')
 print(json.dumps(value))

@@ -90,6 +90,13 @@ struct Output {
     path: String,
     sha256: ContentDigest,
     reference: String,
+    /// False when the bytes stayed at `reference` and were not copied locally.
+    #[serde(default = "output_was_copied")]
+    copied: bool,
+}
+
+fn output_was_copied() -> bool {
+    true
 }
 
 impl Attempt {
@@ -272,7 +279,16 @@ impl Owner<'_> {
             }
         }
         attempts.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
-        Ok(serde_json::json!({"available":true,"attempts":attempts,"probe":self.probe}))
+        let decision = hpc_gateway(
+            self.probe
+                .as_ref()
+                .and_then(|probe| probe.get("cluster"))
+                .and_then(|value| value.as_str()),
+            openfoam_available(),
+        );
+        Ok(
+            serde_json::json!({"available":true,"attempts":attempts,"probe":self.probe,"gateway":decision.state,"hpcBundle":decision.bundle}),
+        )
     }
     fn view(&self, a: &Attempt) -> Result<serde_json::Value, String> {
         let use_state = self
@@ -292,7 +308,7 @@ impl Owner<'_> {
         Ok(
             serde_json::json!({"id":a.id,"clusterId":a.cluster.id,"host":a.cluster.host,"scheduler":a.cluster.scheduler,"account":a.cluster.account,"partition":a.cluster.partition,"directory":a.directory,"digest":a.digest,
             "samples":a.input.samples(),"repetitions":a.input.repetitions(),"useState":use_state,"state":a.display_state(),"logs":{"stdout":logs("stdout.log"),"stderr":logs("stderr.log")},
-            "outputs":a.outputs,"collected":!a.outputs.is_empty(),"collectionComplete":a.collection_complete(),"error":a.error.as_ref().or(a.collection_error.as_ref()),"exitCode":a.process.as_ref().and_then(|p| p.exit_code),"jobId":a.batch.as_ref().map(|b| b.job_id)}),
+            "outputs":a.outputs,"collected":!a.outputs.is_empty(),"collectionComplete":a.collection_complete(),"error":a.error.as_ref().or(a.collection_error.as_ref()),"exitCode":a.process.as_ref().and_then(|p| p.exit_code),"jobId":reported_job_id(a.batch.as_ref().map(|b| b.job_id))}),
         )
     }
     fn apply(&mut self, request: Request) -> Result<serde_json::Value, String> {
@@ -310,6 +326,12 @@ impl Owner<'_> {
                     .join(".remote/artifacts")
                     .join(id.as_str())
                     .join(format!("{}-{}", digest.as_str(), output.path));
+                if !output.copied {
+                    return Err(format!(
+                        "Output {} remains at {} and was not copied",
+                        output.path, output.reference
+                    ));
+                }
                 let bytes = fs::read(path).map_err(|e| e.to_string())?;
                 use sha2::{Digest, Sha256};
                 if format!("{:x}", Sha256::digest(&bytes)) != digest.as_str() {
@@ -408,6 +430,22 @@ impl Owner<'_> {
                 if !a.staged || a.error.is_some() {
                     return Err("Preparation did not complete; prepare a new attempt".into());
                 }
+                if matches!(a.cluster.scheduler, Scheduler::Slurm) {
+                    let cluster = a.snapshot.binding().map(|binding| binding.owner.clone());
+                    let decision = hpc_gateway(
+                        cluster.as_ref().map(|identity| identity.as_str()),
+                        openfoam_available(),
+                    );
+                    if decision.state != "ready" {
+                        let error = format!(
+                            "HPC bundle {} is unavailable and was not submitted",
+                            decision.bundle
+                        );
+                        a.error = Some(error.clone());
+                        self.save(&a)?;
+                        return Err(error);
+                    }
+                }
                 let (probe, site) = self.inspect(&a.cluster)?;
                 let current =
                     snapshot(&probe, site.as_ref().unwrap_or(&a.cluster.id), &a.id, now())?;
@@ -496,19 +534,24 @@ impl Owner<'_> {
             }
             Scheduler::Slurm => {
                 let request = a.slurm.as_ref().ok_or("Missing frozen Slurm request")?;
-                let digest = digest_bytes(
-                    &staged_files(&a.input)
-                        .into_iter()
-                        .find(|f| f.name == "entry.py")
-                        .unwrap()
-                        .bytes,
+                let cluster = a.snapshot.binding().map(|binding| binding.owner.clone());
+                let decision = hpc_gateway(
+                    cluster.as_ref().map(|identity| identity.as_str()),
+                    openfoam_available(),
                 );
+                if decision.state != "ready" {
+                    return Err(format!(
+                        "HPC bundle {} is unavailable and was not submitted",
+                        decision.bundle
+                    ));
+                }
+                let entry = a.directory.join(decision.bundle);
                 a.batch = Some(self.slurm(a)?.submit_staged(
                     SlurmInvocation {
                         operation: a.id.clone(),
                         constraints: request.constraints.clone(),
-                        payload: digest,
-                        entry: &a.directory.join("entry.py"),
+                        payload: ContentDigest::of(&decision.bundle),
+                        entry: &entry,
                         directory: &a.directory,
                         account: request.account.as_ref(),
                     },
@@ -573,29 +616,29 @@ impl Owner<'_> {
                         match transport.collect(&a.directory, &[name]) {
                             Ok(files) => {
                                 for file in files {
-                                    let target = directory.join(format!(
-                                        "{}-{}",
-                                        file.sha256.as_str(),
-                                        file.name
-                                    ));
-                                    if !target.exists() {
-                                        let mut out = fs::OpenOptions::new()
-                                            .write(true)
-                                            .create_new(true)
-                                            .open(target)
-                                            .map_err(|e| e.to_string())?;
-                                        out.write_all(&file.bytes)
-                                            .and_then(|_| out.sync_all())
-                                            .map_err(|e| e.to_string())?;
+                                    let received = receive_output(id.as_str(), &file)?;
+                                    if received.copied {
+                                        let target = directory.join(format!(
+                                            "{}-{}",
+                                            received.sha256.as_str(),
+                                            received.path
+                                        ));
+                                        if !target.exists() {
+                                            let mut out = fs::OpenOptions::new()
+                                                .write(true)
+                                                .create_new(true)
+                                                .open(target)
+                                                .map_err(|e| e.to_string())?;
+                                            out.write_all(&received.bytes)
+                                                .and_then(|_| out.sync_all())
+                                                .map_err(|e| e.to_string())?;
+                                        }
                                     }
                                     a.outputs.push(Output {
-                                        path: file.name,
-                                        reference: format!(
-                                            "compute:{}:{}",
-                                            id.as_str(),
-                                            file.sha256.as_str()
-                                        ),
-                                        sha256: file.sha256,
+                                        path: received.path,
+                                        reference: received.reference,
+                                        sha256: received.sha256,
+                                        copied: received.copied,
                                     });
                                 }
                             }
@@ -699,6 +742,11 @@ impl Owner<'_> {
         }
         Ok(())
     }
+}
+/// The apps/hpc definition records OpenFOAM as environment-unavailable.
+/// This shell does not probe a solver.
+fn openfoam_available() -> bool {
+    false
 }
 fn digest_bytes(bytes: &[u8]) -> ContentDigest {
     use sha2::{Digest, Sha256};
