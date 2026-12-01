@@ -456,7 +456,7 @@ struct Dot {
     muted: bool,
     a: f32,
 }
-fn connectors(state: &AgentFleetState, card_h: f32, main_w: f32) -> (Vec<Seg>, Vec<Dot>) {
+fn connectors(state: &AgentFleetState, card_h: f32, main_w: f32, anchor: f32) -> (Vec<Seg>, Vec<Dot>) {
     let mut segs = Vec::new();
     let mut dots = Vec::new();
     let Some(si) = state.shown else {
@@ -481,6 +481,7 @@ fn connectors(state: &AgentFleetState, card_h: f32, main_w: f32) -> (Vec<Seg>, V
         desc_count(root),
         state,
         card_h,
+        anchor,
         &mut segs,
         &mut dots,
     );
@@ -497,6 +498,7 @@ fn walk(
     n: usize,
     state: &AgentFleetState,
     card_h: f32,
+    anchor: f32,
     segs: &mut Vec<Seg>,
     dots: &mut Vec<Dot>,
 ) {
@@ -517,7 +519,7 @@ fn walk(
             x0: ax,
             y0: ay,
             x1: x,
-            y1: y + 21.,
+            y1: y + anchor,
             top: y,
             wide,
             muted: quiet(st),
@@ -528,13 +530,14 @@ fn walk(
                 kid.kids,
                 x + INDENT,
                 y + card_h + VGAP,
-                x + 21.,
+                x + anchor,
                 y + card_h,
                 false,
                 idx,
                 n,
                 state,
                 card_h,
+                anchor,
                 segs,
                 dots,
             );
@@ -667,7 +670,7 @@ fn paint_status(st: St, ms: f32, color: Hsla, bounds: Bounds<Pixels>, window: &m
                 color,
             );
             stroke_xy(window, &m, &[(12., 9.), (12., 13.)], 2.2, color);
-            disc(window, m.p(12., 16.6), m.r(1.1), color);
+            disc(window, m.p(12., 16.9), m.r(1.3), color);
         }
         St::Waiting => {
             let mut ring = PathBuilder::stroke(px(m.r(2.)));
@@ -980,6 +983,7 @@ struct Skin {
     main_w: f32,
     card_w: f32,
     card_h: f32,
+    anchor: f32,
     width: f32,
     radius: f32,
     inner_r: f32,
@@ -1075,6 +1079,7 @@ fn skin(look: Look) -> Skin {
         main_w: if d { 300. } else { 288. },
         card_w: if d { 252. } else { 240. },
         card_h: if d { 112. } else { 96. },
+        anchor: if d { 26. } else { 21. },
         width: if d { 640. } else { 616. },
         radius: if d { 16. } else { 10. },
         inner_r: if d { 12. } else { 8. },
@@ -1227,6 +1232,7 @@ fn ring_el(frac: f32, color: Hsla) -> AnyElement {
 }
 fn clip(text: &str, size: f32, lh: f32, color: Hsla, weight: FontWeight) -> AnyElement {
     div()
+        .h(px(lh))
         .min_w_0()
         .overflow_hidden()
         .text_ellipsis()
@@ -1238,10 +1244,18 @@ fn clip(text: &str, size: f32, lh: f32, color: Hsla, weight: FontWeight) -> AnyE
         .child(text.to_string())
         .into_any_element()
 }
-fn live_text(text: String, id: String, color: Hsla, size: f32, weight: FontWeight) -> AnyElement {
+fn live_text(
+    text: String,
+    id: String,
+    color: Hsla,
+    size: f32,
+    lh: f32,
+    weight: FontWeight,
+) -> AnyElement {
     div()
+        .h(px(lh))
         .text_size(px(size))
-        .line_height(px(size + 5.))
+        .line_height(px(lh))
         .font_weight(weight)
         .whitespace_nowrap()
         .child(text)
@@ -1252,21 +1266,22 @@ fn live_text(text: String, id: String, color: Hsla, size: f32, weight: FontWeigh
         )
         .into_any_element()
 }
-fn plain_text(text: String, color: Hsla, size: f32, weight: FontWeight) -> AnyElement {
+fn plain_text(text: String, color: Hsla, size: f32, lh: f32, weight: FontWeight) -> AnyElement {
     div()
+        .h(px(lh))
         .text_size(px(size))
-        .line_height(px(size + 5.))
+        .line_height(px(lh))
         .font_weight(weight)
         .whitespace_nowrap()
         .text_color(color)
         .child(text)
         .into_any_element()
 }
-fn amount(text: String, id: String, live: bool, sk: &Skin, size: f32) -> AnyElement {
+fn amount(text: String, id: String, live: bool, sk: &Skin, size: f32, lh: f32) -> AnyElement {
     if live {
-        live_text(text, id, sk.ink, size, sk.weight)
+        live_text(text, id, sk.ink, size, lh, sk.weight)
     } else {
-        plain_text(text, sk.ink, size, sk.weight)
+        plain_text(text, sk.ink, size, lh, sk.weight)
     }
 }
 fn chip(st: St, ms: f32, sk: &Skin) -> AnyElement {
@@ -1283,7 +1298,7 @@ fn chip(st: St, ms: f32, sk: &Skin) -> AnyElement {
         .flex_shrink_0()
         .self_start()
         .text_size(px(11.))
-        .line_height(px(16.))
+        .line_height(px(sk.status_h))
         .font_weight(FontWeight::MEDIUM)
         .text_color(fg)
         .child(status_icon(st, ms, fg))
@@ -1384,12 +1399,14 @@ fn cost_line(node: &Node, sk: &Skin, state: &AgentFleetState) -> AnyElement {
             live,
             sk,
             sk.cost,
+            16.,
         ));
     if let Some(ms) = duration_ms(node, state) {
         row = row.child(
             div()
+                .h(px(16.))
                 .text_size(px(sk.cost))
-                .line_height(px(sk.cost + 5.))
+                .line_height(px(16.))
                 .text_color(sk.muted)
                 .whitespace_nowrap()
                 .child(format!(" · {}", clock(ms))),
@@ -1451,6 +1468,7 @@ fn say_line(node: &Node, sk: &Skin, state: &AgentFleetState) -> AnyElement {
         .items_center()
         .gap(px(5.))
         .min_w_0()
+        .h(px(16.))
         .text_size(px(sk.say))
         .line_height(px(16.))
         .font_weight(FontWeight::MEDIUM)
@@ -1460,10 +1478,12 @@ fn say_line(node: &Node, sk: &Skin, state: &AgentFleetState) -> AnyElement {
     }
     row.child(
         div()
+            .h(px(16.))
             .min_w_0()
             .overflow_hidden()
             .text_ellipsis()
             .whitespace_nowrap()
+            .line_height(px(16.))
             .child(text),
     )
     .into_any_element()
@@ -1481,6 +1501,7 @@ fn shell(
     foot: AnyElement,
     quiet: bool,
     hot: bool,
+    sub: bool,
     sk: &Skin,
 ) -> AnyElement {
     let lift = sk.hover.clone();
@@ -1526,7 +1547,7 @@ fn shell(
             .flex()
             .flex_col()
             .gap(px(6.))
-            .rounded(px(sk.radius))
+            .rounded(px(if sub { sk.radius - 2. } else { sk.radius }))
             .bg(sk.card)
             .shadow(shadow)
             .hover(move |el| el.shadow(lift))
@@ -1558,6 +1579,7 @@ fn main_card(
             .child(div().flex_1().min_w_0().child(say_line(node, sk, state)))
             .child(cost_line(node, sk, state))
             .into_any_element(),
+        false,
         false,
         false,
         sk,
@@ -1614,6 +1636,7 @@ fn sub_card(
     } else {
         let n = node.steps.len();
         div()
+            .h(px(16.))
             .text_size(px(sk.say))
             .line_height(px(16.))
             .text_color(sk.muted)
@@ -1627,7 +1650,7 @@ fn sub_card(
     };
     let visual = shell(
         head(node, st, sk, state),
-        task_line(node, if quiet_card { 0.6 } else { 1. }, sk),
+        task_line(node, 1., sk),
         div()
             .h(px(sk.foot_h))
             .pl(px(sk.foot_pl))
@@ -1642,6 +1665,7 @@ fn sub_card(
             .into_any_element(),
         quiet_card,
         popped,
+        true,
         sk,
     );
     let enter = (index.min(8) as f32) * STAGGER + RISE_LAG;
@@ -1745,7 +1769,7 @@ fn pill(
         .items_center()
         .cursor_pointer()
         .text_size(px(sk.btn_font))
-        .line_height(px(16.))
+        .line_height(px(sk.btn_h))
         .font_weight(FontWeight::MEDIUM)
         .on_click(cx.listener(move |g, _, _, cx| {
             cx.stop_propagation();
@@ -1764,12 +1788,15 @@ fn pill(
             .into_any_element()
     } else {
         let fill = sk.chip;
-        base.bg(sk.card)
+        let mut el = base
+            .bg(sk.card)
             .text_color(sk.ink)
             .shadow(sk.shadow.clone())
-            .hover(move |el| el.bg(fill))
-            .child(text)
-            .into_any_element()
+            .hover(move |el| el.bg(fill));
+        if !sk.default && act == 0 {
+            el = el.mr(px(-2.));
+        }
+        el.child(text).into_any_element()
     }
 }
 fn ask_block(node: &Node, st: St, sk: &Skin, cx: &mut Context<Gallery>) -> AnyElement {
@@ -1860,6 +1887,7 @@ fn step_row(step: &Step, i: usize, node: &Node, sk: &Skin, state: &AgentFleetSta
             },
             end_c,
             sk.end,
+            16.,
             end_w,
         ),
         St::Running => live_text(
@@ -1867,10 +1895,11 @@ fn step_row(step: &Step, i: usize, node: &Node, sk: &Skin, state: &AgentFleetSta
             format!("agf-run-{}-{i}", node.id),
             sk.ink,
             sk.end,
+            16.,
             sk.weight,
         ),
-        St::Stopped => plain_text("Skipped".into(), end_c, sk.end, end_w),
-        other => plain_text(label_of(other).into(), end_c, sk.end, end_w),
+        St::Stopped => plain_text("Skipped".into(), end_c, sk.end, 16., end_w),
+        other => plain_text(label_of(other).into(), end_c, sk.end, 16., end_w),
     };
     let delay = 60. + (i.min(8) as f32) * 30.;
     let total = delay + 260.;
@@ -1886,7 +1915,7 @@ fn step_row(step: &Step, i: usize, node: &Node, sk: &Skin, state: &AgentFleetSta
         .child(div().flex_1().min_w_0().child(clip(
             step.title,
             sk.step_font,
-            sk.step_font + 4.,
+            if sk.default { 17. } else { 16. },
             title_c,
             title_w,
         )))
@@ -1927,7 +1956,7 @@ fn steps_block(node: &Node, asked: bool, sk: &Skin, state: &AgentFleetState) -> 
         head = head
             .mt(px(2.))
             .pt(px(if sk.default { 10. } else { 8. }))
-            .border_t_1()
+            .border_t(px(if sk.default { 1. } else { 0.5 }))
             .border_color(sk.line);
     }
     div()
@@ -1937,6 +1966,7 @@ fn steps_block(node: &Node, asked: bool, sk: &Skin, state: &AgentFleetState) -> 
         .child(
             head.child(
                 div()
+                    .h(px(if sk.default { 17. } else { 16. }))
                     .text_size(px(if sk.default { 13. } else { 12. }))
                     .line_height(px(if sk.default { 17. } else { 16. }))
                     .font_weight(sk.weight)
@@ -1945,7 +1975,10 @@ fn steps_block(node: &Node, asked: bool, sk: &Skin, state: &AgentFleetState) -> 
             )
             .child(
                 div()
+                    .h(px(if sk.default { 17. } else { 16. }))
                     .text_size(px(sk.end))
+                    .line_height(px(if sk.default { 17. } else { 16. }))
+                    .font_weight(FontWeight::NORMAL)
                     .text_color(sk.muted)
                     .child(format!("{done}/{} done", node.steps.len())),
             ),
@@ -2060,7 +2093,7 @@ pub(super) fn agent_fleet_view(
     let cover = list_h(sk.card_h).max(
         target_margin(state.prev, sk.card_h).max(target_margin(state.shown, sk.card_h)) + tree,
     );
-    let (segs, dots) = connectors(state, sk.card_h, sk.main_w);
+    let (segs, dots) = connectors(state, sk.card_h, sk.main_w, sk.anchor);
     let link = sk.link;
     let link_muted = sk.link_muted;
     let link_w = sk.link_w;
@@ -2123,7 +2156,8 @@ pub(super) fn agent_fleet_view(
         .flex_wrap()
         .justify_end()
         .items_center()
-        .gap(px(sk.sum_gap))
+        .gap_x(px(sk.sum_gap))
+        .gap_y(px(4.))
         .text_size(px(sk.sum))
         .line_height(px(sk.sum_lh))
         .text_color(sk.muted)
@@ -2145,6 +2179,7 @@ pub(super) fn agent_fleet_view(
                 running > 0,
                 &sk,
                 sk.sum,
+                sk.sum_lh,
             )),
     );
     div()
@@ -2153,6 +2188,7 @@ pub(super) fn agent_fleet_view(
         .w(px(sk.width))
         .font_family("Inter")
         .text_size(px(sk.font))
+        .line_height(px(20.))
         .text_color(sk.text)
         .on_click(cx.listener(|g, _, _, cx| {
             g.agent_fleet.auto = false;
@@ -2182,9 +2218,12 @@ pub(super) fn agent_fleet_view(
                     div()
                         .flex_1()
                         .min_w_0()
+                        .h(px(20.))
                         .overflow_hidden()
                         .text_ellipsis()
                         .whitespace_nowrap()
+                        .text_size(px(sk.font))
+                        .line_height(px(20.))
                         .font_weight(sk.weight)
                         .text_color(sk.strong)
                         .child("Fleet"),
