@@ -5,7 +5,10 @@ import { safeStorage, shell } from 'electron';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { z } from 'zod';
 import schema from '../../../protocol/generated/remote.schema.json';
-import type { Detail, RemoteState, Task, TaskSpec, TaskPage, Worker, Identity, GitHubStatus, GitHubSyncResult, EnrollWorker, WorkerCredential } from '../../../protocol/generated/remote';
+import type { Detail, RemoteState, Task, TaskSpec, TaskPage, Worker, Identity, GitHubStatus, GitHubSyncResult, ArtifactPage, EnrollWorker, WorkerCredential } from '../../../protocol/generated/remote';
+import { parseRunArtifactLocation } from '../../../packages/app-sdk/src/run-artifact.ts';
+import { controlPlaneRunObserve } from '../../../packages/app-sdk/src/run-lifecycle.mjs';
+import { resolveRunArtifact } from '../../../packages/notebook/src/run-artifact.ts';
 import { connectCloudBrowser } from './browser-use/cloud-use.ts';
 
 type Emit = (event: object) => void;
@@ -218,6 +221,23 @@ export class RemoteAdapter {
     catch { throw new RemoteRequestError('invalid_response'); }
   }
   get contributionIdentity() { return this.state.identity; }
+  async notebookRunArtifact(input: unknown) {
+    const pin = parseRunArtifactLocation(input);
+    await this.initialize();
+    const account = this.state.identity?.id;
+    if (!account) throw new Error('Connect the Desktop Workbench to the shared Project first.');
+    const target = { projectId: pin.project, origin: pin.origin, accountId: account };
+    const projectRoute = await this.sharedProjectRoute(target);
+    const binding = controlPlaneRunObserve(pin.project, { id: pin.run, generation: pin.generation },
+      { operation: 'status', requestId: randomUUID() });
+    const observation = await this.request(projectRoute + '/runs/observe', 'POST', binding);
+    if (!observation || typeof observation !== 'object' || !('outcome' in observation) || (observation.outcome !== 'observed' && observation.outcome !== 'execution_failure')) {
+      throw new Error('The original Project and Run generation could not be confirmed.');
+    }
+    const page = checked<ArtifactPage>('ArtifactPage', await this.request(`/api/client/v1/runs/${pin.run}/artifacts`));
+    await this.sharedProjectRoute(target);
+    return resolveRunArtifact(input as string, pin, page.artifacts);
+  }
   async sharedWebSource(input: unknown): Promise<unknown> {
     const request = sharedSourceRead.parse(input);
     const path = await this.sharedProjectRoute(request.target) + '/web-sources';
@@ -237,7 +257,7 @@ export class RemoteAdapter {
     if (this.closed || !this.clientMode || !this.token || this.base !== target.origin ||
         identity?.role !== 'client' || identity.id !== target.accountId || !identity.projects.includes(target.projectId))
       throw new Error('The shared Project or Cloud account changed. Select the destination again.');
-    return `/api/client/v1/projects/${target.projectId}`;
+    return `/api/client/v1/projects/${encodeURIComponent(target.projectId)}`;
   }
   async contributionRequest(path: string, method = 'GET', body?: unknown): Promise<unknown> {
     await this.initialize();

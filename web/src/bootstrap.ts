@@ -26,7 +26,7 @@ declare global {
     peroPrepareWindowClose():Promise<boolean>;
     peroWindowCloseResult(ready:boolean):void;
     peroAllowUnloadOnce?:boolean;
-    pero?: LinuxDesktopHost & { shortcutMenu(menu:import('../../protocol/generated/shortcuts').ShortcutMenu):Promise<void>; webCommand(command:object):Promise<void>; readContent(request:ConversationReadParameters):Promise<ContentChunk>; connect(): Promise<HostEvent>; getLocale(): Promise<string>; setLocale(locale: string): Promise<void>; sendProbe(request: { id: string; text: string }): Promise<void>; onEvent(callback: (event: HostEvent) => void): () => void; sessionCommand(command: object): Promise<void>; remoteCommand(command: object): Promise<void>; computerCommand(command: object): Promise<unknown>; appsCommand(command: object): Promise<void>; appUseCommand(command: object): Promise<unknown>; chooseWorkspace(): Promise<void>; chooseContext(command?: object): Promise<void> };
+    pero?: LinuxDesktopHost & { shortcutMenu(menu:import('../../protocol/generated/shortcuts').ShortcutMenu):Promise<void>; webCommand(command:object):Promise<void>; readContent(request:ConversationReadParameters):Promise<ContentChunk>; connect(): Promise<HostEvent>; getLocale(): Promise<string>; setLocale(locale: string): Promise<void>; sendProbe(request: { id: string; text: string }): Promise<void>; onEvent(callback: (event: HostEvent) => void): () => void; sessionCommand(command: object): Promise<void>; remoteCommand(command: object): Promise<unknown>; computerCommand(command: object): Promise<unknown>; appsCommand(command: object): Promise<void>; appUseCommand(command: object): Promise<unknown>; chooseWorkspace(): Promise<void>; chooseContext(command?: object): Promise<void> };
     peroSendProbe(json: string): void;
     peroSetLocale(locale: string): void;
     peroSessionCommand(json: string): void;
@@ -96,6 +96,10 @@ try {
   });
   let webSurfaces: object = {action:'web_surfaces', surfaces:[]};
   const apps = mountAppSurfaces(async value=>{
+    if ('action' in value && value.action === 'remote_notebook_run_artifact') {
+      if (!window.pero) throw new Error('Open Notebook in the connected Desktop Workbench.');
+      return window.pero.remoteCommand(value);
+    }
     if ('action' in value && value.action === 'skill_chat_open') {
       receive_host_event(JSON.stringify({version:1,kind:'skill_chat_open',request_id:null,text:'',data:value})); return;
     }

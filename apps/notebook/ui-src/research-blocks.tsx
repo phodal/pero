@@ -12,6 +12,7 @@ import { parseControlEvidenceLocation } from '@pero/notebook/control-evidence';
 import { BlockFrame } from './block-frame';
 import { notebookEvidence } from './evidence-model';
 import { messages } from './messages';
+import { RunArtifactImport } from './run-artifact-import';
 import { SavedReferencePicker } from './saved-reference-picker';
 import { ReferenceImport, SnapshotDetails } from './reference-import';
 
@@ -195,6 +196,11 @@ function ReferenceView({ view, kind }: { view: NodeViewProps; kind: 'evidence' |
         </div>
       </Disclosure>
       {source && !complete && <p className="notebook-note">{t('referencePartial')}</p>}
+      {kind === 'evidence' && <RunArtifactImport attach={(artifactLabel, reference) => {
+        if (view.editor.isEditable && !notebook?.readonly && typeof view.getPos() === 'number') {
+          view.updateAttributes({ source: reference, label: label || artifactLabel });
+        }
+      }} />}
       {kind === 'evidence' && <Disclosure variant="inline" summary={t('paperCitation')}>
         <label className="notebook-field">{t('paperCitationUrl')}
           <Input value={citation} maxLength={256} onChange={event => { setCitation(event.target.value); setCitationError(false); }} />
