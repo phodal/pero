@@ -431,7 +431,7 @@
 
 ### 跨设备研究工作台
 
-- [ ] Native Shell Foundation（[#255](https://github.com/phodal/pero/issues/255)）. 首版复用共享 Project 授权、Paper 固定修订、Worker Run 和 Artifact；已在 Web、iPad 模拟器和 macOS Pero Desktop 内嵌窗口验收，物理 iPad 与桌面发行包待验。见 [架构决策](docs/adr/0048-native-shell-research-workspace.md) 和 [验证记录](docs/fitness/native-shell.md)。
+- [ ] 跨设备研究工作台（[#255](https://github.com/phodal/pero/issues/255)）。已验收共享论文检索与批注、断网阅读、真实 Worker 计算、手机审批、来源交接和 iPad 模拟器上的 Finding 保存。设备记录覆盖 Chromium、Android 15 模拟器、iOS / iPadOS 模拟器和实际 macOS Desktop。物理 iPhone、iPad、Android 与公开发行验收保留。[架构决策](docs/adr/0048-native-shell-research-workspace.md) · [运行记录](docs/fitness/native-shell.md)。
 
 ### 浏览器
 
