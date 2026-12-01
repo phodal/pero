@@ -922,7 +922,6 @@ pub(super) fn agent_metro_map_view(
     let g = geom();
     if g.places.is_empty() {
         return div()
-            .px(px(22.))
             .py(px(24.))
             .text_size(px(13.))
             .text_color(skin.muted)
@@ -970,7 +969,8 @@ pub(super) fn agent_metro_map_view(
         .flex()
         .flex_wrap()
         .items_center()
-        .gap(px(8.))
+        .gap_x(px(16.))
+        .gap_y(px(8.))
         .child(title)
         .child(legend(state, &skin, cx));
     let mut inner = div()
@@ -1056,6 +1056,7 @@ fn legend(state: &AgentMetroMapState, skin: &Skin, cx: &mut Context<Gallery>) ->
             .text_ellipsis()
             .whitespace_nowrap()
             .text_size(px(12.))
+            .line_height(px(28.))
             .font_weight(FontWeight::MEDIUM)
             .text_color(skin.ink)
             .child(row.name);
@@ -1067,6 +1068,8 @@ fn legend(state: &AgentMetroMapState, skin: &Skin, cx: &mut Context<Gallery>) ->
                 .pr(px(skin.legend_pr))
                 .rounded(px(skin.legend_r))
                 .bg(skin.box_bg)
+                .text_size(px(12.))
+                .line_height(px(28.))
                 .shadow(if hot {
                     skin.shadow_on.clone()
                 } else {
@@ -1295,6 +1298,8 @@ fn chip(text: &str, bg: Hsla, fg: Hsla, skin: &Skin) -> AnyElement {
         .py(px(1.))
         .rounded(px(skin.chip_r))
         .bg(bg)
+        .flex()
+        .items_center()
         .text_color(fg)
         .text_size(px(11.))
         .line_height(px(16.))
@@ -1333,6 +1338,7 @@ fn action(
         .px(px(skin.btn_px))
         .rounded(px(skin.btn_r))
         .text_size(px(13.))
+        .line_height(px(28.))
         .flex()
         .items_center()
         .cursor_pointer();
@@ -1341,16 +1347,19 @@ fn action(
             .bg(skin.strong)
             .font_weight(skin.primary)
             .text_color(skin.card)
+            .hover(|el| el.opacity(0.88))
             .on_click(cx.listener(|g, _, _, cx| {
                 g.agent_metro_map.approve();
                 cx.notify();
             }))
     } else {
+        let lift = skin.shadow_on.clone();
         button
             .bg(skin.box_bg)
             .shadow(skin.shadow.clone())
             .font_weight(FontWeight::MEDIUM)
             .text_color(skin.strong)
+            .hover(move |el| el.shadow(lift))
             .on_click(cx.listener(|g, _, _, cx| {
                 g.agent_metro_map.reject();
                 cx.notify();
@@ -1362,6 +1371,9 @@ fn action(
 fn close_btn(skin: &Skin, cx: &mut Context<Gallery>) -> AnyElement {
     div()
         .id("amm-close")
+        .mt(px(-2.))
+        .mr(px(-4.))
+        .mb(px(-2.))
         .ml_auto()
         .size(px(22.))
         .flex_shrink_0()
@@ -1369,8 +1381,13 @@ fn close_btn(skin: &Skin, cx: &mut Context<Gallery>) -> AnyElement {
         .flex()
         .items_center()
         .justify_center()
-        .text_size(px(14.))
+        .text_size(px(12.))
+        .line_height(px(22.))
         .text_color(skin.muted)
+        .hover({
+            let (tag, ink) = (skin.tag, skin.ink);
+            move |el| el.bg(tag).text_color(ink)
+        })
         .cursor_pointer()
         .on_click(cx.listener(|g, _, _, cx| {
             g.agent_metro_map.shut();
@@ -1464,6 +1481,7 @@ fn station_card(
         top = top.child(
             div()
                 .text_size(px(12.))
+                .line_height(px(20.))
                 .text_color(skin.muted)
                 .whitespace_nowrap()
                 .child(stop.duration),
@@ -1472,7 +1490,7 @@ fn station_card(
     top = top.child(close_btn(skin, cx));
     let mut lines = div()
         .pt(px(8.))
-        .border_t_1()
+        .border_t(px(0.5))
         .border_color(skin.line)
         .flex()
         .flex_col()
@@ -1518,7 +1536,7 @@ fn station_card(
     }
     let mut tools = div()
         .pt(px(8.))
-        .border_t_1()
+        .border_t(px(0.5))
         .border_color(skin.line)
         .flex()
         .flex_col()
@@ -1529,6 +1547,7 @@ fn station_card(
                 .flex()
                 .items_center()
                 .gap(px(6.))
+                .min_h(px(18.))
                 .min_w_0()
                 .text_color(skin.ink)
                 .child(tile(tool.logo, skin.tile_r))
@@ -1538,6 +1557,7 @@ fn station_card(
                         .overflow_hidden()
                         .text_ellipsis()
                         .whitespace_nowrap()
+                        .line_height(px(18.))
                         .child(tool.name),
                 ),
         );
@@ -1578,7 +1598,7 @@ fn station_card(
                 .justify_end()
                 .gap(px(6.))
                 .pt(px(8.))
-                .border_t_1()
+                .border_t(px(0.5))
                 .border_color(skin.line)
                 .child(reject)
                 .child(approve),
@@ -1635,7 +1655,7 @@ fn line_card(
     let busy = status == Run::Running;
     let mut rows = div()
         .pt(px(8.))
-        .border_t_1()
+        .border_t(px(0.5))
         .border_color(skin.line)
         .flex()
         .flex_col()
@@ -1649,10 +1669,15 @@ fn line_card(
         let passed = n < q;
         let here = n == pos && status != Run::Done;
         let fg = if passed || here { skin.ink } else { skin.muted };
-        let bar = if passed { color } else { wash(color, 0.28) };
+        let dot_color = if passed || here {
+            color
+        } else {
+            wash(color, 0.30)
+        };
         let mut row = div()
             .relative()
             .min_h(px(20.))
+            .line_height(px(20.))
             .flex()
             .items_center()
             .gap(px(8.))
@@ -1664,7 +1689,7 @@ fn line_card(
                 div()
                     .absolute()
                     .left(px(6.))
-                    .top(px(-8.))
+                    .top(px(-9.))
                     .w(px(3.))
                     .h(px(14.))
                     .rounded(px(2.))
@@ -1676,6 +1701,7 @@ fn line_card(
             .overflow_hidden()
             .text_ellipsis()
             .whitespace_nowrap()
+            .line_height(px(20.))
             .font_weight(if here {
                 FontWeight::MEDIUM
             } else {
@@ -1683,10 +1709,7 @@ fn line_card(
             })
             .child(label);
         row = row
-            .child(stop_dot(
-                if passed || here { color } else { bar },
-                skin.card,
-            ))
+            .child(stop_dot(dot_color, skin.card))
             .child(text);
         if here {
             row = row.child(
@@ -1714,6 +1737,7 @@ fn line_card(
         .overflow_hidden()
         .text_ellipsis()
         .whitespace_nowrap()
+        .line_height(px(18.))
         .child(line.model);
     let body = div()
         .w_full()
@@ -1735,6 +1759,7 @@ fn line_card(
                 .flex()
                 .items_center()
                 .gap(px(6.))
+                .min_h(px(18.))
                 .min_w_0()
                 .text_color(skin.muted)
                 .child(tile(line.logo, skin.tile_r))
