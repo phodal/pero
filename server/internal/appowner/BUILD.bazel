@@ -1,0 +1,8 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "appowner",
+    srcs = ["owner.go"],
+    importpath = "github.com/phodal/pero/server/internal/appowner",
+    visibility = ["//server:__subpackages__"],
+)
