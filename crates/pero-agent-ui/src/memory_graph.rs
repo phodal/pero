@@ -486,7 +486,7 @@ pub(super) fn shade(x: f32, y: f32, blur: f32, spread: f32, color: u32) -> BoxSh
     BoxShadow::new(px(x), px(y), hue(color)).blur_radius(px(blur)).spread_radius(px(spread))
 }
 
-fn inset(spread: f32, color: u32) -> BoxShadow {
+pub(super) fn inset(spread: f32, color: u32) -> BoxShadow {
     BoxShadow::new(px(0.), px(0.), hue(color)).spread_radius(px(spread)).inset()
 }
 
@@ -549,7 +549,7 @@ fn face(sk: &Skin, hot: bool, open: bool, old: bool, linked: bool) -> (Hsla, Vec
         let shadow = if sk.clean {
             vec![shade(0., 0., 0., 0.5, 0x00000009), shade(0., 1., 1., -1., 0x0000000f), shade(0., 1., 2., 0., 0x0000000a)]
         } else {
-            vec![shade(0., 0., 0., 1., 0xf2f2f2ff)]
+            vec![shade(0., 0., 0., 1., 0xf2f2f2ff), shade(0., 1., 2., 0., 0x00000008)]
         };
         return (sk.card, shadow);
     }
@@ -597,6 +597,14 @@ pub(super) fn sub_size(clean: bool) -> f32 {
     if clean { 12. } else { 12.5 }
 }
 
+pub(super) fn body_size(clean: bool) -> f32 {
+    if clean { 12. } else { 12.5 }
+}
+
+pub(super) fn body_lh(clean: bool) -> f32 {
+    if clean { 16. } else { 17. }
+}
+
 fn radius(clean: bool) -> f32 {
     if clean { 8. } else { 14. }
 }
@@ -608,7 +616,7 @@ pub(super) fn ellipsis(text: &str, size: f32, lh: f32, color: Hsla, font: FontWe
 pub(super) fn chip(text: &str, sk: &Skin, run: bool) -> AnyElement {
     let h = if sk.clean { 18. } else { 20. };
     let pad = if sk.clean { 6. } else { 8. };
-    div().h(px(h)).px(px(pad)).rounded(px(if sk.clean { 5. } else { 999. })).flex().items_center().text_size(px(if sk.clean { 11. } else { 11.5 })).line_height(px(h)).font_weight(if sk.clean { FontWeight::NORMAL } else { FontWeight::MEDIUM }).bg(if run { argb(0x0060e2, 0.12) } else { sk.tag }).text_color(if run { sk.brand } else { sk.text }).child(text.to_string()).into_any_element()
+    div().h(px(h)).px(px(pad)).rounded(px(if sk.clean { 5. } else { 999. })).flex().items_center().text_size(px(if sk.clean { 11. } else { 11.5 })).line_height(px(h)).font_weight(if sk.clean { FontWeight::NORMAL } else { FontWeight::MEDIUM }).bg(if run { hue(0xe6f0fcf8) } else { sk.tag }).text_color(if run { sk.brand } else { sk.text }).child(text.to_string()).into_any_element()
 }
 
 pub(super) fn kind_line(mem: &Mem) -> String {
@@ -721,16 +729,21 @@ fn dots(state: &MemoryGraphState, sk: &Skin, placed: &Ring) -> Vec<AnyElement> {
         }
         seen.push(key);
         dots.push(
-            div().absolute().left(px(wire.from.x - 3.)).top(px(wire.from.y - 3.)).size(px(6.)).rounded_full().bg(sk.card).border_1().border_color(hue(0x83c7feff)).into_any_element(),
+            div().absolute().left(px(wire.from.x - 3.75)).top(px(wire.from.y - 3.75)).size(px(7.5)).rounded_full().bg(sk.card).border(px(1.5)).border_color(hue(0x83c7feff)).into_any_element(),
         );
     }
     dots
 }
 
-fn frame(id: String, box_: (f32, f32, f32, f32, f32), radius: f32, bg: Hsla, shadow: Vec<BoxShadow>, hover: Option<Vec<BoxShadow>>) -> Stateful<Div> {
+fn frame(id: String, box_: (f32, f32, f32, f32, f32), radius: f32, bg: Hsla, shadow: Vec<BoxShadow>, hover: Option<Vec<BoxShadow>>, hover_opacity: Option<f32>) -> Stateful<Div> {
     let mut node = div().id(id).absolute().left(px(box_.0)).top(px(box_.1)).w(px(box_.2)).h(px(box_.3)).opacity(box_.4).rounded(px(radius)).overflow_hidden().bg(bg).shadow(shadow).cursor_pointer();
     if let Some(over) = hover {
-        node = node.hover(move |el| el.shadow(over));
+        node = node.hover(move |el| {
+            let el = if let Some(op) = hover_opacity { el.opacity(op) } else { el };
+            el.shadow(over)
+        });
+    } else if let Some(op) = hover_opacity {
+        node = node.hover(move |el| el.opacity(op));
     }
     node
 }
@@ -761,10 +774,9 @@ fn memory_card(state: &MemoryGraphState, sk: &Skin, card: &Card, cx: &mut Contex
     let pop = rise_t(state, id, sk.clean);
     let mut box_ = placed_box(card.rect, pop);
     if off {
-        box_.4 = (box_.4 * 0.38).max(0.001);
+        box_.4 = (box_.4 * if open { 0.6 } else { 0.38 }).max(0.001);
     }
-    let hover = if hot || open { None } else { Some(hover_shadow(sk.clean)) };
-    let mut node = frame(format!("mg-mem-{id}"), box_, radius(sk.clean), bg, shadow, hover);
+    let mut node = frame(format!("mg-mem-{id}"), box_, radius(sk.clean), bg, shadow, Some(hover_shadow(sk.clean)), (off && !open).then_some(0.6));
     if let Some((op, side)) = glow_for(state, id) {
         node = node.child(floor_band(card.rect, side, op));
     }
@@ -774,7 +786,7 @@ fn memory_card(state: &MemoryGraphState, sk: &Skin, card: &Card, cx: &mut Contex
         g.memory_graph.toggle_mem(id);
         cx.notify();
     })).child(
-        div().relative().size_full().px(px(11.)).flex().flex_col().justify_center().gap(px(2.)).child(ellipsis(mem.text, name_size(sk.clean), 18., title, weight(sk.clean))).child(ellipsis(mem.source, sub_size(sk.clean), 16., sk.muted, FontWeight::NORMAL).mt(px(1.))).child(
+        div().relative().size_full().px(px(11.)).flex().flex_col().justify_center().gap(px(2.)).child(ellipsis(mem.text, name_size(sk.clean), 18., title, weight(sk.clean))).child(ellipsis(mem.source, sub_size(sk.clean), 16., sk.muted, FontWeight::NORMAL)).child(
             div().mt(px(3.)).h(px(18.)).flex().items_center().gap(px(6.)).child(div().opacity(if old { 0.45 } else { 1. }).child(icon(mem.kind, 16.))).child(ellipsis(mem.file, sub_size(sk.clean), 18., sk.text, FontWeight::NORMAL).flex_1()),
         ),
     );
@@ -792,13 +804,12 @@ fn tool_card(state: &MemoryGraphState, sk: &Skin, card: &Card, cx: &mut Context<
     let pop = rise_t(state, id, sk.clean);
     let mut box_ = placed_box(card.rect, pop);
     if off {
-        box_.4 = (box_.4 * 0.38).max(0.001);
+        box_.4 = (box_.4 * if open { 0.6 } else { 0.38 }).max(0.001);
     }
-    let hover = if hot || open { None } else { Some(hover_shadow(sk.clean)) };
     let when = if off { "Off".to_string() } else if hot { "In use".to_string() } else { tool.ago.unwrap_or("").to_string() };
     let what = format!("{} · {}", tool.access, tool.scope);
     let pulse = if hot { live_op(state.motion) } else { 1. };
-    let mut node = frame(format!("mg-tool-{id}"), box_, radius(sk.clean), bg, shadow, hover);
+    let mut node = frame(format!("mg-tool-{id}"), box_, radius(sk.clean), bg, shadow, Some(hover_shadow(sk.clean)), (off && !open).then_some(0.6));
     if let Some((op, side)) = glow_for(state, id) {
         node = node.child(floor_band(card.rect, side, op));
     }
@@ -828,7 +839,7 @@ fn more_card(state: &MemoryGraphState, sk: &Skin, card: &Card, cx: &mut Context<
         logos.push(div().ml(px(if index == 0 { 0. } else { -9. })).size(px(28.)).rounded(px(r)).flex().items_center().justify_center().bg(sk.card).shadow(card_shadow(sk.clean)).child(icon(mark, 14.)).into_any_element());
     }
     let id = card.id;
-    let mut node = frame(format!("mg-{id}"), (card.rect.x, card.rect.y, card.rect.w, card.rect.h, 1.), radius(sk.clean), argb(0xffffff, 0.7), shadow, Some(hover_shadow(sk.clean))).on_click(cx.listener(move |g, _, _, cx| {
+    let mut node = frame(format!("mg-{id}"), (card.rect.x, card.rect.y, card.rect.w, card.rect.h, 1.), radius(sk.clean), argb(0xffffff, 0.7), shadow, Some(hover_shadow(sk.clean)), None).on_click(cx.listener(move |g, _, _, cx| {
         cx.stop_propagation();
         let next = if mem { Open::MoreMem } else { Open::MoreTool };
         let open = if g.memory_graph.open == Some(next) { None } else { Some(next) };
@@ -864,7 +875,7 @@ fn agent_card(state: &MemoryGraphState, sk: &Skin, placed: &Ring, cx: &mut Conte
     for tool in &tools {
         let on = state.tool_hot(tool.id);
         let off = state.is_off(tool.id);
-        let mut chip = div().size(px(22.)).rounded(px(if sk.clean { 6. } else { 999. })).flex().items_center().justify_center().bg(if on { sk.hot_bg } else { sk.card }).opacity(if off { 0.12 } else if on { 1. } else { 0.35 }).child(icon(tool.mark, 12.));
+        let mut chip = div().size(px(22.)).rounded(px(if sk.clean { 6. } else { 999. })).flex().items_center().justify_center().bg(if on { hue(0xe8f5ffff) } else { sk.card }).opacity(if off { 0.12 } else if on { 1. } else { 0.35 }).child(icon(tool.mark, 12.));
         if on {
             chip = chip.shadow(vec![inset(0.5, 0x0190fe80)]);
         } else {
@@ -873,7 +884,7 @@ fn agent_card(state: &MemoryGraphState, sk: &Skin, placed: &Ring, cx: &mut Conte
         row.push(chip.into_any_element());
     }
     if extra > 0 {
-        row.push(div().size(px(22.)).rounded(px(if sk.clean { 6. } else { 999. })).flex().items_center().justify_center().text_size(px(10.)).line_height(px(22.)).font_weight(FontWeight::MEDIUM).text_color(sk.muted).font_features(nums()).child(format!("+{extra}")).into_any_element());
+        row.push(div().size(px(22.)).rounded(px(if sk.clean { 6. } else { 999. })).flex().items_center().justify_center().bg(sk.card).shadow(card_shadow(sk.clean)).text_size(px(10.)).line_height(px(22.)).font_weight(FontWeight::MEDIUM).text_color(sk.muted).font_features(nums()).child(format!("+{extra}")).into_any_element());
     }
     let pulse = if live { live_op(state.motion) } else { 1. };
     div().id("mg-agent").absolute().left(px(agent.x)).top(px(agent.y)).w(px(agent.w)).h(px(agent.h)).rounded(px(radius(sk.clean))).overflow_hidden().bg(sk.card).shadow(agent_shadow(sk.clean, open)).cursor_pointer().pt(px(16.)).pb(px(16.)).pl(px(if sk.clean { 15. } else { 16. })).pr(px(if sk.clean { 16. } else { 18. })).flex().flex_col().justify_between().on_click(cx.listener(|g, _, _, cx| {

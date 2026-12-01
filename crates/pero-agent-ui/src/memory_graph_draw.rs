@@ -9,7 +9,7 @@ use gpui_kit::*;
 
 use super::gallery::Gallery;
 use super::memory_graph::{
-    card_shadow, chip, ease_light, ease_node, ellipsis, kind_line, name_size, nums, pop_shadow, shade, weight, MemoryGraphState, Open, Skin, TOOLS,
+    body_lh, body_size, card_shadow, chip, ease_light, ease_node, ellipsis, inset, kind_line, name_size, nums, pop_shadow, shade, sub_size, weight, MemoryGraphState, Open, Skin, TOOLS,
 };
 
 pub(super) const STAGE_W: f32 = 760.;
@@ -737,8 +737,9 @@ pub(super) fn popover(state: &MemoryGraphState, sk: &Skin, placed: &Ring, cx: &m
         Open::AddWide => (Some(placed.agent), 264., 360.),
     };
     let Some(anchor) = anchor else { return (None, placed.h); };
-    let below = anchor.bottom() + 8.;
-    let above = anchor.y - 8. - estimate;
+    let gap = if matches!(open, Open::Add | Open::AddWide) { 6. } else { 8. };
+    let below = anchor.bottom() + gap;
+    let above = anchor.y - gap - estimate;
     let (top, up) = if below + estimate <= placed.h + 24. {
         (below, false)
     } else if above >= 8. {
@@ -759,19 +760,15 @@ pub(super) fn popover(state: &MemoryGraphState, sk: &Skin, placed: &Ring, cx: &m
         Open::Add => add_pop(state, sk, false, cx),
         Open::AddWide => add_pop(state, sk, true, cx),
     };
-    let radius = match open {
-        Open::Add if !sk.clean => 999.,
-        Open::Add => 8.,
-        _ if sk.clean => 8.,
-        _ => 16.,
+    let (pt, pr, pb, pl, radius) = match open {
+        Open::Add if sk.clean => (2., 2., 2., 2., 8.),
+        Open::Add => (3., 3., 3., 3., 999.),
+        Open::AddWide if sk.clean => (8., 8., 9., 8., 8.),
+        Open::AddWide => (10., 10., 10., 10., 16.),
+        _ if sk.clean => (10., 10., 11., 10., 8.),
+        _ => (12., 12., 12., 12., 16.),
     };
-    let pad = match open {
-        Open::Add if sk.clean => 2.,
-        Open::Add => 3.,
-        _ if sk.clean => 10.,
-        _ => 12.,
-    };
-    let card = div().id("mg-pop").absolute().left(px(left)).top(px(top + shift)).w(px(width)).opacity(t.max(0.001)).p(px(pad)).rounded(px(radius)).bg(sk.card).shadow(if matches!(open, Open::Add) {
+    let card = div().id("mg-pop").absolute().left(px(left)).top(px(top + shift)).w(px(width)).opacity(t.max(0.001)).pt(px(pt)).pr(px(pr)).pb(px(pb)).pl(px(pl)).rounded(px(radius)).text_size(px(body_size(sk.clean))).line_height(px(body_lh(sk.clean))).text_color(sk.text).bg(sk.card).shadow(if matches!(open, Open::Add) {
         let mut shadow = card_shadow(sk.clean);
         shadow.push(shade(0., if sk.clean { 4. } else { 6. }, if sk.clean { 10. } else { 14. }, if sk.clean { -6. } else { -8. }, if sk.clean { 0x0000001f } else { 0x00000024 }));
         shadow
@@ -794,10 +791,10 @@ fn mem_pop(state: &MemoryGraphState, sk: &Skin, id: &'static str, cx: &mut Conte
     let mut body = div().flex().flex_col().gap(px(8.)).child(
         div().h(px(22.)).flex().items_center().gap(px(6.)).children(tags).child(close_btn(sk, cx)),
     ).child(div().text_size(px(name_size(sk.clean))).line_height(px(18.)).font_weight(weight(sk.clean)).text_color(if old { sk.muted } else { sk.strong }).child(mem.text.to_string())).child(
-        div().h(px(36.)).px(px(if sk.clean { 8. } else { 10. })).rounded(px(if sk.clean { 6. } else { 12. })).flex().items_center().gap(px(8.)).bg(sk.tag).child(icon(mem.kind, 22.)).child(
-            div().min_w_0().flex_1().child(ellipsis(mem.file, 12., 16., sk.ink, FontWeight::MEDIUM)).child(ellipsis(&kind_line(mem), 11., 16., sk.muted, FontWeight::NORMAL)),
+        div().py(px(if sk.clean { 7. } else { 8. })).px(px(if sk.clean { 8. } else { 10. })).rounded(px(if sk.clean { 6. } else { 12. })).flex().items_center().gap(px(8.)).bg(sk.tag).when(!sk.clean, |row| row.shadow(vec![inset(1., 0xecececff)])).child(icon(mem.kind, 22.)).child(
+            div().min_w_0().flex_1().child(ellipsis(mem.file, body_size(sk.clean), body_lh(sk.clean), sk.ink, FontWeight::MEDIUM)).child(ellipsis(&kind_line(mem), 11., body_lh(sk.clean), sk.muted, FontWeight::NORMAL)),
         ),
-    ).child(div().text_size(px(12.)).line_height(px(16.)).text_color(sk.text).child(mem.source.to_string()));
+    ).child(div().text_size(px(body_size(sk.clean))).line_height(px(body_lh(sk.clean))).text_color(sk.text).child(mem.source.to_string()));
     if let Some(next) = state.present().into_iter().find(|item| item.replaces == Some(id)) {
         let next_id = next.id;
         body = body.child(note_line(sk, "Replaced by", next.text, false, cx, move |g, _cx| g.memory_graph.toggle_mem(next_id)));
@@ -809,11 +806,12 @@ fn mem_pop(state: &MemoryGraphState, sk: &Skin, id: &'static str, cx: &mut Conte
     let related: Vec<_> = links.iter().copied().filter(|(_, replace)| !replace).collect();
     if !related.is_empty() {
         let mut row = Vec::new();
-        row.push(div().h(px(18.)).flex().items_center().line_height(px(18.)).text_size(px(12.)).text_color(sk.muted).mr(px(2.)).child("Linked to").into_any_element());
+        let chip_h = if sk.clean { 18. } else { 20. };
+        row.push(div().h(px(chip_h)).flex().items_center().line_height(px(chip_h)).text_size(px(body_size(sk.clean))).text_color(sk.muted).mr(px(2.)).child("Linked to").into_any_element());
         for (rel, _) in related {
             if let Some(mem) = state.find(rel) {
                 let rel_id = mem.id;
-                row.push(link_btn(sk, mem.text, false, cx, move |g, _cx| g.memory_graph.toggle_mem(rel_id)));
+                row.push(link_btn(sk, mem.text, false, false, cx, move |g, _cx| g.memory_graph.toggle_mem(rel_id)));
             }
         }
         body = body.child(div().flex().flex_wrap().items_center().gap(px(4.)).children(row));
@@ -823,7 +821,7 @@ fn mem_pop(state: &MemoryGraphState, sk: &Skin, id: &'static str, cx: &mut Conte
     let h = if sk.clean { 26. } else { 30. };
     body = body.child(
         div().pt(px(8.)).border_t(px(if sk.clean { 0.5 } else { 1. })).border_color(hue(if sk.clean { 0x0000000f } else { 0xecececff })).flex().items_center().gap(px(8.)).child(
-            div().flex_1().flex().flex_wrap().gap_x(px(10.)).gap_y(px(2.)).text_size(px(12.)).line_height(px(h)).text_color(sk.muted).font_features(nums()).child(format!("Learned {}", mem.learned)).child(format!("Used {}×", mem.uses)),
+            div().flex_1().flex().flex_wrap().gap_x(px(10.)).gap_y(px(2.)).text_size(px(body_size(sk.clean))).line_height(px(h)).text_color(sk.muted).font_features(nums()).child(format!("Learned {}", mem.learned)).child(format!("Used {}×", mem.uses)),
         ).child(forget_btn(sk, cx, id)),
     );
     body.into_any_element()
@@ -833,23 +831,24 @@ fn tool_pop(state: &MemoryGraphState, sk: &Skin, id: &'static str, cx: &mut Cont
     let Some(tool) = state.find_tool(id) else { return div().into_any_element(); };
     let hot = state.tool_hot(id);
     let off = state.is_off(id);
-    let mut top = div().h(px(24.)).flex().items_center().gap(px(6.)).child(div().size(px(24.)).rounded(px(if sk.clean { 6. } else { 999. })).flex().items_center().justify_center().bg(sk.card).shadow(card_shadow(sk.clean)).child(icon(tool.mark, 13.))).child(ellipsis(tool.name, name_size(sk.clean), 18., sk.strong, weight(sk.clean)).flex_1());
+    let mut top = div().h(px(24.)).flex().items_center().gap(px(6.)).child(div().size(px(24.)).rounded(px(6.)).flex().items_center().justify_center().bg(sk.card).shadow(card_shadow(sk.clean)).child(icon(tool.mark, 13.))).child(ellipsis(tool.name, name_size(sk.clean), 18., sk.strong, weight(sk.clean)).flex_1());
     if hot { top = top.child(chip("In use", sk, true)); }
     top = top.child(close_btn(sk, cx));
     let mut body = div().flex().flex_col().gap(px(8.)).child(top).child(div().flex().flex_wrap().gap(px(4.)).child(chip(tool.access, sk, false)).child(chip(tool.scope, sk, false))).child(switch_row(sk, "Allow access", !off, cx, move |g, _cx| g.memory_graph.toggle_off(id)));
     let taught: Vec<_> = state.present().into_iter().filter(|mem| mem.via == Some(id)).collect();
     if !taught.is_empty() {
-        let mut row = vec![div().h(px(18.)).flex().items_center().line_height(px(18.)).text_size(px(12.)).text_color(sk.muted).mr(px(2.)).child("Taught").into_any_element()];
+        let chip_h = if sk.clean { 18. } else { 20. };
+        let mut row = vec![div().h(px(chip_h)).flex().items_center().line_height(px(chip_h)).text_size(px(body_size(sk.clean))).text_color(sk.muted).mr(px(2.)).child("Taught").into_any_element()];
         for mem in taught {
             let mem_id = mem.id;
             let old = state.outdated(mem.id);
-            row.push(link_btn(sk, mem.text, old, cx, move |g, _cx| g.memory_graph.toggle_mem(mem_id)));
+            row.push(link_btn(sk, mem.text, old, false, cx, move |g, _cx| g.memory_graph.toggle_mem(mem_id)));
         }
         body = body.child(div().flex().flex_wrap().items_center().gap(px(4.)).children(row));
     }
     if tool.ago.is_some() || tool.calls.is_some() {
         let h = if sk.clean { 26. } else { 30. };
-        let mut meta = div().flex().flex_wrap().gap_x(px(10.)).text_size(px(12.)).line_height(px(h)).text_color(sk.muted).font_features(nums());
+        let mut meta = div().flex().flex_wrap().gap_x(px(10.)).gap_y(px(2.)).text_size(px(body_size(sk.clean))).line_height(px(h)).text_color(sk.muted).font_features(nums());
         if let Some(ago) = tool.ago { meta = meta.child(format!("Used {ago}")); }
         if let Some(calls) = tool.calls { meta = meta.child(format!("{calls} calls")); }
         body = body.child(div().pt(px(8.)).border_t(px(if sk.clean { 0.5 } else { 1. })).border_color(hue(if sk.clean { 0x0000000f } else { 0xecececff })).flex().items_center().child(meta));
@@ -865,12 +864,12 @@ fn more_pop(state: &MemoryGraphState, sk: &Skin, mem: bool, cx: &mut Context<Gal
         if mem {
             if let Some(item) = state.find(id) {
                 let item_id = item.id;
-                rows.push(list_row(sk, item.kind, item.text, item.file, state.outdated(item.id), false, cx, move |g, _cx| g.memory_graph.toggle_mem(item_id)));
+                rows.push(list_row(sk, item.kind, item.text, item.file, state.outdated(item.id), state.is_off(item.id), false, cx, move |g, _cx| g.memory_graph.toggle_mem(item_id)));
             }
         } else if let Some(tool) = state.find_tool(id) {
             let tool_id = tool.id;
             let what = format!("{} · {}", tool.access, tool.scope);
-            rows.push(list_row(sk, tool.mark, tool.name, &what, false, false, cx, move |g, _cx| g.memory_graph.toggle_tool(tool_id)));
+            rows.push(list_row(sk, tool.mark, tool.name, &what, false, state.is_off(tool.id), false, cx, move |g, _cx| g.memory_graph.toggle_tool(tool_id)));
         }
     }
     div().flex().flex_col().gap(px(8.)).child(
@@ -886,13 +885,13 @@ fn add_pop(state: &MemoryGraphState, sk: &Skin, wide: bool, cx: &mut Context<Gal
             cx.stop_propagation();
             g.memory_graph.pick(Some(Open::AddWide));
             cx.notify();
-        })).child("+").child("Add").into_any_element();
+        })).child(div().size(px(14.)).flex().items_center().justify_center().text_size(px(14.)).line_height(px(14.)).child("+")).child("Add").into_any_element();
     }
     let mut rows = Vec::new();
     for tool in TOOLS.iter().filter(|tool| tool.catalog && !state.added.contains(&tool.id)) {
         let id = tool.id;
         let what = format!("{} · {}", tool.access, tool.scope);
-        rows.push(list_row(sk, tool.mark, tool.name, &what, false, true, cx, move |g, _cx| g.memory_graph.add_tool(id)));
+        rows.push(list_row(sk, tool.mark, tool.name, &what, false, false, true, cx, move |g, _cx| g.memory_graph.add_tool(id)));
     }
     let mut body = div().flex().flex_col().gap(px(8.)).child(
         div().h(px(22.)).flex().items_center().child(ellipsis("Add to Assistant", name_size(sk.clean), 18., sk.strong, weight(sk.clean)).flex_1()).child(close_btn(sk, cx)),
@@ -901,8 +900,8 @@ fn add_pop(state: &MemoryGraphState, sk: &Skin, wide: bool, cx: &mut Context<Gal
             cx.stop_propagation();
             g.memory_graph.add_file();
             cx.notify();
-        })).child(icon(Mark::File, 16.)).child(
-            div().flex().flex_wrap().items_center().gap_x(px(5.)).child(div().h(px(16.)).flex().items_center().text_size(px(12.)).line_height(px(16.)).font_weight(FontWeight::MEDIUM).text_color(sk.strong).child("Drop a file")).child(div().h(px(16.)).flex().items_center().text_size(px(12.)).line_height(px(16.)).text_color(sk.muted).child("or")).child(div().h(px(16.)).flex().items_center().text_size(px(12.)).line_height(px(16.)).font_weight(FontWeight::MEDIUM).text_color(sk.brand).child("browse")),
+        })).child(div().size(px(18.)).flex().items_center().justify_center().child(icon(Mark::File, 16.))).child(
+            div().flex().flex_wrap().items_center().gap_x(px(5.)).child(div().h(px(16.)).flex().items_center().text_size(px(12.)).line_height(px(16.)).font_weight(FontWeight::MEDIUM).text_color(sk.strong).child("Drop a file")).child(div().h(px(16.)).flex().items_center().text_size(px(12.)).line_height(px(16.)).text_color(sk.muted).child("or ").child(div().h(px(16.)).px(px(1.)).flex().items_center().font_weight(FontWeight::MEDIUM).text_color(sk.brand).child("browse"))),
         ),
     );
     if !rows.is_empty() {
@@ -913,7 +912,7 @@ fn add_pop(state: &MemoryGraphState, sk: &Skin, wide: bool, cx: &mut Context<Gal
 
 fn close_btn(sk: &Skin, cx: &mut Context<Gallery>) -> AnyElement {
     let (tag, ink) = (sk.tag, sk.ink);
-    div().id("mg-close").ml_auto().size(px(22.)).rounded(px(if sk.clean { 5. } else { 999. })).flex().items_center().justify_center().text_size(px(14.)).line_height(px(22.)).text_color(sk.muted).cursor_pointer().hover(move |el| el.bg(tag).text_color(ink)).on_click(cx.listener(|g, _, _, cx| {
+    div().id("mg-close").ml_auto().mt(px(-2.)).mr(px(-4.)).mb(px(-2.)).size(px(22.)).rounded(px(if sk.clean { 5. } else { 999. })).flex().items_center().justify_center().text_size(px(12.)).line_height(px(22.)).text_color(sk.muted).cursor_pointer().hover(move |el| el.bg(tag).text_color(ink)).on_click(cx.listener(|g, _, _, cx| {
         cx.stop_propagation();
         g.memory_graph.pick(None);
         cx.notify();
@@ -931,8 +930,8 @@ fn forget_btn(sk: &Skin, cx: &mut Context<Gallery>, id: &'static str) -> AnyElem
 }
 
 fn switch_row(sk: &Skin, label: &str, on: bool, cx: &mut Context<Gallery>, toggle: impl Fn(&mut Gallery, &mut Context<Gallery>) + 'static) -> AnyElement {
-    let h = 32.;
-    div().id(format!("mg-switch-{label}")).h(px(h)).flex().items_center().justify_between().cursor_pointer().on_click(cx.listener(move |g, _, _, cx| {
+    let h = if sk.clean { 28. } else { 29. };
+    div().id(format!("mg-switch-{label}")).h(px(h)).pr(px(2.)).flex().items_center().justify_between().gap(px(10.)).cursor_pointer().on_click(cx.listener(move |g, _, _, cx| {
         cx.stop_propagation();
         toggle(g, cx);
         cx.notify();
@@ -941,9 +940,11 @@ fn switch_row(sk: &Skin, label: &str, on: bool, cx: &mut Context<Gallery>, toggl
     ).into_any_element()
 }
 
-fn link_btn(sk: &Skin, text: &str, old: bool, cx: &mut Context<Gallery>, go: impl Fn(&mut Gallery, &mut Context<Gallery>) + 'static) -> AnyElement {
-    let h = if sk.clean { 18. } else { 20. };
-    div().id(format!("mg-link-{text}")).h(px(h)).px(px(if sk.clean { 7. } else { 8. })).rounded(px(if sk.clean { 5. } else { 999. })).flex().items_center().bg(sk.tag).text_size(px(if sk.clean { 11. } else { 11.5 })).line_height(px(h)).font_weight(if sk.clean { FontWeight::NORMAL } else { FontWeight::MEDIUM }).text_color(if old { sk.muted } else { sk.ink }).cursor_pointer().on_click(cx.listener(move |g, _, _, cx| {
+fn link_btn(sk: &Skin, text: &str, old: bool, note: bool, cx: &mut Context<Gallery>, go: impl Fn(&mut Gallery, &mut Context<Gallery>) + 'static) -> AnyElement {
+    let h = if note { 16. } else if sk.clean { 18. } else { 20. };
+    let pad = if note { 5. } else if sk.clean { 7. } else { 8. };
+    let wash = argb(if sk.clean { 0x000000 } else { 0x171717 }, 0.08);
+    div().id(format!("mg-link-{text}")).h(px(h)).px(px(pad)).rounded(px(if sk.clean { 5. } else { 999. })).flex().items_center().bg(sk.tag).text_size(px(if sk.clean { 11. } else { 11.5 })).line_height(px(h)).font_weight(if sk.clean { FontWeight::NORMAL } else { FontWeight::MEDIUM }).text_color(if old { sk.muted } else { sk.ink }).cursor_pointer().hover(move |el| el.bg(wash)).on_click(cx.listener(move |g, _, _, cx| {
         cx.stop_propagation();
         go(g, cx);
         cx.notify();
@@ -951,17 +952,21 @@ fn link_btn(sk: &Skin, text: &str, old: bool, cx: &mut Context<Gallery>, go: imp
 }
 
 fn note_line(sk: &Skin, label: &str, text: &str, old: bool, cx: &mut Context<Gallery>, go: impl Fn(&mut Gallery, &mut Context<Gallery>) + 'static) -> AnyElement {
-    div().flex().flex_wrap().items_center().gap(px(4.)).text_size(px(12.)).line_height(px(18.)).text_color(sk.muted).child(label.to_string()).child(link_btn(sk, text, old, cx, go)).into_any_element()
+    div().flex().flex_wrap().items_center().gap(px(4.)).text_size(px(body_size(sk.clean))).line_height(px(body_lh(sk.clean))).text_color(sk.muted).child(label.to_string()).child(link_btn(sk, text, old, true, cx, go)).into_any_element()
 }
 
-fn list_row(sk: &Skin, mark: Mark, title: &str, sub: &str, old: bool, plus: bool, cx: &mut Context<Gallery>, go: impl Fn(&mut Gallery, &mut Context<Gallery>) + 'static) -> AnyElement {
+fn list_row(sk: &Skin, mark: Mark, title: &str, sub: &str, old: bool, off: bool, plus: bool, cx: &mut Context<Gallery>, go: impl Fn(&mut Gallery, &mut Context<Gallery>) + 'static) -> AnyElement {
     let tag = sk.tag;
-    div().id(format!("mg-row-{title}")).px(px(6.)).py(px(5.)).rounded(px(if sk.clean { 7. } else { 10. })).flex().items_center().gap(px(9.)).cursor_pointer().hover(move |el| el.bg(tag)).on_click(cx.listener(move |g, _, _, cx| {
+    let glyph = match mark {
+        Mark::Chat | Mark::Pdf | Mark::Doc | Mark::Sheet | Mark::Fig | Mark::Md | Mark::File => 15.,
+        _ => 14.,
+    };
+    div().id(format!("mg-row-{title}")).px(px(6.)).py(px(5.)).rounded(px(if sk.clean { 7. } else { 10. })).flex().items_center().gap(px(9.)).when(off, |row| row.opacity(0.45)).cursor_pointer().hover(move |el| el.bg(tag)).on_click(cx.listener(move |g, _, _, cx| {
         cx.stop_propagation();
         go(g, cx);
         cx.notify();
-    })).child(div().size(px(28.)).rounded(px(if sk.clean { 7. } else { 999. })).flex().items_center().justify_center().bg(sk.card).shadow(card_shadow(sk.clean)).child(icon(mark, 14.))).child(
-        div().min_w_0().flex_1().child(ellipsis(title, 13., 18., if old { sk.muted } else { sk.strong }, FontWeight::MEDIUM)).child(ellipsis(sub, 12., 16., sk.text, FontWeight::NORMAL)),
-    ).when(plus, |row| row.child(div().size(px(24.)).flex().items_center().justify_center().text_size(px(16.)).line_height(px(24.)).text_color(sk.muted).child("+"))).into_any_element()
+    })).child(div().size(px(28.)).rounded(px(7.)).flex().items_center().justify_center().bg(sk.card).shadow(card_shadow(sk.clean)).child(icon(mark, glyph))).child(
+        div().min_w_0().flex_1().child(ellipsis(title, name_size(sk.clean), 18., if old { sk.muted } else { sk.strong }, weight(sk.clean))).child(ellipsis(sub, sub_size(sk.clean), 16., sk.text, FontWeight::NORMAL)),
+    ).when(plus, |row| row.child(div().size(px(24.)).flex().items_center().justify_center().text_size(px(14.)).line_height(px(24.)).text_color(sk.muted).child("+"))).into_any_element()
 }
 }
