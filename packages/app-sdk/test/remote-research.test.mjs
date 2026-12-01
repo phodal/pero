@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { observeRemoteRun } from '../src/remote-research.mjs';
+import { observeRemoteRun, remotePaperTransport } from '../src/remote-research.mjs';
 
 const binding = { kind: 'control_plane_run', ownerHost: 'control-plane', project: 'lab', id: 'run_1', generation: 1 };
 const observed = {
@@ -45,4 +45,25 @@ test('observe maps a missing run to absent', async () => {
       ok: false, status: 404, json: async () => ({ outcome: 'unknown', effect: 'none' }),
     }),
   }), error => error.code === 'absent');
+});
+
+test('a downloaded Paper distinguishes a lost connection, an owner outage, a revoked project, and a lost revision grant', async () => {
+  const options = { origin: 'https://control.example', token: 'client', project: 'lab' };
+  const request = { resource: { id: 'paper', revision: 'rev' } };
+  const cases = [
+    [undefined, 'offline'], [new Response(null, { status: 204 }), 'available'],
+    [Response.json({ error: 'owner_unavailable' }, { status: 409 }), 'offline'],
+    [Response.json({ error: 'stale' }, { status: 409 }), 'denied'],
+    [new Response(null, { status: 401 }), 'project_denied'],
+    [Response.json({ error: 'revoked' }, { status: 403 }), 'project_denied'],
+    [Response.json({ error: 'ungranted' }, { status: 403 }), 'denied'],
+  ];
+  for (const [response, expected] of cases) {
+    const transport = remotePaperTransport({ ...options, fetchImpl: async (_url, init) => {
+      assert.equal(init.headers.Prefer, 'return=minimal');
+      if (!response) throw new Error('offline');
+      return response;
+    } });
+    assert.equal(await transport.checkDownload(request), expected);
+  }
 });

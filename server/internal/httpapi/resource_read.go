@@ -117,6 +117,11 @@ func (a *API) readPaperResource(w http.ResponseWriter, r *http.Request) {
 		writeResourceError(w, resourceref.ErrStale)
 		return
 	}
+	if r.Header.Get("Prefer") == "return=minimal" {
+		w.Header().Set("Preference-Applied", "return=minimal")
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	respond(w, 200, map[string]any{
 		"ownerHost": result.OwnerHost, "revision": result.Revision, "digest": result.Digest,
 		"mediaType": result.MediaType, "body": base64.StdEncoding.EncodeToString(result.Body),
