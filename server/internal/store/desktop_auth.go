@@ -84,3 +84,31 @@ func (s *Store) ExchangeDesktopGrant(ctx context.Context, code, verifier string,
 	}
 	return token, nil
 }
+
+// DeviceCredential identifies an issued device without revealing its bearer secret.
+type DeviceCredential struct {
+	ID        string
+	CreatedAt time.Time
+}
+
+func (s *Store) DeviceCredentials(ctx context.Context, user int64) ([]DeviceCredential, error) {
+	rows, err := s.pool.Query(ctx, `SELECT d.id,d.created_at FROM desktop_credentials d
+		JOIN community_users u ON u.client_id=d.client_id WHERE u.id=$1 ORDER BY d.created_at DESC,d.id`, user)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[DeviceCredential])
+}
+
+func (s *Store) RevokeDeviceCredential(ctx context.Context, user int64, id string) error {
+	result, err := s.pool.Exec(ctx, `DELETE FROM desktop_credentials d USING community_users u
+		WHERE u.id=$1 AND u.client_id=d.client_id AND d.id=$2`, user, id)
+	if err != nil {
+		return err
+	}
+	if result.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}

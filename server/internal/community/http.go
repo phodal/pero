@@ -46,6 +46,7 @@ type page struct {
 	Title, View, Period, Login, Message string
 	DesktopState, DesktopChallenge      string
 	DesktopLink                         template.URL
+	Devices                             []store.DeviceCredential
 	Session                             *store.CommunitySession
 	OAuth                               bool
 	Groups                              []store.PublicTaskGroup
@@ -110,6 +111,8 @@ func (s *server) routes(fallback http.Handler) http.Handler {
 	mux.HandleFunc("GET /tasks", s.board)
 	mux.HandleFunc("GET /tasks/{id}", s.task)
 	mux.HandleFunc("POST /tasks/{id}/claim", s.claim)
+	mux.HandleFunc("GET /my/devices", s.connectedDevices)
+	mux.HandleFunc("POST /my/devices/{device}/revoke", s.revokeDevice)
 	mux.HandleFunc("GET /my/tasks", s.privateTasks)
 	mux.HandleFunc("POST /my/tasks", s.createPrivateTask)
 	mux.HandleFunc("GET /my/tasks/{id}", s.privateTask)

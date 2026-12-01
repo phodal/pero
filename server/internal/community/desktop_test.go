@@ -92,4 +92,20 @@ func TestDesktopAuthorization(t *testing.T) {
 	if status != 403 {
 		t.Fatalf("replayed grant: %d", status)
 	}
+	id, _, _ := strings.Cut(credential.Token, ".")
+	status, body = fetch(t, client, "GET", f.app.URL+"/my/devices", "", nil)
+	if status != 200 || !strings.Contains(body, id) || strings.Contains(body, credential.Token) {
+		t.Fatal("device list should identify the issued credential without its secret")
+	}
+	if err := f.db.RevokeDeviceCredential(ctx, 9001, id); err == nil {
+		t.Fatal("a different account revoked a device")
+	}
+	status, body = fetch(t, client, "POST", f.app.URL+"/my/devices/"+id+"/revoke", f.app.URL, url.Values{"csrf": {session.CSRF}})
+	if status != 200 || strings.Contains(body, id) {
+		t.Fatal("revoked device still appears in the account")
+	}
+	if _, err := f.db.AuthenticateClient(ctx, credential.Token); err == nil {
+		t.Fatal("revoked device still authenticates")
+	}
+
 }
