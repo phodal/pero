@@ -164,3 +164,44 @@ func (s *Store) runArtifactExports(ctx context.Context, client *Client, runID st
 	}
 	return result, rows.Err()
 }
+
+// RetainedPyBaMMFile reads only Run-owned persisted events. Its caller has
+// authorized the Run through the normal artifact route.
+func (s *Store) RetainedPyBaMMFile(ctx context.Context, runID string) (int64, *artifacts.PyBaMMFile, error) {
+	var generation int64
+	var prompt string
+	err := s.pool.QueryRow(ctx, `SELECT generation,spec->>'prompt' FROM runs WHERE id=$1 AND status='succeeded' AND starts_with(spec->>'prompt','PERO_PYBAMM_V1 ')`, runID).Scan(&generation, &prompt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil, nil
+	}
+	if err != nil {
+		return 0, nil, err
+	}
+	tail, err := s.Events(ctx, runID)
+	if err != nil || tail.Truncated {
+		return 0, nil, err
+	}
+	var session string
+	var messages []string
+	for _, event := range tail.Events {
+		switch event.Kind {
+		case "session_ready":
+			var ready struct {
+				ID string `json:"sessionId"`
+			}
+			if json.Unmarshal(event.Data, &ready) != nil || ready.ID == "" || (session != "" && session != ready.ID) {
+				return 0, nil, nil
+			}
+			session = ready.ID
+		case "session_update":
+			var update struct {
+				Kind    string `json:"sessionUpdate"`
+				Content struct{ Type, Text string }
+			}
+			if json.Unmarshal(event.Data, &update) == nil && update.Kind == "agent_message_chunk" && update.Content.Type == "text" {
+				messages = append(messages, update.Content.Text)
+			}
+		}
+	}
+	return generation, artifacts.PyBaMMResult(prompt, session, messages), nil
+}

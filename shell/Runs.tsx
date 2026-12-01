@@ -589,6 +589,7 @@ function RunDetails(props: {
       <If when={props.run.worker_id}>{(id) => <DetailValue label="Worker ID" value={id()} />}</If>
       <Each of={artifacts()} key={(artifact) => artifact.id}>{(artifact) =>
         <View style={{ gap: 16 }}>
+          <If when={artifact().id === 'pybamm-result'}><DetailValue label="Source" value="PyBaMM Worker result" /></If>
           <If when={artifact().manifest_digest}>
             {(digest) => <DetailValue label="Manifest SHA-256" value={digest().replace(/^sha256:/, '')} />}
           </If>
@@ -674,6 +675,7 @@ function RunDetails(props: {
       const partial = () => artifact().outcome === 'partial' || !!missing();
       const publication = () => {
         const { phase, outcome } = artifact();
+        if (artifact().id === 'pybamm-result') return 'PyBaMM Worker result';
         if (props.compact) {
           if (phase === 'reserved') return 'Awaiting publication';
           if (phase === 'collecting') return 'Collecting artifacts';
