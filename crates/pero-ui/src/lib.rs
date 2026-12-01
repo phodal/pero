@@ -55,6 +55,8 @@ mod icon_themes;
 // Rendered only by the wasm Workbench; native builds compile it for its tests.
 #[cfg_attr(not(target_family = "wasm"), allow(dead_code))]
 mod cloud;
+#[cfg_attr(not(any(target_family = "wasm", feature = "native")), allow(dead_code))]
+mod project_compute;
 #[cfg(any(target_family = "wasm", feature = "native"))]
 mod local_roadmap;
 #[cfg(any(target_family = "wasm", feature = "native"))]

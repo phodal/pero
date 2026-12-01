@@ -373,13 +373,15 @@ impl Workbench {
     fn project_execution(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let chrome = Chrome::from_app(cx);
         let project = self.current_project(cx);
-        let workers = self.remote.workers().iter().filter(|worker| {
-            project.as_ref().is_none_or(|project| {
-                worker["projects"].as_array().is_some_and(|ids| {
-                    ids.iter().any(|id| project.shared_id.as_deref() == id.as_str())
-                })
-            })
-        }).collect::<Vec<_>>();
+        let project_id = project.as_ref().and_then(|project| project.shared_id.as_deref()).unwrap_or_default();
+        let snapshot = self.campaign_snapshot(cx);
+        let detail = &snapshot["detail"];
+        let evidence = detail["result"]["evidence"].as_array()
+            .or_else(|| detail["progress"]["evidence"].as_array());
+        let compute = crate::project_compute::project_compute(
+            project_id, self.remote.workers(), self.remote.tasks(), &self.remote.data["detail"],
+            evidence.map(Vec::as_slice).unwrap_or_default(),
+        );
         let workspace = project.and_then(|project| project.workspace);
         let manage = action_button("project-resource-settings", self.t("project.manage_workers"),
             ActionKind::Ghost, chrome, cx)
@@ -398,7 +400,7 @@ impl Workbench {
                 chrome,
             ).into_any_element(),
         };
-        let worker_rows = if workers.is_empty() {
+        let worker_rows = if compute.workers.is_empty() {
             match (self.remote.configured(), self.remote.loading()) {
                 (true, false) => empty_state_icon("icons/server.svg", self.t("project.no_workers"), None, chrome).into_any_element(),
                 (false, _) => {
@@ -422,18 +424,46 @@ impl Workbench {
                 (true, true) => empty_state(self.t("remote.loading"), None, chrome).into_any_element(),
             }
         } else {
-            settings_rows(workers.iter().enumerate().map(|(index, worker)| {
-                settings_row(string(worker, "name").to_owned(), None, None,
-                    div().into_any_element(), chrome)
-                    .id(("project-worker", index)).into_any_element()
+            settings_rows(compute.workers.iter().map(|worker| {
+                settings_status(worker.name.clone(), self.t(worker.status_key), chrome).into_any_element()
             }), chrome).into_any_element()
         };
+        let runs = compute.runs.iter().enumerate().map(|(index, run)| {
+            let task = run.task_id.clone();
+            let open = action_button(("project-run", index), self.t("project.open"), ActionKind::Ghost, chrome, cx)
+                .on_click(cx.listener(move |this, _, _, cx| this.open_task(task.clone(), cx)));
+            let state = if run.queue_key == run.actual_key {
+                self.t(run.queue_key).to_string()
+            } else {
+                format!("{} · {}", self.t(run.queue_key), self.t(run.actual_key))
+            };
+            settings_panel(
+                div().flex().flex_col()
+                    .child(settings_row(run.title.clone(), Some(state.into()), None, open.into_any_element(), chrome))
+                    .child(settings_status(
+                        self.t("artifacts.title"),
+                        run.artifact_digest.clone().unwrap_or_else(|| self.t(run.artifact_key).to_owned()),
+                        chrome,
+                    ))
+                    .child(settings_status(self.t("campaign.check"), self.t(run.validation_key), chrome))
+                    .when(!run.logs.is_empty(), |el| {
+                        el.child(div().px(chrome.geo(pero_theme::SPACE_16)).pb(chrome.geo(pero_theme::SPACE_8))
+                            .text_color(chrome.palette.text_muted)
+                            .child(self.t("remote.events"))
+                            .children(run.logs.iter().cloned().map(|line| div().whitespace_normal().child(line))))
+                    }),
+                chrome,
+            )
+        }).collect::<Vec<_>>();
         inspector_page("project-execution-scroll", chrome)
             .child(directory)
             .child(div().flex().flex_col().gap(chrome.geo(pero_theme::SPACE_8))
                 .child(section_header("project-workers-heading", self.t("nav.workers"),
                     [manage.into_any_element()], chrome))
                 .child(worker_rows))
+            .when(!runs.is_empty(), |el| el.child(div().flex().flex_col().gap(chrome.geo(pero_theme::SPACE_8))
+                .child(section_header("project-runs-heading", self.t("cloud.col.task"), [], chrome))
+                .children(runs)))
     }
 
     fn project_settings(&self, cx: &mut Context<Self>) -> impl IntoElement {
