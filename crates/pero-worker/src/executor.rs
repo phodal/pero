@@ -383,6 +383,7 @@ pub fn child_execute() -> Result<(), String> {
                             if handle.tx.send(SessionCommand::Prompt(action.text)).is_err() {
                                 result = Some(Outcome::new("reconcile", "The ACP session closed during delivery"));
                             }
+                            emit("conversation_input", "", json!({ "request_id": action.request_id }))?;
                             review.previous_id = action.request_id;
                         }
                         Kind::Finish => {
