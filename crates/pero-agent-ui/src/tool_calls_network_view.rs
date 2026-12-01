@@ -85,7 +85,7 @@ fn toolbar(state: &ToolCallsNetworkState, counts: &[usize; 5], sk: &Skin, cx: &m
         );
     }
     let focused = state.typing;
-    let mut search = div().id("tcn-search").ml_auto().flex().items_center().gap(px(6.)).w(px(220.)).h(px(28.)).pl(px(sk.search_l))
+    let mut search = div().id("tcn-search").ml_auto().flex().items_center().gap(px(6.)).w(px(240.)).h(px(28.)).pl(px(sk.search_l))
         .pr(px(sk.search_r)).rounded(px(sk.search)).bg(hue(if focused { 0xffffffff } else { sk.track })).cursor(CursorStyle::IBeam)
         .when(focused, |el| el.shadow(vec![inset(0x0000002e, 1.)])).on_click(cx.listener(|g, _, window, cx| {
             g.tool_calls_network.auto = false;
@@ -129,7 +129,7 @@ fn overview(
     while at < range - step * 0.35 && (at / step) < 12. {
         let x = at / range * STRIP;
         bins = bins.child(
-            div().absolute().left(px(x)).top(px(0.)).h(px(52.)).w(px(1.)).bg(hue(sk.line)).child(
+            div().absolute().left(px(x)).top(px(0.)).h(px(52.)).w(px(0.5)).bg(hue(sk.line)).child(
                 div().absolute().left(px(5.)).top(px(3.)).text_size(px(11.)).line_height(px(14.)).text_color(hue(sk.muted)).font_features(nums()).child(tick_label(at)),
             ),
         );
@@ -162,8 +162,8 @@ fn overview(
             .child(div().absolute().left(px(bx)).top(px(0.)).w(px((STRIP - bx).max(0.))).h(px(52.)).bg(hue(0xffffff9e))).child(
                 div().absolute().left(px(ax)).top(px(0.)).w(px((bx - ax).max(2.))).h(px(52.)).rounded(px(4.))
                     .shadow(vec![inset(0x00000038, 1.)])
-                    .child(div().absolute().left(px(-2.)).top(px(18.)).w(px(4.)).h(px(16.)).rounded(px(2.)).bg(hue(0xffffffff)).shadow(raised(sk)).cursor(CursorStyle::ResizeLeftRight))
-                    .child(div().absolute().right(px(-2.)).top(px(18.)).w(px(4.)).h(px(16.)).rounded(px(2.)).bg(hue(0xffffffff)).shadow(raised(sk)).cursor(CursorStyle::ResizeLeftRight)),
+                    .child(div().absolute().left(px(-2.)).top(px(18.)).w(px(4.)).h(px(16.)).rounded(px(2.)).bg(hue(0xffffffff)).shadow(grip_shadow()).cursor(CursorStyle::ResizeLeftRight))
+                    .child(div().absolute().right(px(-2.)).top(px(18.)).w(px(4.)).h(px(16.)).rounded(px(2.)).bg(hue(0xffffffff)).shadow(grip_shadow()).cursor(CursorStyle::ResizeLeftRight)),
             );
     }
     let strip = div().id("tcn-strip").relative().h(px(52.)).rounded(px(sk.strip)).bg(hue(0x00000008)).shadow(vec![inset(sk.line, 0.5)])
@@ -197,7 +197,7 @@ fn overview(
 fn body(
     state: &ToolCallsNetworkState, all: &[Item], shown: &[Item], target: &Span, sk: &Skin, cx: &mut Context<Gallery>,
 ) -> AnyElement {
-    let mut head = div().flex().items_center().h(px(ROW)).pl(px(10.)).pr(px(12.)).gap(px(10.)).border_b_1().border_color(hue(sk.line));
+    let mut head = div().flex().items_center().h(px(ROW)).pl(px(10.)).pr(px(12.)).gap(px(10.)).shadow(edge_rule(-0.5, sk.line));
     head = head.child(div().w(px(16.)).flex_shrink_0());
     head = head.child(sort_head("Name", 0, true, state, sk, cx));
     head = head.child(div().w(px(116.)).flex_shrink_0().h(px(ROW)).line_height(px(ROW)).text_size(px(12.)).font_weight(sk.head).text_color(hue(sk.muted)).child("Agent"));
@@ -230,7 +230,7 @@ fn body(
     } else {
         scroll = scroll.child(div().flex().flex_col().children(rows));
     }
-    let mut column = div().relative().border_t_1().border_color(hue(sk.line)).child(head).child(scroll);
+    let mut column = div().relative().shadow(edge_rule(0.5, sk.line)).child(head).child(scroll);
     let legend_o = ((state.legend_ms - 240.) / 160.).clamp(0., 1.);
     if state.legend && legend_o > 0. {
         column = column.child(legend(legend_o, sk));
@@ -247,7 +247,7 @@ fn body(
                     g.tool_calls_network.hold = 6;
                     g.tool_calls_network.scroll.scroll_to_bottom();
                     cx.notify();
-                })).child(glyph(Glyph::ChevDown, sk.ink, 12.)).child(format!("{} new", state.pending)),
+                })).child(glyph(Glyph::ArrowDown, sk.ink, 12.)).child(format!("{} new", state.pending)),
         );
     }
     if let Some((ix, opacity, _)) = panel_slot(state) {
@@ -260,18 +260,23 @@ fn body(
 
 fn sort_head(label: &str, key: u8, flex: bool, state: &ToolCallsNetworkState, sk: &Skin, cx: &mut Context<Gallery>) -> AnyElement {
     let on = state.sort == key;
-    let mut el = div().id(format!("tcn-sort-{key}")).flex().items_center().justify_end()
-        .when(flex, |el| el.flex_1().min_w_0().justify_start())
-        .when(!flex && key != 3, |el| el.w(px(if key == 1 { 64. } else { 52. })).flex_shrink_0())
-        .when(key == 3, |el| el.w(px(WF)).flex_shrink_0().justify_start()).h(px(20.)).gap(px(3.)).px(px(5.))
+    let hit = div().id(format!("tcn-sort-{key}")).flex().items_center().h(px(20.)).gap(px(3.)).px(px(5.)).mx(px(-5.))
         .rounded(px(if sk.clean { 5. } else { 999. })).text_size(px(12.)).line_height(px(20.)).font_weight(sk.head)
         .text_color(hue(if on { sk.ink } else { sk.muted })).cursor_pointer().hover(|el| el.bg(hue(sk.track)).text_color(hue(sk.ink)))
         .on_click(cx.listener(move |g, _, _, cx| {
             g.tool_calls_network.sort_by(key);
             cx.notify();
-        })).child(label.to_string());
-    el = el.child(div().opacity(if on { 0.7 } else { 0. }).child(glyph(if on && state.dir > 0 { Glyph::ChevUp } else { Glyph::ChevDown }, sk.ink, 10.)));
-    el.into_any_element()
+        })).child(label.to_string())
+        .child(div().opacity(if on { 0.7 } else { 0. }).child(glyph(if on && state.dir > 0 { Glyph::ChevUp } else { Glyph::ChevDown }, sk.ink, 10.)));
+    let mut col = div().flex().items_center();
+    col = if flex {
+        col.flex_1().min_w_0().justify_start()
+    } else if key == 3 {
+        col.w(px(WF)).flex_shrink_0().justify_start()
+    } else {
+        col.w(px(if key == 1 { 64. } else { 52. })).flex_shrink_0().justify_end()
+    };
+    col.child(hit).into_any_element()
 }
 
 fn row_el(
@@ -320,7 +325,7 @@ fn row_el(
         })).on_click(cx.listener(move |g, _, _, cx| {
             g.tool_calls_network.toggle(ix);
             cx.notify();
-        })).child(div().w(px(16.)).flex_shrink_0().flex().items_center().justify_center().child(dot_el(it, dot, state.motion))).child(name)
+        })).child(div().w(px(16.)).flex_shrink_0().flex().items_center().justify_center().child(dot_el(it, dot, state.motion, sk.faint))).child(name)
         .child(
             div().w(px(116.)).flex_shrink_0().flex().items_center().gap(px(6.)).overflow_hidden()
                 .child(pixel(c.agent, busy, state.motion, 16.))
@@ -330,10 +335,10 @@ fn row_el(
         .into_any_element()
 }
 
-fn dot_el(it: &Item, color: u32, motion: f32) -> AnyElement {
+fn dot_el(it: &Item, color: u32, motion: f32, faint: u32) -> AnyElement {
     let mut dot = div().size(px(6.)).rounded(px(3.));
     if it.status == 0 {
-        dot = dot.shadow(vec![inset(0x00000045, 1.)]);
+        dot = dot.shadow(vec![inset(faint, 1.)]);
     } else {
         dot = dot.bg(hue(color)).opacity(if it.status == 1 { breathe(motion) } else { 1. });
     }
@@ -375,14 +380,16 @@ fn track(state: &ToolCallsNetworkState, it: &Item, c: &Call, grow: f32, thick: b
         let bar_w = full * grow;
         let mut bar = div().absolute().left(px(x)).top(px(8.)).w(px(bar_w)).h(px(12.)).rounded(px(4.)).overflow_hidden().bg(hue(bg)).shadow(vec![inset(edge, if thick { 1. } else { 0.5 })]);
         if it.w > 0. {
-            bar = bar.child(div().absolute().left(px(0.)).top(px(0.)).h(px(12.)).w(px(bar_w * it.w / (it.w + it.rest))).bg(pattern_slash(hue(hatch), 1.5, 4.)));
+            bar = bar.child(div().absolute().left(px(0.)).top(px(0.)).h(px(12.)).w(px(bar_w * it.w / (it.w + it.rest))).bg(slash(hatch)));
         }
         if it.status == 1 {
             let phase = (state.motion / 1500.).rem_euclid(1.);
             let sweep_x = -60. + (bar_w + 120.) * phase;
             let glow = 0.45 + 0.55 * (1. - ((state.motion / 1100.).rem_euclid(2.) * PI).cos()) * 0.5;
+            let edge_c = hue(edge);
             bar = bar.child(div().absolute().left(px(sweep_x)).top(px(0.)).w(px(60.)).h(px(12.)).bg(hue(0xffffffb3)))
-                .child(div().absolute().right(px(0.)).top(px(0.)).w(px(bar_w.min(24.))).h(px(12.)).bg(hue(edge)).opacity(glow));
+                .child(div().absolute().right(px(0.)).top(px(0.)).w(px(bar_w.min(24.))).h(px(12.)).opacity(glow)
+                    .bg(linear_gradient(90., linear_color_stop(hue(edge & 0xffff_ff00), 0.), linear_color_stop(edge_c, 1.))));
         }
         cell = cell.child(bar);
     }
@@ -416,7 +423,7 @@ fn empty(none: bool, sk: &Skin, cx: &mut Context<Gallery>) -> AnyElement {
         div().font_weight(sk.head).text_color(hue(sk.ink)).child(if none { "No calls yet" } else { "No calls match" }),
     );
     if none {
-        block = block.child(div().text_size(px(12.)).line_height(px(16.)).text_color(hue(sk.muted)).child("Calls show up here as the agents make them."));
+        block = block.child(div().mt(px(-6.)).text_size(px(12.)).line_height(px(16.)).text_color(hue(sk.muted)).child("Calls show up here as the agents make them."));
     } else {
         block = block.child(
             div().id("tcn-clear-filters").h(px(28.)).px(px(if sk.clean { 10. } else { 14. })).rounded(px(if sk.clean { 6. } else { 999. }))
@@ -444,15 +451,15 @@ fn legend(opacity: f32, sk: &Skin) -> AnyElement {
     let mut box_ = div().absolute().top(px(26.)).right(px(12.)).flex().flex_col().gap(px(6.)).px(px(12.)).py(px(10.)).rounded(px(sk.legend)).bg(hue(0xffffffff)).shadow(pop(sk)).opacity(opacity);
     for (label, kind) in rows {
         box_ = box_.child(
-            div().flex().items_center().gap(px(8.)).child(swatch(kind)).child(div().text_size(px(12.)).line_height(px(16.)).text_color(hue(sk.text)).child(label)),
+            div().flex().items_center().gap(px(8.)).child(swatch(kind, sk.faint)).child(div().text_size(px(12.)).line_height(px(16.)).text_color(hue(sk.text)).child(label)),
         );
     }
     box_.into_any_element()
 }
 
-fn swatch(kind: u8) -> AnyElement {
+fn swatch(kind: u8, faint: u32) -> AnyElement {
     if kind == 0 {
-        return div().w(px(22.)).h(px(1.)).bg(hue(0x00000045)).into_any_element();
+        return div().w(px(22.)).h(px(1.)).bg(hue(faint)).into_any_element();
     }
     let (bg, edge, hatch) = match kind {
         1 => (0x5b5bd61a, 0x5b5bd64d, true),
@@ -462,7 +469,7 @@ fn swatch(kind: u8) -> AnyElement {
     };
     let mut el = div().w(px(22.)).h(px(10.)).rounded(px(3.)).bg(hue(bg)).shadow(vec![inset(edge, 0.5)]);
     if hatch {
-        el = el.child(div().absolute().inset_0().bg(pattern_slash(hue(0x5b5bd633), 1.5, 4.)));
+        el = el.child(div().absolute().inset_0().bg(slash(0x5b5bd633)));
     }
     el.into_any_element()
 }
@@ -508,7 +515,7 @@ fn panel(state: &ToolCallsNetworkState, it: &Item, opacity: f32, sk: &Skin, cx: 
         if it.busy { String::new() } else { format!(" \u{00b7} {}", c.code) },
         dur_label(it.dur),
     );
-    let mut tab_row = div().flex().flex_shrink_0().gap(px(2.)).p(px(2.)).ml(px(14.)).mb(px(10.)).rounded(px(if sk.clean { 8. } else { 999. })).bg(hue(sk.track));
+    let mut tab_row = div().flex().flex_shrink_0().gap(px(2.)).p(px(2.)).ml(px(14.)).mt(px(2.)).mb(px(10.)).rounded(px(if sk.clean { 8. } else { 999. })).bg(hue(sk.track));
     for (i, label) in tabs.iter().enumerate() {
         let on = state.tab == i as u8;
         let mut tab = div().id(format!("tcn-tab-{i}")).flex().items_center().gap(px(5.)).h(px(24.)).px(px(sk.seg_x)).rounded(px(sk.seg))
@@ -535,7 +542,7 @@ fn panel(state: &ToolCallsNetworkState, it: &Item, opacity: f32, sk: &Skin, cx: 
                 ).child(
                     div().flex_shrink_0().h(px(20.)).px(px(7.)).rounded(px(sk.pill)).flex().items_center().bg(hue(pill_bg)).text_size(px(12.)).line_height(px(20.)).font_weight(FontWeight::MEDIUM).text_color(hue(pill_fg)).child(status),
                 ).child(
-                    div().id("tcn-close").size(px(28.)).rounded(px(if sk.clean { 6. } else { 999. })).flex().items_center().justify_center().cursor_pointer()
+                    div().id("tcn-close").size(px(28.)).rounded(px(6.)).flex().items_center().justify_center().cursor_pointer()
                         .on_click(cx.listener(|g, _, _, cx| {
                             g.tool_calls_network.auto = false;
                             if let Some(ix) = g.tool_calls_network.open.take() {
@@ -586,12 +593,12 @@ fn code_block(text: &str, label: &str, bad: bool, copied: bool, sk: &Skin, cx: &
     let owned = text.to_string();
     let label = label.to_string();
     div().relative().child(
-            div().w_full().p(px(12.)).pr(px(40.)).rounded(px(sk.code)).bg(hue(if bad { 0xf52b0018 } else { 0x00000008 }))
+            div().w_full().pt(px(10.)).pb(px(10.)).pl(px(12.)).pr(px(40.)).rounded(px(sk.code)).bg(hue(if bad { 0xf52b0018 } else { 0x00000008 }))
                 .shadow(vec![inset(if bad { 0xd7240057 } else { sk.line }, 0.5)]).font_family("Menlo").text_size(px(12.))
                 .line_height(px(18.)).text_color(hue(if bad { 0xd72400da } else { sk.ink })).whitespace_normal().child(owned.clone()),
         ).child(
             div().id(format!("tcn-copy-{label}")).absolute().top(px(6.)).right(px(6.)).size(px(26.))
-                .rounded(px(if sk.clean { 6. } else { 999. })).flex().items_center().justify_center().cursor_pointer()
+                .rounded(px(6.)).flex().items_center().justify_center().cursor_pointer()
                 .on_click(cx.listener(move |g, _, _, cx| {
                     g.tool_calls_network.auto = false;
                     g.tool_calls_network.copied_at = g.tool_calls_network.motion;
@@ -630,7 +637,7 @@ fn timing_tab(state: &ToolCallsNetworkState, it: &Item, c: &Call, sk: &Skin) -> 
         String::new()
     };
     col.child(
-        div().flex().items_center().h(px(33.)).border_t_1().border_color(hue(sk.line)).mt(px(4.)).pt(px(4.))
+        div().flex().items_center().h(px(33.)).shadow(edge_rule(0.5, sk.line)).mt(px(4.)).pt(px(4.))
             .child(div().w(px(112.)).text_size(px(12.)).line_height(px(16.)).font_weight(sk.head).text_color(hue(sk.ink)).child("Total"))
             .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().text_size(px(12.)).text_color(hue(sk.muted)).font_features(nums()).child(note))
             .child(div().w(px(56.)).text_size(px(12.)).line_height(px(16.)).font_weight(sk.head).text_color(hue(sk.ink)).text_right().font_features(nums()).child(dur_label(it.dur))),
@@ -640,7 +647,9 @@ fn timing_tab(state: &ToolCallsNetworkState, it: &Item, c: &Call, sk: &Skin) -> 
 fn phase_row(
     label: &str, ms: f32, at: f32, start: f32, dur: f32, grow: f32, queued: bool, hatch: bool, it: &Item, c: &Call, _total: bool, sk: &Skin,
 ) -> AnyElement {
-    let (bg, edge) = if it.status == 3 { (0xf52b0018, 0xd7240057) } else if c.kind == 0 { (0x5b5bd61a, 0x5b5bd64d) } else { (0x007bac16, 0x007bac47) };
+    let failed = it.status == 3;
+    let (bg, edge) = if failed { (0xf52b0018, 0xd7240057) } else if c.kind == 0 { (0x5b5bd61a, 0x5b5bd64d) } else { (0x007bac16, 0x007bac47) };
+    let hatch_c = if failed { 0xd7240057 } else if c.kind == 0 { 0x5b5bd633 } else { 0x007bac2e };
     let track_w = 224.;
     let left = ((at - start) / dur).clamp(0., 1.) * track_w;
     let width = ((ms / dur).clamp(0., 1.) * track_w).max(if queued { 0. } else { 2. }) * grow;
@@ -650,7 +659,7 @@ fn phase_row(
     } else {
         bar = bar.top(px(0.)).h(px(12.)).rounded(px(4.)).bg(hue(bg)).shadow(vec![inset(edge, 0.5)]);
         if hatch {
-            bar = bar.bg(pattern_slash(hue(if c.kind == 0 { 0x5b5bd633 } else { 0x007bac2e }), 1.5, 4.));
+            bar = bar.child(div().absolute().inset_0().bg(slash(hatch_c)));
         }
     }
     div().flex().items_center().gap(px(10.)).h(px(28.))
@@ -712,12 +721,12 @@ fn footer(state: &ToolCallsNetworkState, all: &[Item], shown: &[Item], target: &
     let calls = if filtered { format!("{}/{}", shown.len(), all.len()) } else { all.len().to_string() };
     let unit = if all.len() == 1 { "call" } else { "calls" };
     let elapsed = if target.live { state.clock } else { all.iter().map(|it| it.end).fold(0., f32::max) };
-    let mut summary = div().flex().flex_1().items_center().gap(px(13.)).text_size(px(12.)).line_height(px(16.)).text_color(hue(sk.muted)).font_features(nums());
+    let mut summary = div().flex().flex_1().flex_wrap().items_center().gap_x(px(13.)).gap_y(px(4.)).text_size(px(12.)).line_height(px(16.)).text_color(hue(sk.muted)).font_features(nums());
     summary = summary.child(stat(Glyph::Swap, &format!("{calls} {unit}"), sk.muted, sk))
         .child(stat(Glyph::Fail, &format!("{failed} failed"), if failed > 0 { 0xe5371bff } else { sk.muted }, sk))
         .child(stat(Glyph::Db, &format!("{} tokens", compact(tokens)), sk.muted, sk))
         .child(stat(Glyph::Clock, &dur_label(elapsed), sk.muted, sk));
-    let mut foot = div().flex().items_center().gap(px(10.)).min_h(px(40.)).pl(px(14.)).pr(px(12.)).py(px(8.)).border_t_1().border_color(hue(sk.line)).child(summary);
+    let mut foot = div().flex().items_center().gap(px(10.)).min_h(px(40.)).pl(px(14.)).pr(px(12.)).py(px(8.)).shadow(edge_rule(0.5, sk.line)).child(summary);
     if target.live {
         foot = foot.child(
             div().ml_auto().h(px(20.)).px(px(7.)).rounded(px(sk.pill)).flex().items_center().gap(px(5.)).bg(hue(0x008ff519)).text_size(px(12.)).line_height(px(20.)).font_weight(FontWeight::MEDIUM).text_color(hue(0x006dcbf2))
@@ -772,7 +781,7 @@ fn pixel(agent: u8, busy: bool, motion: f32, size: f32) -> AnyElement {
 
 #[derive(Clone, Copy)]
 enum Glyph {
-    Claude, OpenAi, Gemini, GitHub, Notion, Slack, Linear, Shell, Browser, Search, Close, ChevDown, ChevUp, Copy, Check, Swap, Fail, Db, Clock,
+    Claude, OpenAi, Gemini, GitHub, Notion, Slack, Linear, Shell, Browser, Search, Close, ChevDown, ChevUp, ArrowDown, Copy, Check, Swap, Fail, Db, Clock,
 }
 
 fn glyph(kind: Glyph, color: u32, size: f32) -> AnyElement {
@@ -786,24 +795,21 @@ fn paint_glyph(kind: Glyph, color: Hsla, bounds: Bounds<Pixels>, window: &mut Wi
     let at = |x: f32, y: f32| point(px(ox + x * s), px(oy + y * s));
     let mut pen = stroke(1.8 * s);
     match kind {
-        Glyph::Search => { ring(&mut pen, 11., 11., 7., &at); pen.move_to(at(16.5, 16.5)); pen.line_to(at(21., 21.)); paint(pen, color, window); }
-        Glyph::Close => { pen.move_to(at(6., 6.)); pen.line_to(at(18., 18.)); pen.move_to(at(18., 6.)); pen.line_to(at(6., 18.)); paint(pen, color, window); }
-        Glyph::ChevDown => { pen.move_to(at(7., 9.)); pen.line_to(at(12., 15.)); pen.line_to(at(17., 9.)); paint(pen, color, window); }
-        Glyph::ChevUp => { pen.move_to(at(7., 15.)); pen.line_to(at(12., 9.)); pen.line_to(at(17., 15.)); paint(pen, color, window); }
-        Glyph::Copy => {
-            pen.move_to(at(9., 9.)); pen.line_to(at(9., 19.)); pen.line_to(at(19., 19.)); pen.line_to(at(19., 9.)); pen.close();
-            pen.move_to(at(6., 15.)); pen.line_to(at(6., 6.)); pen.line_to(at(15., 6.));
+        Glyph::Search => { ring(&mut pen, 11., 11., 9., &at); pen.move_to(at(17.5, 17.5)); pen.line_to(at(22., 22.)); paint(pen, color, window); }
+        Glyph::Close => { pen.move_to(at(19., 5.)); pen.line_to(at(5., 19.)); pen.move_to(at(5., 5.)); pen.line_to(at(19., 19.)); paint(pen, color, window); }
+        Glyph::ChevDown => { chevron(&mut pen, 2.4 * s, false, &at); paint(pen, color, window); }
+        Glyph::ChevUp => { chevron(&mut pen, 2.4 * s, true, &at); paint(pen, color, window); }
+        Glyph::ArrowDown => { arrow_down(&mut pen, 2. * s, &at); paint(pen, color, window); }
+        Glyph::Copy => { copy_icon(&mut pen, &at); paint(pen, color, window); }
+        Glyph::Check => { pen = stroke(2. * s); pen.move_to(at(5., 14.)); pen.line_to(at(8.5, 17.5)); pen.line_to(at(19., 6.5)); paint(pen, color, window); }
+        Glyph::Swap => { swap_icon(&mut pen, &at); paint(pen, color, window); }
+        Glyph::Fail => {
+            ring(&mut pen, 12., 12., 9.25, &at);
+            pen.move_to(at(14.5, 9.5)); pen.line_to(at(9.5, 14.5)); pen.move_to(at(9.5, 9.5)); pen.line_to(at(14.5, 14.5));
             paint(pen, color, window);
         }
-        Glyph::Check => { pen.move_to(at(5., 13.)); pen.line_to(at(10., 18.)); pen.line_to(at(19., 7.)); paint(pen, color, window); }
-        Glyph::Swap => {
-            pen.move_to(at(19., 9.)); pen.line_to(at(7., 9.)); pen.line_to(at(10., 6.));
-            pen.move_to(at(5., 15.)); pen.line_to(at(17., 15.)); pen.line_to(at(14., 18.));
-            paint(pen, color, window);
-        }
-        Glyph::Fail => { ring(&mut pen, 12., 12., 9., &at); pen.move_to(at(9., 9.)); pen.line_to(at(15., 15.)); pen.move_to(at(15., 9.)); pen.line_to(at(9., 15.)); paint(pen, color, window); }
-        Glyph::Db => { ring(&mut pen, 12., 7., 7., &at); pen.move_to(at(5., 7.)); pen.line_to(at(5., 16.)); pen.move_to(at(19., 7.)); pen.line_to(at(19., 16.)); ring(&mut pen, 12., 16., 7., &at); paint(pen, color, window); }
-        Glyph::Clock => { ring(&mut pen, 12., 12., 9., &at); pen.move_to(at(12., 8.)); pen.line_to(at(12., 12.)); pen.line_to(at(15., 14.5)); paint(pen, color, window); }
+        Glyph::Db => { db_icon(&mut pen, &at); paint(pen, color, window); }
+        Glyph::Clock => { ring(&mut pen, 12., 12., 9.25, &at); pen.move_to(at(12., 8.)); pen.line_to(at(12., 12.)); pen.line_to(at(14.5, 14.5)); paint(pen, color, window); }
         Glyph::Claude => {
             pen = stroke(2.2 * s);
             for (x, y) in [(12., 3.), (19., 6.), (21., 12.), (19., 18.), (12., 21.), (5., 18.), (3., 12.), (5., 6.)] {
@@ -834,17 +840,127 @@ fn paint_glyph(kind: Glyph, color: Hsla, bounds: Bounds<Pixels>, window: &mut Wi
         Glyph::Linear => { ring(&mut pen, 12., 12., 8., &at); pen.move_to(at(7., 14.)); pen.line_to(at(17., 8.)); paint(pen, hue(0x5e6ad2ff), window); }
         Glyph::Shell => {
             let mut fill = PathBuilder::fill();
-            fill.move_to(at(4., 5.)); fill.line_to(at(20., 5.)); fill.line_to(at(20., 16.));
-            fill.cubic_bezier_to(at(17., 19.), at(20., 19.), at(18.5, 19.));
-            fill.line_to(at(7., 19.)); fill.cubic_bezier_to(at(4., 16.), at(4., 19.), at(4., 17.5)); fill.close();
+            rounded_box(&mut fill, 2.5, 4., 21.5, 20., 3.5, &at);
             paint(fill, hue(0x3a3a3cff), window);
-            let mut prompt = stroke(1.6 * s);
-            prompt.move_to(at(7., 9.)); prompt.line_to(at(10., 12.)); prompt.line_to(at(7., 15.));
-            prompt.move_to(at(12., 15.)); prompt.line_to(at(17., 15.));
+            let mut prompt = stroke(1.8 * s);
+            prompt.move_to(at(7., 9.5)); prompt.line_to(at(10., 12.)); prompt.line_to(at(7., 14.5));
+            prompt.move_to(at(12.5, 15.)); prompt.line_to(at(17., 15.));
             paint(prompt, hue(0xffffffff), window);
         }
-        Glyph::Browser => { ring(&mut pen, 12., 12., 8., &at); pen.move_to(at(4., 12.)); pen.line_to(at(20., 12.)); pen.move_to(at(12., 4.)); pen.line_to(at(12., 20.)); paint(pen, hue(0x0a84ffff), window); }
+        Glyph::Browser => { browser_icon(&mut pen, &at); paint(pen, hue(0x0a84ffff), window); }
     }
+}
+
+fn chevron(pen: &mut PathBuilder, width: f32, up: bool, at: &impl Fn(f32, f32) -> Point<Pixels>) {
+    *pen = stroke(width);
+    let (a, b, c, d) = if up { (6., 15., 18., 9.) } else { (18., 9., 6., 15.) };
+    let (c1x, c2x) = if up { (10.4189, 13.5812) } else { (13.5811, 10.4188) };
+    pen.move_to(at(a, b));
+    pen.cubic_bezier_to(at(12., d), at(a, b), at(c1x, d));
+    pen.cubic_bezier_to(at(c, b), at(c2x, d), at(c, b));
+}
+
+fn arrow_down(pen: &mut PathBuilder, width: f32, at: &impl Fn(f32, f32) -> Point<Pixels>) {
+    *pen = stroke(width);
+    pen.move_to(at(12., 4.)); pen.line_to(at(12., 20.));
+    pen.move_to(at(17., 15.));
+    pen.cubic_bezier_to(at(12., 20.), at(17., 15.), at(13.3176, 20.));
+    pen.cubic_bezier_to(at(7., 15.), at(10.6824, 20.), at(7., 15.));
+}
+
+fn copy_icon(pen: &mut PathBuilder, at: &impl Fn(f32, f32) -> Point<Pixels>) {
+    pen.move_to(at(9., 15.));
+    pen.cubic_bezier_to(at(9.87868, 9.87868), at(9., 12.1716), at(9., 10.7574));
+    pen.cubic_bezier_to(at(15., 9.), at(10.7574, 9.), at(12.1716, 9.));
+    pen.line_to(at(16., 9.));
+    pen.cubic_bezier_to(at(21.1213, 9.87868), at(18.8284, 9.), at(20.2426, 9.));
+    pen.cubic_bezier_to(at(22., 15.), at(22., 10.7574), at(22., 12.1716));
+    pen.line_to(at(22., 16.));
+    pen.cubic_bezier_to(at(21.1213, 21.1213), at(22., 18.8284), at(22., 20.2426));
+    pen.cubic_bezier_to(at(16., 22.), at(20.2426, 22.), at(18.8284, 22.));
+    pen.line_to(at(15., 22.));
+    pen.cubic_bezier_to(at(9.87868, 21.1213), at(12.1716, 22.), at(10.7574, 22.));
+    pen.cubic_bezier_to(at(9., 16.), at(9., 20.2426), at(9., 18.8284));
+    pen.close();
+    pen.move_to(at(16.9999, 9.));
+    pen.cubic_bezier_to(at(16.092, 3.46243), at(16.9975, 6.04291), at(16.9528, 4.51121));
+    pen.cubic_bezier_to(at(15.5376, 2.90796), at(15.9258, 3.25989), at(15.7401, 3.07418));
+    pen.cubic_bezier_to(at(9.5, 2.), at(14.4312, 2.), at(12.7875, 2.));
+    pen.cubic_bezier_to(at(3.46243, 2.90796), at(6.21252, 2.), at(4.56878, 2.));
+    pen.cubic_bezier_to(at(2.90796, 3.46243), at(3.25989, 3.07417), at(3.07418, 3.25989));
+    pen.cubic_bezier_to(at(2., 9.5), at(2., 4.56878), at(2., 6.21252));
+    pen.cubic_bezier_to(at(2.90796, 15.5376), at(2., 12.7875), at(2., 14.4312));
+    pen.cubic_bezier_to(at(3.46243, 16.092), at(3.07417, 15.7401), at(3.25989, 15.9258));
+    pen.cubic_bezier_to(at(9., 16.9999), at(4.51121, 16.9528), at(6.04291, 16.9975));
+}
+
+fn swap_icon(pen: &mut PathBuilder, at: &impl Fn(f32, f32) -> Point<Pixels>) {
+    pen.move_to(at(19., 9.)); pen.line_to(at(6.65856, 9.));
+    pen.cubic_bezier_to(at(5.02472, 8.69134), at(5.65277, 9.), at(5.14987, 9.));
+    pen.cubic_bezier_to(at(5.96637, 7.29289), at(4.89957, 8.38268), at(5.25517, 8.01942));
+    pen.line_to(at(8.21091, 5.));
+    pen.move_to(at(5., 15.)); pen.line_to(at(17.3414, 15.));
+    pen.cubic_bezier_to(at(18.9753, 15.3087), at(18.3472, 15.), at(18.8501, 15.));
+    pen.cubic_bezier_to(at(18.0336, 16.7071), at(19.1004, 15.6173), at(18.7448, 15.9806));
+    pen.line_to(at(15.7891, 19.));
+}
+
+fn db_icon(pen: &mut PathBuilder, at: &impl Fn(f32, f32) -> Point<Pixels>) {
+    oval(pen, 12., 6.5, 7.5, 3., at);
+    pen.move_to(at(4.5, 6.5)); pen.line_to(at(4.5, 12.));
+    pen.cubic_bezier_to(at(12., 15.), at(4.5, 13.66), at(7.86, 15.));
+    pen.cubic_bezier_to(at(19.5, 12.), at(16.14, 15.), at(19.5, 13.66));
+    pen.line_to(at(19.5, 6.5));
+    pen.move_to(at(4.5, 12.)); pen.line_to(at(4.5, 17.5));
+    pen.cubic_bezier_to(at(12., 20.5), at(4.5, 19.16), at(7.86, 20.5));
+    pen.cubic_bezier_to(at(19.5, 17.5), at(16.14, 20.5), at(19.5, 19.16));
+    pen.line_to(at(19.5, 12.));
+}
+
+fn browser_icon(pen: &mut PathBuilder, at: &impl Fn(f32, f32) -> Point<Pixels>) {
+    ring(pen, 12., 12., 9., at);
+    pen.move_to(at(3.5, 12.)); pen.line_to(at(20.5, 12.));
+    pen.move_to(at(12., 3.));
+    pen.cubic_bezier_to(at(8.5, 12.), at(9.6, 5.6), at(8.5, 8.6));
+    pen.cubic_bezier_to(at(12., 21.), at(8.5, 15.4), at(9.6, 18.4));
+    pen.cubic_bezier_to(at(15.5, 12.), at(14.4, 18.4), at(15.5, 15.4));
+    pen.cubic_bezier_to(at(12., 3.), at(15.5, 8.6), at(14.4, 5.6));
+    pen.close();
+}
+
+fn slash(color: u32) -> Background {
+    // The slash shader shortens spacing by sin(45°). Scale so the band matches CSS px.
+    let s = std::f32::consts::SQRT_2;
+    pattern_slash(hue(color), 1.5 * s, 2.5 * s)
+}
+
+fn edge_rule(y: f32, color: u32) -> Vec<BoxShadow> {
+    vec![BoxShadow::new(px(0.), px(y), hue(color)).inset()]
+}
+
+fn rounded_box(path: &mut PathBuilder, x0: f32, y0: f32, x1: f32, y1: f32, r: f32, at: &impl Fn(f32, f32) -> Point<Pixels>) {
+    let k = r * 0.552_284_8;
+    path.move_to(at(x0 + r, y0));
+    path.line_to(at(x1 - r, y0));
+    path.cubic_bezier_to(at(x1, y0 + r), at(x1 - r + k, y0), at(x1, y0 + r - k));
+    path.line_to(at(x1, y1 - r));
+    path.cubic_bezier_to(at(x1 - r, y1), at(x1, y1 - r + k), at(x1 - r + k, y1));
+    path.line_to(at(x0 + r, y1));
+    path.cubic_bezier_to(at(x0, y1 - r), at(x0 + r - k, y1), at(x0, y1 - r + k));
+    path.line_to(at(x0, y0 + r));
+    path.cubic_bezier_to(at(x0 + r, y0), at(x0, y0 + r - k), at(x0 + r - k, y0));
+    path.close();
+}
+
+fn oval(path: &mut PathBuilder, cx: f32, cy: f32, rx: f32, ry: f32, at: &impl Fn(f32, f32) -> Point<Pixels>) {
+    let kx = rx * 0.552_284_8;
+    let ky = ry * 0.552_284_8;
+    path.move_to(at(cx + rx, cy));
+    path.cubic_bezier_to(at(cx, cy + ry), at(cx + rx, cy + ky), at(cx + kx, cy + ry));
+    path.cubic_bezier_to(at(cx - rx, cy), at(cx - kx, cy + ry), at(cx - rx, cy + ky));
+    path.cubic_bezier_to(at(cx, cy - ry), at(cx - rx, cy - ky), at(cx - kx, cy - ry));
+    path.cubic_bezier_to(at(cx + rx, cy), at(cx + kx, cy - ry), at(cx + rx, cy - ky));
+    path.close();
 }
 
 fn stroke(width: f32) -> PathBuilder {

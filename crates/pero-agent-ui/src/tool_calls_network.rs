@@ -654,6 +654,13 @@ pub(crate) fn raised(sk: &Skin) -> Vec<BoxShadow> {
     }
 }
 
+pub(crate) fn grip_shadow() -> Vec<BoxShadow> {
+    vec![
+        BoxShadow::new(px(0.), px(0.), hue(0x0000004d)).spread_radius(px(0.5)),
+        BoxShadow::new(px(0.), px(1.), hue(0x0000001f)).blur_radius(px(2.)),
+    ]
+}
+
 pub(crate) fn pop(sk: &Skin) -> Vec<BoxShadow> {
     if sk.clean {
         vec![
