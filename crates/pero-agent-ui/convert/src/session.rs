@@ -113,10 +113,23 @@ pub enum Scalar {
     Bool(bool),
 }
 
+#[cfg(feature = "gpui-preview")]
+impl Scalar {
+    pub fn text(&self) -> String {
+        match self {
+            Self::Text(value) => value.clone(),
+            Self::Number(value) => value.to_string(),
+            Self::Bool(value) => value.to_string(),
+        }
+    }
+}
+
 pub struct Session {
     context: Context,
     deadline: Rc<Cell<Instant>>,
     computed: Rc<RefCell<Rc<ComputedStyles>>>,
+    #[cfg(feature = "gpui-preview")]
+    pub look: String,
 }
 
 const REACT: &str = r#"
@@ -228,6 +241,8 @@ impl Session {
             context,
             deadline,
             computed,
+            #[cfg(feature = "gpui-preview")]
+            look: entry.look.clone(),
         })
     }
 
@@ -260,7 +275,7 @@ impl Session {
         serde_json::from_str(&json).map_err(|err| format!("rendered scene: {err}"))
     }
 
-    #[cfg(test)]
+    #[cfg(any(feature = "gpui-preview", test))]
     pub fn dispatch(
         &mut self,
         id: &str,
@@ -378,6 +393,10 @@ mod tests {
             slug: "fixture".to_owned(),
             program: Program {
                 scripts: vec![dep, demo],
+            },
+            #[cfg(feature = "gpui-preview")]
+            structure: crate::program::ViewStructure {
+                stylesheets: Vec::new(),
             },
         };
         let mut session = Session::new(&input, None).unwrap();

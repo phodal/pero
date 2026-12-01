@@ -5,13 +5,19 @@ name = "affect-convert"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "Convert compiled React previews into inspectable IR."
+description = "Convert compiled React previews into inspectable IR and render them in GPUI."
 
 [[bin]]
 name = "affect-convert"
 path = "src/main.rs"
 
+[features]
+default = []
+gpui-preview = ["dep:gpui-kit", "dep:static-self"]
+gpui-check = ["gpui-preview"]
+
 [dependencies]
+gpui-kit = { version = "=0.11.0", optional = true, features = ["gpui-fast"] }
 kurbo = "0.13"
 svgtypes = "0.16"
 lightningcss = { version = "=1.0.0-alpha.72", default-features = false, features = ["into_owned"] }
@@ -21,10 +27,15 @@ oxc_ast_visit = "0.80"
 oxc_parser = "0.80"
 oxc_semantic = "0.80"
 oxc_span = "0.80"
-parcel_selectors = "0.28.3"
 quickjs-jit = { version = "=0.14.2", features = ["loader"] }
+static-self = { version = "0.1", optional = true }
+parcel_selectors = "0.28.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 [dev-dependencies]
 tempfile = "3"
+
+# The development CLI is also the interactive preview entry point.
+[profile.dev.package.affect-convert]
+opt-level = 2

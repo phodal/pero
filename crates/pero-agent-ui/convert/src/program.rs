@@ -3,6 +3,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::facts::JsFile;
+#[cfg(feature = "gpui-preview")]
+use crate::structure::Stylesheet;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Script {
@@ -91,4 +93,12 @@ impl Program {
 pub struct ViewInput {
     pub slug: String,
     pub program: Program,
+    #[cfg(feature = "gpui-preview")]
+    pub structure: ViewStructure,
+}
+
+#[cfg(feature = "gpui-preview")]
+#[derive(Deserialize)]
+pub struct ViewStructure {
+    pub stylesheets: Vec<Stylesheet>,
 }

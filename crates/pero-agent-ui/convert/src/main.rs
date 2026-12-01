@@ -1,10 +1,12 @@
-//! Convert bundled React previews into IR and inspect the resolved element tree.
+//! Convert bundled React previews into IR and open or inspect the native scene.
 
 mod assets;
 mod clock_scan;
 mod css;
 mod facts;
 mod js;
+#[cfg(feature = "gpui-preview")]
+mod native;
 mod preview;
 mod program;
 mod session;
@@ -21,13 +23,15 @@ fn main() {
     let mut out_dir = default_out();
     let mut all = false;
     let mut open = None;
+    let mut snapshot = false;
     let mut look = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--root" => root = Some(PathBuf::from(args.next().expect("--root needs a path"))),
             "--out" => out_dir = PathBuf::from(args.next().expect("--out needs a path")),
             "--all" => all = true,
-            "--snapshot" => {
+            "--preview" | "--snapshot" => {
+                snapshot = arg == "--snapshot";
                 open = Some(PathBuf::from(args.next().expect("expected an IR path")));
             }
             "--look" => look = Some(args.next().expect("--look needs a theme name")),
@@ -45,25 +49,41 @@ fn main() {
         let data = fs::read(&path).unwrap_or_else(|err| fail(format!("{}: {err}", path.display())));
         let input: program::ViewInput = serde_json::from_slice(&data)
             .unwrap_or_else(|err| fail(format!("{}: {err}", path.display())));
-        let mut preview =
-            session::Session::new(&input, look.as_deref()).unwrap_or_else(|err| fail(err));
-        let scene = preview
-            .snapshot(
-                0.0,
-                session::Layout {
-                    width: 1000.0,
-                    height: 750.0,
-                    bounds: &Default::default(),
-                    computed: &Default::default(),
-                    dark: false,
-                    reduced_motion: false,
-                },
-            )
-            .unwrap_or_else(|err| fail(err));
-        println!(
-            "{}",
-            serde_json::to_string(&scene).expect("serialize scene")
-        );
+        if snapshot {
+            let mut preview =
+                session::Session::new(&input, look.as_deref()).unwrap_or_else(|err| fail(err));
+            let scene = preview
+                .snapshot(
+                    0.0,
+                    session::Layout {
+                        width: 1000.0,
+                        height: 750.0,
+                        bounds: &Default::default(),
+                        computed: &Default::default(),
+                        dark: false,
+                        reduced_motion: false,
+                    },
+                )
+                .unwrap_or_else(|err| fail(err));
+            #[cfg(feature = "gpui-preview")]
+            {
+                let mut output = serde_json::to_value(&scene).expect("serialize scene");
+                output["computed_styles"] =
+                    serde_json::to_value(native::computed_styles(&input, &preview.look, &scene))
+                        .expect("serialize computed styles");
+                println!("{output}");
+            }
+            #[cfg(not(feature = "gpui-preview"))]
+            println!(
+                "{}",
+                serde_json::to_string(&scene).expect("serialize scene")
+            );
+        } else {
+            #[cfg(feature = "gpui-preview")]
+            native::open(input, look.as_deref()).unwrap_or_else(|err| fail(err));
+            #[cfg(not(feature = "gpui-preview"))]
+            fail("enable the gpui-preview Cargo feature to open a preview".to_owned());
+        }
         return;
     }
     match (root, all) {
@@ -81,7 +101,8 @@ fn print_help() {
     println!(
         "affect-convert [--root <preview dir>] [--out <dir>]
 affect-convert --all [--root <components dir>] [--out <dir>]
-affect-convert --snapshot <ir.json> [--look <look>]"
+affect-convert --snapshot <ir.json> [--look <look>]
+affect-convert --preview <ir.json> [--look <look>]"
     );
 
     println!("Without --root, converts all captured previews. Conversion writes <slug>.ir.json.");
