@@ -172,14 +172,14 @@ can queue while offline. The Worker checks eligibility again when claiming.
 
 The operator may configure a shared Project through its normal operator
 credential. A placement binds an immutable dataset version identifier to the
-enrolled Worker that can use it locally. Keep the local path and credentials in
+enrolled Worker and workspace that can use it locally. Keep the local path and credentials in
 the data owner's environment.
 
 ```text
 PUT /api/v1/projects/lab/compute-policy
 Authorization: Bearer <PERO_OPERATOR_TOKEN>
 
-{"quota":1,"datasets":[{"version":"battery-v3","worker_id":"worker_..."}]}
+{"quota":1,"datasets":[{"version":"battery-v3","worker_id":"worker_...","workspace_key":"repo"}]}
 ```
 
 Create a Task in that Project and add the optional field

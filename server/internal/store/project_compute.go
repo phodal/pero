@@ -36,8 +36,9 @@ type RunSharing struct {
 }
 
 type DatasetPlacement struct {
-	Version  DatasetVersion `json:"version"`
-	WorkerID string         `json:"worker_id"`
+	Version      DatasetVersion `json:"version"`
+	WorkerID     string         `json:"worker_id"`
+	WorkspaceKey string         `json:"workspace_key"`
 }
 
 type ProjectComputePolicy struct {
@@ -60,7 +61,7 @@ func (s *Store) ConfigureProjectCompute(ctx context.Context, project string, pol
 	}
 	seen := make(map[DatasetVersion]bool, len(policy.Datasets))
 	for _, placement := range policy.Datasets {
-		if !placement.Version.valid() || !validEnrollmentID(placement.WorkerID) || seen[placement.Version] {
+		if !placement.Version.valid() || !validEnrollmentID(placement.WorkerID) || !validEnrollmentID(placement.WorkspaceKey) || seen[placement.Version] {
 			return ErrComputePolicy
 		}
 		seen[placement.Version] = true
@@ -80,6 +81,7 @@ func datasetPlacementMatches(workerParameter string) string {
 		COALESCE(spec->'sharing'->'data'->>'project','')=policy.project_id AND
 		EXISTS (SELECT 1 FROM jsonb_array_elements(policy.datasets) binding
 			WHERE binding->>'version'=spec->'sharing'->'data'->>'version'
+			AND binding->>'workspace_key'=spec->>'workspace_key'
 			AND (` + workerParameter + `='' OR binding->>'worker_id'=` + workerParameter + `))))`
 }
 

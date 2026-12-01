@@ -148,8 +148,12 @@ func TestSharedProjectComputeThroughWorkerClaim(t *testing.T) {
 	dispatch := "/api/client/v1/tasks/" + task.ID + "/dispatch"
 	request(t, server, "POST", dispatch, client, `{}`, "dispatch", 409)
 	quota := 1
-	policy := store.ProjectComputePolicy{Quota: &quota, Datasets: []store.DatasetPlacement{{Version: "battery-v3", WorkerID: resident.Worker.ID}}}
+	policy := store.ProjectComputePolicy{Quota: &quota, Datasets: []store.DatasetPlacement{{Version: "battery-v3", WorkerID: resident.Worker.ID, WorkspaceKey: "repo"}}}
 	request(t, server, "PUT", policyPath, operator, policy, "", 204)
+	wrongWorkspace := spec
+	wrongWorkspace.WorkspaceKey = "other-repo"
+	misplaced := parse[store.Task](t, request(t, server, "POST", "/api/client/v1/tasks", client, wrongWorkspace, "wrong-workspace", 201))
+	request(t, server, "POST", "/api/client/v1/tasks/"+misplaced.ID+"/dispatch", client, `{}`, "wrong-workspace", 409)
 	request(t, server, "POST", dispatch, client, map[string]string{"worker_id": remote.Worker.ID}, "wrong-placement", 409)
 	queued := parse[store.Run](t, request(t, server, "POST", dispatch, client, `{}`, "dispatch", 200))
 	claim := func(token, key string) *store.Run {
