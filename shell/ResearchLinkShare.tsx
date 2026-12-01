@@ -1,11 +1,11 @@
-import { Clipboard, platform, Share, signal, View } from 'nsh';
+import { Clipboard, Share, signal, View } from 'nsh';
 import { Action, Label } from './ui';
 import { researchLinkURL, type ResearchLink } from './research-link';
 
 export function ResearchLinkShare(props: { link: ResearchLink }) {
   const copy = signal(false);
   const status = signal('');
-  if (platform.os === 'web') void Share.available().then(available => copy.set(!available)).catch(() => copy.set(true));
+  void Share.available().then(available => copy.set(!available)).catch(() => copy.set(true));
   async function share() {
     const url = researchLinkURL(props.link);
     status.set('');
