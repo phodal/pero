@@ -435,14 +435,16 @@ fn paint_stamp(kind: Stamp, color: Hsla, bounds: Bounds<Pixels>, window: &mut Wi
             path.line_to(at(20.6, 19.2));
             path.line_to(at(3.4, 19.2));
             path.close();
-            path.move_to(at(12., 9.));
-            path.line_to(at(12., 13.));
             paint(path, color, window);
-            disc(window, ox, oy, 12. * s, 16.6 * s, 1.15 * s, color);
+            let mut stem = stroke(2.2 * s);
+            stem.move_to(at(12., 9.));
+            stem.line_to(at(12., 13.));
+            paint(stem, color, window);
+            disc(window, ox, oy, 12. * s, 16.9 * s, 1.3 * s, color);
         }
         Stamp::Wait => {
             let mut path = stroke(2. * s);
-            ring(&mut path, ox, oy, 12. * s, 12. * s, 8.2 * s);
+            ring(&mut path, ox, oy, 12. * s, 12. * s, 10. * s);
             path.move_to(at(12., 7.5));
             path.line_to(at(12., 12.));
             path.line_to(at(14.5, 14.5));

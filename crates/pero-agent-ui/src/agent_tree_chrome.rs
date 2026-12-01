@@ -56,7 +56,8 @@ pub(super) fn bar(state: &AgentTreeState, skin: &Skin, cx: &mut Context<Gallery>
         .flex_wrap()
         .justify_end()
         .items_center()
-        .gap(px(sum_gap))
+        .gap_x(px(sum_gap))
+        .gap_y(px(4.))
         .text_size(px(sum_size))
         .line_height(px(sum_lh))
         .text_color(skin.muted)
@@ -172,19 +173,22 @@ fn sum_btn(
             cx.notify();
         }))
         .h(px(h))
+        .mt(px(-3.))
+        .mb(px(-3.))
         .pl(px(if skin.clean { 7. } else { 9. }))
         .pr(px(if skin.clean { 4. } else { 6. }))
         .rounded(px(radius))
         .bg(bg)
         .text_color(fg)
         .text_size(px(size))
+        .line_height(px(h))
         .font_weight(FontWeight::MEDIUM)
+        .whitespace_nowrap()
         .flex()
         .items_center()
         .gap(px(2.))
         .flex_shrink_0()
         .cursor_pointer()
-        .hover(|el| el.opacity(0.86))
         .child(format!("{count} {word}"))
         .child(chevron(if open { Chevron::Up } else { Chevron::Down }, fg))
         .into_any_element()
@@ -271,7 +275,11 @@ fn pop_item(
             .border_color(skin.line);
     }
     if skin.clean {
-        item = item.rounded(px(7.));
+        if ruled {
+            item = item.rounded_bl(px(7.)).rounded_br(px(7.));
+        } else {
+            item = item.rounded(px(7.));
+        }
     }
     item = item.child(
         div()
@@ -373,6 +381,7 @@ fn action_btn(
         .px(px(pad))
         .rounded(px(radius))
         .text_size(px(size))
+        .line_height(px(h))
         .font_weight(FontWeight::MEDIUM)
         .flex()
         .items_center()
@@ -580,10 +589,13 @@ fn who(node: &Node, skin: &Skin) -> AnyElement {
     let model_lh = if skin.clean { 14. } else { 15. };
     let model_size = if skin.clean { 11. } else { 11.5 };
     div()
+        .flex_col()
         .flex_1()
         .min_w(px(0.))
         .child(
             div()
+                .w_full()
+                .min_w(px(0.))
                 .h(px(name_lh))
                 .line_height(px(name_lh))
                 .text_size(px(13.))
@@ -596,6 +608,8 @@ fn who(node: &Node, skin: &Skin) -> AnyElement {
         )
         .child(
             div()
+                .w_full()
+                .min_w(px(0.))
                 .h(px(model_lh))
                 .line_height(px(model_lh))
                 .text_size(px(model_size))
@@ -613,11 +627,14 @@ fn status_chip(i: usize, phase: Phase, skin: &Skin, icon_only: bool) -> AnyEleme
     let h = if skin.clean { 18. } else { 20. };
     let mut chip = div()
         .h(px(h))
+        .self_start()
         .rounded(px(if skin.clean { 4. } else { 999. }))
         .bg(bg)
         .text_color(fg)
         .text_size(px(11.))
+        .line_height(px(h))
         .font_weight(FontWeight::MEDIUM)
+        .whitespace_nowrap()
         .flex()
         .items_center()
         .flex_shrink_0()
@@ -633,7 +650,6 @@ fn status_chip(i: usize, phase: Phase, skin: &Skin, icon_only: bool) -> AnyEleme
             .justify_center();
     } else {
         chip = chip
-            .self_start()
             .pl(px(if skin.clean { 4. } else { 5. }))
             .pr(px(if skin.clean { 6. } else { 7. }))
             .child(label(phase));
@@ -722,6 +738,8 @@ fn meta_row(
         ))
         .child(
             div()
+                .h(px(16.))
+                .line_height(px(16.))
                 .font_weight(FontWeight::NORMAL)
                 .text_size(px(size))
                 .text_color(skin.muted)
@@ -737,7 +755,7 @@ fn meta_row(
     if skin.clean {
         row = row.child(cost);
     } else {
-        row = row.child(hsp(12.)).child(cost).child(hsp(8.));
+        row = row.pl(px(12.)).pr(px(8.)).child(cost);
     }
     let direct = direct_n(i, face);
     if direct > 0 {
@@ -755,9 +773,11 @@ fn meta_row(
         let color = if skin.clean { skin.muted } else { skin.text };
         let hover_bg = skin.fold_hover;
         let hover_ink = skin.ink;
+        let fold_h = if skin.clean { 20. } else { 22. };
         let mut btn = div()
             .id(format!("agt-fold-{i}"))
-            .h(px(if skin.clean { 20. } else { 22. }))
+            .h(px(fold_h))
+            .line_height(px(fold_h))
             .pl(px(6.))
             .pr(px(4.))
             .rounded(px(if skin.clean { 5. } else { 999. }))
