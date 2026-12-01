@@ -117,6 +117,22 @@ class Catalog:
             self.dataset(view.datasetId).require_version(view.assetId)
             if known[view.assetId].sha256 != view.sha256:
                 raise ValueError('Saved view does not match its immutable asset reference')
+        self.intents = ()
+        intent_path = self.directory / 'analysis-intents.json'
+        if intent_path.is_file():
+            from analysis_intent import AnalysisIntent
+            self.intents = tuple(AnalysisIntent.from_dict(item) for item in json.loads(intent_path.read_text(encoding='utf-8')))
+            known_versions = {(dataset.id, version) for dataset in self.datasets for version in dataset.versions}
+            if any((intent.dataset_id, intent.version) not in known_versions for intent in self.intents):
+                raise ValueError('Analysis intent names a dataset version that is not in the catalog')
+        self.results = ()
+        result_path = self.directory / 'analysis-results.json'
+        if result_path.is_file():
+            from analysis_intent import AnalysisResult
+            self.results = tuple(AnalysisResult.from_dict(item) for item in json.loads(result_path.read_text(encoding='utf-8')))
+            intent_versions = {(intent.dataset_id, intent.version) for intent in self.intents}
+            if any((item.dataset_id, item.version) not in intent_versions for item in self.results):
+                raise ValueError('Analysis result names a version that has no intent')
 
     def atomic(self, name, value):
         path = self.directory / name
@@ -197,7 +213,23 @@ class Catalog:
             except OSError:
                 destination.unlink(missing_ok=True)
                 raise
+            owner = next(item for item in datasets if asset.id in item.versions)
+            self._remember_intent(owner, asset.id)
         return asset
+
+    def _remember_intent(self, dataset, version):
+        from analysis import Analysis
+        from analysis_intent import arrive
+        updated, result = arrive(dataset, version, (dataset.projectRef,), tuple(self.intents),
+                                 lambda owner, arrived: Analysis(self).version_result(owner.id, arrived))
+        if updated == tuple(self.intents):
+            return
+        self.intents = updated
+        self.atomic('analysis-intents.json', [item.public() for item in updated])
+        if result is None:
+            return
+        self.results = tuple(self.results) + (result,)
+        self.atomic('analysis-results.json', [item.public() for item in self.results])
 
     def matching_source(self, source):
         checksum = next(c.value for c in source.checksums if c.algorithm == 'sha256')
