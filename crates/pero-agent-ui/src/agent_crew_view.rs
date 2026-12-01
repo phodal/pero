@@ -75,6 +75,8 @@ struct Skin {
     sum_gap: f32,
     link_w: f32,
     value_w: FontWeight,
+    hook: f32,
+    join: f32,
 }
 
 fn skin_of(look: Look) -> Skin {
@@ -156,6 +158,8 @@ fn skin_of(look: Look) -> Skin {
             sum_gap: 10.,
             link_w: 1.5,
             value_w: FontWeight::MEDIUM,
+            hook: 21.,
+            join: 21.,
         }
     } else {
         Skin {
@@ -231,6 +235,8 @@ fn skin_of(look: Look) -> Skin {
             sum_gap: 12.,
             link_w: 1.75,
             value_w: FontWeight::SEMIBOLD,
+            hook: 17.,
+            join: 25.,
         }
     }
 }
@@ -368,6 +374,7 @@ fn tool_row(tools: &[Tool], sk: &Skin) -> AnyElement {
 }
 
 fn last_row(from: &str, text: &str, sk: &Skin) -> AnyElement {
+    let lh = if sk.clean { 14. } else { 15. };
     div()
         .flex_1()
         .min_w(px(0.))
@@ -375,20 +382,32 @@ fn last_row(from: &str, text: &str, sk: &Skin) -> AnyElement {
         .items_center()
         .gap(px(4.))
         .child(arrow_icon(sk.muted))
-        .child(clip(
-            from,
-            sk.num,
-            if sk.clean { 14. } else { 15. },
-            sk.text,
-            FontWeight::MEDIUM,
-        ))
-        .child(clip(
-            text,
-            sk.num,
-            if sk.clean { 14. } else { 15. },
-            sk.muted,
-            FontWeight::NORMAL,
-        ))
+        .child(
+            div()
+                .flex_shrink_0()
+                .max_w(relative(0.6))
+                .min_w(px(0.))
+                .overflow_hidden()
+                .text_ellipsis()
+                .whitespace_nowrap()
+                .text_size(px(sk.num))
+                .line_height(px(lh))
+                .text_color(sk.text)
+                .font_weight(FontWeight::MEDIUM)
+                .child(from.to_string()),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.))
+                .overflow_hidden()
+                .text_ellipsis()
+                .whitespace_nowrap()
+                .text_size(px(sk.num))
+                .line_height(px(lh))
+                .text_color(sk.muted)
+                .child(text.to_string()),
+        )
         .into_any_element()
 }
 
@@ -461,6 +480,7 @@ fn card(
         .bg(bg)
         .text_color(fg)
         .text_size(px(11.))
+        .line_height(px(sk.status_h))
         .font_weight(FontWeight::MEDIUM)
         .child(status_icon(
             format!("{play}-{index}"),
@@ -579,6 +599,7 @@ fn card(
         if foot {
             face_rows.push(
                 at(10., stack.foot_y, inner, 18.)
+                    .pt(px(2.))
                     .child(foot_contents(member.tools, &last, sk))
                     .into_any_element(),
             );
@@ -656,6 +677,7 @@ fn press(
         .items_center()
         .justify_center()
         .text_size(px(sk.act))
+        .line_height(px(sk.btn_h))
         .font_weight(FontWeight::MEDIUM);
     if icon {
         el = el.w(px(sk.btn_h)).child(send_icon(hue(0xfcfc_fcff)));
@@ -699,6 +721,7 @@ fn chip(sk: &Skin, icon: AnyElement, text: &str) -> AnyElement {
         .bg(sk.tag)
         .text_color(sk.text)
         .text_size(px(sk.act))
+        .line_height(px(sk.chip_h))
         .child(
             div()
                 .size(px(12.))
@@ -798,6 +821,7 @@ fn panel(
         .bg(sk.card)
         .shadow(sk.pop.clone())
         .text_size(px(sk.act))
+        .line_height(px(if sk.clean { 16. } else { 17. }))
         .text_color(sk.text)
         .on_key_down(cx.listener(move |g, ev: &KeyDownEvent, _, cx| {
             let key = ev.keystroke.key.as_str();
@@ -814,7 +838,7 @@ fn panel(
                 .gap(px(8.))
                 .child(clip(
                     name,
-                    sk.name,
+                    if sk.clean { sk.act } else { sk.name },
                     if sk.clean { 16. } else { 17. },
                     if sk.clean { sk.strong } else { sk.ink },
                     sk.name_w,
@@ -823,6 +847,9 @@ fn panel(
                     div()
                         .id(format!("crew-x-{index}"))
                         .ml_auto()
+                        .mt(px(-2.))
+                        .mr(px(-3.))
+                        .mb(px(-2.))
                         .size(px(20.))
                         .rounded(px(5.))
                         .flex()
@@ -853,8 +880,8 @@ fn panel(
         .flex()
         .gap(px(8.))
         .py(px(8.))
-        .border_t_1()
-        .border_b_1()
+        .border_t(px(if sk.clean { 0.5 } else { 1. }))
+        .border_b(px(if sk.clean { 0.5 } else { 1. }))
         .border_color(sk.line);
     if let Some((label, value)) = time {
         usage = usage.child(usage_cell(label, value, sk));
@@ -937,7 +964,8 @@ fn panel(
                     .flex()
                     .items_center()
                     .overflow_hidden()
-                    .text_size(px(sk.act))
+                    .text_size(px(12.))
+                    .line_height(px(sk.btn_h))
                     .text_color(color)
                     .text_ellipsis()
                     .whitespace_nowrap()
@@ -1040,6 +1068,7 @@ fn menu(state: &AgentCrewState, sk: &Skin, cx: &mut Context<Gallery>) -> AnyElem
             .gap(px(8.))
             .cursor_pointer()
             .text_size(px(sk.item_font))
+            .line_height(px(sk.item_h))
             .text_color(sk.ink)
             .on_hover(cx.listener(move |g, on: &bool, _, cx| {
                 if *on && g.agent_crew.menu_hi != index {
@@ -1127,7 +1156,9 @@ pub(super) fn render(state: &AgentCrewState, look: Look, cx: &mut Context<Galler
     let rest: Vec<bool> = (0..n).map(|i| resting(state.shown_status(i))).collect();
     let mut links = Vec::new();
     let mut dots = Vec::new();
-    walk_links(project, 0, &slots, &colors, &rest, &mut links, &mut dots);
+    walk_links(
+        project, 0, &slots, &colors, &rest, &mut links, &mut dots, sk.hook, sk.join,
+    );
     let mut lights = Vec::new();
     for flight in &state.flights {
         if flight.hops.is_empty() {
@@ -1137,7 +1168,7 @@ pub(super) fn render(state: &AgentCrewState, look: Look, cx: &mut Context<Galler
             .hops
             .iter()
             .map(|hop| HopDraw {
-                segs: edge(hop.parent, hop.child, &slots),
+                segs: edge(hop.parent, hop.child, &slots, sk.hook, sk.join),
                 color: colors[hop.parent as usize],
                 back: hop.back,
                 delay: hop.delay,
@@ -1202,6 +1233,7 @@ pub(super) fn render(state: &AgentCrewState, look: Look, cx: &mut Context<Galler
         .gap(px(6.))
         .cursor_pointer()
         .text_size(px(sk.font))
+        .line_height(px(sk.proj_h))
         .font_weight(sk.name_w)
         .text_color(if sk.clean { sk.strong } else { sk.ink })
         .on_click(cx.listener(|g, _, _, cx| {

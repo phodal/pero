@@ -781,22 +781,22 @@ pub(super) fn layout_of(project: usize, heights: &[f32], card_w: f32, indent: f3
     slots
 }
 
-pub(super) fn edge(parent: u8, child: u8, slots: &[Slot]) -> Vec<Seg> {
+pub(super) fn edge(parent: u8, child: u8, slots: &[Slot], hook: f32, join: f32) -> Vec<Seg> {
     let p = slots[parent as usize];
     let c = slots[child as usize];
     if parent == 0 {
         wide_segs(p.x + p.w * 0.5, p.y + p.h, c.x + c.w * 0.5, c.y)
     } else {
-        side_segs(p.x, p.y + p.h, c.x, c.y).0
+        side_segs(p.x, p.y + p.h, c.x, c.y, hook, join).0
     }
 }
 
-fn dot_at(parent: usize, slots: &[Slot]) -> (f32, f32) {
+fn dot_at(parent: usize, slots: &[Slot], hook: f32) -> (f32, f32) {
     let p = slots[parent];
     if parent == 0 {
         (p.x + p.w * 0.5, p.y + p.h)
     } else {
-        (p.x + 21., p.y + p.h)
+        (p.x + hook, p.y + p.h)
     }
 }
 
@@ -857,14 +857,16 @@ pub(super) fn walk_links(
     rest: &[bool],
     links: &mut Vec<LinkDraw>,
     dots: &mut Vec<DotDraw>,
+    hook: f32,
+    join: f32,
 ) {
     for child in kids(project, parent) {
         links.push(LinkDraw {
-            segs: edge(parent as u8, child as u8, slots),
+            segs: edge(parent as u8, child as u8, slots, hook, join),
             color: colors[parent],
             rest: rest[child],
         });
-        let (x, y) = dot_at(parent, slots);
+        let (x, y) = dot_at(parent, slots, hook);
         if let Some(dot) = dots
             .iter_mut()
             .find(|d| (d.x - x).abs() < 0.5 && (d.y - y).abs() < 0.5)
@@ -877,7 +879,7 @@ pub(super) fn walk_links(
                 color: colors[parent],
             });
         }
-        walk_links(project, child, slots, colors, rest, links, dots);
+        walk_links(project, child, slots, colors, rest, links, dots, hook, join);
     }
 }
 
@@ -1130,7 +1132,7 @@ impl AgentCrewState {
         let mut hops = Vec::new();
         let mut t = 0.;
         for (parent, child, back) in hops_idx {
-            let len = segs_len(&edge(parent, child, &slots)).max(1.);
+            let len = segs_len(&edge(parent, child, &slots, 21., 21.)).max(1.);
             let dur = (len / 160. * 520.).clamp(380., 728.);
             hops.push(Hop {
                 parent,

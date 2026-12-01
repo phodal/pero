@@ -162,18 +162,20 @@ pub(super) fn wide_segs(
     ]
 }
 
-/// Side elbow from `(parent_x + 21, parent bottom)` into the child's left edge.
+/// Side elbow from `(parent_x + hook, parent bottom)` into the child at `child_y + join`.
 /// The dot sits on that start point.
 pub(super) fn side_segs(
     parent_x: f32,
     parent_bottom: f32,
     child_x: f32,
     child_y: f32,
+    hook: f32,
+    join: f32,
 ) -> (Vec<Seg>, f32, f32) {
-    let t = parent_x + 21.;
+    let t = parent_x + hook;
     let n = parent_bottom;
     let r = child_x;
-    let i = child_y + 21.;
+    let i = child_y + join;
     let o = 0_f32.max(8_f32.min((r - t) / 2.).min((i - n) / 2.));
     let segs = if r - t < 2. {
         vec![Seg::Line(t, n, t, child_y)]
@@ -478,6 +480,7 @@ fn paint_lights(bounds: Bounds<Pixels>, hops: &[HopDraw], elapsed: f32, window: 
         } else {
             (head - 44., head)
         };
+        let core = color.opacity(0.2);
         paint_span(origin, &hop.segs, len, a, b, 4., color.alpha(0.16), window);
         for i in 0..8 {
             let dash = 44. * (8 - i) as f32 / 8.;
@@ -486,7 +489,7 @@ fn paint_lights(bounds: Bounds<Pixels>, hops: &[HopDraw], elapsed: f32, window: 
             } else {
                 (head - dash, head)
             };
-            paint_span(origin, &hop.segs, len, a, b, 1.5, color.alpha(0.22), window);
+            paint_span(origin, &hop.segs, len, a, b, 1.5, core, window);
         }
     }
 }
@@ -634,7 +637,22 @@ fn paint_pixels(
         }
         let x = 2. + (i % 3) as f32 * 4.5;
         let y = 2. + (i / 3) as f32 * 4.5;
-        fill_rect(window, ox, oy, x, y, 3., 3., ink.alpha(op));
+        let (r, k) = (0.75, 0.75 * 0.552_284_8);
+        let (x1, y1) = (x + 3., y + 3.);
+        let corners = [
+            (x1 - r, y, x1, y + r, x1 - r + k, y, x1, y + k),
+            (x1, y1 - r, x1 - r, y1, x1, y1 - k, x1 - k, y1),
+            (x + r, y1, x, y1 - r, x + k, y1, x, y1 - k),
+            (x, y + r, x + r, y, x, y + k, x + k, y),
+        ];
+        let mut path = PathBuilder::fill();
+        path.move_to(pt(ox, oy, x + r, y));
+        for (lx, ly, ex, ey, ax, ay, bx, by) in corners {
+            path.line_to(pt(ox, oy, lx, ly));
+            path.cubic_bezier_to(pt(ox, oy, ex, ey), pt(ox, oy, ax, ay), pt(ox, oy, bx, by));
+        }
+        path.close();
+        paint(path, ink.alpha(op), window);
     }
 }
 
