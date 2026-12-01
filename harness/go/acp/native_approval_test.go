@@ -39,7 +39,7 @@ func TestNativeApprovalMetadataWireAuthority(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { h.Dispose(context.Background()); h.Drain(context.Background()) }()
-			descriptor := &harness.NativeApprovalDescriptor{Version: 1, Operation: "shell", Workspace: "/trusted", SandboxMode: "workspace-write", Enforcement: "required", Network: "deny"}
+			descriptor := &harness.NativeApprovalDescriptor{Version: 1, Operation: "shell", Workspace: "/trusted", SandboxMode: "workspace-write", Enforcement: "required", Network: "deny", Foreground: harness.NativeShellTarget{Command: "pwd", Workdir: "."}}
 			var unregister point.Dispose
 			tool := harness.Tool{Schema: harness.ToolSchema{Name: "fixture", InputSchema: json.RawMessage(`{"type":"object"}`)}, RequiresApproval: true, Execute: func(context.Context, json.RawMessage) (harness.ToolResult, error) {
 				bodies++
@@ -67,6 +67,7 @@ func TestNativeApprovalMetadataWireAuthority(t *testing.T) {
 				// delivered through the broker or serialized onto ACP.
 				tool.ApprovalReason = func(harness.ToolRequest) string {
 					descriptor.Workspace = "/mutated-after-copy"
+					descriptor.Foreground.Command = "mutated after copy"
 					return "fixture reason"
 				}
 			}
@@ -153,6 +154,10 @@ func TestNativeApprovalMetadataWireAuthority(t *testing.T) {
 							meta, ok := p["_meta"].(map[string]any)
 							if !ok {
 								t.Fatal("native metadata absent")
+							}
+							target := meta["pero.dev/native-shell-target"].(map[string]any)
+							if target["command"] != "pwd" || target["workdir"] != "." {
+								t.Fatalf("wrong foreground target: %v", target)
 							}
 							d := meta["pero.dev/native-approval"].(map[string]any)
 							if d["workspace"] != "/trusted" || d["version"] != float64(1) || d["operation"] != "shell" || d["network"] != "deny" || len(d) != 6 {

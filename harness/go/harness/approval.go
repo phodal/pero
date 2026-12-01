@@ -67,12 +67,19 @@ type ApprovalRequest struct {
 // It is not proof that a command has run. The executor must still enforce this
 // policy or fail closed after approval. Version 1 supports only strict shell.
 type NativeApprovalDescriptor struct {
-	Version     int    `json:"version"`
-	Operation   string `json:"operation"`
-	Workspace   string `json:"workspace"`
-	SandboxMode string `json:"sandbox_mode"`
-	Enforcement string `json:"enforcement"`
-	Network     string `json:"network"`
+	Version     int               `json:"version"`
+	Operation   string            `json:"operation"`
+	Workspace   string            `json:"workspace"`
+	SandboxMode string            `json:"sandbox_mode"`
+	Enforcement string            `json:"enforcement"`
+	Network     string            `json:"network"`
+	Foreground  NativeShellTarget `json:"-"`
+}
+
+// NativeShellTarget is the resolved foreground invocation disclosed for an owner decision.
+type NativeShellTarget struct {
+	Command string `json:"command"`
+	Workdir string `json:"workdir"`
 }
 
 type ApprovalHandler func(context.Context, ApprovalRequest) (ApprovalOutcome, error)
