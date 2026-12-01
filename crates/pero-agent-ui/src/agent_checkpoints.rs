@@ -1061,6 +1061,7 @@ fn rewind_btn(
         .bg(skin.card)
         .shadow(skin.shadow.clone())
         .text_size(px(12.))
+        .line_height(px(16.))
         .font_weight(skin.rewind_w)
         .text_color(skin.ink)
         .opacity(0.)
@@ -1092,6 +1093,7 @@ fn pill(label: String, fail: bool, skin: &Skin) -> AnyElement {
         .flex_shrink_0()
         .whitespace_nowrap()
         .text_size(px(skin.chip_font))
+        .line_height(px(skin.chip_h))
         .font_weight(FontWeight::MEDIUM);
     let el = if skin.clean {
         el.rounded(px(5.))
