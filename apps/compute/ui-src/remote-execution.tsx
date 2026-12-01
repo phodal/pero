@@ -63,6 +63,8 @@ const messages: AppMessages = {
   outputPending: { en: 'Outputs have not been collected. The remote directory is retained above; observe the original execution, then collect when it has stopped.', zh: '产物尚未收回。上方保留远程目录；请先读取原执行状态，确认停止后收集。' },
   outputMissing: { en: 'No output files were collected. Retained logs and the remote directory remain available for investigation.', zh: '未收集到产物文件。可使用保留的日志与远程目录继续检查。' },
   download: { en: 'Download original', zh: '下载原始产物' },
+  downloadEvidence: { en: 'Download evidence ZIP', zh: '下载证据 ZIP' },
+  retainedReference: { en: 'Retained at the execution site', zh: '保留在执行站点' },
   copy: { en: 'Copy fixed reference', zh: '复制固定引用' },
   copied: { en: 'Fixed reference copied.', zh: '已复制固定引用。' },
   copyFailed: { en: 'Clipboard unavailable. The reference remains shown below.', zh: '剪贴板不可用，固定引用仍显示在下方。' },
@@ -81,7 +83,7 @@ export type RemoteAttempt = {
   method?: string; samples?: number; repetitions?: number; useState: string;
   resources?: { tasks?: number; cpus: number; memory_mib: number; walltime_seconds: number };
   state: 'prepared' | 'preparation_failed' | 'running' | 'queued' | 'completed' | 'failed' | 'cancel_requested' | 'stopped' | 'unknown';
-  logs: { stdout: string; stderr: string }; outputs: { path: string; sha256: string; reference: string }[];
+  logs: { stdout: string; stderr: string }; outputs: { path: string; sha256: string; reference: string; copied?: boolean }[];
   error?: string; exitCode?: number; exitSignal?: number; jobId?: number; allocatedNodes?: string; collected: boolean; collectionComplete: boolean; account?: string; partition?: string;
 };
 type RemoteState = { available: boolean; error?: string; attempts: RemoteAttempt[]; gateway?: 'unavailable' | 'ready';
@@ -93,6 +95,7 @@ export function RemoteExecution({ active, clusters, selectedClusterId, onManage 
   const api = useAppApi(), { t } = useAppI18n(messages);
   const [state, setState] = useState<RemoteState | null>(null), [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
+  const [evidenceError, setEvidenceError] = useState<{ id: string; message: string }>();
   const [clusterId, setClusterId] = useState(selectedClusterId ?? ''), [opened, setOpened] = useState('');
   const [samples, setSamples] = useState('10000'), [repetitions, setRepetitions] = useState('1');
   const [uncertainSubmission, setUncertainSubmission] = useState('');
@@ -131,13 +134,16 @@ export function RemoteExecution({ active, clusters, selectedClusterId, onManage 
       }
     } finally { pending.current = false; setBusy(false); }
   }
-  async function download(output: RemoteAttempt['outputs'][number]) {
+  async function download(output?: RemoteAttempt['outputs'][number]) {
     if (pending.current || !attempt) return;
-    pending.current = true; setBusy(true); setError('');
+    pending.current = true; setBusy(true); setEvidenceError(undefined);
     try {
-      const artifact = await api.post<{ filename: string; sha256: string; base64: string }>('/api/remote', { operation: 'artifact', id: attempt.id, digest: output.sha256 });
-      downloadFile(artifact.filename, Uint8Array.from(atob(artifact.base64), character => character.charCodeAt(0)), 'application/octet-stream');
-    } catch (cause) { setError(String(cause)); }
+      const artifact = await api.post<{ filename: string; base64: string }>(
+        output ? '/api/remote' : '/api/remote/evidence',
+        output ? { operation: 'artifact', id: attempt.id, digest: output.sha256 } : { id: attempt.id },
+      );
+      downloadFile(artifact.filename, Uint8Array.from(atob(artifact.base64), character => character.charCodeAt(0)), output ? 'application/octet-stream' : 'application/zip');
+    } catch (cause) { setEvidenceError({ id: attempt.id, message: String(cause) }); }
     finally { pending.current = false; setBusy(false); }
   }
   function prepare() {
@@ -232,12 +238,16 @@ export function RemoteExecution({ active, clusters, selectedClusterId, onManage 
               {attempt.logs.stdout || attempt.logs.stderr ? <>{attempt.logs.stdout ? <pre className="compute-remote-log" aria-label="stdout">{attempt.logs.stdout}</pre> : null}
                 {attempt.logs.stderr ? <pre className="compute-remote-log" aria-label="stderr">{attempt.logs.stderr}</pre> : null}</> : <p className="compute-help">{t('noLogs')}</p>}
             </ContentSection> : null}
-            {attempt.state !== 'preparation_failed' ? <ContentSection id="compute-remote-outputs" title={t('outputs')}>
+            {attempt.state !== 'preparation_failed' ? <ContentSection id="compute-remote-outputs" title={t('outputs')}
+              actions={attempt.outputs.length ? <Button variant="ghost" disabled={disabled} onClick={() => void download()}>{t('downloadEvidence')}</Button> : null}>
+              {evidenceError?.id === attempt.id ? <Feedback kind="error" variant="block">{evidenceError.message}</Feedback> : null}
               {!attempt.collected ? <p className="compute-help">{t('outputPending')}</p> : !attempt.outputs.length ? <p className="compute-help">{t('outputMissing')}</p> : <>
-                <p className="compute-help">{t('outputHelp')}</p><ul className="compute-remote-outputs">{attempt.outputs.map(output => <li key={output.reference}>
+                <p className="compute-help">{t('outputHelp')}</p><ul className="compute-remote-outputs">{attempt.outputs.map(output => <li key={output.path}>
                   <MetadataList layout="stacked" items={[{ id: 'path', label: 'Path', value: output.path, format: 'code' },
                     { id: 'sha', label: 'SHA-256', value: output.sha256, format: 'code' }, { id: 'reference', label: 'Reference', value: output.reference, format: 'code' }]} />
-                  <div className="compute-report-actions"><Button disabled={disabled} onClick={() => void download(output)}>{t('download')}</Button>
+                  <div className="compute-report-actions">{output.copied === false
+                    ? <Badge tone="neutral">{t('retainedReference')}</Badge>
+                    : <Button disabled={disabled} onClick={() => void download(output)}>{t('download')}</Button>}
                   <Button onClick={() => void navigator.clipboard.writeText(output.reference).then(() => setNotice(t('copied')), () => setNotice(t('copyFailed')))}>{t('copy')}</Button></div>
                 </li>)}</ul></>}
             </ContentSection> : null}

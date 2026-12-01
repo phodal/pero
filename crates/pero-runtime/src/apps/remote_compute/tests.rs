@@ -175,6 +175,18 @@ fn app_remote_loopback_run_collect_restart_and_cancel() {
         assert!(status.is_success(), "{status}: {body}");
         body
     };
+    let export = |app: &mut AppProcess, id: &Value, name: &str| {
+        use base64::Engine;
+        let response = post(app, "/api/remote/evidence", json!({"id":id}));
+        let status = response.status();
+        let archive: Value = serde_json::from_str(&response.text().unwrap()).unwrap();
+        assert!(status.is_success(), "{status}: {archive}");
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(archive["base64"].as_str().unwrap())
+            .unwrap();
+        assert!(bytes.starts_with(b"PK\x03\x04"));
+        fs::write(data.join(name), bytes).unwrap();
+    };
     let saved: Value = serde_json::from_str(&post(
         &mut app,
         "/api/clusters",
@@ -251,9 +263,11 @@ fn app_remote_loopback_run_collect_restart_and_cancel() {
     let error = partial["error"].as_str().unwrap();
     assert!(error.contains("Frozen input changed after execution: uv.lock"));
     assert!(error.contains("result.json"));
+    export(&mut app, &id, "partial-evidence.zip");
     fs::write(result_path, result_bytes).unwrap();
     fs::write(lock_path, lock_bytes).unwrap();
     let collected = remote(&mut app, json!({"operation":"collect","id":id}));
+    export(&mut app, &id, "evidence.zip");
     let a = collected["attempts"]
         .as_array()
         .unwrap()

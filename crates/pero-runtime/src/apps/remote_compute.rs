@@ -114,6 +114,42 @@ impl Attempt {
         !self.outputs.is_empty() && self.collection_error.is_none()
     }
 
+    fn frozen_inputs(&self) -> Option<&[(String, ContentDigest)]> {
+        self.locked_script.as_deref().or_else(|| {
+            self.slurm
+                .as_ref()
+                .map(|s| s.frozen_files.as_slice())
+                .filter(|files| !files.is_empty())
+        })
+    }
+
+    fn evidence_names(&self) -> Vec<String> {
+        let mut names = vec!["stdout.log".into(), "stderr.log".into()];
+        if let Some(inputs) = self.frozen_inputs() {
+            names.extend(inputs.iter().map(|(name, _)| name.clone()));
+        } else {
+            names.extend(["input.json", "method.py", "entry.py"].map(str::to_owned));
+        }
+        if self.slurm.is_some() && self.input.is_none() {
+            names.extend(hpc::RESULTS.map(str::to_owned));
+        }
+        let completed = self
+            .process
+            .as_ref()
+            .is_some_and(|p| p.exit_code == Some(0))
+            || self
+                .batch_observation
+                .as_ref()
+                .is_some_and(|o| o.states.contains(&BatchState::Completed));
+        if completed && self.input.is_some() {
+            names.push("result.json".into());
+        }
+        if matches!(self.cluster.scheduler, Scheduler::Slurm) {
+            names.push("allocation.txt".into());
+        }
+        names
+    }
+
     /// Presentation of owner facts, never an independent execution transition.
     fn display_state(&self) -> &'static str {
         if self.submitted_at.is_none() {
@@ -340,7 +376,7 @@ impl Owner<'_> {
             "method": if a.input.is_none() { HPC_BUNDLE } else { "quadrature-v1" },
             "samples":a.input.as_ref().map(Quadrature::samples),"repetitions":a.input.as_ref().map(Quadrature::repetitions),"useState":use_state,"state":a.display_state(),"logs":{"stdout":logs("stdout.log"),"stderr":logs("stderr.log")},
             "resources":a.slurm.as_ref().map(|s| &s.constraints),
-            "outputs":a.outputs,"collected":!a.outputs.is_empty(),"collectionComplete":a.collection_complete(),"error":a.error.as_ref().or(a.collection_error.as_ref()),
+            "outputs":a.outputs,"expectedEvidence":a.evidence_names(),"collected":!a.outputs.is_empty(),"collectionComplete":a.collection_complete(),"error":a.error.as_ref().or(a.collection_error.as_ref()),
             "exitCode":a.process.as_ref().and_then(|p| p.exit_code).or_else(|| exit.map(|e| e.code)),
             "exitSignal":exit.map(|e| e.signal).filter(|&signal| signal > 0),
             "jobId":reported_job_id(a.batch.as_ref().map(|b| b.job_id)),
@@ -690,43 +726,18 @@ impl Owner<'_> {
                     if !stopped {
                         return Err("Outputs are not fixed while the original execution may still be running; remote path retained".into());
                     }
-                    let mut names = vec!["stdout.log".into(), "stderr.log".into()];
-                    let frozen_inputs = a.locked_script.as_deref().or_else(|| {
-                        a.slurm
-                            .as_ref()
-                            .map(|s| s.frozen_files.as_slice())
-                            .filter(|files| !files.is_empty())
-                    });
-                    if let Some(inputs) = frozen_inputs {
-                        names.extend(inputs.iter().map(|(name, _)| name.clone()));
-                    } else {
-                        names.extend(["input.json", "method.py", "entry.py"].map(str::to_owned));
-                    }
-                    if a.slurm.is_some() && a.input.is_none() {
-                        names.extend(hpc::RESULTS.map(str::to_owned));
-                    }
-                    let completed = a.process.as_ref().is_some_and(|p| p.exit_code == Some(0))
-                        || a.batch_observation
-                            .as_ref()
-                            .is_some_and(|o| o.states.contains(&BatchState::Completed));
-                    if completed && a.input.is_some() {
-                        names.push("result.json".into());
-                    }
-                    if matches!(a.cluster.scheduler, Scheduler::Slurm) {
-                        names.push("allocation.txt".into());
-                    }
                     let transport = self.transport(&a.cluster)?;
                     let directory = self.data.join(".remote/artifacts").join(id.as_str());
                     fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
                     let mut missing = vec![];
-                    for name in names {
+                    for name in a.evidence_names() {
                         if a.outputs.iter().any(|o| o.path == name) {
                             continue;
                         }
                         match transport.collect(&a.directory, &[name]) {
                             Ok(files) => {
                                 for file in files {
-                                    if let Some(expected) = frozen_inputs.and_then(|inputs| {
+                                    if let Some(expected) = a.frozen_inputs().and_then(|inputs| {
                                         inputs
                                             .iter()
                                             .find(|(name, _)| *name == file.name)

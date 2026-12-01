@@ -55,6 +55,13 @@ the independent physical checks. Run `python3 -I verify.py DIRECTORY` with the
 collected verifier and evidence files. If the controller or required OpenFOAM
 environment is unavailable, the gateway shows the failed probe before submission.
 
+**Download evidence ZIP** packages the selected attempt's collected evidence
+and lists missing files and retained references in its manifest. Extract the
+archive and run `python3 -I verify.py .` for file verification. The OpenFOAM
+archive also includes `check-openfoam.py` for the physical and numerical checks.
+The manifest keeps the original digest for files whose exported copy hides the
+attempt directory. **Download original** still gives the collected source bytes.
+
 **Owner receipts** reads the existing `executions/` directory. Submission and
 later scheduler observation replace the same owner receipt, rather than creating
 another Run database. It is not a site-wide queue listing. **Experiment reports**
