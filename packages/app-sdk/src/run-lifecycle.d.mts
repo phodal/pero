@@ -6,6 +6,9 @@ export interface RunObservationRequest {
   knownStatus?: string;
 }
 
+export function controlPlaneRunObserve(project: string, run: { id: string; generation: number },
+  call: { operation: 'status' | 'events'; requestId: string; cursor?: number }): RunObservationRequest;
+
 export interface RunObservation {
   status: string;
   outcome: string;

@@ -1,18 +1,27 @@
-import { signal, View, WebView, windowSize } from 'nsh';
+import { Clipboard, signal, View, WebView, windowSize } from 'nsh';
 import { Action, colors, DetailsSheet, DetailValue, ios, Label, MoreMenu } from './ui';
 
-export type PaperSource = { html: string; digest: string; title?: string; id?: string; app?: string };
+export type PaperSource = { html: string; digest: string; title?: string; id?: string; app?: string; artifactReference?: string };
 
 export function PaperReader(props: {
   source: PaperSource; back: () => void; backLabel?: string; closeLabel?: string;
 }) {
   const details = signal(false);
   const error = signal(false);
+  const copyStatus = signal('');
   const title = () => props.source.title ?? 'Paper';
   const sourceDetails = () => <>
     <If when={props.source.app}>{(app) => <DetailValue label="App" value={app()} />}</If>
     <If when={props.source.id}>{(id) => <DetailValue label="Paper ID" value={id()} />}</If>
     <DetailValue label="Revision SHA-256" value={props.source.digest} />
+    <If when={props.source.artifactReference}>{reference => <View style={{ gap: 6 }}>
+      <Action text="Copy Notebook reference" onPress={async () => {
+        const result = await Clipboard.writeText(reference());
+        copyStatus.set(result === 'written' ? 'Reference copied.' : result === 'requested' ? 'Copy requested.' : 'Select and copy the reference below.');
+      }} />
+      <If when={copyStatus()}>{status => <Label text={status()} tone="muted" />}</If>
+      <If when={copyStatus().startsWith('Select')}><DetailValue label="Artifact reference" value={reference()} /></If>
+    </View>}</If>
   </>;
 
   return <View style={{ flex: 1, minHeight: 0 }}>

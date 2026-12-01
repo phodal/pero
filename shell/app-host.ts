@@ -1,10 +1,14 @@
+import { runArtifactLocation } from '../packages/app-sdk/src/run-artifact.ts';
 import { createCapabilityClient, createCapabilitySnapshot } from '../packages/app-sdk/src/capability-client.mjs';
 import { dispatchRemoteResearchRun, observeRemoteRun, remotePaperTransport } from '../packages/app-sdk/src/remote-research.mjs';
 import { stageRemotePaper, type DeviceProvider } from '../packages/app-sdk/src/device-files.mjs';
 import { readPaperResource } from '../packages/app-sdk/src/resource-read.mjs';
-import type { ResearchDispatch, ResearchDispatchRequest, RunObservation, RunObservationRequest } from '../packages/app-sdk/src/run-lifecycle.mjs';
+import type { ResearchDispatch, ResearchDispatchRequest, RunObservation } from '../packages/app-sdk/src/run-lifecycle.mjs';
 import type { Artifact, ArtifactFile, ArtifactPage, Detail, GitHubStatus, Identity, Run, RunEvent, Task, TaskPage, Worker } from '../protocol/generated/remote.ts';
 
+import { controlPlaneRunObserve } from '../packages/app-sdk/src/run-lifecycle.mjs';
+
+export { controlPlaneRunObserve };
 export type { Artifact, ArtifactFile, Detail, GitHubStatus, Run, RunObservation, Task, Worker };
 export type RunDraft = Omit<ResearchDispatchRequest, 'project'>;
 export type RunObserve = { requestId: string; operation: 'status' | 'events'; cursor?: number };
@@ -94,19 +98,6 @@ export function retainedObserveCursor(firstSeq?: number | null, previous?: numbe
   if (previous != null) return previous;
   if (firstSeq != null && firstSeq > 1) return firstSeq - 1;
   return undefined;
-}
-
-export function controlPlaneRunObserve(project: string, run: Pick<Run, 'id' | 'generation'>, call: RunObserve): RunObservationRequest {
-  return {
-    binding: {
-      kind: 'control_plane_run', ownerHost: 'control-plane', project,
-      id: run.id, generation: run.generation, scope: project,
-    },
-    request: {
-      operation: call.operation, requestId: call.requestId, inputHash: call.operation,
-      generation: run.generation, ...(call.cursor != null ? { cursor: call.cursor } : {}),
-    },
-  };
 }
 
 export async function dispatchClaimedTask(
@@ -534,9 +525,13 @@ export async function connectAppHost(input: string, token: string) {
     async artifacts(run: string) {
       return clientArtifacts(await (await get(`runs/${part(run)}/artifacts`)).json());
     },
-    async readArtifact(run: string, artifact: Artifact, file: ArtifactFile) {
-      const response = await get(`runs/${part(run)}/artifacts/${part(artifact.id)}/files/${part(file.id)}`);
-      return verifiedArtifactBytes(await response.arrayBuffer(), file);
+    async readArtifact(project: string, run: Run, artifact: Artifact, file: ArtifactFile) {
+      if (artifact.phase !== 'committed' || artifact.run_id !== run.id || artifact.generation !== run.generation || run.spec.project_id !== project) {
+        throw new Error('This artifact does not belong to the selected Run.');
+      }
+      const response = await get(`runs/${part(run.id)}/artifacts/${part(artifact.id)}/files/${part(file.id)}`);
+      const bytes = await verifiedArtifactBytes(await response.arrayBuffer(), file);
+      return { bytes, reference: runArtifactLocation(origin, project, artifact, file) };
     },
     async webSources(project: string) {
       return clientWebSources(await (await get(`projects/${part(project)}/web-sources`)).json());

@@ -542,12 +542,13 @@ function RunDetails(props: {
     reading.set(true);
     previewError.set('');
     try {
-      const bytes = await props.host.readArtifact(props.run.id, artifact, file);
+      const { bytes, reference } = await props.host.readArtifact(props.project, props.run, artifact, file);
       props.openViewer({
         html: viewerDocument({ name, bytes, digest: file.sha256.replace(/^sha256:/, '') }, ios, paperDocument),
         digest: file.sha256.replace(/^sha256:/, ''),
         title: name,
         app: 'Scientific Viewer',
+        artifactReference: reference,
       });
     } catch (err) {
       previewError.set(err instanceof Error ? err.message : 'Could not open artifact.');
