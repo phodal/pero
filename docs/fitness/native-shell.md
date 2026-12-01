@@ -134,3 +134,5 @@ Chromium 与 UIKit WebView 显示同一修订。浏览器提交和 iPad 重开�
 Android 15 / API 35 模拟器使用系统安装的 Chrome 124，在 412 CSS px 宽窗口打开 `battery-handoff`。第二位成员从 Paper Agent 的批注返回 Chen 等人论文第 2/23 页，画布高亮与 owner 保存的矩形一致。随后在 Source details 保存该修订，切断浏览器网络，重新打开 23 页原文并从第 1 页翻至第 2 页。原文 SHA-256 为 `4e6f5271cc7e43bfc027133741358e08d0ef177bd7543a4c8b3127c80100bb9f`。[批注及账号隔离](shared-paper-highlights.md)
 
 同一 Android Chrome 打开研究 Run `run_4b4b18c2e6bb03f86b2cc5baabb10e54` 的 `result.jsonl`，在 SVG 中触选末点并读取 600 s、3.4669651266763566 V。表格的 61 组数值和原件一致，曲线所在文档宽 412 CSS px，无横向溢出。[原件与图表验收](native-shell-scientific-curves.md)
+
+[从 Chen2020 论文、iPad 派发和手机曲线到 Notebook Finding 的同一条运行](native-shell-chen-handoff.md)。
