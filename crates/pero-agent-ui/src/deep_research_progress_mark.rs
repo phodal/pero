@@ -238,7 +238,7 @@ pub(super) fn dash(color: Hsla) -> AnyElement {
                 let a0 = i as f32 * PI / 4. + 0.08;
                 let a1 = a0 + PI / 6.5;
                 let mut path = pen(1.25 * s);
-                arc(&mut path, 6., 6., 4.6, a0, a1, &at);
+                arc(&mut path, 6., 6., 5.375, a0, a1, &at);
                 paint(path, color, window);
             }
         },

@@ -15,7 +15,7 @@ use gpui_kit::*;
 use std::time::Duration;
 const GAP: f32 = 36.;
 const HEAD: f32 = 24.;
-const ROW: f32 = 30.;
+const ROW: f32 = 36.;
 const SEC_H: f32 = 61.;
 const SEC_GAP: f32 = 6.;
 const COL: f32 = HEAD + 4. + 5. * SEC_H + 4. * SEC_GAP;
@@ -519,7 +519,7 @@ fn skin(clean: bool) -> Skin {
         blue: hue(0x0060e2c7),
         blue_fg: hue(0x0060e2ff),
         blue_bg: hue(0x0060e20f),
-        wire: hue(0x0060e24c),
+        wire: hue(0x0060e24d),
         ok: hue(0x346e4cff),
         ok_bg: hue(0x5fc88a29),
         mark_bg: hue(0xe8b00047),
@@ -616,6 +616,7 @@ fn header(state: &DeepResearchProgressState, sk: &Skin, cx: &mut Context<Gallery
             .bg(sk.ok_bg)
             .text_color(sk.ok)
             .font_weight(FontWeight::MEDIUM)
+            .line_height(px(22.))
             .flex()
             .items_center()
     } else if sk.clean {
@@ -625,6 +626,7 @@ fn header(state: &DeepResearchProgressState, sk: &Skin, cx: &mut Context<Gallery
     };
     let mut model = div()
         .h(px(22.))
+        .line_height(px(22.))
         .flex()
         .items_center()
         .gap(px(5.))
@@ -757,10 +759,12 @@ fn sources(
     let more = state.sources.len() as f32 * ROW + scroll - LIST_H > 4.;
     let mut head = div()
         .h(px(HEAD))
+        .line_height(px(HEAD))
         .px(px(6.))
         .flex()
         .items_center()
         .justify_between()
+        .gap(px(8.))
         .text_size(px(if sk.clean { 12. } else { 11. }))
         .text_color(sk.muted)
         .child(if sk.clean { "Sources" } else { "SOURCES" });
@@ -770,6 +774,7 @@ fn sources(
     if state.reading_ix().is_some() && state.run == Run::Running {
         let mut pill = div()
             .h(px(18.))
+            .line_height(px(18.))
             .px(px(6.))
             .flex()
             .items_center()
@@ -981,8 +986,9 @@ fn source_row(
         )
         .child(
             div()
-                .w(px(14.))
+                .min_w(px(14.))
                 .h(px(14.))
+                .line_height(px(14.))
                 .flex_shrink_0()
                 .flex()
                 .items_center()
@@ -1016,7 +1022,10 @@ fn popover(
                     .overflow_hidden()
                     .text_ellipsis()
                     .whitespace_nowrap()
+                    .h(px(18.))
                     .px(px(6.))
+                    .flex()
+                    .items_center()
                     .rounded(if sk.clean { px(5.) } else { px(999.) })
                     .bg(sk.tag)
                     .text_color(sk.text)
@@ -1156,6 +1165,7 @@ fn report(
 ) -> AnyElement {
     let mut head = div()
         .h(px(HEAD))
+        .line_height(px(HEAD))
         .px(px(6.))
         .flex()
         .items_center()
@@ -1203,6 +1213,7 @@ fn section(
         .id(format!("dr-sec-{}", ix))
         .relative()
         .h(px(SEC_H))
+        .py(px(10.))
         .px(px(10.))
         .pl(px(12.))
         .rounded(px(if sk.clean { 10. } else { 12. }))
@@ -1315,28 +1326,33 @@ fn section(
         let src = &CATALOG[*cat];
         let first = n == 0;
         let full = src.full;
-        let mut shadows = vec![shade(0., 0., 0., 1.5, ring_color, false)];
-        if full {
-            shadows.extend([
+        let tile_shadow = if full {
+            vec![
                 shade(0., 0., 0., 0.5, hue(0x0000001f), true),
                 shade(0., 1., 2., 0., hue(0x0000000f), false),
-            ]);
+            ]
         } else {
-            shadows.extend([
+            vec![
                 shade(0., 0., 0., 0.5, hue(0x00000014), false),
                 shade(0., 1., 2., 0., hue(0x0000000f), false),
-            ]);
-        }
+            ]
+        };
         cites.push(
             div()
                 .ml(px(if first { 0. } else { -5. }))
                 .size(px(18.))
                 .flex_shrink_0()
                 .rounded(px(6.))
-                .bg(hue(0xffffffff))
-                .overflow_hidden()
-                .shadow(shadows)
-                .child(logo_fill(src.logo, full))
+                .shadow(vec![shade(0., 0., 0., 1.5, ring_color, false)])
+                .child(
+                    div()
+                        .size_full()
+                        .rounded(px(5.))
+                        .bg(hue(0xffffffff))
+                        .overflow_hidden()
+                        .shadow(tile_shadow)
+                        .child(logo_fill(src.logo, full)),
+                )
                 .with_animation(
                     format!("dr-cite-{ix}-{}-{}", src.id, state.epoch),
                     Animation::new(Duration::from_millis(520)),
@@ -1393,9 +1409,12 @@ fn section(
                             } else {
                                 hue(0xffffffff)
                             })
+                            .h(px(18.))
                             .text_size(px(11.))
                             .line_height(px(18.))
                             .font_weight(FontWeight::MEDIUM)
+                            .flex()
+                            .items_center()
                             .child("Deeper"),
                     )
                 })
@@ -1508,7 +1527,7 @@ fn section_chrome(status: SecStatus, now: bool, sk: &Skin) -> (Hsla, Option<Vec<
         }
         if now {
             return (
-                hue(0xf5f9feff),
+                hue(0xf7fafefd),
                 Some(vec![
                     shade(0., 0., 0., 0.5, hue(0x0060e23c), false),
                     shade(0., 2., 8., -2., hue(0x0060e224), false),
@@ -1541,7 +1560,7 @@ fn cite_ring(status: SecStatus, now: bool, sk: &Skin) -> Hsla {
     if status == SecStatus::Done {
         hue(0xe5f6ecff)
     } else if now {
-        hue(0xebf2fdff)
+        hue(0xeff5fdfb)
     } else {
         sk.fill
     }
@@ -1620,6 +1639,7 @@ fn footer(state: &DeepResearchProgressState, sk: &Skin, cx: &mut Context<Gallery
         if !sk.clean {
             ring_row = ring_row
                 .h(px(26.))
+                .line_height(px(26.))
                 .pl(px(7.))
                 .pr(px(10.))
                 .rounded(px(999.))
@@ -1653,13 +1673,23 @@ fn stat(kind: Icon, label: &str, value: String, rest: Option<String>, sk: &Skin)
     } else {
         FontWeight::SEMIBOLD
     };
+    let glyph = icon(kind, 14., sk.muted);
+    let glyph = if sk.clean {
+        glyph
+    } else {
+        div()
+            .ml(px(-2.))
+            .flex_shrink_0()
+            .child(glyph)
+            .into_any_element()
+    };
     let mut row = div()
         .flex()
         .items_center()
         .gap(px(6.))
         .text_size(px(12.))
         .whitespace_nowrap()
-        .child(icon(kind, 14., sk.muted))
+        .child(glyph)
         .child(div().child(label.to_string()))
         .child(
             div()
@@ -1680,6 +1710,7 @@ fn stat(kind: Icon, label: &str, value: String, rest: Option<String>, sk: &Skin)
     if !sk.clean {
         row = row
             .h(px(26.))
+            .line_height(px(26.))
             .px(px(10.))
             .rounded(px(999.))
             .bg(sk.card)
@@ -1701,6 +1732,7 @@ fn action(
     let mut btn = div()
         .id(id.to_string())
         .h(px(if sk.clean { 28. } else { 30. }))
+        .line_height(px(if sk.clean { 28. } else { 30. }))
         .px(px(if sk.clean { 10. } else { 14. }))
         .rounded(px(if sk.clean { 8. } else { 999. }))
         .flex()
