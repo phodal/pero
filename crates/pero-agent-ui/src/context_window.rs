@@ -331,6 +331,23 @@ fn hue(color: u32) -> Hsla {
     rgba(color).into()
 }
 
+fn clean_card_shadow() -> Vec<BoxShadow> {
+    vec![
+        BoxShadow::new(px(0.), px(0.), hue(0x0000000f)).spread_radius(px(0.5)),
+        BoxShadow::new(px(0.), px(1.), hue(0x0000001a))
+            .blur_radius(px(1.))
+            .spread_radius(px(-1.)),
+        BoxShadow::new(px(0.), px(1.), hue(0x0000000d)).blur_radius(px(2.)),
+    ]
+}
+
+fn default_card_shadow() -> Vec<BoxShadow> {
+    vec![
+        BoxShadow::new(px(0.), px(0.), hue(0xecececff)).spread_radius(px(1.)),
+        BoxShadow::new(px(0.), px(1.), hue(0x0000000a)).blur_radius(px(2.)),
+    ]
+}
+
 fn fmt_short(n: u32) -> String {
     let n = n as f64;
     let raw = if n >= 99_995_000_000. {
@@ -415,10 +432,7 @@ pub(super) fn context_window_view(
             .w(px(360.))
             .rounded(px(10.))
             .bg(hue(0xffffffff))
-            .shadow(vec![
-                BoxShadow::new(px(0.), px(1.), hue(0x0000000d)).blur_radius(px(2.)),
-                BoxShadow::new(px(0.), px(0.), hue(0x0000000f)),
-            ])
+            .shadow(clean_card_shadow())
     } else {
         div()
             .w(px(360.))
@@ -431,9 +445,7 @@ pub(super) fn context_window_view(
         .when(!clean, |el| {
             el.rounded(px(16.))
                 .bg(hue(0xffffffff))
-                .shadow(vec![
-                    BoxShadow::new(px(0.), px(1.), hue(0x0a000000)).blur_radius(px(2.))
-                ])
+                .shadow(default_card_shadow())
         })
         .px(px(if clean { 16. } else { 14. }))
         .pt(px(if clean { 14. } else { 12. }))
@@ -454,6 +466,7 @@ pub(super) fn context_window_view(
         .id("context-window-root")
         .font_family("Inter")
         .text_size(px(13.))
+        .line_height(px(20.))
         .text_color(hue(if clean { 0x000000e0 } else { 0x404040ff }))
         .on_click(cx.listener(|this, _, _, cx| {
             this.context_window.demo_paused = true;
@@ -466,36 +479,41 @@ pub(super) fn context_window_view(
 
 fn head(clean: bool) -> impl IntoElement {
     let muted = hue(if clean { 0x0000009c } else { 0x8f8f8fff });
-    let chip_bg = hue(if clean { 0x00000008 } else { 0xf4f4f5ff });
+    let chip_bg = hue(if clean { 0x0000000f } else { 0xf4f4f5ff });
+    let mut model = div()
+        .h(px(20.))
+        .max_w(relative(0.62))
+        .pl(px(6.))
+        .pr(px(if clean { 6. } else { 7. }))
+        .rounded(px(5.))
+        .bg(chip_bg)
+        .flex()
+        .items_center()
+        .gap(px(5.))
+        .text_size(px(11.))
+        .line_height(px(20.))
+        .text_color(muted)
+        .child(div().size(px(12.)).bg(hue(0xd97757ff)))
+        .child(div().text_ellipsis().line_height(px(20.)).child(MODEL));
+    if clean {
+        model = model.font_weight(FontWeight::MEDIUM);
+    }
     div()
         .flex()
         .items_center()
         .justify_between()
         .gap(px(10.))
+        .min_h(px(if clean { 20. } else { 22. }))
         .child(
             div()
                 .text_size(px(13.))
+                .line_height(px(20.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(hue(if clean { 0x000000ff } else { 0x404040ff }))
                 .text_ellipsis()
                 .child("Context window"),
         )
-        .child(
-            div()
-                .h(px(20.))
-                .max_w(px(200.))
-                .px(px(6.))
-                .rounded(px(if clean { 5. } else { 5. }))
-                .bg(chip_bg)
-                .flex()
-                .items_center()
-                .gap(px(5.))
-                .text_size(px(11.))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(muted)
-                .child(div().size(px(12.)).rounded(px(3.)).bg(hue(0xd97757ff)))
-                .child(div().text_ellipsis().child(MODEL)),
-        )
+        .child(model)
 }
 
 fn figure(
@@ -519,51 +537,77 @@ fn figure(
     } else {
         (state.shown_used, format!("of {} tokens", fmt_short(LIMIT)))
     };
-    div()
+    let row = div()
         .mt(px(if clean { 10. } else { 8. }))
         .flex()
-        .items_center()
-        .gap(px(if clean { 8. } else { 7. }))
-        .child(
-            div()
-                .text_size(px(24.))
-                .font_weight(if clean {
-                    FontWeight::MEDIUM
-                } else {
-                    FontWeight::SEMIBOLD
-                })
-                .text_color(strong)
-                .child(fmt_short(figure_tokens.round() as u32)),
-        )
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .pt(px(if clean { 4. } else { 0. }))
-                .text_size(px(12.))
-                .text_color(muted)
-                .text_ellipsis()
-                .child(of_label),
-        )
-        .child(pill(pct, lv, clean))
+        .gap(px(if clean { 8. } else { 7. }));
+    let row = if clean {
+        row.items_center()
+    } else {
+        row.items_baseline()
+    };
+    row.child(
+        div()
+            .text_size(px(24.))
+            .line_height(px(if clean { 32. } else { 30. }))
+            .font_weight(if clean {
+                FontWeight::MEDIUM
+            } else {
+                FontWeight::SEMIBOLD
+            })
+            .text_color(strong)
+            .child(fmt_short(figure_tokens.round() as u32)),
+    )
+    .child(
+        div()
+            .flex_1()
+            .min_w_0()
+            .pt(px(if clean { 4. } else { 0. }))
+            .text_size(px(if clean { 12. } else { 12.5 }))
+            .line_height(px(if clean { 16. } else { 20. }))
+            .text_color(muted)
+            .text_ellipsis()
+            .child(of_label),
+    )
+    .child(pill(pct, lv, clean))
 }
 
-fn pill(pct: u32, lv: &str, clean: bool) -> impl IntoElement {
-    let (bg, fg) = match lv {
-        "warn" if clean => (0x1ee8b000, 0x8f6c00ff),
-        "full" if clean => (0x14f04438, 0xf04438ff),
-        "warn" => (0x24e8b000, 0xb25e00ff),
-        "full" => (0x1af04438, 0xc4320aff),
-        _ if clean => (0x00000008, 0x0000009c),
-        _ => (0x00000000, 0x8f8f8fff),
+fn pill(pct: u32, lv: &str, clean: bool) -> AnyElement {
+    let fg = match lv {
+        "warn" if clean => 0x8f6c00ff,
+        "full" if clean => 0xf04438ff,
+        "warn" => 0xb25e00ff,
+        "full" => 0xc4320aff,
+        _ if clean => 0x0000009c,
+        _ => 0x8f8f8fff,
     };
-    div()
-        .h(px(20.))
-        .when(clean, |el| el.px(px(6.)).rounded(px(5.)).bg(hue(bg)))
-        .text_size(px(12.))
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(hue(fg))
-        .child(format!("{pct}%"))
+    if clean {
+        let bg = match lv {
+            "warn" => 0xe8b0001f,
+            "full" => 0xf0443814,
+            _ => 0x0000000f,
+        };
+        div()
+            .h(px(20.))
+            .px(px(6.))
+            .rounded(px(5.))
+            .bg(hue(bg))
+            .flex()
+            .items_center()
+            .text_size(px(12.))
+            .line_height(px(20.))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(hue(fg))
+            .child(format!("{pct}%"))
+            .into_any_element()
+    } else {
+        div()
+            .text_size(px(12.5))
+            .line_height(px(20.))
+            .text_color(hue(fg))
+            .child(format!("{pct}%"))
+            .into_any_element()
+    }
 }
 
 fn field_grid(
@@ -577,8 +621,10 @@ fn field_grid(
     let free = hue(if clean { 0x0000000f } else { 0xededf0ff });
     let dim_opacity = if clean { 0.25 } else { 0.22 };
     let gap = px(2.);
-    let cell = px(7.25);
-    let radius = if clean { px(2.) } else { px(2.) };
+    let field = if clean { 328. } else { 324. };
+    let cell_px = (field - 2. * (COLS - 1) as f32) / COLS as f32;
+    let cell = px(cell_px);
+    let radius = if clean { px(2.) } else { px(cell_px * 0.26) };
     let busy_chat = compacting == Some("chat");
     let mut rows: Vec<AnyElement> = Vec::new();
     for row in 0..(CELLS / COLS) {
@@ -598,7 +644,6 @@ fn field_grid(
                 .when(part.is_none(), |e| e.bg(free))
                 .when(part.is_some(), |e| e.bg(color.unwrap()))
                 .when(dim, |e| e.opacity(dim_opacity))
-                .when(on, |e| e.border_1().border_color(hue(0xffffffaa)))
                 .cursor_pointer();
             if let Some(p) = part {
                 let pid = PARTS[p].id;
@@ -617,7 +662,7 @@ fn field_grid(
                         cx.notify();
                     }));
             }
-            if busy {
+            if busy && !clean {
                 let delay = i as f32 * 0.04;
                 cells.push(
                     el.with_animation(
@@ -626,11 +671,7 @@ fn field_grid(
                         move |cell, delta| {
                             let phase = (delta + delay).fract();
                             let wave = (phase * std::f32::consts::TAU).sin();
-                            let mid = if clean {
-                                1. - 0.18 * ((wave + 1.) * 0.5)
-                            } else {
-                                1. - 0.44 * ((wave + 1.) * 0.5)
-                            };
+                            let mid = 1. - 0.72 * ((wave + 1.) * 0.5);
                             cell.opacity(mid)
                         },
                     )
@@ -737,7 +778,7 @@ fn part_row(
         .child(
             div()
                 .size(px(if clean { 8. } else { 7. }))
-                .rounded(px(if clean { 2. } else { 2. }))
+                .rounded(px(if clean { 2. } else { 7. * 0.26 }))
                 .bg(hue(swatch)),
         )
         .child(
@@ -746,9 +787,14 @@ fn part_row(
                 .min_w_0()
                 .flex()
                 .items_center()
-                .gap(px(2.))
+                .gap(px(if clean { 2. } else { 3. }))
                 .text_color(ink)
-                .child(div().text_ellipsis().child(part.label))
+                .child(
+                    div()
+                        .text_ellipsis()
+                        .line_height(px(if clean { 32. } else { 30. }))
+                        .child(part.label),
+                )
                 .when(has_items, |el| {
                     el.child(
                         div()
@@ -756,6 +802,7 @@ fn part_row(
                             .flex()
                             .items_center()
                             .justify_center()
+                            .line_height(px(16.))
                             .text_color(hue(if clean { 0x00000072 } else { 0x8f8f8fff }))
                             .child(if open { "⌃" } else { "⌄" }),
                     )
@@ -768,8 +815,11 @@ fn part_row(
             div()
                 .min_w(px(52.))
                 .text_align(TextAlign::Right)
-                .text_size(px(12.))
-                .text_color(if state.hover == Some(part.id) {
+                .text_size(px(13.))
+                .line_height(px(if clean { 32. } else { 30. }))
+                .text_color(if !clean {
+                    hue(0x171717ff)
+                } else if state.hover == Some(part.id) {
                     ink
                 } else {
                     muted
@@ -801,7 +851,7 @@ fn compact_button(
     let ink = hue(if clean { 0x000000e0 } else { 0x171717ff });
     let ok = hue(if clean { 0x1e8a4fff } else { 0x1e8a4fff });
     let (bg, fg) = if done && clean {
-        (hue(0x145fc88a), ok)
+        (hue(0x5fc88a14), ok)
     } else if done {
         (hue(0x00000000), ok)
     } else if busy {
@@ -809,19 +859,25 @@ fn compact_button(
     } else {
         (hue(0x00000000), muted)
     };
-    div()
+    let mut button = div()
         .id(format!("cwc-compact-{}", part.id))
         .h(px(if clean { 24. } else { 22. }))
-        .px(px(6.))
+        .pl(px(if clean { 6. } else { 5. }))
+        .pr(px(if clean { 8. } else { 6. }))
+        .mr(px(if clean { -8. } else { -10. }))
         .rounded(px(if clean { 6. } else { 7. }))
         .flex()
         .items_center()
-        .gap(px(4.))
+        .gap(px(if clean { 4. } else { 5. }))
         .bg(bg)
         .text_size(px(12.))
-        .font_weight(FontWeight::MEDIUM)
+        .line_height(px(if clean { 24. } else { 22. }))
         .text_color(fg)
-        .cursor_pointer()
+        .cursor_pointer();
+    if clean {
+        button = button.font_weight(FontWeight::MEDIUM);
+    }
+    button
         .when(busy || state.compacting.is_some(), |el| el.opacity(1.))
         .when(state.compacting.is_some() && !busy, |el| el.opacity(0.5))
         .on_click(cx.listener(move |this, _, _, cx| {
@@ -832,28 +888,36 @@ fn compact_button(
             }
             cx.notify();
         }))
-        .child(if busy {
+        .child({
+            let mark = if busy {
+                div()
+                    .size(px(if clean { 11. } else { 12. }))
+                    .rounded(px(99.))
+                    .border(px(if clean { 1.25 } else { 1.5 }))
+                    .border_color(hue(if clean { 0x0000000f } else { 0xecececff }))
+                    .with_animation(
+                        "cwc-compact-spin",
+                        Animation::new(Duration::from_millis(700)).repeat(),
+                        move |el, delta| {
+                            let spin = (delta * std::f32::consts::TAU).sin().abs();
+                            el.border_color(
+                                hue(if clean { 0x0060e2c3 } else { 0x171717ff })
+                                    .opacity(0.35 + 0.65 * spin),
+                            )
+                        },
+                    )
+                    .into_any_element()
+            } else if done {
+                "✓".into_any_element()
+            } else {
+                "⇅".into_any_element()
+            };
             div()
-                .size(px(11.))
-                .rounded(px(99.))
-                .border_1()
-                .border_color(hue(if clean { 0x00000014 } else { 0xecececff }))
-                .with_animation(
-                    "cwc-compact-spin",
-                    Animation::new(Duration::from_millis(700)).repeat(),
-                    move |el, delta| {
-                        let spin = (delta * std::f32::consts::TAU).sin().abs();
-                        el.border_color(
-                            hue(if clean { 0x0060e2c3 } else { 0x171717ff })
-                                .opacity(0.35 + 0.65 * spin),
-                        )
-                    },
-                )
-                .into_any_element()
-        } else if done {
-            "✓".into_any_element()
-        } else {
-            "⇅".into_any_element()
+                .size(px(12.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(mark)
         })
         .child(if done { "Compacted" } else { "Compact" })
 }
@@ -872,20 +936,27 @@ fn file_items(
             !state.removed.contains(item.id) || state.remove_anim.map(|(id, _)| id) == Some(item.id)
         })
         .collect();
+    let items_pl = if clean { 18. } else { 17. };
+    let items_pb = if clean { 6. } else { 8. };
     div()
         .overflow_hidden()
         .h(if open {
-            px(visible.len() as f32 * 28. + if visible.is_empty() { 28. } else { 6. })
+            px(if visible.is_empty() {
+                28. + items_pb
+            } else {
+                visible.len() as f32 * 28. + items_pb
+            })
         } else {
             px(0.)
         })
         .opacity(if open { 1. } else { 0. })
-        .pl(px(18.))
-        .pb(px(6.))
+        .pl(px(items_pl))
+        .pb(px(items_pb))
         .children(if visible.is_empty() {
             vec![el(div()
                 .h(px(28.))
-                .text_size(px(12.))
+                .text_size(px(if clean { 12. } else { 12.5 }))
+                .line_height(px(28.))
                 .text_color(hue(if clean { 0x00000073 } else { 0x8f8f8fff }))
                 .child("Nothing attached"))]
         } else {
@@ -909,19 +980,23 @@ fn file_items(
                         .flex()
                         .items_center()
                         .gap(px(8.))
+                        .mr(px(if clean { -4. } else { 0. }))
+                        .text_size(px(if clean { 12. } else { 12.5 }))
                         .opacity(fade)
                         .child(
                             div()
                                 .flex_1()
                                 .min_w_0()
                                 .text_size(px(if clean { 12. } else { 11.5 }))
+                                .line_height(px(28.))
                                 .text_color(hue(if clean { 0x0000009c } else { 0x404040ff }))
                                 .text_ellipsis()
                                 .child(item.label),
                         )
                         .child(
                             div()
-                                .text_size(px(12.))
+                                .text_size(px(if clean { 12. } else { 12.5 }))
+                                .line_height(px(28.))
                                 .text_color(hue(if clean { 0x00000073 } else { 0x8f8f8fff }))
                                 .child(fmt_short(item.tokens)),
                         )
@@ -933,6 +1008,7 @@ fn file_items(
                                 .flex()
                                 .items_center()
                                 .justify_center()
+                                .line_height(px(if clean { 24. } else { 22. }))
                                 .text_color(hue(if clean { 0x00000072 } else { 0x8f8f8fff }))
                                 .cursor_pointer()
                                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -962,86 +1038,133 @@ fn footer(
     clean: bool,
     cx: &mut Context<Gallery>,
 ) -> impl IntoElement {
-    let line = hue(if clean { 0x0000000f } else { 0x00000000 });
+    let mut foot = div().flex().items_center().gap(px(8.));
+    foot = if clean {
+        foot.h(px(44.))
+            .pl(px(16.))
+            .pr(px(8.))
+            .shadow(vec![BoxShadow::new(px(0.), px(0.5), hue(0x0000000f)).inset()])
+    } else {
+        foot.min_h(px(38.)).pt(px(4.)).pl(px(10.)).pr(px(4.))
+    };
+    foot.child(
+        div()
+            .flex_1()
+            .min_w_0()
+            .overflow_hidden()
+            .child(caption_node(state, used, clean)),
+    )
+    .child(
+        div()
+            .id("cwc-new-chat")
+            .h(px(if clean { 28. } else { 26. }))
+            .pl(px(if clean { 10. } else { 8. }))
+            .pr(px(if clean { 8. } else { 6. }))
+            .rounded(px(if clean { 6. } else { 10. }))
+            .when(clean, |el| el.bg(hue(0xffffffff)).shadow(clean_card_shadow()))
+            .flex()
+            .items_center()
+            .gap(px(if clean { 6. } else { 4. }))
+            .text_size(px(if clean { 13. } else { 12.5 }))
+            .line_height(px(if clean { 28. } else { 26. }))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(hue(if clean { 0x000000ff } else { 0x404040ff }))
+            .cursor_pointer()
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.context_window.reset_chat();
+                this.context_window.demo_paused = true;
+                cx.notify();
+            }))
+            .child("New chat")
+            .child("→"),
+    )
+}
+
+fn caption_node(state: &ContextWindowState, used: u32, clean: bool) -> AnyElement {
+    let size = px(if clean { 12. } else { 12.5 });
+    let lh = px(if clean { 16. } else { 20. });
     let muted = hue(if clean { 0x00000073 } else { 0x8f8f8fff });
-    let caption = caption_text(state, used);
-    let tone_ok = hue(if clean { 0x1e8a4fff } else { 0x1e8a4fff });
-    div()
-        .when(clean, |el| el.border_t_1().border_color(line))
-        .h(px(if clean { 44. } else { 38. }))
-        .px(px(if clean { 16. } else { 10. }))
-        .pr(px(8.))
-        .flex()
-        .items_center()
-        .gap(px(8.))
-        .child({
-            let cap = div()
-                .flex_1()
-                .min_w_0()
-                .text_size(px(12.))
-                .text_color(muted)
-                .text_ellipsis()
-                .child(caption.clone());
-            if state.compacting.is_some() {
-                cap.with_animation(
-                    "cwc-compacting-shimmer",
-                    Animation::new(Duration::from_millis(1600)).repeat(),
-                    |el, delta| {
-                        let shimmer = 0.65 + 0.35 * (delta * std::f32::consts::TAU).sin().abs();
-                        el.opacity(shimmer)
-                    },
-                )
-                .into_any_element()
-            } else if state.saved_tokens.is_some() {
-                div()
-                    .flex_1()
+    let ok = hue(0x1e8a4fff);
+    let ink = hue(if clean { 0x000000e0 } else { 0x171717ff });
+    if state.compacting.is_none() {
+        if let Some(id) = state.hover {
+            if let Some(part) = PARTS.iter().find(|p| p.id == id) {
+                let full = caption_text(state, used);
+                let rest = full
+                    .strip_prefix(part.label)
+                    .unwrap_or(full.as_str())
+                    .to_string();
+                return div()
+                    .flex()
                     .min_w_0()
-                    .text_size(px(12.))
-                    .text_color(tone_ok)
-                    .text_ellipsis()
-                    .child(caption)
-                    .into_any_element()
-            } else {
-                cap.into_any_element()
-            }
-        })
-        .child(
-            div()
-                .id("cwc-new-chat")
-                .h(px(if clean { 28. } else { 26. }))
-                .px(px(if clean { 10. } else { 8. }))
-                .rounded(px(if clean { 6. } else { 10. }))
-                .when(clean, |el| {
-                    el.bg(hue(0xffffffff)).shadow(vec![BoxShadow::new(
-                        px(0.),
-                        px(1.),
-                        hue(0x0a000000),
+                    .overflow_hidden()
+                    .text_size(size)
+                    .line_height(lh)
+                    .child(
+                        div()
+                            .min_w(px(32.))
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(ink)
+                            .line_height(lh)
+                            .child(part.label),
                     )
-                    .blur_radius(px(2.))])
-                })
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_color(muted)
+                            .line_height(lh)
+                            .child(rest),
+                    )
+                    .into_any_element();
+            }
+        }
+    }
+    if state.compacting.is_none() {
+        if let Some(amount) = state.saved_tokens {
+            return div()
                 .flex()
-                .items_center()
-                .gap(px(6.))
-                .text_size(px(if clean { 13. } else { 12.5 }))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(hue(if clean { 0x000000ff } else { 0x404040ff }))
-                .cursor_pointer()
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.context_window.reset_chat();
-                    this.context_window.demo_paused = true;
-                    cx.notify();
-                }))
-                .child("New chat")
-                .child("→"),
-        )
+                .min_w_0()
+                .overflow_hidden()
+                .text_ellipsis()
+                .text_size(size)
+                .line_height(lh)
+                .text_color(ok)
+                .child("Saved ")
+                .child(
+                    div()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(ok)
+                        .line_height(lh)
+                        .child(fmt_short(amount)),
+                )
+                .child(" tokens")
+                .into_any_element();
+        }
+    }
+    let lv = level(used);
+    let tone = if state.compacting.is_some() {
+        muted
+    } else if clean && lv == "warn" {
+        hue(0x8f6c00ff)
+    } else if clean && lv == "full" {
+        hue(0xf04438ff)
+    } else {
+        muted
+    };
+    div()
+        .text_size(size)
+        .line_height(lh)
+        .text_color(tone)
+        .text_ellipsis()
+        .child(caption_text(state, used))
+        .into_any_element()
 }
 
 fn caption_text(state: &ContextWindowState, used: u32) -> String {
     if state.compacting.is_some() {
         return "Compacting…".to_string();
-    }
-    if let Some(amount) = state.saved_tokens {
-        return format!("Saved {} tokens", fmt_short(amount));
     }
     if let Some(id) = state.hover {
         let part = PARTS.iter().find(|p| p.id == id);
@@ -1060,6 +1183,9 @@ fn caption_text(state: &ContextWindowState, used: u32) -> String {
                 decimals = decimals
             );
         }
+    }
+    if let Some(amount) = state.saved_tokens {
+        return format!("Saved {} tokens", fmt_short(amount));
     }
     let free = LIMIT.saturating_sub(used);
     let lv = level(used);
