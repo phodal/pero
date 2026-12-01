@@ -10,7 +10,9 @@ import uuid
 import platform
 
 from .conversation import project_candidate
-from .experiments import MAX_EVIDENCE_ATTEMPTS, Attempt, Candidate, ExperimentSpec, Invalid, Trial, admit_attempts, candidates, canonical, digest, input_digest, proposal, remember_decision, sample_reservation, template
+from .experiments import (MAX_EVIDENCE_ATTEMPTS, Attempt, Candidate, ExperimentSpec, Invalid,
+                          SearchDecision, SearchEvidence, SearchOutcome, Trial, admit_attempts,
+                          candidates, canonical, digest, input_digest, proposal, sample_reservation, template)
 from .verification import Observation, aggregate, verify_observation
 from . import engines, compute_runtime
 from .canvas import NotebookExperiment
@@ -41,8 +43,11 @@ class ExperimentStore:
             if spec.hash != record['specHash']:
                 raise Invalid(f'Experiment integrity check failed: {path.name}')
             self.records[record['id']] = record
-            if record['status'] == 'running' or any(t['status'] == 'running' for t in record['trials']):
+            interrupted = record['status'] == 'running' or any(t['status'] == 'running' for t in record['trials'])
+            upgrade_search = 'bestCandidateId' not in record
+            if interrupted or upgrade_search:
                 record = deepcopy(record)
+            if interrupted:
                 record.update(status='failed', operation=None, error=record.get('error') or 'Backend stopped before this operation completed. Saved observations remain available.')
                 for trial in record['trials']:
                     if trial['status'] == 'running':
@@ -52,6 +57,8 @@ class ExperimentStore:
                         if directory and directory.is_dir():
                             trial['failureArtifacts'] = [dict(name=p.name,sha256=hashlib.sha256(p.read_bytes()).hexdigest())
                                                          for p in sorted(directory.iterdir()) if p.is_file()]
+            if interrupted or upgrade_search:
+                self._record_search(record, spec)
                 self.save(record)
 
     def spec(self, record):
@@ -130,7 +137,8 @@ class ExperimentStore:
         record = dict(id=identity, title=item.title, createdAt=now(), specHash=spec.hash,
                       **spec.to_dict(), status='idle', operation=None, progress=dict(completed=0,total=0),
                       error=None, candidates=[], lockedCandidateId=None, trials=[], report=None,
-                      reports=[], candidateLock=None, decisions=[], termination=None, provenance=deepcopy(self.provenance),
+                      reports=[], candidateLock=None, decisions=[], bestCandidateId=None, termination=None,
+                      provenance=deepcopy(self.provenance),
                       limitations=['Numerical verification is not scientific or physical-device acceptance.',
                                    'Finite observation windows do not establish asymptotic steady state.',
                                    'No arbitrary Python, netlist, remote execution, or automatic model calls.'])
@@ -264,6 +272,8 @@ class ExperimentStore:
             if len(record['trials'])+len(jobs)>MAX_EVIDENCE_ATTEMPTS:
                 raise Invalid('This ledger has reached its 80-attempt evidence limit; export it and create a new experiment')
             record['candidates'].extend(added)
+            if added:
+                self._record_search(record, spec)
             if not jobs:
                 if added:
                     self.save(record)
@@ -360,10 +370,6 @@ class ExperimentStore:
             record['trials'][index] = deepcopy(trial)
             record['progress']['completed'] += 1
             selected = next(c for c in record['candidates'] if c['id']==candidate['id'])
-            if phase == 'search' and trial['status'] == 'completed':
-                history, reason = remember_decision(record.get('decisions') or (), spec.candidate_budget, candidate['id'], digest(trial['observation']), trial['report']['verdict'])
-                record['decisions'] = [item.public() for item in history]
-                record['termination'] = reason
             if phase == 'search':
                 summary = aggregate(spec, candidate['id'], record['trials'], 'search', candidate_override=Candidate(candidate['id'],candidate['label'],tuple(candidate['parameters'].items()))).to_dict()
                 selected['verdict'] = summary['verdict']
@@ -372,6 +378,25 @@ class ExperimentStore:
                 selected['score'] = max((c['actual'] for c in summary['checks'] if c['name'].endswith(objective)),default=None) if summary['verdict']=='PASS' else None
             self.save(record)
         return trial['status'] != 'completed'
+
+    def _record_search(self, record, spec):
+        latest = {(t['candidateId'], t['scenarioId']): t for t in record['trials'] if t.get('phase') == 'search'}
+        decisions = []
+        for candidate in record['candidates']:
+            evidence = []
+            for scenario in spec.scenarios:
+                if scenario.role != 'search':
+                    continue
+                trial = latest.get((candidate['id'], scenario.id))
+                observation = trial.get('observation') if trial else None
+                evidence.append(SearchEvidence(scenario.id, trial['status'] if trial else 'missing',
+                                               trial.get('attemptId') if trial else None,
+                                               digest(observation) if observation else None))
+            decisions.append(SearchDecision(candidate['id'], digest(candidate['parameters']), tuple(evidence),
+                                            candidate['verdict'], candidate['score']))
+        outcome = SearchOutcome.evaluate(spec, tuple(decisions))
+        record.update(decisions=[item.public() for item in outcome.decisions],
+                      bestCandidateId=outcome.best_candidate, termination=outcome.termination)
 
     def run(self, identity, spec, phase, jobs, cancelled, operation_id, execute=None):
         execute = execute or self.execute
@@ -392,6 +417,8 @@ class ExperimentStore:
                     report = aggregate(spec, record['lockedCandidateId'], record['trials'], phase, operation_id, Candidate(candidate['id'],candidate['label'],tuple(candidate['parameters'].items()))).to_dict()
                     record['report'] = report
                     record['reports'].append(report)
+                else:
+                    self._record_search(record, spec)
                 record.update(status='cancelled' if cancelled.is_set() else 'failed' if failed else 'completed', operation=None)
                 if failed:
                     record['error'] = 'One or more solver attempts failed. Inspect trial errors; execution failure is not a verification PASS.'
@@ -407,6 +434,8 @@ class ExperimentStore:
                             if directory.is_dir():
                                 trial['failureArtifacts'] = [dict(name=p.name,sha256=hashlib.sha256(p.read_bytes()).hexdigest())
                                                              for p in sorted(directory.iterdir()) if p.is_file()]
+                    if phase == 'search':
+                        self._record_search(record, spec)
                     record.update(status='failed', operation=None, error=f'{type(error).__name__}: {error}')
                     self.save(record)
                 except Exception:

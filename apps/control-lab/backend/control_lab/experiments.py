@@ -327,32 +327,41 @@ def admit_attempts(spec, existing_samples, new_attempts):
 
 
 @dataclass(frozen=True)
-class SearchDecision:
-    """One retained search decision. It does not choose the next candidate."""
-    candidate: str
-    observation: str
-    decision: str
+class SearchEvidence:
+    scenario: str
+    status: str
+    attempt: str | None
+    observation: str | None
 
     def public(self):
-        return {'candidate': self.candidate, 'observation': self.observation, 'decision': self.decision}
+        return dict(scenario=self.scenario, status=self.status, attempt=self.attempt, observation=self.observation)
 
 
-def remember_decision(existing, budget, candidate, observation, verdict):
-    """Retain one decision until the numeric budget is full.
+@dataclass(frozen=True)
+class SearchDecision:
+    candidate: str
+    parameters_digest: str
+    evidence: tuple[SearchEvidence, ...]
+    verdict: str
+    score: float | None
 
-    A full budget terminates with ``decision_budget``. That reason is not the
-    end of the frozen candidate matrix, and a later observation is not retained.
-    """
-    if isinstance(budget, bool) or not isinstance(budget, int) or budget < 1:
-        raise Invalid('Decision budget must be a positive integer')
-    if not isinstance(candidate, str) or not candidate or not isinstance(observation, str) or len(observation) != 64:
-        raise Invalid('A decision needs a candidate and an observation digest')
-    if verdict not in ('PASS', 'FAIL', 'INCONCLUSIVE'):
-        raise Invalid('A decision verdict must be PASS, FAIL, or INCONCLUSIVE')
-    history = tuple(SearchDecision(item['candidate'], item['observation'], item['decision']) if isinstance(item, dict) else item for item in existing)
-    if any(not isinstance(item, SearchDecision) for item in history):
-        raise Invalid('A decision record is incomplete')
-    if len(history) >= budget:
-        return history, 'decision_budget'
-    history = history + (SearchDecision(candidate, observation, verdict),)
-    return history, 'decision_budget' if len(history) >= budget else None
+    def public(self):
+        return dict(candidate=self.candidate, parametersDigest=self.parameters_digest,
+                    evidence=[item.public() for item in self.evidence], decision=self.verdict, score=self.score)
+
+
+@dataclass(frozen=True)
+class SearchOutcome:
+    decisions: tuple[SearchDecision, ...]
+    best_candidate: str | None
+    termination: str | None
+
+    @classmethod
+    def evaluate(cls, spec: ExperimentSpec, decisions: tuple[SearchDecision, ...]):
+        best = min((item for item in decisions if item.verdict == 'PASS' and item.score is not None),
+                   key=lambda item: (item.score, item.candidate), default=None)
+        capacity = len(candidates(spec, spec.candidate_budget))
+        settled = len(decisions) == capacity and all(
+            item.status == 'completed' for decision in decisions for item in decision.evidence
+        )
+        return cls(decisions, best.candidate if best else None, 'candidate_budget' if settled else None)
