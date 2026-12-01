@@ -927,6 +927,8 @@ fn brand_chip(name: &str, brand: u8, sk: &Skin) -> AnyElement {
             div()
                 .size(px(16.))
                 .rounded(px(4.))
+                .relative()
+                .top(px(1.))
                 .bg(sk.card)
                 .shadow(card_shadow(sk.clean))
                 .flex()
@@ -941,10 +943,12 @@ fn tag(label: &str, bg: Hsla, fg: Hsla) -> AnyElement {
     div()
         .h(px(18.))
         .px(px(6.))
+        .self_center()
         .rounded(px(5.))
         .bg(bg)
         .text_color(fg)
         .text_size(px(11.))
+        .line_height(px(18.))
         .font_weight(FontWeight::MEDIUM)
         .flex()
         .items_center()
@@ -959,7 +963,7 @@ pub(super) fn head(
     cx: &mut Context<Gallery>,
 ) -> AnyElement {
     let id = row.id;
-    let mut line = div().flex().items_center().gap(px(8.)).min_w(px(0.));
+    let mut line = div().flex().items_baseline().gap(px(6.)).min_w(px(0.));
     if !row.typing {
         line = line.child(
             div()
@@ -982,17 +986,23 @@ pub(super) fn head(
         &row.tos[..row.tn as usize],
     ) {
         line = line.child(tag("Needs you", sk.wait_bg, sk.wait_fg));
+        let fill = sk.fill;
+        let ink = sk.ink;
         line = line.child(
             div()
                 .id(format!("cs-reply-{id}"))
                 .h(px(18.))
-                .px(px(2.))
+                .px(px(6.))
+                .self_center()
+                .rounded(px(5.))
                 .flex()
                 .items_center()
-                .text_size(px(12.))
+                .text_size(px(11.))
+                .line_height(px(18.))
                 .font_weight(FontWeight::MEDIUM)
-                .text_color(sk.ink)
+                .text_color(sk.text)
                 .cursor_pointer()
+                .hover(move |style| style.bg(fill).text_color(ink))
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |g, _, window, cx| {
@@ -1011,6 +1021,7 @@ pub(super) fn head(
                 .ml_auto()
                 .pl(px(12.))
                 .text_size(px(12.))
+                .line_height(px(16.))
                 .text_color(sk.faint)
                 .whitespace_nowrap()
                 .child(row.at.to_string()),
@@ -1021,6 +1032,7 @@ pub(super) fn head(
 pub(super) fn quote_el(
     quoted: &Row,
     show_to: bool,
+    bg: Hsla,
     sk: &Skin,
     cx: &mut Context<Gallery>,
 ) -> AnyElement {
@@ -1030,6 +1042,7 @@ pub(super) fn quote_el(
         quoted.text.to_string(),
         show_to,
         false,
+        bg,
         sk,
         cx,
     )
@@ -1040,20 +1053,23 @@ fn quote_box(
     text: String,
     show_to: bool,
     draft: bool,
+    bg: Hsla,
     sk: &Skin,
     cx: &mut Context<Gallery>,
 ) -> AnyElement {
     let mut name = div()
         .flex()
         .items_center()
-        .gap(px(5.))
+        .gap(px(6.))
         .min_w(px(0.))
         .text_size(px(11.5))
+        .line_height(px(16.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(sk.text);
     if show_to {
         name = name.child(
             div()
+                .mr(px(-1.))
                 .text_color(sk.muted)
                 .font_weight(FontWeight::NORMAL)
                 .child("to"),
@@ -1067,14 +1083,20 @@ fn quote_box(
             div()
                 .id(format!("cs-unreply-{id}"))
                 .ml_auto()
-                .size(px(16.))
+                .size(px(18.))
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded(px(4.))
+                .rounded(px(5.))
+                .text_size(px(14.))
+                .line_height(px(14.))
                 .text_color(sk.muted)
                 .cursor_pointer()
-                .hover(|style| style.bg(sk.fill))
+                .hover({
+                    let fill = sk.fill;
+                    let ink = sk.ink;
+                    move |style| style.bg(fill).text_color(ink)
+                })
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |g, _, _, cx| {
@@ -1086,6 +1108,7 @@ fn quote_box(
                 .child("\u{00d7}"),
         );
     }
+    let fill = sk.fill;
     let mut card = div()
         .id(format!("cs-q-{id}-{draft}"))
         .w_full()
@@ -1094,14 +1117,16 @@ fn quote_box(
         .pb(px(6.))
         .pl(px(8.))
         .rounded(px(8.))
-        .bg(sk.well)
+        .bg(bg)
         .flex()
         .flex_col()
-        .gap(px(2.))
+        .gap(px(1.))
+        .hover(move |style| style.bg(fill))
         .child(name)
         .child(
             div()
                 .text_size(px(12.))
+                .line_height(px(17.))
                 .text_color(sk.muted)
                 .whitespace_nowrap()
                 .overflow_hidden()
@@ -1120,16 +1145,18 @@ fn quote_box(
     }
     card.into_any_element()
 }
-fn people(key: &str, ids: &[i8], sk: &Skin) -> Vec<AnyElement> {
+fn people(key: &str, ids: &[i8], gap: f32, who_ml: f32, sk: &Skin) -> Vec<AnyElement> {
     let n = ids.len();
     let show = if n > 3 { 2 } else { n.min(3) };
     let mut out = Vec::new();
     for id in ids.iter().take(show) {
         out.push(
             div()
+                .ml(px(who_ml))
                 .flex()
                 .items_center()
-                .gap(px(4.))
+                .gap(px(gap))
+                .text_color(sk.text)
                 .whitespace_nowrap()
                 .child(mark(&format!("{key}-{id}"), *id, false, 0.8, sk.ink))
                 .child(who(*id))
@@ -1139,6 +1166,7 @@ fn people(key: &str, ids: &[i8], sk: &Skin) -> Vec<AnyElement> {
     if n > 3 {
         out.push(
             div()
+                .ml(px(8.))
                 .text_color(sk.muted)
                 .child(format!("+{}", n - 2))
                 .into_any_element(),
@@ -1146,22 +1174,24 @@ fn people(key: &str, ids: &[i8], sk: &Skin) -> Vec<AnyElement> {
     }
     out
 }
-pub(super) fn to_chip(row: &Row, sk: &Skin) -> AnyElement {
+pub(super) fn to_chip(row: &Row, bg: Hsla, sk: &Skin) -> AnyElement {
     let mut chip = div()
         .pt(px(4.))
         .pr(px(10.))
         .pb(px(4.))
         .pl(px(8.))
         .rounded(px(8.))
-        .bg(sk.well)
+        .bg(bg)
         .flex()
         .items_center()
-        .gap(px(5.))
+        .gap(px(6.))
         .text_size(px(11.5))
+        .line_height(px(16.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(sk.text)
         .child(
             div()
+                .mr(px(-1.))
                 .text_color(sk.muted)
                 .font_weight(FontWeight::NORMAL)
                 .child("to"),
@@ -1169,14 +1199,20 @@ pub(super) fn to_chip(row: &Row, sk: &Skin) -> AnyElement {
     if row.all {
         chip = chip.child("Everyone");
     } else {
-        for person in people(&format!("chip-{}", row.id), &row.tos[..row.tn as usize], sk) {
+        for person in people(
+            &format!("chip-{}", row.id),
+            &row.tos[..row.tn as usize],
+            6.,
+            8.,
+            sk,
+        ) {
             chip = chip.child(person);
         }
     }
     chip.into_any_element()
 }
 pub(super) fn files(row: &Row, sk: &Skin, cx: &mut Context<Gallery>) -> AnyElement {
-    let mut wrap = div().flex().flex_wrap().gap(px(6.));
+    let mut wrap = div().flex().flex_wrap().gap(px(6.)).pt(px(1.));
     for (ix, att_i) in row.atts.iter().copied().enumerate() {
         let Some(att) = ATTS.get(att_i as usize) else {
             continue;
@@ -1186,6 +1222,7 @@ pub(super) fn files(row: &Row, sk: &Skin, cx: &mut Context<Gallery>) -> AnyEleme
         let kind = att.kind;
         let label = clip_label(att.label, kind);
         let fill = sk.fill;
+        let ink = sk.ink;
         let mut chip = div()
             .id(format!("cs-file-{id}-{ix}"))
             .h(px(24.))
@@ -1196,16 +1233,19 @@ pub(super) fn files(row: &Row, sk: &Skin, cx: &mut Context<Gallery>) -> AnyEleme
             .items_center()
             .gap(px(5.))
             .text_size(px(12.))
+            .line_height(px(18.))
             .text_color(sk.text)
             .cursor_pointer();
         if sk.clean {
-            chip = chip.bg(sk.well).hover(move |style| style.bg(fill));
+            chip = chip
+                .bg(sk.well)
+                .hover(move |style| style.bg(fill).text_color(ink));
         } else {
             let hot = hover_shadow(false);
             chip = chip
                 .bg(sk.card)
                 .shadow(card_shadow(false))
-                .hover(move |style| style.shadow(hot));
+                .hover(move |style| style.shadow(hot).text_color(ink));
         }
         wrap = wrap.child(
             chip.on_mouse_down(
@@ -1239,6 +1279,8 @@ pub(super) fn details(row: &Row, open_n: u32, sk: &Skin, cx: &mut Context<Galler
         .flex()
         .flex_col()
         .gap(px(10.))
+        .mt(px(-2.))
+        .w(px(560.))
         .child(body)
         .with_animation(
             format!("cs-det-{id}-{open_n}"),
@@ -1246,8 +1288,8 @@ pub(super) fn details(row: &Row, open_n: u32, sk: &Skin, cx: &mut Context<Galler
             |el, t| {
                 let y = ease_out(t);
                 el.opacity(ease_std((t * 260. / 180.).min(1.)))
-                    .mt(px(-4. * (1. - y)))
-                    .w(px(528. * (0.98 + 0.02 * y)))
+                    .mt(px(-2. - 4. * (1. - y)))
+                    .w(px(560. * (0.98 + 0.02 * y)))
             },
         );
     div()
@@ -1267,16 +1309,18 @@ fn detail_body(row: &Row, sk: &Skin) -> AnyElement {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(1.))
                     .child(
                         div()
                             .text_size(px(10.))
+                            .line_height(px(16.))
+                            .font_weight(FontWeight::MEDIUM)
                             .text_color(sk.muted)
                             .child(label.to_uppercase()),
                     )
                     .child(
                         div()
                             .text_size(px(12.5))
+                            .line_height(px(18.))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(sk.ink)
                             .child((*value).to_string()),
@@ -1286,9 +1330,12 @@ fn detail_body(row: &Row, sk: &Skin) -> AnyElement {
         col = col.child(facts);
     }
     if !row.items.is_empty() {
-        let mut list = div().flex().flex_col();
+        let mut list = div().flex().flex_col().gap(px(2.));
         if !row.facts.is_empty() {
-            list = list.border_t(px(0.5)).border_color(sk.line).pt(px(8.));
+            list = list
+                .border_t(px(0.5))
+                .border_color(hue(0x0000000f))
+                .pt(px(8.));
         }
         for (label, detail, brand) in row.items {
             list = list.child(
@@ -1321,8 +1368,8 @@ fn detail_body(row: &Row, sk: &Skin) -> AnyElement {
                     )
                     .child(
                         div()
-                            .ml_auto()
-                            .pl(px(8.))
+                            .flex_1()
+                            .min_w(px(0.))
                             .text_size(px(12.))
                             .text_color(sk.muted)
                             .whitespace_nowrap()
@@ -1352,8 +1399,10 @@ pub(super) fn composer(
     box_el.into_any_element()
 }
 fn mention_menu(menu: &[i8], menu_ix: usize, sk: &Skin, cx: &mut Context<Gallery>) -> AnyElement {
-    let n = menu.len();
-    let top = -((8. + n as f32 * 31.) - 2.);
+    let count = menu.len();
+    let n = count as f32;
+    let height = 8. + n * 30. + (n - 1.).max(0.);
+    let top = 2. - height;
     let mut list = div()
         .absolute()
         .left(px(8.))
@@ -1365,12 +1414,13 @@ fn mention_menu(menu: &[i8], menu_ix: usize, sk: &Skin, cx: &mut Context<Gallery
         .shadow(pop_shadow(sk.clean))
         .flex()
         .flex_col()
+        .gap(px(1.))
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(|_, _, _, cx| cx.stop_propagation()),
         );
     for (ix, agent) in menu.iter().copied().enumerate() {
-        let on = ix == menu_ix.min(n - 1);
+        let on = ix == menu_ix.min(count.saturating_sub(1));
         let fill = sk.fill;
         list = list.child(
             div()
@@ -1406,7 +1456,6 @@ fn mention_menu(menu: &[i8], menu_ix: usize, sk: &Skin, cx: &mut Context<Gallery
                 .child(
                     div()
                         .ml_auto()
-                        .pl(px(12.))
                         .text_size(px(11.5))
                         .text_color(sk.faint)
                         .child(MODELS[agent as usize]),
@@ -1449,7 +1498,7 @@ fn write_box(
     if let Some(id) = state.reply {
         let from = state.author(id).unwrap_or(YOU);
         let text = state.text_of(id).unwrap_or("").to_string();
-        write = write.child(quote_box(id, from, text, true, true, sk, cx));
+        write = write.child(quote_box(id, from, text, true, true, sk.well, sk, cx));
     }
     write = write
         .child(field_el(state, field, sk, cx))
@@ -1467,6 +1516,7 @@ fn field_el(
         .track_focus(field)
         .focusable()
         .min_h(px(40.))
+        .max_h(px(120.))
         .px(px(4.))
         .flex()
         .flex_col()
@@ -1533,8 +1583,9 @@ fn caret(color: Hsla) -> AnyElement {
 }
 fn tools(state: &CollaborationStreamState, sk: &Skin, cx: &mut Context<Gallery>) -> AnyElement {
     let tos = state.draft_tos();
-    let mut row = div().flex().items_center().gap(px(8.)).px(px(2.));
+    let mut row = div().flex().items_center().gap(px(8.));
     let fill = sk.fill;
+    let ink = sk.ink;
     row = row.child(
         div()
             .id("cs-at")
@@ -1547,7 +1598,7 @@ fn tools(state: &CollaborationStreamState, sk: &Skin, cx: &mut Context<Gallery>)
             .font_weight(FontWeight::MEDIUM)
             .text_color(sk.muted)
             .cursor_pointer()
-            .hover(move |style| style.bg(fill))
+            .hover(move |style| style.bg(fill).text_color(ink))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|g, _, window, cx| {
@@ -1563,15 +1614,17 @@ fn tools(state: &CollaborationStreamState, sk: &Skin, cx: &mut Context<Gallery>)
         .flex_1()
         .flex()
         .items_center()
-        .gap(px(5.))
+        .gap_x(px(8.))
+        .gap_y(px(4.))
         .min_w(px(0.))
         .text_size(px(12.))
+        .line_height(px(16.))
         .text_color(sk.muted);
     if tos.is_empty() {
         who_row = who_row.child("to everyone");
     } else {
         who_row = who_row.child("to");
-        for person in people("rec", &tos, sk) {
+        for person in people("rec", &tos, 5., 0., sk) {
             who_row = who_row.child(person);
         }
     }
@@ -1712,9 +1765,14 @@ fn preview_head(
     let ink = sk.ink;
     div()
         .flex()
-        .items_start()
+        .items_center()
         .gap(px(10.))
-        .p(px(12.))
+        .pt(px(12.))
+        .pr(px(12.))
+        .pb(px(12.))
+        .pl(px(14.))
+        .border_b(px(0.5))
+        .border_color(sk.line)
         .child(
             div()
                 .size(px(28.))
@@ -1732,7 +1790,6 @@ fn preview_head(
                 .min_w(px(0.))
                 .flex()
                 .flex_col()
-                .gap(px(2.))
                 .child(
                     div()
                         .font_weight(FontWeight::MEDIUM)
@@ -1746,8 +1803,9 @@ fn preview_head(
                     div()
                         .flex()
                         .items_center()
-                        .gap(px(4.))
+                        .gap(px(5.))
                         .text_size(px(12.))
+                        .line_height(px(16.))
                         .text_color(sk.muted)
                         .child(mark(&format!("pop-{id}"), from, false, 0.8, sk.ink))
                         .child(who(from))
@@ -1780,10 +1838,9 @@ fn preview_head(
 fn document(kind: u8, label: &str, body: &str, sk: &Skin) -> AnyElement {
     if body.is_empty() {
         return div()
-            .h(px(120.))
-            .flex()
-            .items_center()
-            .justify_center()
+            .w_full()
+            .py(px(20.))
+            .text_center()
             .text_color(sk.muted)
             .child(format!("No preview for {label}"))
             .into_any_element();
@@ -1814,23 +1871,27 @@ fn table_doc(body: &str, sk: &Skin) -> AnyElement {
     let lines: Vec<&str> = body.lines().filter(|line| !line.is_empty()).collect();
     let mut col = div().flex().flex_col().w_full();
     for (i, line) in lines.iter().enumerate() {
-        let mut row = div().flex().gap(px(12.)).py(px(6.)).px(px(2.));
+        let mut row = div().flex();
         if i > 0 {
             row = row.border_t(px(0.5)).border_color(sk.line);
         }
         for (cell_i, cell) in line.split(',').enumerate() {
-            let mut item = div()
-                .flex_1()
-                .min_w(px(0.))
-                .text_size(px(if i == 0 { 11.5 } else { 12.5 }))
-                .child(cell.trim().to_string());
+            let mut item = div().flex_1().min_w(px(0.)).pr(px(10.));
             if i == 0 {
-                item = item.font_weight(FontWeight::MEDIUM).text_color(sk.muted);
-            } else if cell_i == 0 {
-                item = item.font_weight(FontWeight::MEDIUM).text_color(sk.ink);
+                item = item
+                    .pb(px(6.))
+                    .text_size(px(11.5))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(sk.muted);
             } else {
-                item = item.text_color(sk.text);
+                item = item.pt(px(7.)).pb(px(7.)).text_size(px(12.5));
+                if cell_i == 0 {
+                    item = item.font_weight(FontWeight::MEDIUM).text_color(sk.ink);
+                } else {
+                    item = item.text_color(sk.text);
+                }
             }
+            item = item.child(cell.trim().to_string());
             row = row.child(item);
         }
         col = col.child(row);
@@ -1841,6 +1902,7 @@ fn tree_doc(body: &str, sk: &Skin) -> AnyElement {
     let mut col = div()
         .flex()
         .flex_col()
+        .gap(px(2.))
         .font_family("Menlo")
         .text_size(px(12.));
     for line in body.lines() {
@@ -1851,7 +1913,7 @@ fn tree_doc(body: &str, sk: &Skin) -> AnyElement {
                 .flex()
                 .items_center()
                 .gap(px(8.))
-                .child(file_icon(if folder { FOLDER } else { FILE }, sk.muted, 14.))
+                .child(file_icon(if folder { FOLDER } else { FILE }, sk.muted, 12.))
                 .child(div().text_color(sk.text).child(line.to_string())),
         );
     }

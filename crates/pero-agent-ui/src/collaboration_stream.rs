@@ -933,9 +933,7 @@ pub(super) fn collaboration_stream_view(
                 cx.notify();
             }),
         );
-    if sk.clean {
-        root = root.px(px(8.));
-    } else {
+    if !sk.clean {
         root = root.p(px(4.)).rounded(px(20.)).bg(sk.tray);
     }
     root.child(top_bar(state, &rows, &sk, cx))
@@ -957,12 +955,12 @@ fn top_bar(
             speakers.push(row.from);
         }
     }
-    let mut tabs = div()
-        .flex()
-        .flex_1()
-        .gap(px(2.))
-        .min_w(px(0.))
-        .ml(px(if sk.clean { -8. } else { 0. }));
+    let mut tabs = div().flex().flex_1().gap(px(2.)).min_w(px(0.));
+    if sk.clean {
+        tabs = tabs.ml(px(-8.));
+    } else {
+        tabs = tabs.p(px(2.));
+    }
     tabs = tabs.child(tab_btn(None, state.filter.is_none(), "Everyone", sk, cx));
     for who in speakers {
         tabs = tabs.child(tab_btn(
@@ -973,12 +971,13 @@ fn top_bar(
             cx,
         ));
     }
-    let mut bar = div()
-        .flex()
-        .items_center()
-        .gap(px(12.))
-        .pb(px(4.))
-        .child(tabs);
+    let mut bar = div().flex().items_center().gap(px(12.));
+    if sk.clean {
+        bar = bar.pb(px(4.));
+    } else {
+        bar = bar.pt(px(2.)).pr(px(12.)).pb(px(6.)).pl(px(2.));
+    }
+    bar = bar.child(tabs);
     if live(state) {
         bar = bar.child(
             div()
@@ -1017,6 +1016,7 @@ fn tab_btn(
         .gap(px(7.))
         .rounded(px(7.))
         .text_size(px(12.5))
+        .line_height(px(16.))
         .cursor_pointer()
         .on_mouse_down(
             MouseButton::Left,
@@ -1095,7 +1095,6 @@ fn log(
         .track_scroll(&state.scroll)
         .pt(px(18.))
         .pb(px(20.))
-        .px(px(if sk.clean { 0. } else { 4. }))
         .on_scroll(cx.listener(|g, ev: &ScrollEvent, _, cx| {
             let y = match ev.delta {
                 ScrollDelta::Pixels(p) => p.y.as_f32(),
@@ -1107,11 +1106,17 @@ fn log(
             }
             cx.notify();
         }));
+    if sk.clean {
+        scroll = scroll.mx(px(-8.)).px(px(8.));
+    } else {
+        scroll = scroll.px(px(12.));
+    }
     if list.is_empty() {
         scroll = scroll.child(
             div()
                 .py(px(20.))
                 .text_size(px(12.))
+                .line_height(px(16.))
                 .text_color(sk.muted)
                 .child(if live(state) {
                     "Waiting for the first message…"
@@ -1218,7 +1223,9 @@ fn message(
         let line = div()
             .id(format!("cs-sys-{id}"))
             .h(px(30.))
-            .pl(px(26.))
+            .mx(px(-8.))
+            .pl(px(34.))
+            .pr(px(8.))
             .flex()
             .items_center()
             .rounded(px(8.))
@@ -1277,11 +1284,12 @@ fn message(
     if !same {
         body = body.child(head(state, row, sk, cx));
     }
+    let quote_bg = if you && sk.clean { sk.card } else { sk.well };
     if let Some(quoted) = quote_row {
         let show_to = !row.all && row.tos[..row.tn as usize].contains(&quoted.from);
-        body = body.child(quote_el(quoted, show_to, sk, cx));
+        body = body.child(quote_el(quoted, show_to, quote_bg, sk, cx));
     } else if !same {
-        body = body.child(to_chip(row, sk));
+        body = body.child(to_chip(row, quote_bg, sk));
     }
     if row.typing && row.kind != SPAWN {
         body = body.child(writing(&format!("m-{id}"), sk.muted, sk.font));
@@ -1339,6 +1347,8 @@ fn message(
     let mut line = div()
         .id(format!("cs-msg-{id}"))
         .group(group)
+        .mx(px(-8.))
+        .px(px(8.))
         .py(px(4.))
         .rounded(px(14.))
         .cursor_pointer()
