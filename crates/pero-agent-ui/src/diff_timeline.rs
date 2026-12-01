@@ -20,7 +20,7 @@ use super::diff_timeline_draw::{
     DURATION, EDITS, FILES, Ink, Line, PIECE_ADD, PIECE_DEL, Skin,
 };
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 const CAP: f32 = 226.;
 const LOOP_AT: f32 = 307.;

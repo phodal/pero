@@ -11,7 +11,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 use super::rate_limit_planner::{
     BUFFER, CARD, CHART_H, CHART_W, CHECK, DAY, LANE, LIMIT, NOW, Readout, Run, SAMPLES, START,
     WHO, clock, ease_css, started, tail, visible, window_of, RateLimitPlannerState,

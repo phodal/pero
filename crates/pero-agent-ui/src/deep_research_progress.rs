@@ -9,7 +9,7 @@ use super::deep_research_progress_mark::{
     spin, tile, wire_layer, Icon, Logo, WireSpec,
 };
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use std::time::Duration;

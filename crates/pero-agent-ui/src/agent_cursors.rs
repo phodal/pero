@@ -10,7 +10,7 @@ use super::agent_cursors_mark::{
     spin_ring, Hit, Key, Run, Skin, SugBit,
 };
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 const TICK: f32 = 50.;
 const TITLE: &str = "Pulse 2.0 \u{2013} launch brief";

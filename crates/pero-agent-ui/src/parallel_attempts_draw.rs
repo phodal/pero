@@ -8,7 +8,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 use super::parallel_attempts::{
     board, ease_clean, ease_css, ease_default, ease_in_out, elapsed, hue, mix, money, Attempt,
     Board, Logo, ParallelAttemptsState, Phase, RowMotion, Shot, Tone, ATTEMPTS,

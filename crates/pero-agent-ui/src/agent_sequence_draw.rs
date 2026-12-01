@@ -7,7 +7,7 @@
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
-use super::lanes::Look;
+use crate::look::Look;
 
 pub(super) const W: f32 = 760.;
 pub(super) const GUTTER: f32 = 40.;

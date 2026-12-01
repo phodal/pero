@@ -13,7 +13,7 @@ use super::agent_overview_charts::{
     budget_card, glyph, latency_card, timesplit_card, transit_card, window_card, Glyph,
 };
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 pub(super) const CARD_W: f32 = 428.;
 const FRAME_W: f32 = CARD_W * 2. + 12.;

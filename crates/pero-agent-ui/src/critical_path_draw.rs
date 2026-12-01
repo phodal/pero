@@ -9,7 +9,7 @@ use std::rc::Rc;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
-use super::lanes::Look;
+use crate::look::Look;
 
 #[path = "review_center_mark.rs"]
 mod review_marks;

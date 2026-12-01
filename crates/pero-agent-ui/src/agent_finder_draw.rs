@@ -5,7 +5,7 @@ use super::agent_finder::{
     plural, rows, status_name, tally, AgentFinderState, Node, FILES, SUB, TITLE,
 };
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use std::time::Duration;

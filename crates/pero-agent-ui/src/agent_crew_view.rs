@@ -12,7 +12,7 @@ use super::agent_crew::{
 };
 use super::agent_crew_draw::*;
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 struct Skin {
     clean: bool,

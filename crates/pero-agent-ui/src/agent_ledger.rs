@@ -18,7 +18,7 @@ use gpui_kit::*;
 
 use super::agent_ledger_mark::{glyph, skin, Mark, Skin};
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 const LOOP: f32 = 24.;
 const POINT: f32 = 10.;

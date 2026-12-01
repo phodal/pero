@@ -6,7 +6,7 @@ use gpui_kit::*;
 
 use super::paint::*;
 use super::super::gallery::Gallery;
-use super::super::lanes::Look;
+use crate::look::Look;
 use super::chrome::{backdrop, footer, menu};
 use super::{
     cut_at, fmt_ms, percents, tokens, tone, Gap, Line, Phase, Tone, VoiceSessionState, CARD, LANE,

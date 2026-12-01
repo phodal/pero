@@ -16,7 +16,7 @@ use super::fan_out_grid_draw::{
     bar, card_shadow, ease_in_out, ease_std, foot, hue, shade, skin, tip_el, Skin,
 };
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 pub(super) const TASKS: usize = 240;
 const WORKERS: f32 = 16.;

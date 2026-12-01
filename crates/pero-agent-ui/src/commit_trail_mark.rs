@@ -7,7 +7,7 @@ use std::time::Duration;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
-use super::lanes::Look;
+use crate::look::Look;
 
 pub(super) fn hue(color: u32) -> Hsla {
     rgba(color).into()

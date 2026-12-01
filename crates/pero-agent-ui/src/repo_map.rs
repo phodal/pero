@@ -10,7 +10,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::AnyElement;
 
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 use super::repo_map_draw::frame;
 
 pub(crate) const FILE_N: usize = 23;

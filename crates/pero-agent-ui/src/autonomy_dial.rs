@@ -15,7 +15,7 @@ use super::autonomy_dial_look::{
 };
 use super::autonomy_dial_mark::{glyph, Glyph};
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 const LEVELS: [&str; 3] = ["Always ask", "If risky", "Full auto"];
 

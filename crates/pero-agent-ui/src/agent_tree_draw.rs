@@ -6,7 +6,7 @@
 use std::f32::consts::TAU;
 use std::time::Duration;
 
-use super::lanes::Look;
+use crate::look::Look;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 

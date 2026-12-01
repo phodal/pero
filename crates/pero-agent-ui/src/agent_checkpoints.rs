@@ -15,7 +15,7 @@ use gpui_kit::*;
 
 use super::agent_checkpoints_draw::*;
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 const TICK_MS: f32 = 50.;
 const STEP_MS: f32 = 720.;

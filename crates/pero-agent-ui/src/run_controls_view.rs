@@ -5,7 +5,7 @@ use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 use super::run_controls::{
     agent_id, agent_name, apply_run_action, ease_css, ease_io, ease_out, format_clock, pixel_bits, word_like, Mode,
     Perm, Phase, Queued, RunAction, RunControlsState, Steer, BOLT, CHECK, CHEVRON, CLOSE, PENCIL_A, PENCIL_B, PLAY,

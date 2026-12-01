@@ -11,7 +11,7 @@ use super::{
     phase_name, phase_of, pill, pop_shadow, row_h, shown_cost, skin, snap, ticks, tint, track_w,
 };
 use crate::gallery::Gallery;
-use crate::lanes::Look;
+use crate::look::Look;
 use crate::trace_waterfall_draw as mark;
 
 pub(super) fn trace_waterfall_view(

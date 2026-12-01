@@ -13,7 +13,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 use super::tool_access_map_draw::{self as draw, Mark, Skin};
 
 const STEP_MS: f32 = 900.;

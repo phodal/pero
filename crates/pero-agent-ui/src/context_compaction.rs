@@ -15,7 +15,7 @@ use gpui_kit::*;
 
 use super::context_compaction_mark::{app_row, busy_mark, row_icon, sheen, tool_grid};
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 const TICK_MS: u32 = 50;
 const FIRST_MS: u32 = 900;

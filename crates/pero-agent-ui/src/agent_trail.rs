@@ -14,7 +14,7 @@ use super::agent_trail_mark::{
     Brand, Kind, Skin,
 };
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 const PATCH: [(&str, &str); 4] = [
     ("Found the empty-cart case", "cart.ts:142"),

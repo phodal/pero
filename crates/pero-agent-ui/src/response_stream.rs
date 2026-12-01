@@ -12,7 +12,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 const TICK_MS: f32 = 50.;
 const WORD_MS: f32 = 90.;

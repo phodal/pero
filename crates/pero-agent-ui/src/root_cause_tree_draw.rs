@@ -5,7 +5,7 @@ use std::sync::Arc;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
-use super::lanes::Look;
+use crate::look::Look;
 
 pub(crate) fn hue(color: u32) -> Hsla {
     rgba(color).into()

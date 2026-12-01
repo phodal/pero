@@ -16,7 +16,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 const CHANGES: usize = 4;
 const LABEL: &str = "Suggested by AI · Make it shorter";

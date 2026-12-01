@@ -4,7 +4,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use crate::gallery::Gallery;
-use crate::lanes::Look;
+use crate::look::Look;
 use crate::token_flow_draw::*;
 
 use super::*;

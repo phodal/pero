@@ -12,7 +12,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 use super::petri_net_draw::{self as draw, Wire, PLACE, STAGE_H, STAGE_W, STEP_H, STEP_W};
 
 const DT: f32 = 50.;

@@ -10,7 +10,7 @@ use gpui_kit::*;
 
 use super::agent_state_machine_draw::*;
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 const FRAMES: [(&str, f32); 18] = [
     ("plan", 2000.),

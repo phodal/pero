@@ -16,7 +16,7 @@ use super::collaboration_stream_mark::{
     TABLE, TOOL,
 };
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 pub(super) const YOU: i8 = -1;
 const ALL: i8 = -2;

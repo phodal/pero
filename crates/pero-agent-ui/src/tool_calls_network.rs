@@ -7,7 +7,7 @@ use std::sync::Arc;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 pub(crate) const START: f32 = 58_000.;
 pub(crate) const END: f32 = 134_000.;
 pub(crate) const TICK: f32 = 50.;

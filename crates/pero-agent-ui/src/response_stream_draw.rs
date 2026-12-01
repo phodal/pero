@@ -6,7 +6,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 use super::response_stream::{
     caret_opacity, head_end, hue, mark_bits, meta_line, pixel_opacity, rise, shine_opacity, word_fade,
     words, Phase, ResponseStreamState, ASK, BEND_LABEL, ERROR, PIXEL_DELAY, QUEUE_TEXT, STEER_TEXT,

@@ -17,7 +17,7 @@ use super::judge_bracket_mark::{
     hover_shadow, inset_line, lost_shadow, maker_tile, nums, palette, pop_badge, pop_cup, rails,
     score_chip, spinner, trace_rail,
 };
-use super::lanes::Look;
+use crate::look::Look;
 
 const WIDTH: f32 = 680.;
 const SLOT_H: f32 = 40.;

@@ -9,7 +9,7 @@ use gpui_kit::*;
 
 use super::agent_crew_draw::*;
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 const TICK: f32 = 50.;
 pub(super) const TREE: f32 = 760.;

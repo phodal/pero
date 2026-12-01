@@ -15,7 +15,7 @@ use super::critical_path_draw::{
     skin, tick_labels, tick_marks, tone_color, weight, x_of,
 };
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 struct Frame { id: usize, ps: Vec<usize>, i: usize, kept: Vec<usize> }
 struct Sched {

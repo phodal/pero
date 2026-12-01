@@ -4,7 +4,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use crate::gallery::Gallery;
-use crate::lanes::Look;
+use crate::look::Look;
 use super::draw::{card_shadow, icon, knob_shadow, Mark};
 use super::{ease_std, hue, linear, nums, skin, MemoryPanelState, Skin, NOTE};
 

@@ -20,7 +20,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 const LIMIT: u32 = 200_000;
 const CELLS: usize = 216;

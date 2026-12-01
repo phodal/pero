@@ -12,7 +12,7 @@ use super::agent_metro_draw::{
     N_STOPS, PALETTE, PASSED, WAIT,
 };
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 struct Tool {
     name: &'static str,

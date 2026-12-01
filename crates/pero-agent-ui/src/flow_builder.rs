@@ -10,7 +10,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use super::flow_builder_mark::*;
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 const CANVAS_W: f32 = 620.;
 const CANVAS_H: f32 = 420.;

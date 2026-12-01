@@ -12,7 +12,7 @@ use gpui_kit::*;
 
 use super::agent_findings_mark::{close_x, logo, spark, squares, Logo};
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 const ROW: f32 = 40.;
 const ROWS: u8 = 4;

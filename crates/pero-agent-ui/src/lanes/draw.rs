@@ -11,10 +11,9 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::actions::{self, OpenTask};
-use super::{
-    hue, wall_ms, x_px, Agent, Frame, Look, Mark, Paint, Status, Task, Tool, ROW, SPAN,
-};
+use super::{hue, wall_ms, x_px, Agent, Frame, Mark, Paint, Status, Task, Tool, ROW, SPAN};
 use crate::gallery::Gallery;
+use crate::look::Look;
 
 const FADE: f32 = 40.;
 

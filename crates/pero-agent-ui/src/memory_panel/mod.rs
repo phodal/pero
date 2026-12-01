@@ -19,7 +19,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use gpui_kit::*;
 
-use super::lanes::Look;
+use crate::look::Look;
 
 const TICK_MS: u32 = 50;
 const DELAYS: [u32; 6] = [700, 2700, 2600, 2200, 2400, 1800];

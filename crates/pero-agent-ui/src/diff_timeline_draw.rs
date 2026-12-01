@@ -8,7 +8,7 @@ use std::sync::Arc;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
-use super::lanes::Look;
+use crate::look::Look;
 
 pub(super) const CHART_H: f32 = 156.;
 pub(super) const DURATION: f32 = 240.;

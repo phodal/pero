@@ -6,7 +6,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use crate::gallery::Gallery;
-use crate::lanes::Look;
+use crate::look::Look;
 use crate::tool_access_map_draw::{self as draw, Mark, Skin};
 
 use super::*;

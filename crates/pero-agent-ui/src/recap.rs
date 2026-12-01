@@ -12,7 +12,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 const REPLAY_MS: f32 = 1800.0;
 const CHART_W: f32 = 688.0;

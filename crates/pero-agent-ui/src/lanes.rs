@@ -14,17 +14,12 @@ mod draw;
 use actions::OpenTask;
 
 use super::gallery::Gallery;
+use crate::look::Look;
 
 pub(super) const MINUTE: f64 = 60_000.0;
 pub(super) const SPAN: f64 = 30.0 * MINUTE;
 const SPEED: f64 = 30.0;
 const ROW: f32 = 48.0;
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Look {
-    Clean,
-    Default,
-}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Status {

@@ -14,7 +14,7 @@ use super::approval_gates_mark::{
     Phase, Skin, GATES,
 };
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 const TICK: f32 = 50.;
 const LOOP: f32 = 14_000.;

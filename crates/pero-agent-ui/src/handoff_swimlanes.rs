@@ -13,7 +13,7 @@ use gpui_kit::*;
 
 use super::gallery::Gallery;
 use super::handoff_swimlanes_draw::*;
-use super::lanes::Look;
+use crate::look::Look;
 
 #[path = "handoff_swimlanes_card.rs"]
 mod card;

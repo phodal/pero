@@ -12,7 +12,7 @@ use super::agent_plan_mark::{
     retry_btn, reveal_at, rise, shade, skin_of, spinner, Mark, Skin, CHECK,
 };
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 const TITLE: &str = "Prepare the Q3 board update";
 const LEAD: f32 = 350.;

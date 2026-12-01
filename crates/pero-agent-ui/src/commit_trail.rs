@@ -16,7 +16,7 @@ use super::commit_trail_mark::{
     wire, Glyph, Skin,
 };
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 const ROW: f32 = 32.;
 const PDF: &str = "9be20f11";

@@ -2,7 +2,7 @@
 
 use super::super::delegate_board_mark::{avatar, grip, hue, spark, spin, tool_icon, Mark, Tool};
 use super::super::gallery::Gallery;
-use super::super::lanes::Look;
+use crate::look::Look;
 use super::{
     card_shadow, ease_css, ease_dbc, knob_shadow, lift_shadow, long_min, money, nums, pxm, shade, short_min, task_hover,
     when_label, AGENTS, Geom, Lite, Metrics, Over, Slot, TASKS,

@@ -12,7 +12,7 @@ use gpui_kit::*;
 
 use super::agent_timing_draw::*;
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 const SEG_COUNT: usize = 17;
 const HAND_COUNT: usize = 11;

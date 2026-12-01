@@ -6,7 +6,7 @@
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
-use super::lanes::Look;
+use crate::look::Look;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Mark {

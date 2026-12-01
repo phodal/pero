@@ -13,7 +13,7 @@ use gpui_kit::*;
 use super::agent_tree_chrome::{bar, node_el, popover};
 use super::agent_tree_draw::*;
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 const TREE: f32 = 760.;
 const HOLD: f32 = 16.;

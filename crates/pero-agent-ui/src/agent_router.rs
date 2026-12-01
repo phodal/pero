@@ -12,7 +12,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 use board::{human_tag, inbox, panel};
 use draw::{curve_len, ease_of, elbow, hline, hop_ms, hue, mix, vline, Channel, Curve, Logo};
 use stage::{comets, dots, empty_slot, link_layer, request_card, seat_card};

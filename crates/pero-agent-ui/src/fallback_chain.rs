@@ -8,7 +8,7 @@ use gpui_kit::*;
 use super::fallback_chain_card::{models, popover};
 use super::fallback_chain_draw::*;
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 const LEAD: f64 = 0.8;
 const CYCLE: f32 = 13.;

@@ -7,7 +7,7 @@ use super::agent_loop_draw::{
     pixels, pulse, sheen, shot, ArcPaint, LinkPaint, Logo, Scene, Spark, Stamp,
 };
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use std::time::Duration;

@@ -1,7 +1,7 @@
 //! Agent Sequence preview. Gallery calls `tick` every 50ms.
 use super::agent_sequence_draw::*;
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use std::sync::Arc;

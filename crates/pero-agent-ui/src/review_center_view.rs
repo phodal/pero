@@ -15,7 +15,7 @@ use super::skin::{
 use super::stage::pane;
 use super::{Filter, Id, Mode, ReviewCenterState, Slot, Sla, REASONS};
 use crate::gallery::Gallery;
-use crate::lanes::Look;
+use crate::look::Look;
 
 pub(crate) fn review_center_view(
     state: &ReviewCenterState,

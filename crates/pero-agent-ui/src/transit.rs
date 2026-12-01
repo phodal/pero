@@ -14,7 +14,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 const LOOP_MS: u32 = 17_500;
 const TICK_MS: u32 = 50;

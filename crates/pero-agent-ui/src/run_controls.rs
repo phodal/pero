@@ -10,7 +10,7 @@ use std::collections::VecDeque;
 use gpui_kit::ScrollHandle;
 
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 const TICK_MS: f32 = 50.;
 const FIRST_MS: f32 = 900.;

@@ -9,7 +9,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::autonomy_dial_mark::{glyph, Glyph};
-use super::lanes::Look;
+use crate::look::Look;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Risk {

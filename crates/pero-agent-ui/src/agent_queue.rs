@@ -13,7 +13,7 @@ use gpui_kit::*;
 
 use super::agent_queue_draw::*;
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 const CYCLE: f32 = 34_000.;
 const WINDOW: f32 = 96_000.;

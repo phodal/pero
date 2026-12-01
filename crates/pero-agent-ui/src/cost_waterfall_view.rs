@@ -15,7 +15,7 @@ use super::cost_waterfall::{
     COL_GAP, COST_W, END_X, HEAD, IN_W, NAME, OUT_W, PAD_X, ROW, STEPS, TIME_W, WIDTH,
 };
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 const TASK: &str = "Report on LLM API prices in 2026";
 

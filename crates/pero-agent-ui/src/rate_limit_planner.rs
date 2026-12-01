@@ -14,7 +14,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 use super::rate_limit_planner_draw::Spot;
 
 pub(crate) const DAY: i32 = 1440;

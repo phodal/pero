@@ -10,7 +10,7 @@ use gpui_kit::*;
 
 use super::agent_org_chart_card::{node_card, plate, pop_box, popover};
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 pub(super) const CARD_W: f32 = 200.;
 const GAP: f32 = 14.;

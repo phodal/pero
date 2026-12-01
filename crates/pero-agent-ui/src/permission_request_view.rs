@@ -13,7 +13,7 @@ use super::{
     PermissionRequestState, Risk, Run, Scope, VerdictKind, DESTRUCTIVE_HINT,
 };
 use crate::gallery::Gallery;
-use crate::lanes::Look;
+use crate::look::Look;
 
 pub(crate) fn permission_request_view(state: &PermissionRequestState, look: Look, cx: &mut Context<Gallery>) -> AnyElement {
     let skin = skin(look);

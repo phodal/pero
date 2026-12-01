@@ -10,7 +10,7 @@ use gpui_kit::*;
 
 use super::agent_finder_draw as art;
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 use art::Glyph;
 
 pub(crate) const TITLE: &str = "Launch v2.4";

@@ -14,7 +14,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use super::context_map_mark::{self as marks, Mark, Sig};
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 const TICK_MS: u32 = 50;
 const LOOP_MS: u32 = 25_000;

@@ -12,7 +12,7 @@ use gpui_kit::*;
 
 use super::decision_table_mark as marks;
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 use marks::Logo;
 
 const PACE: f32 = 420.;

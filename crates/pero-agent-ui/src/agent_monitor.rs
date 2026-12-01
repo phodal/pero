@@ -2,7 +2,7 @@
 //! then a support run, with the live clock, cost, strip, and both looks.
 use super::agent_monitor_marks::{mark, owns_color, Mark};
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use std::time::Duration;

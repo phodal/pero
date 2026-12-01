@@ -7,7 +7,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 use super::plan_vs_actual::{
     at, bar_end, ease_pvac, fade, fmt_ms, glow_pulse, money, on_white, popped, span_w, step_index,
     tag_left, tag_of, tag_width, text_px, verdict, verdict_state, PlanVsActualState, Present, Row,

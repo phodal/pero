@@ -6,7 +6,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use super::decision_tree_draw::*;
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 macro_rules! tx {
     ($t:literal) => { Bit { text: $t, note: None } };
     ($t:literal, $n:literal, $s:literal) => { Bit { text: $t, note: Some(($n, $s)) } };

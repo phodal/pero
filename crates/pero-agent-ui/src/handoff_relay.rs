@@ -16,7 +16,7 @@ use super::handoff_relay_mark::{
     agent_color, edge, format_cost, format_time, glyph, mark, mix, nums, pop,
     tile_shadow, tokens, Glyph, Logo, Tokens, TAIL,
 };
-use super::lanes::Look;
+use crate::look::Look;
 
 pub(super) const FRAME: f32 = 400.;
 const END: f32 = 10_500.;

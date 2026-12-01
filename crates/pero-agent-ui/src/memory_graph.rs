@@ -9,7 +9,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 use super::memory_graph_draw::*;
 
 const TITLE: &str = "What Assistant knows and can reach";

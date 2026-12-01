@@ -12,7 +12,7 @@ use super::{
 use crate::deep_research_progress_mark::{logo_mark, Logo as Brand};
 use crate::gallery::Gallery;
 use crate::handoff_relay_mark::{logo as tool_logo, Logo as Tool};
-use crate::lanes::Look;
+use crate::look::Look;
 
 #[path = "scheduled_runs_mark.rs"]
 mod mark;

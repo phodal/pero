@@ -8,7 +8,7 @@ use std::sync::Arc;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
-use super::lanes::Look;
+use crate::look::Look;
 use std::f32::consts::TAU;
 
 pub(crate) const RUN_END: f32 = 9_000.;

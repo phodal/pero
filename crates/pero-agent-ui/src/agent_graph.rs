@@ -1,6 +1,6 @@
 //! Agent graph — affectUI Clean and Default. A 14s script after a 1.5s hold, orthogonal edges, traveling pulses.
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use std::f32::consts::{PI, TAU};

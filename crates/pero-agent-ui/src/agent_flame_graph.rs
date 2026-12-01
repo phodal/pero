@@ -7,7 +7,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use super::agent_flame_graph_mark::{glyph, Glyph};
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 const TICK_MS: f32 = 50.;
 const SPEED: f32 = 1.25;
 const CLOCK_START: f32 = 92_000.;

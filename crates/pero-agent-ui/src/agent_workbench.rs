@@ -11,7 +11,7 @@ use gpui_kit::*;
 
 use super::agent_workbench_mark::*;
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 const MESSAGE: &str =
     "Find 30 minutes with Marc next week and send him the Q4 budget before we meet.";

@@ -522,7 +522,7 @@ mod draw {
     use super::*;
 
     pub(super) fn budget_view(gallery: &crate::gallery::Gallery, cx: &mut Context<crate::gallery::Gallery>) -> AnyElement {
-        let sk = skin(gallery.look == crate::lanes::Look::Clean);
+        let sk = skin(gallery.look == crate::look::Look::Clean);
         let state = &gallery.budget;
         let runs = window(state.origin);
         let mut frame = div().w(px(WIDTH)).flex_shrink_0().flex().flex_col().p(px(sk.pad))

@@ -17,7 +17,7 @@ use super::guardrail_funnel_draw::{
     split_hit, tapers, BarSpec, Counts, Ex, Flow, Geom, TaperSpan, BAR, BASE, HINT, LABEL, MARK, OUT_PARTS,
     PIXEL_DELAY, RANGES, REQ_PARTS, ROW, TONE,
 };
-use super::lanes::Look;
+use crate::look::Look;
 
 const STEP: f32 = 0.05;
 const LIVE_EVERY: f32 = 1.4;

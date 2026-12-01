@@ -12,7 +12,7 @@ use gpui_kit::*;
 use super::agent_org_chart::{ease_bez, ease_io, ease_std};
 use super::agent_overlap_map_model::*;
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 const CARD_W: f32 = 680.;
 const PX_DELAY: [f32; 9] = [0., 120., 240., 120., 240., 360., 240., 360., 480.];

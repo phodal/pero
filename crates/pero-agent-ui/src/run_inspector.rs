@@ -14,7 +14,7 @@ use gpui_kit::*;
 
 use super::agent_tree_draw::{Logo, Skin, ease_glide, ease_ui, hue, node_shadow, shade, spark};
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 pub(crate) const CANVAS: f32 = 1100.;
 const DETAILS: f32 = 680.;
