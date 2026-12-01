@@ -654,7 +654,7 @@ fn port(at: (f32, f32), on: f32, card: Hsla) -> AnyElement {
         .size(px(8.))
         .rounded_full()
         .bg(card)
-        .border_1()
+        .border(px(1.5))
         .border_color(mix(0x0060e250, 0x0060e2c7, on))
         .into_any_element()
 }
@@ -776,10 +776,11 @@ fn file_row(
     let id = file.id;
     let read = read_on(play, id);
     let open = state.open == Some(id);
-    let bg = if read > 0. {
-        mix(0x0060e200, 0x0060e20f, read)
-    } else if open {
+    // Hover and the open row beat the reading wash: those rules are more specific.
+    let bg = if open {
         skin.fill
+    } else if read > 0. {
+        mix(0x0060e200, 0x0060e20f, read)
     } else {
         hue(0x00000000)
     };
@@ -791,16 +792,15 @@ fn file_row(
         .rounded(px(skin.file_r))
         .flex()
         .items_center()
+        .line_height(px(28.))
         .gap(px(8.))
         .bg(bg)
         .cursor_pointer()
         .focusable()
         .on_key_down(cx.listener(|g, ev: &KeyDownEvent, _, cx| on_escape(g, ev, cx)))
         .on_click(cx.listener(move |g, _, _, cx| take(g, id, cx)));
-    if read == 0. {
-        let fill = skin.fill;
-        row = row.hover(move |el| el.bg(fill));
-    }
+    let fill = skin.fill;
+    row = row.hover(move |el| el.bg(fill));
     row.child(
         div()
             .size(px(16.))
@@ -871,6 +871,7 @@ fn tool_last(tool: &Tool, play: &Play, skin: &Skin) -> AnyElement {
         if let Some(step) = running(play) {
             return div()
                 .h(px(20.))
+                .line_height(px(20.))
                 .flex()
                 .items_center()
                 .text_size(px(12.))
@@ -894,6 +895,7 @@ fn tool_last(tool: &Tool, play: &Play, skin: &Skin) -> AnyElement {
     };
     div()
         .h(px(20.))
+        .line_height(px(20.))
         .flex()
         .items_baseline()
         .gap(px(8.))
@@ -920,6 +922,7 @@ fn work(play: &Play, state: &AgentWorkbenchState, skin: &Skin) -> AnyElement {
         stack = stack.child(
             div()
                 .h(px(24.))
+                .line_height(px(24.))
                 .flex()
                 .items_center()
                 .text_color(skin.muted)
@@ -987,6 +990,7 @@ fn step_line(
     };
     let mut row = div()
         .h(px(24.))
+        .line_height(px(24.))
         .flex()
         .items_center()
         .gap(px(8.))
@@ -1033,6 +1037,7 @@ fn chip(play: &Play, skin: &Skin) -> AnyElement {
         .items_center()
         .flex_shrink_0()
         .text_size(px(12.))
+        .line_height(px(22.))
         .font_weight(FontWeight::MEDIUM);
     if play.done {
         el.gap(px(4.))
@@ -1063,6 +1068,9 @@ fn tag(label: &str, kind: Use, start: bool, skin: &Skin) -> AnyElement {
         Use::Ready => (skin.tag_bg, skin.text),
     };
     let mut el = div()
+        .h(px(18.))
+        .flex()
+        .items_center()
         .flex_shrink_0()
         .px(px(skin.tag_px))
         .rounded(px(skin.tag_r))
@@ -1287,6 +1295,7 @@ fn fact_list(rows: Vec<(&'static str, String)>, skin: &Skin) -> AnyElement {
         list = list.child(
             div()
                 .h(px(24.))
+                .line_height(px(24.))
                 .flex()
                 .items_center()
                 .gap(px(16.))

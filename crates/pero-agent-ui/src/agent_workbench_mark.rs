@@ -203,6 +203,8 @@ pub(super) enum Ring {
 enum Draw {
     Path(&'static str, u32),
     Rect(f32, f32, f32, f32, f32, u32),
+    PathDown(&'static str, u32, u32),
+    RectDown(f32, f32, f32, f32, f32, u32, u32),
 }
 
 #[derive(Clone, Copy)]
@@ -622,13 +624,36 @@ fn paint_ops(
     };
     for op in ops {
         match *op {
-            Draw::Path(d, color) => paint_d(d, color, &map, window),
-            Draw::Rect(x, y, w, h, r, color) => paint_rrect(&map, x, y, w, h, r, color, window),
+            Draw::Path(d, color) => paint_d(d, hue(color), &map, window),
+            Draw::Rect(x, y, w, h, r, color) => {
+                paint_rrect(&map, x, y, w, h, r, hue(color), window)
+            }
+            Draw::PathDown(d, top, bottom) => paint_d(d, down(top, bottom), &map, window),
+            Draw::RectDown(x, y, w, h, r, top, bottom) => {
+                paint_rrect(&map, x, y, w, h, r, down(top, bottom), window)
+            }
         }
     }
 }
 
-fn paint_rrect(map: &Map, x: f32, y: f32, w: f32, h: f32, r: f32, color: u32, window: &mut Window) {
+fn down(top: u32, bottom: u32) -> Background {
+    linear_gradient(
+        180.,
+        linear_color_stop(hue(top), 0.),
+        linear_color_stop(hue(bottom), 1.),
+    )
+}
+
+fn paint_rrect(
+    map: &Map,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    r: f32,
+    color: impl Into<Background>,
+    window: &mut Window,
+) {
     let mut path = PathBuilder::fill();
     let r = r.min(w * 0.5).min(h * 0.5).max(0.);
     if r < 0.05 {
@@ -661,7 +686,7 @@ fn paint_rrect(map: &Map, x: f32, y: f32, w: f32, h: f32, r: f32, color: u32, wi
         path.cubic_bezier_to(map.pt(x + r, y), map.pt(x, y + r - k), map.pt(x + r - k, y));
     }
     path.close();
-    paint(path, hue(color), window);
+    paint(path, color, window);
 }
 
 struct Pen {
@@ -677,7 +702,7 @@ struct Pen {
     started: bool,
 }
 
-fn paint_d(d: &str, color: u32, map: &Map, window: &mut Window) {
+fn paint_d(d: &str, color: impl Into<Background>, map: &Map, window: &mut Window) {
     let b = d.as_bytes();
     let mut i = 0;
     let mut cmd = 0u8;
@@ -824,7 +849,7 @@ fn paint_d(d: &str, color: u32, map: &Map, window: &mut Window) {
     if pen.open {
         pen.path.close();
     }
-    paint(pen.path, hue(color), window);
+    paint(pen.path, color, window);
 }
 
 impl Pen {
@@ -1037,7 +1062,7 @@ fn stroke(width: f32, round: bool) -> PathBuilder {
     path
 }
 
-fn paint(path: PathBuilder, color: Hsla, window: &mut Window) {
+fn paint(path: PathBuilder, color: impl Into<Background>, window: &mut Window) {
     if let Ok(path) = path.build() {
         window.paint_path(path, color);
     }
@@ -1095,8 +1120,8 @@ const PDF: &[Draw] = &[
 ];
 
 const FOLDER: &[Draw] = &[
-    Draw::Path("M3.2 0h7.6c1.1 0 1.8.3 2.6 1l1.5 1.3c.6.5 1.2.7 2 .7h11.9A3.2 3.2 0 0 1 32 6.2v16.6a3.2 3.2 0 0 1-3.2 3.2H3.2A3.2 3.2 0 0 1 0 22.8V3.2A3.2 3.2 0 0 1 3.2 0Z", 0x3E9FDFFF),
-    Draw::Rect(0., 5., 32., 21., 3.2, 0x5BB6EEFF),
+    Draw::PathDown("M3.2 0h7.6c1.1 0 1.8.3 2.6 1l1.5 1.3c.6.5 1.2.7 2 .7h11.9A3.2 3.2 0 0 1 32 6.2v16.6a3.2 3.2 0 0 1-3.2 3.2H3.2A3.2 3.2 0 0 1 0 22.8V3.2A3.2 3.2 0 0 1 3.2 0Z", 0x3E9FDFFF, 0x2B88D2FF),
+    Draw::RectDown(0., 5., 32., 21., 3.2, 0x74C9F9FF, 0x5BB6EEFF),
     Draw::Rect(0.6, 5.3, 30.8, 0.8, 0.4, 0xFFFFFF47),
     Draw::Rect(0., 21.2, 32., 0.7, 0., 0xFFFFFF38),
     Draw::Rect(0., 22.8, 32., 0.7, 0., 0xFFFFFF29),
