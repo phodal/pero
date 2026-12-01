@@ -463,12 +463,12 @@ fn spin_disc(t: f32, color: Hsla) -> AnyElement {
             let s = bounds.size.width.as_f32() / 10.;
             let map = |x: f32, y: f32| point(px(ox + x * s), px(oy + y * s));
             let mut track = pen(1.5 * s);
-            ellipse(&mut track, &map, 5., 5., 3.6, 3.6);
+            ellipse(&mut track, &map, 5., 5., 4.25, 4.25);
             let mut faded = color;
             faded.a *= 0.25;
             paint(track, faded, window);
             let mut arc = pen(1.5 * s);
-            quarter(&mut arc, &map, 5., 5., 3.6, t * TAU);
+            quarter(&mut arc, &map, 5., 5., 4.25, t * TAU);
             paint(arc, color, window);
         },
     )

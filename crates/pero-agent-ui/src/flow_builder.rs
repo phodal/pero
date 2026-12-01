@@ -567,7 +567,7 @@ impl<'a> View<'a> {
         let mut link = div().relative().w(px(24.)).h(px(h)).flex().justify_center();
         link = if end { link.items_end() } else { link.items_center() };
         link = link.child(rule(format!("flb-rule-{lane}-{index}-{}", len as i32), delay + 120, len, color, dashed));
-        if live { link = link.child(comet(format!("flb-comet-{lane}-{index}"), h, sk.light)); }
+        if live { link = link.child(comet(format!("flb-comet-{lane}-{index}"), 48., sk.light)); }
         if lane == ROOT || index > 0 { link = link.child(dot(format!("flb-dot-{lane}-{index}"), delay + 80, 12., sk.card, sk.link)); }
         link.child(self.plus_btn(lane, index, delay + 200, cx)).into_any_element()
     }
@@ -661,7 +661,7 @@ impl<'a> View<'a> {
         };
         let pad_r = if sk.clean { 6. } else { 7. };
         let pad_l = if icon.is_some() { if sk.clean { 4. } else { 5. } } else { pad_r };
-        let mut tag = div().h(px(18.)).pl(px(pad_l)).pr(px(pad_r)).gap(px(4.)).flex_shrink_0().flex().items_center().rounded(px(sk.tag_r)).bg(bg).text_size(px(11.)).font_weight(FontWeight::MEDIUM).text_color(fg);
+        let mut tag = div().h(px(18.)).pl(px(pad_l)).pr(px(pad_r)).gap(px(4.)).flex_shrink_0().flex().items_center().rounded(px(sk.tag_r)).bg(bg).text_size(px(11.)).line_height(px(18.)).font_weight(FontWeight::MEDIUM).text_color(fg);
         if tone == Some(Tone::Running) { tag = tag.child(spin(format!("flb-spin-{}", step.id), fg)); }
         else if let Some(icon) = icon { if icon != Glyph::Play { tag = tag.child(glyph(icon, 11., fg)); } }
         fade_in(format!("flb-tag-{}", step.id), 320, tag.child(label).into_any_element())
@@ -730,7 +730,7 @@ impl<'a> View<'a> {
             let mut lane = div().relative().w(px(outer)).pt(px(LANE_PAD)).px(px(14.)).flex().flex_col().items_center();
             if skipped { lane = lane.opacity(0.5); }
             lane = lane.child(rail(format!("flb-rail-{}-{i}", step.id), delay + 120, outer, rail_kind(i, n), sk.link));
-            let mut pill = div().h(px(sk.pill_h())).px(px(if sk.clean { 7. } else { 9. })).rounded_full().bg(sk.brand_bg).text_size(px(sk.path)).line_height(px(18.)).font_weight(FontWeight::MEDIUM).text_color(sk.brand_fg)
+            let mut pill = div().h(px(sk.pill_h())).px(px(if sk.clean { 7. } else { 9. })).flex().items_center().rounded_full().bg(sk.brand_bg).text_size(px(sk.path)).line_height(px(sk.pill_h())).font_weight(FontWeight::MEDIUM).text_color(sk.brand_fg)
                 .child(if path.label.is_empty() { format!("Path {}", i + 1) } else { path.label.clone() });
             if skipped { pill = pill.line_through(); }
             lane = lane.child(div().child(pill).with_animations(format!("flb-pill-{}", path.id), chain(200, 300, ease_flb), |el, ix, t| el.opacity(u_at(200, ix, t).max(0.001))));
@@ -789,8 +789,8 @@ impl<'a> View<'a> {
         else { return Some(fade_in("flb-note-hint", 240, div().child("Add steps with the + on each line").into_any_element())); };
         let pad = if sk.clean { 6. } else { 7. };
         Some(fade_in(format!("flb-note-{key}"), 240, div().flex().items_center().gap(px(8.)).min_w_0()
-            .child(div().flex_shrink_0().px(px(pad)).rounded(px(sk.tag_r)).line_height(px(18.)).text_size(px(11.)).font_weight(FontWeight::MEDIUM).bg(bg).text_color(fg).child(badge))
-            .child(clip(text, 12., sk.ink, true).min_w_0()).into_any_element()))
+            .child(div().flex_shrink_0().h(px(18.)).px(px(pad)).flex().items_center().rounded(px(sk.tag_r)).line_height(px(18.)).text_size(px(11.)).font_weight(FontWeight::MEDIUM).bg(bg).text_color(fg).child(badge))
+            .child(clip(text, 12., sk.muted, false).min_w_0()).into_any_element()))
     }
 
     fn keys(&self) -> Div {
@@ -800,7 +800,7 @@ impl<'a> View<'a> {
     fn kbd(&self, text: &str) -> Div {
         let sk = self.sk;
         div().min_w(px(18.)).h(px(16.)).px(px(4.)).mr(px(2.)).rounded(px(4.)).flex().items_center().justify_center().bg(sk.card)
-            .shadow(if sk.clean { card_shadow(sk) } else { vec![shade(0., 0., 0., 1., sk.line, false)] }).text_size(px(11.)).text_color(sk.ink).child(text.to_string())
+            .shadow(if sk.clean { card_shadow(sk) } else { vec![shade(0., 0., 0., 1., sk.line, false)] }).text_size(px(11.)).line_height(px(16.)).text_color(sk.muted).child(text.to_string())
     }
 
     fn undo_btn(&self, cx: &mut Context<Gallery>) -> AnyElement {
@@ -809,7 +809,7 @@ impl<'a> View<'a> {
         let (pl, pr) = if sk.clean { (7., 9.) } else { (9., 12.) };
         div().id("flb-undo").on_click(cx.listener(|g, _, _, cx| { cx.stop_propagation(); g.flow_builder.auto = false; g.flow_builder.undo(); cx.notify(); }))
             .h(px(sk.undo_h)).pl(px(pl)).pr(px(pr)).gap(px(5.)).flex().items_center().rounded(px(sk.undo_r)).bg(sk.card).shadow(card_shadow(sk))
-            .text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(sk.ink).cursor_pointer().hover(move |el| el.bg(fill))
+            .text_size(px(if sk.clean { 12. } else { 13. })).font_weight(FontWeight::MEDIUM).text_color(sk.ink).cursor_pointer().hover(move |el| el.bg(fill))
             .child(glyph(Glyph::Undo, 13., sk.ink)).child("Undo").into_any_element()
     }
 
