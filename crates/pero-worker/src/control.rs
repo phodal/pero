@@ -1,3 +1,4 @@
+use crate::conversation::{Delivery, Review};
 use crate::approval::{OwnerDecision, OwnerRequest};
 use crate::{
     mcp_inventory::AgentObservation,
@@ -218,6 +219,21 @@ impl Control {
             None,
         )
     }
+    pub fn poll_conversation(&self, run: &Run, review: &Review) -> Result<Delivery, CloudFailure> {
+        let response: Delivery = self.request(
+            reqwest::Method::POST,
+            &format!("/api/worker/v1/runs/{}/conversation", run.id),
+            Some(json!({
+                "generation": run.generation, "instance_id": run.instance_id,
+                "session_id": review.session_id, "turn": review.turn, "previous_id": review.previous_id,
+            })),
+        )?;
+        if response.review != *review {
+            return Err("Conversation response changed the active review point".into());
+        }
+        Ok(response)
+    }
+
     pub fn owner_decision(
         &self,
         run: &Run,
@@ -297,6 +313,7 @@ mod tests {
         let text = format!("{}{}", "\\\n".repeat(15000), "x".repeat(5000));
         let mut active = Active {
             run: Run {
+                conversation: false,
                 desktop_profile: None,
                 remote_execution: None,
                 id: "r".into(),

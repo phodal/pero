@@ -1,4 +1,5 @@
 use crate::{
+    conversation::{OwnerInput, Review},
     approval::{DecisionState, OwnerDecision, OwnerRequest},
     control::{Control, lease_deadline},
     executor::{ACP_CANCEL_GRACE, Execution, bounded_line, execution_env_allowed},
@@ -209,8 +210,8 @@ impl Process {
         Ok((process, rx))
     }
 
-    fn deliver_decision(&mut self, decision: &OwnerDecision) -> Result<(), String> {
-        let mut bytes = serde_json::to_vec(decision).map_err(|e| e.to_string())?;
+    fn deliver(&mut self, input: &OwnerInput) -> Result<(), String> {
+        let mut bytes = serde_json::to_vec(input).map_err(|e| e.to_string())?;
         bytes.push(b'\n');
         self.child.stdin.as_mut()
             .ok_or("Executor closed its input")?
@@ -304,6 +305,9 @@ pub fn execute(
     let mut renew_at = Instant::now();
     let mut flush_at = Instant::now();
     let mut approvals = VecDeque::<OwnerRequest>::new();
+    let mut review: Option<Review> = None;
+    let mut conversation_check = Instant::now();
+    let mut conversation_stopped = false;
     let mut check_at = Instant::now();
     let mut rejected_request = None;
     let mut result = None;
@@ -376,6 +380,11 @@ pub fn execute(
                     break;
                 }
             };
+            if event.kind == "worker_conversation_review" && run.conversation {
+                review = Some(serde_json::from_value(event.data).map_err(|_| "Invalid conversation review")?);
+                conversation_check = Instant::now();
+                continue;
+            }
             if event.kind == "worker_owner_approval" {
                 let request = serde_json::from_value(event.data)
                     .map_err(|_| "Invalid executor permission request")?;
@@ -423,11 +432,32 @@ pub fn execute(
                 if Instant::now() < *process.deadline.lock().unwrap()
                     && !process.expired.load(Ordering::SeqCst)
                 {
-                    process.deliver_decision(&decision)?;
+                    process.deliver(&OwnerInput::Permission(decision))?;
                 }
                 approvals.pop_front();
             }
             check_at = Instant::now() + Duration::from_millis(750);
+        }
+        if cancelling_until.is_none() && Instant::now() >= conversation_check
+            && let Some(point) = review.as_ref()
+        {
+            if conversation_stopped {
+                break Outcome::new("reconcile", "The conversation no longer has an active owner or session");
+            }
+            match control.poll_conversation(&run, point) {
+                Ok(delivery) if delivery.action.is_some() => {
+                    if Instant::now() < *process.deadline.lock().unwrap() && !process.expired.load(Ordering::SeqCst) {
+                        process.deliver(&OwnerInput::Conversation(delivery))?;
+                    }
+                    review = None;
+                }
+                Err(error) if !error.retryable => {
+                    renew_at = Instant::now();
+                    conversation_stopped = true;
+                }
+                _ => {}
+            }
+            conversation_check = Instant::now() + Duration::from_millis(750);
         }
         if cancelling_until.is_none() && Instant::now() >= flush_at {
             if let Ok(acknowledged) = control.flush(journal.state.active.as_ref().unwrap()) {

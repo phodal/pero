@@ -1,6 +1,7 @@
 use crate::{
+    conversation::{Kind, OwnerInput, Review},
     mcp_inventory::Candidate,
-    approval::{Admission, DecisionState, Gate, OwnerDecision, Policy, protected_path},
+    approval::{Admission, DecisionState, Gate, Policy, protected_path},
     model::{Outcome, RemoteGrant, Run},
     run_desktop::{HandoffMonitor, HandoffStatus},
 };
@@ -43,6 +44,8 @@ pub struct Config {
 
 #[derive(Deserialize, Serialize)]
 pub struct Execution {
+    #[serde(default)]
+    conversation: bool,
     workspace: PathBuf,
     agent: AgentConfig,
     prompt: String,
@@ -171,7 +174,7 @@ impl Config {
         };
         Ok(Execution {
             workspace, agent, prompt: prompt(run), run_id: run.id.clone(),
-            approval: None, remote: true, run_desktop: None,
+            conversation: false, approval: None, remote: true, run_desktop: None,
         })
     }
     pub fn execution(&self, run: &Run) -> Result<Execution, String> {
@@ -238,6 +241,7 @@ impl Config {
             prompt,
             run_id: run.id.clone(),
             approval,
+            conversation: run.conversation,
             remote: false,
             run_desktop: None,
         })
@@ -341,8 +345,8 @@ pub fn child_execute() -> Result<(), String> {
     let (decision_tx, decisions) = mpsc::channel();
     std::thread::spawn(move || {
         let mut input = std::io::stdin().lock();
-        while let Ok(Some(line)) = bounded_line(&mut input, 1024) {
-            let Ok(decision) = serde_json::from_slice::<OwnerDecision>(&line) else {
+        while let Ok(Some(line)) = bounded_line(&mut input, 65536) {
+            let Ok(decision) = serde_json::from_slice::<OwnerInput>(&line) else {
                 break;
             };
             if decision_tx.send(decision).is_err() {
@@ -352,6 +356,8 @@ pub fn child_execute() -> Result<(), String> {
         // Cancel, EOF and malformed supervisor input all revoke the grant.
         stdin_cancel.store(true, Ordering::SeqCst);
     });
+    let mut review = Review::default();
+    let mut awaiting_review = false;
     let mut pending_options = BTreeMap::<String, String>::new();
     let mut cancelled_at = None;
     let mut result = None;
@@ -364,7 +370,28 @@ pub fn child_execute() -> Result<(), String> {
             let _ = handle.tx.send(SessionCommand::Cancel);
             cancelled_at = Some(Instant::now());
         }
-        for decision in decisions.try_iter() {
+        for input in decisions.try_iter() {
+            let decision = match input {
+                OwnerInput::Permission(decision) => decision,
+                OwnerInput::Conversation(delivery) => {
+                    if !awaiting_review || delivery.review != review || result.is_some()
+                        || cancel.load(Ordering::SeqCst) { continue; }
+                    let Some(action) = delivery.action else { continue; };
+                    awaiting_review = false;
+                    match action.kind {
+                        Kind::Reply => {
+                            if handle.tx.send(SessionCommand::Prompt(action.text)).is_err() {
+                                result = Some(Outcome::new("reconcile", "The ACP session closed during delivery"));
+                            }
+                            review.previous_id = action.request_id;
+                        }
+                        Kind::Finish => {
+                            result = Some(Outcome::new("succeeded", "Owner finished the conversation"));
+                        }
+                    }
+                    continue;
+                }
+            };
             let Some(option) = pending_options.remove(&decision.request_id) else {
                 continue;
             };
@@ -468,6 +495,9 @@ pub fn child_execute() -> Result<(), String> {
         match event.kind.as_str() {
             "session_ready" => {
                 gate.ready(event.data["sessionId"].as_str());
+                if execution.conversation {
+                    review.session_id = event.data["sessionId"].as_str().ok_or("Missing ACP session identity")?.into();
+                }
                 handle
                     .tx
                     .send(SessionCommand::Prompt(execution.prompt.clone()))
@@ -481,6 +511,12 @@ pub fn child_execute() -> Result<(), String> {
             }
             "turn_finished" => {
                 let reason = event.data["stopReason"].as_str().unwrap_or("");
+                if execution.conversation && cancelled_at.is_none() && reason == "end_turn" {
+                    review.turn += 1;
+                    awaiting_review = true;
+                    emit("worker_conversation_review", "", serde_json::to_value(&review).map_err(|e|e.to_string())?)?;
+                    continue;
+                }
                 if cancelled_at.is_none() && reason == "end_turn" && run_desktop.is_some() {
                     handoff_poll_at = Some(Instant::now());
                     continue;
@@ -572,6 +608,7 @@ mod tests {
             allowed_agents: BTreeMap::new(),
         };
         let run = Run {
+            conversation: false,
             desktop_profile: None,
             remote_execution: None,
             id: "r".into(),
