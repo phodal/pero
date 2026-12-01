@@ -7,6 +7,7 @@ import {
 } from './app-host';
 import { paperDocument } from './reader/document';
 import { MAX_DEVICE_BYTES } from '../packages/app-sdk/src/device-files.mjs';
+import { sharedPaperDownloads, type DownloadedPaper } from './shared-paper-downloads';
 import { PaperReader, type PaperSource } from './PaperReader';
 import { Runs } from './Runs';
 import { ProjectApprovalActivity } from './ProjectApprovalActivity';
@@ -579,10 +580,50 @@ function Paper(props: {
   const busy = signal<'import' | 'open'>();
   const byRevision = signal(false);
 
+  const store = sharedPaperDownloads(props.host.origin, props.host.clientId, props.project);
+  const downloads = signal<DownloadedPaper[]>([]);
+
+  async function loadDownloads() {
+    downloads.set(await (await store).list());
+  }
+  void loadDownloads().catch(() => error.set('Could not load saved papers.'));
+
   async function read(paperId: string, sha: string, title?: string) {
     const source = await props.host.readPaper(props.project, paperId, sha);
     if (source.mediaType !== 'application/pdf') throw new Error('This revision is not a PDF.');
-    props.setSource({ html: paperDocument(source.body, ios), id: paperId, digest: source.digest, title, app: 'Paper Agent' });
+    props.setSource({
+      html: paperDocument(source.body, ios), id: paperId, digest: source.digest, title, app: 'Paper Agent',
+      location: 'Shared project',
+      keepOnDevice: async () => {
+        const fresh = await props.host.readPaper(props.project, paperId, sha);
+        if (fresh.mediaType !== 'application/pdf') throw new Error('This revision is not a PDF.');
+        await (await store).save({ id: paperId, digest: sha, title: title ?? paperId, size: fresh.body.length }, fresh.body);
+        await loadDownloads();
+      },
+    });
+  }
+
+  async function openDownload(paper: DownloadedPaper) {
+    if (busy()) return;
+    busy.set('open');
+    error.set('');
+    try {
+      const available = await props.host.checkPaperDownload(props.project, paper.id, paper.digest);
+      const library = await store;
+      if (available === 'denied' || available === 'project_denied') {
+        const removed = available === 'project_denied' ? await library.list() : [paper];
+        for (const entry of removed) await library.remove(entry);
+        await loadDownloads();
+        throw new Error('Access to this revision ended. The saved copy was removed.');
+      }
+      const body = await library.read(paper);
+      props.setSource({ html: paperDocument(body, ios), id: paper.id, digest: paper.digest,
+        title: paper.title, app: 'Paper Agent', location: available === 'offline' ? 'Offline · Saved on this device' : 'Saved on this device' });
+    } catch (err) {
+      error.set(err instanceof Error ? err.message : 'Could not open the saved copy.');
+    } finally {
+      busy.set(undefined);
+    }
   }
 
   async function open() {
@@ -640,6 +681,24 @@ function Paper(props: {
               <Field name="Revision SHA-256" value={revision()} set={revision.set} />
               <Action text={busy() === 'open' ? 'Opening…' : 'Open PDF'} onPress={open}
                 disabled={!!busy() || !id().trim() || !/^[a-f0-9]{64}$/i.test(revision().trim())} />
+            </If>
+            <If when={downloads().length}>
+              <Label text="Downloaded on this device" bold />
+              <Each of={downloads()}>{paper => <View style={{ gap: 6, flexDirection: 'row', alignItems: 'center' }}>
+                <View style={{ flex: 1, minWidth: 0 }}><Action text={paper().title} disabled={!!busy()} onPress={() => openDownload(paper())} /></View>
+                <Action text="Remove" plain accessibilityLabel={`Remove ${paper().title} from this device`} disabled={!!busy()} onPress={async () => {
+                  busy.set('open');
+                  error.set('');
+                  try {
+                    await (await store).remove(paper());
+                    await loadDownloads();
+                  } catch {
+                    error.set('Could not remove the saved copy.');
+                  } finally {
+                    busy.set(undefined);
+                  }
+                }} />
+              </View>}</Each>
             </If>
             <If when={error()}><Label text={error()} tone="error" /></If>
           </View>

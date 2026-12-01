@@ -424,9 +424,15 @@ export function clientGitHubStatus(value: unknown): GitHubStatus {
 
 export async function connectAppHost(input: string, token: string) {
   const origin = controlPlaneOrigin(input);
-  const request: typeof fetch = (url, options) => fetch(url, {
-    ...options, redirect: 'error', signal: options?.signal ?? AbortSignal.timeout(30_000),
-  });
+  let rejected = false;
+  const deniedPaperProjects = new Set<string>();
+  const request: typeof fetch = async (url, options) => {
+    const response = await fetch(url, {
+      ...options, redirect: 'error', signal: options?.signal ?? AbortSignal.timeout(30_000),
+    });
+    if (response.status === 401) rejected = true;
+    return response;
+  };
   const get = async (path: string, allowAbsent = false) => {
     const response = await request(`${origin}/api/client/v1/${path}`, {
       headers: { Authorization: `Bearer ${token}` },
@@ -464,6 +470,14 @@ export async function connectAppHost(input: string, token: string) {
     throw new Error('This server did not return a project client identity.');
   }
 
+  const paperRequest = (project: string, id: string, revision: string) => ({
+    resource: {
+      ownerHost: 'pero-paper', appInstance: 'paper-agent@pero-paper', appVersion: '1',
+      sharedProject: project, localProject: project, app: 'paper-agent',
+      kind: 'paper', id, revision, class: 'immutable' as const,
+    },
+  });
+
   const capabilities = createCapabilityClient({
     snapshot: createCapabilitySnapshot({
       providerGeneration: 'control-plane-v1',
@@ -473,13 +487,7 @@ export async function connectAppHost(input: string, token: string) {
       call(capability, operation, input) {
         if (capability === 'paper' && operation === 'read') {
           const { project, id, revision } = input as { project: string; id: string; revision: string };
-          return readPaperResource(remotePaperTransport({ origin, token, project, fetchImpl: request }), {
-            resource: {
-              ownerHost: 'pero-paper', appInstance: 'paper-agent@pero-paper', appVersion: '1',
-              sharedProject: project, localProject: project, app: 'paper-agent',
-              kind: 'paper', id, revision, class: 'immutable',
-            },
-          });
+          return readPaperResource(remotePaperTransport({ origin, token, project, fetchImpl: request }), paperRequest(project, id, revision));
         }
         if (capability === 'run' && operation === 'dispatch') {
           const { project, draft } = input as { project: string; draft: RunDraft };
@@ -525,6 +533,13 @@ export async function connectAppHost(input: string, token: string) {
     },
     readPaper: (project: string, id: string, revision: string) =>
       capabilities.call('paper', 'read', { project, id, revision }) as ReturnType<typeof readPaperResource>,
+    async checkPaperDownload(project: string, id: string, revision: string) {
+      if (rejected || !me.projects.includes(project) || deniedPaperProjects.has(project)) return 'project_denied' as const;
+      const result = await remotePaperTransport({ origin, token, project, fetchImpl: request })
+        .checkDownload(paperRequest(project, id, revision));
+      if (result === 'project_denied') deniedPaperProjects.add(project);
+      return rejected ? 'project_denied' as const : result;
+    },
     dispatch: (project: string, draft: RunDraft) =>
       capabilities.call('run', 'dispatch', { project, draft }) as ReturnType<typeof dispatchRemoteResearchRun>,
     observe: (project: string, run: Run, call: RunObserve) =>

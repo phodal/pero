@@ -15,6 +15,11 @@ workspace administrator issues the project token and controls access.
 - Choosing **Add PDF to project** sends the selected file, its name and its
   digest to the shared project. Members with the appropriate grant can read
   that Paper revision. **Import PDF** in the local library stores a local copy.
+- In a shared Paper's source details, **Keep on this device** saves its exact
+  PDF revision under the signed-in server, account and project. While signed
+  in you can open it offline. The app checks the digest each time and checks
+  access when connected. A revoked project removes its downloads on the next
+  access check. Choose **Remove** in Papers to delete a download yourself.
 - Run drafts can include the prompt, acceptance criteria and selected Worker.
   The app saves these on this device under your server, account and project so
   you can resume the draft or check a dispatch receipt. You can discard a draft

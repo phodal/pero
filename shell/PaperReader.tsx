@@ -1,7 +1,7 @@
 import { Clipboard, signal, View, WebView, windowSize } from 'nsh';
 import { Action, colors, DetailsSheet, DetailValue, ios, Label, MoreMenu } from './ui';
 
-export type PaperSource = { html: string; digest: string; title?: string; id?: string; app?: string; artifactReference?: string };
+export type PaperSource = { html: string; digest: string; title?: string; id?: string; app?: string; artifactReference?: string; location?: string; keepOnDevice?: () => Promise<void> };
 
 export function PaperReader(props: {
   source: PaperSource; back: () => void; backLabel?: string; closeLabel?: string;
@@ -9,10 +9,29 @@ export function PaperReader(props: {
   const details = signal(false);
   const error = signal(false);
   const copyStatus = signal('');
+  const saving = signal(false);
+  const saved = signal(false);
+  const downloadError = signal('');
   const title = () => props.source.title ?? 'Paper';
   const sourceDetails = () => <>
     <If when={props.source.app}>{(app) => <DetailValue label="App" value={app()} />}</If>
     <If when={props.source.id}>{(id) => <DetailValue label="Paper ID" value={id()} />}</If>
+    <If when={props.source.location}><DetailValue label="Location" value={props.source.location!} /></If>
+    <If when={props.source.keepOnDevice}>
+      <Action text={saved() ? 'Saved on this device' : saving() ? 'Saving…' : 'Keep on this device'} disabled={saved() || saving()} onPress={async () => {
+        saving.set(true);
+        downloadError.set('');
+        try {
+          await props.source.keepOnDevice!();
+          saved.set(true);
+        } catch (err) {
+          downloadError.set(err instanceof Error ? err.message : 'Could not save this PDF.');
+        } finally {
+          saving.set(false);
+        }
+      }} />
+      <If when={downloadError()}><Label text={downloadError()} tone="error" /></If>
+    </If>
     <DetailValue label="Revision SHA-256" value={props.source.digest} />
     <If when={props.source.artifactReference}>{reference => <View style={{ gap: 6 }}>
       <Action text="Copy Notebook reference" onPress={async () => {
