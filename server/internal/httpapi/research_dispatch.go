@@ -41,7 +41,7 @@ func (a *API) dispatchResearch(w http.ResponseWriter, r *http.Request) {
 		Title: in.Title, Prompt: in.Prompt, Acceptance: in.Acceptance,
 		ProjectID: project, WorkspaceKey: in.WorkspaceKey, AgentID: in.AgentID,
 	}
-	task, run, err := a.db.DispatchResearch(r.Context(), clientIdentity(r), spec, in.WorkerID, in.RequestID)
+	task, run, err := a.db.DispatchResearch(r.Context(), clientIdentity(r), spec, in.WorkerID, in.RequestID, r.Pattern == "POST /api/client/v1/projects/{project}/conversations")
 	if err != nil {
 		researchFailure(w, err)
 		return
