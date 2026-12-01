@@ -193,6 +193,9 @@ func (s *Store) CampaignTrial(ctx context.Context, runner *Client, cmd campaign.
 	if cmd.Action != campaign.Ensure && cmd.Action != campaign.Observe && cmd.Action != campaign.Cancel {
 		return observation, ErrCampaignInput
 	}
+	if c.Plan.Mode == campaign.ReviewedPyBaMM && cmd.Operation != "" {
+		return observation, ErrCampaignInput
+	}
 	observation.CancelRequested = c.CancelRequested
 	if c.Result != nil {
 		observation.Trial = c.Result.Trials[cmd.Index]
@@ -201,13 +204,21 @@ func (s *Store) CampaignTrial(ctx context.Context, runner *Client, cmd campaign.
 	if c.CancelRequested {
 		cmd.Action = campaign.Cancel
 	}
-	if c.Plan.Mode == campaign.ReviewedPyBaMM && cmd.Index == 1 && cmd.Action == campaign.Ensure &&
-		(c.Decision == nil || c.Decision.Choice != "approve") {
-		return observation, ErrConflict
-	}
 	op, err := runner.TrialOperation(c.Plan.Project, cmd.OperationID())
 	if err != nil {
 		return observation, err
+	}
+	if c.Plan.Mode == campaign.ReviewedPyBaMM && cmd.Index == 1 && cmd.Action == campaign.Ensure {
+		first, err := readVerification(s.pool.QueryRow(ctx, `SELECT observed FROM campaign_verifications
+			WHERE campaign_id=$1 AND trial_index=0`, c.Plan.ID))
+		if err != nil {
+			return observation, err
+		}
+		predecessor, approved := first.ApprovedPredecessor(c.Plan, c.Decision)
+		if !approved {
+			return observation, ErrConflict
+		}
+		op.verifiedPredecessor = &predecessor
 	}
 	var receipt TrialReceipt
 	switch cmd.Action {
@@ -230,6 +241,7 @@ func (s *Store) CampaignTrial(ctx context.Context, runner *Client, cmd campaign.
 		return observation, err
 	}
 	observation.Trial.Run = receipt.Run
+	observation.Trial.VerifiedPredecessor = receipt.VerifiedPredecessor
 	if receipt.Run == nil {
 		observation.Trial.Status = campaign.Cancelled
 		return observation, nil

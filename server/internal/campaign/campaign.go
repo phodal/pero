@@ -59,9 +59,10 @@ const (
 )
 
 type Trial struct {
-	OperationID string      `json:"operation_id"`
-	Run         *runref.Ref `json:"run,omitempty"`
-	Status      TrialStatus `json:"status"`
+	OperationID         string               `json:"operation_id"`
+	Run                 *runref.Ref          `json:"run,omitempty"`
+	Status              TrialStatus          `json:"status"`
+	VerifiedPredecessor *VerifiedPredecessor `json:"verified_predecessor,omitempty"`
 }
 
 type Observation struct {
