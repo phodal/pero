@@ -386,7 +386,8 @@ test('remote controls consume Host observations, frozen approval and fixed colle
     if (input.operation === 'observe') {
       if (failObservation) return { status: 503, value: { detail: 'Original queue observation failed' } };
       attempt.state = attempt.state === 'cancel_requested' ? 'stopped' : 'completed'; attempt.useState = 'released';
-      attempt.exitCode = attempt.state === 'stopped' ? 143 : 0; attempt.logs.stdout = 'completed repetition 1: 3.14159265\n';
+      attempt.exitCode = attempt.state === 'stopped' ? 143 : 0;
+      attempt.logs.stdout = 'solver iteration\n'.repeat(2800) + 'completed repetition 1: 3.14159265\n';
     }
     if (input.operation === 'cancel') attempt.state = 'cancel_requested';
     if (input.operation === 'collect') {
@@ -476,7 +477,7 @@ test('remote controls consume Host observations, frozen approval and fixed colle
   await page.screenshot({ path: resolve(captures, 'remote-preparation-failed-narrow-dark-24px.png'), fullPage: true });
 });
 
-test('opt-in real Host remote calculation is collected and cancelled through the UI', {
+test('opt-in real Host remote calculation follows the configured execution path', {
   skip: !process.env.PERO_COMPUTE_BROWSER_CLUSTER,
 }, async t => {
   const remoteAccess = process.env.PERO_COMPUTE_BROWSER_ACCESS
@@ -503,14 +504,17 @@ test('opt-in real Host remote calculation is collected and cancelled through the
     if (onSlurm) await page.screenshot({ path: resolve(captures, 'slurm-live-prepared-light.png'), fullPage: true });
     await frame.getByRole('button', { name: '批准并提交', exact: true }).click();
     const observe = frame.getByRole('button', { name: '读取原执行状态', exact: true });
-    await expect(observe).toBeEnabled();
+    const ownerTimeout = onSlurm ? 45000 : 5000;
+    await expect(observe).toBeEnabled({ timeout: ownerTimeout });
     await expect.poll(async () => {
-      await observe.click(); await expect(observe).toBeEnabled();
+      await observe.click(); await expect(observe).toBeEnabled({ timeout: ownerTimeout });
       return (await request('/api/remote')).attempts.find(item => item.id === original).state;
-    }, { timeout: 60000, intervals: [100, 250, 500, 1000] }).toBe('completed');
+    }, { timeout: onSlurm ? 180000 : 60000, intervals: [100, 250, 500, 1000] }).toBe('completed');
     await expect(frame.locator('[aria-label="stdout"]')).not.toBeEmpty();
     await frame.getByRole('button', { name: '收集并保存证据', exact: true }).click();
-    const collected = (await request('/api/remote')).attempts.find(item => item.id === original);
+    const savedAttempt = async () => (await request('/api/remote')).attempts.find(item => item.id === original);
+    await expect.poll(async () => (await savedAttempt()).collectionComplete, { timeout: ownerTimeout }).toBe(true);
+    const collected = await savedAttempt();
     const index = collected.outputs.findIndex(output => output.path === (onSlurm ? 'pressure.csv' : 'result.json'));
     assert.ok(index >= 0, 'The original numerical result must be collected');
     const downloading = page.waitForEvent('download');
@@ -527,12 +531,28 @@ test('opt-in real Host remote calculation is collected and cancelled through the
       assert.equal(collected.exitCode, 0);
       assert.equal(collected.collectionComplete, true);
       assert.ok(collected.outputs.some(output => output.path === 'verify.py'));
+      const exportDownload = page.waitForEvent('download');
+      await frame.getByRole('button', { name: '下载证据 ZIP', exact: true }).click();
+      const zip = resolve(captures, 'slurm-live-evidence.zip');
+      await (await exportDownload).saveAs(zip);
+      const evidenceDirectory = await mkdtemp(resolve(tmpdir(), 'pero-slurm-evidence-'));
+      t.after(() => rm(evidenceDirectory, { recursive: true, force: true }));
+      const python = process.env.PYTHON || 'python3';
+      execFileSync(python, ['-m', 'zipfile', '-e', zip, evidenceDirectory]);
+      const verify = name => JSON.parse(execFileSync(python,
+        ['-I', resolve(evidenceDirectory, name), evidenceDirectory], { encoding: 'utf8' }));
+      assert.equal(verify('verify.py').status, 'pass');
+      const science = verify('check-openfoam.py');
+      assert.equal(science.jobId, String(collected.jobId));
+      assert.equal(science.metrics.mpiRankCount, 4);
       await page.setViewportSize({ width: 440, height: 900 });
       await page.evaluate(() => {
         window.context.dark = true;
         document.querySelector('iframe').contentWindow.postMessage({ type: 'pero:app:context', context: window.context }, '*');
       });
-      await expect(frame.getByText('已收集证据', { exact: true })).toBeVisible();
+      const evidence = frame.getByText('已收集证据', { exact: true });
+      await evidence.scrollIntoViewIfNeeded();
+      await expect(evidence).toBeInViewport();
       assert.equal(await frame.locator('html').evaluate(node => node.scrollWidth <= innerWidth), true);
       await page.screenshot({ path: resolve(captures, 'slurm-live-collected-narrow-dark.png'), fullPage: true });
       return;

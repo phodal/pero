@@ -116,7 +116,15 @@ export function RemoteExecution({ active, clusters, selectedClusterId, onManage 
   useEffect(() => { if (active) void refresh(); }, [active, refresh]);
   useAppObject({ id: 'compute-remote-execution', kind: 'remote-execution', label: t('title'),
     state: { active, loading, busy, selectedClusterId: cluster?.id ?? null, available: state?.available ?? null,
-      probe, attempts: state?.attempts ?? null } });
+      probe: probe ? { clusterId: probe.clusterId, host: probe.host, platform: probe.platform, python: probe.python,
+        cluster: probe.cluster ?? null, openfoam: probe.openfoam ?? null } : null,
+      selectedAttemptId: attempt?.id ?? null,
+      attemptCount: state?.attempts.length ?? null,
+      attempts: state?.attempts.slice(0, 32).map(item => ({
+        id: item.id, clusterId: item.clusterId, method: item.method ?? null, state: item.state, useState: item.useState,
+        jobId: item.jobId ?? null, collectionComplete: item.collectionComplete, outputCount: item.outputs.length,
+      })) ?? null,
+    } });
 
   async function update(operation: string, value: Record<string, unknown>) {
     if (pending.current) return;
