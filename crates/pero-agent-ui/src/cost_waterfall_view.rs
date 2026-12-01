@@ -244,7 +244,7 @@ fn head_el(state: &CostWaterfallState, phase: Phase, thumb: f32, sk: &Skin, cx: 
 }
 
 fn switch_el(tokens: bool, thumb_t: f32, sk: &Skin, cx: &mut Context<Gallery>) -> AnyElement {
-    let wide = if sk.clean { 132. } else { 144. };
+    let wide = if sk.clean { 125.59 } else { 133.59 };
     let thumb = (wide - 4.) / 2.;
     div().relative().flex_shrink_0().w(px(wide)).h(px(28.)).rounded(px(if sk.clean { 7. } else { 999. })).bg(sk.track_bg)
         .child(div().absolute().left(px(2. + thumb * thumb_t)).top(px(2.)).w(px(thumb)).h(px(24.))
@@ -324,7 +324,7 @@ fn dear_stat(t: u32, sk: &Skin, cx: &mut Context<Gallery>) -> AnyElement {
             .child(div().flex_shrink_0().text_size(px(12.)).line_height(px(16.)).text_color(sk.muted).font_features(nums()).child(cost))
             .into_any_element()
     } else {
-        div().text_size(px(12.)).line_height(px(24.)).text_color(sk.muted).child("–").into_any_element()
+        div().text_size(px(12.)).line_height(px(16.)).text_color(sk.muted).child("–").into_any_element()
     };
     col.child(value).into_any_element()
 }
@@ -472,7 +472,7 @@ fn chevron_el(id: &'static str, parent: bool, folded: bool, sk: &Skin, cx: &mut 
         .rounded(px(if sk.clean { 4. } else { 5. })).cursor_pointer().text_color(sk.muted)
         .hover(move |el| el.bg(fill).text_color(ink))
         .on_click(cx.listener(move |g, _, _, cx| { cx.stop_propagation(); g.cost_waterfall.toggle_fold(id); cx.notify(); }))
-        .child(svg().data(glyph.as_bytes()).size(px(14.)).flex_shrink_0()).into_any_element()
+        .child(svg().data(glyph.as_bytes()).size(px(12.)).flex_shrink_0()).into_any_element()
 }
 
 fn badge_el(mark: Mark, sk: &Skin) -> AnyElement {
@@ -483,12 +483,12 @@ fn badge_el(mark: Mark, sk: &Skin) -> AnyElement {
 fn label_el(step: &Step, parent: bool, sk: &Skin) -> AnyElement {
     let sub = if !step.model.is_empty() { step.model } else { step.detail };
     let mut row = div().min_w(px(0.)).flex_1().flex().items_baseline().gap(px(6.)).overflow_hidden().child(
-        div().flex_shrink_0().max_w_full().overflow_hidden().text_ellipsis().whitespace_nowrap().text_size(px(13.)).line_height(px(16.))
+        div().flex_shrink_0().max_w_full().overflow_hidden().text_ellipsis().whitespace_nowrap().text_size(px(13.)).line_height(px(20.))
             .font_weight(if parent { FontWeight::MEDIUM } else { FontWeight::NORMAL })
             .text_color(if parent && sk.clean { sk.strong } else { sk.ink }).child(step.name),
     );
     if !sub.is_empty() {
-        row = row.child(div().min_w(px(0.)).overflow_hidden().text_ellipsis().whitespace_nowrap().text_size(px(12.)).line_height(px(16.)).text_color(sk.muted).child(sub));
+        row = row.child(div().min_w(px(0.)).overflow_hidden().text_ellipsis().whitespace_nowrap().text_size(px(12.)).line_height(px(20.)).text_color(sk.muted).child(sub));
     }
     row.into_any_element()
 }
@@ -550,7 +550,7 @@ fn detail_h(step: &Step, t: u32, clean: bool) -> f32 {
     let text = (lines * 18.).min(108.);
     let card = (if clean { 16. } else { 20. }) + 20. + text;
     let err = if t >= step.end && !step.error.is_empty() { 40. } else { 0. };
-    14. + card + err + 6.
+    14. + card + err
 }
 
 fn wrapped(text: &str, chars: usize) -> usize {
@@ -601,9 +601,8 @@ fn io_card(label: &str, body: &str, mono: bool, live: bool, sk: &Skin) -> AnyEle
 fn prose(body: &str, mono: bool, color: Hsla) -> AnyElement {
     let mut block = div().max_h(px(108.)).overflow_hidden().text_size(px(if mono { 11.5 } else { 12. })).line_height(px(18.)).text_color(color);
     if mono { block = block.font_family("Menlo"); }
-    for (i, line) in body.split('\n').enumerate() {
-        if i > 0 { block = block.child(div().h(px(4.))); }
-        block = block.child(div().child(line.to_string()));
+    for line in body.split('\n') {
+        block = block.child(div().line_height(px(18.)).child(line.to_string()));
     }
     block.into_any_element()
 }
