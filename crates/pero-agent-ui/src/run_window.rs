@@ -24,8 +24,8 @@ const RANGE_END: i32 = 690;
 const STEP: i32 = 5;
 const BASE_NOW: f32 = 520.0;
 const CYCLE_MS: f32 = 20_000.0;
-const TRACK_W: f32 = 568.0;
-const TICK_STEP: i32 = 60;
+const CARD_W: f32 = 560.;
+const TICK_STEP: i32 = 15;
 const PIXEL_MS: [u32; 9] = [0, 120, 240, 120, 240, 360, 240, 360, 480];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -91,10 +91,10 @@ impl RunWindowState {
     }
 }
 
-fn commit_drag(session: DragSession, delta_px: f32, start: &mut i32, end: &mut i32) {
+fn commit_drag(session: DragSession, delta_px: f32, track: f32, start: &mut i32, end: &mut i32) {
     let min_span = STEP * 2;
     let span = session.end - session.start;
-    let delta = ((delta_px / TRACK_W * range_len() as f32) / STEP as f32).round() as i32 * STEP;
+    let delta = ((delta_px / track * range_len() as f32) / STEP as f32).round() as i32 * STEP;
     match session.kind {
         DragKind::Move => {
             let next = (session.start + delta).clamp(RANGE_START, RANGE_END - span);
@@ -129,6 +129,7 @@ struct Tokens {
     to: Hsla,
     ahead: Hsla,
     frame_pad: f32,
+    body: f32,
     frame_radius: f32,
     panel_radius: f32,
     btn_radius: f32,
@@ -138,6 +139,19 @@ struct Tokens {
 
 fn hue(color: u32) -> Hsla {
     rgba(color).into()
+}
+
+fn frame_pad_of(look: Look) -> f32 {
+    if look == Look::Clean {
+        2.
+    } else {
+        4.
+    }
+}
+
+/// Panel content width: card minus frame padding and the 18px panel padding on each side.
+fn track_w(frame_pad: f32) -> f32 {
+    CARD_W - frame_pad * 2. - 36.
 }
 
 fn tokens(look: Look) -> Tokens {
@@ -158,15 +172,18 @@ fn tokens(look: Look) -> Tokens {
             from: hue(0xee3e9eff),
             to: hue(0xf04438ff),
             ahead: hue(0xffffff6b),
-            frame_pad: 2.,
+            frame_pad: frame_pad_of(Look::Clean),
+            body: 13.,
             frame_radius: 12.,
             panel_radius: 10.,
             btn_radius: 6.,
             title_weight: FontWeight::MEDIUM,
             card_shadow: vec![
-                BoxShadow::new(px(0.), px(0.), hue(0x0000000f)).blur_radius(px(0.)),
-                BoxShadow::new(px(0.), px(1.), hue(0x19000000)).blur_radius(px(1.)),
-                BoxShadow::new(px(0.), px(2.), hue(0x0d000000)).blur_radius(px(0.)),
+                BoxShadow::new(px(0.), px(0.), hue(0x0000000f)).spread_radius(px(0.5)),
+                BoxShadow::new(px(0.), px(1.), hue(0x0000001a))
+                    .blur_radius(px(1.))
+                    .spread_radius(px(-1.)),
+                BoxShadow::new(px(0.), px(1.), hue(0x0000000d)).blur_radius(px(2.)),
             ],
         }
     } else {
@@ -186,14 +203,15 @@ fn tokens(look: Look) -> Tokens {
             from: hue(0xee3e9eff),
             to: hue(0xf04438ff),
             ahead: hue(0xffffff6b),
-            frame_pad: 4.,
+            frame_pad: frame_pad_of(Look::Default),
+            body: 14.,
             frame_radius: 16.,
             panel_radius: 12.,
             btn_radius: 999.,
             title_weight: FontWeight::SEMIBOLD,
             card_shadow: vec![
-                BoxShadow::new(px(0.), px(0.), hue(0xecececff)).blur_radius(px(0.)),
-                BoxShadow::new(px(0.), px(1.), hue(0x0a000000)).blur_radius(px(2.)),
+                BoxShadow::new(px(0.), px(0.), hue(0xecececff)).spread_radius(px(1.)),
+                BoxShadow::new(px(0.), px(1.), hue(0x0000000a)).blur_radius(px(2.)),
             ],
         }
     }
@@ -272,10 +290,11 @@ pub(super) fn run_window_view(
     let now = state.now();
     let busy = phase == RunPhase::Running && now >= state.start as f32 && now < state.end as f32;
     let pattern = pixel_pattern(AGENT_ID);
+    let width = track_w(tok.frame_pad);
     let a_pct = pct(state.start);
     let b_pct = pct(state.end);
-    let block_w = (b_pct - a_pct) / 100.0 * TRACK_W;
-    let block_l = a_pct / 100.0 * TRACK_W;
+    let block_w = (b_pct - a_pct) / 100.0 * width;
+    let block_l = a_pct / 100.0 * width;
     let cut = if phase == RunPhase::Running {
         ((now - state.start as f32) / state.span() as f32).clamp(0., 1.)
     } else if phase == RunPhase::Done {
@@ -288,6 +307,7 @@ pub(super) fn run_window_view(
         .id(format!("run-window-status-{phase:?}"))
         .flex_shrink_0()
         .text_size(px(12.))
+        .line_height(px(16.))
         .text_color(if phase == RunPhase::Running {
             tok.pink
         } else {
@@ -304,15 +324,18 @@ pub(super) fn run_window_view(
         .child(status);
 
     div()
-        .w(px(560.))
+        .w(px(CARD_W))
         .p(px(tok.frame_pad))
         .rounded(px(tok.frame_radius))
         .bg(tok.frame)
-        .shadow(vec![
-            BoxShadow::new(px(0.), px(0.), tok.line).blur_radius(px(0.5))
-        ])
+        .when(look == Look::Clean, |el| {
+            el.shadow(vec![BoxShadow::new(px(0.), px(0.), tok.line)
+                .spread_radius(px(0.5))
+                .inset()])
+        })
         .font_family("Inter")
-        .text_size(px(13.))
+        .text_size(px(tok.body))
+        .line_height(px(20.))
         .text_color(tok.text)
         .child(head(&tok, cx))
         .child(panel(
@@ -338,7 +361,8 @@ fn head(tok: &Tokens, cx: &mut Context<Gallery>) -> impl IntoElement {
                 .flex()
                 .items_center()
                 .justify_center()
-                .text_size(px(11.))
+                .text_size(px(16.))
+                .line_height(px(28.))
                 .text_color(tok.icon)
                 .child("▦"),
         )
@@ -347,6 +371,7 @@ fn head(tok: &Tokens, cx: &mut Context<Gallery>) -> impl IntoElement {
                 .flex_1()
                 .min_w_0()
                 .text_size(px(14.))
+                .line_height(px(48.))
                 .font_weight(tok.title_weight)
                 .text_color(tok.strong)
                 .text_ellipsis()
@@ -365,12 +390,19 @@ fn head(tok: &Tokens, cx: &mut Context<Gallery>) -> impl IntoElement {
                 .items_center()
                 .gap(px(6.))
                 .text_size(px(13.))
+                .line_height(px(28.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(tok.strong)
                 .cursor_pointer()
                 .on_click(cx.listener(|_, _, _, cx| cx.notify()))
                 .child("Open")
-                .child(div().text_color(tok.muted).child("→")),
+                .child(
+                    div()
+                        .text_size(px(14.))
+                        .line_height(px(28.))
+                        .text_color(tok.muted)
+                        .child("→"),
+                ),
         )
 }
 
@@ -405,6 +437,7 @@ fn panel(
 }
 
 fn times_row(state: &RunWindowState, tok: &Tokens) -> impl IntoElement {
+    let width = track_w(tok.frame_pad);
     let span = range_len();
     let narrow = state.span() < (span as f32 * 0.16) as i32;
     let margin = (span as f32 * 0.12) as i32;
@@ -418,6 +451,7 @@ fn times_row(state: &RunWindowState, tok: &Tokens) -> impl IntoElement {
             false,
             "start",
             tok,
+            width,
         ));
     }
     if narrow {
@@ -428,6 +462,7 @@ fn times_row(state: &RunWindowState, tok: &Tokens) -> impl IntoElement {
             true,
             edge_align(mid),
             tok,
+            width,
         ));
     } else {
         cells.push(time_label(
@@ -436,6 +471,7 @@ fn times_row(state: &RunWindowState, tok: &Tokens) -> impl IntoElement {
             true,
             edge_align(state.start),
             tok,
+            width,
         ));
         cells.push(time_label(
             pct(state.end),
@@ -443,6 +479,7 @@ fn times_row(state: &RunWindowState, tok: &Tokens) -> impl IntoElement {
             true,
             edge_align(state.end),
             tok,
+            width,
         ));
     }
     if !(hide_end_edge
@@ -454,13 +491,21 @@ fn times_row(state: &RunWindowState, tok: &Tokens) -> impl IntoElement {
             false,
             "end",
             tok,
+            width,
         ));
     }
     div().relative().h(px(26.)).children(cells)
 }
 
-fn time_label(x_pct: f32, text: String, strong: bool, edge: &str, tok: &Tokens) -> AnyElement {
-    let x = x_pct / 100.0 * TRACK_W;
+fn time_label(
+    x_pct: f32,
+    text: String,
+    strong: bool,
+    edge: &str,
+    tok: &Tokens,
+    width: f32,
+) -> AnyElement {
+    let x = x_pct / 100.0 * width;
     let w = estimate_text(&text);
     let left = match edge {
         "start" => x,
@@ -470,7 +515,7 @@ fn time_label(x_pct: f32, text: String, strong: bool, edge: &str, tok: &Tokens) 
     let tick_left = match edge {
         "start" => 0.,
         "end" => w - 1.,
-        _ => w / 2. - 0.5,
+        _ => w / 2.,
     };
     div()
         .absolute()
@@ -525,11 +570,12 @@ fn track(
     now: f32,
     cx: &mut Context<Gallery>,
 ) -> impl IntoElement {
+    let width = track_w(tok.frame_pad);
     let mut minors = Vec::new();
     let mut tick = ((RANGE_START + TICK_STEP - 1) / TICK_STEP) * TICK_STEP;
     while tick <= RANGE_END {
         let hour = tick % 60 == 0;
-        let x = pct(tick) / 100.0 * TRACK_W;
+        let x = pct(tick) / 100.0 * width;
         minors.push(
             div()
                 .absolute()
@@ -542,7 +588,7 @@ fn track(
         tick += TICK_STEP;
     }
 
-    let now_x = pct(now.round() as i32) / 100.0 * TRACK_W;
+    let now_x = pct(now.round() as i32) / 100.0 * width;
     let show_now = now >= RANGE_START as f32 && now <= RANGE_END as f32;
 
     div()
@@ -554,8 +600,8 @@ fn track(
             div().absolute().inset_0().rounded(px(8.)).child(
                 div()
                     .absolute()
-                    .left(px(TRACK_W * 0.08))
-                    .right(px(TRACK_W * 0.08))
+                    .left(px(width * 0.08))
+                    .right(px(width * 0.08))
                     .top(px(0.))
                     .bottom(px(0.))
                     .bg(tok.rail),
@@ -569,6 +615,7 @@ fn track(
             commit_drag(
                 session,
                 delta_px,
+                track_w(frame_pad_of(this.look)),
                 &mut this.run_window.start,
                 &mut this.run_window.end,
             );
@@ -628,8 +675,12 @@ fn window_block(
             },
         ))
         .shadow(vec![
-            BoxShadow::new(px(0.), px(0.), hue(0x0000000f)).blur_radius(px(0.5)),
-            BoxShadow::new(px(0.), px(4.), tok.to.opacity(0.3)).blur_radius(px(14.)),
+            BoxShadow::new(px(0.), px(0.), hue(0x0000000f))
+                .spread_radius(px(0.5))
+                .inset(),
+            BoxShadow::new(px(0.), px(4.), tok.to.alpha(0.7))
+                .blur_radius(px(14.))
+                .spread_radius(px(-6.)),
         ])
         .opacity(if done { 0.75 } else { 1. })
         .when(phase == RunPhase::Running, |el| {
@@ -647,6 +698,7 @@ fn window_block(
 
     div()
         .id("run-window-block")
+        .group("run-window-block")
         .absolute()
         .top(px(2.))
         .bottom(px(2.))
@@ -735,20 +787,22 @@ fn who_bar(pattern: &[bool; 9], busy: bool, block_w: f32) -> impl IntoElement {
     }
     div()
         .absolute()
-        .left(px(10.))
+        .left(px(14.))
         .right(px(22.))
         .top(px(0.))
         .bottom(px(0.))
         .flex()
         .items_center()
         .gap(px(7.))
+        .overflow_hidden()
         .child(
             div()
-                .w(px(12.))
+                .size(px(12.))
+                .flex_shrink_0()
                 .flex()
-                .flex_col()
-                .gap(px(1.))
-                .children(rows),
+                .items_center()
+                .justify_center()
+                .child(div().flex().flex_col().gap(px(1.)).children(rows)),
         )
         .when(block_w > 80., |el| {
             el.child(
@@ -757,7 +811,7 @@ fn who_bar(pattern: &[bool; 9], busy: bool, block_w: f32) -> impl IntoElement {
                     .flex_1()
                     .text_size(px(12.))
                     .font_weight(FontWeight::MEDIUM)
-                    .line_height(px(16.))
+                    .line_height(px(34.))
                     .text_color(hue(0xffffffff))
                     .text_ellipsis()
                     .child(AGENT_NAME),
@@ -798,8 +852,8 @@ fn grip(id: &'static str, start: bool, cx: &mut Context<Gallery>) -> impl IntoEl
                 cx.notify();
             }),
         )
-        .child(
-            div()
+        .child({
+            let bar = div()
                 .absolute()
                 .top(px(5.))
                 .bottom(px(5.))
@@ -808,11 +862,16 @@ fn grip(id: &'static str, start: bool, cx: &mut Context<Gallery>) -> impl IntoEl
                 .rounded(px(2.))
                 .bg(hue(0xffffffff))
                 .shadow(vec![
-                    BoxShadow::new(px(0.), px(0.), hue(0x00000014)).blur_radius(px(0.5)),
-                    BoxShadow::new(px(0.), px(1.), hue(0x26000000)).blur_radius(px(2.)),
-                ])
-                .opacity(if start { 0.85 } else { 1. }),
-        )
+                    BoxShadow::new(px(0.), px(0.), hue(0x00000014)).spread_radius(px(0.5)),
+                    BoxShadow::new(px(0.), px(1.), hue(0x00000026)).blur_radius(px(2.)),
+                ]);
+            if start {
+                bar.opacity(0.)
+                    .group_hover("run-window-block", |el| el.opacity(0.85))
+            } else {
+                bar
+            }
+        })
 }
 
 fn foot(state: &RunWindowState, tok: &Tokens, status_el: impl IntoElement) -> impl IntoElement {
