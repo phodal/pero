@@ -1,3 +1,5 @@
+import { findingResult, notebookResult } from './notebook-finding.ts';
+import type { NotebookFindingRequest } from '../protocol/generated/remote.ts';
 import { runArtifactLocation } from '../packages/app-sdk/src/run-artifact.ts';
 import type { HighlightPage, HighlightRequest } from './reader/highlights';
 import { createCapabilityClient, createCapabilitySnapshot } from '../packages/app-sdk/src/capability-client.mjs';
@@ -590,6 +592,18 @@ export async function connectAppHost(input: string, token: string) {
       const receipt = clientToolApproval(value, run.generation);
       if (receipt.request_id !== approval.request_id || receipt.state !== decision) invalid('tool approval receipt');
       return receipt;
+    },
+    async sharedNotebook(project: string) {
+      const result = await request(`${origin}/api/client/v1/projects/${part(project)}/app-resources/notebook`, {
+        headers: { Authorization: `Bearer ${token}` }, redirect: 'error',
+      });
+      return notebookResult(result);
+    },
+    async saveFinding(project: string, value: NotebookFindingRequest) {
+      const result = await request(`${origin}/api/client/v1/projects/${part(project)}/app-resources/notebook/findings`, {
+        method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, redirect: 'error', body: JSON.stringify(value),
+      });
+      return findingResult(result);
     },
     async artifacts(run: string) {
       return clientArtifacts(await (await get(`runs/${part(run)}/artifacts`)).json());

@@ -34,8 +34,9 @@ export function runArtifactLocation(origin: string, project: string, artifact: A
 export function parseRunArtifactLocation(input: unknown): RunArtifactLocation {
   const invalid = () => new Error('Use the reference copied from a Run artifact.');
   if (typeof input !== 'string' || input.length > 1024) throw invalid();
-  const url = URL.canParse(input) ? new URL(input) : null;
-  if (!url || (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)))) throw invalid();
+  let url: URL;
+  try { url = new URL(input); } catch { throw invalid(); }
+  if ((url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)))) throw invalid();
   const path = /^\/api\/client\/v1\/runs\/([^/]+)\/artifacts\/([^/]+)\/files\/([^/]+)$/.exec(url.pathname);
   if (!path || !path.slice(1).every(value => value.length <= 128 && segment.test(value))) throw invalid();
   const fragment = new URLSearchParams(url.hash.slice(1));

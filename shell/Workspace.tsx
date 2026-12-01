@@ -15,7 +15,8 @@ import {
   Action, colors, DetailsSheet, DetailValue, Field, ios, Label, mobileResearchSurface, MoreMenu, NameStatusRow,
   ObservatoryBackdrop, RowGroup, RunTimelineMarker, RunTimelineStatus, runStatusPresentation,
 } from './ui';
-import { researchWorkspaceApps, workspaceAppReason } from './viewer';
+import { SharedNotebook } from './SharedNotebook';
+import { researchWorkspaceApps } from './viewer';
 import folderIcon from './assets/icons.generated/folder.svg';
 import paperIcon from './assets/icons.generated/file-text.svg';
 import runsIcon from './assets/icons.generated/layout-list.svg';
@@ -410,7 +411,7 @@ function Project(props: {
               </View>
             </If>
             <DetailsSheet title="Notebook" open={notebook()} close={() => notebook.set(false)}>
-              <Label text={workspaceAppReason('notebook') ?? ''} />
+              <If when={notebook()}><SharedNotebook host={props.host} project={props.id} /></If>
             </DetailsSheet>
             <ProjectCatalog title="Web sources" error={sourceError()} count={sources()?.length}
               emptyText={props.compact ? undefined : 'No web sources in this project yet.'}>

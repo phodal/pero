@@ -1,5 +1,7 @@
 import { Clipboard, signal, View, WebView, windowSize } from 'nsh';
 import { highlightDocument, type HighlightPage, type HighlightRect, type HighlightRequest } from './reader/highlights';
+import type { AppHost } from './app-host';
+import { SharedNotebook } from './SharedNotebook';
 import { Action, colors, DetailsSheet, DetailValue, ios, Label, MoreMenu } from './ui';
 
 export type PaperSource = {
@@ -10,10 +12,11 @@ export type PaperSource = {
 };
 
 export function PaperReader(props: {
-  source: PaperSource; back: () => void; backLabel?: string; closeLabel?: string;
+  source: PaperSource; host?: AppHost; project?: string; back: () => void; backLabel?: string; closeLabel?: string;
 }) {
   const details = signal(false);
   const error = signal(false);
+  const finding = signal(false);
   const copyStatus = signal('');
   const saving = signal(false);
   const saved = signal(false);
@@ -80,6 +83,11 @@ export function PaperReader(props: {
     </If>
     <DetailValue label="Revision SHA-256" value={props.source.digest} />
     <If when={props.source.artifactReference}>{reference => <View style={{ gap: 6 }}>
+      <If when={props.host && props.project}>
+        <If when={finding()} else={<Action text="Add Finding" onPress={() => finding.set(true)} />}>
+          <SharedNotebook host={props.host!} project={props.project!} source={reference()} />
+        </If>
+      </If>
       <Action text="Copy Notebook reference" onPress={async () => {
         const result = await Clipboard.writeText(reference());
         copyStatus.set(result === 'written' ? 'Reference copied.' : result === 'requested' ? 'Copy requested.' : 'Select and copy the reference below.');

@@ -262,7 +262,7 @@ export function Runs(props: {
 
   return <If when={props.visible}>
     <If when={props.viewer && !props.wide}>
-      <PaperReader source={props.viewer!} back={() => props.setViewer(undefined)}
+      <PaperReader source={props.viewer!} host={props.host} project={props.project} back={() => props.setViewer(undefined)}
         backLabel="‹ Artifacts" closeLabel="Close file" />
     </If>
     <If when={!props.viewer || props.wide}>
@@ -439,7 +439,7 @@ export function Runs(props: {
     </Scroll>
     <If when={props.viewer && props.wide}>
       <View style={{ flex: 2, minWidth: 0 }}>
-        <PaperReader source={props.viewer!} back={() => props.setViewer(undefined)}
+        <PaperReader source={props.viewer!} host={props.host} project={props.project} back={() => props.setViewer(undefined)}
           backLabel="‹ Artifacts" closeLabel="Close file" />
       </View>
     </If>
