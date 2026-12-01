@@ -319,7 +319,7 @@ fn pixel_cell(index: usize, on: bool, busy: bool, prefix: &'static str) -> AnyEl
     )
     .into_any_element()
 }
-fn sheen(id: &'static str, ms: u64, width: f32) -> AnyElement {
+fn sheen(id: &'static str, ms: u64, width: f32, peak: u32) -> AnyElement {
     div()
         .absolute()
         .top(px(0.))
@@ -332,14 +332,14 @@ fn sheen(id: &'static str, ms: u64, width: f32) -> AnyElement {
                 percentage: 0.,
             },
             LinearColorStop {
-                color: hue(0xffffff80),
+                color: hue(peak),
                 percentage: 1.,
             },
         ))
         .with_animation(
             id,
             Animation::new(Duration::from_millis(ms)).repeat(),
-            move |el, t| el.left(px((1.15 - t * 2.3) * width)).opacity(0.7),
+            move |el, t| el.left(px((1.15 - t * 2.3) * width)),
         )
         .into_any_element()
 }
@@ -460,7 +460,7 @@ fn split_strip(ticks: &[usize], live_at: Option<usize>, picked: Option<u8>) -> i
                     .with_animation(
                         "aov-split-shine",
                         Animation::new(Duration::from_millis(1300)).repeat(),
-                        |el, t| el.top(px(18. - t * 36.)).opacity(0.85),
+                        |el, t| el.top(px(18. - t * 36.)),
                     ),
             );
         }
@@ -631,9 +631,8 @@ fn transit_ends(
                         .left(px(0.))
                         .right(px(0.))
                         .top(px(12.))
-                        .h(px(1.))
-                        .bg(skin.faint)
-                        .opacity(0.45),
+                        .h(px(0.5))
+                        .bg(skin.faint),
                 )
                 .child(
                     div()
@@ -702,7 +701,7 @@ fn transit_bar(skin: &Skin, fill_w: f32, progress: f32, done: bool) -> impl Into
                 .spread_radius(px(-2.)),
         ]);
     if !done {
-        fill = fill.child(sheen("aov-transit-sweep", 2200, fill_w));
+        fill = fill.child(sheen("aov-transit-sweep", 2200, fill_w, 0xffffff73));
     }
     fill = fill.child(
         div()
@@ -832,9 +831,8 @@ fn budget_top(skin: &Skin, avg: f64, state_text: &str, over: bool) -> impl IntoE
                         .left(px(0.))
                         .right(px(0.))
                         .top(px(12.))
-                        .h(px(1.))
-                        .bg(skin.faint)
-                        .opacity(0.7),
+                        .h(px(0.5))
+                        .bg(skin.faint),
                 )
                 .child(pill(
                     skin,
@@ -885,6 +883,7 @@ fn budget_chart(
             h * 56.,
             5.,
             2.5,
+            1.,
             cut,
             base,
             hue(0xee3e9eff),
@@ -910,7 +909,7 @@ fn budget_chart(
                 .absolute()
                 .left(px(0.))
                 .bottom(px(limit_at * 56. - 6.))
-                .w(px(28.))
+                .w(px(26.))
                 .text_size(px(10.))
                 .line_height(px(12.))
                 .text_color(hue(0xee3e9eff))
@@ -920,7 +919,7 @@ fn budget_chart(
             div()
                 .absolute()
                 .left(px(0.))
-                .bottom(px(0.))
+                .bottom(px(-6.))
                 .text_size(px(10.))
                 .line_height(px(12.))
                 .text_color(skin.faint)
@@ -961,7 +960,7 @@ fn budget_tip(
     let mut tip = div()
         .absolute()
         .left(px(left))
-        .bottom(px((y - 18.).max(0.)))
+        .bottom(px((y - if run.tokens as f32 > TOKEN_LIMIT { 34. } else { 25. }).max(0.)))
         .min_w(px(132.))
         .p(px(8.))
         .px(px(10.))
@@ -1097,8 +1096,7 @@ fn latency_now(skin: &Skin, latest: Option<HourPoint>, above: bool) -> impl Into
         .justify_center()
         .items_start()
         .gap(px(2.))
-        .border_r_1()
-        .border_color(skin.line)
+        .shadow(vec![BoxShadow::new(px(-0.5), px(0.), skin.line).inset()])
         .child(
             div()
                 .mb(px(10.))
@@ -1157,6 +1155,7 @@ fn latency_chart(
             lo * 96.,
             h * 96.,
             6.,
+            3.,
             3.,
             cut,
             base,
@@ -1232,7 +1231,7 @@ fn latency_tip(
     div()
         .absolute()
         .left(px(left))
-        .bottom(px((y - 22.).max(0.)))
+        .bottom(px((y - 34.).max(0.)))
         .min_w(px(116.))
         .p(px(8.))
         .px(px(10.))
@@ -1295,6 +1294,7 @@ fn slot_bar(
     height: f32,
     width: f32,
     radius: f32,
+    bottom_radius: f32,
     cut: f32,
     base: Hsla,
     at_cut: Hsla,
@@ -1312,7 +1312,10 @@ fn slot_bar(
         .bottom(px(0.))
         .w(px(width))
         .h(px(height.max(1.)))
-        .rounded(px(radius))
+        .rounded_tl(px(radius))
+        .rounded_tr(px(radius))
+        .rounded_bl(px(bottom_radius))
+        .rounded_br(px(bottom_radius))
         .overflow_hidden()
         .flex()
         .flex_col();
@@ -1645,7 +1648,7 @@ fn window_block(
             BoxShadow::new(px(0.), px(0.), hue(0x0000000f))
                 .spread_radius(px(0.5))
                 .inset(),
-            BoxShadow::new(px(0.), px(4.), hue(0xf04438ff).opacity(0.3))
+            BoxShadow::new(px(0.), px(4.), hue(0xf04438ff).opacity(0.7))
                 .blur_radius(px(14.))
                 .spread_radius(px(-6.)),
         ])
@@ -1669,7 +1672,7 @@ fn window_block(
                     .left(px(0.))
                     .w(px((width * cut).max(0.)))
                     .overflow_hidden()
-                    .child(sheen("aov-window-sweep", 2000, width * cut)),
+                    .child(sheen("aov-window-sweep", 2000, width * cut, 0xffffff80)),
             );
     }
     div()
@@ -1706,10 +1709,10 @@ fn begin_drag(gallery: &mut Gallery, kind: Kind, x: f32) {
     });
     stop_auto(gallery);
 }
-fn window_who(busy: bool, width: f32) -> impl IntoElement {
-    let mut row = div()
+fn window_who(busy: bool, _width: f32) -> impl IntoElement {
+    div()
         .absolute()
-        .left(px(10.))
+        .left(px(14.))
         .right(px(22.))
         .top(px(0.))
         .bottom(px(0.))
@@ -1717,9 +1720,8 @@ fn window_who(busy: bool, width: f32) -> impl IntoElement {
         .items_center()
         .gap(px(7.))
         .overflow_hidden()
-        .child(pixel_grid("indexer", busy, "aov-wn"));
-    if width > 72. {
-        row = row.child(
+        .child(pixel_grid("indexer", busy, "aov-wn"))
+        .child(
             div()
                 .min_w_0()
                 .flex_1()
@@ -1729,9 +1731,7 @@ fn window_who(busy: bool, width: f32) -> impl IntoElement {
                 .text_color(hue(0xffffffff))
                 .text_ellipsis()
                 .child("Indexer"),
-        );
-    }
-    row
+        )
 }
 fn window_grip(start: bool, shown: bool, cx: &mut Context<Gallery>) -> impl IntoElement {
     let kind = if start { Kind::Start } else { Kind::End };
@@ -1768,7 +1768,7 @@ fn window_grip(start: bool, shown: bool, cx: &mut Context<Gallery>) -> impl Into
             .w(px(3.))
             .rounded(px(2.))
             .bg(hue(0xffffffff))
-            .shadow(vec![shade_white()])
+            .shadow(grip_mark_shadow())
             .opacity(if shown {
                 if start {
                     0.85
@@ -1780,8 +1780,11 @@ fn window_grip(start: bool, shown: bool, cx: &mut Context<Gallery>) -> impl Into
             }),
     )
 }
-fn shade_white() -> BoxShadow {
-    BoxShadow::new(px(0.), px(1.), hue(0x26000000)).blur_radius(px(2.))
+fn grip_mark_shadow() -> Vec<BoxShadow> {
+    vec![
+        BoxShadow::new(px(0.), px(0.), hue(0x00000014)).spread_radius(px(0.5)),
+        BoxShadow::new(px(0.), px(1.), hue(0x00000026)).blur_radius(px(2.)),
+    ]
 }
 fn window_foot(state: &AgentOverviewState, skin: &Skin) -> impl IntoElement {
     let now = window_now(state.script_ms);

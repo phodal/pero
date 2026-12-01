@@ -285,10 +285,14 @@ fn sync_slots(slots: &mut Vec<Glide>, targets: &[(i32, f32, f32, f32)], now: f32
                 Motion::Budget => (index as f32 - count as f32 + 24.).max(0.) * 22.,
                 Motion::Latency => (index as f32 - count as f32 + 16.).max(0.) * 30.,
             };
+            let start = match kind {
+                Motion::Budget => h * 0.1,
+                Motion::Latency => h * 0.2,
+            };
             next.push(Glide {
                 id,
                 sx: x,
-                sh: h * 0.1,
+                sh: start,
                 slo: lo,
                 tx: x,
                 th: h,
@@ -749,6 +753,7 @@ pub(super) fn frame(skin: &Skin, head_el: impl IntoElement, body: impl IntoEleme
         .bg(skin.frame)
         .font_family("Inter")
         .text_size(px(skin.font))
+        .line_height(px(20.))
         .text_color(skin.text)
         .child(head_el)
         .child(body);
@@ -816,6 +821,7 @@ pub(super) fn head(
                 .items_center()
                 .gap(px(6.))
                 .text_size(px(13.))
+                .line_height(px(28.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(skin.strong)
                 .cursor_pointer()
@@ -866,6 +872,7 @@ pub(super) fn pill(
         .items_center()
         .gap(px(4.))
         .text_size(px(10.))
+        .line_height(px(22.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(skin.ink)
         .whitespace_nowrap()
@@ -950,8 +957,7 @@ fn activity_now(skin: &Skin, today: i32, total: i32, days: usize) -> impl IntoEl
         .justify_center()
         .items_start()
         .gap(px(2.))
-        .border_r_1()
-        .border_color(skin.line)
+        .shadow(vec![BoxShadow::new(px(-0.5), px(0.), skin.line).inset()])
         .child(
             div()
                 .mb(px(10.))
@@ -1135,7 +1141,7 @@ fn activity_tip(
     div()
         .absolute()
         .left(px(left))
-        .top(px((y - 26.).max(0.)))
+        .top(px((y - 25.).max(0.)))
         .min_w(px(128.))
         .p(px(8.))
         .px(px(10.))
