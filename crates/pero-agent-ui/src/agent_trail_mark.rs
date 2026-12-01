@@ -262,7 +262,7 @@ fn popped(key: &str, skin: &Skin, fill: Hsla, ring: Option<BoxShadow>) -> AnyEle
             Animation::new(Duration::from_millis(380)),
             move |el, t| {
                 let e = ease(clean, t);
-                el.size(px(8. + 8. * e)).opacity(e.max(0.001))
+                el.size(px(8. + 8. * e))
             },
         ))
         .into_any_element()

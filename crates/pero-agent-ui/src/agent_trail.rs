@@ -28,7 +28,7 @@ const NOTES: [(&str, &str); 2] = [
 ];
 const ASK: &str =
     "Open PR #482 “Fix crash on empty cart” against main – 3 files, 214 tests passing";
-const ASK_H: f32 = 80.;
+const ASK_H: f32 = 78.;
 
 struct Beat {
     ms: f32,
@@ -385,11 +385,14 @@ pub(super) fn agent_trail_view(
         .iter()
         .filter(|step| step.phase == Phase::Done)
         .count();
-    let mut list = div().pt(px(6.)).flex().flex_col();
+    let mut list = div().flex().flex_col();
+    if skin.clean {
+        list = list.pt(px(6.));
+    }
     for i in 0..5 {
         list = list.child(step_el(state, &scene[i], i, &skin, cx));
     }
-    let body = div().w_full().child(head(done, &skin)).child(list);
+    let header = head(done, &skin);
     let root = if skin.clean {
         div()
             .w(px(skin.width))
@@ -399,13 +402,15 @@ pub(super) fn agent_trail_view(
             .rounded(px(skin.outer_radius))
             .bg(skin.card)
             .shadow(skin.shadow.clone())
-            .child(body)
+            .child(header)
+            .child(list)
     } else {
         div()
             .w(px(skin.width))
             .p(px(4.))
             .rounded(px(skin.outer_radius))
             .bg(skin.tray)
+            .child(header)
             .child(
                 div()
                     .w_full()
@@ -415,7 +420,7 @@ pub(super) fn agent_trail_view(
                     .rounded(px(skin.inner_radius))
                     .bg(skin.card)
                     .shadow(skin.shadow.clone())
-                    .child(body),
+                    .child(list),
             )
     };
     root.id("agent-trail")
@@ -431,7 +436,7 @@ fn head(done: usize, skin: &Skin) -> AnyElement {
     bar = if skin.clean {
         bar.ml(px(-8.)).mr(px(-8.)).px(px(16.))
     } else {
-        bar.px(px(12.)).pb(px(2.))
+        bar.w_full().px(px(12.)).pb(px(2.))
     };
     bar.child(
         div()
@@ -454,7 +459,7 @@ fn head(done: usize, skin: &Skin) -> AnyElement {
             .rounded(px(5.))
             .bg(skin.hover)
             .text_size(px(12.))
-            .line_height(px(16.))
+            .line_height(px(22.))
             .text_color(skin.text)
             .child(logo(Brand::Claude, 12., skin.strong))
             .child(div().truncate().child("Claude Code")),
@@ -533,6 +538,7 @@ fn step_el(
         .px(px(8.))
         .flex()
         .items_center()
+        .line_height(px(32.))
         .rounded(px(6.));
     if step.subs > 0 {
         let slot = index;
@@ -584,6 +590,7 @@ fn step_el(
         .min_w(px(0.))
         .flex_shrink_1()
         .truncate()
+        .line_height(px(32.))
         .text_color(title_color(step, skin));
     if step.phase == Phase::Declined {
         title.text_style().strikethrough = Some(StrikethroughStyle {
@@ -711,6 +718,7 @@ fn subs_el(state: &AgentTrailState, step: &Step, index: usize, skin: &Skin) -> A
             .pr(px(8.))
             .flex()
             .items_center()
+            .line_height(px(24.))
             .gap(px(12.))
             .opacity(fade)
             .top(px(-4. * (1. - slide)))
@@ -732,7 +740,7 @@ fn subs_el(state: &AgentTrailState, step: &Step, index: usize, skin: &Skin) -> A
                     .flex_shrink_1()
                     .truncate()
                     .text_size(px(skin.sub_font))
-                    .line_height(px(16.))
+                    .line_height(px(24.))
                     .text_color(color)
                     .child(pairs[s].0),
             );
@@ -744,7 +752,7 @@ fn subs_el(state: &AgentTrailState, step: &Step, index: usize, skin: &Skin) -> A
                     .max_w(relative(0.45))
                     .truncate()
                     .text_size(px(11.))
-                    .line_height(px(16.))
+                    .line_height(px(24.))
                     .text_color(skin.faint)
                     .font_features(nums())
                     .child(clip_detail(pairs[s].1)),
@@ -884,7 +892,7 @@ fn meta_el(
             ))
             .child(
                 div()
-                    .min_w(px(28.))
+                    .min_w(px(22.71))
                     .text_right()
                     .text_size(px(12.))
                     .line_height(px(16.))
