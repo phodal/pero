@@ -31,6 +31,7 @@ go_library(
         "030_worker_agent_availability.sql",
         "031_worker_pairings.sql",
         "032_run_tool_approvals.sql",
+        "033_run_conversations.sql",
         "034_paper_display_name.sql",
     ],
     importpath = "github.com/phodal/pero/server/migrations",
