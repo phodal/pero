@@ -311,7 +311,7 @@ pub(super) fn icon_status(stamp: Stamp, color: Hsla, hole: Hsla) -> AnyElement {
 }
 
 pub(super) fn icon_close(color: Hsla) -> AnyElement {
-    glyph(color, |pen, at| {
+    glyph(2.0, color, |pen, at| {
         pen.move_to(at(6.0, 6.0));
         pen.line_to(at(18.0, 18.0));
         pen.move_to(at(18.0, 6.0));
@@ -320,7 +320,7 @@ pub(super) fn icon_close(color: Hsla) -> AnyElement {
 }
 
 pub(super) fn icon_arrow(color: Hsla) -> AnyElement {
-    glyph(color, |pen, at| {
+    glyph(1.8, color, |pen, at| {
         pen.move_to(at(5.0, 12.0));
         pen.line_to(at(19.0, 12.0));
         pen.move_to(at(14.0, 7.0));
@@ -330,6 +330,7 @@ pub(super) fn icon_arrow(color: Hsla) -> AnyElement {
 }
 
 fn glyph(
+    width: f32,
     color: Hsla,
     draw: impl Fn(&mut PathBuilder, &dyn Fn(f32, f32) -> Point<Pixels>) + 'static,
 ) -> AnyElement {
@@ -340,7 +341,7 @@ fn glyph(
             let oy = bounds.origin.y.as_f32();
             let s = bounds.size.width.as_f32() / 24.0;
             let at = |x: f32, y: f32| pt(ox, oy, x * s, y * s);
-            let mut pen = stroke(1.8 * s, LineCap::Round);
+            let mut pen = stroke(width * s, LineCap::Round);
             draw(&mut pen, &at);
             paint(pen, color, window);
         },
@@ -530,9 +531,12 @@ pub(super) fn shot(phone: bool, broken: bool) -> AnyElement {
             BoxShadow::new(px(0.0), px(1.0), hue(0x0000000a)).blur_radius(px(2.0)),
         ]);
     win = if phone {
-        win.w(relative(0.38)).h_full()
+        win.w(relative(0.38))
+            .h_full()
+            .flex_grow(0.0)
+            .flex_shrink(0.0)
     } else {
-        win.flex_1().w_full().h_full()
+        win.flex_1().min_w(px(0.0)).h_full()
     };
     let mut dots = div()
         .h(px(11.0))
@@ -540,7 +544,10 @@ pub(super) fn shot(phone: bool, broken: bool) -> AnyElement {
         .flex()
         .items_center()
         .gap(px(3.0))
-        .flex_shrink_0();
+        .flex_shrink_0()
+        .shadow(vec![
+            BoxShadow::new(px(0.0), px(-0.5), hue(0x00000012)).inset(),
+        ]);
     for _ in 0..3 {
         dots = dots.child(div().size(px(3.5)).rounded_full().bg(hue(0x0000001a)));
     }
@@ -568,7 +575,11 @@ fn bar(width: f32) -> AnyElement {
 fn checkout(phone: bool, broken: bool) -> AnyElement {
     let img_h = if phone { 14.0 } else { 24.0 };
     let left = div()
-        .w(if phone { relative(1.0) } else { relative(0.58) })
+        .min_w(px(0.0))
+        .min_h(px(0.0))
+        .flex_grow(1.4)
+        .flex_shrink(1.0)
+        .flex_basis(px(0.0))
         .flex()
         .flex_col()
         .gap(px(4.0))
@@ -583,16 +594,31 @@ fn checkout(phone: bool, broken: bool) -> AnyElement {
         .child(bar(0.80))
         .child(bar(0.62));
     let mut pay = div()
+        .relative()
         .mt(px(if broken { 8.0 } else { 4.0 }))
         .h(px(9.0))
         .w_full()
         .rounded(px(3.0))
         .bg(hue(0x0000001a));
     if broken {
-        pay = pay.border_1().border_color(hue(0xe5484db3));
+        pay = pay.child(
+            div()
+                .absolute()
+                .top(px(-3.0))
+                .left(px(-3.0))
+                .right(px(-3.0))
+                .bottom(px(-3.0))
+                .rounded(px(6.0))
+                .border_1()
+                .border_color(hue(0xe5484db3)),
+        );
     }
     let side = div()
-        .w(if phone { relative(1.0) } else { relative(0.42) })
+        .min_w(px(0.0))
+        .min_h(px(0.0))
+        .flex_grow(1.0)
+        .flex_shrink(1.0)
+        .flex_basis(px(0.0))
         .flex()
         .flex_col()
         .gap(px(4.0))
@@ -602,16 +628,21 @@ fn checkout(phone: bool, broken: bool) -> AnyElement {
                 .h(px(8.0))
                 .w_full()
                 .rounded(px(3.0))
-                .border_1()
-                .border_color(hue(0x0000001a)),
+                .shadow(vec![BoxShadow::new(px(0.0), px(0.0), hue(0x0000001a))
+                    .spread_radius(px(0.5))
+                    .inset()]),
         )
         .child(pay);
     let mut page = div()
         .flex_1()
         .min_h_0()
         .flex()
-        .gap(px(if phone { 4.0 } else { 8.0 }))
-        .p(px(if phone { 7.0 } else { 8.0 }));
+        .gap(px(if phone { 4.0 } else { 8.0 }));
+    page = if phone {
+        page.p(px(7.0))
+    } else {
+        page.pt(px(8.0)).pb(px(8.0)).px(px(9.0))
+    };
     page = if phone { page.flex_col() } else { page };
     page.child(left).child(side).into_any_element()
 }
@@ -753,7 +784,9 @@ fn paint_scene(bounds: Bounds<Pixels>, scene: Scene, window: &mut Window) {
         if !(arc.on && arc.reveal < 0.02) {
             let pts = arc_points(arc.x0, arc.x1, arc.y);
             let len = poly_len(&pts).max(1.0);
-            let mut path = if arc.on && arc.reveal < 0.999 {
+            let mut path = if !arc.on {
+                stroke(1.5, LineCap::Butt).dash_array(&[px(3.0), px(4.0)])
+            } else if arc.reveal < 0.999 {
                 stroke(1.5, LineCap::Butt).dash_array(&[px(len * arc.reveal.max(0.01)), px(len)])
             } else {
                 stroke(1.5, LineCap::Butt)

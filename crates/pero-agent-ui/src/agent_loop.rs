@@ -881,6 +881,7 @@ fn head(snap: &Snap, skin: &Skin) -> AnyElement {
         .items_center()
         .gap(px(10.0))
         .text_size(px(12.0))
+        .line_height(px(16.0))
         .text_color(skin.muted)
         .child(format!("Iteration {iteration}"));
     if time > 0.0 {
@@ -896,6 +897,7 @@ fn head(snap: &Snap, skin: &Skin) -> AnyElement {
         .bg(bg)
         .text_color(fg)
         .text_size(px(12.0))
+        .line_height(px(20.0))
         .font_weight(FontWeight::MEDIUM)
         .flex()
         .items_center()
@@ -1071,6 +1073,7 @@ fn step_card(
         top = top.child(
             div()
                 .ml_auto()
+                .pl(px(2.0))
                 .flex_shrink_0()
                 .child(icon_status(stamp, color, skin.card)),
         );
@@ -1159,7 +1162,7 @@ fn step_card(
                 .gap(px(6.0))
                 .min_w_0()
                 .text_size(px(11.0))
-                .line_height(px(16.0))
+                .line_height(px(18.0))
                 .text_color(skin.muted)
                 .child(div().flex_shrink_0().child(meta))
                 .child(tools),
@@ -1188,17 +1191,17 @@ fn step_card(
                         .rounded(px(2.0))
                         .bg(hue(0x0060e295))
                         .overflow_hidden()
-                        .child(bar_shine(format!("alp-shine-{}", step.id), fill_w))
-                        .child(
-                            div()
-                                .absolute()
-                                .top(px(0.0))
-                                .bottom(px(0.0))
-                                .right(px(0.0))
-                                .w(px(3.0))
-                                .rounded(px(2.0))
-                                .bg(hue(0x0060e2c7)),
-                        ),
+                        .child(bar_shine(format!("alp-shine-{}", step.id), fill_w)),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .left(px(fill_w - 2.0))
+                        .top(px(0.0))
+                        .bottom(px(0.0))
+                        .w(px(3.0))
+                        .rounded(px(2.0))
+                        .bg(hue(0x0060e2c7)),
                 ),
         );
     }
@@ -1286,7 +1289,7 @@ fn count_chip(
         })
         .text_color(color)
         .text_size(px(11.0))
-        .line_height(px(16.0))
+        .line_height(px(20.0))
         .flex()
         .items_center()
         .justify_center()
@@ -1363,7 +1366,7 @@ fn arts(
     }
     div()
         .pt(px(22.0))
-        .border_t_1()
+        .border_t(px(0.5))
         .border_color(skin.line)
         .flex()
         .flex_col()
@@ -1492,7 +1495,7 @@ fn art_tile(
     if pending {
         thumb = thumb.child(sheen(
             format!("alp-pend-{}", spec.0),
-            182.0,
+            182.4,
             hue(0x0000000d),
             1600,
         ));
@@ -1513,16 +1516,16 @@ fn art_tile(
     }
     if !pending {
         let (bg, fg, word) = if failed {
-            (skin.bad_bg, skin.bad_fg, "Fail")
+            (hue(0xfeebe7ff), skin.bad_fg, "Fail")
         } else {
-            (skin.ok_bg, skin.ok_fg, "Pass")
+            (hue(0xe6f6ebff), skin.ok_fg, "Pass")
         };
         thumb = thumb.child(
             div()
                 .absolute()
                 .top(px(6.0))
                 .right(px(6.0))
-                .child(pill(word, bg, fg, false, skin)),
+                .child(pill(word, bg, fg, false, true, skin)),
         );
     }
     let button = div()
@@ -1724,7 +1727,7 @@ fn step_pop(i: usize, snap: &Snap, skin: &Skin, cx: &mut Context<Gallery>) -> An
                 .items_center()
                 .gap(px(6.0))
                 .min_h(px(20.0))
-                .child(pill(word, bg, fg, queued, skin))
+                .child(pill(word, bg, fg, queued, false, skin))
                 .child(
                     div()
                         .text_color(skin.muted)
@@ -1798,7 +1801,7 @@ fn step_pop(i: usize, snap: &Snap, skin: &Skin, cx: &mut Context<Gallery>) -> An
     body = body.child(tools).child(
         div()
             .pt(px(8.0))
-            .border_t_1()
+            .border_t(px(0.5))
             .border_color(skin.line)
             .flex()
             .gap(px(6.0))
@@ -1824,7 +1827,7 @@ fn step_pop(i: usize, snap: &Snap, skin: &Skin, cx: &mut Context<Gallery>) -> An
     );
     let mut loops = div()
         .pt(px(8.0))
-        .border_t_1()
+        .border_t(px(0.5))
         .border_color(skin.line)
         .flex()
         .flex_col()
@@ -1873,7 +1876,7 @@ fn loop_pop(i: usize, snap: &Snap, skin: &Skin, cx: &mut Context<Gallery>) -> An
     let shown = item.reasons.iter().take(count as usize);
     let mut reasons = div()
         .pt(px(8.0))
-        .border_t_1()
+        .border_t(px(0.5))
         .border_color(skin.line)
         .flex()
         .flex_col()
@@ -1978,11 +1981,15 @@ fn art_pop(i: usize, snap: &Snap, skin: &Skin, cx: &mut Context<Gallery>) -> Any
         } else {
             (skin.ok_bg, skin.ok_fg, "Pass")
         };
-        top = top.child(pill(word, bg, fg, false, skin));
+        top = top.child(pill(word, bg, fg, false, false, skin));
     }
     top = top.child(close_btn(skin, cx));
+    let pad_x = if skin.clean { 10.0 } else { 12.0 };
+    let inner = 360.0 - pad_x * 2.0;
+    let ratio_h = inner * 10.0 / 16.0;
     let mut stage = div()
         .relative()
+        .mt(px(2.0))
         .w_full()
         .rounded(px(skin.thumb_radius))
         .overflow_hidden()
@@ -1994,17 +2001,19 @@ fn art_pop(i: usize, snap: &Snap, skin: &Skin, cx: &mut Context<Gallery>) -> Any
             if skin.clean { 0x0000000f } else { 0xecececff },
         )]);
     if pending {
-        stage = stage.h(px(180.0)).child(sheen(
+        stage = stage.h(px(ratio_h)).child(sheen(
             format!("alp-pop-pend-{i}"),
-            320.0,
+            inner,
             hue(0x0000000d),
             1600,
         ));
     } else if spec.4 {
-        stage = stage.h(px(210.0)).child(shot(i == 0, broken));
+        stage = stage.h(px(ratio_h)).child(shot(i == 0, broken));
     } else {
         let lines: &'static [&'static str] = if i == 3 { &BUILD_LOG } else { &SEC_LOG };
-        stage = stage.h(px(160.0)).child(log_view(
+        let n = lines.len().min(14) as f32;
+        let log_h = (12.0 + 14.0 + n * 16.0 + (n - 1.0).max(0.0)).min(240.0);
+        stage = stage.h(px(log_h)).child(log_view(
             lines,
             14,
             true,
@@ -2063,8 +2072,9 @@ fn close_btn(skin: &Skin, cx: &mut Context<Gallery>) -> AnyElement {
         .child(icon_close(skin.muted))
         .into_any_element()
 }
-fn pill(text: &str, bg: Hsla, fg: Hsla, queued: bool, skin: &Skin) -> AnyElement {
+fn pill(text: &str, bg: Hsla, fg: Hsla, queued: bool, lift: bool, skin: &Skin) -> AnyElement {
     let mut el = div()
+        .h(px(18.0))
         .px(px(if skin.clean { 6.0 } else { 8.0 }))
         .rounded(px(if skin.clean { 5.0 } else { 999.0 }))
         .bg(bg)
@@ -2072,7 +2082,12 @@ fn pill(text: &str, bg: Hsla, fg: Hsla, queued: bool, skin: &Skin) -> AnyElement
         .text_size(px(11.0))
         .line_height(px(18.0))
         .font_weight(FontWeight::MEDIUM)
+        .flex()
+        .items_center()
         .flex_shrink_0();
+    if lift {
+        el = el.shadow(vec![shade(1.0, 2.0, 0.0, 0x00000014)]);
+    }
     if queued {
         el = el.shadow(vec![BoxShadow::new(px(0.0), px(0.0), skin.line)
             .spread_radius(px(0.5))
@@ -2082,14 +2097,15 @@ fn pill(text: &str, bg: Hsla, fg: Hsla, queued: bool, skin: &Skin) -> AnyElement
 }
 fn pop_chip(text: &str, skin: &Skin) -> AnyElement {
     div()
+        .h(px(18.0))
         .px(px(if skin.clean { 6.0 } else { 8.0 }))
-        .pt(px(1.0))
-        .pb(px(1.0))
         .rounded(px(if skin.clean { 5.0 } else { 999.0 }))
         .bg(skin.tag)
         .text_color(skin.text)
         .text_size(px(11.0))
-        .line_height(px(16.0))
+        .line_height(px(18.0))
+        .flex()
+        .items_center()
         .flex_shrink_0()
         .child(text.to_string())
         .into_any_element()
