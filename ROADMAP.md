@@ -431,7 +431,9 @@
 
 ### 跨设备研究工作台
 
-- [ ] 跨设备研究工作台（[#255](https://github.com/phodal/pero/issues/255)）。已验收共享论文检索与批注、断网阅读、真实 Worker 计算、手机审批、来源交接和 iPad 模拟器上的 Finding 保存。设备记录覆盖 Chromium、Android 15 模拟器、iOS / iPadOS 模拟器和实际 macOS Desktop。物理 iPhone、iPad、Android 与公开发行验收保留。[架构决策](docs/adr/0048-native-shell-research-workspace.md) · [运行记录](docs/fitness/native-shell.md)。
+- [ ] 跨设备研究工作台（[#255](https://github.com/phodal/pero/issues/255)）。
+
+已验收共享论文检索与批注、断网阅读、真实 Worker 计算、手机审批、来源交接和 iPad 模拟器上的 Finding 保存。设备记录覆盖 Chromium、Android 15 模拟器、iOS / iPadOS 模拟器和实际 macOS Desktop。物理 iPhone、iPad、Android 与公开发行验收保留。[架构决策](docs/adr/0048-native-shell-research-workspace.md) · [运行记录](docs/fitness/native-shell.md)。
 
 ### 浏览器
 
