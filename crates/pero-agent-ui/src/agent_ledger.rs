@@ -489,7 +489,13 @@ fn header(state: &AgentLedgerState, shown: usize, undone: usize, skin: &Skin) ->
             );
         sum = sum.child(fade);
     }
-    let mut bar = div().flex().items_center().gap(px(8.)).min_w(px(0.));
+    let mut bar = div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap_x(px(8.))
+        .gap_y(px(4.))
+        .min_w(px(0.));
     if skin.clean {
         bar = bar.mb(px(16.));
     } else {
@@ -585,17 +591,6 @@ fn row(
         .pl(px(10.))
         .pr(px(12.))
         .rounded(px(skin.row_r));
-    if sep {
-        line = line.child(
-            div()
-                .absolute()
-                .top(px(skin.sep_y))
-                .left(px(skin.sep))
-                .right(px(12.))
-                .h(px(skin.sep_h))
-                .bg(skin.line),
-        );
-    }
     if let Some(color) = wash {
         let wash = div()
             .absolute()
@@ -613,7 +608,7 @@ fn row(
         line = line.child(wash);
     }
     line = line.child(body);
-    if fresh {
+    let line = if fresh {
         let (h, py, clean) = (skin.row, skin.py, skin.clean);
         line.with_animation(
             format!("ldg-grow-{}-{}", entry.id, state.loop_id),
@@ -626,7 +621,21 @@ fn row(
             .pt(px(skin.py))
             .pb(px(skin.py))
             .into_any_element()
+    };
+    // Clean's rule starts 0.25px above the row, outside the row clip.
+    let mut shell = div().relative().w_full();
+    if sep {
+        shell = shell.child(
+            div()
+                .absolute()
+                .top(px(skin.sep_y))
+                .left(px(skin.sep))
+                .right(px(12.))
+                .h(px(skin.sep_h))
+                .bg(skin.line),
+        );
     }
+    shell.child(line).into_any_element()
 }
 
 fn logo_tile(state: &AgentLedgerState, index: usize, skin: &Skin) -> AnyElement {
@@ -717,14 +726,17 @@ fn main_col(state: &AgentLedgerState, index: usize, skin: &Skin) -> impl IntoEle
             .line_height(px(skin.change_lh))
             .text_color(skin.muted)
             .whitespace_nowrap()
-            .child(
-                div()
+            .child({
+                let mut old = div()
                     .line_through()
                     .overflow_hidden()
                     .text_ellipsis()
-                    .whitespace_nowrap()
-                    .child(before),
-            )
+                    .whitespace_nowrap();
+                if let Some(line) = old.text_style().strikethrough.as_mut() {
+                    line.color = Some(skin.faint);
+                }
+                old.child(before)
+            })
             .child(div().flex_shrink_0().text_color(skin.faint).child("→"))
             .child(
                 div()
