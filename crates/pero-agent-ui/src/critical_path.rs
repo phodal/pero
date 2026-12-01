@@ -769,7 +769,7 @@ fn chart(state: &CriticalPathState, model: &Model, skin: &Skin, now: Instant) ->
         lanes.push(row.child(div().w(px(LAB)).h(px(LANE_H)).flex().items_center().gap(px(8.)).pl(px(16.)).pr(px(10.))
             .child(draw::pixel(lane.id, hue(lane_color(index))))
             .child(div().flex_1().min_w(px(0.)).overflow_hidden().text_ellipsis().whitespace_nowrap()
-                .line_height(px(20.)).text_color(skin.ink).child(lane.name))
+                .line_height(px(LANE_H)).text_color(skin.ink).child(lane.name))
             .child(draw::lane_logo(index as u8, 14., skin.ink)))
             .into_any_element());
     }
@@ -825,7 +825,7 @@ fn chart(state: &CriticalPathState, model: &Model, skin: &Skin, now: Instant) ->
     }
     div().relative().h(px(BODY))
         .child(div().absolute().left(px(0.)).top(px(0.)).w(px(LAB)).h(px(AXIS)).flex().items_center().pl(px(16.))
-            .text_size(px(10.)).line_height(px(16.)).font_weight(FontWeight::MEDIUM).text_color(skin.muted).child("AGENT"))
+            .text_size(px(10.)).line_height(px(AXIS)).font_weight(FontWeight::MEDIUM).text_color(skin.muted).child("AGENT"))
         .children(lanes)
         .child(plot)
         .into_any_element()

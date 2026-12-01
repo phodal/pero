@@ -615,7 +615,7 @@ pub(crate) fn tick_marks(scale: f64) -> Vec<f64> {
 pub(crate) fn nums() -> FontFeatures { FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)])) }
 
 pub(crate) fn lane_color(index: usize) -> u32 {
-    const PAL: [u32; 6] = [0xa651f0d9, 0x14a096d9, 0xee3e9ecc, 0xde8717e0, 0x5e6ad2d9, 0x5fbe78e6];
+    const PAL: [u32; 6] = [0xa651f0d9, 0x14a096d9, 0xee3e9ecc, 0xde8714e0, 0x5e6ad2d9, 0x5fbe78e6];
     if index == 0 { 0x0060e2c7 } else { PAL[(index - 1) % 6] }
 }
 
@@ -671,7 +671,7 @@ pub(crate) fn bar_face(index: usize, spot: Spot, label_op: f32, grip: f32, pop: 
         let (x, w, center) = if mode == 1 { (2., (spot.width - 4.).max(0.), true) } else { (6., (spot.width - 12.).max(0.), false) };
         let mut label = div().absolute().left(px(x)).top(px(0.)).w(px(w)).h(px(BAR_H))
             .flex().items_center().gap(px(5.)).overflow_hidden().opacity(label_op)
-            .text_size(px(12.)).line_height(px(16.)).text_color(hue(ink));
+            .text_size(px(12.)).line_height(px(BAR_H)).text_color(hue(ink));
         if center { label = label.justify_center(); }
         if let Some(mark) = logo { label = label.child(mark); }
         if mode == 2 {
