@@ -2,7 +2,7 @@
 //!
 //! Agent and tool glyphs are the preview paths. The spinner is the 8-tick
 //! mark redrawn each step (GPUI has no rotate). The free-space hatch is the
-//! 135deg 7px stripe.
+//! 135deg stripe: 6px clear, then 1px of ink, repeating every 7px.
 
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -108,7 +108,8 @@ pub(crate) fn hatch(color: u32) -> AnyElement {
             let w = f32::from(bounds.size.width);
             let h = f32::from(bounds.size.height);
             let gap = 7. * std::f32::consts::SQRT_2;
-            let mut c = 0.;
+            // Band centers sit at 6.5px, then every 7px, along the 135deg axis.
+            let mut c = 6.5 * std::f32::consts::SQRT_2;
             let end = w + h;
             while c <= end + 0.1 {
                 let mut hits: Vec<(f32, f32)> = Vec::new();

@@ -596,13 +596,24 @@ fn agent_button(state: &ContextMapState, sk: Skin, cx: &mut Context<Gallery>) ->
     let agent = state.agent();
     let h = dim(sk.clean, 28., 32.);
     let open = state.menu;
+    let svg = dim(sk.clean, 14., 15.);
+    let slot = 14.;
+    let glyph = marks::brand(agent.mark, svg, hue(sk.ink), 1);
+    let glyph = if svg > slot {
+        let shift = (slot - svg) / 2.;
+        div().size(px(slot)).relative().flex_shrink_0()
+            .child(div().absolute().left(px(shift)).top(px(shift)).child(glyph))
+            .into_any_element()
+    } else {
+        glyph
+    };
     div().id("cmap-agent").h(px(h)).mt(px(dim(sk.clean, -4., -5.))).mb(px(dim(sk.clean, -4., -5.)))
         .pl(px(dim(sk.clean, 8., 11.))).pr(px(dim(sk.clean, 6., 8.))).flex().items_center().gap(px(7.)).flex_shrink_0()
         .rounded(px(if sk.clean { 8. } else { 999. })).bg(hue(sk.card))
         .shadow(if open { button_hover(sk.clean) } else { card_shadow(sk.clean) }).cursor_pointer()
         .hover({ let clean = sk.clean; move |el| el.shadow(button_hover(clean)) })
         .on_click(cx.listener(|g, _, _, cx| { cx.stop_propagation(); g.context_map.toggle_menu(); cx.notify(); }))
-        .child(marks::brand(agent.mark, dim(sk.clean, 14., 15.), hue(sk.ink), 1))
+        .child(glyph)
         .child(row_text(agent.name, h, dim(sk.clean, 13., 14.), FontWeight::NORMAL, hue(sk.text)))
         .child(limit_chip(agent.limit, sk))
         .child(chevron_el(state, sk))
@@ -726,7 +737,7 @@ fn map_area(state: &ContextMapState, view: &[Block], before: &[Block], area_w: f
 }
 
 fn tile_box(rect: Rect, clean: bool) -> (f32, f32, f32, f32, f32) {
-    let radius = dim(clean, 6., 9.).min(rect.w / 4.).min(rect.h / 4.).max(1.);
+    let radius = dim(clean, 6., 9.).min(rect.w / 4.).min(rect.h / 4.).max(0.);
     (rect.x + GAP / 2., rect.y + GAP / 2., (rect.w - GAP).max(0.), (rect.h - GAP).max(0.), radius)
 }
 fn placed(rect: Rect, clean: bool) -> Div {
@@ -770,7 +781,7 @@ fn tile_label(label: &str, tokens: String, mark: Mark, id: &str, free: bool, dro
     let mut line = div().flex().items_center().h(px(tok_h)).opacity((0.7 * row.tok).max(0.001)).overflow_hidden()
         .text_size(px(dim(sk.clean, 11.5, 12.5))).line_height(px(tok_h)).text_color(color).font_features(nums()).child(tokens);
     if !free { line = line.child(div().opacity(row.kind.max(0.001)).flex().items_center().child(" ").child(kind_roll(state, id, mark_kind(id, state), tok_h, sk))); }
-    let width = (rect.w - left - 8. - if badge { 26. } else { 0. }).max(0.);
+    let width = ((rect.w - GAP).max(0.) - left - if badge { 26. } else { 0. }).max(0.);
     div().absolute().top(px(dim(sk.clean, 7., 8.))).left(px(left)).w(px(width)).flex().flex_col().child(head.child(name)).child(line).into_any_element()
 }
 
@@ -781,8 +792,9 @@ fn mark_kind(id: &str, state: &ContextMapState) -> Kind {
 fn free_tile(cell: Cell, view: &[Block], limit: f32, row: LabelRow, state: &ContextMapState, sk: Skin, cx: &mut Context<Gallery>) -> AnyElement {
     let used: f32 = view.iter().map(|block| block.tokens).sum();
     let target = (limit - used).max(0.);
+    let (inset_at, stroke) = if sk.clean { (2., 1.) } else { (0.5, 1.5) };
+    let (_, _, tile_w, tile_h, radius) = tile_box(cell.rect, sk.clean);
     let mut tile = placed(cell.rect, sk.clean).id("cmap-tile-free").overflow_hidden()
-        .border(px(dim(sk.clean, 1., 1.5))).border_dashed().border_color(hue(sk.free_edge))
         .opacity(row.tile.max(0.001)).cursor_default()
         .on_hover(cx.listener(|g, on: &bool, _, cx| {
             g.context_map.hover = if *on { Some(FREE) } else if g.context_map.hover == Some(FREE) { None } else { g.context_map.hover };
@@ -790,7 +802,11 @@ fn free_tile(cell: Cell, view: &[Block], limit: f32, row: LabelRow, state: &Cont
             cx.notify();
         }))
         .on_click(cx.listener(|g, _, _, cx| { cx.stop_propagation(); pause(&mut g.context_map); cx.notify(); }))
-        .child(marks::hatch(0x0000_0009));
+        .child(marks::hatch(0x0000_0009))
+        .child(div().absolute().left(px(inset_at)).top(px(inset_at))
+            .w(px((tile_w - inset_at * 2.).max(0.))).h(px((tile_h - inset_at * 2.).max(0.)))
+            .rounded(px((radius - inset_at).max(0.)))
+            .border(px(stroke)).border_dashed().border_color(hue(sk.free_edge)));
     if sk.clean { tile = tile.shadow(vec![inset(0.5, sk.free_edge)]); }
     tile.child(tile_label("Free", format_tokens(if target > 0. { target } else { cell.shown }), Mark::None, FREE, true, false, false, row, hue(sk.muted), cell.rect, state, sk)).into_any_element()
 }
@@ -898,7 +914,7 @@ fn tip_items(items: &[&str], sk: Skin) -> AnyElement {
     let mut list = div().mt(px(dim(sk.clean, 7., 8.))).pt(px(dim(sk.clean, 8., 9.))).border_t(px(dim(sk.clean, 0.5, 1.))).border_color(hue(sk.line))
         .flex().flex_wrap().gap_x(px(dim(sk.clean, 16., 18.))).gap_y(px(dim(sk.clean, 6., 7.)));
     for item in items.iter().take(shown) {
-        list = list.child(div().w(px(col)).flex().items_center().gap(px(7.)).min_w(px(0.))
+        list = list.child(div().w(px(col)).flex().items_center().gap(px(dim(sk.clean, 7., 8.))).min_w(px(0.))
             .child(logo(marks::tool(item, svg, hue(sk.ink)), box_side, dim(sk.clean, 5., 6.), sk))
             .child(div().flex_1().min_w(px(0.)).overflow_hidden().text_ellipsis().whitespace_nowrap().text_size(px(dim(sk.clean, 12., 13.))).line_height(px(dim(sk.clean, 18., 20.))).text_color(hue(sk.text)).child((*item).to_string())));
     }
