@@ -73,6 +73,40 @@ fn hue(color: u32) -> Hsla {
     rgba(color).into()
 }
 
+fn fade(color: u32, factor: f32) -> u32 {
+    let a = ((color & 0xff) as f32 * factor).round() as u32;
+    (color & 0xffff_ff00) | a.min(255)
+}
+
+/// Clean card: `0 0 0 0.5px` line, `0 1px 1px -1px rgba(0,0,0,.1)`, `0 1px 2px rgba(0,0,0,.05)`.
+/// Default card: `0 0 0 1px` line, `0 1px 2px rgba(0,0,0,.04)`.
+fn card_shadow(clean: bool, line: u32) -> Vec<BoxShadow> {
+    if clean {
+        vec![
+            BoxShadow::new(px(0.), px(0.), hue(line)).spread_radius(px(0.5)),
+            BoxShadow::new(px(0.), px(1.), hue(0x0000001a))
+                .blur_radius(px(1.))
+                .spread_radius(px(-1.)),
+            BoxShadow::new(px(0.), px(1.), hue(0x0000000d)).blur_radius(px(2.)),
+        ]
+    } else {
+        vec![
+            BoxShadow::new(px(0.), px(0.), hue(line)).spread_radius(px(1.)),
+            BoxShadow::new(px(0.), px(1.), hue(0x0000000a)).blur_radius(px(2.)),
+        ]
+    }
+}
+
+fn inset_rule(spread: f32, color: u32) -> Vec<BoxShadow> {
+    vec![BoxShadow::new(px(0.), px(0.), hue(color))
+        .spread_radius(px(spread))
+        .inset()]
+}
+
+fn ring(spread: f32, color: u32) -> Vec<BoxShadow> {
+    vec![BoxShadow::new(px(0.), px(0.), hue(color)).spread_radius(px(spread))]
+}
+
 fn steer_ease(t: f32) -> f32 {
     let t = t.clamp(0., 1.);
     let c1 = 0.32_f32;
@@ -480,6 +514,7 @@ impl SteeringState {
 struct Palette {
     card: u32,
     tray: u32,
+    strong: u32,
     ink: u32,
     text: u32,
     muted: u32,
@@ -505,6 +540,7 @@ fn palette(look: Look) -> Palette {
         Look::Clean => Palette {
             card: 0xffffffff,
             tray: 0x00000000,
+            strong: 0x000000ff,
             ink: 0x000000e0,
             text: 0x0000009c,
             muted: 0x00000073,
@@ -527,6 +563,7 @@ fn palette(look: Look) -> Palette {
         Look::Default => Palette {
             card: 0xffffffff,
             tray: 0xf0f0f0ff,
+            strong: 0x171717ff,
             ink: 0x171717ff,
             text: 0x6b6b6bff,
             muted: 0x8a8a8aff,
@@ -542,7 +579,7 @@ fn palette(look: Look) -> Palette {
             amber: 0xe8b000ff,
             green: 0x1e8a4fff,
             icon: 0x8a8a8aff,
-            land: 0x0190fe40,
+            land: 0x0190fe14,
             chip: 0xf5f5f5ff,
             hover: 0xe4e4e5ff,
         },
@@ -572,11 +609,17 @@ pub(super) fn steering_view(
         .iter()
         .filter(|s| s.status == StepStatus::Done)
         .count();
-    let sub = format!(
-        "{} · Step {} of 5",
-        AGENT,
-        done_steps.min(4) + usize::from(running || paused)
-    );
+    let total = state.steps.len();
+    let count_label = if done {
+        if total == 1 {
+            "1 step".to_string()
+        } else {
+            format!("{total} steps")
+        }
+    } else {
+        let step_no = (done_steps + 1).min(total);
+        format!("Step {step_no} of {total}")
+    };
     let state_label = if done {
         format!("Done in {}", fmt_elapsed(state.run_ms))
     } else if paused {
@@ -588,22 +631,24 @@ pub(super) fn steering_view(
     let outer = div()
         .w(px(460.))
         .font_family("Inter")
-        .text_size(px(13.))
+        .text_size(px(if clean { 13. } else { 14. }))
+        .line_height(px(20.))
         .text_color(hue(p.text));
 
     let card = div()
         .overflow_hidden()
         .rounded(px(if clean { 10. } else { 16. }))
         .bg(hue(p.card))
-        .shadow(vec![BoxShadow::new(
-            px(0.),
-            px(1.),
-            hue(if clean { 0x0000000d } else { 0x0000000a }),
-        )
-        .blur_radius(px(if clean { 2. } else { 4. }))])
-        .border_1()
-        .border_color(hue(p.line))
-        .child(head(p, accent, state_label, sub, running, paused, cx))
+        .shadow(card_shadow(clean, p.line))
+        .child(head(
+            p,
+            accent,
+            state_label,
+            count_label,
+            running,
+            paused,
+            cx,
+        ))
         .child(plan(state, p, clean, running, cx))
         .when(!state.queue.is_empty(), |el| {
             el.child(queue(state, p, clean, running, cx))
@@ -615,6 +660,7 @@ pub(super) fn steering_view(
     } else {
         outer
             .p(px(4.))
+            .overflow_hidden()
             .rounded(px(20.))
             .bg(hue(p.tray))
             .child(card)
@@ -626,25 +672,28 @@ fn head(
     p: Palette,
     accent: u32,
     state_label: String,
-    sub: String,
+    count_label: String,
     running: bool,
     paused: bool,
     cx: &mut Context<Gallery>,
 ) -> impl IntoElement {
+    let clean = p.tray == 0;
+    let state_h = if clean { 16. } else { 26. };
     div()
-        .px(px(14.))
-        .py(px(12.))
+        .pl(px(if clean { 14. } else { 16. }))
+        .pr(px(if clean { 12. } else { 14. }))
+        .pt(px(if clean { 12. } else { 14. }))
+        .pb(px(12.))
         .flex()
         .items_center()
-        .gap(px(10.))
-        .border_b_1()
-        .border_color(hue(p.line))
+        .gap(px(if clean { 10. } else { 12. }))
         .child(
             div()
                 .w(px(16.))
-                .text_color(hue(accent))
-                .text_size(px(14.))
-                .child("✦"),
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(icon(Mark::Spark, accent)),
         )
         .child(
             div()
@@ -652,91 +701,116 @@ fn head(
                 .min_w_0()
                 .child(
                     div()
-                        .text_size(px(if p.tray == 0 { 13. } else { 14. }))
-                        .font_weight(if p.tray == 0 {
+                        .text_size(px(if clean { 13. } else { 14. }))
+                        .line_height(px(20.))
+                        .font_weight(if clean {
                             FontWeight::MEDIUM
                         } else {
                             FontWeight::SEMIBOLD
                         })
-                        .text_color(hue(p.ink))
+                        .text_color(hue(p.strong))
                         .text_ellipsis()
                         .child(TITLE),
                 )
                 .child(
                     div()
-                        .text_size(px(12.))
+                        .flex()
+                        .items_center()
+                        .min_w_0()
+                        .text_size(px(if clean { 12. } else { 12.5 }))
+                        .line_height(px(if clean { 16. } else { 18. }))
                         .text_color(hue(p.muted))
-                        .text_ellipsis()
-                        .child(sub),
+                        .child(
+                            div()
+                                .min_w_0()
+                                .text_ellipsis()
+                                .text_size(px(if clean { 12. } else { 12.5 }))
+                                .line_height(px(if clean { 16. } else { 18. }))
+                                .text_color(hue(p.muted))
+                                .child(AGENT),
+                        )
+                        .child(
+                            div()
+                                .flex_none()
+                                .mx(px(6.))
+                                .text_size(px(if clean { 12. } else { 12.5 }))
+                                .line_height(px(if clean { 16. } else { 18. }))
+                                .text_color(hue(p.faint))
+                                .child("·"),
+                        )
+                        .child(
+                            div()
+                                .flex_none()
+                                .text_size(px(if clean { 12. } else { 12.5 }))
+                                .line_height(px(if clean { 16. } else { 18. }))
+                                .text_color(hue(p.muted))
+                                .child(count_label),
+                        ),
                 ),
         )
-        .child(
-            div()
+        .child({
+            let mut pill = div()
                 .flex()
                 .items_center()
                 .gap(px(7.))
-                .h(px(if p.tray == 0 { 16. } else { 26. }))
-                .when(p.tray != 0, |el| {
-                    el.px(px(10.)).rounded(px(999.)).bg(hue(p.chip))
-                })
-                .child(pulse_dot(accent, running))
-                .child(
-                    div()
-                        .text_size(px(12.))
-                        .text_color(hue(p.text))
-                        .child(state_label),
-                ),
-        )
+                .h(px(state_h))
+                .line_height(px(state_h))
+                .text_size(px(if clean { 12. } else { 12.5 }))
+                .text_color(hue(p.text));
+            if !clean {
+                pill = pill
+                    .px(px(10.))
+                    .rounded(px(999.))
+                    .bg(hue(p.chip))
+                    .font_weight(FontWeight::MEDIUM);
+            }
+            let mut label = div()
+                .h(px(state_h))
+                .flex()
+                .items_center()
+                .text_size(px(if clean { 12. } else { 12.5 }))
+                .line_height(px(state_h))
+                .text_color(hue(p.text));
+            if !clean {
+                label = label.font_weight(FontWeight::MEDIUM);
+            }
+            pill.child(pulse_dot(accent)).child(label.child(state_label))
+        })
         .when(running || paused, |el| {
             el.child(if running {
-                icon_btn("steering-pause", "Pause", p, cx, true).into_any_element()
+                icon_btn("steering-pause", p, cx, true).into_any_element()
             } else {
-                icon_btn("steering-resume", "Resume", p, cx, false).into_any_element()
+                icon_btn("steering-resume", p, cx, false).into_any_element()
             })
         })
 }
 
-fn pulse_dot(accent: u32, running: bool) -> AnyElement {
-    let dot = div().size(px(6.)).rounded(px(3.)).bg(hue(accent));
-    if running {
-        dot.with_animation(
-            "steer-pulse",
-            Animation::new(Duration::from_millis(1_600)).repeat(),
-            |el, delta| {
-                let wave = (delta * std::f32::consts::TAU).sin().abs();
-                el.opacity(0.55 + 0.45 * wave)
-            },
-        )
+fn pulse_dot(accent: u32) -> AnyElement {
+    div()
+        .size(px(6.))
+        .rounded(px(3.))
+        .bg(hue(accent))
+        .flex_none()
         .into_any_element()
-    } else {
-        dot.into_any_element()
-    }
 }
 
 fn icon_btn(
     id: &'static str,
-    _label: &'static str,
     p: Palette,
     cx: &mut Context<Gallery>,
     pause: bool,
 ) -> impl IntoElement {
-    div()
+    let clean = p.tray == 0;
+    let hover_bg = if clean { p.wash } else { p.chip };
+    let mut btn = div()
         .id(id)
-        .size(px(if p.tray == 0 { 28. } else { 30. }))
-        .rounded(px(if p.tray == 0 { 6. } else { 9. }))
+        .size(px(if clean { 28. } else { 30. }))
+        .rounded(px(if clean { 6. } else { 9. }))
         .flex()
         .items_center()
         .justify_center()
         .cursor_pointer()
-        .text_size(px(11.))
-        .text_color(hue(p.icon))
-        .when(p.tray == 0, |el| {
-            el.bg(hue(p.card)).shadow(vec![
-                BoxShadow::new(px(0.), px(1.), hue(0x00000014)).blur_radius(px(2.))
-            ])
-        })
-        .when(p.tray != 0, |el| el.border_1().border_color(hue(p.line)))
-        .hover(|el| el.bg(hue(p.hover)))
+        .hover(|el| el.bg(hue(hover_bg)))
         .on_click(cx.listener(move |this, _, _, cx| {
             if pause {
                 this.steering.pause();
@@ -745,7 +819,13 @@ fn icon_btn(
             }
             cx.notify();
         }))
-        .child(if pause { "❚❚" } else { "▶" })
+        .child(icon(if pause { Mark::Pause } else { Mark::Play }, p.icon));
+    if clean {
+        btn = btn.bg(hue(p.card)).shadow(card_shadow(true, p.line));
+    } else {
+        btn = btn.shadow(inset_rule(1., p.line));
+    }
+    btn
 }
 
 fn plan(
@@ -755,130 +835,111 @@ fn plan(
     running: bool,
     _cx: &mut Context<Gallery>,
 ) -> impl IntoElement {
+    let last = state.steps.len().saturating_sub(1);
     let mut rows = Vec::new();
     for (index, step) in state.steps.iter().enumerate() {
-        rows.push(
-            step_row(
-                index,
-                step,
-                p,
-                clean,
-                running,
-                state.active == Some(index) && running,
-            )
-            .into_any_element(),
-        );
-        for note in &step.notes {
-            rows.push(plan_note(note, p, clean).into_any_element());
-        }
+        rows.push(step_block(step, index != last, p, clean, running).into_any_element());
     }
-    div()
-        .px(px(if clean { 14. } else { 16. }))
-        .py(px(if clean { 10. } else { 12. }))
-        .border_b_1()
-        .border_color(hue(p.line))
+    let mut block = div()
+        .pt(px(10.))
+        .pr(px(if clean { 14. } else { 16. }))
+        .pb(px(if clean { 12. } else { 14. }))
+        .pl(px(if clean { 14. } else { 16. }))
         .flex()
-        .flex_col()
-        .children(rows)
+        .flex_col();
+    block = if clean {
+        block.border_t(px(0.5))
+    } else {
+        block.border_t(px(1.))
+    };
+    block.border_color(hue(p.line)).children(rows)
 }
 
-fn step_row(
-    index: usize,
+fn step_block(
     step: &Step,
+    rail: bool,
     p: Palette,
     clean: bool,
     running: bool,
-    live_active: bool,
 ) -> impl IntoElement {
     let time = match step.status {
         StepStatus::Done => step.done_ms.map(fmt_step).unwrap_or_default(),
         StepStatus::Active if running => fmt_step(step.active_ms),
         _ => String::new(),
     };
-    div()
-        .py(px(if clean { 5. } else { 6. }))
+    let mut notes = Vec::new();
+    for note in &step.notes {
+        notes.push(plan_note(note, p, clean).into_any_element());
+    }
+    let mut block = div()
+        .relative()
+        .w_full()
         .flex()
-        .items_center()
-        .gap(px(if clean { 10. } else { 12. }))
-        .child(step_icon(step.status, p, index, live_active && running))
-        .child(step_title(index, step, p, live_active && running))
+        .flex_col()
+        .py(px(if clean { 5. } else { 6. }))
         .child(
             div()
-                .text_size(px(12.))
-                .text_color(hue(p.faint))
-                .child(time),
+                .w_full()
+                .flex()
+                .items_center()
+                .gap(px(if clean { 10. } else { 12. }))
+                .child(step_icon(step.status, p, clean))
+                .child(step_title(step, p, clean))
+                .child(
+                    div()
+                        .flex_none()
+                        .text_size(px(if clean { 12. } else { 12.5 }))
+                        .line_height(px(20.))
+                        .text_color(hue(p.faint))
+                        .child(time),
+                ),
         )
+        .children(notes);
+    if rail {
+        block = block.child(
+            div()
+                .absolute()
+                .top(px(if clean { 25. } else { 27. }))
+                .bottom(px(-3.))
+                .left(px(7.5))
+                .w(px(if clean { 0.5 } else { 1. }))
+                .bg(hue(p.rail)),
+        );
+    }
+    block
 }
 
-fn step_title(index: usize, step: &Step, p: Palette, shimmer: bool) -> AnyElement {
+fn step_title(step: &Step, p: Palette, clean: bool) -> impl IntoElement {
     let title_color = match step.status {
         StepStatus::Done => p.text,
         StepStatus::Pending => p.muted,
         StepStatus::Active => p.ink,
     };
-    let base = div()
+    div()
         .flex_1()
         .min_w_0()
         .text_ellipsis()
+        .text_size(px(if clean { 13. } else { 14. }))
+        .line_height(px(20.))
         .text_color(hue(title_color))
         .when(step.status == StepStatus::Active, |el| {
             el.font_weight(FontWeight::MEDIUM)
         })
-        .child(step.title);
-    if shimmer {
-        base.with_animation(
-            format!("steer-shimmer-{index}"),
-            Animation::new(Duration::from_millis(2_200)).repeat(),
-            |el, delta| {
-                let wave = (delta * std::f32::consts::TAU).sin();
-                el.opacity(0.72 + 0.28 * ((wave + 1.) * 0.5))
-            },
-        )
-        .into_any_element()
-    } else {
-        base.into_any_element()
-    }
+        .child(step.title)
 }
 
-fn step_icon(status: StepStatus, p: Palette, index: usize, live: bool) -> AnyElement {
-    let size = px(16.);
-    match status {
-        StepStatus::Done => div()
-            .size(size)
-            .rounded(px(8.))
-            .bg(hue(p.accent))
-            .flex()
-            .items_center()
-            .justify_center()
-            .text_size(px(10.))
-            .text_color(hue(0xffffffff))
-            .child("✓")
-            .into_any_element(),
-        StepStatus::Active => {
-            let ring = div()
-                .size(size)
-                .rounded(px(8.))
-                .border_2()
-                .border_color(hue(p.accent))
-                .opacity(0.35);
-            if live {
-                ring.with_animation(
-                    format!("steer-spin-{index}"),
-                    Animation::new(Duration::from_millis(900)).repeat(),
-                    |el, delta| el.opacity(0.2 + 0.8 * delta),
-                )
-                .into_any_element()
-            } else {
-                ring.into_any_element()
-            }
-        }
-        StepStatus::Pending => div()
-            .size(size)
-            .rounded(px(8.))
-            .border_1()
-            .border_color(hue(p.faint))
-            .into_any_element(),
-    }
+fn step_icon(status: StepStatus, p: Palette, clean: bool) -> AnyElement {
+    let color = match status {
+        StepStatus::Done if !clean => p.ink,
+        StepStatus::Done | StepStatus::Active => p.accent,
+        StepStatus::Pending => p.faint,
+    };
+    let mark = match status {
+        StepStatus::Done => Mark::Done,
+        StepStatus::Active => Mark::Active,
+        StepStatus::Pending => Mark::Pending,
+    };
+    icon(mark, color)
 }
 
 fn plan_note(note: &PlanNote, p: Palette, clean: bool) -> AnyElement {
@@ -887,42 +948,61 @@ fn plan_note(note: &PlanNote, p: Palette, clean: bool) -> AnyElement {
         Picked::Next => "Picked up",
     });
     let dur = if note.glide { 620 } else { 360 };
+    // Landed notes hold the accent wash for the first 30% of the 1400ms
+    // keyframes (420ms) while the move itself runs for 620ms.
+    let land_until = if note.glide { 420. / 620. } else { 0. };
     let accent_bg = p.accent_bg;
     let land = p.land;
+    let line = p.line;
+    let note_lh = if clean { 16. } else { 18. };
     let mut row = div()
         .ml(px(if clean { 26. } else { 28. }))
-        .my(px(if clean { 4. } else { 6. }))
-        .px(px(if clean { 8. } else { 10. }))
-        .py(px(if clean { 4. } else { 6. }))
+        .mt(px(if clean { 4. } else { 6. }))
+        .mb(px(2.))
+        .pt(px(if clean { 4. } else { 6. }))
+        .pb(px(if clean { 4. } else { 6. }))
+        .pr(px(if clean { 8. } else { 10. }))
+        .pl(px(if clean { 6. } else { 8. }))
         .rounded(px(if clean { 6. } else { 10. }))
         .bg(hue(if clean { p.wash } else { p.chip }))
-        .border_1()
-        .border_color(hue(p.line))
         .flex()
         .items_start()
         .gap(px(6.))
         .text_size(px(if clean { 12. } else { 13. }))
-        .text_color(hue(p.ink))
+        .line_height(px(note_lh))
+        .text_color(hue(p.ink));
+    if clean {
+        row = row.shadow(inset_rule(0.5, p.line));
+    }
+    row = row
         .child(
             div()
-                .mt(px(2.))
-                .text_color(hue(p.muted))
-                .text_size(px(11.))
-                .child("↳"),
+                .mt(px(if clean { 2. } else { 3. }))
+                .flex_none()
+                .child(icon(Mark::Note, p.muted)),
         )
         .child(
             div()
                 .flex_1()
                 .min_w_0()
                 .whitespace_normal()
+                .text_size(px(if clean { 12. } else { 13. }))
+                .line_height(px(note_lh))
+                .text_color(hue(p.ink))
                 .child(note.text),
         );
     if let Some(label) = tag {
         row = row.child(
             div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(px(3.))
                 .text_size(px(12.))
+                .line_height(px(note_lh))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(hue(p.accent))
+                .child(icon(Mark::Tick, p.accent))
                 .child(label),
         );
     }
@@ -930,11 +1010,16 @@ fn plan_note(note: &PlanNote, p: Palette, clean: bool) -> AnyElement {
         format!("steer-glide-{}", note.id),
         Animation::new(Duration::from_millis(dur)).with_easing(steer_ease),
         move |el, delta| {
-            let shown = el.opacity(delta.max(0.15)).mt(px(8. * (1. - delta)));
-            if delta < 0.3 {
-                shown.bg(hue(accent_bg)).border_color(hue(land))
+            let rest = if clean { 4. } else { 6. };
+            let shown = el.opacity(delta).mt(px(rest + 6. * (1. - delta)));
+            if delta < land_until {
+                let spread = if clean { 0.5 } else { 1. };
+                let edge = if clean { land } else { accent_bg };
+                shown.bg(hue(accent_bg)).shadow(inset_rule(spread, edge))
+            } else if clean {
+                shown.shadow(inset_rule(0.5, line))
             } else {
-                shown
+                shown.shadow(vec![])
             }
         },
     )
@@ -952,45 +1037,51 @@ fn queue(
     for q in &state.queue {
         chips.push(chip(q, p, clean, running, cx).into_any_element());
     }
-    div()
-        .px(px(if clean { 14. } else { 8. }))
-        .pt(px(if clean { 10. } else { 12. }))
-        .pb(px(2.))
-        .border_b_1()
-        .border_color(hue(p.line))
+    let badge_h = if clean { 16. } else { 18. };
+    let mut label = div()
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .text_size(px(if clean { 10. } else { 12. }))
+        .line_height(px(if clean { 16. } else { 20. }))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(hue(p.muted))
+        .child(if clean {
+            "QUEUED FOR THE NEXT STEP"
+        } else {
+            "Queued for the next step"
+        })
         .child(
             div()
-                .mb(px(6.))
+                .min_w(px(badge_h))
+                .h(px(badge_h))
+                .px(px(if clean { 4. } else { 5. }))
+                .rounded(px(if clean { 4. } else { 6. }))
+                .bg(hue(p.fill))
                 .flex()
                 .items_center()
-                .gap(px(6.))
+                .justify_center()
                 .text_size(px(if clean { 10. } else { 12. }))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(hue(p.muted))
-                .child(if clean {
-                    "QUEUED FOR THE NEXT STEP"
-                } else {
-                    "Queued for the next step"
-                })
-                .child(
-                    div()
-                        .min_w(px(16.))
-                        .h(px(16.))
-                        .px(px(4.))
-                        .rounded(px(4.))
-                        .bg(hue(p.fill))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .text_size(px(11.))
-                        .text_color(hue(p.text))
-                        .child(format!("{}", state.queue.len())),
-                ),
-        )
-        .flex()
-        .flex_col()
-        .gap(px(6.))
-        .children(chips)
+                .line_height(px(badge_h))
+                .text_color(hue(p.text))
+                .child(format!("{}", state.queue.len())),
+        );
+    label = if clean {
+        label.mb(px(6.))
+    } else {
+        label.mx(px(4.)).mb(px(8.))
+    };
+    let mut section = div()
+        .pt(px(if clean { 10. } else { 12. }))
+        .pr(px(if clean { 12. } else { 8. }))
+        .pb(px(if clean { 2. } else { 0. }))
+        .pl(px(if clean { 14. } else { 8. }))
+        .child(label)
+        .child(div().flex().flex_col().gap(px(6.)).children(chips));
+    if clean {
+        section = section.border_t(px(0.5)).border_color(hue(p.line));
+    }
+    section
 }
 
 fn chip(
@@ -1001,15 +1092,19 @@ fn chip(
     cx: &mut Context<Gallery>,
 ) -> impl IntoElement {
     let id = q.id;
+    let btn_h = if clean { 24. } else { 28. };
+    let btn_r = if clean { 6. } else { 8. };
+    let bar_r = if clean { 2. } else { 3. };
     div()
         .relative()
         .min_h(px(if clean { 32. } else { 36. }))
-        .px(px(if clean { 10. } else { 12. }))
-        .py(px(4.))
+        .pt(px(4.))
+        .pb(px(4.))
+        .pr(px(4.))
+        .pl(px(if clean { 10. } else { 12. }))
         .rounded(px(if clean { 8. } else { 12. }))
         .bg(hue(p.card))
-        .border_1()
-        .border_color(hue(p.line))
+        .shadow(card_shadow(clean, p.line))
         .flex()
         .items_center()
         .gap(px(6.))
@@ -1019,29 +1114,35 @@ fn chip(
                 .left(px(0.))
                 .top(px(if clean { 8. } else { 9. }))
                 .bottom(px(if clean { 8. } else { 9. }))
-                .w(px(if clean { 2. } else { 3. }))
-                .rounded(px(2.))
+                .w(px(bar_r))
+                .rounded_tr(px(bar_r))
+                .rounded_br(px(bar_r))
                 .bg(hue(p.accent)),
         )
         .child(
             div()
                 .flex_1()
+                .min_w_0()
                 .text_size(px(if clean { 12.5 } else { 13. }))
+                .line_height(px(18.))
                 .text_color(hue(p.ink))
+                .whitespace_normal()
                 .child(q.text),
         )
         .when(running, |el| {
             el.child(
                 div()
                     .id(format!("steering-chip-now-{id}"))
-                    .h(px(if clean { 24. } else { 28. }))
-                    .px(px(8.))
-                    .rounded(px(6.))
+                    .h(px(btn_h))
+                    .pl(px(if clean { 6. } else { 8. }))
+                    .pr(px(if clean { 8. } else { 10. }))
+                    .rounded(px(btn_r))
                     .flex()
                     .items_center()
                     .gap(px(4.))
                     .cursor_pointer()
-                    .text_size(px(12.))
+                    .text_size(px(if clean { 12. } else { 12.5 }))
+                    .line_height(px(btn_h))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(hue(p.text))
                     .hover(|s| s.bg(hue(p.accent_bg)).text_color(hue(p.accent)))
@@ -1049,31 +1150,30 @@ fn chip(
                         this.steering.interrupt_queued(id);
                         cx.notify();
                     }))
-                    .child("⚡")
+                    .child(icon(Mark::Bolt, p.text))
                     .child("Now"),
             )
             .child(
                 div()
                     .id(format!("steering-chip-remove-{id}"))
-                    .size(px(if clean { 24. } else { 28. }))
-                    .rounded(px(6.))
+                    .size(px(btn_h))
+                    .rounded(px(btn_r))
                     .flex()
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
-                    .text_color(hue(p.faint))
-                    .hover(|s| s.bg(hue(p.hover)).text_color(hue(p.ink)))
+                    .hover(|s| s.bg(hue(if clean { p.wash } else { p.chip })))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.steering.remove_queued(id);
                         cx.notify();
                     }))
-                    .child("×"),
+                    .child(icon(Mark::Close, p.faint)),
             )
         })
         .with_animation(
             format!("steer-queue-in-{id}"),
             Animation::new(Duration::from_millis(360)).with_easing(steer_ease),
-            |el, delta| el.opacity(delta.max(0.2)).mt(px(6. * (1. - delta))),
+            |el, delta| el.opacity(delta).mt(px(6. * (1. - delta))),
         )
 }
 
@@ -1087,105 +1187,359 @@ fn compose(
 ) -> impl IntoElement {
     let enabled = running;
     let draft = if state.draft.is_empty() {
-        if enabled {
-            PLACEHOLDER.to_string()
-        } else {
+        if done {
             "The run has finished".to_string()
+        } else {
+            PLACEHOLDER.to_string()
         }
     } else {
         state.draft.clone()
     };
     let placeholder = state.draft.is_empty();
-    div()
-        .px(px(if clean { 14. } else { 8. }))
-        .py(px(10.))
-        .child(
-            div()
-                .id("steering-compose")
-                .px(px(if clean { 10. } else { 14. }))
-                .py(px(4.))
-                .min_h(px(if clean { 36. } else { 42. }))
-                .rounded(px(if clean { 8. } else { 14. }))
-                .bg(hue(if clean { p.wash } else { p.card }))
-                .border_1()
-                .border_color(hue(p.line))
-                .flex()
-                .items_end()
-                .gap(px(8.))
-                .when(!enabled, |el| el.opacity(0.6))
-                .child(
-                    div()
-                        .id("steering-draft")
-                        .flex_1()
-                        .py(px(6.))
-                        .text_size(px(if clean { 13. } else { 14. }))
-                        .text_color(if placeholder {
-                            hue(p.muted)
-                        } else {
-                            hue(p.ink)
-                        })
-                        .whitespace_normal()
-                        .cursor_pointer()
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.steering.stop_auto();
-                            cx.notify();
-                        }))
-                        .child(draft),
-                )
-                .child(
-                    div()
-                        .id("steering-send")
-                        .size(px(if clean { 28. } else { 32. }))
-                        .rounded(px(if clean { 6. } else { 10. }))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .bg(hue(p.solid))
-                        .text_color(hue(p.on_solid))
-                        .opacity(if enabled && !placeholder { 1. } else { 0.18 })
-                        .cursor_pointer()
-                        .when(enabled && !placeholder, |el| {
-                            el.on_click(cx.listener(|this, _, _, cx| {
-                                this.steering.queue_draft(false);
-                                cx.notify();
-                            }))
-                        })
-                        .child("↑"),
-                ),
-        )
-        .child(
-            div()
-                .mt(px(8.))
-                .flex()
-                .flex_wrap()
-                .gap(px(14.))
-                .text_size(px(12.))
-                .text_color(hue(p.muted))
-                .child(hint_kbd("↵", "next step", p))
-                .when(running, |el| el.child(hint_kbd("⌘↵", "interrupt now", p)))
-                .when(done, |el| {
-                    el.child("Notes still in the queue were not used")
-                }),
-        )
-}
-
-fn hint_kbd(keys: &'static str, label: &'static str, p: Palette) -> impl IntoElement {
-    div()
+    let dim = if clean { 0.18 } else { 0.16 };
+    let field_my = if clean { 4. } else { 6. };
+    let mut field = div()
+        .id("steering-compose")
+        .pt(px(if clean { 4. } else { 5. }))
+        .pb(px(if clean { 4. } else { 5. }))
+        .pr(px(if clean { 4. } else { 5. }))
+        .pl(px(if clean { 10. } else { 14. }))
+        .min_h(px(if clean { 36. } else { 42. }))
+        .rounded(px(if clean { 8. } else { 14. }))
+        .bg(hue(if clean { p.wash } else { p.card }))
         .flex()
-        .items_center()
-        .gap(px(3.))
+        .items_end()
+        .gap(px(8.))
+        .when(done, |el| el.opacity(0.6))
         .child(
             div()
-                .px(px(3.))
+                .id("steering-draft")
+                .flex_1()
+                .mt(px(field_my))
+                .mb(px(field_my))
+                .text_size(px(if clean { 13. } else { 14. }))
+                .line_height(px(20.))
+                .text_color(if placeholder {
+                    hue(p.muted)
+                } else {
+                    hue(p.strong)
+                })
+                .whitespace_normal()
+                .cursor_pointer()
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.steering.stop_auto();
+                    cx.notify();
+                }))
+                .child(draft),
+        )
+        .child(
+            div()
+                .id("steering-send")
+                .size(px(if clean { 28. } else { 32. }))
+                .rounded(px(if clean { 6. } else { 10. }))
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .bg(hue(p.solid))
+                .opacity(if !done && !placeholder { 1. } else { dim })
+                .cursor_pointer()
+                .when(enabled && !placeholder, |el| {
+                    el.on_click(cx.listener(|this, _, _, cx| {
+                        this.steering.queue_draft(false);
+                        cx.notify();
+                    }))
+                })
+                .child(icon(Mark::Send, p.on_solid)),
+        );
+    field = if clean {
+        field.shadow(inset_rule(0.5, p.line))
+    } else {
+        field.shadow(card_shadow(false, p.line))
+    };
+    let mut hint = div()
+        .mt(px(8.))
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap_x(px(14.))
+        .gap_y(px(4.))
+        .text_size(px(12.))
+        .line_height(px(16.))
+        .text_color(hue(p.muted));
+    if !clean {
+        hint = hint.mx(px(6.)).mb(px(2.));
+    }
+    hint = if done {
+        hint.child(
+            div()
                 .h(px(16.))
-                .rounded(px(4.))
-                .bg(hue(p.card))
-                .border_1()
-                .border_color(hue(p.line))
-                .text_size(px(10.))
                 .flex()
                 .items_center()
-                .child(keys),
+                .text_size(px(12.))
+                .line_height(px(16.))
+                .text_color(hue(p.muted))
+                .child("Notes still in the queue were not used"),
         )
-        .child(label)
+    } else {
+        hint.child(hint_keys(&["↵"], " next step", p))
+            .child(hint_keys(&["⌘", "↵"], " interrupt now", p))
+    };
+    let mut section = div()
+        .pt(px(10.))
+        .pr(px(if clean { 12. } else { 8. }))
+        .pb(px(if clean { 10. } else { 8. }))
+        .pl(px(if clean { 14. } else { 8. }))
+        .child(field)
+        .child(hint);
+    if clean {
+        section = section.border_t(px(0.5)).border_color(hue(p.line));
+    }
+    section
+}
+
+fn hint_keys(keys: &[&'static str], label: &'static str, p: Palette) -> impl IntoElement {
+    let mut row = div().flex().items_center().gap(px(3.));
+    for key in keys {
+        row = row.child(kbd_key(key, p));
+    }
+    row.child(
+        div()
+            .h(px(16.))
+            .flex()
+            .items_center()
+            .text_size(px(12.))
+            .line_height(px(16.))
+            .text_color(hue(p.muted))
+            .child(label),
+    )
+}
+
+fn kbd_key(key: &'static str, p: Palette) -> impl IntoElement {
+    let clean = p.tray == 0;
+    let h = if clean { 16. } else { 18. };
+    let mut chip = div()
+        .min_w(px(h))
+        .h(px(h))
+        .px(px(if clean { 3. } else { 4. }))
+        .rounded(px(if clean { 4. } else { 5. }))
+        .bg(hue(p.card))
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_size(px(if clean { 10. } else { 10.5 }))
+        .line_height(px(h))
+        .text_color(hue(p.text))
+        .child(key);
+    if clean {
+        chip = chip.shadow(card_shadow(true, p.line));
+    } else {
+        chip = chip.shadow(ring(1., p.line));
+    }
+    chip
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mark {
+    Spark,
+    Done,
+    Active,
+    Pending,
+    Pause,
+    Play,
+    Bolt,
+    Close,
+    Send,
+    Note,
+    Tick,
+}
+
+fn icon(mark: Mark, color: u32) -> AnyElement {
+    let vb = match mark {
+        Mark::Spark => 14.,
+        Mark::Bolt | Mark::Close | Mark::Note | Mark::Tick => 12.,
+        _ => 16.,
+    };
+    canvas(
+        move |_, _, _| {},
+        move |bounds, _, window, _| paint_mark(mark, color, vb, bounds, window),
+    )
+    .size(px(vb))
+    .flex_none()
+    .into_any_element()
+}
+
+fn paint_mark(mark: Mark, color: u32, vb: f32, bounds: Bounds<Pixels>, window: &mut Window) {
+    let w = bounds.size.width.as_f32();
+    let h = bounds.size.height.as_f32();
+    let s = if vb <= 0. { 1. } else { (w / vb).min(h / vb) };
+    let ox = bounds.origin.x.as_f32() + (w - vb * s) * 0.5;
+    let oy = bounds.origin.y.as_f32() + (h - vb * s) * 0.5;
+    let p = |x: f32, y: f32| point(px(ox + x * s), px(oy + y * s));
+    let ink = hue(color);
+    match mark {
+        Mark::Spark => {
+            let mut star = PathBuilder::fill();
+            star.move_to(p(7., 1.2));
+            star.cubic_bezier_to(p(11.8, 6.), p(7.4, 4.1), p(8.9, 5.6));
+            star.cubic_bezier_to(p(7., 10.8), p(8.9, 6.4), p(7.4, 7.9));
+            star.cubic_bezier_to(p(2.2, 6.), p(6.6, 7.9), p(5.1, 6.4));
+            star.cubic_bezier_to(p(7., 1.2), p(5.1, 5.6), p(6.6, 4.1));
+            star.close();
+            paint(star, ink, window);
+            let mut dot = PathBuilder::fill();
+            ellipse(&mut dot, 11.6, 11.4, 1.1, &p);
+            paint(dot, hue(fade(color, 0.55)), window);
+        }
+        Mark::Done => {
+            let mut disc = PathBuilder::fill();
+            ellipse(&mut disc, 8., 8., 6.5, &p);
+            paint(disc, ink, window);
+            let mut check = stroke(1.5 * s, true);
+            check.move_to(p(5.4, 8.2));
+            check.line_to(p(7.2, 10.));
+            check.line_to(p(10.6, 6.3));
+            paint(check, hue(0xffffffff), window);
+        }
+        Mark::Active => {
+            let mut track = stroke(1.6 * s, false);
+            ellipse(&mut track, 8., 8., 5.8, &p);
+            paint(track, hue(fade(color, 0.2)), window);
+            let mut arc = stroke(1.6 * s, true);
+            arc.move_to(p(8., 2.2));
+            arc.arc_to(
+                point(px(5.8 * s), px(5.8 * s)),
+                px(0.),
+                false,
+                true,
+                p(13.8, 8.),
+            );
+            paint(arc, ink, window);
+        }
+        Mark::Pending => {
+            let mut ring = stroke(1.2 * s, false).dash_array(&[px(2. * s), px(2.2 * s)]);
+            ellipse(&mut ring, 8., 8., 5.8, &p);
+            paint(ring, ink, window);
+        }
+        Mark::Pause => {
+            for x in [4.2_f32, 9.2] {
+                let mut bar = PathBuilder::fill();
+                round_rect(&mut bar, x, 3.4, 2.6, 9.2, 0.9, &p);
+                paint(bar, ink, window);
+            }
+        }
+        Mark::Play => {
+            let mut tri = PathBuilder::fill();
+            tri.move_to(p(5., 3.6));
+            tri.line_to(p(5., 12.4));
+            tri.cubic_bezier_to(p(6.1, 13.), p(5., 13.), p(5.6, 13.3));
+            tri.line_to(p(12.7, 8.6));
+            tri.arc_to(
+                point(px(0.7 * s), px(0.7 * s)),
+                px(0.),
+                false,
+                false,
+                p(12.7, 7.4),
+            );
+            tri.line_to(p(6.1, 3.));
+            tri.cubic_bezier_to(p(5., 3.6), p(5.6, 2.7), p(5., 3.));
+            tri.close();
+            paint(tri, ink, window);
+        }
+        Mark::Bolt => {
+            let mut bolt = PathBuilder::fill();
+            bolt.move_to(p(6.9, 1.));
+            bolt.line_to(p(2.6, 6.6));
+            bolt.line_to(p(5.6, 6.6));
+            bolt.line_to(p(5.1, 11.));
+            bolt.line_to(p(9.4, 5.4));
+            bolt.line_to(p(6.4, 5.4));
+            bolt.line_to(p(6.9, 1.));
+            bolt.close();
+            paint(bolt, ink, window);
+        }
+        Mark::Close => {
+            let mut x = stroke(1.4 * s, true);
+            x.move_to(p(3.4, 3.4));
+            x.line_to(p(8.6, 8.6));
+            x.move_to(p(8.6, 3.4));
+            x.line_to(p(3.4, 8.6));
+            paint(x, ink, window);
+        }
+        Mark::Send => {
+            let mut arrow = stroke(1.6 * s, true);
+            arrow.move_to(p(8., 12.6));
+            arrow.line_to(p(8., 3.6));
+            arrow.move_to(p(4.2, 7.2));
+            arrow.line_to(p(8., 3.4));
+            arrow.line_to(p(11.8, 7.2));
+            paint(arrow, ink, window);
+        }
+        Mark::Note => {
+            let mut arrow = stroke(1.2 * s, true);
+            arrow.move_to(p(3., 2.4));
+            arrow.line_to(p(3., 5.8));
+            arrow.cubic_bezier_to(p(4.6, 7.4), p(3., 6.7), p(3.7, 7.4));
+            arrow.line_to(p(9.2, 7.4));
+            arrow.move_to(p(7.6, 5.6));
+            arrow.line_to(p(9.4, 7.4));
+            arrow.line_to(p(7.6, 9.2));
+            paint(arrow, ink, window);
+        }
+        Mark::Tick => {
+            let mut tick = stroke(1.5 * s, true);
+            tick.move_to(p(2.8, 6.2));
+            tick.line_to(p(4.8, 8.2));
+            tick.line_to(p(9.2, 3.6));
+            paint(tick, ink, window);
+        }
+    }
+}
+
+fn stroke(width: f32, round: bool) -> PathBuilder {
+    let mut path = PathBuilder::stroke(px(width));
+    if let PathStyle::Stroke(ref mut opt) = path.style {
+        opt.line_cap = if round { LineCap::Round } else { LineCap::Butt };
+        opt.line_join = if round { LineJoin::Round } else { LineJoin::Miter };
+    }
+    path
+}
+
+fn paint(path: PathBuilder, color: Hsla, window: &mut Window) {
+    if let Ok(path) = path.build() {
+        window.paint_path(path, color);
+    }
+}
+
+fn ellipse(path: &mut PathBuilder, cx: f32, cy: f32, r: f32, p: &impl Fn(f32, f32) -> Point<Pixels>) {
+    let k = r * 0.552_284_8;
+    path.move_to(p(cx + r, cy));
+    path.cubic_bezier_to(p(cx, cy + r), p(cx + r, cy + k), p(cx + k, cy + r));
+    path.cubic_bezier_to(p(cx - r, cy), p(cx - k, cy + r), p(cx - r, cy + k));
+    path.cubic_bezier_to(p(cx, cy - r), p(cx - r, cy - k), p(cx - k, cy - r));
+    path.cubic_bezier_to(p(cx + r, cy), p(cx + k, cy - r), p(cx + r, cy - k));
+    path.close();
+}
+
+fn round_rect(
+    path: &mut PathBuilder,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    r: f32,
+    p: &impl Fn(f32, f32) -> Point<Pixels>,
+) {
+    let r = r.min(w * 0.5).min(h * 0.5);
+    let k = r * 0.552_284_8;
+    path.move_to(p(x + r, y));
+    path.line_to(p(x + w - r, y));
+    path.cubic_bezier_to(p(x + w, y + r), p(x + w - r + k, y), p(x + w, y + r - k));
+    path.line_to(p(x + w, y + h - r));
+    path.cubic_bezier_to(p(x + w - r, y + h), p(x + w, y + h - r + k), p(x + w - k, y + h));
+    path.line_to(p(x + r, y + h));
+    path.cubic_bezier_to(p(x, y + h - r), p(x + r - k, y + h), p(x, y + h - k));
+    path.line_to(p(x, y + r));
+    path.cubic_bezier_to(p(x + r, y), p(x, y + r - k), p(x + k, y));
+    path.close();
 }
