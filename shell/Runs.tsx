@@ -3,9 +3,10 @@ import { Button } from 'nsh/base';
 import fileText from './assets/icons.generated/file-text.svg';
 import {
   retainedObserveCursor, taskFromDispatch, taskFromRun, type AppHost, type Artifact, type ArtifactFile,
-  type Detail, type Run, type RunObservation, type Task, type Worker,
+  type Detail, type Run, type RunObservation, type Task, type ToolApproval, type Worker,
 } from './app-host';
 import { blankRunInput, restoreRunDraft, runDraftKey, submittedRun, type DeviceRunDraft, type RunDraftInput } from './run-draft';
+import { RunApprovals } from './RunApprovals';
 import { PaperReader, type PaperSource } from './PaperReader';
 import { paperDocument } from './reader/document';
 import {
@@ -472,6 +473,20 @@ function RunDetails(props: {
   cancelTask: () => void; releaseTask: () => void; acting: boolean; actionError: string;
   openViewer: (source: PaperSource | undefined) => void;
 }) {
+  const approvals = signal<ToolApproval[]>([]);
+  const approvalError = signal('');
+  async function refreshApprovals() {
+    approvalError.set('');
+    if (props.run.status !== 'running') {
+      approvals.set([]);
+      return;
+    }
+    try {
+      approvals.set(await props.host.toolApprovals(props.run));
+    } catch (err) {
+      approvalError.set(err instanceof Error ? err.message : 'Could not load approval requests.');
+    }
+  }
   const artifacts = signal<Artifact[]>();
   const observation = signal<RunObservation>();
   const historyExpired = signal(false);
@@ -501,6 +516,7 @@ function RunDetails(props: {
     loading.set(true);
     error.set('');
     observeError.set('');
+    const checkingApprovals = refreshApprovals();
     try {
       artifacts.set(await props.host.artifacts(props.run.id));
     } catch (err) {
@@ -520,6 +536,7 @@ function RunDetails(props: {
     } catch (err) {
       observeError.set(err instanceof Error ? err.message : 'Could not observe the run.');
     } finally {
+      await checkingApprovals;
       loading.set(false);
     }
   }
@@ -644,6 +661,9 @@ function RunDetails(props: {
       </If>
       <If when={observationNotice()}><Label text={observationNotice()} tone="muted" /></If>
       <If when={loading() && !props.taskLoading}><Label text="Checking run updates and artifacts…" tone="muted" /></If>
+    </If>
+    <If when={props.run.status === 'running'}>
+      <RunApprovals host={props.host} run={props.run} items={approvals()} error={approvalError()} refresh={refreshApprovals} />
     </If>
     <If when={observeError()}><Label text={observeError()} tone="error" /></If>
     <If when={props.actionError}><Label text={props.actionError} tone="error" /></If>

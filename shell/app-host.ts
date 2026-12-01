@@ -4,12 +4,12 @@ import { dispatchRemoteResearchRun, observeRemoteRun, remotePaperTransport } fro
 import { stageRemotePaper, type DeviceProvider } from '../packages/app-sdk/src/device-files.mjs';
 import { readPaperResource } from '../packages/app-sdk/src/resource-read.mjs';
 import type { ResearchDispatch, ResearchDispatchRequest, RunObservation } from '../packages/app-sdk/src/run-lifecycle.mjs';
-import type { Artifact, ArtifactFile, ArtifactPage, Detail, GitHubStatus, Identity, Run, RunEvent, Task, TaskPage, Worker } from '../protocol/generated/remote.ts';
+import type { Artifact, ArtifactFile, ArtifactPage, Detail, GitHubStatus, Identity, Run, RunEvent, Task, TaskPage, ToolApproval, ToolApprovalDecision, Worker } from '../protocol/generated/remote.ts';
 
 import { controlPlaneRunObserve } from '../packages/app-sdk/src/run-lifecycle.mjs';
 
 export { controlPlaneRunObserve };
-export type { Artifact, ArtifactFile, Detail, GitHubStatus, Run, RunObservation, Task, Worker };
+export type { Artifact, ArtifactFile, Detail, GitHubStatus, Run, RunObservation, Task, ToolApproval, ToolApprovalDecision, Worker };
 export type RunDraft = Omit<ResearchDispatchRequest, 'project'>;
 export type RunObserve = { requestId: string; operation: 'status' | 'events'; cursor?: number };
 
@@ -184,6 +184,17 @@ function listed<T>(value: unknown, key: string, kind: string, item: (entry: unkn
   if (values == null) return [];
   if (!Array.isArray(values)) invalid(kind);
   return values.map(item);
+}
+
+export function clientToolApproval(value: unknown, generation: number): ToolApproval {
+  const row = object(value, 'tool approval');
+  for (const key of ['request_id', 'session_id', 'tool_call_id', 'workspace', 'workdir', 'command']) {
+    if (typeof row[key] !== 'string' || !(row[key] as string).trim()) invalid('tool approval');
+  }
+  if (row.generation !== generation || row.operation !== 'shell' || row.enforcement !== 'required' ||
+      row.network !== 'deny' || (row.sandbox_mode !== 'workspace-write' && row.sandbox_mode !== 'read-only') ||
+      (row.state !== 'pending' && row.state !== 'allowed' && row.state !== 'denied')) invalid('tool approval');
+  return row as unknown as ToolApproval;
 }
 
 export type WebSourceSummary = {
@@ -416,13 +427,13 @@ export async function connectAppHost(input: string, token: string) {
   const request: typeof fetch = (url, options) => fetch(url, {
     ...options, redirect: 'error', signal: options?.signal ?? AbortSignal.timeout(30_000),
   });
-  const get = async (path: string) => {
+  const get = async (path: string, allowAbsent = false) => {
     const response = await request(`${origin}/api/client/v1/${path}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     if (response.status === 401) throw new Error('The project token was rejected.');
     if (response.status === 403) throw new Error('Your account cannot access this item.');
-    if (!response.ok) throw new Error(`The server returned HTTP ${response.status}.`);
+    if (!response.ok && !(allowAbsent && response.status === 404)) throw new Error(`The server returned HTTP ${response.status}.`);
     return response;
   };
   const post = async (path: string, body: unknown, requestId?: string) => {
@@ -522,6 +533,19 @@ export async function connectAppHost(input: string, token: string) {
       dispatchClaimedTask(post, taskId, workerId, requestId),
     cancelTask: (taskId: string, requestId: string) => cancelClaimedTask(post, taskId, requestId),
     releaseTask: (taskId: string, requestId: string) => releaseClaimedTask(post, taskId, requestId),
+    async toolApprovals(run: Run) {
+      const response = await get(`runs/${part(run.id)}/approvals`, true);
+      if (response.status === 404) return [];
+      const page = object(await response.json(), 'tool approvals');
+      if (!Array.isArray(page.approvals)) invalid('tool approvals');
+      return page.approvals.map(row => clientToolApproval(row, run.generation));
+    },
+    async decideToolApproval(run: Run, approval: ToolApproval, decision: ToolApprovalDecision['decision']) {
+      const value = await post(`runs/${part(run.id)}/approvals/${part(approval.request_id)}/decision`, { decision });
+      const receipt = clientToolApproval(value, run.generation);
+      if (receipt.request_id !== approval.request_id || receipt.state !== decision) invalid('tool approval receipt');
+      return receipt;
+    },
     async artifacts(run: string) {
       return clientArtifacts(await (await get(`runs/${part(run)}/artifacts`)).json());
     },
