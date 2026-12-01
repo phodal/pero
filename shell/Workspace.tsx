@@ -1,4 +1,5 @@
-import { horizontalSizeClass, Image, keyboardFrame, type JSX, Notifications, Picker, platform, Scroll, signal, Storage, Text, View, windowSize } from 'nsh';
+import type { OpenResearchLink } from './research-link';
+import { effect, horizontalSizeClass, Image, keyboardFrame, type JSX, Notifications, Picker, platform, Scroll, signal, Storage, Text, View, windowSize } from 'nsh';
 import { Button, MenuButton, Tab, Tabs } from 'nsh/base';
 import { TabBar } from 'nsh/mobile';
 import {
@@ -37,9 +38,16 @@ const tabs = [
   { title: 'Agent', icon: 'bubble.left' },
 ];
 
-export function Workspace(props: { host: AppHost; signOut: () => void; showPrivacy: () => void; openLocal: () => void }) {
+export function Workspace(props: { host: AppHost; opened?: OpenResearchLink; consumeLink: () => void; signOut: () => void; showPrivacy: () => void; openLocal: () => void }) {
   const project = signal(props.host.projects[0]);
   const page = signal<Page>('Overview');
+  effect(() => {
+    const link = props.opened;
+    if (link) {
+      project.set(link.project);
+      page.set(link.kind === 'paper' ? 'Paper' : 'Runs');
+    }
+  });
   const compact = () => windowSize().width < 760 || (ios && (platform.idiom === 'phone' || horizontalSizeClass() === 'compact'));
 
   const alertSheet = signal(false);
@@ -187,14 +195,14 @@ export function Workspace(props: { host: AppHost; signOut: () => void; showPriva
       </View>
     </If>
     <Each of={project() ? [project()] : []}>{(id) =>
-      <Project host={props.host} id={id()} page={page()} alerts={alerts()} setPage={page.set}
+      <Project host={props.host} id={id()} opened={props.opened} consumeLink={props.consumeLink} page={page()} alerts={alerts()} setPage={page.set}
         compact={compact()} compactToolbar={actions => <CompactToolbar projectActions={actions} />} />
     }</Each>
   </View>;
 }
 
 function Project(props: {
-  host: AppHost; id: string; page: Page; alerts: boolean; setPage: (page: Page) => void;
+  host: AppHost; id: string; opened?: OpenResearchLink; consumeLink: () => void; page: Page; alerts: boolean; setPage: (page: Page) => void;
   compact: boolean; compactToolbar: (actions: ProjectMenuActions) => JSX.Element;
 }) {
   const paper = signal<PaperSource>();
@@ -219,6 +227,17 @@ function Project(props: {
   const githubError = signal('');
   const sheet = signal<{ title: string; rows: { label: string; value: string }[]; error?: string }>();
   let taskRequest = 0;
+  effect(() => {
+    const link = props.opened;
+    if (link?.kind !== 'run' || link.project !== props.id) return;
+    ++taskRequest;
+    taskLoading.set(false);
+    taskError.set('');
+    viewer.set(undefined);
+    selected.set(link.detail);
+    returnToOverview.set(false);
+    props.consumeLink();
+  });
 
   function fail(err: unknown, fallback: string) {
     return err instanceof Error ? err.message : fallback;
@@ -516,7 +535,7 @@ function Project(props: {
         </Scroll>
       </If>
       <If when={props.page === 'Agent'}><AgentStart host={props.host} project={props.id} open={task => { returnToOverview.set(false); props.setPage('Runs'); selectTask(task); void refresh(); }} /></If>
-      <Paper host={props.host} project={props.id} visible={props.page === 'Paper'} source={paper()} setSource={paper.set} wide={!props.compact} />
+      <Paper host={props.host} project={props.id} visible={props.page === 'Paper'} opened={props.opened} consumeLink={props.consumeLink} source={paper()} setSource={paper.set} wide={!props.compact} />
       <Runs host={props.host} project={props.id} visible={props.page === 'Runs'}
         tasks={tasks()} listError={error()} listLoading={loading()} detail={selected()}
         selectTask={selectTask} refreshTasks={refresh} refreshTask={refreshTask} taskError={taskError()} taskLoading={taskLoading()}
@@ -577,7 +596,7 @@ function ProjectCatalog(props: { title: string; error: string; count?: number; e
 }
 
 function Paper(props: {
-  host: AppHost; project: string; visible: boolean; source?: PaperSource; wide: boolean;
+  host: AppHost; project: string; visible: boolean; opened?: OpenResearchLink; consumeLink: () => void; source?: PaperSource; wide: boolean;
   setSource: (source: PaperSource | undefined) => void;
 }) {
   const id = signal('');
@@ -595,12 +614,10 @@ function Paper(props: {
   }
   void loadDownloads().catch(() => error.set('Could not load saved papers.'));
 
-  async function read(paperId: string, sha: string, title?: string) {
-    const source = await props.host.readPaper(props.project, paperId, sha);
-    if (source.mediaType !== 'application/pdf') throw new Error('This revision is not a PDF.');
+  function show(paperId: string, sha: string, source: Awaited<ReturnType<AppHost['readPaper']>>, title?: string) {
     props.setSource({
       html: paperDocument(source.body, ios), id: paperId, digest: source.digest, title, app: 'Paper Agent',
-      location: 'Shared project',
+      location: 'Shared project', link: { kind: 'paper', origin: props.host.origin, project: props.project, id: paperId, revision: sha },
       highlights: input => props.host.highlights(props.project, paperId, sha, input),
       renderPage: (page, rects) => paperDocument(source.body, ios, { page, rects }),
       keepOnDevice: async () => {
@@ -611,6 +628,17 @@ function Paper(props: {
       },
     });
   }
+
+  async function read(paperId: string, sha: string, title?: string) {
+    show(paperId, sha, await props.host.readPaper(props.project, paperId, sha), title);
+  }
+
+  effect(() => {
+    const link = props.opened;
+    if (link?.kind !== 'paper' || link.project !== props.project) return;
+    show(link.id, link.revision, link.source);
+    props.consumeLink();
+  });
 
   async function openDownload(paper: DownloadedPaper) {
     if (busy()) return;
@@ -627,6 +655,7 @@ function Paper(props: {
       }
       const body = await library.read(paper);
       props.setSource({ html: paperDocument(body, ios), id: paper.id, digest: paper.digest,
+        link: { kind: 'paper', origin: props.host.origin, project: props.project, id: paper.id, revision: paper.digest },
         title: paper.title, app: 'Paper Agent', location: available === 'offline' ? 'Offline · Saved on this device' : 'Saved on this device' });
     } catch (err) {
       error.set(err instanceof Error ? err.message : 'Could not open the saved copy.');

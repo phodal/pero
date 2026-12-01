@@ -1,3 +1,5 @@
+import type { ResearchLink } from './research-link';
+import { ResearchLinkShare } from './ResearchLinkShare';
 import { Clipboard, signal, View, WebView, windowSize } from 'nsh';
 import { highlightDocument, type HighlightPage, type HighlightRect, type HighlightRequest } from './reader/highlights';
 import type { AppHost } from './app-host';
@@ -6,7 +8,7 @@ import { Action, colors, DetailsSheet, DetailValue, ios, Label, MoreMenu } from 
 
 export type PaperSource = {
   html: string; digest: string; title?: string; id?: string; app?: string;
-  artifactReference?: string; location?: string; keepOnDevice?: () => Promise<void>;
+  link?: ResearchLink; artifactReference?: string; location?: string; keepOnDevice?: () => Promise<void>;
   highlights?: (input: HighlightRequest) => Promise<HighlightPage>;
   renderPage?: (page: number, rects: HighlightRect[]) => string;
 };
@@ -82,6 +84,7 @@ export function PaperReader(props: {
       <If when={downloadError()}><Label text={downloadError()} tone="error" /></If>
     </If>
     <DetailValue label="Revision SHA-256" value={props.source.digest} />
+    <If when={props.source.link}>{link => <ResearchLinkShare link={link()} />}</If>
     <If when={props.source.artifactReference}>{reference => <View style={{ gap: 6 }}>
       <If when={props.host && props.project}>
         <If when={finding()} else={<Action text="Add Finding" onPress={() => finding.set(true)} />}>

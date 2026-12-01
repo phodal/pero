@@ -1,3 +1,4 @@
+import { ResearchLinkShare } from './ResearchLinkShare';
 import { Image, Scroll, signal, Storage, Text, View } from 'nsh';
 import { Button } from 'nsh/base';
 import fileText from './assets/icons.generated/file-text.svg';
@@ -610,6 +611,8 @@ function RunDetails(props: {
       <DetailValue label="Task ID" value={props.detail.task.id} />
       <DetailValue label="Run ID" value={props.run.id} />
       <DetailValue label="Generation" value={String(props.run.generation)} />
+      <ResearchLinkShare link={{ kind: 'run', origin: props.host.origin, project: props.project,
+        task: props.detail.task.id, id: props.run.id, generation: props.run.generation }} />
       <If when={props.run.worker_id}>{(id) => <DetailValue label="Worker ID" value={id()} />}</If>
       <Each of={artifacts()} key={(artifact) => artifact.id}>{(artifact) =>
         <View style={{ gap: 16 }}>

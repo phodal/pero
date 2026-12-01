@@ -1,7 +1,8 @@
-import { cleanup, mount, openUrl, Scroll, setTheme, signal, Text, View, windowSize } from 'nsh';
+import { cleanup, mount, openUrl, Scroll, setTheme, signal, Text, UrlScheme, View, windowSize } from 'nsh';
 import { connectAppHost, type AppHost } from './app-host';
 import { LocalPapers } from './LocalPapers';
-import { Action, colors, Field, ios, Label } from './ui';
+import { Action, colors, DetailsSheet, DetailValue, Field, ios, Label } from './ui';
+import { openResearchLink, parseResearchLink, type OpenResearchLink, type ResearchLink } from './research-link';
 import { Workspace } from './Workspace';
 import theme from '../web/src/theme.generated.json';
 
@@ -15,6 +16,43 @@ function App() {
   const error = signal('');
   const connecting = signal(false);
   const privacyError = signal('');
+  const incoming = signal<ResearchLink>();
+  const opened = signal<OpenResearchLink>();
+  const reviewing = signal(false);
+  const opening = signal(false);
+  const linkError = signal('');
+  cleanup(UrlScheme.on('open', ({ url }) => {
+    if (!url.startsWith('pero-research:')) return;
+    incoming.set(undefined);
+    linkError.set('');
+    try { incoming.set(parseResearchLink(url)); }
+    catch { linkError.set('This research link is invalid.'); }
+    reviewing.set(true);
+  }));
+
+  async function openLink() {
+    const link = incoming();
+    const current = host();
+    if (!link || opening()) return;
+    if (!current) {
+      reviewing.set(false);
+      local.set(false);
+      return;
+    }
+    opening.set(true);
+    linkError.set('');
+    try {
+      const result = await openResearchLink(current, link);
+      if (current === host() && link === incoming()) {
+        local.set(false);
+        opened.set(result);
+        incoming.set(undefined);
+        reviewing.set(false);
+      }
+    } catch (err) {
+      if (link === incoming()) linkError.set(err instanceof Error ? err.message : 'Could not open this link.');
+    } finally { opening.set(false); }
+  }
 
   async function showPrivacy() {
     privacyError.set('');
@@ -33,6 +71,7 @@ function App() {
     try {
       host.set(await connectAppHost(origin(), token().trim()));
       token.set('');
+      if (incoming()) reviewing.set(true);
     } catch (err) {
       error.set(err instanceof Error ? err.message : 'Connection failed.');
     } finally {
@@ -42,6 +81,8 @@ function App() {
   function signOut() {
     host()?.dispose();
     host.set(undefined);
+    opened.set(undefined);
+    incoming.set(undefined);
     local.set(true);
   }
   cleanup(signOut);
@@ -88,10 +129,20 @@ function App() {
             </If>
           </View>
         </Scroll>
-      }>{(current) => <Workspace host={current()} signOut={signOut} showPrivacy={showPrivacy} openLocal={() => local.set(true)} />}</If>
+      }>{(current) => <Workspace host={current()} opened={opened()} consumeLink={() => opened.set(undefined)} signOut={signOut} showPrivacy={showPrivacy} openLocal={() => local.set(true)} />}</If>
     }>
       <LocalPapers connected={!!host()} openShared={() => { error.set(''); local.set(false); }} showPrivacy={showPrivacy} />
     </If>
+    <DetailsSheet title="Research link" open={reviewing()} close={() => { reviewing.set(false); incoming.set(undefined); }}>
+      <If when={incoming()}>{link => <>
+        <DetailValue label="Server" value={link().origin} />
+        <DetailValue label="Project" value={link().project} />
+        <DetailValue label={link().kind === 'paper' ? 'Paper ID' : 'Run ID'} value={link().id} />
+        <Action text={opening() ? 'Opening…' : !host() ? 'Connect to open link' : link().kind === 'paper' ? 'Open paper revision' : 'Open run'}
+          primary disabled={opening()} onPress={openLink} />
+      </>}</If>
+      <If when={linkError()}>{message => <Label text={message()} tone="error" />}</If>
+    </DetailsSheet>
     <If when={privacyError()}><View style={{ padding: 12 }}><Label text={privacyError()} tone="error" /></View></If>
   </View>;
 }

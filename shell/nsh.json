@@ -3,6 +3,7 @@
   "id": "dev.pero.research-workspace",
   "version": "0.1.0",
   "build": 1,
+  "schemes": ["pero-research"],
   "capabilities": {
     "network": {
       "http": [
@@ -12,6 +13,7 @@
       ]
     },
     "picker": true,
+    "share": true,
     "clipboard": true,
     "notifications": true,
     "fs": { "read": ["${dataDir}"], "write": ["${dataDir}"] },
