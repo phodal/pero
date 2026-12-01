@@ -758,11 +758,19 @@ pub(super) fn skin(look: Look) -> Skin {
     }
 }
 
-fn roll_num(n: u8, size: f32, color: Hsla, live: bool, stamp: f32, key: &str) -> AnyElement {
+fn roll_num(
+    n: u8,
+    size: f32,
+    lh: f32,
+    color: Hsla,
+    live: bool,
+    stamp: f32,
+    key: &str,
+) -> AnyElement {
     let num = div()
-        .h(px(16.))
+        .h(px(lh))
         .text_size(px(size))
-        .line_height(px(16.))
+        .line_height(px(lh))
         .text_color(color);
     let num = if live {
         let stamp = stamp as u32;
@@ -780,7 +788,7 @@ fn roll_num(n: u8, size: f32, color: Hsla, live: bool, stamp: f32, key: &str) ->
         num.child(n.to_string()).into_any_element()
     };
     div()
-        .h(px(16.))
+        .h(px(lh))
         .overflow_hidden()
         .child(num)
         .into_any_element()
@@ -807,8 +815,9 @@ pub(super) fn header(state: &AgentOrgChartState, skin: &Skin) -> AnyElement {
         } else {
             hue(0xffffffff)
         };
+        let badge_h = if skin.clean { 20. } else { 22. };
         let badge = div()
-            .h(px(if skin.clean { 20. } else { 22. }))
+            .h(px(badge_h))
             .px(px(if skin.clean { 7. } else { 9. }))
             .rounded(px(if skin.clean { 6. } else { 999. }))
             .flex()
@@ -820,6 +829,7 @@ pub(super) fn header(state: &AgentOrgChartState, skin: &Skin) -> AnyElement {
                 skin.amber
             })
             .text_size(px(12.))
+            .line_height(px(badge_h))
             .font_weight(if skin.clean {
                 FontWeight::MEDIUM
             } else {
@@ -829,12 +839,18 @@ pub(super) fn header(state: &AgentOrgChartState, skin: &Skin) -> AnyElement {
             .child(roll_num(
                 waiting,
                 12.,
+                badge_h,
                 tone,
                 roll_a,
                 state.waiting_roll,
                 "a",
             ))
-            .child(div().text_color(tone).child(" waiting"))
+            .child(
+                div()
+                    .line_height(px(badge_h))
+                    .text_color(tone)
+                    .child(" waiting"),
+            )
             .with_animation(
                 format!("aoc-badge-{}", state.badge_n),
                 Animation::new(Duration::from_millis(240)),
@@ -857,6 +873,7 @@ pub(super) fn header(state: &AgentOrgChartState, skin: &Skin) -> AnyElement {
         .child(roll_num(
             working,
             skin.count,
+            16.,
             skin.muted,
             roll_w,
             state.working_roll,

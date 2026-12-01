@@ -648,7 +648,8 @@ fn status_chip(state: &AgentOrgChartState, id: u8, skin: &Skin, site: &str, badg
     let mut fg = skin.text;
     let mut sheen = false;
     if badge {
-        chip = chip.h(px(20.)).px(px(6.)).line_height(px(20.)).rounded(px(if skin.clean { 6. } else { 999. }));
+        let pad = if !skin.clean && st == Status::Waiting { 8. } else { 6. };
+        chip = chip.h(px(20.)).px(px(pad)).line_height(px(20.)).rounded(px(if skin.clean { 6. } else { 999. }));
         match st {
             Status::Waiting => {
                 chip = chip.bg(hue(0xe08a0024));
@@ -662,7 +663,7 @@ fn status_chip(state: &AgentOrgChartState, id: u8, skin: &Skin, site: &str, badg
         match st {
             Status::Working => sheen = true,
             Status::Waiting => {
-                chip = chip.h(px(18.)).px(px(5.)).mr(px(-4.)).rounded(px(5.)).bg(hue(0xe08a0024));
+                chip = chip.h(px(18.)).px(px(5.)).mr(px(-4.)).rounded(px(5.)).line_height(px(18.)).bg(hue(0xe08a0024));
                 fg = skin.amber_text;
             }
             Status::Idle => fg = skin.faint,
@@ -700,7 +701,7 @@ fn tiles(tools: &[Tool], skin: &Skin) -> AnyElement {
     }
     let mut row = div().flex().items_center().flex_shrink_0().child(stack);
     if tools.len() > 3 {
-        row = row.child(div().ml(px(4.)).text_size(px(11.5)).font_weight(FontWeight::MEDIUM).text_color(skin.muted).child(format!("+{}", tools.len() - 3)));
+        row = row.child(div().ml(px(4.)).text_size(px(11.5)).line_height(px(16.)).font_weight(FontWeight::MEDIUM).text_color(skin.muted).child(format!("+{}", tools.len() - 3)));
     }
     row.into_any_element()
 }
@@ -729,7 +730,7 @@ fn ready_ask(state: &AgentOrgChartState, id: u8) -> Option<&Ask> {
 fn foot_of(id: u8, state: &AgentOrgChartState, skin: &Skin) -> AnyElement {
     let node = &NODES[id as usize];
     let slug = node.slug;
-    let mut foot = div().relative().h(px(skin.foot_h)).px(px(10.)).flex().items_center().gap(px(6.));
+    let mut foot = div().relative().h(px(skin.foot_h)).px(px(10.)).flex().items_center().gap(px(6.)).text_size(px(11.5)).line_height(px(16.));
     if node.agent {
         if node.tools.is_empty() {
             foot = foot.child(div().text_size(px(11.5)).line_height(px(16.)).text_color(skin.faint).child("No tools"));
@@ -744,9 +745,9 @@ fn foot_of(id: u8, state: &AgentOrgChartState, skin: &Skin) -> AnyElement {
             .child(lead(from, Size::Tiny, &format!("k-{slug}-{from}"), state, skin))
             .child(clip(&format!("{} asks", NODES[from as usize].name), 11.5, 16., FontWeight::MEDIUM, skin.amber_text));
         if incoming.len() > 1 {
-            row = row.child(div().ml(px(4.)).text_size(px(11.5)).font_weight(FontWeight::MEDIUM).text_color(skin.muted).child(format!("+{}", incoming.len() - 1)));
+            row = row.child(div().ml(px(4.)).text_size(px(11.5)).line_height(px(16.)).font_weight(FontWeight::MEDIUM).text_color(skin.muted).child(format!("+{}", incoming.len() - 1)));
         }
-        row = row.child(div().ml_auto().text_size(px(11.5)).font_weight(FontWeight::MEDIUM).text_color(skin.amber_text).child("\u{2192}"));
+        row = row.child(div().ml_auto().text_size(px(11.5)).line_height(px(16.)).font_weight(FontWeight::MEDIUM).text_color(skin.amber_text).child("\u{2192}"));
         let sweep = div().absolute().top(px(0.)).h(px(skin.foot_h)).w(px(120.)).bg(hue(0xe08a001c))
             .with_animation(format!("aoc-sweep-{slug}-{}", ask.id), Animation::new(Duration::from_millis(1600)), |el, t| {
                 el.left(px(-120. + ease_out(t) * 368.))
@@ -756,7 +757,7 @@ fn foot_of(id: u8, state: &AgentOrgChartState, skin: &Skin) -> AnyElement {
     let agents = owned(id);
     let people = people_kids(id);
     if agents.is_empty() && people.is_empty() {
-        return foot.child(div().text_size(px(11.5)).text_color(skin.faint).child("No reports")).into_any_element();
+        return foot.child(div().text_size(px(11.5)).line_height(px(16.)).text_color(skin.faint).child("No reports")).into_any_element();
     }
     let shown: &[u8] = if agents.is_empty() { &people } else { &agents };
     let mut stack = div().flex().items_center().gap(px(2.)).flex_shrink_0();
@@ -826,7 +827,7 @@ fn port(id: u8, card_h: f32, state: &AgentOrgChartState, skin: &Skin) -> AnyElem
     let rgb = if esc { ESC } else if on { EDGE_STRONG } else { EDGE };
     let factor = if esc { 1. } else if active.is_some() && !chain[id as usize] { 0.5 } else { 1. };
     div().absolute().left(px(CARD_W / 2. - 3.25)).top(px(card_h - 3.25)).size(px(6.5)).rounded_full().bg(skin.card)
-        .shadow(vec![BoxShadow::new(px(0.), px(0.), hue_a(rgb, 1.)).spread_radius(px(skin.stroke / 2.))])
+        .shadow(vec![BoxShadow::new(px(0.), px(0.), hue_a(rgb, 1.)).spread_radius(px(1.5 / 2.))])
         .with_animation(format!("aoc-port-{}", NODES[id as usize].slug), Animation::new(Duration::from_millis(440)), move |el, t| {
             let elapsed = t * 440. - 200.;
             let p = if elapsed <= 0. { 0. } else { ease_std((elapsed / 240.).min(1.)) };
@@ -909,7 +910,7 @@ fn action(label: &'static str, primary: bool, ask_id: u32, skin: &Skin, cx: &mut
 }
 
 fn section_label(text: String, skin: &Skin) -> AnyElement {
-    div().mt(px(10.)).pt(px(10.)).border_t_1().border_color(skin.line).text_size(px(12.)).line_height(px(16.)).text_color(skin.muted).child(text).into_any_element()
+    div().mt(px(10.)).pt(px(10.)).border_t(px(0.5)).border_color(skin.line).text_size(px(12.)).line_height(px(16.)).text_color(skin.muted).child(text).into_any_element()
 }
 
 fn tool_cell(tool: &Tool, skin: &Skin) -> AnyElement {
@@ -930,7 +931,7 @@ pub(in super::super) fn popover(state: &AgentOrgChartState, skin: &Skin, id: u8,
     for ask in asks_to(state, id) {
         let from = ask.from;
         let text = if ask.label.is_empty() { "Needs a hand".to_string() } else { ask.label.to_string() };
-        col = col.child(div().mt(px(10.)).p(px(10.)).rounded(px(skin.ask_r)).bg(hue(0xfcf6ebff)).flex().flex_col().gap(px(4.))
+        col = col.child(div().mt(px(10.)).p(px(10.)).rounded(px(skin.ask_r)).bg(hue(0xfdf6ebff)).flex().flex_col().gap(px(4.))
             .shadow(vec![BoxShadow::new(px(0.), px(0.), hue_a(0xe08a00, 0.35)).spread_radius(px(0.5)).inset()])
             .child(div().flex().items_center().gap(px(6.))
                 .child(lead(from, Size::Tiny, &format!("q-{slug}-{from}-{}", ask.id), state, skin))
@@ -940,7 +941,7 @@ pub(in super::super) fn popover(state: &AgentOrgChartState, skin: &Skin, id: u8,
     }
     let facts = fact_list(state, id);
     if !facts.is_empty() {
-        let mut boxen = div().mt(px(10.)).pt(px(10.)).border_t_1().border_color(skin.line).flex().flex_col().gap(px(6.));
+        let mut boxen = div().mt(px(10.)).pt(px(10.)).border_t(px(0.5)).border_color(skin.line).flex().flex_col().gap(px(6.));
         for fact in facts {
             let (title, value) = match fact {
                 Fact::Who(title, who) => (title, div().flex_1().min_w(px(0.)).flex().items_center().gap(px(6.))
@@ -966,12 +967,12 @@ pub(in super::super) fn popover(state: &AgentOrgChartState, skin: &Skin, id: u8,
         }
         col = col.child(section_label("Uses".to_string(), skin)).child(grid);
         if node.tools.len() > 8 {
-            col = col.child(div().mt(px(4.)).text_size(px(12.)).text_color(skin.muted).child(format!("and {} more", node.tools.len() - 8)));
+            col = col.child(div().mt(px(4.)).text_size(px(12.)).line_height(px(16.)).text_color(skin.muted).child(format!("and {} more", node.tools.len() - 8)));
         }
     }
     let owned = report_ids(id);
     if !owned.is_empty() {
-        let mut list = div().mt(px(6.)).flex().flex_col();
+        let mut list = div().mt(px(6.)).flex().flex_col().gap(px(2.));
         for kid in owned.iter().take(5) {
             let child = &NODES[*kid as usize];
             let mut row = div().h(px(26.)).flex().items_center().gap(px(7.))
@@ -982,7 +983,7 @@ pub(in super::super) fn popover(state: &AgentOrgChartState, skin: &Skin, id: u8,
         }
         col = col.child(section_label(report_title(id, owned.len()), skin)).child(list);
         if owned.len() > 5 {
-            col = col.child(div().mt(px(4.)).text_size(px(12.)).text_color(skin.muted).child(format!("and {} more", owned.len() - 5)));
+            col = col.child(div().mt(px(4.)).text_size(px(12.)).line_height(px(16.)).text_color(skin.muted).child(format!("and {} more", owned.len() - 5)));
         }
     }
     let up = at.up;
