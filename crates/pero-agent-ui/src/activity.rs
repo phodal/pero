@@ -22,14 +22,14 @@ const ADD: u16 = 4;
 const DAYS: usize = 14;
 const TOOLS: usize = 5;
 const CELLS: usize = DAYS * TOOLS;
-const WIDTH: f32 = 640.;
+const WIDTH: f32 = 500.;
 const PANEL: f32 = 150.;
 const GRID_H: f32 = 82.;
 const DOT: f32 = 7.;
 const HIT: f32 = 17.;
 const POP_MS: u64 = 360;
 const TIP_MS: u64 = 160;
-const TIP_W: f32 = 136.;
+const TIP_W: f32 = 128.;
 const TIP_H: f32 = 50.;
 const FADE_W: f32 = 22.;
 const OFF: u32 = 0x0000_0014;
@@ -720,7 +720,6 @@ fn total_line(sk: &Skin, total: u32) -> AnyElement {
         .overflow_hidden()
         .flex()
         .items_baseline()
-        .gap(px(4.))
         .whitespace_nowrap()
         .child(
             div()
@@ -729,7 +728,8 @@ fn total_line(sk: &Skin, total: u32) -> AnyElement {
                 .font_weight(sk.value)
                 .text_color(sk.strong)
                 .font_features(nums())
-                .child(commas(total)),
+                .whitespace_nowrap()
+                .child(format!("{} ", commas(total))),
         )
         .child(
             div()
