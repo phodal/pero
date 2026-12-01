@@ -90,7 +90,7 @@ fn header(state: &VoiceSessionState, sk: &Tone, cx: &mut Context<Gallery>) -> An
                 .text_ellipsis()
                 .whitespace_nowrap()
                 .text_size(px(if sk.clean { 13. } else { 16. }))
-                .line_height(px(if sk.clean { 20. } else { 24. }))
+                .line_height(px(icon))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(hue(sk.strong))
                 .child("Atlas"),
@@ -102,6 +102,7 @@ fn header(state: &VoiceSessionState, sk: &Tone, cx: &mut Context<Gallery>) -> An
                 .overflow_hidden()
                 .text_ellipsis()
                 .whitespace_nowrap()
+                .line_height(px(icon))
                 .text_color(hue(sk.muted))
                 .child("Billing support"),
         )
@@ -808,12 +809,17 @@ fn legend_item(
         (false, true) => 0.28,
         (false, false) => 1.,
     };
+    let pad_x = if sk.clean { 6. } else { 8. };
+    let pad_y = if sk.clean { 4. } else { 5. };
+    let row_h = 16. + pad_y * 2.;
     let wash = sk.wash;
     div()
         .id(format!("vsn-part-{i}"))
-        .w(px(width))
-        .h(px(16.))
-        .px(px(if sk.clean { 6. } else { 8. }))
+        .w(px(width + pad_x * 2.))
+        .h(px(row_h))
+        .mx(px(-pad_x))
+        .my(px(-pad_y))
+        .px(px(pad_x))
         .rounded(px(if sk.clean { 6. } else { 999. }))
         .flex()
         .items_center()
@@ -837,7 +843,7 @@ fn legend_item(
                 .text_ellipsis()
                 .whitespace_nowrap()
                 .text_size(px(12.))
-                .line_height(px(16.))
+                .line_height(px(row_h))
                 .text_color(hue(sk.text))
                 .child(PARTS[index].to_string()),
         )
@@ -845,7 +851,7 @@ fn legend_item(
             div()
                 .flex_shrink_0()
                 .text_size(px(12.))
-                .line_height(px(16.))
+                .line_height(px(row_h))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(hue(sk.ink))
                 .child(fmt_ms(ms)),
