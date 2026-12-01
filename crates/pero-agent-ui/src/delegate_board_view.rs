@@ -155,7 +155,13 @@ fn auto_switch(state: &DelegateBoardState, sk: &Skin, m: &Metrics, cx: &mut Cont
 }
 
 fn auto_label(on: bool, epoch: u32, m: &Metrics, sk: &Skin) -> AnyElement {
-    let label = div().text_size(px(m.auto_font)).font_weight(FontWeight::MEDIUM).text_color(sk.strong).whitespace_nowrap().child("Auto");
+    let label = div()
+        .text_size(px(m.auto_font))
+        .line_height(px(28.))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(sk.strong)
+        .whitespace_nowrap()
+        .child("Auto");
     if epoch == 0 {
         return label.opacity(if on { 1. } else { 0.45 }).into_any_element();
     }
@@ -355,7 +361,7 @@ fn who_load(state: &DelegateBoardState, agent: u8, preview: bool, moving: Option
     div()
         .flex()
         .items_start()
-        .gap(px(8.))
+        .gap(px(m.col_gap))
         .child(
             div()
                 .flex_1()
@@ -474,7 +480,7 @@ fn chip(state: &DelegateBoardState, agent: u8, task: u8, running: bool, sk: &Ski
         .items_center()
         .gap(px(5.))
         .text_size(px(12.))
-        .line_height(px(16.))
+        .line_height(px(m.chip_h))
         .cursor(CursorStyle::OpenHand)
         .on_mouse_down(MouseButton::Left, cx.listener(move |g, ev: &MouseDownEvent, window, cx| {
             g.delegate_board.press(task, true, ev.position.x.as_f32(), ev.position.y.as_f32());
@@ -513,6 +519,7 @@ fn more_chip(state: &DelegateBoardState, agent: u8, queue: &[u8], sk: &Skin, m: 
         .bg(sk.card)
         .shadow(card_shadow(sk.clean))
         .text_size(px(12.))
+        .line_height(px(m.chip_h))
         .font_weight(FontWeight::MEDIUM)
         .text_color(sk.text)
         .cursor(CursorStyle::Arrow)
@@ -562,6 +569,7 @@ fn tip(state: &DelegateBoardState, agent: u8, queue: &[u8], sk: &Skin, m: &Metri
     }
     let epoch = state.tip_epoch.get();
     let card = div()
+        .flex_shrink_0()
         .max_w(px(320.))
         .pt(px(m.tip_pt))
         .px(px(m.tip_px))
@@ -577,6 +585,9 @@ fn tip(state: &DelegateBoardState, agent: u8, queue: &[u8], sk: &Skin, m: &Metri
         .absolute()
         .bottom(px(m.chip_h + 6.))
         .left(px(0.))
+        .right(px(0.))
+        .flex()
+        .justify_center()
         .child(card.with_animation(format!("dbc-tip-{agent}-{epoch}"), Animation::new(Duration::from_millis(160)).with_easing(ease_css), |el, t| {
             el.relative().opacity(t).top(px(3. * (1. - t)))
         }))
@@ -726,7 +737,7 @@ fn tag(id: String, text: String, bg: Hsla, fg: Hsla, shadow: bool, sk: &Skin, m:
         .flex_shrink_0()
         .whitespace_nowrap()
         .text_size(px(11.))
-        .line_height(px(16.))
+        .line_height(px(m.tag_h))
         .font_weight(FontWeight::MEDIUM)
         .font_features(nums())
         .bg(bg)
@@ -746,6 +757,7 @@ fn rise(id: String, text: String, color: Hsla, size: f32, weight: FontWeight) ->
         .whitespace_nowrap()
         .font_features(nums())
         .text_size(px(size))
+        .line_height(px(16.))
         .font_weight(weight)
         .text_color(color)
         .child(text)
