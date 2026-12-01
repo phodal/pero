@@ -68,7 +68,7 @@ fn header(state: &ReviewCenterState, sk: &Skin, ease: fn(f32) -> f32, cx: &mut C
         .child(progress(state, reviewed, total, sk, ease))
         .children(oldest(state, sk));
     if sk.clean {
-        head = head.px(px(16.)).py(px(10.)).border_b(px(sk.rule)).border_color(sk.line);
+        head = head.pt(px(10.)).pr(px(12.)).pb(px(10.)).pl(px(16.)).border_b(px(sk.rule)).border_color(sk.line);
     } else {
         head = head.pt(px(4.)).pr(px(6.)).pb(px(8.)).pl(px(12.));
     }
@@ -107,18 +107,19 @@ fn progress(state: &ReviewCenterState, reviewed: u32, total: u32, sk: &Skin, eas
     }
     let age = state.wall.saturating_sub(state.count_at);
     let tick = ease((age as f32 / 420.).clamp(0., 1.));
+    let line = if sk.clean { sk.progress + 4. } else { 20. };
     div()
         .flex()
         .items_center()
         .gap(px(8.))
         .text_size(px(sk.progress))
-        .line_height(px(sk.progress + 4.))
+        .line_height(px(line))
         .text_color(sk.muted)
         .whitespace_nowrap()
         .child(track)
         .child(
             div().flex().items_center().child(
-                div().h(px(sk.progress + 4.)).overflow_hidden().child(
+                div().h(px(line)).overflow_hidden().child(
                     div()
                         .mt(px(-6. * (1. - tick)))
                         .opacity(tick.max(0.001))
@@ -139,13 +140,14 @@ fn oldest(state: &ReviewCenterState, sk: &Skin) -> Option<AnyElement> {
         Sla::Over => sk.high_fg,
         Sla::Ok => sk.text,
     };
+    let line = if sk.clean { sk.oldest + 4. } else { 20. };
     Some(
         div()
             .ml(px(-4.))
             .flex()
             .items_center()
             .text_size(px(sk.oldest))
-            .line_height(px(sk.oldest + 4.))
+            .line_height(px(line))
             .text_color(sk.muted)
             .whitespace_nowrap()
             .child(div().mr(px(8.)).text_color(sk.faint).child("·"))
@@ -160,11 +162,7 @@ fn undo_chip(state: &ReviewCenterState, sk: &Skin, ease: fn(f32) -> f32, cx: &mu
     let age = state.wall.saturating_sub(undo.at);
     let inn = if age >= 360 { 1. } else { ease(age as f32 / 360.) };
     let out = if age < 5_700 { 1. } else { 1. - ease_css(((age - 5_700) as f32 / 300.).clamp(0., 1.)) };
-    let (bg, edge, fg) = if undo.approved {
-        (sk.low_bg, sk.low_edge, sk.low_fg)
-    } else {
-        (sk.high_bg, sk.high_edge, sk.high_fg)
-    };
+    let fg = if undo.approved { sk.low_fg } else { sk.high_fg };
     let text = if undo.approved && undo.edited {
         "Approved with edits".to_string()
     } else if undo.approved {
@@ -175,10 +173,11 @@ fn undo_chip(state: &ReviewCenterState, sk: &Skin, ease: fn(f32) -> f32, cx: &mu
         "Rejected".to_string()
     };
     let pressed = state.pressing(7);
-    let mut button = div()
+    let undo_h = if pressed { sk.undo_btn * 0.97 } else { sk.undo_btn };
+    let button = div()
         .id("rvc-undo")
         .ml(px(if sk.clean { 4. } else { 6. }))
-        .h(px(if pressed { sk.undo_btn * 0.97 } else { sk.undo_btn }))
+        .h(px(undo_h))
         .pl(px(if sk.clean { 6. } else { 8. }))
         .pr(px(4.))
         .rounded(px(sk.undo_btn_r))
@@ -186,7 +185,7 @@ fn undo_chip(state: &ReviewCenterState, sk: &Skin, ease: fn(f32) -> f32, cx: &mu
         .items_center()
         .gap(px(5.))
         .text_size(px(if sk.clean { 12. } else { 12.5 }))
-        .line_height(px(sk.undo_btn))
+        .line_height(px(undo_h))
         .font_weight(FontWeight::MEDIUM)
         .text_color(if sk.clean { sk.strong } else { sk.ink })
         .cursor_pointer()
@@ -202,10 +201,7 @@ fn undo_chip(state: &ReviewCenterState, sk: &Skin, ease: fn(f32) -> f32, cx: &mu
         }))
         .child(icon(Icon::Undo, 14., sk.icon))
         .child("Undo")
-        .child(kbd("Z", false, sk));
-    if pressed {
-        button = button.bg(bg).text_color(fg).shadow(vec![inset(1., edge)]);
-    }
+        .child(kbd("Z", false, !sk.clean, sk));
     Some(
         div().ml_auto().child(
             div()
@@ -245,7 +241,6 @@ fn board(state: &ReviewCenterState, sk: &Skin, ease: fn(f32) -> f32, cx: &mut Co
         .overflow_hidden()
         .bg(sk.card)
         .child(queue(state, sk, ease, cx))
-        .child(div().w(px(sk.rule)).h_full().bg(sk.line).flex_shrink_0())
         .child(
             div()
                 .flex_1()
@@ -304,8 +299,9 @@ fn queue(state: &ReviewCenterState, sk: &Skin, ease: fn(f32) -> f32, cx: &mut Co
         .flex_col()
         .flex_shrink_0()
         .bg(sk.queue)
+        .border_r(px(sk.rule))
+        .border_color(sk.line)
         .child(filters(state, sk, cx))
-        .child(div().h(px(sk.rule)).bg(sk.line))
         .child(list)
         .into_any_element()
 }
@@ -317,7 +313,14 @@ fn filters(state: &ReviewCenterState, sk: &Skin, cx: &mut Context<Gallery>) -> A
         (Filter::High, "high", "High risk", high),
         (Filter::Unsure, "unsure", "Unsure", unsure),
     ];
-    let mut row = div().flex().items_center().gap(px(4.)).p(px(8.)).bg(sk.card);
+    let mut row = div()
+        .flex()
+        .items_center()
+        .gap(px(4.))
+        .p(px(8.))
+        .bg(sk.card)
+        .border_b(px(sk.rule))
+        .border_color(sk.line);
     for (filter, slug, label, count) in choices {
         let on = state.filter == filter;
         let h = if sk.clean { 24. } else { 26. };
@@ -455,6 +458,7 @@ fn queue_row(
     }
     let item_el = div()
         .h(px(height.max(0.)))
+        .mx(px(-4.))
         .px(px(4.))
         .py(px(sk.slot / 2. * (height / full.max(1.))))
         .overflow_hidden()
@@ -536,7 +540,7 @@ fn actions(state: &ReviewCenterState, sk: &Skin, ease: fn(f32) -> f32, cx: &mut 
                     .text_size(px(13.))
                     .line_height(px(sk.btn))
                     .font_weight(FontWeight::MEDIUM)
-                    .text_color(sk.ink)
+                    .text_color(if sk.clean { sk.strong } else { sk.ink })
                     .child("Why?"),
             );
             for (index, reason) in REASONS.iter().enumerate() {
@@ -589,9 +593,9 @@ fn action(
         let (bg, edge, fg) = match kind {
             Btn::Primary => (sk.low_bg, sk.low_edge, sk.low_fg),
             Btn::Danger => (sk.high_bg, sk.high_edge, sk.high_fg),
-            Btn::Plain => (sk.wash, sk.line, sk.ink),
+            Btn::Plain => (sk.wash, sk.line, if sk.clean { sk.strong } else { sk.ink }),
         };
-        (bg, fg, vec![inset(1., edge)], fg)
+        (bg, fg, vec![inset(if sk.clean { 0.5 } else { 1. }, edge)], fg)
     } else if primary {
         (sk.primary, sk.on_primary, primary_shadow(sk), sk.on_primary)
     } else {
@@ -601,7 +605,7 @@ fn action(
     let mut button = div()
         .id(id)
         .h(px(h))
-        .pl(px(if primary { if sk.clean { 8. } else { 11. } } else if sk.clean { 6. } else { 10. }))
+        .pl(px(if primary { if sk.clean { 6. } else { 11. } } else if sk.clean { 6. } else { 10. }))
         .pr(px(if sk.clean { 6. } else { 7. }))
         .rounded(px(sk.btn_r))
         .flex()
@@ -616,8 +620,8 @@ fn action(
         .shadow(shadow)
         .opacity(if disabled { 0.45 } else { 1. })
         .child(icon(mark, 16., glyph))
-        .child(label)
-        .child(kbd(key, primary && !down, sk));
+        .child(div().mr(px(if sk.clean { 2. } else { 0. })).child(label))
+        .child(kbd(key, primary && !down, false, sk));
     if !disabled && !down {
         let primary_hover = sk.primary_hover;
         let raised = raised_shadow(sk);
@@ -638,28 +642,36 @@ fn reason_button(index: u8, label: &'static str, pressed: bool, sk: &Skin, cx: &
     let mut button = div()
         .id(format!("rvc-reason-{index}"))
         .h(px(h))
-        .pl(px(7.))
-        .pr(px(11.))
+        .pl(px(if sk.clean { 6. } else { 7. }))
+        .pr(px(if sk.clean { 10. } else { 11. }))
         .rounded(px(sk.btn_r))
         .flex()
         .items_center()
-        .gap(px(7.))
+        .gap(px(if sk.clean { 6. } else { 7. }))
         .text_size(px(13.))
         .line_height(px(h))
         .font_weight(FontWeight::MEDIUM)
         .whitespace_nowrap()
-        .child(kbd(&format!("{}", index + 1), false, sk))
+        .child(kbd(&format!("{}", index + 1), false, false, sk))
         .child(label);
+    let clean = sk.clean;
+    let edge = sk.high_edge;
     button = if pressed {
-        button.bg(sk.high_bg).text_color(sk.high_fg).shadow(vec![inset(1., sk.high_edge)])
+        button.bg(sk.high_bg).text_color(sk.high_fg).shadow(vec![inset(if clean { 0.5 } else { 1. }, edge)])
     } else {
-        let edge = sk.high_edge;
+        let drop = BoxShadow::new(px(0.), px(1.), rgba(0x0000000d).into()).blur_radius(px(2.));
         button
             .bg(sk.card)
-            .text_color(sk.ink)
+            .text_color(if clean { sk.strong } else { sk.ink })
             .shadow(card_shadow(sk))
             .cursor_pointer()
-            .hover(move |el| el.shadow(vec![inset(1., edge)]))
+            .hover(move |el| {
+                if clean {
+                    el.shadow(vec![inset(0.5, edge), drop])
+                } else {
+                    el.shadow(vec![inset(1., edge)])
+                }
+            })
     };
     button
         .cursor_pointer()
@@ -676,7 +688,7 @@ fn cancel(sk: &Skin, cx: &mut Context<Gallery>) -> AnyElement {
         .id("rvc-cancel")
         .h(px(sk.btn))
         .px(px(8.))
-        .rounded(px((sk.btn_r - 2.).max(4.)))
+        .rounded(px(if sk.clean { sk.btn_r } else { sk.btn_r - 2. }))
         .flex()
         .items_center()
         .justify_center()
@@ -697,13 +709,13 @@ fn cancel(sk: &Skin, cx: &mut Context<Gallery>) -> AnyElement {
         .into_any_element()
 }
 
-fn kbd(label: &str, on_primary: bool, sk: &Skin) -> AnyElement {
+fn kbd(label: &str, on_primary: bool, pill: bool, sk: &Skin) -> AnyElement {
     let h = sk.kbd;
     div()
         .min_w(px(h))
         .h(px(h))
         .px(px(4.))
-        .rounded(px(if on_primary && !sk.clean { sk.kbd_r } else { sk.kbd_r }))
+        .rounded(px(if pill { sk.undo_btn_r } else { sk.kbd_r }))
         .bg(if on_primary { sk.kbd_on } else { sk.chip })
         .flex()
         .items_center()

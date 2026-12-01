@@ -131,7 +131,7 @@ pub(crate) fn skin(clean: bool) -> Skin {
         mid_bg: hue(if clean { 0xff9c0024 } else { 0xfff1e0ff }),
         mid_fg: hue(0xb25e00ff),
         low_bg: hue(if clean { 0x00a43319 } else { 0xe6f6edff }),
-        low_edge: hue(if clean { 0x5fc88a4d } else { 0xa9dcbfff }),
+        low_edge: hue(if clean { 0x5fc88a4d } else { 0xa9dcbeff }),
         low_fg: hue(if clean { 0x007d2ee0 } else { 0x1e8a4fff }),
         flag_bg: hue(if clean { 0xe8b00029 } else { 0xfaf2d9ff }),
         flag_edge: hue(if clean { 0xf28a2e8c } else { 0xe6c24dff }),
@@ -143,16 +143,16 @@ pub(crate) fn skin(clean: bool) -> Skin {
         del_bg: hue(0xf044380d),
         add_fg: hue(0x1e8a4fff),
         del_fg: hue(0xc4320aff),
-        kw: hue(0xd74c81ff),
-        str_c: hue(0x61a560ff),
-        ty: hue(0x3f8ef7ff),
-        fn_c: hue(0x964aaaff),
+        kw: hue(0xe93d82ff),
+        str_c: hue(0x46a758ff),
+        ty: hue(0x0190ffff),
+        fn_c: hue(0xa144afff),
         code: hue(0x000000e0),
         code_num: hue(0x00000073),
         icon: hue(if clean { 0x00000072 } else { 0x8a8a8aff }),
         kbd_on: hue(if clean { 0xffffff29 } else { 0xffffff24 }),
         kbd_on_fg: hue(if clean { 0xffffffb8 } else { 0xffffffbf }),
-        editor: hue(if clean { 0x00000040 } else { 0x8a8a8a8c }),
+        editor: hue(if clean { 0x00000045 } else { 0x8a8a8a8c }),
         font: if clean { 13. } else { 14. },
         head: if clean { 48. } else { 44. },
         card_h: if clean { 552. } else { 560. },
@@ -279,5 +279,5 @@ pub(crate) fn primary_shadow(sk: &Skin) -> Vec<BoxShadow> {
 }
 
 pub(crate) fn avatar_shadow(sk: &Skin) -> Vec<BoxShadow> {
-    vec![inset(1., sk.line), shade(0., 1., 2., 0., 0x0000000f)]
+    vec![BoxShadow::new(px(0.), px(0.), sk.line).spread_radius(px(1.)), shade(0., 1., 2., 0., 0x0000000f)]
 }
