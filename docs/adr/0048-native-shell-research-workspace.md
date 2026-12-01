@@ -29,8 +29,8 @@ flowchart LR
 
 本地书库是默认入口。系统文件选择器交付显式选中的 PDF，Native Shell 在应用数据目录
 保留副本，使用 SHA-256 标识和验证原文。它和共享 Paper 使用同一阅读器。共享工作区
-通过已有导入回执重开 Paper，显式选择已登记 Worker 派发 Run。共享 Paper 目录、
-批注、Finding 和离线交接属于后续工作。共享 Chat 需要 ACP 会话 owner 的远程授权接口。
+通过已有导入回执重开 Paper，显式选择已登记 Worker 派发 Run。绑定专属 Paper Agent 的项目支持
+[共享原文高亮及笔记](../fitness/shared-paper-highlights.md)。共享 Paper 目录、Finding 和离线交接属于后续工作。共享 Chat 需要 ACP 会话 owner 的远程授权接口。
 
 首版以 Native Shell v0.7.2 为可复跑基线。Pero 和 NSH `AppView` 共用
 `gpui-fast` 0.1.19。原有 Workbench 通过 GPUI Kit 0.11.0 继续使用同一个窗口。
