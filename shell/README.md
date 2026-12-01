@@ -68,6 +68,19 @@ nsh package shell --target ios --icon target/ios/Pero.png \
 参见 [Apple 审核指南](https://developer.apple.com/app-store/review/guidelines/) 和
 [Apple 提交要求](https://developer.apple.com/news/upcoming-requirements/)。
 
+## 原生发行验收清单
+
+2026-12-02 对照 [#255 第 6、7 节](https://github.com/phodal/pero/issues/255)，核对独立模拟器构建及 [NSH 0.7.2（`0c29b5e`）](https://github.com/longbridge/nsh/tree/v0.7.2)。浏览器工作台交付与公开商店发行各自保留验收记录。
+
+| 项目 | 已接入及可复核的证据 | 开放门槛 |
+| --- | --- | --- |
+| 登录、凭据与设备撤销 | 本次包手工输入项目 client token，连接期间保存在内存，重启需重新连接。桌面已有 GitHub 浏览器登录和一次性 verifier 交换。NSH Rust 提供 iOS 系统认证会话与 Android Custom Tab。TSX 的普通 `Storage` 在原生端写入应用数据文件。 | 手机需完成已注册的回调、PKCE、凭据安全保存及清除，验证丢失设备撤销后的服务端拒绝和其他设备仍可连接。生产验证需部署的身份提供方与允许的回调地址。[NSH 认证会话](https://github.com/longbridge/nsh/blob/v0.7.2/website/docs/rust.md#signing-in-on-the-web) |
+| 审批提醒 | 已配对 owner 可启用前台审批提醒，工作台每 15 秒检查当前项目；现有测试触发浏览器本地通知点击回调。 | 后台及冷启动推送需注册可撤销的设备 token、从服务端投递、点击后重新授权并打开原 Run。可选 `nsh-extra/push` 提供 iOS 注册、后台事件与点击；iOS 需支持 push 的 profile。Android 需链接所选推送服务的 SDK 绑定。[提醒记录](../docs/fitness/native-shell.md#手机项目审批提醒) · [上游 Push](https://github.com/longbridge/nsh/blob/v0.7.2/website/docs/nshm.md#push) |
+| 系统分享与深链接 | 固定 Paper 版本、Run generation 可从详情使用系统分享面板发送 `pero-research:` 链接。接收方确认当前服务与项目后联网读取原对象。文件选择器另可从设备导入 PDF。 | 外部 App 分享 PDF 到 Pero 是独立入口。Android 可声明 PDF MIME 类型，iOS 可注册 PDF 文档类型或打包 Share Extension。部署 HTTPS 通用链接需控制域名及对应的 Apple/Android 关联文件。[上游接收文件](https://github.com/longbridge/nsh/blob/v0.7.2/website/modules/nsh-desktop.md#opening-files) · [Apple 关联域名](https://developer.apple.com/documentation/xcode/supporting-associated-domains) · [Android App Links](https://developer.android.com/training/app-links/verify-android-applinks) |
+| 真机与性能 | 现有记录分别标明 iPhone/iPad UIKit 模拟器、Android 模拟器 Chrome 及桌面浏览器覆盖。 | 单独在实体 iPad、iPhone、Android 上记录中文输入/软硬键盘、触控选文、安全区/旋转、长 PDF、WebGL/图表、资源回收和锁屏恢复，据实冻结性能预算。[工作台验收](../docs/fitness/native-shell.md) |
+| 上架与审核 | iOS 已检查未签名设备包的 SDK、图标及隐私清单。NSH 可打 Android APK 和 AAB，默认 APK 为调试签名。 | iOS 需匹配应用 ID 的证书、profile、商店记录与可访问的演示项目；Android 需发行渠道、上传密钥、面向商店的签名 AAB、开发者账号和 Console 验证。切到发布配置后复核 APK/AAB/IPA 的实物及审核结果。[Apple 提交](https://developer.apple.com/app-store/submitting/) · [Android 应用签名](https://developer.android.com/studio/publish/app-signing) |
+| 商店政策与许可证 | 工作台打包受控的 Reader 与图表入口，WebView 的外部 host 列表为空。NSH 及 PDF.js 的许可为 Apache-2.0，图表内嵌 React/React DOM，图标准备脚本携带原 MIT 声明。 | 按最终产物清点 runner、前端、传递依赖、字体及图标，核对随包许可/NOTICE。审核动态加载、mini apps、后台用途与隐私披露。Apple 对应 2.5.2、2.5.4、4.7；Google Play 对应设备和网络滥用政策。发行时复查当期条款。[Apple 审核指南](https://developer.apple.com/app-store/review/guidelines/) · [Google Play 政策](https://support.google.com/googleplay/android-developer/answer/9888379) · [NSH 许可](https://github.com/longbridge/nsh/blob/v0.7.2/LICENSE-APACHE) · [图标来源](../web/public/icons/LICENSE.txt) |
+
 ## 本地 Papers
 
 打开工作台直接进入本地书库。点「Import PDF」，在系统文件选择器选择不超过

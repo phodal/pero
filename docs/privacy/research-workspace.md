@@ -29,6 +29,9 @@ workspace administrator issues the project token and controls access.
   owner's decision for that request. Optional approval notifications show a
   generic message on the device. Copying a Notebook reference puts the selected
   artifact's project, location and revision on the system clipboard.
+- When you choose to share a Paper or Run link, the system share sheet receives
+  the server address, project and object identifiers, and the revision or Run
+  generation. Opening it uses the recipient’s own project access to retrieve the object.
 - The app keeps the connection token in memory while connected. Disconnecting
   or closing the app ends the local session. The app does not use advertising,
   cross-service tracking, or analytics.
