@@ -268,8 +268,7 @@ fn grid(snap: &Snap, sk: &Skin, track: f32, range: f32, layer_h: f32) -> AnyElem
     }
     if snap.running {
         let x = (snap.now / range * track).clamp(0., track);
-        let dot = if sk.clean { 5. } else { 6. };
-        let nudge = if sk.clean { 2. } else { 2.5 };
+        let (dot, dx, dy) = if sk.clean { (5., 2., 2.5) } else { (6., 2.5, 3.) };
         layer = layer.child(
             div()
                 .absolute()
@@ -282,8 +281,8 @@ fn grid(snap: &Snap, sk: &Skin, track: f32, range: f32, layer_h: f32) -> AnyElem
         layer = layer.child(
             div()
                 .absolute()
-                .left(px(x - nudge))
-                .top(px(sk.axis - nudge))
+                .left(px(x - dx))
+                .top(px(sk.axis - dy))
                 .size(px(dot))
                 .rounded(px(dot))
                 .bg(sk.accent)
@@ -330,6 +329,7 @@ fn span_row(
             .w(px(16.))
             .h(px(20.))
             .mr(px(4.))
+            .rounded(px(if sk.clean { 4. } else { 5. }))
             .flex_none()
             .relative()
             .cursor_pointer()
@@ -357,6 +357,7 @@ fn span_row(
     let mut name = div()
         .w(px(sk.name))
         .h(px(sk.row))
+        .line_height(px(sk.row))
         .flex()
         .items_center()
         .flex_none()
@@ -370,9 +371,9 @@ fn span_row(
                 div().relative().w(px(14.)).h(px(sk.row)).child(
                     div()
                         .absolute()
-                        .left(px(7.5))
+                        .left(px(if sk.clean { 7.75 } else { 7.5 }))
                         .top(px(0.))
-                        .w(px(1.))
+                        .w(px(if sk.clean { 0.5 } else { 1. }))
                         .h(px(sk.row))
                         .bg(sk.guide),
                 ),
@@ -696,7 +697,7 @@ fn tag(
         .px(px(4.))
         .rounded(px(if sk.clean { 4. } else { 5. }))
         .text_size(px(if sk.clean { 12. } else { 11.5 }))
-        .line_height(px(16.))
+        .line_height(px(18.))
         .text_color(color)
         .font_features(nums())
         .whitespace_nowrap();
@@ -717,7 +718,7 @@ fn tag(
     } else {
         1.
     };
-    chip = chip.child(div().opacity(amount).line_height(px(16.)).child(text));
+    chip = chip.child(div().opacity(amount).line_height(px(18.)).child(text));
     if slow {
         let h = 16. * (0.9 + 0.1 * pop);
         let word = if sk.clean { "SLOWEST" } else { "Slowest" };
@@ -830,6 +831,8 @@ fn pop_card(
     let close = div()
         .id(format!("trw-x-{}-{id}", state.wave))
         .size(px(28.))
+        .mt(px(-2.))
+        .mr(px(-4.))
         .ml(px(4.))
         .rounded(px(if sk.clean { 6. } else { 8. }))
         .flex()
@@ -975,7 +978,7 @@ fn pop_card(
                 .text_size(px(if sk.clean { 12. } else { 12.5 }))
                 .line_height(px(if sk.clean { 16. } else { 17. }))
                 .text_color(sk.err_fg)
-                .child(mark::alert(12., sk.err_fg))
+                .child(div().mt(px(if sk.clean { 2. } else { 2.5 })).flex_none().child(mark::alert(12., sk.err_fg)))
                 .child(
                     div()
                         .flex_1()

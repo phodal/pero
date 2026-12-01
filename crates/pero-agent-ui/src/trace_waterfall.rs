@@ -834,7 +834,7 @@ fn tint(clean: bool, kind: u8, fail: bool) -> Tint {
             (0xe4f5f3ff, 0xa9ddd6ff, 0x0b8576ff, 0x4fc3b4ff)
         }
     } else if clean {
-        (0x0000000c, 0x0000001a, 0x0000009c, 0x0000004d)
+        (0x0000000b, 0x0000001a, 0x0000009c, 0x0000004d)
     } else {
         (0xeef0f3ff, 0xd3d8e0ff, 0x4b5363ff, 0x9aa3b2ff)
     };
@@ -974,7 +974,7 @@ fn axis_label(sk: &Skin) -> AnyElement {
         .border_b(px(if sk.clean { 0.5 } else { 1. }))
         .border_color(sk.line)
         .text_size(px(if sk.clean { 10. } else { 11. }))
-        .line_height(px(if sk.clean { 16. } else { 14. }))
+        .line_height(px(sk.axis))
         .font_weight(if sk.clean {
             FontWeight::MEDIUM
         } else {
