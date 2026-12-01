@@ -16,7 +16,7 @@
 | 阅读 | Paper 修订。阅读器只接收校验后的 PDF 字节。批注将来记在 Paper 上 | 单列正文，返回进入时的列表 | 打开表单与正文并排 | 同一 PDF.js。Paper App 的 Ask 与研究布局仍由 Paper App 拥有 | 已有翻页和来源详情。批注、Finding 不进入 |
 | 决策与审批 | Run 回执归控制面。工具审批归既有 ACP 会话。手机只提交一次决定 | 选择已登记 Worker、查看 Run；将来在这里处理待审批 | 同一条 Run 可与列表并排 | 完整会话留在 Desktop。执行留在 Worker | 已有派发、回执归并、状态和产物。扫码、钥匙串、流式对话、工具审批不进入 |
 | Notebook | [Notebook App](../adr/0032-ai4s-notebook-block-editor.md)。执行归领域 App 与 Worker，见 [ADR 0033](../adr/0033-notebook-interop-and-computation.md) | Overview 行尾 Desktop | 同一说明 | Notebook App | 控制面没有修订 HTTP。设备上不启动内核 |
-| 领域可视化 | [Scientific Viewer](../../apps/scientific-viewer/README.md)。手机上的轻量查看只呈现已发布且核对过摘要的产物 | Viewer `inspect` 允许的前端预览 | 宽窗与 Run 详情并排 | Scientific Viewer | 已有 PDF.js、表格/文本/HTML 沙箱、图片和只读 `.ipynb`。Mol*、RDKit、网格、序列和 Jupyter 内核不进入 |
+| 领域可视化 | [Scientific Viewer](../../apps/scientific-viewer/README.md)。手机上的轻量查看只呈现已发布且核对过摘要的产物 | Viewer `inspect` 允许的前端预览 | 宽窗与 Run 详情并排 | Scientific Viewer | 已有 PDF.js、表格/文本/HTML 沙箱、图片和只读 `.ipynb`。已发布的 [PyBaMM 原始结果](../fitness/native-shell-scientific-curves.md) 支持带单位的 SVG 放电曲线、逐点读数和原值表。Mol*、RDKit、网格、序列和 Jupyter 内核不进入 |
 
 Desktop 上现有的 GPUI 工作台和 Electron 继续承担本地工作台与 ACP 会话。移动表面关闭后回到原来的会话，不把桌面会话搬进手机。
 

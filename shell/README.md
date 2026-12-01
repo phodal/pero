@@ -14,7 +14,7 @@ nsh check shell
 nsh run shell --target macos
 ```
 
-`prepare.mjs` 使用 Scientific Viewer 锁定的 PDF.js 生成隔离阅读器，并将共享 SVG 图标写入 NSH 的本地资源目录。更新 PDF.js 或图标后，重新运行此命令。GPUI 开发宿主使用 `nsh run shell --target gpui`。iPad 模拟器使用 `nsh run shell --target ios --device <UDID>`，或通过 `nsh package shell --target ios-simulator -o <output>` 构建可安装的模拟器 App。
+`prepare.mjs` 使用 Scientific Viewer 的 PDF.js 和 SVG 数值图表生成隔离阅读器，并将共享 SVG 图标写入 NSH 的本地资源目录。更新阅读器、图表或图标后，重新运行此命令。GPUI 开发宿主使用 `nsh run shell --target gpui`。iPad 模拟器使用 `nsh run shell --target ios --device <UDID>`，或通过 `nsh package shell --target ios-simulator -o <output>` 构建可安装的模拟器 App。
 
 ## 在 Pero Desktop 中打开
 
