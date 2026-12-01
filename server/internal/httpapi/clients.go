@@ -37,6 +37,8 @@ func (a *API) registerClients(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/client/v1/projects/{project}/app-resources/paper", a.readPaperResource)
 	mux.HandleFunc("POST /api/client/v1/projects/{project}/runs/observe", a.observeRun)
 	mux.HandleFunc("POST /api/client/v1/projects/{project}/runs/dispatch", a.dispatchResearch)
+	mux.HandleFunc("GET /api/client/v1/runs/{id}/approvals", a.clientToolApprovals)
+	mux.HandleFunc("POST /api/client/v1/runs/{id}/approvals/{request}/decision", a.decideToolApproval)
 	if a.files != nil {
 		mux.HandleFunc("POST /api/client/v1/projects/{project}/device-handles", a.acceptDeviceHandle)
 		mux.HandleFunc("POST /api/client/v1/projects/{project}/device-transfers/{upload}", a.acceptDeviceBytes)

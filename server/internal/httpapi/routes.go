@@ -22,6 +22,7 @@ import (
 	"github.com/phodal/pero/server/internal/runtimegateway"
 	"github.com/phodal/pero/server/internal/sandbox"
 	"github.com/phodal/pero/server/internal/store"
+	"github.com/phodal/pero/server/internal/toolapproval"
 )
 
 type API struct {
@@ -124,6 +125,7 @@ func configuredHandler(db *store.Store, operatorToken string, runtime *sandbox.R
 	mux.HandleFunc("POST /api/worker/v1/runs/{id}/channel", a.runtimeChannel)
 	mux.HandleFunc("GET /api/worker/v1/runs/{id}", a.workerRun)
 	mux.HandleFunc("POST /api/worker/v1/runs/{id}/renew", a.renew)
+	mux.HandleFunc("POST /api/worker/v1/runs/{id}/approvals/{request}", a.pollToolApproval)
 	mux.HandleFunc("POST /api/worker/v1/runs/{id}/events", a.events)
 	mux.HandleFunc("POST /api/worker/v1/runs/{id}/complete", a.complete)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -200,13 +202,13 @@ func failure(w http.ResponseWriter, err error) {
 	case errors.Is(err, store.ErrNotFound):
 		status = 404
 		message = err.Error()
-	case errors.Is(err, store.ErrContributionInput), errors.Is(err, store.ErrEnrollmentInput), errors.Is(err, store.ErrTaskInput), errors.Is(err, store.ErrRunReconciliationInput), errors.Is(err, store.ErrCampaignInput), errors.Is(err, store.ErrDeliveryInput):
+	case errors.Is(err, toolapproval.ErrInvalid), errors.Is(err, store.ErrContributionInput), errors.Is(err, store.ErrEnrollmentInput), errors.Is(err, store.ErrTaskInput), errors.Is(err, store.ErrRunReconciliationInput), errors.Is(err, store.ErrCampaignInput), errors.Is(err, store.ErrDeliveryInput):
 		status = 400
 		message = err.Error()
 	case errors.Is(err, store.ErrForbidden):
 		status = 403
 		message = err.Error()
-	case errors.Is(err, store.ErrConflict), errors.Is(err, store.ErrLease), errors.Is(err, store.ErrWorkerIneligible), errors.Is(err, store.ErrVerificationTarget):
+	case errors.Is(err, toolapproval.ErrConflict), errors.Is(err, store.ErrConflict), errors.Is(err, store.ErrLease), errors.Is(err, store.ErrWorkerIneligible), errors.Is(err, store.ErrVerificationTarget):
 		status = 409
 		message = err.Error()
 	case errors.Is(err, context.DeadlineExceeded):
