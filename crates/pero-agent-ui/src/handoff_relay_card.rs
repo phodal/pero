@@ -41,14 +41,17 @@ pub(super) fn log(
             g.handoff_relay.follow = max - cur < 12.;
         }));
     if now.n == 0 {
+        let mut quiet = div()
+            .h(px(skin.row * ROWS))
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_color(skin.faint);
+        if !skin.clean {
+            quiet = quiet.text_size(px(12.5));
+        }
         list = list.child(
-            div()
-                .h(px(skin.row * ROWS))
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_color(skin.faint)
-                .child(if EVENTS.is_empty() { "Nothing logged yet" } else { "Waiting for the first step" }),
+            quiet.child(if EVENTS.is_empty() { "Nothing logged yet" } else { "Waiting for the first step" }),
         );
     }
     for (index, ev) in EVENTS.iter().take(now.n).enumerate() {
@@ -249,7 +252,7 @@ fn card_origin(index: usize, skin: &Tokens) -> (f32, f32) {
     let left = (center - skin.card_w / 2.).clamp(8., max_left);
     let head = skin.head_pt + 20. + skin.title_gap + skin.task_lh + skin.head_pb;
     let block = skin.tile + 10. + skin.name_lh + skin.role_lh;
-    let top = head + skin.lane_top + block + 6.;
+    let top = skin.tray_pad + head + skin.lane_top + block + 6.;
     (left, top)
 }
 

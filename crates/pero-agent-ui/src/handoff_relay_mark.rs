@@ -366,7 +366,7 @@ pub(super) fn pixel_bits(id: &str) -> [bool; 9] {
 pub(super) fn mark(id: &str, color: Hsla, busy: bool, small: bool, site: &str) -> AnyElement {
     let bits = pixel_bits(id);
     let (box_px, cell, gap, radius) = if small {
-        (12., 2.5, 1., 0.6)
+        (12., 2.5, 1., 0.75)
     } else {
         (16., 3., 1.5, 0.75)
     };
