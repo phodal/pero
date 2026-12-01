@@ -84,6 +84,8 @@ iCloud Drive 等位置。云端文件需要先下载。导入后，工作台保�
 5. 在 Overview 或 Runs 中点已有任务打开详情，或点 New run 选 Worker 新建一条任务并派发。列表含尚无 Run 的任务；行上是名称，状态在行尾。已有任务用 Dispatch this task：先 claim，再 `POST /tasks/{id}/dispatch`。详情里 Cancel run 是 `POST /tasks/{id}/cancel`（回执为 Run），Release claim 是 `POST /tasks/{id}/release`（回执为 Task）；动作在 More 菜单或行尾，失败可见。有 Run 时详情显示提示、验收条件、workspace、agent、状态、observe outcome（含 gap）、事件快照和协议 Artifact 产物；清单缺失项会标明。Task ID、Run ID 与 SHA-256 在 Run details。产物文件行只显示名称。Scientific Viewer 能在设备上预览的格式（PDF、表格、文本、代码、Markdown、JSON、HTML 沙箱、图片、只读 `.ipynb`）在 NSH WebView 打开；Mol*、RDKit、网格和序列标 Desktop。窄窗产物占阅读区，宽窗与详情并排。
 6. 若派发回执丢失，在同一草稿上重试会沿用请求 ID。已有任务的派发键是 `Idempotency-Key`；新建走 `runs/dispatch` 的 requestId。Cancel 与 release 同样带上该键。若已经关闭连接或应用，先从项目重开已有任务核对提交结果。
 
+在 Overview 的 Needs approval 点一条 Run 可以审阅已配对 Worker 的实际命令、工作目录和沙箱。Allow once 与 Deny 只对当前请求生效。连接中断时可用 Check decision 读取回执。开启项目菜单中的 Approval notifications 后，工作台在前台检查当前项目的待办。通知正文仅提示有待审命令；点通知会打开对应 Run。
+
 ## 发布 Web 构建
 
 ```sh

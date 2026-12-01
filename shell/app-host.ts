@@ -4,12 +4,12 @@ import { dispatchRemoteResearchRun, observeRemoteRun, remotePaperTransport } fro
 import { stageRemotePaper, type DeviceProvider } from '../packages/app-sdk/src/device-files.mjs';
 import { readPaperResource } from '../packages/app-sdk/src/resource-read.mjs';
 import type { ResearchDispatch, ResearchDispatchRequest, RunObservation } from '../packages/app-sdk/src/run-lifecycle.mjs';
-import type { Artifact, ArtifactFile, ArtifactPage, Detail, GitHubStatus, Identity, Run, RunEvent, Task, TaskPage, ToolApproval, ToolApprovalDecision, Worker } from '../protocol/generated/remote.ts';
+import type { Artifact, ArtifactFile, ArtifactPage, Detail, GitHubStatus, Identity, PendingToolRun, Run, RunEvent, Task, TaskPage, ToolApproval, ToolApprovalDecision, Worker } from '../protocol/generated/remote.ts';
 
 import { controlPlaneRunObserve } from '../packages/app-sdk/src/run-lifecycle.mjs';
 
 export { controlPlaneRunObserve };
-export type { Artifact, ArtifactFile, Detail, GitHubStatus, Run, RunObservation, Task, ToolApproval, ToolApprovalDecision, Worker };
+export type { Artifact, ArtifactFile, Detail, GitHubStatus, PendingToolRun, Run, RunObservation, Task, ToolApproval, ToolApprovalDecision, Worker };
 export type RunDraft = Omit<ResearchDispatchRequest, 'project'>;
 export type RunObserve = { requestId: string; operation: 'status' | 'events'; cursor?: number };
 
@@ -533,6 +533,20 @@ export async function connectAppHost(input: string, token: string) {
       dispatchClaimedTask(post, taskId, workerId, requestId),
     cancelTask: (taskId: string, requestId: string) => cancelClaimedTask(post, taskId, requestId),
     releaseTask: (taskId: string, requestId: string) => releaseClaimedTask(post, taskId, requestId),
+    async pendingToolRuns(project: string): Promise<PendingToolRun[]> {
+      const response = await get(`projects/${part(project)}/approvals`, true);
+      if (response.status === 404) return [];
+      const page = object(await response.json(), 'project approvals');
+      if (!Array.isArray(page.runs)) invalid('project approvals');
+      return page.runs.map(entry => {
+        const run = object(entry, 'project approval');
+        if (typeof run.run_id !== 'string' || !run.run_id || typeof run.task_id !== 'string' || !run.task_id ||
+            typeof run.title !== 'string' || !run.title || typeof run.generation !== 'number' ||
+            !Number.isSafeInteger(run.generation) || run.generation < 1 || !Array.isArray(run.requests) ||
+            !run.requests.length || run.requests.some(id => typeof id !== 'string' || !id)) invalid('project approval');
+        return run as unknown as PendingToolRun;
+      });
+    },
     async toolApprovals(run: Run) {
       const response = await get(`runs/${part(run.id)}/approvals`, true);
       if (response.status === 404) return [];

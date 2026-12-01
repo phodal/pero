@@ -120,3 +120,7 @@ Chromium 与 UIKit WebView 显示同一修订。浏览器提交和 iPad 重开�
 3. 关闭第一个浏览器会话。第二位研究者在 Open by revision 输入同一 ID 和摘要，读取与渲染成功。第三个仅获准访问其他项目的 client 对同一个引用收到 403。
 
 此项覆盖浏览器文件选择、传输与复核。iPad Safari 真机选取文件和原生系统选择器需要单独验收。
+
+## 手机项目审批提醒
+
+在 NSH 0.7.2 的 390 × 844 Chromium Web 包与真实 Go/PostgreSQL 上，已配对机器的所有者从 Overview 看到 Needs approval。同项目的另一位研究者打开同一个项目时，此栏为空。在浏览器测试配置中授予系统通知权限后，使用者仍需通过工作台的 Approval notifications 显式启用提醒。浏览器创建的通知仅包含「Worker approval requested」和「Open Pero to review the command.」。调用该通知的点击回调打开原 Run，选择 Deny 后 Worker 端读取到同一个请求的 denied 状态。这里的请求由验收 Worker 客户端提交，通知点击通过自动化触发。该记录覆盖前台检查与点击路由；另行验收系统通知中心、应用退出后的远程推送。

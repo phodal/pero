@@ -1,4 +1,4 @@
-import { horizontalSizeClass, Image, keyboardFrame, type JSX, Picker, platform, Scroll, signal, Text, View, windowSize } from 'nsh';
+import { horizontalSizeClass, Image, keyboardFrame, type JSX, Notifications, Picker, platform, Scroll, signal, Storage, Text, View, windowSize } from 'nsh';
 import { Button, MenuButton, Tab, Tabs } from 'nsh/base';
 import { TabBar } from 'nsh/mobile';
 import {
@@ -9,6 +9,7 @@ import { paperDocument } from './reader/document';
 import { MAX_DEVICE_BYTES } from '../packages/app-sdk/src/device-files.mjs';
 import { PaperReader, type PaperSource } from './PaperReader';
 import { Runs } from './Runs';
+import { ProjectApprovalActivity } from './ProjectApprovalActivity';
 import {
   Action, colors, DetailsSheet, DetailValue, Field, ios, Label, mobileResearchSurface, MoreMenu, NameStatusRow,
   ObservatoryBackdrop, RowGroup, RunTimelineMarker, RunTimelineStatus, runStatusPresentation,
@@ -35,6 +36,39 @@ export function Workspace(props: { host: AppHost; signOut: () => void; showPriva
   const page = signal<Page>('Overview');
   const compact = () => windowSize().width < 760 || (ios && (platform.idiom === 'phone' || horizontalSizeClass() === 'compact'));
 
+  const alertSheet = signal(false);
+  const alerts = signal(false);
+  const alertError = signal('');
+  const changingAlerts = signal(false);
+  const alertKey = 'approval-alerts.v1:' + JSON.stringify([props.host.origin, props.host.clientId]);
+  const restoringAlerts = signal(true);
+  void Storage.getItem(alertKey).then(async value => {
+    if (value === 'on') alerts.set(await Notifications.permission() === 'granted');
+  }).catch(() => alertError.set('Could not read the notification setting.'))
+    .finally(() => restoringAlerts.set(false));
+
+  async function toggleAlerts() {
+    if (changingAlerts() || restoringAlerts()) return;
+    changingAlerts.set(true);
+    alertError.set('');
+    try {
+      const enabled = !alerts();
+      if (enabled) {
+        const permission = await Notifications.requestPermission();
+        if (permission !== 'granted') {
+          alertError.set(permission === 'denied' ? 'Notifications are disabled in system settings.' : 'Notifications are unavailable here.');
+          return;
+        }
+      }
+      await Storage.setItem(alertKey, enabled ? 'on' : 'off');
+      alerts.set(enabled);
+    } catch {
+      alertError.set('Could not change approval notifications.');
+    } finally {
+      changingAlerts.set(false);
+    }
+  }
+
   function selectProject(id: string) {
     if (project() === id) return;
     page.set('Overview');
@@ -50,11 +84,13 @@ export function Workspace(props: { host: AppHost; signOut: () => void; showPriva
             icon: app.app === 'paper-agent' ? 'doc.text' : app.app === 'scientific-viewer' ? 'chart.xyaxis.line' : 'book.closed' })) : undefined }] : []),
         ...(!ios && menu.projectActions ? [{ id: 'refresh', label: menu.projectActions.refreshing() ? 'Refreshing…' : 'Refresh',
           disabled: menu.projectActions.refreshing() }] : []),
+        { id: 'alerts', label: 'Approval notifications', icon: 'bell' },
         { id: 'local', label: 'Local papers', icon: 'doc.text' },
         { id: 'privacy', label: 'Privacy policy', icon: 'hand.raised' },
         { id: 'disconnect', label: 'Disconnect', icon: 'rectangle.portrait.and.arrow.right' },
       ]} select={id => {
-        if (id === 'local') props.openLocal();
+        if (id === 'alerts') alertSheet.set(true);
+        else if (id === 'local') props.openLocal();
         else if (id === 'privacy') props.showPrivacy();
         else if (id === 'disconnect') props.signOut();
         else if (id === 'project-apps') appSheet.set(true);
@@ -100,6 +136,11 @@ export function Workspace(props: { host: AppHost; signOut: () => void; showPriva
   }
 
   return <View style={{ flex: 1, flexDirection: compact() ? 'column' : 'row' }}>
+    <DetailsSheet title="Approval notifications" open={alertSheet()} close={() => alertSheet.set(false)}>
+      <Label text="Show a notification when a Worker in the current project needs approval while this workspace is in the foreground." />
+      <Action text={alerts() ? 'Turn off notifications' : 'Enable notifications'} primary disabled={changingAlerts() || restoringAlerts()} onPress={toggleAlerts} />
+      <If when={alertError()}><Label text={alertError()} tone="error" /></If>
+    </DetailsSheet>
     <If when={!compact()}>
       <View style={{ width: 224, gap: 12, padding: 16, backgroundColor: colors()['surface-muted'] }}>
         <If when={ios} else={
@@ -140,14 +181,14 @@ export function Workspace(props: { host: AppHost; signOut: () => void; showPriva
       </View>
     </If>
     <Each of={project() ? [project()] : []}>{(id) =>
-      <Project host={props.host} id={id()} page={page()} setPage={page.set}
+      <Project host={props.host} id={id()} page={page()} alerts={alerts()} setPage={page.set}
         compact={compact()} compactToolbar={actions => <CompactToolbar projectActions={actions} />} />
     }</Each>
   </View>;
 }
 
 function Project(props: {
-  host: AppHost; id: string; page: Page; setPage: (page: Page) => void;
+  host: AppHost; id: string; page: Page; alerts: boolean; setPage: (page: Page) => void;
   compact: boolean; compactToolbar: (actions: ProjectMenuActions) => JSX.Element;
 }) {
   const paper = signal<PaperSource>();
@@ -288,6 +329,7 @@ function Project(props: {
     padding: ios || props.compact ? 0 : 16, backgroundColor: colors().bg }}>
     <If when={observatory()}><ObservatoryBackdrop subdued={props.page === 'Runs'} /></If>
     <If when={props.compact && !showingDetail()}>{props.compactToolbar({ openApp, refresh, refreshing: loading })}</If>
+    <ProjectApprovalActivity host={props.host} project={props.id} visible={props.page === 'Overview'} alerts={props.alerts} open={openRuns} />
     <If when={!ios && !props.compact}>
       <Label text={props.id} size={24} bold />
       <View style={{ flexDirection: 'row', gap: 8 }}>

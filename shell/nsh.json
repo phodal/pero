@@ -13,6 +13,7 @@
     },
     "picker": true,
     "clipboard": true,
+    "notifications": true,
     "fs": { "read": ["${dataDir}"], "write": ["${dataDir}"] },
     "webview": { "hosts": [] },
     "openUrl": { "schemes": ["https"] }
