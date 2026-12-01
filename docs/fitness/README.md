@@ -119,6 +119,9 @@ acceptance: [HPC Benchmarks](hpc.md).
 Host-owned SSH/Slurm execution, authenticated loopback evidence and separate site
 acceptance: [Remote Compute](remote-compute.md).
 
+[Compute #249 verification](compute-249.md) covers real Temporal/PyBaMM, Metal,
+Slurm/MPI, shared admission, Native and portable evidence.
+
 Global appearance, scoped typography and current Settings shell limits:
 [appearance](appearance.md).
 

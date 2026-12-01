@@ -9,6 +9,10 @@ github_url: https://github.com/phodal/pero/issues/249
 
 # Compute epic #249 — reusable contracts and remaining gaps
 
+The [2026-12-02 verification](../fitness/compute-249.md) records the integration
+branch, real Slurm and OpenFOAM results, and external site scope. The findings
+below retain the earlier branch’s observations.
+
 Audit of `master` at `4254b0830`, plus the work on `cursor/compute-epic-249`. This is the P0 audit the epic requires before new abstractions. Candidate tools in the epic table (ASE, LAMMPS, OpenMM, GROMACS, ngspice-as-a-product, Optuna, BoTorch) are not mandatory integrations. Rows below match commands that were actually run in this workspace. GitHub issue #249 stays open.
 
 ## Reuse these owners
