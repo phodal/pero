@@ -781,6 +781,21 @@
           "$ref": "#/$defs/LeaseIdentity"
         },
         {
+          "$ref": "#/$defs/WorkerToolApprovalRequest"
+        },
+        {
+          "$ref": "#/$defs/ToolApprovalReceipt"
+        },
+        {
+          "$ref": "#/$defs/ToolApproval"
+        },
+        {
+          "$ref": "#/$defs/ToolApprovalPage"
+        },
+        {
+          "$ref": "#/$defs/ToolApprovalDecision"
+        },
+        {
           "$ref": "#/$defs/RenewResult"
         },
         {
@@ -1743,6 +1758,232 @@
         }
       ]
     },
+    "ToolApproval": {
+      "title": "ToolApproval",
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "tool_call_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "operation": {
+          "type": "string",
+          "const": "shell"
+        },
+        "workspace": {
+          "$ref": "#/$defs/Id"
+        },
+        "workdir": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192
+        },
+        "sandbox_mode": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "read-only"
+            },
+            {
+              "type": "string",
+              "const": "workspace-write"
+            }
+          ]
+        },
+        "enforcement": {
+          "type": "string",
+          "const": "required"
+        },
+        "network": {
+          "type": "string",
+          "const": "deny"
+        },
+        "request_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "state": {
+          "$ref": "#/$defs/ToolApprovalState"
+        },
+        "generation": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "session_id",
+        "tool_call_id",
+        "operation",
+        "workspace",
+        "workdir",
+        "command",
+        "sandbox_mode",
+        "enforcement",
+        "network",
+        "request_id",
+        "state",
+        "generation"
+      ],
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "not": {}
+          },
+          {
+            "not": {}
+          },
+          {
+            "not": {}
+          }
+        ]
+      }
+    },
+    "ToolApprovalDecision": {
+      "title": "ToolApprovalDecision",
+      "type": "object",
+      "properties": {
+        "decision": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "allowed"
+            },
+            {
+              "type": "string",
+              "const": "denied"
+            }
+          ]
+        }
+      },
+      "required": [
+        "decision"
+      ],
+      "additionalProperties": false
+    },
+    "ToolApprovalPage": {
+      "title": "ToolApprovalPage",
+      "type": "object",
+      "properties": {
+        "approvals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ToolApproval"
+          }
+        }
+      },
+      "required": [
+        "approvals"
+      ],
+      "additionalProperties": false
+    },
+    "ToolApprovalReceipt": {
+      "title": "ToolApprovalReceipt",
+      "type": "object",
+      "properties": {
+        "request_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "state": {
+          "$ref": "#/$defs/ToolApprovalState"
+        }
+      },
+      "required": [
+        "request_id",
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "ToolApprovalScope": {
+      "title": "ToolApprovalScope",
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "tool_call_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "operation": {
+          "type": "string",
+          "const": "shell"
+        },
+        "workspace": {
+          "$ref": "#/$defs/Id"
+        },
+        "workdir": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192
+        },
+        "sandbox_mode": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "read-only"
+            },
+            {
+              "type": "string",
+              "const": "workspace-write"
+            }
+          ]
+        },
+        "enforcement": {
+          "type": "string",
+          "const": "required"
+        },
+        "network": {
+          "type": "string",
+          "const": "deny"
+        }
+      },
+      "required": [
+        "session_id",
+        "tool_call_id",
+        "operation",
+        "workspace",
+        "workdir",
+        "command",
+        "sandbox_mode",
+        "enforcement",
+        "network"
+      ],
+      "additionalProperties": false
+    },
+    "ToolApprovalState": {
+      "title": "ToolApprovalState",
+      "anyOf": [
+        {
+          "type": "string",
+          "const": "pending"
+        },
+        {
+          "type": "string",
+          "const": "allowed"
+        },
+        {
+          "type": "string",
+          "const": "denied"
+        }
+      ]
+    },
     "Worker": {
       "title": "Worker",
       "type": "object",
@@ -1986,6 +2227,91 @@
         "observed_at"
       ],
       "additionalProperties": false
+    },
+    "WorkerToolApprovalRequest": {
+      "title": "WorkerToolApprovalRequest",
+      "type": "object",
+      "properties": {
+        "generation": {
+          "type": "integer"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "session_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "tool_call_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "operation": {
+          "type": "string",
+          "const": "shell"
+        },
+        "workspace": {
+          "$ref": "#/$defs/Id"
+        },
+        "workdir": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192
+        },
+        "sandbox_mode": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "read-only"
+            },
+            {
+              "type": "string",
+              "const": "workspace-write"
+            }
+          ]
+        },
+        "enforcement": {
+          "type": "string",
+          "const": "required"
+        },
+        "network": {
+          "type": "string",
+          "const": "deny"
+        }
+      },
+      "required": [
+        "generation",
+        "instance_id",
+        "session_id",
+        "tool_call_id",
+        "operation",
+        "workspace",
+        "workdir",
+        "command",
+        "sandbox_mode",
+        "enforcement",
+        "network"
+      ],
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "not": {}
+          },
+          {
+            "not": {}
+          },
+          {
+            "not": {}
+          }
+        ]
+      }
     }
   }
 }

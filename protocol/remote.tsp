@@ -205,6 +205,25 @@ model Dispatch { worker_id?: string; desktop_profile?: "blender"; ...Closed }
 model Claim { request_id: Id; instance_id: Id; runtime_pod_uid?: Id; ...Closed }
 model ClaimResult { run: Run | null; ...Closed }
 model LeaseIdentity { generation: safeint; instance_id: Id; ...Closed }
+model ToolApprovalScope {
+  @minLength(1) @maxLength(256) session_id: string;
+  @minLength(1) @maxLength(256) tool_call_id: string;
+  operation: "shell";
+  workspace: Id;
+  @minLength(1) @maxLength(1024) workdir: string;
+  @minLength(1) @maxLength(8192) command: string;
+  sandbox_mode: "read-only" | "workspace-write";
+  enforcement: "required";
+  network: "deny";
+  ...Closed;
+}
+union ToolApprovalState { "pending", "allowed", "denied" }
+model WorkerToolApprovalRequest { ...LeaseIdentity; ...ToolApprovalScope; ...Closed }
+model ToolApprovalReceipt { request_id: Id; state: ToolApprovalState; ...Closed }
+model ToolApproval { ...ToolApprovalScope; ...ToolApprovalReceipt; generation: safeint; ...Closed }
+model ToolApprovalPage { approvals: ToolApproval[]; ...Closed }
+model ToolApprovalDecision { decision: "allowed" | "denied"; ...Closed }
+
 model RenewResult { cancel_requested: boolean; lease_expires_at: string; ...Closed }
 model EventBatch { ...LeaseIdentity; events: RunEvent[]; ...Closed }
 model Complete { ...LeaseIdentity; outcome: Outcome; @maxLength(16000) summary: string; ...Closed }
@@ -246,4 +265,4 @@ model RuntimeBinding {
 model SandboxDispatchResult { run: Run; runtime: RuntimeBinding; ...Closed }
 
 @oneOf
-union RemoteProtocol { TaskSpec, Task, Run, Worker, RunEvent, RemoteState, TaskPage, ArtifactFile, Artifact, ArtifactPage, EventReceipt, ProvisionWorker, EnrollWorker, WorkerCapability, WorkerMcpInventory, WorkerAgentAvailability, DisableWorkerResult, WorkerCredential, ClientCredential, Identity, GitHubStatus, GitHubSyncResult, Dispatch, Claim, ClaimResult, LeaseIdentity, RenewResult, EventBatch, Complete, RuntimeBinding, SandboxDispatchResult, ErrorResponse }
+union RemoteProtocol { TaskSpec, Task, Run, Worker, RunEvent, RemoteState, TaskPage, ArtifactFile, Artifact, ArtifactPage, EventReceipt, ProvisionWorker, EnrollWorker, WorkerCapability, WorkerMcpInventory, WorkerAgentAvailability, DisableWorkerResult, WorkerCredential, ClientCredential, Identity, GitHubStatus, GitHubSyncResult, Dispatch, Claim, ClaimResult, LeaseIdentity, WorkerToolApprovalRequest, ToolApprovalReceipt, ToolApproval, ToolApprovalPage, ToolApprovalDecision, RenewResult, EventBatch, Complete, RuntimeBinding, SandboxDispatchResult, ErrorResponse }

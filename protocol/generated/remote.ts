@@ -31,6 +31,11 @@ export type RemoteProtocol1 =
   | Claim
   | ClaimResult
   | LeaseIdentity
+  | WorkerToolApprovalRequest
+  | ToolApprovalReceipt
+  | ToolApproval
+  | ToolApprovalPage
+  | ToolApprovalDecision
   | RenewResult
   | EventBatch
   | Complete
@@ -42,6 +47,7 @@ export type TaskStatus = "draft" | RunStatus;
 export type RunStatus = "queued" | "running" | "cancel_requested" | "succeeded" | "failed" | "cancelled" | "reconcile";
 export type ArtifactPhase = "reserved" | "collecting" | "committed";
 export type ArtifactOutcome = "complete" | "partial";
+export type ToolApprovalState = "pending" | "allowed" | "denied";
 export type Outcome = "succeeded" | "failed" | "cancelled" | "reconcile";
 
 export interface TaskSpec {
@@ -318,6 +324,68 @@ export interface ClaimResult {
 export interface LeaseIdentity {
   generation: number;
   instance_id: Id;
+}
+export interface WorkerToolApprovalRequest {
+  generation: number;
+  instance_id: Id;
+  session_id: string;
+  tool_call_id: string;
+  operation: "shell";
+  workspace: Id;
+  workdir: string;
+  command: string;
+  sandbox_mode: "read-only" | "workspace-write";
+  enforcement: "required";
+  network: "deny";
+  [k: string]:
+    | {
+        [k: string]: unknown | undefined;
+      }
+    | number
+    | Id
+    | "shell"
+    | "read-only"
+    | "workspace-write"
+    | "required"
+    | "deny"
+    | undefined;
+}
+export interface ToolApprovalReceipt {
+  request_id: Id;
+  state: ToolApprovalState;
+}
+export interface ToolApproval {
+  session_id: string;
+  tool_call_id: string;
+  operation: "shell";
+  workspace: Id;
+  workdir: string;
+  command: string;
+  sandbox_mode: "read-only" | "workspace-write";
+  enforcement: "required";
+  network: "deny";
+  request_id: Id;
+  state: ToolApprovalState;
+  generation: number;
+  [k: string]:
+    | {
+        [k: string]: unknown | undefined;
+      }
+    | string
+    | "shell"
+    | "read-only"
+    | "workspace-write"
+    | "required"
+    | "deny"
+    | ToolApprovalState
+    | number
+    | undefined;
+}
+export interface ToolApprovalPage {
+  approvals: ToolApproval[];
+}
+export interface ToolApprovalDecision {
+  decision: "allowed" | "denied";
 }
 export interface RenewResult {
   cancel_requested: boolean;
