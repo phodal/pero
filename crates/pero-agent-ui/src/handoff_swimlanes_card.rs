@@ -8,8 +8,8 @@ use gpui_kit::*;
 use super::{
     duration, hue, inset_ring, lane_at, lane_busy, live_shadow, mix, over, pop_shadow, round_px, wash,
     shadow_of, status_name, tone, HandoffSwimlanesState, Kind, Lane, LaneKind, Node, Pick, Scene,
-    Skin, Status, BAD_BG, BAD_FG, BOX, EDGE, EDGE_NEXT, LABEL, LANES, LANE_H, RUN_BG, RUN_FG, WARN,
-    WARN_BG, WARN_FG,
+    Skin, Status, BAD_BG, BAD_FG, BOX, EDGE, EDGE_NEXT, FAINT, LABEL, LANES, LANE_H, RUN_BG, RUN_FG,
+    WARN, WARN_BG, WARN_FG,
 };
 use crate::gallery::Gallery;
 use crate::handoff_swimlanes_draw::*;
@@ -23,7 +23,6 @@ pub(super) fn node_el(node: &Node, state: &HandoffSwimlanesState, skin: &Skin, c
     let y = node.y;
     let w = node.w;
     let h = node.h;
-    let task = node.kind == Kind::Task;
     let body = div()
         .id(format!("hs-node-{id}"))
         .absolute()
@@ -40,14 +39,10 @@ pub(super) fn node_el(node: &Node, state: &HandoffSwimlanesState, skin: &Skin, c
         }));
     body.with_animations(format!("hs-in-{id}"), chain(delay, 360, ease), move |el, ix, t| {
         let u = if delay > 0 && ix == 0 { 0. } else { t };
-        if task {
-            let s = 0.94 + 0.06 * u;
-            let nw = w * s;
-            let nh = h * s;
-            el.opacity(u).left(px(x + (w - nw) * 0.5)).top(px(y - h * 0.5 + (h - nh) * 0.5)).w(px(nw)).h(px(nh))
-        } else {
-            el.opacity(u).top(px(y - h * 0.5 + (1. - u) * 4.))
-        }
+        let s = 0.94 + 0.06 * u;
+        let nw = w * s;
+        let nh = h * s;
+        el.opacity(u).left(px(x + (w - nw) * 0.5)).top(px(y - h * 0.5 + (h - nh) * 0.5)).w(px(nw)).h(px(nh))
     })
     .into_any_element()
 }
@@ -79,7 +74,7 @@ pub(super) fn node_dot(node: &Node, color: Hsla, cx: &mut Context<Gallery>) -> A
 fn node_face(node: &Node, open: bool, skin: &Skin) -> AnyElement {
     match node.kind {
         Kind::Task => task_face(node, open, skin),
-        Kind::Gate => gate_face(node, skin),
+        Kind::Gate => gate_face(node, open, skin),
         Kind::Start | Kind::End => event_face(node, skin),
     }
 }
@@ -112,7 +107,6 @@ fn task_face(node: &Node, open: bool, skin: &Skin) -> AnyElement {
         .px(px(10.))
         .flex()
         .items_center()
-        .gap(px(5.))
         .overflow_hidden()
         .rounded(px(skin.task_r))
         .bg(bg)
@@ -124,23 +118,27 @@ fn task_face(node: &Node, open: bool, skin: &Skin) -> AnyElement {
         let on = shadow_of(skin.clean, true);
         row = row.hover(move |el| el.shadow(on.clone()));
     }
+    let mut text = div().min_w(px(0.)).flex_1().line_clamp(2);
+    if node.status == Status::Skipped {
+        text = text.line_through();
+        if let Some(line) = text.text_style().strikethrough.as_mut() {
+            line.color = Some(hue(FAINT));
+        }
+    }
+    text = text.child(node.title);
+    let mut body = div().min_w(px(0.)).flex_1().flex().items_start().gap(px(5.));
     if node.status == Status::Active {
         let mark = if lane.logo {
             logo(12., 12., hue(skin.strong))
         } else {
             pixels(lane.id, &format!("box-{}", node.id), 12., 2.5, 1., true, hue(lane.color), lane.kind == LaneKind::Person)
         };
-        row = row.child(mark);
+        body = body.child(div().mt(px(1.5)).flex_shrink_0().child(mark));
     } else if let Some(mark) = status_mark(node.status) {
         let color = if node.status == Status::Done { node.color } else { fg };
-        row = row.child(glyph(mark, hue(color)));
+        body = body.child(div().mt(px(1.5)).flex_shrink_0().child(glyph(mark, hue(color))));
     }
-    if node.status == Status::Skipped {
-        row = row.child(div().flex_1().min_w(px(0.)).line_clamp(2).line_through().child(node.title));
-    } else {
-        row = row.child(div().flex_1().min_w(px(0.)).line_clamp(2).child(node.title));
-    }
-    row.into_any_element()
+    row.child(body.child(text)).into_any_element()
 }
 
 fn status_mark(status: Status) -> Option<Mark> {
@@ -153,12 +151,23 @@ fn status_mark(status: Status) -> Option<Mark> {
     }
 }
 
-fn gate_face(node: &Node, skin: &Skin) -> AnyElement {
+fn gate_chrome(skin: &Skin, on: bool) -> (Hsla, f32, Option<(f32, u32)>) {
+    if skin.clean && on {
+        (hue(0x00000024), 0.5, Some((2., 0x0000000f)))
+    } else if skin.clean {
+        (hue(0x0000000f), 0.5, Some((1., 0x0000000d)))
+    } else if on {
+        (hue(0xd6d6d6ff), 1., Some((2., 0x0000000f)))
+    } else {
+        (hue(skin.line), 1., Some((1., 0x0000000a)))
+    }
+}
+
+fn gate_face(node: &Node, open: bool, skin: &Skin) -> AnyElement {
     let waiting = node.status == Status::Waiting;
     let failed = node.status == Status::Failed;
     let fill = if waiting { over(WARN_BG) } else if failed { over(BAD_BG) } else { hue(BOX) };
-    let ring = if waiting { mix(WARN, 0.55) } else if skin.clean { hue(0x00000024) } else { hue(skin.line) };
-    let ring_w = if waiting { 1. } else if skin.clean { 0.5 } else { 1. };
+    let (ring, ring_w, shade) = if waiting { (mix(WARN, 0.55), 1., None) } else { gate_chrome(skin, open) };
     let glyph_color = if waiting { WARN_FG } else if failed { BAD_FG } else { skin.muted };
     let (label_bg, label_fg, label_shadow) = if waiting {
         (over(WARN_BG), WARN_FG, false)
@@ -177,7 +186,7 @@ fn gate_face(node: &Node, skin: &Skin) -> AnyElement {
             .left(px(-5.))
             .size(px(36.))
             .with_animation(format!("hs-ask-{id}"), Animation::new(Duration::from_millis(2000)).repeat(), move |el, t| {
-                el.child(diamond(fill, ring, ring_w, ask_amount(t), false))
+                el.child(diamond(fill, ring, ring_w, ask_amount(t), None))
             })
             .into_any_element()
     } else {
@@ -186,14 +195,11 @@ fn gate_face(node: &Node, skin: &Skin) -> AnyElement {
             .top(px(-5.))
             .left(px(-5.))
             .size(px(36.))
-            .child(diamond(fill, ring, ring_w, 0., true))
+            .child(diamond(fill, ring, ring_w, 0., shade))
             .into_any_element()
     };
     let mut label = div()
-        .absolute()
-        .top(px(30.))
-        .left(px(-35.))
-        .w(px(96.))
+        .max_w(px(96.))
         .h(px(18.))
         .px(px(skin.chip_px))
         .flex()
@@ -210,12 +216,20 @@ fn gate_face(node: &Node, skin: &Skin) -> AnyElement {
     if label_shadow {
         label = label.shadow(shadow_of(skin.clean, false));
     }
+    let label = div()
+        .absolute()
+        .top(px(30.))
+        .left(px(-35.))
+        .w(px(96.))
+        .flex()
+        .justify_center()
+        .child(label.child(node.title));
     div()
         .relative()
         .size_full()
         .child(gem)
         .child(div().absolute().inset_0().flex().items_center().justify_center().child(glyph_if(node.status, glyph_color)))
-        .child(label.child(node.title))
+        .child(label)
         .into_any_element()
 }
 
@@ -287,7 +301,7 @@ pub(super) fn lane_el(index: usize, lane: &Lane, _state: &HandoffSwimlanesState,
                         .text_ellipsis()
                         .font_weight(skin.title)
                         .text_color(hue(skin.ink))
-                        .line_height(px(18.))
+                        .line_height(px(20.))
                         .hover(move |el| el.text_color(strong))
                         .child(lane.name),
                 )
@@ -388,6 +402,9 @@ fn close_btn(skin: &Skin, cx: &mut Context<Gallery>) -> AnyElement {
     div()
         .id("hs-close")
         .ml_auto()
+        .mt(px(-2.))
+        .mr(px(-4.))
+        .mb(px(-2.))
         .size(px(22.))
         .flex_shrink_0()
         .rounded(px(5.))
@@ -512,7 +529,15 @@ fn flow_row(label: &str, arrow: bool, lanes: Vec<usize>, skin: &Skin) -> AnyElem
     for lane in lanes {
         tags = tags.child(who(lane, false, &format!("flow-{label}-{}", LANES[lane].id), 14., 2.5, 1.25, skin));
     }
-    let mut name = div().w(px(40.)).h(px(18.)).flex().items_center().gap(px(3.)).text_color(hue(skin.muted)).child(label.to_string());
+    let mut name = div()
+        .w(px(40.))
+        .h(px(18.))
+        .flex()
+        .items_center()
+        .gap(px(3.))
+        .line_height(px(18.))
+        .text_color(hue(skin.muted))
+        .child(label.to_string());
     if arrow {
         name = name.child(glyph(Mark::Arrow, hue(skin.muted)));
     }
@@ -627,10 +652,9 @@ fn lane_card(index: usize, scene: &Scene, skin: &Skin, cx: &mut Context<Gallery>
     }
     body.child(
         div()
-            .flex()
-            .flex_wrap()
-            .gap_x(px(12.))
-            .gap_y(px(6.))
+            .grid()
+            .grid_cols(2)
+            .gap(px(6.))
             .pt(px(8.))
             .border_t(px(0.5))
             .border_color(hue(skin.line))
@@ -644,7 +668,7 @@ fn lane_card(index: usize, scene: &Scene, skin: &Skin, cx: &mut Context<Gallery>
 
 fn stat(label: &str, value: usize, skin: &Skin) -> AnyElement {
     div()
-        .w(px(108.))
+        .min_w(px(0.))
         .child(div().text_size(px(11.)).line_height(px(14.)).text_color(hue(skin.muted)).child(label.to_string()))
         .child(div().font_weight(FontWeight::MEDIUM).text_color(hue(skin.ink)).child(value.to_string()))
         .into_any_element()

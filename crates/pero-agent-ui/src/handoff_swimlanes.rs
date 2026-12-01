@@ -30,6 +30,7 @@ const WARN_FG: u32 = 0xb25e00ff;
 const WARN_BG: u32 = 0xff9c0029;
 const BAD_FG: u32 = 0xd72400da;
 const BAD_BG: u32 = 0xf52b0018;
+const FAINT: u32 = 0x00000045;
 const RUN_FG: u32 = 0x006dcbf2;
 const RUN_BG: u32 = 0x0060e214;
 const OK_FG: u32 = 0x007d2ee0;

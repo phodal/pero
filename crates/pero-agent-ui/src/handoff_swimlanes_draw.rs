@@ -206,9 +206,11 @@ pub(super) fn comet_board(pts: Vec<(f32, f32)>, travel: f32, color: Hsla, w: f32
             }
             let len = path_len(&pts);
             let head = travel.clamp(0., 1.) * len;
-            let tail = (head - 56.).max(0.);
-            paint_span(window, bounds.origin, &pts, tail, head, 1.5, color.opacity(0.34), false);
-            paint_span(window, bounds.origin, &pts, (head - 14.).max(tail), head, 1.5, color.opacity(0.62), false);
+            let reach = 56.;
+            for step in 1..=8 {
+                let span = reach * (step as f32) / 8.;
+                paint_span(window, bounds.origin, &pts, (head - span).max(0.), head, 1.5, color.opacity(0.24), false);
+            }
         },
     )
     .w(px(w))
@@ -488,10 +490,10 @@ pub(super) fn glyph(kind: Mark, color: Hsla) -> AnyElement {
 
 pub(super) fn ask_amount(t: f32) -> f32 {
     let p = if t < 0.5 { t * 2. } else { (1. - t) * 2. };
-    p * (1. - p) * 4.
+    ease_io(p)
 }
 
-pub(super) fn diamond(fill: Hsla, ring: Hsla, ring_w: f32, halo: f32, soft: bool) -> AnyElement {
+pub(super) fn diamond(fill: Hsla, ring: Hsla, ring_w: f32, halo: f32, shade: Option<(f32, u32)>) -> AnyElement {
     canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
@@ -500,21 +502,23 @@ pub(super) fn diamond(fill: Hsla, ring: Hsla, ring_w: f32, halo: f32, soft: bool
             let map = |x: f32, y: f32| point(px(ox + x), px(oy + y));
             let cx = 18.;
             let cy = 18.;
-            if soft {
-                let mut shade = PathBuilder::fill();
-                diamond_path(&mut shade, &map, cx, cy + 1., 9., 3.);
-                paint(shade, hue(0x0000000f), window);
+            if let Some((drop_y, drop_color)) = shade {
+                let mut shade_path = PathBuilder::fill();
+                diamond_path(&mut shade_path, &map, cx, cy + drop_y, 9., 3.);
+                paint(shade_path, hue(drop_color), window);
             }
             if halo > 0.02 {
-                let mut glow = pen(1.5, true);
-                diamond_path(&mut glow, &map, cx, cy, 9. + halo * 3.2, 3.);
-                paint(glow, ring.opacity(halo * 0.55), window);
+                let spread = 1. + 3. * halo;
+                let mut glow = PathBuilder::fill();
+                diamond_path(&mut glow, &map, cx, cy, 9. + spread, 3. + spread);
+                paint(glow, ring.opacity((1. - halo).clamp(0., 1.)), window);
             }
             let mut body = PathBuilder::fill();
             diamond_path(&mut body, &map, cx, cy, 9., 3.);
             paint(body, fill, window);
-            let mut edge = pen(ring_w.max(0.5), true);
-            diamond_path(&mut edge, &map, cx, cy, 9., 3.);
+            let edge_r = ring_w.max(0.5);
+            let mut edge = pen(edge_r, true);
+            diamond_path(&mut edge, &map, cx, cy, 9. + edge_r * 0.5, 3. + edge_r * 0.5);
             paint(edge, ring, window);
         },
     )
