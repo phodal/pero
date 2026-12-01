@@ -1,0 +1,14 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "toolapproval",
+    srcs = ["approval.go"],
+    importpath = "github.com/phodal/pero/server/internal/toolapproval",
+    visibility = ["//server:__subpackages__"],
+)
+
+go_test(
+    name = "toolapproval_test",
+    srcs = ["approval_test.go"],
+    embed = [":toolapproval"],
+)
