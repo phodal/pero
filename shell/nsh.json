@@ -12,6 +12,7 @@
       ]
     },
     "picker": true,
+    "clipboard": true,
     "fs": { "read": ["${dataDir}"], "write": ["${dataDir}"] },
     "webview": { "hosts": [] },
     "openUrl": { "schemes": ["https"] }
