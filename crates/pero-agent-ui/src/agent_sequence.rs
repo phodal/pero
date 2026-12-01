@@ -350,27 +350,31 @@ fn face(actor: usize, busy: bool, color: u32, play: u32, skin: &Skin) -> AnyElem
             .rounded(px(0.75))
             .bg(hue(color));
         let drawn = if busy && ACTORS[actor].kind != Kind::Person {
-            let delay = pixel_delay(cell);
-            bit.with_animation(
-                format!("asq-px-{play}-{actor}-{cell}"),
-                Animation::new(Duration::from_millis(1200)).repeat(),
-                move |el, t| {
-                    let shifted = (t - delay / 1200.).rem_euclid(1.);
-                    let half = if shifted < 0.5 {
-                        shifted * 2.
-                    } else {
-                        (shifted - 0.5) * 2.
-                    };
-                    let eased = ease_io(half);
-                    let opacity = if shifted < 0.5 {
-                        1. - 0.8 * eased
-                    } else {
-                        0.2 + 0.8 * eased
-                    };
-                    el.opacity(opacity)
-                },
-            )
-            .into_any_element()
+            if !on {
+                bit.opacity(0.16).into_any_element()
+            } else {
+                let delay = pixel_delay(cell);
+                bit.with_animation(
+                    format!("asq-px-{play}-{actor}-{cell}"),
+                    Animation::new(Duration::from_millis(1200)).repeat(),
+                    move |el, t| {
+                        let shifted = (t - delay / 1200.).rem_euclid(1.);
+                        let half = if shifted < 0.5 {
+                            shifted * 2.
+                        } else {
+                            (shifted - 0.5) * 2.
+                        };
+                        let eased = ease_io(half);
+                        let opacity = if shifted < 0.5 {
+                            1. - 0.8 * eased
+                        } else {
+                            0.2 + 0.8 * eased
+                        };
+                        el.opacity(opacity)
+                    },
+                )
+                .into_any_element()
+            }
         } else {
             bit.opacity(if on { 1. } else { 0. }).into_any_element()
         };
