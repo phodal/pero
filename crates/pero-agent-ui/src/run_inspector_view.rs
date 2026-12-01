@@ -4,14 +4,14 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::agent_tree_draw::{
-    Chevron, Dot, Logo, Seg, Skin, Stamp, Tool, Wire, chevron, hue, logo as logo_el, node_shadow,
-    paint_wires, stamp, tile_shadow, tool_mark,
+    chevron, hue, logo as logo_el, node_shadow, paint_wires, stamp, tile_shadow, tool_mark,
+    Chevron, Dot, Logo, Seg, Skin, Stamp, Tool, Wire,
 };
 use super::gallery::Gallery;
 use super::run_inspector::{
-    AGENTS, Agent, BESIDE, Bars, CALLS, CANVAS, Call, Mark, RunInspectorState, alive, calls_of,
-    card_cost, card_lift, card_w, clip, done_at, dur_card, dur_fact, elapsed_sec, kid_x, link_of,
-    money, natural_h, rise_of, started_count,
+    alive, calls_of, card_cost, card_lift, card_w, clip, done_at, dur_card, dur_fact, elapsed_sec,
+    kid_x, link_of, money, natural_h, rise_of, started_count, Agent, Bars, Call, Mark,
+    RunInspectorState, AGENTS, BESIDE, CALLS, CANVAS,
 };
 
 pub(crate) fn tree(
@@ -126,7 +126,7 @@ fn wires_of(
         reveals.push(reveal);
     }
     wires.push(Wire {
-        segs: vec![Seg::M(cx, y0), Seg::L(cx, (mid - 8.).max(y0))],
+        segs: vec![Seg::M(cx, y0), Seg::L(cx, mid.max(y0))],
         color: skin.link,
         width: skin.link_w,
         reveal: stem,
@@ -192,6 +192,12 @@ fn paint_dash(
     }
 }
 
+fn stop(color: Hsla, at: f32) -> LinearColorStop {
+    LinearColorStop {
+        color,
+        percentage: at,
+    }
+}
 fn stroke(width: f32) -> PathBuilder {
     let mut path = PathBuilder::stroke(px(width.max(0.4)));
     if let PathStyle::Stroke(opt) = &mut path.style {
@@ -202,9 +208,7 @@ fn stroke(width: f32) -> PathBuilder {
 }
 
 fn dot_el(x: f32, y: f32, skin: &Skin, alpha: f32) -> AnyElement {
-    let fill = skin.paper;
-    let color = skin.link;
-    let w = skin.link_w;
+    let (fill, color, w) = (skin.paper, skin.link, skin.link_w);
     canvas(
         move |_, _, _| {},
         move |bounds, _, window, _| {
@@ -307,7 +311,8 @@ fn face_el(
             .child(top)
             .child(div().mt(px(6.)).child(task));
         if let Some(trace) = trace {
-            col = col.child(div().pt(px(8.)).child(trace));
+            let wide = div().pt(px(8.)).ml(px(-6.)).w(px(card_w(true) - 8.));
+            col = col.child(wide.child(trace));
         }
         col.child(div().mt(px(6.)).child(meta)).into_any_element()
     } else {
@@ -509,6 +514,7 @@ fn meta_row(
                 .line_height(px(h))
                 .px(px(4.))
                 .pl(px(6.))
+                .when(!skin.clean, |el| el.mr(px(-2.)))
                 .rounded(px(if skin.clean { 5. } else { 999. }))
                 .flex()
                 .items_center()
@@ -584,7 +590,6 @@ fn trace_el(
                 .id(format!("rin-more-{}-{agent}", state.wave))
                 .h(px(h))
                 .line_height(px(h))
-                .mt(px(1.))
                 .px(px(4.))
                 .ml(px(2.))
                 .rounded(px(if skin.clean { 5. } else { 6. }))
@@ -603,9 +608,11 @@ fn trace_el(
                 .into_any_element(),
         );
     }
-    let mut trace = div().w_full().flex().flex_col().children(rows);
+    let mut trace = div().w_full().flex().flex_col().gap(px(1.)).children(rows);
     if skin.clean {
-        trace = trace.border_t_1().border_color(skin.line).pt(px(6.));
+        trace = trace
+            .pt(px(6.))
+            .shadow(vec![BoxShadow::new(px(0.), px(0.5), skin.line).inset()]);
     } else {
         trace = trace
             .p(px(4.))
@@ -658,6 +665,7 @@ fn call_row(
     };
     let name_color = if open { skin.ink } else { skin.text };
     let hover_bg = ink.hover;
+    let clear = Hsla { a: 0., ..edge };
     let mut bar = div()
         .absolute()
         .left(px(bar_x))
@@ -666,6 +674,9 @@ fn call_row(
         .h(px(8.))
         .rounded(px(3.))
         .bg(fill)
+        .shadow(vec![BoxShadow::new(px(0.), px(0.), edge)
+            .spread_radius(px(0.5))
+            .inset()])
         .overflow_hidden();
     if running {
         let shine_x = -40. + sheen_phase * (bar_w + 80.);
@@ -675,7 +686,7 @@ fn call_row(
                 div()
                     .absolute()
                     .left(px(shine_x))
-                    .top(px(0.))
+                    .top_0()
                     .w(px(40.))
                     .h(px(8.))
                     .bg(sheen),
@@ -687,11 +698,15 @@ fn call_row(
                     .top(px(0.))
                     .w(px(6.))
                     .h(px(8.))
-                    .bg(edge),
+                    .rounded(px(3.))
+                    .bg(linear_gradient(90., stop(clear, 0.), stop(edge, 1.))),
             );
     }
+    let group = format!("rin-row-{}-{id}", state.wave);
+    let row_ink = skin.ink;
     let mut head = div()
-        .id(format!("rin-row-{}-{id}", state.wave))
+        .id(group.clone())
+        .group(group.clone())
         .h(px(row_h))
         .px(px(6.))
         .rounded(px(if skin.clean { 6. } else { 8. }))
@@ -714,8 +729,10 @@ fn call_row(
                 .text_ellipsis()
                 .whitespace_nowrap()
                 .text_size(px(if skin.clean { 12. } else { 12.5 }))
-                .line_height(px(16.))
+                .h(px(row_h))
+                .line_height(px(row_h))
                 .text_color(name_color)
+                .group_hover(group, move |el| el.text_color(row_ink))
                 .child(call.name.to_string()),
         )
         .child(
@@ -737,7 +754,7 @@ fn call_row(
                 .items_center()
                 .justify_end()
                 .flex_shrink_0()
-                .text_size(px(12.))
+                .text_size(px(if skin.clean { 12. } else { 12.5 }))
                 .line_height(px(row_h))
                 .text_color(if failed { skin.bad_fg } else { skin.muted })
                 .child(took),
@@ -802,7 +819,7 @@ fn detail_el(
         .child(
             div()
                 .flex()
-                .items_center()
+                .items_baseline()
                 .gap(px(8.))
                 .child(
                     div()
@@ -813,7 +830,7 @@ fn detail_el(
                         .whitespace_nowrap()
                         .font_family("Menlo")
                         .text_size(px(11.))
-                        .line_height(px(16.))
+                        .line_height(px(lh))
                         .text_color(skin.muted)
                         .child(call.head.to_string()),
                 )
@@ -821,7 +838,7 @@ fn detail_el(
                     div()
                         .flex_shrink_0()
                         .text_size(px(11.))
-                        .line_height(px(16.))
+                        .line_height(px(lh))
                         .font_weight(if failed {
                             FontWeight::MEDIUM
                         } else {
@@ -838,13 +855,12 @@ fn detail_el(
             div()
                 .flex()
                 .items_center()
-                .gap(px(4.))
                 .overflow_hidden()
                 .child(
                     div()
                         .flex_shrink_0()
                         .text_size(px(11.))
-                        .line_height(px(16.))
+                        .line_height(px(lh))
                         .text_color(ink.faint)
                         .child(label),
                 )
@@ -857,9 +873,9 @@ fn detail_el(
                         .whitespace_nowrap()
                         .font_family("Menlo")
                         .text_size(px(11.))
-                        .line_height(px(16.))
+                        .line_height(px(lh))
                         .text_color(skin.muted)
-                        .child(call.args.to_string()),
+                        .child(format!(" {}", call.args)),
                 ),
         );
     }
@@ -922,7 +938,7 @@ fn paint_glyph(bounds: Bounds<Pixels>, kind: u8, color: Hsla, window: &mut Windo
             paint(ring, color, window);
             let mut handle = stroke(2.2 * s);
             handle.move_to(at(16., 16.));
-            handle.line_to(at(20.5, 20.5));
+            handle.line_to(at(20., 20.));
             paint(handle, color, window);
         }
         1 => {
