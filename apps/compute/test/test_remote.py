@@ -44,6 +44,13 @@ class RemoteComputeTests(unittest.TestCase):
         request = RemoteRequest.parse(valid, [cluster])
         self.assertEqual(request.cluster, cluster)
         self.assertEqual(request.wire()['cluster']['host'], 'lab')
+        slurm = ClusterDraft('Scheduler', 'login', partition='science', id='cluster-' + 'b' * 32, scheduler='slurm')
+        benchmark = {'operation': 'prepare', 'clusterId': slurm.id, 'method': 'openfoam-poiseuille-v1'}
+        self.assertEqual(RemoteRequest.parse(benchmark, [slurm]).wire()['operation'], 'prepare_hpc')
+        for invalid in [{**benchmark, 'method': 'other'}, {**benchmark, 'samples': 1000},
+                        {**benchmark, 'clusterId': cluster.id}, {**valid, 'clusterId': slurm.id}]:
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                RemoteRequest.parse(invalid, [cluster, slurm])
 
     def test_authenticated_http_forwards_to_host_without_credential_or_command_input(self):
         with TemporaryDirectory() as directory, HostFixture() as host:
