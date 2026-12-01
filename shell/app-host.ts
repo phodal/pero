@@ -458,7 +458,7 @@ export async function connectAppHost(input: string, token: string) {
     return response.json();
   };
   const me: Identity = await (await get('me')).json();
-  if (me.role !== 'client' || !Array.isArray(me.projects)) {
+  if (me?.role !== 'client' || typeof me.id !== 'string' || !me.id.trim() || !Array.isArray(me.projects)) {
     throw new Error('This server did not return a project client identity.');
   }
 
@@ -496,6 +496,8 @@ export async function connectAppHost(input: string, token: string) {
   });
   const part = encodeURIComponent;
   return {
+    origin,
+    clientId: me.id,
     name: me.name,
     projects: me.projects,
     async tasks(project: string) {

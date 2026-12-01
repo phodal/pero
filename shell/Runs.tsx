@@ -1,10 +1,11 @@
-import { Image, Scroll, signal, Text, View } from 'nsh';
+import { Image, Scroll, signal, Storage, Text, View } from 'nsh';
 import { Button } from 'nsh/base';
 import fileText from './assets/icons.generated/file-text.svg';
 import {
   retainedObserveCursor, taskFromDispatch, taskFromRun, type AppHost, type Artifact, type ArtifactFile,
-  type Detail, type Run, type RunDraft, type RunObservation, type Task, type Worker,
+  type Detail, type Run, type RunObservation, type Task, type Worker,
 } from './app-host';
+import { blankRunInput, restoreRunDraft, runDraftKey, submittedRun, type DeviceRunDraft, type RunDraftInput } from './run-draft';
 import { PaperReader, type PaperSource } from './PaperReader';
 import { paperDocument } from './reader/document';
 import {
@@ -20,8 +21,6 @@ const fields = [
   ['workspaceKey', 'Worker workspace'],
   ['agentId', 'Worker agent'],
 ] as const;
-type Fields = Pick<RunDraft, typeof fields[number][0]>;
-const empty: Fields = { title: '', prompt: '', acceptance: '', workspaceKey: '', agentId: '' };
 
 const runSections = ['Uncertain outcome', 'In progress', 'Recent results', 'Tasks'] as const;
 const runSection: Record<Task['state'], typeof runSections[number]> = {
@@ -48,55 +47,152 @@ export function Runs(props: {
   wide: boolean; backLabel?: string; viewer?: PaperSource; setViewer: (source: PaperSource | undefined) => void;
 }) {
   const form = signal<'create' | 'existing' | ''>('');
-  const input = signal(empty);
+  const key = runDraftKey(props.host.origin, props.host.clientId, props.project);
+  const draft = signal<DeviceRunDraft>();
+  const input = () => draft()?.input ?? blankRunInput;
+  const restoring = signal(true);
+  const readError = signal('');
+  const damagedDraft = signal(false);
+  const saveError = signal('');
+  const saving = signal(false);
+  const confirmForget = signal(false);
+  const pending = () => !!draft()?.requestId;
   const workers = signal<Worker[]>();
   const worker = signal<Worker>();
   const submitting = signal(false);
   const acting = signal(false);
   const error = signal('');
   const actionError = signal('');
-  let requestId: string | undefined;
+  let existingRequestId: string | undefined;
   let cancelRequestId: string | undefined;
   let releaseRequestId: string | undefined;
 
+  async function restore() {
+    restoring.set(true);
+    readError.set('');
+    damagedDraft.set(false);
+    let read = false;
+    try {
+      const contents = await Storage.getItem(key);
+      read = true;
+      draft.set(restoreRunDraft(contents));
+    } catch {
+      damagedDraft.set(read);
+      readError.set(read ? 'The saved draft is damaged.' : 'The saved run draft could not be read on this device.');
+    } finally {
+      restoring.set(false);
+    }
+  }
+  void restore();
+
+  function editDraft(changes: Partial<RunDraftInput>) {
+    if (pending() || submitting() || readError() || restoring()) return;
+    const next: DeviceRunDraft = { input: { ...input(), ...changes }, requestId: null };
+    draft.set(next);
+    saving.set(true);
+    // NSH storage applies writes in call order as the researcher edits.
+    void Storage.setItem(key, JSON.stringify(next)).then(
+      () => { if (draft() === next) saveError.set(''); },
+      () => { if (draft() === next) saveError.set('Could not save the draft on this device.'); },
+    ).finally(() => { if (draft() === next) saving.set(false); });
+  }
+
+  async function discard() {
+    if (submitting()) return;
+    submitting.set(true);
+    try {
+      await Storage.removeItem(key);
+      draft.set(undefined);
+      readError.set('');
+      damagedDraft.set(false);
+      saving.set(false);
+      saveError.set('');
+      confirmForget.set(false);
+      form.set('');
+    } catch {
+      saveError.set('Could not remove the saved draft.');
+    } finally {
+      submitting.set(false);
+    }
+  }
+
   async function openForm(mode: 'create' | 'existing') {
-    if (form() !== mode) requestId = undefined;
+    if (form() !== mode) {
+      existingRequestId = undefined;
+      worker.set(undefined);
+    }
     form.set(mode);
     error.set('');
+    workers.set(undefined);
+    if (mode === 'create' && pending()) return;
     try {
-      workers.set(await props.host.workers(props.project));
+      const available = await props.host.workers(props.project);
+      workers.set(available);
+      if (mode === 'existing') worker.set(available.find(machine => machine.id === worker()?.id));
     } catch (err) {
       error.set(err instanceof Error ? err.message : 'Could not load workers.');
     }
   }
 
   function selectWorker(machine: Worker) {
-    worker.set(machine);
+    if (form() === 'existing') {
+      worker.set(machine);
+      return;
+    }
     const placement = (machine.available_capabilities ?? machine.capabilities ?? [])
       .find(capability => capability.project_id === props.project);
-    input.update(draft => ({ ...draft, workspaceKey: placement?.workspace_key ?? '', agentId: placement?.agent_id ?? '' }));
+    editDraft({ workerId: machine.id, workspaceKey: placement?.workspace_key ?? '', agentId: placement?.agent_id ?? '' });
   }
 
   async function dispatch() {
-    const machine = worker();
-    if (!machine || submitting()) return;
+    if (submitting()) return;
     submitting.set(true);
     error.set('');
-    requestId ??= crypto.randomUUID();
     try {
       if (form() === 'existing') {
         const task = props.detail?.task;
-        if (!task) {
-          error.set('Select a task to dispatch.');
+        const machine = worker();
+        if (!task || !machine) return;
+        existingRequestId ??= crypto.randomUUID();
+        show(taskFromRun(task, await props.host.dispatchTask(task.id, machine.id, existingRequestId)));
+        existingRequestId = undefined;
+      } else {
+        const current = draft();
+        if (!current) return;
+        const request = submittedRun(current, current.requestId ?? crypto.randomUUID());
+        const submitted = { input: current.input, requestId: request.requestId };
+        // Keep the exact request before the POST can reach the control plane.
+        try {
+          await Storage.setItem(key, JSON.stringify(submitted));
+        } catch {
+          saveError.set('Could not save the request on this device. Dispatch was not sent.');
           return;
         }
-        show(taskFromRun(task, await props.host.dispatchTask(task.id, machine.id, requestId)));
-      } else {
-        const draft = { ...input(), workerId: machine.id, requestId };
-        show(taskFromDispatch(draft, await props.host.dispatch(props.project, draft)));
-        input.set(empty);
+        draft.set(submitted);
+        saving.set(false);
+        saveError.set('');
+        let receipt;
+        try {
+          receipt = await props.host.dispatch(props.project, request);
+        } catch (err) {
+          // These decisions precede a committed dispatch in the control plane.
+          const code = err && typeof err === 'object' && 'code' in err ? err.code : undefined;
+          if (code === 'invalid' || code === 'worker_busy' || code === 'worker_unavailable' || code === 'no_enrolled_machine') {
+            const editable = { input: current.input, requestId: null };
+            await Storage.setItem(key, JSON.stringify(editable));
+            draft.set(editable);
+            await openForm('create');
+          }
+          throw err;
+        }
+        show(taskFromDispatch(request, receipt));
+        try {
+          await Storage.removeItem(key);
+          draft.set(undefined);
+        } catch {
+          actionError.set('Run confirmed. This device could not clear the saved request. Checking it again opens the same run.');
+        }
       }
-      requestId = undefined;
       worker.set(undefined);
       form.set('');
       void props.refreshTasks();
@@ -185,7 +281,8 @@ export function Runs(props: {
                     accessibilityLabel={props.listLoading ? undefined : 'Refresh runs'}
                     disabled={props.listLoading} plain onPress={props.refreshTasks} />
                 </If>
-                <Action text="New run" primary onPress={() => openForm('create')} />
+                <Action text={pending() ? 'Check dispatch' : draft() ? 'Resume draft' : 'New run'} primary
+                  disabled={restoring()} onPress={() => openForm('create')} />
               </View>
             }>
               <Action text={form() === 'existing' ? 'Back to task' : form() === 'create' ? 'Back to runs' : backLabel()}
@@ -283,25 +380,58 @@ export function Runs(props: {
             <If when={form() === 'existing'}>
               <If when={props.detail}>{(selected) => <Label text={selected().task.title} bold />}</If>
             </If>
-            <Label text="Execution machine" bold />
-            <If when={!workers() && !error()}><Label text="Loading machines…" tone="muted" /></If>
-            <If when={workers()?.length === 0}><Label text="No enabled machines are registered for this project." tone="muted" /></If>
-            <Each of={workers()} key={(machine) => machine.id}>{(machine) =>
-              <Action text={machine().name} selected={worker()?.id === machine().id} onPress={() => selectWorker(machine())}
-                disabled={submitting()} />
-            }</Each>
-            <Action text="Refresh machines" onPress={() => openForm(form() === 'existing' ? 'existing' : 'create')}
-              disabled={submitting()} />
-            <If when={form() !== 'existing'}>
-              <Each of={fields}>{(field) =>
-                <Field name={field()[1]} value={input()[field()[0]]} multiline={field()[0] === 'prompt' || field()[0] === 'acceptance'}
-                  set={value => input.update(current => ({ ...current, [field()[0]]: value }))} />
-              }</Each>
+            <If when={form() === 'create' && readError()} else={
+              <If when={form() === 'create' && pending()} else={
+                <>
+                  <Label text="Execution machine" bold />
+                  <If when={!workers() && !error()}><Label text="Loading machines…" tone="muted" /></If>
+                  <If when={workers()?.length === 0}><Label text="No enabled machines are registered for this project." tone="muted" /></If>
+                  <Each of={workers()} key={(machine) => machine.id}>{(machine) =>
+                    <Action text={machine().name}
+                      selected={machine().id === (form() === 'existing' ? worker()?.id : input().workerId)}
+                      onPress={() => selectWorker(machine())} disabled={submitting()} />
+                  }</Each>
+                  <If when={form() !== 'existing' && workers() && input().workerId && !workers()?.some(w => w.id === input().workerId)}>
+                    <Label text="The saved machine is no longer available. Choose another machine." tone="error" />
+                  </If>
+                  <Action text="Refresh machines" onPress={() => openForm(form() === 'existing' ? 'existing' : 'create')}
+                    disabled={submitting()} />
+                  <If when={form() !== 'existing'}>
+                    <Each of={fields}>{(field) =>
+                      <Field name={field()[1]} value={input()[field()[0]]} multiline={field()[0] === 'prompt' || field()[0] === 'acceptance'}
+                        set={value => editDraft({ [field()[0]]: value })} />
+                    }</Each>
+                  </If>
+                  <Action text={submitting() ? 'Dispatching…' : form() === 'existing' ? 'Dispatch this task' : 'Dispatch run'} primary
+                    onPress={dispatch} disabled={submitting() || (form() === 'existing' ? !worker() :
+                      !workers()?.some(w => w.id === input().workerId) || fields.some(([key]) => !input()[key].trim()))} />
+                  <If when={form() === 'create' && draft()}>
+                    <If when={!saveError()}><Label text={saving() ? 'Saving draft…' : 'Draft saved on this device.'} tone="muted" /></If>
+                    <Action text="Discard draft" plain disabled={submitting()} onPress={discard} />
+                  </If>
+                </>
+              }>
+                <Label text="Dispatch receipt pending" bold />
+                <Label text="Retry sends the saved request and recovers its original run if it was accepted." tone="muted" />
+                <DetailValue label="Execution machine" value={input().workerId} />
+                <Each of={fields}>{(field) => <DetailValue label={field()[1]} value={input()[field()[0]]} />}</Each>
+                <Action text={submitting() ? 'Checking dispatch…' : 'Retry dispatch'} primary disabled={submitting()} onPress={dispatch} />
+                <Action text="Forget local request" plain disabled={submitting()} onPress={() => confirmForget.set(true)} />
+              </If>
+            }>
+              <Label text={readError()} tone="error" />
+              <Action text="Retry reading draft" disabled={restoring()} onPress={restore} />
+              <If when={damagedDraft()}><Action text="Forget damaged draft" plain onPress={() => confirmForget.set(true)} /></If>
             </If>
+            <DetailsSheet title="Forget local request" open={confirmForget()} close={() => confirmForget.set(false)}>
+              <Label text="A worker may already be running this request. Forgetting it removes its recovery information from this device. Check Runs before submitting a new run." />
+              <Action text="Forget this request" disabled={submitting()} onPress={discard} />
+            </DetailsSheet>
             <If when={error()}><Label text={error()} tone="error" /></If>
-            <Action text={submitting() ? 'Dispatching…' : form() === 'existing' ? 'Dispatch this task' : 'Dispatch run'} primary
-              onPress={dispatch}
-              disabled={submitting() || !worker() || (form() !== 'existing' && fields.some(([key]) => !input()[key].trim()))} />
+            <If when={form() === 'create' && saveError()}>
+              <Label text={saveError()} tone="error" />
+              <If when={!pending() && draft()}><Action text="Retry saving draft" plain onPress={() => editDraft({})} /></If>
+            </If>
           </View>
         </If>
       </View>
