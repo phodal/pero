@@ -36,25 +36,13 @@ type AcceleratorNeed struct {
 	MemoryMiB uint32 `json:"memory_mib"`
 }
 
-// DataResidence names an authorized dataset version. The location is not copied.
-type DataResidence struct {
-	Project  string `json:"project"`
-	Version  string `json:"version"`
-	Location string `json:"location"`
-}
-
-// RunSharing is optional. A missing sharing block is an ordinary run.
-// A present block with an unknown quota is not unlimited.
-type RunSharing struct {
-	Quota *int           `json:"quota,omitempty"`
-	Data  *DataResidence `json:"data,omitempty"`
-}
-
 // AcceleratorObservation is the worker probe. Unknown is not GPU eligibility.
 type AcceleratorObservation struct {
 	Availability string  `json:"availability"`
 	Backend      string  `json:"backend"`
 	MemoryMiB    *uint32 `json:"memory_mib"`
+	Model        *string `json:"model,omitempty"`
+	Driver       *string `json:"driver,omitempty"`
 }
 
 // Source records provider goal data, never an execution grant or acceptance.
@@ -117,21 +105,22 @@ type RemoteExecution struct {
 	WorkingDirectory string `json:"working_directory"`
 }
 type Run struct {
-	RemoteExecution *RemoteExecution   `json:"remote_execution,omitempty"`
-	DesktopProfile  RunDesktopProfile  `json:"desktop_profile,omitempty"`
-	DesktopHandoff  *RunDesktopHandoff `json:"desktop_handoff,omitempty"`
-	ID              string             `json:"id"`
-	TaskID          string             `json:"task_id"`
-	Generation      int64              `json:"generation"`
-	WorkerID        string             `json:"worker_id,omitempty"`
-	InstanceID      string             `json:"instance_id,omitempty"`
-	Status          string             `json:"status"`
-	LeaseExpiresAt  *time.Time         `json:"lease_expires_at,omitempty"`
-	Spec            Spec               `json:"spec"`
-	Summary         string             `json:"summary"`
-	targetWorkerID  string
-	reconciliation  *RunReconciliation
-	createdAt       time.Time
+	RemoteExecution  *RemoteExecution   `json:"remote_execution,omitempty"`
+	DesktopProfile   RunDesktopProfile  `json:"desktop_profile,omitempty"`
+	DesktopHandoff   *RunDesktopHandoff `json:"desktop_handoff,omitempty"`
+	ID               string             `json:"id"`
+	TaskID           string             `json:"task_id"`
+	Generation       int64              `json:"generation"`
+	WorkerID         string             `json:"worker_id,omitempty"`
+	InstanceID       string             `json:"instance_id,omitempty"`
+	Status           string             `json:"status"`
+	LeaseExpiresAt   *time.Time         `json:"lease_expires_at,omitempty"`
+	Spec             Spec               `json:"spec"`
+	ComputeAdmission *ComputeAdmission  `json:"compute_admission,omitempty"`
+	Summary          string             `json:"summary"`
+	targetWorkerID   string
+	reconciliation   *RunReconciliation
+	createdAt        time.Time
 }
 
 type Worker struct {
