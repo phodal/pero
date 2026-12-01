@@ -113,7 +113,8 @@ fn head(state: &ToolAccessMapState, sk: &Skin) -> AnyElement {
                     .text_color(draw::hue(sk.brand_fg))
                     .font_features(nums())
                     .child(draw::spinner(10. * scale, phase, draw::hue(sk.brand_fg)))
-                    .child(format!("{} running", state.live_n)),
+                    .child(state.live_n.to_string())
+                    .child("running"),
             ),
         )
         .child(
@@ -159,7 +160,7 @@ fn tabs(state: &ToolAccessMapState, sk: &Skin, cx: &mut Context<Gallery>) -> Any
                     g.tool_access_map.pick_agent(index);
                     cx.notify();
                 }))
-                .child(avatar(sk.av_tab, sk.av_tab_r, 11., agent.mark, draw::hue(sk.text), sk.clean))
+                .child(avatar(sk.av_tab, sk.av_tab_r, 11., agent.mark, draw::hue(sk.strong), sk.clean))
                 .child(
                     div().max_w(px(160.)).overflow_hidden().text_ellipsis().whitespace_nowrap().child(agent.name),
                 ),
@@ -230,7 +231,7 @@ fn card(state: &ToolAccessMapState, sk: &Skin, placed: &draw::Place) -> AnyEleme
         .opacity(pop.max(0.001))
         .child(
             div().pt(px(10.)).px(px(10.)).pb(px(9.)).opacity(swap.max(0.001)).mt(px((1. - swap) * 10.)).flex().flex_col().gap(px(6.)).child(
-                div().h(px(30.)).flex().items_center().gap(px(8.)).min_w_0().child(avatar(22., 6., 13., agent.mark, draw::hue(sk.text), sk.clean)).child(
+                div().h(px(30.)).flex().items_center().gap(px(8.)).min_w_0().child(avatar(22., 6., 13., agent.mark, draw::hue(sk.strong), sk.clean)).child(
                     div().flex_1().min_w_0().flex().flex_col().child(
                         div().h(px(16.)).overflow_hidden().text_ellipsis().whitespace_nowrap().font_weight(FontWeight::MEDIUM).line_height(px(16.)).text_color(draw::hue(sk.strong)).child(agent.name),
                     ).child(
@@ -278,10 +279,9 @@ fn tool_node(state: &ToolAccessMapState, sk: &Skin, index: usize, slot: &draw::S
             cx.notify();
         }));
     }
-    let ink = if blocked { draw::hue(sk.muted) } else { draw::hue(sk.ink) };
     node.child(
         div().opacity(if blocked { 0.45 } else { 1. }).flex().flex_col().gap(px(2.)).child(
-            div().flex().items_center().gap(px(6.)).min_w_0().child(tile(TOOLS[index].mark, ink, sk.clean)).child(
+            div().flex().items_center().gap(px(6.)).min_w_0().child(tile(TOOLS[index].mark, draw::hue(sk.strong), sk.clean)).child(
                 div().flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().text_size(px(sk.tool_font)).line_height(px(16.)).font_weight(FontWeight::MEDIUM).text_color(draw::hue(sk.ink)).child(TOOLS[index].name),
             ).children(if calls.is_empty() { None } else { Some(div().flex_shrink_0().text_size(px(11.)).line_height(px(16.)).text_color(draw::hue(sk.muted)).font_features(nums()).child(format!("{}×", calls.len()))) }),
         ).child(tool_meta(kind, calls.last(), state.motion, sk)),
@@ -383,7 +383,7 @@ fn panel_head(state: &ToolAccessMapState, sk: &Skin, tool: usize, count: usize, 
                 }))
                 .child(draw::mark(Mark::Chevron, 12., draw::hue(sk.muted))),
         )
-        .child(tile(TOOLS[tool].mark, draw::hue(sk.text), sk.clean))
+        .child(tile(TOOLS[tool].mark, draw::hue(sk.strong), sk.clean))
         .child(div().flex_shrink_0().font_weight(FontWeight::MEDIUM).text_color(draw::hue(sk.strong)).whitespace_nowrap().child(TOOLS[tool].name))
         .child(
             div().flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().text_color(draw::hue(sk.muted)).child(TOOLS[tool].desc),
@@ -439,7 +439,7 @@ fn call_row(state: &ToolAccessMapState, sk: &Skin, call: &Call, on: bool, cx: &m
             div().flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().font_family("Menlo").text_size(px(11.5)).line_height(px(16.)).text_color(draw::hue(sk.ink)).child(call.summary.to_string()),
         )
         .children(if call.replay { Some(chip("Replay", sk)) } else { None })
-        .child(div().min_w(px(34.)).flex().justify_end().text_size(px(11.)).line_height(px(16.)).text_color(draw::hue(sk.muted)).font_features(nums()).child(call_time(call)))
+        .child(div().min_w(px(34.)).flex().justify_end().text_size(px(11.)).line_height(px(20.)).text_color(draw::hue(sk.muted)).font_features(nums()).child(call_time(call)))
         .into_any_element()
 }
 
