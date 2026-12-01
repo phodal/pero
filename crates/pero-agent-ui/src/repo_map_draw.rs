@@ -86,7 +86,11 @@ fn wash(color: u32, portion: f32) -> Hsla {
 }
 
 fn on_white(color: u32, portion: f32) -> Hsla {
-    rgba(WHITE).blend(rgba(color).opacity(portion)).into()
+    let src = rgba(color);
+    let p = portion.clamp(0., 1.);
+    let (q, a) = (1. - p, p * src.a + (1. - p));
+    let m = |c: f32| (p * src.a * c + q) / a.max(1e-6);
+    Rgba { r: m(src.r), g: m(src.g), b: m(src.b), a }.into()
 }
 
 fn bez(t: f32, x1: f32, y1: f32, x2: f32, y2: f32) -> f32 {
@@ -878,12 +882,12 @@ fn sheen(w: f32, h: f32, age: f32) -> AnyElement {
 
 fn dash(radius: f32, color: Hsla) -> AnyElement {
     canvas(move |_, _, _| {}, move |bounds, _, window, _| {
-        let x = bounds.origin.x.as_f32() + 2.5;
-        let y = bounds.origin.y.as_f32() + 2.5;
-        let w = (bounds.size.width.as_f32() - 5.).max(1.);
-        let h = (bounds.size.height.as_f32() - 5.).max(1.);
-        let mut path = stroke(1.).dash_array(&[px(3.), px(2.5)]);
-        round_rect(&mut path, x, y, w, h, (radius - 2.).max(1.));
+        let x = bounds.origin.x.as_f32() + 1.5;
+        let y = bounds.origin.y.as_f32() + 1.5;
+        let w = (bounds.size.width.as_f32() - 3.).max(1.);
+        let h = (bounds.size.height.as_f32() - 3.).max(1.);
+        let mut path = stroke(1.).dash_array(&[px(3.), px(2.)]);
+        round_rect(&mut path, x, y, w, h, (radius - 1.5).max(0.));
         paint(path, color, window);
     })
     .absolute()
@@ -966,7 +970,7 @@ fn glyph(data: &'static str, color: Hsla, size: f32) -> Svg {
 fn stroke(width: f32) -> PathBuilder {
     let mut path = PathBuilder::stroke(px(width.max(0.4)));
     if let PathStyle::Stroke(opt) = &mut path.style {
-        opt.line_cap = LineCap::Round;
+        opt.line_cap = LineCap::Butt;
         opt.line_join = LineJoin::Round;
     }
     path
