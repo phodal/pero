@@ -451,7 +451,7 @@ impl Workbench {
                             .text_color(chrome.palette.text_muted)
                             .child(self.t("remote.events"))
                             .children(run.logs.iter().cloned().map(|line| div().whitespace_normal().child(line))))
-                    }),
+                    }).into_any_element(),
                 chrome,
             )
         }).collect::<Vec<_>>();
