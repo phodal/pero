@@ -531,6 +531,11 @@ struct Skin {
     item_radius: f32,
     why_radius: f32,
     lane_size: f32,
+    top_gap: f32,
+    title_lh: f32,
+    tool_h: f32,
+    count_size: f32,
+    hairline: f32,
 }
 
 fn skin(look: Look) -> Skin {
@@ -600,6 +605,11 @@ fn skin(look: Look) -> Skin {
             item_radius: 7.,
             why_radius: 10.,
             lane_size: 12.,
+            top_gap: 6.,
+            title_lh: 20.,
+            tool_h: 28.,
+            count_size: 12.,
+            hairline: 1.,
         }
     } else {
         Skin {
@@ -629,7 +639,7 @@ fn skin(look: Look) -> Skin {
             tip_ink: hue(0xffffffff),
             badge_bg: hue(0xa651f00f),
             agent_shadow: vec![
-                sh(0., 0., 1., 0xefeeefff),
+                sh(0., 0., 1., 0xefeeeeff),
                 sh(10., 6., 0., 0x00000005),
                 sh(5., 5., 0., 0x00000008),
                 sh(1., 2., 0., 0x0000000a),
@@ -643,7 +653,7 @@ fn skin(look: Look) -> Skin {
             card_shadow: vec![sh(0., 0., 1., 0xe9e9ecff), sh(1., 2., 0., 0xa651f00a)],
             card_hot: vec![sh(0., 0., 1., 0xdcdce1ff), sh(4., 14., -6., 0xa651f01f)],
             peek_shadow: vec![
-                sh(0., 0., 1., 0xefeeefff),
+                sh(0., 0., 1., 0xefeeeeff),
                 sh(18., 40., -14., 0xa651f047),
                 sh(4., 10., -4., 0xa651f014),
             ],
@@ -676,6 +686,11 @@ fn skin(look: Look) -> Skin {
             item_radius: 6.,
             why_radius: 8.,
             lane_size: 11.5,
+            top_gap: 8.,
+            title_lh: 18.,
+            tool_h: 26.,
+            count_size: 11.,
+            hairline: 0.5,
         }
     }
 }
@@ -1414,7 +1429,7 @@ fn status_icon(status: TaskStatus, key: u32, sk: &Skin) -> AnyElement {
             11.,
             sk.blue,
         ),
-        TaskStatus::Working => spinner(format!("ahc-st-{key}"), sk.blue),
+        TaskStatus::Working => spinner(format!("ahc-st-{key}"), sk.blue, 11., 4.6, 1.6),
         TaskStatus::Warning => icon(
             r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12"><path d="M6 1.6 11 10.2H1L6 1.6Z" fill="currentColor"/></svg>"#,
             11.,
@@ -1427,35 +1442,40 @@ fn status_icon(status: TaskStatus, key: u32, sk: &Skin) -> AnyElement {
         ),
     }
 }
-fn spinner(id: impl Into<ElementId>, color: Hsla) -> AnyElement {
+fn spinner(id: impl Into<ElementId>, color: Hsla, side: f32, radius: f32, stroke: f32) -> AnyElement {
+    let scale = side / 12.;
+    let stroke_px = stroke * scale;
+    let radius_px = radius * scale;
+    let outer = (radius_px + stroke_px / 2.) * 2.;
+    let inset = (side - outer) / 2.;
     div()
-        .size(px(10.))
+        .size(px(side))
         .relative()
         .flex_shrink_0()
         .child(
             div()
                 .absolute()
-                .top(px(1.))
-                .left(px(1.))
-                .right(px(1.))
-                .bottom(px(1.))
+                .top(px(inset))
+                .left(px(inset))
+                .size(px(outer))
                 .rounded_full()
-                .border_1()
+                .border(px(stroke_px))
                 .border_color(color.opacity(0.25)),
         )
         .child(
             div()
                 .absolute()
-                .size(px(3.))
+                .size(px(stroke_px))
                 .rounded_full()
                 .bg(color)
                 .with_animation(
                     id,
                     Animation::new(Duration::from_millis(900)).repeat(),
-                    |dot, t| {
+                    move |dot, t| {
                         let angle = t * TAU;
-                        dot.left(px(3.5 + 3.2 * angle.cos()))
-                            .top(px(3.5 + 3.2 * angle.sin()))
+                        let center = side / 2. - stroke_px / 2.;
+                        dot.left(px(center + radius_px * angle.cos()))
+                            .top(px(center + radius_px * angle.sin()))
                     },
                 ),
         )
@@ -1510,6 +1530,17 @@ fn mark(logo: Logo, size: f32, tint: Hsla) -> AnyElement {
             .bg(hue(0x1fa463ff))
             .into_any_element(),
     }
+}
+fn task_mark(logo: Logo, sk: &Skin) -> AnyElement {
+    div()
+        .w(px(14.))
+        .h(px(18.))
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(mark(logo, 12., sk.blue))
+        .into_any_element()
 }
 fn logo_box(logo: Logo, side: f32, glyph: f32, radius: f32, tint: Hsla, sk: &Skin) -> AnyElement {
     div()
@@ -1686,21 +1717,23 @@ pub(super) fn agent_handoff_view(
                     .left(px(drag.x - ox - 28.))
                     .top(px(drag.y - oy - 16.))
                     .w(px(220.))
-                    .px(px(10.))
-                    .h(px(40.))
+                    .py(px(10.))
+                    .pl(px(10.))
+                    .pr(px(12.))
                     .rounded(px(sk.card_radius))
                     .bg(sk.card)
                     .shadow(sk.ghost_shadow.clone())
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .child(mark(meta.logo, 12., sk.blue))
+                    .child(task_mark(meta.logo, &sk))
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
                             .truncate()
                             .text_size(px(sk.title_size))
+                            .line_height(px(sk.title_lh))
                             .font_weight(sk.emphasis)
                             .text_color(sk.board_ink)
                             .child(meta.title),
@@ -1791,13 +1824,13 @@ fn agent_top(
         .h(px(sk.top_h))
         .flex()
         .items_center()
-        .gap(px(8.))
+        .gap(px(sk.top_gap))
         .overflow_hidden()
         .child(logo_box(agent.logo, 26., 14., sk.face_radius, sk.ink, sk))
         .child(
             div()
                 .flex_1()
-                .min_w_0()
+                .min_w(px(sk.font * 3.))
                 .child(
                     div()
                         .truncate()
@@ -1828,6 +1861,7 @@ fn agent_top(
             .justify_center()
             .gap(px(4.))
             .text_size(px(sk.status_size))
+            .line_height(px(sk.status_h))
             .font_weight(FontWeight::MEDIUM)
             .text_color(if live { sk.accent } else { sk.muted });
         badge = if narrow {
@@ -1836,7 +1870,7 @@ fn agent_top(
             badge.px(px(6.))
         };
         if live {
-            badge = badge.child(spinner(format!("ahc-spin-{index}"), sk.accent));
+            badge = badge.child(spinner(format!("ahc-spin-{index}"), sk.accent, 10., 4.25, 1.5));
         }
         if !narrow {
             badge = badge.child(if live { "Working" } else { "Idle" });
@@ -1848,7 +1882,8 @@ fn agent_top(
 fn cost_el(state: &AgentHandoffState, sk: &Skin, index: u8, live: bool) -> AnyElement {
     let text = div()
         .flex_shrink_0()
-        .text_size(px(11.))
+        .text_size(px(sk.status_size))
+        .line_height(px(sk.model_lh))
         .text_color(sk.muted)
         .child(money(state.costs[index as usize]));
     if live {
@@ -1935,7 +1970,7 @@ fn agent_now(
                 .with_animation(
                     format!("ahc-now-{index}-{key}"),
                     Animation::new(Duration::from_millis(380)).with_easing(ui_ease),
-                    |el, t| el.opacity(t).mt(px((1. - t) * 10.)),
+                    |el, t| el.opacity(t).mt(px((1. - t) * 14.)),
                 )
                 .child(body),
         )
@@ -2011,17 +2046,19 @@ fn peek(
     for (tool_index, tool) in meta.tools.iter().enumerate() {
         let delay = tool_index as u64 * 40;
         let mut row = div()
-            .h(px(26.))
+            .h(px(sk.tool_h))
             .flex()
             .items_center()
             .gap(px(8.))
-            .text_size(px(12.))
+            .text_size(px(sk.item_size))
+            .line_height(px(sk.tool_h))
             .child(logo_box(tool.logo, 16., 10., 4., sk.faint, sk))
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
                     .truncate()
+                    .line_height(px(sk.tool_h))
                     .text_color(sk.ink)
                     .child(tool.name),
             );
@@ -2029,6 +2066,9 @@ fn peek(
             row = row.child(
                 div()
                     .flex_shrink_0()
+                    .max_w(relative(0.45))
+                    .truncate()
+                    .line_height(px(sk.tool_h))
                     .text_color(sk.muted)
                     .child(tool.detail),
             );
@@ -2068,12 +2108,15 @@ fn peek(
                 .flex()
                 .items_center()
                 .gap(px(8.))
+                .pl(px(2.))
                 .child(logo_box(meta.logo, 16., 10., 4., sk.ink, sk))
                 .child(
                     div()
                         .flex_1()
                         .min_w_0()
                         .truncate()
+                        .text_size(px(sk.title_size))
+                        .line_height(px(sk.title_lh))
                         .font_weight(sk.emphasis)
                         .text_color(sk.strong)
                         .child(meta.title),
@@ -2082,7 +2125,10 @@ fn peek(
                     div()
                         .id(format!("ahc-peek-x-{index}"))
                         .size(px(22.))
-                        .rounded(px(6.))
+                        .mt(px(-2.))
+                        .mr(px(-2.))
+                        .mb(px(-2.))
+                        .rounded(px(sk.item_radius))
                         .flex()
                         .items_center()
                         .justify_center()
@@ -2099,7 +2145,8 @@ fn peek(
         .child(
             div()
                 .pl(px(26.))
-                .text_size(px(12.))
+                .text_size(px(sk.item_size))
+                .line_height(px(sk.name_lh))
                 .text_color(sk.muted)
                 .child(if live { note } else { "Up next" }),
         )
@@ -2115,7 +2162,7 @@ fn peek(
                 .child(
                     div()
                         .text_size(px(sk.desc_size))
-                        .line_height(px(18.))
+                        .line_height(px(sk.desc_h / 2.))
                         .whitespace_normal()
                         .text_color(sk.text)
                         .child(meta.about),
@@ -2123,8 +2170,9 @@ fn peek(
                 .child(
                     div()
                         .mt(px(4.))
-                        .text_size(px(11.))
-                        .font_weight(FontWeight::MEDIUM)
+                        .text_size(px(sk.count_size))
+                        .line_height(px(sk.model_lh))
+                        .font_weight(sk.emphasis)
                         .text_color(sk.faint)
                         .child("Tools"),
                 )
@@ -2140,8 +2188,9 @@ fn lane(state: &AgentHandoffState, sk: &Skin, index: u8, cx: &mut Context<Galler
     if rows.is_empty() {
         cards = cards.child(
             div()
-                .py(px(18.))
-                .text_size(px(12.))
+                .pt(px(18.))
+                .pb(px(20.))
+                .text_size(px(sk.item_size))
                 .text_center()
                 .text_color(sk.faint)
                 .child("Nothing handed over yet"),
@@ -2188,23 +2237,36 @@ fn lane(state: &AgentHandoffState, sk: &Skin, index: u8, cx: &mut Context<Galler
                                 .font_weight(sk.emphasis)
                                 .text_color(sk.muted)
                                 .child(logo_box(from.logo, 16., 10., 4., sk.ink, sk))
-                                .child(div().max_w(relative(0.4)).truncate().child(from.name))
-                                .child(icon(ARROW, 12., sk.faint))
+                                .child(
+                                    div()
+                                        .min_w(px(sk.lane_size * 1.6))
+                                        .max_w(relative(0.45))
+                                        .truncate()
+                                        .child(from.name),
+                                )
+                                .child(div().mx(px(2.)).child(icon(ARROW, 12., sk.faint)))
                                 .child(logo_box(to.logo, 16., 10., 4., sk.ink, sk))
-                                .child(div().max_w(relative(0.4)).truncate().child(to.name)),
+                                .child(
+                                    div()
+                                        .min_w(px(sk.lane_size * 1.6))
+                                        .max_w(relative(0.45))
+                                        .truncate()
+                                        .child(to.name),
+                                ),
                         )
                         .child(
                             div()
                                 .h(px(18.))
                                 .px(px(5.))
                                 .min_w(px(20.))
-                                .rounded(px(sk.status_radius))
+                                .rounded(px(sk.item_radius))
                                 .bg(sk.badge_bg)
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .text_size(px(11.))
-                                .font_weight(FontWeight::MEDIUM)
+                                .text_size(px(sk.count_size))
+                                .line_height(px(18.))
+                                .font_weight(sk.emphasis)
                                 .text_color(sk.text)
                                 .child(count.to_string()),
                         ),
@@ -2262,8 +2324,11 @@ fn card(
     let mut header = div()
         .id(format!("ahc-card-{key}"))
         .w_full()
-        .p(px(10.))
+        .pt(px(9.))
         .pr(px(12.))
+        .pb(px(9.))
+        .pl(px(10.))
+        .rounded(px(sk.card_radius))
         .flex()
         .flex_col()
         .gap(px(3.))
@@ -2295,14 +2360,14 @@ fn card(
                 .flex()
                 .items_center()
                 .gap(px(8.))
-                .child(mark(meta.logo, 12., sk.blue))
+                .child(task_mark(meta.logo, sk))
                 .child(
                     div()
                         .flex_1()
                         .min_w_0()
                         .truncate()
                         .text_size(px(sk.title_size))
-                        .line_height(px(sk.title_size + 5.))
+                        .line_height(px(sk.title_lh))
                         .font_weight(sk.emphasis)
                         .text_color(sk.board_ink)
                         .child(meta.title),
@@ -2373,7 +2438,7 @@ fn items_block(
         .flex()
         .flex_col()
         .gap(px(4.))
-        .border_t_1()
+        .border_t(px(sk.hairline))
         .border_color(sk.board_line);
     for (index, item) in hand.items.iter().enumerate() {
         let key = hand.key;
@@ -2391,20 +2456,26 @@ fn items_block(
             .rounded(px(sk.item_radius))
             .bg(if lost { sk.red_bg } else { sk.well })
             .text_size(px(sk.item_size))
+            .line_height(px(sk.item_h))
             .font_weight(sk.emphasis)
             .text_color(if lost { sk.text } else { sk.ink });
         if lost {
             row = row
                 .cursor_pointer()
                 .shadow(vec![BoxShadow::new(px(0.), px(0.), sk.red_line)
-                    .spread_radius(px(0.5))
+                    .spread_radius(px(sk.hairline))
                     .inset()])
                 .on_click(cx.listener(move |gallery, _, _, cx| {
                     gallery.agent_handoff.toggle_lost(key, index);
                     cx.notify();
                 }));
         }
-        let mut label = div().flex_1().min_w_0().truncate().child(item.label);
+        let mut label = div()
+            .flex_1()
+            .min_w_0()
+            .truncate()
+            .line_height(px(sk.item_h))
+            .child(item.label);
         if lost {
             label = label.line_through();
         }
@@ -2417,7 +2488,8 @@ fn items_block(
             let why = item.why.unwrap_or("It didn't make it to the next agent.");
             wrap = wrap.child(
                 div()
-                    .p(px(10.))
+                    .py(px(9.))
+                    .px(px(10.))
                     .flex()
                     .flex_col()
                     .gap(px(8.))
@@ -2439,9 +2511,13 @@ fn items_block(
                             .h(px(24.))
                             .px(px(9.))
                             .w_auto()
+                            .self_start()
+                            .flex()
+                            .items_center()
                             .rounded(px(sk.item_radius))
                             .bg(hue(0xffffff24))
                             .text_size(px(sk.item_size))
+                            .line_height(px(24.))
                             .font_weight(sk.emphasis)
                             .text_color(sk.tip_ink)
                             .cursor_pointer()
