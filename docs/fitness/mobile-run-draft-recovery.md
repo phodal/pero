@@ -16,6 +16,10 @@
 
 用户点击 Retry dispatch 后，两份原始 POST 正文的 SHA-256 均为 `71b3d5625a2d5adda2b3ff9c1e1e25c91b6975f24a260f2041967a61b9bd3d02`。生产 API 返回相同的 Task `task_5d77e455c24dcbea27f50f521329ded4`、Run `run_168688c341aa71186a7c1576f37c04af` 和 generation 1，请求 ID 为 `d7158469-dccd-45f8-b352-a7958ebfd82c`。项目的服务端任务计数只增加一项。已恢复的旧回执可在 Worker 停用后查询，执行与新派发仍由 Go 控制面的授权和既有收据规则决定。
 
+## iPhone UIKit 模拟器
+
+从同一提交打包 UIKit 版本，在 iPhone 17 模拟器实际终止并重启 App，重新连接旧身份，通过 View all runs 重开。标题、提示、验收条件、工作区、Agent 和原机器完整恢复。首次派发在控制面提交后由代理返回 502。再次终止并启动、重新认证并进入 Check dispatch，未产生自动重试。停用原 Worker 后，点击 Retry dispatch 取回原 Run `run_165dc199c00eef47c5937b117188e4d7` 与 Task `task_47fe0aadf46026c673dee4d6ccb79e49`。两次请求原始字节的 SHA-256 都是 `bcf240b42fc1e9cd2e46be97c0d5849e845ca3a0a26d78c6295eb4373d373d8b`，同名任务只有一项。下次启动恢复为 New run 入口。跨身份隔离在 Web 单独验证。两端均未注入系统拒写。
+
 ## 复验
 
 从仓库根目录准备 [工作台](../../shell/README.md)，运行：
