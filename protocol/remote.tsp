@@ -221,6 +221,8 @@ union ToolApprovalState { "pending", "allowed", "denied" }
 model WorkerToolApprovalRequest { ...LeaseIdentity; ...ToolApprovalScope; ...Closed }
 model ToolApprovalReceipt { request_id: Id; state: ToolApprovalState; ...Closed }
 model ToolApproval { ...ToolApprovalScope; ...ToolApprovalReceipt; generation: safeint; ...Closed }
+model PendingToolRun { run_id: Id; task_id: Id; title: string; generation: safeint; requests: Id[]; ...Closed }
+model PendingToolRunPage { runs: PendingToolRun[]; ...Closed }
 model ToolApprovalPage { approvals: ToolApproval[]; ...Closed }
 model ToolApprovalDecision { decision: "allowed" | "denied"; ...Closed }
 
@@ -265,4 +267,4 @@ model RuntimeBinding {
 model SandboxDispatchResult { run: Run; runtime: RuntimeBinding; ...Closed }
 
 @oneOf
-union RemoteProtocol { TaskSpec, Task, Run, Worker, RunEvent, RemoteState, TaskPage, ArtifactFile, Artifact, ArtifactPage, EventReceipt, ProvisionWorker, EnrollWorker, WorkerCapability, WorkerMcpInventory, WorkerAgentAvailability, DisableWorkerResult, WorkerCredential, ClientCredential, Identity, GitHubStatus, GitHubSyncResult, Dispatch, Claim, ClaimResult, LeaseIdentity, WorkerToolApprovalRequest, ToolApprovalReceipt, ToolApproval, ToolApprovalPage, ToolApprovalDecision, RenewResult, EventBatch, Complete, RuntimeBinding, SandboxDispatchResult, ErrorResponse }
+union RemoteProtocol { TaskSpec, Task, Run, Worker, RunEvent, RemoteState, TaskPage, ArtifactFile, Artifact, ArtifactPage, EventReceipt, ProvisionWorker, EnrollWorker, WorkerCapability, WorkerMcpInventory, WorkerAgentAvailability, DisableWorkerResult, WorkerCredential, ClientCredential, Identity, GitHubStatus, GitHubSyncResult, Dispatch, Claim, ClaimResult, LeaseIdentity, WorkerToolApprovalRequest, ToolApprovalReceipt, ToolApproval, ToolApprovalPage, ToolApprovalDecision, PendingToolRun, PendingToolRunPage, RenewResult, EventBatch, Complete, RuntimeBinding, SandboxDispatchResult, ErrorResponse }

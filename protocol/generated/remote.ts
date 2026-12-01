@@ -36,6 +36,8 @@ export type RemoteProtocol1 =
   | ToolApproval
   | ToolApprovalPage
   | ToolApprovalDecision
+  | PendingToolRun
+  | PendingToolRunPage
   | RenewResult
   | EventBatch
   | Complete
@@ -386,6 +388,16 @@ export interface ToolApprovalPage {
 }
 export interface ToolApprovalDecision {
   decision: "allowed" | "denied";
+}
+export interface PendingToolRun {
+  run_id: Id;
+  task_id: Id;
+  title: string;
+  generation: number;
+  requests: Id[];
+}
+export interface PendingToolRunPage {
+  runs: PendingToolRun[];
 }
 export interface RenewResult {
   cancel_requested: boolean;

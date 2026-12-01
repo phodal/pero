@@ -618,6 +618,54 @@
         }
       ]
     },
+    "PendingToolRun": {
+      "title": "PendingToolRun",
+      "type": "object",
+      "properties": {
+        "run_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "task_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "title": {
+          "type": "string"
+        },
+        "generation": {
+          "type": "integer"
+        },
+        "requests": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          }
+        }
+      },
+      "required": [
+        "run_id",
+        "task_id",
+        "title",
+        "generation",
+        "requests"
+      ],
+      "additionalProperties": false
+    },
+    "PendingToolRunPage": {
+      "title": "PendingToolRunPage",
+      "type": "object",
+      "properties": {
+        "runs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PendingToolRun"
+          }
+        }
+      },
+      "required": [
+        "runs"
+      ],
+      "additionalProperties": false
+    },
     "ProvisionWorker": {
       "title": "ProvisionWorker",
       "type": "object",
@@ -794,6 +842,12 @@
         },
         {
           "$ref": "#/$defs/ToolApprovalDecision"
+        },
+        {
+          "$ref": "#/$defs/PendingToolRun"
+        },
+        {
+          "$ref": "#/$defs/PendingToolRunPage"
         },
         {
           "$ref": "#/$defs/RenewResult"
