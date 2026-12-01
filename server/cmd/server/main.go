@@ -82,6 +82,12 @@ func run() error {
 		runtime.Start(ctx)
 	}
 	papers := &httpapi.PersistedPaper{DB: db}
+	if path := os.Getenv("PERO_SHARED_PAPER_OWNERS"); path != "" {
+		papers.SharedOwners, err = httpapi.LoadSharedPaperOwners(path)
+		if err != nil {
+			return fmt.Errorf("configure shared Paper Agent: %w", err)
+		}
+	}
 	options := httpapi.ServerOptions{Runtime: runtime, GitHub: sources, Paper: papers, Importer: papers, ProtocolRoot: os.Getenv("PERO_PROTOCOL_ROOT")}
 	communityConfig := community.FromEnv()
 	if notebookBindings := os.Getenv("PERO_SHARED_NOTEBOOK_OWNERS"); notebookBindings != "" {

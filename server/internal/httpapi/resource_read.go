@@ -30,12 +30,6 @@ type PaperDomain interface {
 }
 
 func (a *API) readPaperResource(w http.ResponseWriter, r *http.Request) {
-	for _, header := range []string{"X-Pero-Owner", "X-Pero-Backend", "X-Worker-Token", "X-Operator-Token", "X-Forwarded-User", "X-Pero-Path"} {
-		if r.Header.Get(header) != "" {
-			writeResourceError(w, resourceref.ErrSpoofed)
-			return
-		}
-	}
 	project := r.PathValue("project")
 	if strings.Contains(project, "..") || strings.ContainsAny(project, "/\\") {
 		writeResourceError(w, resourceref.ErrTraversal)
@@ -45,9 +39,31 @@ func (a *API) readPaperResource(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := resource.Validate(); err != nil {
+	result, err := a.authorizedPaper(r, project, resource)
+	if err != nil {
 		writeResourceError(w, err)
 		return
+	}
+	if r.Header.Get("Prefer") == "return=minimal" {
+		w.Header().Set("Preference-Applied", "return=minimal")
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	respond(w, 200, map[string]any{
+		"ownerHost": result.OwnerHost, "revision": result.Revision, "digest": result.Digest,
+		"mediaType": result.MediaType, "body": base64.StdEncoding.EncodeToString(result.Body),
+		"provenance": result.Provenance,
+	})
+}
+
+func (a *API) authorizedPaper(r *http.Request, project string, resource resourceref.Qualified) (resourceref.ReadResult, error) {
+	for _, header := range []string{"X-Pero-Owner", "X-Pero-Backend", "X-Worker-Token", "X-Operator-Token", "X-Forwarded-User", "X-Pero-Path"} {
+		if r.Header.Get(header) != "" {
+			return resourceref.ReadResult{}, resourceref.ErrSpoofed
+		}
+	}
+	if err := resource.Validate(); err != nil {
+		return resourceref.ReadResult{}, err
 	}
 	client := clientIdentity(r)
 	member := false
@@ -57,16 +73,13 @@ func (a *API) readPaperResource(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !member {
-		writeResourceError(w, resourceref.ErrRevoked)
-		return
+		return resourceref.ReadResult{}, resourceref.ErrRevoked
 	}
 	if resource.SharedProject != project {
-		writeResourceError(w, resourceref.ErrWrongProject)
-		return
+		return resourceref.ReadResult{}, resourceref.ErrWrongProject
 	}
 	if resource.App != "paper-agent" || resource.Kind != "paper" {
-		writeResourceError(w, resourceref.ErrUnsupported)
-		return
+		return resourceref.ReadResult{}, resourceref.ErrUnsupported
 	}
 	if a.paper == nil {
 		_, err := resourceref.ReadPaper(resourceref.ReadInput{
@@ -75,28 +88,23 @@ func (a *API) readPaperResource(w http.ResponseWriter, r *http.Request) {
 		if err == nil || err == resourceref.ErrUngranted {
 			err = resourceref.ErrOwnerUnavailable
 		}
-		writeResourceError(w, err)
-		return
+		return resourceref.ReadResult{}, err
 	}
 	record, found := a.paper.Paper(r.Context(), resource.OwnerHost, project, resource.ID)
 	if !found {
-		writeResourceError(w, resourceref.ErrMissing)
-		return
+		return resourceref.ReadResult{}, resourceref.ErrMissing
 	}
 	if record.Resource.Class != resourceref.ClassImmutable {
-		writeResourceError(w, resourceref.ErrNotEvidence)
-		return
+		return resourceref.ReadResult{}, resourceref.ErrNotEvidence
 	}
 	if record.Resource.SharedProject != project {
-		writeResourceError(w, resourceref.ErrWrongProject)
-		return
+		return resourceref.ReadResult{}, resourceref.ErrWrongProject
 	}
 	if record.Resource.OwnerHost != resource.OwnerHost || record.Resource.LocalProject != resource.LocalProject ||
 		record.Resource.App != resource.App || record.Resource.AppInstance != resource.AppInstance ||
 		record.Resource.AppVersion != resource.AppVersion || record.Resource.Kind != resource.Kind ||
 		record.Resource.ID != resource.ID {
-		writeResourceError(w, resourceref.ErrMissing)
-		return
+		return resourceref.ReadResult{}, resourceref.ErrMissing
 	}
 	input := resourceref.ReadInput{
 		Resource: resource, Project: project, Member: member, AppEnabled: record.Enabled,
@@ -110,23 +118,12 @@ func (a *API) readPaperResource(w http.ResponseWriter, r *http.Request) {
 	}
 	result, err := resourceref.ReadPaper(input)
 	if err != nil {
-		writeResourceError(w, err)
-		return
+		return resourceref.ReadResult{}, err
 	}
 	if result.OwnerHost != resource.OwnerHost || result.Revision != resource.Revision || result.Revision != record.Resource.Revision || result.Digest != resource.Revision || result.Provenance != resourceref.DomainProvenance {
-		writeResourceError(w, resourceref.ErrStale)
-		return
+		return resourceref.ReadResult{}, resourceref.ErrStale
 	}
-	if r.Header.Get("Prefer") == "return=minimal" {
-		w.Header().Set("Preference-Applied", "return=minimal")
-		w.WriteHeader(http.StatusNoContent)
-		return
-	}
-	respond(w, 200, map[string]any{
-		"ownerHost": result.OwnerHost, "revision": result.Revision, "digest": result.Digest,
-		"mediaType": result.MediaType, "body": base64.StdEncoding.EncodeToString(result.Body),
-		"provenance": result.Provenance,
-	})
+	return result, nil
 }
 
 func decodePaper(w http.ResponseWriter, r *http.Request) (resourceref.Qualified, bool) {

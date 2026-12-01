@@ -12,7 +12,8 @@ import (
 
 // PersistedPaper is the production Paper owner. A nil database fails closed.
 type PersistedPaper struct {
-	DB *store.Store
+	DB           *store.Store
+	SharedOwners SharedPaperOwners
 }
 
 func (p *PersistedPaper) Paper(ctx context.Context, owner, project, id string) (PaperRecord, bool) {
