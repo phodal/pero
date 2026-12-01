@@ -566,7 +566,9 @@ export async function connectAppHost(input: string, token: string) {
     },
     async readPaper(project: string, id: string, revision: string) {
       try {
-        return await (capabilities.call('paper', 'read', { project, id, revision }) as ReturnType<typeof readPaperResource>);
+        const source = await (capabilities.call('paper', 'read', { project, id, revision }) as ReturnType<typeof readPaperResource>);
+        if (source.mediaType !== 'application/pdf') throw new Error('This revision is not a PDF.');
+        return source;
       } catch (cause) {
         if (cause instanceof Error && ['revoked', 'disabled_app'].includes(cause.message)) deniedPaperProjects.add(project);
         throw cause;
