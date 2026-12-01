@@ -743,12 +743,8 @@ fn skin(look: Look) -> Skin {
     }
 }
 
-fn text_w(skin: &Skin) -> f32 {
-    if skin.clean {
-        CARD_W - 20.
-    } else {
-        CARD_W - 28.
-    }
+fn text_w(_skin: &Skin) -> f32 {
+    CARD_W - 20.
 }
 
 pub(super) fn agent_router_view(

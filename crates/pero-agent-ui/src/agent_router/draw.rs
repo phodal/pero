@@ -426,7 +426,7 @@ fn paint_comet(origin: Point<Pixels>, curve: &Curve, t: f32, color: Hsla, window
     for tail in [44., 38.5, 33., 27.5, 22., 16.5, 11., 5.5] {
         let a = (center - tail / 2.).max(0.);
         let b = (center + tail / 2.).min(len);
-        paint_span(origin, curve, a, b, 1.5, false, color.opacity(0.22), window);
+        paint_span(origin, curve, a, b, 1.5, false, color.opacity(0.2), window);
     }
 }
 

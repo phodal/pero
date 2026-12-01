@@ -178,7 +178,8 @@ pub(super) fn inbox(
     boxen = boxen.child(
         div()
             .h(px(28.))
-            .px(px(8.))
+            .pl(px(8.))
+            .pr(px(5.))
             .flex()
             .items_center()
             .justify_between()
@@ -209,6 +210,7 @@ pub(super) fn inbox(
         boxen = boxen.child(
             div()
                 .pt(px(18.))
+                .pb(px(20.))
                 .w_full()
                 .flex()
                 .justify_center()
@@ -276,7 +278,7 @@ fn mail(
                 .truncate()
                 .text_size(px(12.))
                 .line_height(px(16.))
-                .font_weight(FontWeight::MEDIUM)
+                .font_weight(FontWeight(450.))
                 .text_color(skin.ink)
                 .child(item.spec.title),
         )
@@ -505,7 +507,9 @@ pub(super) fn panel(
     div()
         .absolute()
         .w(px(248.))
-        .p(px(10.))
+        .pt(px(10.))
+        .px(px(10.))
+        .pb(px(11.))
         .flex()
         .flex_col()
         .gap(px(8.))
@@ -532,6 +536,9 @@ pub(super) fn panel(
                     div()
                         .id(format!("artr-close-{key}-{open_n}"))
                         .size(px(20.))
+                        .mt(px(-2.))
+                        .mr(px(-3.))
+                        .mb(px(-2.))
                         .rounded(px(5.))
                         .flex()
                         .items_center()
@@ -588,8 +595,8 @@ fn score_list(
         .flex_col()
         .gap(px(2.))
         .py(px(6.))
-        .border_t_1()
-        .border_b_1()
+        .border_t(px(0.5))
+        .border_b(px(0.5))
         .border_color(skin.line);
     for seat in order {
         list = list.child(score_row(state, item, seat, skin, cx));
