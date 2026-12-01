@@ -379,14 +379,16 @@ fn paint_folder(
     paint(back, ink.back, window);
     let mut front = PathBuilder::fill();
     folder_front(&mut front, &p);
-    paint(front, ink.bottom, window);
-    let mut cap = PathBuilder::fill();
-    cap.move_to(p(8., 18.3));
-    cap.line_to(p(56., 18.3));
-    cap.line_to(p(56., 34.));
-    cap.line_to(p(8., 34.));
-    cap.close();
-    paint(cap, ink.top, window);
+    if let Ok(path) = front.build() {
+        window.paint_path(
+            path,
+            linear_gradient(
+                180.,
+                linear_color_stop(ink.top, 0.),
+                linear_color_stop(ink.bottom, 1.),
+            ),
+        );
+    }
     let mut edge = pen(s.max(0.6));
     edge.move_to(p(8.5, 18.8));
     edge.line_to(p(55.5, 18.8));
@@ -446,17 +448,18 @@ fn paint_page(
         page_path(&mut shadow, &q);
         paint(shadow, hue(0x00000033), window);
     }
-    let paper = page;
     let mut sheet = PathBuilder::fill();
     page_path(&mut sheet, &p);
-    paint(sheet, paper, window);
-    let mut top = PathBuilder::fill();
-    top.move_to(p(13.4, 4.6));
-    top.line_to(p(37., 4.6));
-    top.line_to(p(37., 16.));
-    top.line_to(p(12., 16.));
-    top.close();
-    paint(top, page_top, window);
+    if let Ok(path) = sheet.build() {
+        window.paint_path(
+            path,
+            linear_gradient(
+                180.,
+                linear_color_stop(page_top, 0.),
+                linear_color_stop(page, 0.35),
+            ),
+        );
+    }
     let mut dog = PathBuilder::fill();
     dog.move_to(p(37.9, 4.9));
     dog.line_to(p(52.2, 19.2));
@@ -658,7 +661,7 @@ pub(super) fn page(ext: &str, logo: u8, size: f32, sk: &Skin) -> AnyElement {
                 .left(px(0.))
                 .right(px(0.))
                 .text_size(px(size * 0.112))
-                .line_height(px(size * 0.12))
+                .line_height(px(size * 0.112 * 0.75))
                 .text_align(TextAlign::Center)
                 .text_color(sk.page_ink)
                 .child(label),
@@ -844,11 +847,14 @@ fn page_box(ext: &str, kind: u8, size: f32, sk: &Skin) -> AnyElement {
         .child(page(ext, kind, size, sk))
         .into_any_element()
 }
-fn logo_box(kind: u8, size: f32, color: Hsla) -> AnyElement {
+fn logo_box(kind: u8, color: Hsla) -> AnyElement {
     div()
-        .size(px(size))
+        .size(px(14.))
+        .flex()
         .flex_shrink_0()
-        .child(logo(kind, size, color))
+        .items_center()
+        .justify_center()
+        .child(div().size(px(12.)).child(logo(kind, 12., color)))
         .into_any_element()
 }
 fn dot(status: u8, ring: bool, sk: &Skin) -> AnyElement {
@@ -985,7 +991,7 @@ fn search_box(state: &AgentFinderState, sk: &Skin, cx: &mut Context<Gallery>) ->
             cx.stop_propagation();
             cx.notify();
         }))
-        .child(mark(Glyph::Search, 14., sk.muted))
+        .child(mark(Glyph::Search, 13., sk.muted))
         .child(
             div()
                 .flex_1()
@@ -998,13 +1004,19 @@ fn search_box(state: &AgentFinderState, sk: &Skin, cx: &mut Context<Gallery>) ->
                 .child(if empty { "Search".to_string() } else { query }),
         );
     if hot {
-        field = field.border_1().border_color(hue(0x0000002e)).child(
-            div().w(px(1.)).h(px(14.)).bg(sk.ink).with_animation(
-                "afd-caret",
-                Animation::new(Duration::from_millis(1000)).repeat(),
-                |el, t| el.opacity(if t < 0.5 { 1. } else { 0. }),
-            ),
-        );
+        field = field
+            .shadow(vec![
+                BoxShadow::new(px(0.), px(0.), hue(0x0000002e))
+                    .spread_radius(px(1.))
+                    .inset(),
+            ])
+            .child(
+                div().w(px(1.)).h(px(14.)).bg(sk.ink).with_animation(
+                    "afd-caret",
+                    Animation::new(Duration::from_millis(1000)).repeat(),
+                    |el, t| el.opacity(if t < 0.5 { 1. } else { 0. }),
+                ),
+            );
     }
     if !empty {
         field = field.child(
@@ -1029,25 +1041,22 @@ fn search_box(state: &AgentFinderState, sk: &Skin, cx: &mut Context<Gallery>) ->
 }
 fn info(label: &str, value: AnyElement, sk: &Skin) -> AnyElement {
     div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(px(10.))
+        .min_h(px(26.))
         .w_full()
+        .border_b(px(0.5))
+        .border_color(sk.hair)
         .child(
             div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .gap(px(10.))
-                .min_h(px(26.))
-                .w_full()
-                .child(
-                    div()
-                        .text_size(px(12.))
-                        .text_color(sk.muted)
-                        .flex_shrink_0()
-                        .child(label.to_string()),
-                )
-                .child(value),
+                .text_size(px(12.))
+                .text_color(sk.muted)
+                .flex_shrink_0()
+                .child(label.to_string()),
         )
-        .child(div().h(px(1.)).w_full().bg(sk.hair))
+        .child(value)
         .into_any_element()
 }
 fn label(text: &str, color: Hsla) -> AnyElement {
@@ -1062,11 +1071,11 @@ fn label(text: &str, color: Hsla) -> AnyElement {
 }
 fn prose(text: &str, bad: bool, sk: &Skin) -> AnyElement {
     let color = if bad { sk.failed_ink } else { sk.ink };
-    let mut block =
-        div()
-            .p(px(10.))
-            .rounded(px(sk.pre_r))
-            .bg(if bad { sk.bad_bg } else { sk.code });
+    let mut block = div()
+        .px(px(12.))
+        .py(px(10.))
+        .rounded(px(sk.pre_r))
+        .bg(if bad { sk.bad_bg } else { sk.code });
     for line in text.split('\n') {
         block = block.child(
             div()
@@ -1088,7 +1097,7 @@ fn chip(kind: u8, text: &str, color: Hsla, sk: &Skin) -> AnyElement {
         .flex()
         .items_center()
         .gap(px(5.))
-        .child(logo_box(kind, 14., sk.ink))
+        .child(logo_box(kind, sk.ink))
         .child(label(text, color))
         .into_any_element()
 }
@@ -1158,6 +1167,7 @@ fn icon_el(
     }
     name = name.child(
         div()
+            .px(px(1.5))
             .text_align(TextAlign::Center)
             .line_clamp(2)
             .child(node.name.clone()),
@@ -1235,6 +1245,11 @@ fn icon_el(
     )
     .into_any_element()
 }
+/// Tracks at the 640px pane: `2.4fr 0.9fr 1.4fr 0.8fr` of the 620px row.
+const LIST_NAME: f32 = 620. * 2.4 / 5.5;
+const LIST_STATUS: f32 = 620. * 0.9 / 5.5;
+const LIST_MODEL: f32 = 620. * 1.4 / 5.5;
+const LIST_NUM: f32 = 620. - LIST_NAME - LIST_STATUS - LIST_MODEL;
 fn list_row(
     node: &Node,
     depth: usize,
@@ -1323,7 +1338,7 @@ fn list_row(
             )
             .child(mark(
                 if opened { Glyph::Down } else { Glyph::Forward },
-                11.,
+                10.,
                 text,
             ))
             .into_any_element()
@@ -1331,11 +1346,12 @@ fn list_row(
         div().size(px(14.)).into_any_element()
     };
     let mut name = div()
-        .w(px(270.))
+        .w(px(LIST_NAME))
         .flex()
         .items_center()
         .gap(px(6.))
         .pl(px(6. + depth as f32 * 16.))
+        .pr(px(14.))
         .overflow_hidden()
         .text_color(ink)
         .child(disclose)
@@ -1354,7 +1370,7 @@ fn list_row(
     let status = if let Some(value) = node.bar {
         let (from, to) = bar_pair(&node.key, value, step, tick);
         div()
-            .w(px(100.))
+            .w(px(LIST_STATUS))
             .px(px(14.))
             .child(meter(
                 &format!("row-{}", node.key),
@@ -1368,13 +1384,13 @@ fn list_row(
             .into_any_element()
     } else if node.agent {
         div()
-            .w(px(100.))
+            .w(px(LIST_STATUS))
             .px(px(14.))
             .child(label(status_name(node.status), text))
             .into_any_element()
     } else if node.failed {
         div()
-            .w(px(100.))
+            .w(px(LIST_STATUS))
             .px(px(14.))
             .flex()
             .items_center()
@@ -1385,7 +1401,7 @@ fn list_row(
             .into_any_element()
     } else {
         div()
-            .w(px(100.))
+            .w(px(LIST_STATUS))
             .px(px(14.))
             .child(label(&node.kind, text))
             .into_any_element()
@@ -1399,18 +1415,14 @@ fn list_row(
         .child(status)
         .child(
             div()
-                .w(px(160.))
+                .w(px(LIST_MODEL))
                 .px(px(14.))
                 .flex()
                 .items_center()
                 .gap(px(6.))
                 .overflow_hidden()
                 .text_color(text)
-                .child(logo_box(
-                    node.logo,
-                    14.,
-                    if on { sk.on_accent } else { sk.ink },
-                ))
+                .child(logo_box(node.logo, if on { sk.on_accent } else { sk.ink }))
                 .child(
                     div()
                         .min_w(px(0.))
@@ -1422,8 +1434,8 @@ fn list_row(
         )
         .child(
             div()
-                .w(px(90.))
-                .pr(px(8.))
+                .w(px(LIST_NUM))
+                .px(px(14.))
                 .text_align(TextAlign::Right)
                 .text_color(text)
                 .overflow_hidden()
@@ -1436,18 +1448,17 @@ fn list_row(
 fn head(text: &str, w: f32, num: bool, sk: &Skin) -> AnyElement {
     let mut el = div()
         .w(px(w))
-        .pl(px(if num { 0. } else { 14. }))
-        .pr(px(if num { 8. } else { 0. }))
+        .px(px(14.))
         .text_size(px(11.))
         .font_weight(sk.head)
         .text_color(sk.text)
         .overflow_hidden()
         .text_ellipsis()
-        .whitespace_nowrap();
+        .whitespace_nowrap()
+        .border_l(px(0.5))
+        .border_color(sk.hair);
     if num {
         el = el.text_align(TextAlign::Right);
-    } else {
-        el = el.border_l_1().border_color(sk.hair);
     }
     el.child(text.to_string()).into_any_element()
 }
@@ -1517,12 +1528,13 @@ fn preview(state: &AgentFinderState, nodes: &[Node], ms: f32, sk: &Skin) -> AnyE
     } else {
         folder(&art_key, 88., busy, ms, sk)
     };
-    let mut column = div()
+    let mut art = div()
+        .h(px(108.))
         .w_full()
         .flex()
         .flex_col()
         .items_center()
-        .gap(px(2.))
+        .justify_center()
         .child(div().size(px(88.)).child(drawn).with_animation(
             format!("afd-art-{art_key}-{}", state.epoch),
             Animation::new(Duration::from_millis(280)),
@@ -1535,7 +1547,7 @@ fn preview(state: &AgentFinderState, nodes: &[Node], ms: f32, sk: &Skin) -> AnyE
     if let Some(node) = &selected {
         if let Some(value) = node.bar {
             let (from, to) = bar_pair(&node.key, value, state.step, state.tick);
-            column = column.child(div().mt(px(6.)).child(meter(
+            art = art.child(div().mt(px(6.)).child(meter(
                 &format!("prev-{}", node.key),
                 72.,
                 from,
@@ -1546,6 +1558,14 @@ fn preview(state: &AgentFinderState, nodes: &[Node], ms: f32, sk: &Skin) -> AnyE
             )));
         }
     }
+    let mut column = div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .flex_shrink_0()
+        .items_center()
+        .gap(px(2.))
+        .child(art);
     column = column
         .child(
             div()
@@ -1591,12 +1611,13 @@ fn preview(state: &AgentFinderState, nodes: &[Node], ms: f32, sk: &Skin) -> AnyE
                 .w_full()
                 .mt(px(14.))
                 .pb(px(6.))
+                .border_b(px(0.5))
+                .border_color(sk.line)
                 .text_size(px(12.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(sk.ink)
                 .child(head_text.to_string()),
-        )
-        .child(div().h(px(1.)).w_full().bg(sk.line));
+        );
     if let Some(node) = selected.as_ref().filter(|n| n.agent) {
         let failed = tally(state, Some(&node.key)).2;
         column = column
@@ -1674,19 +1695,11 @@ fn preview(state: &AgentFinderState, nodes: &[Node], ms: f32, sk: &Skin) -> AnyE
             .child(info("Cost", label(&money(cost), sk.ink), sk));
     }
     div()
-        .relative()
         .w(px(220.))
         .h(px(362.))
         .flex_shrink_0()
-        .child(
-            div()
-                .absolute()
-                .left(px(0.))
-                .top(px(0.))
-                .bottom(px(0.))
-                .w(px(1.))
-                .bg(sk.line),
-        )
+        .border_l(px(0.5))
+        .border_color(sk.line)
         .child(
             div()
                 .id("afd-preview")
@@ -1732,26 +1745,32 @@ fn quick_look(state: &AgentFinderState, sk: &Skin, cx: &mut Context<Gallery>) ->
         .flex_col()
         .gap(px(14.));
     if !file.request.is_empty() {
-        body = body
-            .child(
-                div()
-                    .text_size(px(11.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(sk.muted)
-                    .child("Request"),
-            )
-            .child(prose(file.request, false, sk));
+        body = body.child(
+            div()
+                .child(
+                    div()
+                        .mb(px(6.))
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(sk.muted)
+                        .child("Request"),
+                )
+                .child(prose(file.request, false, sk)),
+        );
     }
     if !response.is_empty() {
-        body = body
-            .child(
-                div()
-                    .text_size(px(11.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(sk.muted)
-                    .child(if failed { "Error" } else { "Response" }),
-            )
-            .child(prose(response, failed, sk));
+        body = body.child(
+            div()
+                .child(
+                    div()
+                        .mb(px(6.))
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(sk.muted)
+                        .child(if failed { "Error" } else { "Response" }),
+                )
+                .child(prose(response, failed, sk)),
+        );
     }
     let result = if failed { "Failed" } else { "Succeeded" };
     div()
@@ -1801,7 +1820,10 @@ fn quick_look(state: &AgentFinderState, sk: &Skin, cx: &mut Context<Gallery>) ->
                 .child(
                     div()
                         .h(px(46.))
-                        .px(px(14.))
+                        .pl(px(14.))
+                        .pr(px(8.))
+                        .border_b(px(0.5))
+                        .border_color(sk.line)
                         .flex()
                         .items_center()
                         .gap(px(8.))
@@ -1845,7 +1867,7 @@ fn quick_look(state: &AgentFinderState, sk: &Skin, cx: &mut Context<Gallery>) ->
                                     g.agent_finder.look = None;
                                     cx.notify();
                                 }))
-                                .child(mark(Glyph::Close, 14., sk.text)),
+                                .child(mark(Glyph::Close, 16., sk.text)),
                         ),
                 )
                 .child(body)
@@ -1853,25 +1875,33 @@ fn quick_look(state: &AgentFinderState, sk: &Skin, cx: &mut Context<Gallery>) ->
                     div()
                         .h(px(36.))
                         .px(px(14.))
+                        .border_t(px(0.5))
+                        .border_color(sk.line)
                         .flex()
                         .items_center()
                         .gap(px(8.))
                         .text_size(px(12.))
                         .text_color(sk.text)
-                        .child(logo_box(node.logo, 14., sk.ink))
+                        .child(logo_box(node.logo, sk.ink))
                         .child(
                             div()
-                                .flex_1()
+                                .flex_shrink_1()
                                 .min_w(px(0.))
                                 .overflow_hidden()
                                 .text_ellipsis()
                                 .whitespace_nowrap()
                                 .child(node.model.clone()),
                         )
-                        .child(div().text_color(sk.muted).child(node.duration.clone()))
                         .child(
                             div()
-                                .ml(px(8.))
+                                .flex_shrink_0()
+                                .text_color(sk.muted)
+                                .child(node.duration.clone()),
+                        )
+                        .child(
+                            div()
+                                .ml_auto()
+                                .flex_shrink_0()
                                 .flex()
                                 .items_center()
                                 .gap(px(5.))
@@ -1907,7 +1937,7 @@ fn menu_layer(state: &AgentFinderState, sk: &Skin, cx: &mut Context<Gallery>) ->
     let mut at = 0usize;
     for cmd in cmds {
         if cmd.id == "sep" {
-            panel = panel.child(div().h(px(1.)).mx(px(6.)).my(px(4.)).bg(sk.line));
+            panel = panel.child(div().h(px(0.5)).mx(px(6.)).my(px(4.)).bg(sk.line));
             continue;
         }
         let on = at == menu.at;
@@ -1929,6 +1959,7 @@ fn menu_layer(state: &AgentFinderState, sk: &Skin, cx: &mut Context<Gallery>) ->
             .flex()
             .items_center()
             .gap(px(9.))
+            .line_height(px(30.))
             .text_color(color)
             .on_click(cx.listener(move |g, _, _, cx| {
                 if let Some(menu) = g.agent_finder.menu.clone() {
@@ -2008,10 +2039,11 @@ pub(super) fn finder_view(
     let back = state.at > 0;
     let forward = state.at + 1 < state.hist.len();
     let mut bar = div()
-        .relative()
         .h(px(52.))
         .px(px(10.))
         .pr(px(12.))
+        .border_b(px(0.5))
+        .border_color(sk.line)
         .flex()
         .items_center()
         .gap(px(10.))
@@ -2084,21 +2116,13 @@ pub(super) fn finder_view(
                 g.agent_finder.set_list(list);
                 cx.notify();
             }))
-            .child(mark(kind, 15., if on { sk.ink } else { sk.text }));
+            .child(mark(kind, 16., if on { sk.ink } else { sk.text }));
         if on {
             btn = btn.bg(sk.window).shadow(sk.raised.clone());
         }
         views = views.child(btn);
     }
-    bar = bar.child(views).child(search_box(state, &sk, cx)).child(
-        div()
-            .absolute()
-            .bottom(px(0.))
-            .left(px(0.))
-            .right(px(0.))
-            .h(px(1.))
-            .bg(sk.line),
-    );
+    bar = bar.child(views).child(search_box(state, &sk, cx));
     let searching = !state.query.trim().is_empty();
     let empty = if searching {
         format!("Nothing matching “{}”", state.query.trim())
@@ -2146,7 +2170,7 @@ pub(super) fn finder_view(
         if flat.is_empty() {
             scroller = scroller.child(
                 div()
-                    .mt(px(120.))
+                    .mt(px(362. * 0.4 - 26.))
                     .w_full()
                     .text_align(TextAlign::Center)
                     .text_color(sk.muted)
@@ -2162,22 +2186,27 @@ pub(super) fn finder_view(
                 div()
                     .h(px(26.))
                     .px(px(10.))
+                    .border_b(px(0.5))
+                    .border_color(sk.line)
                     .flex()
                     .items_center()
                     .text_color(sk.text)
                     .child(
                         div()
-                            .w(px(270.))
+                            .w(px(LIST_NAME))
                             .pl(px(28.))
+                            .pr(px(14.))
                             .text_size(px(11.))
                             .font_weight(sk.head)
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .whitespace_nowrap()
                             .child("Name"),
                     )
-                    .child(head("Status", 100., false, &sk))
-                    .child(head("Model", 160., false, &sk))
-                    .child(head("Tokens", 90., true, &sk)),
+                    .child(head("Status", LIST_STATUS, false, &sk))
+                    .child(head("Model", LIST_MODEL, false, &sk))
+                    .child(head("Tokens", LIST_NUM, true, &sk)),
             )
-            .child(div().h(px(1.)).w_full().bg(sk.line))
             .child(scroller)
             .into_any_element()
     } else {
@@ -2238,7 +2267,7 @@ pub(super) fn finder_view(
             sheet = sheet.child(
                 div()
                     .absolute()
-                    .top(px(140.))
+                    .top(px(362. * 0.4))
                     .left(px(0.))
                     .right(px(0.))
                     .text_align(TextAlign::Center)
@@ -2280,7 +2309,7 @@ pub(super) fn finder_view(
     let last = trail.len() - 1;
     for (i, (label_text, depth)) in trail.iter().enumerate() {
         if i > 0 {
-            crumbs = crumbs.child(mark(Glyph::Forward, 11., sk.muted));
+            crumbs = crumbs.child(div().mx(px(2.)).child(mark(Glyph::Forward, 11., sk.muted)));
         }
         let current_crumb = i == last;
         let depth = *depth;
@@ -2387,23 +2416,15 @@ pub(super) fn finder_view(
         )
         .child(
             div()
-                .relative()
                 .h(px(26.))
                 .px(px(12.))
+                .border_t(px(0.5))
+                .border_color(sk.line)
                 .flex()
                 .items_center()
                 .gap(px(10.))
                 .text_size(px(11.))
                 .text_color(sk.text)
-                .child(
-                    div()
-                        .absolute()
-                        .top(px(0.))
-                        .left(px(0.))
-                        .right(px(0.))
-                        .h(px(1.))
-                        .bg(sk.line),
-                )
                 .child(crumbs)
                 .child(
                     div()
