@@ -1583,14 +1583,9 @@ fn paint_graph(
         };
         let mut path = rounded(PathBuilder::stroke(px(width)));
         add_circle(&mut path, origin, (x, y), r);
-        paint(
-            window,
-            path,
-            ink(
-                mark_rgb(ripple.kind, !sk.default, sk),
-                0.55 * (1. - g) * dim,
-            ),
-        );
+        let rgb = mark_rgb(ripple.kind, !sk.default, sk);
+        let coat = if !sk.default && rgb == sk.pulse { 0.8 } else { 1. };
+        paint(window, path, ink(rgb, 0.55 * (1. - g) * dim * coat));
     }
     if !sk.default {
         let turn = (now / 1200.).rem_euclid(1.) * TAU;
@@ -1602,7 +1597,7 @@ fn paint_graph(
                 continue;
             }
             let Some((x, y, _)) = pos[i] else { continue };
-            let mut path = rounded(PathBuilder::stroke(px(1.25)));
+            let mut path = rounded(PathBuilder::stroke(px(1.)));
             let radius = lay.size[i] / 2.;
             for step in 0..=28 {
                 let a = turn + 40f32.to_radians() + 320f32.to_radians() * step as f32 / 28.;
@@ -1719,45 +1714,63 @@ fn glyph(i: u8, s: f32) -> AnyElement {
     };
     svg().data(raw).size(px(s)).into_any_element()
 }
-fn mark(color: u32) -> AnyElement {
+fn mark(color: u32, alpha: f32) -> AnyElement {
     let hex = format!("#{color:06x}");
-    let raw = format!("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'><path d='M8 8.4 3.2 4M8 8.4l5-4.2M8 8.4l4.4 4' stroke='{hex}' stroke-width='1.2' stroke-linecap='round' opacity='.5'/><circle cx='8' cy='8.4' r='2.4' fill='{hex}'/><circle cx='3.2' cy='4' r='1.6' fill='{hex}'/><circle cx='13' cy='4.2' r='1.6' fill='{hex}'/><circle cx='12.4' cy='12.4' r='1.6' fill='{hex}'/></svg>");
+    let line = 0.5 * alpha;
+    let raw = format!("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'><path d='M8 8.4 3.2 4M8 8.4l5-4.2M8 8.4l4.4 4' stroke='{hex}' stroke-width='1.2' stroke-linecap='round' opacity='{line}'/><circle cx='8' cy='8.4' r='2.4' fill='{hex}' opacity='{alpha}'/><circle cx='3.2' cy='4' r='1.6' fill='{hex}' opacity='{alpha}'/><circle cx='13' cy='4.2' r='1.6' fill='{hex}' opacity='{alpha}'/><circle cx='12.4' cy='12.4' r='1.6' fill='{hex}' opacity='{alpha}'/></svg>");
     svg().data(raw.as_bytes()).size(px(16.)).into_any_element()
 }
 fn badge_glyph(st: u8, fg: u32, s: f32) -> AnyElement {
     let hex = format!("#{fg:06x}");
     let raw = if st == WAITING {
-        format!("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'><path d='M12 7v5l3 2.2' stroke='{hex}' stroke-width='2.6' stroke-linecap='round'/></svg>")
+        format!("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'><path d='M12 6.5V12L15 14.5' stroke='{hex}' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'/></svg>")
     } else if st == ST_ERR {
-        format!("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'><path d='M12 7v6M12 17.2v.2' stroke='{hex}' stroke-width='3' stroke-linecap='round'/></svg>")
+        format!("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'><path d='M12 7V13' stroke='{hex}' stroke-width='3' stroke-linecap='round'/><path d='M12 17.5V17.6' stroke='{hex}' stroke-width='3.4' stroke-linecap='round'/></svg>")
     } else {
-        format!("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'><path d='M5 12.5 9.2 17 19 7' stroke='{hex}' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/></svg>")
+        format!("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'><path d='M5 14 8.5 17.5 19 6.5' stroke='{hex}' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/></svg>")
     };
     svg().data(raw.as_bytes()).size(px(s)).into_any_element()
 }
-fn arrow(out: bool) -> AnyElement {
-    let d = if out {
-        "M5 12h12M13 8l4 4-4 4"
+fn arrow(out: bool, color: u32, alpha: f32) -> AnyElement {
+    let (shaft, head) = if out {
+        (
+            "M20 12L4 12",
+            "M15 17C15 17 20 13.3176 20 12C20 10.6824 15 7 15 7",
+        )
     } else {
-        "M19 12H7M11 8 7 12l4 4"
+        (
+            "M4 12L20 12",
+            "M9 17C9 17 4 13.3176 4 12C4 10.6824 9 7 9 7",
+        )
     };
-    let raw = format!("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'><path d='{d}' stroke='#888' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+    let hex = format!("#{color:06x}");
+    let raw = format!("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'><path d='{shaft}' stroke='{hex}' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' opacity='{alpha}'/><path d='{head}' stroke='{hex}' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' opacity='{alpha}'/></svg>");
     svg().data(raw.as_bytes()).size(px(12.)).into_any_element()
 }
+fn cross(color: u32, alpha: f32) -> AnyElement {
+    let hex = format!("#{color:06x}");
+    let raw = format!("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'><path d='M19 5 5 19M5 5l14 14' stroke='{hex}' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' opacity='{alpha}'/></svg>");
+    svg().data(raw.as_bytes()).size(px(14.)).into_any_element()
+}
 fn stat(n: i32, one: &str, many: &str, sk: &Skin) -> AnyElement {
+    let lh = if sk.default { 18. } else { 16. };
     div()
+        .h(px(lh))
         .flex()
         .items_center()
+        .line_height(px(lh))
         .child(
             div()
                 .font_weight(sk.title)
                 .text_color(sk.ink)
+                .line_height(px(lh))
                 .child(n.to_string()),
         )
         .child(
             div()
                 .ml(px(4.))
                 .text_color(sk.muted)
+                .line_height(px(lh))
                 .child(if n == 1 { one } else { many }.to_string()),
         )
         .into_any_element()
@@ -1799,10 +1812,28 @@ fn disc_shadow(kind: u8, st: Option<u8>, sk: &Skin) -> Vec<BoxShadow> {
         vec![sh(0., 0., 1., 0xecececff), sh(2., 6., -2., 0x0000001a)]
     } else if kind == USER {
         vec![sh(1., 2., 0., 0x00000029)]
-    } else if kind == AGENT {
-        sk.lift.clone()
     } else {
-        sk.shadow.clone()
+        let mut v = if kind == AGENT {
+            sk.lift.clone()
+        } else {
+            sk.shadow.clone()
+        };
+        let tint = if st == Some(WAITING) {
+            Some(sk.warn_bg)
+        } else if st == Some(ST_ERR) {
+            Some(sk.danger_bg)
+        } else {
+            None
+        };
+        if let Some(tint) = tint {
+            v.insert(
+                0,
+                BoxShadow::new(px(0.), px(0.), tint)
+                    .spread_radius(px(999.))
+                    .inset(),
+            );
+        }
+        v
     }
 }
 pub(super) fn agent_graph_view(
@@ -1932,13 +1963,18 @@ pub(super) fn agent_graph_view(
                 if sk.default { 0xc4320a } else { 0xd72400 },
             )
         };
+        let chip_h = if sk.default { 24. } else { 22. };
+        let chip_my = if sk.default { -3. } else { -2. };
         let chip = div()
             .id(format!("agg-chip-{id}"))
-            .h(px(if sk.default { 24. } else { 22. }))
-            .px(px(if sk.default { 9. } else { 7. }))
+            .h(px(chip_h))
+            .pl(px(if sk.default { 6. } else { 5. }))
+            .pr(px(if sk.default { 9. } else { 7. }))
+            .mb(px(chip_my))
             .rounded(px(if sk.default { 999. } else { 5. }))
             .bg(bg)
             .text_size(px(12.))
+            .line_height(px(chip_h))
             .font_weight(FontWeight::MEDIUM)
             .text_color(fg)
             .flex()
@@ -1957,7 +1993,7 @@ pub(super) fn agent_graph_view(
             chip.with_animation(
                 format!("agg-chip-{id}-{}", (e / CYCLE).floor() as i32),
                 Animation::new(Duration::from_millis(320)),
-                |el, t| el.opacity(t).mt(px((1. - t) * 4.)),
+                move |el, t| el.opacity(t).mt(px(chip_my + (1. - t) * 4.)),
             )
             .into_any_element(),
         );
@@ -1971,40 +2007,57 @@ pub(super) fn agent_graph_view(
     } else {
         div().into_any_element()
     };
+    let sum_lh = if sk.default { 18. } else { 16. };
     let bar = div()
         .flex()
         .flex_wrap()
         .items_center()
-        .gap(px(8.))
+        .gap_x(px(8.))
+        .gap_y(px(4.))
         .mb(px(if sk.default { 0. } else { 16. }))
         .px(px(if sk.default { 12. } else { 0. }))
         .pt(px(if sk.default { 7. } else { 0. }))
         .pb(px(if sk.default { 9. } else { 0. }))
-        .child(mark(sk.pulse))
+        .child(mark(sk.pulse, if sk.default { 1. } else { 0.8 }))
         .child(
             div()
                 .font_weight(sk.title)
                 .text_color(if sk.default { sk.ink } else { sk.strong })
                 .text_size(px(if sk.default { 14. } else { 13. }))
+                .line_height(px(20.))
                 .child("Agent graph"),
         )
-        .children(chips)
+        .when(!chips.is_empty(), move |bar| {
+            bar.child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(6.))
+                    .children(chips),
+            )
+        })
         .child(
             div()
                 .ml_auto()
                 .flex()
                 .items_center()
-                .gap(px(if sk.default { 14. } else { 12. }))
+                .gap_x(px(if sk.default { 14. } else { 12. }))
+                .gap_y(px(2.))
                 .text_size(px(if sk.default { 12.5 } else { 12. }))
+                .line_height(px(sum_lh))
+                .text_color(sk.muted)
                 .child(stat(5, "agent", "agents", &sk))
                 .child(stat(tools, "tool", "tools", &sk))
                 .child(stat(calls_min, "calls/min", "calls/min", &sk))
                 .child(
                     div()
+                        .h(px(sum_lh))
                         .min_w(px(if sk.default { 42. } else { 40. }))
                         .font_weight(sk.title)
                         .text_color(sk.ink)
                         .text_align(TextAlign::Right)
+                        .line_height(px(sum_lh))
                         .child(money(total)),
                 ),
         );
@@ -2032,6 +2085,7 @@ pub(super) fn agent_graph_view(
             .font_family("Inter")
             .text_size(px(14.))
             .line_height(px(20.))
+            .text_color(sk.text)
             .child(bar)
             .child(panel)
     } else {
@@ -2053,24 +2107,29 @@ fn legend(sk: &Skin) -> AnyElement {
             .items_center()
             .gap(px(6.))
             .text_size(px(if sk.default { 11.5 } else { 11. }))
+            .line_height(px(16.))
             .text_color(sk.muted)
             .child(swatch)
             .child(label.to_string())
             .into_any_element()
     };
-    let bar = |rgb: u32| {
+    let bar = |rgb: u32, alpha: f32| {
         div()
-            .w(px(20.))
+            .w(px(16.))
             .h(px(2.))
-            .rounded(px(1.))
-            .bg(ink(rgb, 0.9))
+            .rounded_full()
+            .bg(linear_gradient(
+                90.,
+                linear_color_stop(ink(rgb, 0.), 0.),
+                linear_color_stop(ink(rgb, alpha), 1.),
+            ))
             .into_any_element()
     };
-    let dot = |rgb: u32, r: f32| {
+    let dot = |rgb: u32, r: f32, alpha: f32| {
         div()
             .size(px(r * 2.))
             .rounded_full()
-            .bg(ink(rgb, 1.))
+            .bg(ink(rgb, alpha))
             .into_any_element()
     };
     if sk.default {
@@ -2078,25 +2137,28 @@ fn legend(sk: &Skin) -> AnyElement {
             .flex()
             .flex_wrap()
             .justify_center()
-            .gap(px(16.))
+            .items_center()
+            .gap_x(px(16.))
+            .gap_y(px(4.))
             .px(px(12.))
             .pb(px(12.))
+            .line_height(px(16.))
             .child(item(
                 div()
                     .flex()
                     .items_center()
                     .gap(px(2.))
-                    .child(dot(sk.pulse, 1.1))
-                    .child(dot(sk.pulse, 1.8))
-                    .child(dot(sk.pulse, 3.2))
+                    .child(dot(sk.pulse, 1.1, 0.2))
+                    .child(dot(sk.pulse, 1.8, 0.4))
+                    .child(dot(sk.pulse, 3.2, 1.))
                     .into_any_element(),
                 "Call",
             ))
             .child(item(
                 div()
-                    .size(px(8.))
+                    .size(px(7.6))
                     .rounded_full()
-                    .border_1()
+                    .border(px(1.6))
                     .border_color(ink(sk.pulse, 1.))
                     .bg(sk.panel)
                     .into_any_element(),
@@ -2111,20 +2173,23 @@ fn legend(sk: &Skin) -> AnyElement {
                     .into_any_element(),
                 "Busier link",
             ))
-            .child(item(dot(sk.warn, 3.5), "Needs you"))
+            .child(item(dot(sk.warn, 3.5, 1.), "Needs you"))
             .into_any_element()
     } else {
         div()
             .flex()
             .flex_wrap()
             .justify_center()
-            .gap(px(14.))
+            .items_center()
+            .gap_x(px(14.))
+            .gap_y(px(4.))
             .px(px(10.))
             .pb(px(10.))
-            .child(item(bar(sk.pulse), "Call"))
-            .child(item(bar(sk.ok), "Answer"))
-            .child(item(bar(sk.warn), "Needs you"))
-            .child(item(bar(sk.danger), "Failed"))
+            .line_height(px(16.))
+            .child(item(bar(sk.pulse, 0.8), "Call"))
+            .child(item(bar(sk.ok, 1.), "Answer"))
+            .child(item(bar(sk.warn, 1.), "Needs you"))
+            .child(item(bar(sk.danger, 1.), "Failed"))
             .into_any_element()
     }
 }
@@ -2151,12 +2216,6 @@ fn node_el(
             .iter()
             .any(|&(a, b)| (a == i && focus == Some(b)) || (b == i && focus == Some(a)));
     let mut bg = if kind == USER { sk.user_bg } else { sk.card };
-    if !sk.default && st == Some(WAITING) {
-        bg = sk.warn_bg;
-    }
-    if !sk.default && st == Some(ST_ERR) {
-        bg = sk.danger_bg;
-    }
     let flash = sk.default && fx.flash[i as usize] > state.ms && {
         let age = state.ms - (fx.flash[i as usize] - 1500.);
         age >= 0. && (age / 250.).floor() as i32 % 2 == 0
@@ -2323,8 +2382,11 @@ fn node_el(
     } else {
         5.
     };
+    let name_lh = if sk.default { 15. } else { 16. };
+    let pad_y = if sk.default { 1. } else { 0. };
+    let block = pad_y * 2. + name_lh + if line.is_some() { 14. } else { 0. };
     let label_top = if above {
-        -(d / 2. + gap + if line.is_some() { 30. } else { 16. })
+        -(d / 2. + gap + block)
     } else {
         d / 2. + gap
     };
@@ -2350,6 +2412,9 @@ fn node_el(
             .left(px(-75.))
             .top(px(label_top))
             .w(px(150.))
+            .px(px(if sk.default { 6. } else { 5. }))
+            .py(px(pad_y))
+            .rounded(px(if sk.default { 7. } else { 5. }))
             .text_align(TextAlign::Center)
             .bg(sk.panel)
             .shadow(vec![BoxShadow::new(px(0.), px(0.), sk.panel)
@@ -2362,6 +2427,7 @@ fn node_el(
                     } else {
                         12.
                     }))
+                    .line_height(px(name_lh))
                     .font_weight(name_w)
                     .text_color(name_color)
                     .child(NODES[i as usize].name.to_string()),
@@ -2440,54 +2506,63 @@ fn detail(
     let calls: Vec<&Past> = rows.iter().filter(|r| r.from == i || r.to == i).collect();
     let start = calls.len().saturating_sub(4);
     let mut call_rows = Vec::new();
+    let row_h = if sk.default { 26. } else { 28. };
+    let end_size = if sk.default { 11.5 } else { 11. };
+    let (dir_rgb, dir_a) = if sk.default {
+        (0x8a8a8a, 1.)
+    } else {
+        (0x000000, 0.27)
+    };
     for (n, call) in calls[start..].iter().rev().enumerate() {
         let outgoing = call.from == i;
         let other = if outgoing { call.to } else { call.from };
         let end = if call.st == 1 {
             div()
-                .text_size(px(11.))
+                .text_size(px(end_size))
+                .line_height(px(row_h))
                 .text_color(sk.brand_fg)
                 .child("···")
                 .into_any_element()
         } else if call.st == 3 {
             div()
-                .text_size(px(11.))
+                .text_size(px(end_size))
+                .line_height(px(row_h))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(sk.danger_fg)
                 .child("Failed")
                 .into_any_element()
         } else {
             div()
-                .text_size(px(11.))
+                .text_size(px(end_size))
+                .line_height(px(row_h))
                 .text_color(sk.muted)
                 .child(dur_text(call.ms))
                 .into_any_element()
         };
+        let mut row = div()
+            .h(px(row_h))
+            .px(px(if sk.default { 6. } else { 0. }))
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .rounded(px(if sk.default { 8. } else { 0. }))
+            .text_size(px(12.))
+            .line_height(px(row_h))
+            .bg(if sk.default && n == 0 {
+                sk.card
+            } else {
+                hue(0x00000000)
+            })
+            .shadow(if sk.default && n == 0 {
+                vec![BoxShadow::new(px(0.), px(0.), sk.line).spread_radius(px(1.))]
+            } else {
+                vec![]
+            });
+        if !sk.default && n > 0 {
+            row = row.border_t(px(0.5)).border_color(sk.line);
+        }
         call_rows.push(
-            div()
-                .h(px(if sk.default { 26. } else { 28. }))
-                .px(px(if sk.default { 6. } else { 0. }))
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .rounded(px(if sk.default { 8. } else { 0. }))
-                .bg(if sk.default && n == 0 {
-                    sk.card
-                } else {
-                    hue(0x00000000)
-                })
-                .shadow(if sk.default && n == 0 {
-                    vec![BoxShadow::new(px(0.), px(0.), sk.line).spread_radius(px(1.))]
-                } else {
-                    vec![]
-                })
-                .border_t_1()
-                .border_color(if !sk.default && n > 0 {
-                    sk.line
-                } else {
-                    hue(0x00000000)
-                })
-                .child(arrow(outgoing))
+            row.child(arrow(outgoing, dir_rgb, dir_a))
                 .child(
                     div()
                         .size(px(16.))
@@ -2500,12 +2575,16 @@ fn detail(
                     div()
                         .flex_1()
                         .min_w_0()
+                        .h(px(row_h))
                         .flex()
                         .items_center()
                         .overflow_hidden()
+                        .line_height(px(row_h))
                         .child(
                             div()
                                 .flex_shrink_0()
+                                .text_size(px(12.))
+                                .line_height(px(row_h))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(sk.ink)
                                 .child(NODES[other as usize].name.to_string()),
@@ -2515,6 +2594,8 @@ fn detail(
                                 .min_w_0()
                                 .overflow_hidden()
                                 .text_ellipsis()
+                                .text_size(px(12.))
+                                .line_height(px(row_h))
                                 .text_color(sk.muted)
                                 .child(format!(" · {}", call.label)),
                         ),
@@ -2572,6 +2653,11 @@ fn detail(
                         })
                         .shadow(if node.kind == USER {
                             vec![]
+                        } else if sk.default {
+                            vec![
+                                BoxShadow::new(px(0.), px(0.), sk.line).spread_radius(px(1.)),
+                                sh(1., 2., 0., 0x0000000f),
+                            ]
                         } else {
                             sk.shadow.clone()
                         })
@@ -2586,6 +2672,8 @@ fn detail(
                         .min_w_0()
                         .child(
                             div()
+                                .text_size(px(if sk.default { 13.5 } else { 13. }))
+                                .line_height(px(if sk.default { 17. } else { 16. }))
                                 .font_weight(sk.title)
                                 .text_color(if sk.default { sk.ink } else { sk.strong })
                                 .text_ellipsis()
@@ -2596,7 +2684,8 @@ fn detail(
                         } else {
                             Some(
                                 div()
-                                    .text_size(px(11.))
+                                    .text_size(px(if sk.default { 11.5 } else { 11. }))
+                                    .line_height(px(if sk.default { 15. } else { 14. }))
                                     .text_color(sk.muted)
                                     .text_ellipsis()
                                     .child(node.detail.to_string()),
@@ -2606,13 +2695,15 @@ fn detail(
                 .children(if pill.is_empty() {
                     None
                 } else {
+                    let pill_h = if sk.default { 20. } else { 18. };
                     Some(
                         div()
-                            .h(px(if sk.default { 20. } else { 18. }))
-                            .px(px(6.))
+                            .h(px(pill_h))
+                            .px(px(if sk.default { 7. } else { 6. }))
                             .rounded(px(if sk.default { 999. } else { 4. }))
                             .bg(pill_bg)
                             .text_size(px(11.))
+                            .line_height(px(pill_h))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(pill_fg)
                             .flex()
@@ -2623,19 +2714,25 @@ fn detail(
                 .child(
                     div()
                         .id("agg-close")
+                        .mt(px(if sk.default { -4. } else { -3. }))
+                        .mr(px(if sk.default { -4. } else { -3. }))
+                        .mb(px(if sk.default { -4. } else { -3. }))
+                        .ml(px(-2.))
                         .size(px(24.))
                         .rounded(px(if sk.default { 999. } else { 6. }))
                         .flex()
                         .items_center()
                         .justify_center()
-                        .text_color(sk.muted)
                         .cursor_pointer()
                         .on_click(cx.listener(|g, _, _, cx| {
                             g.agent_graph.auto = false;
                             g.agent_graph.selected = None;
                             cx.notify();
                         }))
-                        .child("×"),
+                        .child(cross(
+                            if sk.default { 0x8a8a8a } else { 0x000000 },
+                            if sk.default { 1. } else { 0.45 },
+                        )),
                 ),
         )
         .child(if !doing.is_empty() {
@@ -2648,7 +2745,8 @@ fn detail(
                 .into_any_element()
         } else if !near.is_empty() {
             div()
-                .text_size(px(12.))
+                .text_size(px(if sk.default { 12.5 } else { 12. }))
+                .line_height(px(if sk.default { 17. } else { 16. }))
                 .text_color(sk.text)
                 .whitespace_normal()
                 .child(format!(
@@ -2681,8 +2779,8 @@ fn detail(
         } else {
             Some(
                 div()
-                    .border_t_1()
-                    .border_b_1()
+                    .border_t(px(0.5))
+                    .border_b(px(0.5))
                     .border_color(sk.line)
                     .children(call_rows)
                     .into_any_element(),
@@ -2693,11 +2791,15 @@ fn detail(
                 .flex()
                 .items_center()
                 .gap(px(8.))
+                .px(px(if sk.default { 2. } else { 0. }))
                 .text_size(px(12.))
+                .line_height(px(16.))
                 .text_color(sk.muted)
                 .children(if node.kind == AGENT {
                     Some(
                         div()
+                            .text_size(px(12.))
+                            .line_height(px(16.))
                             .font_weight(sk.title)
                             .text_color(sk.ink)
                             .child(money(spent[i as usize]))
