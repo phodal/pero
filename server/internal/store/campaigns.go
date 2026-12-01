@@ -159,7 +159,7 @@ func (s *Store) AdmitCampaign(ctx context.Context, caller *Client, project, requ
 	if errors.Is(err, ErrNotFound) {
 		return CampaignRecord{}, ErrForbidden
 	}
-	if err == nil && (c.Plan.Digest != digest || c.Plan.Mode != mode) {
+	if err == nil && (c.Plan.Digest != digest || c.Plan.Mode != mode || c.Plan.InFlight != inFlight) {
 		return CampaignRecord{}, ErrConflict
 	}
 	return c, err
