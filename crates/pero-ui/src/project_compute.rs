@@ -56,10 +56,15 @@ pub fn project_compute(
                 && text(&detail["task"], "id") == task_id
                 && text(&detail["task"], "project_id") == project_id
                 && text(&detail["run"], "id") == run_id;
+            let state = text(task, "state");
             let actual = if matches_detail {
                 text(&detail["run"], "status")
-            } else if text(&task["run"], "id") == run_id {
+            } else if !text(&task["run"], "status").is_empty() && text(&task["run"], "id") == run_id
+            {
                 text(&task["run"], "status")
+            } else if !run_id.is_empty() {
+                // The task list projects the current Run status into state.
+                state
             } else {
                 ""
             };
@@ -73,8 +78,8 @@ pub fn project_compute(
             RunRow {
                 task_id: task_id.to_owned(),
                 title: text(task, "title").to_string(),
-                queue_key: phase_key(text(task, "state")),
-                actual_key: phase_key(actual),
+                queue_key: Phase::of(state, false).label_key(),
+                actual_key: run_state_key(actual),
                 logs: row_logs,
                 artifact_key,
                 artifact_digest,
@@ -107,10 +112,15 @@ fn worker_status(worker: &Value) -> &'static str {
     }
 }
 
-fn phase_key(status: &str) -> &'static str {
+fn run_state_key(status: &str) -> &'static str {
     match status {
-        "queued" | "running" | "cancel_requested" | "succeeded" | "failed" | "reconcile"
-        | "cancelled" => Phase::of(status, false).label_key(),
+        "queued" => "remote.state.queued",
+        "running" => "remote.state.running",
+        "cancel_requested" => "remote.state.cancelling",
+        "succeeded" => "remote.state.succeeded",
+        "failed" => "remote.state.failed",
+        "reconcile" => "remote.state.needs_attention",
+        "cancelled" => "remote.state.cancelled",
         _ => "campaign.unknown",
     }
 }
@@ -222,7 +232,7 @@ mod tests {
         assert_eq!(view.workers[0].status_key, "cloud.worker.busy");
         assert_eq!(view.runs.len(), 1);
         assert_eq!(view.runs[0].queue_key, "cloud.phase.running");
-        assert_eq!(view.runs[0].actual_key, "cloud.phase.running");
+        assert_eq!(view.runs[0].actual_key, "remote.state.running");
         assert_eq!(view.runs[0].logs, ["stdout retained"]);
         assert_eq!(view.runs[0].artifact_key, "campaign.missing");
         assert_eq!(view.runs[0].artifact_digest, None);
@@ -235,11 +245,19 @@ mod tests {
             &Value::Null,
             checked.as_array().unwrap(),
         );
-        assert_eq!(present.runs[0].actual_key, "campaign.unknown");
+        assert_eq!(present.runs[0].actual_key, "remote.state.running");
         assert_eq!(present.runs[0].artifact_key, "artifacts.title");
         assert_eq!(present.runs[0].artifact_digest.as_deref(), Some("abc"));
         assert_eq!(present.runs[0].validation_key, "campaign.consistent");
         assert!(present.runs[0].logs.is_empty());
+        let newer = [
+            json!({"id":"task-1","title":"Quadrature","project_id":"lab",
+            "state":"queued","current_run_id":"run-2","run":{"id":"run-2","status":"queued"}}),
+        ];
+        let view = project_compute("lab", &[], &newer, &detail, checked.as_array().unwrap());
+        assert_eq!(view.runs[0].actual_key, "remote.state.queued");
+        assert!(view.runs[0].logs.is_empty());
+        assert!(view.runs[0].artifact_digest.is_none());
         let failed = json!([{"status":"failed","result_digest":"abc","run":{"run_id":"run-1","task_id":"task-1"}}]);
         let failed = project_compute(
             "lab",

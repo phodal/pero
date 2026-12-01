@@ -228,7 +228,7 @@ impl Workbench {
         if tab == ProjectTab::Deliveries {
             self.load_project_deliveries(cx);
         }
-        if tab == ProjectTab::Campaigns {
+        if matches!(tab, ProjectTab::Campaigns | ProjectTab::Execution) {
             self.refresh_campaigns(cx);
         }
         if tab == ProjectTab::Sources {
@@ -432,28 +432,30 @@ impl Workbench {
             let task = run.task_id.clone();
             let open = action_button(("project-run", index), self.t("project.open"), ActionKind::Ghost, chrome, cx)
                 .on_click(cx.listener(move |this, _, _, cx| this.open_task(task.clone(), cx)));
-            let state = if run.queue_key == run.actual_key {
-                self.t(run.queue_key).to_string()
-            } else {
-                format!("{} · {}", self.t(run.queue_key), self.t(run.actual_key))
-            };
-            settings_panel(
-                div().flex().flex_col()
-                    .child(settings_row(run.title.clone(), Some(state.into()), None, open.into_any_element(), chrome))
-                    .child(settings_status(
-                        self.t("artifacts.title"),
-                        run.artifact_digest.clone().unwrap_or_else(|| self.t(run.artifact_key).to_owned()),
-                        chrome,
-                    ))
-                    .child(settings_status(self.t("campaign.check"), self.t(run.validation_key), chrome))
-                    .when(!run.logs.is_empty(), |el| {
-                        el.child(div().px(chrome.geo(pero_theme::SPACE_16)).pb(chrome.geo(pero_theme::SPACE_8))
-                            .text_color(chrome.palette.text_muted)
-                            .child(self.t("remote.events"))
-                            .children(run.logs.iter().cloned().map(|line| div().whitespace_normal().child(line))))
-                    }).into_any_element(),
-                chrome,
-            )
+            let task_status = self.t(run.queue_key);
+            let run_status = self.t(run.actual_key);
+            div().flex().flex_col().gap(chrome.geo(pero_theme::SPACE_8))
+                .child(section_header(("project-run-heading", index), run.title.clone(), [open.into_any_element()], chrome))
+                .child(settings_panel(
+                    div().flex().flex_col()
+                        .when(task_status != run_status, |el|
+                            el.child(settings_status(self.t("cloud.col.status"), task_status, chrome)))
+                        .child(settings_status(self.t("remote.run"), run_status, chrome))
+                        .child(settings_status(
+                            self.t("artifacts.title"),
+                            run.artifact_digest.clone().unwrap_or_else(|| self.t(run.artifact_key).to_owned()),
+                            chrome,
+                        ))
+                        .child(settings_status(self.t("campaign.check"), self.t(run.validation_key), chrome))
+                        .when(!run.logs.is_empty(), |el| {
+                            el.child(div().px(chrome.geo(pero_theme::SPACE_16)).pb(chrome.geo(pero_theme::SPACE_8))
+                                .text_color(chrome.palette.text_muted)
+                                .child(self.t("remote.events"))
+                                .children(run.logs.iter().cloned().map(|line| div().whitespace_normal().child(line))))
+                        }).into_any_element(),
+                    chrome,
+                ))
+
         }).collect::<Vec<_>>();
         inspector_page("project-execution-scroll", chrome)
             .child(directory)

@@ -285,7 +285,7 @@ impl Workbench {
     }
 
     fn schedule_campaign_poll(&mut self, cx: &mut Context<Self>) {
-        if self.project_tab != ProjectTab::Campaigns
+        if !matches!(self.project_tab, ProjectTab::Campaigns | ProjectTab::Execution)
             || self.navigation.page() != WorkbenchPage::Tasks
         {
             return;
@@ -294,7 +294,7 @@ impl Workbench {
         self.research.campaigns.poll = Some(cx.spawn(async move |this, cx| {
             timer.await;
             let _ = this.update(cx, |this, cx| {
-                if this.project_tab == ProjectTab::Campaigns
+                if matches!(this.project_tab, ProjectTab::Campaigns | ProjectTab::Execution)
                     && this.navigation.page() == WorkbenchPage::Tasks
                 {
                     this.request_campaigns(Request::Read, cx);
