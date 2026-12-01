@@ -20,7 +20,11 @@
 
 Desktop 上现有的 GPUI 工作台和 Electron 继续承担本地工作台与 ACP 会话。移动表面关闭后回到原来的会话，不把桌面会话搬进手机。
 
-宽度规则跟表面绑定，不跟设备营销名绑定。iPhone，以及水平尺寸为 compact 或宽度小于 760 的 iPad，使用顶部项目菜单和底部标签，详情走返回栈。宽 iPad 用侧栏同时放项目和 Overview、Paper、Runs。旋转或分屏只改变这一种呈现。Paper 与 Run 留在当前项目里；换项目时回到该项目的 Overview，上一项目的正文和 Run 不留在屏上。
+宽度规则跟表面绑定，不跟设备营销名绑定。iPhone、紧凑 iPad 和小于 760 px 的 Web 工作台使用顶部项目菜单和底部标签，详情有明确的返回入口。iOS 使用系统菜单和标签栏，Web 菜单使用工作台的弹层。宽 iPad 用侧栏同时放项目和 Overview、Paper、Runs。旋转或分屏只改变这一种呈现。Paper 与 Run 留在当前项目里；换项目时回到该项目的 Overview，上一项目的正文和 Run 不留在屏上。
+
+紧凑 iOS 和宽度小于 600 px 的手机 Web 使用同一份设计。项目名是切换入口，近期任务沿一条纵线排列。运行中的任务排在首位，空心环和「View run」引导用户继续查看；若只有排队或取消中的任务，按其实际状态展示。整行可打开，可访问名称包含任务标题与状态。项目应用在右上角的菜单内，非空目录与读取失败的目录仍可从概览访问。iOS 支持下拉刷新。
+
+Run 详情保留与概览相同的状态标记。执行结果位于标题上方，产物完整性紧邻文件。已发布文件显示打开入口，清单中缺失的文件单独列出原因。成功 Run 的摘要、输入、事件和标识符可在 Run details 中查看。关闭文件返回原 Run，返回任务列表时保持进入路径。矢量天文台位于底部，详情页降低其对比度。可编辑原稿见[项目概览](mobile-research/overview.svg)和 [Run 详情](mobile-research/run.svg)。
 
 [DESIGN.md](../../DESIGN.md) 的短原则在这些表面上照用。列表行和设置行只显示名称，值、状态或动作放在行尾。路径、Paper ID、Run ID 和 SHA-256 放在来源详情或 Run 详情，不写在标题下面。空状态单独成块。有哪些数据、请求正在做什么、Run 或验证的结果是什么，分三处表达。请求成功不代表科学结论成立。切换页面保留当前阅读位置和未提交的 Run 草稿；关闭阅读只关闭这篇正文。
 
@@ -102,10 +106,10 @@ ccpocket 的 `ApprovalBar` 只呈现。`ChatSessionCubit.approve` 标记该 `too
 
 - 打开工作台进入本地 Papers。导入不超过 32 MiB、以 `%PDF-` 开头的文件后，应用数据目录保留副本。退出再开，同一标题仍在，可离线阅读。来源详情给出 SHA-256。阅读器是 Scientific Viewer 锁定的 PDF.js，由 NSH WebView 托管，不是另一套 Paper App。
 - 「Shared workspace」收取 HTTPS origin 和项目 client token。回环地址允许 HTTP。令牌在连接成功后从输入框清除，不写入磁盘。
-- Overview 的 Apps 行只显示名称：Paper Agent、Scientific Viewer 可打开；Notebook 行尾是 Desktop。点 Paper Agent 进入 Paper；点 Scientific Viewer 进入 Runs 里已发布产物；点 Notebook 打开详情说明，不造控制面目录。
+- Overview 的 Apps 包含 Paper Agent、Scientific Viewer 和标为 Desktop 的 Notebook。手机从右上角「…」进入项目应用。点 Paper Agent 进入 Paper，点 Scientific Viewer 进入 Runs，点 Notebook 打开详情说明。
 - Overview 在 Apps 之下列出该项目的 Web sources、Campaigns、Coding deliveries、Contributions，以及已配置时的 GitHub 仓库。行上是名称；Capture ID、Campaign ID、Delivery ID、SHA-256 和证据正文在详情。Campaign 未注册时列表为空。Delivery 证据只读 GET；PUT 写入不提供。Contribution 的 claim/PR 和 Campaign review 仍在 Desktop。
 - 共享 Paper 要手填 Paper ID 和 64 位修订 SHA-256。打开走 App SDK `readPaperResource`（Paper Agent 资源身份）和同一 PDF.js。阅读器核对原文，非 PDF 打不开。控制面没有项目 Paper 目录 API，因此列表入口尚未出现。宽窗把打开表单和正文并排；窄窗正文占阅读区。
-- Overview 与 Runs 列出该项目任务，含尚无 Run 的条目。行上是任务名，状态在行尾。打开已有任务后，详情给出提示、验收条件、workspace 与 agent；有 Run 时还有状态、摘要、App SDK `observeRun` 的 outcome（含 gap）、事件快照和产物。Task ID、Run ID、generation、Worker ID 与 SHA-256 在 Run details。
+- Overview 与 Runs 列出该项目任务，含尚无 Run 的条目。手机概览在轨道旁显示任务状态和名称，Runs 列表将状态放在行尾。打开已有任务后，详情给出提示、验收条件、workspace 与 agent；有 Run 时还有状态、摘要、App SDK `observeRun` 的 outcome（含 gap）、事件快照和产物。Task ID、Run ID、generation、Worker ID 与 SHA-256 在 Run details。
 - Runs 列出该项目已启用的 Worker。New run 走 `POST .../runs/dispatch` 新建。已有任务走 Desktop 同一条 `POST /tasks/{id}/claim` 再 `POST /tasks/{id}/dispatch`（`Idempotency-Key` 为请求 ID）。Cancel run 走 `POST /tasks/{id}/cancel`，回执是协议 Run；Release claim 走 `POST /tasks/{id}/release`，回执是协议 Task。失败显示控制面错误；成功刷新同一条 Task/Run。派发成功后可从 Overview 或 Runs 重开。回执丢失时，同一草稿重试沿用请求 ID。
 - 产物是协议 `Artifact` 投影（`GET .../runs/{id}/artifacts`），按清单核对字节数和 SHA-256，并标出清单缺失项。文件行只显示名称。能否打开由 Scientific Viewer 的 `inspect` 决定：PDF、表格、文本、代码、Markdown、JSON、HTML 沙箱、图片、只读 `.ipynb` 单元格（无内核）在 NSH WebView 打开，使用 Viewer 的 PDF.js 与 `htmlPreviewDocument` CSP。结构（Mol*）、分子（RDKit Python）、网格、GenBank 序列和 opaque 行尾标 Desktop。窄窗产物占阅读区；宽窗与 Run 详情并排。项目外身份不能读产物。
 - iPhone 与紧凑 iPad 用项目菜单和 Overview、Paper、Runs 标签。宽 iPad 用侧栏。Desktop 从论文库「…」打开内嵌工作台，关闭后回到原会话，再次进入共享区要重新连接。
@@ -124,7 +128,7 @@ ccpocket 的 `ApprovalBar` 只呈现。`ChatSessionCubit.approve` 标记该 `too
 
 - **发现。** 冷启动进入 Papers。导入一份合规 PDF 后完全退出再打开，列表里是该标题，离线能打开同一副本，来源详情中的 SHA-256 与导入时一致。本地列表里不出现共享项目。界面上没有 Latest、Trending、Score 或收件箱。
 - **阅读。** 从本地条目打开后正文占满阅读区，翻页在底部，返回后书库仍在。手填的共享修订在摘要一致时打开同一篇；摘要错误或媒体类型不是 PDF 时停留在打开表单并说明失败，不替换另一篇已打开的正文。没有高亮或笔记写入。宽 iPad 上打开表单与正文并排。
-- **Apps。** Overview 能看到 Paper Agent、Scientific Viewer、Notebook。Paper 修订来自 Paper Agent 资源读取。已发布产物按 Scientific Viewer `inspect` 打开或标 Desktop。Notebook 行打开后说明没有 HTTP 修订。界面上没有 `pero-app://` 面板、没有 Jupyter 内核、没有 Mol* 或 RDKit。
+- **Apps。** 从宽屏 Overview 的 Apps 或手机概览的右上角菜单能进入 Paper Agent、Scientific Viewer、Notebook。Paper 修订来自 Paper Agent 资源读取。已发布产物按 Scientific Viewer `inspect` 打开或标 Desktop。Notebook 行打开后说明没有 HTTP 修订。界面上没有 `pero-app://` 面板、没有 Jupyter 内核、没有 Mol* 或 RDKit。
 - **只读目录。** 已连接项目的 Overview 能打开 Web source、Campaign、Coding delivery 和 Contribution 的名称行，详情里是 ID 与摘要。Delivery 证据 GET 可读；界面上没有保存 source、启动 Campaign、写入 Delivery 或提交 PR。GitHub 行来自 `GET /api/client/v1/github/status`，不发起 OAuth。
 - **决策与审批。** 在已连接项目中选择一台已启用 Worker 并提交。回执丢失后，同一草稿重试得到同一个 Task 与 Run。断开后输入框里没有令牌，重新打开共享区需要再次连接。界面上不能接受或拒绝一次 Agent 工具调用。
 - **Notebook。** 宽 iPad 在侧栏切换 Overview、Paper、Runs；窄窗用底部标签。换项目后屏幕是新项目的 Overview。没有单元格，也没有本机笔记本进程。
