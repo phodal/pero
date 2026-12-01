@@ -81,15 +81,17 @@ pub struct StagedBytes {
 /// Every other input stays a reference and must not carry bytes.
 pub fn stage_selection(
     worker: &str,
-    data_location: &str,
+    data_location: Option<&str>,
     inputs: &[StageInput],
     selected: &[&str],
 ) -> Result<Vec<StagedBytes>, String> {
     if worker.is_empty() || worker.contains('\0') || worker.len() > 256 {
         return Err("Authorized worker is required".into());
     }
-    if data_location.is_empty() || data_location.contains('\0') || data_location.len() > 256 {
-        return Err("Data location is required".into());
+    if data_location.is_some_and(|location| {
+        location.is_empty() || location.contains('\0') || location.len() > 256
+    }) {
+        return Err("Invalid authorized data location".into());
     }
     if inputs.iter().any(|input| {
         inputs
@@ -106,7 +108,7 @@ pub fn stage_selection(
     {
         return Err("Selective staging names an unknown input".into());
     }
-    let local = worker == data_location;
+    let local = Some(worker) == data_location;
     inputs
         .iter()
         .map(|input| {
@@ -234,8 +236,13 @@ mod tests {
                 bytes: Vec::new(),
             },
         ];
-        let staged =
-            stage_selection("worker-a", "lab-node", &inputs, &["trace.bin", "note.txt"]).unwrap();
+        let staged = stage_selection(
+            "worker-a",
+            Some("lab-node"),
+            &inputs,
+            &["trace.bin", "note.txt"],
+        )
+        .unwrap();
         assert!(!staged[0].moved);
         assert!(staged[0].bytes.is_empty());
         assert_eq!(
@@ -254,11 +261,12 @@ mod tests {
         for input in &mut local_inputs {
             input.bytes.clear();
         }
-        let local = stage_selection("lab-node", "lab-node", &local_inputs, &["note.txt"]).unwrap();
+        let local =
+            stage_selection("lab-node", Some("lab-node"), &local_inputs, &["note.txt"]).unwrap();
         assert!(local.iter().all(|item| !item.moved
             && item.bytes.is_empty()
             && item.reference.starts_with("local:")));
-        assert!(stage_selection("lab-node", "lab-node", &inputs, &["note.txt"]).is_err());
-        assert!(stage_selection("worker-a", "lab-node", &inputs, &["missing"]).is_err());
+        assert!(stage_selection("lab-node", Some("lab-node"), &inputs, &["note.txt"]).is_err());
+        assert!(stage_selection("worker-a", Some("lab-node"), &inputs, &["missing"]).is_err());
     }
 }

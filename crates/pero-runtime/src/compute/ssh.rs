@@ -1,6 +1,6 @@
 //! OpenSSH is the authentication/configuration owner. Apps receive observations,
 //! never passwords, keys, SSH options or executable selection.
-use super::{command_input, command_output};
+use super::{StageInput, command_input, command_output, stage_selection};
 use crate::environments::{ContentDigest, Identity};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
@@ -78,7 +78,7 @@ impl SshTransport {
         ]);
         Ok(command)
     }
-    pub(super) fn run(&self, program: &Path, arguments: &[String]) -> Result<Output, String> {
+    pub(crate) fn run(&self, program: &Path, arguments: &[String]) -> Result<Output, String> {
         command_output(&mut self.command(program, arguments)?)
     }
     fn request<T: serde::de::DeserializeOwned>(&self, value: Value) -> Result<T, String> {
@@ -109,6 +109,30 @@ impl SshTransport {
         let _: Value =
             self.request(json!({"action":"stage","directory":directory,"files":files}))?;
         Ok(())
+    }
+
+    /// Only selected, digest-checked input bytes cross the transport boundary.
+    /// The method files are supplied by the Host and always materialized.
+    pub(super) fn stage_selected(
+        &self,
+        directory: &Path,
+        mut method_files: Vec<StagedFile>,
+        data_location: Option<&str>,
+        inputs: &[StageInput],
+        selected: &[&str],
+    ) -> Result<(), String> {
+        let staged = stage_selection(&self.host, data_location, inputs, selected)?;
+        for item in staged.into_iter().filter(|item| item.moved) {
+            if method_files.iter().any(|file| file.name == item.name) {
+                return Err("A staged input collides with a bundled method file".into());
+            }
+            method_files.push(StagedFile {
+                name: item.name,
+                bytes: item.bytes,
+                executable: false,
+            });
+        }
+        self.stage(directory, &method_files)
     }
     /// Exclusive durable intent precedes dispatch. A lost response is reconciled
     /// with observe, never by repeating start with a new process identity.

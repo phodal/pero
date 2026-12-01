@@ -95,7 +95,7 @@ fn sha256(bytes: &[u8]) -> ContentDigest {
 fn file_name(name: &str) -> Result<String, String> {
     if name.is_empty()
         || name.len() > 128
-        || name == "script.py"
+        || matches!(name, "script.py" | "uv.lock")
         || !name
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))

@@ -5,13 +5,20 @@ consumes the Rust Host's remote execution capability. Authentication uses the
 Host's OpenSSH configuration, agent and existing `known_hosts`. The App never
 receives passwords, key material, SSH options or command/executable selection.
 
-In **Remote execution**, choose a saved connection, probe access, then prepare the
-bundled CPU midpoint quadrature method. Preparation creates an exclusive remote
-attempt directory and freezes method, inputs, destination and observed submission
-software into a digest. Review the exact inputs and, for Slurm, account,
-partition and requested 1 CPU / 256 MiB / 600 seconds before **Approve and submit**.
-No scientific payload runs during preparation. The method also bounds its own
-CPU walltime to 600 seconds; SSH memory/CPU limits are not claimed as enforced.
+In **Remote execution**, choose a saved connection and probe access. On SSH,
+prepare the bundled CPU midpoint quadrature method with samples and repetitions.
+It requires Python 3.9 or later and uses the standard library. The Host stages
+the script, `pyproject.toml`, `uv.lock` and the selected `input.json`. The
+method bounds its walltime to 600 seconds.
+
+On Slurm, prepare the fixed OpenFOAM v1912 pipe-flow benchmark. Review its
+account, partition and allocation request of four MPI ranks, one CPU per rank,
+1024 MiB and 300 seconds. Preparation requires a successful site probe for the
+selected environment.
+
+Preparation creates an exclusive remote attempt directory and freezes the
+method, inputs, destination and observed submission software into a digest.
+**Approve and submit** starts the reviewed computation.
 
 Host commits the existing `EnvironmentUses` transition and submission intent
 before dispatching. SSH records an original remote process group independently
@@ -31,24 +38,22 @@ Downloads return those local immutable bytes even if remote files change.
 Repeated collection retains existing references. Missing files are reported as
 partial collection, keeping the remote directory and allowing an explicit retry
 of missing files only. Files are bounded to 1 MiB each, 4 MiB per transport read.
-A file over 1 MiB stays at `compute:<attempt>:<sha256>` and is not copied into
-the local artifact directory. A project dataset version stays at its authorized
-location; its reference is `dataset:<project>:<version>` and does not include
-the path or the bytes.
+A file over 1 MiB stays at `compute:<attempt>:<sha256>`. The transport stages
+only selected inputs up to 1 MiB after matching their digests. Data-resident
+inputs stay at their owner. The dataset reference
+`dataset:<project>:<version>` carries the version identity. Shared Task
+placement uses the Project compute policy. [Project compute policy](../../server/README.md#shared-compute-quota-and-resident-datasets)
 
-The first connected method is an intentionally fixed numerical reference, with
-samples and repetitions as inputs. Its result records a numerical check and
-`scientificAcceptance: unreviewed`. The public remote API still accepts only
-that method: a caller cannot submit a command. A host-side script runs only
-after admission of its bytes, a non-empty `uv.lock`, immutable input digests,
-and declared output names. The worker launches `python -I -B script.py`. A
-missing declared output stays missing. Domain Apps retain their own methods and
-verification; this does not dispatch PyBaMM, HPC ReFrame, OpenFOAM, packages,
-or scientific acceptance. Cloud GPU workstations may use an existing SSH alias
-through the same provider; there is no GPU allocation or Modal API adapter in
-the current owner seams, and this change creates neither. When a Slurm
-connection has no observed controller identity, the gateway is unavailable and
-no job id is invented.
+The SSH process checks the frozen digests before launching
+`python -I -B script.py`. Collection keeps missing outputs and changed frozen
+inputs visible as partial evidence. The result records the numerical check and
+`scientificAcceptance: unreviewed`. Rerun the collected quadrature inputs in a
+local directory with `uv run --locked --offline python -I -B script.py`.
+
+The Slurm benchmark records allocation, logs and raw evidence separately from
+the independent physical checks. Run `python3 -I verify.py DIRECTORY` with the
+collected verifier and evidence files. If the controller or required OpenFOAM
+environment is unavailable, the gateway shows the failed probe before submission.
 
 **Owner receipts** reads the existing `executions/` directory. Submission and
 later scheduler observation replace the same owner receipt, rather than creating

@@ -10,7 +10,7 @@ mod locked_script;
 mod receipt;
 mod remote_method;
 pub use locked_script::{AuthorizedScript, OutputState, admit, output_manifest, stage};
-pub use remote_method::{QUADRATURE, Quadrature};
+pub use remote_method::{LockedQuadrature, QUADRATURE, Quadrature};
 mod slurm;
 mod ssh;
 pub use compose::{ComposeDeployment, ComposeEvidence, ComposeMember};
