@@ -1,4 +1,5 @@
 use crate::{
+    approval::{DecisionState, OwnerDecision, OwnerRequest},
     control::{Control, lease_deadline},
     executor::{ACP_CANCEL_GRACE, Execution, bounded_line, execution_env_allowed},
     journal::Journal,
@@ -6,7 +7,7 @@ use crate::{
 };
 use pero_contracts::HostEvent;
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeSet, VecDeque},
     io::{BufReader, Write},
     process::{Child, Command, Stdio},
     sync::{
@@ -208,6 +209,15 @@ impl Process {
         Ok((process, rx))
     }
 
+    fn deliver_decision(&mut self, decision: &OwnerDecision) -> Result<(), String> {
+        let mut bytes = serde_json::to_vec(decision).map_err(|e| e.to_string())?;
+        bytes.push(b'\n');
+        self.child.stdin.as_mut()
+            .ok_or("Executor closed its input")?
+            .write_all(&bytes)
+            .map_err(|_| "Could not deliver owner decision".into())
+    }
+
     fn request_cancel(&mut self) {
         if let Some(mut input) = self.child.stdin.take() {
             let _ = input.write_all(b"cancel\n");
@@ -293,6 +303,9 @@ pub fn execute(
     let (mut process, events) = Process::spawn(&execution, deadline)?;
     let mut renew_at = Instant::now();
     let mut flush_at = Instant::now();
+    let mut approvals = VecDeque::<OwnerRequest>::new();
+    let mut check_at = Instant::now();
+    let mut rejected_request = None;
     let mut result = None;
     let started = Instant::now();
     let mut cancelling_until = None;
@@ -363,6 +376,12 @@ pub fn execute(
                     break;
                 }
             };
+            if event.kind == "worker_owner_approval" {
+                let request = serde_json::from_value(event.data)
+                    .map_err(|_| "Invalid executor permission request")?;
+                approvals.push_back(request);
+                continue;
+            }
             if event.kind == "worker_result" {
                 result = Some(
                     serde_json::from_value::<Outcome>(event.data.clone())
@@ -380,6 +399,35 @@ pub fn execute(
             }
             break result
                 .unwrap_or_else(|| Outcome::new("failed", "Executor exited without a result"));
+        }
+        if cancelling_until.is_none() && Instant::now() >= check_at
+            && let Some(request) = approvals.front()
+        {
+            let decision = if let Some(request_id) = rejected_request.take() {
+                Some(OwnerDecision { request_id, state: DecisionState::Denied })
+            } else {
+                match control.owner_decision(&run, request) {
+                    Ok(decision) if decision.state != DecisionState::Pending => Some(decision),
+                    Err(error) if !error.retryable => {
+                        // A cancelled Run also rejects approval requests. Process the normal
+                        // lease cancellation before answering a still-live ACP responder.
+                        rejected_request = Some(request.request_id.clone());
+                        renew_at = Instant::now();
+                        continue;
+                    }
+                    _ => None,
+                }
+            };
+            if let Some(decision) = decision {
+                // The watchdog can invalidate the local lease during the HTTP request.
+                if Instant::now() < *process.deadline.lock().unwrap()
+                    && !process.expired.load(Ordering::SeqCst)
+                {
+                    process.deliver_decision(&decision)?;
+                }
+                approvals.pop_front();
+            }
+            check_at = Instant::now() + Duration::from_millis(750);
         }
         if cancelling_until.is_none() && Instant::now() >= flush_at {
             if let Ok(acknowledged) = control.flush(journal.state.active.as_ref().unwrap()) {

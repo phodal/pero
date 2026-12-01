@@ -1,6 +1,6 @@
 use crate::{
     mcp_inventory::Candidate,
-    approval::{Gate, Policy, protected_path},
+    approval::{Admission, DecisionState, Gate, OwnerDecision, Policy, protected_path},
     model::{Outcome, RemoteGrant, Run},
     run_desktop::{HandoffMonitor, HandoffStatus},
 };
@@ -338,12 +338,21 @@ pub fn child_execute() -> Result<(), String> {
     let handle = acp::start_supervised(execution.agent, execution.workspace, execution.run_id, tx, permission);
     let cancel = Arc::new(AtomicBool::new(false));
     let stdin_cancel = cancel.clone();
+    let (decision_tx, decisions) = mpsc::channel();
     std::thread::spawn(move || {
         let mut input = std::io::stdin().lock();
-        // EOF also revokes execution authority.
-        let _ = bounded_line(&mut input, 128);
+        while let Ok(Some(line)) = bounded_line(&mut input, 1024) {
+            let Ok(decision) = serde_json::from_slice::<OwnerDecision>(&line) else {
+                break;
+            };
+            if decision_tx.send(decision).is_err() {
+                break;
+            }
+        }
+        // Cancel, EOF and malformed supervisor input all revoke the grant.
         stdin_cancel.store(true, Ordering::SeqCst);
     });
+    let mut pending_options = BTreeMap::<String, String>::new();
     let mut cancelled_at = None;
     let mut result = None;
     let mut closing_at = None;
@@ -354,6 +363,24 @@ pub fn child_execute() -> Result<(), String> {
             gate.revoke();
             let _ = handle.tx.send(SessionCommand::Cancel);
             cancelled_at = Some(Instant::now());
+        }
+        for decision in decisions.try_iter() {
+            let Some(option) = pending_options.remove(&decision.request_id) else {
+                continue;
+            };
+            let Some(answer) = handle.permissions.lock().unwrap().remove(&decision.request_id) else {
+                continue;
+            };
+            let allowed = decision.state == DecisionState::Allowed
+                && gate.live()
+                && result.is_none()
+                && !cancel.load(Ordering::SeqCst);
+            let delivered = answer.send(allowed.then_some(option)).is_ok();
+            if allowed && delivered {
+                emit("permission_approved", "Device owner approved one sandboxed shell call", Value::Null)?;
+            } else {
+                emit("permission_denied", "Worker denied an Agent permission request", Value::Null)?;
+            }
         }
         if cancelled_at.is_some_and(|at| at.elapsed() > ACP_CANCEL_GRACE) {
             result = Some(Outcome::new("cancelled", "Execution cancelled"));
@@ -393,21 +420,30 @@ pub fn child_execute() -> Result<(), String> {
             retain_tool_evidence_references(&mut event.data);
         }
         if event.kind == "permission" {
-            // Only a live local responder can consume a decision. No remote action
-            // or agent-supplied display text can create approval authority.
-            let mut approved = false;
-            if let Some(id) = event.data["permission_id"].as_str()
-                && let Some(answer) = handle.permissions.lock().unwrap().remove(id)
-            {
-                if cancel.load(Ordering::SeqCst) || result.is_some() {
-                    gate.revoke();
-                }
-                let selected = gate.select(&event.data);
-                approved = selected.is_some();
-                if answer.send(selected).is_err() {
-                    approved = false;
-                }
+            let Some(id) = event.data["permission_id"].as_str() else {
+                continue;
+            };
+            if !handle.permissions.lock().unwrap().contains_key(id) {
+                continue;
             }
+            if cancel.load(Ordering::SeqCst) || result.is_some() {
+                gate.revoke();
+            }
+            let selected = match gate.select(&event.data) {
+                Some(Admission::Owner { request, option }) => {
+                    pending_options.insert(id.to_owned(), option);
+                    // Keep the owner approval request on private supervisor IPC.
+                    let data = serde_json::to_value(request).map_err(|e| e.to_string())?;
+                    emit("worker_owner_approval", "", data)?;
+                    continue;
+                }
+                Some(Admission::Operator(option)) => Some(option),
+                None => None,
+            };
+            let allow = selected.is_some();
+            let answer = handle.permissions.lock().unwrap().remove(id);
+            let delivered = answer.is_some_and(|answer| answer.send(selected).is_ok());
+            let approved = allow && delivered;
             emit(
                 if approved {
                     "permission_approved"

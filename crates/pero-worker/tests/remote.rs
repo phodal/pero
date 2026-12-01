@@ -57,6 +57,8 @@ struct CloudState {
     claim_pod_uids: Vec<Value>,
     completion: Option<Value>,
     channel_grants: Vec<Value>,
+    approval_reply: Option<(&'static str, bool)>,
+    approval_polls: Vec<Value>,
     lose_channel_response: bool,
     claim_failures: usize,
     claim_status: Option<&'static str>,
@@ -210,6 +212,11 @@ impl Fixture {
                             state.run["lease_expires_at"] = json!(expiry());
                             json!({"run":state.run})
                         }
+                    } else if let Some((_, request_id)) = path.rsplit_once("/approvals/") {
+                        let (decision, same_request) = state.approval_reply.expect("unexpected approval request");
+                        state.approval_polls.push(body);
+                        let state = if state.approval_polls.len() == 1 { "pending" } else { decision };
+                        json!({"request_id": if state == "pending" || same_request { request_id } else { "unrelated" }, "state": state})
                     } else if path.ends_with("/channel") {
                         // At the externally observable issuance boundary the exact
                         // grant must already be durable, even if this reply is lost.
@@ -567,8 +574,15 @@ fn terminal_recovery_retains_review_evidence_without_replay() {
 
 // Native protocol fixture, never executes tools or makes model/network calls.
 #[test]
-fn pinned_operator_policy_admits_only_one_native_shell_permission() {
+fn pinned_native_shell_requires_its_configured_decision_authority() {
+    for reply in [None, Some(("allowed", true)), Some(("denied", true)), Some(("allowed", false))] {
+        pinned_permission(reply);
+    }
+}
+
+fn pinned_permission(reply: Option<(&'static str, bool)>) {
     let fixture = Fixture::new_under("hello", false, false, std::env::current_dir().unwrap());
+    fixture.state.lock().unwrap().approval_reply = reply;
     let source = fixture.root.join("fixture.c");
     let binary = fixture.root.join("native-fixture");
     std::fs::write(&source, r#"
@@ -585,7 +599,7 @@ int main(void) {
   else if(strstr(line,"session/new")) printf("{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{\"sessionId\":\"fixture\"}}\n",n);
   else if(strstr(line,"session/prompt")) { strcpy(prompt,n); puts(getenv("FIXTURE_PERMISSION")); }
   else if(strcmp(n,"900")==0) {
-   if(!strstr(line,"selected")) return 2;
+   if(!strstr(line,getenv("EXPECTED_OUTCOME"))) return 2;
    printf("{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{\"stopReason\":\"end_turn\"}}\n",prompt);
   }
   fflush(stdout);
@@ -596,15 +610,47 @@ int main(void) {
     assert!(Command::new("cc").arg(&source).arg("-o").arg(&binary).status().unwrap().success());
     let sha256: String = ring::digest::digest(&ring::digest::SHA256, &std::fs::read(&binary).unwrap()).as_ref().iter().map(|b| format!("{b:02x}")).collect();
     let workspace = fixture.root.join("workspace");
-    let permission = json!({"jsonrpc":"2.0","id":900,"method":"session/request_permission","params":{"sessionId":"fixture","toolCall":{"toolCallId":"native-shell"},"options":[{"optionId":"once","kind":"allow_once","name":"Once"}],"_meta":{"pero.dev/native-approval":{"version":1,"operation":"shell","workspace":workspace,"sandbox_mode":"workspace-write","enforcement":"required","network":"deny"}}}});
-    let env = json!({"FIXTURE_PERMISSION":permission.to_string()});
-    std::fs::write(fixture.root.join("agents.json"), json!([{"id":"fixture","name":"Native fixture","command":binary,"args":[],"env":env,"supervision":"gate"}]).to_string()).unwrap();
-    std::fs::write(fixture.root.join("config.json"), json!({"workspaces":{"fixture":workspace},"agents_file":fixture.root.join("agents.json"),"native_approvals":{"fixture":{"agent_id":"fixture","executable":binary,"sha256":sha256,"args":[],"env":env,"operations":["shell"],"sandbox_mode":"workspace-write"}}}).to_string()).unwrap();
+    let allowed = reply.is_none() || reply == Some(("allowed", true));
+    let mut params = json!({
+        "sessionId":"fixture", "toolCall":{"toolCallId":"native-shell"},
+        "options":[{"optionId":"once","kind":"allow_once","name":"Once"}],
+        "_meta":{"pero.dev/native-approval":{"version":1,"operation":"shell","workspace":workspace,
+            "sandbox_mode":"workspace-write","enforcement":"required","network":"deny"}}
+    });
+    if reply.is_some() {
+        params["_meta"]["pero.dev/native-shell-target"] = json!({"command":"pwd","workdir":"."});
+    }
+    let permission = json!({"jsonrpc":"2.0","id":900,"method":"session/request_permission","params":params});
+    let env = json!({"FIXTURE_PERMISSION":permission.to_string(),
+        "EXPECTED_OUTCOME": if allowed { "selected" } else { "cancelled" }});
+    let agents = fixture.root.join("agents.json");
+    std::fs::write(&agents, json!([{"id":"fixture","name":"Native fixture","command":binary,
+        "args":[],"env":env,"supervision":"gate"}]).to_string()).unwrap();
+    let mut policy = json!({"agent_id":"fixture","executable":binary,"sha256":sha256,"args":[],
+        "env":env,"operations":["shell"],"sandbox_mode":"workspace-write"});
+    if reply.is_some() {
+        policy["decision"] = json!("device_owner");
+    }
+    std::fs::write(fixture.root.join("config.json"), json!({"workspaces":{"fixture":workspace},
+        "agents_file":agents, "native_approvals":{"fixture":policy}}).to_string()).unwrap();
     let output = fixture.command().env("LD_PRELOAD", "").env("UNTRUSTED_INHERITED", "present").output().unwrap();
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     let state=fixture.state.lock().unwrap();
     assert_eq!(state.completion.as_ref().unwrap()["outcome"], "succeeded");
-    assert_eq!(state.events.iter().filter(|e| e["kind"] == "permission_approved").count(),1);
+    let expected = if allowed { "permission_approved" } else { "permission_denied" };
+    assert_eq!(state.events.iter().filter(|event| event["kind"] == expected).count(), 1);
+    assert!(!state.events.iter().any(|event| event["kind"] == "worker_owner_approval"));
+    if reply.is_some() {
+        assert_eq!(state.approval_polls.len(), 2);
+        assert_eq!(state.approval_polls[0], state.approval_polls[1]);
+        let request = &state.approval_polls[0];
+        assert_eq!(request["instance_id"], state.run["instance_id"]);
+        assert_eq!(request["generation"], state.run["generation"]);
+        assert_eq!(request["command"], "pwd");
+        assert_eq!(request["workspace"], "fixture");
+    } else {
+        assert!(state.approval_polls.is_empty());
+    }
 }
 
 #[test]
