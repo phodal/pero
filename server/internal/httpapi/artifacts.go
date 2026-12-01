@@ -36,62 +36,10 @@ func (a *API) registerArtifacts(mux *http.ServeMux, reader ArtifactReader) {
 	for _, prefix := range []string{"/api/v1", "/api/client/v1"} {
 		client := prefix == "/api/client/v1"
 		mux.HandleFunc("GET "+prefix+"/runs/{id}/artifacts", func(w http.ResponseWriter, r *http.Request) {
-			exports, err := a.authorizedArtifacts(r, client)
+			views, err := a.publishedArtifacts(r, client, r.PathValue("id"))
 			if err != nil {
 				failure(w, err)
 				return
-			}
-			views := []artifactView{}
-			for _, e := range exports {
-				views = append(views, viewArtifact(e))
-			}
-			runID := r.PathValue("id")
-			generation, method, err := a.db.RetainedPyBaMMFile(r.Context(), runID)
-			if err != nil {
-				failure(w, err)
-				return
-			}
-			if method != nil {
-				views = append(views, artifactView{
-					ID: artifacts.PyBaMMResultID, RunID: runID, Generation: generation,
-					Phase: artifacts.Committed, Outcome: "complete", Missing: []string{},
-					Files: []artifactFileView{{ID: "result.jsonl", Path: method.Path, Bytes: int64(len(method.Content)), SHA256: method.SHA256}},
-				})
-			}
-			files, err := a.db.RunDesktopFiles(r.Context(), runID)
-			if err != nil {
-				failure(w, err)
-				return
-			}
-			if len(files) != 0 {
-				var desktopClient *store.Client
-				if client {
-					desktopClient = clientIdentity(r)
-				}
-				run, err := a.db.DesktopRun(r.Context(), desktopClient, runID, false)
-				if err != nil {
-					failure(w, err)
-					return
-				}
-				view := artifactView{ID: "desktop", RunID: runID, Generation: run.Generation, Phase: artifacts.Committed, Files: []artifactFileView{}, Missing: []string{}}
-				present := map[store.DesktopFile]bool{}
-				for _, f := range files {
-					present[f.Name] = true
-					view.Files = append(view.Files, artifactFileView{ID: string(f.Name), Path: string(f.Name), Bytes: int64(f.Bytes), SHA256: f.SHA256})
-				}
-				for _, name := range []store.DesktopFile{"actions.json", "result.blend"} {
-					if !present[name] {
-						view.Missing = append(view.Missing, string(name))
-					}
-				}
-				if !present["screenshot.png"] && !present["screenshot.jpg"] {
-					view.Missing = append(view.Missing, "screenshot")
-				}
-				view.Outcome = "complete"
-				if len(view.Missing) != 0 {
-					view.Outcome = "partial"
-				}
-				views = append(views, view)
 			}
 			respond(w, 200, map[string]any{"artifacts": views})
 		})
@@ -104,7 +52,7 @@ func (a *API) registerArtifacts(mux *http.ServeMux, reader ArtifactReader) {
 				a.desktopArtifact(w, r, desktopClient)
 				return
 			}
-			exports, err := a.authorizedArtifacts(r, client)
+			exports, err := a.authorizedArtifacts(r, client, r.PathValue("id"))
 			if err != nil {
 				failure(w, err)
 				return
@@ -173,11 +121,67 @@ func writeArtifactFile(w http.ResponseWriter, name string, body []byte) {
 	_, _ = w.Write(body)
 }
 
-func (a *API) authorizedArtifacts(r *http.Request, client bool) ([]artifacts.Export, error) {
-	if client {
-		return a.db.ClientArtifactExports(r.Context(), clientIdentity(r), r.PathValue("id"))
+func (a *API) publishedArtifacts(r *http.Request, client bool, runID string) ([]artifactView, error) {
+	exports, err := a.authorizedArtifacts(r, client, runID)
+	if err != nil {
+		return nil, err
 	}
-	return a.db.RunArtifactExports(r.Context(), r.PathValue("id"))
+	views := []artifactView{}
+	for _, e := range exports {
+		views = append(views, viewArtifact(e))
+	}
+	generation, method, err := a.db.RetainedPyBaMMFile(r.Context(), runID)
+	if err != nil {
+		return nil, err
+	}
+	if method != nil {
+		views = append(views, artifactView{
+			ID: artifacts.PyBaMMResultID, RunID: runID, Generation: generation,
+			Phase: artifacts.Committed, Outcome: "complete", Missing: []string{},
+			Files: []artifactFileView{{ID: "result.jsonl", Path: method.Path, Bytes: int64(len(method.Content)), SHA256: method.SHA256}},
+		})
+	}
+	files, err := a.db.RunDesktopFiles(r.Context(), runID)
+	if err != nil {
+		return nil, err
+	}
+	if len(files) != 0 {
+		var desktopClient *store.Client
+		if client {
+			desktopClient = clientIdentity(r)
+		}
+		run, err := a.db.DesktopRun(r.Context(), desktopClient, runID, false)
+		if err != nil {
+			return nil, err
+		}
+		view := artifactView{ID: "desktop", RunID: runID, Generation: run.Generation, Phase: artifacts.Committed, Files: []artifactFileView{}, Missing: []string{}}
+		present := map[store.DesktopFile]bool{}
+		for _, f := range files {
+			present[f.Name] = true
+			view.Files = append(view.Files, artifactFileView{ID: string(f.Name), Path: string(f.Name), Bytes: int64(f.Bytes), SHA256: f.SHA256})
+		}
+		for _, name := range []store.DesktopFile{"actions.json", "result.blend"} {
+			if !present[name] {
+				view.Missing = append(view.Missing, string(name))
+			}
+		}
+		if !present["screenshot.png"] && !present["screenshot.jpg"] {
+			view.Missing = append(view.Missing, "screenshot")
+		}
+		view.Outcome = "complete"
+		if len(view.Missing) != 0 {
+			view.Outcome = "partial"
+		}
+		views = append(views, view)
+	}
+	return views, nil
+}
+
+func (a *API) authorizedArtifacts(r *http.Request, client bool, runID string) ([]artifacts.Export, error) {
+	if client {
+		return a.db.ClientArtifactExports(r.Context(), clientIdentity(r), runID)
+	}
+	return a.db.RunArtifactExports(r.Context(), runID)
 }
 
 // HTTP projection of protocol/remote.tsp Artifact. Omits private bucket keys

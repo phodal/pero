@@ -15,6 +15,7 @@ go_library(
         "deliveries.go",
         "clients.go",
         "project_sources.go",
+        "shared_notebook.go",
         "artifacts.go",
         "artifact_collector.go",
         "runtime_channel.go",
@@ -39,6 +40,7 @@ go_library(
     importpath = "github.com/phodal/pero/server/internal/httpapi",
     visibility = ["//server:__subpackages__"],
     deps = [
+        "//server/internal/appowner",
         "//server/internal/campaign",
         "//server/internal/campaignruntime",
         "//server/internal/github",
@@ -60,6 +62,12 @@ go_library(
         "//server/internal/runtimegateway",
         "@com_github_jackc_pgx_v5//pgconn",
     ],
+)
+
+go_test(
+    name = "httpapi_notebook_test",
+    srcs = ["shared_notebook_test.go"],
+    embed = [":httpapi"],
 )
 
 go_test(

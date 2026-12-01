@@ -26,6 +26,7 @@ import (
 )
 
 type API struct {
+	notebooks    *SharedNotebooks
 	db           *store.Store
 	operatorHash [32]byte
 	github       *gh.Service
@@ -40,6 +41,7 @@ type API struct {
 type contextKey struct{}
 
 type ServerOptions struct {
+	Notebooks    *SharedNotebooks
 	Runtime      *sandbox.Runtime
 	Gateway      *runtimegateway.Gateway
 	Reviewer     *runtimeauth.Reviewer
@@ -52,7 +54,7 @@ type ServerOptions struct {
 }
 
 func ServerHandler(db *store.Store, token string, opts ServerOptions) http.Handler {
-	ordinary := configuredHandler(db, token, opts.Runtime, opts.Objects, opts.Gateway, opts.Campaigns, opts.Paper, opts.Importer, opts.GitHub)
+	ordinary := configuredHandler(db, token, opts.Runtime, opts.Objects, opts.Gateway, opts.Campaigns, opts.Paper, opts.Importer, opts.Notebooks, opts.GitHub)
 	var next http.Handler = ordinary
 	if opts.Gateway != nil {
 		next = isolatedTransports(db, ordinary, opts.Reviewer, opts.Objects)
@@ -85,16 +87,18 @@ func HandlerWithSandbox(db *store.Store, operatorToken string, runtime *sandbox.
 	return handler(db, operatorToken, runtime, nil, services...)
 }
 func handler(db *store.Store, operatorToken string, runtime *sandbox.Runtime, artifactReader ArtifactReader, services ...*gh.Service) http.Handler {
-	return configuredHandler(db, operatorToken, runtime, artifactReader, nil, nil, nil, nil, services...)
+	return configuredHandler(db, operatorToken, runtime, artifactReader, nil, nil, nil, nil, nil, services...)
 }
-func configuredHandler(db *store.Store, operatorToken string, runtime *sandbox.Runtime, artifactReader ArtifactReader, gateway *runtimegateway.Gateway, campaigns *ResearchCampaigns, paper PaperDomain, importer PaperImporter, services ...*gh.Service) http.Handler {
-	a := &API{db: db, operatorHash: sha256.Sum256([]byte(operatorToken)), sandbox: runtime, gateway: gateway, campaigns: campaigns, paper: paper, runs: &persistedRuns{db: db}}
+func configuredHandler(db *store.Store, operatorToken string, runtime *sandbox.Runtime, artifactReader ArtifactReader, gateway *runtimegateway.Gateway, campaigns *ResearchCampaigns, paper PaperDomain, importer PaperImporter, notebooks *SharedNotebooks, services ...*gh.Service) http.Handler {
+	a := &API{db: db, notebooks: notebooks, operatorHash: sha256.Sum256([]byte(operatorToken)), sandbox: runtime, gateway: gateway, campaigns: campaigns, paper: paper, runs: &persistedRuns{db: db}}
 	mountDeviceDesk(a, importer)
 	if len(services) > 0 {
 		a.github = services[0]
 	}
 	mux := http.NewServeMux()
 	a.registerClients(mux)
+	mux.HandleFunc("GET /api/client/v1/projects/{project}/app-resources/notebook", a.sharedNotebook)
+	mux.HandleFunc("POST /api/client/v1/projects/{project}/app-resources/notebook/findings", a.sharedNotebook)
 	a.registerRunOperations(mux)
 	a.registerDeliveries(mux, artifactReader)
 	a.registerCampaigns(mux)

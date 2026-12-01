@@ -67,19 +67,28 @@ func Handler(db *store.Store, token string, config Config, fallback http.Handler
 	}
 	return s.routes(fallback), nil
 }
-func newServer(db *store.Store, token string, config Config) (*server, error) {
+func (config Config) PublicOrigin() (string, error) {
 	if config.BaseURL == "" {
 		config.BaseURL = "http://127.0.0.1:8787"
 	}
 	config.BaseURL = strings.TrimRight(config.BaseURL, "/")
 	u, err := url.Parse(config.BaseURL)
 	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "" {
-		return nil, fmt.Errorf("PERO_PUBLIC_URL must be an origin without a path")
+		return "", fmt.Errorf("PERO_PUBLIC_URL must be an origin without a path")
 	}
 	local := u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1" || u.Hostname() == "::1"
 	if u.Scheme != "https" && !(u.Scheme == "http" && local) {
-		return nil, fmt.Errorf("PERO_PUBLIC_URL requires HTTPS outside loopback")
+		return "", fmt.Errorf("PERO_PUBLIC_URL requires HTTPS outside loopback")
 	}
+	return config.BaseURL, nil
+}
+
+func newServer(db *store.Store, token string, config Config) (*server, error) {
+	origin, err := config.PublicOrigin()
+	if err != nil {
+		return nil, err
+	}
+	config.BaseURL = origin
 	if (config.ClientID == "") != (config.ClientSecret == "") {
 		return nil, fmt.Errorf("both GitHub OAuth client variables are required")
 	}

@@ -658,3 +658,27 @@ See [ADR 0018](../docs/adr/0018-agent-sandbox-runtime.md), the
 [verification limits](../docs/fitness/agent-sandbox-runtime.md). No Task may supply
 cluster configuration or executable paths. Default unattended permissions remain
 denied; Kubernetes is not a replacement for the existing native sandbox policy.
+
+### Share an existing Notebook entry with a Project
+
+Start the Notebook App backend with its own persistent `PERO_APP_DATA` and private
+`PERO_APP_TOKEN`. Create the target entry in that Notebook. Configure
+`PERO_SHARED_NOTEBOOK_OWNERS` as the path to a JSON file on the control-plane
+machine. Each key is the shared Project and each value addresses one entry.
+
+```json
+{
+  "battery-lab": {
+    "origin": "http://127.0.0.1:9081",
+    "token_file": "/run/secrets/battery-notebook-token",
+    "entry_id": "a3f378e6c4314a25a0f4f6fbc4b6cf81"
+  }
+}
+```
+
+Set `PERO_PUBLIC_URL` to the control plane's canonical origin so filed references
+point back to the published Run. Project members can read the bound entry's
+title and revision and append an evidence-linked Finding to that entry.
+Historical revisions and original files remain in their respective owners.
+Removing the binding and restarting the control plane disables this shared
+entry. Each project/entry pair can address a different local Notebook data root.
