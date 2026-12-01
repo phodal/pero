@@ -7,6 +7,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 const (
@@ -220,15 +222,20 @@ func (r Qualified) fields() error {
 	if r.Class != ClassImmutable && r.Class != ClassObserved {
 		return ErrMissing
 	}
-	for _, value := range []string{r.OwnerHost, r.LocalProject, r.App, r.AppInstance, r.AppVersion, r.Kind, r.ID, r.Revision} {
+	for _, value := range []string{r.OwnerHost, r.App, r.AppInstance, r.AppVersion, r.Kind, r.ID, r.Revision} {
 		if !token(value) {
 			return ErrMissing
 		}
 	}
-	if r.SharedProject != "" && !token(r.SharedProject) {
+	if !projectName(r.LocalProject) || (r.SharedProject != "" && !projectName(r.SharedProject)) {
 		return ErrMissing
 	}
 	return nil
+}
+
+func projectName(value string) bool {
+	return strings.TrimSpace(value) != "" && len(value) <= 128 && utf8.ValidString(value) &&
+		!strings.Contains(value, ":") && !strings.ContainsFunc(value, unicode.IsControl)
 }
 
 func token(value string) bool {

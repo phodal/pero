@@ -48,6 +48,7 @@ func TestSamePaperEvidenceFromItsOwner(t *testing.T) {
 
 func TestResolutionNeverChangesOwner(t *testing.T) {
 	existing := paper("host-b", "lab", "paper-1")
+	named := paper("host-b", "量子 Lab", "paper-1")
 	local := paper("local", "lab", "paper-1")
 	local.SharedProject = ""
 	cases := []struct {
@@ -66,6 +67,7 @@ func TestResolutionNeverChangesOwner(t *testing.T) {
 		{"device-existing", OpDevice, &existing, "host-c", false, "local", ""},
 		{"unavailable", OpRead, &existing, "host-c", false, "", ErrOwnerUnavailable},
 		{"create-down", OpCreate, nil, "host-b", false, "", ErrOwnerUnavailable},
+		{"named-project", OpRead, &named, "", true, "host-b", ""},
 		{"local-without-shared", OpRead, &local, "", true, "local", ""},
 	}
 	for _, tc := range cases {

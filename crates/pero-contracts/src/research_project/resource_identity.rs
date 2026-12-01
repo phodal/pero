@@ -142,6 +142,13 @@ fn token(value: &str) -> bool {
         && value.bytes().all(|b| b.is_ascii_graphic() && b != b':')
 }
 
+fn project_name(value: &str) -> bool {
+    !value.trim().is_empty()
+        && value.len() <= 128
+        && !value.contains(':')
+        && !value.chars().any(char::is_control)
+}
+
 fn sha256_hex(body: &[u8]) -> String {
     format!("{:x}", Sha256::digest(body))
 }
@@ -177,12 +184,12 @@ impl QualifiedResource {
             if traversed(project) {
                 return Err(ResourceError::Traversal);
             }
-            if !token(project) {
+            if !project_name(project) {
                 return Err(ResourceError::Missing);
             }
         }
         if !token(&self.owner_host)
-            || !token(&self.local_project)
+            || !project_name(&self.local_project)
             || !token(&self.app)
             || !token(&self.app_instance)
             || !token(&self.app_version)
@@ -435,7 +442,7 @@ mod tests {
 
     #[test]
     fn resolution_never_changes_owner() {
-        let existing = paper("host-b", "lab", "paper-1");
+        let existing = paper("host-b", "量子 Lab", "paper-1");
         let cases = [
             (
                 ResourceOperation::Read,
