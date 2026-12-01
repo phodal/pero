@@ -86,6 +86,16 @@ impl AcceleratorObservation {
     pub fn memory_mib(&self) -> Option<u32> {
         self.memory_mib
     }
+    /// Apple Silicon reports shared memory. Retain the measured capacity when
+    /// the display report has no dedicated memory value.
+    pub fn with_unified_memory(mut self, system_bytes: u64) -> Self {
+        if self.backend == AcceleratorBackend::Metal && self.memory_mib.is_none() {
+            self.memory_mib = u32::try_from(system_bytes / (1024 * 1024))
+                .ok()
+                .filter(|mib| *mib > 0);
+        }
+        self
+    }
     pub fn driver(&self) -> Option<&str> {
         self.driver.as_deref()
     }
