@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import pathlib
+import re
 import sys
 
 
@@ -18,9 +19,19 @@ def check(root):
     checks = []
     for entry in manifest.get("files", []):
         name = entry["name"]
+        if not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,127}', name):
+            checks.append({"name": name, "status": "fail"})
+            continue
         path = root / name
+        if path.is_symlink():
+            checks.append({"name": name, "status": "fail"})
+            continue
         if entry.get("missing"):
             checks.append({"name": name, "status": "fail" if path.is_file() else "missing"})
+            continue
+        if entry.get("reference"):
+            checks.append({"name": name, "status": "fail" if path.is_file() else "reference",
+                           "reference": entry["reference"], "sha256": entry.get("sha256")})
             continue
         if not path.is_file():
             checks.append({"name": name, "status": "missing"})
@@ -31,12 +42,14 @@ def check(root):
             continue
         checks.append({"name": name, "status": "pass", "sha256": digest})
     report["checks"] = checks
-    if checks and all(item["status"] == "pass" for item in checks):
-        report["status"] = "pass"
+    if any(item["status"] == "fail" for item in checks):
+        report["status"] = "fail"
     elif any(item["status"] == "missing" for item in checks):
         report["status"] = "missing"
-    else:
-        report["status"] = "fail"
+    elif any(item["status"] == "reference" for item in checks):
+        report["status"] = "reference"
+    elif checks:
+        report["status"] = "pass"
     return report
 
 

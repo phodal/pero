@@ -26,6 +26,15 @@ class EvidencePackageTest(unittest.TestCase):
             self.assertEqual(self.run_checker(changed)["status"], "fail")
             self.assertEqual(verify.check(root / "absent")["status"], "fail")
 
+            retained = root / "retained"
+            retained.mkdir()
+            (retained / "verify.py").write_bytes(pathlib.Path(verify.__file__).read_bytes())
+            ref = "compute:attempt:" + "a" * 64
+            (retained / "manifest.json").write_bytes(package.manifest([package.EvidenceFile("trace.bin", sha256="a" * 64, reference=ref)]))
+            report = self.run_checker(retained)
+            self.assertEqual(report["status"], "reference")
+            self.assertEqual(report["checks"][0]["reference"], ref)
+
     def run_checker(self, directory):
         completed = subprocess.run(
             [sys.executable, "-I", str(directory / "verify.py"), str(directory)],
