@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 const INTERVAL: u8 = 38;
 const PERIOD: usize = 14;
@@ -350,7 +350,7 @@ pub(super) fn running_view(gallery: &Gallery, look: Look, cx: &mut Context<Galle
     let open = state.open;
     let lift = 6. - (48. - sk.trigger_h) * 0.5;
     let mut root = div().w(px(720.)).flex().flex_col().font_family("Inter").text_size(px(13.)).line_height(px(20.))
-        .text_color(if sk.clean { sk.ink } else { sk.text })
+        .font_weight(FontWeight::NORMAL).text_color(if sk.clean { sk.ink } else { sk.text })
         .child(bar(state, running, needs, paused, open, &sk, cx));
     if open {
         root = root.child(div().w_full().flex().justify_end().pr(px(10.)).mt(px(lift)).child(panel(state, &sk, cx)));
@@ -379,7 +379,8 @@ fn trigger(state: &RunningState, running: u8, needs: u8, paused: u8, open: bool,
     let icon = sk.icon;
     let chev = if open { CHEV_UP } else { CHEV_DOWN };
     let mut el = div().id("running-trigger").h(px(sk.trigger_h)).pl(px(sk.trigger_pl)).pr(px(sk.trigger_pr))
-        .flex().flex_shrink_0().items_center().gap(px(8.)).rounded(px(sk.trigger_r)).bg(bg).cursor_pointer().whitespace_nowrap();
+        .flex().flex_shrink_0().items_center().gap(px(8.)).rounded(px(sk.trigger_r)).bg(bg)
+        .text_size(px(12.)).line_height(px(16.)).text_color(sk.word).cursor_pointer().whitespace_nowrap();
     if sk.clean { el = el.shadow(lift(true)); }
     el.hover(move |style| style.bg(hover))
         .on_click(cx.listener(|this, _, _, cx| { this.running.toggle(); cx.notify(); }))
@@ -458,7 +459,7 @@ fn task_list(state: &RunningState, sk: &Skin, cx: &mut Context<Gallery>) -> AnyE
 }
 fn row(state: &RunningState, index: usize, sk: &Skin, cx: &mut Context<Gallery>) -> AnyElement {
     let hover = sk.hover;
-    div().w_full().h(px(52.)).rounded(px(sk.row_r)).flex().items_center().hover(move |style| style.bg(hover))
+    div().w_full().h(px(52.)).rounded(px(sk.row_r)).flex().flex_none().items_center().hover(move |style| style.bg(hover))
         .child(main_cell(state, index, sk, cx)).child(act(state, index, sk, cx)).into_any_element()
 }
 fn main_cell(state: &RunningState, index: usize, sk: &Skin, cx: &mut Context<Gallery>) -> AnyElement {
@@ -514,15 +515,16 @@ fn action(state: &RunningState, index: usize, sk: &Skin, cx: &mut Context<Galler
         open_button(index, state.badge_n[index], sk, cx)
     } else if live.state == RunState::Running || live.state == RunState::Paused {
         let paused = live.state == RunState::Paused;
-        let (press, ink, icon) = (sk.press, sk.ink, sk.icon);
+        let (press, ink, mark) = (sk.press, sk.ink, sk.icon);
+        let group = format!("running-toggle-{index}");
         let paths: &[&str] = if paused { &[PLAY] } else { &[PAUSE_LEFT, PAUSE_RIGHT] };
-        div().id(format!("running-toggle-{index}")).size(px(28.)).rounded(px(sk.btn_r)).flex().items_center().justify_center()
-            .flex_shrink_0().cursor_pointer().text_color(icon).hover(move |style| style.bg(press).text_color(ink))
+        div().id(group.clone()).group(group.clone()).size(px(28.)).rounded(px(sk.btn_r)).flex().items_center().justify_center()
+            .flex_shrink_0().cursor_pointer().text_color(mark).hover(move |style| style.bg(press).text_color(ink))
             .on_click(cx.listener(move |this, _, _, cx| {
                 if paused { this.running.resume_at(index); } else { this.running.pause_at(index); }
                 cx.notify();
             }))
-            .child(glyph(paths, 14., icon)).into_any_element()
+            .child(icon(paths, 14.).text_color(mark).group_hover(group, move |style| style.text_color(ink))).into_any_element()
     } else {
         div().size(px(28.)).rounded(px(sk.btn_r)).flex().items_center().justify_center().flex_shrink_0()
             .child(glyph(&[CHECK], 14., sk.blue)).into_any_element()
@@ -531,17 +533,17 @@ fn action(state: &RunningState, index: usize, sk: &Skin, cx: &mut Context<Galler
 fn open_button(index: usize, n: u16, sk: &Skin, cx: &mut Context<Gallery>) -> AnyElement {
     let hover = sk.open_hover;
     let easing = ease_fn(sk.clean);
-    let (h, font, pad) = (28., 12., sk.open_px);
+    let (h, font, pad, lh) = (28., 12., sk.open_px, 16.);
     let mut btn = div().id(format!("running-open-{index}")).h(px(h)).px(px(pad)).rounded(px(sk.btn_r))
         .flex().items_center().justify_center().flex_shrink_0().cursor_pointer().bg(sk.open_bg)
-        .text_size(px(font)).line_height(px(h)).font_weight(FontWeight::MEDIUM).text_color(sk.ink).text_center().whitespace_nowrap();
+        .text_size(px(font)).line_height(px(lh)).font_weight(FontWeight::MEDIUM).text_color(sk.ink).text_center().whitespace_nowrap();
     if sk.clean { btn = btn.shadow(lift(true)); }
     btn.hover(move |style| style.bg(hover))
         .on_click(cx.listener(move |this, _, _, cx| { this.running.open_at(index); cx.notify(); }))
         .child("Open")
         .with_animation(format!("running-open-pop-{index}-{n}"), Animation::new(Duration::from_millis(260)).with_easing(easing), move |el, t| {
             let s = 0.92 + 0.08 * t;
-            el.opacity(t.max(0.001)).h(px(h * s)).px(px(pad * s)).text_size(px(font * s)).line_height(px(h * s))
+            el.opacity(t.max(0.001)).h(px(h * s)).px(px(pad * s)).text_size(px(font * s)).line_height(px(lh * s))
         })
         .into_any_element()
 }
@@ -551,11 +553,11 @@ fn foot(sk: &Skin, cx: &mut Context<Gallery>) -> AnyElement {
     let hover_bg = if clean { sk.hover } else { sk.tray_hover };
     let ink = sk.ink;
     let btn = div().id("running-all").group("running-all").w_full().h(px(32.)).pl(px(sk.foot_pl)).pr(px(sk.foot_pr)).flex().items_center().gap(px(8.))
-        .rounded(px(sk.foot_r)).cursor_pointer().text_size(px(13.)).line_height(px(32.)).text_color(if clean { sk.ink } else { sk.text })
+        .rounded(px(sk.foot_r)).cursor_pointer().text_size(px(13.)).line_height(px(20.)).text_color(if clean { sk.ink } else { sk.text })
         .hover(move |style| { let style = style.bg(hover_bg); if clean { style } else { style.text_color(ink) } })
         .on_click(cx.listener(|this, _, _, cx| { this.running.stop(); cx.notify(); }))
         .child(glyph(&[CLIP_TOP, CLIP_LINES, CLIP_PAGE, CLIP_CHECK], 14., icon))
-        .child(div().flex_1().h(px(32.)).line_height(px(32.))
+        .child(div().flex_1().line_height(px(20.))
             .font_weight(if clean { FontWeight::NORMAL } else { FontWeight::MEDIUM }).child("Open Tasks"))
         .child(div().group_hover("running-all", |el| el.ml(px(2.))).child(glyph(&[CHEV_RIGHT], 12., icon)));
     let mut wrap = div().w_full();
@@ -643,10 +645,13 @@ fn paint(path: PathBuilder, color: Hsla, window: &mut Window) {
     if let Ok(path) = path.build() { window.paint_path(path, color); }
 }
 fn glyph(paths: &[&str], size: f32, color: Hsla) -> AnyElement {
+    icon(paths, size).text_color(color).into_any_element()
+}
+fn icon(paths: &[&str], size: f32) -> Svg {
     let mut body = String::new();
     for path in paths { body.push_str(&format!(r#"<path d="{path}"/>"#)); }
     let data = format!(r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">{body}</svg>"##);
-    svg().data(data.as_bytes()).size(px(size)).flex_shrink_0().text_color(color).into_any_element()
+    svg().data(data.as_bytes()).size(px(size)).flex_shrink_0()
 }
 fn brand_mark() -> AnyElement {
     const DATA: &str = concat!(
