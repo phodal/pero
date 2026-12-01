@@ -160,6 +160,23 @@ model Artifact {
   missing?: string[];
   ...Closed;
 }
+model NotebookFilePin {
+  runId: Id; generation: safeint; artifactId: Id; fileId: Id; bytes: safeint;
+  sha256: string; manifest: string;
+  ...Closed;
+}
+model NotebookFindingRequest {
+  expectedEntry: Id; baseRevision: safeint; requestId: Id; claim: string; limitations: string; file: NotebookFilePin;
+  ...Closed;
+}
+model NotebookEntry {
+  id: Id; title: string; revision: safeint; updatedAt: string;
+  ...Closed;
+}
+model NotebookFindingReceipt {
+  ...NotebookEntry; evidenceId: Id; findingId: Id;
+  ...Closed;
+}
 model ArtifactPage { artifacts: Artifact[]; ...Closed }
 model EventReceipt { accepted: safeint; last_seq: safeint; ...Closed }
 model RemoteState {
@@ -267,4 +284,4 @@ model RuntimeBinding {
 model SandboxDispatchResult { run: Run; runtime: RuntimeBinding; ...Closed }
 
 @oneOf
-union RemoteProtocol { TaskSpec, Task, Run, Worker, RunEvent, RemoteState, TaskPage, ArtifactFile, Artifact, ArtifactPage, EventReceipt, ProvisionWorker, EnrollWorker, WorkerCapability, WorkerMcpInventory, WorkerAgentAvailability, DisableWorkerResult, WorkerCredential, ClientCredential, Identity, GitHubStatus, GitHubSyncResult, Dispatch, Claim, ClaimResult, LeaseIdentity, WorkerToolApprovalRequest, ToolApprovalReceipt, ToolApproval, ToolApprovalPage, ToolApprovalDecision, PendingToolRun, PendingToolRunPage, RenewResult, EventBatch, Complete, RuntimeBinding, SandboxDispatchResult, ErrorResponse }
+union RemoteProtocol { TaskSpec, Task, Run, Worker, RunEvent, RemoteState, TaskPage, ArtifactFile, Artifact, ArtifactPage, EventReceipt, ProvisionWorker, EnrollWorker, WorkerCapability, WorkerMcpInventory, WorkerAgentAvailability, DisableWorkerResult, WorkerCredential, ClientCredential, Identity, GitHubStatus, GitHubSyncResult, Dispatch, Claim, ClaimResult, LeaseIdentity, WorkerToolApprovalRequest, ToolApprovalReceipt, ToolApproval, ToolApprovalPage, ToolApprovalDecision, PendingToolRun, PendingToolRunPage, RenewResult, EventBatch, Complete, RuntimeBinding, SandboxDispatchResult, NotebookEntry, NotebookFindingReceipt, NotebookFindingRequest, ErrorResponse }

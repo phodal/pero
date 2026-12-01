@@ -597,6 +597,143 @@
       ],
       "additionalProperties": false
     },
+    "NotebookEntry": {
+      "title": "NotebookEntry",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "title": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "revision",
+        "updatedAt"
+      ],
+      "additionalProperties": false
+    },
+    "NotebookFilePin": {
+      "title": "NotebookFilePin",
+      "type": "object",
+      "properties": {
+        "runId": {
+          "$ref": "#/$defs/Id"
+        },
+        "generation": {
+          "type": "integer"
+        },
+        "artifactId": {
+          "$ref": "#/$defs/Id"
+        },
+        "fileId": {
+          "$ref": "#/$defs/Id"
+        },
+        "bytes": {
+          "type": "integer"
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "manifest": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "runId",
+        "generation",
+        "artifactId",
+        "fileId",
+        "bytes",
+        "sha256",
+        "manifest"
+      ],
+      "additionalProperties": false
+    },
+    "NotebookFindingReceipt": {
+      "title": "NotebookFindingReceipt",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "title": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string"
+        },
+        "evidenceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "findingId": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "revision",
+        "updatedAt",
+        "evidenceId",
+        "findingId"
+      ],
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "not": {}
+          },
+          {
+            "not": {}
+          }
+        ]
+      }
+    },
+    "NotebookFindingRequest": {
+      "title": "NotebookFindingRequest",
+      "type": "object",
+      "properties": {
+        "expectedEntry": {
+          "$ref": "#/$defs/Id"
+        },
+        "baseRevision": {
+          "type": "integer"
+        },
+        "requestId": {
+          "$ref": "#/$defs/Id"
+        },
+        "claim": {
+          "type": "string"
+        },
+        "limitations": {
+          "type": "string"
+        },
+        "file": {
+          "$ref": "#/$defs/NotebookFilePin"
+        }
+      },
+      "required": [
+        "expectedEntry",
+        "baseRevision",
+        "requestId",
+        "claim",
+        "limitations",
+        "file"
+      ],
+      "additionalProperties": false
+    },
     "Outcome": {
       "title": "Outcome",
       "anyOf": [
@@ -863,6 +1000,15 @@
         },
         {
           "$ref": "#/$defs/SandboxDispatchResult"
+        },
+        {
+          "$ref": "#/$defs/NotebookEntry"
+        },
+        {
+          "$ref": "#/$defs/NotebookFindingReceipt"
+        },
+        {
+          "$ref": "#/$defs/NotebookFindingRequest"
         },
         {
           "$ref": "#/$defs/ErrorResponse"

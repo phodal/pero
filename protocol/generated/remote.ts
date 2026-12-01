@@ -43,6 +43,9 @@ export type RemoteProtocol1 =
   | Complete
   | RuntimeBinding
   | SandboxDispatchResult
+  | NotebookEntry
+  | NotebookFindingReceipt
+  | NotebookFindingRequest
   | ErrorResponse;
 export type Id = string;
 export type TaskStatus = "draft" | RunStatus;
@@ -515,6 +518,44 @@ export interface RuntimeVolumeBinding {
 export interface SandboxDispatchResult {
   run: Run;
   runtime: RuntimeBinding;
+}
+export interface NotebookEntry {
+  id: Id;
+  title: string;
+  revision: number;
+  updatedAt: string;
+}
+export interface NotebookFindingReceipt {
+  id: Id;
+  title: string;
+  revision: number;
+  updatedAt: string;
+  evidenceId: Id;
+  findingId: Id;
+  [k: string]:
+    | {
+        [k: string]: unknown | undefined;
+      }
+    | Id
+    | number
+    | undefined;
+}
+export interface NotebookFindingRequest {
+  expectedEntry: Id;
+  baseRevision: number;
+  requestId: Id;
+  claim: string;
+  limitations: string;
+  file: NotebookFilePin;
+}
+export interface NotebookFilePin {
+  runId: Id;
+  generation: number;
+  artifactId: Id;
+  fileId: Id;
+  bytes: number;
+  sha256: string;
+  manifest: string;
 }
 export interface ErrorResponse {
   error: string;
