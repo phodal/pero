@@ -171,8 +171,8 @@ fn head(read: &Readout, epoch: u32, spec: &Spec, sk: &Skin) -> Div {
     let letter = if sk.clean { letter.rounded(px(5.)).bg(sk.strong).text_color(sk.card) } else { letter.rounded_full().bg(sk.blue_fg).text_color(sk.white) };
     let mut policy = div().h(px(if sk.clean { 24. } else { 26. })).pl(px(if sk.clean { 3. } else { 4. })).pr(px(8.)).flex().flex_shrink_0().items_center().gap(px(6.)).text_size(px(12.)).text_color(sk.text).shadow(lift()).child(letter).child("First");
     policy = if sk.clean { policy.rounded(px(7.)) } else { policy.rounded_full().bg(sk.card).font_weight(FontWeight::MEDIUM) };
-    let ver = div().h(px(20.)).px(px(6.)).flex_shrink_0().flex().items_center().text_size(px(11.5)).text_color(sk.text).font_weight(FontWeight::MEDIUM).child("v3");
-    let ver = if sk.clean { ver.rounded(px(5.)).bg(sk.tag) } else { ver.rounded_full().bg(sk.card).shadow(lift()) };
+    let ver = div().h(px(20.)).px(px(6.)).flex_shrink_0().flex().items_center().text_size(px(11.5)).line_height(px(20.)).text_color(sk.text).child("v3");
+    let ver = if sk.clean { ver.rounded(px(5.)).bg(sk.tag) } else { ver.rounded_full().bg(sk.card).shadow(lift()).font_weight(FontWeight::MEDIUM) };
     div().h(px(spec.head)).pt(px(spec.head_pt)).pl(px(spec.head_pl)).pr(px(spec.head_pr)).flex().items_center().gap(px(8.)).min_w_0()
         .child(pixels(epoch, !read.done, sk.blue))
         .child(div().min_w_0().flex_shrink(1.).overflow_hidden().text_ellipsis().whitespace_nowrap().font_weight(head_w(sk.clean)).text_color(sk.strong).child("Refund approval"))
@@ -190,7 +190,7 @@ fn request(state: &DecisionTableState, read: &Readout, spec: &Spec, sk: &Skin) -
     let mut vals = div().flex().flex_1().flex_wrap().justify_end().gap(px(6.)).min_w_0();
     for col in 0..4 { vals = vals.child(value_chip(col, person, read, sk)); }
     let vals = rise(vals, format!("dt-vals-{}", state.epoch), 80);
-    let bar = div().mt(px(spec.req_mt)).mx(px(spec.req_mx)).h(px(spec.req_h)).flex().items_center().flex_wrap().gap(px(16.)).child(who).child(vals);
+    let bar = div().mt(px(spec.req_mt)).mx(px(spec.req_mx)).h(px(spec.req_h)).flex().items_center().flex_wrap().gap_x(px(16.)).gap_y(px(10.)).child(who).child(vals);
     if sk.clean {
         bar.px(px(12.)).py(px(10.)).rounded(px(12.)).bg(sk.fill).shadow(vec![BoxShadow::new(px(0.), px(0.), sk.line).spread_radius(px(0.5)).inset()])
     } else {
@@ -208,7 +208,7 @@ fn who_text(person: &Person, sk: &Skin) -> Div {
 
 fn value_chip(col: usize, person: &Person, read: &Readout, sk: &Skin) -> Div {
     let live = !read.done && read.cell == col as i32;
-    let mut chip = div().h(px(26.)).px(px(9.)).flex().items_center().gap(px(6.)).text_size(px(12.)).whitespace_nowrap().bg(if live { sk.blue_bg } else { sk.card });
+    let mut chip = div().h(px(26.)).px(px(9.)).flex().items_center().gap(px(6.)).text_size(px(12.)).line_height(px(26.)).whitespace_nowrap().bg(if live { sk.blue_bg } else { sk.card });
     chip = if sk.clean { chip.rounded(px(7.)) } else { chip.rounded_full() };
     chip = if live { chip.shadow(vec![BoxShadow::new(px(0.), px(0.), sk.live_chip).spread_radius(px(1.))]) } else { chip.shadow(lift()) };
     chip.child(div().flex_shrink_0().text_color(sk.muted).child(IN_LABEL[col]))
@@ -352,7 +352,7 @@ fn popup(state: &DecisionTableState, read: &Readout, spec: &Spec, sk: &Skin) -> 
 fn why_line(col: usize, row: usize, person: &Person, verdict: Verdict, sk: &Skin) -> Div {
     let raw = RULES[row].when[col].trim();
     let any = raw.is_empty() || raw == "-";
-    let value = div().flex().flex_shrink_0().items_center().max_w(px(150.)).overflow_hidden()
+    let value = div().flex().flex_shrink_0().items_center().max_w(relative(0.58)).overflow_hidden()
         .child(div().font_weight(FontWeight::MEDIUM).text_color(sk.strong).overflow_hidden().text_ellipsis().whitespace_nowrap().child(value_text(person, col)))
         .child(div().flex_shrink_0().text_color(sk.muted).child(if any { " –" } else { " in" }));
     let test = if any { div().text_color(sk.faint).child("any").into_any_element() } else { condition(raw, false, sk) };
@@ -404,7 +404,7 @@ fn badge(piece: Piece, sk: &Skin, pop: bool, key: &str) -> AnyElement {
         el = el.px(px(8.)).bg(bg).text_color(fg).font_weight(if sk.clean { FontWeight::MEDIUM } else { FontWeight::SEMIBOLD });
         el = if sk.clean { el.rounded(px(6.)) } else { el.rounded_full() };
     } else {
-        el = el.pl(px(3.)).text_color(sk.ink).font_weight(if sk.clean { FontWeight::NORMAL } else { FontWeight::MEDIUM });
+        el = el.pl(px(3.)).pr(px(8.)).text_color(sk.ink).font_weight(if sk.clean { FontWeight::NORMAL } else { FontWeight::MEDIUM });
         el = if sk.clean { el.rounded(px(6.)) } else { el.rounded_full() };
     }
     if let Some(logo) = piece.logo {
@@ -471,7 +471,7 @@ fn underline(epoch: u32, col: usize, color: Hsla) -> AnyElement {
 }
 
 fn live_ring(epoch: u32, row: usize, col: usize, color: Hsla) -> AnyElement {
-    div().absolute().top(px(4.)).bottom(px(4.)).left(px(3.)).right(px(3.)).rounded(px(7.)).border_1().border_color(color).opacity(0.)
+    div().absolute().top(px(4.)).bottom(px(4.)).left(px(3.)).right(px(3.)).rounded(px(7.)).shadow(vec![BoxShadow::new(px(0.), px(0.), color).spread_radius(px(1.))]).opacity(0.)
         .with_animation(format!("dt-ring-{epoch}-{row}-{col}"), Animation::new(Duration::from_millis(160)).with_easing(ease_css), |el, t| el.opacity(t))
         .into_any_element()
 }
@@ -502,7 +502,7 @@ fn quiet(sk: &Skin, text: &str) -> Div {
 enum Side { Open, Rule, Line }
 
 fn slot(grow: f32, min: f32, side: Side, head: bool, sk: &Skin) -> Div {
-    let mut el = div().flex_grow(grow).flex_shrink(1.).min_w(px(min)).h_full().relative().px(px(10.)).overflow_hidden();
+    let mut el = div().flex_grow(grow).flex_shrink(1.).min_w(px(min)).h_full().relative().px(px(10.)).py(px(6.)).overflow_hidden();
     el = if head { el.flex().flex_col().items_start().justify_center().line_height(px(16.)) } else { el.flex().items_center().gap(px(6.)) };
     match side {
         Side::Rule => el.border_l(px(0.5)).border_color(sk.rule),
