@@ -78,6 +78,9 @@ var sourceSessionEventTypes = [...]string{
 
 // Additional semantic records understood by this native build.
 var nativeSessionEventTypes = [...]string{
+	"agent/deferred-user-discarded",
+	"pero/goal/human-queued",
+	"pero/goal/human-withdrawn",
 	"science/cell",
 	"agent/inbox/guarded",
 	"agent/inbox/moved",

@@ -16,7 +16,7 @@
         "path": "harness/go/harness/loop.go",
         "language": "go",
         "symbol": "Agent.runTurn",
-        "sha256": "272645676e32d7e69e092abb4dfe694b3d7972fbc93fb24f69a57e2edcf0204b"
+        "sha256": "f22f7ed99144a42521538529a8bde0839a8e8e0364db4523c92543cc1a6f9195"
       },
       "notes": "Shared stop contract. Different loop decomposition: an official step maps to part of the Go whole-turn method. Tree structure is evidence for review, never semantic equivalence. Go turn entry separately rejects already canceled contexts and retired scopes before claiming queued input; native lifecycle tests validate that local admission rule. The follow-up applies opt-in historical clearing before PreStep and permits stop continuation for explicit unlimited steps; native behavior tests cover these separately from the output-limit landmarks.",
       "landmarks": [
@@ -55,7 +55,7 @@
         "path": "harness/go/harness/loop.go",
         "language": "go",
         "symbol": "Agent.runTurn",
-        "sha256": "272645676e32d7e69e092abb4dfe694b3d7972fbc93fb24f69a57e2edcf0204b"
+        "sha256": "f22f7ed99144a42521538529a8bde0839a8e8e0364db4523c92543cc1a6f9195"
       },
       "notes": "Once any step reaches output limit, a later normal follow-up cannot downgrade the turn result. Error/cancel precedence must still be checked by tests. The follow-up applies opt-in historical clearing before PreStep and permits stop continuation for explicit unlimited steps; native behavior tests cover these separately from the output-limit landmarks.",
       "landmarks": [
@@ -239,7 +239,7 @@
         "path": "harness/go/acp/prompt.go",
         "language": "go",
         "symbol": "Server.prompt",
-        "sha256": "5ba518819bd1a28fb89924ad1095ea9b939465ea8909290a973e03842b54f237"
+        "sha256": "0f1646f209cba0a2df0330e44b0baa93450a8d9c8603ca73f33e0bd7f5de1789"
       },
       "notes": "AbortController/Go context are analogous cancellation mechanisms. Preserve admission ownership and request slot until settlement. ACP may explicitly enable bounded output-limit follow-up turns. Each uses a plugin source and the same prompt lifetime; default zero retains the single-prompt contract. The core sticky max-token outcome is unchanged. Recovery, exhausted budgets and cancellation are pinned by native tests. PR #225 adds explicit /review handling and optional bounded post-turn review under the same promptCtx/inflight admission. Manual review reads retained evidence instead of submitting another ordinary model prompt. ACP admission, review cancellation and output-limit regression tests cover this intentional local composition; the refreshed receipt does not assert cross-language equivalence. The opt-in native /goal command also owns this slot through all bounded rounds; each round uses a context-bound guarded follow-up. It does not alter default admission. Negotiated Host enrichment is ignored for explicit Goal input, while user-selected context and attachments remain rejected. The optional Team projection reports the first durable model request before releasing the prompt slot. Neither default admission nor cancellation ownership changes. A foreground human text turn, only when opted into an already acknowledged Goal, is handed to the existing owner at an automatic-round boundary.",
       "landmarks": [
@@ -278,9 +278,9 @@
         "path": "harness/go/acp/server.go",
         "language": "go",
         "symbol": "Server.handleNotification",
-        "sha256": "b04e68b1fa302305bf2caa4afb6c1efeba1fd57d96d7f90aa1334423c14cdd40"
+        "sha256": "3eda6fda426e5061a07cdaf05fcf92d452814b580d520d9bcf936652d4f33cad"
       },
-      "notes": "Default Go composition retains its synchronous subset. Opt-in native continuations now join tree work and root output on normal completion; this cancellation extraction still compares the existing handler. Compare actual cancellation wiring, not full ACP feature parity. Issue #50 also cancels outstanding same-session MCP App operations before Agent cancellation; the existing prompt admission and active-turn cancellation remain intact. PR #225 adds the shared science-session request and Reviewer setup elsewhere in this file. The selected Server.handleNotification cancellation handler is unchanged from master 60c800888; its file receipt is refreshed after reviewing the added composition and existing ACP cancellation tests, not to claim new upstream parity. The opt-in Goal option and shared session menu change composition elsewhere in server.go; the selected cancellation handler remains unchanged and cancels the Goal command through the existing promptCancel path. The optional early Goal response keeps the existing prompt owner alive and leaves this handler byte-identical. The file receipt was refreshed after the concept split with the handler unchanged.",
+      "notes": "Default Go composition retains its synchronous subset. Opt-in native continuations now join tree work and root output on normal completion; this cancellation extraction still compares the existing handler. Compare actual cancellation wiring, not full ACP feature parity. Issue #50 also cancels outstanding same-session MCP App operations before Agent cancellation; the existing prompt admission and active-turn cancellation remain intact. PR #225 adds the shared science-session request and Reviewer setup elsewhere in this file. The selected Server.handleNotification cancellation handler is unchanged from master 60c800888; its file receipt is refreshed after reviewing the added composition and existing ACP cancellation tests, not to claim new upstream parity. The opt-in Goal option and shared session menu change composition elsewhere in server.go; the selected cancellation handler remains unchanged and cancels the Goal command through the existing promptCancel path. The optional early Goal response keeps the existing prompt owner alive and leaves this handler byte-identical. The file receipt was refreshed after the concept split with the handler unchanged. The Goal inbox follow-up delegates cancellation bookkeeping to the same active record, withdrawing only that record’s parked input; MCP and active-turn cancellation remain in this handler.",
       "landmarks": [
         {
           "id": "cancel-admission",
@@ -288,7 +288,7 @@
             "admissionController.abort"
           ],
           "right_terms": [
-            "promptCancel"
+            "requestPromptCancellation"
           ],
           "note": "Cancel the admission controller/context, not only an already-active Agent."
         }
@@ -307,7 +307,7 @@
         "path": "harness/go/acp/prompt.go",
         "language": "go",
         "symbol": "Server.prompt",
-        "sha256": "5ba518819bd1a28fb89924ad1095ea9b939465ea8909290a973e03842b54f237"
+        "sha256": "0f1646f209cba0a2df0330e44b0baa93450a8d9c8603ca73f33e0bd7f5de1789"
       },
       "notes": "Go waits for the active Agent to become idle before releasing its ACP slot after cancellation; official also drains descendants/output updates. PR #225 settles optional bounded review within the admitted prompt lifetime before the existing WhenIdle and inflight-slot release. Manual /review uses the same cancellable prompt slot without starting the ordinary parent turn. Review and prompt-termination regressions cover the local paths; extraction remains a cross-language review, not semantic equivalence. Opt-in Goal cancellation joins its exact follow-up owner before returning from the same prompt slot. Session reopen does not rearm the goal; the explicit resume regression exercises that distinction. Opt-in native continuations keep ACP open through child settlement and a fresh root idle/sequence check, tested with real ACP loopback.",
       "landmarks": [

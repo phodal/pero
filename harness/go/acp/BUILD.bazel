@@ -7,6 +7,7 @@ go_library(
         "goal.go",
         "goal_background.go",
         "goal_delegate.go",
+        "goal_human_inbox.go",
         "goal_tool.go",
         "lifecycle.go",
         "mcp_access.go",
@@ -43,6 +44,7 @@ go_test(
     name = "acp_test",
     srcs = [
         "extraction_test.go",
+        "goal_human_inbox_test.go",
         "goal_test.go",
         "mcp_access_test.go",
         "mcp_policy_test.go",

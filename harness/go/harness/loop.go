@@ -141,8 +141,17 @@ func (a *Agent) runTurn(ctx context.Context, initial []Message, claimNextTurn bo
 	// retrying that failure could block the settlement needed to recover it.
 	// Conservatively leave wrapped/combined errors to explicit recovery.
 	checkpointFailed := false
+	var deferredUser string
 	defer func() {
 		if err != nil {
+			if openStep == 0 && deferredUser != "" {
+				for i, message := range uncommitted {
+					if message.ID == deferredUser {
+						uncommitted = append(uncommitted[:i], uncommitted[i+1:]...)
+						break
+					}
+				}
+			}
 			err = a.preserveUserAdmission(ctx, &uncommitted, err, !checkpointFailed)
 		}
 	}()
@@ -205,6 +214,13 @@ func (a *Agent) runTurn(ctx context.Context, initial []Message, claimNextTurn bo
 		}
 		pending = a.filterFollowupAdmissions(ctx, pending, false)
 		uncommitted = cloneMessages(pending)
+		deferredUser = ""
+		for _, message := range pending {
+			if message.DeferredUserOwner() == a.ID() {
+				deferredUser = message.ID
+				break
+			}
+		}
 		if _, err := a.effectiveToolResultPruner().PruneHistorySession(a.session); err != nil {
 			return result, err
 		}
@@ -230,6 +246,14 @@ func (a *Agent) runTurn(ctx context.Context, initial []Message, claimNextTurn bo
 			// decision, not a preparation failure to recover.
 			uncommitted = nil
 			reason = FinishStop
+			if deferredUser != "" {
+				if _, err = a.session.Append("agent/deferred-user-discarded", map[string]string{"deferredUser": deferredUser}); err != nil {
+					return result, err
+				}
+				if err := a.session.Flush(ctx); err != nil {
+					return result, err
+				}
+			}
 			if decision.RejectReason != "" {
 				return result, errors.New(decision.RejectReason)
 			}
@@ -246,11 +270,20 @@ func (a *Agent) runTurn(ctx context.Context, initial []Message, claimNextTurn bo
 			decision.Messages[index].Content = content
 		}
 		uncommitted = cloneMessages(decision.Messages)
-		if _, err := a.session.Append("step/start", struct{ Turn, Step int }{turn, step}); err != nil {
+		if _, err := a.session.Append("step/start", struct {
+			Turn, Step   int
+			DeferredUser string `json:"deferredUser,omitempty"`
+		}{turn, step, deferredUser}); err != nil {
 			return result, err
 		}
 		openStep = step
 		currentStep = step
+		if deferredUser != "" {
+			if err := a.session.Flush(ctx); err != nil {
+				checkpointFailed = true
+				return result, err
+			}
+		}
 		presentation, err := a.prompts.AssemblePresentation(ctx, a)
 		if err != nil {
 			return result, err

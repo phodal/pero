@@ -191,10 +191,7 @@ func (a *Adapter) resolveMessagesFile(ctx context.Context, request *messagesFile
 		f.mu.Unlock()
 		return zero, err
 	}
-	now := time.Now()
-	record := readMessagesFileRecord(location)
-	if validMessagesFileID(record.ID) && record.Expires.After(now.Add(messagesFileRefreshMargin)) &&
-		!record.Expires.After(now.Add(messagesFileLifetime)) && !slices.Contains(request.rejected, record.ID) && !f.isStale(record.ID) {
+	if record, ok := f.cachedRecord(location, request.rejected, time.Now()); ok {
 		f.mu.Unlock()
 		return record, nil
 	}
@@ -205,10 +202,6 @@ func (a *Adapter) resolveMessagesFile(ctx context.Context, request *messagesFile
 	op := f.uploads[digest]
 	if op == nil {
 		version := f.backoffVersion
-		if err := a.reserveHTTPRequest(); err != nil {
-			f.mu.Unlock()
-			return zero, err
-		}
 		// The worker has reached this raster. Its shared deadline starts
 		// here, not while it was queued behind other images. Joiners inherit
 		// this operation's remaining time; their own context can exit earlier.
@@ -220,20 +213,12 @@ func (a *Adapter) resolveMessagesFile(ctx context.Context, request *messagesFile
 		f.uploads[digest] = op
 		go func() {
 			defer cancel()
-			record, err := a.uploadMessagesFile(uploadCtx, src, now)
+			record, attempted, err := a.fillMessagesFileCache(uploadCtx, location, request.rejected, src)
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			if f.uploads[digest] == op {
-				if err == nil && (slices.Contains(request.rejected, record.ID) || f.isStale(record.ID)) {
-					err = errors.New("messages: upload returned a previously rejected file ID")
-				}
-				switch {
-				case err == nil:
-					f.finishUploadLocked(version, false)
-					// A read-only or unavailable cache must not break online use.
-					writeMessagesFileRecord(location, record)
-				case errors.Is(err, context.DeadlineExceeded):
-					f.finishUploadLocked(version, true)
+				if attempted && (err == nil || errors.Is(err, context.DeadlineExceeded)) {
+					f.finishUploadLocked(version, err != nil)
 				}
 				delete(f.uploads, digest)
 			}

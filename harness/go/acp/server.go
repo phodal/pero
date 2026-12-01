@@ -146,6 +146,9 @@ type activeSession struct {
 	detachEvent  func()
 	detachStore  func() error
 
+	goalHumanMu        sync.Mutex
+	goalHumanCancelErr error // guarded by mu
+
 	mu              sync.Mutex
 	inflight        bool
 	promptCancel    context.CancelFunc
@@ -514,10 +517,7 @@ func (s *Server) handleNotification(message request) {
 	record := s.sessions[harness.SessionID(params.SessionID)]
 	s.mu.Unlock()
 	if record != nil {
-		record.mu.Lock()
-		record.cancelRequested = true
-		cancel := record.promptCancel
-		record.mu.Unlock()
+		cancel := record.requestPromptCancellation()
 		if cancel != nil {
 			cancel()
 		}

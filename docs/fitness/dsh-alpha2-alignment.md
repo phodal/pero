@@ -551,14 +551,27 @@ inference budget stays available; uploads consume the same attempt budget
 and audit gate. Concurrent requests on the same adapter share one POST and
 one budget debit for identical raster bytes and MIME. Canceling the first
 request does not cancel a surviving waiter. The last departing waiter aborts
-the POST, and a successful shared receipt survives restart. Files and Messages
-reject HTTP redirects.
+the POST, and a successful shared receipt survives restart. Independent Pero
+processes with the same writable cache, endpoint, credential and raster now
+take a per-raster OS file lock. Waiters recheck the receipt after taking the
+lock and do not spend an HTTP attempt on a hit. The same resolution deadline
+also bounds lock contention; a lock-only timeout does not start provider
+cooldown. A read-only or unavailable cache retains best-effort operation.
+This is not remote exactly-once delivery: if an upload is accepted but its
+receipt is lost before publication, a later process may upload again. Files
+and Messages reject HTTP redirects.
 
 Run the same fixture with `PERO_ACP_PERO_FILES=1` and both binary paths.
 It exercises three real Pero processes with the same assertions as the
 upstream baseline: four uploads, three model requests, reuse after
-restart, credential separation and full inline fallback. The inline and
-signed lanes still run independently. See below for bounded provider
+restart, credential separation and full inline fallback. In a separate cold
+cache, two overlapping ACP processes upload one shared and one independent
+raster (two total POSTs). They use the same shared ID in both inferences.
+A third fresh process spends its only HTTP attempt on inference and reuses
+both IDs. The two uploads are gated by observable provider requests.
+To run only this Pero lane without an upstream executable, pass `-` for
+the DSH package argument in `compare-acp-alpha2.mjs`. The inline and signed
+lanes still run independently. See below for bounded provider
 stale-ID recovery. A provider upload timeout skips future cache-miss requests
 within that endpoint/credential adapter, with a bounded 1/2/4/8-request
 cooldown. The first miss decides admission for the entire inference, so
