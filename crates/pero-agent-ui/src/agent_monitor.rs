@@ -1,6 +1,6 @@
 //! Agent Monitor preview. One card follows the affectUI demo: a release run,
 //! then a support run, with the live clock, cost, strip, and both looks.
-use super::agent_monitor_marks::{mark, owns_color, Mark};
+use super::agent_monitor_marks::{mark, mark_w, owns_color, Mark};
 use super::gallery::Gallery;
 use crate::look::Look;
 use gpui_kit::prelude::*;
@@ -935,12 +935,12 @@ struct Skin {
     hot: Hsla,
     quiet: Hsla,
     cost: Hsla,
-    hatch: Hsla,
     card_shadow: Vec<BoxShadow>,
     face_shadow: Vec<BoxShadow>,
     tile_shadow: Vec<BoxShadow>,
     info_shadow: Vec<BoxShadow>,
     chip_shadow: Vec<BoxShadow>,
+    tip_shadow: Vec<BoxShadow>,
     btn_shadow: Vec<BoxShadow>,
     width: f32,
     radius: f32,
@@ -964,6 +964,7 @@ struct Skin {
     well_h: f32,
     well_r: f32,
     well_gap: f32,
+    roll_gap: f32,
     well_font: f32,
     pad_l: f32,
     pad_r: f32,
@@ -997,7 +998,7 @@ fn skin(look: Look) -> Skin {
     let c = |a: u32, b: u32| hue(if clean { a } else { b });
     let n = |a: f32, b: f32| if clean { a } else { b };
     let card = hue(0xffffffff);
-    let edge = c(0xefeeefff, 0xecececff);
+    let edge = c(0xefeeeeff, 0xecececff);
     let line = c(0x0000000f, 0xecececff);
     let tray = hue(0xf0f0f0ff);
     let tile = if clean {
@@ -1043,10 +1044,9 @@ fn skin(look: Look) -> Skin {
         hot: c(0x0000004d, 0xa3a3a8ff),
         quiet: c(0x00000045, 0x8a8a8aff),
         cost: c(0x00000073, 0x6b6b6bff),
-        hatch: c(0xc4320a99, 0xf0443899),
         card_shadow: if clean {
             vec![
-                shade(0., 0., 0., 1., 0xefeeefff, false),
+                shade(0., 0., 0., 1., 0xefeeeeff, false),
                 shade(0., 10., 6., 0., 0x00000005, false),
                 shade(0., 5., 5., 0., 0x00000008, false),
                 shade(0., 1., 2., 0., 0x0000000a, false),
@@ -1061,8 +1061,21 @@ fn skin(look: Look) -> Skin {
         },
         info_shadow: if clean {
             vec![
-                shade(0., 0., 0., 1., 0xefeeefff, false),
+                shade(0., 0., 0., 1., 0xefeeeeff, false),
                 shade(0., 12., 24., -8., 0x00000024, false),
+                shade(0., 4., 8., -4., 0x0000000f, false),
+            ]
+        } else {
+            vec![
+                shade(0., 0., 0., 1., 0xecececff, false),
+                shade(0., 12., 24., -8., 0x00000029, false),
+                shade(0., 4., 8., -4., 0x0000000f, false),
+            ]
+        },
+        tip_shadow: if clean {
+            vec![
+                shade(0., 0., 0., 1., 0xefeeeeff, false),
+                shade(0., 12., 24., -8., 0x00000029, false),
                 shade(0., 4., 8., -4., 0x0000000f, false),
             ]
         } else {
@@ -1074,7 +1087,7 @@ fn skin(look: Look) -> Skin {
         },
         chip_shadow: if clean {
             vec![
-                shade(0., 0., 0., 1., 0xefeeefff, true),
+                shade(0., 0., 0., 1., 0xefeeeeff, true),
                 shade(0., 0., 0., 2., 0xffffffff, false),
                 shade(0., 1., 3., 1., 0x0000000f, false),
             ]
@@ -1111,6 +1124,7 @@ fn skin(look: Look) -> Skin {
         well_h: n(36., 44.),
         well_r: n(8., 12.),
         well_gap: n(8., 10.),
+        roll_gap: n(7., 8.),
         well_font: n(12., 13.),
         pad_l: n(6., 8.),
         pad_r: n(10., 12.),
@@ -1267,7 +1281,7 @@ fn top(state: &AgentMonitorState, skin: &Skin, cx: &mut Context<Gallery>) -> Any
         .child(
             div()
                 .flex_1()
-                .min_w_0()
+                .min_w(px(skin.font * 3.))
                 .flex()
                 .flex_col()
                 .child(
@@ -1295,7 +1309,7 @@ fn top(state: &AgentMonitorState, skin: &Skin, cx: &mut Context<Gallery>) -> Any
         "agm-fold",
         Mark::Fold,
         if skin.clean { 22. } else { 28. },
-        if skin.clean { 14. } else { 16. },
+        12.,
         Act::Fold,
         skin,
         cx,
@@ -1340,6 +1354,7 @@ fn cost_el(state: &AgentMonitorState, skin: &Skin) -> AnyElement {
     } else {
         FontWeight::MEDIUM
     };
+    let line = if skin.clean { Some(14.) } else { None };
     let body = if live {
         shimmer(
             text,
@@ -1347,11 +1362,12 @@ fn cost_el(state: &AgentMonitorState, skin: &Skin) -> AnyElement {
             color,
             skin.cost_font,
             weight,
+            line,
             90.,
             false,
         )
     } else {
-        words(text, skin.cost_font, weight, color, false)
+        words(text, skin.cost_font, weight, color, line, false)
     };
     div()
         .flex_none()
@@ -1370,7 +1386,8 @@ fn pill(state: &AgentMonitorState, skin: &Skin) -> AnyElement {
         .items_center()
         .gap(px(skin.pill_gap))
         .h(px(skin.pill_h))
-        .px(px(if skin.clean { 6. } else { 10. }))
+        .pl(px(if skin.clean { 6. } else { 9. }))
+        .pr(px(if skin.clean { 6. } else { 10. }))
         .rounded(px(skin.pill_r))
         .bg(bg)
         .text_color(fg)
@@ -1462,6 +1479,7 @@ fn pill_label(
                 .flex()
                 .items_center()
                 .text_size(px(size))
+                .line_height(px(h))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(prev_fg)
                 .whitespace_nowrap()
@@ -1477,6 +1495,7 @@ fn pill_label(
                 .flex()
                 .items_center()
                 .text_size(px(size))
+                .line_height(px(h))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(fg)
                 .whitespace_nowrap()
@@ -1492,6 +1511,7 @@ fn pill_label(
                 .flex()
                 .items_center()
                 .text_size(px(size))
+                .line_height(px(h))
                 .font_weight(FontWeight::MEDIUM)
                 .whitespace_nowrap()
                 .child(current.to_string()),
@@ -1569,7 +1589,7 @@ fn well_layer(snap: WellSnap, rev: u32, skin: &Skin) -> Div {
         .h(px(skin.well_h))
         .flex()
         .items_center()
-        .gap(px(skin.well_gap))
+        .gap(px(skin.roll_gap))
         .overflow_hidden()
         .child(well_body(snap, rev, skin))
 }
@@ -1581,7 +1601,7 @@ fn well_body(snap: WellSnap, rev: u32, skin: &Skin) -> AnyElement {
             .min_w_0()
             .flex()
             .items_center()
-            .gap(px(skin.well_gap))
+            .gap(px(skin.roll_gap))
             .child(tile(kind, skin))
             .child(shimmer(
                 label.into(),
@@ -1589,6 +1609,7 @@ fn well_body(snap: WellSnap, rev: u32, skin: &Skin) -> AnyElement {
                 skin.ink,
                 size,
                 FontWeight::MEDIUM,
+                None,
                 220.,
                 true,
             ))
@@ -1602,18 +1623,20 @@ fn well_body(snap: WellSnap, rev: u32, skin: &Skin) -> AnyElement {
             .min_w_0()
             .flex()
             .items_center()
-            .gap(px(skin.well_gap))
+            .gap(px(skin.roll_gap))
             .child(tile(kind, skin))
             .child(words(
                 title.into(),
                 size,
                 FontWeight::MEDIUM,
                 skin.ink,
+                None,
                 false,
             ))
             .child(
                 div()
-                    .flex_1()
+                    .flex_grow(0.)
+                    .flex_shrink(1.)
                     .min_w_0()
                     .h(px(skin.code_h))
                     .px(px(skin.code_px))
@@ -1624,6 +1647,7 @@ fn well_body(snap: WellSnap, rev: u32, skin: &Skin) -> AnyElement {
                     .items_center()
                     .font_family("Menlo")
                     .text_size(px(skin.code_font))
+                    .line_height(px(skin.code_h))
                     .text_color(skin.ink)
                     .truncate()
                     .child(command.to_string()),
@@ -1638,6 +1662,7 @@ fn well_body(snap: WellSnap, rev: u32, skin: &Skin) -> AnyElement {
             size,
             FontWeight::NORMAL,
             skin.quiet,
+            None,
             true,
         ),
         WellSnap::Finished { ms, note } => div()
@@ -1645,12 +1670,13 @@ fn well_body(snap: WellSnap, rev: u32, skin: &Skin) -> AnyElement {
             .min_w_0()
             .flex()
             .items_center()
-            .gap(px(8.))
+            .gap(px(skin.roll_gap))
             .child(words(
                 format!("Finished in {}", took(ms)),
                 size,
                 FontWeight::MEDIUM,
                 skin.ink,
+                None,
                 false,
             ))
             .child(words(
@@ -1658,7 +1684,8 @@ fn well_body(snap: WellSnap, rev: u32, skin: &Skin) -> AnyElement {
                 size,
                 FontWeight::NORMAL,
                 skin.muted,
-                true,
+                None,
+                false,
             ))
             .into_any_element(),
         WellSnap::Failed { error } => div()
@@ -1666,13 +1693,14 @@ fn well_body(snap: WellSnap, rev: u32, skin: &Skin) -> AnyElement {
             .min_w_0()
             .flex()
             .items_center()
-            .gap(px(8.))
+            .gap(px(skin.roll_gap))
             .child(flag(skin))
             .child(words(
                 error.into(),
                 size,
                 FontWeight::MEDIUM,
                 skin.ink,
+                None,
                 true,
             ))
             .into_any_element(),
@@ -1681,6 +1709,7 @@ fn well_body(snap: WellSnap, rev: u32, skin: &Skin) -> AnyElement {
             size,
             FontWeight::NORMAL,
             skin.quiet,
+            None,
             true,
         ),
         WellSnap::Idle => words(
@@ -1688,6 +1717,7 @@ fn well_body(snap: WellSnap, rev: u32, skin: &Skin) -> AnyElement {
             size,
             FontWeight::NORMAL,
             skin.quiet,
+            None,
             true,
         ),
     }
@@ -1723,7 +1753,14 @@ fn flag(skin: &Skin) -> AnyElement {
     })
     .into_any_element()
 }
-fn words(text: String, size: f32, weight: FontWeight, color: Hsla, grow: bool) -> AnyElement {
+fn words(
+    text: String,
+    size: f32,
+    weight: FontWeight,
+    color: Hsla,
+    line: Option<f32>,
+    grow: bool,
+) -> AnyElement {
     let mut el = div()
         .truncate()
         .min_w_0()
@@ -1731,6 +1768,9 @@ fn words(text: String, size: f32, weight: FontWeight, color: Hsla, grow: bool) -
         .font_weight(weight)
         .text_color(color)
         .child(text);
+    if let Some(line) = line {
+        el = el.line_height(px(line));
+    }
     el = if grow { el.flex_1() } else { el.flex_none() };
     el.into_any_element()
 }
@@ -1740,21 +1780,24 @@ fn shimmer(
     color: Hsla,
     size: f32,
     weight: FontWeight,
+    line: Option<f32>,
     travel: f32,
     grow: bool,
 ) -> AnyElement {
+    let mut label = div()
+        .truncate()
+        .text_size(px(size))
+        .font_weight(weight)
+        .text_color(color)
+        .child(text);
+    if let Some(line) = line {
+        label = label.line_height(px(line));
+    }
     let mut el = div()
         .relative()
         .overflow_hidden()
         .min_w_0()
-        .child(
-            div()
-                .truncate()
-                .text_size(px(size))
-                .font_weight(weight)
-                .text_color(color)
-                .child(text),
-        )
+        .child(label)
         .child(
             div()
                 .absolute()
@@ -1806,8 +1849,8 @@ fn seg(
         .rounded(px(skin.strip_r))
         .overflow_hidden()
         .bg(seg_bg(state, step, skin));
-    if step.state == StepState::Failed {
-        el = el.child(hatch(skin.hatch));
+        if step.state == StepState::Failed {
+        el = el.child(hatch(skin.red_bg));
     }
     if step.state == StepState::Running && state.mode == Mode::Running {
         el = el.child(sheen(key));
@@ -1868,13 +1911,13 @@ fn hatch(color: Hsla) -> AnyElement {
             let height = f32::from(bounds.size.height).max(1.);
             let mut x = -height;
             while x < width + height {
-                let mut path = PathBuilder::stroke(px(1.3));
+                let mut path = PathBuilder::stroke(px(2.));
                 path.move_to(point(px(ox + x), px(oy + height)));
                 path.line_to(point(px(ox + x + height), px(oy)));
                 if let Ok(path) = path.build() {
                     window.paint_path(path, color);
                 }
-                x += 3.;
+                x += 4. * std::f32::consts::SQRT_2;
             }
         },
     )
@@ -1957,7 +2000,8 @@ fn step_row(
         .flex_shrink_0()
         .items_center()
         .gap(px(skin.row_gap))
-        .text_size(px(skin.row_font));
+        .text_size(px(skin.row_font))
+        .line_height(px(h));
     if hot {
         el = el.bg(skin.lane);
     }
@@ -1988,12 +2032,17 @@ fn step_row(
             skin.row_font,
             FontWeight::NORMAL,
             skin.text,
+            Some(h),
             true,
         ))
         .child(
             div()
                 .flex_none()
+                .h(px(h))
+                .flex()
+                .items_center()
                 .text_size(px(if skin.clean { skin.row_font } else { 12.5 }))
+                .line_height(px(h))
                 .text_color(if failed { skin.red } else { skin.faint })
                 .child(time),
         );
@@ -2033,7 +2082,7 @@ fn info(state: &AgentMonitorState, skin: &Skin, cx: &mut Context<Gallery>) -> Op
         "agm-info-close",
         Mark::Close,
         if skin.clean { 22. } else { 26. },
-        14.,
+        11.,
         Act::Close,
         skin,
         cx,
@@ -2136,7 +2185,9 @@ fn info(state: &AgentMonitorState, skin: &Skin, cx: &mut Context<Gallery>) -> Op
 fn facts(items: &[(&str, String, Hsla)], skin: &Skin) -> AnyElement {
     let mut row = div().flex().gap(px(if skin.clean { 1. } else { 4. }));
     if skin.clean {
-        row = row.rounded(px(8.)).overflow_hidden().bg(skin.line);
+        row = row.rounded(px(8.)).overflow_hidden().bg(skin.line).shadow(vec![
+            shade(0., 0., 0., 1., 0x0000000f, false),
+        ]);
     }
     for (label, value, color) in items {
         let mut cell = div()
@@ -2436,7 +2487,7 @@ fn button(
         .flex()
         .flex_none()
         .items_center()
-        .gap(px(5.))
+        .gap(px(if seg && clean { 4. } else { 5. }))
         .bg(bg)
         .text_color(fg)
         .text_size(px(font))
@@ -2482,6 +2533,10 @@ fn button(
     } else {
         el.hover(move |style| style.bg(lane))
     };
+    let glyph_px = match icon {
+        Some(Mark::Pause | Mark::Play | Mark::Close) => 11.,
+        _ => 12.,
+    };
     let glyph = icon.map(|kind| {
         mark(
             kind,
@@ -2492,7 +2547,7 @@ fn button(
             } else {
                 fg
             },
-            if clean { 13. } else { 14. },
+            glyph_px,
             false,
         )
         .into_any_element()
@@ -2522,10 +2577,17 @@ fn kbd(text: &str, go: bool, skin: &Skin) -> AnyElement {
         .px(px(4.))
         .rounded(px(if skin.clean { 4. } else { 5. }))
         .text_size(px(if skin.clean { 10. } else { 10.5 }))
+        .line_height(px(if skin.clean { 15. } else { 18. }))
         .flex()
         .items_center()
         .justify_center()
         .child(text.to_string());
+    if !skin.clean {
+        el = el
+            .h(px(18.))
+            .min_w(px(18.))
+            .font_weight(FontWeight::NORMAL);
+    }
     if go {
         el = el
             .bg(hue(if skin.clean { 0xffffff2e } else { 0xffffff29 }))
@@ -2534,8 +2596,6 @@ fn kbd(text: &str, go: bool, skin: &Skin) -> AnyElement {
         el = el.bg(skin.fill).text_color(skin.muted);
     } else {
         el = el
-            .h(px(18.))
-            .min_w(px(18.))
             .bg(skin.card)
             .text_color(skin.muted)
             .shadow(vec![shade(0., 0., 0., 1., 0xecececff, false)]);
@@ -2553,11 +2613,22 @@ fn icon_btn(
 ) -> AnyElement {
     let hover_bg = if skin.clean { skin.fill } else { skin.lane };
     let ink = skin.ink;
-    let color = if skin.clean { skin.faint } else { skin.muted };
+    let color = if skin.clean || action == Act::Close {
+        skin.faint
+    } else {
+        skin.muted
+    };
+    let radius = if skin.clean {
+        6.
+    } else if action == Act::Fold {
+        9.
+    } else {
+        8.
+    };
     let mut el = div()
         .id(id)
         .size(px(size))
-        .rounded(px(if skin.clean { 6. } else { 8. }))
+        .rounded(px(radius))
         .flex()
         .flex_none()
         .items_center()
@@ -2715,10 +2786,7 @@ fn folded(state: &AgentMonitorState, skin: &Skin, cx: &mut Context<Gallery>) -> 
             );
     }
     bar = bar.child(tool_row(state, skin, cx)).child(
-        div()
-            .min_w(px(34.))
-            .flex_none()
-            .child(fold_end(state, skin)),
+        div().flex_none().child(fold_end(state, skin)),
     );
     bar.with_animation(format!("agm-bar-open-{rev}"), play(300), move |el, t| {
         el.opacity(t).h(px(height * (0.92 + 0.08 * t)))
@@ -2726,6 +2794,63 @@ fn folded(state: &AgentMonitorState, skin: &Skin, cx: &mut Context<Gallery>) -> 
     .into_any_element()
 }
 fn fold_end(state: &AgentMonitorState, skin: &Skin) -> AnyElement {
+    match state.mode {
+        Mode::Finished => done_tag(
+            Mark::Check,
+            took(elapsed(state)),
+            skin.green_bg,
+            skin.green,
+            1.8,
+            skin,
+        ),
+        Mode::Waiting => done_tag(
+            Mark::Warn,
+            mode_label(state.mode).into(),
+            skin.amber_bg,
+            skin.amber,
+            1.5,
+            skin,
+        ),
+        Mode::Failed => done_tag(
+            Mark::Close,
+            mode_label(state.mode).into(),
+            skin.red_bg,
+            skin.red,
+            1.8,
+            skin,
+        ),
+        _ => fold_meta(state, skin),
+    }
+}
+fn done_tag(
+    kind: Mark,
+    text: String,
+    bg: Hsla,
+    fg: Hsla,
+    weight: f32,
+    skin: &Skin,
+) -> AnyElement {
+    let h = if skin.clean { 22. } else { 26. };
+    div()
+        .h(px(h))
+        .pl(px(if skin.clean { 6. } else { 8. }))
+        .pr(px(if skin.clean { 8. } else { 10. }))
+        .rounded(px(if skin.clean { 6. } else { 999. }))
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(if skin.clean { 4. } else { 5. }))
+        .bg(bg)
+        .text_color(fg)
+        .text_size(px(if skin.clean { 12. } else { 12.5 }))
+        .line_height(px(h))
+        .font_weight(FontWeight::MEDIUM)
+        .whitespace_nowrap()
+        .child(mark_w(kind, fg, 11., false, weight))
+        .child(text)
+        .into_any_element()
+}
+fn fold_meta(state: &AgentMonitorState, skin: &Skin) -> AnyElement {
     let clocking = matches!(state.mode, Mode::Running | Mode::Paused);
     let text = if clocking {
         clock(elapsed(state))
@@ -2738,19 +2863,24 @@ fn fold_end(state: &AgentMonitorState, skin: &Skin) -> AnyElement {
         skin.ink
     };
     let size = if skin.clean { 12. } else { 13. };
-    if state.mode == Mode::Running {
+    let body = if state.mode == Mode::Running {
         shimmer(
             text,
             format!("agm-bar-shine-{}", state.epoch),
             color,
             size,
             FontWeight::MEDIUM,
+            None,
             80.,
             false,
         )
     } else {
-        words(text, size, FontWeight::MEDIUM, color, false)
-    }
+        words(text, size, FontWeight::MEDIUM, color, None, false)
+    };
+    div()
+        .min_w(px(if skin.clean { 34. } else { 36. }))
+        .child(body)
+        .into_any_element()
 }
 fn tool_row(state: &AgentMonitorState, skin: &Skin, cx: &mut Context<Gallery>) -> AnyElement {
     let chips = collect_chips(state);
@@ -2783,33 +2913,46 @@ fn tool_chip(
     let size = if skin.clean { 24. } else { 26. };
     let icon = if skin.clean { 12. } else { 13. };
     let margin = if first { 0. } else { -6. };
+    let radius = if skin.clean { 7. } else { 8. };
     let mark_id = chip.mark as u8;
     let epoch = state.epoch;
+    let mut shadow = skin.chip_shadow.clone();
+    if hot {
+        shadow.push(shade(0., 6., 12., -2., 0x00000024, false));
+    }
     let mut el = div()
         .id(format!("agm-tool-{epoch}-{mark_id}"))
         .h(px(size))
-        .rounded(px(if skin.clean { 7. } else { 8. }))
+        .rounded(px(radius))
         .flex_none()
         .relative()
         .flex()
         .items_center()
         .justify_center()
-        .bg(if chip.tone == 2 {
-            skin.amber_bg
-        } else {
-            skin.card
-        })
-        .shadow(skin.chip_shadow.clone())
+        .bg(skin.card)
+        .shadow(shadow)
         .on_hover(cx.listener(move |gallery, on, _, cx| {
             gallery.agent_monitor.point_tool(mark_id, *on);
             cx.notify();
-        }))
-        .child(div().opacity(if live { 1. } else { 0.4 }).child(mark(
-            chip.mark,
-            if live { skin.strong } else { skin.muted },
-            icon,
-            live && owns_color(chip.mark),
-        )));
+        }));
+    if chip.tone == 2 {
+        el = el.child(
+            div()
+                .absolute()
+                .top(px(0.))
+                .left(px(0.))
+                .right(px(0.))
+                .bottom(px(0.))
+                .rounded(px(radius))
+                .bg(skin.amber_bg),
+        );
+    }
+    el = el.child(div().opacity(if live { 1. } else { 0.4 }).child(mark(
+        chip.mark,
+        if live { skin.strong } else { skin.muted },
+        icon,
+        live && owns_color(chip.mark),
+    )));
     if hot {
         el = el.child(
             div()
@@ -2817,17 +2960,19 @@ fn tool_chip(
                 .bottom(px(size + 10.))
                 .left(px(-30.))
                 .w(px(180.))
-                .px(px(10.))
+                .px(px(if skin.clean { 10. } else { 11. }))
                 .py(px(if skin.clean { 7. } else { 8. }))
                 .rounded(px(if skin.clean { 9. } else { 11. }))
                 .bg(skin.card)
-                .shadow(skin.info_shadow.clone())
+                .shadow(skin.tip_shadow.clone())
                 .flex()
                 .flex_col()
+                .gap(px(1.))
                 .child(
                     div()
                         .truncate()
-                        .text_size(px(12.))
+                        .text_size(px(if skin.clean { 12. } else { 13. }))
+                        .line_height(px(if skin.clean { 16. } else { 18. }))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(skin.strong)
                         .child(chip.title.to_string()),
@@ -2835,7 +2980,8 @@ fn tool_chip(
                 .child(
                     div()
                         .truncate()
-                        .text_size(px(11.))
+                        .text_size(px(if skin.clean { 11. } else { 12. }))
+                        .line_height(px(if skin.clean { 14. } else { 16. }))
                         .text_color(skin.muted)
                         .child(chip.sub.clone()),
                 ),

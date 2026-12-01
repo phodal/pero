@@ -46,9 +46,23 @@ pub(super) fn owns_color(mark: Mark) -> bool {
 }
 
 pub(super) fn mark(kind: Mark, ink: Hsla, size: f32, brand: bool) -> impl IntoElement {
+    icon(kind, ink, size, brand, 1.4)
+}
+
+pub(super) fn mark_w(
+    kind: Mark,
+    ink: Hsla,
+    size: f32,
+    brand: bool,
+    weight: f32,
+) -> impl IntoElement {
+    icon(kind, ink, size, brand, weight)
+}
+
+fn icon(kind: Mark, ink: Hsla, size: f32, brand: bool, weight: f32) -> impl IntoElement {
     canvas(
         move |_, _, _| {},
-        move |bounds, _, window, _| paint_mark(kind, ink, brand, bounds, window),
+        move |bounds, _, window, _| paint_mark(kind, ink, brand, weight, bounds, window),
     )
     .w(px(size))
     .h(px(size))
@@ -73,64 +87,76 @@ fn hue(color: u32) -> Hsla {
     rgba(color).into()
 }
 
-fn paint_mark(kind: Mark, ink: Hsla, brand: bool, bounds: Bounds<Pixels>, window: &mut Window) {
+fn paint_mark(
+    kind: Mark,
+    ink: Hsla,
+    brand: bool,
+    weight: f32,
+    bounds: Bounds<Pixels>,
+    window: &mut Window,
+) {
     let tone = |hex: u32| if brand { hue(hex) } else { ink };
     match kind {
         Mark::Read => {
-            stroke_d("M4 1.75h5.25L12 4.5v9.75H4z", bounds, ink, window);
+            stroke_d("M4 1.75h5.25L12 4.5v9.75H4z", bounds, ink, weight, window);
             stroke_d(
                 "M9 1.75V4.75h3M6.25 8h3.5M6.25 10.5h3.5",
                 bounds,
                 ink,
+                weight,
                 window,
             );
         }
         Mark::Search => {
-            stroke_circle(7.25, 7.25, 4.25, bounds, ink, window);
-            stroke_d("m10.5 10.5 3.25 3.25", bounds, ink, window);
+            stroke_circle(7.25, 7.25, 4.25, bounds, ink, weight, window);
+            stroke_d("m10.5 10.5 3.25 3.25", bounds, ink, weight, window);
         }
         Mark::Edit => {
-            stroke_d("M10.75 2.75 13.25 5.25 6 12.5H3.5V10z", bounds, ink, window);
-            stroke_d("m9.25 4.25 2.5 2.5", bounds, ink, window);
+            stroke_d("M10.75 2.75 13.25 5.25 6 12.5H3.5V10z", bounds, ink, weight, window);
+            stroke_d("m9.25 4.25 2.5 2.5", bounds, ink, weight, window);
         }
         Mark::Run => {
-            stroke_round_rect(1.75, 2.75, 12.5, 10.5, 2., bounds, ink, window);
-            stroke_d("m4.75 6.25 2 1.75-2 1.75M8.5 10h2.75", bounds, ink, window);
+            stroke_round_rect(1.75, 2.75, 12.5, 10.5, 2., bounds, ink, weight, window);
+            stroke_d("m4.75 6.25 2 1.75-2 1.75M8.5 10h2.75", bounds, ink, weight, window);
         }
         Mark::Think => stroke_d(
             "M8 1.75c.4 3.1 1.6 4.4 4.75 4.75-3.15.35-4.35 1.65-4.75 4.75-.4-3.1-1.6-4.4-4.75-4.75C6.4 6.15 7.6 4.85 8 1.75z",
             bounds,
             ink,
+            weight,
             window,
         ),
         Mark::Web => {
-            stroke_circle(8., 8., 6.25, bounds, ink, window);
+            stroke_circle(8., 8., 6.25, bounds, ink, weight, window);
             stroke_d(
                 "M1.75 8h12.5M8 1.75c1.75 1.9 2.6 4 2.6 6.25S9.75 12.35 8 14.25C6.25 12.35 5.4 10.25 5.4 8S6.25 3.65 8 1.75z",
                 bounds,
                 ink,
+                weight,
                 window,
             );
         }
-        Mark::Fold => stroke_d("m5 3 3 3 3-3M5 13l3-3 3 3", bounds, ink, window),
-        Mark::Pause => stroke_d("M6 4v8M10 4v8", bounds, ink, window),
-        Mark::Play => stroke_d("M5.5 3.75v8.5L12 8z", bounds, ink, window),
-        Mark::Close => stroke_d("m5 5 6 6M11 5l-6 6", bounds, ink, window),
-        Mark::Check => stroke_d("m3.75 8.25 2.75 2.75 5.75-6", bounds, ink, window),
+        Mark::Fold => stroke_d("m5 3 3 3 3-3M5 13l3-3 3 3", bounds, ink, weight, window),
+        Mark::Pause => stroke_d("M6 4v8M10 4v8", bounds, ink, weight, window),
+        Mark::Play => stroke_d("M5.5 3.75v8.5L12 8z", bounds, ink, weight, window),
+        Mark::Close => stroke_d("m5 5 6 6M11 5l-6 6", bounds, ink, weight, window),
+        Mark::Check => stroke_d("m3.75 8.25 2.75 2.75 5.75-6", bounds, ink, weight, window),
         Mark::Warn => {
             stroke_d(
                 "M7.13 2.5a1 1 0 0 1 1.74 0l5.5 9.75a1 1 0 0 1-.87 1.5H2.5a1 1 0 0 1-.87-1.5z",
                 bounds,
                 ink,
+                weight,
                 window,
             );
-            stroke_d("M8 6.25v3M8 11.5v.25", bounds, ink, window);
+            stroke_d("M8 6.25v3M8 11.5v.25", bounds, ink, weight, window);
         }
-        Mark::External => stroke_d("M5.5 10.5 10.75 5.25M6 5h4.75v4.75", bounds, ink, window),
+        Mark::External => stroke_d("M5.5 10.5 10.75 5.25M6 5h4.75v4.75", bounds, ink, weight, window),
         Mark::Retry => stroke_d(
             "M3.25 8a4.75 4.75 0 1 0 1.4-3.35M3.25 2.75v2.5h2.5",
             bounds,
             ink,
+            weight,
             window,
         ),
         Mark::Claude => fill_d(
@@ -182,9 +208,9 @@ fn paint_mark(kind: Mark, ink: Hsla, brand: bool, bounds: Bounds<Pixels>, window
     }
 }
 
-fn stroke_d(d: &str, bounds: Bounds<Pixels>, color: Hsla, window: &mut Window) {
+fn stroke_d(d: &str, bounds: Bounds<Pixels>, color: Hsla, weight: f32, window: &mut Window) {
     let (ox, oy, sx, sy) = fit(bounds, 16., 16.);
-    let mut path = pen(1.4 * sx);
+    let mut path = pen(weight * sx);
     trace(&mut path, d, &|x, y| {
         point(px(ox + x * sx), px(oy + y * sy))
     });
@@ -215,11 +241,12 @@ fn stroke_circle(
     r: f32,
     bounds: Bounds<Pixels>,
     color: Hsla,
+    weight: f32,
     window: &mut Window,
 ) {
     let (ox, oy, sx, sy) = fit(bounds, 16., 16.);
     let at = |x: f32, y: f32| point(px(ox + x * sx), px(oy + y * sy));
-    let mut path = pen(1.4 * sx);
+    let mut path = pen(weight * sx);
     circle(&mut path, cx, cy, r, &at);
     paint(path, color, window);
 }
@@ -232,11 +259,12 @@ fn stroke_round_rect(
     r: f32,
     bounds: Bounds<Pixels>,
     color: Hsla,
+    weight: f32,
     window: &mut Window,
 ) {
     let (ox, oy, sx, sy) = fit(bounds, 16., 16.);
     let at = |px0: f32, py: f32| point(px(ox + px0 * sx), px(oy + py * sy));
-    let mut path = pen(1.4 * sx);
+    let mut path = pen(weight * sx);
     round_rect(&mut path, x, y, w, h, r, &at);
     paint(path, color, window);
 }
