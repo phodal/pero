@@ -94,7 +94,7 @@ fn paint_icon(kind: u8, color: Hsla, bounds: Bounds<Pixels>, window: &mut Window
     paint(doc_body(&at), color.opacity(0.45), window);
     paint(doc_fold(&at), color, window);
     if kind == 2 {
-        paint(sheet_cells(&at), color, window);
+        paint(sheet_cells(&at, s), color, window);
     } else {
         let mut pen = stroke(1.1 * s, true);
         pen.move_to(at(4., 6.6));
@@ -130,13 +130,20 @@ fn doc_fold(at: &impl Fn(f32, f32) -> Point<Pixels>) -> PathBuilder {
     path
 }
 
-fn sheet_cells(at: &impl Fn(f32, f32) -> Point<Pixels>) -> PathBuilder {
+fn sheet_cells(at: &impl Fn(f32, f32) -> Point<Pixels>, s: f32) -> PathBuilder {
     let mut path = PathBuilder::fill();
+    let r = 0.4;
+    let rad = point(px(r * s), px(r * s));
     for (x, y) in [(3.4, 5.6), (6.3, 5.6), (3.4, 7.8), (6.3, 7.8)] {
-        path.move_to(at(x, y));
-        path.line_to(at(x + 2.3, y));
-        path.line_to(at(x + 2.3, y + 1.6));
-        path.line_to(at(x, y + 1.6));
+        path.move_to(at(x + r, y));
+        path.line_to(at(x + 2.3 - r, y));
+        path.arc_to(rad, px(0.), false, true, at(x + 2.3, y + r));
+        path.line_to(at(x + 2.3, y + 1.6 - r));
+        path.arc_to(rad, px(0.), false, true, at(x + 2.3 - r, y + 1.6));
+        path.line_to(at(x + r, y + 1.6));
+        path.arc_to(rad, px(0.), false, true, at(x, y + 1.6 - r));
+        path.line_to(at(x, y + r));
+        path.arc_to(rad, px(0.), false, true, at(x + r, y));
         path.close();
     }
     path

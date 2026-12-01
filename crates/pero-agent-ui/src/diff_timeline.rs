@@ -339,7 +339,7 @@ fn status(state: &DiffTimelineState, skin: &Skin) -> AnyElement {
         .line_height(px(skin.status_lh))
         .text_color(hue(skin.muted));
     row = if state.live() && n > 0 {
-        row.child(div().flex_shrink_0().mr(px(4.)).child("Editing"))
+        row.child(div().flex_shrink_0().mr(px(skin.status * 0.3)).child("Editing"))
             .child(path_text(FILES[EDITS[n - 1].file as usize], skin.status, skin.status_lh, hue(skin.ink), hue(skin.faint), FontWeight::NORMAL))
     } else if n > 0 {
         let word = if n == 1 { "edit" } else { "edits" };
@@ -398,6 +398,7 @@ fn plot(state: &DiffTimelineState, skin: &Skin, cx: &mut Context<Gallery>) -> An
         .id("dtl-plot")
         .relative()
         .w(px(width))
+        .rounded(px(4.))
         .focusable()
         .cursor(CursorStyle::Crosshair)
         .on_mouse_move(cx.listener(|g, ev: &MouseMoveEvent, _, cx| {
@@ -775,7 +776,7 @@ fn stat(label: &str, total: u32, delta: u16, add: bool, skin: &Skin) -> AnyEleme
     div()
         .flex()
         .gap(px(7.))
-        .child(div().w(px(2.)).rounded(px(1.)).bg(bar).flex_shrink_0())
+        .child(div().w(px(2.)).bg(bar).flex_shrink_0())
         .child(
             div()
                 .flex_1()
@@ -865,6 +866,7 @@ fn badge(text: String, add: bool, skin: &Skin) -> AnyElement {
         .px(px(skin.badge_px))
         .flex()
         .items_center()
+        .line_height(px(skin.badge_h))
         .font_weight(skin.weight)
         .font_features(nums())
         .bg(hue(if add { ADD_BG } else { DEL_BG }))
@@ -881,7 +883,7 @@ fn path_text(path: &str, size: f32, lh: f32, ink: Hsla, faint: Hsla, weight: Fon
         row = row.child(
             div()
                 .flex_shrink(1000.)
-                .min_w(px(18.))
+                .min_w(px(size * 1.5))
                 .overflow_hidden()
                 .text_ellipsis()
                 .whitespace_nowrap()
@@ -892,7 +894,7 @@ fn path_text(path: &str, size: f32, lh: f32, ink: Hsla, faint: Hsla, weight: Fon
     row.child(
         div()
             .flex_shrink(1.)
-            .min_w(px(24.))
+            .min_w(px(size * 2.))
             .overflow_hidden()
             .text_ellipsis()
             .whitespace_nowrap()
