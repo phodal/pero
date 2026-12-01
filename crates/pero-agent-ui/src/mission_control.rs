@@ -680,6 +680,14 @@ pub(crate) fn stroke_shadow(clean: bool) -> Vec<BoxShadow> {
     }
 }
 
+pub(crate) fn mark_shadow(clean: bool) -> Vec<BoxShadow> {
+    if clean {
+        card_shadow(true)
+    } else {
+        vec![shade(0., 0., 0., 1., 0xecececff), shade(0., 1., 2., 0., 0x0000000f)]
+    }
+}
+
 pub(crate) fn card_shadow(clean: bool) -> Vec<BoxShadow> {
     if clean {
         vec![
@@ -765,7 +773,38 @@ pub(crate) fn skin(clean: bool) -> Skin {
 }
 
 pub(crate) fn card_h(clean: bool) -> f32 {
-    if clean { 108. } else { 116. }
+    if clean { 96. } else { 112. }
+}
+
+pub(crate) fn elbow_pts(x0: f32, y0: f32, x1: f32, y1: f32) -> Vec<(f32, f32)> {
+    let dy = y1 - y0;
+    if dy.abs() < 1. {
+        return vec![(x0, y0), (x1, y1)];
+    }
+    let mid = ((x0 + x1) * 0.5).round();
+    let r = (dy.abs() * 0.5).min((x1 - x0).abs() * 0.25).min(8.).max(0.);
+    let s = dy.signum();
+    let mut pts = Vec::with_capacity(12);
+    pts.push((x0, y0));
+    pts.push((mid - r, y0));
+    bend(&mut pts, mid - r, y0, mid, y0, mid, y0 + s * r);
+    pts.push((mid, y1 - s * r));
+    bend(&mut pts, mid, y1 - s * r, mid, y1, mid + r, y1);
+    pts.push((x1, y1));
+    pts
+}
+
+fn bend(pts: &mut Vec<(f32, f32)>, x0: f32, y0: f32, cx: f32, cy: f32, x1: f32, y1: f32) {
+    for i in 1..=4 {
+        let t = i as f32 / 4.;
+        let u = 1. - t;
+        pts.push((u * u * x0 + 2. * u * t * cx + t * t * x1, u * u * y0 + 2. * u * t * cy + t * t * y1));
+    }
+}
+
+pub(crate) fn stack_h(clean: bool, sub: bool) -> f32 {
+    let line = if clean { 16. } else { 17. };
+    if sub { 20. + line } else { 56. + line }
 }
 
 pub(crate) struct Branch {
@@ -775,7 +814,7 @@ pub(crate) struct Branch {
     pub kids: Vec<u8>,
 }
 
-pub(crate) fn branch(state: &MissionControlState, h: f32) -> Option<Branch> {
+pub(crate) fn branch(state: &MissionControlState, h: f32, empty_h: f32) -> Option<Branch> {
     let roots = visible_roots(state);
     let shown = state.shown?;
     let index = roots.iter().position(|&id| id == shown)?;
@@ -783,7 +822,7 @@ pub(crate) fn branch(state: &MissionControlState, h: f32) -> Option<Branch> {
     let n = roots.len().max(1) as f32;
     let list = n * h + (n - 1.) * LIST_GAP;
     let branch_h = if kids.is_empty() {
-        36.
+        empty_h
     } else {
         kids.len() as f32 * h + (kids.len().saturating_sub(1) as f32) * KID_GAP
     };
