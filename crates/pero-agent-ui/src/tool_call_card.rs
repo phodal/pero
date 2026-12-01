@@ -25,7 +25,6 @@ const COPY_FOR: f32 = 1_400.;
 const CAP: f32 = 220.;
 const CAP_SLACK: f32 = 24.;
 const OPEN_MAX: f32 = 640.;
-const ERROR_PANEL: f32 = 56.;
 const WIDTH: f32 = 420.;
 
 const USING: &str = "Using tools\u{2026}";
@@ -548,7 +547,7 @@ fn code_box(text: &str, clean: bool, show: bool, at: f32, now: f32) -> CodeBox {
 
 fn section_height(text: &str, clean: bool, show: bool, at: f32, now: f32) -> f32 {
     let head = if clean { 28. } else { 24. };
-    let more = if clean { 20. } else { 22. };
+    let more = if clean { 20. } else { 21.5 };
     let box_h = code_box(text, clean, show, at, now);
     let mut height = head + 6. + box_h.height;
     if box_h.capped {
@@ -557,17 +556,27 @@ fn section_height(text: &str, clean: bool, show: bool, at: f32, now: f32) -> f32
     height
 }
 
+fn error_line(clean: bool) -> f32 {
+    if clean { 20. } else { 18.85 }
+}
+
+fn error_panel(clean: bool) -> f32 {
+    let pad = if clean { 16. } else { 18. };
+    // The demo sentence wraps to two lines in the 420px card.
+    pad + error_line(clean) * 2.
+}
+
 fn body_height(id: CallId, step: u8, show: bool, at: f32, now: f32, clean: bool) -> f32 {
     let gap = if clean { 14. } else { 12. };
     let mut parts = Vec::new();
     if phase(id, step) == Phase::Error {
-        parts.push(ERROR_PANEL);
+        parts.push(error_panel(clean));
     }
     parts.push(section_height(args_of(id), clean, false, -10_000., now));
     if let Some(result) = result_of(id, step) {
         parts.push(section_height(result, clean, show, at, now));
     } else if phase(id, step) == Phase::Running {
-        let pending = if clean { 16. } else { 18. };
+        let pending = if clean { 16. } else { 17.5 };
         let head = if clean { 28. } else { 24. };
         parts.push(head + 6. + pending);
     }

@@ -5,16 +5,17 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::super::gallery::Gallery;
-use super::super::lanes::Look;
+use crate::look::Look;
 use super::mark::{
     self, card_shadow, check_mark, chevron, code_shadow, copy_pages, copy_tick, error_mark, hue,
     mix, nums, retry_arrow, spinner, stack_shadow, tool_glyph, Tone, Tool,
 };
 use super::{
     args_of, body_height, busy, card_ms, chevron_amount, code_box, copied_pane, enter_amount,
-    fade_amount, failed_count, format_ms, group_ms, list_height, on_stage, open_amount, phase,
-    pop_amount, result_of, step_of, summary_of, tokens, tool_name, used_label, CallId, Pane, Phase,
-    Tok, ToolCallCardState, CALLS, ERROR_PANEL, ERROR_TEXT, USING, WAITING, WIDTH,
+    error_line, error_panel, fade_amount, failed_count, format_ms, group_ms, list_height,
+    on_stage, open_amount, phase, pop_amount, result_of, step_of, summary_of, tokens, tool_name,
+    used_label, CallId, Pane, Phase, Tok, ToolCallCardState, CALLS, ERROR_TEXT, USING, WAITING,
+    WIDTH,
 };
 
 pub(crate) fn tool_call_card_view(
@@ -33,10 +34,9 @@ pub(crate) fn tool_call_card_view(
         .flex_col()
         .items_start()
         .font_family("Inter")
-        .font_features(nums())
         .text_size(px(tone.root))
         .line_height(px(tone.root_lh))
-        .text_color(hue(tone.text))
+        .text_color(hue(if tone.clean { tone.ink } else { tone.text }))
         .child(group_head(state, step, &tone, cx))
         .child(group_clip(state, step, list, fade, &tone, cx))
         .into_any_element()
@@ -50,9 +50,12 @@ fn group_head(
 ) -> AnyElement {
     let clean = tone.clean;
     let hover = hue(tone.hover);
+    let resting = hue(if clean { tone.ink } else { tone.text });
+    let ink = hue(tone.ink);
     let angle = chevron_amount(&state.group, state.motion) * 180.;
     div()
         .id("tcl-group")
+        .text_color(resting)
         .flex()
         .items_center()
         .gap(px(if clean { 8. } else { 9. }))
@@ -63,7 +66,10 @@ fn group_head(
         .ml(px(if clean { -6. } else { 0. }))
         .rounded(px(if clean { 8. } else { 10. }))
         .cursor_pointer()
-        .hover(move |el| el.bg(hover))
+        .hover(move |el| {
+            let el = el.bg(hover);
+            if clean { el } else { el.text_color(ink) }
+        })
         .on_click(cx.listener(|g, _, _, cx| {
             g.tool_call_card.toggle_group();
             cx.notify();
@@ -81,6 +87,9 @@ fn group_head(
 fn stack(state: &ToolCallCardState, step: u8, tone: &Tone) -> AnyElement {
     let shown: Vec<CallId> = CALLS.into_iter().filter(|id| on_stage(*id, step)).collect();
     let mut row = div().flex().items_center().flex_shrink_0();
+    if tone.clean {
+        row = row.p(px(0.5));
+    }
     for (place, id) in shown.into_iter().enumerate() {
         let index = slot(id);
         let pop = pop_amount(state.appear_at[index], state.motion);
@@ -112,7 +121,7 @@ fn stack(state: &ToolCallCardState, step: u8, tone: &Tone) -> AnyElement {
 fn title_block(state: &ToolCallCardState, step: u8, tone: &Tone) -> AnyElement {
     let enter = enter_amount(state.title_at, state.motion);
     let size = tone.root;
-    let lh = if tone.clean { 20. } else { 18. };
+    let lh = tone.root_lh;
     let mut row = div()
         .flex()
         .items_baseline()
@@ -125,8 +134,7 @@ fn title_block(state: &ToolCallCardState, step: u8, tone: &Tone) -> AnyElement {
         let base = if tone.clean { tone.muted } else { tone.text };
         row = row.child(shine(USING, base, state.motion, size, lh));
     } else {
-        let ink = if tone.clean { tone.ink } else { tone.text };
-        row = row.child(weight_text(&used_label(step), size, lh, ink));
+        row = row.child(weight_text(&used_label(step), size, lh));
         let failed = failed_count(step);
         if failed > 0 {
             row = row.child(plain(
@@ -134,6 +142,7 @@ fn title_block(state: &ToolCallCardState, step: u8, tone: &Tone) -> AnyElement {
                 size,
                 lh,
                 tone.red,
+                false,
             ));
         }
     }
@@ -144,6 +153,7 @@ fn title_block(state: &ToolCallCardState, step: u8, tone: &Tone) -> AnyElement {
         size,
         lh,
         time,
+        true,
     ));
     row.into_any_element()
 }
@@ -169,24 +179,24 @@ fn shine(text: &str, base: u32, motion: f32, size: f32, lh: f32) -> AnyElement {
     row.into_any_element()
 }
 
-fn weight_text(text: &str, size: f32, lh: f32, color: u32) -> AnyElement {
+fn weight_text(text: &str, size: f32, lh: f32) -> AnyElement {
     div()
         .text_size(px(size))
         .line_height(px(lh))
         .font_weight(FontWeight::MEDIUM)
-        .text_color(hue(color))
         .child(text.to_string())
         .into_any_element()
 }
 
-fn plain(text: &str, size: f32, lh: f32, color: u32) -> AnyElement {
-    div()
+fn plain(text: &str, size: f32, lh: f32, color: u32, nums_on: bool) -> AnyElement {
+    let mut el = div()
         .text_size(px(size))
         .line_height(px(lh))
-        .font_features(nums())
-        .text_color(hue(color))
-        .child(text.to_string())
-        .into_any_element()
+        .text_color(hue(color));
+    if nums_on {
+        el = el.font_features(nums());
+    }
+    el.child(text.to_string()).into_any_element()
 }
 
 fn group_clip(
@@ -322,6 +332,7 @@ fn card_main(id: CallId, step: u8, tone: &Tone) -> AnyElement {
                 .text_ellipsis()
                 .font_family("Menlo")
                 .text_size(px(tone.name))
+                .line_height(px(if tone.clean { 20. } else { 17.5 }))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(hue(if tone.clean { tone.strong } else { tone.ink }))
                 .child(tool_name(id).to_string()),
@@ -334,6 +345,7 @@ fn card_main(id: CallId, step: u8, tone: &Tone) -> AnyElement {
                 .whitespace_nowrap()
                 .text_ellipsis()
                 .text_size(px(tone.summary))
+                .line_height(px(if tone.clean { 20. } else { 18.9 }))
                 .text_color(hue(tone.text))
                 .child(summary_of(id, step).to_string()),
         )
@@ -379,7 +391,7 @@ fn card_status(state: &ToolCallCardState, id: CallId, step: u8, tone: &Tone) -> 
     }
     let mut time_el = div()
         .text_size(px(tone.status))
-        .line_height(px(if tone.clean { 16. } else { 18. }))
+        .line_height(px(if tone.clean { 16. } else { 17.5 }))
         .font_features(nums())
         .text_color(hue(color))
         .child(time);
@@ -440,12 +452,18 @@ fn card_body(
 
 fn waiting(tone: &Tone) -> AnyElement {
     let head = if tone.clean { 28. } else { 24. };
-    let pending = if tone.clean { 16. } else { 18. };
+    let pending = if tone.clean { 16. } else { 17.5 };
     div()
         .flex()
         .flex_col()
         .gap(px(6.))
-        .child(section_label("Result", head, tone))
+        .child(
+            div()
+                .min_h(px(head))
+                .flex()
+                .items_center()
+                .child(section_label("Result", tone)),
+        )
         .child(
             div()
                 .h(px(pending))
@@ -460,7 +478,7 @@ fn waiting(tone: &Tone) -> AnyElement {
 fn error_block(tone: &Tone, cx: &mut Context<Gallery>) -> AnyElement {
     let clean = tone.clean;
     let mut row = div()
-        .h(px(ERROR_PANEL))
+        .h(px(error_panel(clean)))
         .flex()
         .gap(px(8.))
         .px(px(if clean { 8. } else { 10. }))
@@ -484,7 +502,7 @@ fn error_block(tone: &Tone, cx: &mut Context<Gallery>) -> AnyElement {
             .flex_1()
             .min_w(px(0.))
             .text_size(px(13.))
-            .line_height(px(if clean { 20. } else { 19. }))
+            .line_height(px(error_line(clean)))
             .text_color(hue(tone.red))
             .child(ERROR_TEXT),
     )
@@ -496,9 +514,13 @@ fn retry_button(tone: &Tone, cx: &mut Context<Gallery>) -> AnyElement {
     let height = if tone.clean { 28. } else { 26. };
     let hover = hue(if tone.clean { tone.wash } else { tone.hover });
     let icon = hue(if tone.clean { tone.icon } else { tone.ink });
-    div()
+    let mut button = div()
         .id("tcl-retry")
-        .h(px(height))
+        .h(px(height));
+    if !tone.clean {
+        button = button.mt(px(-3.)).mb(px(-3.));
+    }
+    button
         .flex_shrink_0()
         .flex()
         .items_center()
@@ -558,7 +580,7 @@ fn section(
                 .items_center()
                 .justify_between()
                 .gap(px(8.))
-                .child(section_label(title, head, tone))
+                .child(section_label(title, tone))
                 .child(copy_button(state, index, pane, text, tone, cx)),
         )
         .child(code_frame(text, index, pane, &shown, tone));
@@ -568,16 +590,17 @@ fn section(
     block.into_any_element()
 }
 
-fn section_label(title: &str, head: f32, tone: &Tone) -> AnyElement {
+fn section_label(title: &str, tone: &Tone) -> AnyElement {
     let text = if tone.clean {
         title.to_uppercase()
     } else {
         title.to_string()
     };
+    let lh = if tone.clean { 16. } else { 16.8 };
     div()
-        .h(px(head))
+        .h(px(lh))
         .text_size(px(if tone.clean { 10. } else { 12. }))
-        .line_height(px(head))
+        .line_height(px(lh))
         .font_weight(FontWeight::MEDIUM)
         .text_color(hue(tone.muted))
         .child(text)
@@ -691,13 +714,17 @@ fn code_frame(
     if shown.fade > 0.02 {
         let fade = shown.fade;
         let code = tone.code;
+        let inset = if tone.clean { 0.5 } else { 1. };
+        let radius = if tone.clean { 7.5 } else { 7. };
         frame = frame.child(
             div()
                 .absolute()
-                .left(px(0.5))
-                .right(px(0.5))
-                .bottom(px(0.5))
+                .left(px(inset))
+                .right(px(inset))
+                .bottom(px(inset))
                 .h(px(56.))
+                .rounded_bl(px(radius))
+                .rounded_br(px(radius))
                 .bg(linear_gradient(
                     180.,
                     linear_color_stop(hue(code & 0xffff_ff00), 0.),
@@ -763,7 +790,7 @@ fn more_button(
     tone: &Tone,
     cx: &mut Context<Gallery>,
 ) -> AnyElement {
-    let height = if tone.clean { 20. } else { 22. };
+    let height = if tone.clean { 20. } else { 21.5 };
     let label = if state.show_all[index] {
         "Show less"
     } else {

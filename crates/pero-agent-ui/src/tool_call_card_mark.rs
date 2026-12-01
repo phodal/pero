@@ -9,7 +9,7 @@ use std::f32::consts::{PI, TAU};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
-use super::super::lanes::Look;
+use crate::look::Look;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Tool {
@@ -104,7 +104,7 @@ pub(super) fn tone(look: Look) -> Tone {
             summary: 13.5,
             status: 12.5,
             root: 13.5,
-            root_lh: 19.,
+            root_lh: 18.9,
         }
     }
 }
