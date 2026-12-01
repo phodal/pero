@@ -79,9 +79,10 @@ fn head(scene: &Scene, state: &PlanVsActualState) -> AnyElement {
     let cost_color = state.cost_ink();
     let live = fmt_ms(if scene.done { scene.eta } else { state.now() });
     div()
-        .h(px(46.))
-        .pl(px(16.))
+        .pt(px(12.))
         .pr(px(14.))
+        .pb(px(12.))
+        .pl(px(16.))
         .flex()
         .items_center()
         .gap(px(8.))

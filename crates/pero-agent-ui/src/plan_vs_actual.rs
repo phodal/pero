@@ -487,7 +487,7 @@ fn blend_ink(toward_over: bool, age: f32) -> u32 {
         let b = ((to >> shift) & 0xff) as f32;
         (a + (b - a) * t).round() as u32
     };
-    (channel(24) << 24) | (channel(16) << 16) | (channel(8) << 8) | 0xff
+    (channel(24) << 24) | (channel(16) << 16) | (channel(8) << 8) | channel(0)
 }
 
 pub(super) struct PlanVsActualState {
