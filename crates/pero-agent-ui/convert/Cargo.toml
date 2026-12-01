@@ -1,0 +1,30 @@
+[workspace]
+
+[package]
+name = "affect-convert"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Convert compiled React previews into inspectable IR."
+
+[[bin]]
+name = "affect-convert"
+path = "src/main.rs"
+
+[dependencies]
+kurbo = "0.13"
+svgtypes = "0.16"
+lightningcss = { version = "=1.0.0-alpha.72", default-features = false, features = ["into_owned"] }
+oxc_allocator = "0.80"
+oxc_ast = "0.80"
+oxc_ast_visit = "0.80"
+oxc_parser = "0.80"
+oxc_semantic = "0.80"
+oxc_span = "0.80"
+parcel_selectors = "0.28.3"
+quickjs-jit = { version = "=0.14.2", features = ["loader"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"
