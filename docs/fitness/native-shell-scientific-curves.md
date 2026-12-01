@@ -14,6 +14,12 @@ date: 2026-12-02
 3. 展开 Table (61 samples)，逐行比较 61 组 `time_s` 与 `voltage_v`。展开 Original JSONL，逐字节比对 Worker 保存的原文件。结果中的电流、容量、方法摘要和运行环境仍在原件中。来源详情沿用同一 Artifact 引用。
 4. 项目成员使用不同身份通过生产 Go/PostgreSQL 的项目授权与文件读取。两种视口中绘图区实际分别为 362 px 和 484 px，坐标、单位和读数在可见范围内，页面没有横向溢出。图表只展示模拟输出；独立科学校验见上述原始计算记录。
 
+## iPad 派发后在 Android 重开
+
+在另一套独立的 `chen-native-handoff` 项目中，iPadOS 模拟器从原生工作台派发 `Chen2020 iPad verified handoff`。Run 为 `run_5d8f2ebbb3db6bb13804153a298dbbf5`，generation 为 1。iPad 应用在 Run 仍为 running 时退出。Worker 磁盘中此前只有新的 ACP session 目录，原件在 iPad 退出 1.749 秒后写出。
+
+Android API 35 模拟器上的 Chrome 先看到此 Run 正在执行，完成后打开同一 `result.jsonl`。下载的 3932 字节 SHA-256 为 `d4271ea1a26c8dd28452ee48692dde621b5548a17341922f67ec6c0ab840a567`，与该 Worker 原件及项目清单一致。界面显示 SVG 曲线与 61 个采样，最后一组为 600 s、3.4669651266763566 V。独立使用仓库冻结参考复核了该次计算的全部采样。[数值检查](../../scripts/science/pybamm-sweep/check.py)
+
 ## 各领域可用的动作
 
 在两个视口分别打开手机的 Workspace actions → Project apps 或宽窗 Overview 的 Apps，然后进入 Scientific Viewer。两个入口都到达可选择原始产物的 Runs。该列表没有下面四个领域 App 的完整工作面板。下表列出移动实测范围与现有拥有者。
