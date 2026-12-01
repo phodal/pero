@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseTable, spectrum, defaultNumericColumns, numericSeries, inspect, assetFrom, MAX_FILE, structureText, moleculeRecords } from '../ui-src/files.ts';
 import { HTML_PREVIEW_CSP, htmlPreviewDocument } from '../ui-src/preview-source.ts';
+import { pybammDischargeCurve } from '../ui-src/pybamm-curve.ts';
 import { parseNotebook } from '../ui-src/notebook.ts';
 import { examples } from '../ui-src/examples.ts';
 
@@ -30,6 +31,15 @@ test('numeric column selection preserves gaps, finite values and original row or
   ];
   for (const [text, expected] of defaults) assert.deepEqual(defaultNumericColumns(parseTable(text)), expected);
   assert.throws(() => numericSeries(parseTable('x,y\n1,2'), 0, 2), /Choose two columns/);
+});
+test('discharge curves preserve the paired samples, and a partial result stays source-only', () => {
+  const source = { experiment: { id: 'test' }, time_s: [0, 2], voltage_v: [4.15, 3.5] };
+  assert.deepEqual(pybammDischargeCurve(JSON.stringify(source)), { experiment: 'test',
+    points: [{ x: 0, y: 4.15, row: 2 }, { x: 2, y: 3.5, row: 3 }] });
+  for (const voltage_v of [[], [4.15], [4.15, null], [4.15, '3.5']]) {
+    assert.equal(pybammDischargeCurve(JSON.stringify({ ...source, voltage_v })), undefined);
+  }
+  assert.equal(pybammDischargeCurve('partial JSON'), undefined);
 });
 test('bounded opaque imports are hashed, not parsed or executed', async () => {
   const asset = await assetFrom(new File(['<script>throw new Error("never execute")</script>'], 'weights.pkl'));

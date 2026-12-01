@@ -9,6 +9,7 @@ import { blankRunInput, restoreRunDraft, runDraftKey, submittedRun, type DeviceR
 import { RunApprovals } from './RunApprovals';
 import { PaperReader, type PaperSource } from './PaperReader';
 import { paperDocument } from './reader/document';
+import { pybammDocument } from './reader/curve-document';
 import {
   Action, colors, DetailsSheet, DetailValue, Field, ios, Label, mobileResearchSurface, MoreMenu, NameStatusRow, RowGroup,
   runStatusPresentation, RunTimelineMarker, RunTimelineStatus, StatusChip,
@@ -561,7 +562,9 @@ function RunDetails(props: {
     try {
       const { bytes, reference } = await props.host.readArtifact(props.project, props.run, artifact, file);
       props.openViewer({
-        html: viewerDocument({ name, bytes, digest: file.sha256.replace(/^sha256:/, '') }, ios, paperDocument),
+        html: artifact.id === 'pybamm-result' && name === 'result.jsonl'
+          ? pybammDocument(bytes)
+          : viewerDocument({ name, bytes, digest: file.sha256.replace(/^sha256:/, '') }, ios, paperDocument),
         digest: file.sha256.replace(/^sha256:/, ''),
         title: name,
         app: 'Scientific Viewer',
