@@ -106,6 +106,7 @@ mod tests {
             nodes: "n1".into(),
             start_time: Some(10),
             end_time: Some(20),
+            exit: None,
         };
         store_batch_receipt(&directory, &submitted, Some(&observed)).unwrap();
         let files: Vec<_> = fs::read_dir(&directory)
