@@ -2,7 +2,7 @@ import pathlib
 import sys
 import unittest
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/'backend'))
-from control_lab.experiments import ExperimentSpec, Invalid, TEMPLATES, admit_attempts, candidates
+from control_lab.experiments import ExperimentSpec, Invalid, TEMPLATES, admit_attempts, candidates, remember_decision
 
 
 class ExperimentsTest(unittest.TestCase):
@@ -61,6 +61,33 @@ class ExperimentsTest(unittest.TestCase):
         self.assertEqual(dict(ExperimentSpec.restore(saved).scenarios[0].parameters)['gain'],1.2345)
         self.assertNotEqual(ExperimentSpec.restore(saved).hash,spec.hash)
         self.assertNotEqual(spec.hash,ExperimentSpec.parse({'templateId':'robust-pid','candidateBudget':11,'parameters':{'horizon':6,'samples':601}}).hash)
+
+    def test_decision_budget_retains_observations_without_ending_the_matrix(self):
+        digest = 'ab' * 32
+        other = 'cd' * 32
+        extra = 'ef' * 32
+        for budget, verdicts, retained, reason in (
+            (2, ('PASS',), 1, None),
+            (2, ('PASS', 'FAIL'), 2, 'decision_budget'),
+            (2, ('PASS', 'FAIL', 'INCONCLUSIVE'), 2, 'decision_budget'),
+        ):
+            with self.subTest(verdicts=verdicts):
+                history, termination = (), None
+                for index, verdict in enumerate(verdicts):
+                    history, termination = remember_decision(history, budget, f'candidate-{index}', digest if index == 0 else other if index == 1 else extra, verdict)
+                self.assertEqual(len(history), retained)
+                self.assertEqual(termination, reason)
+                self.assertEqual([item.decision for item in history], list(verdicts[:retained]))
+                again, again_reason = remember_decision(tuple(item.public() for item in history), budget, 'later', extra, 'PASS')
+                if reason == 'decision_budget':
+                    self.assertEqual(again_reason, 'decision_budget')
+                    self.assertEqual([item.public() for item in again], [item.public() for item in history])
+        with self.assertRaises(Invalid):
+            remember_decision((), 0, 'baseline', digest, 'PASS')
+        with self.assertRaises(Invalid):
+            remember_decision((), True, 'baseline', digest, 'PASS')
+        with self.assertRaises(Invalid):
+            remember_decision((), 1, 'baseline', digest, 'MAYBE')
 
 
 if __name__=='__main__':unittest.main()
