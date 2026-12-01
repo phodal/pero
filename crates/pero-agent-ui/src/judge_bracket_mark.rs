@@ -409,7 +409,8 @@ fn spin_disc(color: u32, turn: f32) -> AnyElement {
 }
 
 fn with_alpha(color: u32, alpha: f32) -> u32 {
-    let byte = (alpha.clamp(0., 1.) * 255.).round() as u32;
+    let base = (color & 0xff) as f32;
+    let byte = (base * alpha.clamp(0., 1.)).round() as u32;
     (color & 0xffff_ff00) | byte.min(255)
 }
 

@@ -418,6 +418,7 @@ fn slot(seat: &Seat, side: u8, shown: u8, wide: bool, epoch: u32, skin: Skin) ->
             div()
                 .h(px(SLOT_H))
                 .pl(px(10.))
+                .pr(px(10.))
                 .text_size(px(11.5))
                 .line_height(px(SLOT_H))
                 .text_color(skin.faint)
@@ -549,7 +550,12 @@ fn bracket(
 }
 
 fn output_block(id: String, text: &str, color: Hsla) -> AnyElement {
-    let mut block = div().id(id).w_full().max_h(px(72.)).overflow_y_scroll();
+    let mut block = div()
+        .id(id)
+        .w_full()
+        .max_h(px(72.))
+        .rounded(px(4.))
+        .overflow_y_scroll();
     for line in text.split('\n') {
         block = block.child(
             div()
@@ -621,7 +627,7 @@ fn answer(seat: &Seat, side: u8, epoch: u32, skin: Skin) -> AnyElement {
         ));
     }
     if let Some(scores) = seat.scores {
-        head = head.child(score_chip(scores[side as usize], won, 18., 11.5, skin));
+        head = head.child(score_chip(scores[side as usize], won, 16., 11.5, skin));
     }
     card = card.child(head);
     if let Some(person) = person {
