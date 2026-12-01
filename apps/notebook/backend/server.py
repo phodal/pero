@@ -187,7 +187,12 @@ def handler(store, secret):
                 data = self.body()
                 identity = entry_id(data.get('entryId') if isinstance(data, dict) else None)
                 if set(data) == {'entryId'}:
-                    return self.reply(200, store.read(identity).wire(summary=True))
+                    entry = store.read(identity)
+                    summary = entry.wire(summary=True)
+                    findings = [node['attrs']['claim'] for node in entry.document.nodes() if node['type'] == 'finding']
+                    if findings:
+                        summary['latestFinding'] = findings[-1][:2048]
+                    return self.reply(200, summary)
                 return self.reply(200, SharedFinding.parse(data).save(store, identity))
             response = publication_route(publications, 'POST', self.path, self.body)
             if response is not None:

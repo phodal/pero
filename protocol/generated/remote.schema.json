@@ -612,6 +612,9 @@
         },
         "updatedAt": {
           "type": "string"
+        },
+        "latestFinding": {
+          "type": "string"
         }
       },
       "required": [
@@ -673,6 +676,9 @@
           "type": "integer"
         },
         "updatedAt": {
+          "type": "string"
+        },
+        "latestFinding": {
           "type": "string"
         },
         "evidenceId": {

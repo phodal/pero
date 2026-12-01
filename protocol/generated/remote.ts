@@ -524,12 +524,14 @@ export interface NotebookEntry {
   title: string;
   revision: number;
   updatedAt: string;
+  latestFinding?: string;
 }
 export interface NotebookFindingReceipt {
   id: Id;
   title: string;
   revision: number;
   updatedAt: string;
+  latestFinding?: string;
   evidenceId: Id;
   findingId: Id;
   [k: string]:

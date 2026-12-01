@@ -170,7 +170,7 @@ model NotebookFindingRequest {
   ...Closed;
 }
 model NotebookEntry {
-  id: Id; title: string; revision: safeint; updatedAt: string;
+  id: Id; title: string; revision: safeint; updatedAt: string; latestFinding?: string;
   ...Closed;
 }
 model NotebookFindingReceipt {
