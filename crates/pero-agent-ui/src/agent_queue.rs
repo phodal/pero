@@ -1123,7 +1123,7 @@ fn header(
         head.h(px(52.))
             .pl(px(16.))
             .pr(px(12.))
-            .border_b_1()
+            .border_b(px(0.5))
             .border_color(skin.line)
     } else {
         head.h(px(44.)).pl(px(12.)).pr(px(4.))
@@ -1204,6 +1204,7 @@ fn status_pill(state: &AgentQueueState, skin: &Skin, limited: bool) -> AnyElemen
         .items_center()
         .gap(px(if skin.clean { 5. } else { 6. }))
         .text_size(px(12.))
+        .line_height(px(16.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(fg)
         .bg(bg)
@@ -1402,10 +1403,11 @@ fn stats(state: &AgentQueueState, board: &Board, skin: &Skin) -> AnyElement {
         (commas(state.rate_n.round() as i64), "/min".into(), skin.ink),
         (dur(state.p95_n), String::new(), skin.ink),
     ];
+    let rule = if skin.clean { 0.5 } else { 1. };
     let mut row = div()
         .h(px(if skin.clean { 66. } else { 68. }))
         .flex()
-        .border_b_1()
+        .border_b(px(rule))
         .border_color(skin.line);
     for (i, (label, (value, suffix, color))) in labels.iter().zip(values).enumerate() {
         let mut cell = div()
@@ -1419,7 +1421,7 @@ fn stats(state: &AgentQueueState, board: &Board, skin: &Skin) -> AnyElement {
         cell = if i == 0 {
             cell.pl(px(22.))
         } else {
-            cell.pl(px(16.)).border_l_1().border_color(skin.line)
+            cell.pl(px(16.)).border_l(px(rule)).border_color(skin.line)
         };
         row = row.child(
             cell.child(
@@ -1541,7 +1543,7 @@ fn flow(
         .relative()
         .h(px(geom.height))
         .w_full()
-        .border_b_1()
+        .border_b(px(if skin.clean { 0.5 } else { 1. }))
         .border_color(skin.line)
         .children(nodes)
         .into_any_element()
@@ -1563,6 +1565,7 @@ fn col_head(rect: Rect, label: &str, count: String, skin: &Skin) -> AnyElement {
         } else {
             FontWeight::NORMAL
         })
+        .line_height(px(16.))
         .text_color(skin.muted)
         .child(label.to_string())
         .child(
@@ -1609,7 +1612,7 @@ fn empty(geom: &Geom, skin: &Skin) -> AnyElement {
         .flex()
         .items_center()
         .justify_center()
-        .text_size(px(if clean { 12. } else { 13. }))
+        .text_size(px(if clean { 13. } else { 14. }))
         .text_color(skin.faint)
         .child("Nothing waiting")
         .with_animation(
@@ -1636,7 +1639,12 @@ fn more_badge(geom: &Geom, more: usize, skin: &Skin) -> AnyElement {
         .items_center()
         .justify_center()
         .text_size(px(10.))
-        .font_weight(FontWeight::SEMIBOLD)
+        .line_height(px(12.))
+        .font_weight(if skin.clean {
+            FontWeight::MEDIUM
+        } else {
+            FontWeight::SEMIBOLD
+        })
         .text_color(skin.text)
         .child(format!("+{}", commas(more as i64)))
         .into_any_element()
@@ -1922,6 +1930,7 @@ fn job_row(
             .text_ellipsis()
             .whitespace_nowrap()
             .text_size(px(if clean { 12. } else { 12.5 }))
+            .line_height(px(16.))
             .text_color(name_color)
             .child(job.name.clone()),
     );
@@ -1933,6 +1942,7 @@ fn job_row(
                 .flex()
                 .items_center()
                 .justify_center()
+                .line_height(px(16.))
                 .bg(skin.warn_bg)
                 .text_color(skin.warn_fg)
                 .when(clean, |el| el.rounded(px(4.)))
@@ -1951,8 +1961,13 @@ fn job_row(
                 .gap(px(2.))
                 .bg(skin.error_bg)
                 .text_color(skin.error_ink)
-                .text_size(px(10.5))
-                .font_weight(FontWeight::SEMIBOLD)
+                .text_size(px(if clean { 10. } else { 10.5 }))
+                .line_height(px(16.))
+                .font_weight(if clean {
+                    FontWeight::MEDIUM
+                } else {
+                    FontWeight::SEMIBOLD
+                })
                 .when(clean, |el| el.rounded(px(4.)))
                 .when(!clean, |el| el.rounded_full())
                 .child(icon(Mark::Retry, skin.error_ink, 10.))
@@ -1963,6 +1978,7 @@ fn job_row(
         div()
             .flex_shrink_0()
             .text_size(px(if clean { 12. } else { 11.5 }))
+            .line_height(px(16.))
             .text_color(meta_color)
             .child(meta),
     )
@@ -2176,6 +2192,7 @@ fn pop_el(
                         } else {
                             FontWeight::NORMAL
                         })
+                        .line_height(px(if clean { 16. } else { 14. }))
                         .text_color(skin.muted)
                         .child(if clean {
                             label.to_uppercase()
@@ -2217,6 +2234,7 @@ fn pop_el(
                 .rounded(px(if clean { 8. } else { 10. }))
                 .bg(skin.error_bg)
                 .text_size(px(if clean { 12. } else { 12.5 }))
+                .line_height(px(if clean { 16. } else { 17. }))
                 .text_color(skin.error_ink)
                 .child(icon(Mark::Warn, skin.error_ink, 14.))
                 .child(div().flex_1().child(job.error)),
@@ -2321,6 +2339,7 @@ fn pop_pill(word: &str, status: Status, halted: bool, skin: &Skin) -> AnyElement
         .flex()
         .items_center()
         .text_size(px(11.))
+        .line_height(px(if skin.clean { 18. } else { 20. }))
         .font_weight(FontWeight::MEDIUM)
         .text_color(fg)
         .bg(bg)

@@ -613,10 +613,11 @@ pub(super) fn icon(mark: Mark, color: Hsla, size: f32) -> AnyElement {
     .into_any_element()
 }
 
-pub(super) fn hatch(color: Hsla) -> AnyElement {
+pub(super) fn hatch(color: Hsla, clean: bool) -> AnyElement {
+    let step = if clean { 6.5 } else { 7. };
     canvas(
         move |_, _, _| {},
-        move |bounds, _, window, _| paint_hatch(bounds, color, window),
+        move |bounds, _, window, _| paint_hatch(bounds, color, step, window),
     )
     .absolute()
     .inset_0()
@@ -708,7 +709,7 @@ fn tangents(pts: &[(f32, f32)]) -> Vec<f32> {
     m
 }
 
-fn paint_hatch(bounds: Bounds<Pixels>, color: Hsla, window: &mut Window) {
+fn paint_hatch(bounds: Bounds<Pixels>, color: Hsla, step: f32, window: &mut Window) {
     let w = bounds.size.width.as_f32();
     let h = bounds.size.height.as_f32();
     let ox = bounds.origin.x.as_f32();
@@ -718,7 +719,7 @@ fn paint_hatch(bounds: Bounds<Pixels>, color: Hsla, window: &mut Window) {
     while x < w + h {
         path.move_to(point(px(ox + x), px(oy + h)));
         path.line_to(point(px(ox + x + h), px(oy)));
-        x += 8.;
+        x += step;
     }
     paint(path, color, window);
 }
@@ -1103,7 +1104,7 @@ pub(super) fn slot_el(
         .rounded(px(if clean { 6. } else { 8. }))
         .overflow_hidden()
         .shadow(vec![inset_line(skin.line, if clean { 0.5 } else { 1. })])
-        .child(hatch(skin.hatch));
+        .child(hatch(skin.hatch, clean));
     if !busy {
         rail = rail
             .flex()
@@ -1113,11 +1114,14 @@ pub(super) fn slot_el(
             .text_color(skin.faint)
             .child(if halted { "Paused" } else { "Idle" });
     }
-    let slot = div()
+    let mut slot = div()
         .rounded(px(if clean { 8. } else { 12. }))
         .bg(skin.wash)
-        .overflow_hidden()
-        .child(
+        .overflow_hidden();
+    if clean {
+        slot = slot.shadow(vec![inset_line(skin.line, 0.5)]);
+    }
+    slot = slot.child(
             div()
                 .absolute()
                 .left(px(8.))
@@ -1147,7 +1151,8 @@ pub(super) fn slot_el(
                         .whitespace_nowrap()
                         .text_size(px(13.))
                         .font_weight(FontWeight::MEDIUM)
-                        .text_color(skin.ink)
+                        .line_height(px(16.))
+                        .text_color(if clean { skin.strong } else { skin.ink })
                         .child(name),
                 ),
         )
@@ -1222,6 +1227,7 @@ pub(super) fn bin_el(done: bool, raw: u32, shown: f32, rect: Rect, skin: &Skin) 
                 } else {
                     FontWeight::NORMAL
                 })
+                .line_height(px(16.))
                 .text_color(skin.muted)
                 .child(label),
         )
@@ -1236,6 +1242,7 @@ pub(super) fn bin_el(done: bool, raw: u32, shown: f32, rect: Rect, skin: &Skin) 
                 } else {
                     FontWeight::SEMIBOLD
                 })
+                .line_height(px(if clean { 28. } else { 26. }))
                 .text_color(if done {
                     if clean {
                         skin.strong
@@ -1333,7 +1340,7 @@ pub(super) fn depth_chart(
                 .left(px(-6.))
                 .top(px(y))
                 .w(px(plot_w + 6.))
-                .h(px(1.))
+                .h(px(if skin.clean { 0.5 } else { 1. }))
                 .bg(color),
         );
         if (value - 12.).abs() > ymax * 0.1 {
