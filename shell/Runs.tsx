@@ -345,7 +345,7 @@ export function Runs(props: {
                     </If>
                   </View>
                 </If>
-                <Label text={selected().task.title} size={compactIOS() ? 32 : !props.wide ? 22 : undefined} bold />
+                <If when={!selected().run?.conversation}><Label text={selected().task.title} size={compactIOS() ? 32 : !props.wide ? 22 : undefined} bold /></If>
               </If>
               <If when={selected().run}>{(run) =>
                 <Each of={[run()]} key={(value) => value.id}>{(value) =>
