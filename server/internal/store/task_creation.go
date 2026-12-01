@@ -30,6 +30,17 @@ func (spec Spec) Validate() error {
 			return ErrTaskInput
 		}
 	}
+	if spec.Accelerator != nil && (spec.Accelerator.MemoryMiB == 0 || (spec.Accelerator.Backend != "cuda" && spec.Accelerator.Backend != "metal" && spec.Accelerator.Backend != "rocm")) {
+		return ErrTaskInput
+	}
+	if spec.Sharing != nil {
+		if spec.Sharing.Quota == nil || *spec.Sharing.Quota <= 0 {
+			return ErrTaskInput
+		}
+		if data := spec.Sharing.Data; data != nil && (data.Project != spec.ProjectID || data.Version == "" || data.Location == "" || strings.ContainsRune(data.Location, 0)) {
+			return ErrTaskInput
+		}
+	}
 	return nil
 }
 

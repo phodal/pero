@@ -17,15 +17,44 @@ var (
 )
 
 type Spec struct {
-	Title        string   `json:"title"`
-	Prompt       string   `json:"prompt"`
-	Acceptance   string   `json:"acceptance"`
-	ProjectID    string   `json:"project_id"`
-	WorkspaceKey string   `json:"workspace_key"`
-	AgentID      string   `json:"agent_id"`
-	Source       *Source  `json:"source,omitempty"`
-	ParentTaskID string   `json:"parent_task_id,omitempty"`
-	Tags         []string `json:"tags,omitempty"`
+	Title        string           `json:"title"`
+	Prompt       string           `json:"prompt"`
+	Acceptance   string           `json:"acceptance"`
+	ProjectID    string           `json:"project_id"`
+	WorkspaceKey string           `json:"workspace_key"`
+	AgentID      string           `json:"agent_id"`
+	Source       *Source          `json:"source,omitempty"`
+	ParentTaskID string           `json:"parent_task_id,omitempty"`
+	Tags         []string         `json:"tags,omitempty"`
+	Accelerator  *AcceleratorNeed `json:"accelerator,omitempty"`
+	Sharing      *RunSharing      `json:"sharing,omitempty"`
+}
+
+// AcceleratorNeed is a GPU method requirement. A CPU method leaves it unset.
+type AcceleratorNeed struct {
+	Backend   string `json:"backend"`
+	MemoryMiB uint32 `json:"memory_mib"`
+}
+
+// DataResidence names an authorized dataset version. The location is not copied.
+type DataResidence struct {
+	Project  string `json:"project"`
+	Version  string `json:"version"`
+	Location string `json:"location"`
+}
+
+// RunSharing is optional. A missing sharing block is an ordinary run.
+// A present block with an unknown quota is not unlimited.
+type RunSharing struct {
+	Quota *int           `json:"quota,omitempty"`
+	Data  *DataResidence `json:"data,omitempty"`
+}
+
+// AcceleratorObservation is the worker probe. Unknown is not GPU eligibility.
+type AcceleratorObservation struct {
+	Availability string  `json:"availability"`
+	Backend      string  `json:"backend"`
+	MemoryMiB    *uint32 `json:"memory_mib"`
 }
 
 // Source records provider goal data, never an execution grant or acceptance.
