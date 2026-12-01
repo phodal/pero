@@ -541,7 +541,8 @@ fn tree(state: &RootCauseTreeState, tone: &Palette, cx: &mut Context<Gallery>) -
 }
 
 fn gate(i: u8, state: &RootCauseTreeState, tone: &Palette) -> AnyElement {
-    let (word, width) = if i == 0 { ("OR", 26.) } else { ("AND", 33.) };
+    // Border box at 9.5px/600 with padding 0 5px. Tracking is 0.5px and is not drawn.
+    let (word, width) = if i == 0 { ("OR", 25.25) } else { ("AND", 32.086) };
     let step = state.step();
     div()
         .absolute()
@@ -741,8 +742,8 @@ fn meta_row(i: u8, state: &RootCauseTreeState, tone: &Palette) -> AnyElement {
     let (glyph, side) = status_glyph(i, step, turn);
     row = row.child(
         div()
-            .w(px(side))
-            .h(px(if tall { 16. } else { 18. }))
+            .w(px(10.))
+            .h(px(16.))
             .flex_none()
             .flex()
             .items_center()
