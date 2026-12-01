@@ -90,7 +90,10 @@ use super::steering::{steering_view, SteeringState};
 use super::timesplit::{timesplit_view, TimeSplitState};
 use super::token_flow::{token_flow_view, TokenFlowState};
 use super::tool_access_map::{tool_access_map_view, ToolAccessMapState};
-use super::tool_call_card::{tool_call_card_view, ToolCallCardState};
+use crate::{
+    components::tool_call_card::{ToolCallCard, ToolCallEvent},
+    previews::tool_call_card::ToolCallCardState,
+};
 use super::tool_calls_network::{tool_calls_network_view, ToolCallsNetworkState};
 use super::trace_waterfall::{trace_waterfall_view, TraceWaterfallState};
 use super::transit::{transit_view, TransitState};
@@ -648,7 +651,15 @@ impl Gallery {
             "scheduled-runs" => scheduled_runs_view(&self.scheduled_runs, self.look, cx),
             "token-flow" => token_flow_view(&self.token_flow, self.look, cx),
             "tool-access-map" => tool_access_map_view(&self.tool_access_map, self.look, cx),
-            "tool-call-card" => tool_call_card_view(&self.tool_call_card, self.look, cx),
+            "tool-call-card" => ToolCallCard::new(self.tool_call_card.snapshot(), self.look)
+                .on_event(cx.listener(|gallery, event, _, cx| {
+                    gallery.tool_call_card.apply(event);
+                    if let ToolCallEvent::Copy { text, .. } = event {
+                        cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
+                    }
+                    cx.notify();
+                }))
+                .into_any_element(),
             "tool-calls-network" => {
                 tool_calls_network_view(&self.tool_calls_network, self.look, cx)
             }

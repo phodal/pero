@@ -128,7 +128,6 @@ mod token_flow;
 mod token_flow_draw;
 mod tool_access_map;
 mod tool_access_map_draw;
-mod tool_call_card;
 mod tool_calls_network;
 mod tool_calls_network_view;
 mod trace_waterfall;

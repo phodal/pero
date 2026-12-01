@@ -11,12 +11,7 @@ use gpui_kit::*;
 
 use crate::look::Look;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Tool {
-    Search,
-    Page,
-    Deals,
-}
+use super::ToolCallIcon;
 
 pub(super) struct Tone {
     pub clean: bool,
@@ -123,11 +118,11 @@ pub(super) fn mix(from: u32, to: u32, t: f32) -> u32 {
     (channel(24) << 24) | (channel(16) << 16) | (channel(8) << 8) | channel(0)
 }
 
-pub(super) fn ease(t: f32) -> f32 {
+pub(crate) fn ease(t: f32) -> f32 {
     bez(t, 0.22, 1., 0.36, 1.)
 }
 
-pub(super) fn ease_css(t: f32) -> f32 {
+pub(crate) fn ease_css(t: f32) -> f32 {
     bez(t, 0.25, 0.1, 0.25, 1.)
 }
 
@@ -185,16 +180,18 @@ pub(super) fn stack_shadow(clean: bool, line: u32) -> Vec<BoxShadow> {
 
 pub(super) fn code_shadow(clean: bool, line: u32) -> Vec<BoxShadow> {
     let spread = if clean { 0.5 } else { 1. };
-    vec![BoxShadow::new(px(0.), px(0.), hue(line))
-        .spread_radius(px(spread))
-        .inset()]
+    vec![
+        BoxShadow::new(px(0.), px(0.), hue(line))
+            .spread_radius(px(spread))
+            .inset(),
+    ]
 }
 
 pub(super) fn nums() -> FontFeatures {
     FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)]))
 }
 
-pub(super) fn tool_glyph(kind: Tool, size: f32, stroke: f32, color: Hsla) -> AnyElement {
+pub(super) fn tool_glyph(kind: ToolCallIcon, size: f32, stroke: f32, color: Hsla) -> AnyElement {
     canvas(
         move |_, _, _| {},
         move |bounds, _, window, _| {
@@ -393,16 +390,22 @@ pub(super) fn retry_arrow(size: f32, color: Hsla) -> AnyElement {
     .into_any_element()
 }
 
-fn draw_tool(kind: Tool, stroke: f32, color: Hsla, bounds: Bounds<Pixels>, window: &mut Window) {
+fn draw_tool(
+    kind: ToolCallIcon,
+    stroke: f32,
+    color: Hsla,
+    bounds: Bounds<Pixels>,
+    window: &mut Window,
+) {
     let map = Map::new(bounds, 16.);
     let mut path = map.pen(stroke);
     match kind {
-        Tool::Search => {
+        ToolCallIcon::Search => {
             circle(&mut path, 7., 7., 4.25, &map);
             path.move_to(map.pt(10.25, 10.25));
             path.line_to(map.pt(13.25, 13.25));
         }
-        Tool::Page => {
+        ToolCallIcon::Page => {
             path.move_to(map.pt(4., 2.75));
             path.line_to(map.pt(9., 2.75));
             path.line_to(map.pt(12., 5.75));
@@ -417,7 +420,7 @@ fn draw_tool(kind: Tool, stroke: f32, color: Hsla, bounds: Bounds<Pixels>, windo
             path.move_to(map.pt(6., 11.));
             path.line_to(map.pt(9., 11.));
         }
-        Tool::Deals => {
+        ToolCallIcon::Deals => {
             ellipse(&mut path, 8., 4., 4.75, 1.75, &map);
             path.move_to(map.pt(3.25, 4.));
             path.line_to(map.pt(3.25, 12.));
