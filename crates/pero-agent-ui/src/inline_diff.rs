@@ -277,6 +277,8 @@ struct Palette {
     ok: Hsla,
     hover: Hsla,
     accent: Hsla,
+    icon: Hsla,
+    wash: Hsla,
 }
 
 fn palette(clean: bool) -> Palette {
@@ -307,6 +309,8 @@ fn palette(clean: bool) -> Palette {
             ok: hue(0x1e8a4fff),
             hover: hue(0xfafafaff),
             accent: hue(0x0060e2c3),
+            icon: hue(0x00000072),
+            wash: hue(0x00000008),
         }
     } else {
         Palette {
@@ -335,14 +339,24 @@ fn palette(clean: bool) -> Palette {
             ok: hue(0x1e8a4fff),
             hover: hue(0xf5f5f5ff),
             accent: hue(0x8a8a8aff),
+            icon: hue(0x8a8a8aff),
+            wash: hue(0xf5f5f5ff),
         }
     }
 }
 
 fn card_shadow() -> Vec<BoxShadow> {
     vec![
+        BoxShadow::new(px(0.), px(0.), hue(0x0000000f)).spread_radius(px(0.5)),
+        BoxShadow::new(px(0.), px(1.), hue(0x0000001a)).blur_radius(px(1.)).spread_radius(px(-1.)),
         BoxShadow::new(px(0.), px(1.), hue(0x0000000d)).blur_radius(px(2.)),
-        BoxShadow::new(px(0.), px(1.), hue(0x1a000000)).blur_radius(px(1.)),
+    ]
+}
+
+fn plain_shadow(line: Hsla) -> Vec<BoxShadow> {
+    vec![
+        BoxShadow::new(px(0.), px(0.), line).spread_radius(px(1.)),
+        BoxShadow::new(px(0.), px(1.), hue(0x0000000a)).blur_radius(px(2.)),
     ]
 }
 
@@ -357,12 +371,10 @@ pub(super) fn inline_diff_view(
         .relative()
         .rounded(px(if clean { 10. } else { 16. }))
         .bg(p.card)
-        .when(!clean, |el| el.border_1().border_color(p.line))
-        .when(clean, |el| el.shadow(card_shadow()))
-        .when(!clean, |el| {
-            el.shadow(vec![
-                BoxShadow::new(px(0.), px(1.), hue(0x0a000000)).blur_radius(px(2.))
-            ])
+        .shadow(if clean {
+            card_shadow()
+        } else {
+            plain_shadow(p.line)
         })
         .when(!clean, |el| el.child(bar(state, &p, cx)))
         .child(body_block(state, &p, cx))
@@ -376,8 +388,9 @@ pub(super) fn inline_diff_view(
         })
         .w(px(520.))
         .font_family("Inter")
-        .text_color(p.ink)
+        .text_color(if clean { p.ink } else { p.text })
         .text_size(px(13.))
+        .when(clean, |el| el.line_height(px(20.)))
         .when(!clean, |el| el.p(px(4.)).rounded(px(20.)).bg(p.tray))
         .when(!clean, |el| {
             el.child(
@@ -389,8 +402,9 @@ pub(super) fn inline_diff_view(
                     .items_center()
                     .gap(px(6.))
                     .text_size(px(12.5))
+                    .line_height(px(16.25))
                     .text_color(p.muted)
-                    .child(div().size(px(13.)).text_size(px(10.)).child("✦"))
+                    .child(div().size(px(13.)).flex().items_center().justify_center().line_height(px(13.)).text_size(px(10.)).child("✦"))
                     .child(LABEL),
             )
         })
@@ -418,7 +432,10 @@ fn bar(state: &InlineDiffState, p: &Palette, cx: &mut Context<Gallery>) -> impl 
                     .flex()
                     .items_center()
                     .gap(px(if p.clean { 8. } else { 7. }))
+                    .text_size(px(13.))
+                    .line_height(px(20.))
                     .text_color(if p.clean { p.text } else { p.ink })
+                    .when(!p.clean, |el| el.font_weight(FontWeight::MEDIUM))
                     .child(
                         div()
                             .min_w(px(20.))
@@ -426,8 +443,9 @@ fn bar(state: &InlineDiffState, p: &Palette, cx: &mut Context<Gallery>) -> impl 
                             .px(px(6.))
                             .rounded(px(if p.clean { 5. } else { 10. }))
                             .bg(p.fill)
-                            .text_size(px(12.))
-                            .font_weight(FontWeight::MEDIUM)
+                            .text_size(px(if p.clean { 12. } else { 11.5 }))
+                            .line_height(px(20.))
+                            .font_weight(if p.clean { FontWeight::MEDIUM } else { FontWeight::SEMIBOLD })
                             .flex()
                             .items_center()
                             .justify_center()
@@ -443,11 +461,7 @@ fn bar(state: &InlineDiffState, p: &Palette, cx: &mut Context<Gallery>) -> impl 
             .child(toolbar(state, p, cx)),
     );
     let check = {
-        let mark = div()
-            .size(px(16.))
-            .text_size(px(11.))
-            .text_color(p.ok)
-            .child("✓");
+        let mark = div().size(px(16.)).flex().items_center().justify_center().line_height(px(16.)).text_size(px(11.)).text_color(p.ok).child("✓");
         if done {
             mark.with_animation(
                 "inline-diff-check",
@@ -473,16 +487,18 @@ fn bar(state: &InlineDiffState, p: &Palette, cx: &mut Context<Gallery>) -> impl 
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(6.))
+                    .gap(px(if p.clean { 6. } else { 7. }))
+                    .text_size(px(13.))
+                    .line_height(px(if p.clean { 20. } else { 16. }))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(p.ink)
                     .child(check)
                     .child("All changes reviewed"),
             )
-            .child(text_btn(
+            .child(            text_btn(
                 "inline-diff-undo",
                 "Undo",
-                p.ink,
+                if p.clean { hue(0x000000ff) } else { p.ink },
                 p.hover,
                 state.history.is_empty(),
                 p.clean,
@@ -495,12 +511,19 @@ fn bar(state: &InlineDiffState, p: &Palette, cx: &mut Context<Gallery>) -> impl 
     );
     div()
         .relative()
-        .min_h(px(if p.clean { 44. } else { 30. }))
         .when(p.clean, |el| {
-            el.px(px(16.)).py(px(8.)).border_t_1().border_color(p.line)
+            el.min_h(px(44.))
+                .pl(px(16.))
+                .pr(px(8.))
+                .py(px(8.))
+                .shadow(vec![BoxShadow::new(px(0.), px(0.5), p.line).inset()])
         })
         .when(!p.clean, |el| {
-            el.px(px(16.)).py(px(10.)).border_b_1().border_color(p.line)
+            el.pl(px(16.))
+                .pr(px(10.))
+                .py(px(10.))
+                .border_b_1()
+                .border_color(p.line)
         })
         .child(pending_layer)
         .child(done_layer)
@@ -530,12 +553,15 @@ fn toolbar(state: &InlineDiffState, p: &Palette, cx: &mut Context<Gallery>) -> i
             div()
                 .flex()
                 .gap(px(2.))
+                .when(!p.clean, |el| el.mr(px(2.)))
                 .child(icon_btn(
                     "inline-diff-prev",
                     "‹",
                     empty,
-                    p.muted,
-                    p.hover,
+                    p.clean,
+                    p.icon,
+                    if p.clean { p.wash } else { p.hover },
+                    p.ink,
                     cx,
                     -1,
                 ))
@@ -543,8 +569,10 @@ fn toolbar(state: &InlineDiffState, p: &Palette, cx: &mut Context<Gallery>) -> i
                     "inline-diff-next",
                     "›",
                     empty,
-                    p.muted,
-                    p.hover,
+                    p.clean,
+                    p.icon,
+                    if p.clean { p.wash } else { p.hover },
+                    p.ink,
                     cx,
                     1,
                 )),
@@ -552,7 +580,7 @@ fn toolbar(state: &InlineDiffState, p: &Palette, cx: &mut Context<Gallery>) -> i
         .child(text_btn(
             "inline-diff-reject-all",
             "Reject all",
-            p.ink,
+            if p.clean { hue(0x000000ff) } else { p.ink },
             p.hover,
             empty,
             p.clean,
@@ -570,6 +598,7 @@ fn toolbar(state: &InlineDiffState, p: &Palette, cx: &mut Context<Gallery>) -> i
             empty,
             p.primary,
             p.on_primary,
+            p.clean,
             cx,
             |this, _, _, cx| {
                 this.inline_diff.auto = false;
@@ -584,21 +613,27 @@ fn icon_btn(
     id: &'static str,
     glyph: &'static str,
     disabled: bool,
+    clean: bool,
     ink: Hsla,
-    hover: Hsla,
+    hover_bg: Hsla,
+    hover_ink: Hsla,
     cx: &mut Context<Gallery>,
     dir: i8,
 ) -> impl IntoElement {
+    let h = if clean { 28. } else { 30. };
     div()
         .id(id)
-        .size(px(28.))
-        .rounded(px(6.))
+        .w(px(28.))
+        .h(px(h))
+        .rounded(px(if clean { 6. } else { 8. }))
         .flex()
         .items_center()
         .justify_center()
+        .line_height(px(h))
         .text_color(ink)
         .when(!disabled, |el| {
-            el.cursor_pointer().hover(move |h| h.bg(hover))
+            el.cursor_pointer()
+                .hover(move |s| s.bg(hover_bg).text_color(hover_ink))
         })
         .when(disabled, |el| el.opacity(0.4))
         .on_click(cx.listener(move |this, _, _, cx| {
@@ -619,18 +654,20 @@ fn text_btn(
     cx: &mut Context<Gallery>,
     on_click: impl Fn(&mut Gallery, &ClickEvent, &mut Window, &mut Context<Gallery>) + 'static,
 ) -> impl IntoElement {
+    let h = if clean { 28. } else { 30. };
     div()
         .id(id)
-        .h(px(if clean { 28. } else { 30. }))
-        .px(px(10.))
-        .rounded(px(6.))
+        .h(px(h))
+        .px(px(if clean { 10. } else { 11. }))
+        .rounded(px(if clean { 6. } else { 8. }))
         .flex()
         .items_center()
         .text_size(px(13.))
+        .line_height(px(h))
         .font_weight(FontWeight::MEDIUM)
         .text_color(ink)
-        .when(!clean, |el| el.border_1().border_color(hue(0xecececff)))
         .when(clean, |el| el.bg(hue(0xffffffff)).shadow(card_shadow()))
+        .when(!clean, |el| el.shadow(vec![BoxShadow::new(px(0.), px(0.), hue(0xecececff)).spread_radius(px(1.)).inset()]))
         .when(!disabled, |el| {
             el.cursor_pointer().hover(move |h| h.bg(hover))
         })
@@ -645,21 +682,27 @@ fn filled_btn(
     disabled: bool,
     bg: Hsla,
     ink: Hsla,
+    clean: bool,
     cx: &mut Context<Gallery>,
     on_click: impl Fn(&mut Gallery, &ClickEvent, &mut Window, &mut Context<Gallery>) + 'static,
 ) -> impl IntoElement {
+    let h = if clean { 28. } else { 30. };
+    let hover_op = if clean { 0.9 } else { 0.88 };
     div()
         .id(id)
-        .h(px(28.))
-        .px(px(10.))
-        .rounded(px(6.))
+        .h(px(h))
+        .px(px(if clean { 10. } else { 11. }))
+        .rounded(px(if clean { 6. } else { 8. }))
         .flex()
         .items_center()
         .text_size(px(13.))
+        .line_height(px(h))
         .font_weight(FontWeight::MEDIUM)
         .bg(bg)
         .text_color(ink)
-        .when(!disabled, |el| el.cursor_pointer())
+        .when(!disabled, |el| {
+            el.cursor_pointer().hover(move |s| s.opacity(hover_op))
+        })
         .when(disabled, |el| el.opacity(0.4))
         .on_click(cx.listener(on_click))
         .child(label)
@@ -667,7 +710,9 @@ fn filled_btn(
 
 fn body_block(state: &InlineDiffState, p: &Palette, cx: &mut Context<Gallery>) -> impl IntoElement {
     div()
-        .p(px(16.))
+        .pt(px(16.))
+        .px(px(if p.clean { 16. } else { 18. }))
+        .pb(px(18.))
         .when(p.clean, |el| {
             el.child(
                 div()
@@ -676,8 +721,9 @@ fn body_block(state: &InlineDiffState, p: &Palette, cx: &mut Context<Gallery>) -
                     .items_center()
                     .gap(px(6.))
                     .text_size(px(12.))
+                    .line_height(px(16.))
                     .text_color(p.text)
-                    .child(div().size(px(16.)).text_color(p.accent).child("✦"))
+                    .child(div().size(px(16.)).flex().items_center().justify_center().line_height(px(16.)).text_color(p.accent).child("✦"))
                     .child(LABEL),
             )
         })
@@ -687,14 +733,15 @@ fn body_block(state: &InlineDiffState, p: &Palette, cx: &mut Context<Gallery>) -
 fn prose(state: &InlineDiffState, p: &Palette, cx: &mut Context<Gallery>) -> impl IntoElement {
     let active = state.active();
     let body_sz = if p.clean { 13. } else { 15. };
-    let lh = if p.clean { 22. } else { 24. };
+    let lh = if p.clean { 22. } else { 24.75 };
+    let body_ink = if p.clean { p.ink } else { p.text };
     let mut children = Vec::new();
     for piece in BODY {
         match piece {
             Piece::Text(text) => {
                 children.push(
                     div()
-                        .text_color(p.text)
+                        .text_color(body_ink)
                         .text_size(px(body_sz))
                         .line_height(px(lh))
                         .child(text)
@@ -749,10 +796,7 @@ fn change_span(
             }
             cx.notify();
         }))
-        .children(span_words(
-            change, on, hide_del, hide_ins, settle, p.del, p.del_s, p.del_ink, p.add, p.add_s,
-            p.ins_ink,
-        ))
+        .children(span_words(change, on, hide_del, hide_ins, settle, p))
 }
 
 fn span_words(
@@ -761,51 +805,43 @@ fn span_words(
     hide_del: bool,
     hide_ins: bool,
     settle: f32,
-    del: Hsla,
-    del_s: Hsla,
-    del_ink: Hsla,
-    add: Hsla,
-    add_s: Hsla,
-    ins_ink: Hsla,
+    p: &Palette,
 ) -> Vec<AnyElement> {
-    let ghost = 1. - settle;
+    let live = if hide_del || hide_ins { 1. - settle } else { 1. };
+    let body = if p.clean { 13. } else { 15. };
+    let body_ink = if p.clean { p.ink } else { p.text };
+    let strike = if p.clean { hue(0xf0443899) } else { hue(0xf044388c) };
+    let strike_w = if p.clean { 1. } else { 1.2 };
+    let resolved = hide_del || hide_ins;
     let mut parts = Vec::new();
-    if !change.remove.is_empty() {
-        parts.push(
-            div()
-                .px(px(2.))
-                .py(px(1.))
-                .rounded(px(4.))
-                .bg(if hide_del {
-                    hue(0x00000000)
-                } else if on {
-                    del_s
-                } else {
-                    del
-                })
-                .text_color(if hide_del { ins_ink } else { del_ink })
-                .opacity(if hide_del { ghost } else { 1. })
-                .when(!hide_del, |e| e.line_through())
-                .child(change.remove)
-                .into_any_element(),
-        );
+    if !change.remove.is_empty() && !(hide_del && settle >= 1.) {
+        let mut del = div()
+            .px(px(2. * live))
+            .py(px(live))
+            .rounded(px(4.))
+            .bg(if resolved { hue(0x00000000) } else if on { p.del_s } else { p.del })
+            .text_color(if hide_ins { body_ink } else { p.del_ink })
+            .text_size(px(if hide_del { body * live } else { body }))
+            .opacity(if hide_del { live } else { 1. });
+        if !hide_ins {
+            del.text_style().strikethrough = Some(StrikethroughStyle {
+                thickness: px(strike_w),
+                color: Some(strike),
+            });
+        }
+        parts.push(del.child(change.remove).into_any_element());
     }
-    if !change.insert.is_empty() {
+    if !change.insert.is_empty() && !(hide_ins && settle >= 1.) {
         parts.push(
             div()
-                .ml(px(if change.remove.is_empty() { 0. } else { 3. }))
-                .px(px(2.))
-                .py(px(1.))
+                .ml(px(if change.remove.is_empty() { 0. } else { 3. * live }))
+                .px(px(2. * live))
+                .py(px(live))
                 .rounded(px(4.))
-                .bg(if hide_ins {
-                    hue(0x00000000)
-                } else if on {
-                    add_s
-                } else {
-                    add
-                })
-                .text_color(ins_ink)
-                .opacity(if hide_ins { ghost } else { 1. })
+                .bg(if resolved { hue(0x00000000) } else if on { p.add_s } else { p.add })
+                .text_color(if hide_del { body_ink } else { p.ins_ink })
+                .text_size(px(if hide_ins { body * live } else { body }))
+                .opacity(if hide_ins { live } else { 1. })
                 .child(change.insert)
                 .into_any_element(),
         );
@@ -831,13 +867,18 @@ fn popover(state: &InlineDiffState, p: &Palette, cx: &mut Context<Gallery>) -> A
         .bg(p.pop_bg)
         .shadow(if p.clean {
             vec![
-                BoxShadow::new(px(0.), px(12.), hue(0x29000000)).blur_radius(px(28.)),
-                BoxShadow::new(px(0.), px(1.), hue(0x0d000000)).blur_radius(px(2.)),
+                BoxShadow::new(px(0.), px(0.), hue(0x00000014)).spread_radius(px(0.5)),
+                BoxShadow::new(px(0.), px(12.), hue(0x00000029))
+                    .blur_radius(px(28.))
+                    .spread_radius(px(-10.)),
+                BoxShadow::new(px(0.), px(1.), hue(0x0000000d)).blur_radius(px(2.)),
             ]
         } else {
             vec![
-                BoxShadow::new(px(0.), px(6.), hue(0x59000000)).blur_radius(px(20.)),
-                BoxShadow::new(px(0.), px(1.), hue(0x33000000)).blur_radius(px(2.)),
+                BoxShadow::new(px(0.), px(6.), hue(0x00000059))
+                    .blur_radius(px(20.))
+                    .spread_radius(px(-6.)),
+                BoxShadow::new(px(0.), px(1.), hue(0x00000033)).blur_radius(px(2.)),
             ]
         });
     let mut items = Vec::new();
@@ -872,42 +913,44 @@ fn pop_action(
     } else {
         ("Reject", "N", "×")
     };
-    let ink = if accept && p.clean {
-        p.on_primary
-    } else if accept {
-        p.pop_ink
-    } else if p.clean {
-        p.primary
+    let ink = if p.clean {
+        if accept {
+            p.on_primary
+        } else {
+            hue(0x000000ff)
+        }
     } else {
         p.pop_ink
     };
-    div()
+    let mut btn = div()
         .id(if accept {
             "inline-diff-pop-accept"
         } else {
             "inline-diff-pop-reject"
         })
         .h(px(28.))
-        .px(px(8.))
-        .rounded(px(6.))
+        .pl(px(if p.clean { 8. } else { 7. }))
+        .pr(px(if p.clean { 6. } else { 8. }))
+        .rounded(px(if p.clean { 6. } else { 7. }))
         .flex()
         .items_center()
         .gap(px(6.))
-        .text_size(px(13.))
+        .text_size(px(if p.clean { 13. } else { 12.5 }))
+        .line_height(px(28.))
         .font_weight(FontWeight::MEDIUM)
-        .text_color(ink)
-        .when(accept && p.clean, |el| el.bg(p.primary))
-        .when(!accept && p.clean, |el| {
-            el.bg(hue(0xffffffff)).shadow(card_shadow())
-        })
-        .cursor_pointer()
-        .hover(|el| {
-            el.bg(if accept && p.clean {
-                p.primary
-            } else {
-                p.pop_soft
-            })
-        })
+        .text_color(ink);
+    if accept && p.clean {
+        btn = btn.bg(p.primary).hover(|el| el.opacity(0.9));
+    } else if p.clean {
+        btn = btn
+            .bg(hue(0xffffffff))
+            .shadow(card_shadow())
+            .hover(|el| el.bg(p.hover));
+    } else {
+        btn = btn.hover(|el| el.bg(p.pop_soft));
+    }
+    let key_h = if p.clean { 16. } else { 17. };
+    btn.cursor_pointer()
         .on_click(cx.listener(move |this, _, _, cx| {
             this.inline_diff.auto = false;
             this.inline_diff.decide(
@@ -924,8 +967,8 @@ fn pop_action(
         .child(label)
         .child(
             div()
-                .min_w(px(16.))
-                .h(px(16.))
+                .min_w(px(key_h))
+                .h(px(key_h))
                 .px(px(4.))
                 .rounded(px(4.))
                 .bg(if accept && p.clean {
@@ -933,7 +976,8 @@ fn pop_action(
                 } else {
                     p.kbd
                 })
-                .text_size(px(10.))
+                .text_size(px(if p.clean { 10. } else { 10.5 }))
+                .line_height(px(key_h))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(if accept && p.clean {
                     hue(0xffffffa8)
