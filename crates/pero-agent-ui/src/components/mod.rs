@@ -1,3 +1,4 @@
+pub(crate) mod agent_plan;
 mod chip;
 pub(crate) mod decision;
 

@@ -22,7 +22,7 @@ use super::agent_monitor::{agent_monitor_view, AgentMonitorState};
 use super::agent_org_chart::{agent_org_chart_view, AgentOrgChartState};
 use super::agent_overlap_map::{agent_overlap_map_view, AgentOverlapMapState};
 use super::agent_overview::{agent_overview_view, AgentOverviewState};
-use super::agent_plan::{agent_plan_view, AgentPlanState};
+use crate::{components::agent_plan::AgentPlan, previews::agent_plan::AgentPlanState};
 use super::agent_queue::{agent_queue_view, AgentQueueState};
 use super::agent_router::{agent_router_view, AgentRouterState};
 use super::agent_sequence::{agent_sequence_view, AgentSequenceState};
@@ -581,7 +581,12 @@ impl Gallery {
             "agent-monitor" => agent_monitor_view(&self.agent_monitor, self.look, cx),
             "agent-org-chart" => agent_org_chart_view(&self.agent_org_chart, self.look, cx),
             "agent-overlap-map" => agent_overlap_map_view(&self.agent_overlap_map, self.look, cx),
-            "agent-plan" => agent_plan_view(&self.agent_plan, self.look, cx),
+            "agent-plan" => AgentPlan::new(self.agent_plan.snapshot(self.look), self.look)
+                .on_event(cx.listener(|gallery, event, _, cx| {
+                    gallery.agent_plan.apply(event, gallery.look);
+                    cx.notify();
+                }))
+                .into_any_element(),
             "agent-queue" => agent_queue_view(&self.agent_queue, self.look, cx),
             "agent-router" => agent_router_view(&self.agent_router, self.look, cx),
             "agent-sequence" => agent_sequence_view(&self.agent_sequence, self.look, cx),

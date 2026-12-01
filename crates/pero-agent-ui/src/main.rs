@@ -34,8 +34,6 @@ mod agent_org_chart;
 mod agent_org_chart_card;
 mod agent_overlap_map;
 mod agent_overlap_map_model;
-mod agent_plan;
-mod agent_plan_mark;
 mod agent_queue;
 mod agent_queue_draw;
 mod agent_router;
