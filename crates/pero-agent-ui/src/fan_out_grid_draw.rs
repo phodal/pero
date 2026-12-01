@@ -479,7 +479,6 @@ fn key_el(
             .text_color(hue(skin.ink))
             .child(grouped(count)),
     )
-    .child(" ")
     .child(phase_word(phase))
     .into_any_element()
 }
