@@ -1,5 +1,7 @@
 # Native Shell Research Workspace
 
+2026-12-02 的后续验收覆盖真实求解、浏览器退出与另一项目成员读取同一 Run 的原件。[PyBaMM 跨浏览器交接](native-shell-pybamm-handoff.md)。
+
 2026-11-30。Pero 基线 `5331de277`，NSH v0.7.2（`0c29b5e`）。范围是 [#255](https://github.com/phodal/pero/issues/255) 的 Foundation 首版。后端使用生产入口 `server/cmd/server` 和独立 PostgreSQL，通过回环地址访问。
 
 | 运行面 | 实测 |
