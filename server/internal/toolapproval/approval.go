@@ -42,13 +42,21 @@ type Request struct {
 	State      State  `json:"state"`
 }
 
+type PendingRun struct {
+	RunID      string   `json:"run_id"`
+	TaskID     string   `json:"task_id"`
+	Title      string   `json:"title"`
+	Generation int64    `json:"generation"`
+	Requests   []string `json:"requests"`
+}
+
 func New(id string, generation int64, d Descriptor) (Request, error) {
 	for _, value := range []string{id, d.SessionID, d.ToolCallID, d.Workspace} {
 		if strings.TrimSpace(value) == "" || len(value) > 256 || strings.ContainsFunc(value, unicode.IsControl) {
 			return Request{}, ErrInvalid
 		}
 	}
-	if generation < 1 || strings.ContainsAny(id, "/\\") || strings.ContainsAny(d.Workspace, "/\\") ||
+	if generation < 1 || len(id) > 128 || len(d.Workspace) > 128 || strings.ContainsAny(id, "/\\") || strings.ContainsAny(d.Workspace, "/\\") ||
 		!fs.ValidPath(d.Workdir) || len(d.Workdir) > 1024 || strings.ContainsAny(d.Workdir, "\\:") || strings.ContainsFunc(d.Workdir, unicode.IsControl) ||
 		d.Operation != "shell" || (d.SandboxMode != "workspace-write" && d.SandboxMode != "read-only") || d.Enforcement != "required" || d.Network != "deny" ||
 		strings.TrimSpace(d.Command) == "" || len(d.Command) > 8192 || !utf8.ValidString(d.Command) || strings.ContainsRune(d.Command, 0) {

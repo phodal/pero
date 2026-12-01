@@ -55,6 +55,16 @@ func TestWorkerAndItsOwnerShareOneLiveToolDecision(t *testing.T) {
 	}
 	allow := map[string]string{"decision": "allowed"}
 	poll(toolapproval.Pending)
+	feed := func(credential string) []toolapproval.PendingRun {
+		t.Helper()
+		return parse[struct{ Runs []toolapproval.PendingRun }](t, request(t, api, "GET", "/api/client/v1/projects/lab/approvals", credential, nil, "", 200)).Runs
+	}
+	if runs := feed(owner); len(runs) != 1 || runs[0].RunID != run.RunID || runs[0].TaskID != lease.TaskID || len(runs[0].Requests) != 1 || runs[0].Requests[0] != "request" {
+		t.Fatalf("unexpected project activity: %+v", runs)
+	}
+	if len(feed(peer)) != 0 || len(feed(outside)) != 0 {
+		t.Fatal("approval activity visible to another identity")
+	}
 	if pending := list(owner); len(pending) != 1 || pending[0].Descriptor != in.Descriptor {
 		t.Fatalf("wrong pending request %+v", pending)
 	}
@@ -78,6 +88,9 @@ func TestWorkerAndItsOwnerShareOneLiveToolDecision(t *testing.T) {
 	}
 	request(t, api, "POST", decision, owner, map[string]string{"decision": "denied"}, "", 409)
 	poll(toolapproval.Allowed)
+	if len(feed(owner)) != 0 {
+		t.Fatal("resolved decision remained in project activity")
+	}
 	request(t, api, "POST", "/api/worker/v1/runs/"+run.RunID+"/complete", machine.Token, map[string]any{
 		"generation": lease.Generation, "instance_id": "instance", "outcome": "succeeded", "summary": "Finished",
 	}, "", 200)

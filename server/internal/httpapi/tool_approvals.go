@@ -59,3 +59,14 @@ func (a *API) decideToolApproval(w http.ResponseWriter, r *http.Request) {
 	}
 	respond(w, http.StatusOK, request)
 }
+
+func (a *API) pendingToolRuns(w http.ResponseWriter, r *http.Request) {
+	runs, err := a.db.PendingToolRuns(r.Context(), clientIdentity(r), r.PathValue("project"))
+	if err != nil {
+		failure(w, err)
+		return
+	}
+	respond(w, http.StatusOK, struct {
+		Runs []toolapproval.PendingRun `json:"runs"`
+	}{runs})
+}

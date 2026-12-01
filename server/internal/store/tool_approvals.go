@@ -9,10 +9,10 @@ import (
 )
 
 // A decision belongs to this paired Worker owner while the Run and project grant are live.
-const liveApprovalOwner = `SELECT r.id, r.generation, c.id AS owner_id
+const liveApprovalOwner = `SELECT r.id, r.task_id, r.generation, r.spec->>'title' AS title, c.id AS owner_id
 	FROM runs r JOIN workers w ON w.id=r.worker_id
 	JOIN worker_devices d ON d.worker_id=w.id JOIN clients c ON c.id=d.owner_id
-	WHERE r.id=$1 AND r.status='running' AND r.lease_expires_at>clock_timestamp()
+	WHERE r.status='running' AND r.lease_expires_at>clock_timestamp()
 	AND d.enabled AND NOT w.runtime_only AND r.spec->>'project_id'=ANY(w.projects)
 	AND r.spec->>'project_id'=ANY(c.projects)`
 
@@ -30,7 +30,7 @@ func (s *Store) PollToolApproval(ctx context.Context, runID, worker, instance st
 		return "", ErrForbidden
 	}
 	var eligible bool
-	if err = tx.QueryRow(ctx, `SELECT EXISTS (`+liveApprovalOwner+`)`, runID).Scan(&eligible); err != nil {
+	if err = tx.QueryRow(ctx, `SELECT EXISTS (`+liveApprovalOwner+` AND r.id=$1)`, runID).Scan(&eligible); err != nil {
 		return "", err
 	}
 	if !eligible {
@@ -54,7 +54,7 @@ func (s *Store) PollToolApproval(ctx context.Context, runID, worker, instance st
 }
 
 func (s *Store) ClientToolApprovals(ctx context.Context, client *Client, runID string) ([]toolapproval.Request, error) {
-	rows, err := s.pool.Query(ctx, `WITH live AS (`+liveApprovalOwner+`)
+	rows, err := s.pool.Query(ctx, `WITH live AS (`+liveApprovalOwner+` AND r.id=$1)
 		SELECT a.request_id,a.generation,a.descriptor,a.state FROM live
 		JOIN run_tool_approvals a ON a.run_id=live.id AND a.generation=live.generation
 		WHERE live.owner_id=$2 ORDER BY a.request_id`, runID, client.ID)
@@ -82,7 +82,7 @@ func (s *Store) DecideToolApproval(ctx context.Context, client *Client, runID, i
 	defer tx.Rollback(ctx)
 	// Lock the live Run before reading its request, the same order used by its Worker.
 	var generation int64
-	err = tx.QueryRow(ctx, `SELECT live.generation FROM (`+liveApprovalOwner+` AND c.id=$2 FOR UPDATE OF r) live`, runID, client.ID).Scan(&generation)
+	err = tx.QueryRow(ctx, `SELECT live.generation FROM (`+liveApprovalOwner+` AND r.id=$1 AND c.id=$2 FOR UPDATE OF r) live`, runID, client.ID).Scan(&generation)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return request, ErrNotFound
 	}
@@ -108,4 +108,25 @@ func (s *Store) DecideToolApproval(ctx context.Context, client *Client, runID, i
 		}
 	}
 	return next, tx.Commit(ctx)
+}
+
+// PendingToolRuns names live Runs waiting for this owner within the selected project.
+func (s *Store) PendingToolRuns(ctx context.Context, client *Client, project string) ([]toolapproval.PendingRun, error) {
+	rows, err := s.pool.Query(ctx, `WITH live AS (`+liveApprovalOwner+` AND r.spec->>'project_id'=$1 AND c.id=$2)
+		SELECT l.id,l.task_id,l.title,l.generation,array_agg(a.request_id ORDER BY a.request_id)
+		FROM live l JOIN run_tool_approvals a ON a.run_id=l.id AND a.generation=l.generation
+		WHERE a.state='pending' GROUP BY l.id,l.task_id,l.title,l.generation ORDER BY l.title,l.id`, project, client.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	runs := []toolapproval.PendingRun{}
+	for rows.Next() {
+		var run toolapproval.PendingRun
+		if err = rows.Scan(&run.RunID, &run.TaskID, &run.Title, &run.Generation, &run.Requests); err != nil {
+			return nil, err
+		}
+		runs = append(runs, run)
+	}
+	return runs, rows.Err()
 }
