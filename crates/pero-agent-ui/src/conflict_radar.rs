@@ -22,7 +22,7 @@ use gpui_kit::*;
 
 use super::conflict_radar_mark::{Logo, check, logo, radar};
 use super::gallery::Gallery;
-use super::lanes::Look;
+use crate::look::Look;
 
 const STEP_MS: u32 = 50;
 const LOOP_MS: u32 = 26_000;
@@ -408,14 +408,12 @@ fn gloss(w: f32, color: Hsla) -> Div {
         .child(div().w(px(half)).h_full().bg(linear_gradient(90., linear_color_stop(clear, 0.), linear_color_stop(color, 1.))))
         .child(div().w(px(half)).h_full().bg(linear_gradient(90., linear_color_stop(color, 0.), linear_color_stop(clear, 1.))))
 }
-fn arrive(el: Div, id: String, w: f32) -> AnyElement {
-    el.with_animations(id, vec![Animation::new(Duration::from_millis(80)), Animation::new(Duration::from_millis(180))], move |el, step, t| {
-        if step == 0 {
-            el.opacity(0.001).w(px(w * 0.98))
-        } else {
-            let o = css_ease((t * (180. / 140.)).min(1.));
-            el.opacity(o.max(0.001)).w(px(w * (0.98 + 0.02 * ease(t))))
-        }
+fn arrive(el: Div, id: String, w: f32, edge: f32, bottom: bool) -> AnyElement {
+    el.w(px(w)).with_animations(id, vec![Animation::new(Duration::from_millis(80)), Animation::new(Duration::from_millis(180))], move |el, step, t| {
+        let k = if step == 0 { 1. } else { 1. - ease(t) };
+        let o = if step == 0 { 0.001 } else { css_ease((t * (180. / 140.)).min(1.)).max(0.001) };
+        let y = edge - 3. * k;
+        if bottom { el.bottom(px(y)).opacity(o) } else { el.top(px(y)).opacity(o) }
     }).into_any_element()
 }
 fn fade_swap(el: Div, id: String, ms: u64) -> AnyElement {
@@ -453,7 +451,7 @@ fn header(label: &str, ready: bool, swap: u32, sk: &Skin, cx: &mut Context<Galle
     let mut bar = div().flex().items_center().gap(px(10.)).h(px(sk.bar_h)).w_full();
     if sk.clean { bar = bar.pl(px(16.)).pr(px(12.)).border_b(px(sk.rule)).border_color(sk.line); }
     else { bar = bar.pl(px(14.)).pr(px(8.)).pb(px(4.)); }
-    bar.child(radar(sk.radar)).child(div().flex_1().min_w(px(0.)).overflow_hidden().text_ellipsis().whitespace_nowrap()
+    bar.child(radar(sk.radar)).child(div().flex_1().min_w(px(0.)).h(px(title_lh)).overflow_hidden().text_ellipsis().whitespace_nowrap()
         .font_weight(sk.weight).text_color(sk.strong).line_height(px(title_lh)).child("Parallel work"))
         .child(merge_btn(label, ready, swap, sk, cx)).into_any_element()
 }
@@ -469,7 +467,7 @@ fn merge_btn(label: &str, ready: bool, swap: u32, sk: &Skin, cx: &mut Context<Ga
     btn.child(div().line_height(px(h)).child(text).with_animation(
         format!("crc-merge-{swap}"),
         Animation::new(Duration::from_millis(320)).with_easing(ease),
-        move |el, t| el.opacity(t.max(0.001)).text_size(px(font * (0.94 + 0.06 * t))),
+        move |el, t| el.opacity(t.max(0.001)).relative().top(px(3. * (1. - t))),
     )).into_any_element()
 }
 fn grid(files: &[Shown], panel: Option<usize>, state: &ConflictRadarState, sk: &Skin, cx: &mut Context<Gallery>) -> AnyElement {
@@ -485,7 +483,7 @@ fn head_row(state: &ConflictRadarState, sk: &Skin, cx: &mut Context<Gallery>) ->
         heads.push(watch(format!("crc-head-{ai}"), Hot::Head(ai as u8), cx).w(px(COL)).h(px(HEAD)).flex().items_center().justify_center()
             .gap(px(6.)).px(px(12.)).border_l(px(sk.rule)).border_color(sk.line)
             .child(avatar(agent, state.ms < agent.done, state.loop_n, sk))
-            .child(div().min_w(px(0.)).overflow_hidden().text_ellipsis().whitespace_nowrap().text_size(px(12.)).line_height(px(16.)).text_color(sk.muted).child(agent.name))
+            .child(div().min_w(px(0.)).overflow_hidden().text_ellipsis().whitespace_nowrap().text_size(px(12.)).line_height(px(HEAD)).text_color(sk.muted).child(agent.name))
             .into_any_element());
     }
     let mut row = div().flex().items_center().w_full().h(px(HEAD))
@@ -601,9 +599,11 @@ fn mark(ix: usize, role: Role, writing: bool, state: &ConflictRadarState, sk: &S
             .child(div().absolute().inset_0().bg(sk.fill)).into_any_element();
     }
     let (fill, edge) = tone(role, sk);
-    let mut bar = div().relative().h(px(8.)).rounded(px(4.)).overflow_hidden().bg(sk.card)
-        .child(div().absolute().inset_0().bg(fill));
-    if let Some(edge) = edge { bar = bar.border(px(0.5)).border_color(edge); }
+    let mut tint = div().absolute().inset_0().bg(fill);
+    if let Some(edge) = edge {
+        tint = tint.shadow(vec![BoxShadow::new(px(0.), px(0.), edge).spread_radius(px(0.5)).inset()]);
+    }
+    let mut bar = div().relative().h(px(8.)).rounded(px(4.)).overflow_hidden().bg(sk.card).child(tint);
     if writing { bar = bar.child(sheen(ix, state.loop_n, sk)); }
     let born = state.bar_born[ix];
     let from = state.bar_from[ix];
@@ -630,16 +630,17 @@ fn legend(sk: &Skin) -> AnyElement {
     let mut row = div().flex().items_center().gap(px(12.)).h(px(HEAD)).overflow_hidden();
     for (role, label) in [(Role::Edit, "Changed"), (Role::Conflict, "Conflict"), (Role::Kept, "Kept")] {
         row = row.child(div().flex().items_center().gap(px(5.)).flex_shrink_0().child(swatch(role, sk))
-            .child(div().text_size(px(11.)).line_height(px(16.)).text_color(sk.muted).child(label)));
+            .child(div().text_size(px(11.)).line_height(px(HEAD)).text_color(sk.muted).child(label)));
     }
     row.into_any_element()
 }
 fn swatch(role: Role, sk: &Skin) -> AnyElement {
     let (fill, edge) = tone(role, sk);
-    let mut chip = div().relative().w(px(12.)).h(px(6.)).rounded(px(3.)).overflow_hidden().bg(sk.card)
-        .child(div().absolute().inset_0().bg(fill));
-    if let Some(edge) = edge { chip = chip.border(px(0.5)).border_color(edge); }
-    chip.into_any_element()
+    let mut tint = div().absolute().inset_0().bg(fill);
+    if let Some(edge) = edge {
+        tint = tint.shadow(vec![BoxShadow::new(px(0.), px(0.), edge).spread_radius(px(0.5)).inset()]);
+    }
+    div().relative().w(px(12.)).h(px(6.)).rounded(px(3.)).overflow_hidden().bg(sk.card).child(tint).into_any_element()
 }
 fn avatar(agent: &Agent, live: bool, loop_n: u32, sk: &Skin) -> AnyElement {
     let mark = div().size(px(18.)).rounded(px(5.)).overflow_hidden().flex().items_center().justify_center().flex_shrink_0()
@@ -658,9 +659,9 @@ fn pill(label: &str, bg: Hsla, fg: Hsla, tuck: bool, sk: &Skin) -> AnyElement {
     el.child(label.to_string()).into_any_element()
 }
 fn tip_w(name: &str, badge: &str, meta: &str) -> f32 {
-    let top = (name.chars().count() + badge.chars().count()) as f32 * 7.2 + 36.;
+    let top = (name.chars().count() + badge.chars().count()) as f32 * 7.2 + 37.;
     let body = meta.chars().count() as f32 * 6.4 + 20.;
-    top.max(body).clamp(160., 240.)
+    top.max(body).min(240.)
 }
 fn tip(ai: usize, agent: &Agent, edit: ShownEdit, file: &Shown, hot_n: u32, sk: &Skin) -> AnyElement {
     let inside = file.overlap.is_some_and(|overlap| overlap.has(agent.id));
@@ -687,7 +688,7 @@ fn tip(ai: usize, agent: &Agent, edit: ShownEdit, file: &Shown, hot_n: u32, sk: 
             .font_weight(sk.weight).text_color(sk.ink).text_size(px(12.)).line_height(px(16.)).child(agent.name))
             .child(pill(badge, bg, fg, true, sk)))
         .child(div().text_size(px(11.)).line_height(px(16.)).text_color(sk.muted).whitespace_normal().child(meta));
-    arrive(body, format!("crc-tip-{hot_n}"), w)
+    arrive(body, format!("crc-tip-{hot_n}"), w, ROW / 2. + 10., true)
 }
 fn footer(panel: Option<usize>, files: &[Shown], running: usize, touched: usize, state: &ConflictRadarState, sk: &Skin, cx: &mut Context<Gallery>) -> AnyElement {
     let mut box_ = div().h(px(sk.pick_h)).w_full().flex().flex_col().overflow_hidden();
@@ -701,7 +702,7 @@ fn footer(panel: Option<usize>, files: &[Shown], running: usize, touched: usize,
     }
     let calm = calm_label(running, touched);
     box_.child(fade_swap(
-        div().flex_1().flex().items_center().justify_center().text_size(px(12.)).line_height(px(16.)).text_color(sk.muted).child(calm),
+        div().flex_1().flex().items_center().justify_center().text_size(px(12.)).line_height(px(20.)).text_color(sk.muted).child(calm),
         format!("crc-calm-{}", state.shown_n),
         320,
     )).into_any_element()
@@ -756,8 +757,7 @@ fn kept(path: &str, agent: &str, state: &ConflictRadarState, sk: &Skin) -> AnyEl
         .text_color(sk.ok_tag).text_size(px(11.)).font_weight(sk.weight).line_height(px(h)).whitespace_nowrap()
         .child(check(sk.ok_tag)).child("Kept")
         .with_animation(format!("crc-kept-{}-{}-{path}-{agent}", state.loop_n, state.shown_n), Animation::new(Duration::from_millis(380)).with_easing(ease), move |el, t| {
-            let s = 0.72 + 0.28 * t;
-            el.opacity(t.max(0.001)).h(px(h * s)).line_height(px(h * s))
+            el.opacity(t.max(0.001)).relative().top(px(6. * (1. - t)))
         }).into_any_element()
 }
 fn kpi(index: usize, files: &[Shown], state: &ConflictRadarState, sk: &Skin) -> AnyElement {
@@ -781,10 +781,10 @@ fn kpi(index: usize, files: &[Shown], state: &ConflictRadarState, sk: &Skin) -> 
             .child(stat(files_n, if files_n == 1 { "File" } else { "Files" }, sk.ink, sk))
             .child(stat(conflicts, if conflicts == 1 { "Conflict" } else { "Conflicts" }, if conflicts == 0 { sk.ink } else { sk.hit }, sk))
             .child(stat(kept_n, "Kept", if kept_n == 0 { sk.ink } else { sk.ok_tag }, sk)));
-    arrive(body, format!("crc-kpi-{}", state.hot_n), KPI_W)
+    arrive(body, format!("crc-kpi-{}", state.hot_n), KPI_W, HEAD - 2., false)
 }
 fn stat(n: usize, word: &str, color: Hsla, sk: &Skin) -> AnyElement {
-    div().flex_1().min_w(px(0.)).h(px(24.)).flex().items_baseline().justify_center().gap(px(4.)).rounded(px(6.)).bg(sk.wash)
+    div().flex_1().min_w(px(0.)).h(px(24.)).px(px(6.)).flex().items_baseline().justify_center().gap(px(4.)).rounded(px(6.)).bg(sk.wash)
         .shadow(vec![BoxShadow::new(px(0.), px(0.), sk.line).spread_radius(px(sk.rule)).inset()]).whitespace_nowrap()
         .child(div().text_size(px(12.)).font_weight(sk.weight).line_height(px(24.)).text_color(color).font_features(nums()).child(n.to_string()))
         .child(div().text_size(px(11.)).line_height(px(24.)).text_color(sk.muted).child(word.to_string())).into_any_element()
