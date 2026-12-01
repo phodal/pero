@@ -35,16 +35,6 @@ class Analysis:
         inspection = inspection.admit(view, request.offset, request.limit)
         return asset, inspection, inspection.view
 
-    def version_result(self, dataset_id, version):
-        """One inspection of a version through the existing source path. The file body is not retained."""
-        asset = next(item for item in self.catalog.assets if item.id == version)
-        try:
-            described = self.source({'datasetId': dataset_id, 'assetId': version, 'view': {}})
-        except (ValueError, InspectionUnavailable):
-            return {'datasetId': dataset_id, 'version': version, 'sha256': asset.sha256, 'rows': None, 'status': 'unavailable'}
-        return {'datasetId': described['datasetId'], 'version': described['assetId'], 'sha256': described['sha256'],
-                'rows': described['report']['rowCount'], 'status': 'ready'}
-
     def source(self, value):
         asset, inspection, _admitted = self._target(value, ('datasetId', 'assetId', 'view'))
         return dict(datasetId=value['datasetId'], assetId=asset.id, sha256=asset.sha256, name=asset.name,

@@ -111,6 +111,10 @@ export function Workspace(props: Props) {
     { id: 'license', label: t('license'), value: asset.license || t('unknownLicense') },
     { id: 'source', label: t('source'), value: /^https:\/\//.test(asset.source) ? <a href={asset.source}>{sourceHost(asset.source)}</a> : (asset.source || t('unknownLicense')) },
     { id: 'project', label: t('metaProject'), value: dataset.projectRef || t('unassigned'), action: dataset.projectRef ? undefined : <Button variant="ghost" disabled={busy} onClick={() => setEditing(true)}>{t('assignProject')}</Button> },
+    ...(asset.versionAnalysis ? [{
+      id: 'arrival', label: t('arrivalAnalysis'),
+      value: asset.versionAnalysis.rows === null ? t('arrivalUnavailable') : `${t('arrivalComplete')} · ${t('metaRecords')} ${formatInt(asset.versionAnalysis.rows)}`,
+    }] : []),
     ...(asset.bundleId ? [{ id: 'bundle', label: t('paperBundle'), value: asset.bundleId, format: 'code' as const }] : []),
     ...(fields ? [
       { id: 'records', label: t('metaRecords'), value: formatInt(fields.report.rowCount) },
