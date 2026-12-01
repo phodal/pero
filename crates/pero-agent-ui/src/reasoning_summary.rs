@@ -473,7 +473,7 @@ fn models_block(
         .flex_col()
         .w_full()
         .px(px(skin.pad_x))
-        .py(px(8.))
+        .py(px(skin.models_y))
         .border_t(px(skin.border))
         .border_color(hue(skin.line));
     for index in 0..MODELS.len() {
@@ -688,7 +688,7 @@ fn foot_block(state: &ReasoningSummaryState, skin: &Skin, cx: &mut Context<Galle
         .gap(px(12.))
         .w_full()
         .px(px(skin.pad_x))
-        .py(px(10.))
+        .py(px(skin.foot_y))
         .border_t(px(skin.border))
         .border_color(hue(skin.line))
         .child(

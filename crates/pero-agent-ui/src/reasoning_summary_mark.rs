@@ -327,14 +327,14 @@ pub(crate) fn kinds_h(clock: f32, clean: bool) -> f32 {
 }
 
 pub(crate) fn detail_h(steps: usize) -> f32 {
-    if steps == 0 { 55. } else { 65. }
+    if steps == 0 { 51. } else { 61. }
 }
 
 pub(crate) fn list_h(rows: usize, border: f32) -> f32 {
     if rows == 0 {
         return 0.;
     }
-    border + 16. + rows as f32 * 30. + (rows - 1) as f32 * 2. + 2.
+    border + 16. + rows as f32 * 30. + (rows - 1) as f32 * 2.
 }
 
 fn js_fixed(x: f64, digits: u32) -> String {
@@ -710,6 +710,8 @@ pub(crate) struct Skin {
     pub(crate) pad_y: f32,
     pub(crate) bar: f32,
     pub(crate) bar_gap: f32,
+    pub(crate) models_y: f32,
+    pub(crate) foot_y: f32,
     pub(crate) seg_r: f32,
     pub(crate) icon_r: f32,
     pub(crate) row_r: f32,
@@ -742,6 +744,8 @@ pub(crate) fn skin(look: Look) -> Skin {
             pad_y: 14.,
             bar: 7.,
             bar_gap: 2.,
+            models_y: 8.,
+            foot_y: 10.,
             seg_r: 2.,
             icon_r: 5.,
             row_r: 6.,
@@ -771,6 +775,8 @@ pub(crate) fn skin(look: Look) -> Skin {
             pad_y: 16.,
             bar: 8.,
             bar_gap: 3.,
+            models_y: 16.,
+            foot_y: 16.,
             seg_r: 999.,
             icon_r: 999.,
             row_r: 10.,
@@ -972,8 +978,8 @@ mod checks {
         assert_eq!(MODELS[1].role, "Analyzing");
         assert_eq!(SOURCES[0].detail, "11 issues · 3 PRs");
         assert_eq!(SOURCES[3].detail, "Rate limit banner");
-        assert_eq!(list_h(6, 0.5), 208.5);
-        assert_eq!(list_h(5, 1.), 177.);
+        assert_eq!(list_h(6, 0.5), 206.5);
+        assert_eq!(list_h(5, 1.), 175.);
     }
 
     #[test]
