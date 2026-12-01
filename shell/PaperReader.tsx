@@ -1,5 +1,5 @@
-import { signal, View, WebView } from 'nsh';
-import { Action, DetailsSheet, DetailValue, ios, Label, MoreMenu } from './ui';
+import { signal, View, WebView, windowSize } from 'nsh';
+import { Action, colors, DetailsSheet, DetailValue, ios, Label, MoreMenu } from './ui';
 
 export type PaperSource = { html: string; digest: string; title?: string; id?: string; app?: string };
 
@@ -8,6 +8,7 @@ export function PaperReader(props: {
 }) {
   const details = signal(false);
   const error = signal(false);
+  const title = () => props.source.title ?? 'Paper';
   const sourceDetails = () => <>
     <If when={props.source.app}>{(app) => <DetailValue label="App" value={app()} />}</If>
     <If when={props.source.id}>{(id) => <DetailValue label="Paper ID" value={id()} />}</If>
@@ -15,7 +16,7 @@ export function PaperReader(props: {
   </>;
 
   return <View style={{ flex: 1, minHeight: 0 }}>
-    <If when={ios} else={
+    <If when={ios || windowSize().width < 760} else={
       <View style={{ gap: 8, padding: 12 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <View style={{ flex: 1, minWidth: 0 }}><Label text={props.source.title ?? props.source.id ?? 'Paper'} bold /></View>
@@ -27,12 +28,13 @@ export function PaperReader(props: {
         }>{sourceDetails()}</If>
       </View>
     }>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 }}>
-        <Action text={props.backLabel ?? '‹ Paper'} accessibilityLabel={props.backLabel ?? 'Back to Paper'} plain onPress={props.back} />
-        <If when={props.source.title}>{(title) =>
-          <View style={{ flex: 1, minWidth: 0 }}><Label text={title()} bold lines={1} /></View>
-        }</If>
-        <MoreMenu label="Paper actions" items={[{ id: 'source', label: 'Source details', icon: 'info.circle' }]}
+      <View style={{
+        flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8,
+        backgroundColor: colors().surface, borderBottomWidth: 1, borderColor: colors().border,
+      }}>
+        <Action text={props.backLabel ?? '‹ Paper'} accessibilityLabel={props.closeLabel ?? props.backLabel ?? 'Back to Paper'} plain onPress={props.back} />
+        <View style={{ flex: 1, minWidth: 0 }}><Label text={title()} bold lines={1} /></View>
+        <MoreMenu label="Reader actions" items={[{ id: 'source', label: 'Source details', icon: 'info.circle' }]}
           select={() => details.set(true)} />
       </View>
       <DetailsSheet title="Source details" open={details()} close={() => details.set(false)}>
