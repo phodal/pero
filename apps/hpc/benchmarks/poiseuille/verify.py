@@ -38,6 +38,9 @@ def verify(directory):
     recent = [DENSITY * (row[1] - row[2]) for row in samples[-5:]]
     steady_error = (max(recent) - min(recent)) / EXPECTED_PRESSURE
 
+    if not all(map(math.isfinite, (pressure, mass_error, pressure_error, inlet_error, steady_error))):
+        raise ValueError('Derived pressure and flow metrics must be finite')
+
     environment = dict(line.split('=', 1) for line in (directory / 'environment.txt').read_text().splitlines())
     nodes = set((directory / 'nodes.txt').read_text().splitlines())
     ranks = [line.split() for line in (directory / 'ranks.txt').read_text().splitlines()]

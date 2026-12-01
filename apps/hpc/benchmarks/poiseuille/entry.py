@@ -240,6 +240,10 @@ def probe():
     inspected = subprocess.run(['simpleFoam', '-help'], capture_output=True, text=True)
     if inspected.returncode:
         raise RuntimeError('OpenFOAM v1912 cannot load its runtime configuration')
+    help_text = inspected.stdout + inspected.stderr
+    observed = re.search(r'^Using:\s+OpenFOAM[^\n(]*\((\d+)\)', help_text, re.MULTILINE)
+    if observed is None or observed[1] != VERSION:
+        raise RuntimeError('The simpleFoam executable in PATH is not OpenFOAM v1912')
     print(f'OpenFOAM v{version}', flush=True)
 
 
