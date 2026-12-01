@@ -31,6 +31,10 @@ export type RemoteProtocol1 =
   | Claim
   | ClaimResult
   | LeaseIdentity
+  | RunConversation
+  | ConversationInput
+  | ConversationPoll
+  | ConversationDelivery
   | WorkerToolApprovalRequest
   | ToolApprovalReceipt
   | ToolApproval
@@ -121,6 +125,7 @@ export interface Task {
     | undefined;
 }
 export interface Run {
+  conversation?: boolean;
   id: Id;
   task_id: Id;
   generation: number;
@@ -329,6 +334,81 @@ export interface ClaimResult {
 export interface LeaseIdentity {
   generation: number;
   instance_id: Id;
+}
+export interface RunConversation {
+  session_id: string;
+  turn: number;
+  can_reply: boolean;
+  messages: ConversationMessage[];
+}
+export interface ConversationMessage {
+  request_id: Id;
+  kind: "reply" | "finish";
+  text: string;
+  turn: number;
+  delivery: "accepted" | "unknown" | "delivered";
+  [k: string]:
+    | {
+        [k: string]: unknown | undefined;
+      }
+    | Id
+    | "reply"
+    | "finish"
+    | number
+    | "accepted"
+    | "unknown"
+    | "delivered"
+    | undefined;
+}
+export interface ConversationInput {
+  request_id: Id;
+  kind: "reply" | "finish";
+  text: string;
+  session_id: Id;
+  turn: number;
+  [k: string]:
+    | {
+        [k: string]: unknown | undefined;
+      }
+    | Id
+    | "reply"
+    | "finish"
+    | number
+    | undefined;
+}
+export interface ConversationPoll {
+  generation: number;
+  instance_id: Id;
+  session_id: Id;
+  turn: number;
+  previous_id?: Id;
+  [k: string]:
+    | {
+        [k: string]: unknown | undefined;
+      }
+    | number
+    | Id
+    | undefined;
+}
+export interface ConversationDelivery {
+  session_id: Id;
+  turn: number;
+  previous_id?: Id;
+  action: ConversationAction | null;
+  [k: string]:
+    | {
+        [k: string]: unknown | undefined;
+      }
+    | Id
+    | number
+    | ConversationAction
+    | null
+    | undefined;
+}
+export interface ConversationAction {
+  request_id: Id;
+  kind: "reply" | "finish";
+  text: string;
 }
 export interface WorkerToolApprovalRequest {
   generation: number;

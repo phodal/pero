@@ -241,6 +241,246 @@
         ]
       }
     },
+    "ConversationAction": {
+      "title": "ConversationAction",
+      "type": "object",
+      "properties": {
+        "request_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "reply"
+            },
+            {
+              "type": "string",
+              "const": "finish"
+            }
+          ]
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 8192
+        }
+      },
+      "required": [
+        "request_id",
+        "kind",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "ConversationDelivery": {
+      "title": "ConversationDelivery",
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "turn": {
+          "type": "integer"
+        },
+        "previous_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "action": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConversationAction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "session_id",
+        "turn",
+        "action"
+      ],
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "not": {}
+          },
+          {
+            "not": {}
+          }
+        ]
+      }
+    },
+    "ConversationInput": {
+      "title": "ConversationInput",
+      "type": "object",
+      "properties": {
+        "request_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "reply"
+            },
+            {
+              "type": "string",
+              "const": "finish"
+            }
+          ]
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 8192
+        },
+        "session_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "turn": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "request_id",
+        "kind",
+        "text",
+        "session_id",
+        "turn"
+      ],
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "not": {}
+          },
+          {
+            "not": {}
+          }
+        ]
+      }
+    },
+    "ConversationMessage": {
+      "title": "ConversationMessage",
+      "type": "object",
+      "properties": {
+        "request_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "reply"
+            },
+            {
+              "type": "string",
+              "const": "finish"
+            }
+          ]
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 8192
+        },
+        "turn": {
+          "type": "integer"
+        },
+        "delivery": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "accepted"
+            },
+            {
+              "type": "string",
+              "const": "unknown"
+            },
+            {
+              "type": "string",
+              "const": "delivered"
+            }
+          ]
+        }
+      },
+      "required": [
+        "request_id",
+        "kind",
+        "text",
+        "turn",
+        "delivery"
+      ],
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "not": {}
+          },
+          {
+            "not": {}
+          }
+        ]
+      }
+    },
+    "ConversationPoll": {
+      "title": "ConversationPoll",
+      "type": "object",
+      "properties": {
+        "generation": {
+          "type": "integer"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "session_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "turn": {
+          "type": "integer"
+        },
+        "previous_id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "generation",
+        "instance_id",
+        "session_id",
+        "turn"
+      ],
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "not": {}
+          },
+          {
+            "not": {}
+          },
+          {
+            "not": {}
+          }
+        ]
+      }
+    },
+    "ConversationReview": {
+      "title": "ConversationReview",
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "turn": {
+          "type": "integer"
+        },
+        "previous_id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "session_id",
+        "turn"
+      ],
+      "additionalProperties": false
+    },
     "Detail": {
       "title": "Detail",
       "type": "object",
@@ -972,6 +1212,18 @@
           "$ref": "#/$defs/LeaseIdentity"
         },
         {
+          "$ref": "#/$defs/RunConversation"
+        },
+        {
+          "$ref": "#/$defs/ConversationInput"
+        },
+        {
+          "$ref": "#/$defs/ConversationPoll"
+        },
+        {
+          "$ref": "#/$defs/ConversationDelivery"
+        },
+        {
           "$ref": "#/$defs/WorkerToolApprovalRequest"
         },
         {
@@ -1152,6 +1404,9 @@
       "title": "Run",
       "type": "object",
       "properties": {
+        "conversation": {
+          "type": "boolean"
+        },
         "id": {
           "$ref": "#/$defs/Id"
         },
@@ -1209,6 +1464,34 @@
         "generation",
         "status",
         "spec"
+      ],
+      "additionalProperties": false
+    },
+    "RunConversation": {
+      "title": "RunConversation",
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "type": "string"
+        },
+        "turn": {
+          "type": "integer"
+        },
+        "can_reply": {
+          "type": "boolean"
+        },
+        "messages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConversationMessage"
+          }
+        }
+      },
+      "required": [
+        "session_id",
+        "turn",
+        "can_reply",
+        "messages"
       ],
       "additionalProperties": false
     },
