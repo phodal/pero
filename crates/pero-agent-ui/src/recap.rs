@@ -6,6 +6,7 @@
 //! - `recap.phases` – per-event card phase (`refund`, `merge`, `sync`, `tickets`, `stale`, `triage`)
 //! - `recap.working` / `recap.working_ms` – in-flight primary action (Approve / Merge / Retry)
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::prelude::*;
@@ -15,8 +16,10 @@ use super::gallery::Gallery;
 use crate::look::Look;
 
 const REPLAY_MS: f32 = 1800.0;
-const CHART_W: f32 = 688.0;
 const CHART_H: f32 = 96.0;
+/// Content width of the 720px frame. Clean pads 16; Default pads 4 then 16.
+const CHART_CLEAN: f32 = 688.0;
+const CHART_DEFAULT: f32 = 680.0;
 const SIGMA: f32 = 0.022;
 const CARD_LIMIT: usize = 3;
 
@@ -174,6 +177,29 @@ fn hue(c: u32) -> Hsla {
     rgba(c).into()
 }
 
+fn nums() -> FontFeatures {
+    FontFeatures(Arc::new(vec![("tnum".into(), 1)]))
+}
+
+/// `0 0 0 0.5px rgba(0,0,0,.06), 0 1px 1px -1px rgba(0,0,0,.1), 0 1px 2px rgba(0,0,0,.05)`.
+fn clean_shadow() -> Vec<BoxShadow> {
+    vec![
+        BoxShadow::new(px(0.), px(0.), hue(0x0000000f)).spread_radius(px(0.5)),
+        BoxShadow::new(px(0.), px(1.), hue(0x0000001a))
+            .blur_radius(px(1.))
+            .spread_radius(px(-1.)),
+        BoxShadow::new(px(0.), px(1.), hue(0x0000000d)).blur_radius(px(2.)),
+    ]
+}
+
+/// `0 0 0 1px #ececec, 0 1px 2px rgba(0,0,0,.04)`.
+fn default_ring() -> Vec<BoxShadow> {
+    vec![
+        BoxShadow::new(px(0.), px(0.), hue(0xecececff)).spread_radius(px(1.)),
+        BoxShadow::new(px(0.), px(1.), hue(0x0000000a)).blur_radius(px(2.)),
+    ]
+}
+
 fn replay_progress(ms: f32) -> f32 {
     let i = (ms / REPLAY_MS).min(1.);
     1. - (1. - i).powi(3)
@@ -229,6 +255,8 @@ impl RecapState {
 
 struct Skin {
     default: bool,
+    chart_w: f32,
+    root_size: f32,
     card: Hsla,
     tray: Hsla,
     lane: Hsla,
@@ -248,9 +276,16 @@ struct Skin {
     dot: Hsla,
     dot_needs: Hsla,
     dot_failed: Hsla,
+    dot_px: f32,
+    dot_ring: f32,
+    hot_scale: f32,
     cursor: Hsla,
     tip_bg: Hsla,
     tip_text: Hsla,
+    tip_px: f32,
+    tip_h: f32,
+    tip_radius: f32,
+    tip_size: f32,
     ok: Hsla,
     ok_bg: Hsla,
     failed: Hsla,
@@ -259,15 +294,83 @@ struct Skin {
     main_hover: Hsla,
     hover_card: Hsla,
     shadow: Vec<BoxShadow>,
-    ring: Hsla,
+    hot_shadow: Vec<BoxShadow>,
+    main_shadow: Vec<BoxShadow>,
+    main_hover_shadow: Vec<BoxShadow>,
+    mark_shadow: Vec<BoxShadow>,
     btn_h: f32,
+    since_size: f32,
+    pill_px: f32,
+    pill_h: f32,
+    pill_size: f32,
+    counts_x: f32,
+    counts_pt: f32,
+    counts_size: f32,
+    counts_weight: FontWeight,
+    kind: f32,
+    lane_kind_w: f32,
+    lane_kind_h: f32,
+    ends_size: f32,
+    board_mt: f32,
+    head_h: f32,
+    head_pl: f32,
+    head_pr: f32,
+    head_size: f32,
+    head_color: Hsla,
+    badge_min: f32,
+    badge_h: f32,
+    badge_px: f32,
+    badge_radius: f32,
+    badge_size: f32,
+    card_pt: f32,
+    card_pr: f32,
+    card_pb: f32,
+    card_pl: f32,
+    top_h: f32,
+    title_size: f32,
+    mark: f32,
+    mark_radius: f32,
+    mark_font: f32,
+    mark_weight: FontWeight,
+    check: f32,
+    meta_pl: f32,
+    detail_size: f32,
+    tag_px: f32,
+    tag_h: f32,
+    tag_size: f32,
+    time_size: f32,
+    btn_px: f32,
+    btn_radius: f32,
+    btn_size: f32,
+    btn_gap: f32,
+    main_px: f32,
+    btn_color: Hsla,
+    btn_hover: Hsla,
+    disabled: f32,
+    status_size: f32,
+    state_px: f32,
+    state_h: f32,
+    state_size: f32,
+    state_radius: f32,
+    off_bg: Hsla,
+    off_ink: Hsla,
 }
 
 fn skin(look: Look) -> Skin {
     let default = look == Look::Default;
+    let text = hue(if default { 0x6b6b6bff } else { 0x0000009c });
+    let muted = hue(if default { 0x8a8a8aff } else { 0x00000073 });
+    let card = hue(0xffffffff);
+    let shadow = if default {
+        default_ring()
+    } else {
+        clean_shadow()
+    };
     Skin {
         default,
-        card: hue(0xffffffff),
+        chart_w: if default { CHART_DEFAULT } else { CHART_CLEAN },
+        root_size: if default { 14. } else { 13. },
+        card,
         tray: hue(if default { 0xf0f0f0ff } else { 0xffffffff }),
         lane: hue(if default { 0x00000000 } else { 0xf4f4f5ff }),
         lane_gap: if default { 4. } else { 8. },
@@ -277,8 +380,8 @@ fn skin(look: Look) -> Skin {
         lane_pad: if default { 0. } else { 4. },
         strong: hue(if default { 0x171717ff } else { 0x000000ff }),
         ink: hue(if default { 0x171717ff } else { 0x000000e0 }),
-        text: hue(if default { 0x6b6b6bff } else { 0x0000009c }),
-        muted: hue(if default { 0x8a8a8aff } else { 0x00000073 }),
+        text,
+        muted,
         faint: hue(if default { 0xb5b5b5ff } else { 0x00000045 }),
         grid: hue(if default { 0xf0f0f0ff } else { 0x0000000b }),
         stroke: hue(if default { 0x8a8a8aff } else { 0x0000006b }),
@@ -286,9 +389,17 @@ fn skin(look: Look) -> Skin {
         dot: hue(if default { 0x525252ff } else { 0x0000008c }),
         dot_needs: hue(if default { 0xe6730eff } else { 0xf28a2eff }),
         dot_failed: hue(if default { 0xb25e00ff } else { 0xf04438ff }),
+        dot_px: if default { 6. } else { 5. },
+        dot_ring: if default { 2. } else { 1.5 },
+        hot_scale: if default { 1.5 } else { 1.6 },
         cursor: hue(if default { 0xd4d4d4ff } else { 0x00000038 }),
-        tip_bg: hue(0x171717ff),
+        tip_bg: hue(if default { 0x171717ff } else { 0x18181bff }),
         tip_text: hue(0xfafafaff),
+        tip_px: if default { 9. } else { 8. },
+        // padding-block + line-height 16. The line box fills that control.
+        tip_h: if default { 24. } else { 22. },
+        tip_radius: if default { 8. } else { 6. },
+        tip_size: if default { 12. } else { 11.5 },
         ok: hue(0x1e8a4fff),
         ok_bg: hue(if default { 0xe6f6edff } else { 0x5fc88a1a }),
         failed: hue(if default { 0xb25e00ff } else { 0xf04438ff }),
@@ -296,9 +407,102 @@ fn skin(look: Look) -> Skin {
         main_ink: hue(if default { 0xffffffff } else { 0x000000e0 }),
         main_hover: hue(if default { 0x2e2e2eff } else { 0xffffffff }),
         hover_card: hue(if default { 0xffffffff } else { 0xfafafaff }),
-        shadow: vec![BoxShadow::new(px(0.), px(1.), hue(0x00000014)).blur_radius(px(2.))],
-        ring: hue(if default { 0xecececff } else { 0x0000000f }),
+        hot_shadow: if default {
+            vec![
+                BoxShadow::new(px(0.), px(0.), hue(0xdcdcdcff)).spread_radius(px(1.)),
+                BoxShadow::new(px(0.), px(2.), hue(0x0000000d)).blur_radius(px(6.)),
+            ]
+        } else {
+            vec![
+                BoxShadow::new(px(0.), px(0.), hue(0x0000001a)).spread_radius(px(0.5)),
+                BoxShadow::new(px(0.), px(1.), hue(0x0000000f)).blur_radius(px(3.)),
+            ]
+        },
+        main_shadow: if default {
+            vec![BoxShadow::new(px(0.), px(1.), hue(0x0000001f)).blur_radius(px(2.))]
+        } else {
+            clean_shadow()
+        },
+        main_hover_shadow: if default {
+            vec![BoxShadow::new(px(0.), px(1.), hue(0x0000001f)).blur_radius(px(2.))]
+        } else {
+            vec![
+                BoxShadow::new(px(0.), px(0.), hue(0x0000001f)).spread_radius(px(0.5)),
+                BoxShadow::new(px(0.), px(1.), hue(0x00000014)).blur_radius(px(3.)),
+            ]
+        },
+        mark_shadow: if default {
+            vec![BoxShadow::new(px(0.), px(0.), hue(0xecececff))
+                .spread_radius(px(1.))
+                .inset()]
+        } else {
+            clean_shadow()
+        },
+        shadow,
         btn_h: if default { 28. } else { 24. },
+        since_size: if default { 12.5 } else { 12. },
+        pill_px: if default { 7. } else { 6. },
+        pill_h: if default { 20. } else { 18. },
+        pill_size: if default { 12. } else { 11.5 },
+        counts_x: if default { 14. } else { 12. },
+        counts_pt: if default { 3. } else { 4. },
+        counts_size: if default { 12.5 } else { 12. },
+        counts_weight: if default {
+            FontWeight::SEMIBOLD
+        } else {
+            FontWeight::MEDIUM
+        },
+        kind: if default { 15. } else { 14. },
+        lane_kind_w: if default { 20. } else { 18. },
+        lane_kind_h: if default { 15. } else { 14. },
+        ends_size: if default { 11. } else { 10.5 },
+        board_mt: if default { 4. } else { 14. },
+        head_h: if default { 38. } else { 32. },
+        head_pl: if default { 10. } else { 9. },
+        head_pr: if default { 12. } else { 10. },
+        head_size: if default { 13. } else { 11.5 },
+        head_color: if default { text } else { muted },
+        badge_min: if default { 22. } else { 20. },
+        badge_h: if default { 20. } else { 18. },
+        badge_px: if default { 6. } else { 5. },
+        badge_radius: if default { 999. } else { 6. },
+        badge_size: if default { 11.5 } else { 11. },
+        card_pt: if default { 10. } else { 9. },
+        card_pr: if default { 12. } else { 10. },
+        card_pb: if default { 10. } else { 9. },
+        card_pl: if default { 10. } else { 9. },
+        top_h: if default { 22. } else { 20. },
+        title_size: if default { 13.5 } else { 13. },
+        mark: if default { 20. } else { 18. },
+        mark_radius: if default { 6. } else { 5. },
+        mark_font: if default { 10.5 } else { 10. },
+        mark_weight: if default {
+            FontWeight::SEMIBOLD
+        } else {
+            FontWeight::MEDIUM
+        },
+        check: if default { 12. } else { 11. },
+        meta_pl: if default { 28. } else { 26. },
+        detail_size: if default { 12.5 } else { 12. },
+        tag_px: if default { 6. } else { 5. },
+        tag_h: if default { 18. } else { 16. },
+        tag_size: if default { 11. } else { 10.5 },
+        time_size: if default { 11.5 } else { 11. },
+        btn_px: if default { 10. } else { 8. },
+        btn_radius: if default { 8. } else { 6. },
+        btn_size: if default { 12.5 } else { 12. },
+        btn_gap: if default { 6. } else { 5. },
+        main_px: if default { 10. } else { 9. },
+        btn_color: if default { text } else { muted },
+        btn_hover: hue(if default { 0xf4f4f4ff } else { 0x0000000a }),
+        disabled: if default { 0.7 } else { 0.6 },
+        status_size: if default { 12.5 } else { 12. },
+        state_px: if default { 8. } else { 6. },
+        state_h: if default { 22. } else { 20. },
+        state_size: if default { 12. } else { 11.5 },
+        state_radius: if default { 999. } else { 5. },
+        off_bg: hue(if default { 0xf4f4f4ff } else { 0x0000000d }),
+        off_ink: if default { text } else { muted },
     }
 }
 
@@ -334,7 +538,8 @@ pub(super) fn recap_view(state: &RecapState, look: Look, cx: &mut Context<Galler
         div()
             .w(px(720.))
             .font_family("Inter")
-            .text_size(px(13.))
+            .text_size(px(skin.root_size))
+            .line_height(px(20.))
             .text_color(skin.text)
             .p(px(4.))
             .rounded(px(20.))
@@ -353,7 +558,8 @@ pub(super) fn recap_view(state: &RecapState, look: Look, cx: &mut Context<Galler
             .id("agent-recap-root")
             .w(px(720.))
             .font_family("Inter")
-            .text_size(px(13.))
+            .text_size(px(skin.root_size))
+            .line_height(px(20.))
             .text_color(skin.text)
             .p(px(16.))
             .pb(px(12.))
@@ -374,12 +580,14 @@ fn recap_header(skin: &Skin, done: usize, needs: usize, failed: usize) -> impl I
         .flex_wrap()
         .items_start()
         .justify_between()
-        .gap(px(16.))
+        .gap_x(px(16.))
+        .gap_y(px(8.))
         .child(
             div()
                 .child(
                     div()
                         .text_size(px(15.))
+                        .line_height(px(if skin.default { 22. } else { 24. }))
                         .font_weight(if skin.default {
                             FontWeight::SEMIBOLD
                         } else {
@@ -394,17 +602,24 @@ fn recap_header(skin: &Skin, done: usize, needs: usize, failed: usize) -> impl I
                         .flex()
                         .items_center()
                         .gap(px(6.))
-                        .text_size(px(12.))
+                        .text_size(px(skin.since_size))
+                        .line_height(px(18.))
                         .text_color(skin.muted)
+                        .font_features(nums())
                         .child("Since 6:40 PM")
                         .child(
                             div()
-                                .px(px(6.))
+                                .h(px(skin.pill_h))
+                                .px(px(skin.pill_px))
+                                .line_height(px(skin.pill_h))
+                                .flex()
+                                .items_center()
                                 .rounded(px(if skin.default { 6. } else { 5. }))
                                 .bg(hue(if skin.default { 0xf4f4f4ff } else { 0x0000000d }))
-                                .text_size(px(11.5))
+                                .text_size(px(skin.pill_size))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(skin.text)
+                                .font_features(nums())
                                 .child("13h 30m"),
                         ),
                 ),
@@ -413,9 +628,11 @@ fn recap_header(skin: &Skin, done: usize, needs: usize, failed: usize) -> impl I
             div()
                 .flex()
                 .flex_wrap()
-                .gap(px(12.))
-                .pt(px(4.))
-                .text_size(px(12.))
+                .gap_x(px(skin.counts_x))
+                .gap_y(px(4.))
+                .pt(px(skin.counts_pt))
+                .text_size(px(skin.counts_size))
+                .line_height(px(16.))
                 .text_color(skin.muted)
                 .children(
                     ["done", "needs", "failed"]
@@ -427,22 +644,39 @@ fn recap_header(skin: &Skin, done: usize, needs: usize, failed: usize) -> impl I
                                 .flex()
                                 .items_center()
                                 .gap(px(5.))
-                                .child(kind_glyph(k, skin.muted))
+                                .child(kind_glyph(k, skin.muted, skin.kind, skin.kind))
                                 .child(
                                     div()
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .text_color(skin.ink)
-                                        .child(format!("{n} {suffix}")),
+                                        .flex()
+                                        .items_center()
+                                        .line_height(px(16.))
+                                        .font_features(nums())
+                                        .child(
+                                            div()
+                                                .font_weight(skin.counts_weight)
+                                                .text_color(skin.ink)
+                                                .line_height(px(16.))
+                                                .child(n.to_string()),
+                                        )
+                                        .child(
+                                            div()
+                                                .line_height(px(16.))
+                                                .text_color(skin.muted)
+                                                .child(format!(" {suffix}")),
+                                        ),
                                 )
                         }),
                 ),
         )
 }
 
-fn kind_glyph(kind: &str, color: Hsla) -> impl IntoElement {
+fn kind_glyph(kind: &str, color: Hsla, w: f32, h: f32) -> impl IntoElement {
     div()
-        .size(px(14.))
-        .text_size(px(11.))
+        .w(px(w))
+        .h(px(h))
+        .flex_none()
+        .text_size(px(h))
+        .line_height(px(h))
         .text_color(color)
         .flex()
         .items_center()
@@ -459,8 +693,10 @@ fn time_ends(skin: &Skin) -> impl IntoElement {
         .mt(px(4.))
         .flex()
         .justify_between()
-        .text_size(px(10.5))
+        .text_size(px(skin.ends_size))
+        .line_height(px(14.))
         .text_color(skin.faint)
+        .font_features(nums())
         .child("6:40 PM")
         .child("8:10 AM")
 }
@@ -472,11 +708,16 @@ fn chart_block(
     cx: &mut Context<Gallery>,
 ) -> AnyElement {
     let chart = &state.chart;
-    let clip_w = progress * CHART_W;
+    let chart_w = skin.chart_w;
+    let clip_w = progress * chart_w;
     let pts = chart.pts.clone();
     let area = skin.area;
     let stroke = skin.stroke;
     let grid = skin.grid;
+    let dot_base = skin.dot_px;
+    let dot_ring = skin.dot_ring;
+    let hot_scale = skin.hot_scale;
+    let card_bg = skin.card;
 
     let mut dot_elems = Vec::new();
     for (i, event) in EVENTS.iter().enumerate() {
@@ -493,22 +734,19 @@ fn chart_block(
             Kind::Failed => skin.dot_failed,
             Kind::Done => skin.dot,
         };
-        let x = event.t * CHART_W;
+        let x = event.t * chart_w;
         let y = y_at(chart, event.t) * CHART_H;
         let id = event.id;
         let t = event.t;
-        let dot_base = if skin.default { 6. } else { 5. };
         dot_elems.push(
             div()
                 .id(format!("recap-dot-{id}"))
                 .absolute()
-                .left(px(x))
-                .top(px(y))
+                .left(px(x - dot_base * 0.5))
+                .top(px(y - dot_base * 0.5))
                 .size(px(dot_base))
                 .rounded_full()
                 .bg(dot_color)
-                .border_2()
-                .border_color(skin.card)
                 .cursor_pointer()
                 .on_hover(cx.listener(move |this, hovered, _, cx| {
                     if *hovered {
@@ -524,11 +762,22 @@ fn chart_block(
                     Animation::new(Duration::from_millis(360)),
                     move |el, delta| {
                         let factor = if on {
-                            (0.4 + 0.6 * delta) * if hot { 1.6 } else { 1. }
+                            delta * if hot { hot_scale } else { 1. }
                         } else {
                             0.
                         };
-                        el.size(px(dot_base * factor))
+                        let size = dot_base * factor;
+                        let el = el
+                            .left(px(x - size * 0.5))
+                            .top(px(y - size * 0.5))
+                            .size(px(size));
+                        if factor > 0.01 {
+                            el.shadow(vec![
+                                BoxShadow::new(px(0.), px(0.), card_bg).spread_radius(px(dot_ring))
+                            ])
+                        } else {
+                            el
+                        }
                     },
                 )
                 .into_any_element(),
@@ -541,14 +790,20 @@ fn chart_block(
         .map(|event| {
             div()
                 .absolute()
-                .left(px(event.t * CHART_W))
-                .top(px(y_at(chart, event.t) * CHART_H - 12.))
+                .left(px(event.t * chart_w))
+                .top(px(y_at(chart, event.t) * CHART_H - 12. - skin.tip_h))
                 .max_w(px(280.))
-                .px(px(8.))
-                .py(px(3.))
-                .rounded(px(6.))
+                .h(px(skin.tip_h))
+                .px(px(skin.tip_px))
+                .line_height(px(skin.tip_h))
+                .flex()
+                .items_center()
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis()
+                .rounded(px(skin.tip_radius))
                 .bg(skin.tip_bg)
-                .text_size(px(11.5))
+                .text_size(px(skin.tip_size))
                 .text_color(skin.tip_text)
                 .child(format!("{} · {}", event.time, event.title))
                 .with_animation(
@@ -564,7 +819,7 @@ fn chart_block(
             .absolute()
             .top_0()
             .bottom_0()
-            .left(px(x * CHART_W))
+            .left(px(x * chart_w - 0.5))
             .w(px(1.))
             .bg(skin.cursor)
             .into_any_element()
@@ -574,13 +829,17 @@ fn chart_block(
         .relative()
         .h(px(CHART_H))
         .mt(px(14.))
+        .cursor(CursorStyle::Crosshair)
         .child(
-            div()
-                .absolute()
-                .inset_0()
-                .border_t_1()
-                .border_b_1()
-                .border_color(skin.grid),
+            canvas(
+                |_, _, _| {},
+                move |bounds, _, window, _| paint_grid(bounds, grid, window),
+            )
+            .absolute()
+            .top_0()
+            .left_0()
+            .w(px(chart_w))
+            .h(px(CHART_H)),
         )
         .child(
             div()
@@ -594,23 +853,20 @@ fn chart_block(
                     canvas(
                         |_, _, _| {},
                         move |bounds, _, window, _| {
-                            paint_chart(bounds, &pts, clip_w, area, stroke, grid, window)
+                            paint_chart(bounds, &pts, clip_w, area, stroke, window)
                         },
                     )
-                    .w(px(CHART_W))
+                    .w(px(chart_w))
                     .h(px(CHART_H)),
                 ),
         )
         .child(
-            canvas(
-                |_, _, _| {},
-                move |bounds, _, window, _| paint_grid(bounds, grid, window),
-            )
-            .absolute()
-            .top_0()
-            .left_0()
-            .w(px(CHART_W))
-            .h(px(CHART_H)),
+            div()
+                .absolute()
+                .inset_0()
+                .border_t_1()
+                .border_b_1()
+                .border_color(skin.grid),
         )
         .children(cursor.into_iter())
         .children(dot_elems)
@@ -622,14 +878,24 @@ fn paint_grid(bounds: Bounds<Pixels>, grid: Hsla, window: &mut Window) {
     let origin = bounds.origin;
     let w = bounds.size.width;
     let h = bounds.size.height;
-    for row in 1..=3 {
-        let y = origin.y + h * (row as f32 / 4.);
+    let mut hair = |x0, y0, x1, y1| {
         let mut path = PathBuilder::stroke(px(1.));
-        path.move_to(point(origin.x, y));
-        path.line_to(point(origin.x + w, y));
+        path.move_to(point(x0, y0));
+        path.line_to(point(x1, y1));
         if let Ok(path) = path.build() {
             window.paint_path(path, grid);
         }
+    };
+    for row in 1..=3 {
+        let y = origin.y + h * (row as f32 / 4.);
+        hair(origin.x, y, origin.x + w, y);
+    }
+    // Hour marks from 6:40 PM to 8:10 AM (810 minutes). First hour is 7:00 PM.
+    let mut minute = 20.;
+    while minute < 810. {
+        let x = origin.x + w * (minute / 810.);
+        hair(x, origin.y, x, origin.y + h);
+        minute += 60.;
     }
 }
 
@@ -639,7 +905,6 @@ fn paint_chart(
     clip_w: f32,
     area: Hsla,
     stroke: Hsla,
-    grid: Hsla,
     window: &mut Window,
 ) {
     let origin = bounds.origin;
@@ -648,8 +913,8 @@ fn paint_chart(
     if pts.is_empty() {
         return;
     }
-    paint_grid(bounds, grid, window);
-    let p = |t: f32, y: f32| point(origin.x + w * t, origin.y + h * (1. - y));
+    // Stored y is the viewBox fraction from the top (0 at the top).
+    let p = |t: f32, y: f32| point(origin.x + w * t, origin.y + h * y);
     let mut fill = PathBuilder::fill();
     fill.move_to(p(pts[0].0, pts[0].1));
     for pair in pts.windows(2) {
@@ -661,9 +926,23 @@ fn paint_chart(
     fill.line_to(point(origin.x + w, origin.y + h));
     fill.line_to(point(origin.x, origin.y + h));
     if let Ok(path) = fill.build() {
-        window.paint_path(path, area);
+        let fade = linear_gradient(
+            180.,
+            LinearColorStop {
+                color: area,
+                percentage: 0.,
+            },
+            LinearColorStop {
+                color: area.opacity(0.),
+                percentage: 1.,
+            },
+        );
+        window.paint_path(path, fade);
     }
     let mut line = PathBuilder::stroke(px(1.5));
+    if let PathStyle::Stroke(opt) = &mut line.style {
+        opt.line_join = LineJoin::Round;
+    }
     line.move_to(p(pts[0].0, pts[0].1));
     for pair in pts.windows(2) {
         let (t0, y0) = pair[0];
@@ -690,7 +969,7 @@ fn board(state: &RecapState, progress: f32, skin: &Skin, cx: &mut Context<Galler
         row.push(div().flex_1().min_w_0().child(lane).into_any_element());
     }
     div()
-        .mt(px(14.))
+        .mt(px(skin.board_mt))
         .flex()
         .gap(px(skin.lane_gap))
         .children(row)
@@ -734,6 +1013,7 @@ fn lane_column(
                 .items_center()
                 .justify_center()
                 .text_size(px(12.))
+                .line_height(px(20.))
                 .text_color(skin.faint)
                 .child(empty)
                 .into_any_element(),
@@ -754,19 +1034,23 @@ fn lane_column(
         .bg(skin.lane)
         .child(
             div()
-                .h(px(if skin.default { 38. } else { 32. }))
-                .px(px(10.))
+                .h(px(skin.head_h))
+                .pl(px(skin.head_pl))
+                .pr(px(skin.head_pr))
                 .flex()
                 .items_center()
                 .justify_between()
-                .text_size(px(if skin.default { 13. } else { 11.5 }))
+                .text_size(px(skin.head_size))
+                .line_height(px(skin.head_h))
                 .font_weight(FontWeight::MEDIUM)
-                .text_color(skin.muted)
+                .text_color(skin.head_color)
                 .child(
                     div()
                         .flex()
                         .items_center()
                         .gap(px(8.))
+                        .line_height(px(skin.head_h))
+                        .text_color(skin.head_color)
                         .child(kind_glyph(
                             match kind {
                                 Kind::Needs => "needs",
@@ -774,21 +1058,26 @@ fn lane_column(
                                 Kind::Done => "done",
                             },
                             skin.muted,
+                            skin.lane_kind_w,
+                            skin.lane_kind_h,
                         ))
                         .child(label),
                 )
                 .child(
                     div()
-                        .min_w(px(20.))
-                        .h(px(18.))
-                        .px(px(5.))
-                        .rounded(px(if skin.default { 999. } else { 6. }))
+                        .min_w(px(skin.badge_min))
+                        .h(px(skin.badge_h))
+                        .px(px(skin.badge_px))
+                        .line_height(px(skin.badge_h))
+                        .rounded(px(skin.badge_radius))
                         .bg(hue(if skin.default { 0x0000000f } else { 0xa651f00f }))
                         .flex()
                         .items_center()
                         .justify_center()
-                        .text_size(px(11.))
+                        .text_size(px(skin.badge_size))
+                        .font_weight(FontWeight::MEDIUM)
                         .text_color(skin.text)
+                        .font_features(nums())
                         .child(open_count.to_string()),
                 ),
         )
@@ -814,16 +1103,21 @@ fn event_card(
     let id = event.id;
     let t = event.t;
 
+    let card_shadow = if hot {
+        skin.hot_shadow.clone()
+    } else {
+        skin.shadow.clone()
+    };
     let mut card = div()
         .id(format!("recap-card-{id}"))
         .h(px(skin.card_h))
-        .px(px(10.))
-        .py(px(9.))
+        .pt(px(skin.card_pt))
+        .pr(px(skin.card_pr))
+        .pb(px(skin.card_pb))
+        .pl(px(skin.card_pl))
         .rounded(px(skin.card_radius))
         .bg(if hot { skin.hover_card } else { skin.card })
-        .shadow(skin.shadow.clone())
-        .border_1()
-        .border_color(skin.ring)
+        .shadow(card_shadow)
         .on_hover(cx.listener(move |this, hovered, _, cx| {
             if *hovered {
                 this.recap.hover = Some(id);
@@ -837,36 +1131,48 @@ fn event_card(
             format!("recap-card-{id}"),
             Animation::new(Duration::from_millis(420)),
             move |el, delta| {
-                let on = if visible { 0.15 + 0.85 * delta } else { 0. };
-                el.opacity(on)
+                let fade = if visible {
+                    (delta * (420. / 320.)).min(1.)
+                } else {
+                    0.
+                };
+                el.opacity(fade)
                     .mt(px(if visible { (1. - delta) * 4. } else { 4. }))
             },
         );
 
+    let mark_ink = if event.mark == "G" {
+        skin.strong
+    } else {
+        hue(event.mark_color)
+    };
     let mark = if resolved {
         div()
-            .size(px(18.))
-            .rounded(px(5.))
+            .size(px(skin.mark))
+            .rounded(px(skin.mark_radius))
             .bg(skin.ok_bg)
+            .overflow_hidden()
             .flex()
             .items_center()
             .justify_center()
-            .text_size(px(11.))
+            .text_size(px(skin.check))
+            .line_height(px(skin.mark))
             .text_color(skin.ok)
             .child("✓")
     } else {
         div()
-            .size(px(18.))
-            .rounded(px(5.))
+            .size(px(skin.mark))
+            .rounded(px(skin.mark_radius))
             .bg(skin.card)
-            .border_1()
-            .border_color(skin.ring)
+            .shadow(skin.mark_shadow.clone())
+            .overflow_hidden()
             .flex()
             .items_center()
             .justify_center()
-            .text_size(px(10.))
-            .font_weight(FontWeight::MEDIUM)
-            .text_color(hue(event.mark_color))
+            .text_size(px(skin.mark_font))
+            .line_height(px(skin.mark))
+            .font_weight(skin.mark_weight)
+            .text_color(mark_ink)
             .child(event.mark)
     };
 
@@ -896,7 +1202,12 @@ fn event_card(
                 foot.push(
                     div()
                         .flex_1()
-                        .text_size(px(12.))
+                        .min_w_0()
+                        .overflow_hidden()
+                        .text_ellipsis()
+                        .whitespace_nowrap()
+                        .text_size(px(skin.status_size))
+                        .line_height(px(skin.btn_h))
                         .text_color(skin.muted)
                         .child(if lane == Kind::Failed {
                             "Retrying…"
@@ -921,25 +1232,34 @@ fn event_card(
     }
 
     card.child(
-        div().flex().items_center().gap(px(8.)).child(mark).child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .text_size(px(13.))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(if resolved || undone {
-                    skin.muted
-                } else {
-                    skin.ink
-                })
-                .text_ellipsis()
-                .child(event.title),
-        ),
+        div()
+            .h(px(skin.top_h))
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .child(mark)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_size(px(skin.title_size))
+                    .line_height(px(skin.top_h))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(if resolved || undone {
+                        skin.muted
+                    } else {
+                        skin.ink
+                    })
+                    .text_ellipsis()
+                    .whitespace_nowrap()
+                    .child(event.title),
+            ),
     )
     .child(
         div()
             .mt(px(2.))
-            .pl(px(26.))
+            .pl(px(skin.meta_pl))
+            .h(px(18.))
             .flex()
             .items_center()
             .gap(px(8.))
@@ -947,37 +1267,47 @@ fn event_card(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .text_size(px(12.))
+                    .text_size(px(skin.detail_size))
+                    .line_height(px(18.))
                     .text_color(if lane == Kind::Failed && phase == CardPhase::Open {
                         skin.failed
                     } else {
                         skin.muted
                     })
                     .text_ellipsis()
+                    .whitespace_nowrap()
                     .child(event.detail),
             )
             .when(event.count.is_some(), |el| {
                 el.child(
                     div()
-                        .px(px(5.))
+                        .h(px(skin.tag_h))
+                        .px(px(skin.tag_px))
+                        .line_height(px(skin.tag_h))
+                        .flex()
+                        .items_center()
                         .rounded(px(if skin.default { 999. } else { 4. }))
                         .bg(hue(if skin.default { 0xf4f4f4ff } else { 0x0000000d }))
-                        .text_size(px(10.5))
+                        .text_size(px(skin.tag_size))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(skin.text)
+                        .font_features(nums())
                         .child(event.count.unwrap().to_string()),
                 )
             })
             .child(
                 div()
-                    .text_size(px(11.))
+                    .text_size(px(skin.time_size))
+                    .line_height(px(18.))
                     .text_color(skin.faint)
+                    .font_features(nums())
+                    .whitespace_nowrap()
                     .child(event.time),
             ),
     )
     .child(
         div()
-            .mt(px(6.))
+            .mt(px(8.))
             .h(px(skin.btn_h))
             .flex()
             .items_center()
@@ -991,14 +1321,21 @@ fn event_card(
 fn status_pill(label: &'static str, off: bool, skin: &Skin) -> AnyElement {
     div()
         .flex_1()
+        .min_w_0()
+        .overflow_hidden()
         .child(
             div()
-                .px(px(6.))
-                .rounded(px(5.))
-                .bg(if off { hue(0x0000000d) } else { skin.ok_bg })
-                .text_size(px(11.5))
+                .h(px(skin.state_h))
+                .px(px(skin.state_px))
+                .line_height(px(skin.state_h))
+                .flex()
+                .items_center()
+                .rounded(px(skin.state_radius))
+                .bg(if off { skin.off_bg } else { skin.ok_bg })
+                .text_size(px(skin.state_size))
                 .font_weight(FontWeight::MEDIUM)
-                .text_color(if off { skin.muted } else { skin.ok })
+                .text_color(if off { skin.off_ink } else { skin.ok })
+                .whitespace_nowrap()
                 .child(label),
         )
         .into_any_element()
@@ -1023,18 +1360,21 @@ fn action_btn(
     div()
         .id(format!("recap-{label}-{index}"))
         .h(px(skin.btn_h))
-        .px(px(8.))
-        .rounded(px(6.))
+        .px(px(skin.btn_px))
+        .line_height(px(skin.btn_h))
+        .rounded(px(skin.btn_radius))
         .flex()
+        .flex_shrink_0()
         .items_center()
-        .text_size(px(12.))
+        .text_size(px(skin.btn_size))
         .font_weight(FontWeight::MEDIUM)
-        .text_color(skin.muted)
+        .text_color(skin.btn_color)
+        .whitespace_nowrap()
         .when(!disabled, |el| {
             el.cursor_pointer()
-                .hover(|s| s.bg(hue(0x0000000a)).text_color(skin.ink))
+                .hover(|s| s.bg(skin.btn_hover).text_color(skin.ink))
         })
-        .when(disabled, |el| el.opacity(0.6))
+        .when(disabled, |el| el.opacity(skin.disabled))
         .on_click(cx.listener(move |this, _, _, cx| {
             if !disabled {
                 apply(&mut this.recap, index, act);
@@ -1055,27 +1395,30 @@ fn main_btn(
     div()
         .id(format!("recap-main-{index}"))
         .h(px(skin.btn_h))
-        .px(px(9.))
-        .rounded(px(if skin.default { 8. } else { 6. }))
+        .px(px(skin.main_px))
+        .line_height(px(skin.btn_h))
+        .rounded(px(skin.btn_radius))
         .flex()
+        .flex_shrink_1()
+        .min_w_0()
+        .max_w(relative(0.7))
         .items_center()
-        .gap(px(5.))
+        .gap(px(skin.btn_gap))
         .bg(skin.main_bg)
-        .text_size(px(12.))
+        .shadow(skin.main_shadow.clone())
+        .text_size(px(skin.btn_size))
         .font_weight(FontWeight::MEDIUM)
         .text_color(skin.main_ink)
-        .when(skin.default, |el| {
-            el.shadow(vec![
-                BoxShadow::new(px(0.), px(1.), hue(0x0000001f)).blur_radius(px(2.))
-            ])
-        })
-        .when(!skin.default && !working, |el| {
-            el.shadow(skin.shadow.clone())
-        })
         .when(!working, |el| {
-            el.cursor_pointer().hover(|s| s.bg(skin.main_hover))
+            el.cursor_pointer().hover(|s| {
+                if skin.default {
+                    s.bg(skin.main_hover)
+                } else {
+                    s.bg(skin.main_bg).shadow(skin.main_hover_shadow.clone())
+                }
+            })
         })
-        .when(working, |el| el.opacity(0.7))
+        .when(working, |el| el.opacity(skin.disabled))
         .on_click(cx.listener(move |this, _, _, cx| {
             if !working {
                 apply(&mut this.recap, index, Act::Primary);
@@ -1087,7 +1430,7 @@ fn main_btn(
                 div()
                     .size(px(11.))
                     .rounded_full()
-                    .border_2()
+                    .border(px(1.5))
                     .border_color(skin.main_ink)
                     .with_animation(
                         format!("recap-spin-{index}"),
@@ -1099,7 +1442,14 @@ fn main_btn(
                     ),
             )
         })
-        .child(label)
+        .child(
+            div()
+                .overflow_hidden()
+                .text_ellipsis()
+                .whitespace_nowrap()
+                .line_height(px(skin.btn_h))
+                .child(label),
+        )
         .into_any_element()
 }
 
