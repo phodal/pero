@@ -145,9 +145,9 @@ fn skin(look: Look) -> Skin {
             meta_h: 20.,
             meta_mt: 2.,
             group_h: 32.,
-            note_h: 68.,
-            empty_h: 58.,
-            form_h: 92.,
+            note_h: 58.,
+            empty_h: 54.,
+            form_h: 66.,
             icon_btn: 28.,
             glyph: 16.,
             ease: ease_clean,
@@ -185,9 +185,9 @@ fn skin(look: Look) -> Skin {
             meta_h: 24.,
             meta_mt: 0.,
             group_h: 30.,
-            note_h: 72.,
-            empty_h: 52.,
-            form_h: 96.,
+            note_h: 62.,
+            empty_h: 50.,
+            form_h: 70.,
             icon_btn: 26.,
             glyph: 14.,
             ease: ease_ink,
@@ -716,9 +716,11 @@ impl MemoryPanelState {
     }
 
     fn row_h(&self, mem: &Mem, sk: &Skin) -> f32 {
-        let text = if self.editing.as_deref() == Some(mem.id.as_str()) { self.draft.as_str() } else { mem.text.as_str() };
-        let extra = if self.editing.as_deref() == Some(mem.id.as_str()) { 6. } else { 0. };
-        sk.pad_t + row_lines(text, sk.text_w) as f32 * 20. + sk.meta_mt + sk.meta_h + sk.pad_b + extra
+        let editing = self.editing.as_deref() == Some(mem.id.as_str());
+        let text = if editing { self.draft.as_str() } else { mem.text.as_str() };
+        let pad_b = if editing && sk.clean { 8. } else { sk.pad_b };
+        let meta = if editing && sk.clean { 4. + 28. } else { sk.meta_h };
+        sk.pad_t + row_lines(text, sk.text_w) as f32 * 20. + sk.meta_mt + meta + pad_b
     }
 
     fn group_h(&self, cat: &str, closing: bool, sk: &Skin) -> f32 {

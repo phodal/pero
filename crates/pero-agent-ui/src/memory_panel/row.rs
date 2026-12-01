@@ -47,25 +47,26 @@ pub(super) fn item_el(state: &MemoryPanelState, mem: &Mem, sk: &Skin, cx: &mut C
 }
 
 fn meta_el(state: &MemoryPanelState, mem: &Mem, sk: &Skin, editing: bool, cx: &mut Context<Gallery>) -> AnyElement {
-    let mut row = div().mt(px(sk.meta_mt)).h(px(sk.meta_h)).w_full().flex().items_center().gap(px(6.));
-    row = row.child(source_el(&mem.source, &mem.date, sk));
+    let row_h = if editing && sk.clean { 4. + 28. } else { sk.meta_h };
+    let mut row = div().mt(px(sk.meta_mt)).h(px(row_h)).w_full().flex().items_center().gap(px(6.));
+    row = row.child(source_el(&mem.source, &mem.date, row_h, sk));
     if mem.paused {
         row = row.child(tag_el(mem, sk));
     }
     row.child(acts_el(state, mem, sk, editing, cx)).into_any_element()
 }
 
-fn source_el(source: &str, date: &str, sk: &Skin) -> AnyElement {
+fn source_el(source: &str, date: &str, lh: f32, sk: &Skin) -> AnyElement {
     let dot = if sk.clean { sk.faint } else { sk.muted };
     let mut row = div().flex().min_w_0().items_center().overflow_hidden();
     if !source.is_empty() {
-        row = row.child(meta_text(source, sk.meta_h, sk.muted, true));
+        row = row.child(meta_text(source, lh, sk.muted, true));
     }
     if !source.is_empty() && !date.is_empty() {
-        row = row.child(meta_text(" · ", sk.meta_h, dot, false));
+        row = row.child(meta_text(" · ", lh, dot, false));
     }
     if !date.is_empty() {
-        row = row.child(meta_text(date, sk.meta_h, sk.muted, false));
+        row = row.child(meta_text(date, lh, sk.muted, false));
     }
     row.into_any_element()
 }

@@ -490,7 +490,7 @@ fn empty_body(state: &MemoryPanelState, sk: &Skin) -> AnyElement {
         .px(px(8.))
         .text_center()
         .text_size(px(if sk.clean { 13. } else { 12.5 }))
-        .line_height(px(if sk.clean { 20. } else { 18. }))
+        .line_height(px(20.))
         .text_color(hue(sk.muted))
         .child(copy)
         .into_any_element()
@@ -677,14 +677,12 @@ fn form_el(state: &MemoryPanelState, sk: &Skin, cx: &mut Context<Gallery>) -> An
     } else {
         row = row.mt(px(8.)).gap(px(6.)).flex_wrap().justify_end();
     }
-    row = row
-        .child(cats)
-        .child(text_btn("mp-cancel-add".into(), "Cancel", false, true, sk).on_click(cx.listener(|g, _, window, cx| {
-            g.memory_panel.cancel_add();
-            arm(g, window, cx);
-            cx.stop_propagation();
-            cx.notify();
-        })));
+    let cancel = text_btn("mp-cancel-add".into(), "Cancel", false, true, sk).on_click(cx.listener(|g, _, window, cx| {
+        g.memory_panel.cancel_add();
+        arm(g, window, cx);
+        cx.stop_propagation();
+        cx.notify();
+    }));
     let mut save = text_btn("mp-save-add".into(), "Save", true, ready, sk);
     if ready {
         save = save.on_click(cx.listener(|g, _, window, cx| {
@@ -694,7 +692,15 @@ fn form_el(state: &MemoryPanelState, sk: &Skin, cx: &mut Context<Gallery>) -> An
             cx.notify();
         }));
     }
-    form.child(draft_block(&state.add_text, color, Some("Something the assistant should remember…"), ph)).child(row.child(save)).into_any_element()
+    let mut acts = div().flex().flex_shrink_0().items_center();
+    if sk.clean {
+        acts = acts.gap(px(4.));
+    } else {
+        acts = acts.gap(px(2.)).my(px(-1.)).mr(px(-4.)).ml_auto();
+    }
+    form.child(draft_block(&state.add_text, color, Some("Something the assistant should remember…"), ph))
+        .child(row.child(cats).child(acts.child(cancel).child(save)))
+        .into_any_element()
 }
 
 fn cat_btn(state: &MemoryPanelState, sk: &Skin, cat: String, cx: &mut Context<Gallery>) -> AnyElement {
