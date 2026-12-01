@@ -116,7 +116,7 @@ ccpocket 的 `ApprovalBar` 只呈现。`ChatSessionCubit.approve` 标记该 `too
 
 领域 App 在 Native Shell 上的边界：完整 `pero-app://` 面板、Python backend、Host ACP、`/host/sdk` 仍归 Electron/GPUI `NativeApps`。NSH 没有 Host catalog，也不启动 Jupyter。Notebook App 的修订在 Host SQLite，控制面没有 `app-resources/notebook`，因此不手造目录。其它 Host App（Control Lab、Virtual Cell、Data、Compute、HPC、Lab、LCMS2Yield、Environments、Insights、Automations、Connectors、Skills）同样需要本机 Host，移动端打不开面板。
 
-未接线且不造所有者的客户 API：控制面没有项目 Paper 目录，共享修订仍手填。`web-sources` 的 POST 保存、Campaign 的 POST start/cancel/review、`coding-deliveries` 的 POST/PUT 与证据 PUT、Contribution 的 claim/release/PR，以及 Worker 登记、device-transfer 和 trial-submissions PUT，仍归 Desktop 或 Host。GitHub 只读 `GET .../github/status`；`POST /api/v1/github/sync` 是 operator 路由。
+已选文件通过当前项目的 device transfer 进入 Paper owner，阅读器从 owner 重读该修订。已有 Paper 可从 Open by revision 输入身份和摘要。界面见 [Paper SVG](mobile-research/paper.svg)。控制面尚无项目 Paper 目录。`web-sources` 的 POST 保存、Campaign 的 POST start/cancel/review、`coding-deliveries` 的 POST/PUT 与证据 PUT、Contribution 的 claim/release/PR，以及 Worker 登记和 trial-submissions PUT，仍归 Desktop 或 Host。GitHub 只读 `GET .../github/status`；`POST /api/v1/github/sync` 是 operator 路由。
 
 本规范第一版要求这些行为保持，并守住下面的空位：没有信息流，没有批注工具，没有工具审批条，没有笔记本单元格，没有分子或序列视口。共享目录、批注、Notebook、领域视口和远程审批各自仍由上面的所有者接入；接入时不新写一个 SwiftUI 客户端，也不在手机上执行。
 

@@ -104,3 +104,13 @@ Chromium 与 UIKit WebView 显示同一修订。浏览器提交和 iPad 重开�
 - `node --test web/protocol-harness/dispatch.test.mjs web/protocol-harness/session-soft-fail.test.mjs scripts/ci/protocol-ready.test.mjs packages/app-sdk/test/capability-client.test.mjs`，18 项通过。
 
 [工作台运行步骤](../../shell/README.md) · [架构决策](../adr/0048-native-shell-research-workspace.md)
+
+## 共享项目 PDF 导入与重开
+
+2026-12-02，390 × 844 Chrome，NSH 0.7.2 Web 包，生产 Go 控制面和独立 PostgreSQL。使用含中文和空格的项目名「量子 Lab d22f0d10」。两个不同的项目 client 使用各自独立的浏览器会话。
+
+1. 第一位研究者从 Paper → Add PDF to project 选取一页的 quadrature-observations.pdf。选择前没有文件请求。随后服务端登记 handle（201）、接收原始字节（202）、返回 Paper 修订（200）。
+2. Paper owner 返回 `rev_037fcdec16c597739b0611a707bdfd8d`。修订 SHA-256 `27518aa6f0702f1eb227af18d4a52734503bf4360a80df67c1c138c5454abb85` 与磁盘原文相同。阅读器重新向 owner 取回原文，PDF.js 渲染第一页与文字「Quadrature observations」。
+3. 关闭第一个浏览器会话。第二位研究者在 Open by revision 输入同一 ID 和摘要，读取与渲染成功。第三个仅获准访问其他项目的 client 对同一个引用收到 403。
+
+此项覆盖浏览器文件选择、传输与复核。iPad Safari 真机选取文件和原生系统选择器需要单独验收。

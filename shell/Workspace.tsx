@@ -1,4 +1,4 @@
-import { horizontalSizeClass, Image, keyboardFrame, type JSX, platform, Scroll, signal, Text, View, windowSize } from 'nsh';
+import { horizontalSizeClass, Image, keyboardFrame, type JSX, Picker, platform, Scroll, signal, Text, View, windowSize } from 'nsh';
 import { Button, MenuButton, Tab, Tabs } from 'nsh/base';
 import { TabBar } from 'nsh/mobile';
 import {
@@ -6,6 +6,7 @@ import {
   type Delivery, type Detail, type GitHubStatus, type Task, type WebSourceSummary,
 } from './app-host';
 import { paperDocument } from './reader/document';
+import { MAX_DEVICE_BYTES } from '../packages/app-sdk/src/device-files.mjs';
 import { PaperReader, type PaperSource } from './PaperReader';
 import { Runs } from './Runs';
 import {
@@ -533,21 +534,51 @@ function Paper(props: {
   const id = signal('');
   const revision = signal('');
   const error = signal('');
-  const busy = signal(false);
+  const busy = signal<'import' | 'open'>();
+  const byRevision = signal(false);
+
+  async function read(paperId: string, sha: string, title?: string) {
+    const source = await props.host.readPaper(props.project, paperId, sha);
+    if (source.mediaType !== 'application/pdf') throw new Error('This revision is not a PDF.');
+    props.setSource({ html: paperDocument(source.body, ios), id: paperId, digest: source.digest, title, app: 'Paper Agent' });
+  }
 
   async function open() {
     if (busy()) return;
-    const paperId = id().trim();
-    busy.set(true);
+    busy.set('open');
     error.set('');
     try {
-      const source = await props.host.readPaper(props.project, paperId, revision().trim().toLowerCase());
-      if (source.mediaType !== 'application/pdf') throw new Error('This revision is not a PDF.');
-      props.setSource({ html: paperDocument(source.body, ios), id: paperId, digest: source.digest, app: 'Paper Agent' });
+      await read(id().trim(), revision().trim().toLowerCase());
     } catch (err) {
       error.set(err instanceof Error ? 'Could not open revision (' + err.message + ').' : 'Could not open revision.');
     } finally {
-      busy.set(false);
+      busy.set(undefined);
+    }
+  }
+
+  async function importPaper() {
+    if (busy()) return;
+    busy.set('import');
+    error.set('');
+    let imported = false;
+    try {
+      const [picked] = await Picker.pickFiles({ filters: [{ name: 'PDF', extensions: ['pdf'] }], maxSize: MAX_DEVICE_BYTES });
+      if (!picked) return;
+      if (picked.status === 'tooLarge') throw new Error('Choose a PDF under 32 MB.');
+      if (!picked.file) throw new Error('Download the file to this device and choose it again.');
+      const bytes = new Uint8Array(await picked.file.arrayBuffer());
+      const provider = platform.os === 'web' ? 'browser' : platform.os === 'ios' || platform.os === 'android' ? 'native' : 'desktop';
+      const receipt = await props.host.importPaper(props.project, provider, picked.name, bytes);
+      id.set(receipt.paperId);
+      revision.set(receipt.revision);
+      imported = true;
+      await read(receipt.paperId, receipt.revision, picked.name);
+    } catch (err) {
+      if (imported) byRevision.set(true);
+      const message = err instanceof Error ? err.message : 'The server could not be reached.';
+      error.set(imported ? 'PDF added. Open the saved revision again. ' + message : message === 'invalid_pdf' ? 'Choose a PDF file.' : 'Could not add PDF. ' + message);
+    } finally {
+      busy.set(undefined);
     }
   }
 
@@ -557,12 +588,18 @@ function Paper(props: {
       <If when={!props.source || props.wide}>
         <Scroll keyboardDismissMode="interactive" style={{ flex: 1, maxWidth: split() ? 360 : undefined }}>
           <View style={{ gap: ios ? 16 : 12, padding: ios ? 20 : 16, width: '100%', maxWidth: 640 }}>
-            <Label text="Open Paper revision" size={ios ? 21 : 18} bold />
-            <Field name="Paper ID" value={id()} set={id.set} placeholder="rev_…" />
-            <Field name="Revision SHA-256" value={revision()} set={revision.set} />
+            <Label text="Papers" size={ios ? 30 : 24} bold />
+            <Action text={busy() === 'import' ? 'Adding PDF…' : 'Add PDF to project'} primary
+              accessibilityLabel={`Add PDF to project ${props.project}`} disabled={!!busy()} onPress={importPaper} />
+            <Action text={byRevision() ? 'Hide revision fields' : 'Open by revision'} plain
+              onPress={() => byRevision.set(!byRevision())} />
+            <If when={byRevision()}>
+              <Field name="Paper ID" value={id()} set={id.set} placeholder="rev_…" />
+              <Field name="Revision SHA-256" value={revision()} set={revision.set} />
+              <Action text={busy() === 'open' ? 'Opening…' : 'Open PDF'} onPress={open}
+                disabled={!!busy() || !id().trim() || !/^[a-f0-9]{64}$/i.test(revision().trim())} />
+            </If>
             <If when={error()}><Label text={error()} tone="error" /></If>
-            <Action text={busy() ? 'Opening…' : 'Open PDF'} primary onPress={open}
-              disabled={busy() || !id().trim() || !/^[a-f0-9]{64}$/i.test(revision().trim())} />
           </View>
         </Scroll>
       </If>

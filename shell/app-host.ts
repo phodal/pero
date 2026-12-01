@@ -1,5 +1,6 @@
 import { createCapabilityClient, createCapabilitySnapshot } from '../packages/app-sdk/src/capability-client.mjs';
 import { dispatchRemoteResearchRun, observeRemoteRun, remotePaperTransport } from '../packages/app-sdk/src/remote-research.mjs';
+import { stageRemotePaper, type DeviceProvider } from '../packages/app-sdk/src/device-files.mjs';
 import { readPaperResource } from '../packages/app-sdk/src/resource-read.mjs';
 import type { ResearchDispatch, ResearchDispatchRequest, RunObservation, RunObservationRequest } from '../packages/app-sdk/src/run-lifecycle.mjs';
 import type { Artifact, ArtifactFile, ArtifactPage, Detail, GitHubStatus, Identity, Run, RunEvent, Task, TaskPage, Worker } from '../protocol/generated/remote.ts';
@@ -513,6 +514,10 @@ export async function connectAppHost(input: string, token: string) {
     async workers(project: string) {
       const data: { workers: Worker[] | null } = await (await get('workers?view=observed')).json();
       return (data.workers ?? []).filter(worker => worker.projects.includes(project) && worker.enabled !== false);
+    },
+    async importPaper(project: string, provider: DeviceProvider, name: string, bytes: Uint8Array) {
+      const transfer = await stageRemotePaper({ origin, token, project, provider, name, bytes, fetchImpl: request });
+      return transfer.finalize();
     },
     readPaper: (project: string, id: string, revision: string) =>
       capabilities.call('paper', 'read', { project, id, revision }) as ReturnType<typeof readPaperResource>,
