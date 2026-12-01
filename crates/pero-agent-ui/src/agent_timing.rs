@@ -609,7 +609,7 @@ fn pulse(index: usize, x: f32, y: f32, color: u32, fade: f32) -> AnyElement {
 }
 
 fn head_dot(x: f32, y: f32, color: u32, fade: f32) -> AnyElement {
-    let d = 4.5;
+    let d = 6.;
     div()
         .absolute()
         .left(px(x - d / 2.))
@@ -726,9 +726,9 @@ fn hand_dot(
     fade: f32,
 ) -> AnyElement {
     let (inner, spread, fill, ring) = if clean {
-        (3.75, 1.25, hue(WHITE), hue(color))
+        (5., 1.25, hue(WHITE), hue(color))
     } else {
-        (3.5, 1.5, hue(color), hue(WHITE))
+        (5., 1.5, hue(color), hue(WHITE))
     };
     div()
         .absolute()
