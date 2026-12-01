@@ -218,7 +218,7 @@ fn tone(sev: Sev) -> u32 {
     match sev {
         Sev::High => 0xe5484dff,
         Sev::Medium => 0xe8a200ff,
-        Sev::Low => 0x0000004c,
+        Sev::Low => 0x0000004d,
     }
 }
 
@@ -499,7 +499,8 @@ fn header(count: usize, skin: &Skin) -> AnyElement {
         .flex()
         .flex_wrap()
         .items_center()
-        .gap(px(12.))
+        .gap_x(px(12.))
+        .gap_y(px(2.))
         .text_size(px(12.))
         .line_height(px(16.))
         .text_color(skin.muted);
@@ -527,7 +528,8 @@ fn header(count: usize, skin: &Skin) -> AnyElement {
         .flex_wrap()
         .items_center()
         .justify_between()
-        .gap(px(16.))
+        .gap_x(px(16.))
+        .gap_y(px(4.))
         .child(title)
         .child(legend)
         .into_any_element()
@@ -540,7 +542,7 @@ fn sync_row(names: &[&str], skin: &Skin) -> AnyElement {
         .gap(px(8.))
         .min_w(px(0.))
         .pt(px(10.))
-        .border_t_1()
+        .border_t(px(0.5))
         .border_color(skin.line)
         .text_size(px(12.))
         .line_height(px(16.))
@@ -812,7 +814,7 @@ fn agent_node(
             skin.rest.clone()
         })
         .text_size(px(skin.font))
-        .line_height(px(20.))
+        .line_height(px(h))
         .cursor_pointer()
         .on_hover(cx.listener(move |gallery, on: &bool, _, cx| {
             gallery.agent_overlap_map.point_agent(index, *on);
@@ -918,7 +920,7 @@ fn badge_node(
         .overflow_hidden()
         .bg(hue(badge_bg(conflict.severity, lit)))
         .text_size(px(12.))
-        .line_height(px(16.))
+        .line_height(px(full_h))
         .font_weight(emphasis(clean))
         .text_color(hue(tone_fg(conflict.severity)))
         .cursor_pointer()
@@ -1103,7 +1105,7 @@ fn sev_chip(label: &str, sev: Sev, skin: &Skin) -> AnyElement {
         .items_center()
         .bg(hue(badge_bg(sev, false)))
         .text_size(px(11.))
-        .line_height(px(16.))
+        .line_height(px(18.))
         .font_weight(emphasis(skin.clean))
         .text_color(hue(tone_fg(sev)))
         .whitespace_nowrap()
@@ -1162,7 +1164,7 @@ fn popover(
             };
             (
                 place_pop(x, badge.y, 17., h, geom.map_w, geom.h),
-                conflict_card(index, agents, skin),
+                conflict_card(index, agents, inner * 0.4, skin),
             )
         }
     };
@@ -1260,7 +1262,7 @@ fn agent_card(agent: &Agent, person: &Person, skin: &Skin) -> AnyElement {
     }
     let mut list = div()
         .pt(px(8.))
-        .border_t_1()
+        .border_t(px(0.5))
         .border_color(skin.line)
         .flex()
         .flex_col()
@@ -1290,11 +1292,11 @@ fn agent_card(agent: &Agent, person: &Person, skin: &Skin) -> AnyElement {
     body.child(list).into_any_element()
 }
 
-fn conflict_card(index: usize, agents: &[Agent], skin: &Skin) -> AnyElement {
+fn conflict_card(index: usize, agents: &[Agent], name_w: f32, skin: &Skin) -> AnyElement {
     let conflict = &CONFLICTS[index];
     let mut list = div()
         .pt(px(8.))
-        .border_t_1()
+        .border_t(px(0.5))
         .border_color(skin.line)
         .flex()
         .flex_col()
@@ -1321,7 +1323,7 @@ fn conflict_card(index: usize, agents: &[Agent], skin: &Skin) -> AnyElement {
                 ))
                 .child(
                     div()
-                        .max_w(px(96.))
+                        .max_w(px(name_w))
                         .flex_shrink_0()
                         .overflow_hidden()
                         .text_ellipsis()
