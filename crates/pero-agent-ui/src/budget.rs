@@ -515,6 +515,11 @@ fn skin(clean: bool) -> Skin {
     }
 }
 
+fn unit_gap(sk: Skin) -> f32 {
+    // One space in the 18px value face. Inter opsz 18: weight 500 is 533/2048, weight 600 is 504/2048.
+    18. * (if sk.clean { 533. } else { 504. }) / 2048.
+}
+
 #[rustfmt::skip]
 mod draw {
     use gpui_kit::prelude::*;
@@ -608,7 +613,7 @@ mod draw {
             .font_weight(sk.value).text_color(sk.strong).font_features(nums())
             .child(format_tokens(avg))
             .child(
-                div().ml(px(4.)).text_size(px(12.)).line_height(px(24.))
+                div().ml(px(unit_gap(sk))).text_size(px(12.)).line_height(px(24.))
                     .font_weight(FontWeight::NORMAL).text_color(sk.muted).child("avg / run"),
             )
             .into_any_element()
@@ -744,8 +749,7 @@ mod draw {
         let mut fill = div().absolute().left(px(0.)).bottom(px(0.)).w(px(bar_w)).h(px(h_px))
             .rounded_tl(px(2.5)).rounded_tr(px(2.5)).rounded_bl(px(1.)).rounded_br(px(1.)).overflow_hidden();
         if body_h > 0.2 {
-            let overlap = if pink > 0.2 { 0.5 } else { 0. };
-            fill = fill.child(div().absolute().left(px(0.)).right(px(0.)).bottom(px(0.)).h(px(body_h + overlap)).bg(tint));
+            fill = fill.child(div().absolute().left(px(0.)).right(px(0.)).bottom(px(0.)).h(px(body_h)).bg(tint));
         }
         if pink > 0.2 {
             fill = fill.child(div().absolute().left(px(0.)).right(px(0.)).top(px(0.)).h(px(pink)).bg(sk.pink));
