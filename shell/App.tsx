@@ -1,5 +1,6 @@
-import { cleanup, mount, openUrl, Scroll, setTheme, signal, Text, UrlScheme, View, windowSize } from 'nsh';
-import { connectAppHost, type AppHost } from './app-host';
+import { cleanup, mount, openUrl, platform, Scroll, setTheme, signal, Text, UrlScheme, View, windowSize } from 'nsh';
+import { DeviceLogin } from '../packages/app-sdk/src/device-login';
+import { connectAppHost, controlPlaneOrigin, type AppHost } from './app-host';
 import { LocalPapers } from './LocalPapers';
 import { Action, colors, DetailsSheet, DetailValue, Field, ios, Label } from './ui';
 import { openResearchLink, parseResearchLink, type OpenResearchLink, type ResearchLink } from './research-link';
@@ -54,6 +55,50 @@ function App() {
     } finally { opening.set(false); }
   }
 
+  const mobileLogin = ios || platform.os === 'android';
+  const login = new DeviceLogin('mobile');
+  const waiting = signal(false);
+  let loginVersion = 0;
+
+  function cancelLogin() {
+    loginVersion++;
+    login.cancel();
+    waiting.set(false);
+  }
+  async function beginLogin() {
+    error.set('');
+    try {
+      const service = controlPlaneOrigin(origin() || 'https://app.openpero.com');
+      origin.set(service);
+      const link = login.begin(service, () => { waiting.set(false); error.set('Sign-in expired. Start again.'); });
+      waiting.set(true);
+      if (!(await openUrl(link)).opened) throw new Error('Could not open the system browser.');
+    } catch (err) {
+      cancelLogin();
+      error.set(err instanceof Error ? err.message : 'Could not start GitHub sign-in.');
+    }
+  }
+  if (mobileLogin) {
+    const stop = UrlScheme.on('open', async ({ url }) => {
+      if (!url.startsWith('pero-research-auth:') || !login.pending) return;
+      const version = loginVersion;
+      try {
+        const credential = await login.complete(url);
+        const next = await connectAppHost(credential.url, credential.token);
+        if (version !== loginVersion) { next.dispose(); return; }
+        host.set(next);
+        token.set('');
+        local.set(false);
+        if (incoming()) reviewing.set(true);
+      } catch (err) {
+        if (version === loginVersion) error.set(err instanceof Error ? err.message : 'GitHub sign-in failed.');
+      } finally {
+        if (version === loginVersion) waiting.set(login.pending);
+      }
+    });
+    cleanup(stop);
+  }
+
   async function showPrivacy() {
     privacyError.set('');
     try {
@@ -79,6 +124,7 @@ function App() {
     }
   }
   function signOut() {
+    cancelLogin();
     host()?.dispose();
     host.set(undefined);
     opened.set(undefined);
@@ -98,7 +144,7 @@ function App() {
           }}>
             <View style={{ alignSelf: 'flex-start', marginLeft: -12 }}>
               <Action text="‹ Papers" accessibilityLabel="Back to local papers" plain
-                disabled={connecting()} onPress={() => { token.set(''); local.set(true); }} />
+                disabled={connecting()} onPress={() => { cancelLogin(); token.set(''); local.set(true); }} />
             </View>
             <If when={ios} else={<Label text="Shared workspace" bold size={28} />}>
               <Text role="header" accessibilityLevel={1} style={{ fontSize: 34, fontWeight: '700', color: colors().text }}>Shared workspace</Text>
@@ -120,7 +166,11 @@ function App() {
                   <Label text={error()} tone="error" />
                 </View>
               </If>
-              <Action text={connecting() ? 'Connecting…' : 'Connect'} primary disabled={connecting() || !origin().trim() || !token().trim()} onPress={signIn} />
+              <If when={mobileLogin}>
+                <Action text={waiting() ? 'Cancel GitHub sign-in' : 'Sign in with GitHub'} primary
+                  disabled={connecting()} onPress={() => waiting() ? cancelLogin() : void beginLogin()} />
+              </If>
+              <Action text={connecting() ? 'Connecting…' : 'Connect'} primary={!mobileLogin} disabled={waiting() || connecting() || !origin().trim() || !token().trim()} onPress={signIn} />
             </View>
             <If when={ios}>
               <View style={{ alignSelf: 'flex-start', marginLeft: -12 }}>

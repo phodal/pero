@@ -1,6 +1,6 @@
 // The renderer sends bounded task actions; endpoint and credentials stay here.
-import { randomUUID } from 'node:crypto';
-import { DesktopLogin } from './desktop-login';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
+import { DeviceLogin } from '../../../packages/app-sdk/src/device-login';
 import { safeStorage, shell } from 'electron';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { z } from 'zod';
@@ -96,7 +96,7 @@ function sourceURL(source: Detail['task']['source']): string {
 }
 
 export class RemoteAdapter {
-  private login = new DesktopLogin();
+  private login = new DeviceLogin('desktop', (a, b) => timingSafeEqual(Buffer.from(a), Buffer.from(b)));
   private base: string | null = null;
   private configError: string | null = null;
   private clientMode = !!process.env.PERO_CLIENT_TOKEN || !process.env.PERO_OPERATOR_TOKEN;
