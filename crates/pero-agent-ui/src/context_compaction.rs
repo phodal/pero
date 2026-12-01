@@ -736,8 +736,9 @@ fn meta(shown: f32, sk: Skin) -> AnyElement {
 fn rows(state: &ContextCompactionState, sk: Skin, cx: &mut Context<Gallery>) -> AnyElement {
     let mut items = Vec::new();
     if state.entries.is_empty() {
+        let empty_h = if sk.clean { LIST_H } else { LIST_H - 8. };
         items.push(
-            div().h(px(LIST_H)).w_full().flex().items_center().justify_center().text_size(px(13.)).text_color(sk.muted)
+            div().h(px(empty_h)).w_full().flex().items_center().justify_center().text_size(px(13.)).text_color(sk.muted)
                 .child("Nothing in the context yet").into_any_element(),
         );
     }
@@ -828,8 +829,13 @@ fn ghosts(row: &Entry, t: f32, sk: Skin) -> AnyElement {
         box_el = box_el.child(
             div().absolute().left_0().right_0().top(px(top)).h(px(ROW)).px(px(8.)).flex().items_center().gap(px(8.))
                 .opacity((1. - t * 1.3).max(0.)).child(row_icon(item.kind, item.label, kind_color(item.kind)))
-                .child(clip().flex_initial().text_color(sk.muted).child(item.label))
-                .child(token_num(fmt_tokens(item.tokens as f32), 12., sk)),
+                .child(clip().flex_shrink_1().min_w(px(64.)).text_color(sk.muted).child(item.label))
+                .child(
+                    token_num(fmt_tokens(item.tokens as f32), meta_size(sk.clean), sk)
+                        .ml_auto()
+                        .min_w(px(40.))
+                        .text_right(),
+                ),
         );
     }
     box_el.into_any_element()

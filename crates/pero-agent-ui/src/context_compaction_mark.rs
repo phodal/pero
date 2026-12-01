@@ -120,11 +120,11 @@ pub(crate) fn app_row(card: Hsla, ink: Hsla, text: Hsla, muted: Hsla) -> AnyElem
 }
 
 pub(crate) fn tool_grid(card: Hsla, ink: Hsla, text: Hsla, label: Hsla) -> AnyElement {
-    let mut grid = div().w_full().flex().flex_wrap().gap_x(px(10.)).gap_y(px(6.));
+    let mut grid = div().w_full().grid().grid_cols(2).gap_x(px(10.)).gap_y(px(6.));
     for art in APPS {
         grid = grid.child(
             div()
-                .w(px(130.))
+                .w_full()
                 .h(px(22.))
                 .flex()
                 .items_center()
