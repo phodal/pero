@@ -453,7 +453,7 @@ fn summary(
         .text_color(fg)
         .text_size(px(11.5))
         .font_weight(FontWeight::MEDIUM)
-        .line_height(px(16.))
+        .line_height(px(20.))
         .whitespace_nowrap();
     if mode == 0 || mode == 1 {
         pill = pill.child(pulse(fg));
@@ -472,7 +472,7 @@ fn summary(
             true,
             sk,
         ))
-        .child(stat("Run", run.to_string(), true, sk).flex_1().min_w_0());
+        .child(stat("Run", run.to_string(), true, sk));
     let bar = div()
         .flex()
         .items_center()
@@ -520,14 +520,16 @@ fn summary(
 }
 
 fn stat(label: &str, value: String, rule: bool, sk: &Skin) -> Div {
+    let grow = match label {
+        "Run" => 2.,
+        "Decided" => 0.6,
+        _ => 0.8,
+    };
     let mut col = div()
-        .w(px(if label == "Run" {
-            0.
-        } else if label == "Decided" {
-            108.
-        } else {
-            132.
-        }))
+        .flex_grow(grow)
+        .flex_shrink(1.)
+        .flex_basis(px(0.))
+        .min_w(px(0.))
         .px(px(12.))
         .flex()
         .flex_col()
@@ -535,11 +537,10 @@ fn stat(label: &str, value: String, rule: bool, sk: &Skin) -> Div {
     if rule {
         col = col.border_l(px(sk.hair)).border_color(sk.line);
     }
-    if label == "Run" {
-        col = col.flex_1().min_w(px(0.));
-    }
     col.child(
         div()
+            .overflow_hidden()
+            .text_ellipsis()
             .text_size(px(10.))
             .font_weight(FontWeight::MEDIUM)
             .line_height(px(16.))
@@ -919,8 +920,7 @@ fn shell(
             .gap(px(10.))
             .child(top)
             .children(mid)
-            .child(div().flex_1())
-            .child(actions.pt(px(4.)))
+            .child(actions.mt_auto().pt(px(4.)))
     } else {
         div()
             .min_h(px(FLOOR))
@@ -999,6 +999,7 @@ fn avatar(gate: &Gate, sk: &Skin) -> Div {
         2 => face.child(icon(Mark::Spark, 12., 0)),
         _ => face
             .text_size(px(9.))
+            .line_height(px(9.))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(sk.text)
             .child(initials(gate.agent)),
@@ -1019,7 +1020,7 @@ fn badge(label: &str, bg: Hsla, fg: Hsla, bits: u32, mark: Option<Mark>) -> Div 
         .text_color(fg)
         .text_size(px(11.5))
         .font_weight(FontWeight::MEDIUM)
-        .line_height(px(16.))
+        .line_height(px(20.))
         .whitespace_nowrap();
     if let Some(mark) = mark {
         el = el.child(icon(mark, 11., bits));
@@ -1198,16 +1199,18 @@ fn extra_body(gate: &Gate, sk: &Skin) -> Div {
             chips = chips.child(
                 div()
                     .max_w(px(W - 48.))
+                    .h(px(20.))
                     .overflow_hidden()
                     .text_ellipsis()
                     .whitespace_nowrap()
                     .px(px(7.))
-                    .py(px(2.))
+                    .flex()
+                    .items_center()
                     .rounded(px(5.))
                     .bg(sk.fill)
                     .font_family("Menlo")
                     .text_size(px(11.5))
-                    .line_height(px(16.))
+                    .line_height(px(20.))
                     .text_color(sk.text)
                     .child(*file),
             );
@@ -1632,17 +1635,28 @@ fn after(
                 .child(icon(Mark::Lock, 11., sk.wait_u))
                 .child(
                     div()
-                        .flex_shrink_0()
-                        .child(format!("Holds {}: ", plural(holds.len(), "step", "steps"))),
-                )
-                .child(
-                    div()
+                        .flex_1()
                         .min_w_0()
+                        .flex()
                         .overflow_hidden()
-                        .text_ellipsis()
-                        .whitespace_nowrap()
-                        .text_color(sk.muted)
-                        .child(names),
+                        .child(
+                            div()
+                                .flex_shrink_0()
+                                .whitespace_nowrap()
+                                .child(format!(
+                                    "Holds {}: ",
+                                    plural(holds.len(), "step", "steps")
+                                )),
+                        )
+                        .child(
+                            div()
+                                .min_w_0()
+                                .overflow_hidden()
+                                .text_ellipsis()
+                                .whitespace_nowrap()
+                                .text_color(sk.muted)
+                                .child(names),
+                        ),
                 );
             row = row.child(line.with_animation(
                 format!("ag-holds-{}-{}", GATES[index].id, state.loop_n),
@@ -1760,6 +1774,7 @@ fn decided_row(
                 .text_ellipsis()
                 .whitespace_nowrap()
                 .text_size(px(12.))
+                .line_height(px(32.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(sk.ink)
                 .child(gate.action),
@@ -1772,6 +1787,7 @@ fn decided_row(
                 .text_ellipsis()
                 .whitespace_nowrap()
                 .text_size(px(11.5))
+                .line_height(px(32.))
                 .text_color(sk.muted)
                 .child(gate.agent),
         )
@@ -1828,24 +1844,32 @@ fn outcome(phase: Phase, at: &str, sk: &Skin) -> Div {
         .flex()
         .items_center()
         .text_size(px(11.5))
-        .line_height(px(16.))
+        .line_height(px(32.))
         .text_color(sk.text);
     if phase == Phase::Rejected {
         el = el.child(
             div()
                 .h(px(18.))
                 .px(px(6.))
+                .flex()
+                .items_center()
                 .rounded(px(5.))
                 .bg(sk.danger_bg)
                 .text_color(sk.danger_fg)
                 .text_size(px(11.))
                 .font_weight(FontWeight::MEDIUM)
+                .line_height(px(18.))
                 .child("Stopped the run"),
         );
     } else {
         el = el.child(phase.word());
     }
-    el.child(div().text_color(sk.faint).child(format!(" \u{00b7} {at}")))
+    el.child(
+        div()
+            .line_height(px(32.))
+            .text_color(sk.faint)
+            .child(format!(" \u{00b7} {at}")),
+    )
 }
 
 fn row_h(gate: &Gate, note: bool) -> f32 {
@@ -1861,7 +1885,6 @@ fn row_h(gate: &Gate, note: bool) -> f32 {
 
 fn row_body(gate: &Gate, phase: Phase, note: Option<String>, sk: &Skin) -> Div {
     let mut body = div()
-        .pt(px(2.))
         .pb(px(10.))
         .pl(px(31.))
         .pr(px(10.))
