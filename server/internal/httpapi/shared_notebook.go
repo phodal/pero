@@ -91,8 +91,10 @@ func (p notebookFilePin) source(project, origin string, published []artifactView
 			if file.ID != p.FileID || file.Bytes != p.Bytes || strings.TrimPrefix(file.SHA256, "sha256:") != p.SHA256 {
 				continue
 			}
+			// URLSearchParams uses form encoding and leaves only "*" unescaped among these two characters.
+			projectFragment := strings.NewReplacer("~", "%7E", "%2A", "*").Replace(url.QueryEscape(project))
 			locator := fmt.Sprintf("%s/api/client/v1/runs/%s/artifacts/%s/files/%s#project=%s&generation=%d&bytes=%d&sha256=%s",
-				origin, url.PathEscape(p.RunID), url.PathEscape(p.ArtifactID), url.PathEscape(p.FileID), url.QueryEscape(project), p.Generation, p.Bytes, p.SHA256)
+				origin, url.PathEscape(p.RunID), url.PathEscape(p.ArtifactID), url.PathEscape(p.FileID), projectFragment, p.Generation, p.Bytes, p.SHA256)
 			if p.Manifest != "" {
 				locator += "&manifest=" + p.Manifest
 			}
