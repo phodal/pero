@@ -168,6 +168,36 @@ workspace and Agent capabilities, enabled state, and runtime queue. A known
 ineligible target returns `409` before storing a new Run. An eligible target
 can queue while offline. The Worker checks eligibility again when claiming.
 
+### Shared compute quota and resident datasets
+
+The operator may configure a shared Project through its normal operator
+credential. A placement binds an immutable dataset version identifier to the
+enrolled Worker that can use it locally. Keep the local path and credentials in
+the data owner's environment.
+
+```text
+PUT /api/v1/projects/lab/compute-policy
+Authorization: Bearer <PERO_OPERATOR_TOKEN>
+
+{"quota":1,"datasets":[{"version":"battery-v3","worker_id":"worker_..."}]}
+```
+
+Create a Task in that Project and add the optional field
+`"sharing":{"data":{"project":"lab","version":"battery-v3"}}` to require the
+dataset's local Worker. Dispatch through the existing Task endpoint. With an
+omitted Worker selection, only the data-resident Worker with the Project and
+execution grants can claim. An explicit incompatible Worker or unavailable
+placement returns `409`. An empty `sharing` object requests configured shared
+compute with no dataset.
+
+All active Runs in a configured Project spend its quota. A queued Run waits for
+the next claim opportunity. A pending cancellation or unresolved reconciliation
+still holds its slot. Setting the quota to zero pauses new claims. The exact
+Run response includes `compute_admission` after claim with the actual Worker ID,
+quota, number already active and dataset version if applicable. Changes to the
+policy affect new claims; the stored admission remains available to Project
+readers after the Run ends.
+
 Exact Run routes resolve `task_id`, `run_id`, and positive `generation` together.
 Observation requires project access. Cancellation accepts `{}` and requires the
 existing Task claim. The response describes that Run even if the Task has moved
