@@ -318,15 +318,16 @@ fn leaf_size(opt: &Branch, clean: bool, right_w: f32) -> (f32, f32) {
     let apps = opt.apps.len();
     let apps_w = if apps == 0 { 0. } else { apps as f32 * 20. - (apps - 1) as f32 * 3. + 12. };
     let text_w = (right_w - 24. - apps_w).max(48.);
-    let mut lines = 0u32;
+    let mut text_h = 0f32;
     let mut widest = 0f32;
     for line in opt.lines {
         let text = line_string(line);
-        lines += wrap_count(&text, text_w, 12.5);
+        let flagged = line.bits.iter().any(|bit| bit.note.is_some());
+        text_h += wrap_count(&text, text_w, 12.5) as f32 * 18. + if flagged { 2. } else { 0. };
         widest = widest.max(text_px(&text, 12.5).min(text_w));
     }
     let gaps = opt.lines.len().saturating_sub(1) as f32 * if clean { 1. } else { 3. };
-    let text_h = lines as f32 * 18. + gaps;
+    let text_h = text_h + gaps;
     let h = 16. + text_h.max(if apps == 0 { 0. } else { 20. });
     let w = (24. + widest + apps_w).min(right_w).max(80.);
     (w, h.max(36.))
@@ -347,7 +348,7 @@ fn sopt_size(opt: &Branch, clean: bool, max_w: f32) -> (f32, f32) {
         for line in opt.lines {
             let text = line_string(line);
             effect_w = effect_w.max(text_px(&text, 12.));
-            effect_h += 17.;
+            effect_h += 17. + if line.bits.iter().any(|bit| bit.note.is_some()) { 2. } else { 0. };
         }
         effect_w += apps_w;
         effect_h += 2.;

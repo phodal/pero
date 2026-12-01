@@ -664,7 +664,7 @@ pub(super) fn decision_tree_view(state: &DecisionTreeState, look: Look, cx: &mut
             let side = if on { 5.75 } else { 5. };
             dots = dots.child(div().size(px(side)).rounded(px(if clean { 1.5 } else { 99. })).bg(hue(if on { p.ink } else { p.line_strong })));
         }
-        head = head.child(div().flex().items_center().gap(px(10.)).text_size(px(12.)).text_color(hue(p.muted)).font_features(nums()).child(dots).child(format!("{} of {wait}", snap.slot as usize + 1)));
+        head = head.child(div().flex().items_center().gap(px(10.)).text_size(px(12.)).text_color(hue(p.muted)).font_features(nums()).child(dots).child(div().line_height(px(16.)).child(format!("{} of {wait}", snap.slot as usize + 1))));
     }
     if clean { head = head.mb(px(16.)); } else { head = head.pt(px(8.)).pr(px(14.)).pb(px(12.)).pl(px(12.)); }
     let mut body = div().relative().flex().items_center().justify_center().min_h(px(400.));
@@ -796,7 +796,7 @@ fn root_face(card: &Card, clean: bool, p: &Paint) -> AnyElement {
 }
 fn risk_pill(high: bool, clean: bool, p: &Paint) -> Div {
     div().h(px(20.)).px(px(if clean { 7. } else { 8. })).rounded(px(if clean { 5. } else { 999. })).flex().items_center()
-        .bg(hue(if high { p.high_bg } else { p.mid_bg })).text_size(px(11.5)).line_height(px(16.)).font_weight(FontWeight::MEDIUM)
+        .bg(hue(if high { p.high_bg } else { p.mid_bg })).text_size(px(11.5)).line_height(px(20.)).font_weight(FontWeight::MEDIUM)
         .text_color(hue(if high { p.high_fg } else { p.mid_fg })).child(if high { "High risk" } else { "Medium risk" })
 }
 fn opt_face(opt: &Branch, index: u8, hot: bool, clean: bool, p: &Paint) -> AnyElement {
@@ -817,7 +817,7 @@ fn name_el(opt: &Branch, clean: bool, p: &Paint, size: f32) -> Div {
 fn kbd_el(n: u8, clean: bool, p: &Paint, off: bool) -> Div {
     let side = if clean { 16. } else { 18. };
     div().min_w(px(side)).h(px(side)).px(px(4.)).rounded(px(if clean { 4. } else { 5. })).bg(hue(p.fill)).flex().items_center().justify_center()
-        .text_size(px(10.5)).font_weight(FontWeight::MEDIUM).text_color(hue(p.muted)).opacity(if off { 0. } else { 1. }).child(format!("{n}"))
+        .text_size(px(10.5)).line_height(px(side)).font_weight(FontWeight::MEDIUM).text_color(hue(p.muted)).opacity(if off { 0. } else { 1. }).child(format!("{n}"))
 }
 fn leaf_face(card: &Card, opt: &Branch, clean: bool, p: &Paint, shown: Option<u8>, cx: &mut Context<Gallery>) -> AnyElement {
     let mut face = div().rounded(px(radius(clean))).bg(hue(p.leaf)).shadow(leaf_shadow(clean)).px(px(12.)).pt(px(8.)).pb(px(8.));
@@ -839,7 +839,7 @@ fn rich_line(card: &Card, line: &Line, clean: bool, p: &Paint, size: f32, lh: f3
         if bit.note.is_some() {
             let idx = flag_at(card, bit).unwrap_or(0);
             let hot = shown == Some(idx);
-            row = row.child(div().id(format!("dct-flag-{idx}-{}", bit.text.len())).px(px(2.)).rounded(px(if clean { 3. } else { 4. })).bg(hue(if hot { p.flag_hot } else { p.flag_bg })).shadow(flag_shadow(hot, clean)).text_size(px(size)).line_height(px(lh)).text_color(hue(p.flag_ink))
+            row = row.child(div().id(format!("dct-flag-{idx}-{}", bit.text.len())).flex().items_center().px(px(2.)).py(px(1.)).mx(px(-1.)).rounded(px(if clean { 3. } else { 4. })).bg(hue(if hot { p.flag_hot } else { p.flag_bg })).shadow(flag_shadow(hot, clean)).text_size(px(size)).line_height(px(lh)).text_color(hue(p.flag_ink))
                 .on_hover(cx.listener(move |g, on: &bool, _, cx| { g.decision_tree.pin_flag(clean, if *on { Some(idx) } else { None }); cx.notify(); }))
                 .cursor_pointer().child(bit.text));
         } else {
@@ -883,16 +883,17 @@ fn other_node(_state: &DecisionTreeState, snap: &Snap, live: &Live, index: u8, r
     let open = snap.other_open || snap.sent;
     let rect = squish(rect, if snap.pressed == Some(index) && !snap.press_sub { press_scale(live.press_at) } else { 1. });
     let face = if snap.sent && snap.pick == Some(index) {
-        div().size_full().rounded(px(radius(clean))).bg(hue(p.card)).shadow(other_shadow(true, clean)).px(px(12.)).pt(px(6.)).pb(px(6.)).text_size(px(13.)).line_height(px(20.)).text_color(hue(p.ink)).whitespace_normal().child(snap.draft.clone()).into_any_element()
+        div().size_full().rounded(px(radius(clean))).bg(hue(p.card)).shadow(other_shadow(false, clean)).px(px(12.)).pt(px(6.)).pb(px(6.)).text_size(px(13.)).line_height(px(20.)).text_color(hue(p.ink)).whitespace_normal().child(snap.draft.clone()).into_any_element()
     } else if snap.other_open {
         let text = if snap.draft.is_empty() { "Tell the agent what to do instead…" } else { snap.draft.as_str() };
         let color = if snap.draft.is_empty() { p.muted } else { p.ink };
-        div().size_full().rounded(px(radius(clean))).bg(hue(p.card)).shadow(other_shadow(true, clean)).px(px(12.)).pt(px(6.)).pb(px(6.)).flex().flex_wrap().items_center()
-            .text_size(px(13.)).line_height(px(20.)).text_color(hue(color)).child(text.to_string())
-            .child(div().w(px(1.)).h(px(16.)).ml(px(1.)).bg(hue(p.ink)).with_animation(format!("dct-caret-{epoch}-{origin}"), Animation::new(Duration::from_millis(1000)).repeat(), |el, t| el.opacity(if t < 0.5 { 1. } else { 0. })))
+        div().size_full().rounded(px(radius(clean))).bg(hue(p.card)).shadow(other_shadow(true, clean)).px(px(12.)).pt(px(6.)).pb(px(6.))
+            .child(div().flex().flex_wrap().items_center().w_full().text_size(px(13.)).line_height(px(20.)).text_color(hue(color)).whitespace_normal().child(text.to_string())
+                .child(div().w(px(1.)).h(px(16.)).ml(px(1.)).bg(hue(p.ink)).with_animation(format!("dct-caret-{epoch}-{origin}"), Animation::new(Duration::from_millis(1000)).repeat(), |el, t| el.opacity(if t < 0.5 { 1. } else { 0. }))))
             .into_any_element()
     } else {
-        div().size_full().rounded(px(radius(clean))).shadow(other_shadow(false, clean)).px(px(12.)).flex().items_center().gap(px(8.))
+        let hot = snap.pick.is_none() && snap.hover == Some(index);
+        div().size_full().rounded(px(radius(clean))).shadow(if hot { hot_shadow(clean) } else { other_shadow(false, clean) }).px(px(12.)).flex().items_center().gap(px(8.))
             .child(kbd_el(index + 1, clean, p, false))
             .child(div().text_size(px(13.)).line_height(px(18.)).text_color(hue(p.muted)).child("Other…"))
             .into_any_element()
@@ -938,7 +939,7 @@ fn tip_el(bit: &Bit, anchor: Rect, scene: &Tree, epoch: u32, origin: usize, flag
     let face = div().w(px(w)).rounded(px(if clean { 10. } else { 12. })).bg(hue(p.card)).shadow(pop_shadow(clean)).px(px(12.)).pt(px(10.)).pb(px(11.)).flex().flex_col().gap(px(if clean { 2. } else { 4. }))
         .child(div().flex().items_center().gap(px(6.)).text_size(px(if clean { 10. } else { 11.5 })).line_height(px(16.)).font_weight(if clean { FontWeight::MEDIUM } else { FontWeight::SEMIBOLD }).text_color(hue(p.mid_fg)).child(glyph(Mark::Alert, 12., hue(p.mid_fg))).child(head))
         .child(div().text_size(px(12.5)).line_height(px(18.)).text_color(hue(p.ink)).whitespace_normal().child(note))
-        .child(div().mt(px(2.)).px(px(7.)).rounded(px(if clean { 4. } else { 5. })).bg(hue(p.fill)).text_size(px(11.5)).line_height(px(16.)).text_color(hue(p.text)).child(source));
+        .child(div().mt(px(2.)).px(px(7.)).py(px(1.)).flex().items_center().rounded(px(if clean { 4. } else { 5. })).bg(hue(p.fill)).text_size(px(11.5)).line_height(px(16.)).text_color(hue(p.text)).child(source));
     div().absolute().left(px(x)).top(px(y)).child(rise(face, format!("dct-tip-{epoch}-{origin}-{flag}"), 0, 200, 0., 4., ease, false)).into_any_element()
 }
 fn empty_face(clean: bool, p: &Paint) -> AnyElement {
@@ -953,8 +954,8 @@ fn hint_el(then: bool, n: usize, more: bool, clean: bool, p: &Paint, ease: fn(f3
     let mut row = div().flex().items_center().gap(px(5.)).text_size(px(12.)).text_color(hue(p.muted))
         .child(if then { "Then " } else { "Pick a branch " }).child(kbd_el(1, clean, p, false)).child("–").child(kbd_el(n as u8, clean, p, false));
     if !then && more {
-        row = row.child(div().text_color(hue(p.faint)).child("·")).child("next ").child(
-            div().min_w(px(side)).h(px(side)).px(px(4.)).rounded(px(if clean { 4. } else { 5. })).bg(hue(p.fill)).flex().items_center().justify_center().text_size(px(10.5)).font_weight(FontWeight::MEDIUM).text_color(hue(p.muted)).child("→"),
+        row = row.child(div().mx(px(3.)).text_color(hue(p.faint)).child("·")).child("next ").child(
+            div().min_w(px(side)).h(px(side)).px(px(4.)).rounded(px(if clean { 4. } else { 5. })).bg(hue(p.fill)).flex().items_center().justify_center().text_size(px(10.5)).line_height(px(side)).font_weight(FontWeight::MEDIUM).text_color(hue(p.muted)).child("→"),
         );
     }
     div().absolute().bottom(px(if clean { 8. } else { 16. })).left(px(if clean { 0. } else { 24. }))
