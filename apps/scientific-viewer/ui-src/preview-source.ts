@@ -14,7 +14,9 @@ export const HTML_PREVIEW_CSP = "default-src 'none'; img-src data:; style-src 'u
 
 export function htmlPreviewDocument(text: string, colorScheme: 'light' | 'dark' | 'light dark' = 'light dark') {
   const scheme = colorScheme === 'dark' ? 'dark' : colorScheme === 'light' ? 'light' : 'light dark';
-  return `<!doctype html><meta http-equiv="Content-Security-Policy" content="${HTML_PREVIEW_CSP}"><meta name="color-scheme" content="${scheme}"><style>html{color-scheme:${scheme}}body{margin:20px;font:16px/1.6 system-ui;overflow-wrap:anywhere}img,svg,table{max-width:100%}pre{overflow:auto}table{border-collapse:collapse}td,th{padding:4px 8px;border-bottom:.5px solid #8885}</style>${text}`;
+  return `<!doctype html><meta http-equiv="Content-Security-Policy" content="${HTML_PREVIEW_CSP}">
+    <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="${scheme}">
+    <style>html{color-scheme:${scheme}}body{margin:20px;font:16px/1.6 system-ui;overflow-wrap:anywhere}img,svg,table{max-width:100%}pre{overflow:auto;font-size:1rem}table{border-collapse:collapse}td,th{padding:4px 8px;border-bottom:.5px solid #8885}</style>${text}`;
 }
 
 export function previewKind(source: Pick<PreviewSource, 'name' | 'mediaType'>): PreviewKind {

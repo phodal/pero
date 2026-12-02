@@ -85,6 +85,7 @@ test('empty or excessive molecule records fail before loading an engine', () => 
 test('html preview document keeps the opaque sandbox CSP and the source markup', () => {
   const html = htmlPreviewDocument('<h1>Hi</h1>', 'dark');
   assert.ok(html.includes(HTML_PREVIEW_CSP));
+  assert.match(html, /<meta name="viewport" content="width=device-width,initial-scale=1">/);
   assert.ok(html.includes('color-scheme:dark'));
   assert.ok(html.includes('<h1>Hi</h1>'));
   assert.equal(html.includes('script-src'), false);
