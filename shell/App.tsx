@@ -14,6 +14,7 @@ function App() {
   const token = signal('');
   const local = signal(true);
   const host = signal<AppHost>();
+  let returnProject: string | undefined;
   const error = signal('');
   const connecting = signal(false);
   const privacyError = signal('');
@@ -127,6 +128,7 @@ function App() {
     cancelLogin();
     host()?.dispose();
     host.set(undefined);
+    returnProject = undefined;
     opened.set(undefined);
     incoming.set(undefined);
     local.set(true);
@@ -179,7 +181,7 @@ function App() {
             </If>
           </View>
         </Scroll>
-      }>{(current) => <Workspace host={current()} opened={opened()} consumeLink={() => opened.set(undefined)} signOut={signOut} showPrivacy={showPrivacy} openLocal={() => local.set(true)} />}</If>
+      }>{(current) => <Workspace host={current()} opened={opened()} consumeLink={() => opened.set(undefined)} signOut={signOut} showPrivacy={showPrivacy} initialProject={returnProject} openLocal={project => { returnProject = project; local.set(true); }} />}</If>
     }>
       <LocalPapers connected={!!host()} openShared={() => { error.set(''); local.set(false); }} showPrivacy={showPrivacy} />
     </If>

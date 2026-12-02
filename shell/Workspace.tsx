@@ -38,8 +38,8 @@ const tabs = [
   { title: 'Agent', icon: 'bubble.left' },
 ];
 
-export function Workspace(props: { host: AppHost; opened?: OpenResearchLink; consumeLink: () => void; signOut: () => void; showPrivacy: () => void; openLocal: () => void }) {
-  const project = signal(props.host.projects[0]);
+export function Workspace(props: { host: AppHost; opened?: OpenResearchLink; consumeLink: () => void; signOut: () => void; showPrivacy: () => void; initialProject?: string; openLocal: (project: string | undefined) => void }) {
+  const project = signal(props.initialProject ?? props.host.projects[0]);
   const page = signal<Page>('Overview');
   effect(() => {
     const link = props.opened;
@@ -104,7 +104,7 @@ export function Workspace(props: { host: AppHost; opened?: OpenResearchLink; con
         { id: 'disconnect', label: 'Disconnect', icon: 'rectangle.portrait.and.arrow.right' },
       ]} select={id => {
         if (id === 'alerts') alertSheet.set(true);
-        else if (id === 'local') props.openLocal();
+        else if (id === 'local') props.openLocal(project());
         else if (id === 'privacy') props.showPrivacy();
         else if (id === 'disconnect') props.signOut();
         else if (id === 'project-apps') appSheet.set(true);
@@ -163,7 +163,7 @@ export function Workspace(props: { host: AppHost; opened?: OpenResearchLink; con
               <Label text="Pero" size={24} bold />
               <Action text="Disconnect" onPress={props.signOut} />
             </View>
-            <Action text="Local papers" onPress={props.openLocal} />
+            <Action text="Local papers" onPress={() => props.openLocal(project())} />
             <Label text="Projects" size={18} bold />
           </>
         }>

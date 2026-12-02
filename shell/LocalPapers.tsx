@@ -1,8 +1,9 @@
-import { Picker, Scroll, signal, Text, View } from 'nsh';
+import { Image, Picker, Scroll, signal, Text, View } from 'nsh';
 import { PaperReader, type PaperSource } from './PaperReader';
 import { listLocalPapers, type LocalPaper, maxLocalPaperBytes, readLocalPaper, saveLocalPaper } from './local-papers';
 import { paperDocument } from './reader/document';
 import { Action, colors, ios, Label, NameStatusRow, RowGroup } from './ui';
+import paperIcon from './assets/icons.generated/file-text.svg';
 
 export function LocalPapers(props: {
   openShared: () => void; connected: boolean; showPrivacy: () => void;
@@ -12,7 +13,6 @@ export function LocalPapers(props: {
   const busy = signal(false);
   const error = signal('');
   const empty = () => papers()?.length === 0 && !error();
-  const inlineWorkspace = () => ios && papers()?.length === 0;
   const workspaceLabel = () => props.connected ? 'Return to workspace' : 'Shared workspace';
   const gutter = ios ? 20 : 16;
 
@@ -98,7 +98,11 @@ export function LocalPapers(props: {
                 borderColor: colors().border, backgroundColor: ios ? colors().bg : colors().surface,
               }}>
                 <If when={ios} else={<Label text="No local papers yet." tone="muted" />}>
-                  <Label text="No local papers" bold size={20} />
+                  <View accessibilityElementsHidden style={{ width: 52, height: 52, borderRadius: 16,
+                    backgroundColor: colors()['accent-soft'], alignItems: 'center', justifyContent: 'center' }}>
+                    <Image src={paperIcon} style={{ width: 26, height: 26, tintColor: colors()['accent-text'] }} />
+                  </View>
+                  <Label text="No local papers" bold size={21} />
                   <Text style={{ textAlign: 'center', fontSize: 16, color: colors()['text-muted'] }}>Import a PDF to read it offline.</Text>
                 </If>
                 <Action text="Import PDF" onPress={importPdf} primary disabled={busy()} />
@@ -112,19 +116,12 @@ export function LocalPapers(props: {
                 }</Each>
               </RowGroup>
             </If>
-            <If when={inlineWorkspace()}>
-              <View style={{ alignSelf: 'center' }}>
-                <Action text={workspaceLabel()} onPress={props.openShared} plain disabled={busy()} />
-              </View>
-            </If>
           </View>
         </Scroll>
         <View style={{ paddingHorizontal: gutter, paddingTop: 8, paddingBottom: ios ? 0 : 16 }}>
-          <If when={!inlineWorkspace()}>
-            <RowGroup>
-              <NameStatusRow name={workspaceLabel()} onPress={props.openShared} disabled={busy()} />
-            </RowGroup>
-          </If>
+          <RowGroup>
+            <NameStatusRow name={workspaceLabel()} onPress={props.openShared} disabled={busy()} />
+          </RowGroup>
           <If when={ios}>
             <View style={{ alignSelf: 'flex-start' }}>
               <Action text="Privacy policy" plain onPress={props.showPrivacy} />
