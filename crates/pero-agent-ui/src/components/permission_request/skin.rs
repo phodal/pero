@@ -1,6 +1,10 @@
 use std::sync::Arc;
 
 use gpui_kit::*;
+use pero_agent_ui::{
+    PERMISSION_ACTION_HEIGHT, PERMISSION_ACTION_RADIUS, PERMISSION_CARD_RADIUS,
+    PERMISSION_CARD_WIDTH, PermissionSurface,
+};
 
 use crate::look::Look;
 
@@ -14,18 +18,20 @@ pub(super) fn nums() -> FontFeatures {
 
 pub(super) fn soft_shadow(clean: bool) -> Vec<BoxShadow> {
     if clean {
-        vec![
-            BoxShadow::new(px(0.), px(0.), hue(0x0000000f)).spread_radius(px(0.5)),
-            BoxShadow::new(px(0.), px(1.), hue(0x0000001a))
-                .blur_radius(px(1.))
-                .spread_radius(px(-1.)),
-            BoxShadow::new(px(0.), px(1.), hue(0x0000000d)).blur_radius(px(2.)),
-        ]
+        clean_surface(hue(0xffffffff)).shadows()
     } else {
         vec![
             BoxShadow::new(px(0.), px(0.), hue(0xecececff)).spread_radius(px(1.)),
             BoxShadow::new(px(0.), px(1.), hue(0x0000000a)).blur_radius(px(2.)),
         ]
+    }
+}
+
+pub(super) fn clean_surface(background: Hsla) -> PermissionSurface {
+    PermissionSurface {
+        background,
+        outline: hue(0x0000000f),
+        shadow: hue(0x0000001a),
     }
 }
 
@@ -121,7 +127,7 @@ pub(super) fn skin(look: Look) -> Skin {
     if clean {
         Skin {
             clean,
-            width: 400.,
+            width: PERMISSION_CARD_WIDTH,
             tray: hue(0xffffffff),
             card: hue(0xffffffff),
             strong: hue(0x000000ff),
@@ -175,11 +181,11 @@ pub(super) fn skin(look: Look) -> Skin {
             head_left: 16.,
             head_right: 14.,
             head_gap: 10.,
-            card_r: 10.,
-            outer_r: 10.,
-            btn_h: 28.,
+            card_r: PERMISSION_CARD_RADIUS,
+            outer_r: PERMISSION_CARD_RADIUS,
+            btn_h: PERMISSION_ACTION_HEIGHT,
             btn_font: 13.,
-            btn_r: 6.,
+            btn_r: PERMISSION_ACTION_RADIUS,
             kbd_h: 18.,
             kbd_font: 10.,
             kbd_r: 4.,

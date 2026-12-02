@@ -1,11 +1,16 @@
 //! Keep the existing Host approval next to its tool; retain a fallback for early requests.
 use crate::panel::ChatPanel;
-use gpui_kit::{component::Icon, prelude::*, *};
-use pero_agent_ui::PermissionRequestHeading;
-use pero_theme::{
-    ActionKind, Chrome, GHOST_ICON_BUTTON, ICON_GAP, RADIUS_PANEL, SPACE_4, SPACE_8, SPACE_12,
-    TYPE_BODY, TYPE_CAPTION, action_button, feedback_actions,
+use gpui_kit::{
+    component::{Icon, button::*},
+    prelude::*,
+    *,
 };
+use pero_agent_ui::{
+    PERMISSION_ACTION_HEIGHT, PERMISSION_ACTION_RADIUS, PERMISSION_CARD_RADIUS,
+    PERMISSION_CARD_WIDTH, PermissionRequestHeading, PermissionRequestLayout, PermissionSurface,
+    permission_action_face,
+};
+use pero_theme::{Chrome, TYPE_BODY, TYPE_CAPTION, feedback_actions};
 use serde_json::json;
 
 pub(crate) enum ApprovalPlacement<'a> {
@@ -50,92 +55,128 @@ impl ChatPanel {
         let primary = options
             .clone()
             .position(|option| option["kind"].as_str() == Some("allow_once"));
+        let surface = PermissionSurface {
+            background: if chrome.dark {
+                p.surface_muted
+            } else {
+                p.surface
+            },
+            outline: p.border,
+            shadow: black().opacity(if chrome.dark { 0.35 } else { 0.10 }),
+        };
+        let mark = PermissionSurface {
+            background: if chrome.dark {
+                p.surface
+            } else {
+                p.surface_muted
+            },
+            ..surface
+        }
+        .mark(
+            Icon::default()
+                .path("icons/shield.svg")
+                .text_color(p.text)
+                .size(px(16.))
+                .into_any_element(),
+        );
+        let status = div()
+            .text_size(chrome.text(TYPE_CAPTION))
+            .text_color(p.text_muted)
+            .child(self.t("chat.permission"))
+            .into_any_element();
+        let heading = match placement {
+            ApprovalPlacement::Tool(_) => PermissionRequestHeading {
+                label: status,
+                detail: None,
+                gap: px(2.),
+            },
+            _ => PermissionRequestHeading {
+                label: div()
+                    .whitespace_normal()
+                    .font_weight(FontWeight::MEDIUM)
+                    .line_height(relative(1.3))
+                    .child(crate::tool_ui::display_tool_title(
+                        permission["toolCall"]["title"].as_str().unwrap_or_default(),
+                    ))
+                    .into_any_element(),
+                detail: Some(status),
+                gap: px(2.),
+            },
+        };
+        let content = div()
+            .id("permission-status")
+            .role(Role::Status)
+            .flex()
+            .items_start()
+            .when(matches!(placement, ApprovalPlacement::Tool(_)), |el| {
+                el.items_center()
+            })
+            .gap(px(10.))
+            .px(px(16.))
+            .py(px(12.))
+            .child(mark)
+            .child(div().flex_1().min_w_0().child(heading));
+        let actions = options.enumerate().map(|(i, option)| {
+            let option_id = option["optionId"].as_str().unwrap_or_default().to_owned();
+            let label = option["name"].as_str().unwrap_or("Allow").to_owned();
+            let thread = thread.to_owned();
+            let request = request.clone();
+            let emphasized = primary == Some(i);
+            let (fill, ink, hover, pressed) = match (emphasized, chrome.dark) {
+                (true, false) => (p.text, p.surface, p.text_muted, p.text),
+                (true, true) => (p.surface_pressed, p.text, p.surface_hover, p.surface_pressed),
+                (false, _) => (p.surface, p.text, p.surface_hover, p.surface_pressed),
+            };
+            let button = Button::new(("permission", i))
+                .custom(
+                    ButtonCustomVariant::new(cx)
+                        .color(fill)
+                        .foreground(ink)
+                        .hover(hover)
+                        .active(pressed),
+                )
+                .label(label.clone())
+                .h(chrome.control(PERMISSION_ACTION_HEIGHT))
+                .px(px(10.))
+                .text_size(chrome.text(TYPE_BODY));
+            permission_action_face(button, fill, ink, px(PERMISSION_ACTION_RADIUS))
+                .when(!emphasized, |button| button.shadow(surface.shadows()))
+                .min_w_0()
+                .max_w_full()
+                .tooltip(label)
+                .relative()
+                .children(chat.permission_bounds.get(i).map(|bounds| bounds.probe()))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.command(json!({"action":"permission","thread_id":thread,"request_id":request,"option_id":option_id}), cx);
+                    if let Some(chat) = this.chats.iter_mut().find(|chat| chat.id == thread) {
+                        chat.permission = None;
+                    }
+                    cx.notify();
+                }))
+                .into_any_element()
+        });
+        let card = surface
+            .paint(div(), px(PERMISSION_CARD_RADIUS))
+            .text_color(p.text)
+            .text_size(chrome.text(TYPE_BODY))
+            .child(PermissionRequestLayout {
+                content: content.into_any_element(),
+                actions: feedback_actions(actions, chrome)
+                    .justify_end()
+                    .px(px(16.))
+                    .py(px(10.))
+                    .into_any_element(),
+                divider: Some((px(0.5), p.border)),
+            });
         Some(
             div()
                 .w_full()
-                .max_w(px(pero_theme::COMPOSER_MAX))
+                .max_w(px(PERMISSION_CARD_WIDTH + 16.))
                 .min_w_0()
                 .mx_auto()
-                .my(chrome.geo(SPACE_8))
-                .p(chrome.geo(SPACE_12))
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .gap(chrome.geo(SPACE_12))
-                .rounded(chrome.geo(RADIUS_PANEL))
-                .border_1()
-                .border_color(p.border)
-                .bg(p.surface)
-                .text_color(p.text)
-                .text_size(chrome.text(TYPE_BODY))
-                .font_weight(FontWeight::NORMAL)
-                .child(
-                    div()
-                        .id("permission-status")
-                        .role(Role::Status)
-                        .flex_1()
-                        .flex_basis(relative(0.5))
-                        .min_w_0()
-                        .child(PermissionRequestHeading {
-                            label: div()
-                                .flex()
-                                .items_center()
-                                .gap(chrome.geo(ICON_GAP))
-                                .text_size(chrome.text(TYPE_CAPTION))
-                                .text_color(p.text_muted)
-                                .child(
-                                    Icon::default()
-                                        .path("icons/shield.svg")
-                                        .size(chrome.text(TYPE_BODY)),
-                                )
-                                .child(self.t("chat.permission"))
-                                .into_any_element(),
-                            detail: (!matches!(placement, ApprovalPlacement::Tool(_))).then(|| {
-                                div()
-                                    .whitespace_normal()
-                                    .child(crate::tool_ui::display_tool_title(
-                                        permission["toolCall"]["title"].as_str().unwrap_or_default(),
-                                    ))
-                                    .into_any_element()
-                            }),
-                            gap: chrome.geo(SPACE_4),
-                        }),
-                )
-                .child(
-                    feedback_actions(
-                        options.enumerate().map(|(i, option)| {
-                            let option_id = option["optionId"].as_str().unwrap_or_default().to_owned();
-                            let label = option["name"].as_str().unwrap_or("Allow").to_owned();
-                            let thread = thread.to_owned();
-                            let request = request.clone();
-                            action_button(
-                                ("permission", i),
-                                label.clone(),
-                                if primary == Some(i) { ActionKind::Primary } else { ActionKind::Ghost },
-                                chrome,
-                                cx,
-                            )
-                            .h(chrome.control(GHOST_ICON_BUTTON))
-                            .min_w_0()
-                            .max_w_full()
-                            .font_weight(FontWeight::NORMAL)
-                            .tooltip(label)
-                            .relative()
-                            .children(chat.permission_bounds.get(i).map(|bounds| bounds.probe()))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.command(json!({"action":"permission","thread_id":thread,"request_id":request,"option_id":option_id}), cx);
-                                if let Some(chat) = this.chats.iter_mut().find(|chat| chat.id == thread) {
-                                    chat.permission = None;
-                                }
-                                cx.notify();
-                            }))
-                            .into_any_element()
-                        }),
-                        chrome,
-                    )
-                    .min_w_0()
-                    .max_w_full(),
-                )
+                .my(px(8.))
+                .px(px(8.))
+                .child(card)
                 .into_any_element(),
         )
     }

@@ -1,5 +1,6 @@
 use gpui_kit::prelude::*;
 use gpui_kit::*;
+use pero_agent_ui::permission_action_face;
 
 use super::skin::{Skin, hue, scope_shadow, soft_shadow};
 use super::{
@@ -21,9 +22,6 @@ pub(super) fn answer(
         .px(px(if skin.clean { 16. } else { 8. }))
         .pb(px(if skin.clean { 16. } else { 8. }))
         .child(scopes(id, answer.scopes, answer.selected, skin, on_event));
-    if skin.clean {
-        block = block.border_t(px(0.5)).border_color(skin.line);
-    }
     if let Some(hint) = answer.hint {
         block = block.child(
             div()
@@ -167,10 +165,8 @@ fn action_button(
         .items_center()
         .justify_center()
         .gap(px(8.))
-        .rounded(px(skin.btn_r))
         .text_size(px(skin.btn_font))
         .line_height(px(h))
-        .font_weight(FontWeight::MEDIUM)
         .whitespace_nowrap()
         .cursor_pointer();
     if skin.clean {
@@ -183,16 +179,17 @@ fn action_button(
             .flex_basis(px(0.));
     }
     let (kbd_bg, kbd_fg) = if primary {
-        button = button
-            .bg(if danger { skin.danger_fg } else { skin.primary })
-            .text_color(skin.on_primary)
-            .hover(|el| el.opacity(0.88));
+        button = permission_action_face(
+            button,
+            if danger { skin.danger_fg } else { skin.primary },
+            skin.on_primary,
+            px(skin.btn_r),
+        )
+        .hover(|el| el.opacity(0.88));
         (hue(0xffffff29), hue(0xffffffb8))
     } else {
         let hover = skin.deny_hover;
-        button = button
-            .bg(skin.card)
-            .text_color(skin.ink)
+        button = permission_action_face(button, skin.card, skin.ink, px(skin.btn_r))
             .shadow(soft_shadow(skin.clean))
             .hover(move |el| el.bg(hover));
         (if skin.clean { skin.fill } else { skin.chip }, skin.muted)

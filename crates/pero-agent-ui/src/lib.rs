@@ -13,6 +13,14 @@ mod decision_option;
 mod permission_request_heading;
 
 #[cfg(any(target_family = "wasm", feature = "native"))]
+#[path = "components/permission_request_layout.rs"]
+mod permission_request_layout;
+
+#[cfg(any(target_family = "wasm", feature = "native"))]
+#[path = "components/permission_request_style.rs"]
+mod permission_request_style;
+
+#[cfg(any(target_family = "wasm", feature = "native"))]
 #[path = "components/plan_step_marker.rs"]
 mod plan_step_marker;
 
@@ -36,6 +44,15 @@ pub use decision_option::{DecisionOptionContent, DecisionOptionLayout};
 
 #[cfg(any(target_family = "wasm", feature = "native"))]
 pub use permission_request_heading::PermissionRequestHeading;
+
+#[cfg(any(target_family = "wasm", feature = "native"))]
+pub use permission_request_layout::PermissionRequestLayout;
+
+#[cfg(any(target_family = "wasm", feature = "native"))]
+pub use permission_request_style::{
+    PERMISSION_ACTION_HEIGHT, PERMISSION_ACTION_RADIUS, PERMISSION_CARD_RADIUS,
+    PERMISSION_CARD_WIDTH, PermissionSurface, permission_action_face,
+};
 
 #[cfg(any(target_family = "wasm", feature = "native"))]
 pub use plan_step_marker::{PlanStepMark, PlanStepMarker};

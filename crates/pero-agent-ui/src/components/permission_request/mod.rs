@@ -14,7 +14,7 @@ mod prompt;
 mod result;
 mod skin;
 
-use skin::{Skin, skin, soft_shadow};
+use skin::{Skin, clean_surface, skin};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Scope {
@@ -251,10 +251,9 @@ fn frame(
         .w(px(skin.width))
         .on_click(click(on_event, PermissionRequestEvent::Halt));
     if skin.clean {
-        card.rounded(px(skin.card_r))
-            .bg(skin.card)
+        clean_surface(skin.card)
+            .paint(card, px(skin.card_r))
             .overflow_hidden()
-            .shadow(soft_shadow(true))
             .child(body)
     } else {
         card.p(px(4.))

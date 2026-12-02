@@ -390,3 +390,39 @@ denied, reopened, granted one hour and reopened after expiry. The automatic
 denial, both Clean disclosure frames and the Default expiry frame matched
 byte for byte. [Matching frames](../../test-results/permission-request-reuse/gallery/matching-frames.txt)
 · [Default expiry](../../test-results/permission-request-reuse/gallery/11-default-expired.png)
+
+`PermissionRequestLayout` now also shares the arrangement of the content
+and the footer with the pending Gallery card. In product chat, the operation
+is shown first when it needs a heading, the approval label is supporting
+text, and provider actions are grouped below a divider. Product maps the
+shared layout to the Pero theme and passes the provider's available actions.
+Gallery supplies its own preview details, scope controls and styles.
+
+The updated card kept all actions visible in Electron Workbench at
+1000 × 788 and in standalone Chat at 360 × 300 in both themes. Each of
+`reject`, `always` and `allow` produced the expected local ACP response.
+[Workbench](../../test-results/permission-request-layout/workbench/permission-reject-light.png)
+· [Standalone Chat](../../test-results/permission-request-layout/product/permission-reject-dark.png)
+
+The Native Gallery replay also passed in Clean and Default, covering
+automatic decisions, disclosure, manual denial and timed grant expiry.
+[Gallery replay](../../test-results/permission-request-layout/gallery/window.log)
+
+The product card also shares the Clean card's surface geometry and shadow,
+leading icon tile, and action face with Gallery. It uses a 400 px maximum
+card width and insets the card when the slot is narrower. The production
+mapping uses a white reading surface with a dark neutral emphasized action
+in light mode, and a raised blue-gray surface with a lighter neutral
+emphasized action in dark mode. Secondary buttons keep a visible outline.
+The operation wraps next to the shield tile and actions wrap below the divider.
+
+Verified in fresh Electron Workbench (1000 × 788) and standalone Chat
+(360 × 300) in both themes. All three provider actions remained visible and
+returned their original option IDs to the local ACP fixture.
+[Light Workbench](../../test-results/permission-request-style/workbench/permission-reject-light.png)
+· [Dark Workbench](../../test-results/permission-request-style/workbench/permission-reject-dark.png)
+· [Narrow Chat](../../test-results/permission-request-style/product/permission-reject-dark.png)
+
+The Native Gallery replay passed its automated and manual actions. The card
+pixels in the settled Clean and Default frames matched the preceding build.
+[Gallery frame](../../test-results/permission-request-style/gallery/04-clean-held.png)

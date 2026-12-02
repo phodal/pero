@@ -1,9 +1,9 @@
 use gpui_kit::prelude::*;
 use gpui_kit::*;
-use pero_agent_ui::PermissionRequestHeading;
+use pero_agent_ui::{PermissionRequestHeading, PermissionRequestLayout};
 
 use super::answer;
-use super::skin::{Skin, avatar_shadow, nums, soft_shadow};
+use super::skin::{Skin, avatar_shadow, clean_surface, nums, soft_shadow};
 use super::{
     PermissionHeading, PermissionItems, PermissionMetadata, PermissionPrompt,
     PermissionRequestEvent, PermissionRequestHandler, PermissionRow, Risk, click, ease_of,
@@ -29,11 +29,11 @@ pub(super) fn ask_panel(
             .bg(skin.card)
             .shadow(soft_shadow(false));
     }
-    div()
-        .flex()
-        .flex_col()
-        .child(body)
-        .child(answer::answer(id, request.answer, skin, on_event))
+    div().child(PermissionRequestLayout {
+        content: body.into_any_element(),
+        actions: answer::answer(id, request.answer, skin, on_event),
+        divider: skin.clean.then_some((px(0.5), skin.line)),
+    })
 }
 
 fn head(request: PermissionHeading, skin: &Skin) -> AnyElement {
@@ -93,6 +93,9 @@ fn head(request: PermissionHeading, skin: &Skin) -> AnyElement {
 }
 
 fn avatar(mark: AnyElement, skin: &Skin) -> AnyElement {
+    if skin.clean {
+        return clean_surface(skin.card).mark(mark);
+    }
     div()
         .size(px(skin.avatar))
         .flex_shrink_0()
