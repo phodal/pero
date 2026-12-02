@@ -53,7 +53,6 @@ go_library(
         "//server/internal/artifacts",
         "//server/internal/capabilitywire",
         "//server/internal/devicetransfer",
-        "//server/internal/appowner",
         "//server/internal/paperdomain",
         "//server/internal/resourceref",
         "//server/internal/researchdispatch",
