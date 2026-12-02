@@ -9,12 +9,12 @@ Native Shell 工作台支持离线导入和阅读本地 PDF。连接已有 Go �
 ```sh
 npm ci
 npm ci --prefix apps/scientific-viewer
-node shell/reader/prepare.mjs
+node shell/prepare.mjs
 nsh check shell
 nsh run shell --target macos
 ```
 
-`prepare.mjs` 使用 Scientific Viewer 锁定的 PDF.js 生成隔离阅读器。更新 PDF.js 依赖后，重新生成阅读器。GPUI 开发宿主使用 `nsh run shell --target gpui`。iPad 模拟器使用 `nsh run shell --target ios --device <UDID>`，或通过 `nsh package shell --target ios-simulator -o <output>` 构建可安装的模拟器 App。
+`prepare.mjs` 使用 Scientific Viewer 锁定的 PDF.js 生成隔离阅读器，并将共享 SVG 图标写入 NSH 的本地资源目录。更新 PDF.js 或图标后，重新运行此命令。GPUI 开发宿主使用 `nsh run shell --target gpui`。iPad 模拟器使用 `nsh run shell --target ios --device <UDID>`，或通过 `nsh package shell --target ios-simulator -o <output>` 构建可安装的模拟器 App。
 
 ## 在 Pero Desktop 中打开
 
@@ -25,7 +25,7 @@ nsh run shell --target macos
 在准备好 [Pero Native 开发依赖](../desktop/README.md) 后，运行：
 
 ```sh
-node shell/reader/prepare.mjs
+node shell/prepare.mjs
 nsh build shell --release -o shell/.nsh/out
 node scripts/cargo.mjs +nightly-2026-10-28 build --locked -p pero-ui --features native-shell --bin pero-native
 target/debug/pero-native
@@ -47,7 +47,7 @@ SHA-256 可从「Source details」或「Run details」查看。PDF 的可访问�
 用与 `nsh.json` 中 Bundle ID 匹配的 App Store 发行描述文件构建：
 
 ```sh
-node shell/reader/prepare.mjs
+node shell/prepare.mjs
 mkdir -p target/ios
 rsvg-convert --width 1024 --height 1024 --output target/ios/Pero.png resources/app-icon.svg
 nsh package shell --target ios --icon target/ios/Pero.png \
@@ -78,7 +78,7 @@ iCloud Drive 等位置。云端文件需要先下载。导入后，工作台保�
 ## 共享工作区
 
 1. 点「Shared workspace」。在已经运行的 Pero 控制面上准备一个获准访问共享项目的 client token，并为提交执行登记项目 Worker。输入服务 origin 和该令牌，选择共享项目。桌面开发可用 `http://127.0.0.1:<port>`，设备连接使用设备信任的 HTTPS。
-2. Overview 的 Apps 列出 Paper Agent、Scientific Viewer 和 Notebook，行上只显示名称。点 Paper Agent 打开 Paper；点 Scientific Viewer 打开 Runs 中已发布产物；Notebook 行尾是 Desktop，详情说明控制面没有修订 HTTP。
+2. 在手机的 Overview 打开右上角「…」可以选择项目应用；宽屏的 Apps 列出相同入口。点 Paper Agent 打开 Paper；点 Scientific Viewer 打开 Runs 中已发布产物；Notebook 行尾是 Desktop，详情说明控制面没有修订 HTTP。
 3. Overview 接着列出该项目 GET 得到的 Web sources、Campaigns、Coding deliveries、Contributions，以及 `github/status` 里属于该项目的仓库。行上是名称；ID、SHA-256 和证据正文在详情。Campaign 路由未注册时列表为空。不提供 Web source 保存、Campaign 写入、Delivery PUT 证据或 Contribution claim/PR。
 4. 在 Paper 中输入已导入的 `paperId` 和 64 位修订 SHA-256。两项取自现有导入回执。打开走 Paper Agent 的 `readPaperResource`。阅读器是 Scientific Viewer 锁定的 PDF.js，校验原文后逐页浏览。宽窗表单与正文并排。没有 Paper 目录 API，共享修订仍手填。
 5. 在 Overview 或 Runs 中点已有任务打开详情，或点 New run 选 Worker 新建一条任务并派发。列表含尚无 Run 的任务；行上是名称，状态在行尾。已有任务用 Dispatch this task：先 claim，再 `POST /tasks/{id}/dispatch`。详情里 Cancel run 是 `POST /tasks/{id}/cancel`（回执为 Run），Release claim 是 `POST /tasks/{id}/release`（回执为 Task）；动作在 More 菜单或行尾，失败可见。有 Run 时详情显示提示、验收条件、workspace、agent、状态、observe outcome（含 gap）、事件快照和协议 Artifact 产物；清单缺失项会标明。Task ID、Run ID 与 SHA-256 在 Run details。产物文件行只显示名称。Scientific Viewer 能在设备上预览的格式（PDF、表格、文本、代码、Markdown、JSON、HTML 沙箱、图片、只读 `.ipynb`）在 NSH WebView 打开；Mol*、RDKit、网格和序列标 Desktop。窄窗产物占阅读区，宽窗与详情并排。
@@ -87,6 +87,7 @@ iCloud Drive 等位置。云端文件需要先下载。导入后，工作台保�
 ## 发布 Web 构建
 
 ```sh
+node shell/prepare.mjs
 nsh package shell --target web -o <output>
 ```
 

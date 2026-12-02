@@ -1,5 +1,5 @@
-import { horizontalSizeClass, keyboardFrame, type JSX, platform, Scroll, signal, Text, View, windowSize } from 'nsh';
-import { MenuButton } from 'nsh/base';
+import { horizontalSizeClass, Image, keyboardFrame, type JSX, platform, Scroll, signal, Text, View, windowSize } from 'nsh';
+import { Button, MenuButton, Tab, Tabs } from 'nsh/base';
 import { TabBar } from 'nsh/mobile';
 import {
   boundDeliveryKinds, detailFromTask, type AppHost, type CampaignSummary, type Contribution,
@@ -8,11 +8,20 @@ import {
 import { paperDocument } from './reader/document';
 import { PaperReader, type PaperSource } from './PaperReader';
 import { Runs } from './Runs';
-import { Action, colors, DetailsSheet, DetailValue, Field, ios, Label, MoreMenu, NameStatusRow } from './ui';
+import {
+  Action, colors, DetailsSheet, DetailValue, Field, ios, Label, mobileResearchSurface, MoreMenu, NameStatusRow,
+  ObservatoryBackdrop, RowGroup, RunTimelineMarker, RunTimelineStatus, runStatusPresentation,
+} from './ui';
 import { researchWorkspaceApps, workspaceAppReason } from './viewer';
+import folderIcon from './assets/icons.generated/folder.svg';
+import paperIcon from './assets/icons.generated/file-text.svg';
+import runsIcon from './assets/icons.generated/layout-list.svg';
 
 type Page = 'Overview' | 'Paper' | 'Runs';
+type ProjectMenuActions = { openApp: (id: string) => void; refresh: () => void; refreshing: () => boolean };
 const pages: Page[] = ['Overview', 'Paper', 'Runs'];
+const pageIcons = { Overview: folderIcon, Paper: paperIcon, Runs: runsIcon };
+const compactTaskPreviewLimit = 4;
 const apps = researchWorkspaceApps();
 const tabs = [
   { title: 'Overview', icon: 'square.grid.2x2' },
@@ -23,8 +32,7 @@ const tabs = [
 export function Workspace(props: { host: AppHost; signOut: () => void; showPrivacy: () => void; openLocal: () => void }) {
   const project = signal(props.host.projects[0]);
   const page = signal<Page>('Overview');
-  const compactIos = () => ios && (platform.idiom === 'phone' || horizontalSizeClass() === 'compact' || windowSize().width < 760);
-  const wide = () => !compactIos() && windowSize().width >= 760;
+  const compact = () => windowSize().width < 760 || (ios && (platform.idiom === 'phone' || horizontalSizeClass() === 'compact'));
 
   function selectProject(id: string) {
     if (project() === id) return;
@@ -32,38 +40,67 @@ export function Workspace(props: { host: AppHost; signOut: () => void; showPriva
     project.set(id);
   }
 
-  function WorkspaceMenu() {
-    return <MoreMenu label="Workspace actions" items={[
-      { id: 'local', label: 'Local papers', icon: 'doc.text' },
-      { id: 'privacy', label: 'Privacy policy', icon: 'hand.raised' },
-      { id: 'disconnect', label: 'Disconnect', icon: 'rectangle.portrait.and.arrow.right' },
-    ]} select={id => {
-      if (id === 'local') props.openLocal();
-      else if (id === 'privacy') props.showPrivacy();
-      else props.signOut();
-    }} />;
+  function WorkspaceMenu(menu: { projectActions?: ProjectMenuActions }) {
+    const appSheet = signal(false);
+    return <>
+      <MoreMenu label="Workspace actions" items={[
+        ...(menu.projectActions ? [{ id: 'project-apps', label: 'Project apps', inline: ios,
+          items: ios ? apps.map(app => ({ id: app.app, label: app.status === 'desktop' ? `${app.title} · Desktop` : app.title,
+            icon: app.app === 'paper-agent' ? 'doc.text' : app.app === 'scientific-viewer' ? 'chart.xyaxis.line' : 'book.closed' })) : undefined }] : []),
+        ...(!ios && menu.projectActions ? [{ id: 'refresh', label: menu.projectActions.refreshing() ? 'Refreshing…' : 'Refresh',
+          disabled: menu.projectActions.refreshing() }] : []),
+        { id: 'local', label: 'Local papers', icon: 'doc.text' },
+        { id: 'privacy', label: 'Privacy policy', icon: 'hand.raised' },
+        { id: 'disconnect', label: 'Disconnect', icon: 'rectangle.portrait.and.arrow.right' },
+      ]} select={id => {
+        if (id === 'local') props.openLocal();
+        else if (id === 'privacy') props.showPrivacy();
+        else if (id === 'disconnect') props.signOut();
+        else if (id === 'project-apps') appSheet.set(true);
+        else if (id === 'refresh') menu.projectActions?.refresh();
+        else menu.projectActions?.openApp(id);
+      }} />
+      <If when={!ios && menu.projectActions}>
+        <DetailsSheet title="Project apps" open={appSheet()} close={() => appSheet.set(false)}>
+          <RowGroup plain>
+            <Each of={apps} key={app => app.app}>{(app) =>
+              <NameStatusRow name={app().title} plain status={app().status === 'desktop' ? 'Desktop' : undefined}
+                onPress={() => { appSheet.set(false); menu.projectActions?.openApp(app().app); }} />
+            }</Each>
+          </RowGroup>
+        </DetailsSheet>
+      </If>
+    </>;
   }
 
-  function CompactToolbar() {
-    return <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 16 }}>
-      <MenuButton accessibilityLabel={project() ? `Switch project, current project ${project()}` : 'Switch project'}
-        disabled={!project()} items={props.host.projects.map(id => ({ id, label: id, checked: id === project() }))}
-        onSelect={({ id }) => selectProject(id)}
-        style={{ minHeight: 44, minWidth: 0, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Text style={{ color: colors().text, fontSize: 18, fontWeight: '600', flexShrink: 1, numberOfLines: 1, textOverflow: 'ellipsis' }}>
-          {project() || 'Projects'}
-        </Text>
-        <Text style={{ color: colors().link, fontSize: 18 }}>⌄</Text>
-      </MenuButton>
-      <WorkspaceMenu />
+  function CompactToolbar(toolbar: { projectActions?: ProjectMenuActions }) {
+    const overview = () => mobileResearchSurface(compact()) && !!toolbar.projectActions && page() === 'Overview';
+    const projectLabel = () => project() ? `Switch project, current project ${project()}` : 'Switch project';
+    const projectItems = () => props.host.projects.map(id => ({ id, label: id, checked: id === project() }));
+    return <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8,
+      paddingHorizontal: overview() ? 24 : ios ? 20 : 16, paddingTop: overview() || ios ? 8 : 4, paddingBottom: overview() || ios ? 8 : 4,
+      backgroundColor: overview() ? 'transparent' : ios ? colors().bg : colors().surface }}>
+      <If when={ios} else={
+        <MoreMenu label={projectLabel()} title="Switch project" triggerText={project() || 'Projects'}
+          disabled={!project()} items={projectItems()} select={selectProject} />
+      }>
+        <MenuButton accessibilityLabel={projectLabel()} title="Switch project"
+          disabled={!project()} items={projectItems()} onSelect={({ id }) => selectProject(id)}
+          style={{ minHeight: 44, flexShrink: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center',
+            gap: 8, paddingHorizontal: overview() ? 0 : 14, borderRadius: 22,
+            backgroundColor: overview() ? 'transparent' : colors()['surface-muted'] }}>
+          <Text style={{ color: colors().text, fontSize: overview() ? 19 : 15, fontWeight: '600',
+            flexShrink: 1, numberOfLines: 1, textOverflow: 'ellipsis' }}>{project() || 'Projects'}</Text>
+          <If when={project()}><Text style={{ color: colors().link, fontSize: 15, fontWeight: '600' }}>⌄</Text></If>
+        </MenuButton>
+      </If>
+      <WorkspaceMenu projectActions={overview() ? toolbar.projectActions : undefined} />
     </View>;
   }
 
-  return <View style={{ flex: 1, flexDirection: wide() ? 'row' : 'column' }}>
-    <If when={!compactIos()}>
-      <View style={{
-        width: wide() ? 224 : '100%', gap: 12, padding: 16, backgroundColor: colors()['surface-muted'],
-      }}>
+  return <View style={{ flex: 1, flexDirection: compact() ? 'column' : 'row' }}>
+    <If when={!compact()}>
+      <View style={{ width: 224, gap: 12, padding: 16, backgroundColor: colors()['surface-muted'] }}>
         <If when={ios} else={
           <>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
@@ -71,7 +108,7 @@ export function Workspace(props: { host: AppHost; signOut: () => void; showPriva
               <Action text="Disconnect" onPress={props.signOut} />
             </View>
             <Action text="Local papers" onPress={props.openLocal} />
-            <If when={wide()}><Label text="Projects" size={18} bold /></If>
+            <Label text="Projects" size={18} bold />
           </>
         }>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
@@ -79,8 +116,8 @@ export function Workspace(props: { host: AppHost; signOut: () => void; showPriva
             <WorkspaceMenu />
           </View>
         </If>
-        <Scroll horizontal={!wide()} style={{ flex: wide() ? 1 : undefined, minHeight: wide() ? undefined : 42 }}>
-          <View style={{ gap: 8, flexDirection: wide() ? 'column' : 'row' }}>
+        <Scroll style={{ flex: 1 }}>
+          <View style={{ gap: 8 }}>
             <Each of={props.host.projects}>{(id) =>
               <Action text={id()} plain={ios} selected={project() === id()} onPress={() => selectProject(id())} />
             }</Each>
@@ -92,25 +129,25 @@ export function Workspace(props: { host: AppHost; signOut: () => void; showPriva
             </If>
           </View>
         </Scroll>
-        <If when={!ios && wide()}><Label text={props.host.name} tone="muted" /></If>
+        <If when={!ios}><Label text={props.host.name} tone="muted" /></If>
       </View>
     </If>
     <If when={!project()}>
       <View style={{ flex: 1 }}>
-        <If when={compactIos()}><CompactToolbar /></If>
+        <If when={compact()}><CompactToolbar /></If>
         <View style={{ padding: 24 }}><Label text="This client has no shared projects." /></View>
       </View>
     </If>
     <Each of={project() ? [project()] : []}>{(id) =>
       <Project host={props.host} id={id()} page={page()} setPage={page.set}
-        compactIos={compactIos()} wide={wide()} compactToolbar={<CompactToolbar />} />
+        compact={compact()} compactToolbar={actions => <CompactToolbar projectActions={actions} />} />
     }</Each>
   </View>;
 }
 
 function Project(props: {
   host: AppHost; id: string; page: Page; setPage: (page: Page) => void;
-  compactIos: boolean; wide: boolean; compactToolbar: JSX.Element;
+  compact: boolean; compactToolbar: (actions: ProjectMenuActions) => JSX.Element;
 }) {
   const paper = signal<PaperSource>();
   const viewer = signal<PaperSource>();
@@ -119,6 +156,7 @@ function Project(props: {
   const error = signal('');
   const loading = signal(false);
   const selected = signal<Detail>();
+  const returnToOverview = signal(false);
   const taskLoading = signal(false);
   const taskError = signal('');
   const sources = signal<WebSourceSummary[]>();
@@ -180,8 +218,6 @@ function Project(props: {
   }
 
   const githubRepos = () => github()?.repositories.filter(repo => repo.project_id === props.id) ?? [];
-  const showGitHub = () => !!githubError() || githubRepos().length > 0;
-
   async function refreshTask() {
     const current = selected();
     if (!current) return;
@@ -204,19 +240,54 @@ function Project(props: {
     taskError.set('');
     taskLoading.set(false);
     if (task) void refreshTask();
+    else if (returnToOverview()) {
+      returnToOverview.set(false);
+      props.setPage('Overview');
+    }
   }
 
   function openRuns(task: Task) {
+    returnToOverview.set(true);
     selectTask(task);
     props.setPage('Runs');
   }
 
+  function openRunList() {
+    returnToOverview.set(false);
+    selectTask();
+    props.setPage('Runs');
+  }
+
+  function openApp(app: string) {
+    if (app === 'paper-agent') props.setPage('Paper');
+    else if (app === 'scientific-viewer') props.setPage('Runs');
+    else if (app === 'notebook') notebook.set(true);
+  }
+
+  const mobile = () => mobileResearchSurface(props.compact);
+  const activeTask = () => {
+    if (!mobile()) return undefined;
+    const current = tasks() ?? [];
+    return current.find(task => task.run?.status === 'running') ??
+      current.find(task => task.run?.status === 'queued' || task.run?.status === 'cancel_requested');
+  };
+  const recentTasks = () => {
+    const current = tasks() ?? [];
+    if (!props.compact) return current;
+    const active = activeTask();
+    return active
+      ? [active, ...current.filter(task => task.id !== active.id).slice(0, compactTaskPreviewLimit - 1)]
+      : current.slice(0, compactTaskPreviewLimit);
+  };
   const showingApp = () => (props.page === 'Paper' && paper()) || (props.page === 'Runs' && viewer());
   const showingDetail = () => showingApp() || (props.page === 'Runs' && selected());
+  const observatory = () => mobile() && (props.page === 'Overview' || (props.page === 'Runs' && !!selected() && !viewer()));
 
-  return <View style={{ flex: 1, minWidth: 0, gap: ios ? 0 : 12, padding: ios ? 0 : 16, backgroundColor: ios ? colors().surface : undefined }}>
-    <If when={props.compactIos && !showingDetail()}>{props.compactToolbar}</If>
-    <If when={!ios}>
+  return <View style={{ flex: 1, minWidth: 0, gap: ios || props.compact ? 0 : 12,
+    padding: ios || props.compact ? 0 : 16, backgroundColor: colors().bg }}>
+    <If when={observatory()}><ObservatoryBackdrop subdued={props.page === 'Runs'} /></If>
+    <If when={props.compact && !showingDetail()}>{props.compactToolbar({ openApp, refresh, refreshing: loading })}</If>
+    <If when={!ios && !props.compact}>
       <Label text={props.id} size={24} bold />
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <Each of={pages}>{(item) =>
@@ -224,102 +295,159 @@ function Project(props: {
         }</Each>
       </View>
     </If>
-    <View style={{ flex: 1, minHeight: 0, backgroundColor: colors().surface, borderRadius: ios ? 0 : 12, overflow: 'hidden' }}>
+    <View style={{ flex: 1, minHeight: 0, backgroundColor: observatory() ? 'transparent' : colors().surface,
+      borderRadius: ios || props.compact ? 0 : 12, overflow: 'hidden' }}>
       <If when={props.page === 'Overview'}>
-        <Scroll style={{ flex: 1 }}>
-          <View style={{ padding: 16, gap: 12 }}>
-            <Label text="Apps" size={18} bold />
-            <Each of={apps} key={(item) => item.app}>{(item) =>
-              <NameStatusRow name={item().title} status={item().status === 'desktop' ? 'Desktop' : undefined}
-                onPress={() => {
-                  if (item().app === 'paper-agent') props.setPage('Paper');
-                  else if (item().app === 'scientific-viewer') props.setPage('Runs');
-                  else notebook.set(true);
-                }} />
-            }</Each>
+        <Scroll style={{ flex: 1, backgroundColor: mobile() ? 'transparent' : colors().bg }}
+          refreshing={ios && loading()} onRefresh={ios ? refresh : undefined}>
+          <View style={{ paddingHorizontal: mobile() ? 24 : ios ? 20 : 16, paddingTop: mobile() ? 32 : ios ? 12 : 16,
+            paddingBottom: ios ? 24 : 16, gap: mobile() ? 20 : ios ? 28 : 24 }}>
+            <View style={{ gap: mobile() ? 0 : 8 }}>
+              <If when={!mobile()}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4 }}>
+                  <Label text="Recent tasks" size={ios ? 21 : 18} bold />
+                  <If when={!ios}>
+                    <Action text={loading() ? 'Refreshing…' : 'Refresh'} plain disabled={loading()} onPress={refresh} />
+                  </If>
+                </View>
+              </If>
+              <If when={error()}>
+                <View style={{ gap: 4, alignItems: 'flex-start' }}>
+                  <Label text={error()} tone="error" />
+                  <If when={ios || mobile()}><Action text="Retry" plain disabled={loading()} onPress={refresh} /></If>
+                </View>
+              </If>
+              <If when={(ios || mobile()) && !tasks() && loading()}><Label text="Loading tasks…" tone="muted" /></If>
+              <If when={tasks()?.length === 0}><Label text="No tasks in this project yet." tone="muted" /></If>
+              <If when={!!recentTasks().length}>
+                <RowGroup plain={mobile()}>
+                  <Each of={recentTasks()} key={(task) => task.id}>{(task, index) => {
+                    const state = () => task().run?.status ?? task().state;
+                    const status = () => runStatusPresentation(state());
+                    const featured = () => activeTask()?.id === task().id;
+                    return <If when={mobile()} else={
+                      <NameStatusRow name={task().title} status={status().label} tone={status().tone}
+                        divider={ios && index() > 0} onPress={() => openRuns(task())} />
+                    }>
+                      <Button accessibilityLabel={`${task().title}, ${status().label}`} onPress={() => openRuns(task())}
+                        style={{ flexDirection: 'row', alignItems: 'stretch', gap: 16, minHeight: featured() ? 110 : 80 }}
+                        activeStyle={{ backgroundColor: colors()['surface-pressed'] }}
+                        focusVisibleStyle={{ borderWidth: 2, borderColor: colors().focus }}>
+                        <RunTimelineMarker status={state()} />
+                        <View style={{ flex: 1, minWidth: 0, gap: 6, justifyContent: 'center', paddingVertical: 10 }}>
+                          <RunTimelineStatus status={state()} />
+                          <Text style={{ color: colors().text, fontSize: featured() ? 27 : 20,
+                            fontWeight: featured() ? '600' : '400', letterSpacing: featured() ? -0.6 : -0.2 }}>{task().title}</Text>
+                          <If when={featured()}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                              <Text style={{ fontSize: 16, fontWeight: '600', color: colors().link }}>View run</Text>
+                              <Text style={{ fontSize: 18, color: colors().link }}>→</Text>
+                            </View>
+                          </If>
+                        </View>
+                      </Button>
+                    </If>;
+                  }}</Each>
+                  <If when={props.compact && (tasks()?.length ?? 0) > compactTaskPreviewLimit}>
+                    <NameStatusRow name="View all runs" plain={mobile()} divider={ios} onPress={openRunList} />
+                  </If>
+                </RowGroup>
+              </If>
+            </View>
+            <If when={!mobile()}>
+              <View style={{ gap: 8 }}>
+                <Label text="Apps" size={ios ? 15 : 18} tone={ios ? 'muted' : undefined} bold />
+                <RowGroup>
+                  <Each of={apps} key={(item) => item.app}>{(item, index) =>
+                    <NameStatusRow name={item().title} status={item().status === 'desktop' ? 'Desktop' : undefined}
+                      divider={ios && index() > 0} onPress={() => openApp(item().app)} />
+                  }</Each>
+                </RowGroup>
+              </View>
+            </If>
             <DetailsSheet title="Notebook" open={notebook()} close={() => notebook.set(false)}>
               <Label text={workspaceAppReason('notebook') ?? ''} />
             </DetailsSheet>
-            <Label text="Web sources" size={18} bold />
-            <If when={sourceError()}><Label text={sourceError()} tone="error" /></If>
-            <If when={sources()?.length === 0}><Label text="No web sources in this project yet." tone="muted" /></If>
-            <Each of={sources()} key={(item) => item.id}>{(item) =>
-              <NameStatusRow name={item().title} status={item().truncated ? 'truncated' : undefined} onPress={() =>
-                openSheet(item().title, async () => {
-                  const detail = await props.host.webSource(props.id, item().id);
-                  return rows([
-                    ['URL', detail.source.url], ['Scope', detail.source.scope],
-                    ['SHA-256', detail.sha256], ['Capture ID', detail.source.id],
-                    ['Content', detail.source.content], ['Why collect it?', detail.source.reason],
-                    ['Question', detail.source.question],
-                  ]);
-                })} />
-            }</Each>
-            <Label text="Campaigns" size={18} bold />
-            <If when={campaignError()}><Label text={campaignError()} tone="error" /></If>
-            <If when={campaigns()?.length === 0}><Label text="No campaigns in this project yet." tone="muted" /></If>
-            <Each of={campaigns()} key={(item) => item.id}>{(item) =>
-              <NameStatusRow name={item().title} onPress={() =>
-                openSheet(item().title, async () => {
-                  const detail = await props.host.campaign(props.id, item().id);
-                  return rows([
-                    ['Campaign ID', detail.id], ['Phase', detail.phase],
-                    ['Plan SHA-256', detail.plan_digest], ['Workflow', detail.workflow_run_id],
-                    ['Trials', detail.trial_titles.join('\n') || undefined],
-                    ['Reviewer', detail.can_review ? 'This client may review on Desktop' : 'Review stays on Desktop'],
-                  ]);
-                })} />
-            }</Each>
-            <Label text="Deliveries" size={18} bold />
-            <If when={deliveryError()}><Label text={deliveryError()} tone="error" /></If>
-            <If when={deliveries()?.length === 0}><Label text="No coding deliveries in this project yet." tone="muted" /></If>
-            <Each of={deliveries()} key={(item) => item.id}>{(item) =>
-              <NameStatusRow name={item().title} onPress={() =>
-                openSheet(item().title, async () => {
-                  const detail = await props.host.delivery(props.id, item().id);
-                  const evidence = await Promise.all(boundDeliveryKinds(detail).map(async kind => {
-                    try {
-                      const preview = await props.host.deliveryEvidence(props.id, detail.id, kind);
-                      return { kind, preview };
-                    } catch (err) {
-                      return { kind, error: fail(err, 'Could not load evidence.') };
-                    }
-                  }));
-                  return [
-                    ...rows([
-                      ['Delivery ID', detail.id], ['Base SHA', detail.base_sha],
-                      ['Campaign ID', detail.campaign_id], ['Created', detail.created_at],
-                    ]),
-                    ...evidence.flatMap(entry => rows([
-                      [entry.kind, entry.preview?.path ?? entry.kind],
-                      [`${entry.kind} SHA-256`, entry.preview?.sha256 ?? detail[entry.kind]?.sha256],
-                      [entry.kind === 'proposal' ? 'Proposal' : entry.kind === 'candidate' ? 'Candidate'
-                        : entry.kind === 'approval' ? 'Approval' : 'Report',
-                      entry.preview?.content ?? entry.error],
-                    ])),
-                  ];
-                })} />
-            }</Each>
-            <Label text="Contributions" size={18} bold />
-            <If when={contributionError()}><Label text={contributionError()} tone="error" /></If>
-            <If when={contributions()?.length === 0}><Label text="No contributions in this project yet." tone="muted" /></If>
-            <Each of={contributions()} key={(item) => item.task_id}>{(item) =>
-              <NameStatusRow name={item().title} status={item().state} onPress={() =>
-                openSheet(item().title, async () => {
-                  const detail = await props.host.contribution(item().task_id);
-                  return rows([
-                    ['Task ID', detail.task_id], ['State', detail.state], ['Repository', detail.repository],
-                    ['Source', detail.source_url], ['Description', detail.description],
-                    ['Claimed by', detail.claimed_by?.name], ['Pull request', detail.pull_request?.url],
-                  ]);
-                })} />
-            }</Each>
-            <If when={showGitHub()}>
-              <Label text="GitHub" size={18} bold />
-              <If when={githubError()}><Label text={githubError()} tone="error" /></If>
-              <Each of={githubRepos()} key={(item) => `${item.project_id}/${item.owner}/${item.repo}`}>{(item) =>
+            <ProjectCatalog title="Web sources" error={sourceError()} count={sources()?.length}
+              emptyText={props.compact ? undefined : 'No web sources in this project yet.'}>
+              <Each of={sources()} key={(item) => item.id}>{(item, index) =>
+                <NameStatusRow name={item().title} status={item().truncated ? 'Truncated' : undefined}
+                  divider={ios && index() > 0} onPress={() =>
+                  openSheet(item().title, async () => {
+                    const detail = await props.host.webSource(props.id, item().id);
+                    return rows([
+                      ['URL', detail.source.url], ['Scope', detail.source.scope],
+                      ['SHA-256', detail.sha256], ['Capture ID', detail.source.id],
+                      ['Content', detail.source.content], ['Why collect it?', detail.source.reason],
+                      ['Question', detail.source.question],
+                    ]);
+                  })} />
+              }</Each>
+            </ProjectCatalog>
+            <ProjectCatalog title="Campaigns" error={campaignError()} count={campaigns()?.length}
+              emptyText={props.compact ? undefined : 'No campaigns in this project yet.'}>
+              <Each of={campaigns()} key={(item) => item.id}>{(item, index) =>
+                <NameStatusRow name={item().title} divider={ios && index() > 0} onPress={() =>
+                  openSheet(item().title, async () => {
+                    const detail = await props.host.campaign(props.id, item().id);
+                    return rows([
+                      ['Campaign ID', detail.id], ['Phase', detail.phase],
+                      ['Plan SHA-256', detail.plan_digest], ['Workflow', detail.workflow_run_id],
+                      ['Trials', detail.trial_titles.join('\n') || undefined],
+                      ['Reviewer', detail.can_review ? 'This client may review on Desktop' : 'Review stays on Desktop'],
+                    ]);
+                  })} />
+              }</Each>
+            </ProjectCatalog>
+            <ProjectCatalog title="Deliveries" error={deliveryError()} count={deliveries()?.length}
+              emptyText={props.compact ? undefined : 'No coding deliveries in this project yet.'}>
+              <Each of={deliveries()} key={(item) => item.id}>{(item, index) =>
+                <NameStatusRow name={item().title} divider={ios && index() > 0} onPress={() =>
+                  openSheet(item().title, async () => {
+                    const detail = await props.host.delivery(props.id, item().id);
+                    const evidence = await Promise.all(boundDeliveryKinds(detail).map(async kind => {
+                      try {
+                        const preview = await props.host.deliveryEvidence(props.id, detail.id, kind);
+                        return { kind, preview };
+                      } catch (err) {
+                        return { kind, error: fail(err, 'Could not load evidence.') };
+                      }
+                    }));
+                    return [
+                      ...rows([
+                        ['Delivery ID', detail.id], ['Base SHA', detail.base_sha],
+                        ['Campaign ID', detail.campaign_id], ['Created', detail.created_at],
+                      ]),
+                      ...evidence.flatMap(entry => rows([
+                        [entry.kind, entry.preview?.path ?? entry.kind],
+                        [`${entry.kind} SHA-256`, entry.preview?.sha256 ?? detail[entry.kind]?.sha256],
+                        [entry.kind === 'proposal' ? 'Proposal' : entry.kind === 'candidate' ? 'Candidate'
+                          : entry.kind === 'approval' ? 'Approval' : 'Report',
+                        entry.preview?.content ?? entry.error],
+                      ])),
+                    ];
+                  })} />
+              }</Each>
+            </ProjectCatalog>
+            <ProjectCatalog title="Contributions" error={contributionError()} count={contributions()?.length}
+              emptyText={props.compact ? undefined : 'No contributions in this project yet.'}>
+              <Each of={contributions()} key={(item) => item.task_id}>{(item, index) =>
+                <NameStatusRow name={item().title} status={item().state} divider={ios && index() > 0} onPress={() =>
+                  openSheet(item().title, async () => {
+                    const detail = await props.host.contribution(item().task_id);
+                    return rows([
+                      ['Task ID', detail.task_id], ['State', detail.state], ['Repository', detail.repository],
+                      ['Source', detail.source_url], ['Description', detail.description],
+                      ['Claimed by', detail.claimed_by?.name], ['Pull request', detail.pull_request?.url],
+                    ]);
+                  })} />
+              }</Each>
+            </ProjectCatalog>
+            <ProjectCatalog title="GitHub" error={githubError()} count={githubRepos().length}>
+              <Each of={githubRepos()} key={(item) => `${item.project_id}/${item.owner}/${item.repo}`}>{(item, index) =>
                 <NameStatusRow name={`${item().owner}/${item().repo}`}
-                  status={item().error ? 'error' : item().partial ? 'partial' : undefined}
+                  status={item().error ? 'Error' : item().partial ? 'Partial' : undefined}
+                  tone={item().error ? 'error' : 'warning'} divider={ios && index() > 0}
                   onPress={() => void openSheet(`${item().owner}/${item().repo}`, async () => rows([
                     ['Project', item().project_id], ['Owner', item().owner], ['Repository', item().repo],
                     ['Required label', item().required_label || undefined],
@@ -327,7 +455,7 @@ function Project(props: {
                     ['Error', item().error],
                   ]))} />
               }</Each>
-            </If>
+            </ProjectCatalog>
             <DetailsSheet title={sheet()?.title ?? ''} open={!!sheet()} close={() => sheet.set(undefined)}>
               <If when={sheet()?.error}><Label text={sheet()?.error ?? ''} tone="error" /></If>
               <If when={sheet() && !sheet()?.error && sheet()?.rows.length === 0}><Label text="Loading…" tone="muted" /></If>
@@ -335,31 +463,67 @@ function Project(props: {
                 <DetailValue label={row().label} value={row().value} />
               }</Each>
             </DetailsSheet>
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-              <Label text="Recent tasks" size={18} bold />
-              <Action text={loading() ? 'Refreshing…' : 'Refresh'} disabled={loading()} onPress={refresh} />
-            </View>
-            <If when={error()}><Label text={error()} tone="error" /></If>
-            <If when={tasks()?.length === 0}><Label text="No tasks in this project yet." tone="muted" /></If>
-            <Each of={tasks()} key={(task) => task.id}>{(task) =>
-              <NameStatusRow name={task().title} status={task().run?.status ?? task().state}
-                onPress={() => openRuns(task())} />
-            }</Each>
           </View>
         </Scroll>
       </If>
-      <Paper host={props.host} project={props.id} visible={props.page === 'Paper'} source={paper()} setSource={paper.set} wide={props.wide} />
+      <Paper host={props.host} project={props.id} visible={props.page === 'Paper'} source={paper()} setSource={paper.set} wide={!props.compact} />
       <Runs host={props.host} project={props.id} visible={props.page === 'Runs'}
         tasks={tasks()} listError={error()} listLoading={loading()} detail={selected()}
         selectTask={selectTask} refreshTasks={refresh} refreshTask={refreshTask} taskError={taskError()} taskLoading={taskLoading()}
-        wide={props.wide} viewer={viewer()} setViewer={viewer.set} />
+        wide={!props.compact} viewer={viewer()} setViewer={viewer.set}
+        backLabel={returnToOverview() ? 'Back to overview' : undefined} />
     </View>
-    <If when={props.compactIos && keyboardFrame().height === 0 && !showingApp()}>
-      <View style={{ paddingHorizontal: 16, paddingBottom: 8 }}>
-        <TabBar items={tabs} selectedIndex={pages.indexOf(props.page)} onChange={({ index }) => props.setPage(pages[index])} />
-      </View>
+    <If when={props.compact && (!ios || keyboardFrame().height === 0) && !showingApp()}>
+      <If when={ios} else={
+        <If when={mobile()} else={
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', gap: 4,
+            paddingHorizontal: 12, paddingVertical: 6, backgroundColor: colors().surface,
+            borderTopWidth: 1, borderColor: colors().border }}>
+            <Each of={pages}>{(item) =>
+              <View style={{ flex: 1, alignItems: 'center' }}>
+                <Action text={item()} plain selected={props.page === item()} onPress={() => props.setPage(item())} />
+              </View>
+            }</Each>
+          </View>
+        }>
+          <View style={{ alignItems: 'center', paddingHorizontal: 16, paddingTop: 6, paddingBottom: 12 }}>
+            <Tabs accessibilityLabel="Workspace" orientation="horizontal"
+              style={{ flexDirection: 'row', width: '100%', maxWidth: 310, alignItems: 'stretch', padding: 3,
+                borderRadius: 30, borderWidth: 1, borderColor: colors().border, backgroundColor: colors().surface }}>
+              <Each of={pages}>{(item) =>
+                <Tab accessibilityLabel={item()} selected={props.page === item()} onPress={() => props.setPage(item())}
+                  style={{ flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 48, borderRadius: 24, gap: 2 }}
+                  focusVisibleStyle={{ borderWidth: 2, borderColor: colors().focus }}
+                  selectedStyle={{ backgroundColor: colors()['accent-soft'] }}>
+                  <Image src={pageIcons[item()]} accessibilityElementsHidden style={{ width: 19, height: 19,
+                    tintColor: props.page === item() ? colors()['accent-text'] : colors()['text-muted'] }} />
+                  <Text style={{ fontSize: 12, fontWeight: props.page === item() ? '600' : '400',
+                    color: props.page === item() ? colors()['accent-text'] : colors().text }}>{item()}</Text>
+                </Tab>
+              }</Each>
+            </Tabs>
+          </View>
+        </If>
+      }>
+        <View style={{ backgroundColor: observatory() ? 'transparent' : colors().bg }}>
+          <TabBar items={tabs} selectedIndex={pages.indexOf(props.page)} onChange={({ index }) => props.setPage(pages[index])} />
+        </View>
+      </If>
     </If>
   </View>;
+}
+
+function ProjectCatalog(props: { title: string; error: string; count?: number; emptyText?: string; children: JSX.Element }) {
+  return <If when={!!props.count || !!props.error || !!props.emptyText}>
+    <View style={{ gap: 8 }}>
+      <Label text={props.title} size={ios ? 15 : 18} tone={ios ? 'muted' : undefined} bold />
+      <If when={props.error}><Label text={props.error} tone="error" /></If>
+      <If when={!props.error && props.count === 0 && !!props.emptyText}>
+        <Label text={props.emptyText ?? ''} tone="muted" />
+      </If>
+      <If when={!!props.count}><RowGroup>{props.children}</RowGroup></If>
+    </View>
+  </If>;
 }
 
 function Paper(props: {
@@ -392,8 +556,8 @@ function Paper(props: {
     <View style={{ flex: 1, gap: 8, flexDirection: split() ? 'row' : 'column', minHeight: 0 }}>
       <If when={!props.source || props.wide}>
         <Scroll keyboardDismissMode="interactive" style={{ flex: 1, maxWidth: split() ? 360 : undefined }}>
-          <View style={{ gap: 12, padding: 16, width: '100%', maxWidth: 640 }}>
-            <Label text="Open Paper revision" size={18} bold />
+          <View style={{ gap: ios ? 16 : 12, padding: ios ? 20 : 16, width: '100%', maxWidth: 640 }}>
+            <Label text="Open Paper revision" size={ios ? 21 : 18} bold />
             <Field name="Paper ID" value={id()} set={id.set} placeholder="rev_…" />
             <Field name="Revision SHA-256" value={revision()} set={revision.set} />
             <If when={error()}><Label text={error()} tone="error" /></If>
