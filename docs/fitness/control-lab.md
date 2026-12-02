@@ -198,3 +198,22 @@ toolbar. Re-evaluating the saved evidence kept the ledger at seven trials,
 and verifying again added two trials. Both builds opened the same saved
 report for the comparison screenshots. TypeScript, 46 UI tests and the App
 build passed again.
+
+## Bounded search decision record, 2026-12-02
+
+The Control Lab backend ran on macOS arm64 with Python 3.12.11, python-control
+0.10.2, NumPy 2.2.6, SciPy 1.18.1 and ngspice 47. All 59 backend tests passed
+with `CONTROL_LAB_REQUIRE_SOLVERS=1`.
+
+A loopback HTTP run froze three robust PID candidates and five search
+scenarios per candidate. The baseline and two incremental steps produced 15
+observations with exact attempt IDs and matching observation digests. A
+fourth step was rejected without adding attempts. The passing candidates'
+worst-case settling times were 6.05, 6.97 and 5.55 seconds. The third candidate
+ranked first and passed the two final scenarios under the frozen criteria.
+Independent re-evaluation of those saved observations reproduced the report,
+and reopening the backend retained the decisions and best candidate. Fixture
+checks retained failed and missing scenarios and the prior retry attempts.
+
+The local acceptance receipt is
+`/Volumes/P7/tmp/pero-249-scratch/control-lab-acceptance/receipt.json`.

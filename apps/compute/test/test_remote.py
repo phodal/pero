@@ -1,6 +1,9 @@
 """Real loopback HTTP -> private Host wire; remote execution remains a fixture."""
+import base64
+import hashlib
 import http.client
 from http.server import HTTPServer
+import io
 import json
 from pathlib import Path
 import socketserver
@@ -8,6 +11,7 @@ import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
 import unittest
+from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'backend'))
 from clusters import ClusterDraft, ClusterStore
@@ -21,8 +25,10 @@ class HostFixture(socketserver.TCPServer):
         self.response = {'value': {'available': True, 'attempts': []}}
         class Receive(socketserver.StreamRequestHandler):
             def handle(connection):
-                self.requests.append(json.loads(connection.rfile.readline()))
-                connection.wfile.write(json.dumps(self.response).encode() + b'\n')
+                request = json.loads(connection.rfile.readline())
+                self.requests.append(request)
+                response = self.response(request['request']) if callable(self.response) else self.response
+                connection.wfile.write(json.dumps(response).encode() + b'\n')
         super().__init__(('127.0.0.1', 0), Receive)
 
 
@@ -44,6 +50,13 @@ class RemoteComputeTests(unittest.TestCase):
         request = RemoteRequest.parse(valid, [cluster])
         self.assertEqual(request.cluster, cluster)
         self.assertEqual(request.wire()['cluster']['host'], 'lab')
+        slurm = ClusterDraft('Scheduler', 'login', partition='science', id='cluster-' + 'b' * 32, scheduler='slurm')
+        benchmark = {'operation': 'prepare', 'clusterId': slurm.id, 'method': 'openfoam-poiseuille-v1'}
+        self.assertEqual(RemoteRequest.parse(benchmark, [slurm]).wire()['operation'], 'prepare_hpc')
+        for invalid in [{**benchmark, 'method': 'other'}, {**benchmark, 'samples': 1000},
+                        {**benchmark, 'clusterId': cluster.id}, {**valid, 'clusterId': slurm.id}]:
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                RemoteRequest.parse(invalid, [cluster, slurm])
 
     def test_authenticated_http_forwards_to_host_without_credential_or_command_input(self):
         with TemporaryDirectory() as directory, HostFixture() as host:
@@ -104,6 +117,48 @@ class RemoteComputeTests(unittest.TestCase):
                 self.assertNotIn('host-only-secret', failure['detail'])
                 host.response = {'value': []}
                 self.assertEqual(request('GET')[0], 502)
+
+                attempt_id = 'remote-attempt'
+                directory_path = '/scratch/private-run'
+                solver = f'Case: {directory_path}/case\nEnd\n'.encode()
+                frozen_checker = b'# independent checker\n'
+                copied = {hashlib.sha256(body).hexdigest(): body for body in (solver, frozen_checker)}
+                solver_digest, checker_digest = copied
+                retained_digest = 'aa' * 32
+                attempt = {
+                    'id': attempt_id, 'state': 'completed', 'method': 'openfoam-poiseuille-v1',
+                    'digest': 'bb' * 32, 'directory': directory_path, 'host': 'private-alias',
+                    'expectedEvidence': ['solver.log', 'verify.py', 'nodes.txt', 'pressure.csv'],
+                    'outputs': [
+                        {'path': 'solver.log', 'sha256': solver_digest, 'reference': f'compute:{attempt_id}:{solver_digest}', 'copied': True},
+                        {'path': 'verify.py', 'sha256': checker_digest, 'reference': f'compute:{attempt_id}:{checker_digest}', 'copied': True},
+                        {'path': 'pressure.csv', 'sha256': retained_digest, 'reference': f'compute:{attempt_id}:{retained_digest}', 'copied': False},
+                    ],
+                }
+                def evidence_owner(value):
+                    if value == {'operation': 'state'}:
+                        return {'value': {'attempts': [attempt]}}
+                    self.assertEqual(value['operation'], 'artifact')
+                    self.assertEqual(value['id'], attempt_id)
+                    sha = value['digest']
+                    return {'value': {'sha256': sha, 'base64': base64.b64encode(copied[sha]).decode()}}
+                host.response = evidence_owner
+                evidence = '/api/remote/evidence'
+                self.assertEqual(request('POST', evidence, {'id': attempt_id}, secret='wrong')[0], 401)
+                self.assertEqual(request('POST', evidence, {'id': attempt_id, 'path': '/different'})[0], 400)
+                status, bundle = request('POST', evidence, {'id': attempt_id})
+                self.assertEqual(status, 200)
+                self.assertEqual(bundle['filename'], f'compute-{attempt_id}.zip')
+                with ZipFile(io.BytesIO(base64.b64decode(bundle['base64']))) as archive:
+                    self.assertEqual(set(archive.namelist()), {'manifest.json', 'verify.py', 'check-openfoam.py', 'solver.log'})
+                    self.assertEqual(archive.read('solver.log'), b'Case: <attempt-directory>/case\nEnd\n')
+                    self.assertEqual(archive.read('check-openfoam.py'), frozen_checker)
+                    description = json.loads(archive.read('manifest.json'))
+                    self.assertNotIn('private-alias', json.dumps(description))
+                    entries = {record['name']: record for record in description['files']}
+                    self.assertEqual(entries['solver.log']['sourceSha256'], solver_digest)
+                    self.assertTrue(entries['nodes.txt']['missing'])
+                    self.assertEqual(entries['pressure.csv']['reference'], f'compute:{attempt_id}:{retained_digest}')
             finally:
                 server.shutdown()
                 server_thread.join()

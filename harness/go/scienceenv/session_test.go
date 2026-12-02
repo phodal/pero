@@ -171,3 +171,47 @@ func TestSharedComputationLifecycle(t *testing.T) {
 		t.Fatal("untrusted session selector accepted")
 	}
 }
+
+func TestCellLimitUsesTheJournalBound(t *testing.T) {
+	limits := Limits{Idle: kernelIdleLimit, Cell: time.Minute}
+	cell := Cell{ID: 1, Code: "while True: pass", Status: CellRunning, Generation: 4}
+	current := &computation{journal: Journal{Status: KernelRunning, Generation: 4, History: []Cell{cell}, Limits: limits}}
+	current.journal = current.settle(time.Minute, Output{Stdout: "partial\n"}, context.DeadlineExceeded)
+	if current.journal.Status != KernelClosed || current.journal.History[0].Status != CellLimited || current.journal.History[0].Code != cell.Code || current.journal.History[0].Outputs[0].Text != "partial\n" {
+		t.Fatalf("%+v", current.journal)
+	}
+	replay := current.journal.Replay()
+	if replay.Limits != limits || replay.Cells[0].Status != CellLimited {
+		t.Fatalf("%+v", replay)
+	}
+	if _, err := current.journal.begin("print(1)", UserCell); err == nil {
+		t.Fatal("limited kernel accepted a cell")
+	}
+	quick := &computation{journal: Journal{Status: KernelRunning, Generation: 4, History: []Cell{cell}, Limits: limits, Environment: EnvironmentIdentity{Language: Python, Interpreter: "python3"}}}
+	quick.journal = quick.settle(0, Output{Stdout: "1\n"}, nil)
+	if quick.journal.Status != KernelIdle || quick.journal.History[0].Status != CellCompleted {
+		t.Fatalf("a cell inside the limit was closed: %+v", quick.journal)
+	}
+	interrupted := &computation{journal: Journal{Status: KernelRunning, Generation: 4, History: []Cell{cell}, Limits: limits}, interrupted: true}
+	after := interrupted.settle(time.Hour, Output{}, context.DeadlineExceeded)
+	if after.Status != KernelClosed || after.History[0].Status != CellInterrupted {
+		t.Fatalf("interrupt lost to the limit: %+v", after)
+	}
+}
+
+func TestIdleKernelClosesWithoutReplaying(t *testing.T) {
+	current := &computation{
+		journal: Journal{Status: KernelIdle, Generation: 2, History: []Cell{{
+			ID: 1, Code: "x = 1", Status: CellCompleted, Generation: 2,
+		}}},
+		idleLimit: time.Second,
+		activeAt:  time.Now().Add(-time.Minute),
+	}
+	current.mu.Lock()
+	current.applyIdle(time.Now())
+	_, err := current.journal.begin("print(x)", UserCell)
+	current.mu.Unlock()
+	if current.journal.Status != KernelClosed || current.journal.Error != idleExpired || current.journal.History[0].Code != "x = 1" || current.kernel != nil || err == nil {
+		t.Fatalf("idle kernel %+v err=%v", current.journal, err)
+	}
+}

@@ -3,7 +3,7 @@ import sys
 import tempfile
 import unittest
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/'backend'))
-from control_lab.experiments import ExperimentSpec, Invalid
+from control_lab.experiments import ExperimentSpec, Invalid, canonical, digest
 from control_lab.store import ExperimentStore
 from test_verification import observed
 
@@ -11,7 +11,6 @@ from test_verification import observed
 class StoreTest(unittest.TestCase):
     def test_notebook_view_returns_only_completed_verification_results_without_executing(self):
         from control_lab.canvas import NotebookExperiment, projection
-        from control_lab.experiments import canonical, digest
         inputs = {'submissionId': 'a' * 32,
                   'horizon': {'procedureId': 'method', 'parameterId': 'window', 'version': 1, 'value': '8'},
                   'samples': {'procedureId': 'method', 'parameterId': 'count', 'version': 1, 'value': '1001'}}
@@ -229,6 +228,101 @@ class StoreTest(unittest.TestCase):
             self.assertEqual(reopened.export(identity)['experiment']['report']['evidence'],evidence)
 
 
+    def test_search_trials_run_in_a_bounded_pool_and_keep_failures(self):
+        import threading
+        spec = ExperimentSpec.parse({'templateId': 'robust-pid', 'candidateBudget': 1, 'parameters': {'horizon': 6, 'samples': 601}})
+        lock = threading.Lock()
+        current = 0
+        peak = 0
+        entered = threading.Event()
+        release = threading.Event()
+        def execute(_engine, _model, _parameters, scenario, _directory, _cancelled):
+            nonlocal current, peak
+            with lock:
+                current += 1
+                peak = max(peak, current)
+                if current >= 2:
+                    entered.set()
+            self.assertTrue(entered.wait(2))
+            self.assertTrue(release.wait(2))
+            with lock:
+                current -= 1
+            if scenario.get('damping') == 0.8:
+                raise RuntimeError('constraint failed')
+            matched = next(item for item in spec.scenarios if dict(item.parameters) == scenario and item.role == 'search')
+            return observed(spec, matched).to_dict()
+        with tempfile.TemporaryDirectory() as root:
+            store = ExperimentStore(root, execute)
+            self.addCleanup(store.close)
+            identity = store.create({'templateId': 'robust-pid', 'candidateBudget': 1, 'parameters': {'horizon': 6, 'samples': 601}})['id']
+            store.start(identity, 'baseline')
+            self.assertTrue(entered.wait(2))
+            release.set()
+            store.worker.join(timeout=5)
+            self.assertFalse(store.worker.is_alive())
+            self.assertGreaterEqual(peak, 2)
+            self.assertLessEqual(peak, 4)
+            record = store.read(identity)
+            self.assertEqual(record['status'], 'failed')
+            self.assertIn('failed', {trial['status'] for trial in record['trials']})
+            self.assertIn('completed', {trial['status'] for trial in record['trials']})
+            self.assertEqual(len(record['candidates']), 1)
+            evidence = record['decisions'][0]['evidence']
+            self.assertEqual(len(evidence), 5)
+            failed = next(item for item in evidence if item['status'] == 'failed')
+            self.assertEqual(failed['scenario'], 'damping-low')
+            self.assertIsNone(failed['observation'])
+            self.assertIsNone(record['termination'])
+            before = len(record['trials'])
+            store.start(identity, 'search-next')
+            store.worker.join(timeout=5)
+            self.assertFalse(store.worker.is_alive())
+            again = store.read(identity)
+            self.assertEqual(len(again['candidates']), 1)
+            self.assertGreaterEqual(len(again['trials']), before)
+            self.assertTrue(any(trial['status'] == 'failed' for trial in again['trials']))
+
+    def test_search_next_uses_one_budget_slot_per_candidate(self):
+        spec = ExperimentSpec.parse({'templateId': 'robust-pid', 'candidateBudget': 2, 'parameters': {'horizon': 6, 'samples': 601}})
+        def execute(_engine, _model, _parameters, scenario, _directory, _cancelled):
+            matched = next(item for item in spec.scenarios if dict(item.parameters) == scenario and item.role == 'search')
+            return observed(spec, matched).to_dict()
+        with tempfile.TemporaryDirectory() as root:
+            store = ExperimentStore(root, execute)
+            self.addCleanup(store.close)
+            identity = store.create({'templateId': 'robust-pid', 'candidateBudget': 2, 'parameters': {'horizon': 6, 'samples': 601}})['id']
+            search = sum(item.role == 'search' for item in spec.scenarios)
+            store.start(identity, 'baseline')
+            store.worker.join(timeout=5)
+            record = store.read(identity)
+            self.assertEqual(len(record['trials']), search)
+            self.assertEqual([item['candidate'] for item in record['decisions']], ['baseline'])
+            self.assertIsNone(record['termination'])
+            store.start(identity, 'search-next')
+            store.worker.join(timeout=5)
+            advanced = store.read(identity)
+            self.assertEqual([item['id'] for item in advanced['candidates']], ['baseline', 'candidate-01'])
+            self.assertEqual(len(advanced['trials']), search * 2)
+            self.assertEqual([item['candidate'] for item in advanced['decisions']], ['baseline', 'candidate-01'])
+            self.assertEqual(advanced['termination'], 'candidate_budget')
+            actual = {trial['attemptId']: digest(trial['observation']) for trial in advanced['trials']}
+            for decision in advanced['decisions']:
+                self.assertEqual([item['scenario'] for item in decision['evidence']],
+                                 [item.id for item in spec.scenarios if item.role == 'search'])
+                self.assertEqual([item['observation'] for item in decision['evidence']],
+                                 [actual[item['attempt']] for item in decision['evidence']])
+            with self.assertRaises(Invalid):
+                store.start(identity, 'search-next')
+            self.assertEqual([item['id'] for item in store.read(identity)['candidates']], ['baseline', 'candidate-01'])
+            # Older ledgers stored the first scenario completions only.
+            legacy = dict(advanced, decisions=[], termination='decision_budget')
+            legacy.pop('bestCandidateId')
+            (pathlib.Path(root) / (identity + '.json')).write_bytes(canonical(legacy))
+            reopened = ExperimentStore(root, execute)
+            self.addCleanup(reopened.close)
+            self.assertEqual(reopened.read(identity), advanced)
+
+
 if __name__=='__main__':unittest.main()
 
 class RealProposalTest(unittest.TestCase):
@@ -245,6 +339,8 @@ class RealProposalTest(unittest.TestCase):
             search=sum(item['role']=='search' for item in record['scenarios'])
             final_count=sum(item['role']=='verification' for item in record['scenarios'])
             self.assertEqual(len(record['candidates']),2)
+            self.assertTrue(all(item['status']=='missing' for item in record['decisions'][0]['evidence']))
+            self.assertIsNone(record['termination'])
             proposed=record['candidates'][1]
             self.assertTrue(proposed['id'].startswith('proposal-'))
             self.assertEqual(len(record['trials']),search)

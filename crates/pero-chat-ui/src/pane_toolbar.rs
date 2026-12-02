@@ -39,6 +39,7 @@ impl ChatPanel {
         let narrow_band = titleband_width.is_some_and(|width| width < Self::RESOURCE_TOOLBAR_MIN);
         let contents = state.resource_view == ResourceView::Contents;
         let desktop = state.resource_view == ResourceView::Desktop;
+        let terminal = state.resource_view == ResourceView::Terminal;
         let files = self.files.selection.tab == ResourceTab::Files && contents;
         let artifacts = self.files.selection.tab == ResourceTab::Artifacts && contents;
         let picker_thread = thread.to_owned();
@@ -72,13 +73,21 @@ impl ChatPanel {
         let selected = match state.resource_view {
             ResourceView::Launcher => ResourcePrimary::Launcher,
             ResourceView::Changes => ResourcePrimary::Changes,
+            ResourceView::Terminal => ResourcePrimary::Terminal,
             ResourceView::Desktop => ResourcePrimary::Desktop,
             ResourceView::Contents if files => ResourcePrimary::Files,
             ResourceView::Contents => ResourcePrimary::Artifacts,
         };
         let panel_menu = |show_current, cx: &Context<Self>| {
-            let available = [ResourcePrimary::Files, ResourcePrimary::Artifacts, ResourcePrimary::Changes, ResourcePrimary::Desktop]
-                .into_iter().filter(|view| *view != ResourcePrimary::Desktop || self.desktop_pane_available());
+            let available = [
+                ResourcePrimary::Files,
+                ResourcePrimary::Artifacts,
+                ResourcePrimary::Changes,
+                ResourcePrimary::Terminal,
+                ResourcePrimary::Desktop,
+            ]
+            .into_iter()
+            .filter(|view| *view != ResourcePrimary::Desktop || self.desktop_pane_available());
             let owner = cx.entity().downgrade();
             let thread = thread.to_owned();
             resource_menu(available, selected, &self.locale, show_current, move |view, cx| {
@@ -87,6 +96,7 @@ impl ChatPanel {
                     ResourcePrimary::Files => this.choose_resource_tab(&thread, ResourceTab::Files, cx),
                     ResourcePrimary::Artifacts => this.choose_resource_tab(&thread, ResourceTab::Artifacts, cx),
                     ResourcePrimary::Changes => this.open_changes_pane(&thread, cx),
+                    ResourcePrimary::Terminal => this.open_terminal_pane(cx),
                     ResourcePrimary::Desktop => this.open_desktop_pane(cx),
                 });
             })
@@ -137,6 +147,17 @@ impl ChatPanel {
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.open_changes_pane(&changes_thread, cx);
                     })),
+                )
+                // The whole PTY lives in the right column, so it follows code changes.
+                .child(
+                    destination(
+                        "terminal-tab",
+                        "terminal.title",
+                        terminal,
+                        "terminal-tab",
+                        Some("terminal"),
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| this.open_terminal_pane(cx))),
                 )
                 .into_any_element()
         };

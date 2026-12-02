@@ -59,6 +59,7 @@ pub(crate) enum ResourcePrimary {
     Files,
     Artifacts,
     Changes,
+    Terminal,
     Desktop,
     Run,
 }

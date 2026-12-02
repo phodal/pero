@@ -1,0 +1,24 @@
+[package]
+name = "pero-agent-ui"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[features]
+default = ["gallery"]
+native = ["dep:gpui-kit"]
+gallery = ["native", "dep:anyhow", "gpui-kit/gpui-fast"]
+
+[[bin]]
+name = "pero-agent-gallery"
+path = "src/main.rs"
+required-features = ["gallery"]
+
+[dependencies]
+anyhow = { version = "1", optional = true }
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+gpui-kit.workspace = true
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+gpui-kit = { workspace = true, optional = true }

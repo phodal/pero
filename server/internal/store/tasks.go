@@ -274,6 +274,11 @@ func dispatchTx(ctx context.Context, tx pgx.Tx, id, worker, key string, mode dis
 			return r, nil
 		}
 	}
+	if bound.Spec.Sharing != nil {
+		if err := checkSharedDispatch(ctx, tx, spec, worker); err != nil {
+			return nil, err
+		}
+	}
 	runID := newID("run")
 	r, err := readRun(tx.QueryRow(ctx, `INSERT INTO runs(id,task_id,generation,spec,target_worker_id,status,desktop_profile) SELECT $1,$2,COALESCE(MAX(generation),0)+1,$3,NULLIF($4,''),'queued',$5 FROM runs WHERE task_id=$2 RETURNING `+runColumns, runID, id, spec, worker, profile))
 	if err != nil {

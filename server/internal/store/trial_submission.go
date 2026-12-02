@@ -6,14 +6,16 @@ import (
 	"slices"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/phodal/pero/server/internal/campaign"
 )
 
 // TrialOperation is an authorized submission identity in one logical client's project.
 // Client identity survives credential replacement and stays outside the trial payload.
 type TrialOperation struct {
-	projectID string
-	id        string
-	client    TaskClaimant
+	projectID           string
+	id                  string
+	client              TaskClaimant
+	verifiedPredecessor *campaign.VerifiedPredecessor
 }
 
 func (c Client) TrialOperation(project, id string) (TrialOperation, error) {
@@ -37,18 +39,20 @@ const (
 
 // TrialReceipt identifies the original dispatch or a committed pre-dispatch cancel.
 type TrialReceipt struct {
-	Status TrialReceiptStatus `json:"status"`
-	Run    *RunRef            `json:"run,omitempty"`
+	Status              TrialReceiptStatus            `json:"status"`
+	Run                 *RunRef                       `json:"run,omitempty"`
+	VerifiedPredecessor *campaign.VerifiedPredecessor `json:"verified_predecessor,omitempty"`
 }
 
-const trialReceiptQuery = `SELECT COALESCE(t.input_digest,''),COALESCE(r.task_id,''),COALESCE(r.id,''),COALESCE(r.generation,0)
+const trialReceiptQuery = `SELECT COALESCE(t.input_digest,''),COALESCE(r.task_id,''),COALESCE(r.id,''),COALESCE(r.generation,0),t.verified_predecessor
 	FROM trial_submissions t LEFT JOIN runs r ON r.id=t.run_id
 	WHERE t.project_id=$1 AND t.client_id=$2 AND t.operation_id=$3`
 
 func readTrialReceipt(row pgx.Row) (TrialReceipt, string, error) {
 	var ref RunRef
 	var digest string
-	if err := row.Scan(&digest, &ref.TaskID, &ref.RunID, &ref.Generation); err != nil {
+	var predecessor *campaign.VerifiedPredecessor
+	if err := row.Scan(&digest, &ref.TaskID, &ref.RunID, &ref.Generation, &predecessor); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return TrialReceipt{}, "", ErrNotFound
 		}
@@ -57,7 +61,7 @@ func readTrialReceipt(row pgx.Row) (TrialReceipt, string, error) {
 	if ref.RunID == "" {
 		return TrialReceipt{Status: TrialCancelledBeforeDispatch}, "", nil
 	}
-	return TrialReceipt{Status: TrialDispatched, Run: &ref}, digest, nil
+	return TrialReceipt{Status: TrialDispatched, Run: &ref, VerifiedPredecessor: predecessor}, digest, nil
 }
 
 func (s *Store) TrialReceipt(ctx context.Context, op TrialOperation) (TrialReceipt, error) {
@@ -103,8 +107,12 @@ func ensureTrialRunTx(ctx context.Context, tx pgx.Tx, op TrialOperation, input T
 	}
 	if !created {
 		receipt, original, err := readTrialReceipt(tx.QueryRow(ctx, trialReceiptQuery, op.projectID, op.client.ID, op.id))
-		if err == nil && receipt.Run != nil && original != digest {
-			return TrialReceipt{}, false, ErrConflict
+		if err == nil && receipt.Run != nil {
+			// Receipts written before verified predecessors were recorded remain readable.
+			previous := receipt.VerifiedPredecessor
+			if original != digest || (previous != nil && (op.verifiedPredecessor == nil || *previous != *op.verifiedPredecessor)) {
+				return TrialReceipt{}, false, ErrConflict
+			}
 		}
 		return receipt, false, err
 	}
@@ -116,12 +124,12 @@ func ensureTrialRunTx(ctx context.Context, tx pgx.Tx, op TrialOperation, input T
 	if err != nil {
 		return TrialReceipt{}, false, err
 	}
-	if _, err = tx.Exec(ctx, `UPDATE trial_submissions SET input_digest=$4,run_id=$5
-		WHERE project_id=$1 AND client_id=$2 AND operation_id=$3`, op.projectID, op.client.ID, op.id, digest, run.ID); err != nil {
+	if _, err = tx.Exec(ctx, `UPDATE trial_submissions SET input_digest=$4,run_id=$5,verified_predecessor=$6
+		WHERE project_id=$1 AND client_id=$2 AND operation_id=$3`, op.projectID, op.client.ID, op.id, digest, run.ID, op.verifiedPredecessor); err != nil {
 		return TrialReceipt{}, false, err
 	}
 	ref := run.Ref()
-	return TrialReceipt{Status: TrialDispatched, Run: &ref}, true, nil
+	return TrialReceipt{Status: TrialDispatched, Run: &ref, VerifiedPredecessor: op.verifiedPredecessor}, true, nil
 }
 
 func (s *Store) CancelTrial(ctx context.Context, op TrialOperation) (TrialReceipt, error) {

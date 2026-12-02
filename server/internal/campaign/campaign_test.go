@@ -109,3 +109,43 @@ func TestReviewedCampaignGate(t *testing.T) {
 		})
 	}
 }
+
+func TestVerifiedPredecessor(t *testing.T) {
+	plan := PlanRef{ID: "campaign", Digest: "plan", TrialCount: 2, Mode: ReviewedPyBaMM}
+	ref := runref.Ref{TaskID: "task", RunID: "run", Generation: 2}
+	cases := []struct {
+		name   string
+		change func(*ReviewedEvidence, *Decision)
+	}{
+		{name: "approval binds the exact verified result"},
+		{name: "rejection does not release the follow-up", change: func(_ *ReviewedEvidence, d *Decision) { d.Choice = "reject" }},
+		{name: "replacement evidence requires approval", change: func(_ *ReviewedEvidence, d *Decision) { d.EvidenceDigest = "older" }},
+		{name: "unverified result", change: func(v *ReviewedEvidence, _ *Decision) { v.Evidence.Status = "missing" }},
+		{name: "missing result digest", change: func(v *ReviewedEvidence, _ *Decision) { v.Evidence.ResultDigest = "" }},
+		{name: "missing exact generation", change: func(v *ReviewedEvidence, _ *Decision) { v.Evidence.Run.Generation = 0 }},
+	}
+	for _, scenario := range cases {
+		t.Run(scenario.name, func(t *testing.T) {
+			checked := ReviewedEvidence{
+				Evidence: Evidence{Verification: Verification{Status: "consistent", ResultDigest: "result"}, Run: ref, Digest: "receipt"},
+				Gate:     &ReviewGate{ID: "gate", PlanDigest: plan.Digest, EvidenceDigest: "receipt"},
+			}
+			decision := Decision{
+				DecisionInput: DecisionInput{GateID: checked.Gate.ID, PlanDigest: plan.Digest, EvidenceDigest: "receipt", Choice: "approve"},
+				RequestID:     "approval",
+			}
+			if scenario.change != nil {
+				scenario.change(&checked, &decision)
+			}
+			got, ok := checked.ApprovedPredecessor(plan, &decision)
+			if scenario.change == nil {
+				want := VerifiedPredecessor{Run: ref, ResultDigest: "result", EvidenceDigest: "receipt", PlanDigest: "plan", DecisionRequestID: "approval"}
+				if !ok || got != want {
+					t.Fatalf("expected the exact approved result, got %+v (accepted %v)", got, ok)
+				}
+			} else if ok {
+				t.Fatalf("follow-up admitted without a verified predecessor: %+v", got)
+			}
+		})
+	}
+}

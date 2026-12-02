@@ -57,6 +57,16 @@ phases, so this is a methodological separation, not a security-isolated or
 blind evaluator. App-bound Agent operations reuse Host permissions; there is
 no second Agent runtime or paid model call in a numerical trial.
 
+Each candidate consumes one slot of the frozen search budget. The experiment
+record and export retain one decision per admitted candidate, with the
+parameter digest and each scenario in specification order. Completed scenarios
+reference their attempt and observation digest. Missing, failed and cancelled
+scenarios stay visible, and retries preserve the earlier attempts. A completed
+search records budget exhaustion and the best passing candidate by worst-case
+settling time for control or relative cutoff error for filters. A candidate
+with incomplete evidence can resume its missing scenarios within the existing
+attempt and sample limits.
+
 ## Development
 
 From the repository root:

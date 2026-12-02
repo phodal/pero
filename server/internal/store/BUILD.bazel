@@ -8,6 +8,8 @@ go_library(
         "delivery.go",
         "delivery_outputs.go",
         "clients.go",
+        "metal_evidence.go",
+        "project_compute.go",
         "project_sources.go",
         "artifacts.go",
         "artifact_objects.go",
@@ -64,6 +66,9 @@ go_test(
     name = "store_test",
     srcs = [
         "clients_test.go",
+        "accelerator_claim_test.go",
+        "project_compute_test.go",
+        "worker_admission_test.go",
         "worker_presence_test.go",
         "artifacts_test.go",
         "worker_devices_test.go",

@@ -77,8 +77,18 @@ func rejectReview(reason string) error {
 
 func (a Activities) Trial(ctx context.Context, cmd campaign.TrialCommand) (campaign.Observation, error) {
 	var trial campaign.Observation
+	var body []byte
+	if cmd.Operation != "" {
+		var err error
+		body, err = json.Marshal(struct {
+			OperationID string `json:"operation_id"`
+		}{cmd.Operation})
+		if err != nil {
+			return trial, err
+		}
+	}
 	endpoint := a.base.JoinPath("api", "client", "v1", "campaign-runtime", cmd.CampaignID, "trials", strconv.Itoa(cmd.Index), string(cmd.Action))
-	err := a.call(ctx, http.MethodPost, endpoint, nil, &trial)
+	err := a.call(ctx, http.MethodPost, endpoint, body, &trial)
 	return trial, err
 }
 

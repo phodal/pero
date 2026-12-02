@@ -43,6 +43,7 @@ impl Probe {
                 .expect("palette");
         pero_theme::ResolvedAppearance::resolve(&Default::default(), false, &palettes).install(cx);
         let root = cx.new(|cx| Workbench::new(palettes, false, "en".into(), window, cx));
+        crate::terminal::install(&root, cx);
         let observer = cx.observe_in(&root, window, |this, _, window, cx| {
             this.progress(window, cx)
         });

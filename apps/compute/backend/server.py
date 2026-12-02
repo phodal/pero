@@ -5,6 +5,7 @@ import json
 import os
 
 from clusters import ClusterDraft, ClusterStore, Selection
+from evidence_export import EvidenceLimit, export_evidence
 from remote import RemoteCompute, RemoteComputeError, RemoteRequest
 from task_reports import TaskReport, read_report, save_report
 
@@ -34,7 +35,7 @@ def handler(store, secret, remote=None):
                     return self.reply(200, read_report(store.path.parent))
                 if self.command == 'GET' and self.path == '/api/remote':
                     return self.reply(200, remote.request(RemoteRequest('state')))
-                if self.command != 'POST' or self.path not in ('/api/clusters', '/api/selection', '/api/task-report', '/api/remote'):
+                if self.command != 'POST' or self.path not in ('/api/clusters', '/api/selection', '/api/task-report', '/api/remote', '/api/remote/evidence'):
                     return self.reply(404, {'detail': 'Route not found'})
                 self.connection.settimeout(10)
                 if self.headers.get('Transfer-Encoding') or not self.headers.get('Content-Type', '').startswith('application/json'):
@@ -49,6 +50,10 @@ def handler(store, secret, remote=None):
                 value = json.loads(content)
                 if self.path == '/api/task-report':
                     return self.reply(200, save_report(store.path.parent, TaskReport.parse(value)))
+                if self.path == '/api/remote/evidence':
+                    if not remote.available:
+                        return self.reply(503, {'detail': 'Host remote compute capability is unavailable'})
+                    return self.reply(200, export_evidence(remote, value))
                 if self.path == '/api/remote':
                     request = RemoteRequest.parse(value, store.clusters)
                     if not remote.available:
@@ -56,6 +61,8 @@ def handler(store, secret, remote=None):
                     return self.reply(200, remote.request(request))
                 result = store.save(ClusterDraft.parse(value)) if self.path == '/api/clusters' else store.select(Selection.parse(value))
                 return self.reply(200, result)
+            except EvidenceLimit as error:
+                return self.reply(413, {'detail': str(error)})
             except (ValueError, TypeError) as error:
                 return self.reply(400, {'detail': str(error)})
             except RemoteComputeError as error:

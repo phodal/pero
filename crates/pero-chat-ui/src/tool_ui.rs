@@ -88,6 +88,8 @@ mod rendering {
         prelude::*,
         *,
     };
+    use pero_agent_ui::{ToolCallHeading, ToolCallText};
+    use pero_theme::{RADIUS_BADGE, SPACE_4, SPACE_8, TextRole, UiAppearance};
 
     fn embedded_result(tool: &Tool) -> bool {
         tool.status == "completed"
@@ -106,26 +108,35 @@ mod rendering {
         ) -> AnyElement {
             let key = format!("{conversation_id}/{}", tool.id);
             let open = self.expanded_tools.contains(&key);
-            let p = &pero_theme::UiAppearance::global(cx).palette.clone();
+            let appearance = UiAppearance::global(cx);
+            let p = &appearance.palette.clone();
+            let row_height = px(appearance.typography.row_height());
+            let label_size = px((appearance.typography.chat - 1.).max(12.));
+            let status_size = appearance.text(TextRole::Caption);
             let failed = (tool.status == "failed" || tool.body.failed()) && !tool.cancelled;
             let running = !tool.cancelled && !matches!(tool.status.as_str(), "completed" | "failed");
             let cancelled = tool.cancelled;
             let (action_key, icon) = action(tool.activity.kind.as_str());
             let embedded = embedded_result(tool);
-            let summary = if matches!(tool.body, crate::tool_body::ToolBody::Terminal { .. }) {
-                format!("{} · {}", self.t(action_key), self.t("chat.tool_shell"))
+            let action = self.t(action_key);
+            let (primary, detail) = if matches!(tool.body, crate::tool_body::ToolBody::Terminal { .. }) {
+                (action.to_owned(), Some(self.t("chat.tool_shell").to_owned()))
             } else if !tool.activity.detail.is_empty() {
-                format!("{} · {}", self.t(action_key), crate::tool_activity::preview(&tool.activity.detail, 72))
-            } else { short_label(self.t(action_key), &tool.title, tool.locations.first().map(|location| location.path.as_str())) };
-            let status = if failed {
-                Some("chat.tool_failed")
-            } else if running {
-                Some("chat.tool_running")
-            } else if cancelled {
-                Some("chat.tool_cancelled")
+                (action.to_owned(), Some(crate::tool_activity::preview(&tool.activity.detail, 72)))
             } else {
-                Some("chat.tool_completed")
+                let path = tool.locations.first().map(|location| location.path.as_str());
+                (short_label(action, &tool.title, path), None)
             };
+            let (status, status_color, status_bg) = if failed {
+                ("chat.tool_failed", p.error, p.error_bg)
+            } else if running {
+                ("chat.tool_running", p.info, p.info_bg)
+            } else if cancelled {
+                ("chat.tool_cancelled", p.text_muted, p.surface_muted)
+            } else {
+                ("chat.tool_completed", p.success, p.success_bg)
+            };
+            let status = self.t(status);
             let reader_tool = tool.id.clone();
             let reader_chat = conversation_id.to_string();
             let disclosure = self.t(if open {
@@ -133,6 +144,51 @@ mod rendering {
             } else {
                 "chat.tool_expand"
             });
+            let label = match &detail {
+                Some(detail) => format!("{primary} · {detail}. {status}. {disclosure}"),
+                None => format!("{primary}. {status}. {disclosure}"),
+            };
+            let heading = ToolCallHeading {
+                icon: (!embedded).then(|| {
+                    self.icon(if failed { "alert-circle" } else if running { "clock" } else { icon })
+                        .size(px(W::ICON))
+                        .text_color(if failed { p.error } else { p.text_muted })
+                        .into_any_element()
+                }),
+                primary: ToolCallText {
+                    text: primary.into(),
+                    size: label_size,
+                    line_height: label_size * 1.4,
+                    color: p.text,
+                    font_family: None,
+                    weight: FontWeight::MEDIUM,
+                },
+                detail: detail.map(|detail| ToolCallText {
+                    text: detail.into(),
+                    size: label_size,
+                    line_height: label_size * 1.4,
+                    color: p.text_muted,
+                    font_family: None,
+                    weight: FontWeight::NORMAL,
+                }),
+                status: Some(
+                    div()
+                        .px(px(SPACE_4))
+                        .rounded(px(RADIUS_BADGE))
+                        .bg(status_bg)
+                        .text_size(status_size)
+                        .line_height(status_size * 1.4)
+                        .text_color(status_color)
+                        .whitespace_nowrap()
+                        .child(status)
+                        .into_any_element(),
+                ),
+                disclosure: self.icon(if open { "chevron-down" } else { "chevron-right" })
+                    .size(px(12.))
+                    .text_color(p.text_muted)
+                    .into_any_element(),
+                gap: px(SPACE_8),
+            };
 
             div()
                 .id(("tool-group", row))
@@ -145,34 +201,12 @@ mod rendering {
                         .child(tool.toggle_bounds.probe())
                         .ghost()
                         .w_full()
-                        .h(px(pero_theme::UiAppearance::global(cx).typography.row_height()))
-                        .text_size(px(pero_theme::UiAppearance::global(cx).typography.ui))
-                        .px(px(4.))
+                        .h(row_height)
+                        .px(px(SPACE_4))
                         .justify_start()
-                        .accessibility_label(format!("{summary}. {disclosure}"))
+                        .accessibility_label(label)
                         .toggled(open)
-                        .child(self.icon(if open { "chevron-down" } else { "chevron-right" })
-                            .size(px(12.)).flex_shrink_0().text_color(p.text_muted))
-                        .when(!embedded, |el| el.child(self.icon(if failed { "alert-circle" } else if running { "clock" } else { icon })
-                            .size(px(W::ICON))
-                            .text_color(if failed { p.error } else { p.text_muted })))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .text_size(px((pero_theme::UiAppearance::global(cx).typography.chat - 1.).max(12.)))
-                                .text_color(p.text_muted)
-                                .child(summary.clone()),
-                        )
-                        .when_some(status, |el, status| {
-                            el.child(
-                                div()
-                                    .text_size(pero_theme::UiAppearance::global(cx).text(pero_theme::TextRole::Caption))
-                                    .text_color(if failed { p.error } else { p.text_muted })
-                                    .child(self.t(status)),
-                            )
-                        })
+                        .child(heading)
 
                         .on_click(cx.listener(move |this, _, window, cx| {
                             if !this.expanded_tools.remove(&key) {

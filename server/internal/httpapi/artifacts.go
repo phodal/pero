@@ -57,6 +57,24 @@ func (a *API) registerArtifacts(mux *http.ServeMux, reader ArtifactReader) {
 				failure(w, err)
 				return
 			}
+			if r.PathValue("export") == "metal-v1" {
+				evidence, err := a.db.RunMetalEvidence(r.Context(), r.PathValue("id"))
+				if err != nil {
+					failure(w, err)
+					return
+				}
+				name := r.PathValue("file")
+				if evidence == nil || (name != "result.json" && name != "checker.json") {
+					failure(w, store.ErrNotFound)
+					return
+				}
+				body := evidence.Result
+				if name == "checker.json" {
+					body = evidence.Checker
+				}
+				writeArtifactFile(w, name, body)
+				return
+			}
 			if r.PathValue("export") == artifacts.PyBaMMResultID {
 				_, method, err := a.db.RetainedPyBaMMFile(r.Context(), r.PathValue("id"))
 				if err != nil {
@@ -140,6 +158,17 @@ func (a *API) publishedArtifacts(r *http.Request, client bool, runID string) ([]
 			Phase: artifacts.Committed, Outcome: "complete", Missing: []string{},
 			Files: []artifactFileView{{ID: "result.jsonl", Path: method.Path, Bytes: int64(len(method.Content)), SHA256: method.SHA256}},
 		})
+	}
+	metal, err := a.db.RunMetalEvidence(r.Context(), runID)
+	if err != nil {
+		return nil, err
+	}
+	if metal != nil {
+		views = append(views, artifactView{ID: "metal-v1", RunID: runID, Generation: metal.Generation,
+			Phase: artifacts.Committed, Outcome: "complete", Missing: []string{}, Files: []artifactFileView{
+				{ID: "result.json", Path: "result.json", Bytes: int64(len(metal.Result)), SHA256: metal.ResultSHA},
+				{ID: "checker.json", Path: "checker.json", Bytes: int64(len(metal.Checker)), SHA256: metal.CheckerSHA},
+			}})
 	}
 	files, err := a.db.RunDesktopFiles(r.Context(), runID)
 	if err != nil {

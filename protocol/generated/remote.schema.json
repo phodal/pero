@@ -9,6 +9,116 @@
     }
   ],
   "$defs": {
+    "AcceleratorBackend": {
+      "title": "AcceleratorBackend",
+      "anyOf": [
+        {
+          "type": "string",
+          "const": "cuda"
+        },
+        {
+          "type": "string",
+          "const": "metal"
+        },
+        {
+          "type": "string",
+          "const": "rocm"
+        }
+      ]
+    },
+    "AcceleratorNeed": {
+      "title": "AcceleratorNeed",
+      "type": "object",
+      "properties": {
+        "backend": {
+          "$ref": "#/$defs/AcceleratorBackend"
+        },
+        "memory_mib": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295
+        }
+      },
+      "required": [
+        "backend",
+        "memory_mib"
+      ],
+      "additionalProperties": false
+    },
+    "AcceleratorObservation": {
+      "title": "AcceleratorObservation",
+      "type": "object",
+      "properties": {
+        "availability": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "unknown"
+            },
+            {
+              "type": "string",
+              "const": "absent"
+            },
+            {
+              "type": "string",
+              "const": "present"
+            }
+          ]
+        },
+        "backend": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AcceleratorBackend"
+            },
+            {
+              "type": "string",
+              "const": "none"
+            },
+            {
+              "type": "string",
+              "const": "unknown"
+            }
+          ]
+        },
+        "memory_mib": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "driver": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "availability",
+        "backend"
+      ],
+      "additionalProperties": false
+    },
     "Artifact": {
       "title": "Artifact",
       "type": "object",
@@ -138,6 +248,9 @@
         },
         "runtime_pod_uid": {
           "$ref": "#/$defs/Id"
+        },
+        "accelerator": {
+          "$ref": "#/$defs/AcceleratorObservation"
         }
       },
       "required": [
@@ -240,6 +353,37 @@
           }
         ]
       }
+    },
+    "ComputeAdmission": {
+      "title": "ComputeAdmission",
+      "type": "object",
+      "properties": {
+        "project_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "quota": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "active_before": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "worker_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "dataset_version": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "project_id",
+        "quota",
+        "active_before",
+        "worker_id"
+      ],
+      "additionalProperties": false
     },
     "ConversationAction": {
       "title": "ConversationAction",
@@ -503,6 +647,44 @@
         "task_id",
         "title",
         "status"
+      ],
+      "additionalProperties": false
+    },
+    "DataResidence": {
+      "title": "DataResidence",
+      "type": "object",
+      "properties": {
+        "project": {
+          "$ref": "#/$defs/Id"
+        },
+        "version": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "project",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "DatasetPlacement": {
+      "title": "DatasetPlacement",
+      "type": "object",
+      "properties": {
+        "version": {
+          "$ref": "#/$defs/Id"
+        },
+        "worker_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "workspace_key": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "version",
+        "worker_id",
+        "workspace_key"
       ],
       "additionalProperties": false
     },
@@ -1074,6 +1256,28 @@
       ],
       "additionalProperties": false
     },
+    "ProjectComputePolicy": {
+      "title": "ProjectComputePolicy",
+      "type": "object",
+      "properties": {
+        "quota": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "datasets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DatasetPlacement"
+          },
+          "maxItems": 256
+        }
+      },
+      "required": [
+        "quota"
+      ],
+      "additionalProperties": false
+    },
     "ProjectConversations": {
       "title": "ProjectConversations",
       "type": "object",
@@ -1248,6 +1452,9 @@
         },
         {
           "$ref": "#/$defs/ClaimResult"
+        },
+        {
+          "$ref": "#/$defs/ProjectComputePolicy"
         },
         {
           "$ref": "#/$defs/LeaseIdentity"
@@ -1482,6 +1689,9 @@
         "spec": {
           "$ref": "#/$defs/TaskSpec"
         },
+        "compute_admission": {
+          "$ref": "#/$defs/ComputeAdmission"
+        },
         "remote_execution": {
           "$ref": "#/$defs/RemoteExecution"
         },
@@ -1594,6 +1804,16 @@
         "kind",
         "text"
       ],
+      "additionalProperties": false
+    },
+    "RunSharing": {
+      "title": "RunSharing",
+      "type": "object",
+      "properties": {
+        "data": {
+          "$ref": "#/$defs/DataResidence"
+        }
+      },
       "additionalProperties": false
     },
     "RunStatus": {
@@ -2140,6 +2360,12 @@
             "type": "string"
           }
         },
+        "accelerator": {
+          "$ref": "#/$defs/AcceleratorNeed"
+        },
+        "sharing": {
+          "$ref": "#/$defs/RunSharing"
+        },
         "id": {
           "$ref": "#/$defs/Id"
         },
@@ -2267,6 +2493,12 @@
           "items": {
             "type": "string"
           }
+        },
+        "accelerator": {
+          "$ref": "#/$defs/AcceleratorNeed"
+        },
+        "sharing": {
+          "$ref": "#/$defs/RunSharing"
         }
       },
       "required": [

@@ -151,7 +151,13 @@ async function desktopReconnect(inherited, originalId) {
     await page.screenshot({path: join(out, 'closed-with-draft.png')});
 
     phase = 'click Reconnect without submitting draft';
-    await expect.poll(async () => (await snapshot()).reconnectEligibility?.hostArchivedReconnect).toBe(true);
+    // The Host-archived session is only reconnectable while it still offers the
+    // archived ACP session, so the rendered Reconnect target stands in for the
+    // retired eligibility flag.
+    await expect.poll(async () => {
+      const bounds = (await snapshot()).retryButtonBounds;
+      return !!bounds && bounds.width > 0 && bounds.height > 0;
+    }, {timeout: 30_000}).toBe(true);
     await click(state => state.retryButtonBounds);
     await expect.poll(async () => (await chat())?.state, {timeout: 30_000}).toBe('idle');
     assert.equal((await chat()).session_id, originalId);
@@ -176,7 +182,6 @@ async function desktopReconnect(inherited, originalId) {
         state: state?.chats.find(row => row.id === thread)?.state,
         composerFocused: state?.composerFocused, composerLength: state?.composer.length,
         inputBounds: state?.composerBounds?.input, reconnectBounds: state?.retryButtonBounds,
-        reconnectEligibility: state?.reconnectEligibility ?? null,
         replayReceipts, modelCalls: calls.map(call => call.model), rendererErrors: captured, error: error.message,
       }, null, 2)),
       page?.screenshot({path: join(out, 'failure.png'), timeout: 5_000}),

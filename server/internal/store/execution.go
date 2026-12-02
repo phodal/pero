@@ -14,6 +14,15 @@ func (s *Store) Claim(ctx context.Context, worker, instance, request string, run
 	if len(runtimePodUID) > 0 {
 		podUID = runtimePodUID[0]
 	}
+	return s.claimObserved(ctx, worker, instance, request, podUID, AcceleratorObservation{})
+}
+
+func (s *Store) ClaimObserved(ctx context.Context, worker, instance, request, runtimePodUID string, observation AcceleratorObservation) (*Run, error) {
+	return s.claimObserved(ctx, worker, instance, request, runtimePodUID, observation)
+}
+
+func (s *Store) claimObserved(ctx context.Context, worker, instance, request, podUID string, observation AcceleratorObservation) (*Run, error) {
+	availability, backend, memory := observationParameters(observation)
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -58,13 +67,33 @@ func (s *Store) Claim(ctx context.Context, worker, instance, request string, run
 	}
 	var r *Run
 	if !occupied {
+		// Workers in the same project serialize quota admission even when they
+		// pick different queued Runs. Use the next statement's fresh snapshot
+		// to count attempts after these locks are acquired.
+		var lockedProjects []string
+		err = tx.QueryRow(ctx, `SELECT ARRAY(SELECT project_id FROM project_compute_policies
+			WHERE project_id=ANY($1) ORDER BY project_id FOR UPDATE)`, a.projects).Scan(&lockedProjects)
+		if err != nil {
+			return nil, err
+		}
 		var runID string
-		err = tx.QueryRow(ctx, `SELECT id FROM runs WHERE status='queued' AND `+workerMatchesSpec+` AND `+workerAgentAvailable("$7")+`
+		var admission *ComputeAdmission
+		err = tx.QueryRow(ctx, `SELECT id, CASE WHEN policy.project_id IS NOT NULL THEN
+			jsonb_build_object('project_id', policy.project_id, 'quota', policy.quota,
+				'active_before', usage.active, 'worker_id', $3::text,
+				'dataset_version', spec->'sharing'->'data'->>'version') END
+			FROM runs LEFT JOIN project_compute_policies policy ON policy.project_id=spec->>'project_id'
+			LEFT JOIN LATERAL (SELECT count(*) AS active FROM runs
+				WHERE spec->>'project_id'=policy.project_id AND `+holdsWorkerSlot+`) usage ON policy.project_id IS NOT NULL
+			WHERE status='queued' AND `+workerMatchesSpec+` AND `+workerAgentAvailable("$7")+`
+			AND `+acceleratorClaimPredicate+`
+			AND ((policy.project_id IS NULL AND NULLIF(spec->'sharing','null'::jsonb) IS NULL)
+				OR (policy.project_id=ANY($11) AND usage.active<policy.quota AND `+datasetPlacementMatches("$3")+`))
 			AND (target_worker_id IS NULL OR target_worker_id=$3)
 			AND (($4=false AND NOT EXISTS(SELECT 1 FROM runtime_bindings b WHERE b.run_id=runs.id)) OR ($4=true AND EXISTS(
 			SELECT 1 FROM runtime_bindings b WHERE b.run_id=runs.id AND b.worker_id=$3 AND b.phase='ready'
 			AND ($6='isolated-agent-v1' OR b.pod_uid=$5) AND b.valid_until>clock_timestamp())))
-			ORDER BY created_at,id FOR UPDATE SKIP LOCKED LIMIT 1`, a.projects, a.capabilities, worker, a.runtimeOnly, podUID, a.runtimeProfile, a.availableAgents).Scan(&runID)
+			ORDER BY created_at,id FOR UPDATE OF runs SKIP LOCKED LIMIT 1`, a.projects, a.capabilities, worker, a.runtimeOnly, podUID, a.runtimeProfile, a.availableAgents, availability, backend, memory, lockedProjects).Scan(&runID, &admission)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return nil, err
 		}
@@ -80,7 +109,9 @@ func (s *Store) Claim(ctx context.Context, worker, instance, request string, run
 					return nil, ErrLease
 				}
 			}
-			r, err = readRun(tx.QueryRow(ctx, `UPDATE runs SET status='running',worker_id=$2,instance_id=$3,lease_expires_at=LEAST(clock_timestamp()+($4*interval '1 second'),(SELECT valid_until FROM runtime_bindings WHERE run_id=$1)) WHERE id=$1 RETURNING `+runColumns, runID, worker, instance, s.lease.Seconds()))
+			r, err = readRun(tx.QueryRow(ctx, `UPDATE runs SET status='running',worker_id=$2,instance_id=$3,
+				lease_expires_at=LEAST(clock_timestamp()+($4*interval '1 second'),(SELECT valid_until FROM runtime_bindings WHERE run_id=$1)),
+				compute_admission=$5::jsonb WHERE id=$1 RETURNING `+runColumns, runID, worker, instance, s.lease.Seconds(), admission))
 			if err != nil {
 				return nil, err
 			}
@@ -258,6 +289,18 @@ func (s *Store) Complete(ctx context.Context, id, worker, instance string, gener
 	// A late success cannot override a cancellation request. It needs reconciliation.
 	if r.Status == "cancel_requested" && result.Outcome == "succeeded" {
 		return nil, ErrConflict
+	}
+	if r.Spec.AgentID == MetalAgentID && result.Outcome == "succeeded" {
+		published, publishErr := publishMetalEvidence(ctx, tx, r)
+		if publishErr != nil {
+			return nil, publishErr
+		}
+		if !published {
+			// Retain the original completion request for idempotent retransmission.
+			result.Outcome, result.Summary = "failed", "Metal result missing, ambiguous, or failed independent verification"
+		} else {
+			result.Summary = "Fixed Metal reference passed the independent numeric check"
+		}
 	}
 	r, err = readRun(tx.QueryRow(ctx, `UPDATE runs SET status=$2,summary=$3,completion=$4 WHERE id=$1 AND lease_expires_at>clock_timestamp() RETURNING `+runColumns, id, result.Outcome, result.Summary, data))
 	if errors.Is(err, ErrNotFound) {

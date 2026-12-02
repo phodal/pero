@@ -1,15 +1,21 @@
 //! Host I/O adapters. Scientific method owners supply the frozen invocation and
 //! retain budgets, attempt records, verification, and acceptance.
+mod accelerator;
+mod artifacts;
 mod compose;
 mod docker;
+pub use accelerator::discover_local_accelerator;
+pub use artifacts::{CollectedReceipt, StageInput, StagedBytes, dataset_reference, receive_output, stage_selection};
+mod locked_script;
 mod receipt;
 mod remote_method;
-pub use remote_method::{QUADRATURE, Quadrature};
+pub use locked_script::{AuthorizedScript, OutputState, admit, output_manifest, stage};
+pub use remote_method::{LockedQuadrature, QUADRATURE, Quadrature};
 mod slurm;
 mod ssh;
 pub use compose::{ComposeDeployment, ComposeEvidence, ComposeMember};
 pub use receipt::{ProcessReceipt, store_batch_receipt, store_process_receipt};
-pub use slurm::{SlurmInvocation, SlurmSite};
+pub use slurm::{HpcGateway, SlurmInvocation, SlurmSite, HPC_BUNDLE, gateway_state, hpc_gateway, reported_job_id};
 pub use ssh::{CollectedFile, RemoteProcessObservation, SshProbe, SshTransport, StagedFile};
 mod local;
 use crate::environments::{Identity, ResourceBinding};

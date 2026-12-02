@@ -1,4 +1,5 @@
 """Local immutable-input ledger and one bounded calculation thread; no Agent runtime."""
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from datetime import datetime, timezone
 import hashlib
@@ -9,7 +10,9 @@ import uuid
 import platform
 
 from .conversation import project_candidate
-from .experiments import MAX_EVIDENCE_ATTEMPTS, Attempt, Candidate, ExperimentSpec, Invalid, Trial, admit_attempts, candidates, canonical, input_digest, proposal, sample_reservation, template
+from .experiments import (MAX_EVIDENCE_ATTEMPTS, Attempt, Candidate, ExperimentSpec, Invalid,
+                          SearchDecision, SearchEvidence, SearchOutcome, Trial, admit_attempts,
+                          candidates, canonical, digest, input_digest, proposal, sample_reservation, template)
 from .verification import Observation, aggregate, verify_observation
 from . import engines, compute_runtime
 from .canvas import NotebookExperiment
@@ -17,6 +20,9 @@ from .canvas import NotebookExperiment
 
 def now():
     return datetime.now(timezone.utc).isoformat(timespec='seconds')
+
+
+SEARCH_POOL = 4
 
 
 class ExperimentStore:
@@ -37,8 +43,11 @@ class ExperimentStore:
             if spec.hash != record['specHash']:
                 raise Invalid(f'Experiment integrity check failed: {path.name}')
             self.records[record['id']] = record
-            if record['status'] == 'running' or any(t['status'] == 'running' for t in record['trials']):
+            interrupted = record['status'] == 'running' or any(t['status'] == 'running' for t in record['trials'])
+            upgrade_search = 'bestCandidateId' not in record
+            if interrupted or upgrade_search:
                 record = deepcopy(record)
+            if interrupted:
                 record.update(status='failed', operation=None, error=record.get('error') or 'Backend stopped before this operation completed. Saved observations remain available.')
                 for trial in record['trials']:
                     if trial['status'] == 'running':
@@ -48,6 +57,8 @@ class ExperimentStore:
                         if directory and directory.is_dir():
                             trial['failureArtifacts'] = [dict(name=p.name,sha256=hashlib.sha256(p.read_bytes()).hexdigest())
                                                          for p in sorted(directory.iterdir()) if p.is_file()]
+            if interrupted or upgrade_search:
+                self._record_search(record, spec)
                 self.save(record)
 
     def spec(self, record):
@@ -126,7 +137,8 @@ class ExperimentStore:
         record = dict(id=identity, title=item.title, createdAt=now(), specHash=spec.hash,
                       **spec.to_dict(), status='idle', operation=None, progress=dict(completed=0,total=0),
                       error=None, candidates=[], lockedCandidateId=None, trials=[], report=None,
-                      reports=[], candidateLock=None, provenance=deepcopy(self.provenance),
+                      reports=[], candidateLock=None, decisions=[], bestCandidateId=None, termination=None,
+                      provenance=deepcopy(self.provenance),
                       limitations=['Numerical verification is not scientific or physical-device acceptance.',
                                    'Finite observation windows do not establish asymptotic steady state.',
                                    'No arbitrary Python, netlist, remote execution, or automatic model calls.'])
@@ -260,6 +272,8 @@ class ExperimentStore:
             if len(record['trials'])+len(jobs)>MAX_EVIDENCE_ATTEMPTS:
                 raise Invalid('This ledger has reached its 80-attempt evidence limit; export it and create a new experiment')
             record['candidates'].extend(added)
+            if added:
+                self._record_search(record, spec)
             if not jobs:
                 if added:
                     self.save(record)
@@ -304,65 +318,107 @@ class ExperimentStore:
                 raise Invalid('Calculation could not start; inspect the saved experiment or reopen the App') from None
             return deepcopy(record)
 
-    def run(self, identity, spec, phase, jobs, cancelled, operation_id, execute=None):
-        execute = execute or self.execute
+    def _run_search_pool(self, identity, spec, phase, jobs, cancelled, operation_id, execute):
         failed = False
-        try:
+        with ThreadPoolExecutor(max_workers=min(SEARCH_POOL, len(jobs))) as pool:
+            futures = []
             for candidate, scenario in jobs:
                 if cancelled.is_set():
                     break
-                trial_id = uuid.uuid4().hex
-                trial = Trial(trial_id, candidate['id'], scenario.id, phase, Attempt(uuid.uuid4().hex,'running',None)).to_dict()
-                trial['operationId'] = operation_id
-                trial['startedAt'] = now()
-                trial['provenance'] = deepcopy(self.provenance)
-                directory = self.root / 'artifacts' / identity / trial_id
-                directory.mkdir(parents=True, exist_ok=True)
-                with self.lock:
-                    record = deepcopy(self.get_record(identity))
-                    record['trials'].append(deepcopy(trial))
-                    self.save(record)
-                try:
-                    result = execute(template(spec.template_id).engine, spec.template_id,
-                                          dict(candidate['parameters']), dict(scenario.parameters), directory, cancelled)
-                    limit = sample_reservation(template(spec.template_id).engine, dict(spec.parameters)['samples'])
-                    if any(len(curve.get('x', [])) > limit or len(curve.get('y', [])) > limit
-                           for curve in result.get('series', [])):
-                        raise engines.EngineError(f'Solver output exceeds the {limit}-point evidence limit; raw output is retained')
-                    artifact_refs = []
-                    for path in sorted(directory.iterdir()):
-                        if path.is_file():
-                            artifact_refs.append(dict(name=path.name, sha256=hashlib.sha256(path.read_bytes()).hexdigest()))
-                    frozen_candidate = Candidate(candidate['id'],candidate['label'],tuple(candidate['parameters'].items()))
-                    binding = input_digest(spec, frozen_candidate,scenario)
-                    observation = Observation.from_solver(result, template(spec.template_id).engine, artifact_refs, binding)
-                    trial.update(status='completed', observation=observation.to_dict(),
-                                 report=verify_observation(spec, candidate['id'], observation, scenario, frozen_candidate).to_dict())
-                except Exception as error:
+                futures.append(pool.submit(self._execute_one, identity, spec, phase, candidate, scenario, cancelled, operation_id, execute))
+            for future in futures:
+                if future.result():
                     failed = True
-                    trial.update(status='cancelled' if cancelled.is_set() else 'failed', error=f'{type(error).__name__}: {error}')
-                    trial['failureArtifacts'] = [dict(name=p.name,sha256=hashlib.sha256(p.read_bytes()).hexdigest())
-                                                 for p in sorted(directory.iterdir()) if p.is_file()]
-                with self.lock:
-                    record = deepcopy(self.get_record(identity))
-                    trial['completedAt'] = now()
-                    index = next(i for i, saved in enumerate(record['trials']) if saved['id']==trial_id)
-                    record['trials'][index] = deepcopy(trial)
-                    record['progress']['completed'] += 1
-                    selected = next(c for c in record['candidates'] if c['id']==candidate['id'])
-                    if phase == 'search':
-                        summary = aggregate(spec, candidate['id'], record['trials'], 'search', candidate_override=Candidate(candidate['id'],candidate['label'],tuple(candidate['parameters'].items()))).to_dict()
-                        selected['verdict'] = summary['verdict']
-                        # Ranking is derived only from search observations, never final scenarios.
-                        objective = 'Cutoff relative error' if spec.template_id == 'active-filter' else 'Target settling time'
-                        selected['score'] = max((c['actual'] for c in summary['checks'] if c['name'].endswith(objective)),default=None) if summary['verdict']=='PASS' else None
-                    self.save(record)
+        return failed
+
+    def _execute_one(self, identity, spec, phase, candidate, scenario, cancelled, operation_id, execute):
+        trial_id = uuid.uuid4().hex
+        trial = Trial(trial_id, candidate['id'], scenario.id, phase, Attempt(uuid.uuid4().hex,'running',None)).to_dict()
+        trial['operationId'] = operation_id
+        trial['startedAt'] = now()
+        trial['provenance'] = deepcopy(self.provenance)
+        directory = self.root / 'artifacts' / identity / trial_id
+        directory.mkdir(parents=True, exist_ok=True)
+        with self.lock:
+            record = deepcopy(self.get_record(identity))
+            record['trials'].append(deepcopy(trial))
+            self.save(record)
+        try:
+            result = execute(template(spec.template_id).engine, spec.template_id,
+                                  dict(candidate['parameters']), dict(scenario.parameters), directory, cancelled)
+            limit = sample_reservation(template(spec.template_id).engine, dict(spec.parameters)['samples'])
+            if any(len(curve.get('x', [])) > limit or len(curve.get('y', [])) > limit
+                   for curve in result.get('series', [])):
+                raise engines.EngineError(f'Solver output exceeds the {limit}-point evidence limit; raw output is retained')
+            artifact_refs = []
+            for path in sorted(directory.iterdir()):
+                if path.is_file():
+                    artifact_refs.append(dict(name=path.name, sha256=hashlib.sha256(path.read_bytes()).hexdigest()))
+            frozen_candidate = Candidate(candidate['id'],candidate['label'],tuple(candidate['parameters'].items()))
+            binding = input_digest(spec, frozen_candidate,scenario)
+            observation = Observation.from_solver(result, template(spec.template_id).engine, artifact_refs, binding)
+            trial.update(status='completed', observation=observation.to_dict(),
+                         report=verify_observation(spec, candidate['id'], observation, scenario, frozen_candidate).to_dict())
+        except Exception as error:
+            trial.update(status='cancelled' if cancelled.is_set() else 'failed', error=f'{type(error).__name__}: {error}')
+            trial['failureArtifacts'] = [dict(name=p.name,sha256=hashlib.sha256(p.read_bytes()).hexdigest())
+                                         for p in sorted(directory.iterdir()) if p.is_file()]
+        with self.lock:
+            record = deepcopy(self.get_record(identity))
+            trial['completedAt'] = now()
+            index = next(i for i, saved in enumerate(record['trials']) if saved['id']==trial_id)
+            record['trials'][index] = deepcopy(trial)
+            record['progress']['completed'] += 1
+            selected = next(c for c in record['candidates'] if c['id']==candidate['id'])
+            if phase == 'search':
+                summary = aggregate(spec, candidate['id'], record['trials'], 'search', candidate_override=Candidate(candidate['id'],candidate['label'],tuple(candidate['parameters'].items()))).to_dict()
+                selected['verdict'] = summary['verdict']
+                # Ranking is derived only from search observations, never final scenarios.
+                objective = 'Cutoff relative error' if spec.template_id == 'active-filter' else 'Target settling time'
+                selected['score'] = max((c['actual'] for c in summary['checks'] if c['name'].endswith(objective)),default=None) if summary['verdict']=='PASS' else None
+            self.save(record)
+        return trial['status'] != 'completed'
+
+    def _record_search(self, record, spec):
+        latest = {(t['candidateId'], t['scenarioId']): t for t in record['trials'] if t.get('phase') == 'search'}
+        decisions = []
+        for candidate in record['candidates']:
+            evidence = []
+            for scenario in spec.scenarios:
+                if scenario.role != 'search':
+                    continue
+                trial = latest.get((candidate['id'], scenario.id))
+                observation = trial.get('observation') if trial else None
+                evidence.append(SearchEvidence(scenario.id, trial['status'] if trial else 'missing',
+                                               trial.get('attemptId') if trial else None,
+                                               digest(observation) if observation else None))
+            decisions.append(SearchDecision(candidate['id'], digest(candidate['parameters']), tuple(evidence),
+                                            candidate['verdict'], candidate['score']))
+        outcome = SearchOutcome.evaluate(spec, tuple(decisions))
+        record.update(decisions=[item.public() for item in outcome.decisions],
+                      bestCandidateId=outcome.best_candidate, termination=outcome.termination)
+
+    def run(self, identity, spec, phase, jobs, cancelled, operation_id, execute=None):
+        execute = execute or self.execute
+        failed = False
+        candidate = None
+        try:
+            if phase == 'search' and len(jobs) > 1:
+                failed = self._run_search_pool(identity, spec, phase, jobs, cancelled, operation_id, execute)
+            else:
+                for candidate, scenario in jobs:
+                    if cancelled.is_set():
+                        break
+                    if self._execute_one(identity, spec, phase, candidate, scenario, cancelled, operation_id, execute):
+                        failed = True
             with self.lock:
                 record = deepcopy(self.get_record(identity))
                 if phase == 'verification':
                     report = aggregate(spec, record['lockedCandidateId'], record['trials'], phase, operation_id, Candidate(candidate['id'],candidate['label'],tuple(candidate['parameters'].items()))).to_dict()
                     record['report'] = report
                     record['reports'].append(report)
+                else:
+                    self._record_search(record, spec)
                 record.update(status='cancelled' if cancelled.is_set() else 'failed' if failed else 'completed', operation=None)
                 if failed:
                     record['error'] = 'One or more solver attempts failed. Inspect trial errors; execution failure is not a verification PASS.'
@@ -378,6 +434,8 @@ class ExperimentStore:
                             if directory.is_dir():
                                 trial['failureArtifacts'] = [dict(name=p.name,sha256=hashlib.sha256(p.read_bytes()).hexdigest())
                                                              for p in sorted(directory.iterdir()) if p.is_file()]
+                    if phase == 'search':
+                        self._record_search(record, spec)
                     record.update(status='failed', operation=None, error=f'{type(error).__name__}: {error}')
                     self.save(record)
                 except Exception:

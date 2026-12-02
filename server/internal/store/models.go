@@ -17,15 +17,32 @@ var (
 )
 
 type Spec struct {
-	Title        string   `json:"title"`
-	Prompt       string   `json:"prompt"`
-	Acceptance   string   `json:"acceptance"`
-	ProjectID    string   `json:"project_id"`
-	WorkspaceKey string   `json:"workspace_key"`
-	AgentID      string   `json:"agent_id"`
-	Source       *Source  `json:"source,omitempty"`
-	ParentTaskID string   `json:"parent_task_id,omitempty"`
-	Tags         []string `json:"tags,omitempty"`
+	Title        string           `json:"title"`
+	Prompt       string           `json:"prompt"`
+	Acceptance   string           `json:"acceptance"`
+	ProjectID    string           `json:"project_id"`
+	WorkspaceKey string           `json:"workspace_key"`
+	AgentID      string           `json:"agent_id"`
+	Source       *Source          `json:"source,omitempty"`
+	ParentTaskID string           `json:"parent_task_id,omitempty"`
+	Tags         []string         `json:"tags,omitempty"`
+	Accelerator  *AcceleratorNeed `json:"accelerator,omitempty"`
+	Sharing      *RunSharing      `json:"sharing,omitempty"`
+}
+
+// AcceleratorNeed is a GPU method requirement. A CPU method leaves it unset.
+type AcceleratorNeed struct {
+	Backend   string `json:"backend"`
+	MemoryMiB uint32 `json:"memory_mib"`
+}
+
+// AcceleratorObservation is the worker probe. Unknown is not GPU eligibility.
+type AcceleratorObservation struct {
+	Availability string  `json:"availability"`
+	Backend      string  `json:"backend"`
+	MemoryMiB    *uint32 `json:"memory_mib"`
+	Model        *string `json:"model,omitempty"`
+	Driver       *string `json:"driver,omitempty"`
 }
 
 // Source records provider goal data, never an execution grant or acceptance.
@@ -88,22 +105,23 @@ type RemoteExecution struct {
 	WorkingDirectory string `json:"working_directory"`
 }
 type Run struct {
-	Conversation    bool               `json:"conversation,omitempty"`
-	RemoteExecution *RemoteExecution   `json:"remote_execution,omitempty"`
-	DesktopProfile  RunDesktopProfile  `json:"desktop_profile,omitempty"`
-	DesktopHandoff  *RunDesktopHandoff `json:"desktop_handoff,omitempty"`
-	ID              string             `json:"id"`
-	TaskID          string             `json:"task_id"`
-	Generation      int64              `json:"generation"`
-	WorkerID        string             `json:"worker_id,omitempty"`
-	InstanceID      string             `json:"instance_id,omitempty"`
-	Status          string             `json:"status"`
-	LeaseExpiresAt  *time.Time         `json:"lease_expires_at,omitempty"`
-	Spec            Spec               `json:"spec"`
-	Summary         string             `json:"summary"`
-	targetWorkerID  string
-	reconciliation  *RunReconciliation
-	createdAt       time.Time
+	Conversation     bool               `json:"conversation,omitempty"`
+	RemoteExecution  *RemoteExecution   `json:"remote_execution,omitempty"`
+	DesktopProfile   RunDesktopProfile  `json:"desktop_profile,omitempty"`
+	DesktopHandoff   *RunDesktopHandoff `json:"desktop_handoff,omitempty"`
+	ID               string             `json:"id"`
+	TaskID           string             `json:"task_id"`
+	Generation       int64              `json:"generation"`
+	WorkerID         string             `json:"worker_id,omitempty"`
+	InstanceID       string             `json:"instance_id,omitempty"`
+	Status           string             `json:"status"`
+	LeaseExpiresAt   *time.Time         `json:"lease_expires_at,omitempty"`
+	Spec             Spec               `json:"spec"`
+	ComputeAdmission *ComputeAdmission  `json:"compute_admission,omitempty"`
+	Summary          string             `json:"summary"`
+	targetWorkerID   string
+	reconciliation   *RunReconciliation
+	createdAt        time.Time
 }
 
 type Worker struct {

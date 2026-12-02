@@ -1,7 +1,6 @@
 //! Destinations shared by the right resource column and its launcher.
 use crate::assets::UiIcon;
 use gpui_kit::{
-    base::Selectable,
     component::{
         Icon, Sizable,
         button::*,
@@ -24,6 +23,7 @@ pub enum ResourcePrimary {
     Files,
     Artifacts,
     Changes,
+    Terminal,
     Desktop,
 }
 
@@ -34,6 +34,7 @@ impl ResourcePrimary {
             Self::Files => "files.title",
             Self::Artifacts => "artifacts.title",
             Self::Changes => "changes.title",
+            Self::Terminal => "terminal.title",
             Self::Desktop => "linux_desktop.tab",
         }
     }
@@ -44,6 +45,7 @@ impl ResourcePrimary {
             Self::Files => "folder",
             Self::Artifacts => "box",
             Self::Changes => "git-branch",
+            Self::Terminal => "terminal",
             Self::Desktop => "devices",
         }
     }
@@ -94,6 +96,7 @@ pub fn panel_tab_strip(
     cx: &App,
 ) -> AnyElement {
     let palette = &pero_theme::UiAppearance::global(cx).palette;
+    let chrome = pero_theme::Chrome::from_app(cx);
     let change = std::rc::Rc::new(change);
     let text = |key| pero_contracts::i18n::text(locale, key);
     let add = change.clone();
@@ -136,30 +139,46 @@ pub fn panel_tab_strip(
                                 .flex()
                                 .flex_shrink_0()
                                 .items_center()
+                                .gap(px(pero_theme::SPACE_4))
+                                .pr(px(pero_theme::SPACE_4))
                                 .rounded(px(pero_theme::RADIUS_SELECTION))
+                                // The strip paints the one continuous tab background. The label
+                                // and the close target never add a second layer on top of it.
                                 .when(selected, |el| el.bg(palette.surface_pressed))
-                                .hover(|el| el.bg(palette.surface_hover))
+                                .when(!selected, |el| {
+                                    el.hover(|el| el.bg(palette.surface_hover))
+                                })
                                 .child(
                                     Button::new(SharedString::from(format!("right-tab-{id}")))
                                         .role(Role::Tab)
-                                        .ghost()
+                                        .custom(
+                                            ButtonCustomVariant::new(cx)
+                                                .foreground(palette.text),
+                                        )
+                                        .toggled(selected)
                                         .small()
+                                        .h(chrome.control(pero_theme::CONTENT_TAB))
+                                        .px(px(pero_theme::SPACE_8))
+                                        .rounded(px(pero_theme::RADIUS_SELECTION))
                                         .icon(
                                             Icon::default().path(UiIcon::named(pane.icon()).path()),
                                         )
                                         .label(text(id))
-                                        .selected(selected)
-                                        .toggled(selected)
+                                        .accessibility_label(text(id))
                                         .on_click(move |_, _, cx| {
                                             select(PanelTabAction::Select(pane), cx)
                                         }),
                                 )
                                 .child(
-                                    Button::new(SharedString::from(format!(
-                                        "close-right-tab-{id}"
-                                    )))
-                                    .ghost()
-                                    .small()
+                                    pero_theme::content_tab_close_button(
+                                        SharedString::from(format!("close-right-tab-{id}")),
+                                        chrome,
+                                        cx,
+                                    )
+                                    // A one-pixel lift centres the glyph in the tab without
+                                    // shrinking the 24 px pointer target.
+                                    .relative()
+                                    .top(px(-1.))
                                     .icon(Icon::default().path(UiIcon::named("x").path()))
                                     .tooltip(close_label.clone())
                                     .accessibility_label(close_label)
@@ -319,4 +338,57 @@ pub fn resource_menu(
             menu
         })
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PanelTabs, ResourcePrimary};
+
+    fn strip() -> PanelTabs {
+        let mut tabs = PanelTabs::default();
+        for pane in [
+            ResourcePrimary::Files,
+            ResourcePrimary::Artifacts,
+            ResourcePrimary::Changes,
+            ResourcePrimary::Terminal,
+        ] {
+            tabs.opened(pane);
+        }
+        tabs
+    }
+
+    #[test]
+    fn terminal_follows_changes_and_never_repeats() {
+        let tabs = strip();
+        assert_eq!(tabs.0.last(), Some(&ResourcePrimary::Terminal));
+        let changes = tabs.0.iter().position(|pane| *pane == ResourcePrimary::Changes);
+        let terminal = tabs.0.iter().position(|pane| *pane == ResourcePrimary::Terminal);
+        assert!(changes < terminal);
+        let mut tabs = tabs;
+        tabs.opened(ResourcePrimary::Terminal);
+        assert_eq!(tabs.0.iter().filter(|pane| **pane == ResourcePrimary::Terminal).count(), 1);
+    }
+
+    #[test]
+    fn closing_the_terminal_tab_selects_the_previous_resource() {
+        let mut tabs = strip();
+        assert_eq!(
+            tabs.closed(ResourcePrimary::Terminal, ResourcePrimary::Terminal),
+            ResourcePrimary::Changes
+        );
+        assert!(!tabs.0.contains(&ResourcePrimary::Terminal));
+    }
+
+    #[test]
+    fn closing_a_background_tab_keeps_the_active_resource() {
+        let mut tabs = strip();
+        assert_eq!(
+            tabs.closed(ResourcePrimary::Terminal, ResourcePrimary::Files),
+            ResourcePrimary::Files
+        );
+        assert_eq!(
+            tabs.closed(ResourcePrimary::Launcher, ResourcePrimary::Files),
+            ResourcePrimary::Files
+        );
+    }
 }

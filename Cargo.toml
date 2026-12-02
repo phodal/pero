@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/pero-contracts", "crates/pero-theme", "crates/pero-runtime", "crates/pero-host", "crates/pero-ui", "crates/pero-chat-ui", "crates/pero-chat-web", "crates/pero-reader-web", "crates/pero-worker", "crates/pero-content-worker", "crates/session-analysis"]
+members = ["crates/pero-contracts", "crates/pero-theme", "crates/pero-runtime", "crates/pero-host", "crates/pero-ui", "crates/pero-chat-ui", "crates/pero-chat-web", "crates/pero-reader-web", "crates/pero-worker", "crates/pero-content-worker", "crates/session-analysis", "crates/pero-agent-ui"]
 exclude = ["target"]
 resolver = "2"
 
@@ -15,6 +15,7 @@ pero-contracts = { path = "crates/pero-contracts" }
 session-analysis = { path = "crates/session-analysis" }
 pero-runtime = { path = "crates/pero-runtime" }
 pero-theme = { path = "crates/pero-theme" }
+pero-agent-ui = { path = "crates/pero-agent-ui", default-features = false }
 pero-chat-ui = { path = "crates/pero-chat-ui" }
 gpui-kit = "=0.11.0"
 

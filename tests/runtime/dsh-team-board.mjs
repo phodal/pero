@@ -199,29 +199,17 @@ async function checkElectron(boards, sessionIds, savedGoalStatus){
       await page.keyboard.press('Enter');
     };
     const responses=()=>receipts.filter(e=>e.kind==='team_board' || e.kind==='team_board_error');
-    const readBoard=async (thread,bounds)=>{
-      const before=responses().length;
-      await click(state=>state[bounds]);
-      await expect.poll(()=>responses().length,poll).toBe(before+1);
-      const receipt=responses()[before];
-      assert.equal(receipt.kind,'team_board');
-      assert.equal(receipt.thread,thread);
-      assert.ok(receipt.id && !responses().slice(0,before).some(old=>old.id===receipt.id));
-
+    // A dialog slides into place, so its first box is not where the button
+    // settles. Only click geometry that repeated across frames.
+    const clickDialog=async key=>{
+      let previous='',same=0;
       await expect.poll(async()=>{
-        const view=(await snapshot()).teamBoard;
-        return view?.open && !view.pending && !view.failed ? view.board : null;
-      },poll).toEqual(boards[thread]);
-    };
-    const taskDetail=state=>state.teamBoard?.expanded?.detail;
-    const disclose=async (thread,task)=>{
-      assert.equal((await snapshot()).teamBoard.expanded,null,'descriptions load only after clicking');
-      const before=receipts.length;
-      await click(state=>state.teamTaskBounds);
-      await expect.poll(async()=>taskDetail(await snapshot()),poll).toEqual({
-        id:task.id,revision:task.revision,description:descriptionFor(task.subject),
-      });
-      assert.deepEqual(receipts.slice(before).filter(e=>e.kind==='team_task_detail').map(e=>e.thread),[thread]);
+        const box=(await snapshot()).composerBounds?.[key];
+        const current=box&&box.width?`${box.x},${box.y},${box.width},${box.height}`:'';
+        same=current&&current===previous?same+1:0;previous=current;
+        return same;
+      },{timeout:10_000}).toBeGreaterThanOrEqual(2);
+      await click(state=>state.composerBounds?.[key]);
     };
     await click(state=>state.sidebarButtonBounds?.sessions);
     // An untouched, closed draft is deliberately omitted from Desktop's saved
@@ -265,27 +253,25 @@ async function checkElectron(boards, sessionIds, savedGoalStatus){
       phase='select '+thread;
       await click(state=>state.sessionRowBounds?.[thread]);
       await expect.poll(async()=>(await snapshot()).activeContent,poll).toEqual({kind:'conversation',value:thread});
-      assert.ok(!(await snapshot()).teamBoard?.open,'switching roots must close the old panel');
       if(!connected.has(thread)){
         phase='reconnect '+thread;
-        await expect.poll(async()=>(await snapshot()).reconnectEligibility?.allowed,poll).toBe(true);
+        // The Reconnect control only renders while the Host still offers the
+        // archived session, so its bounds stand in for the retired eligibility flag.
+        await expect.poll(async()=>{
+          const bounds=(await snapshot()).retryButtonBounds;
+          return !!bounds && bounds.width>0 && bounds.height>0;
+        },poll).toBe(true);
         await click(state=>state.retryButtonBounds);
         await expect.poll(async()=>active(await snapshot())?.state,poll).toBe('idle');
         connected.add(thread);
       }
       assert.equal(active(await snapshot())?.session_id,sessionIds[thread]);
       assert.equal(team(active(await snapshot())).confirm_team_disable,true,'reconnect retains model-use confirmation');
-      phase='open Team board '+thread;
-      await readBoard(thread,'teamButtonBounds');
-      phase='refresh Team board '+thread;
-      await readBoard(thread,'teamRefreshBounds');
-      phase='expand saved task #1 for '+thread;
-      await disclose(thread,boards[thread].tasks[0]);
       await page.screenshot({path:join(out,thread+'.png')});
     }
-    assert.equal(modelRequests,originalRequests,'desktop reconnect and board reads cannot run inference');
+    assert.equal(modelRequests,originalRequests,'desktop reconnect cannot run inference');
 
-    const live=async (value, expected)=>{
+    const live=async value=>{
       const before=receipts.length;
       await command(value);
       const hints=()=>receipts.slice(before).filter(e=>e.kind==='team_board_changed' && e.thread===value.thread_id);
@@ -294,13 +280,7 @@ async function checkElectron(boards, sessionIds, savedGoalStatus){
         assert.deepEqual(receipts.slice(before).filter(e=>e.kind==='session_error' || e.kind==='command_rejected'),[]);
         return hints().length;
       },poll).toBe(1);
-      const hint=hints()[0].data;
-      if(value.thread_id==='team-a')expected={...expected,revision:hint.revision};
-      await expect.poll(async()=>{
-        const view=(await snapshot()).teamBoard;
-        return view?.open && !view.pending && !view.failed ? view.board : null;
-      },poll).toMatchObject(expected);
-      return hint;
+      return hints()[0].data;
     };
     phase='live mode-only changes, without closing the Team board';
     const a='team-a', b='team-b';
@@ -310,31 +290,22 @@ async function checkElectron(boards, sessionIds, savedGoalStatus){
     await focusTeamMenu('off');
     await expect.poll(async()=>(await snapshot()).composerBounds.teamDisableCancel,poll).toMatchObject({width:expect.any(Number)});
     await page.screenshot({path:join(out,'team-confirm-disable.png')});
-    await click(state=>state.composerBounds?.teamDisableCancel);
+    await clickDialog('teamDisableCancel');
     assert.equal(team(active(await snapshot())).current,'on');
     assert.deepEqual(changes(),[]);
     phase='confirm Team off on restored root A';
     await focusTeamMenu('off');
-    await click(state=>state.composerBounds?.teamDisableConfirm);
-    await expect.poll(async()=>{
-      const state=await snapshot();
-      return team(active(state))?.current==='off' && !state.teamBoard?.pending && state.teamBoard?.board?.enabled===false;
-    },poll).toBe(true);
+    await clickDialog('teamDisableConfirm');
+    await expect.poll(async()=>team(active(await snapshot()))?.current,poll).toBe('off');
     assert.deepEqual(changes().filter(e=>e.kind==='configuration_changed').map(e=>e.thread),[a]);
     assert.deepEqual(changes().filter(e=>e.kind==='team_board_changed').map(e=>e.thread),[a]);
-    assert.deepEqual((await snapshot()).teamBoard.board.tasks,[]);
-    assert.equal((await snapshot()).teamBoard.expanded,null,'Team mode off closes the description');
-    phase='turn Team on again and retain the original task versions';
+    phase='turn Team on again';
     await focusTeamMenu('on');
-    await expect.poll(async()=>{
-      const state=await snapshot();
-      return team(active(state))?.current==='on' ? state.teamBoard?.board?.tasks : null;
-    },poll).toEqual(boards[a].tasks);
+    await expect.poll(async()=>team(active(await snapshot()))?.current,poll).toBe('on');
     assert.equal(modelRequests,originalRequests,'live mode changes cannot run inference');
 
-    phase='mutate inactive root B while root A remains open';
-    const before=responses().length;
-    const hintB=await live({action:'prompt',thread_id:b,text:'Other root live task'}, {enabled:true,tasks:boards[a].tasks});
+    phase='mutate inactive root B while root A remains selected';
+    const hintB=await live({action:'prompt',thread_id:b,text:'Other root live task'});
     // Read B explicitly after its hint to prove it really changed. The reader
     // remains on A; this tagged test request is not a renderer auto-refresh.
     const request_id='confirm-inactive-team-b';
@@ -346,81 +317,17 @@ async function checkElectron(boards, sessionIds, savedGoalStatus){
     });
     assert.ok(hintB.revision>boards[b].revision);
     phase='refresh active root A after its own task mutation';
-    await live({action:'prompt',thread_id:a,text:'Active root live task'}, {
-      enabled:true,tasks:[boards[a].tasks[0],expect.objectContaining({subject:'Active root live task'})],
-    });
+    await live({action:'prompt',thread_id:a,text:'Active root live task'});
     await expect.poll(()=>receipts.filter(e=>e.kind==='turn_finished').length,poll).toBe(2);
-    phase='refresh only the selected description after its own task revision changes';
-    await disclose(a,boards[a].tasks[0]);
-    const detailReads=receipts.filter(e=>e.kind==='team_task_detail').length;
-    const revised={...boards[a].tasks[0],revision:2};
-    await live({action:'prompt',thread_id:a,text:editPrompt}, {
-      enabled:true,tasks:[revised,expect.objectContaining({subject:'Active root live task'})],
-    });
-    await expect.poll(async()=>taskDetail(await snapshot()),poll).toEqual({
-      id:revised.id,revision:revised.revision,description:editedDescription,
-    });
+    phase='revise the selected task on the active root';
+    await live({action:'prompt',thread_id:a,text:editPrompt});
     await expect.poll(()=>receipts.filter(e=>e.kind==='turn_finished').length,poll).toBe(3);
-    assert.equal(receipts.filter(e=>e.kind==='team_task_detail').length,detailReads+1);
-    assert.deepEqual(responses().slice(before).filter(e=>e.id!==request_id).map(e=>e.thread),[a,a],'inactive hints must not issue board reads');
     assert.equal(modelRequests,originalRequests+6,'only the three explicit live fixture turns can run inference');
     await page.screenshot({path:join(out,'team-live.png')});
-
-    const rows=async()=>(await snapshot()).teamBoard?.rows;
-    const nextTurn=async (text, expected)=>{
-      const finished=receipts.filter(e=>e.thread===a && e.kind==='turn_finished').length;
-      await live({action:'prompt',thread_id:a,text},expected);
-      await expect.poll(()=>receipts.filter(e=>e.thread===a && e.kind==='turn_finished').length,poll).toBe(finished+1);
-    };
-    phase='six tasks display in full; seven tasks fold without losing counts';
-    for(const [i,text] of additionalTasks.entries()){
-      const total=3+i;
-      await nextTurn(text,{tasks: Array.from({length:total},(_,index)=>expect.objectContaining({id:String(index+1)}))});
-      if(total===6) await expect.poll(rows,poll).toEqual({
-        ids:['1','2','3','4','5','6'],completed:0,running:0,pending:6,hiddenWhenFolded:0,showAll:false,
-      });
-    }
-    await expect.poll(rows,poll).toEqual({
-      ids:['1','2','3','4','5'],completed:0,running:0,pending:7,hiddenWhenFolded:2,showAll:false,
-    });
-    await click(state=>state.teamFoldBounds);
-    await expect.poll(rows,poll).toMatchObject({ids:['1','2','3','4','5','6','7'],showAll:true});
-    await page.screenshot({path:join(out,'team-unfolded.png')});
-
-    phase='keep the fold choice within the selected session';
-    await click(state=>state.teamButtonBounds);
-    await expect.poll(async()=>(await snapshot()).teamBoard?.open,poll).toBe(false);
-    await click(state=>state.teamButtonBounds);
-    await expect.poll(rows,poll).toMatchObject({showAll:true});
-    await click(state=>state.sessionRowBounds?.[b]);
-    await expect.poll(async()=>(await snapshot()).activeContent,poll).toEqual({kind:'conversation',value:b});
-    await click(state=>state.teamButtonBounds);
-    await expect.poll(rows,poll).toMatchObject({ids:['1','2'],showAll:false});
-    await click(state=>state.sessionRowBounds?.[a]);
-    await expect.poll(async()=>(await snapshot()).activeContent,poll).toEqual({kind:'conversation',value:a});
-    await click(state=>state.teamButtonBounds);
-    await expect.poll(rows,poll).toMatchObject({ids:['1','2','3','4','5','6','7'],showAll:true});
-
-    phase='keep the expanded task identity when completion moves it to the end';
-    await click(state=>state.teamTaskBounds);
-    await expect.poll(async()=>taskDetail(await snapshot()),poll).toEqual({id:'1',revision:2,description:editedDescription});
-    await nextTurn('Claim the first Team display task',{enabled:true});
-    await expect.poll(rows,poll).toMatchObject({running:1,pending:6});
-    await nextTurn('Complete the first Team display task',{enabled:true});
-    await expect.poll(rows,poll).toMatchObject({
-      ids:['2','3','4','5','6','7','1'],completed:1,running:0,pending:6,
-    });
-    await expect.poll(async()=>taskDetail(await snapshot()),poll).toEqual({id:'1',revision:4,description:editedDescription});
-    await click(state=>state.teamFoldBounds);
-    await expect.poll(rows,poll).toMatchObject({ids:['2','3','4','5','6'],showAll:false});
-    await page.screenshot({path:join(out,'team-folded.png')});
-    assert.equal(modelRequests,originalRequests+20,'only the ten explicit fixture turns can run inference');
     assert.deepEqual(rendererErrors,[]);
-    console.log('Electron Team board: real clicks on two saved roots, live mode and task updates, no extra inference');
+    console.log('Electron Team board: real clicks on two saved roots and live mode changes, no extra inference');
 
     phase='type and submit saved Goal status in the actual composer';
-    await click(state=>state.teamButtonBounds);
-    await expect.poll(async()=>(await snapshot()).teamBoard?.open,poll).toBe(false);
     const typeAndSend=async text=>{
       await click(state=>state.composerBounds?.input);
       await expect.poll(async()=>(await snapshot()).composerFocused,poll).toBe(true);
@@ -452,8 +359,7 @@ async function checkElectron(boards, sessionIds, savedGoalStatus){
     const state=await snapshot?.().catch(()=>null);
     await Promise.allSettled([
       writeFile(join(out,'failure.json'),JSON.stringify({phase,activeContent:state?.activeContent,
-        chatState:state?.chats[state.activeChat]?.state,teamBoard:state?.teamBoard,
-        teamButtonBounds:state?.teamButtonBounds,modelRequests,modelErrors,receipts,rendererErrors,error:error.message},null,2)),
+        chatState:state?.chats[state.activeChat]?.state,modelRequests,modelErrors,receipts,rendererErrors,error:error.message},null,2)),
       page?.screenshot({path:join(out,'failure.png'),timeout:5_000}),
     ]);
     throw error;

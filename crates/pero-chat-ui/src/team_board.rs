@@ -7,6 +7,8 @@ use gpui_kit::{
     prelude::*,
     *,
 };
+#[cfg(any(target_family = "wasm", feature = "native"))]
+use pero_agent_ui::{ActivityCount, ActivityMarker};
 use pero_contracts::{HostEvent, team_board::{TeamBoard, TeamTaskDetail, TeamTaskRef, TeamTaskStatus, TeamTaskSummary}};
 use serde_json::json;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -135,24 +137,6 @@ impl TeamPanel {
         Some((incarnation, id, expanded.target.clone()))
     }
 
-    #[cfg(any(target_family = "wasm", feature = "native"))]
-    pub(crate) fn diagnostics(&self) -> serde_json::Value {
-        json!({
-            "open": self.open,
-            "pending": self.open && self.pending.is_some(),
-            "failed": self.open && self.failed,
-            "board": self.snapshot.as_ref().filter(|_| self.open),
-            "rows": self.rows().map(|rows| json!({
-                "ids": rows.items.iter().map(|task| &task.id).collect::<Vec<_>>(),
-                "completed": rows.completed, "running": rows.running, "pending": rows.pending,
-                "hiddenWhenFolded": rows.hidden, "showAll": self.show_all,
-            })),
-            "expanded": self.expanded.as_ref().map(|row| json!({
-                "task": row.target, "pending": row.pending.is_some(), "failed": row.failed, "detail": row.detail,
-            })),
-        })
-    }
-
     // True means the live panel needs another read, never that the hint itself
     // is a snapshot. A newer hint can overtake a pending snapshot response.
     pub fn receive(&mut self, event: &HostEvent) -> bool {
@@ -274,13 +258,28 @@ impl ChatPanel {
         let p = pero_theme::Chrome::from_app(cx);
         let caption = pero_theme::UiAppearance::global(cx).text(pero_theme::TextRole::Caption);
         let rows = team.rows();
-        let counts = rows.as_ref().map(|rows| [
-            ("chat.team_count_completed", rows.completed),
-            ("chat.team_count_running", rows.running),
-            ("chat.team_count_pending", rows.pending),
-        ].into_iter().filter(|(_, count)| *count > 0)
-            .map(|(key, count)| self.t(key).replace("{count}", &count.to_string()))
-            .collect::<Vec<_>>().join(" · "));
+        let counts = rows.as_ref().map(|rows| {
+            let palette = p.palette;
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap_x(px(pero_theme::SPACE_8))
+                .gap_y(px(pero_theme::SPACE_4))
+                .font_weight(FontWeight::NORMAL)
+                .children([
+                    ("chat.team_count_completed", rows.completed, ActivityMarker::Dot(palette.success)),
+                    ("chat.team_count_running", rows.running, ActivityMarker::Halo(palette.info)),
+                    ("chat.team_count_pending", rows.pending, ActivityMarker::Dot(palette.text_muted)),
+                ].into_iter().filter(|(_, count, _)| *count > 0).map(|(key, count, marker)| ActivityCount {
+                    marker,
+                    counter: None,
+                    label: self.t(key).replace("{count}", &count.to_string()).into(),
+                    color: palette.text_muted,
+                    size: caption,
+                    line_height: caption * 1.4,
+                }))
+        });
         let status = if team.failed {
             Some("chat.team_unavailable")
         } else if team.pending.is_some() {
@@ -314,14 +313,16 @@ impl ChatPanel {
                         .flex()
                         .items_center()
                         .justify_between()
+                        .gap(px(pero_theme::SPACE_8))
                         .child(
                             div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
                                 .font_weight(FontWeight::MEDIUM)
                                 .child(self.t("chat.team_board"))
-                                .when_some(counts, |heading, counts| heading.child(
-                                    div().text_size(caption).font_weight(FontWeight::NORMAL)
-                                        .text_color(p.palette.text_muted).child(counts)
-                                )),
+                                .children(counts),
                         )
                         .child(
                             W::composer_control(Button::new("team-board-refresh").ghost(), cx)

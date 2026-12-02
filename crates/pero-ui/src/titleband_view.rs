@@ -184,6 +184,7 @@ impl Workbench {
                     pero_chat_ui::ResourcePrimary::Files => titleband::ResourcePrimary::Files,
                     pero_chat_ui::ResourcePrimary::Artifacts => titleband::ResourcePrimary::Artifacts,
                     pero_chat_ui::ResourcePrimary::Changes => titleband::ResourcePrimary::Changes,
+                    pero_chat_ui::ResourcePrimary::Terminal => titleband::ResourcePrimary::Terminal,
                     pero_chat_ui::ResourcePrimary::Desktop => titleband::ResourcePrimary::Desktop,
                 },
             }

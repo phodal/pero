@@ -26,6 +26,14 @@ const fields = [
   ['agentId', 'Worker agent'],
 ] as const;
 
+const metalAgent = 'pero-metal-matmul-v1';
+const metalDraft = {
+  title: 'Metal matrix reference',
+  prompt: 'Run the fixed Pero Metal matrix reference.',
+  acceptance: 'Publish the raw result for independent analytic verification.',
+  agentId: metalAgent,
+};
+
 const runSections = ['Uncertain outcome', 'In progress', 'Recent results', 'Tasks'] as const;
 const runSection: Record<Task['state'], typeof runSections[number]> = {
   draft: 'Tasks',
@@ -147,6 +155,12 @@ export function Runs(props: {
       .find(capability => capability.project_id === props.project);
     editDraft({ workerId: machine.id, workspaceKey: placement?.workspace_key ?? '', agentId: placement?.agent_id ?? '' });
   }
+
+  const metalPlacement = () => {
+    const machine = workers()?.find(candidate => candidate.id === input().workerId);
+    return (machine?.available_capabilities ?? machine?.capabilities ?? [])
+      .find(capability => capability.project_id === props.project && capability.agent_id === metalAgent);
+  };
 
   async function dispatch() {
     if (submitting()) return;
@@ -401,6 +415,11 @@ export function Runs(props: {
                   <Action text="Refresh machines" onPress={() => openForm(form() === 'existing' ? 'existing' : 'create')}
                     disabled={submitting()} />
                   <If when={form() !== 'existing'}>
+                    <If when={metalPlacement()}>{placement =>
+                      <Action text="Use fixed Metal benchmark"
+                        onPress={() => editDraft({ ...metalDraft, workspaceKey: placement().workspace_key })}
+                        disabled={submitting()} />
+                    }</If>
                     <Each of={fields}>{(field) =>
                       <Field name={field()[1]} value={input()[field()[0]]} multiline={field()[0] === 'prompt' || field()[0] === 'acceptance'}
                         set={value => editDraft({ [field()[0]]: value })} />

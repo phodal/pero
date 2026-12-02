@@ -120,6 +120,7 @@ func configuredHandler(db *store.Store, operatorToken string, runtime *sandbox.R
 	mux.HandleFunc("GET /api/v1/tasks/{id}", a.task)
 	mux.HandleFunc("POST /api/v1/tasks/{id}/dispatch", a.dispatch)
 	mux.HandleFunc("POST /api/v1/tasks/{id}/cancel", a.cancel)
+	mux.HandleFunc("PUT /api/v1/projects/{project}/compute-policy", a.configureProjectCompute)
 	mux.HandleFunc("GET /api/v1/workers", a.workers)
 	mux.HandleFunc("POST /api/v1/workers", a.createWorker)
 	mux.HandleFunc("POST /api/v1/workers/enroll", a.enrollWorker)
@@ -208,13 +209,13 @@ func failure(w http.ResponseWriter, err error) {
 	case errors.Is(err, store.ErrNotFound):
 		status = 404
 		message = err.Error()
-	case errors.Is(err, runconversation.ErrInvalid), errors.Is(err, toolapproval.ErrInvalid), errors.Is(err, store.ErrContributionInput), errors.Is(err, store.ErrEnrollmentInput), errors.Is(err, store.ErrTaskInput), errors.Is(err, store.ErrRunReconciliationInput), errors.Is(err, store.ErrCampaignInput), errors.Is(err, store.ErrDeliveryInput):
+	case errors.Is(err, runconversation.ErrInvalid), errors.Is(err, toolapproval.ErrInvalid), errors.Is(err, store.ErrContributionInput), errors.Is(err, store.ErrEnrollmentInput), errors.Is(err, store.ErrTaskInput), errors.Is(err, store.ErrRunReconciliationInput), errors.Is(err, store.ErrCampaignInput), errors.Is(err, store.ErrDeliveryInput), errors.Is(err, store.ErrComputePolicy):
 		status = 400
 		message = err.Error()
 	case errors.Is(err, store.ErrForbidden):
 		status = 403
 		message = err.Error()
-	case errors.Is(err, runconversation.ErrConflict), errors.Is(err, toolapproval.ErrConflict), errors.Is(err, store.ErrConflict), errors.Is(err, store.ErrLease), errors.Is(err, store.ErrWorkerIneligible), errors.Is(err, store.ErrVerificationTarget):
+	case errors.Is(err, runconversation.ErrConflict), errors.Is(err, toolapproval.ErrConflict), errors.Is(err, store.ErrConflict), errors.Is(err, store.ErrLease), errors.Is(err, store.ErrWorkerIneligible), errors.Is(err, store.ErrVerificationTarget), errors.Is(err, store.ErrQuotaUnknown), errors.Is(err, store.ErrDataLocality):
 		status = 409
 		message = err.Error()
 	case errors.Is(err, context.DeadlineExceeded):
@@ -306,6 +307,17 @@ func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	respond(w, 201, task)
+}
+func (a *API) configureProjectCompute(w http.ResponseWriter, r *http.Request) {
+	var policy store.ProjectComputePolicy
+	if !decode(w, r, &policy) {
+		return
+	}
+	if err := a.db.ConfigureProjectCompute(r.Context(), r.PathValue("project"), policy); err != nil {
+		failure(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 func (a *API) task(w http.ResponseWriter, r *http.Request) {
 	task, err := a.db.Task(r.Context(), r.PathValue("id"))

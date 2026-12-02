@@ -124,6 +124,9 @@ pub struct ChatPanel {
     pub computer_preview: Option<AnyView>,
     #[cfg(all(feature = "native", target_os = "macos"))]
     pub native_desktop_pane: Option<AnyView>,
+    /// The host owns the shells and PTYs behind the terminal resource. The
+    /// panel only places the presentation it is given.
+    pub terminal_pane: Option<AnyView>,
     pub(crate) pending_prompts: Vec<ComposerInsertion>,
     pub scope: Option<pero_contracts::AppChatScope>,
     pub(crate) scope_selection: HashMap<Option<pero_contracts::AppChatScope>, String>,
@@ -220,6 +223,7 @@ impl ChatPanel {
             computer_preview: None,
             #[cfg(all(feature = "native", target_os = "macos"))]
             native_desktop_pane: None,
+            terminal_pane: None,
             pending_prompts: vec![],
             scope: None,
             scope_selection: HashMap::new(),
@@ -448,7 +452,6 @@ impl ChatPanel {
             "disconnected" => {
                 self.connected = false;
                 for chat in &mut self.chats {
-                    chat.team.connect(None);
                     if matches!(chat.history, crate::history_recovery::HistoryLoad::Pending(_)) {
                         chat.history = crate::history_recovery::HistoryLoad::Deferred;
                     }
@@ -614,28 +617,6 @@ impl ChatPanel {
             "renderStats":self.chats.iter().map(|c|c.messages.iter().map(|m|m.view.read(cx).stats()).collect::<Vec<_>>()).collect::<Vec<_>>(),
             "renderedBytes":self.chats.iter().map(|c|c.messages.iter().map(|m|m.view.read(cx).rendered_bytes(cx)).collect::<Vec<_>>()).collect::<Vec<_>>()});
         value["mcpHistory"] = Value::Array(mcp_history);
-        if let Some(chat) = self.active_chat.and_then(|index| self.chats.get(index)) {
-            if self.connected && chat.team.incarnation.is_some() {
-                value["teamBoard"] = chat.team.diagnostics();
-                value["teamButtonBounds"] = self.composer_bounds.team.snapshot();
-                if chat.team.open {
-                    value["teamFoldBounds"] = self.composer_bounds.team_fold.snapshot();
-                    value["teamRefreshBounds"] = self.composer_bounds.team_refresh.snapshot();
-                    if chat.team.details_available {
-                        value["teamTaskBounds"] = self.composer_bounds.team_task.snapshot();
-                    }
-                }
-            }
-            value["reconnectEligibility"] = json!({
-                "allowed": chat.can_reconnect(),
-                "historyComplete": chat.history.complete(),
-                "ordinaryOrigin": chat.ordinary_origin,
-                "hostArchivedReconnect": chat.archived_reconnect,
-                "quietLoadSupported": chat.acp_load_supported,
-                "hasSessionId": !chat.session_id.is_empty(),
-                "hasQueuedPrompt": chat.queued.is_some(),
-            });
-        }
         value["replayed"] = self.replayed.into();
         value["visible"] = self.visible.into();
         value["projectComposerActive"] = self.project_composer.scope.is_some().into();

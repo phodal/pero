@@ -2,7 +2,8 @@ import pathlib
 import sys
 import unittest
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/'backend'))
-from control_lab.experiments import ExperimentSpec, Invalid, TEMPLATES, admit_attempts, candidates
+from control_lab.experiments import (ExperimentSpec, Invalid, SearchDecision, SearchEvidence,
+                                     SearchOutcome, TEMPLATES, admit_attempts, candidates)
 
 
 class ExperimentsTest(unittest.TestCase):
@@ -61,6 +62,29 @@ class ExperimentsTest(unittest.TestCase):
         self.assertEqual(dict(ExperimentSpec.restore(saved).scenarios[0].parameters)['gain'],1.2345)
         self.assertNotEqual(ExperimentSpec.restore(saved).hash,spec.hash)
         self.assertNotEqual(spec.hash,ExperimentSpec.parse({'templateId':'robust-pid','candidateBudget':11,'parameters':{'horizon':6,'samples':601}}).hash)
+
+    def test_search_outcome_uses_whole_candidates_and_feasible_scores(self):
+        spec = ExperimentSpec.parse({'templateId': 'robust-pid', 'candidateBudget': 2})
+        scenarios = tuple(s.id for s in spec.scenarios if s.role == 'search')
+        complete = tuple(SearchEvidence(s, 'completed', 'attempt', 'ab' * 32) for s in scenarios)
+        incomplete = complete[:-1] + (SearchEvidence(scenarios[-1], 'failed', 'failed-attempt', None),)
+        baseline = SearchDecision('baseline', 'cd' * 32, complete, 'PASS', 3.0)
+        for name, decisions, best, reason in (
+            ('baseline consumes one slot', (baseline,), 'baseline', None),
+            ('better feasible score', (baseline, SearchDecision('candidate-01', 'ef' * 32, complete, 'PASS', 2.0)),
+             'candidate-01', 'candidate_budget'),
+            ('equal score resolves by identity', (baseline, SearchDecision('candidate-01', 'ef' * 32, complete, 'PASS', 3.0)),
+             'baseline', 'candidate_budget'),
+            ('failed constraints excluded', (baseline, SearchDecision('candidate-01', 'ef' * 32, complete, 'FAIL', None)),
+             'baseline', 'candidate_budget'),
+            ('failed execution can be retried', (baseline, SearchDecision('candidate-01', 'ef' * 32, incomplete, 'INCONCLUSIVE', None)),
+             'baseline', None),
+        ):
+            with self.subTest(name=name):
+                outcome = SearchOutcome.evaluate(spec, decisions)
+                self.assertEqual(outcome.best_candidate, best)
+                self.assertEqual(outcome.termination, reason)
+                self.assertEqual(tuple(item.scenario for item in outcome.decisions[-1].evidence), scenarios)
 
 
 if __name__=='__main__':unittest.main()

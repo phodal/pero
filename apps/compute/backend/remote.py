@@ -16,6 +16,7 @@ class RemoteRequest:
     cluster: ClusterDraft | None = None
     samples: int | None = None
     repetitions: int | None = None
+    method: str | None = None
     id: str | None = None
     digest: str | None = None
 
@@ -25,14 +26,22 @@ class RemoteRequest:
             raise ValueError('Choose a remote compute operation')
         operation = value['operation']
         if operation in ('probe', 'prepare'):
-            keys = {'operation', 'clusterId'} | ({'samples', 'repetitions'} if operation == 'prepare' else set())
-            if set(value) != keys:
+            connection = {'operation', 'clusterId'}
+            if not connection <= value.keys():
                 raise ValueError('Choose a saved connection and fixed method inputs')
             cluster = next((item for item in clusters if item.id == value['clusterId']), None)
             if cluster is None:
                 raise ValueError('Saved connection no longer exists')
             if operation == 'probe':
+                if set(value) != connection:
+                    raise ValueError('Choose a saved connection')
                 return cls(operation, cluster=cluster)
+            if cluster.scheduler == 'slurm':
+                if set(value) != connection | {'method'} or value['method'] != 'openfoam-poiseuille-v1':
+                    raise ValueError('Choose the fixed OpenFOAM benchmark for this Slurm connection')
+                return cls(operation, cluster=cluster, method=value['method'])
+            if set(value) != connection | {'samples', 'repetitions'}:
+                raise ValueError('Choose the fixed quadrature inputs for this SSH connection')
             samples, repetitions = value['samples'], value['repetitions']
             if type(samples) is not int or not 1000 <= samples <= 10000000:
                 raise ValueError('Samples must be an integer from 1000 to 10000000')
@@ -52,7 +61,10 @@ class RemoteRequest:
     def wire(self):
         value = {key: item for key, item in asdict(self).items() if item is not None}
         if self.operation == 'prepare':
-            value['input'] = {'samples': value.pop('samples'), 'repetitions': value.pop('repetitions')}
+            if value.pop('method', None):
+                value['operation'] = 'prepare_hpc'
+            else:
+                value['input'] = {'samples': value.pop('samples'), 'repetitions': value.pop('repetitions')}
         return value
 
 

@@ -51,6 +51,43 @@ func workerAgentAvailable(parameter string) string {
 
 const workerMatchesSpec = workerProjectMatches + ` AND ` + workerCapabilityMatches
 
+// CPU rows have no accelerator object. A GPU row is eligible only when the
+// probe is present, the backend matches, and memory is known and sufficient.
+// Unknown availability is not eligible. This predicate is the claim gate.
+const acceleratorClaimPredicate = `(spec->'accelerator' IS NULL OR jsonb_typeof(spec->'accelerator')='null' OR (
+	$8::text='present' AND spec->'accelerator'->>'backend'=$9::text AND $9::text IN ('cuda','metal','rocm')
+	AND COALESCE((spec->'accelerator'->>'memory_mib')::bigint,0)>0
+	AND COALESCE((spec->'accelerator'->>'memory_mib')::bigint,0)<=$10::bigint AND $10::bigint>0))`
+
+// acceleratorAdmits is the same rule as acceleratorClaimPredicate, for a value test.
+func acceleratorAdmits(need *AcceleratorNeed, observation AcceleratorObservation) bool {
+	if need == nil {
+		return true
+	}
+	availability, backend, memory := observationParameters(observation)
+	if availability != "present" || backend != need.Backend || need.MemoryMiB == 0 || memory <= 0 {
+		return false
+	}
+	if backend != "cuda" && backend != "metal" && backend != "rocm" {
+		return false
+	}
+	return int64(need.MemoryMiB) <= memory
+}
+
+func observationParameters(in AcceleratorObservation) (availability, backend string, memory int64) {
+	switch {
+	case in.Availability == "present" && (in.Backend == "cuda" || in.Backend == "metal" || in.Backend == "rocm"):
+		if in.MemoryMiB != nil {
+			memory = int64(*in.MemoryMiB)
+		}
+		return "present", in.Backend, memory
+	case in.Availability == "absent":
+		return "absent", "none", 0
+	default:
+		return "unknown", "unknown", 0
+	}
+}
+
 type dispatchMode bool
 
 const (

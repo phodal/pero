@@ -888,6 +888,7 @@ pub fn run(theme_json: &str, dark: bool, locale: &str) -> Result<(), JsValue> {
                     view
                 })
                 .expect("workbench window");
+            crate::terminal::install(&view, cx);
             WORKBENCH.with(|slot| *slot.borrow_mut() = Some((window.into(), view.downgrade())));
         });
     APPLICATION.with(|slot| *slot.borrow_mut() = Some(handle));
@@ -965,7 +966,7 @@ pub fn snapshot() -> String {
         value["researchProjects"] = ui.research_projects_snapshot(cx); value["projectAgent"] = ui.project_agents.snapshot(cx);
         value["projectControls"] = ui.view_bounds.projects.snapshot();
         value["projectCampaign"] = ui.campaign_snapshot(cx);
-        value["terminal"] = ui.terminal.snapshot(cx);
+        value["terminal"] = ui.terminal.snapshot(ui.chat.read(cx).terminal_pane_shown(), cx);
         value["terminalControls"] = ui.view_bounds.terminal.snapshot();
         value["sidebarButtonBounds"] = ui.view_bounds.sidebar.snapshot();
         value["settingsButtonBounds"] = ui.view_bounds.settings.snapshot()["settings"].clone();

@@ -140,6 +140,13 @@ in Workflow history. Resolve data, artifacts and credentials through their
 existing authorized owners. [Temporal Go messages](https://docs.temporal.io/develop/go/workflows/message-passing) ·
 [Coordinated agent snapshots](https://hatchet.run/blog/agent-statefulness)
 
+The reviewed PyBaMM follow-up commits its verified predecessor with the exact
+Run receipt. The reference records the first trial's Run generation, checked
+result digest, evidence digest, frozen plan digest and approval request.
+Retries recover that same reference with the original follow-up Run. The solver
+uses the predeclared inputs for each round. Historical receipts remain readable
+alongside their separately retained campaign evidence and decision.
+
 ## First delivery and acceptance
 
 Run the existing locked PyBaMM method for two predeclared rounds in one shared

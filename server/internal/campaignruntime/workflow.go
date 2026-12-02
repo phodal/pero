@@ -19,9 +19,13 @@ const (
 type WorkflowInput struct {
 	State        campaign.Progress
 	PollInterval time.Duration
+	Matrix       *campaign.Matrix `json:"Matrix,omitempty"`
 }
 
 func Workflow(ctx workflow.Context, input WorkflowInput) (campaign.Progress, error) {
+	if input.Matrix != nil {
+		return runMatrix(ctx, input)
+	}
 	state := input.State
 	if err := workflow.SetQueryHandler(ctx, ProgressQuery, func() (campaign.Progress, error) {
 		return state, nil

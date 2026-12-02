@@ -172,6 +172,35 @@ voice-transcript page was added: those content kinds are not workspace items,
 and the isolated desktop in ADR 0019 is an execution boundary rather than a
 session content view.
 
+## Shared execution-plan step markers — 2026-12-02
+
+Workbench's Markdown plan bar now uses the Agent Plan's `PlanStepMarker` for
+numbered pending steps and completed checks. Workbench takes status and progress
+from `PlanOutline`, supplies product theme colors and localized accessibility
+labels, and wraps long step text. The step list scrolls within the plan bar so
+long plans leave the document reader in view. The existing Execute button sends
+the plan path and body or reopens the previously created conversation.
+
+On macOS arm64, a Native Workbench fixture with a 464-character title kept
+Execute in bounds, sent the exact Markdown and relative path through Host to
+ACP, and reopened the same conversation without a second execution request.
+Electron at 1000 × 788 wrapped a long todo and updated progress from 1/2 to 2/2
+after the changed Markdown was reopened. Subsequent Execute actions sent the
+reopened document exactly and reused the same conversation. A separate 50-step
+fixture reached the last step and returned to the first while the reader kept
+its bounds and document identity. [Native receipt](../../test-results/plan-step-marker/native/result.json)
+· [Electron receipt](../../test-results/plan-step-marker/web/result.json)
+· [50 steps](../../test-results/plan-step-marker/long-list/result.json)
+
+An isolated Gallery build from `dad539f9` with the component changes reproduced
+the Clean draft, Clean complete and Default complete marker crops pixel for
+pixel. The Native Gallery exercised drag reorder, run, failure, retry and
+completion. Concurrent Fleet, Graph and Handoff edits blocked the initial
+shared checkout build. The final Gallery check passed after those edits landed.
+Native and Wasm Workbench builds and the four `source_target` contract tests
+passed. The Native and Electron execution receipts use scripted ACP peers.
+[Gallery comparison](../../test-results/plan-step-marker/gallery/marker-comparison.png)
+
 ## Continuous reading and typography — 2026-11-13
 
 Base `origin/master` `6b69b9c02`; isolated branch `codex/pr-view-layout` in

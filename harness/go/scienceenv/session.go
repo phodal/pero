@@ -35,15 +35,21 @@ type Command struct {
 
 // Snapshot observes the same computation that the python/r/repl tools mutate.
 type Snapshot struct {
-	Session        string           `json:"session"`
-	Language       Language         `json:"language"`
-	Status         KernelStatus     `json:"status"`
-	Generation     int              `json:"generation"`
-	History        []Cell           `json:"history"`
-	Outputs        []NotebookOutput `json:"outputs"`
-	ExecutionCount *int             `json:"execution_count"`
-	Error          string           `json:"error"`
+	Session        string              `json:"session"`
+	Language       Language            `json:"language"`
+	Status         KernelStatus        `json:"status"`
+	Generation     int                 `json:"generation"`
+	History        []Cell              `json:"history"`
+	Outputs        []NotebookOutput    `json:"outputs"`
+	ExecutionCount *int                `json:"execution_count"`
+	Error          string              `json:"error"`
+	Environment    EnvironmentIdentity `json:"environment,omitempty"`
+	Artifacts      []ArtifactNote      `json:"artifacts,omitempty"`
+	Limits         Limits              `json:"limits,omitempty"`
 }
+
+const kernelIdleLimit = 30 * time.Minute
+const cellExecutionLimit = 10 * time.Minute
 
 // computation is the imperative shell around Journal and the existing Kernel.
 // Its lock protects observations; it is never held while executing user code.
@@ -59,6 +65,9 @@ type computation struct {
 	interrupted bool
 	retired     bool
 	closing     bool
+	idleLimit   time.Duration
+	activeAt    time.Time
+	cellStarted time.Time
 }
 
 // DispatchJSON validates external input once, then calls the typed owner.
@@ -139,14 +148,29 @@ func (e *Env) computation(agent *harness.Agent, language Language) (*computation
 	}
 	current := languages[language]
 	if current == nil {
-		current = &computation{env: e, agent: agent, language: language, journal: Journal{Status: "closed", History: []Cell{}}}
+		limits := Limits{Idle: kernelIdleLimit, Cell: cellExecutionLimit}
+		current = &computation{env: e, agent: agent, language: language, journal: Journal{Status: "closed", History: []Cell{}, Limits: limits}, idleLimit: limits.Idle}
 		for _, event := range agent.Session().Events() {
-			if event.Type != "science/cell" {
-				continue
-			}
-			var receipt CellReceipt
-			if json.Unmarshal(event.Data, &receipt) == nil && receipt.Language == language {
-				current.journal = current.journal.restore(receipt.Cell)
+			switch event.Type {
+			case "science/cell":
+				var receipt CellReceipt
+				if json.Unmarshal(event.Data, &receipt) == nil && receipt.Language == language {
+					current.journal = current.journal.restore(receipt.Cell)
+				}
+			case "science/environment":
+				var identity EnvironmentIdentity
+				if json.Unmarshal(event.Data, &identity) == nil && identity.Language == language {
+					if bound, err := current.journal.bindEnvironment(identity); err == nil {
+						current.journal = bound
+					}
+				}
+			case "science/artifact":
+				var note ArtifactNote
+				if json.Unmarshal(event.Data, &note) == nil {
+					if noted, err := current.journal.noteArtifact(note); err == nil {
+						current.journal = noted
+					}
+				}
 			}
 		}
 		languages[language] = current
@@ -157,9 +181,12 @@ func (e *Env) computation(agent *harness.Agent, language Language) (*computation
 func (c *computation) snapshot() Snapshot {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.applyIdle(time.Now())
 	history := append([]Cell{}, c.journal.History...)
 	value := Snapshot{Session: string(c.agent.ID()), Language: c.language, Status: c.journal.Status,
-		Generation: c.journal.Generation, History: history, Error: c.journal.Error, Outputs: []NotebookOutput{}}
+		Generation: c.journal.Generation, History: history, Error: c.journal.Error, Outputs: []NotebookOutput{},
+		Environment: c.journal.Environment, Artifacts: append([]ArtifactNote(nil), c.journal.Artifacts...),
+		Limits: c.journal.Limits}
 	if len(history) > 0 && history[len(history)-1].Generation == c.journal.Generation {
 		latest := history[len(history)-1]
 		value.Outputs, value.ExecutionCount = latest.Outputs, &latest.ExecutionCount
@@ -167,9 +194,31 @@ func (c *computation) snapshot() Snapshot {
 	return value
 }
 
+// applyIdle closes a live idle kernel once the caller-supplied clock passes
+// the limit. The caller holds c.mu. A failed process stop stays idle so the
+// receipt does not claim the interpreter is gone.
+func (c *computation) applyIdle(now time.Time) {
+	if c.idleLimit <= 0 || c.activeAt.IsZero() || c.journal.Status != KernelIdle {
+		return
+	}
+	next := c.journal.expire(now.Sub(c.activeAt), c.idleLimit)
+	if next.Status == c.journal.Status {
+		return
+	}
+	if c.kernel != nil {
+		if err := c.kernel.Close(); err != nil {
+			c.journal.Error = "Kernel idle time expired, but the process did not confirm it stopped: " + err.Error()
+			return
+		}
+		c.kernel = nil
+	}
+	c.journal = next
+}
+
 func (c *computation) start(restart bool) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.applyIdle(time.Now())
 	if c.retired || c.closing {
 		return errors.New("Agent session is closed")
 	}
@@ -202,9 +251,23 @@ func (c *computation) start(restart bool) error {
 		c.journal.Status, c.journal.Error = "unavailable", fmt.Sprintf("%s could not start; check %s and retry Start: %v", c.language, option, err)
 		return nil
 	}
+	bound, bindErr := c.journal.bindEnvironment(EnvironmentIdentity{Language: c.language, Interpreter: interpreter})
+	if bindErr != nil {
+		_ = kernel.Close()
+		c.journal.Status, c.journal.Error = "unavailable", bindErr.Error()
+		return bindErr
+	}
 	c.kernel = kernel
+	c.journal = bound
 	c.journal.Status, c.journal.Error = "idle", ""
 	c.journal.Generation++
+	c.activeAt = time.Now()
+	if _, err := c.agent.Session().Append("science/environment", c.journal.Environment); err != nil {
+		_ = kernel.Close()
+		c.kernel = nil
+		c.journal.Status, c.journal.Error = "unavailable", err.Error()
+		return err
+	}
 	return nil
 }
 
@@ -214,6 +277,7 @@ func (c *computation) begin(ctx context.Context, code string, origin CellOrigin)
 	if c.retired || c.closing {
 		return nil, nil, errors.New("Agent session is closed")
 	}
+	c.applyIdle(time.Now())
 	journal, err := c.journal.begin(code, origin)
 	if err != nil {
 		if c.journal.Status == "unavailable" {
@@ -227,7 +291,12 @@ func (c *computation) begin(ctx context.Context, code string, origin CellOrigin)
 	c.journal = journal
 	c.interrupted = false
 	c.done = make(chan struct{})
-	cellContext, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	limit := c.journal.Limits.Cell
+	if limit <= 0 {
+		limit = cellExecutionLimit
+	}
+	c.cellStarted = time.Now()
+	cellContext, cancel := context.WithTimeout(ctx, limit)
 	c.cancel = cancel
 	return cellContext, c.kernel, nil
 }
@@ -270,9 +339,14 @@ func (c *computation) run(ctx context.Context, kernel *Kernel, code string, load
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	elapsed := time.Since(c.cellStarted)
 	c.cancel()
 	c.cancel = nil
-	c.journal = c.journal.finish(out, err, c.interrupted)
+	c.cellStarted = time.Time{}
+	c.journal = c.settle(elapsed, out, err)
+	if c.journal.Status == KernelIdle {
+		c.activeAt = time.Now()
+	}
 	receipt := CellReceipt{c.language, c.journal.History[len(c.journal.History)-1]}
 	_, appendErr := c.agent.Session().Append("science/cell", receipt)
 	if appendErr != nil {
@@ -281,6 +355,17 @@ func (c *computation) run(ctx context.Context, kernel *Kernel, code string, load
 	close(c.done)
 	c.done = nil
 	return out, errors.Join(err, appendErr)
+}
+
+// settle records the cell limit when the caller-supplied elapsed time reaches
+// the bound. A user interrupt stays an interrupt. The caller holds c.mu.
+func (c *computation) settle(elapsed time.Duration, out Output, err error) Journal {
+	if !c.interrupted {
+		if next, limitErr := c.journal.limitCell(elapsed, out); limitErr == nil {
+			return next
+		}
+	}
+	return c.journal.finish(out, err, c.interrupted)
 }
 
 func (c *computation) stopRunning(interrupted bool) {

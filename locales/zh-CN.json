@@ -1540,6 +1540,8 @@
   "plan.title": "计划",
   "plan.execute": "执行",
   "plan.progress": "待办",
+  "plan.step_pending": "待完成",
+  "plan.step_done": "已完成",
   "pr.opened": "打开于",
   "pr.just_now": "刚刚打开",
   "pr.minutes_ago": "分钟前",

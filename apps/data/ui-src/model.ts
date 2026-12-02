@@ -2,11 +2,12 @@
 export type Asset = {
   id: string; name: string; kind: 'dataset' | 'model'; format: string; size: number;
   source: string; revision: string; license: string; sha256: string; createdAt: string;
+  versionAnalysis?: { status: 'ready' | 'unavailable'; rows: number | null };
   checksums: { algorithm: string; value: string; provenance: string }[];
   bundleId: string; sourceId: string; localAvailable: boolean; availability: 'present' | 'missing' | 'changed';
 };
 export type Dataset = {
-  id: string; name: string; kind: 'dataset' | 'model'; versions: string[]; projectRef: string; archived: boolean;
+  id: string; name: string; kind: 'dataset' | 'model'; versions: string[]; projectRef: string; archived: boolean; analyzeNewVersions?: boolean;
 };
 export type ViewFilter = { field: string; operator: string; value: string };
 export type ViewIssue = { kind: 'missing' | 'null' | 'empty' | 'duplicate' | 'conversion'; field?: string };

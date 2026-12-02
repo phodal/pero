@@ -1,0 +1,637 @@
+//! Permission Request preview.
+//!
+//! The demo clock matches the affectUI script. Each ask lives 4.7s: at 1.5s
+//! the scope moves to the scripted choice when that choice is not "once", at
+//! 2.9s the scripted decision lands, and at 4.7s the next ask appears under
+//! the previous one. A timed allow runs the shown clock at 600× until it
+//! expires, including after a click stops the script.
+
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use crate::components::permission_request::{PermissionRequestEvent, Risk, Scope};
+
+mod mark;
+mod snapshot;
+
+#[cfg(test)]
+mod tests;
+
+use mark::{Logo, RowIcon, Tool};
+
+const STEP: i64 = 50;
+const SPEED: i64 = 600;
+const MINUTE: i64 = 60_000;
+const HOUR: i64 = 60 * MINUTE;
+const DAY_MIN: i64 = 1440;
+const GRANT_MINUTES: i64 = 60;
+const SCOPE_AT: u32 = 1_500;
+const DECIDE_AT: u32 = 2_900;
+const NEXT_AT: u32 = 4_700;
+const PREVIEW_LIMIT: usize = 3;
+
+const DESTRUCTIVE_HINT: &str = "Destructive actions can't be allowed for always";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Decision {
+    pub allow: bool,
+    pub scope: Scope,
+    pub at: i64,
+    pub until: Option<i64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Meta {
+    None,
+    Text(&'static str),
+    Diff { add: u16, del: u16 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Row {
+    pub label: &'static str,
+    pub meta: Meta,
+    pub icon: RowIcon,
+}
+
+struct Ask {
+    pub name: &'static str,
+    pub model: &'static str,
+    pub action: &'static str,
+    pub target: &'static str,
+    pub risk: Risk,
+    pub reason: &'static str,
+    pub title: &'static str,
+    pub avatar: Logo,
+    pub tool: Tool,
+    pub rows: &'static [Row],
+    pub extra: u16,
+    pub play_scope: Scope,
+    pub play_allow: bool,
+}
+
+const CODER_ROWS: [Row; 3] = [
+    Row {
+        label: "src/checkout/cart.ts",
+        meta: Meta::Diff { add: 12, del: 4 },
+        icon: RowIcon::File,
+    },
+    Row {
+        label: "tests/checkout.spec.ts",
+        meta: Meta::Diff { add: 31, del: 2 },
+        icon: RowIcon::File,
+    },
+    Row {
+        label: "Deploys to production after the merge",
+        meta: Meta::None,
+        icon: RowIcon::Rocket,
+    },
+];
+
+const SALES_ROWS: [Row; 3] = [
+    Row {
+        label: "anna.berg@northwind.com",
+        meta: Meta::Text("Trial ends Fri"),
+        icon: RowIcon::Person,
+    },
+    Row {
+        label: "j.chen@lumen.io",
+        meta: Meta::Text("Trial ends Sat"),
+        icon: RowIcon::Person,
+    },
+    Row {
+        label: "maria@acme-retail.co",
+        meta: Meta::Text("Trial ends Sat"),
+        icon: RowIcon::Person,
+    },
+];
+
+const OPS_ROWS: [Row; 2] = [
+    Row {
+        label: "Order #4821 · Lena Fischer",
+        meta: Meta::Text("$120.00"),
+        icon: RowIcon::Receipt,
+    },
+    Row {
+        label: "Order #4822 · Tom Okafor",
+        meta: Meta::Text("$120.00"),
+        icon: RowIcon::Receipt,
+    },
+];
+
+const ASKS: [Ask; 3] = [
+    Ask {
+        name: "Coder",
+        model: "GPT-6 Sol",
+        action: "push to main",
+        target: "acme/web",
+        risk: Risk::Risky,
+        reason: "The fix for the flaky checkout test passed review and all 214 checks.",
+        title: "What will happen",
+        avatar: Logo::OpenAi,
+        tool: Tool::GitHub,
+        rows: &CODER_ROWS,
+        extra: 0,
+        play_scope: Scope::Timed,
+        play_allow: true,
+    },
+    Ask {
+        name: "Sales agent",
+        model: "Sonnet 5.5",
+        action: "send 40 emails",
+        target: "Gmail · to customers",
+        risk: Risk::Risky,
+        reason: "Follow-ups for everyone who started a trial last week and hasn't logged in since.",
+        title: "Recipients",
+        avatar: Logo::Claude,
+        tool: Tool::Gmail,
+        rows: &SALES_ROWS,
+        extra: 37,
+        play_scope: Scope::Once,
+        play_allow: false,
+    },
+    Ask {
+        name: "Ops agent",
+        model: "Gemini 3.8 Flash",
+        action: "refund $240",
+        target: "Stripe · live mode",
+        risk: Risk::Destructive,
+        reason: "Two orders were charged twice after the checkout outage this morning.",
+        title: "Refunds",
+        avatar: Logo::Gemini,
+        tool: Tool::Stripe,
+        rows: &OPS_ROWS,
+        extra: 0,
+        play_scope: Scope::Once,
+        play_allow: true,
+    },
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Run {
+    pub id: u32,
+    pub req: usize,
+    pub scope: Scope,
+    pub decision: Option<Decision>,
+    pub open: bool,
+    pub stamp: u32,
+}
+
+impl Run {
+    fn fresh(id: u32, req: usize) -> Self {
+        Self {
+            id,
+            req,
+            scope: Scope::Once,
+            decision: None,
+            open: false,
+            stamp: 0,
+        }
+    }
+}
+
+pub(crate) struct PermissionRequestState {
+    auto: bool,
+    real: i64,
+    shown: i64,
+    runs: Vec<Run>,
+    script_ms: u32,
+    fired: u8,
+}
+
+impl PermissionRequestState {
+    pub(crate) fn new() -> Self {
+        Self::at(wall_ms())
+    }
+
+    fn at(now: i64) -> Self {
+        Self {
+            auto: true,
+            real: now,
+            shown: now,
+            runs: vec![Run::fresh(0, 0)],
+            script_ms: 0,
+            fired: 0,
+        }
+    }
+
+    pub(crate) fn tick(&mut self) {
+        let speeding = self.runs.iter().any(|run| speeding(run, self.shown));
+        self.real += STEP;
+        self.shown += STEP * if speeding { SPEED } else { 1 };
+        if !self.auto {
+            return;
+        }
+        let Some(current) = self.runs.last() else {
+            return;
+        };
+        let id = current.id;
+        let req = current.req;
+        self.script_ms += STEP as u32;
+        let ms = self.script_ms;
+        let shown = self.shown;
+        let ask = &ASKS[req];
+        let play_scope = ask.play_scope;
+        let play_allow = ask.play_allow;
+        if ms >= SCOPE_AT && self.fired & 1 == 0 {
+            self.fired |= 1;
+            if play_scope != Scope::Once {
+                if let Some(run) = self.runs.iter_mut().find(|run| run.id == id) {
+                    run.scope = play_scope;
+                }
+            }
+        }
+        if ms >= DECIDE_AT && self.fired & 2 == 0 {
+            self.fired |= 2;
+            if let Some(run) = self.runs.iter_mut().find(|run| run.id == id) {
+                run.scope = play_scope;
+                run.decision = Some(Decision {
+                    allow: play_allow,
+                    scope: play_scope,
+                    at: shown,
+                    until: (play_scope == Scope::Timed).then_some(shown + HOUR),
+                });
+                run.stamp = run.stamp.wrapping_add(1);
+            }
+        }
+        if ms >= NEXT_AT {
+            let next = (req + 1) % ASKS.len();
+            let next_id = id.wrapping_add(1);
+            if next == 0 {
+                self.shown = self.real;
+                self.runs.clear();
+            } else if let Some(last) = self.runs.pop() {
+                self.runs.clear();
+                self.runs.push(last);
+            }
+            self.runs.push(Run::fresh(next_id, next));
+            self.script_ms = 0;
+            self.fired = 0;
+        }
+    }
+
+    pub(crate) fn apply(&mut self, event: &PermissionRequestEvent) {
+        match *event {
+            PermissionRequestEvent::Halt => self.auto = false,
+            PermissionRequestEvent::Choose { id, scope } => self.choose(id, scope),
+            PermissionRequestEvent::ToggleDetails(id) => self.toggle_open(id),
+            PermissionRequestEvent::Allow(id) => self.decide(id, true),
+            PermissionRequestEvent::Deny(id) => self.decide(id, false),
+            PermissionRequestEvent::Clear(id) => self.clear(id),
+        }
+    }
+
+    fn choose(&mut self, id: u32, scope: Scope) {
+        self.auto = false;
+        if let Some(run) = self.runs.iter_mut().find(|run| run.id == id) {
+            let choices = choices(ASKS[run.req].risk);
+            if choices.contains(&scope) {
+                run.scope = scope;
+            }
+        }
+    }
+
+    fn decide(&mut self, id: u32, allow: bool) {
+        self.auto = false;
+        let shown = self.shown;
+        let Some(index) = self.runs.iter().position(|run| run.id == id) else {
+            return;
+        };
+        let scope = shown_scope(self.runs[index].scope, ASKS[self.runs[index].req].risk);
+        let run = &mut self.runs[index];
+        run.scope = scope;
+        run.decision = Some(Decision {
+            allow,
+            scope,
+            at: shown,
+            until: (allow && scope == Scope::Timed).then_some(shown + GRANT_MINUTES * MINUTE),
+        });
+        run.stamp = run.stamp.wrapping_add(1);
+    }
+
+    fn clear(&mut self, id: u32) {
+        self.auto = false;
+        if let Some(run) = self.runs.iter_mut().find(|run| run.id == id) {
+            run.decision = None;
+            run.stamp = run.stamp.wrapping_add(1);
+        }
+    }
+
+    fn toggle_open(&mut self, id: u32) {
+        self.auto = false;
+        if let Some(run) = self.runs.iter_mut().find(|run| run.id == id) {
+            run.open = !run.open;
+        }
+    }
+
+    fn runs(&self) -> &[Run] {
+        &self.runs
+    }
+
+    fn shown(&self) -> i64 {
+        self.shown
+    }
+}
+
+fn speeding(run: &Run, shown: i64) -> bool {
+    matches!(
+        run.decision,
+        Some(Decision { allow: true, scope: Scope::Timed, until: Some(until), .. }) if until > shown
+    )
+}
+
+fn ask(index: usize) -> &'static Ask {
+    &ASKS[index]
+}
+
+fn choices(risk: Risk) -> &'static [Scope] {
+    match risk {
+        Risk::Destructive => &[Scope::Once, Scope::Timed],
+        Risk::Risky => &[Scope::Once, Scope::Timed, Scope::Always],
+    }
+}
+
+fn shown_scope(scope: Scope, risk: Risk) -> Scope {
+    let choices = choices(risk);
+    if choices.contains(&scope) {
+        scope
+    } else {
+        choices[0]
+    }
+}
+
+fn preview_total(ask: &Ask) -> usize {
+    ask.rows.len() + ask.extra as usize
+}
+
+fn preview_limit() -> usize {
+    PREVIEW_LIMIT
+}
+
+/// `p(minutes)` from the web script.
+fn duration_text(minutes: i64) -> String {
+    if minutes >= DAY_MIN && minutes % DAY_MIN == 0 {
+        let days = minutes / DAY_MIN;
+        format!("{days} day{}", if days == 1 { "" } else { "s" })
+    } else if minutes % 60 == 0 {
+        let hours = minutes / 60;
+        format!("{hours} hour{}", if hours == 1 { "" } else { "s" })
+    } else {
+        format!("{minutes} min")
+    }
+}
+
+fn scope_text(scope: Scope) -> String {
+    match scope {
+        Scope::Once => "Just once".to_string(),
+        Scope::Timed => duration_text(GRANT_MINUTES),
+        Scope::Always => "Always".to_string(),
+    }
+}
+
+fn allow_text(scope: Scope) -> String {
+    match scope {
+        Scope::Once => "Allow once".to_string(),
+        Scope::Timed => format!("Allow for {}", duration_text(GRANT_MINUTES)),
+        Scope::Always => "Always allow".to_string(),
+    }
+}
+
+/// `ee(ms)` from the web script. `ms` is the time still left.
+fn remaining_text(ms: i64) -> String {
+    let t = if ms <= 0 {
+        0
+    } else {
+        (ms + MINUTE - 1) / MINUTE
+    };
+    if t >= DAY_MIN {
+        let days = t / DAY_MIN;
+        let hours = (t % DAY_MIN) / 60;
+        if hours == 0 {
+            format!("{days} d left")
+        } else {
+            format!("{days} d {hours} h left")
+        }
+    } else if t >= 60 {
+        let hours = t / 60;
+        let mins = t % 60;
+        if mins == 0 {
+            format!("{hours} h left")
+        } else {
+            format!("{hours} h {mins} min left")
+        }
+    } else {
+        format!("{t} min left")
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Civil {
+    pub year: i32,
+    pub month: u32,
+    pub day: u32,
+    pub hour: u32,
+    pub min: u32,
+    pub wday: u32,
+}
+
+const WEEKDAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS: [&str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+fn clock_text(time: Civil) -> String {
+    let (hour, suffix) = match time.hour {
+        0 => (12, "AM"),
+        1..=11 => (time.hour, "AM"),
+        12 => (12, "PM"),
+        hour => (hour - 12, "PM"),
+    };
+    format!("{hour:02}:{:02} {suffix}", time.min)
+}
+
+/// `f(timestamp, now)` from the web script, in the local civil time already resolved.
+fn when_text(stamp: Civil, now: Civil, stamp_ms: i64, now_ms: i64) -> String {
+    let time = clock_text(stamp);
+    if stamp.year == now.year && stamp.month == now.month && stamp.day == now.day {
+        return time;
+    }
+    let within = (stamp_ms - now_ms).abs() < 6 * DAY_MIN * MINUTE;
+    if within {
+        let day = WEEKDAYS.get(stamp.wday as usize).copied().unwrap_or("Day");
+        format!("{day} {time}")
+    } else {
+        let month = MONTHS
+            .get(stamp.month.saturating_sub(1) as usize)
+            .copied()
+            .unwrap_or("Jan");
+        format!("{month} {} {time}", stamp.day)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum VerdictKind {
+    Allowed,
+    Denied,
+    Expired,
+}
+
+struct Verdict {
+    pub kind: VerdictKind,
+    pub head: String,
+    pub note: String,
+    pub button: &'static str,
+    pub drain: Option<f32>,
+}
+
+fn describe(
+    ask: &Ask,
+    decision: Decision,
+    now: i64,
+    at: Civil,
+    until_at: Option<Civil>,
+    now_at: Civil,
+) -> Verdict {
+    let expired = decision.allow && decision.until.is_some_and(|until| now >= until);
+    let kind = if expired {
+        VerdictKind::Expired
+    } else if decision.allow {
+        VerdictKind::Allowed
+    } else {
+        VerdictKind::Denied
+    };
+    let window = decision.until.map(|until| until - decision.at).unwrap_or(0);
+    let head = if expired {
+        "Access expired".to_string()
+    } else if decision.allow {
+        match decision.scope {
+            Scope::Once => "Allowed once".to_string(),
+            Scope::Timed => {
+                if window > 0 {
+                    format!(
+                        "Allowed for {}",
+                        duration_text(((window as f64) / MINUTE as f64).round() as i64)
+                    )
+                } else {
+                    "Allowed".to_string()
+                }
+            }
+            Scope::Always => "Always allowed".to_string(),
+        }
+    } else {
+        "Denied".to_string()
+    };
+    let note = if expired {
+        format!("{} will ask again", ask.name)
+    } else if decision.allow {
+        match decision.scope {
+            Scope::Timed => match decision.until {
+                None => "No end time given".to_string(),
+                Some(until) => {
+                    let when = until_at
+                        .map(|civil| when_text(civil, now_at, until, now))
+                        .unwrap_or_else(|| when_text(at, now_at, until, now));
+                    format!("{} · until {when}", remaining_text(until - now))
+                }
+            },
+            Scope::Once => format!(
+                "At {} · it won't carry over",
+                when_text(at, now_at, decision.at, now)
+            ),
+            Scope::Always => format!("{} won't ask for this again", ask.name),
+        }
+    } else {
+        format!("{} was told and won't do it", ask.name)
+    };
+    let button = if decision.allow && !expired && decision.scope != Scope::Once {
+        "Revoke"
+    } else if expired {
+        "Ask again"
+    } else {
+        "Change"
+    };
+    let drain = if decision.allow && !expired && decision.scope == Scope::Timed {
+        decision.until.map(|until| {
+            let span = (until - decision.at).max(1) as f32;
+            ((until - now).clamp(0, until - decision.at) as f32) / span
+        })
+    } else {
+        None
+    };
+    Verdict {
+        kind,
+        head,
+        note,
+        button,
+        drain,
+    }
+}
+
+pub(crate) fn civil_from_ms(ms: i64) -> Civil {
+    let secs = ms.div_euclid(1000);
+    let mut tm = unsafe { std::mem::zeroed::<Tm>() };
+    let ptr = unsafe { localtime_r(&secs, &mut tm) };
+    if ptr.is_null() {
+        return civil_utc(ms);
+    }
+    Civil {
+        year: tm.year + 1900,
+        month: (tm.mon as u32) + 1,
+        day: tm.mday as u32,
+        hour: tm.hour as u32,
+        min: tm.min as u32,
+        wday: tm.wday as u32,
+    }
+}
+
+fn civil_utc(ms: i64) -> Civil {
+    let secs = ms.div_euclid(1000);
+    let days = secs.div_euclid(86_400);
+    let tod = secs.rem_euclid(86_400) as u32;
+    let hour = tod / 3600;
+    let min = (tod % 3600) / 60;
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let month = (if mp < 10 { mp + 3 } else { mp - 9 }) as u32;
+    let year = (y + if month <= 2 { 1 } else { 0 }) as i32;
+    let wday = (days + 4).rem_euclid(7) as u32;
+    Civil {
+        year,
+        month,
+        day,
+        hour,
+        min,
+        wday,
+    }
+}
+
+fn wall_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+#[repr(C)]
+struct Tm {
+    sec: i32,
+    min: i32,
+    hour: i32,
+    mday: i32,
+    mon: i32,
+    year: i32,
+    wday: i32,
+    yday: i32,
+    isdst: i32,
+    gmtoff: i64,
+    zone: *const std::ffi::c_void,
+}
+
+unsafe extern "C" {
+    fn localtime_r(t: *const i64, out: *mut Tm) -> *mut Tm;
+}
