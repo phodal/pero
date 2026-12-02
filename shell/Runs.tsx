@@ -672,7 +672,7 @@ function RunDetails(props: {
             <RunTimelineMarker status={props.run.status} />
             <View style={{ flex: 1, minWidth: 0, gap: 6, paddingVertical: 4 }}>
               <RunTimelineStatus status={props.run.status} />
-              <Text role="header" accessibilityLevel={1} style={{ fontSize: 29, fontWeight: '700', letterSpacing: -0.6,
+              <Text role="header" accessibilityLevel={1} style={{ fontSize: 26, fontWeight: '700', letterSpacing: -0.6,
                 color: colors().text }}>{props.detail.task.title}</Text>
             </View>
           </View>
@@ -713,7 +713,7 @@ function RunDetails(props: {
     </If>
     <View style={{ marginBottom: mobile() ? -12 : 0 }}>
       <If when={mobile()} else={<Label text="Artifacts" size={18} bold />}>
-        <Text role="header" accessibilityLevel={2} style={{ fontSize: 22, fontWeight: '700', color: colors().text }}>Artifacts</Text>
+        <Text role="header" accessibilityLevel={2} style={{ fontSize: 22, fontWeight: '700', color: colors().text }}>Files</Text>
       </If>
     </View>
     <If when={error()}><Label text={error()} tone="error" /></If>
@@ -724,7 +724,11 @@ function RunDetails(props: {
       const missing = () => artifact().missing?.join(', ');
       const partial = () => artifact().outcome === 'partial' || !!missing();
       const publication = () => {
-        const { phase, outcome } = artifact();
+        const { phase, outcome, files, missing: missingPaths } = artifact();
+        if (mobile() && phase === 'committed' && missingPaths?.length) {
+          const counts = `${files.length} available · ${missingPaths.length} missing`;
+          return artifact().id === 'pybamm-result' ? `PyBaMM Worker result · ${counts}` : counts;
+        }
         if (artifact().id === 'pybamm-result') return 'PyBaMM Worker result';
         if (props.compact) {
           if (phase === 'reserved') return 'Awaiting publication';
@@ -756,31 +760,31 @@ function RunDetails(props: {
               {publication()}
             </Text>
           </If>
-          <Each of={artifact().files} key={file => file.id}>{(file) => {
-            const name = () => artifactFileName(file().path);
-            const desktop = () => !viewerOpensInShell(viewerKind(name()));
-            return <Button accessibilityLabel={desktop() ? `${name()}, Desktop` : name()} disabled={reading()}
-              onPress={() => open(artifact(), file())} style={{ flexDirection: 'row', alignItems: 'center', gap: 14,
-                minHeight: 48, paddingHorizontal: 4, paddingVertical: 8 }}
-              activeStyle={{ backgroundColor: colors()['surface-pressed'] }}
-              focusVisibleStyle={{ borderWidth: 2, borderColor: colors().focus }}>
-              <Image accessibilityElementsHidden src={fileText} style={{ width: 24, height: 24, tintColor: colors().text }} />
-              <Text style={{ flex: 1, minWidth: 0, fontSize: 18, fontWeight: '600',
-                color: reading() ? colors()['disabled-text'] : colors().text }}>{name()}</Text>
-              <If when={desktop()}><Label text="Desktop" tone="muted" size={13} /></If>
-              <Text accessibilityElementsHidden style={{ fontSize: 22, color: colors().link }}>›</Text>
-            </Button>;
-          }}</Each>
-          <Each of={artifact().missing ?? []}>{(path) =>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14,
-              minHeight: 48, paddingHorizontal: 4, paddingVertical: 5 }}>
-              <Image accessibilityElementsHidden src={fileText} style={{ width: 24, height: 24, tintColor: colors()['text-muted'] }} />
-              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                <Label text={path()} size={18} />
-                <Text style={{ fontSize: 14, color: colors().warning }}>Missing from manifest</Text>
+          <RowGroup>
+            <Each of={artifact().files} key={file => file.id}>{(file) => {
+              const name = () => artifactFileName(file().path);
+              const desktop = () => !viewerOpensInShell(viewerKind(name()));
+              return <Button accessibilityLabel={desktop() ? `${name()}, Desktop` : name()} disabled={reading()}
+                onPress={() => open(artifact(), file())} style={{ flexDirection: 'row', alignItems: 'center', gap: 14,
+                  minHeight: 52, paddingHorizontal: 14, paddingVertical: 9 }}
+                activeStyle={{ backgroundColor: colors()['surface-pressed'] }}
+                focusVisibleStyle={{ borderWidth: 2, borderColor: colors().focus }}>
+                <Image accessibilityElementsHidden src={fileText} style={{ width: 24, height: 24, tintColor: colors().text }} />
+                <Text style={{ flex: 1, minWidth: 0, fontSize: 18, fontWeight: '600',
+                  color: reading() ? colors()['disabled-text'] : colors().text }}>{name()}</Text>
+                <If when={desktop()}><Label text="Desktop" tone="muted" size={13} /></If>
+                <Text accessibilityElementsHidden style={{ fontSize: 22, color: colors().link }}>›</Text>
+              </Button>;
+            }}</Each>
+            <Each of={artifact().missing ?? []}>{(path) =>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14,
+                minHeight: 52, paddingHorizontal: 14, paddingVertical: 9 }}>
+                <Image accessibilityElementsHidden src={fileText} style={{ width: 24, height: 24, tintColor: colors()['text-muted'] }} />
+                <Text style={{ flex: 1, minWidth: 0, fontSize: 17, color: colors()['text-muted'] }}>{path()}</Text>
+                <Text style={{ fontSize: 14, color: colors().warning }}>Missing</Text>
               </View>
-            </View>
-          }</Each>
+            }</Each>
+          </RowGroup>
         </View>
       </If>;
     }}</Each>

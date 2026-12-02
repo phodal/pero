@@ -398,21 +398,16 @@ function Project(props: {
                         divider={ios && index() > 0} onPress={() => openRuns(task())} />
                     }>
                       <Button accessibilityLabel={`${task().title}, ${status().label}`} onPress={() => openRuns(task())}
-                        style={{ flexDirection: 'row', alignItems: 'stretch', gap: 16, minHeight: featured() ? 110 : 80 }}
+                        style={{ flexDirection: 'row', alignItems: 'stretch', gap: 16, minHeight: featured() ? 90 : 74 }}
                         activeStyle={{ backgroundColor: colors()['surface-pressed'] }}
                         focusVisibleStyle={{ borderWidth: 2, borderColor: colors().focus }}>
                         <RunTimelineMarker status={state()} />
                         <View style={{ flex: 1, minWidth: 0, gap: 6, justifyContent: 'center', paddingVertical: 10 }}>
                           <RunTimelineStatus status={state()} />
-                          <Text style={{ color: colors().text, fontSize: featured() ? 27 : 20,
-                            fontWeight: featured() ? '600' : '400', letterSpacing: featured() ? -0.6 : -0.2 }}>{task().title}</Text>
-                          <If when={featured()}>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                              <Text style={{ fontSize: 16, fontWeight: '600', color: colors().link }}>View run</Text>
-                              <Text style={{ fontSize: 18, color: colors().link }}>→</Text>
-                            </View>
-                          </If>
+                          <Text style={{ color: colors().text, fontSize: featured() ? 24 : 18,
+                            fontWeight: featured() ? '600' : '500', letterSpacing: featured() ? -0.6 : -0.2 }}>{task().title}</Text>
                         </View>
+                        <Text accessibilityElementsHidden style={{ alignSelf: 'center', color: colors()['text-muted'], fontSize: 21 }}>›</Text>
                       </Button>
                     </If>;
                   }}</Each>
@@ -437,7 +432,7 @@ function Project(props: {
               <If when={notebook()}><SharedNotebook host={props.host} project={props.id} /></If>
             </DetailsSheet>
             <ProjectCatalog title="Web sources" error={sourceError()} count={sources()?.length}
-              emptyText={props.compact ? undefined : 'No web sources in this project yet.'}>
+              emptyText={ios || props.compact ? undefined : 'No web sources in this project yet.'}>
               <Each of={sources()} key={(item) => item.id}>{(item, index) =>
                 <NameStatusRow name={item().title} status={item().truncated ? 'Truncated' : undefined}
                   divider={ios && index() > 0} onPress={() =>
@@ -453,7 +448,7 @@ function Project(props: {
               }</Each>
             </ProjectCatalog>
             <ProjectCatalog title="Campaigns" error={campaignError()} count={campaigns()?.length}
-              emptyText={props.compact ? undefined : 'No campaigns in this project yet.'}>
+              emptyText={ios || props.compact ? undefined : 'No campaigns in this project yet.'}>
               <Each of={campaigns()} key={(item) => item.id}>{(item, index) =>
                 <NameStatusRow name={item().title} divider={ios && index() > 0} onPress={() =>
                   openSheet(item().title, async () => {
@@ -468,7 +463,7 @@ function Project(props: {
               }</Each>
             </ProjectCatalog>
             <ProjectCatalog title="Deliveries" error={deliveryError()} count={deliveries()?.length}
-              emptyText={props.compact ? undefined : 'No coding deliveries in this project yet.'}>
+              emptyText={ios || props.compact ? undefined : 'No coding deliveries in this project yet.'}>
               <Each of={deliveries()} key={(item) => item.id}>{(item, index) =>
                 <NameStatusRow name={item().title} divider={ios && index() > 0} onPress={() =>
                   openSheet(item().title, async () => {
@@ -498,7 +493,7 @@ function Project(props: {
               }</Each>
             </ProjectCatalog>
             <ProjectCatalog title="Contributions" error={contributionError()} count={contributions()?.length}
-              emptyText={props.compact ? undefined : 'No contributions in this project yet.'}>
+              emptyText={ios || props.compact ? undefined : 'No contributions in this project yet.'}>
               <Each of={contributions()} key={(item) => item.task_id}>{(item, index) =>
                 <NameStatusRow name={item().title} status={item().state} divider={ios && index() > 0} onPress={() =>
                   openSheet(item().title, async () => {

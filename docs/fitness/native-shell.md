@@ -98,6 +98,10 @@ Chromium 与 UIKit WebView 显示同一修订。浏览器提交和 iPad 重开�
 - 项目概览和 Run 详情的[设计稿](../design-docs/mobile-research-workspace.md)均为独立 SVG。正式 Web 包与 iOS 模拟器包包含矢量天文台及七枚共享 SVG 图标。`nsh check shell` 和 AppHost、Viewer 的 23 项测试通过。
 - 单独安装采用 NSH 预编译 UIKit runner 的模拟器包后，通过系统控件输入回环地址与样例令牌，从概览进入 Run 并打开 JSON。首次实拍发现文件正文被 WebView 以桌面宽度缩小；共享预览文档声明设备宽度后，重打包并在同一 iPhone、同一文件上确认正文以正常字号显示。Scientific Viewer 的类型检查和 37 项测试通过。此次未覆盖真机、生产账号或发行签名。
 
+### 2026-12-02 书库、时间线和文件行
+
+在 iOS 27 的 iPhone 17 模拟器使用本地样例接口，浅色与深色分别从项目概览打开运行中任务、返回，再打开已完成任务。文件区显示 1 available · 1 missing，打开 results.json 后关闭文件可返回原 Run 和概览。只有终态任务时，在辅助大字号下从失败行打开详情并返回。切到第二个项目 Climate Models，从系统菜单进入 Local papers，再点 Return to workspace，回到 Climate Models。11 英寸 iPad Pro 模拟器上检查了近期任务、Apps 和空目录收起后的概览。交互来自 NSH 开发宿主，另构建了模拟器发行 runner 并在 iPhone 模拟器安装启动。未覆盖真机与生产账号。
+
 ## Run 草稿恢复
 
 [设备草稿与派发回执恢复](mobile-run-draft-recovery.md)记录真实浏览器、Go 控制面和 PostgreSQL 的验收路径。
