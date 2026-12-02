@@ -33,15 +33,19 @@ class DatasetEdit:
     name: str
     projectRef: str
     archived: bool
+    analyzeNewVersions: bool | None = None
 
     @classmethod
     def parse(cls, value):
-        fields(value, ('datasetId', 'name', 'projectRef', 'archived'))
+        fields(value, ('datasetId', 'name', 'projectRef', 'archived', 'analyzeNewVersions'))
+        analyze = value.get('analyzeNewVersions')
+        if 'analyzeNewVersions' in value and type(analyze) is not bool:
+            raise ValueError('Choose whether to inspect new versions')
         name = text(value.get('name'), 'dataset name', 200)
         if not name or type(value.get('archived')) is not bool:
             raise ValueError('Dataset name and archive state are required')
         return cls(identity(value.get('datasetId'), 'dataset', 'ds-'), name,
-                   text(value.get('projectRef', ''), 'project reference', 200), value['archived'])
+                   text(value.get('projectRef', ''), 'project reference', 200), value['archived'], analyze)
 
 
 @dataclass(frozen=True)
@@ -52,6 +56,7 @@ class Dataset:
     versions: tuple[str, ...]
     projectRef: str = ''
     archived: bool = False
+    analyzeNewVersions: bool = False
 
     @classmethod
     def for_asset(cls, asset_id, name, kind, project_ref=''):
@@ -73,7 +78,11 @@ class Dataset:
         return replace(self, versions=(*self.versions, asset_id))
 
     def edit(self, request: DatasetEdit):
-        return replace(self, name=request.name, projectRef=request.projectRef, archived=request.archived)
+        analyze = self.analyzeNewVersions if request.analyzeNewVersions is None else request.analyzeNewVersions
+        if analyze and self.kind != 'dataset':
+            raise ValueError('Only datasets can be inspected on arrival')
+        return replace(self, name=request.name, projectRef=request.projectRef, archived=request.archived,
+                       analyzeNewVersions=analyze)
 
 
 OPERATORS = ('contains', 'eq', 'gte', 'lte', 'missing', 'null')

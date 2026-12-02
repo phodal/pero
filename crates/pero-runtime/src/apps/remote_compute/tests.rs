@@ -36,11 +36,17 @@ fn remote_presentation_does_not_infer_queued_or_stopped_from_incomplete_owner_fa
         workdir: "/tmp/site".into(),
         scheduler: Scheduler::Slurm,
     };
-    let probe = SshProbe {
-        hostname: "node".into(),
+    let probe = ConnectionProbe {
+        cluster_id: id.clone(),
+        endpoint: "alias".into(),
+        host: "node".into(),
+        platform: "Linux x86_64".into(),
         system: "Linux".into(),
         architecture: "x86_64".into(),
         python: "3.12.0".into(),
+        cluster: Some(id.clone()),
+        openfoam: None,
+        openfoam_error: None,
     };
     let constraints = BatchConstraints::new(identity("cpu".into()).unwrap(), 1, 256, 600).unwrap();
     let submission = BatchSubmission {
@@ -54,10 +60,11 @@ fn remote_presentation_does_not_infer_queued_or_stopped_from_incomplete_owner_fa
     let mut a = Attempt {
         id: id.clone(),
         cluster,
-        input: serde_json::from_value(json!({"samples":1000,"repetitions":1})).unwrap(),
+        input: Some(serde_json::from_value(json!({"samples":1000,"repetitions":1})).unwrap()),
         directory: "/tmp/site/attempt".into(),
         digest: ContentDigest::of(&"plan"),
         snapshot: snapshot(&probe, &id, &id, 1).unwrap(),
+        locked_script: None,
         staged: true,
         slurm: None,
         submitted_at: Some(1),
@@ -85,6 +92,7 @@ fn remote_presentation_does_not_infer_queued_or_stopped_from_incomplete_owner_fa
             nodes: String::new(),
             start_time: None,
             end_time,
+            exit: None,
         });
         assert_eq!(a.display_state(), expected);
     }
@@ -104,6 +112,7 @@ fn remote_presentation_does_not_infer_queued_or_stopped_from_incomplete_owner_fa
                 path: "stdout.log".into(),
                 sha256: ContentDigest::of(&"log"),
                 reference: "compute:attempt:log".into(),
+                copied: true,
             }]
         } else {
             vec![]
@@ -135,7 +144,15 @@ fn app_remote_loopback_run_collect_restart_and_cancel() {
         .join(uuid::Uuid::new_v4().to_string());
     fs::create_dir_all(&data).unwrap();
     let definition = AppDefinition::parse(&fs::read(app_root.join("app.json")).unwrap()).unwrap();
-    let start = || AppProcess::start(&definition, &app_root, &data, &crate::apps::python::AppPython::Default).unwrap();
+    let start = || {
+        AppProcess::start(
+            &definition,
+            &app_root,
+            &data,
+            &crate::apps::python::AppPython::Default,
+        )
+        .unwrap()
+    };
     let mut app = start();
     let client = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(90))
@@ -157,6 +174,18 @@ fn app_remote_loopback_run_collect_restart_and_cancel() {
         let body: Value = serde_json::from_str(&response.text().unwrap()).unwrap();
         assert!(status.is_success(), "{status}: {body}");
         body
+    };
+    let export = |app: &mut AppProcess, id: &Value, name: &str| {
+        use base64::Engine;
+        let response = post(app, "/api/remote/evidence", json!({"id":id}));
+        let status = response.status();
+        let archive: Value = serde_json::from_str(&response.text().unwrap()).unwrap();
+        assert!(status.is_success(), "{status}: {archive}");
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(archive["base64"].as_str().unwrap())
+            .unwrap();
+        assert!(bytes.starts_with(b"PK\x03\x04"));
+        fs::write(data.join(name), bytes).unwrap();
     };
     let saved: Value = serde_json::from_str(&post(
         &mut app,
@@ -216,13 +245,54 @@ fn app_remote_loopback_run_collect_restart_and_cancel() {
             .unwrap()
             .contains("result.json written")
     );
+    let directory = PathBuf::from(a["directory"].as_str().unwrap());
+    let result_path = directory.join("result.json");
+    let result_bytes = fs::read(&result_path).unwrap();
+    fs::remove_file(&result_path).unwrap();
+    let lock_path = directory.join("uv.lock");
+    let lock_bytes = fs::read(&lock_path).unwrap();
+    fs::write(&lock_path, b"changed after execution").unwrap();
+    let partial = remote(&mut app, json!({"operation":"collect","id":id}));
+    let partial = partial["attempts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["id"] == id)
+        .unwrap();
+    assert_eq!(partial["collectionComplete"], false);
+    let error = partial["error"].as_str().unwrap();
+    assert!(error.contains("Frozen input changed after execution: uv.lock"));
+    assert!(error.contains("result.json"));
+    export(&mut app, &id, "partial-evidence.zip");
+    fs::write(result_path, result_bytes).unwrap();
+    fs::write(lock_path, lock_bytes).unwrap();
     let collected = remote(&mut app, json!({"operation":"collect","id":id}));
+    export(&mut app, &id, "evidence.zip");
     let a = collected["attempts"]
         .as_array()
         .unwrap()
         .iter()
         .find(|a| a["id"] == id)
         .unwrap();
+    assert_eq!(a["collectionComplete"], true);
+    let collected_names = a["outputs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|output| output["path"].as_str())
+        .collect::<Vec<_>>();
+    for name in [
+        "script.py",
+        "uv.lock",
+        "pyproject.toml",
+        "input.json",
+        "result.json",
+    ] {
+        assert!(
+            collected_names.contains(&name),
+            "missing frozen evidence {name}"
+        );
+    }
     let result = a["outputs"]
         .as_array()
         .unwrap()

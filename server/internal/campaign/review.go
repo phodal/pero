@@ -60,6 +60,33 @@ type ReviewedEvidence struct {
 	Gate     *ReviewGate `json:"review_gate,omitempty"`
 }
 
+// VerifiedPredecessor identifies the exact result that released a follow-up.
+type VerifiedPredecessor struct {
+	Run               runref.Ref `json:"run"`
+	ResultDigest      string     `json:"result_digest"`
+	EvidenceDigest    string     `json:"evidence_digest"`
+	PlanDigest        string     `json:"plan_digest"`
+	DecisionRequestID string     `json:"decision_request_id"`
+}
+
+func (r *ReviewedEvidence) ApprovedPredecessor(plan PlanRef, decision *Decision) (VerifiedPredecessor, bool) {
+	if r == nil || r.Gate == nil || decision == nil || decision.Choice != "approve" || decision.RequestID == "" ||
+		r.Gate.PlanDigest != plan.Digest || !r.Gate.matches(decision.DecisionInput) {
+		return VerifiedPredecessor{}, false
+	}
+	e := r.Evidence
+	if e.Status != "consistent" || e.ResultDigest == "" || e.Digest == "" || e.Digest != r.Gate.EvidenceDigest ||
+		e.Run.TaskID == "" || e.Run.RunID == "" || e.Run.Generation < 1 {
+		return VerifiedPredecessor{}, false
+	}
+	return VerifiedPredecessor{Run: e.Run, ResultDigest: e.ResultDigest, EvidenceDigest: e.Digest,
+		PlanDigest: plan.Digest, DecisionRequestID: decision.RequestID}, true
+}
+
+func (g ReviewGate) matches(d DecisionInput) bool {
+	return d.GateID == g.ID && d.PlanDigest == g.PlanDigest && d.EvidenceDigest == g.EvidenceDigest
+}
+
 func (p *Progress) RecordVerification(observed ReviewedEvidence) {
 	p.Evidence = append(p.Evidence, observed.Evidence)
 	p.Current++
@@ -85,7 +112,7 @@ func (p Progress) CheckDecision(d DecisionInput, now time.Time) error {
 	switch {
 	case p.Phase != AwaitingReview || p.CancelRequested || p.Gate == nil || p.Decision != nil:
 		return errors.New("review gate is no longer active")
-	case d.GateID != p.Gate.ID || d.PlanDigest != p.Gate.PlanDigest || d.EvidenceDigest != p.Gate.EvidenceDigest:
+	case !p.Gate.matches(d):
 		return errors.New("review gate, plan or evidence has changed")
 	case !now.Before(p.Gate.ExpiresAt):
 		return errors.New("review gate has expired")

@@ -12,6 +12,8 @@ use control::{CloudFailure, Control};
 use journal::{Active, Claim, Journal};
 use model::{Outcome, ReconnectBackoff, RemoteGrant};
 use pero_contracts::local_worker::{LocalWorkerStatus, WorkerProgress};
+use pero_runtime::compute::discover_local_accelerator;
+use pero_runtime::environments::AcceleratorObservation;
 use ring::rand::SecureRandom;
 use std::io::Write;
 use std::{
@@ -270,6 +272,7 @@ fn run() -> Result<(), String> {
         return Ok(());
     }
     let instance_id = uuid::Uuid::new_v4().to_string();
+    let mut accelerator: Option<AcceleratorObservation> = None;
     backoff = ReconnectBackoff::default();
     let mut idle = false;
     let mut last_report: Option<(Vec<mcp_inventory::AgentObservation>, Instant)> = None;
@@ -302,10 +305,12 @@ fn run() -> Result<(), String> {
                 }
             }
             if journal.state.pending_claim.is_none() {
+                let observation = accelerator.get_or_insert_with(discover_local_accelerator).clone();
                 journal.state.pending_claim = Some(Claim {
                     request_id: uuid::Uuid::new_v4().to_string(),
                     instance_id: instance_id.clone(),
                     runtime_pod_uid: runtime_pod_uid.clone(),
+                    accelerator: Some(observation),
                 });
             }
             journal.save()?;

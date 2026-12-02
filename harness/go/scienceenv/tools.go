@@ -11,7 +11,6 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"time"
 
 	"github.com/phodal/pero/harness/go/harness"
 )
@@ -105,7 +104,7 @@ func Mount(ctx context.Context, h *harness.Harness, opts Options) (*Env, error) 
 			Schema:           harness.ToolSchema{Name: tool.name, Description: tool.description, InputSchema: json.RawMessage(cellSchema)},
 			RequiresApproval: true,
 			ExecutionMode:    harness.ExecutionSerial,
-			Timeout:          10 * time.Minute,
+			Timeout:          cellExecutionLimit,
 			ExecuteRequest: func(ctx context.Context, request harness.ToolRequest) (harness.ToolResult, error) {
 				return env.execute(ctx, request, language)
 			},

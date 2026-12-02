@@ -244,7 +244,11 @@ test('explicit CSV interpretation, issue evidence and pinned saved views survive
     await expect(rows()).toHaveCount(7);
     checks.push('export and chart use explicit interpretation; original source unchanged; real backend restart reopens both numerical and issue views');
 
-    await page.getByRole('button', { name: 'More', exact: true }).click();
+    const more = page.getByRole('button', { name: 'More', exact: true });
+    await more.click();
+    await page.getByRole('menuitem', { name: 'Inspect new versions on this device', exact: true }).click();
+    await expect.poll(async () => (await request('/api/state')).datasets.find(item => item.id === target.datasetId).analyzeNewVersions).toBe(true);
+    await more.click();
     await page.getByRole('menuitem', { name: 'Add version', exact: true }).click();
     await dialog.locator('input[type="file"]').setInputFiles({ name: 'new-version.csv', mimeType: 'text/csv', buffer: Buffer.from('id,measure\n009,9\n') });
     await dialog.getByRole('button', { name: 'Import', exact: true }).click();
@@ -253,6 +257,13 @@ test('explicit CSV interpretation, issue evidence and pinned saved views survive
     await tab('Fields');
     await expect(page.getByText('Decimal number (explicit)', { exact: false })).toHaveCount(0);
     await tab('Overview');
+    await expect(page.getByText('Arrival inspection', { exact: true })).toBeVisible();
+    await expect(page.getByText('Complete · Records 1', { exact: true })).toBeVisible();
+    await capture('version-arrival-inspection');
+    await restart();
+    await tab('Overview');
+    await expect(page.getByText('Arrival inspection', { exact: true })).toBeVisible();
+    checks.push('Explicit arrival inspection follows the new version and survives a backend restart');
     await page.getByRole('button', { name: 'Numeric baseline', exact: true }).click();
     await expect.poll(rowNumbers).toEqual(['2', '1', '6']);
     await writeFile(asset.location, Buffer.from(bytes.toString().replace('001', '009')));

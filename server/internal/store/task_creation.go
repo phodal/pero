@@ -30,6 +30,12 @@ func (spec Spec) Validate() error {
 			return ErrTaskInput
 		}
 	}
+	if spec.Accelerator != nil && (spec.Accelerator.MemoryMiB == 0 || (spec.Accelerator.Backend != "cuda" && spec.Accelerator.Backend != "metal" && spec.Accelerator.Backend != "rocm")) {
+		return ErrTaskInput
+	}
+	if spec.Sharing != nil && spec.Sharing.Data != nil && !spec.Sharing.Data.belongsTo(spec.ProjectID) {
+		return ErrTaskInput
+	}
 	return nil
 }
 

@@ -371,6 +371,30 @@ class WorkspaceHTTPTests(unittest.TestCase):
                 self.assertEqual(saved['views'][0]['id'], saved['savedViewId'])
                 self.assertEqual(request('/api/inspect', selection | {'limit': 201})[0], 400)
                 self.assertEqual(request('/api/import', {'path': '/private/source'})[0], 400)
+                opted_in = dict(datasetId=selection['datasetId'], name='Control measurements',
+                                projectRef='project-1', archived=False, analyzeNewVersions=True)
+                self.assertEqual(request('/api/datasets/update', opted_in, 'wrong')[0], 401)
+                self.assertFalse(request('/api/state')[1]['datasets'][0]['analyzeNewVersions'])
+                self.assertEqual(request('/api/datasets/update', opted_in)[0], 200)
+                body = b'[{"id":1},{"id":2},{"id":3}]'
+                status, version = request('/api/import', dict(name='x.json', kind='dataset',
+                    datasetId=selection['datasetId'], content=base64.b64encode(body).decode()))
+                self.assertEqual(status, 200)
+                asset_id = version['selectedAssetId']
+                result = next(a for a in version['assets'] if a['id'] == asset_id)['versionAnalysis']
+                self.assertEqual(result, dict(datasetId=selection['datasetId'], assetId=asset_id,
+                    sha256=sha256(body).hexdigest(), status='ready', rows=3, parserVersion=PARSER_VERSION))
+                self.assertNotIn('versionAnalysis', next(a for a in version['assets'] if a['id'] == selection['assetId']))
+                status, malformed = request('/api/import', dict(name='x.json', kind='dataset',
+                    datasetId=selection['datasetId'], content=base64.b64encode(b'abc').decode()))
+                self.assertEqual(status, 200)
+                self.assertEqual(malformed['assets'][0]['versionAnalysis']['status'], 'unavailable')
+                self.assertIsNone(malformed['assets'][0]['versionAnalysis']['rows'])
+                self.assertEqual(request('/api/datasets/update', opted_in | {'analyzeNewVersions': False})[0], 200)
+                status, version = request('/api/import', dict(name='x.json', kind='dataset',
+                    datasetId=selection['datasetId'], content=base64.b64encode(body).decode()))
+                self.assertEqual(status, 200)
+                self.assertNotIn('versionAnalysis', version['assets'][0])
                 self.assertIsNone(downloads.thread)
             finally:
                 server.shutdown(); server.server_close(); thread.join(3); downloads.close()
@@ -378,6 +402,8 @@ class WorkspaceHTTPTests(unittest.TestCase):
             self.assertEqual(reopened.datasets[0].name, 'Control measurements')
             self.assertEqual(reopened.datasets[0].projectRef, 'project-1')
             self.assertEqual(reopened.views[0].sha256, reopened.assets[0].sha256)
+            self.assertEqual(len(reopened.version_analyses), 2)
+            self.assertEqual(next(a for a in reopened.listing() if a['id'] == asset_id)['versionAnalysis'], result)
 
 
 if __name__ == '__main__':

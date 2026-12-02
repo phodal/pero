@@ -40,6 +40,7 @@ def status_error(status, action):
 
 def dispatch_proxy(stack, origin):
     dropped = Event()
+    followup_dropped = Event()
 
     class Proxy(BaseHTTPRequestHandler):
         def dispatch(self):
@@ -52,10 +53,12 @@ def dispatch_proxy(stack, origin):
                 response = error
             with response:
                 payload = response.read()
-                if response.status == 200 and self.path.endswith('/trials/0/ensure') and not dropped.is_set():
-                    dropped.set()
-                    self.close_connection = True
-                    return
+                if response.status == 200:
+                    for suffix, event in (('/trials/0/ensure', dropped), ('/trials/1/ensure', followup_dropped)):
+                        if self.path.endswith(suffix) and not event.is_set():
+                            event.set()
+                            self.close_connection = True
+                            return
                 self.send_response(response.status)
                 self.send_header('Content-Type', 'application/json')
                 self.send_header('Content-Length', str(len(payload)))
@@ -72,7 +75,7 @@ def dispatch_proxy(stack, origin):
     thread.start()
     stack.callback(thread.join)
     stack.callback(proxy.shutdown)
-    return f'http://127.0.0.1:{proxy.server_port}', dropped
+    return f'http://127.0.0.1:{proxy.server_port}', dropped, followup_dropped
 
 
 def acceptance(args):
@@ -132,7 +135,7 @@ def acceptance(args):
                                PERO_PYBAMM_CHECKER_PYTHON=args.checker_python)
         owner, human, foreign, service = (ControlPlane(origin, value['token'])
                                           for value in (creator, reviewer, outsider, runner))
-        proxy_origin, dropped = dispatch_proxy(stack, origin)
+        proxy_origin, dropped, followup_dropped = dispatch_proxy(stack, origin)
 
         def orchestrator(name):
             process, log = launch(args.orchestrator, name, PERO_TEMPORAL_ADDRESS=temporal_address,
@@ -183,6 +186,9 @@ def acceptance(args):
         orchestrator('orchestrator-recover-review')
         assert wait_for(review_gate, 'recovered review gate') == gate
         status_error(404, lambda: service.request(trial_path + '2'))
+        followup_dispatch = f'/api/client/v1/campaign-runtime/{campaign}/trials/1/ensure'
+        status_error(409, lambda: service.request(followup_dispatch, {}))
+        status_error(400, lambda: service.request(followup_dispatch, {'operation_id': 'other-trial'}))
         approval = {'gate_id': gate['id'], 'plan_digest': gate['plan_digest'],
                     'evidence_digest': gate['evidence_digest'], 'choice': 'approve'}
         review_path = path + '/review'
@@ -213,9 +219,17 @@ def acceptance(args):
                 accepted, repeated = (attempt.result() for attempt in attempts)
         assert accepted == repeated and accepted['reviewer_id'] == reviewer['client']['id']
         status_error(409, lambda: human.request(review_path, {**approval, 'choice': 'reject'}, decision_key))
+        wait_for(followup_dropped.is_set, 'committed follow-up dispatch reply was dropped')
+        expected_predecessor = {'run': first_run, 'result_digest': check['evidence']['result_digest'],
+                                'evidence_digest': gate['evidence_digest'], 'plan_digest': gate['plan_digest'],
+                                'decision_request_id': accepted['request_id']}
+        second_receipt = service.request(trial_path + '2')
+        assert second_receipt['verified_predecessor'] == expected_predecessor, second_receipt
         done = wait_for(lambda: owner.request(path).get('result'), 'two verified rounds', timeout=85)
         assert done['outcome'] == 'execution_completed' and done['decision'] == accepted, done
         assert len(done['trials']) == len(done['evidence']) == 2
+        assert done['trials'][1]['verified_predecessor'] == expected_predecessor
+        assert done['trials'][1]['run'] == second_receipt['run'] == service.request(trial_path + '2')['run']
         assert human.request(review_path, approval, decision_key) == accepted
         assert service.request(trial_path + '1')['run'] == first_run
         assert len(list(workspace.glob('pybamm-results/*/result.jsonl'))) == 2
@@ -284,7 +298,8 @@ def acceptance(args):
         assert unresolved['trials'][1]['status'] == 'not_started' and service.request(first_receipt)['run'] == leased
         status_error(404, lambda: service.request(first_receipt.removesuffix('1') + '2'))
         save(output / 'receipt.json', {'campaign': admitted['plan'], 'workflow_run_id': admitted['workflow_run_id'],
-                                       'dropped_dispatch_ack': True, 'physical_starts': starts, 'result': done,
+                                       'dropped_dispatch_ack': True, 'dropped_followup_dispatch_ack': True,
+                                       'physical_starts': starts, 'result': done,
                                        'cancelled_in_dispatch': cancel_result,
                                        'expired_lease': {'original_solver': child, 'progress': unresolved},
                                        'scientific_acceptance': 'not_assessed'})

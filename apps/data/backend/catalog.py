@@ -15,6 +15,7 @@ sys.path.insert(0, str(_shared if _shared.is_dir() else Path(__file__).parent / 
 from datasets import (Dataset, DatasetEdit, MAX_COLUMNS, MAX_FIELDS, MAX_ROWS, PARSER_VERSION,
                       PREVIEW_BYTES, PreviewRequest, QualityReport, SaveView, SavedView, fields, identity, text)
 from inspection import Inspection
+from version_analysis import VersionAnalysis
 
 IMPORT_LIMIT = 10 * 1024 * 1024
 SCHEMA = 3
@@ -117,6 +118,11 @@ class Catalog:
             self.dataset(view.datasetId).require_version(view.assetId)
             if known[view.assetId].sha256 != view.sha256:
                 raise ValueError('Saved view does not match its immutable asset reference')
+        self.version_analyses = tuple(VersionAnalysis(**item) for item in raw.get('versionAnalyses', ())) if isinstance(raw, dict) else ()
+        versions = {(dataset.id, version) for dataset in self.datasets for version in dataset.versions}
+        if any((item.datasetId, item.assetId) not in versions or item.sha256 != known[item.assetId].sha256
+               for item in self.version_analyses):
+            raise ValueError('Saved analysis does not match its immutable asset reference')
 
     def atomic(self, name, value):
         path = self.directory / name
@@ -124,16 +130,19 @@ class Catalog:
         temporary.write_text(json.dumps(value, ensure_ascii=False, allow_nan=False), encoding='utf-8')
         temporary.replace(path)
 
-    def _save(self, assets, datasets, views, canvas_receipts=None):
+    def _save(self, assets, datasets, views, canvas_receipts=None, *, version_analyses=None):
         # A single replacement publishes files' metadata and logical references together.
         if self.legacy is not None and not (self.directory / 'catalog.v1.backup.json').exists():
             self.atomic('catalog.v1.backup.json', self.legacy)
         if self.prior is not None and not (self.directory / 'catalog.v2.backup.json').exists():
             self.atomic('catalog.v2.backup.json', self.prior)
         receipts = self.canvas_receipts if canvas_receipts is None else canvas_receipts
+        analyses = self.version_analyses if version_analyses is None else version_analyses
         self.atomic('catalog.json', dict(schemaVersion=SCHEMA, assets=[asdict(a) for a in assets],
                                         datasets=[asdict(d) for d in datasets], views=[v.public() for v in views],
-                                        **({'canvasReceipts': receipts} if receipts else {})))
+                                        **({'canvasReceipts': receipts} if receipts else {}),
+                                        **({'versionAnalyses': [asdict(item) for item in analyses]} if analyses else {})))
+        self.version_analyses = analyses
         self.canvas_receipts = receipts
         self.assets, self.datasets, self.views = assets, datasets, views
         self.legacy = None
@@ -147,7 +156,8 @@ class Catalog:
 
     def listing(self):
         with self.lock:
-            return [dict(asdict(asset), location=str(self.files / asset.id),
+            analyses = {item.assetId: asdict(item) for item in self.version_analyses}
+            return [dict(asdict(asset), **({'versionAnalysis': analyses[asset.id]} if asset.id in analyses else {}), location=str(self.files / asset.id),
                          localAvailable=(state := self.availability(asset)) == 'present', availability=state)
                     for asset in reversed(self.assets)]
 
@@ -186,14 +196,22 @@ class Catalog:
                       datetime.now(timezone.utc).isoformat(), list(checksums), bundle_id, source_id, download_url)
         with self.lock:
             if dataset_id:
-                updated = self.dataset(dataset_id).append(asset.id, kind)
-                datasets = [updated if d.id == dataset_id else d for d in self.datasets]
+                owner = self.dataset(dataset_id).append(asset.id, kind)
+                datasets = [owner if d.id == dataset_id else d for d in self.datasets]
             else:
-                datasets = [*self.datasets, Dataset.for_asset(asset.id, name, kind, project_ref)]
+                owner = Dataset.for_asset(asset.id, name, kind, project_ref)
+                datasets = [*self.datasets, owner]
             destination = self.files / asset.id
             part.replace(destination)
             try:
-                self._save([*self.assets, asset], datasets, self.views)
+                analyses = self.version_analyses
+                if owner.analyzeNewVersions:
+                    try:
+                        inspection = self._inspect_asset(asset)
+                    except ValueError:
+                        inspection = None
+                    analyses += (VersionAnalysis.from_inspection(owner.id, asset.id, asset.sha256, inspection),)
+                self._save([*self.assets, asset], datasets, self.views, version_analyses=analyses)
             except OSError:
                 destination.unlink(missing_ok=True)
                 raise
@@ -227,6 +245,9 @@ class Catalog:
         with self.lock:
             self.dataset(request.datasetId).require_version(request.assetId)
             asset = next(a for a in self.assets if a.id == request.assetId)
+        return asset, self._inspect_asset(asset)
+
+    def _inspect_asset(self, asset):
         state = self.availability(asset)
         if state != 'present':
             raise InspectionUnavailable(state, 'Original file is missing or has a different size; no cached preview is substituted')
@@ -238,7 +259,7 @@ class Catalog:
             raise InspectionUnavailable('changed', 'Original bytes no longer match the stored SHA-256')
         if asset.kind == 'model' or asset.format not in TABULAR:
             raise InspectionUnavailable('unsupported', 'Stored opaque file; tabular preview is unavailable')
-        return asset, Inspection.parse(content, asset.name, asset.format)
+        return Inspection.parse(content, asset.name, asset.format)
 
     def inspect(self, request: PreviewRequest):
         try:

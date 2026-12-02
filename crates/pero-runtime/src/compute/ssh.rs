@@ -1,6 +1,6 @@
 //! OpenSSH is the authentication/configuration owner. Apps receive observations,
 //! never passwords, keys, SSH options or executable selection.
-use super::{command_input, command_output};
+use super::{StageInput, command_input, command_output, stage_selection};
 use crate::environments::{ContentDigest, Identity};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
@@ -41,6 +41,8 @@ pub struct CollectedFile {
     pub name: String,
     pub bytes: Vec<u8>,
     pub sha256: ContentDigest,
+    /// The file stayed on the remote side. `bytes` is empty and must not be stored as a copy.
+    pub retained_remote: bool,
 }
 impl SshTransport {
     /// The composition root chooses OpenSSH; the connection supplies only a host
@@ -76,7 +78,7 @@ impl SshTransport {
         ]);
         Ok(command)
     }
-    pub(super) fn run(&self, program: &Path, arguments: &[String]) -> Result<Output, String> {
+    pub(crate) fn run(&self, program: &Path, arguments: &[String]) -> Result<Output, String> {
         command_output(&mut self.command(program, arguments)?)
     }
     fn request<T: serde::de::DeserializeOwned>(&self, value: Value) -> Result<T, String> {
@@ -108,6 +110,30 @@ impl SshTransport {
             self.request(json!({"action":"stage","directory":directory,"files":files}))?;
         Ok(())
     }
+
+    /// Only selected, digest-checked input bytes cross the transport boundary.
+    /// The method files are supplied by the Host and always materialized.
+    pub(super) fn stage_selected(
+        &self,
+        directory: &Path,
+        mut method_files: Vec<StagedFile>,
+        data_location: Option<&str>,
+        inputs: &[StageInput],
+        selected: &[&str],
+    ) -> Result<(), String> {
+        let staged = stage_selection(&self.host, data_location, inputs, selected)?;
+        for item in staged.into_iter().filter(|item| item.moved) {
+            if method_files.iter().any(|file| file.name == item.name) {
+                return Err("A staged input collides with a bundled method file".into());
+            }
+            method_files.push(StagedFile {
+                name: item.name,
+                bytes: item.bytes,
+                executable: false,
+            });
+        }
+        self.stage(directory, &method_files)
+    }
     /// Exclusive durable intent precedes dispatch. A lost response is reconciled
     /// with observe, never by repeating start with a new process identity.
     pub fn start(
@@ -136,8 +162,8 @@ impl SshTransport {
     ) -> Result<RemoteProcessObservation, String> {
         self.request(json!({"action":"cancel","directory":directory,"operation":operation}))
     }
-    /// Explicit bounded files only. A missing/oversized output is an error;
-    /// callers retain the remote location instead of inventing an artifact.
+    /// Explicit files only. A missing file is an error. A file over 1 MiB is a
+    /// reference: its digest is kept and its bytes are not copied.
     pub fn collect(
         &self,
         directory: &Path,
@@ -148,12 +174,27 @@ impl SshTransport {
             name: String,
             bytes: String,
             sha256: ContentDigest,
+            #[serde(default)]
+            reference: bool,
         }
         let files: Vec<File> =
             self.request(json!({"action":"collect","directory":directory,"names":names}))?;
         files
             .into_iter()
             .map(|f| {
+                if f.reference {
+                    if !f.bytes.is_empty() {
+                        return Err(
+                            "A large output reference included bytes; it was not stored".into()
+                        );
+                    }
+                    return Ok(CollectedFile {
+                        name: f.name,
+                        bytes: Vec::new(),
+                        sha256: f.sha256,
+                        retained_remote: true,
+                    });
+                }
                 let bytes = STANDARD.decode(f.bytes).map_err(|e| e.to_string())?;
                 if format!("{:x}", Sha256::digest(&bytes)) != f.sha256.as_str() {
                     return Err("Collected output digest does not match its bytes".into());
@@ -162,6 +203,7 @@ impl SshTransport {
                     name: f.name,
                     bytes,
                     sha256: f.sha256,
+                    retained_remote: false,
                 })
             })
             .collect()

@@ -20,7 +20,7 @@ type Temporal struct {
 	PollInterval time.Duration
 }
 
-func (t Temporal) Start(ctx context.Context, plan campaign.PlanRef) (string, error) {
+func (t Temporal) Start(ctx context.Context, plan campaign.PlanRef, inputs []string) (string, error) {
 	interval := t.PollInterval
 	if interval <= 0 {
 		interval = 15 * time.Second
@@ -29,12 +29,20 @@ func (t Temporal) Start(ctx context.Context, plan campaign.PlanRef) (string, err
 	if plan.Mode == campaign.ReviewedPyBaMM {
 		name, queue = ReviewWorkflowName, ReviewTaskQueue
 	}
+	input := WorkflowInput{State: campaign.Start(plan), PollInterval: interval}
+	if plan.Mode == campaign.InputMatrix {
+		matrix, err := campaign.OpenMatrix(plan.ID, plan.Project, inputs, plan.InFlight)
+		if err != nil {
+			return "", err
+		}
+		input.Matrix = &matrix
+	}
 	run, err := t.Client.ExecuteWorkflow(ctx, client.StartWorkflowOptions{
 		ID: plan.ID, TaskQueue: queue,
 		WorkflowIDConflictPolicy:                 enumspb.WORKFLOW_ID_CONFLICT_POLICY_FAIL,
 		WorkflowIDReusePolicy:                    enumspb.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE,
 		WorkflowExecutionErrorWhenAlreadyStarted: true,
-	}, name, WorkflowInput{State: campaign.Start(plan), PollInterval: interval})
+	}, name, input)
 	var started *serviceerror.WorkflowExecutionAlreadyStarted
 	switch {
 	case errors.As(err, &started):
@@ -66,6 +74,10 @@ func (t Temporal) Progress(ctx context.Context, id string) (campaign.Progress, e
 
 func (t Temporal) Cancel(ctx context.Context, id string) error {
 	return t.Client.SignalWorkflow(ctx, id, "", CancelSignal, nil)
+}
+
+func (t Temporal) Retry(ctx context.Context, id string, index int) error {
+	return t.Client.SignalWorkflow(ctx, id, "", RetrySignal, index)
 }
 
 type ReviewRejection struct{ reason string }

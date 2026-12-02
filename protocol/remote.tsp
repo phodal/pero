@@ -49,6 +49,37 @@ model GitHubStatus {
 model GitHubSyncResult { imported: safeint; updated: safeint; dispatched: safeint; missing?: safeint; partial: boolean; errors: string[]; ...Closed }
 model ClientCredential { client: Identity; token: string; ...Closed }
 
+union AcceleratorBackend { "cuda", "metal", "rocm" }
+model AcceleratorNeed {
+  backend: AcceleratorBackend;
+  @minValue(1) memory_mib: uint32;
+  ...Closed;
+}
+model AcceleratorObservation {
+  availability: "unknown" | "absent" | "present";
+  backend: AcceleratorBackend | "none" | "unknown";
+  memory_mib?: uint32 | null;
+  `model`?: string | null;
+  driver?: string | null;
+  ...Closed;
+}
+model DataResidence { project: Id; version: Id; ...Closed }
+model RunSharing { data?: DataResidence; ...Closed }
+model DatasetPlacement { version: Id; worker_id: Id; workspace_key: Id; ...Closed }
+model ProjectComputePolicy {
+  @minValue(0) quota: int32;
+  @maxItems(256) datasets?: DatasetPlacement[];
+  ...Closed;
+}
+model ComputeAdmission {
+  project_id: Id;
+  @minValue(1) quota: int32;
+  @minValue(0) active_before: safeint;
+  worker_id: Id;
+  dataset_version?: Id;
+  ...Closed;
+}
+
 model TaskSpec {
   @minLength(1) @maxLength(240) title: string;
   @minLength(1) @maxLength(64000) prompt: string;
@@ -59,6 +90,8 @@ model TaskSpec {
   source?: Source;
   parent_task_id?: string;
   tags?: string[];
+  accelerator?: AcceleratorNeed;
+  sharing?: RunSharing;
   ...Closed;
 }
 // Selected by the trusted control plane, never accepted in TaskSpec.
@@ -78,6 +111,7 @@ model Run {
   status: RunStatus;
   lease_expires_at?: string | null;
   spec: TaskSpec;
+  compute_admission?: ComputeAdmission;
   remote_execution?: RemoteExecution;
   desktop_profile?: "blender";
   desktop_handoff?: RunDesktopHandoff;
@@ -202,7 +236,7 @@ model EnrollWorker { device_id: Id; request_id: Id; name: string; projects: stri
 model DisableWorkerResult { disabled: boolean; ...Closed }
 model WorkerCredential { worker: Worker; token: string; ...Closed }
 model Dispatch { worker_id?: string; desktop_profile?: "blender"; ...Closed }
-model Claim { request_id: Id; instance_id: Id; runtime_pod_uid?: Id; ...Closed }
+model Claim { request_id: Id; instance_id: Id; runtime_pod_uid?: Id; accelerator?: AcceleratorObservation; ...Closed }
 model ClaimResult { run: Run | null; ...Closed }
 model LeaseIdentity { generation: safeint; instance_id: Id; ...Closed }
 model RenewResult { cancel_requested: boolean; lease_expires_at: string; ...Closed }
@@ -246,4 +280,4 @@ model RuntimeBinding {
 model SandboxDispatchResult { run: Run; runtime: RuntimeBinding; ...Closed }
 
 @oneOf
-union RemoteProtocol { TaskSpec, Task, Run, Worker, RunEvent, RemoteState, TaskPage, ArtifactFile, Artifact, ArtifactPage, EventReceipt, ProvisionWorker, EnrollWorker, WorkerCapability, WorkerMcpInventory, WorkerAgentAvailability, DisableWorkerResult, WorkerCredential, ClientCredential, Identity, GitHubStatus, GitHubSyncResult, Dispatch, Claim, ClaimResult, LeaseIdentity, RenewResult, EventBatch, Complete, RuntimeBinding, SandboxDispatchResult, ErrorResponse }
+union RemoteProtocol { TaskSpec, Task, Run, Worker, RunEvent, RemoteState, TaskPage, ArtifactFile, Artifact, ArtifactPage, EventReceipt, ProvisionWorker, EnrollWorker, WorkerCapability, WorkerMcpInventory, WorkerAgentAvailability, DisableWorkerResult, WorkerCredential, ClientCredential, Identity, GitHubStatus, GitHubSyncResult, Dispatch, Claim, ClaimResult, ProjectComputePolicy, LeaseIdentity, RenewResult, EventBatch, Complete, RuntimeBinding, SandboxDispatchResult, ErrorResponse }

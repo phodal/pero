@@ -263,6 +263,11 @@ export default function Data() {
         <DropdownMenuItem disabled={busy} onSelect={shareReference}>{t('share')}</DropdownMenuItem>
         <DropdownMenuItem disabled={busy} onSelect={() => setCommand('edit')}>{t('editDetails')}</DropdownMenuItem>
         <DropdownMenuItem disabled={busy || dataset.archived} onSelect={() => { setError(''); setImportTarget(dataset); }}>{t('addVersion')}</DropdownMenuItem>
+        {dataset.kind === 'dataset' && !dataset.archived ? <DropdownMenuItem disabled={busy} onSelect={() => void perform(async () => {
+          adopt(await api.post<CatalogState>('/api/datasets/update', { datasetId: dataset.id, name: dataset.name, projectRef: dataset.projectRef, archived: false,
+            analyzeNewVersions: !dataset.analyzeNewVersions }));
+          setNotice(t('savedNotice'));
+        })}>{t(dataset.analyzeNewVersions ? 'stopArrivalAnalysis' : 'startArrivalAnalysis')}</DropdownMenuItem> : null}
         {canInspect(asset) ? <DropdownMenuItem disabled={busy} onSelect={() => setTab('table')}>{t('exploreData')}</DropdownMenuItem> : null}
         <DropdownMenuSeparator />
         {dataset.archived

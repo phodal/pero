@@ -3,7 +3,6 @@
 use crate::{compute::*, environment_use_store::EnvironmentUses, environments::*};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeMap,
     fs,
     io::{BufRead, BufReader, Read, Write},
     net::{TcpListener, TcpStream},
@@ -14,6 +13,10 @@ use std::{
     },
     thread::JoinHandle,
 };
+
+mod environment;
+mod hpc;
+use environment::snapshot;
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -38,6 +41,7 @@ enum Request {
     State,
     Probe { cluster: Cluster },
     Prepare { cluster: Cluster, input: Quadrature },
+    PrepareHpc { cluster: Cluster },
     Submit { id: Identity, digest: ContentDigest },
     Observe { id: Identity },
     Cancel { id: Identity },
@@ -56,15 +60,21 @@ struct Envelope {
 struct SlurmRequest {
     constraints: BatchConstraints,
     account: Option<Identity>,
+    #[serde(default)]
+    frozen_files: Vec<(String, ContentDigest)>,
 }
 #[derive(Serialize, Deserialize)]
 struct Attempt {
     id: Identity,
     cluster: Cluster,
-    input: Quadrature,
+    // Historical attempt files store the SSH input here. A fixed HPC bundle
+    // has no user-supplied numerical input.
+    input: Option<Quadrature>,
     directory: PathBuf,
     digest: ContentDigest,
     snapshot: EnvironmentSnapshot,
+    #[serde(default)]
+    locked_script: Option<Vec<(String, ContentDigest)>>,
     #[serde(default)]
     staged: bool,
     slurm: Option<SlurmRequest>,
@@ -90,11 +100,54 @@ struct Output {
     path: String,
     sha256: ContentDigest,
     reference: String,
+    /// False when the bytes stayed at `reference` and were not copied locally.
+    #[serde(default = "output_was_copied")]
+    copied: bool,
+}
+
+fn output_was_copied() -> bool {
+    true
 }
 
 impl Attempt {
     fn collection_complete(&self) -> bool {
         !self.outputs.is_empty() && self.collection_error.is_none()
+    }
+
+    fn frozen_inputs(&self) -> Option<&[(String, ContentDigest)]> {
+        self.locked_script.as_deref().or_else(|| {
+            self.slurm
+                .as_ref()
+                .map(|s| s.frozen_files.as_slice())
+                .filter(|files| !files.is_empty())
+        })
+    }
+
+    fn evidence_names(&self) -> Vec<String> {
+        let mut names = vec!["stdout.log".into(), "stderr.log".into()];
+        if let Some(inputs) = self.frozen_inputs() {
+            names.extend(inputs.iter().map(|(name, _)| name.clone()));
+        } else {
+            names.extend(["input.json", "method.py", "entry.py"].map(str::to_owned));
+        }
+        if self.slurm.is_some() && self.input.is_none() {
+            names.extend(hpc::RESULTS.map(str::to_owned));
+        }
+        let completed = self
+            .process
+            .as_ref()
+            .is_some_and(|p| p.exit_code == Some(0))
+            || self
+                .batch_observation
+                .as_ref()
+                .is_some_and(|o| o.states.contains(&BatchState::Completed));
+        if completed && self.input.is_some() {
+            names.push("result.json".into());
+        }
+        if matches!(self.cluster.scheduler, Scheduler::Slurm) {
+            names.push("allocation.txt".into());
+        }
+        names
     }
 
     /// Presentation of owner facts, never an independent execution transition.
@@ -236,7 +289,23 @@ struct Owner<'a> {
     data: PathBuf,
     ssh: PathBuf,
     uses: &'a mut EnvironmentUses,
-    probe: Option<serde_json::Value>,
+    probe: Option<ConnectionProbe>,
+}
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ConnectionProbe {
+    cluster_id: Identity,
+    endpoint: String,
+    host: String,
+    platform: String,
+    #[serde(skip)]
+    system: String,
+    #[serde(skip)]
+    architecture: String,
+    python: String,
+    cluster: Option<Identity>,
+    openfoam: Option<Version>,
+    openfoam_error: Option<String>,
 }
 impl Owner<'_> {
     fn transport(&self, cluster: &Cluster) -> Result<SshTransport, String> {
@@ -272,7 +341,18 @@ impl Owner<'_> {
             }
         }
         attempts.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
-        Ok(serde_json::json!({"available":true,"attempts":attempts,"probe":self.probe}))
+        let decision = hpc_gateway(
+            self.probe
+                .as_ref()
+                .and_then(|probe| probe.cluster.as_ref())
+                .map(Identity::as_str),
+            self.probe
+                .as_ref()
+                .is_some_and(|probe| probe.openfoam.is_some()),
+        );
+        Ok(
+            serde_json::json!({"available":true,"attempts":attempts,"probe":self.probe,"gateway":decision.state,"hpcBundle":decision.bundle}),
+        )
     }
     fn view(&self, a: &Attempt) -> Result<serde_json::Value, String> {
         let use_state = self
@@ -289,10 +369,18 @@ impl Owner<'_> {
             )
             .unwrap_or_default()
         };
+        let batch = a.batch_observation.as_ref();
+        let exit = batch.and_then(|o| o.exit);
         Ok(
             serde_json::json!({"id":a.id,"clusterId":a.cluster.id,"host":a.cluster.host,"scheduler":a.cluster.scheduler,"account":a.cluster.account,"partition":a.cluster.partition,"directory":a.directory,"digest":a.digest,
-            "samples":a.input.samples(),"repetitions":a.input.repetitions(),"useState":use_state,"state":a.display_state(),"logs":{"stdout":logs("stdout.log"),"stderr":logs("stderr.log")},
-            "outputs":a.outputs,"collected":!a.outputs.is_empty(),"collectionComplete":a.collection_complete(),"error":a.error.as_ref().or(a.collection_error.as_ref()),"exitCode":a.process.as_ref().and_then(|p| p.exit_code),"jobId":a.batch.as_ref().map(|b| b.job_id)}),
+            "method": if a.input.is_none() { HPC_BUNDLE } else { "quadrature-v1" },
+            "samples":a.input.as_ref().map(Quadrature::samples),"repetitions":a.input.as_ref().map(Quadrature::repetitions),"useState":use_state,"state":a.display_state(),"logs":{"stdout":logs("stdout.log"),"stderr":logs("stderr.log")},
+            "resources":a.slurm.as_ref().map(|s| &s.constraints),
+            "outputs":a.outputs,"expectedEvidence":a.evidence_names(),"collected":!a.outputs.is_empty(),"collectionComplete":a.collection_complete(),"error":a.error.as_ref().or(a.collection_error.as_ref()),
+            "exitCode":a.process.as_ref().and_then(|p| p.exit_code).or_else(|| exit.map(|e| e.code)),
+            "exitSignal":exit.map(|e| e.signal).filter(|&signal| signal > 0),
+            "jobId":reported_job_id(a.batch.as_ref().map(|b| b.job_id)),
+            "allocatedNodes":batch.map(|o| &o.nodes).filter(|nodes| !nodes.is_empty())}),
         )
     }
     fn apply(&mut self, request: Request) -> Result<serde_json::Value, String> {
@@ -310,6 +398,12 @@ impl Owner<'_> {
                     .join(".remote/artifacts")
                     .join(id.as_str())
                     .join(format!("{}-{}", digest.as_str(), output.path));
+                if !output.copied {
+                    return Err(format!(
+                        "Output {} remains at {} and was not copied",
+                        output.path, output.reference
+                    ));
+                }
                 let bytes = fs::read(path).map_err(|e| e.to_string())?;
                 use sha2::{Digest, Sha256};
                 if format!("{:x}", Sha256::digest(&bytes)) != digest.as_str() {
@@ -323,46 +417,82 @@ impl Owner<'_> {
             Request::Probe { cluster } => {
                 let _ = self.inspect(&cluster)?;
             }
-            Request::Prepare { cluster, input } => {
+            request @ (Request::Prepare { .. } | Request::PrepareHpc { .. }) => {
+                let (cluster, input) = match request {
+                    Request::Prepare { cluster, input } => (cluster, Some(input)),
+                    Request::PrepareHpc { cluster } => (cluster, None),
+                    _ => unreachable!(),
+                };
+                let on_slurm = matches!(cluster.scheduler, Scheduler::Slurm);
+                if on_slurm == input.is_some() {
+                    return Err(
+                        "Choose quadrature on SSH or the fixed OpenFOAM benchmark on Slurm".into(),
+                    );
+                }
                 if !cluster.workdir.is_absolute() {
                     return Err(
                         "Set an absolute remote working directory before preparation".into(),
                     );
                 }
-                if matches!(cluster.scheduler, Scheduler::Slurm) && cluster.partition.is_empty() {
+                if on_slurm && cluster.partition.is_empty() {
                     return Err("Choose a Slurm partition before preparation".into());
                 }
-                let slurm = if matches!(cluster.scheduler, Scheduler::Slurm) {
+                let hpc_files = if on_slurm {
+                    hpc::staged_files()
+                } else {
+                    vec![]
+                };
+                let slurm = if on_slurm {
                     Some(SlurmRequest {
                         constraints: BatchConstraints::new(
                             identity(cluster.partition.clone())?,
                             1,
-                            256,
-                            600,
+                            1024,
+                            300,
                         )
+                        .and_then(|constraints| constraints.with_tasks(4))
                         .map_err(|e| e.to_string())?,
                         account: if cluster.account.is_empty() {
                             None
                         } else {
                             Some(identity(cluster.account.clone())?)
                         },
+                        frozen_files: hpc_files
+                            .iter()
+                            .map(|file| (file.name.clone(), digest_bytes(&file.bytes)))
+                            .collect(),
                     })
                 } else {
                     None
                 };
-                let (probe, batch_cluster) = self.inspect(&cluster)?;
+                let probe = self.inspect(&cluster)?;
+                let openfoam = probe.openfoam.as_ref();
+                if on_slurm && openfoam.is_none() {
+                    return Err(probe
+                        .openfoam_error
+                        .clone()
+                        .unwrap_or_else(|| format!("HPC bundle {HPC_BUNDLE} is unavailable")));
+                }
                 let id: Identity = format!("remote-{}", uuid::Uuid::new_v4().simple())
                     .try_into()
                     .unwrap();
                 let directory = cluster.workdir.join(id.as_str());
                 let snapshot = snapshot(
                     &probe,
-                    batch_cluster.as_ref().unwrap_or(&cluster.id),
+                    probe.cluster.as_ref().unwrap_or(&cluster.id),
                     &id,
                     now(),
                 )?;
-                let digest =
-                    ContentDigest::of(&(&cluster, &input, &directory, &snapshot, QUADRATURE));
+                let method = input
+                    .as_ref()
+                    .map(|input| LockedQuadrature::admit(input, &probe.python))
+                    .transpose()?;
+                let locked_script = method.as_ref().map(LockedQuadrature::expected);
+                let digest = if let Some(inputs) = &locked_script {
+                    ContentDigest::of(&(&cluster, &directory, &snapshot, inputs))
+                } else {
+                    hpc_digest(&cluster, &directory, &snapshot, &slurm, &hpc_files)
+                };
                 let mut attempt = Attempt {
                     id,
                     cluster,
@@ -370,6 +500,7 @@ impl Owner<'_> {
                     directory,
                     digest,
                     snapshot,
+                    locked_script,
                     staged: false,
                     slurm,
                     submitted_at: None,
@@ -384,11 +515,13 @@ impl Owner<'_> {
                 // Persist the frozen intent before staging. A lost stage reply
                 // preserves the original directory; prepare never reuses it.
                 self.save(&attempt)?;
-                let files = staged_files(&attempt.input);
-                if let Err(error) = self
-                    .transport(&attempt.cluster)?
-                    .stage(&attempt.directory, &files)
-                {
+                let transport = self.transport(&attempt.cluster)?;
+                let staged = if let Some(method) = method {
+                    method.stage(&transport, &attempt.directory)
+                } else {
+                    transport.stage(&attempt.directory, &hpc_files)
+                };
+                if let Err(error) = staged {
                     let mut a = attempt;
                     a.error = Some(error.clone());
                     self.save(&a)?;
@@ -408,15 +541,38 @@ impl Owner<'_> {
                 if !a.staged || a.error.is_some() {
                     return Err("Preparation did not complete; prepare a new attempt".into());
                 }
-                let (probe, site) = self.inspect(&a.cluster)?;
-                let current =
-                    snapshot(&probe, site.as_ref().unwrap_or(&a.cluster.id), &a.id, now())?;
-                if current.binding().unwrap().profile.id()
-                    != a.snapshot.binding().unwrap().profile.id()
+                if matches!(a.cluster.scheduler, Scheduler::Slurm) && a.input.is_some() {
+                    return Err(
+                        "Prepare the fixed OpenFOAM benchmark for this Slurm connection".into(),
+                    );
+                }
+                let probe = self.inspect(&a.cluster)?;
+                let current = snapshot(
+                    &probe,
+                    probe.cluster.as_ref().unwrap_or(&a.cluster.id),
+                    &a.id,
+                    now(),
+                )?;
+                let current = current.binding().unwrap();
+                let original = a.snapshot.binding().unwrap();
+                if current.owner != original.owner || current.profile.id() != original.profile.id()
                 {
                     return Err(
                         "Observed submission software changed; prepare and review a new attempt"
                             .into(),
+                    );
+                }
+                if a.input.is_none()
+                    && hpc_digest(
+                        &a.cluster,
+                        &a.directory,
+                        &a.snapshot,
+                        &a.slurm,
+                        &hpc::staged_files(),
+                    ) != a.digest
+                {
+                    return Err(
+                        "OpenFOAM benchmark changed; prepare and review a new attempt".into(),
                     );
                 }
                 let (_, effects) = self.uses.apply(
@@ -452,22 +608,35 @@ impl Owner<'_> {
         }
         self.state()
     }
-    fn inspect(&mut self, cluster: &Cluster) -> Result<(SshProbe, Option<Identity>), String> {
+    fn inspect(&mut self, cluster: &Cluster) -> Result<&ConnectionProbe, String> {
+        self.probe = None;
         let transport = self.transport(cluster)?;
         let probe = transport.probe()?;
-        let batch_cluster = if matches!(cluster.scheduler, Scheduler::Slurm) {
-            Some(
-                SlurmSite::probe_ssh(transport, PathBuf::new())?
-                    .cluster()
-                    .clone(),
-            )
-        } else {
-            None
-        };
-        self.probe = Some(
-            serde_json::json!({"clusterId":cluster.id,"endpoint":cluster.host,"host":probe.hostname,"platform":format!("{} {}",probe.system,probe.architecture),"python":probe.python,"cluster":batch_cluster}),
-        );
-        Ok((probe, batch_cluster))
+        let (batch_cluster, openfoam, openfoam_error) =
+            if matches!(cluster.scheduler, Scheduler::Slurm) {
+                let site = SlurmSite::probe_ssh(transport.clone(), PathBuf::new())?;
+                let environment = hpc::probe(&transport);
+                let (version, error) = match environment {
+                    Ok(version) => (Some(version), None),
+                    Err(error) => (None, Some(error)),
+                };
+                (Some(site.cluster().clone()), version, error)
+            } else {
+                (None, None, None)
+            };
+        self.probe = Some(ConnectionProbe {
+            cluster_id: cluster.id.clone(),
+            endpoint: cluster.host.clone(),
+            host: probe.hostname,
+            platform: format!("{} {}", probe.system, probe.architecture),
+            system: probe.system,
+            architecture: probe.architecture,
+            python: probe.python,
+            cluster: batch_cluster,
+            openfoam,
+            openfoam_error,
+        });
+        Ok(self.probe.as_ref().unwrap())
     }
     fn slurm(&self, a: &Attempt) -> Result<SlurmSite, String> {
         let cluster = a
@@ -481,34 +650,46 @@ impl Owner<'_> {
     fn dispatch(&self, a: &mut Attempt) -> Result<(), String> {
         match a.cluster.scheduler {
             Scheduler::Ssh => {
-                a.process = Some(
-                    self.transport(&a.cluster)?.start(
+                let transport = self.transport(&a.cluster)?;
+                a.process = Some(if let Some(inputs) = &a.locked_script {
+                    let invocation = LockedQuadrature::invocation(&a.directory);
+                    transport.start(
+                        &invocation.directory,
+                        &a.id,
+                        &invocation.program,
+                        &invocation.arguments,
+                        inputs,
+                    )?
+                } else {
+                    // Older prepared attempts retain their reviewed launcher and digests.
+                    let input = a.input.as_ref().ok_or("Missing frozen quadrature input")?;
+                    let inputs = staged_files(input)
+                        .into_iter()
+                        .map(|f| (f.name, digest_bytes(&f.bytes)))
+                        .collect::<Vec<_>>();
+                    transport.start(
                         &a.directory,
                         &a.id,
                         Path::new("python3"),
                         &["entry.py".into()],
-                        &staged_files(&a.input)
-                            .iter()
-                            .map(|f| (f.name.clone(), digest_bytes(&f.bytes)))
-                            .collect::<Vec<_>>(),
-                    )?,
-                )
+                        &inputs,
+                    )?
+                });
             }
             Scheduler::Slurm => {
                 let request = a.slurm.as_ref().ok_or("Missing frozen Slurm request")?;
-                let digest = digest_bytes(
-                    &staged_files(&a.input)
-                        .into_iter()
-                        .find(|f| f.name == "entry.py")
-                        .unwrap()
-                        .bytes,
-                );
+                let (_, payload) = request
+                    .frozen_files
+                    .iter()
+                    .find(|(name, _)| name == HPC_BUNDLE)
+                    .ok_or("Missing frozen OpenFOAM entry point")?;
+                let entry = a.directory.join(HPC_BUNDLE);
                 a.batch = Some(self.slurm(a)?.submit_staged(
                     SlurmInvocation {
                         operation: a.id.clone(),
                         constraints: request.constraints.clone(),
-                        payload: digest,
-                        entry: &a.directory.join("entry.py"),
+                        payload: payload.clone(),
+                        entry: &entry,
                         directory: &a.directory,
                         account: request.account.as_ref(),
                     },
@@ -545,57 +726,53 @@ impl Owner<'_> {
                     if !stopped {
                         return Err("Outputs are not fixed while the original execution may still be running; remote path retained".into());
                     }
-                    let mut names = vec![
-                        "stdout.log".into(),
-                        "stderr.log".into(),
-                        "input.json".into(),
-                        "method.py".into(),
-                        "entry.py".into(),
-                    ];
-                    let completed = a.process.as_ref().is_some_and(|p| p.exit_code == Some(0))
-                        || a.batch_observation
-                            .as_ref()
-                            .is_some_and(|o| o.states.contains(&BatchState::Completed));
-                    if completed {
-                        names.push("result.json".into());
-                    }
-                    if matches!(a.cluster.scheduler, Scheduler::Slurm) {
-                        names.push("allocation.txt".into());
-                    }
                     let transport = self.transport(&a.cluster)?;
                     let directory = self.data.join(".remote/artifacts").join(id.as_str());
                     fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
                     let mut missing = vec![];
-                    for name in names {
+                    for name in a.evidence_names() {
                         if a.outputs.iter().any(|o| o.path == name) {
                             continue;
                         }
                         match transport.collect(&a.directory, &[name]) {
                             Ok(files) => {
                                 for file in files {
-                                    let target = directory.join(format!(
-                                        "{}-{}",
-                                        file.sha256.as_str(),
-                                        file.name
-                                    ));
-                                    if !target.exists() {
-                                        let mut out = fs::OpenOptions::new()
-                                            .write(true)
-                                            .create_new(true)
-                                            .open(target)
-                                            .map_err(|e| e.to_string())?;
-                                        out.write_all(&file.bytes)
-                                            .and_then(|_| out.sync_all())
-                                            .map_err(|e| e.to_string())?;
+                                    if let Some(expected) = a.frozen_inputs().and_then(|inputs| {
+                                        inputs
+                                            .iter()
+                                            .find(|(name, _)| *name == file.name)
+                                            .map(|(_, digest)| digest)
+                                    }) && expected != &file.sha256
+                                    {
+                                        missing.push(format!(
+                                            "Frozen input changed after execution: {}",
+                                            file.name
+                                        ));
+                                        continue;
+                                    }
+                                    let received = receive_output(id.as_str(), &file)?;
+                                    if received.copied {
+                                        let target = directory.join(format!(
+                                            "{}-{}",
+                                            received.sha256.as_str(),
+                                            received.path
+                                        ));
+                                        if !target.exists() {
+                                            let mut out = fs::OpenOptions::new()
+                                                .write(true)
+                                                .create_new(true)
+                                                .open(target)
+                                                .map_err(|e| e.to_string())?;
+                                            out.write_all(&received.bytes)
+                                                .and_then(|_| out.sync_all())
+                                                .map_err(|e| e.to_string())?;
+                                        }
                                     }
                                     a.outputs.push(Output {
-                                        path: file.name,
-                                        reference: format!(
-                                            "compute:{}:{}",
-                                            id.as_str(),
-                                            file.sha256.as_str()
-                                        ),
-                                        sha256: file.sha256,
+                                        path: received.path,
+                                        reference: received.reference,
+                                        sha256: received.sha256,
+                                        copied: received.copied,
                                     });
                                 }
                             }
@@ -631,13 +808,38 @@ impl Owner<'_> {
                 })
             }
             Scheduler::Slurm => {
-                let submission = a.batch.as_ref().ok_or("Original Slurm submit response is unknown; reconcile the saved submission marker on the site, do not resubmit")?;
                 let site = self.slurm(a)?;
-                a.batch_observation = Some(if cancel {
-                    site.cancel(&self.data.join("executions"), submission)?
+                let executions = self.data.join("executions");
+                if a.batch.is_none() {
+                    a.batch = Some(
+                        site.reconcile(
+                            &self.path(&a.id).with_extension("submit-intent"),
+                            &executions,
+                            &a.id,
+                            a.submitted_at
+                                .ok_or("Original Slurm submission time unavailable")?
+                                / 1000,
+                        )?,
+                    );
+                    self.save(a)?;
+                }
+                let submission = a.batch.as_ref().unwrap();
+                let observed = if cancel {
+                    site.cancel(&executions, submission)
                 } else {
-                    site.observe(&self.data.join("executions"), submission)?
-                });
+                    site.observe(&executions, submission)
+                };
+                match observed {
+                    Ok(observed) => a.batch_observation = Some(observed),
+                    Err(_)
+                        if a.batch_observation
+                            .as_ref()
+                            .is_some_and(BatchObservation::stopped) => {}
+                    Err(error) => {
+                        a.batch_observation = None;
+                        return Err(error);
+                    }
+                }
             }
         }
         // Log reads can fail independently of queue/process observation. Preserve
@@ -668,7 +870,16 @@ impl Owner<'_> {
                     ended: process.ended_ms,
                     exit_code: process.exit_code,
                     unconfirmed: false,
-                    entry: Some(a.directory.join("method.py").display().to_string()),
+                    entry: Some(
+                        a.directory
+                            .join(if a.locked_script.is_some() {
+                                "script.py"
+                            } else {
+                                "method.py"
+                            })
+                            .display()
+                            .to_string(),
+                    ),
                     snapshot: Some(a.snapshot.digest()),
                     logs: vec!["stdout.log".into(), "stderr.log".into()],
                 },
@@ -699,6 +910,19 @@ impl Owner<'_> {
         }
         Ok(())
     }
+}
+fn hpc_digest(
+    cluster: &Cluster,
+    directory: &Path,
+    snapshot: &EnvironmentSnapshot,
+    request: &Option<SlurmRequest>,
+    files: &[StagedFile],
+) -> ContentDigest {
+    let manifest: Vec<_> = files
+        .iter()
+        .map(|file| (&file.name, digest_bytes(&file.bytes)))
+        .collect();
+    ContentDigest::of(&(cluster, directory, snapshot, request, manifest))
 }
 fn digest_bytes(bytes: &[u8]) -> ContentDigest {
     use sha2::{Digest, Sha256};
@@ -748,57 +972,8 @@ fn identity(value: String) -> Result<Identity, String> {
         .try_into()
         .map_err(|e: EnvironmentError| e.to_string())
 }
-fn snapshot(
-    probe: &SshProbe,
-    owner: &Identity,
-    incarnation: &Identity,
-    time: u64,
-) -> Result<EnvironmentSnapshot, String> {
-    let method = identity("compute.quadrature-v1".into())?;
-    let version: Version = probe
-        .python
-        .clone()
-        .try_into()
-        .map_err(|e: EnvironmentError| e.to_string())?;
-    let profile = SoftwareProfile::observed(
-        ComponentObservation::new(
-            method.clone(),
-            identity(probe.system.clone())?,
-            identity(probe.architecture.clone())?,
-            BTreeMap::from([(
-                identity("submission-python".into())?,
-                SoftwareComponent::Native {
-                    program: NativeProgram {
-                        version: Some(version),
-                        sha256: None,
-                        status: NativeStatus::Observed,
-                    },
-                },
-            )]),
-        )
-        .map_err(|e| e.to_string())?,
-    );
-    let requirements = EnvironmentRequirements::new(
-        method.clone(),
-        vec![Requirement::Profile {
-            digest: profile.id().clone(),
-        }],
-        vec![],
-    )
-    .map_err(|e| e.to_string())?;
-    EnvironmentSnapshot::capture(
-        EnvironmentTemplate::new(method, "1".to_owned().try_into().unwrap(), requirements),
-        EnvironmentBinding {
-            owner: owner.clone(),
-            incarnation: incarnation.clone(),
-            observed_at_ms: time,
-            profile,
-        },
-        time,
-        1,
-    )
-    .map_err(|e| e.to_string())
-}
 
+#[cfg(test)]
+mod slurm_acceptance;
 #[cfg(test)]
 mod tests;

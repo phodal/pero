@@ -324,3 +324,44 @@ def admit_attempts(spec, existing_samples, new_attempts):
     required=existing_samples+new_attempts*sample_reservation(template(spec.template_id).engine, dict(spec.parameters)['samples'])
     if required>MAX_EVIDENCE_SAMPLES:
         raise Invalid('This experiment has reached its 40000 evidence sample-point budget; export it and create a new experiment rather than growing an unreadable ledger')
+
+
+@dataclass(frozen=True)
+class SearchEvidence:
+    scenario: str
+    status: str
+    attempt: str | None
+    observation: str | None
+
+    def public(self):
+        return dict(scenario=self.scenario, status=self.status, attempt=self.attempt, observation=self.observation)
+
+
+@dataclass(frozen=True)
+class SearchDecision:
+    candidate: str
+    parameters_digest: str
+    evidence: tuple[SearchEvidence, ...]
+    verdict: str
+    score: float | None
+
+    def public(self):
+        return dict(candidate=self.candidate, parametersDigest=self.parameters_digest,
+                    evidence=[item.public() for item in self.evidence], decision=self.verdict, score=self.score)
+
+
+@dataclass(frozen=True)
+class SearchOutcome:
+    decisions: tuple[SearchDecision, ...]
+    best_candidate: str | None
+    termination: str | None
+
+    @classmethod
+    def evaluate(cls, spec: ExperimentSpec, decisions: tuple[SearchDecision, ...]):
+        best = min((item for item in decisions if item.verdict == 'PASS' and item.score is not None),
+                   key=lambda item: (item.score, item.candidate), default=None)
+        capacity = len(candidates(spec, spec.candidate_budget))
+        settled = len(decisions) == capacity and all(
+            item.status == 'completed' for decision in decisions for item in decision.evidence
+        )
+        return cls(decisions, best.candidate if best else None, 'candidate_budget' if settled else None)

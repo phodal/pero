@@ -59,14 +59,30 @@ func TestReviewedCampaignInventory(t *testing.T) {
 			Title: "Frozen trial", ProjectID: "battery", WorkspaceKey: "battery",
 			AgentID: "pybamm-sweep-v1", Prompt: "fixed input", Acceptance: "verify",
 		}, WorkerID: "worker"}
-		for _, mode := range []string{"", campaign.ReviewedPyBaMM} {
-			record, err := db.AdmitCampaign(t.Context(), &owner, "battery", "seed"+mode,
-				runner.ID, []store.TrialInput{trial, trial}, mode, "checker")
+		for _, plan := range []struct {
+			mode     string
+			inFlight int
+		}{{}, {campaign.ReviewedPyBaMM, 0}, {campaign.InputMatrix, 2}} {
+			trials := []store.TrialInput{trial, trial}
+			record, err := db.AdmitCampaign(t.Context(), &owner, "battery", "seed"+plan.mode,
+				runner.ID, trials, plan.mode, "checker", plan.inFlight)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if mode != "" {
+			switch plan.mode {
+			case campaign.ReviewedPyBaMM:
 				reviewedID = record.Plan.ID
+			case campaign.InputMatrix:
+				repeated, err := db.AdmitCampaign(t.Context(), &owner, "battery", "seed"+plan.mode,
+					runner.ID, trials, plan.mode, "", plan.inFlight)
+				if err != nil || repeated.Plan != record.Plan {
+					t.Fatalf("matrix admission retry changed plan: %+v, %v", repeated, err)
+				}
+				_, err = db.AdmitCampaign(t.Context(), &owner, "battery", "seed"+plan.mode,
+					runner.ID, trials, plan.mode, "", plan.inFlight-1)
+				if !errors.Is(err, store.ErrConflict) {
+					t.Fatalf("expected a conflict when idempotent matrix admission changes concurrency, got %v", err)
+				}
 			}
 		}
 		return httpapi.ServerHandler(db, "test-operator", httpapi.ServerOptions{Campaigns: &httpapi.ResearchCampaigns{RunnerClientID: runner.ID}})

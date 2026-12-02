@@ -3,6 +3,7 @@ package scienceenv
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -31,6 +32,7 @@ type artifactRecord struct {
 	VersionID string `json:"version_id"`
 	Name      string `json:"name"`
 	Path      string `json:"path"`
+	Digest    string `json:"digest,omitempty"`
 }
 
 func (e *Env) registerSkillTools(ctx context.Context, h *harness.Harness) error {
@@ -176,6 +178,9 @@ func (e *Env) saveArtifacts(request harness.ToolRequest) (harness.ToolResult, er
 		if err != nil {
 			return cellError(err.Error()), nil
 		}
+		if err := e.noteArtifactReplay(request.Agent, record); err != nil {
+			return cellError(err.Error()), nil
+		}
 		saved = append(saved, record)
 	}
 	raw, err := json.Marshal(saved)
@@ -211,7 +216,8 @@ func (e *Env) copyArtifact(session, rel string) (artifactRecord, error) {
 	if err := os.WriteFile(destination, body, 0o600); err != nil {
 		return artifactRecord{}, err
 	}
-	record := artifactRecord{VersionID: id, Name: name, Path: destination}
+	sum := sha256.Sum256(body)
+	record := artifactRecord{VersionID: id, Name: name, Path: destination, Digest: hex.EncodeToString(sum[:])}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.artifacts == nil {
@@ -222,6 +228,31 @@ func (e *Env) copyArtifact(session, rel string) (artifactRecord, error) {
 	}
 	e.artifacts[session][id] = record
 	return record, nil
+}
+
+func (e *Env) noteArtifactReplay(agent *harness.Agent, record artifactRecord) error {
+	note := ArtifactNote{Name: record.Name, Digest: record.Digest}
+	e.mu.Lock()
+	var targets []*computation
+	for _, computation := range e.sessions[agent] {
+		targets = append(targets, computation)
+	}
+	e.mu.Unlock()
+	for _, computation := range targets {
+		computation.mu.Lock()
+		noted, err := computation.journal.noteArtifact(note)
+		if err != nil {
+			computation.mu.Unlock()
+			return err
+		}
+		computation.journal = noted
+		computation.mu.Unlock()
+	}
+	if agent == nil || agent.Session() == nil {
+		return errors.New("artifact replay receipt could not be saved")
+	}
+	_, err := agent.Session().Append("science/artifact", note)
+	return err
 }
 
 func (e *Env) artifactPath(session, versionID string) (string, error) {

@@ -2,7 +2,97 @@
 kind: verification_report
 ---
 
-# Remote Compute — 2026-11-13
+# Remote Compute
+
+## 2026-12-02 · OpenFOAM on Slurm
+
+Compute's Remote execution tab prepares the fixed `openfoam-poiseuille-v1` case
+on a saved Slurm connection. Host probes the controller and OpenFOAM v1912,
+freezes the bundle and destination, and requires approval of the attempt digest.
+Slurm allocates four MPI ranks with one CPU per rank, 1024 MiB and a five-minute
+walltime. The allocation verifies the frozen entry point and files before
+running the case. The execution receipt tracks the original cluster, marker,
+numeric job ID, submission time, scheduler state and recorded exit.
+
+**Observed environment.** macOS arm64 Host, authenticated OpenSSH to a disposable
+Ubuntu 24.04 arm64 VM, actual Slurm 23.11.4 controller and compute node,
+SlurmDBD/MariaDB accounting, OpenFOAM v1912 and Open MPI 4.1.6. The account
+`science` used partition `validation` with one node and four CPUs. The VM and
+build output were on P7.
+
+- Job 7 entered `sbatch` once. The acceptance wrapper discarded its successful
+  reply. After App/Host restart and real controller history purge, Host matched
+  the original operation in `sacct`, recovered job 7, and reported `COMPLETED`,
+  exit `0:0` and Use `Released`. A repeated approval was refused. Job 8 was
+  independently held in the queue, requested for cancellation and observed as
+  `CANCELLED` with the original job ID and Use `Released`. A separate adapter
+  check waited for job 12's allocation-side readiness file before requesting
+  cancellation. Slurm recorded that original running job as `CANCELLED` with
+  its allocated node and end time. The checked-in wrapper repeated lost-reply
+  recovery as job 13 and queued cancellation as job 15. The queued attempt
+  recorded no allocated node.
+- The authenticated App returned 12 frozen/collected artifacts. Every downloaded
+  file matched its recorded SHA-256. Offline `python3 -I verify.py DIRECTORY`
+  reported eight passing checks for job 7. Pressure drop was 0.3223648664 Pa
+  against 0.32 Pa, for 0.7390% relative error and a 2% threshold. Mass imbalance
+  was `1.16e-14` against a 0.1% threshold. The verifier found MPI ranks 0–3 on
+  the recorded node.
+- Chromium rendered the actual Compute App with the live private Host bridge.
+  Preparation stayed disabled until the real probe returned OpenFOAM v1912.
+  Probe, prepare, approval, observation, collection and downloaded
+  `pressure.csv` SHA-256 were exercised against the same Slurm installation.
+  Captures in `test-results/compute/` show the light preparation and collected
+  states and the narrow dark collected state. The stacked attempt list sizes
+  to its content within a scrollable bound so the selected evidence stays
+  reachable at 440 px. Reopening three real attempts exposed a 34,386-byte
+  App Use snapshot and exceeded its 32 KiB limit. The App now publishes
+  bounded attempt summaries and renders full records and logs from the Host
+  response. The Chromium regression exercises a log larger than 32 KiB.
+  The latest browser run reopened that history, submitted job 17, downloaded
+  `test-results/compute/slurm-live-evidence.zip` and passed both offline checkers.
+  Archive integrity verified 12 files. The OpenFOAM checker matched job 17
+  and reported four ranks, five pressure samples and the same metrics as job 7.
+  ZIP SHA-256 `ea5859f32ef47624e7904ed37e1aa5d71a84080ce4666f9107426715bf4fed59`.
+- Focused Rust Slurm fixtures also exercised rejected replay, absent queue and
+  accounting, cancellation, and numeric job ID reuse with a different submit
+  time. Compute TypeScript passed. The Python API suite passed 13 tests and the
+  regular Chromium suite passed nine with the live scenario opt-in. The
+  standard Compute build and staged App payload load also passed. The final
+  Rust runtime library suite passed 194 tests with 12 opt-ins skipped.
+
+The single-node laboratory setup exercised real allocation, MPI, accounting,
+recovery and the physical check. External lab cluster access and its account
+and partition policies remain unverified.
+See [the benchmark record](../issues/2026-11-02-hpc-benchmark-library.md).
+
+### Repeat the Slurm acceptance
+
+Use a Host-authorized OpenSSH alias with strict host key checking, a shared
+absolute attempt directory, and a site account authorized for four MPI ranks.
+The login and allocated environment must expose OpenFOAM v1912, Python 3,
+`srun`, `scontrol --json`, `squeue --json`, `sbatch`, `scancel`, `sacct` and
+`sha256sum`. The acceptance requires a disposable site's accounting and
+controller purge long enough to exercise the fallback within 180 seconds.
+
+```sh
+PERO_COMPUTE_SSH="$PWD/tests/environments/slurm-ssh-acceptance.py" \
+PERO_TEST_SLURM_SSH_CONFIG=/absolute/ssh-config \
+PERO_TEST_SLURM_HOST=site-alias \
+PERO_TEST_SLURM_DIRECTORY=/absolute/shared-attempt-directory \
+PERO_TEST_SLURM_ACCOUNT=science \
+PERO_TEST_SLURM_PARTITION=validation \
+PERO_TEST_SLURM_REPLIES=/absolute/scratch/sbatch-replies \
+PERO_TEST_SLURM_DROP=/absolute/scratch/drop-reply \
+PERO_TEST_SLURM_HOLD=/absolute/scratch/hold-job \
+cargo test --locked -p pero-runtime --lib app_remote_slurm_reconciles_and_collects_openfoam \
+  -- --ignored --nocapture
+```
+
+The test prints its evidence directory and writes completion, cancellation and
+independent verification JSON there. The real-browser command below also accepts
+a saved `slurm` connection in its cluster file.
+
+## 2026-11-13 · SSH quadrature and initial Slurm owner
 
 Source: independent checkout `pero-science-work/p1-remote-compute`, branch
 `codex/science-p1-remote-compute`, based on `c4f4ecdaf85b0a23dc3b04e1581bd680bba67b23`
@@ -136,7 +226,7 @@ Its private access file is removed on exit. Disposable sshd, test credentials an
 remote test directories are removed after acceptance; no system SSH configuration
 or user key store is changed.
 
-Real Slurm station acceptance still requires:
+The November 13 Slurm site acceptance plan required:
 
 1. An authorized login alias/known-host entry; Python3 on login and allocated nodes;
    `scontrol --json`, `sbatch`, `scancel`, `sha256sum` in noninteractive PATH.
@@ -145,14 +235,10 @@ Real Slurm station acceptance still requires:
 3. A queued submission, actual allocation and recorded `allocation.txt`, original
    payload/input hashes, stdout/stderr, completed output download/hash, cancellation
    during queue and running phases, and accurate denied/unavailable responses.
-4. Restart/reconnect and lost-receipt handling against original marker/job/time;
-   site accounting after controller history purge. Current owner reports this as
-   unknown and requires manual reconciliation; it does not implement `sacct` recovery.
+4. Restart/reconnect and lost-receipt handling against original marker/job/time,
+   including site accounting after controller history purge.
 5. Site-specific software/environment, MPI/OpenFOAM and scientific validation from
-   their domain owners. The current method is a bounded CPU reference only.
+   their domain owners.
 
-No real Slurm site, Modal credentials/provider seam, GPU allocation or authorized
-cloud deployment was available in this task. Existing cloud SSH workstations can
-use the same configurable SSH connection path. Modal, arbitrary/domain App remote
-method admission, site-wide queue browsing and release packaging remain unverified
-or unimplemented as stated; no paid resource or external deployment was created.
+That November 13 run covered local transport. The December 2 entry above records
+the later real Slurm and OpenFOAM checks.
