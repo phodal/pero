@@ -103,6 +103,11 @@ fn mix_u(a: u32, b: u32, t: f32) -> u32 {
 }
 
 fn hue(color: u32) -> Hsla { rgba(color).into() }
+fn credit_hatch(color: u32) -> Background {
+    // pattern_slash spaces bands by sin(45°). Scale so 3px stripes repeat every 6px on screen.
+    let s = std::f32::consts::SQRT_2;
+    pattern_slash(hue(color), 3. * s, 3. * s)
+}
 fn nums() -> FontFeatures { FontFeatures(Arc::new(vec![("tnum".into(), 1)])) }
 fn shade(x: f32, y: f32, blur: f32, spread: f32, color: u32) -> BoxShadow {
     BoxShadow::new(px(x), px(y), hue(color)).blur_radius(px(blur)).spread_radius(px(spread))
@@ -522,7 +527,8 @@ fn track_el(state: &CostWaterfallState, t: u32, bar: &Bar, open: bool, sk: &Skin
     let mut track = div().relative().flex_1().min_w(px(0.)).h(px(ROW)).overflow_hidden();
     if width >= 0.4 {
         let mut shape = div().absolute().left(px(left)).top(px((ROW - h) / 2.)).w(px(width)).h(px(h)).rounded(px(radius)).overflow_hidden()
-            .bg(hue(paint.bg)).shadow(vec![shade(0., 0., 0., spread, edge).inset()]);
+            .shadow(vec![shade(0., 0., 0., spread, edge).inset()]);
+        shape = if bar.credit { shape.bg(credit_hatch(paint.bg)) } else { shape.bg(hue(paint.bg)) };
         if busy(bar.index, t) && width > 2. {
             let x = -60. + (width + 60.) * wave(1.5);
             let card = sk.card;

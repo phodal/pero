@@ -94,6 +94,7 @@ pub(crate) struct Bar {
     pub(crate) start: f64,
     pub(crate) size: f64,
     pub(crate) split: f64,
+    pub(crate) credit: bool,
 }
 
 pub(crate) struct Dear {
@@ -625,6 +626,7 @@ fn walk(i: usize, depth: u8, t: u32, tokens: bool, z: &mut f64, peak: &mut f64, 
     out.push(Bar {
         index: i, depth, start: start.min(end).max(0.), size: (end - start).abs(),
         split: if tokens && inn + out_tok > 0. { out_tok / (inn + out_tok) } else { 0. },
+        credit: end < start,
     });
     out.extend(nested);
 }
