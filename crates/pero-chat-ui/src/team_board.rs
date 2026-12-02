@@ -137,24 +137,6 @@ impl TeamPanel {
         Some((incarnation, id, expanded.target.clone()))
     }
 
-    #[cfg(any(target_family = "wasm", feature = "native"))]
-    pub(crate) fn diagnostics(&self) -> serde_json::Value {
-        json!({
-            "open": self.open,
-            "pending": self.open && self.pending.is_some(),
-            "failed": self.open && self.failed,
-            "board": self.snapshot.as_ref().filter(|_| self.open),
-            "rows": self.rows().map(|rows| json!({
-                "ids": rows.items.iter().map(|task| &task.id).collect::<Vec<_>>(),
-                "completed": rows.completed, "running": rows.running, "pending": rows.pending,
-                "hiddenWhenFolded": rows.hidden, "showAll": self.show_all,
-            })),
-            "expanded": self.expanded.as_ref().map(|row| json!({
-                "task": row.target, "pending": row.pending.is_some(), "failed": row.failed, "detail": row.detail,
-            })),
-        })
-    }
-
     // True means the live panel needs another read, never that the hint itself
     // is a snapshot. A newer hint can overtake a pending snapshot response.
     pub fn receive(&mut self, event: &HostEvent) -> bool {
