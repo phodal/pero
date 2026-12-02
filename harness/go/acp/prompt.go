@@ -35,8 +35,9 @@ func (s *Server) prompt(ctx context.Context, params PromptParams) (string, error
 	}
 	if record.inflight || record.modelChanging {
 		if record.goalBackground != nil && !record.cancelRequested && goalBackgroundRequested(ctx) {
-			followup, err := record.goalBackground.offer(ctx, params)
+			background := record.goalBackground
 			record.mu.Unlock()
+			followup, err := record.offerGoalHuman(ctx, background, params)
 			if err != nil {
 				return "", err
 			}
@@ -51,6 +52,7 @@ func (s *Server) prompt(ctx context.Context, params PromptParams) (string, error
 	record.inflight = true
 	record.promptCancel = cancel
 	record.cancelRequested = false
+	record.goalHumanCancelErr = nil
 	record.mu.Unlock()
 	defer cancel()
 	var content []harness.ContentBlock
@@ -123,7 +125,16 @@ func (s *Server) prompt(ctx context.Context, params PromptParams) (string, error
 	}
 	if promptErr == nil && !manualReview && !manualGoal {
 		message := harness.Message{Role: harness.RoleUser, Content: content}
-		if s.preparePrompt != nil {
+		// Only a new ordinary prompt wakes an unstarted Goal follow-up.
+		// Status, configuration and session restore never do so.
+		if s.goal && grant == nil && len(content) != 0 &&
+			!strings.HasPrefix(strings.TrimSpace(content[0].Text), "/") {
+			if pending := pendingGoalHuman(record.agent.Session()); pending.ID != "" {
+				recovered := s.executeGoalHuman(promptCtx, record.agent, pending)
+				promptErr = recovered.err
+			}
+		}
+		if promptErr == nil && s.preparePrompt != nil {
 			var id harness.SessionID
 			id, promptErr = randomSessionID()
 			if promptErr == nil {
@@ -196,11 +207,12 @@ func (s *Server) prompt(ctx context.Context, params PromptParams) (string, error
 	}
 	record.mu.Lock()
 	cancelled := record.cancelRequested
+	cancelErr := record.goalHumanCancelErr
 	record.inflight = false
 	record.promptCancel = nil
 	record.mu.Unlock()
 	if cancelled {
-		return "cancelled", nil
+		return "cancelled", cancelErr
 	}
 	if promptErr != nil {
 		// The native Session retains the budget failure. ACP represents this

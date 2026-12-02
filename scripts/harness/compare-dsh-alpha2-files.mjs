@@ -24,9 +24,10 @@ export function assertFilesSwatchOrder(sources, uploads) {
 }
 
 export function createFilesFixture(key) {
+  let beforeReceipt;
   const uploads = [];
   const inference = [];
-  return {uploads, inference, async handle(req, res) {
+  return {uploads, inference, setReceiptGate(gate) { beforeReceipt = gate; }, async handle(req, res) {
     assert.equal(req.method, 'POST');
     const credential = req.headers['x-api-key'];
     assert.ok([key, key+'-new'].includes(credential));
@@ -50,7 +51,9 @@ export function createFilesFixture(key) {
       const mime = /content-type: (image\/[^\r]+)/i.exec(headers)?.[1];
       assert.match(mime, /^image\/(png|jpeg)$/);
       const id = `file-fixture-${uploads.length + 1}`;
-      uploads.push({id, credential, image});
+      const upload = {id, credential, image};
+      uploads.push(upload);
+      if (beforeReceipt) await beforeReceipt(upload);
       res.setHeader('content-type', 'application/json');
       if (credential !== key && uploads.length === 4) {
         res.statusCode = 400;
@@ -136,7 +139,7 @@ export async function comparePeroImages({root, peroBinary, withAgent, fixture, f
     const evidence = await verifyFileReplay(run, engine, fixture, key, 'Pero opt-in loopback Files');
     assertFilesSwatchOrder(inference[0].sources, uploads.slice(0, 2));
     assertFilesSwatchOrder(inference[1].sources, uploads.slice(0, 2));
-    return evidence;
+    return {...evidence, concurrentCache: await verifyConcurrentFiles({root, engine, withAgent, fixture})};
   }
   const id = await run(engine);
   await run(engine, id);
@@ -178,4 +181,66 @@ async function verifyFileReplay(run, engine, {uploads, inference}, key, scope) {
   assert.deepEqual(unorderedBytes(inlineRasters), unorderedBytes(uploads.slice(2).map(u => u.image)));
   return {scope,uploads:uploads.length,
     inference:inference.map(r => r.sources.map(i => i.type)),sameIdsAfterRestart:true};
+}
+
+// The owner's shared upload stays unresolved until the second process
+// reaches the same server with its independent raster. No timing sleep is
+// needed: the two ACP prompts necessarily overlap before either can infer.
+async function verifyConcurrentFiles({root, engine, withAgent, fixture}) {
+  const home = join(root, 'pero-concurrent-files');
+  const workspace = join(home, 'workspace');
+  const paths = {home, workspace};
+  await mkdir(workspace, {recursive:true});
+  const overlap = {...engine, args: paths => {
+    const args = engine.args(paths);
+    args[args.indexOf('--session-dir') + 1] = join(home, 'sessions');
+    return args;
+  }};
+  const uploadStart = fixture.uploads.length;
+  const inferenceStart = fixture.inference.length;
+  const ownerUploading = Promise.withResolvers();
+  const contenderUploading = Promise.withResolvers();
+  fixture.setReceiptGate(({image}) => {
+    if (image.readUInt32BE(16) === 33) contenderUploading.resolve();
+    else {
+      ownerUploading.resolve();
+      return contenderUploading.promise;
+    }
+  });
+  const run = (imageIndices, budget, afterStart) => withAgent({...overlap, args: args => [
+    ...overlap.args(args), '--max-requests', String(budget),
+  ]}, paths, async ({request, bounded}) => {
+    const {sessionId} = await request('session/new', {cwd:workspace, mcpServers:[]});
+    if (afterStart) await bounded(afterStart, 'owner upload');
+    const prompt = [{type:'text', text:'Describe the swatches.'},
+      ...imageIndices.map(i => ({type:'image', mimeType:'image/png', data:swatches[i]}))];
+    assert.equal((await request('session/prompt', {sessionId, prompt})).stopReason, 'end_turn');
+    await request('session/close', {sessionId});
+  });
+  try {
+    // Each process can afford its private HTTP POST and inference, but
+    // the contender cannot afford a duplicate POST for the shared raster.
+    const results = await Promise.allSettled([
+      run([0, 0], 2),
+      run([0, 1], 2, ownerUploading.promise),
+    ]);
+    // Assert POSTs before RPC outcomes so an old binary gives a useful
+    // regression failure even when the duplicate spent its final attempt.
+    const uploaded = fixture.uploads.slice(uploadStart);
+    assert.deepEqual(uploaded.map(({image}) => image.readUInt32BE(16)).sort(), [32, 33],
+      'overlapping ACP processes must upload each raster once');
+    for (const result of results) if (result.status === 'rejected') throw result.reason;
+    await run([0, 1], 1);
+    assert.equal(fixture.uploads.length - uploadStart, 2, 'fresh ACP process uploaded a cached raster');
+    const recorded = fixture.inference.slice(inferenceStart);
+    const ids = new Map(uploaded.map(({id, image}) => [image.readUInt32BE(16), id]));
+    const expected = [[ids.get(32), ids.get(32)], [ids.get(32), ids.get(33)]];
+    assert.ok(recorded.every(row => row.beta?.includes(beta)));
+    assert.ok(recorded.every(row => row.sources.every(source => source.type === 'file')));
+    assert.deepEqual(recorded.slice(0, 2).map(row => row.sources.map(s => s.file_id)).sort(), expected.sort());
+    assert.deepEqual(recorded[2].sources.map(source => source.file_id), [ids.get(32), ids.get(33)]);
+    return {processes:3, uploads:2, sharedRasterPosts:1, inference:3, sameSharedID:true};
+  } finally {
+    fixture.setReceiptGate(undefined);
+  }
 }

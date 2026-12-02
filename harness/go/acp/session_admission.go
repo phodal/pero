@@ -108,6 +108,9 @@ func (s *Server) activateWithPolicy(ctx context.Context, agent *harness.Agent, a
 			record.detachStore = detachStore
 		}
 	}
+	if err := reconcileGoalHuman(agent, ctx); err != nil {
+		return err
+	}
 	record.detachEvent = agent.Session().Subscribe(func(event harness.Event) { s.projectLive(record, event) })
 	s.mu.Lock()
 	current, live := s.h.Agents().Get(agent.ID())

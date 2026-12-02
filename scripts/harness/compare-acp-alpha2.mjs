@@ -16,14 +16,17 @@ const goalLane = process.env.PERO_ACP_GOAL === '1';
 const filesLane = process.env.PERO_ACP_DSH_FILES === '1';
 const peroFilesLane = process.env.PERO_ACP_PERO_FILES === '1';
 const imageLane = peroFilesLane || process.env.PERO_ACP_PERO_IMAGES === '1';
-assert.ok(!imageLane || !filesLane, 'run image comparisons separately');
+assert.ok(!imageLane || (!filesLane && !goalLane), 'run image comparisons separately');
 assert.ok(dshPackage && (peroBinary || filesLane),
   'usage: node scripts/harness/compare-acp-alpha2.mjs <DSH package.json> <pero-agent-acp binary>');
-const manifest = JSON.parse(await readFile(dshPackage, 'utf8'));
+const peroOnly = imageLane && dshPackage === '-';
 const dshVersion = '0.2.3-alpha.2';
-assert.equal(manifest.name, '@deepseek-ai/dsh');
-assert.equal(manifest.version, dshVersion);
-const dshEntry = resolve(dirname(dshPackage), manifest.bin.dsh);
+const dshEntry = peroOnly ? undefined : await (async () => {
+  const manifest = JSON.parse(await readFile(dshPackage, 'utf8'));
+  assert.equal(manifest.name, '@deepseek-ai/dsh');
+  assert.equal(manifest.version, dshVersion);
+  return resolve(dirname(dshPackage), manifest.bin.dsh);
+})();
 const root = await realpath(await mkdtemp(join(tmpdir(), 'pero-dsh-acp-')));
 const timeoutMillis = 15000;
 const signedLane = process.env.PERO_ACP_SIGNED === '1';
@@ -381,7 +384,7 @@ try {
       ? await comparePeroImages({root, peroBinary: resolve(peroBinary), withAgent, fixture: filesFixture, files: peroFilesLane, key})
       : await compareDSHFiles({root, dshEntry, key, withAgent, fixture: filesFixture});
     assert.deepEqual(fixtureErrors, []);
-    assert.equal(providerRequests, imageLane && !peroFilesLane ? 2 : 7);
+    assert.equal(providerRequests, peroFilesLane ? 12 : imageLane ? 2 : 7);
     console.log(JSON.stringify({dshVersion, providerRequests, ...result}, null, 2));
   } else {
     const engines = [

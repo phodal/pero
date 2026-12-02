@@ -10,6 +10,9 @@ go_library(
         "image_input.go",
         "messages.go",
         "messages_files.go",
+        "messages_files_cache.go",
+        "messages_files_lock_unix.go",
+        "messages_files_lock_windows.go",
         "messages_files_reclaim.go",
         "provider_errors.go",
         "request_encode.go",
@@ -30,7 +33,57 @@ go_library(
         "@com_github_openai_openai_go_v3//packages/respjson",
         "@com_github_openai_openai_go_v3//packages/ssestream",
         "@com_github_openai_openai_go_v3//responses",
-    ],
+    ] + select({
+        "@rules_go//go/platform:aix": [
+            "@org_golang_x_sys//unix",
+        ],
+        "@rules_go//go/platform:android": [
+            "@org_golang_x_sys//unix",
+        ],
+        "@rules_go//go/platform:darwin": [
+            "@org_golang_x_sys//unix",
+        ],
+        "@rules_go//go/platform:dragonfly": [
+            "@org_golang_x_sys//unix",
+        ],
+        "@rules_go//go/platform:freebsd": [
+            "@org_golang_x_sys//unix",
+        ],
+        "@rules_go//go/platform:illumos": [
+            "@org_golang_x_sys//unix",
+        ],
+        "@rules_go//go/platform:ios": [
+            "@org_golang_x_sys//unix",
+        ],
+        "@rules_go//go/platform:js": [
+            "@org_golang_x_sys//unix",
+        ],
+        "@rules_go//go/platform:linux": [
+            "@org_golang_x_sys//unix",
+        ],
+        "@rules_go//go/platform:netbsd": [
+            "@org_golang_x_sys//unix",
+        ],
+        "@rules_go//go/platform:openbsd": [
+            "@org_golang_x_sys//unix",
+        ],
+        "@rules_go//go/platform:osx": [
+            "@org_golang_x_sys//unix",
+        ],
+        "@rules_go//go/platform:plan9": [
+            "@org_golang_x_sys//unix",
+        ],
+        "@rules_go//go/platform:qnx": [
+            "@org_golang_x_sys//unix",
+        ],
+        "@rules_go//go/platform:solaris": [
+            "@org_golang_x_sys//unix",
+        ],
+        "@rules_go//go/platform:windows": [
+            "@org_golang_x_sys//windows",
+        ],
+        "//conditions:default": [],
+    }),
 )
 
 go_test(
@@ -41,6 +94,7 @@ go_test(
         "deadline_test.go",
         "image_input_test.go",
         "messages_files_batch_test.go",
+        "messages_files_cache_test.go",
         "messages_files_reclaim_test.go",
         "messages_test.go",
         "responses_test.go",
