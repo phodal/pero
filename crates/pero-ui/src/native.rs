@@ -586,6 +586,7 @@ pub fn run() -> anyhow::Result<()> {
             })
         })
         .expect("native workbench window");
+        crate::terminal::install(&view, cx);
         #[cfg(target_os = "macos")]
         crate::native_desktop_chooser::install(&view, cx);
         #[cfg(target_os = "macos")]
