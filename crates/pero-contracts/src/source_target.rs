@@ -506,11 +506,45 @@ mod tests {
         assert!(prompt.contains("Do not commit or push."));
         assert_eq!(plan.citation().line, Some(2));
         assert_eq!(plan.citation().end_line, Some(4));
-        let outline = PlanOutline::parse("# Ship the seam\n\nKeep one owner.\n\n- [x] Name the type\n- [ ] Call it\n");
-        assert_eq!(outline.title, "Ship the seam");
-        assert_eq!(outline.overview, "Keep one owner.");
-        assert_eq!(outline.done(), 1);
-        assert_eq!(outline.todos.len(), 2);
-        assert!(!outline.todos[1].done);
+    }
+
+    #[test]
+    fn a_plan_outline_reads_the_title_overview_and_step_status() {
+        for (body, title, overview, steps) in [
+            (
+                "# Ship the seam\n\nKeep one owner.\n\n- [x] Name the type\n- [ ] Call it\n",
+                "Ship the seam",
+                "Keep one owner.",
+                vec![("Name the type", true), ("Call it", false)],
+            ),
+            (
+                "Plan the work\n\n  - [X] Upper case\n  - [ ]   Spaced  \n",
+                "",
+                "Plan the work",
+                vec![("Upper case", true), ("Spaced", false)],
+            ),
+            ("# Only a title\n", "Only a title", "", vec![]),
+            ("", "", "", vec![]),
+            (
+                "- [ ]   \n- [y] Skipped\n- [ ] Kept\n",
+                "",
+                "",
+                vec![("Kept", false)],
+            ),
+        ] {
+            let outline = PlanOutline::parse(body);
+            assert_eq!(outline.title, title, "{body:?}");
+            assert_eq!(outline.overview, overview, "{body:?}");
+            assert_eq!(
+                outline
+                    .todos
+                    .iter()
+                    .map(|todo| (todo.text.as_str(), todo.done))
+                    .collect::<Vec<_>>(),
+                steps,
+                "{body:?}"
+            );
+            assert_eq!(outline.done(), steps.iter().filter(|step| step.1).count());
+        }
     }
 }

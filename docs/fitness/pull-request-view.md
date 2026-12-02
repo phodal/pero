@@ -181,25 +181,36 @@ labels, and wraps long step text. The step list scrolls within the plan bar so
 long plans leave the document reader in view. The existing Execute button sends
 the plan path and body or reopens the previously created conversation.
 
-On macOS arm64, a Native Workbench fixture with a 464-character title kept
-Execute in bounds, sent the exact Markdown and relative path through Host to
-ACP, and reopened the same conversation without a second execution request.
-Electron at 1000 × 788 wrapped a long todo and updated progress from 1/2 to 2/2
-after the changed Markdown was reopened. Subsequent Execute actions sent the
-reopened document exactly and reused the same conversation. A separate 50-step
-fixture reached the last step and returned to the first while the reader kept
-its bounds and document identity. [Native receipt](../../test-results/plan-step-marker/native/result.json)
-· [Electron receipt](../../test-results/plan-step-marker/web/result.json)
-· [50 steps](../../test-results/plan-step-marker/long-list/result.json)
+`node tests/e2e/plan-step-marker.mjs` is the re-runnable suite for that
+behavior. It launches Electron at 1000 × 788 over a temp workspace and a
+scripted ACP peer, and fails on any renderer error. Workbench has no Open File
+entry point since `4455054d6` removed the general editing commands, so the suite
+opens each plan through the same Host `documents`/`open` command citations
+issue. It pins the plan snapshot (path, title, done/total and every step row)
+and the painted plan-bar, row and Execute bounds, then checks at the surface:
+a long step wraps and stays taller than a one-line step, reopening changed
+Markdown moves progress from 1/2 to 2/2 without a new document, Execute sends
+the exact reopened prompt over ACP and a second Execute reuses that
+conversation, and a 50-step plan scrolls to the last step and back while the
+reader keeps its bounds and document identity. Receipt and screenshots:
+[Electron](../../test-results/plan-step-marker/web/result.json),
+[wrapped outline](../../test-results/plan-step-marker/web/wrapped-outline.png),
+[50-step end](../../test-results/plan-step-marker/web/long-plan-end.png).
+The suite reads the `plan` and `planControls` diagnostics added to the
+Workbench snapshot; it does not read pixels or private state.
 
-An isolated Gallery build from `dad539f9` with the component changes reproduced
-the Clean draft, Clean complete and Default complete marker crops pixel for
-pixel. The Native Gallery exercised drag reorder, run, failure, retry and
-completion. Concurrent Fleet, Graph and Handoff edits blocked the initial
-shared checkout build. The final Gallery check passed after those edits landed.
-Native and Wasm Workbench builds and the four `source_target` contract tests
-passed. The Native and Electron execution receipts use scripted ACP peers.
+`PlanOutline::parse` is pinned by a table test in
+`crates/pero-contracts/src/source_target.rs` covering mixed markers, `[X]`,
+indented steps, missing titles, empty documents and skipped malformed rows,
+next to the existing prompt test. Wasm and Native Workbench builds pass.
+
+The Native 464-character title fixture, the isolated Gallery marker crops and
+the 50-step narrow-width run remain observations from the earlier one-off
+scripts; those scripts are not in the repository, so only the Electron suite
+above is reproducible. Native and Electron execution used scripted ACP peers.
 [Gallery comparison](../../test-results/plan-step-marker/gallery/marker-comparison.png)
+[Native receipt](../../test-results/plan-step-marker/native/result.json)
+
 
 ## Continuous reading and typography — 2026-11-13
 

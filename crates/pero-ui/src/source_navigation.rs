@@ -1,5 +1,8 @@
 //! Citations open an existing owner. They do not create a page per source kind.
-use crate::{app::Workbench, workspace::ConversationTab};
+use crate::{
+    app::Workbench,
+    workspace::{ConversationTab, WorkspaceItem},
+};
 use gpui_kit::{
     component::{Disableable, Sizable},
     gpui::*,
@@ -7,6 +10,7 @@ use gpui_kit::{
 use pero_agent_ui::{PlanStepMark, PlanStepMarker};
 use pero_contracts::{
     content_link::WorkspaceLink,
+    content_origin::ContentOrigin,
     source_target::{
         FileCitation, PlanOutline, PlanRef, SourceTarget, line_span, relative_path_of,
     },
@@ -291,7 +295,9 @@ impl Workbench {
                                 .text_color(muted)
                                 .child(todo.text),
                         )
+                        .child(self.view_bounds.plan.probe(format!("row-{index}")))
                 }))
+                .child(self.view_bounds.plan.probe("todos".into()))
         });
         div()
             .flex()
@@ -319,15 +325,47 @@ impl Workbench {
                             })),
                     )
                     .child(
-                        gpui_kit::component::button::Button::new("plan-execute")
-                            .small()
-                            .label(self.t("plan.execute"))
-                            .disabled(!connected)
-                            .on_click(cx.listener(move |this, _, _, cx| this.execute_plan(&path, cx))),
+                        div()
+                            .child(
+                                gpui_kit::component::button::Button::new("plan-execute")
+                                    .small()
+                                    .label(self.t("plan.execute"))
+                                    .disabled(!connected)
+                                    .on_click(cx.listener(move |this, _, _, cx| this.execute_plan(&path, cx))),
+                            )
+                            .child(self.view_bounds.plan.probe("execute".into())),
                     ),
             )
             .children(todos)
+            .child(self.view_bounds.plan.probe("bar".into()))
             .into_any_element()
+    }
+
+    /// What the plan bar shows for the plan open in a pane, so a suite can pin
+    /// the progress summary without reading pixels.
+    pub(crate) fn plan_snapshot(&self, cx: &App) -> serde_json::Value {
+        let Some(item) = self.navigation.current().cloned() else {
+            return serde_json::Value::Null;
+        };
+        let WorkspaceItem::Document { origin: ContentOrigin::File { path }, .. } = &item else {
+            return serde_json::Value::Null;
+        };
+        let Some(plan) = PlanRef::from_file(&self.workspace, path) else {
+            return serde_json::Value::Null;
+        };
+        let Some(pane) = self.pane_views.iter().find(|pane| pane.item == item) else {
+            return serde_json::Value::Null;
+        };
+        let reader = pane.view.read(cx);
+        let text = reader.draft(cx).unwrap_or_else(|| reader.document.source().to_owned());
+        let outline = PlanOutline::parse(&text);
+        serde_json::json!({
+            "path": plan.path(),
+            "title": outline.title,
+            "done": outline.done(),
+            "total": outline.todos.len(),
+            "rows": outline.todos.iter().map(|todo| serde_json::json!({"text": todo.text, "done": todo.done})).collect::<Vec<_>>(),
+        })
     }
 }
 

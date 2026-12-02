@@ -983,6 +983,8 @@ pub fn snapshot() -> String {
         value["webAddress"]=json!(ui.web_address.read(cx).value().as_ref());
         value["webEntryOpen"]=json!(ui.web_entry_open);
         value["documents"]=json!(ui.documents.iter().map(|open|json!({"item":open.item,"title":open.view.read(cx).document.title,"reader":open.view.read(cx).snapshot(cx)})).collect::<Vec<_>>());
+        value["plan"] = ui.plan_snapshot(cx);
+        value["planControls"] = ui.view_bounds.plan.snapshot();
         value["contentTabs"] = serde_json::json!(ui.navigation.items());
         value["pendingClose"]=serde_json::json!(&ui.pending_close);
         value["paneSurfaces"]=serde_json::json!(ui.pane_surfaces);
