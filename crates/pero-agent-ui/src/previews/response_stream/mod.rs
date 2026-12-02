@@ -8,11 +8,13 @@
 
 use std::sync::OnceLock;
 
-use gpui_kit::prelude::*;
-use gpui_kit::*;
+use crate::components::response_stream::ResponseStreamEvent;
 
-use super::gallery::Gallery;
-use crate::look::Look;
+mod art;
+mod snapshot;
+
+#[cfg(test)]
+mod tests;
 
 const TICK_MS: f32 = 50.;
 const WORD_MS: f32 = 90.;
@@ -20,7 +22,7 @@ const STOP_HOLD: f32 = 1_900.;
 const STEER_HOLD: f32 = 900.;
 const FAIL_HOLD: f32 = 2_600.;
 const DONE_HOLD: f32 = 5_200.;
-pub(crate) const WORD_FADE: f32 = 180.;
+const WORD_FADE: f32 = 180.;
 const CHIP_IN: f32 = 260.;
 const BEND_AT: usize = 274;
 const META_MS: f32 = 6_400.;
@@ -34,16 +36,16 @@ const SEEN_FAIL: u8 = 16;
 
 const LEAD: &str = "Roll the new billing page out in three steps. First, ship it behind a flag to the internal team for a week and watch the error rate and the time to first payment. Then open it to 10 % of new sign-ups, keeping the old page as the fallback, and compare conversion day by day. ";
 const SHORT: &str = "In short: flag it for the team, then 10 % of new sign-ups, then everyone once conversion holds for a full week. I'll draft the rollout checklist next.";
-pub(crate) const ASK: &str = "How should we roll out the new billing page?";
-pub(crate) const STEER_TEXT: &str = "Keep it shorter";
-pub(crate) const QUEUE_TEXT: &str = "Then draft the email to the finance team";
-pub(crate) const ERROR: &str = "Rate limit \u{2013} the model is busy. Retrying picks up from here.";
-pub(crate) const BEND_LABEL: &str = "Steered \u{00b7} Keep it shorter";
+const ASK: &str = "How should we roll out the new billing page?";
+const STEER_TEXT: &str = "Keep it shorter";
+const QUEUE_TEXT: &str = "Then draft the email to the finance team";
+const ERROR: &str = "Rate limit \u{2013} the model is busy. Retrying picks up from here.";
+const BEND_LABEL: &str = "Steered \u{00b7} Keep it shorter";
 
-pub(crate) const PIXEL_DELAY: [f32; 9] = [0., 120., 240., 120., 240., 360., 240., 360., 480.];
+const PIXEL_DELAY: [f32; 9] = [0., 120., 240., 120., 240., 360., 240., 360., 480.];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Phase {
+enum Phase {
     Streaming,
     Stopped,
     Failed,
@@ -51,29 +53,29 @@ pub(crate) enum Phase {
 }
 
 pub(crate) struct ResponseStreamState {
-    pub(super) auto: bool,
-    pub(crate) motion: f32,
-    pub(crate) pos: usize,
-    pub(crate) phase: Phase,
-    pub(crate) steer: bool,
-    pub(crate) queue: bool,
-    pub(crate) bend: bool,
-    pub(crate) hidden: bool,
-    pub(crate) copied: bool,
+    auto: bool,
+    motion: f32,
+    pos: usize,
+    phase: Phase,
+    steer: bool,
+    queue: bool,
+    bend: bool,
+    hidden: bool,
+    copied: bool,
     word_acc: f32,
     steer_left: f32,
     resume_left: f32,
     retry_left: f32,
     reset_left: f32,
     seen: u8,
-    pub(crate) born: Vec<f32>,
-    pub(crate) steer_at: f32,
-    pub(crate) queue_at: f32,
-    pub(crate) stop_at: f32,
+    born: Vec<f32>,
+    steer_at: f32,
+    queue_at: f32,
+    stop_at: f32,
 }
 
 impl ResponseStreamState {
-    pub(super) fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             auto: true,
             motion: 0.,
@@ -97,7 +99,7 @@ impl ResponseStreamState {
         }
     }
 
-    pub(super) fn tick(&mut self) {
+    pub(crate) fn tick(&mut self) {
         if !self.auto {
             return;
         }
@@ -178,11 +180,25 @@ impl ResponseStreamState {
         }
     }
 
-    pub(crate) fn pause(&mut self) {
+    pub(crate) fn apply(&mut self, event: &ResponseStreamEvent) {
+        match event {
+            ResponseStreamEvent::Pause => self.pause(),
+            ResponseStreamEvent::Stop => self.stop_now(),
+            ResponseStreamEvent::Continue => self.continue_now(),
+            ResponseStreamEvent::Retry => self.retry_now(),
+            ResponseStreamEvent::Dismiss => self.dismiss_now(),
+            ResponseStreamEvent::DropSteer => self.drop_steer(),
+            ResponseStreamEvent::DropQueue => self.drop_queue(),
+            ResponseStreamEvent::Regenerate => self.regenerate(),
+            ResponseStreamEvent::Copy => self.copy_now(),
+        }
+    }
+
+    fn pause(&mut self) {
         self.auto = false;
     }
 
-    pub(crate) fn stop_now(&mut self) {
+    fn stop_now(&mut self) {
         self.auto = false;
         if self.phase != Phase::Stopped {
             self.phase = Phase::Stopped;
@@ -190,37 +206,37 @@ impl ResponseStreamState {
         }
     }
 
-    pub(crate) fn continue_now(&mut self) {
+    fn continue_now(&mut self) {
         self.auto = false;
         self.phase = Phase::Streaming;
     }
 
-    pub(crate) fn retry_now(&mut self) {
+    fn retry_now(&mut self) {
         self.auto = false;
         self.phase = Phase::Streaming;
     }
 
-    pub(crate) fn dismiss_now(&mut self) {
+    fn dismiss_now(&mut self) {
         self.auto = false;
         self.hidden = true;
     }
 
-    pub(crate) fn drop_steer(&mut self) {
+    fn drop_steer(&mut self) {
         self.auto = false;
         self.steer = false;
     }
 
-    pub(crate) fn drop_queue(&mut self) {
+    fn drop_queue(&mut self) {
         self.auto = false;
         self.queue = false;
     }
 
-    pub(crate) fn regenerate(&mut self) {
+    fn regenerate(&mut self) {
         self.auto = false;
         self.reset_script();
     }
 
-    pub(crate) fn copy_now(&mut self) {
+    fn copy_now(&mut self) {
         self.auto = false;
         self.copied = true;
     }
@@ -246,13 +262,11 @@ impl ResponseStreamState {
     }
 }
 
-pub(crate) fn hue(color: u32) -> Hsla {
-    rgba(color).into()
-}
-
-pub(crate) fn words() -> &'static [String] {
+fn words() -> &'static [String] {
     static WORDS: OnceLock<Vec<String>> = OnceLock::new();
-    WORDS.get_or_init(|| split_words(&format!("{LEAD}{SHORT}"))).as_slice()
+    WORDS
+        .get_or_init(|| split_words(&format!("{LEAD}{SHORT}")))
+        .as_slice()
 }
 
 fn split_words(text: &str) -> Vec<String> {
@@ -292,14 +306,21 @@ fn lead_count() -> usize {
 fn gates(total: usize, lead: usize) -> (usize, usize, usize, usize, usize) {
     let stop = (total as f32 * 0.4).round() as usize;
     let steer = (lead as f32 * 0.78).round() as usize;
-    (stop, steer, lead, lead + 6, (total as f32 * 0.86).round() as usize)
+    (
+        stop,
+        steer,
+        lead,
+        lead + 6,
+        (total as f32 * 0.86).round() as usize,
+    )
 }
 
+#[cfg(test)]
 fn prefix(pos: usize) -> String {
     words().iter().take(pos).cloned().collect()
 }
 
-pub(crate) fn head_end(pos: usize, bend: bool) -> Option<usize> {
+fn head_end(pos: usize, bend: bool) -> Option<usize> {
     if !bend {
         return None;
     }
@@ -334,8 +355,12 @@ fn token_label(n: u32) -> String {
     }
 }
 
-pub(crate) fn meta_line() -> String {
-    format!("{} \u{00b7} {}", clock_label(META_MS), token_label(META_TOKENS))
+fn meta_line() -> String {
+    format!(
+        "{} \u{00b7} {}",
+        clock_label(META_MS),
+        token_label(META_TOKENS)
+    )
 }
 
 fn bez(t: f32, x1: f32, y1: f32, x2: f32, y2: f32) -> f32 {
@@ -366,7 +391,7 @@ fn ease_chip(t: f32) -> f32 {
     bez(t, 0.22, 1., 0.36, 1.)
 }
 
-pub(crate) fn word_fade(age: f32) -> f32 {
+fn word_fade(age: f32) -> f32 {
     if age >= WORD_FADE {
         1.
     } else {
@@ -374,7 +399,7 @@ pub(crate) fn word_fade(age: f32) -> f32 {
     }
 }
 
-pub(crate) fn rise(age: f32) -> f32 {
+fn rise(age: f32) -> f32 {
     ease_chip((age / CHIP_IN).clamp(0., 1.)).max(0.001)
 }
 
@@ -383,12 +408,12 @@ fn wave(t: f32) -> f32 {
     ease_io(half)
 }
 
-pub(crate) fn caret_opacity(motion: f32) -> f32 {
+fn caret_opacity(motion: f32) -> f32 {
     let t = motion.rem_euclid(1_100.) / 1_100.;
     1. - 0.65 * wave(t)
 }
 
-pub(crate) fn pixel_opacity(delay: f32, motion: f32) -> f32 {
+fn pixel_opacity(delay: f32, motion: f32) -> f32 {
     let local = motion - delay;
     if local < 0. {
         return 1.;
@@ -397,13 +422,13 @@ pub(crate) fn pixel_opacity(delay: f32, motion: f32) -> f32 {
     1. - 0.8 * wave(t)
 }
 
-pub(crate) fn shine_opacity(motion: f32) -> f32 {
+fn shine_opacity(motion: f32) -> f32 {
     let t = motion.rem_euclid(1_800.) / 1_800.;
     let tri = if t < 0.5 { t / 0.5 } else { (1. - t) / 0.5 };
     0.45 + 0.55 * (1. - tri)
 }
 
-pub(crate) fn mark_bits(id: &str) -> [bool; 9] {
+fn mark_bits(id: &str) -> [bool; 9] {
     let mut hash: u32 = 0;
     for ch in id.chars() {
         hash = hash.wrapping_mul(31).wrapping_add(ch as u32);
@@ -427,110 +452,4 @@ pub(crate) fn mark_bits(id: &str) -> [bool; 9] {
         hash = hash.wrapping_mul(1_103_515_245).wrapping_add(12_345);
     }
     [true, false, true, false, true, false, true, false, true]
-}
-
-
-pub(super) fn response_stream_view(
-    state: &ResponseStreamState,
-    look: Look,
-    cx: &mut Context<Gallery>,
-) -> AnyElement {
-    crate::response_stream_draw::view(state, look, cx)
-}
-
-#[cfg(test)]
-mod clock {
-    use super::{
-        gates, head_end, lead_count, mark_bits, meta_line, prefix, words, Phase, ResponseStreamState,
-        BEND_AT, LEAD,
-    };
-
-    fn at(ms: f32) -> ResponseStreamState {
-        let mut state = ResponseStreamState::new();
-        let steps = (ms / 50.).round() as i32;
-        for _ in 0..steps {
-            state.tick();
-        }
-        state
-    }
-
-    #[test]
-    fn demo_clock_matches_the_web_script() {
-        assert_eq!(LEAD.len(), BEND_AT);
-        assert_eq!(words().len(), 83);
-        assert_eq!(lead_count(), 55);
-        assert_eq!(gates(83, 55), (33, 43, 55, 61, 71));
-        assert_eq!(
-            mark_bits("atlas"),
-            [false, false, false, true, false, true, true, true, true]
-        );
-        assert_eq!(meta_line(), "6.4s \u{00b7} 182 tokens");
-
-        let thinking = at(50.);
-        assert_eq!(thinking.pos, 0);
-        assert_eq!(thinking.phase, Phase::Streaming);
-
-        let first = at(100.);
-        assert_eq!(first.pos, 1);
-        assert!(prefix(first.pos).starts_with("Roll "));
-
-        let stopped = at(3_000.);
-        assert_eq!(stopped.phase, Phase::Stopped);
-        assert_eq!(stopped.pos, 33);
-        assert!(prefix(stopped.pos).ends_with("payment. "));
-        assert!(!stopped.steer);
-
-        let resumed = at(4_900.);
-        assert_eq!(resumed.phase, Phase::Streaming);
-        assert_eq!(resumed.pos, 33);
-
-        let steered = at(5_800.);
-        assert!(steered.steer);
-        assert!(!steered.queue);
-        assert!(prefix(steered.pos).ends_with("keeping "));
-
-        let bent = at(6_900.);
-        assert!(bent.bend);
-        assert!(bent.steer);
-        assert_eq!(prefix(bent.pos).len(), BEND_AT);
-        assert!(head_end(bent.pos, bent.bend).is_none());
-
-        let queued = at(7_450.);
-        assert!(queued.steer && queued.queue);
-        assert!(head_end(queued.pos, queued.bend).is_some());
-
-        let steered_off = at(7_800.);
-        assert!(!steered_off.steer);
-        assert!(steered_off.queue);
-        assert_eq!(steered_off.pos, 65);
-
-        let failed = at(8_350.);
-        assert_eq!(failed.phase, Phase::Failed);
-        assert_eq!(failed.pos, 71);
-        assert!(failed.queue);
-
-        let retried = at(10_950.);
-        assert_eq!(retried.phase, Phase::Streaming);
-        assert_eq!(retried.pos, 71);
-
-        let done = at(12_050.);
-        assert_eq!(done.phase, Phase::Done);
-        assert_eq!(done.pos, 83);
-        assert!(prefix(done.pos).ends_with("next."));
-        assert!(done.queue);
-        assert!(done.bend);
-
-        let reset = at(17_250.);
-        assert_eq!(reset.pos, 0);
-        assert_eq!(reset.phase, Phase::Streaming);
-        assert!(!reset.steer && !reset.queue && !reset.bend);
-
-        let mut paused = at(1_000.);
-        let pos = paused.pos;
-        let motion = paused.motion;
-        paused.auto = false;
-        paused.tick();
-        assert_eq!(paused.pos, pos);
-        assert_eq!(paused.motion, motion);
-    }
 }

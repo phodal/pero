@@ -99,16 +99,23 @@ fn hue(color: u32) -> Hsla {
 }
 
 fn glyph(size: f32, draw: impl Fn(Bounds<Pixels>, &mut Window) + 'static) -> AnyElement {
-    canvas(move |_, _, _| {}, move |bounds, _, window, _| draw(bounds, window))
-        .size(px(size))
-        .flex_shrink_0()
-        .into_any_element()
+    canvas(
+        move |_, _, _| {},
+        move |bounds, _, window, _| draw(bounds, window),
+    )
+    .size(px(size))
+    .flex_shrink_0()
+    .into_any_element()
 }
 
 fn fit(bounds: Bounds<Pixels>, vw: f32, vh: f32) -> (f32, f32, f32) {
     let w = bounds.size.width.as_f32();
     let h = bounds.size.height.as_f32();
-    let s = if vw <= 0. || vh <= 0. { 1. } else { (w / vw).min(h / vh) };
+    let s = if vw <= 0. || vh <= 0. {
+        1.
+    } else {
+        (w / vw).min(h / vh)
+    };
     (
         bounds.origin.x.as_f32() + (w - vw * s) * 0.5,
         bounds.origin.y.as_f32() + (h - vh * s) * 0.5,
@@ -143,7 +150,11 @@ fn paint_gemini(bounds: Bounds<Pixels>, window: &mut Window) {
 fn paint_gmail(bounds: Bounds<Pixels>, window: &mut Window) {
     let (ox, oy, s) = fit(bounds, 56.4108, 44.8722);
     let at = move |x: f32, y: f32| point(px(ox + x * s), px(oy + y * s));
-    for (d, color) in [(MAIL_RIGHT, 0x0ebc5fff), (MAIL_LEFT, 0xfc413dff), (MAIL_FLAP, 0xfc413dff)] {
+    for (d, color) in [
+        (MAIL_RIGHT, 0x0ebc5fff),
+        (MAIL_LEFT, 0xfc413dff),
+        (MAIL_FLAP, 0xfc413dff),
+    ] {
         let mut path = fill_pen();
         trace(&mut path, d, &at, s);
         paint(path, hue(color), window);
@@ -195,14 +206,26 @@ fn paint(path: PathBuilder, color: impl Into<Background>, window: &mut Window) {
     }
 }
 
-fn round_rect(path: &mut PathBuilder, x: f32, y: f32, w: f32, h: f32, r: f32, at: &impl Fn(f32, f32) -> Point<Pixels>) {
+fn round_rect(
+    path: &mut PathBuilder,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    r: f32,
+    at: &impl Fn(f32, f32) -> Point<Pixels>,
+) {
     let r = r.min(w * 0.5).min(h * 0.5);
     let k = r * 0.552_284_8;
     path.move_to(at(x + r, y));
     path.line_to(at(x + w - r, y));
     path.cubic_bezier_to(at(x + w, y + r), at(x + w - r + k, y), at(x + w, y + r - k));
     path.line_to(at(x + w, y + h - r));
-    path.cubic_bezier_to(at(x + w - r, y + h), at(x + w, y + h - r + k), at(x + w - r + k, y + h));
+    path.cubic_bezier_to(
+        at(x + w - r, y + h),
+        at(x + w, y + h - r + k),
+        at(x + w - r + k, y + h),
+    );
     path.line_to(at(x + r, y + h));
     path.cubic_bezier_to(at(x, y + h - r), at(x + r - k, y + h), at(x, y + h - r + k));
     path.line_to(at(x, y + r));
@@ -210,7 +233,16 @@ fn round_rect(path: &mut PathBuilder, x: f32, y: f32, w: f32, h: f32, r: f32, at
     path.close();
 }
 
-fn quad(path: &mut PathBuilder, at: &impl Fn(f32, f32) -> Point<Pixels>, x0: f32, y0: f32, qx: f32, qy: f32, x: f32, y: f32) {
+fn quad(
+    path: &mut PathBuilder,
+    at: &impl Fn(f32, f32) -> Point<Pixels>,
+    x0: f32,
+    y0: f32,
+    qx: f32,
+    qy: f32,
+    x: f32,
+    y: f32,
+) {
     let c1x = x0 + (qx - x0) * (2. / 3.);
     let c1y = y0 + (qy - y0) * (2. / 3.);
     let c2x = x + (qx - x) * (2. / 3.);
@@ -316,7 +348,8 @@ fn trace(path: &mut PathBuilder, d: &str, at: &impl Fn(f32, f32) -> Point<Pixels
             b'C' | b'c' => {
                 while let Some((nums, n)) = read_n(b, i, 6) {
                     i = n;
-                    let (x1, y1, x2, y2, x, y) = (nums[0], nums[1], nums[2], nums[3], nums[4], nums[5]);
+                    let (x1, y1, x2, y2, x, y) =
+                        (nums[0], nums[1], nums[2], nums[3], nums[4], nums[5]);
                     let (c1x, c1y, c2x, c2y, ex, ey) = if rel {
                         (cx + x1, cy + y1, cx + x2, cy + y2, cx + x, cy + y)
                     } else {
@@ -334,8 +367,16 @@ fn trace(path: &mut PathBuilder, d: &str, at: &impl Fn(f32, f32) -> Point<Pixels
                 while let Some((nums, n)) = read_n(b, i, 4) {
                     i = n;
                     let (x2, y2, x, y) = (nums[0], nums[1], nums[2], nums[3]);
-                    let (c1x, c1y) = if smooth_c { (2. * cx - lx, 2. * cy - ly) } else { (cx, cy) };
-                    let (c2x, c2y, ex, ey) = if rel { (cx + x2, cy + y2, cx + x, cy + y) } else { (x2, y2, x, y) };
+                    let (c1x, c1y) = if smooth_c {
+                        (2. * cx - lx, 2. * cy - ly)
+                    } else {
+                        (cx, cy)
+                    };
+                    let (c2x, c2y, ex, ey) = if rel {
+                        (cx + x2, cy + y2, cx + x, cy + y)
+                    } else {
+                        (x2, y2, x, y)
+                    };
                     path.cubic_bezier_to(at(ex, ey), at(c1x, c1y), at(c2x, c2y));
                     cx = ex;
                     cy = ey;
@@ -348,7 +389,11 @@ fn trace(path: &mut PathBuilder, d: &str, at: &impl Fn(f32, f32) -> Point<Pixels
                 while let Some((nums, n)) = read_n(b, i, 4) {
                     i = n;
                     let (x1, y1, x, y) = (nums[0], nums[1], nums[2], nums[3]);
-                    let (cpx, cpy, ex, ey) = if rel { (cx + x1, cy + y1, cx + x, cy + y) } else { (x1, y1, x, y) };
+                    let (cpx, cpy, ex, ey) = if rel {
+                        (cx + x1, cy + y1, cx + x, cy + y)
+                    } else {
+                        (x1, y1, x, y)
+                    };
                     quad(path, at, cx, cy, cpx, cpy, ex, ey);
                     qx = cpx;
                     qy = cpy;
@@ -363,7 +408,11 @@ fn trace(path: &mut PathBuilder, d: &str, at: &impl Fn(f32, f32) -> Point<Pixels
                 while let Some((x, y, n)) = read2(b, i) {
                     i = n;
                     let (ex, ey) = if rel { (cx + x, cy + y) } else { (x, y) };
-                    let (cpx, cpy) = if smooth_q { (2. * cx - qx, 2. * cy - qy) } else { (cx, cy) };
+                    let (cpx, cpy) = if smooth_q {
+                        (2. * cx - qx, 2. * cy - qy)
+                    } else {
+                        (cx, cy)
+                    };
                     quad(path, at, cx, cy, cpx, cpy, ex, ey);
                     qx = cpx;
                     qy = cpy;
@@ -377,8 +426,15 @@ fn trace(path: &mut PathBuilder, d: &str, at: &impl Fn(f32, f32) -> Point<Pixels
             b'A' | b'a' => {
                 while let Some((nums, n)) = read_n(b, i, 7) {
                     i = n;
-                    let (rx, ry, phi, large, sweep, x, y) =
-                        (nums[0], nums[1], nums[2], nums[3] >= 0.5, nums[4] >= 0.5, nums[5], nums[6]);
+                    let (rx, ry, phi, large, sweep, x, y) = (
+                        nums[0],
+                        nums[1],
+                        nums[2],
+                        nums[3] >= 0.5,
+                        nums[4] >= 0.5,
+                        nums[5],
+                        nums[6],
+                    );
                     let (ex, ey) = if rel { (cx + x, cy + y) } else { (x, y) };
                     if (cx - ex).abs() < 1e-4 && (cy - ey).abs() < 1e-4 {
                     } else if rx.abs() < 1e-4 || ry.abs() < 1e-4 {

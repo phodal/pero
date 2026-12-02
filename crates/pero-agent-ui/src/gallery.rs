@@ -71,20 +71,29 @@ use super::mission_control::{mission_control_view, MissionControlState};
 use super::mission_timeline::{mission_timeline_view, MissionTimelineState};
 use super::model_router::{model_router_view, ModelRouterState};
 use super::parallel_attempts::{parallel_attempts_view, ParallelAttemptsState};
-use super::permission_request::{permission_request_view, PermissionRequestState};
+use crate::{
+    components::permission_request::PermissionRequestCard,
+    previews::permission_request::PermissionRequestState,
+};
 use super::petri_net::{petri_net_view, PetriNetState};
 use super::plan_vs_actual::{plan_vs_actual_view, PlanVsActualState};
 use super::rate_limit_planner::{rate_limit_planner_view, RateLimitPlannerState};
 use super::reasoning_summary::{reasoning_summary_view, ReasoningSummaryState};
 use super::recap::{recap_view, RecapState};
 use super::repo_map::{repo_map_view, RepoMapState};
-use super::response_stream::{response_stream_view, ResponseStreamState};
+use crate::{
+    components::response_stream::ResponseStream,
+    previews::response_stream::ResponseStreamState,
+};
 use super::review_center::{review_center_view, ReviewCenterState};
 use super::root_cause_tree::{root_cause_tree_view, RootCauseTreeState};
-use super::run_controls::{apply_run_action, run_controls_view, RunAction, RunControlsState};
+use crate::{
+    components::run_controls::{RunAction, RunControls, RunControlsEvent},
+    previews::run_controls::{KeyEffect, RunControlsState, composer_field},
+};
 use super::run_inspector::{run_inspector_view, RunInspectorState};
 use super::run_window::{run_window_view, RunWindowState};
-use super::running::{running_view, RunningState};
+use crate::{components::running_now::RunningNow, previews::running_now::RunningState};
 use super::scheduled_runs::{scheduled_runs_view, ScheduledRunsState};
 use super::steering::{steering_view, SteeringState};
 use super::timesplit::{timesplit_view, TimeSplitState};
@@ -214,7 +223,7 @@ impl Gallery {
                     } else {
                         RunAction::Steer
                     };
-                    apply_run_action(gallery, action, window, cx);
+                    gallery.apply_run_action(action, window, cx);
                 }
                 InputEvent::Change => cx.notify(),
                 _ => {}
@@ -419,6 +428,57 @@ impl Gallery {
         }
     }
 
+    fn apply_run_action(&mut self, action: RunAction, window: &mut Window, cx: &mut Context<Self>) {
+        let draft = self.run_controls_input.read(cx).value();
+        if self.run_controls.apply(action, &draft) {
+            self.run_controls_input
+                .update(cx, |input, cx| input.set_value("", window, cx));
+        }
+        cx.notify();
+    }
+
+    fn apply_run_controls_event(
+        &mut self,
+        event: &RunControlsEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match *event {
+            RunControlsEvent::Press => self.run_controls.nudge(),
+            RunControlsEvent::ClickBackground => {
+                self.run_controls.nudge();
+                self.run_controls.close_menu();
+            }
+            RunControlsEvent::Key(key) => match self.run_controls.key_down(key) {
+                KeyEffect::Bubble => {}
+                KeyEffect::Consume => cx.stop_propagation(),
+                KeyEffect::Queue => {
+                    cx.stop_propagation();
+                    self.apply_run_action(RunAction::Queue, window, cx);
+                    return;
+                }
+            },
+            RunControlsEvent::ScrollLog(delta) => self.run_controls.on_log_scroll(delta),
+            RunControlsEvent::Action(action) => {
+                self.apply_run_action(action, window, cx);
+                return;
+            }
+            RunControlsEvent::Dismiss => self.run_controls.dismiss(),
+            RunControlsEvent::FocusComposer => {
+                self.run_controls_input
+                    .read(cx)
+                    .focus_handle(cx)
+                    .focus(window, cx);
+                return;
+            }
+            RunControlsEvent::RemoveQueued(id) => self.run_controls.unqueue(id),
+            RunControlsEvent::SelectMode(mode) => self.run_controls.set_mode(mode),
+            RunControlsEvent::TogglePermissions => self.run_controls.toggle_menu(),
+            RunControlsEvent::SelectPermission(permission) => self.run_controls.set_perm(permission),
+        }
+        cx.notify();
+    }
+
     fn sync_run_controls_placeholder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let want = self.run_controls.composer_placeholder();
         if self.run_controls_hint == want {
@@ -558,7 +618,14 @@ impl Gallery {
                         cx.notify();
                     })),
             ),
-            "running-now" => running_view(self, self.look, cx),
+            "running-now" => {
+                RunningNow::new(self.running.snapshot(self.look, cx.reduce_motion()), self.look)
+                    .on_event(cx.listener(|gallery, event, _, cx| {
+                        gallery.running.apply(event);
+                        cx.notify();
+                    }))
+                    .into_any_element()
+            }
             "run-transit" => transit_view(self, cx),
             "token-budget" => budget_view(self, cx),
             "latency-range" => latency_view(self, cx),
@@ -633,7 +700,12 @@ impl Gallery {
             "model-router" => model_router_view(&self.model_router, self.look, cx),
             "parallel-attempts" => parallel_attempts_view(&self.parallel_attempts, self.look, cx),
             "permission-request" => {
-                permission_request_view(&self.permission_request, self.look, cx)
+                PermissionRequestCard::new(self.permission_request.snapshot(self.look), self.look)
+                    .on_event(cx.listener(|gallery, event, _, cx| {
+                        gallery.permission_request.apply(event);
+                        cx.notify();
+                    }))
+                    .into_any_element()
             }
             "petri-net" => petri_net_view(&self.petri_net, self.look, cx),
             "plan-vs-actual" => plan_vs_actual_view(&self.plan_vs_actual, self.look, cx),
@@ -642,11 +714,24 @@ impl Gallery {
             }
             "reasoning-summary" => reasoning_summary_view(&self.reasoning_summary, self.look, cx),
             "repo-map" => repo_map_view(&self.repo_map, self.look, cx),
-            "response-stream" => response_stream_view(&self.response_stream, self.look, cx),
+            "response-stream" => {
+                ResponseStream::new(self.response_stream.snapshot(self.look), self.look)
+                    .on_event(cx.listener(|gallery, event, _, cx| {
+                        gallery.response_stream.apply(event);
+                        cx.notify();
+                    }))
+                    .into_any_element()
+            }
             "review-center" => review_center_view(&self.review_center, self.look, cx),
             "root-cause-tree" => root_cause_tree_view(&self.root_cause_tree, self.look, cx),
             "run-controls" => {
-                run_controls_view(&self.run_controls, &self.run_controls_input, self.look, cx)
+                let field = composer_field(&self.run_controls_input, self.look);
+                let has_draft = !self.run_controls_input.read(cx).value().trim().is_empty();
+                RunControls::new(self.run_controls.snapshot(field, has_draft), self.look)
+                    .on_event(cx.listener(|gallery, event, window, cx| {
+                        gallery.apply_run_controls_event(event, window, cx);
+                    }))
+                    .into_any_element()
             }
             "scheduled-runs" => scheduled_runs_view(&self.scheduled_runs, self.look, cx),
             "token-flow" => token_flow_view(&self.token_flow, self.look, cx),

@@ -7,6 +7,7 @@ use std::rc::Rc;
 
 use gpui_kit::prelude::*;
 use gpui_kit::*;
+use pero_agent_ui::{ToolCallHeading, ToolCallText};
 
 use crate::look::Look;
 
@@ -360,21 +361,38 @@ fn call_view(card: &ToolCallCard, call: &ToolCall, full: f32, tone: &Tone) -> An
                 .min_h(px(44.))
                 .flex()
                 .items_center()
-                .gap(px(10.))
                 .pl(px(if tone.clean { 14. } else { 9. }))
                 .pr(px(if tone.clean { 14. } else { 10. }))
                 .py(px(if tone.clean { 0. } else { 8. }))
                 .cursor_pointer()
                 .hover(move |el| el.bg(hover))
                 .on_click(card.click(ToolCallEvent::ToggleCall(call.id.clone())))
-                .child(card_icon(call.icon, tone))
-                .child(card_main(call, tone))
-                .child(card_status(call, &card.snapshot, tone))
-                .child(chevron(
-                    angle,
-                    tone.clean,
-                    hue(if tone.clean { tone.icon } else { tone.muted }),
-                )),
+                .child(ToolCallHeading {
+                    icon: Some(card_icon(call.icon, tone)),
+                    primary: ToolCallText {
+                        text: call.name.clone(),
+                        size: px(tone.name),
+                        line_height: px(if tone.clean { 20. } else { 17.5 }),
+                        color: hue(if tone.clean { tone.strong } else { tone.ink }),
+                        font_family: Some("Menlo".into()),
+                        weight: FontWeight::MEDIUM,
+                    },
+                    detail: Some(ToolCallText {
+                        text: call.summary.clone(),
+                        size: px(tone.summary),
+                        line_height: px(if tone.clean { 20. } else { 18.9 }),
+                        color: hue(tone.text),
+                        font_family: None,
+                        weight: FontWeight::NORMAL,
+                    }),
+                    status: Some(card_status(call, &card.snapshot, tone)),
+                    disclosure: chevron(
+                        angle,
+                        tone.clean,
+                        hue(if tone.clean { tone.icon } else { tone.muted }),
+                    ),
+                    gap: px(10.),
+                }),
         )
         .child(
             div()
@@ -411,42 +429,6 @@ fn card_icon(icon: ToolCallIcon, tone: &Tone) -> AnyElement {
                 .inset(),
         ])
         .child(mark)
-        .into_any_element()
-}
-
-fn card_main(call: &ToolCall, tone: &Tone) -> AnyElement {
-    div()
-        .flex_1()
-        .min_w(px(0.))
-        .flex()
-        .items_baseline()
-        .gap(px(8.))
-        .child(
-            div()
-                .max_w(relative(0.55))
-                .min_w(px(0.))
-                .overflow_hidden()
-                .whitespace_nowrap()
-                .text_ellipsis()
-                .font_family("Menlo")
-                .text_size(px(tone.name))
-                .line_height(px(if tone.clean { 20. } else { 17.5 }))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(hue(if tone.clean { tone.strong } else { tone.ink }))
-                .child(call.name.clone()),
-        )
-        .child(
-            div()
-                .flex_1()
-                .min_w(px(0.))
-                .overflow_hidden()
-                .whitespace_nowrap()
-                .text_ellipsis()
-                .text_size(px(tone.summary))
-                .line_height(px(if tone.clean { 20. } else { 18.9 }))
-                .text_color(hue(tone.text))
-                .child(call.summary.clone()),
-        )
         .into_any_element()
 }
 

@@ -563,7 +563,7 @@ pub(crate) fn elapsed_label(ms: f64) -> String {
 }
 
 fn clock_label(ms: f64) -> String {
-    let civil = super::permission_request::civil_from_ms(ms.round() as i64);
+    let civil = crate::previews::permission_request::civil_from_ms(ms.round() as i64);
     let pm = civil.hour >= 12;
     let h = match civil.hour % 12 {
         0 => 12,

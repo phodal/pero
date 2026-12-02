@@ -1,5 +1,6 @@
 use gpui_kit::prelude::*;
 use gpui_kit::*;
+use pero_agent_ui::{PlanStepMark, PlanStepMarker};
 
 use super::{
     AgentPlanEvent, AgentPlanSnapshot, Phase, PlanEvents, PlanRow,
@@ -211,37 +212,16 @@ fn marker(step: &PlanRow, index: usize, draft: bool, sk: &Skin) -> AnyElement {
     } else {
         (sk.card, sk.muted, Vec::new())
     };
-    let mut mark = div()
-        .size(px(20.))
-        .rounded_full()
-        .flex()
-        .items_center()
-        .justify_center()
-        .flex_none()
-        .ml(px(if sk.clean { 0. } else { 1. }))
-        .mr(px(if sk.clean { 0. } else { 1. }))
-        .bg(bg)
-        .text_color(color)
-        .text_size(px(11.))
-        .line_height(px(11.))
-        .font_weight(FontWeight::MEDIUM)
-        .font_features(nums());
-    if !shadow.is_empty() {
-        mark = mark.shadow(shadow);
-    }
-    if phase == Phase::Skipped && !draft {
-        mark = mark.border_1().border_dashed().border_color(sk.faint);
-    }
-    let glyph_el = if pending {
-        div().line_height(px(11.)).child(format!("{}", index + 1)).into_any_element()
+    let mark = if pending {
+        PlanStepMark::Number(index + 1)
     } else if phase == Phase::Active {
-        pop(
+        PlanStepMark::Glyph(pop(
             format!("ap-spinbox-{}", step.id),
             if sk.clean { 14. } else { 13. },
             spinner(&format!("s{}", step.id), if sk.clean { 1.4 } else { 1.7 }, color),
-        )
+        ))
     } else if phase == Phase::Done {
-        pop(
+        PlanStepMark::Glyph(pop(
             format!("ap-check-{}", step.id),
             if sk.clean { 12. } else { 11. },
             glyph(
@@ -251,21 +231,29 @@ fn marker(step: &PlanRow, index: usize, draft: bool, sk: &Skin) -> AnyElement {
                 color,
                 step.check_reveal,
             ),
-        )
+        ))
     } else if phase == Phase::Failed {
-        pop(
+        PlanStepMark::Glyph(pop(
             format!("ap-bang-{}", step.id),
             if sk.clean { 12. } else { 11. },
             glyph(Mark::Bang(4.2, 8.6, 11.6), if sk.clean { 1.6 } else { 1.9 }, color, color, 1.),
-        )
+        ))
     } else {
-        pop(
+        PlanStepMark::Glyph(pop(
             format!("ap-skip-{}", step.id),
             if sk.clean { 12. } else { 11. },
             glyph(Mark::Minus, if sk.clean { 1.6 } else { 1.9 }, color, color, 1.),
-        )
+        ))
     };
-    mark.child(glyph_el).into_any_element()
+    PlanStepMarker {
+        mark,
+        background: bg,
+        foreground: color,
+        margin: px(if sk.clean { 0. } else { 1. }),
+        shadows: shadow,
+        dashed_border: (phase == Phase::Skipped && !draft).then_some(sk.faint),
+    }
+    .into_any_element()
 }
 
 fn main_col(state: &AgentPlanSnapshot, sk: &Skin, index: usize, events: &PlanEvents) -> AnyElement {

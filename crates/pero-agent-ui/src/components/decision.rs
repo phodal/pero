@@ -8,6 +8,7 @@ use std::{
 
 use gpui_kit::prelude::*;
 use gpui_kit::*;
+use pero_agent_ui::{DecisionOptionContent, DecisionOptionLayout};
 
 use crate::{components::TextChip, look::Look};
 
@@ -687,36 +688,17 @@ impl DecisionCard {
             .on_click(self.click(DecisionEvent::Pick { card: id, option: index }))
             .when(on, |el| el.bg(fill));
         row.child(key_cap(index + 1, 22., 12., on, true, sk))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .text_size(px(13.))
-                            .line_height(px(20.))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(hue(sk.ink))
-                            .whitespace_normal()
-                            .line_clamp(2)
-                            .overflow_hidden()
-                            .child(opt.title.clone()),
-                    )
-                    .when(!opt.summary.is_empty(), |el| {
-                        el.child(
-                            div()
-                                .overflow_hidden()
-                                .whitespace_nowrap()
-                                .text_ellipsis()
-                                .text_size(px(12.))
-                                .line_height(px(16.))
-                                .text_color(hue(sk.muted))
-                                .child(opt.summary.clone()),
-                        )
-                    }),
-            )
+            .child(DecisionOptionContent {
+                title: opt.title.clone(),
+                description: opt.summary.clone(),
+                title_size: px(13.),
+                title_line_height: px(20.),
+                title_color: Some(hue(sk.ink)),
+                description_size: px(12.),
+                description_line_height: px(16.),
+                description_color: hue(sk.muted),
+                layout: DecisionOptionLayout::Compact,
+            })
             .when(opt.recommended, |el| {
                 el.child(tag(self.snapshot.copy.recommended, on, false, sk))
             })
