@@ -1,3 +1,4 @@
+import { t } from 'nsh/i18n';
 import { signal, View } from 'nsh';
 import type { AppHost, Run, ToolApproval, ToolApprovalDecision } from './app-host';
 import { Action, DetailsSheet, DetailValue, Label } from './ui';
@@ -28,11 +29,11 @@ export function RunApprovals(props: {
     error.set('');
     try {
       const receipt = await props.host.decideToolApproval(props.run, item, decision);
-      result.set(receipt.state === 'allowed' ? 'Allowed once.' : 'Command denied.');
+      result.set(receipt.state === 'allowed' ? t('allowed_once') : t('command_denied'));
       selection.set(undefined);
     } catch {
       uncertain.set(true);
-      error.set('Decision unconfirmed. Check the request before trying again.');
+      error.set(t('decision_unconfirmed_check_the_request_before_trying'));
     } finally {
       await props.refresh();
       sending.set(false);
@@ -50,29 +51,29 @@ export function RunApprovals(props: {
   return <>
     <If when={pending().length > 0}>
       <View style={{ gap: 8 }}>
-        <Label text="Approval requested" size={18} bold />
+        <Label text={t('approval_requested')} size={18} bold />
         <Each of={pending()} key={item => item.request_id}>{(item) =>
-          <Action text="Review command" accessibilityLabel={`Review command: ${item().command}`} onPress={() => review(item())} />
+          <Action text={t('review_command')} accessibilityLabel={t('review_command_named', { command: item().command })} onPress={() => review(item())} />
         }</Each>
       </View>
     </If>
     <If when={result()}><Label text={result()} tone="muted" /></If>
     <If when={props.error}>
-      <Label text={`Approvals unavailable. ${props.error}`} tone="error" />
-      <Action text="Check approvals" onPress={props.refresh} />
+      <Label text={t('approvals_unavailable', { error: props.error })} tone="error" />
+      <Action text={t('check_approvals')} onPress={props.refresh} />
     </If>
-    <DetailsSheet title="Review command" open={!!selection()} close={() => selection.set(undefined)}>
+    <DetailsSheet title={t('review_command')} open={!!selection()} close={() => selection.set(undefined)}>
       <If when={selection()}>{(item) => <>
-        <DetailValue label="Command" value={item().command} />
-        <DetailValue label="Working directory" value={`${item().workspace} / ${item().workdir}`} />
-        <DetailValue label="Sandbox" value={item().sandbox_mode === 'read-only' ? 'Read only · Network denied' : 'Workspace write · Network denied'} />
+        <DetailValue label={t('command')} value={item().command} />
+        <DetailValue label={t('working_directory')} value={`${item().workspace} / ${item().workdir}`} />
+        <DetailValue label={t('sandbox')} value={item().sandbox_mode === 'read-only' ? t('read_only_network_denied') : t('workspace_write_network_denied')} />
         <If when={!current() || current()?.state !== 'pending'}>
-          <Label text={current()?.state === 'allowed' ? 'Allowed once.' : current()?.state === 'denied' ? 'Command denied.' : 'This request is no longer pending.'} />
+          <Label text={current()?.state === 'allowed' ? t('allowed_once') : current()?.state === 'denied' ? t('command_denied') : t('this_request_is_no_longer_pending')} />
         </If>
         <If when={error()}><Label text={error()} tone="error" /></If>
-        <If when={uncertain() || props.error}><Action text="Check decision" onPress={recheck} disabled={sending()} /></If>
-        <Action text="Allow once" disabled={disabled()} primary onPress={() => decide('allowed')} />
-        <Action text="Deny" disabled={disabled()} onPress={() => decide('denied')} />
+        <If when={uncertain() || props.error}><Action text={t('check_decision')} onPress={recheck} disabled={sending()} /></If>
+        <Action text={t('allow_once')} disabled={disabled()} primary onPress={() => decide('allowed')} />
+        <Action text={t('deny')} disabled={disabled()} onPress={() => decide('denied')} />
       </>}</If>
     </DetailsSheet>
   </>;

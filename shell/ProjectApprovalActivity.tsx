@@ -1,3 +1,4 @@
+import { t } from 'nsh/i18n';
 import { cleanup, effect, lifecycle, Notifications, signal, View } from 'nsh';
 import type { AppHost, PendingToolRun, Task } from './app-host';
 import { Action, Label, NameStatusRow, RowGroup } from './ui';
@@ -32,7 +33,7 @@ export function ProjectApprovalActivity(props: {
           const id = JSON.stringify([item.run_id, item.generation, request]);
           current.add(id);
           if (shown.has(id)) continue;
-          const delivered = await Notifications.show({ id, title: 'Worker approval requested', body: 'Open Pero to review the command.' });
+          const delivered = await Notifications.show({ id, title: t('worker_approval_requested'), body: t('open_pero_to_review_the_command') });
           if (disposed || !props.alerts) { if (delivered) await Notifications.close(id); return; }
           if (delivered) shown.set(id, item);
         }
@@ -43,7 +44,7 @@ export function ProjectApprovalActivity(props: {
         await Notifications.close(id);
       }
     } catch (err) {
-      if (!disposed) error.set(err instanceof Error ? err.message : 'Could not check project approvals.');
+      if (!disposed) error.set(err instanceof Error ? err.message : t('could_not_check_project_approvals'));
     } finally {
       checking = false;
     }
@@ -57,12 +58,12 @@ export function ProjectApprovalActivity(props: {
       if (disposed) return;
       if (detail.run?.id !== item.run_id || detail.run.generation !== item.generation || detail.run.status !== 'running') {
         await refresh();
-        error.set('This run is no longer waiting for approval.');
+        error.set(t('this_run_is_no_longer_waiting_for'));
         return;
       }
       props.open(detail.task);
     } catch (err) {
-      if (!disposed) error.set(err instanceof Error ? err.message : 'Could not open this run.');
+      if (!disposed) error.set(err instanceof Error ? err.message : t('could_not_open_this_run'));
     } finally {
       if (!disposed) opening.set(false);
     }
@@ -87,10 +88,10 @@ export function ProjectApprovalActivity(props: {
 
   return <If when={props.visible && (items().length > 0 || error())}>
     <View style={{ gap: 4, paddingHorizontal: 20, paddingVertical: 8 }}>
-      <Label text="Needs approval" bold size={18} />
+      <Label text={t('needs_approval')} bold size={18} />
       <If when={error()}>
         <Label text={error()} tone="error" />
-        <Action text="Check project approvals" onPress={refresh} />
+        <Action text={t('check_project_approvals')} onPress={refresh} />
       </If>
       <RowGroup plain>
         <Each of={items()} key={item => item.run_id}>{(item) =>

@@ -1,3 +1,4 @@
+import { t } from 'nsh/i18n';
 import { cleanup, effect, lifecycle, Scroll, signal, Storage, View } from 'nsh';
 import type { AppHost, Detail, RunDraft, Task, Worker } from './app-host';
 import { assistantTurns, type ConversationInput, type ConversationSummary, type RunConversation } from './conversation';
@@ -23,7 +24,7 @@ export function AgentStart(props: { host: AppHost; project: string; open: (task:
       if (saved) {
         const draft = JSON.parse(saved) as RunDraft;
         if (![draft.requestId, draft.workerId, draft.prompt, draft.workspaceKey, draft.agentId, draft.title, draft.acceptance]
-            .every(value => typeof value === 'string' && value.length > 0)) throw new Error('The saved conversation request could not be read.');
+            .every(value => typeof value === 'string' && value.length > 0)) throw new Error(t('the_saved_conversation_request_could_not_be'));
         frozen.set(draft);
         message.set(draft.prompt);
         selected.set(JSON.stringify([draft.workerId, draft.workspaceKey, draft.agentId]));
@@ -33,7 +34,7 @@ export function AgentStart(props: { host: AppHost; project: string; open: (task:
       prior.set(recent);
       if (!saved && choices().length === 1) selected.set(choices()[0].key);
       error.set('');
-    } catch (err) { error.set(err instanceof Error ? err.message : 'Could not load the execution machines.'); }
+    } catch (err) { error.set(err instanceof Error ? err.message : t('could_not_load_the_execution_machines')); }
     finally { busy.set(false); }
   }
   void load();
@@ -56,39 +57,39 @@ export function AgentStart(props: { host: AppHost; project: string; open: (task:
       const task = await props.host.startConversation(props.project, draft);
       try { await Storage.removeItem(key); frozen.set(undefined); }
       finally { props.open(task); }
-    } catch (err) { error.set(err instanceof Error ? err.message : 'Could not confirm that the conversation started.'); }
+    } catch (err) { error.set(err instanceof Error ? err.message : t('could_not_confirm_that_the_conversation_started')); }
     finally { busy.set(false); }
   }
   async function reopen(item: ConversationSummary) {
     try {
       const saved = await props.host.task(item.task_id);
-      if (saved.run?.id !== item.run_id) throw new Error('A later Run is now selected for this task.');
+      if (saved.run?.id !== item.run_id) throw new Error(t('a_later_run_is_now_selected_for'));
       props.open({ ...saved.task, run: saved.run });
-    } catch (err) { error.set(err instanceof Error ? err.message : 'Could not open this conversation.'); }
+    } catch (err) { error.set(err instanceof Error ? err.message : t('could_not_open_this_conversation')); }
   }
   async function clearSaved() {
     try { await Storage.removeItem(key); frozen.set(undefined); error.set(''); }
-    catch { error.set('Could not remove the saved conversation request.'); }
+    catch { error.set(t('could_not_remove_the_saved_conversation_request')); }
   }
 
   return <Scroll style={{ flex: 1 }}><View style={{ padding: 20, gap: 14, maxWidth: 700 }}>
-    <Label text="Agent" size={26} bold />
+    <Label text={t('agent')} size={26} bold />
     <If when={prior().length > 0}><RowGroup plain>
       <Each of={prior()} key={item => item.run_id}>{item => <NameStatusRow name={item().title} plain onPress={() => reopen(item())} />}</Each>
     </RowGroup></If>
-    <Label text="Execution machine" bold />
-    <If when={!busy() && !choices().length && !frozen()}><Label text="No Worker has a registered Agent for this project." tone="muted" /></If>
+    <Label text={t('execution_machine')} bold />
+    <If when={!busy() && !choices().length && !frozen()}><Label text={t('no_worker_has_a_registered_agent_for')} tone="muted" /></If>
     <Each of={choices()} key={choice => choice.key}>{choice =>
       <Action text={choice().machine.name + ' · ' + choice().cap.workspace_key + ' / ' + choice().cap.agent_id}
         selected={selected() === choice().key} disabled={busy() || !!frozen()} onPress={() => selected.set(choice().key)} />
     }</Each>
-    <If when={frozen()} else={<Field name="First message" value={message()} set={message.set} multiline />}>
+    <If when={frozen()} else={<Field name={t('first_message')} value={message()} set={message.set} multiline />}>
       <Label text={message()} />
     </If>
-    <Action text={frozen() ? 'Check conversation request' : 'Start conversation'} primary
+    <Action text={frozen() ? t('check_conversation_request') : t('start_conversation')} primary
       disabled={busy() || (!frozen() && (!selected() || !message().trim()))} onPress={start} />
-    <If when={frozen()}><Action text="Forget local request" plain disabled={busy()} onPress={clearSaved} /></If>
-    <If when={error()}><Label text={error()} tone="error" /><Action text="Refresh machines" onPress={load} disabled={busy()} plain /></If>
+    <If when={frozen()}><Action text={t('forget_local_request')} plain disabled={busy()} onPress={clearSaved} /></If>
+    <If when={error()}><Label text={error()} tone="error" /><Action text={t('refresh_machines')} onPress={load} disabled={busy()} plain /></If>
   </View></Scroll>;
 }
 
@@ -115,7 +116,7 @@ export function ConversationReview(props: { host: AppHost; detail: Detail; syncS
       if (uncertain && next?.messages.some(m => m.request_id === uncertain.request_id)) {
         stale.set(undefined); input.set(''); error.set('');
       } else if (!uncertain) error.set('');
-    } catch (err) { if (!disposed) error.set(err instanceof Error ? err.message : 'Could not refresh the conversation.'); }
+    } catch (err) { if (!disposed) error.set(err instanceof Error ? err.message : t('could_not_refresh_the_conversation')); }
     finally { refreshing = false; }
   }
   effect(() => {
@@ -135,41 +136,41 @@ export function ConversationReview(props: { host: AppHost; detail: Detail; syncS
     try {
       await props.host.sendConversation(run, action);
       stale.set(undefined); input.set(''); error.set('');
-    } catch { stale.set(action); error.set('Input unconfirmed. Check its receipt before sending another message.'); }
+    } catch { stale.set(action); error.set(t('input_unconfirmed_check_its_receipt_before_sending')); }
     finally { await refresh(); busy.set(false); }
   }
   const active = () => ['queued', 'running'].includes(detail().run?.status ?? '');
   const answers = () => assistantTurns(detail().events);
   function answer(text: string) {
     return <View style={{ gap: 4, paddingLeft: 12, borderLeftWidth: 2, borderColor: colors()['info-bg'] }}>
-      <Label text="Agent" bold size={13} tone="muted" />
+      <Label text={t('agent')} bold size={13} tone="muted" />
       <Label text={text} size={16} />
     </View>;
   }
-  const statuses = { accepted: 'Accepted by the project', unknown: 'Delivery unconfirmed', delivered: 'Delivered' };
+  const statuses = { accepted: t('accepted_by_the_project'), unknown: t('delivery_unconfirmed'), delivered: t('delivered') };
   return <View style={{ gap: 10 }}>
-    <Label text="Agent conversation" size={20} bold />
+    <Label text={t('agent_conversation')} size={20} bold />
     <If when={props.detail.task.prompt !== props.detail.task.title}><Label text={props.detail.task.prompt} /></If>
-    <If when={detail().events_truncated}><Label text="Only the retained part of this conversation is available." tone="muted" /></If>
+    <If when={detail().events_truncated}><Label text={t('only_the_retained_part_of_this_conversation')} tone="muted" /></If>
     <Each of={answers().filter(answer => !answer.request)} key={turn => turn.seq}>{turn => answer(turn().text)}</Each>
     <Each of={state()?.messages ?? []} key={m => m.request_id}>{m => <View style={{ gap: 2 }}>
-      <Label text="You" bold size={13} tone="muted" />
-      <Label text={m().kind === 'finish' ? 'Finish conversation' : m().text} />
+      <Label text={t('you')} bold size={13} tone="muted" />
+      <Label text={m().kind === 'finish' ? t('finish_conversation') : m().text} />
       <Label text={statuses[m().delivery]} tone="muted" size={13} />
       <Each of={answers().filter(answer => answer.request === m().request_id)} key={turn => turn.seq}>{turn => answer(turn().text)}</Each>
     </View>}</Each>
     <If when={active() && state()?.can_reply} else={
       <If when={active() && state() && !state()?.messages.some(m => m.delivery === 'unknown')}>
-        <Label text="Waiting for the Agent" tone="muted" />
+        <Label text={t('waiting_for_the_agent')} tone="muted" />
       </If>
     }>
-      <Field name="Reply to Agent" value={input()} set={value => { if (!stale()) input.set(value); }} multiline />
+      <Field name={t('reply_to_agent')} value={input()} set={value => { if (!stale()) input.set(value); }} multiline />
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-        <Action text={stale() ? 'Retry original input' : 'Send message'} primary disabled={busy() || (!stale() && !input().trim())}
+        <Action text={stale() ? t('retry_original_input') : t('send_message')} primary disabled={busy() || (!stale() && !input().trim())}
           onPress={() => send(stale()?.kind ?? 'reply')} />
-        <Action text="Finish conversation" disabled={busy() || !!stale()} onPress={() => send('finish')} />
+        <Action text={t('finish_conversation')} disabled={busy() || !!stale()} onPress={() => send('finish')} />
       </View>
     </If>
-    <If when={error()}><Label text={error()} tone="error" /><Action text="Check conversation receipt" plain disabled={busy()} onPress={refresh} /></If>
+    <If when={error()}><Label text={error()} tone="error" /><Action text={t('check_conversation_receipt')} plain disabled={busy()} onPress={refresh} /></If>
   </View>;
 }

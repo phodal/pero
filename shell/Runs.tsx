@@ -1,3 +1,4 @@
+import { t } from 'nsh/i18n';
 import { ResearchLinkShare } from './ResearchLinkShare';
 import { Image, Scroll, signal, Storage, Text, View } from 'nsh';
 import { Button } from 'nsh/base';
@@ -19,11 +20,11 @@ import {
 import { artifactFileName, viewerDesktopReason, viewerDocument, viewerKind, viewerOpensInShell } from './viewer';
 
 const fields = [
-  ['title', 'Run title'],
-  ['prompt', 'Research prompt'],
-  ['acceptance', 'Acceptance criteria'],
-  ['workspaceKey', 'Worker workspace'],
-  ['agentId', 'Worker agent'],
+  ['title', 'run_title'],
+  ['prompt', 'research_prompt'],
+  ['acceptance', 'acceptance_criteria'],
+  ['workspaceKey', 'worker_workspace'],
+  ['agentId', 'worker_agent'],
 ] as const;
 
 const metalAgent = 'pero-metal-matmul-v1';
@@ -34,21 +35,21 @@ const metalDraft = {
   agentId: metalAgent,
 };
 
-const runSections = ['Uncertain outcome', 'In progress', 'Recent results', 'Tasks'] as const;
+const runSections = ['uncertain_outcome', 'in_progress', 'recent_results', 'tasks'] as const;
 const runSection: Record<Task['state'], typeof runSections[number]> = {
-  draft: 'Tasks',
-  queued: 'In progress',
-  running: 'In progress',
-  cancel_requested: 'In progress',
-  reconcile: 'Uncertain outcome',
-  succeeded: 'Recent results',
-  failed: 'Recent results',
-  cancelled: 'Recent results',
+  draft: 'tasks',
+  queued: 'in_progress',
+  running: 'in_progress',
+  cancel_requested: 'in_progress',
+  reconcile: 'uncertain_outcome',
+  succeeded: 'recent_results',
+  failed: 'recent_results',
+  cancelled: 'recent_results',
 };
 
-function RunBack(props: { label?: string; compact: boolean; back: () => void }) {
-  return <Action text={mobileResearchSurface(props.compact) && props.label === 'Back to overview' ? '‹ Overview' : props.label ?? '‹ Runs'}
-    accessibilityLabel={props.label ?? 'Back to runs'} plain onPress={props.back} />;
+function RunBack(props: { fromOverview?: boolean; compact: boolean; back: () => void }) {
+  return <Action text={props.fromOverview ? t(mobileResearchSurface(props.compact) ? 'nav_back_overview' : 'back_to_overview') : t('nav_back_runs')}
+    accessibilityLabel={t(props.fromOverview ? 'back_to_overview' : 'back_to_runs')} plain onPress={props.back} />;
 }
 
 export function Runs(props: {
@@ -56,7 +57,7 @@ export function Runs(props: {
   tasks?: readonly Task[]; listError: string; listLoading: boolean;
   detail?: Detail; selectTask: (task?: Task) => void; refreshTasks: () => Promise<void>;
   refreshTask: () => Promise<void>; taskLoading: boolean; taskError: string;
-  wide: boolean; backLabel?: string; viewer?: PaperSource; setViewer: (source: PaperSource | undefined) => void;
+  wide: boolean; fromOverview?: boolean; viewer?: PaperSource; setViewer: (source: PaperSource | undefined) => void;
 }) {
   const form = signal<'create' | 'existing' | ''>('');
   const key = runDraftKey(props.host.origin, props.host.clientId, props.project);
@@ -90,7 +91,7 @@ export function Runs(props: {
       draft.set(restoreRunDraft(contents));
     } catch {
       damagedDraft.set(read);
-      readError.set(read ? 'The saved draft is damaged.' : 'The saved run draft could not be read on this device.');
+      readError.set(read ? t('the_saved_draft_is_damaged') : t('the_saved_run_draft_could_not_be'));
     } finally {
       restoring.set(false);
     }
@@ -105,7 +106,7 @@ export function Runs(props: {
     // NSH storage applies writes in call order as the researcher edits.
     void Storage.setItem(key, JSON.stringify(next)).then(
       () => { if (draft() === next) saveError.set(''); },
-      () => { if (draft() === next) saveError.set('Could not save the draft on this device.'); },
+      () => { if (draft() === next) saveError.set(t('could_not_save_the_draft_on_this')); },
     ).finally(() => { if (draft() === next) saving.set(false); });
   }
 
@@ -122,7 +123,7 @@ export function Runs(props: {
       confirmForget.set(false);
       form.set('');
     } catch {
-      saveError.set('Could not remove the saved draft.');
+      saveError.set(t('could_not_remove_the_saved_draft'));
     } finally {
       submitting.set(false);
     }
@@ -142,7 +143,7 @@ export function Runs(props: {
       workers.set(available);
       if (mode === 'existing') worker.set(available.find(machine => machine.id === worker()?.id));
     } catch (err) {
-      error.set(err instanceof Error ? err.message : 'Could not load workers.');
+      error.set(err instanceof Error ? err.message : t('could_not_load_workers'));
     }
   }
 
@@ -183,7 +184,7 @@ export function Runs(props: {
         try {
           await Storage.setItem(key, JSON.stringify(submitted));
         } catch {
-          saveError.set('Could not save the request on this device. Dispatch was not sent.');
+          saveError.set(t('could_not_save_the_request_on_this'));
           return;
         }
         draft.set(submitted);
@@ -208,14 +209,14 @@ export function Runs(props: {
           await Storage.removeItem(key);
           draft.set(undefined);
         } catch {
-          actionError.set('Run confirmed. This device could not clear the saved request. Checking it again opens the same run.');
+          actionError.set(t('run_confirmed_this_device_could_not_clear'));
         }
       }
       worker.set(undefined);
       form.set('');
       void props.refreshTasks();
     } catch (err) {
-      error.set(err instanceof Error ? 'Could not confirm dispatch (' + err.message + ').' : 'Could not confirm dispatch.');
+      error.set(err instanceof Error ? t('dispatch_error', { reason: err.message }) : t('could_not_confirm_dispatch'));
     } finally {
       submitting.set(false);
     }
@@ -232,7 +233,7 @@ export function Runs(props: {
       cancelRequestId = undefined;
       void props.refreshTasks();
     } catch (err) {
-      actionError.set(err instanceof Error ? err.message : 'Could not cancel the run.');
+      actionError.set(err instanceof Error ? err.message : t('could_not_cancel_the_run'));
     } finally {
       acting.set(false);
     }
@@ -249,7 +250,7 @@ export function Runs(props: {
       releaseRequestId = undefined;
       void props.refreshTasks();
     } catch (err) {
-      actionError.set(err instanceof Error ? err.message : 'Could not release the task.');
+      actionError.set(err instanceof Error ? err.message : t('could_not_release_the_task'));
     } finally {
       acting.set(false);
     }
@@ -271,16 +272,16 @@ export function Runs(props: {
   const split = () => props.wide && props.viewer;
   const compactIOS = () => ios && !props.wide;
   const mobileRun = () => mobileResearchSurface(!props.wide) && !!props.detail?.run && !form();
-  const backLabel = () => props.backLabel ?? 'Back to runs';
+  const backLabel = () => t(props.fromOverview ? 'back_to_overview' : 'back_to_runs');
   const sections = () => runSections.map(title => ({
     title,
-    tasks: (props.tasks ?? []).filter(task => (runSection[task.run?.status ?? task.state] ?? 'Tasks') === title),
+    tasks: (props.tasks ?? []).filter(task => (runSection[task.run?.status ?? task.state] ?? 'tasks') === title),
   })).filter(section => section.tasks.length > 0);
 
   return <If when={props.visible}>
     <If when={props.viewer && !props.wide}>
       <PaperReader source={props.viewer!} host={props.host} project={props.project} back={() => props.setViewer(undefined)}
-        backLabel="‹ Artifacts" closeLabel="Close file" />
+        backLabel={t('nav_back_artifacts')} closeLabel={t('close_file')} />
     </If>
     <If when={!props.viewer || props.wide}>
     <View style={{ flex: 1, flexDirection: split() ? 'row' : 'column', minHeight: 0,
@@ -290,20 +291,20 @@ export function Runs(props: {
         : { padding: 16, gap: 12 }}>
         <If when={(!ios && props.wide) || form() || !props.detail}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <Label text={form() === 'existing' ? 'Dispatch this task' : form() ? 'Dispatch research run' : compactIOS() ? 'Runs' : 'Research runs'}
+            <Label text={form() === 'existing' ? t('dispatch_this_task') : form() ? t('dispatch_research_run') : compactIOS() ? t('runs') : t('research_runs')}
               size={compactIOS() && !form() ? 32 : 18} bold />
             <If when={form() || props.detail} else={
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                 <If when={!props.wide}>
-                  <Action text={props.listLoading ? (props.tasks ? 'Refreshing…' : 'Loading…') : 'Refresh'}
-                    accessibilityLabel={props.listLoading ? undefined : 'Refresh runs'}
+                  <Action text={props.listLoading ? (props.tasks ? t('refreshing_busy') : t('loading_busy')) : t('refresh')}
+                    accessibilityLabel={props.listLoading ? undefined : t('refresh_runs')}
                     disabled={props.listLoading} plain onPress={props.refreshTasks} />
                 </If>
-                <Action text={pending() ? 'Check dispatch' : draft() ? 'Resume draft' : 'New run'} primary
+                <Action text={pending() ? t('check_dispatch') : draft() ? t('resume_draft') : t('new_run')} primary
                   disabled={restoring()} onPress={() => openForm('create')} />
               </View>
             }>
-              <Action text={form() === 'existing' ? 'Back to task' : form() === 'create' ? 'Back to runs' : backLabel()}
+              <Action text={form() === 'existing' ? t('back_to_task') : form() === 'create' ? t('back_to_runs') : backLabel()}
                 onPress={close} disabled={submitting()} />
             </If>
           </View>
@@ -312,18 +313,18 @@ export function Runs(props: {
           <If when={props.detail} else={
             <>
               <If when={props.wide}>
-                <Action text={props.listLoading ? 'Refreshing…' : 'Refresh runs'} disabled={props.listLoading}
+                <Action text={props.listLoading ? t('refreshing_busy') : t('refresh_runs')} disabled={props.listLoading}
                   onPress={props.refreshTasks} />
               </If>
               <If when={props.listError}><Label text={props.listError} tone="error" /></If>
               <If when={!props.listLoading && !props.listError && props.tasks?.length === 0}>
-                <Label text="No tasks in this project yet." tone="muted" />
+                <Label text={t('no_tasks_in_this_project_yet')} tone="muted" />
               </If>
               <If when={!props.wide} else={
                 <If when={props.tasks?.length}>
                   <RowGroup>
                     <Each of={props.tasks} key={(item) => item.id}>{(item) =>
-                      <NameStatusRow name={item().title} status={item().run?.status ?? item().state}
+                      <NameStatusRow name={item().title} status={runStatusPresentation(item().run?.status ?? item().state).label}
                         onPress={() => show(item())} />
                     }</Each>
                   </RowGroup>
@@ -332,7 +333,7 @@ export function Runs(props: {
                 <Each of={sections()} key={(section) => section.title}>{(section) =>
                   <View style={{ gap: compactIOS() ? 8 : 6 }}>
                     <View style={{ paddingHorizontal: compactIOS() ? 4 : 0 }}>
-                      <Label text={section().title} size={compactIOS() ? 17 : 14} bold />
+                      <Label text={t(section().title)} size={compactIOS() ? 17 : 14} bold />
                     </View>
                     <RowGroup>
                       <Each of={section().tasks} key={(item) => item.id}>{(item, index) => {
@@ -351,11 +352,11 @@ export function Runs(props: {
                 <If when={ios || !props.wide}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
                     marginLeft: -12, marginRight: compactIOS() ? 0 : -12 }}>
-                    <RunBack label={props.backLabel} compact={!props.wide} back={close} />
+                    <RunBack fromOverview={props.fromOverview} compact={!props.wide} back={close} />
                     <If when={!selected().run}>
-                      <MoreMenu label="Task actions" items={[
-                        ...(props.wide ? [{ id: 'dispatch', label: 'Dispatch this task', icon: 'paperplane' }] : []),
-                        { id: 'release', label: 'Release claim', icon: 'person.crop.circle.badge.minus', disabled: acting() },
+                      <MoreMenu label={t('task_actions')} items={[
+                        ...(props.wide ? [{ id: 'dispatch', label: t('dispatch_this_task'), icon: 'paperplane' }] : []),
+                        { id: 'release', label: t('release_claim'), icon: 'person.crop.circle.badge.minus', disabled: acting() },
                       ]} select={id => { if (id === 'dispatch') openForm('existing'); else releaseTask(); }} />
                     </If>
                   </View>
@@ -364,7 +365,7 @@ export function Runs(props: {
               </If>
               <If when={selected().run}>{(run) =>
                 <Each of={[run()]} key={(value) => value.id}>{(value) =>
-                  <RunDetails detail={selected()} run={value()} project={props.project} back={close} backLabel={props.backLabel}
+                  <RunDetails detail={selected()} run={value()} project={props.project} back={close} fromOverview={props.fromOverview}
                     compact={!props.wide}
                     host={props.host} refreshTask={props.refreshTask} taskLoading={props.taskLoading} dispatchTask={() => openForm('existing')}
                     cancelTask={cancelTask} releaseTask={releaseTask} acting={acting()} actionError={actionError()}
@@ -373,22 +374,22 @@ export function Runs(props: {
               }</If>
               <If when={!selected().run}>
                 <If when={!props.wide && !props.taskLoading && !props.taskError}>
-                  <Label text="This task has no run yet." tone="muted" />
-                  <Action text="Dispatch this task" primary onPress={() => openForm('existing')} />
+                  <Label text={t('this_task_has_no_run_yet')} tone="muted" />
+                  <Action text={t('dispatch_this_task')} primary onPress={() => openForm('existing')} />
                 </If>
                 <TaskSpec task={selected().task} />
               </If>
               <If when={actionError() && !selected().run}><Label text={actionError()} tone="error" /></If>
               <If when={props.taskError}>
                 <Label text={props.taskError} tone="error" />
-                <Action text="Retry run details" disabled={props.taskLoading} onPress={props.refreshTask} />
+                <Action text={t('retry_run_details')} disabled={props.taskLoading} onPress={props.refreshTask} />
               </If>
-              <If when={props.taskLoading}><Label text={selected().run ? 'Refreshing run…' : 'Loading task…'} tone="muted" /></If>
+              <If when={props.taskLoading}><Label text={selected().run ? t('refreshing_run_busy') : t('loading_task_busy')} tone="muted" /></If>
               <If when={props.wide && !selected().run && !props.taskLoading && !props.taskError}>
-                <Label text="This task has no run yet." tone="muted" />
+                <Label text={t('this_task_has_no_run_yet')} tone="muted" />
                 <If when={!ios}>
-                  <Action text="Dispatch this task" primary onPress={() => openForm('existing')} />
-                  <Action text="Release claim" onPress={releaseTask} disabled={acting()} />
+                  <Action text={t('dispatch_this_task')} primary onPress={() => openForm('existing')} />
+                  <Action text={t('release_claim')} onPress={releaseTask} disabled={acting()} />
                 </If>
               </If>
             </>
@@ -401,59 +402,59 @@ export function Runs(props: {
             <If when={form() === 'create' && readError()} else={
               <If when={form() === 'create' && pending()} else={
                 <>
-                  <Label text="Execution machine" bold />
-                  <If when={!workers() && !error()}><Label text="Loading machines…" tone="muted" /></If>
-                  <If when={workers()?.length === 0}><Label text="No enabled machines are registered for this project." tone="muted" /></If>
+                  <Label text={t('execution_machine')} bold />
+                  <If when={!workers() && !error()}><Label text={t('loading_machines_busy')} tone="muted" /></If>
+                  <If when={workers()?.length === 0}><Label text={t('no_enabled_machines_are_registered_for_this')} tone="muted" /></If>
                   <Each of={workers()} key={(machine) => machine.id}>{(machine) =>
                     <Action text={machine().name}
                       selected={machine().id === (form() === 'existing' ? worker()?.id : input().workerId)}
                       onPress={() => selectWorker(machine())} disabled={submitting()} />
                   }</Each>
                   <If when={form() !== 'existing' && workers() && input().workerId && !workers()?.some(w => w.id === input().workerId)}>
-                    <Label text="The saved machine is no longer available. Choose another machine." tone="error" />
+                    <Label text={t('the_saved_machine_is_no_longer_available')} tone="error" />
                   </If>
-                  <Action text="Refresh machines" onPress={() => openForm(form() === 'existing' ? 'existing' : 'create')}
+                  <Action text={t('refresh_machines')} onPress={() => openForm(form() === 'existing' ? 'existing' : 'create')}
                     disabled={submitting()} />
                   <If when={form() !== 'existing'}>
                     <If when={metalPlacement()}>{placement =>
-                      <Action text="Use fixed Metal benchmark"
+                      <Action text={t('use_fixed_metal_benchmark')}
                         onPress={() => editDraft({ ...metalDraft, workspaceKey: placement().workspace_key })}
                         disabled={submitting()} />
                     }</If>
                     <Each of={fields}>{(field) =>
-                      <Field name={field()[1]} value={input()[field()[0]]} multiline={field()[0] === 'prompt' || field()[0] === 'acceptance'}
+                      <Field name={t(field()[1])} value={input()[field()[0]]} multiline={field()[0] === 'prompt' || field()[0] === 'acceptance'}
                         set={value => editDraft({ [field()[0]]: value })} />
                     }</Each>
                   </If>
-                  <Action text={submitting() ? 'Dispatching…' : form() === 'existing' ? 'Dispatch this task' : 'Dispatch run'} primary
+                  <Action text={submitting() ? t('dispatching_busy') : form() === 'existing' ? t('dispatch_this_task') : t('dispatch_run')} primary
                     onPress={dispatch} disabled={submitting() || (form() === 'existing' ? !worker() :
                       !workers()?.some(w => w.id === input().workerId) || fields.some(([key]) => !input()[key].trim()))} />
                   <If when={form() === 'create' && draft()}>
-                    <If when={!saveError()}><Label text={saving() ? 'Saving draft…' : 'Draft saved on this device.'} tone="muted" /></If>
-                    <Action text="Discard draft" plain disabled={submitting()} onPress={discard} />
+                    <If when={!saveError()}><Label text={saving() ? t('saving_draft_busy') : t('draft_saved_on_this_device')} tone="muted" /></If>
+                    <Action text={t('discard_draft')} plain disabled={submitting()} onPress={discard} />
                   </If>
                 </>
               }>
-                <Label text="Dispatch receipt pending" bold />
-                <Label text="Retry sends the saved request and recovers its original run if it was accepted." tone="muted" />
-                <DetailValue label="Execution machine" value={input().workerId} />
-                <Each of={fields}>{(field) => <DetailValue label={field()[1]} value={input()[field()[0]]} />}</Each>
-                <Action text={submitting() ? 'Checking dispatch…' : 'Retry dispatch'} primary disabled={submitting()} onPress={dispatch} />
-                <Action text="Forget local request" plain disabled={submitting()} onPress={() => confirmForget.set(true)} />
+                <Label text={t('dispatch_receipt_pending')} bold />
+                <Label text={t('retry_sends_the_saved_request_and_recovers')} tone="muted" />
+                <DetailValue label={t('execution_machine')} value={input().workerId} />
+                <Each of={fields}>{(field) => <DetailValue label={t(field()[1])} value={input()[field()[0]]} />}</Each>
+                <Action text={submitting() ? t('checking_dispatch_busy') : t('retry_dispatch')} primary disabled={submitting()} onPress={dispatch} />
+                <Action text={t('forget_local_request')} plain disabled={submitting()} onPress={() => confirmForget.set(true)} />
               </If>
             }>
               <Label text={readError()} tone="error" />
-              <Action text="Retry reading draft" disabled={restoring()} onPress={restore} />
-              <If when={damagedDraft()}><Action text="Forget damaged draft" plain onPress={() => confirmForget.set(true)} /></If>
+              <Action text={t('retry_reading_draft')} disabled={restoring()} onPress={restore} />
+              <If when={damagedDraft()}><Action text={t('forget_damaged_draft')} plain onPress={() => confirmForget.set(true)} /></If>
             </If>
-            <DetailsSheet title="Forget local request" open={confirmForget()} close={() => confirmForget.set(false)}>
-              <Label text="A worker may already be running this request. Forgetting it removes its recovery information from this device. Check Runs before submitting a new run." />
-              <Action text="Forget this request" disabled={submitting()} onPress={discard} />
+            <DetailsSheet title={t('forget_local_request')} open={confirmForget()} close={() => confirmForget.set(false)}>
+              <Label text={t('a_worker_may_already_be_running_this')} />
+              <Action text={t('forget_this_request')} disabled={submitting()} onPress={discard} />
             </DetailsSheet>
             <If when={error()}><Label text={error()} tone="error" /></If>
             <If when={form() === 'create' && saveError()}>
               <Label text={saveError()} tone="error" />
-              <If when={!pending() && draft()}><Action text="Retry saving draft" plain onPress={() => editDraft({})} /></If>
+              <If when={!pending() && draft()}><Action text={t('retry_saving_draft')} plain onPress={() => editDraft({})} /></If>
             </If>
           </View>
         </If>
@@ -462,7 +463,7 @@ export function Runs(props: {
     <If when={props.viewer && props.wide}>
       <View style={{ flex: 2, minWidth: 0 }}>
         <PaperReader source={props.viewer!} host={props.host} project={props.project} back={() => props.setViewer(undefined)}
-          backLabel="‹ Artifacts" closeLabel="Close file" />
+          backLabel={t('nav_back_artifacts')} closeLabel={t('close_file')} />
       </View>
     </If>
     </View>
@@ -472,25 +473,25 @@ export function Runs(props: {
 
 function TaskSpec(props: { task: Task }) {
   return <>
-    <DetailValue label="Research prompt" value={props.task.prompt} />
-    <DetailValue label="Acceptance criteria" value={props.task.acceptance} />
-    <DetailValue label="Worker workspace" value={props.task.workspace_key} />
-    <DetailValue label="Worker agent" value={props.task.agent_id} />
+    <DetailValue label={t('research_prompt')} value={props.task.prompt} />
+    <DetailValue label={t('acceptance_criteria')} value={props.task.acceptance} />
+    <DetailValue label={t('worker_workspace')} value={props.task.workspace_key} />
+    <DetailValue label={t('worker_agent')} value={props.task.agent_id} />
   </>;
 }
 
 function RunEvents(props: { detail: Detail }) {
   return <If when={props.detail.events.length || props.detail.events_truncated}>
-    <Label text="Events" size={18} bold />
+    <Label text={t('events')} size={18} bold />
     <Each of={props.detail.events} key={(event) => String(event.seq)}>{(event) =>
       <Label text={event().text || event().kind} />
     }</Each>
-    <If when={props.detail.events_truncated}><Label text="Earlier events are not in this page." tone="muted" /></If>
+    <If when={props.detail.events_truncated}><Label text={t('earlier_events_are_not_in_this_page')} tone="muted" /></If>
   </If>;
 }
 
 function RunDetails(props: {
-  detail: Detail; run: Run; project: string; back: () => void; backLabel?: string; compact: boolean; host: AppHost;
+  detail: Detail; run: Run; project: string; back: () => void; fromOverview?: boolean; compact: boolean; host: AppHost;
   refreshTask: () => Promise<void>; taskLoading: boolean; dispatchTask: () => void;
   cancelTask: () => void; releaseTask: () => void; acting: boolean; actionError: string;
   openViewer: (source: PaperSource | undefined) => void;
@@ -506,7 +507,7 @@ function RunDetails(props: {
     try {
       approvals.set(await props.host.toolApprovals(props.run));
     } catch (err) {
-      approvalError.set(err instanceof Error ? err.message : 'Could not load approval requests.');
+      approvalError.set(err instanceof Error ? err.message : t('could_not_load_approval_requests'));
     }
   }
   const artifacts = signal<Artifact[]>();
@@ -519,17 +520,17 @@ function RunDetails(props: {
   const reading = signal(false);
   const previewError = signal('');
   const mobile = () => mobileResearchSurface(props.compact);
-  const active = () => runSection[props.run.status] === 'In progress';
+  const active = () => runSection[props.run.status] === 'in_progress';
   const status = () => runStatusPresentation(props.run.status);
   const lastEvent = () => active() ? props.detail.events.at(-1) : undefined;
   const observationNotice = () => {
     const outcome = observation()?.outcome;
-    if (outcome === 'gap') return 'Some run events are missing.';
+    if (outcome === 'gap') return t('some_run_events_are_missing');
     if (outcome && outcome !== 'observed' && outcome !== 'execution_failure') {
-      return `Run updates are unavailable (${outcome.replaceAll('_', ' ')}).`;
+      return t('updates_unavailable', { reason: outcome.replaceAll('_', ' ') });
     }
-    if (historyExpired()) return 'The earlier event history has expired.';
-    if (props.detail.events_truncated) return 'Earlier run events are outside this snapshot.';
+    if (historyExpired()) return t('the_earlier_event_history_has_expired');
+    if (props.detail.events_truncated) return t('earlier_run_events_are_outside_this_snapshot');
     return '';
   };
 
@@ -542,7 +543,7 @@ function RunDetails(props: {
     try {
       artifacts.set(await props.host.artifacts(props.run.id));
     } catch (err) {
-      error.set(err instanceof Error ? err.message : 'Could not load artifacts.');
+      error.set(err instanceof Error ? err.message : t('could_not_load_artifacts'));
     }
     try {
       const cursor = retainedObserveCursor(props.detail.events_first_seq, observation()?.cursor);
@@ -556,7 +557,7 @@ function RunDetails(props: {
       }
       observation.set(seen);
     } catch (err) {
-      observeError.set(err instanceof Error ? err.message : 'Could not observe the run.');
+      observeError.set(err instanceof Error ? err.message : t('could_not_observe_the_run'));
     } finally {
       await checkingApprovals;
       loading.set(false);
@@ -575,7 +576,7 @@ function RunDetails(props: {
     const kind = viewerKind(name);
     const blocked = viewerDesktopReason(kind);
     if (blocked || !viewerOpensInShell(kind)) {
-      previewError.set(blocked ?? 'This format has no Scientific Viewer preview.');
+      previewError.set(blocked ?? t('this_format_has_no_scientific_viewer_preview'));
       return;
     }
     reading.set(true);
@@ -588,11 +589,11 @@ function RunDetails(props: {
           : viewerDocument({ name, bytes, digest: file.sha256.replace(/^sha256:/, '') }, ios, paperDocument),
         digest: file.sha256.replace(/^sha256:/, ''),
         title: name,
-        app: 'Scientific Viewer',
+        app: t('scientific_viewer'),
         artifactReference: reference,
       });
     } catch (err) {
-      previewError.set(err instanceof Error ? err.message : 'Could not open artifact.');
+      previewError.set(err instanceof Error ? err.message : t('could_not_open_artifact'));
     } finally {
       reading.set(false);
     }
@@ -603,16 +604,16 @@ function RunDetails(props: {
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
         marginLeft: -12, marginRight: mobile() ? 0 : -12, marginBottom: mobile() ? -6 : 0 }}>
         <If when={ios || props.compact} else={<RunTimelineStatus status={props.run.status} />}>
-          <RunBack label={props.backLabel} compact={props.compact} back={props.back} />
+          <RunBack fromOverview={props.fromOverview} compact={props.compact} back={props.back} />
         </If>
-        <MoreMenu label="Run actions" items={[
-          ...(mobile() ? [] : [{ id: 'details', label: 'Run details', icon: 'info.circle' }]),
-          { id: 'dispatch', label: 'Dispatch this task', icon: 'paperplane', disabled: (props.compact || !!props.run.conversation) && active() },
-          { id: 'cancel', label: 'Cancel run', icon: 'stop.circle', destructive: ios,
+        <MoreMenu label={t('run_actions')} items={[
+          ...(mobile() ? [] : [{ id: 'details', label: t('run_details'), icon: 'info.circle' }]),
+          { id: 'dispatch', label: t('dispatch_this_task'), icon: 'paperplane', disabled: (props.compact || !!props.run.conversation) && active() },
+          { id: 'cancel', label: t('cancel_run'), icon: 'stop.circle', destructive: ios,
             disabled: props.acting || ((props.compact || !!props.run.conversation) && props.run.status !== 'queued' && props.run.status !== 'running') },
-          { id: 'release', label: 'Release claim', icon: 'person.crop.circle.badge.minus',
+          { id: 'release', label: t('release_claim'), icon: 'person.crop.circle.badge.minus',
             disabled: props.acting || ((props.compact || !!props.run.conversation) && active()) },
-          { id: 'refresh', label: 'Refresh run and artifacts', icon: 'arrow.clockwise', disabled: loading() || props.taskLoading },
+          { id: 'refresh', label: t('refresh_run_and_artifacts'), icon: 'arrow.clockwise', disabled: loading() || props.taskLoading },
         ]} select={id => {
           if (id === 'details') details.set(true);
           else if (id === 'dispatch') props.dispatchTask();
@@ -623,21 +624,21 @@ function RunDetails(props: {
       </View>
       <If when={!mobile()}><Label text={props.detail.task.title} size={22} bold /></If>
     </If>
-    <DetailsSheet title="Run details" open={details()} close={() => details.set(false)}>
+    <DetailsSheet title={t('run_details')} open={details()} close={() => details.set(false)}>
       <If when={mobile() && props.run.status === 'succeeded' ? props.run.summary : undefined}>{(summary) =>
-        <DetailValue label="Summary" value={summary()} />
+        <DetailValue label={t('summary')} value={summary()} />
       }</If>
-      <DetailValue label="Task ID" value={props.detail.task.id} />
-      <DetailValue label="Run ID" value={props.run.id} />
-      <DetailValue label="Generation" value={String(props.run.generation)} />
+      <DetailValue label={t('task_id')} value={props.detail.task.id} />
+      <DetailValue label={t('run_id')} value={props.run.id} />
+      <DetailValue label={t('generation')} value={String(props.run.generation)} />
       <ResearchLinkShare link={{ kind: 'run', origin: props.host.origin, project: props.project,
         task: props.detail.task.id, id: props.run.id, generation: props.run.generation }} />
-      <If when={props.run.worker_id}>{(id) => <DetailValue label="Worker ID" value={id()} />}</If>
+      <If when={props.run.worker_id}>{(id) => <DetailValue label={t('worker_id')} value={id()} />}</If>
       <Each of={artifacts()} key={(artifact) => artifact.id}>{(artifact) =>
         <View style={{ gap: 16 }}>
-          <If when={artifact().id === 'pybamm-result'}><DetailValue label="Source" value="PyBaMM Worker result" /></If>
+          <If when={artifact().id === 'pybamm-result'}><DetailValue label={t('source')} value={t('pybamm_worker_result')} /></If>
           <If when={artifact().manifest_digest}>
-            {(digest) => <DetailValue label="Manifest SHA-256" value={digest().replace(/^sha256:/, '')} />}
+            {(digest) => <DetailValue label={t('manifest_sha_256')} value={digest().replace(/^sha256:/, '')} />}
           </If>
           <Each of={artifact().files ?? []} key={(file) => file.id}>{(file) =>
             <DetailValue label={`${file().path} · SHA-256`} value={file().sha256.replace(/^sha256:/, '')} />
@@ -645,14 +646,14 @@ function RunDetails(props: {
         </View>
       }</Each>
       <If when={props.compact || props.run.conversation}>
-        <Label text="Task inputs" size={18} bold />
+        <Label text={t('task_inputs')} size={18} bold />
         <TaskSpec task={props.detail.task} />
         <RunEvents detail={props.detail} />
       </If>
     </DetailsSheet>
     <If when={props.compact} else={
       <>
-        <If when={!props.run.conversation}><Label text={props.run.status} bold /></If>
+        <If when={!props.run.conversation}><Label text={status().label} bold /></If>
         <If when={props.run.conversation ? undefined : observation()}>{(seen) => <Label text={seen().outcome} tone="muted" />}</If>
       </>
     }>
@@ -661,7 +662,7 @@ function RunDetails(props: {
           <StatusChip text={status().label} tone={status().tone} />
           <If when={props.run.conversation ? undefined : lastEvent()}>{(event) =>
             <View style={{ gap: 4, padding: 12, borderRadius: 12, backgroundColor: colors()['surface-muted'] }}>
-              <Label text="Last recorded activity" tone="muted" />
+              <Label text={t('last_recorded_activity')} tone="muted" />
               <Label text={event().text?.trim() || event().kind.replaceAll('_', ' ')} lines={3} />
             </View>
           }</If>
@@ -681,14 +682,14 @@ function RunDetails(props: {
           }</If>
           <If when={props.run.conversation ? undefined : lastEvent()}>{(event) =>
             <View style={{ gap: 4, marginTop: 5, paddingLeft: 12, borderLeftWidth: 2, borderColor: colors()['info-bg'] }}>
-              <Label text="Last recorded activity" tone="muted" size={13} bold />
+              <Label text={t('last_recorded_activity')} tone="muted" size={13} bold />
               <Label text={event().text?.trim() || event().kind.replaceAll('_', ' ')} size={16} lines={3} />
             </View>
           }</If>
         </View>
       </If>
       <If when={observationNotice()}><Label text={observationNotice()} tone="muted" /></If>
-      <If when={loading() && !props.taskLoading}><Label text="Checking run updates and artifacts…" tone="muted" /></If>
+      <If when={loading() && !props.taskLoading}><Label text={t('checking_run_updates_and_artifacts_busy')} tone="muted" /></If>
     </If>
     <If when={props.run.conversation}><ConversationReview host={props.host} detail={props.detail} syncStatus={props.refreshTask} /></If>
     <If when={props.run.status === 'running'}>
@@ -702,23 +703,23 @@ function RunDetails(props: {
       <RunEvents detail={props.detail} />
     </If>
     <If when={(!ios && !props.compact && !props.run.conversation) || error() || observeError()}>
-      <Action text={loading() || props.taskLoading ? 'Refreshing…' : 'Refresh run and artifacts'}
+      <Action text={loading() || props.taskLoading ? t('refreshing_busy') : t('refresh_run_and_artifacts')}
         disabled={loading() || props.taskLoading} onPress={refreshRun} />
     </If>
     <If when={!ios && !props.compact && !props.run.conversation}>
-      <Action text="Run details" onPress={() => details.set(true)} />
-      <Action text="Dispatch this task" onPress={props.dispatchTask} />
-      <Action text="Cancel run" onPress={props.cancelTask} disabled={props.acting} />
-      <Action text="Release claim" onPress={props.releaseTask} disabled={props.acting} />
+      <Action text={t('run_details')} onPress={() => details.set(true)} />
+      <Action text={t('dispatch_this_task')} onPress={props.dispatchTask} />
+      <Action text={t('cancel_run')} onPress={props.cancelTask} disabled={props.acting} />
+      <Action text={t('release_claim')} onPress={props.releaseTask} disabled={props.acting} />
     </If>
     <View style={{ marginBottom: mobile() ? -12 : 0 }}>
-      <If when={mobile()} else={<Label text="Artifacts" size={18} bold />}>
-        <Text role="header" accessibilityLevel={2} style={{ fontSize: 22, fontWeight: '700', color: colors().text }}>Files</Text>
+      <If when={mobile()} else={<Label text={t('artifacts')} size={18} bold />}>
+        <Text role="header" accessibilityLevel={2} style={{ fontSize: 22, fontWeight: '700', color: colors().text }}>{t('files')}</Text>
       </If>
     </View>
     <If when={error()}><Label text={error()} tone="error" /></If>
     <If when={!loading() && !error() && artifacts()?.length === 0}>
-      <Label text={props.compact && active() ? 'No artifacts published yet.' : 'No artifacts have been published for this run.'} tone="muted" />
+      <Label text={props.compact && active() ? t('no_artifacts_published_yet') : t('no_artifacts_have_been_published_for_this')} tone="muted" />
     </If>
     <Each of={artifacts()} key={(value) => value.id}>{(artifact) => {
       const missing = () => artifact().missing?.join(', ');
@@ -726,15 +727,15 @@ function RunDetails(props: {
       const publication = () => {
         const { phase, outcome, files, missing: missingPaths } = artifact();
         if (mobile() && phase === 'committed' && missingPaths?.length) {
-          const counts = `${files.length} available · ${missingPaths.length} missing`;
-          return artifact().id === 'pybamm-result' ? `PyBaMM Worker result · ${counts}` : counts;
+          const counts = t('file_counts', { available: files.length, missing: missingPaths.length });
+          return artifact().id === 'pybamm-result' ? `${t('pybamm_worker_result')} · ${counts}` : counts;
         }
-        if (artifact().id === 'pybamm-result') return 'PyBaMM Worker result';
+        if (artifact().id === 'pybamm-result') return t('pybamm_worker_result');
         if (props.compact) {
-          if (phase === 'reserved') return 'Awaiting publication';
-          if (phase === 'collecting') return 'Collecting artifacts';
+          if (phase === 'reserved') return t('awaiting_publication');
+          if (phase === 'collecting') return t('collecting_artifacts');
           if (phase === 'committed') {
-            return (mobile() ? partial() : outcome === 'partial') ? 'Partially published' : 'Published';
+            return (mobile() ? partial() : outcome === 'partial') ? t('partially_published') : t('published');
           }
         }
         return [phase, outcome].filter(Boolean).join(' · ');
@@ -742,12 +743,12 @@ function RunDetails(props: {
       return <If when={mobile()} else={
         <View style={{ gap: 8 }}>
           <Label text={publication()} bold />
-          <If when={missing()}>{(names) => <Label text={`Missing from manifest: ${names()}`} tone="muted" />}</If>
+          <If when={missing()}>{(names) => <Label text={t('missing_paths', { paths: names() })} tone="muted" />}</If>
           <If when={artifact().files.length}>
             <RowGroup>
               <Each of={artifact().files} key={file => file.id}>{(file) =>
                 <NameStatusRow name={artifactFileName(file().path)}
-                  status={viewerOpensInShell(viewerKind(artifactFileName(file().path))) ? undefined : 'Desktop'}
+                  status={viewerOpensInShell(viewerKind(artifactFileName(file().path))) ? undefined : t('desktop')}
                   disabled={reading()} onPress={() => open(artifact(), file())} />
               }</Each>
             </RowGroup>
@@ -755,7 +756,7 @@ function RunDetails(props: {
         </View>
       }>
         <View style={{ gap: 4 }}>
-          <If when={publication() !== 'Published' || partial()}>
+          <If when={artifact().id === 'pybamm-result' || artifact().phase !== 'committed' || partial()}>
             <Text style={{ fontSize: 14, fontWeight: '600', color: partial() ? colors().warning : colors()['text-muted'] }}>
               {publication()}
             </Text>
@@ -764,7 +765,7 @@ function RunDetails(props: {
             <Each of={artifact().files} key={file => file.id}>{(file) => {
               const name = () => artifactFileName(file().path);
               const desktop = () => !viewerOpensInShell(viewerKind(name()));
-              return <Button accessibilityLabel={desktop() ? `${name()}, Desktop` : name()} disabled={reading()}
+              return <Button accessibilityLabel={desktop() ? `${name()}, ${t('desktop')}` : name()} disabled={reading()}
                 onPress={() => open(artifact(), file())} style={{ flexDirection: 'row', alignItems: 'center', gap: 14,
                   minHeight: 52, paddingHorizontal: 14, paddingVertical: 9 }}
                 activeStyle={{ backgroundColor: colors()['surface-pressed'] }}
@@ -772,7 +773,7 @@ function RunDetails(props: {
                 <Image accessibilityElementsHidden src={fileText} style={{ width: 24, height: 24, tintColor: colors().text }} />
                 <Text style={{ flex: 1, minWidth: 0, fontSize: 18, fontWeight: '600',
                   color: reading() ? colors()['disabled-text'] : colors().text }}>{name()}</Text>
-                <If when={desktop()}><Label text="Desktop" tone="muted" size={13} /></If>
+                <If when={desktop()}><Label text={t('desktop')} tone="muted" size={13} /></If>
                 <Text accessibilityElementsHidden style={{ fontSize: 22, color: colors().link }}>›</Text>
               </Button>;
             }}</Each>
@@ -781,7 +782,7 @@ function RunDetails(props: {
                 minHeight: 52, paddingHorizontal: 14, paddingVertical: 9 }}>
                 <Image accessibilityElementsHidden src={fileText} style={{ width: 24, height: 24, tintColor: colors()['text-muted'] }} />
                 <Text style={{ flex: 1, minWidth: 0, fontSize: 17, color: colors()['text-muted'] }}>{path()}</Text>
-                <Text style={{ fontSize: 14, color: colors().warning }}>Missing</Text>
+                <Text style={{ fontSize: 14, color: colors().warning }}>{t('missing')}</Text>
               </View>
             }</Each>
           </RowGroup>
@@ -792,7 +793,7 @@ function RunDetails(props: {
     <If when={mobile()}>
       <View style={{ borderTopWidth: 0.5, borderColor: colors().border, paddingTop: 8 }}>
         <View style={{ alignSelf: 'flex-start', marginLeft: -12 }}>
-          <Action text="Run details ›" accessibilityLabel="Run details" plain onPress={() => details.set(true)} />
+          <Action text={t('run_details_link')} accessibilityLabel={t('run_details')} plain onPress={() => details.set(true)} />
         </View>
       </View>
     </If>

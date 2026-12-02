@@ -1,3 +1,4 @@
+import { t } from 'nsh/i18n';
 import type { OpenResearchLink } from './research-link';
 import { effect, horizontalSizeClass, Image, keyboardFrame, type JSX, Notifications, Picker, platform, Scroll, signal, Storage, Text, View, windowSize } from 'nsh';
 import { Button, MenuButton, Tab, Tabs } from 'nsh/base';
@@ -27,15 +28,18 @@ import agentIcon from './assets/icons.generated/message-circle.svg';
 
 type Page = 'Overview' | 'Paper' | 'Runs' | 'Agent';
 type ProjectMenuActions = { openApp: (id: string) => void; refresh: () => void; refreshing: () => boolean };
+const pageLabel = (page: Page) => t(({ Overview: 'overview', Paper: 'paper', Runs: 'runs', Agent: 'agent' } as const)[page]);
 const pages: Page[] = ['Overview', 'Paper', 'Runs', 'Agent'];
 const pageIcons = { Overview: folderIcon, Paper: paperIcon, Runs: runsIcon, Agent: agentIcon };
 const compactTaskPreviewLimit = 4;
-const apps = researchWorkspaceApps();
-const tabs = [
-  { title: 'Overview', icon: 'square.grid.2x2' },
-  { title: 'Paper', icon: 'doc.text' },
-  { title: 'Runs', icon: 'list.bullet.rectangle' },
-  { title: 'Agent', icon: 'bubble.left' },
+const apps = () => researchWorkspaceApps().map(app => ({ ...app,
+  title: t(({ 'paper-agent': 'paper_agent', 'scientific-viewer': 'scientific_viewer', notebook: 'notebook' } as const)[app.app]),
+}));
+const tabs = () => [
+  { title: t('overview'), icon: 'square.grid.2x2' },
+  { title: t('paper'), icon: 'doc.text' },
+  { title: t('runs'), icon: 'list.bullet.rectangle' },
+  { title: t('agent'), icon: 'bubble.left' },
 ];
 
 export function Workspace(props: { host: AppHost; opened?: OpenResearchLink; consumeLink: () => void; signOut: () => void; showPrivacy: () => void; initialProject?: string; openLocal: (project: string | undefined) => void }) {
@@ -58,7 +62,7 @@ export function Workspace(props: { host: AppHost; opened?: OpenResearchLink; con
   const restoringAlerts = signal(true);
   void Storage.getItem(alertKey).then(async value => {
     if (value === 'on') alerts.set(await Notifications.permission() === 'granted');
-  }).catch(() => alertError.set('Could not read the notification setting.'))
+  }).catch(() => alertError.set(t('could_not_read_the_notification_setting')))
     .finally(() => restoringAlerts.set(false));
 
   async function toggleAlerts() {
@@ -70,14 +74,14 @@ export function Workspace(props: { host: AppHost; opened?: OpenResearchLink; con
       if (enabled) {
         const permission = await Notifications.requestPermission();
         if (permission !== 'granted') {
-          alertError.set(permission === 'denied' ? 'Notifications are disabled in system settings.' : 'Notifications are unavailable here.');
+          alertError.set(permission === 'denied' ? t('notifications_are_disabled_in_system_settings') : t('notifications_are_unavailable_here'));
           return;
         }
       }
       await Storage.setItem(alertKey, enabled ? 'on' : 'off');
       alerts.set(enabled);
     } catch {
-      alertError.set('Could not change approval notifications.');
+      alertError.set(t('could_not_change_approval_notifications'));
     } finally {
       changingAlerts.set(false);
     }
@@ -92,16 +96,16 @@ export function Workspace(props: { host: AppHost; opened?: OpenResearchLink; con
   function WorkspaceMenu(menu: { projectActions?: ProjectMenuActions }) {
     const appSheet = signal(false);
     return <>
-      <MoreMenu label="Workspace actions" items={[
-        ...(menu.projectActions ? [{ id: 'project-apps', label: 'Project apps', inline: ios,
-          items: ios ? apps.map(app => ({ id: app.app, label: app.status === 'desktop' ? `${app.title} · Desktop` : app.title,
+      <MoreMenu label={t('workspace_actions')} items={[
+        ...(menu.projectActions ? [{ id: 'project-apps', label: t('project_apps'), inline: ios,
+          items: ios ? apps().map(app => ({ id: app.app, label: app.status === 'desktop' ? `${app.title} · ${t('desktop')}` : app.title,
             icon: app.app === 'paper-agent' ? 'doc.text' : app.app === 'scientific-viewer' ? 'chart.xyaxis.line' : 'book.closed' })) : undefined }] : []),
-        ...(!ios && menu.projectActions ? [{ id: 'refresh', label: menu.projectActions.refreshing() ? 'Refreshing…' : 'Refresh',
+        ...(!ios && menu.projectActions ? [{ id: 'refresh', label: menu.projectActions.refreshing() ? t('refreshing_busy') : t('refresh'),
           disabled: menu.projectActions.refreshing() }] : []),
-        { id: 'alerts', label: 'Approval notifications', icon: 'bell' },
-        { id: 'local', label: 'Local papers', icon: 'doc.text' },
-        { id: 'privacy', label: 'Privacy policy', icon: 'hand.raised' },
-        { id: 'disconnect', label: 'Disconnect', icon: 'rectangle.portrait.and.arrow.right' },
+        { id: 'alerts', label: t('approval_notifications'), icon: 'bell' },
+        { id: 'local', label: t('local_papers'), icon: 'doc.text' },
+        { id: 'privacy', label: t('privacy_policy'), icon: 'hand.raised' },
+        { id: 'disconnect', label: t('disconnect'), icon: 'rectangle.portrait.and.arrow.right' },
       ]} select={id => {
         if (id === 'alerts') alertSheet.set(true);
         else if (id === 'local') props.openLocal(project());
@@ -112,10 +116,10 @@ export function Workspace(props: { host: AppHost; opened?: OpenResearchLink; con
         else menu.projectActions?.openApp(id);
       }} />
       <If when={!ios && menu.projectActions}>
-        <DetailsSheet title="Project apps" open={appSheet()} close={() => appSheet.set(false)}>
+        <DetailsSheet title={t('project_apps')} open={appSheet()} close={() => appSheet.set(false)}>
           <RowGroup plain>
-            <Each of={apps} key={app => app.app}>{(app) =>
-              <NameStatusRow name={app().title} plain status={app().status === 'desktop' ? 'Desktop' : undefined}
+            <Each of={apps()} key={app => app.app}>{(app) =>
+              <NameStatusRow name={app().title} plain status={app().status === 'desktop' ? t('desktop') : undefined}
                 onPress={() => { appSheet.set(false); menu.projectActions?.openApp(app().app); }} />
             }</Each>
           </RowGroup>
@@ -126,22 +130,22 @@ export function Workspace(props: { host: AppHost; opened?: OpenResearchLink; con
 
   function CompactToolbar(toolbar: { projectActions?: ProjectMenuActions }) {
     const overview = () => mobileResearchSurface(compact()) && !!toolbar.projectActions && page() === 'Overview';
-    const projectLabel = () => project() ? `Switch project, current project ${project()}` : 'Switch project';
+    const projectLabel = () => project() ? t('switch_current_project', { project: project() }) : t('switch_project');
     const projectItems = () => props.host.projects.map(id => ({ id, label: id, checked: id === project() }));
     return <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8,
       paddingHorizontal: overview() ? 24 : ios ? 20 : 16, paddingTop: overview() || ios ? 8 : 4, paddingBottom: overview() || ios ? 8 : 4,
       backgroundColor: overview() ? 'transparent' : ios ? colors().bg : colors().surface }}>
       <If when={ios} else={
-        <MoreMenu label={projectLabel()} title="Switch project" triggerText={project() || 'Projects'}
+        <MoreMenu label={projectLabel()} title={t('switch_project')} triggerText={project() || t('projects')}
           disabled={!project()} items={projectItems()} select={selectProject} />
       }>
-        <MenuButton accessibilityLabel={projectLabel()} title="Switch project"
+        <MenuButton accessibilityLabel={projectLabel()} title={t('switch_project')}
           disabled={!project()} items={projectItems()} onSelect={({ id }) => selectProject(id)}
           style={{ minHeight: 44, flexShrink: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center',
             gap: 8, paddingHorizontal: overview() ? 0 : 14, borderRadius: 22,
             backgroundColor: overview() ? 'transparent' : colors()['surface-muted'] }}>
           <Text style={{ color: colors().text, fontSize: overview() ? 19 : 15, fontWeight: '600',
-            flexShrink: 1, numberOfLines: 1, textOverflow: 'ellipsis' }}>{project() || 'Projects'}</Text>
+            flexShrink: 1, numberOfLines: 1, textOverflow: 'ellipsis' }}>{project() || t('projects')}</Text>
           <If when={project()}><Text style={{ color: colors().link, fontSize: 15, fontWeight: '600' }}>⌄</Text></If>
         </MenuButton>
       </If>
@@ -150,9 +154,9 @@ export function Workspace(props: { host: AppHost; opened?: OpenResearchLink; con
   }
 
   return <View style={{ flex: 1, flexDirection: compact() ? 'column' : 'row' }}>
-    <DetailsSheet title="Approval notifications" open={alertSheet()} close={() => alertSheet.set(false)}>
-      <Label text="Show a notification when a Worker in the current project needs approval while this workspace is in the foreground." />
-      <Action text={alerts() ? 'Turn off notifications' : 'Enable notifications'} primary disabled={changingAlerts() || restoringAlerts()} onPress={toggleAlerts} />
+    <DetailsSheet title={t('approval_notifications')} open={alertSheet()} close={() => alertSheet.set(false)}>
+      <Label text={t('show_a_notification_when_a_worker_in')} />
+      <Action text={alerts() ? t('turn_off_notifications') : t('enable_notifications')} primary disabled={changingAlerts() || restoringAlerts()} onPress={toggleAlerts} />
       <If when={alertError()}><Label text={alertError()} tone="error" /></If>
     </DetailsSheet>
     <If when={!compact()}>
@@ -161,14 +165,14 @@ export function Workspace(props: { host: AppHost; opened?: OpenResearchLink; con
           <>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
               <Label text="Pero" size={24} bold />
-              <Action text="Disconnect" onPress={props.signOut} />
+              <Action text={t('disconnect')} onPress={props.signOut} />
             </View>
-            <Action text="Local papers" onPress={() => props.openLocal(project())} />
-            <Label text="Projects" size={18} bold />
+            <Action text={t('local_papers')} onPress={() => props.openLocal(project())} />
+            <Label text={t('projects')} size={18} bold />
           </>
         }>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <Label text="Projects" size={18} bold />
+            <Label text={t('projects')} size={18} bold />
             <WorkspaceMenu />
           </View>
         </If>
@@ -180,7 +184,7 @@ export function Workspace(props: { host: AppHost; opened?: OpenResearchLink; con
             <If when={ios && project()}>
               <View style={{ marginVertical: 4, height: 1, backgroundColor: colors().border }} />
               <Each of={pages}>{(item) =>
-                <Action text={item()} plain selected={page() === item()} onPress={() => page.set(item())} />
+                <Action text={pageLabel(item())} plain selected={page() === item()} onPress={() => page.set(item())} />
               }</Each>
             </If>
           </View>
@@ -191,7 +195,7 @@ export function Workspace(props: { host: AppHost; opened?: OpenResearchLink; con
     <If when={!project()}>
       <View style={{ flex: 1 }}>
         <If when={compact()}><CompactToolbar /></If>
-        <View style={{ padding: 24 }}><Label text="This client has no shared projects." /></View>
+        <View style={{ padding: 24 }}><Label text={t('this_client_has_no_shared_projects')} /></View>
       </View>
     </If>
     <Each of={project() ? [project()] : []}>{(id) =>
@@ -258,12 +262,12 @@ function Project(props: {
     error.set('');
     try {
       await Promise.all([
-        load(() => props.host.tasks(props.id), tasks.set, error.set, 'Could not load tasks.'),
-        load(() => props.host.webSources(props.id), sources.set, sourceError.set, 'Could not load web sources.'),
-        load(() => props.host.campaigns(props.id), campaigns.set, campaignError.set, 'Could not load campaigns.'),
-        load(() => props.host.deliveries(props.id), deliveries.set, deliveryError.set, 'Could not load deliveries.'),
-        load(() => props.host.contributions(props.id), contributions.set, contributionError.set, 'Could not load contributions.'),
-        load(() => props.host.githubStatus(), github.set, githubError.set, 'Could not load GitHub status.'),
+        load(() => props.host.tasks(props.id), tasks.set, error.set, t('could_not_load_tasks')),
+        load(() => props.host.webSources(props.id), sources.set, sourceError.set, t('could_not_load_web_sources')),
+        load(() => props.host.campaigns(props.id), campaigns.set, campaignError.set, t('could_not_load_campaigns')),
+        load(() => props.host.deliveries(props.id), deliveries.set, deliveryError.set, t('could_not_load_deliveries')),
+        load(() => props.host.contributions(props.id), contributions.set, contributionError.set, t('could_not_load_contributions')),
+        load(() => props.host.githubStatus(), github.set, githubError.set, t('could_not_load_github_status')),
       ]);
     } finally {
       loading.set(false);
@@ -276,7 +280,7 @@ function Project(props: {
     try {
       sheet.set({ title, rows: await rows() });
     } catch (err) {
-      sheet.set({ title, rows: [], error: fail(err, 'Could not load details.') });
+      sheet.set({ title, rows: [], error: fail(err, t('could_not_load_details')) });
     }
   }
 
@@ -295,7 +299,7 @@ function Project(props: {
       const detail = await props.host.task(current.task.id);
       if (request === taskRequest) selected.set(detail);
     } catch (err) {
-      if (request === taskRequest) taskError.set(err instanceof Error ? err.message : 'Could not load the run.');
+      if (request === taskRequest) taskError.set(err instanceof Error ? err.message : t('could_not_load_the_run'));
     } finally {
       if (request === taskRequest) taskLoading.set(false);
     }
@@ -359,7 +363,7 @@ function Project(props: {
       <Label text={props.id} size={24} bold />
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <Each of={pages}>{(item) =>
-          <Action text={item()} selected={props.page === item()} onPress={() => props.setPage(item())} />
+          <Action text={pageLabel(item())} selected={props.page === item()} onPress={() => props.setPage(item())} />
         }</Each>
       </View>
     </If>
@@ -373,20 +377,20 @@ function Project(props: {
             <View style={{ gap: mobile() ? 0 : 8 }}>
               <If when={!mobile()}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4 }}>
-                  <Label text="Recent tasks" size={ios ? 21 : 18} bold />
+                  <Label text={t('recent_tasks')} size={ios ? 21 : 18} bold />
                   <If when={!ios}>
-                    <Action text={loading() ? 'Refreshing…' : 'Refresh'} plain disabled={loading()} onPress={refresh} />
+                    <Action text={loading() ? t('refreshing_busy') : t('refresh')} plain disabled={loading()} onPress={refresh} />
                   </If>
                 </View>
               </If>
               <If when={error()}>
                 <View style={{ gap: 4, alignItems: 'flex-start' }}>
                   <Label text={error()} tone="error" />
-                  <If when={ios || mobile()}><Action text="Retry" plain disabled={loading()} onPress={refresh} /></If>
+                  <If when={ios || mobile()}><Action text={t('retry')} plain disabled={loading()} onPress={refresh} /></If>
                 </View>
               </If>
-              <If when={(ios || mobile()) && !tasks() && loading()}><Label text="Loading tasks…" tone="muted" /></If>
-              <If when={tasks()?.length === 0}><Label text="No tasks in this project yet." tone="muted" /></If>
+              <If when={(ios || mobile()) && !tasks() && loading()}><Label text={t('loading_tasks_busy')} tone="muted" /></If>
+              <If when={tasks()?.length === 0}><Label text={t('no_tasks_in_this_project_yet')} tone="muted" /></If>
               <If when={!!recentTasks().length}>
                 <RowGroup plain={mobile()}>
                   <Each of={recentTasks()} key={(task) => task.id}>{(task, index) => {
@@ -412,58 +416,58 @@ function Project(props: {
                     </If>;
                   }}</Each>
                   <If when={props.compact && (tasks()?.length ?? 0) > compactTaskPreviewLimit}>
-                    <NameStatusRow name="View all runs" plain={mobile()} divider={ios} onPress={openRunList} />
+                    <NameStatusRow name={t('view_all_runs')} plain={mobile()} divider={ios} onPress={openRunList} />
                   </If>
                 </RowGroup>
               </If>
             </View>
             <If when={!mobile()}>
               <View style={{ gap: 8 }}>
-                <Label text="Apps" size={ios ? 15 : 18} tone={ios ? 'muted' : undefined} bold />
+                <Label text={t('apps')} size={ios ? 15 : 18} tone={ios ? 'muted' : undefined} bold />
                 <RowGroup>
-                  <Each of={apps} key={(item) => item.app}>{(item, index) =>
-                    <NameStatusRow name={item().title} status={item().status === 'desktop' ? 'Desktop' : undefined}
+                  <Each of={apps()} key={(item) => item.app}>{(item, index) =>
+                    <NameStatusRow name={item().title} status={item().status === 'desktop' ? t('desktop') : undefined}
                       divider={ios && index() > 0} onPress={() => openApp(item().app)} />
                   }</Each>
                 </RowGroup>
               </View>
             </If>
-            <DetailsSheet title="Notebook" open={notebook()} close={() => notebook.set(false)}>
+            <DetailsSheet title={t('notebook')} open={notebook()} close={() => notebook.set(false)}>
               <If when={notebook()}><SharedNotebook host={props.host} project={props.id} /></If>
             </DetailsSheet>
-            <ProjectCatalog title="Web sources" error={sourceError()} count={sources()?.length}
-              emptyText={ios || props.compact ? undefined : 'No web sources in this project yet.'}>
+            <ProjectCatalog title={t('web_sources')} error={sourceError()} count={sources()?.length}
+              emptyText={ios || props.compact ? undefined : t('no_web_sources_in_this_project_yet')}>
               <Each of={sources()} key={(item) => item.id}>{(item, index) =>
-                <NameStatusRow name={item().title} status={item().truncated ? 'Truncated' : undefined}
+                <NameStatusRow name={item().title} status={item().truncated ? t('truncated') : undefined}
                   divider={ios && index() > 0} onPress={() =>
                   openSheet(item().title, async () => {
                     const detail = await props.host.webSource(props.id, item().id);
                     return rows([
-                      ['URL', detail.source.url], ['Scope', detail.source.scope],
-                      ['SHA-256', detail.sha256], ['Capture ID', detail.source.id],
-                      ['Content', detail.source.content], ['Why collect it?', detail.source.reason],
-                      ['Question', detail.source.question],
+                      ['URL', detail.source.url], [t('scope'), detail.source.scope],
+                      ['SHA-256', detail.sha256], [t('capture_id'), detail.source.id],
+                      [t('content'), detail.source.content], [t('why_collect_it'), detail.source.reason],
+                      [t('question'), detail.source.question],
                     ]);
                   })} />
               }</Each>
             </ProjectCatalog>
-            <ProjectCatalog title="Campaigns" error={campaignError()} count={campaigns()?.length}
-              emptyText={ios || props.compact ? undefined : 'No campaigns in this project yet.'}>
+            <ProjectCatalog title={t('campaigns')} error={campaignError()} count={campaigns()?.length}
+              emptyText={ios || props.compact ? undefined : t('no_campaigns_in_this_project_yet')}>
               <Each of={campaigns()} key={(item) => item.id}>{(item, index) =>
                 <NameStatusRow name={item().title} divider={ios && index() > 0} onPress={() =>
                   openSheet(item().title, async () => {
                     const detail = await props.host.campaign(props.id, item().id);
                     return rows([
-                      ['Campaign ID', detail.id], ['Phase', detail.phase],
-                      ['Plan SHA-256', detail.plan_digest], ['Workflow', detail.workflow_run_id],
-                      ['Trials', detail.trial_titles.join('\n') || undefined],
-                      ['Reviewer', detail.can_review ? 'This client may review on Desktop' : 'Review stays on Desktop'],
+                      [t('campaign_id'), detail.id], [t('phase'), detail.phase],
+                      [t('plan_sha_256'), detail.plan_digest], [t('workflow'), detail.workflow_run_id],
+                      [t('trials'), detail.trial_titles.join('\n') || undefined],
+                      [t('reviewer'), detail.can_review ? t('this_client_may_review_on_desktop') : t('review_stays_on_desktop')],
                     ]);
                   })} />
               }</Each>
             </ProjectCatalog>
-            <ProjectCatalog title="Deliveries" error={deliveryError()} count={deliveries()?.length}
-              emptyText={ios || props.compact ? undefined : 'No coding deliveries in this project yet.'}>
+            <ProjectCatalog title={t('deliveries')} error={deliveryError()} count={deliveries()?.length}
+              emptyText={ios || props.compact ? undefined : t('no_coding_deliveries_in_this_project_yet')}>
               <Each of={deliveries()} key={(item) => item.id}>{(item, index) =>
                 <NameStatusRow name={item().title} divider={ios && index() > 0} onPress={() =>
                   openSheet(item().title, async () => {
@@ -473,35 +477,35 @@ function Project(props: {
                         const preview = await props.host.deliveryEvidence(props.id, detail.id, kind);
                         return { kind, preview };
                       } catch (err) {
-                        return { kind, error: fail(err, 'Could not load evidence.') };
+                        return { kind, error: fail(err, t('could_not_load_evidence')) };
                       }
                     }));
                     return [
                       ...rows([
-                        ['Delivery ID', detail.id], ['Base SHA', detail.base_sha],
-                        ['Campaign ID', detail.campaign_id], ['Created', detail.created_at],
+                        [t('delivery_id'), detail.id], [t('base_sha'), detail.base_sha],
+                        [t('campaign_id'), detail.campaign_id], [t('created'), detail.created_at],
                       ]),
                       ...evidence.flatMap(entry => rows([
                         [entry.kind, entry.preview?.path ?? entry.kind],
                         [`${entry.kind} SHA-256`, entry.preview?.sha256 ?? detail[entry.kind]?.sha256],
-                        [entry.kind === 'proposal' ? 'Proposal' : entry.kind === 'candidate' ? 'Candidate'
-                          : entry.kind === 'approval' ? 'Approval' : 'Report',
+                        [entry.kind === 'proposal' ? t('proposal') : entry.kind === 'candidate' ? t('candidate')
+                          : entry.kind === 'approval' ? t('approval') : t('report'),
                         entry.preview?.content ?? entry.error],
                       ])),
                     ];
                   })} />
               }</Each>
             </ProjectCatalog>
-            <ProjectCatalog title="Contributions" error={contributionError()} count={contributions()?.length}
-              emptyText={ios || props.compact ? undefined : 'No contributions in this project yet.'}>
+            <ProjectCatalog title={t('contributions')} error={contributionError()} count={contributions()?.length}
+              emptyText={ios || props.compact ? undefined : t('no_contributions_in_this_project_yet')}>
               <Each of={contributions()} key={(item) => item.task_id}>{(item, index) =>
                 <NameStatusRow name={item().title} status={item().state} divider={ios && index() > 0} onPress={() =>
                   openSheet(item().title, async () => {
                     const detail = await props.host.contribution(item().task_id);
                     return rows([
-                      ['Task ID', detail.task_id], ['State', detail.state], ['Repository', detail.repository],
-                      ['Source', detail.source_url], ['Description', detail.description],
-                      ['Claimed by', detail.claimed_by?.name], ['Pull request', detail.pull_request?.url],
+                      [t('task_id'), detail.task_id], [t('state'), detail.state], [t('repository'), detail.repository],
+                      [t('source'), detail.source_url], [t('description'), detail.description],
+                      [t('claimed_by'), detail.claimed_by?.name], [t('pull_request'), detail.pull_request?.url],
                     ]);
                   })} />
               }</Each>
@@ -509,19 +513,19 @@ function Project(props: {
             <ProjectCatalog title="GitHub" error={githubError()} count={githubRepos().length}>
               <Each of={githubRepos()} key={(item) => `${item.project_id}/${item.owner}/${item.repo}`}>{(item, index) =>
                 <NameStatusRow name={`${item().owner}/${item().repo}`}
-                  status={item().error ? 'Error' : item().partial ? 'Partial' : undefined}
+                  status={item().error ? t('error') : item().partial ? t('partial') : undefined}
                   tone={item().error ? 'error' : 'warning'} divider={ios && index() > 0}
                   onPress={() => void openSheet(`${item().owner}/${item().repo}`, async () => rows([
-                    ['Project', item().project_id], ['Owner', item().owner], ['Repository', item().repo],
-                    ['Required label', item().required_label || undefined],
-                    ['Last synced', item().last_synced_at], ['Roadmap', item().roadmap_path],
-                    ['Error', item().error],
+                    [t('project'), item().project_id], [t('owner'), item().owner], [t('repository'), item().repo],
+                    [t('required_label'), item().required_label || undefined],
+                    [t('last_synced'), item().last_synced_at], [t('roadmap'), item().roadmap_path],
+                    [t('error'), item().error],
                   ]))} />
               }</Each>
             </ProjectCatalog>
             <DetailsSheet title={sheet()?.title ?? ''} open={!!sheet()} close={() => sheet.set(undefined)}>
               <If when={sheet()?.error}><Label text={sheet()?.error ?? ''} tone="error" /></If>
-              <If when={sheet() && !sheet()?.error && sheet()?.rows.length === 0}><Label text="Loading…" tone="muted" /></If>
+              <If when={sheet() && !sheet()?.error && sheet()?.rows.length === 0}><Label text={t('loading_busy')} tone="muted" /></If>
               <Each of={sheet()?.rows}>{(row) =>
                 <DetailValue label={row().label} value={row().value} />
               }</Each>
@@ -535,7 +539,7 @@ function Project(props: {
         tasks={tasks()} listError={error()} listLoading={loading()} detail={selected()}
         selectTask={selectTask} refreshTasks={refresh} refreshTask={refreshTask} taskError={taskError()} taskLoading={taskLoading()}
         wide={!props.compact} viewer={viewer()} setViewer={viewer.set}
-        backLabel={returnToOverview() ? 'Back to overview' : undefined} />
+        fromOverview={returnToOverview()} />
     </View>
     <If when={props.compact && (!ios || keyboardFrame().height === 0) && !showingApp()}>
       <If when={ios} else={
@@ -545,24 +549,24 @@ function Project(props: {
             borderTopWidth: 1, borderColor: colors().border }}>
             <Each of={pages}>{(item) =>
               <View style={{ flex: 1, alignItems: 'center' }}>
-                <Action text={item()} plain selected={props.page === item()} onPress={() => props.setPage(item())} />
+                <Action text={pageLabel(item())} plain selected={props.page === item()} onPress={() => props.setPage(item())} />
               </View>
             }</Each>
           </View>
         }>
           <View style={{ alignItems: 'center', paddingHorizontal: 16, paddingTop: 6, paddingBottom: 12 }}>
-            <Tabs accessibilityLabel="Workspace" orientation="horizontal"
+            <Tabs accessibilityLabel={t('workspace')} orientation="horizontal"
               style={{ flexDirection: 'row', width: '100%', maxWidth: 370, alignItems: 'stretch', padding: 3,
                 borderRadius: 30, borderWidth: 1, borderColor: colors().border, backgroundColor: colors().surface }}>
               <Each of={pages}>{(item) =>
-                <Tab accessibilityLabel={item()} selected={props.page === item()} onPress={() => props.setPage(item())}
+                <Tab accessibilityLabel={pageLabel(item())} selected={props.page === item()} onPress={() => props.setPage(item())}
                   style={{ flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 48, borderRadius: 24, gap: 2 }}
                   focusVisibleStyle={{ borderWidth: 2, borderColor: colors().focus }}
                   selectedStyle={{ backgroundColor: colors()['accent-soft'] }}>
                   <Image src={pageIcons[item()]} accessibilityElementsHidden style={{ width: 19, height: 19,
                     tintColor: props.page === item() ? colors()['accent-text'] : colors()['text-muted'] }} />
                   <Text style={{ fontSize: 12, fontWeight: props.page === item() ? '600' : '400',
-                    color: props.page === item() ? colors()['accent-text'] : colors().text }}>{item()}</Text>
+                    color: props.page === item() ? colors()['accent-text'] : colors().text }}>{pageLabel(item())}</Text>
                 </Tab>
               }</Each>
             </Tabs>
@@ -570,7 +574,7 @@ function Project(props: {
         </If>
       }>
         <View style={{ backgroundColor: observatory() ? 'transparent' : colors().bg }}>
-          <TabBar items={tabs} selectedIndex={pages.indexOf(props.page)} onChange={({ index }) => props.setPage(pages[index])} />
+          <TabBar items={tabs()} selectedIndex={pages.indexOf(props.page)} onChange={({ index }) => props.setPage(pages[index])} />
         </View>
       </If>
     </If>
@@ -607,17 +611,17 @@ function Paper(props: {
   async function loadDownloads() {
     downloads.set(await (await store).list());
   }
-  void loadDownloads().catch(() => error.set('Could not load saved papers.'));
+  void loadDownloads().catch(() => error.set(t('could_not_load_saved_papers')));
 
   function show(paperId: string, sha: string, source: Awaited<ReturnType<AppHost['readPaper']>>, title?: string) {
     props.setSource({
-      html: paperDocument(source.body, ios), id: paperId, digest: source.digest, title, app: 'Paper Agent',
-      location: 'Shared project', link: { kind: 'paper', origin: props.host.origin, project: props.project, id: paperId, revision: sha },
+      html: paperDocument(source.body, ios), id: paperId, digest: source.digest, title, app: t('paper_agent'),
+      location: t('shared_project'), link: { kind: 'paper', origin: props.host.origin, project: props.project, id: paperId, revision: sha },
       highlights: input => props.host.highlights(props.project, paperId, sha, input),
       renderPage: (page, rects) => paperDocument(source.body, ios, { page, rects }),
       keepOnDevice: async () => {
         const grant = await props.host.checkPaperDownload(props.project, paperId, sha);
-        if (grant !== 'available') throw new Error('Connect to the shared project to save this revision.');
+        if (grant !== 'available') throw new Error(t('connect_to_the_shared_project_to_save'));
         await (await store).save({ id: paperId, digest: sha, title: title ?? paperId, size: source.body.length }, source.body);
         await loadDownloads();
       },
@@ -646,14 +650,14 @@ function Paper(props: {
         const removed = available === 'project_denied' ? await library.list() : [paper];
         for (const entry of removed) await library.remove(entry);
         await loadDownloads();
-        throw new Error('Access to this revision ended. The saved copy was removed.');
+        throw new Error(t('access_to_this_revision_ended_the_saved'));
       }
       const body = await library.read(paper);
       props.setSource({ html: paperDocument(body, ios), id: paper.id, digest: paper.digest,
         link: { kind: 'paper', origin: props.host.origin, project: props.project, id: paper.id, revision: paper.digest },
-        title: paper.title, app: 'Paper Agent', location: available === 'offline' ? 'Offline · Saved on this device' : 'Saved on this device' });
+        title: paper.title, app: t('paper_agent'), location: available === 'offline' ? t('offline_saved_on_this_device') : t('saved_on_this_device') });
     } catch (err) {
-      error.set(err instanceof Error ? err.message : 'Could not open the saved copy.');
+      error.set(err instanceof Error ? err.message : t('could_not_open_the_saved_copy'));
     } finally {
       busy.set(undefined);
     }
@@ -666,7 +670,7 @@ function Paper(props: {
     try {
       await read(id().trim(), revision().trim().toLowerCase());
     } catch (err) {
-      error.set(err instanceof Error ? 'Could not open revision (' + err.message + ').' : 'Could not open revision.');
+      error.set(err instanceof Error ? t('open_revision_error', { reason: err.message }) : t('could_not_open_revision'));
     } finally {
       busy.set(undefined);
     }
@@ -680,8 +684,8 @@ function Paper(props: {
     try {
       const [picked] = await Picker.pickFiles({ filters: [{ name: 'PDF', extensions: ['pdf'] }], maxSize: MAX_DEVICE_BYTES });
       if (!picked) return;
-      if (picked.status === 'tooLarge') throw new Error('Choose a PDF under 32 MB.');
-      if (!picked.file) throw new Error('Download the file to this device and choose it again.');
+      if (picked.status === 'tooLarge') throw new Error(t('choose_a_pdf_under_32_mb'));
+      if (!picked.file) throw new Error(t('download_the_file_to_this_device_and'));
       const bytes = new Uint8Array(await picked.file.arrayBuffer());
       const provider = platform.os === 'web' ? 'browser' : platform.os === 'ios' || platform.os === 'android' ? 'native' : 'desktop';
       const receipt = await props.host.importPaper(props.project, provider, picked.name, bytes);
@@ -692,8 +696,8 @@ function Paper(props: {
       await read(receipt.paperId, receipt.revision, picked.name);
     } catch (err) {
       if (imported) byRevision.set(true);
-      const message = err instanceof Error ? err.message : 'The server could not be reached.';
-      error.set(imported ? 'PDF added. Open the saved revision again. ' + message : message === 'invalid_pdf' ? 'Choose a PDF file.' : 'Could not add PDF. ' + message);
+      const message = err instanceof Error ? err.message : t('the_server_could_not_be_reached');
+      error.set(imported ? t('pdf_added_reopen', { reason: message }) : message === 'invalid_pdf' ? t('choose_a_pdf_file') : t('add_pdf_error', { reason: message }));
     } finally {
       busy.set(undefined);
     }
@@ -705,9 +709,9 @@ function Paper(props: {
       <If when={!props.source || props.wide}>
         <Scroll keyboardDismissMode="interactive" style={{ flex: 1, maxWidth: split() ? 360 : undefined }}>
           <View style={{ gap: ios ? 16 : 12, padding: ios ? 20 : 16, width: '100%', maxWidth: 640 }}>
-            <Label text="Papers" size={ios ? 30 : 24} bold />
-            <Action text={busy() === 'import' ? 'Adding PDF…' : 'Add PDF to project'} primary
-              accessibilityLabel={`Add PDF to project ${props.project}`} disabled={!!busy()} onPress={importPaper} />
+            <Label text={t('papers')} size={ios ? 30 : 24} bold />
+            <Action text={busy() === 'import' ? t('adding_pdf_busy') : t('add_pdf_to_project')} primary
+              accessibilityLabel={t('add_pdf_to_named_project', { project: props.project })} disabled={!!busy()} onPress={importPaper} />
             <Each of={[libraryVersion()]}>{() =>
               <ProjectPaperLibrary host={props.host} project={props.project} busy={!!busy()} open={async paper => {
                 if (busy()) return;
@@ -716,32 +720,32 @@ function Paper(props: {
                 try {
                   await read(paper.id, paper.revision, paper.title);
                 } catch (err) {
-                  error.set(err instanceof Error ? err.message : 'Could not open this revision.');
+                  error.set(err instanceof Error ? err.message : t('could_not_open_this_revision'));
                 } finally {
                   busy.set(undefined);
                 }
               }} />
             }</Each>
-            <Action text={byRevision() ? 'Hide revision fields' : 'Open by revision'} plain
+            <Action text={byRevision() ? t('hide_revision_fields') : t('open_by_revision')} plain
               onPress={() => byRevision.set(!byRevision())} />
             <If when={byRevision()}>
-              <Field name="Paper ID" value={id()} set={id.set} placeholder="rev_…" />
-              <Field name="Revision SHA-256" value={revision()} set={revision.set} />
-              <Action text={busy() === 'open' ? 'Opening…' : 'Open PDF'} onPress={open}
+              <Field name={t('paper_id')} value={id()} set={id.set} placeholder="rev_…" />
+              <Field name={t('revision_sha_256')} value={revision()} set={revision.set} />
+              <Action text={busy() === 'open' ? t('opening_busy') : t('open_pdf')} onPress={open}
                 disabled={!!busy() || !id().trim() || !/^[a-f0-9]{64}$/i.test(revision().trim())} />
             </If>
             <If when={downloads().length}>
-              <Label text="Downloaded on this device" bold />
+              <Label text={t('downloaded_on_this_device')} bold />
               <Each of={downloads()}>{paper => <View style={{ gap: 6, flexDirection: 'row', alignItems: 'center' }}>
                 <View style={{ flex: 1, minWidth: 0 }}><Action text={paper().title} disabled={!!busy()} onPress={() => openDownload(paper())} /></View>
-                <Action text="Remove" plain accessibilityLabel={`Remove ${paper().title} from this device`} disabled={!!busy()} onPress={async () => {
+                <Action text={t('remove')} plain accessibilityLabel={t('remove_local_copy', { paper: paper().title })} disabled={!!busy()} onPress={async () => {
                   busy.set('open');
                   error.set('');
                   try {
                     await (await store).remove(paper());
                     await loadDownloads();
                   } catch {
-                    error.set('Could not remove the saved copy.');
+                    error.set(t('could_not_remove_the_saved_copy'));
                   } finally {
                     busy.set(undefined);
                   }
