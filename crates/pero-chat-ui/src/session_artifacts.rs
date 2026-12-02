@@ -52,6 +52,7 @@ pub(crate) enum ResourceView {
     Contents,
     Launcher,
     Changes,
+    Terminal,
     Desktop,
 }
 

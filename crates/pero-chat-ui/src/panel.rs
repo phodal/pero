@@ -124,6 +124,9 @@ pub struct ChatPanel {
     pub computer_preview: Option<AnyView>,
     #[cfg(all(feature = "native", target_os = "macos"))]
     pub native_desktop_pane: Option<AnyView>,
+    /// The host owns the shells and PTYs behind the terminal resource. The
+    /// panel only places the presentation it is given.
+    pub terminal_pane: Option<AnyView>,
     pub(crate) pending_prompts: Vec<ComposerInsertion>,
     pub scope: Option<pero_contracts::AppChatScope>,
     pub(crate) scope_selection: HashMap<Option<pero_contracts::AppChatScope>, String>,
@@ -220,6 +223,7 @@ impl ChatPanel {
             computer_preview: None,
             #[cfg(all(feature = "native", target_os = "macos"))]
             native_desktop_pane: None,
+            terminal_pane: None,
             pending_prompts: vec![],
             scope: None,
             scope_selection: HashMap::new(),

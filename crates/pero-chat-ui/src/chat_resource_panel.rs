@@ -22,11 +22,74 @@ impl ChatPanel {
         match view {
             ResourceView::Launcher => ResourcePrimary::Launcher,
             ResourceView::Changes => ResourcePrimary::Changes,
+            ResourceView::Terminal => ResourcePrimary::Terminal,
             ResourceView::Desktop => ResourcePrimary::Desktop,
             ResourceView::Contents if self.files.selection.tab == ResourceTab::Files => {
                 ResourcePrimary::Files
             }
             ResourceView::Contents => ResourcePrimary::Artifacts,
+        }
+    }
+
+    /// Show the injected terminal pane. The dock keeps owning shells and PTYs;
+    /// this only selects the resource that presents them.
+    pub fn open_terminal_pane(&mut self, cx: &mut Context<Self>) {
+        if self.active_chat.is_none() {
+            self.new_chat(cx);
+        }
+        let Some(thread) = self
+            .active_chat
+            .and_then(|index| self.chats.get(index))
+            .map(|chat| chat.id.clone())
+        else {
+            return;
+        };
+        self.artifacts
+            .conversations
+            .entry(thread)
+            .or_default()
+            .show_pane(ResourceView::Terminal);
+        if self.compact {
+            cx.emit(ChatAction::CompactNeedsSpace);
+        }
+        cx.notify();
+    }
+
+    /// Whether the terminal is the resource currently filling the column.
+    pub fn terminal_pane_shown(&self) -> bool {
+        self.active_chat
+            .and_then(|index| self.chats.get(index))
+            .and_then(|chat| self.artifacts.conversations.get(&chat.id))
+            .is_some_and(|state| state.open && state.resource_view == ResourceView::Terminal)
+    }
+
+    /// Collapse the terminal resource without touching its shells or PTYs.
+    pub fn close_terminal_pane(&mut self, cx: &mut Context<Self>) {
+        let Some(thread) = self
+            .active_chat
+            .and_then(|index| self.chats.get(index))
+            .map(|chat| chat.id.clone())
+        else {
+            return;
+        };
+        let Some(view) = self
+            .artifacts
+            .conversations
+            .get(&thread)
+            .map(|state| state.resource_view)
+        else {
+            cx.notify();
+            return;
+        };
+        let active = self.resource_primary(view);
+        let next = self
+            .artifacts
+            .conversations
+            .get_mut(&thread)
+            .map(|state| state.panel_tabs.closed(ResourcePrimary::Terminal, active));
+        match next {
+            Some(next) => self.select_panel_view(&thread, next, cx),
+            None => cx.notify(),
         }
     }
 
@@ -54,6 +117,7 @@ impl ChatPanel {
             ResourcePrimary::Files => self.choose_resource_tab(thread, ResourceTab::Files, cx),
             ResourcePrimary::Artifacts => self.open_resource_tab(ResourceTab::Artifacts, cx),
             ResourcePrimary::Changes => self.open_changes_pane(thread, cx),
+            ResourcePrimary::Terminal => self.open_terminal_pane(cx),
             ResourcePrimary::Desktop => self.open_desktop_pane(cx),
         }
     }
@@ -67,6 +131,7 @@ impl ChatPanel {
             ResourcePrimary::Files,
             ResourcePrimary::Artifacts,
             ResourcePrimary::Changes,
+            ResourcePrimary::Terminal,
         ];
         if self.desktop_pane_available() {
             available.push(ResourcePrimary::Desktop);

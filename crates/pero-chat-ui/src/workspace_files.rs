@@ -96,6 +96,8 @@ impl ChatPanel {
         for key in [
             "files-tab",
             "artifacts-tab",
+            "changes-tab",
+            "terminal-tab",
             "desktop-tab",
             "refresh",
             "back",

@@ -9,7 +9,6 @@ use std::ops::Range;
 
 #[derive(Default)]
 pub(crate) struct TerminalDock {
-    pub visible: bool,
     pub tabs: Vec<Entity<TerminalView>>,
     active: usize,
     next_id: u32,
@@ -33,8 +32,43 @@ fn send(request: TerminalRequest) -> Result<(), String> {
 }
 impl TerminalDock {
     #[cfg(target_family = "wasm")]
-    pub(crate) fn snapshot(&self, cx: &App) -> serde_json::Value {
-        serde_json::json!({"visible":self.visible,"active":self.active,"tabs":self.tabs.iter().map(|view|{let v=view.read(cx);serde_json::json!({"id":v.id,"cwd":v.cwd,"text":v.parser.screen().contents(),"size":v.parser.screen().size(),"closed":v.closed,"status":v.status,"bounds":{"x":f32::from(v.bounds.origin.x),"y":f32::from(v.bounds.origin.y),"width":f32::from(v.bounds.size.width),"height":f32::from(v.bounds.size.height)}})}).collect::<Vec<_>>()})
+    pub(crate) fn snapshot(&self, visible: bool, cx: &App) -> serde_json::Value {
+        serde_json::json!({"visible":visible,"active":self.active,"tabs":self.tabs.iter().map(|view|{let v=view.read(cx);serde_json::json!({"id":v.id,"cwd":v.cwd,"text":v.parser.screen().contents(),"size":v.parser.screen().size(),"closed":v.closed,"status":v.status,"bounds":{"x":f32::from(v.bounds.origin.x),"y":f32::from(v.bounds.origin.y),"width":f32::from(v.bounds.size.width),"height":f32::from(v.bounds.size.height)}})}).collect::<Vec<_>>()})
+    }
+}
+
+/// The terminal presentation the Workbench injects into the chat resource
+/// column. The dock below keeps owning every shell, its PTY and the close
+/// confirmation; this view only draws and forwards input.
+pub(crate) struct TerminalPane {
+    owner: WeakEntity<Workbench>,
+}
+
+pub(crate) fn install(workbench: &Entity<Workbench>, cx: &mut App) {
+    let pane = cx.new(|cx| {
+        cx.observe(workbench, |_, _, cx| cx.notify()).detach();
+        TerminalPane {
+            owner: workbench.downgrade(),
+        }
+    });
+    workbench.read(cx).chat.clone().update(cx, |chat, cx| {
+        chat.terminal_pane = Some(AnyView::from(pane));
+        cx.notify();
+    });
+}
+
+impl Render for TerminalPane {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let Some(owner) = self.owner.upgrade() else {
+            return div().id("terminal-pane");
+        };
+        let terminal = owner.read(cx).terminal_pane_content(self.owner.clone(), cx);
+        div()
+            .id("terminal-pane-host")
+            .size_full()
+            .min_h_0()
+            .min_w_0()
+            .child(terminal)
     }
 }
 impl Workbench {
@@ -52,8 +86,9 @@ impl Workbench {
         else {
             return false;
         };
-        self.terminal.visible = true;
         self.terminal.active = index;
+        self.chat
+            .update(cx, |chat, cx| chat.open_terminal_pane(cx));
         self.terminal.tabs[index]
             .read(cx)
             .focus
@@ -62,15 +97,25 @@ impl Workbench {
         cx.notify();
         true
     }
+    /// Show or hide the terminal resource. Shells keep running either way.
     pub(crate) fn toggle_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.terminal.visible = !self.terminal.visible;
-        if self.terminal.visible {
-            if self.terminal.tabs.is_empty() {
-                self.new_terminal(window, cx);
-            }
-            if let Some(view) = self.terminal.tabs.get(self.terminal.active) {
-                view.read(cx).focus.clone().focus(window, cx);
-            }
+        if self.chat.read(cx).terminal_pane_shown() {
+            self.chat
+                .update(cx, |chat, cx| chat.close_terminal_pane(cx));
+            self.workspace_focus.focus(window, cx);
+            cx.notify();
+            return;
+        }
+        self.open_terminal(window, cx);
+    }
+    pub(crate) fn open_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.terminal.tabs.is_empty() {
+            self.new_terminal(window, cx);
+        }
+        self.chat
+            .update(cx, |chat, cx| chat.open_terminal_pane(cx));
+        if let Some(view) = self.terminal.tabs.get(self.terminal.active) {
+            view.read(cx).focus.clone().focus(window, cx);
         }
         cx.notify();
     }
@@ -98,7 +143,9 @@ impl Workbench {
         if let Some(view) = self.terminal.tabs.get(self.terminal.active) {
             view.read(cx).focus.clone().focus(window, cx);
         } else {
-            self.terminal.visible = false;
+            // The last shell is gone, so the terminal resource has nothing left to show.
+            self.chat
+                .update(cx, |chat, cx| chat.close_terminal_pane(cx));
             self.workspace_focus.focus(window, cx);
         }
         cx.notify();
@@ -186,7 +233,12 @@ impl Workbench {
         cx.notify();
         true
     }
-    pub(crate) fn terminal_panel(&self, height: f32, cx: &mut Context<Self>) -> impl IntoElement {
+    /// The resource column renders this inside the injected `TerminalPane`.
+    pub(crate) fn terminal_pane_content(
+        &self,
+        owner: WeakEntity<Workbench>,
+        cx: &App,
+    ) -> AnyElement {
         let ui = self.ui(cx);
         let chrome = ui.chrome();
         let p = ui.palette;
@@ -202,6 +254,8 @@ impl Workbench {
                     .file_name()
                     .and_then(|v| v.to_str())
                     .unwrap_or("shell");
+                let activate = owner.clone();
+                let close = owner.clone();
                 div()
                     .id(("terminal-tab", id as usize))
                     .flex()
@@ -213,15 +267,15 @@ impl Workbench {
                     .cursor_pointer()
                     .child(ui.icon("terminal"))
                     .child(format!("{title} {id}"))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.terminal.active = index;
-                        this.terminal.tabs[index]
-                            .read(cx)
-                            .focus
-                            .clone()
-                            .focus(window, cx);
-                        cx.notify();
-                    }))
+                    .on_click(move |_, window, cx| {
+                        let _ = activate.update(cx, |this, cx| {
+                            this.terminal.active = index;
+                            if let Some(view) = this.terminal.tabs.get(index) {
+                                view.read(cx).focus.clone().focus(window, cx);
+                            }
+                            cx.notify();
+                        });
+                    })
                     .child(
                         pero_theme::ghost_icon_button(("terminal-close", id as usize), chrome, cx)
                             .icon(Icon::default().path("icons/x.svg"))
@@ -229,40 +283,47 @@ impl Workbench {
                             .accessibility_label(format!("{} {id}", ui.t("terminal.close")))
                             .relative()
                             .child(self.view_bounds.terminal.probe(format!("close-{id}")))
-                            .on_click(cx.listener(move |this, _, window, cx| {
+                            .on_click(move |_, window, cx| {
                                 cx.stop_propagation();
-                                if this
-                                    .terminal
-                                    .tabs
-                                    .iter()
-                                    .find(|view| view.read(cx).id == id)
-                                    .is_some_and(|view| !view.read(cx).closed)
-                                {
-                                    this.terminal.closing = Some(id);
-                                } else {
-                                    this.close_terminal(id, window, cx);
-                                }
-                                cx.notify();
-                            })),
+                                let _ = close.update(cx, |this, cx| {
+                                    let running = this
+                                        .terminal
+                                        .tabs
+                                        .iter()
+                                        .find(|view| view.read(cx).id == id)
+                                        .is_some_and(|view| !view.read(cx).closed);
+                                    if running {
+                                        this.terminal.closing = Some(id);
+                                    } else {
+                                        this.close_terminal(id, window, cx);
+                                    }
+                                    cx.notify();
+                                });
+                            }),
                     )
             })
             .collect::<Vec<_>>();
+        let start = owner.clone();
+        let copy = owner.clone();
+        let hide = owner.clone();
         div()
             .id("terminal-dock")
-            .h(px(height))
-            .flex_shrink_0()
+            .size_full()
+            .min_h_0()
             .min_w_0()
             .flex()
             .flex_col()
             .bg(p.bg)
-            .border_t_1()
-            .border_color(p.border)
             .child(
                 div()
                     .flex()
+                    .flex_shrink_0()
                     .items_center()
                     .gap(px(4.))
                     .px(px(8.))
+                    .h(px(34.))
+                    .border_b_1()
+                    .border_color(p.border)
                     .text_size(px(12.))
                     .child(
                         div()
@@ -280,22 +341,27 @@ impl Workbench {
                             .accessibility_label(ui.t("terminal.new"))
                             .relative()
                             .child(self.view_bounds.terminal.probe("new".into()))
-                            .on_click(
-                                cx.listener(|this, _, window, cx| this.new_terminal(window, cx)),
-                            ),
+                            .on_click(move |_, window, cx| {
+                                let _ = start.update(cx, |this, cx| this.new_terminal(window, cx));
+                            }),
                     )
                     .child(
                         pero_theme::ghost_icon_button("terminal-copy", chrome, cx)
                             .icon(Icon::default().path("icons/copy.svg"))
                             .tooltip(ui.t("terminal.copy"))
                             .accessibility_label(ui.t("terminal.copy"))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                if let Some(view) = this.terminal.tabs.get(this.terminal.active) {
-                                    cx.write_to_clipboard(ClipboardItem::new_string(
-                                        view.read(cx).parser.screen().contents(),
-                                    ));
-                                }
-                            })),
+                            .on_click(move |_, _, cx| {
+                                let _ = copy.update(cx, |this, cx| {
+                                    let text = this
+                                        .terminal
+                                        .tabs
+                                        .get(this.terminal.active)
+                                        .map(|view| view.read(cx).parser.screen().contents());
+                                    if let Some(text) = text {
+                                        cx.write_to_clipboard(ClipboardItem::new_string(text));
+                                    }
+                                });
+                            }),
                     )
                     .child(
                         pero_theme::ghost_icon_button("terminal-hide", chrome, cx)
@@ -304,17 +370,23 @@ impl Workbench {
                             .accessibility_label(ui.t("terminal.hide"))
                             .relative()
                             .child(self.view_bounds.terminal.probe("hide".into()))
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.terminal.visible = false;
-                                this.workspace_focus.focus(window, cx);
-                                cx.notify();
-                            })),
+                            .on_click(move |_, window, cx| {
+                                let _ = hide.update(cx, |this, cx| {
+                                    this.chat
+                                        .update(cx, |chat, cx| chat.close_terminal_pane(cx));
+                                    this.workspace_focus.focus(window, cx);
+                                    cx.notify();
+                                });
+                            }),
                     ),
             )
             .when_some(self.terminal.closing, |el, id| {
+                let confirm = owner.clone();
+                let cancel = owner.clone();
                 el.child(
                     div()
                         .flex()
+                        .flex_shrink_0()
                         .items_center()
                         .gap(px(8.))
                         .px(px(8.))
@@ -331,9 +403,11 @@ impl Workbench {
                             )
                             .relative()
                             .child(self.view_bounds.terminal.probe("confirm-close".into()))
-                            .on_click(cx.listener(
-                                move |this, _, window, cx| this.close_terminal(id, window, cx),
-                            )),
+                            .on_click(move |_, window, cx| {
+                                let _ = confirm.update(cx, |this, cx| {
+                                    this.close_terminal(id, window, cx)
+                                });
+                            }),
                         )
                         .child(
                             pero_theme::action_button(
@@ -345,14 +419,26 @@ impl Workbench {
                             )
                             .relative()
                             .child(self.view_bounds.terminal.probe("cancel-close".into()))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.terminal.closing = None;
-                                cx.notify();
-                            })),
+                            .on_click(move |_, _, cx| {
+                                let _ = cancel.update(cx, |this, cx| {
+                                    this.terminal.closing = None;
+                                    cx.notify();
+                                });
+                            }),
                         ),
                 )
             })
-            .children(self.terminal.tabs.get(self.terminal.active).cloned())
+            .child(
+                div()
+                    .id("terminal-screen-host")
+                    .flex_1()
+                    .min_h_0()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .children(self.terminal.tabs.get(self.terminal.active).cloned()),
+            )
+            .into_any_element()
     }
 }
 impl TerminalView {

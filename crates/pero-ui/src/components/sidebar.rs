@@ -42,7 +42,6 @@ pub(crate) struct SidebarProps<'a> {
     pub project_bounds: &'a crate::view_bounds::ViewBounds,
     pub navigation: WorkbenchPage,
     pub catalog_open: bool,
-    pub terminal_open: bool,
     pub local_connected: bool,
     pub collapsed: bool,
     pub apps: Vec<AppShortcut>,
@@ -70,7 +69,6 @@ pub(crate) struct SessionsProps {
 
 #[derive(Clone)]
 pub(crate) enum SidebarAction {
-    Terminal,
     NewProjectChat(String),
     ToggleSessionSearch,
     SessionMenu(Option<String>),
@@ -482,7 +480,6 @@ pub(crate) fn sidebar(ui: Ui<'_>, width: f32, props: SidebarProps<'_>, settings:
             .child(pero_theme::sidebar_group(None, has_research, chrome)
             .child(nav("sidebar-apps", ui.t("apps.manage"), "icons/layout-grid.svg", props.navigation == WorkbenchPage::Apps && props.catalog_open, SidebarAction::Navigate(WorkbenchPage::Apps)).relative().child(props.shortcut_bounds.probe("apps".into())))
             .children(app_rows(skills))))
-        .child(nav("sidebar-terminal", ui.t("terminal.title"), "icons/terminal.svg", props.terminal_open, SidebarAction::Terminal).relative().child(props.shortcut_bounds.probe("terminal".into())))
         .when(!props.local_connected && !collapsed, |el| el.child(div().px(px(8.)).py(px(6.)).text_color(p.warning).text_size(px(12.)).child(ui.t("status.disconnected"))))
         .children(app_rows(customize))
         .children(app_rows(automation))

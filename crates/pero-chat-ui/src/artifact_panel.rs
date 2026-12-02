@@ -163,12 +163,26 @@ impl ChatPanel {
         match state.resource_view {
             ResourceView::Launcher => self.conversation_panel_launcher(thread, cx),
             ResourceView::Desktop => self.desktop_pane(thread, inset),
+            ResourceView::Terminal => self.terminal_pane_body(),
             ResourceView::Changes => self.changes_panel(thread, state, cx),
             ResourceView::Contents if self.files.selection.tab == ResourceTab::Files => {
                 self.file_panel(thread, cx)
             }
             ResourceView::Contents => self.artifact_panel(thread, state, cx),
         }
+    }
+
+    /// The host injects the whole terminal presentation, so the column only
+    /// gives it the full body. Shells and PTYs stay in the dock that built it.
+    fn terminal_pane_body(&self) -> AnyElement {
+        div()
+            .size_full()
+            .min_h_0()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .children(self.terminal_pane.clone())
+            .into_any_element()
     }
 
     /// Close the selected conversation's resources while preserving its contents.
@@ -431,9 +445,11 @@ impl ChatPanel {
         let open = state.is_some_and(|state| state.open);
         let view = state.map_or(ResourceView::Contents, |state| state.resource_view);
         let desktop = view == ResourceView::Desktop;
+        let terminal = view == ResourceView::Terminal;
         let tabbed = self.tabbed_resources();
         let show_actions = tabbed && matches!(view, ResourceView::Contents | ResourceView::Changes);
-        let bottom = !desktop && state.is_some_and(|state| state.bottom);
+        // The terminal is a single full-height surface, never a bottom stack.
+        let bottom = !(desktop || terminal) && state.is_some_and(|state| state.bottom);
         let maximized = view == ResourceView::Contents
             && self.files.selection.tab == ResourceTab::Artifacts
             && state.is_some_and(|state| state.maximized);

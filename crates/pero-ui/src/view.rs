@@ -85,7 +85,7 @@ impl Workbench {
             shortcut_bounds: &self.view_bounds.sidebar,
             project_bounds: &self.view_bounds.projects,
             navigation: self.navigation.page(), catalog_open: self.navigation.current().is_none(),
-            terminal_open: self.terminal.visible, local_connected: self.connected, collapsed: self.sidebar_collapsed,
+            local_connected: self.connected, collapsed: self.sidebar_collapsed,
             projects_collapsed: self.projects_collapsed,
             apps, environment, projects, active_project,
         }, settings, actions, cx)
@@ -955,7 +955,6 @@ impl Render for Workbench {
                                                 row.child(self.resources_column(&dragging, window, cx))
                                             }),
                                     )
-                    .when(self.terminal.visible, |el| el.child(self.terminal_panel((f32::from(window.viewport_size().height)*0.4).clamp(180.,320.),cx))),
                                 )
                     )
             )
