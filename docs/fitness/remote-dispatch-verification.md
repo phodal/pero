@@ -425,3 +425,55 @@ directory. The setup form showed the selected project, folder, workspace and
 Agent next to Enable this device. Cancel returned without enrolling.
 Dark mode was checked across list, details and setup, and light mode was
 checked on the directory at 760 × 673 logical pixels.
+
+## 2026-12-02 — Public v0.1.0 task acceptance (#223)
+
+The published macOS arm64 Electron and Native DMGs and standalone Linux x64
+Worker archive matched the [v0.1.0 release checksums][pero-v010]. Both Apps
+were copied from read-only mounts on Phodal-Studio (macOS 27.2.1 arm64) and
+passed strict signature verification. The repository installer installed the
+published Worker in an isolated Ubuntu 24.04.4 x86_64 VM. Its executable hash
+matched the executable streamed from the archive.
+
+The Go control plane was built from the same release tag, `fe5d08c82`, and used
+isolated PostgreSQL. The installed Worker connected through an SSH reverse
+forward on guest loopback and ran the ACP fixture. Each Desktop client used a
+disposable Project client, one targeted Worker and a compatible spare.
+
+- Electron and Native retained the draft after the first committed creation
+  response was dropped. Retry recovered the same creator-claimed task. The
+  explicitly selected Worker ran it and the compatible spare could not claim
+  it. Both clients showed execution progress and confirmed cancellation of a
+  second task. The Linux Worker exited zero on all four attempts.
+- Electron reported zero page errors. The light, dark and 1000 px narrow
+  captures showed the machine names and status. Native showed
+  `Running on Research machine`, `Stopping` and `Stopped`. Its successful and
+  cancelled Runs retained 15 and 5 events respectively.
+- With the same installed clients against `master` at `c6245536a`, selecting the
+  enrolled Worker left the Workspace at `default` and failed to populate its
+  Agent. Electron's assertion expected `repo` and failed before draft
+  submission. Native showed `Not observed` instead of the machine's presence.
+  Both installed clients request `GET /api/client/v1/workers` without a view.
+  On the release tag this returned registered capabilities and observation.
+  The current server returns only identity on that request for the older
+  closed-schema client, as verified by [PR #284][worker-284].
+
+Run either suite with `PERO_TEST_DATABASE_URL` and
+`PERO_TEST_SERVER_BINARY` set to the isolated database and the selected server
+build. Set `PERO_WORKER_BIN` to a launcher for the installed Worker. It receives
+`--once`, the fixture URL and the scoped Worker token. Set up the Agent fixture,
+workspace and journal on the execution machine. For Native, pass
+`--dmg /path/to/Pero-Native-macos-arm64.dmg` to
+`tests/e2e/native-self-hosted-machines.mjs`. For Electron, set
+`PERO_TEST_INSTALLED_ELECTRON_EXECUTABLE` to the executable in the copied App
+and run `tests/e2e/self-hosted-machines.mjs`. Receipts and screenshots remain
+local. The runs used loopback services, scoped tokens and deterministic ACP
+responses.
+
+The published set passed with its matching control plane. Keep #223 open for
+the control-plane upgrade path with installed v0.1.0 clients. Resolve the
+observation contract or establish the minimum supported Desktop release and
+verify that release against the control plane selected for rollout.
+
+[pero-v010]: https://github.com/phodal/pero/releases/tag/v0.1.0
+[worker-284]: https://github.com/phodal/pero/pull/284
