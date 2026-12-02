@@ -199,6 +199,18 @@ async function checkElectron(boards, sessionIds, savedGoalStatus){
       await page.keyboard.press('Enter');
     };
     const responses=()=>receipts.filter(e=>e.kind==='team_board' || e.kind==='team_board_error');
+    // A dialog slides into place, so its first box is not where the button
+    // settles. Only click geometry that repeated across frames.
+    const clickDialog=async key=>{
+      let previous='',same=0;
+      await expect.poll(async()=>{
+        const box=(await snapshot()).composerBounds?.[key];
+        const current=box&&box.width?`${box.x},${box.y},${box.width},${box.height}`:'';
+        same=current&&current===previous?same+1:0;previous=current;
+        return same;
+      },{timeout:10_000}).toBeGreaterThanOrEqual(2);
+      await click(state=>state.composerBounds?.[key]);
+    };
     await click(state=>state.sidebarButtonBounds?.sessions);
     // An untouched, closed draft is deliberately omitted from Desktop's saved
     // conversation catalog. Exercise it live, without faking a first message.
@@ -278,12 +290,12 @@ async function checkElectron(boards, sessionIds, savedGoalStatus){
     await focusTeamMenu('off');
     await expect.poll(async()=>(await snapshot()).composerBounds.teamDisableCancel,poll).toMatchObject({width:expect.any(Number)});
     await page.screenshot({path:join(out,'team-confirm-disable.png')});
-    await click(state=>state.composerBounds?.teamDisableCancel);
+    await clickDialog('teamDisableCancel');
     assert.equal(team(active(await snapshot())).current,'on');
     assert.deepEqual(changes(),[]);
     phase='confirm Team off on restored root A';
     await focusTeamMenu('off');
-    await click(state=>state.composerBounds?.teamDisableConfirm);
+    await clickDialog('teamDisableConfirm');
     await expect.poll(async()=>team(active(await snapshot()))?.current,poll).toBe('off');
     assert.deepEqual(changes().filter(e=>e.kind==='configuration_changed').map(e=>e.thread),[a]);
     assert.deepEqual(changes().filter(e=>e.kind==='team_board_changed').map(e=>e.thread),[a]);
