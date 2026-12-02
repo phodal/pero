@@ -6,9 +6,9 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import { z } from 'zod';
 import schema from '../../../protocol/generated/remote.schema.json';
 import type { Detail, RemoteState, Task, TaskSpec, TaskPage, Worker, Identity, GitHubStatus, GitHubSyncResult, ArtifactPage, EnrollWorker, WorkerCredential } from '../../../protocol/generated/remote';
-import { parseRunArtifactLocation } from '../../../packages/app-sdk/src/run-artifact.ts';
+import { matchRunArtifactLocation, parseRunArtifactLocation } from '../../../packages/app-sdk/src/run-artifact.ts';
 import { controlPlaneRunObserve } from '../../../packages/app-sdk/src/run-lifecycle.mjs';
-import { resolveRunArtifact } from '../../../packages/notebook/src/run-artifact.ts';
+import type { ScientificReference } from '../../../packages/notebook/src/document.ts';
 import { connectCloudBrowser } from './browser-use/cloud-use.ts';
 
 type Emit = (event: object) => void;
@@ -236,7 +236,13 @@ export class RemoteAdapter {
     }
     const page = checked<ArtifactPage>('ArtifactPage', await this.request(`/api/client/v1/runs/${pin.run}/artifacts`));
     await this.sharedProjectRoute(target);
-    return resolveRunArtifact(input as string, pin, page.artifacts);
+    const locator = input as string;
+    const file = matchRunArtifactLocation(locator, pin, page.artifacts);
+    const reference: ScientificReference = {
+      app: 'control-plane', kind: 'run-artifact-file',
+      id: [pin.run, pin.artifact, pin.file].join('/'), version: pin.sha256, locator,
+    };
+    return { label: (file.path.split('/').pop() || file.id).slice(0, 200), reference };
   }
   async sharedWebSource(input: unknown): Promise<unknown> {
     const request = sharedSourceRead.parse(input);

@@ -31,6 +31,17 @@ export function runArtifactLocation(origin: string, project: string, artifact: A
   });
 }
 
+/** Match a locator against the current committed export from its authorized owner. */
+export function matchRunArtifactLocation(locator: string, pin: RunArtifactLocation, artifacts: readonly Artifact[]): ArtifactFile {
+  const artifact = artifacts.find(item =>
+    item.run_id === pin.run && item.generation === pin.generation && item.id === pin.artifact && item.phase === 'committed');
+  const file = artifact?.files.find(item => item.id === pin.file);
+  if (!artifact || !file || runArtifactLocation(pin.origin, pin.project, artifact, file) !== locator) {
+    throw new Error('The published artifact no longer matches this reference.');
+  }
+  return file;
+}
+
 export function parseRunArtifactLocation(input: unknown): RunArtifactLocation {
   const invalid = () => new Error('Use the reference copied from a Run artifact.');
   if (typeof input !== 'string' || input.length > 1024) throw invalid();
