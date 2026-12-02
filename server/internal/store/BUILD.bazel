@@ -8,6 +8,7 @@ go_library(
         "delivery.go",
         "delivery_outputs.go",
         "clients.go",
+        "metal_evidence.go",
         "project_compute.go",
         "project_sources.go",
         "artifacts.go",

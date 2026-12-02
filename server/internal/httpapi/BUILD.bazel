@@ -120,6 +120,7 @@ go_test(
     srcs = [
         "campaigns_test.go",
         "clients_test.go",
+        "metal_evidence_test.go",
         "run_desktop_test.go",
         "project_sources_test.go",
         "artifacts_test.go",

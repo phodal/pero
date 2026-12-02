@@ -33,6 +33,10 @@ func (spec Spec) Validate() error {
 	if spec.Accelerator != nil && (spec.Accelerator.MemoryMiB == 0 || (spec.Accelerator.Backend != "cuda" && spec.Accelerator.Backend != "metal" && spec.Accelerator.Backend != "rocm")) {
 		return ErrTaskInput
 	}
+	if spec.AgentID == MetalAgentID && (spec.Prompt != MetalPrompt || spec.Acceptance != MetalAcceptance ||
+		spec.Accelerator == nil || spec.Accelerator.Backend != "metal" || spec.Accelerator.MemoryMiB != 4096) {
+		return ErrTaskInput
+	}
 	if spec.Sharing != nil && spec.Sharing.Data != nil && !spec.Sharing.Data.belongsTo(spec.ProjectID) {
 		return ErrTaskInput
 	}
