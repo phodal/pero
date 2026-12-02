@@ -1540,6 +1540,8 @@
   "plan.title": "Plan",
   "plan.execute": "Execute",
   "plan.progress": "To-dos",
+  "plan.step_pending": "Pending",
+  "plan.step_done": "Completed",
   "pr.opened": "Opened",
   "pr.just_now": "Opened just now",
   "pr.minutes_ago": "minutes ago",

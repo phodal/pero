@@ -4,6 +4,7 @@ use gpui_kit::{
     component::{Disableable, Sizable},
     gpui::*,
 };
+use pero_agent_ui::{PlanStepMark, PlanStepMarker};
 use pero_contracts::{
     content_link::WorkspaceLink,
     source_target::{
@@ -11,6 +12,7 @@ use pero_contracts::{
     },
     workbench::LinkClick,
 };
+use pero_theme::{SPACE_4, SPACE_8, TextRole, UiAppearance};
 use std::path::PathBuf;
 
 pub(crate) struct PendingCitation {
@@ -234,23 +236,77 @@ impl Workbench {
         } else {
             outline.title
         };
-        let todos = outline
-            .todos
-            .iter()
-            .map(|todo| format!("{} {}", if todo.done { "✓" } else { "○" }, todo.text))
-            .collect::<Vec<_>>();
-        let muted = pero_theme::UiAppearance::global(cx).palette.text_muted;
+        let appearance = UiAppearance::global(cx);
+        let p = &appearance.palette;
+        let muted = p.text_muted;
+        let border = p.border;
+        let caption = appearance.text(TextRole::Caption);
+        let todos = (!outline.todos.is_empty()).then(|| {
+            div()
+                .id("plan-todos")
+                .role(Role::List)
+                .aria_label(self.t("plan.progress"))
+                .w_full()
+                .min_w_0()
+                .max_h(px(180.))
+                .overflow_y_scroll()
+                .flex()
+                .flex_col()
+                .gap(px(SPACE_4))
+                .children(outline.todos.into_iter().enumerate().map(|(index, todo)| {
+                    let (mark, background, foreground, state) = if todo.done {
+                        let check = svg()
+                            .path("icons/check.svg")
+                            .size(px(12.))
+                            .text_color(p.accent_text)
+                            .into_any_element();
+                        (PlanStepMark::Glyph(check), p.accent_soft, p.accent_text, "plan.step_done")
+                    } else {
+                        (PlanStepMark::Number(index + 1), p.surface_muted, muted, "plan.step_pending")
+                    };
+                    div()
+                        .id(("plan-todo", index))
+                        .role(Role::ListItem)
+                        .aria_label(format!("{} · {}", todo.text, self.t(state)))
+                        .flex()
+                        .flex_shrink_0()
+                        .min_w_0()
+                        .items_start()
+                        .gap(px(SPACE_8))
+                        .child(PlanStepMarker {
+                            mark,
+                            background,
+                            foreground,
+                            margin: Pixels::ZERO,
+                            shadows: Vec::new(),
+                            dashed_border: None,
+                        })
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .whitespace_normal()
+                                .text_size(caption)
+                                .line_height(px(20.).max(caption * 1.4))
+                                .text_color(muted)
+                                .child(todo.text),
+                        )
+                }))
+        });
         div()
             .flex()
             .flex_col()
+            .w_full()
+            .min_w_0()
             .gap(px(4.))
             .px(px(12.))
             .py(px(8.))
             .border_b_1()
-            .border_color(pero_theme::UiAppearance::global(cx).palette.border)
+            .border_color(border)
             .child(
                 div()
                     .flex()
+                    .w_full()
                     .items_center()
                     .gap(px(8.))
                     .child(
@@ -259,7 +315,7 @@ impl Workbench {
                             .min_w_0()
                             .child(heading)
                             .children(progress.map(|progress| {
-                                div().text_size(px(12.)).text_color(muted).child(progress)
+                                div().text_size(caption).text_color(muted).child(progress)
                             })),
                     )
                     .child(
@@ -270,9 +326,7 @@ impl Workbench {
                             .on_click(cx.listener(move |this, _, _, cx| this.execute_plan(&path, cx))),
                     ),
             )
-            .children(todos.into_iter().map(|todo| {
-                div().text_size(px(12.)).text_color(muted).child(todo)
-            }))
+            .children(todos)
             .into_any_element()
     }
 }
