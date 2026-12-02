@@ -8,7 +8,11 @@ import { pathToFileURL } from 'node:url';
 import { setupSelfHostedMachines } from './self-hosted-machines-fixture.mjs';
 
 export async function setup(database) {
-  const fixture = await setupSelfHostedMachines(database);
+  const installed = process.env.PERO_TEST_INSTALLED_ELECTRON_EXECUTABLE;
+  const fixture = await setupSelfHostedMachines(database, {
+    workerBinary: process.env.PERO_WORKER_BIN,
+    serverBinary: process.env.PERO_TEST_SERVER_BINARY,
+  });
   const { root, out, temp, url, client, agents } = fixture;
   const env = { ...fixture.env, PERO_CLOUD_URL: url, PERO_CLIENT_TOKEN: client.token,
     PERO_DESKTOP_DATA_DIR: resolve(temp, 'profile'), PERO_SETTINGS_PATH: resolve(temp, 'settings.json'),
@@ -19,7 +23,12 @@ export async function setup(database) {
     finally { await fixture.close(); }
   };
   try {
-    app = await electron.launch({ executablePath: process.env.PERO_TEST_ELECTRON_EXECUTABLE, args: [resolve(root, 'desktop')], cwd: root, env });
+    app = await electron.launch({
+      executablePath: installed || process.env.PERO_TEST_ELECTRON_EXECUTABLE,
+      args: installed ? ['--use-mock-keychain'] : [resolve(root, 'desktop')],
+      cwd: installed ? temp : root,
+      env,
+    });
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1280, 900));
     const page = await app.firstWindow();
     const errors = [];
