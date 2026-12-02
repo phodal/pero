@@ -1,3 +1,4 @@
+import { t } from 'nsh/i18n';
 import { cleanup, mount, openUrl, platform, Scroll, setTheme, signal, Text, UrlScheme, View, windowSize } from 'nsh';
 import { DeviceLogin } from '../packages/app-sdk/src/device-login';
 import { connectAppHost, controlPlaneOrigin, type AppHost } from './app-host';
@@ -28,7 +29,7 @@ function App() {
     incoming.set(undefined);
     linkError.set('');
     try { incoming.set(parseResearchLink(url)); }
-    catch { linkError.set('This research link is invalid.'); }
+    catch { linkError.set(t('this_research_link_is_invalid')); }
     reviewing.set(true);
   }));
 
@@ -52,7 +53,7 @@ function App() {
         reviewing.set(false);
       }
     } catch (err) {
-      if (link === incoming()) linkError.set(err instanceof Error ? err.message : 'Could not open this link.');
+      if (link === incoming()) linkError.set(err instanceof Error ? err.message : t('could_not_open_this_link'));
     } finally { opening.set(false); }
   }
 
@@ -69,14 +70,14 @@ function App() {
   async function beginLogin() {
     error.set('');
     try {
-      const service = controlPlaneOrigin(origin() || 'https://app.openpero.com');
+      const service = controlPlaneOrigin(origin() || 'https://app.openpero.com', t('invalid_server_origin'));
       origin.set(service);
-      const link = login.begin(service, () => { waiting.set(false); error.set('Sign-in expired. Start again.'); });
+      const link = login.begin(service, () => { waiting.set(false); error.set(t('sign_in_expired_start_again')); });
       waiting.set(true);
-      if (!(await openUrl(link)).opened) throw new Error('Could not open the system browser.');
+      if (!(await openUrl(link)).opened) throw new Error(t('could_not_open_the_system_browser'));
     } catch (err) {
       cancelLogin();
-      error.set(err instanceof Error ? err.message : 'Could not start GitHub sign-in.');
+      error.set(err instanceof Error ? err.message : t('could_not_start_github_sign_in'));
     }
   }
   if (mobileLogin) {
@@ -85,14 +86,14 @@ function App() {
       const version = loginVersion;
       try {
         const credential = await login.complete(url);
-        const next = await connectAppHost(credential.url, credential.token);
+        const next = await connectAppHost(credential.url, credential.token, t);
         if (version !== loginVersion) { next.dispose(); return; }
         host.set(next);
         token.set('');
         local.set(false);
         if (incoming()) reviewing.set(true);
       } catch (err) {
-        if (version === loginVersion) error.set(err instanceof Error ? err.message : 'GitHub sign-in failed.');
+        if (version === loginVersion) error.set(err instanceof Error ? err.message : t('github_sign_in_failed'));
       } finally {
         if (version === loginVersion) waiting.set(login.pending);
       }
@@ -104,9 +105,9 @@ function App() {
     privacyError.set('');
     try {
       const result = await openUrl(privacyPolicy);
-      if (!result.opened) privacyError.set('Unable to open the privacy policy.');
+      if (!result.opened) privacyError.set(t('unable_to_open_the_privacy_policy'));
     } catch {
-      privacyError.set('Unable to open the privacy policy.');
+      privacyError.set(t('unable_to_open_the_privacy_policy'));
     }
   }
 
@@ -115,11 +116,11 @@ function App() {
     connecting.set(true);
     error.set('');
     try {
-      host.set(await connectAppHost(origin(), token().trim()));
+      host.set(await connectAppHost(origin(), token().trim(), t));
       token.set('');
       if (incoming()) reviewing.set(true);
     } catch (err) {
-      error.set(err instanceof Error ? err.message : 'Connection failed.');
+      error.set(err instanceof Error ? err.message : t('connection_failed'));
     } finally {
       connecting.set(false);
     }
@@ -145,11 +146,11 @@ function App() {
             paddingTop: ios ? 4 : windowSize().width >= 600 ? 48 : 8, paddingBottom: 24, gap: 16,
           }}>
             <View style={{ alignSelf: 'flex-start', marginLeft: -12 }}>
-              <Action text="‹ Papers" accessibilityLabel="Back to local papers" plain
+              <Action text={t('nav_back_papers')} accessibilityLabel={t('back_to_local_papers')} plain
                 disabled={connecting()} onPress={() => { cancelLogin(); token.set(''); local.set(true); }} />
             </View>
-            <If when={ios} else={<Label text="Shared workspace" bold size={28} />}>
-              <Text role="header" accessibilityLevel={1} style={{ fontSize: 34, fontWeight: '700', color: colors().text }}>Shared workspace</Text>
+            <If when={ios} else={<Label text={t('shared_workspace')} bold size={28} />}>
+              <Text role="header" accessibilityLevel={1} style={{ fontSize: 34, fontWeight: '700', color: colors().text }}>{t('shared_workspace')}</Text>
             </If>
             <View style={{
               gap: 16, padding: ios ? 0 : 16, borderRadius: 14, borderWidth: ios ? 0 : 1,
@@ -159,9 +160,9 @@ function App() {
                 gap: ios ? 8 : 16, padding: ios ? 16 : 0,
                 borderRadius: ios ? 16 : 0, backgroundColor: colors().surface,
               }}>
-                <Field name={ios ? 'Server address' : 'Server origin'} value={origin()} set={origin.set} grouped={ios} />
+                <Field name={ios ? t('server_address') : t('server_origin')} value={origin()} set={origin.set} grouped={ios} />
                 <If when={ios}><View style={{ height: 0.5, backgroundColor: colors().border }} /></If>
-                <Field name="Project client token" value={token()} set={token.set} grouped={ios} masked />
+                <Field name={t('project_client_token')} value={token()} set={token.set} grouped={ios} masked />
               </View>
               <If when={error()}>
                 <View role="alert" style={{ backgroundColor: colors()['error-bg'], borderRadius: 8, padding: 12 }}>
@@ -169,14 +170,14 @@ function App() {
                 </View>
               </If>
               <If when={mobileLogin}>
-                <Action text={waiting() ? 'Cancel GitHub sign-in' : 'Sign in with GitHub'} primary
+                <Action text={waiting() ? t('cancel_github_sign_in') : t('sign_in_with_github')} primary
                   disabled={connecting()} onPress={() => waiting() ? cancelLogin() : void beginLogin()} />
               </If>
-              <Action text={connecting() ? 'Connecting…' : 'Connect'} primary={!mobileLogin} disabled={waiting() || connecting() || !origin().trim() || !token().trim()} onPress={signIn} />
+              <Action text={connecting() ? t('connecting_busy') : t('connect')} primary={!mobileLogin} disabled={waiting() || connecting() || !origin().trim() || !token().trim()} onPress={signIn} />
             </View>
             <If when={ios}>
               <View style={{ alignSelf: 'flex-start', marginLeft: -12 }}>
-                <Action text="Privacy policy" plain onPress={showPrivacy} />
+                <Action text={t('privacy_policy')} plain onPress={showPrivacy} />
               </View>
             </If>
           </View>
@@ -185,12 +186,12 @@ function App() {
     }>
       <LocalPapers connected={!!host()} openShared={() => { error.set(''); local.set(false); }} showPrivacy={showPrivacy} />
     </If>
-    <DetailsSheet title="Research link" open={reviewing()} close={() => { reviewing.set(false); incoming.set(undefined); }}>
+    <DetailsSheet title={t('research_link')} open={reviewing()} close={() => { reviewing.set(false); incoming.set(undefined); }}>
       <If when={incoming()}>{link => <>
-        <DetailValue label="Server" value={link().origin} />
-        <DetailValue label="Project" value={link().project} />
-        <DetailValue label={link().kind === 'paper' ? 'Paper ID' : 'Run ID'} value={link().id} />
-        <Action text={opening() ? 'Opening…' : !host() ? 'Connect to open link' : link().kind === 'paper' ? 'Open paper revision' : 'Open run'}
+        <DetailValue label={t('server')} value={link().origin} />
+        <DetailValue label={t('project')} value={link().project} />
+        <DetailValue label={link().kind === 'paper' ? t('paper_id') : t('run_id')} value={link().id} />
+        <Action text={opening() ? t('opening_busy') : !host() ? t('connect_to_open_link') : link().kind === 'paper' ? t('open_paper_revision') : t('open_run')}
           primary disabled={opening()} onPress={openLink} />
       </>}</If>
       <If when={linkError()}>{message => <Label text={message()} tone="error" />}</If>

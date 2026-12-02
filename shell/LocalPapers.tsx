@@ -1,3 +1,4 @@
+import { t } from 'nsh/i18n';
 import { Image, Picker, Scroll, signal, Text, View } from 'nsh';
 import { PaperReader, type PaperSource } from './PaperReader';
 import { listLocalPapers, type LocalPaper, maxLocalPaperBytes, readLocalPaper, saveLocalPaper } from './local-papers';
@@ -13,7 +14,7 @@ export function LocalPapers(props: {
   const busy = signal(false);
   const error = signal('');
   const empty = () => papers()?.length === 0 && !error();
-  const workspaceLabel = () => props.connected ? 'Return to workspace' : 'Shared workspace';
+  const workspaceLabel = () => props.connected ? t('return_to_workspace') : t('shared_workspace');
   const gutter = ios ? 20 : 16;
 
   async function load() {
@@ -21,7 +22,7 @@ export function LocalPapers(props: {
     try {
       papers.set(await listLocalPapers());
     } catch {
-      error.set('Could not load local papers.');
+      error.set(t('could_not_load_local_papers'));
     }
   }
   void load();
@@ -38,15 +39,15 @@ export function LocalPapers(props: {
         filters: [{ name: 'PDF', extensions: ['pdf'] }], maxSize: maxLocalPaperBytes,
       });
       if (!picked) return;
-      if (picked.status === 'tooLarge') throw new Error('Choose a PDF under 32 MB.');
-      if (!picked.file) throw new Error('Download the PDF in Files, then try again.');
+      if (picked.status === 'tooLarge') throw new Error(t('choose_a_pdf_under_32_mb'));
+      if (!picked.file) throw new Error(t('download_the_pdf_in_files_then_try'));
       const body = new Uint8Array(await picked.file.arrayBuffer());
       const paper = await saveLocalPaper(picked.name, body);
       papers.update(current => [...(current ?? []).filter(entry => entry.digest !== paper.digest), paper]
         .sort((a, b) => a.title.localeCompare(b.title)));
       show(paper, body);
     } catch (err) {
-      error.set(err instanceof Error && !('code' in err) ? err.message : 'Could not import the PDF.');
+      error.set(err instanceof Error && !('code' in err) ? err.message : t('could_not_import_the_pdf'));
     } finally {
       busy.set(false);
     }
@@ -58,7 +59,7 @@ export function LocalPapers(props: {
     try {
       show(paper, await readLocalPaper(paper));
     } catch {
-      error.set('Could not open this copy. Import the PDF again.');
+      error.set(t('could_not_open_this_copy_import_the'));
     } finally {
       busy.set(false);
     }
@@ -71,22 +72,22 @@ export function LocalPapers(props: {
           paddingHorizontal: gutter, paddingTop: ios ? 12 : 16, gap: 8,
           alignItems: 'center', justifyContent: 'space-between', flexDirection: 'row', flexWrap: 'wrap',
         }}>
-          <If when={ios} else={<Label text="Papers" size={30} bold />}>
-            <Text role="header" accessibilityLevel={1} style={{ fontSize: 34, fontWeight: '700', color: colors().text }}>Papers</Text>
+          <If when={ios} else={<Label text={t('papers')} size={30} bold />}>
+            <Text role="header" accessibilityLevel={1} style={{ fontSize: 34, fontWeight: '700', color: colors().text }}>{t('papers')}</Text>
           </If>
           <If when={!empty()}>
-            <Action text="Import PDF" onPress={importPdf} primary disabled={busy() || (!papers() && !error())} />
+            <Action text={t('import_pdf')} onPress={importPdf} primary disabled={busy() || (!papers() && !error())} />
           </If>
         </View>
         <Scroll style={{ flex: 1 }}>
           <View style={{ padding: gutter, gap: 16 }}>
-            <If when={!papers() && !error()}><Label text="Loading local papers…" tone="muted" /></If>
+            <If when={!papers() && !error()}><Label text={t('loading_local_papers_busy')} tone="muted" /></If>
             <If when={error()}>
               <View role="alert" style={{ backgroundColor: colors()['error-bg'], gap: 4, borderRadius: 12, padding: 12 }}>
                 <Label text={error()} tone="error" />
                 <If when={!papers()}>
                   <View style={{ alignSelf: 'flex-start', marginLeft: -12 }}>
-                    <Action text="Retry" onPress={load} plain disabled={busy()} />
+                    <Action text={t('retry')} onPress={load} plain disabled={busy()} />
                   </View>
                 </If>
               </View>
@@ -97,15 +98,15 @@ export function LocalPapers(props: {
                 gap: 12, borderRadius: 14, borderWidth: ios ? 0 : 1,
                 borderColor: colors().border, backgroundColor: ios ? colors().bg : colors().surface,
               }}>
-                <If when={ios} else={<Label text="No local papers yet." tone="muted" />}>
+                <If when={ios} else={<Label text={t('no_local_papers_yet')} tone="muted" />}>
                   <View accessibilityElementsHidden style={{ width: 52, height: 52, borderRadius: 16,
                     backgroundColor: colors()['accent-soft'], alignItems: 'center', justifyContent: 'center' }}>
                     <Image src={paperIcon} style={{ width: 26, height: 26, tintColor: colors()['accent-text'] }} />
                   </View>
-                  <Label text="No local papers" bold size={21} />
-                  <Text style={{ textAlign: 'center', fontSize: 16, color: colors()['text-muted'] }}>Import a PDF to read it offline.</Text>
+                  <Label text={t('no_local_papers')} bold size={21} />
+                  <Text style={{ textAlign: 'center', fontSize: 16, color: colors()['text-muted'] }}>{t('import_a_pdf_to_read_it_offline')}</Text>
                 </If>
-                <Action text="Import PDF" onPress={importPdf} primary disabled={busy()} />
+                <Action text={t('import_pdf')} onPress={importPdf} primary disabled={busy()} />
               </View>
             </If>
             <If when={papers()?.length}>
@@ -124,7 +125,7 @@ export function LocalPapers(props: {
           </RowGroup>
           <If when={ios}>
             <View style={{ alignSelf: 'flex-start' }}>
-              <Action text="Privacy policy" plain onPress={props.showPrivacy} />
+              <Action text={t('privacy_policy')} plain onPress={props.showPrivacy} />
             </View>
           </If>
         </View>

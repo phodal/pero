@@ -1,3 +1,4 @@
+import { t } from 'nsh/i18n';
 import { colorScheme, fontScale, Image, type JSX, platform, Scroll, signal, Text, View, windowSize } from 'nsh';
 import { Button, Dialog, Input, MenuButton, type MenuButtonItem } from 'nsh/base';
 import theme from '../web/src/theme.generated.json';
@@ -17,18 +18,19 @@ type StatusTone = 'neutral' | 'info' | 'success' | 'warning' | 'error';
 type RunStatusPresentation = { label: string; tone: StatusTone; icon?: typeof checkIcon };
 
 const runStatuses: Record<TaskStatus, RunStatusPresentation> = {
-  draft: { label: 'Draft', tone: 'neutral' },
-  queued: { label: 'Queued', tone: 'neutral', icon: clockIcon },
-  running: { label: 'Running', tone: 'info' },
-  cancel_requested: { label: 'Cancelling', tone: 'warning', icon: clockIcon },
-  succeeded: { label: 'Succeeded', tone: 'success', icon: checkIcon },
-  failed: { label: 'Failed', tone: 'error', icon: closeIcon },
-  cancelled: { label: 'Cancelled', tone: 'neutral', icon: closeIcon },
-  reconcile: { label: 'Reconciliation', tone: 'warning', icon: warningIcon },
+  draft: { label: 'draft', tone: 'neutral' },
+  queued: { label: 'queued', tone: 'neutral', icon: clockIcon },
+  running: { label: 'running', tone: 'info' },
+  cancel_requested: { label: 'cancelling', tone: 'warning', icon: clockIcon },
+  succeeded: { label: 'succeeded', tone: 'success', icon: checkIcon },
+  failed: { label: 'failed', tone: 'error', icon: closeIcon },
+  cancelled: { label: 'cancelled', tone: 'neutral', icon: closeIcon },
+  reconcile: { label: 'reconciliation', tone: 'warning', icon: warningIcon },
 };
 
 export function runStatusPresentation(status: TaskStatus): RunStatusPresentation {
-  return Object.hasOwn(runStatuses, status) ? runStatuses[status] : { label: 'Unknown status', tone: 'neutral' };
+  const value = Object.hasOwn(runStatuses, status) ? runStatuses[status] : { label: 'unknown_status', tone: 'neutral' as const };
+  return { ...value, label: t(value.label) };
 }
 
 function timelineInk(status: TaskStatus) {
@@ -206,7 +208,7 @@ export function DetailsSheet(props: { title: string; open: boolean; close: () =>
     style={{ flex: 1, gap: 8, paddingHorizontal: 20, paddingTop: 16, backgroundColor: colors().surface }}>
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
       <Label text={props.title} size={ios ? 22 : 20} bold />
-      <Action text="Done" plain onPress={props.close} />
+      <Action text={t('done')} plain onPress={props.close} />
     </View>
     <Scroll style={{ flex: 1 }}>
       <View style={{ gap: 16, paddingBottom: 20 }}>{props.children}</View>

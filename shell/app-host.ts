@@ -21,12 +21,14 @@ function invalid(kind: string): never {
   throw new Error(`invalid client ${kind}`);
 }
 
-export function controlPlaneOrigin(input: string) {
-  const url = new URL(input.trim());
+export function controlPlaneOrigin(input: string, invalidOrigin = 'Enter an HTTPS server origin. HTTP is available for localhost.') {
+  let url: URL;
+  try { url = new URL(input.trim()); }
+  catch { throw new Error(invalidOrigin); }
   const loopback = url.hostname === '127.0.0.1' || url.hostname === 'localhost';
   if ((url.protocol !== 'https:' && !(loopback && url.protocol === 'http:')) ||
       url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
-    throw new Error('Enter an HTTPS server origin. HTTP is available for localhost.');
+    throw new Error(invalidOrigin);
   }
   return url.origin;
 }
@@ -428,8 +430,8 @@ export function clientGitHubStatus(value: unknown): GitHubStatus {
 
 export type ProjectPaper = { id: string; revision: string; title: string };
 
-export async function connectAppHost(input: string, token: string) {
-  const origin = controlPlaneOrigin(input);
+export async function connectAppHost(input: string, token: string, t: typeof import('nsh/i18n').t) {
+  const origin = controlPlaneOrigin(input, t('invalid_server_origin'));
   let rejected = false;
   const deniedPaperProjects = new Set<string>();
   const request: typeof fetch = async (url, options) => {
@@ -443,9 +445,9 @@ export async function connectAppHost(input: string, token: string) {
     const response = await request(`${origin}/api/client/v1/${path}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
-    if (response.status === 401) throw new Error('The project token was rejected.');
-    if (response.status === 403) throw new Error('Your account cannot access this item.');
-    if (!response.ok && !(allowAbsent && response.status === 404)) throw new Error(`The server returned HTTP ${response.status}.`);
+    if (response.status === 401) throw new Error(t('project_token_rejected'));
+    if (response.status === 403) throw new Error(t('account_access_denied'));
+    if (!response.ok && !(allowAbsent && response.status === 404)) throw new Error(t('server_http_status', { status: response.status }));
     return response;
   };
   const post = async (path: string, body: unknown, requestId?: string) => {
@@ -458,22 +460,22 @@ export async function connectAppHost(input: string, token: string) {
       },
       body: JSON.stringify(body ?? {}),
     });
-    if (response.status === 401) throw new Error('The project token was rejected.');
+    if (response.status === 401) throw new Error(t('project_token_rejected'));
     if (!response.ok) {
       let detail = '';
       try {
         const payload = await response.json() as { error?: string };
         if (typeof payload.error === 'string') detail = payload.error;
       } catch { /* keep the status text */ }
-      if (response.status === 403) throw new Error(detail || 'Your account cannot access this item.');
-      if (response.status === 409) throw new Error(detail || 'This task is already claimed or the run is busy.');
-      throw new Error(detail || `The server returned HTTP ${response.status}.`);
+      if (response.status === 403) throw new Error(detail || t('account_access_denied'));
+      if (response.status === 409) throw new Error(detail || t('task_already_claimed'));
+      throw new Error(detail || t('server_http_status', { status: response.status }));
     }
     return response.json();
   };
   const me: Identity = await (await get('me')).json();
   if (me?.role !== 'client' || typeof me.id !== 'string' || !me.id.trim() || !Array.isArray(me.projects)) {
-    throw new Error('This server did not return a project client identity.');
+    throw new Error(t('invalid_project_identity'));
   }
 
   const paperRequest = (project: string, id: string, revision: string) => ({
@@ -538,7 +540,7 @@ export async function connectAppHost(input: string, token: string) {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (response.status === 403) deniedPaperProjects.add(project);
-      if (!response.ok) throw new Error(response.status === 403 ? 'Project access ended.' : `Could not load papers (HTTP ${response.status}).`);
+      if (!response.ok) throw new Error(response.status === 403 ? t('project_access_ended') : t('papers_http_status', { status: response.status }));
       const page = await response.json();
       if (!Array.isArray(page?.papers) || typeof page.next !== 'string' || page.papers.some((paper: ProjectPaper) =>
         !paper || typeof paper.id !== 'string' || !paper.id || typeof paper.title !== 'string' ||
@@ -556,18 +558,18 @@ export async function connectAppHost(input: string, token: string) {
       });
       const value = await response.json();
       if (!response.ok) {
-        if (value.error === 'owner_unavailable') throw new Error('The shared Paper Agent is unavailable.');
-        throw new Error(value.detail || value.error || `Could not open highlights (HTTP ${response.status}).`);
+        if (value.error === 'owner_unavailable') throw new Error(t('paper_agent_unavailable'));
+        throw new Error(value.detail || value.error || t('highlights_http_status', { status: response.status }));
       }
       if (value.revision !== revision || value.page !== input.page || typeof value.text !== 'string' || !Array.isArray(value.annotations)) {
-        throw new Error('The Paper Agent returned a different source.');
+        throw new Error(t('paper_source_mismatch'));
       }
       return value;
     },
     async readPaper(project: string, id: string, revision: string) {
       try {
         const source = await (capabilities.call('paper', 'read', { project, id, revision }) as ReturnType<typeof readPaperResource>);
-        if (source.mediaType !== 'application/pdf') throw new Error('This revision is not a PDF.');
+        if (source.mediaType !== 'application/pdf') throw new Error(t('revision_not_pdf'));
         return source;
       } catch (cause) {
         if (cause instanceof Error && ['revoked', 'disabled_app'].includes(cause.message)) deniedPaperProjects.add(project);
@@ -660,7 +662,7 @@ export async function connectAppHost(input: string, token: string) {
     },
     async readArtifact(project: string, run: Run, artifact: Artifact, file: ArtifactFile) {
       if (artifact.phase !== 'committed' || artifact.run_id !== run.id || artifact.generation !== run.generation || run.spec.project_id !== project) {
-        throw new Error('This artifact does not belong to the selected Run.');
+        throw new Error(t('artifact_run_mismatch'));
       }
       const response = await get(`runs/${part(run.id)}/artifacts/${part(artifact.id)}/files/${part(file.id)}`);
       const bytes = await verifiedArtifactBytes(await response.arrayBuffer(), file);
@@ -677,9 +679,9 @@ export async function connectAppHost(input: string, token: string) {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (response.status === 404) return campaignsFromResponse(404, null);
-      if (response.status === 401) throw new Error('The project token was rejected.');
-      if (response.status === 403) throw new Error('Your account cannot access this item.');
-      if (!response.ok) throw new Error(`The server returned HTTP ${response.status}.`);
+      if (response.status === 401) throw new Error(t('project_token_rejected'));
+      if (response.status === 403) throw new Error(t('account_access_denied'));
+      if (!response.ok) throw new Error(t('server_http_status', { status: response.status }));
       return campaignsFromResponse(response.status, await response.json());
     },
     async campaign(project: string, id: string) {

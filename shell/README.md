@@ -2,6 +2,8 @@
 
 Native Shell 工作台支持离线导入和阅读本地 PDF。连接已有 Go 控制面后，可以打开获准项目、Paper 的固定 PDF 修订，以及 Worker Run 和它发布的产物。参见 [#255](https://github.com/phodal/pero/issues/255) 和 [架构决策](../docs/adr/0048-native-shell-research-workspace.md)。
 
+界面跟随系统的语言偏好，支持英文和简体中文，其他语言回退到英文。文案位于 `shell/locales/`。项目名称、任务内容、文件名及论文原文按来源显示。
+
 ## 开发
 
 安装 [Native Shell v0.7.2](https://github.com/longbridge/nsh/releases/tag/v0.7.2)，再从仓库根目录运行：
