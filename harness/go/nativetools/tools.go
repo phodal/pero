@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"runtime"
 	"time"
 	"unicode/utf8"
@@ -282,13 +283,22 @@ func Mount(ctx context.Context, h *harness.Harness, opts Options) (app *App, res
 							return nil, err
 						}
 					}
-					if _, err := admissionExecutor.Resolve(shell.ExecRequest{Command: a.Command, Workdir: workdir, Timeout: selectedTimeout}); err != nil {
+					resolved, err := admissionExecutor.Resolve(shell.ExecRequest{Command: a.Command, Workdir: workdir, Timeout: selectedTimeout})
+					if err != nil {
 						return nil, err
 					}
 					if err := admissionExecutor.CheckConfinement(c); err != nil {
 						return nil, err
 					}
-					return &harness.NativeApprovalDescriptor{Version: 1, Operation: "shell", Workspace: workspace, SandboxMode: string(opts.Sandbox.Mode), Enforcement: "required", Network: "deny"}, nil
+					descriptor := &harness.NativeApprovalDescriptor{Version: 1, Operation: "shell", Workspace: workspace, SandboxMode: string(opts.Sandbox.Mode), Enforcement: "required", Network: "deny"}
+					// The plain foreground tool runs in its fixed workspace. Interactive Bash may
+					// inherit a mutable directory, source a session file, or become a background job.
+					if !opts.ClaudeTools && WorkspaceForToolRequest(request, app.files) == app.files {
+						if relative, err := filepath.Rel(workspace, resolved.Workdir); err == nil && filepath.IsLocal(relative) {
+							descriptor.Foreground = harness.NativeShellTarget{Command: resolved.Command, Workdir: filepath.ToSlash(relative)}
+						}
+					}
+					return descriptor, nil
 				}
 			}
 			description := "Run an approved foreground Bash command with a minimal environment, bounded output and timeout. NOT an OS sandbox: may access outside workspace or network. No background jobs."

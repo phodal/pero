@@ -149,6 +149,16 @@ class ResearchStore:
     def pdf(self, identity):
         return PdfDocument.from_record(self._read('pdfs', identity))
 
+    def bind_shared_project(self, project):
+        self._write('shared-owner', digest('shared-paper-project'), {'project': project})
+
+    def pdf_with_digest(self, revision):
+        for identity in self._list('pdfs'):
+            document = self.pdf(identity)
+            if document.file_digest == revision:
+                return document
+        return None
+
     def paper_pdf(self, paper_id):
         self.paper(paper_id)
         documents = [self.pdf(i) for i in self._list('pdfs')]
@@ -325,10 +335,9 @@ class ResearchStore:
 
     def import_pdf(self, upload, files, now):
         with self.lock:
-            for identity in self._list('pdfs'):
-                document = self.pdf(identity)
-                if document.file_digest == upload.file_digest:
-                    return self.paper(document.paper_id)
+            document = self.pdf_with_digest(upload.file_digest)
+            if document is not None:
+                return self.paper(document.paper_id)
             paper, document = files.import_local(upload, now)
             return self.import_prepared_pdf(paper, document, upload.data)
 

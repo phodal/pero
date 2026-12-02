@@ -15,6 +15,7 @@ from drafts import Draft, DraftStore, StoredDraftError
 from agent_read import AgentRead
 from document import MAX_DOCUMENT_BYTES, NotebookDocument, fields, integer
 from operations import apply_operations, parse_operations
+from shared_finding import SharedFinding
 from store import EntryStore, MissingEntry, RevisionConflict, StoredDocumentError
 from templates import TemplateStore, TemplateDefinition, MissingTemplate
 from saved_search import SavedSearchStore, SavedSearchDefinition, MissingSavedSearch
@@ -180,6 +181,19 @@ def handler(store, secret):
             return self.reply(200, store.read(match[1]).wire())
 
         def post(self):
+            if self.path == '/internal/research-notebook-finding':
+                if self.headers.get('X-Pero-Research-Internal') != '1':
+                    return self.error(403, 'forbidden', 'A project owner binding is required')
+                data = self.body()
+                identity = entry_id(data.get('entryId') if isinstance(data, dict) else None)
+                if set(data) == {'entryId'}:
+                    entry = store.read(identity)
+                    summary = entry.wire(summary=True)
+                    findings = [node['attrs']['claim'] for node in entry.document.nodes() if node['type'] == 'finding']
+                    if findings:
+                        summary['latestFinding'] = findings[-1][:2048]
+                    return self.reply(200, summary)
+                return self.reply(200, SharedFinding.parse(data).save(store, identity))
             response = publication_route(publications, 'POST', self.path, self.body)
             if response is not None:
                 return self.reply(*response)

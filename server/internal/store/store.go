@@ -38,12 +38,12 @@ func Open(ctx context.Context, url string, lease time.Duration) (*Store, error) 
 func (s *Store) Close()                         { s.pool.Close() }
 func (s *Store) Ping(ctx context.Context) error { return s.pool.Ping(ctx) }
 
-const runColumns = `id,task_id,generation,COALESCE(worker_id,''),COALESCE(instance_id,''),status,lease_expires_at,spec,summary,desktop_profile,desktop_handoff,reconciliation,COALESCE(target_worker_id,''),created_at,compute_admission`
+const runColumns = `id,task_id,generation,COALESCE(worker_id,''),COALESCE(instance_id,''),status,lease_expires_at,spec,summary,desktop_profile,desktop_handoff,reconciliation,COALESCE(target_worker_id,''),created_at,conversation IS NOT NULL,compute_admission`
 
 func readRun(row pgx.Row) (*Run, error) {
 	var r Run
 	var spec, reconciliation []byte
-	err := row.Scan(&r.ID, &r.TaskID, &r.Generation, &r.WorkerID, &r.InstanceID, &r.Status, &r.LeaseExpiresAt, &spec, &r.Summary, &r.DesktopProfile, &r.DesktopHandoff, &reconciliation, &r.targetWorkerID, &r.createdAt, &r.ComputeAdmission)
+	err := row.Scan(&r.ID, &r.TaskID, &r.Generation, &r.WorkerID, &r.InstanceID, &r.Status, &r.LeaseExpiresAt, &spec, &r.Summary, &r.DesktopProfile, &r.DesktopHandoff, &reconciliation, &r.targetWorkerID, &r.createdAt, &r.Conversation, &r.ComputeAdmission)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -108,7 +108,7 @@ func (s *Store) AuthenticateWorker(ctx context.Context, token string) (string, e
 }
 
 func (s *Store) Workers(ctx context.Context) ([]Worker, error) {
-	return s.listWorkers(ctx, nil)
+	return s.listWorkers(ctx, nil, "")
 }
 
 // Idempotency keys are scoped to their original operation and canonical payload.

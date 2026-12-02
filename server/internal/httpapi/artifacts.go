@@ -36,62 +36,10 @@ func (a *API) registerArtifacts(mux *http.ServeMux, reader ArtifactReader) {
 	for _, prefix := range []string{"/api/v1", "/api/client/v1"} {
 		client := prefix == "/api/client/v1"
 		mux.HandleFunc("GET "+prefix+"/runs/{id}/artifacts", func(w http.ResponseWriter, r *http.Request) {
-			exports, err := a.authorizedArtifacts(r, client)
+			views, err := a.publishedArtifacts(r, client, r.PathValue("id"))
 			if err != nil {
 				failure(w, err)
 				return
-			}
-			views := []artifactView{}
-			for _, e := range exports {
-				views = append(views, viewArtifact(e))
-			}
-			runID := r.PathValue("id")
-			metal, err := a.db.RunMetalEvidence(r.Context(), runID)
-			if err != nil {
-				failure(w, err)
-				return
-			}
-			if metal != nil {
-				views = append(views, artifactView{ID: "metal-v1", RunID: runID, Generation: metal.Generation,
-					Phase: artifacts.Committed, Outcome: "complete", Missing: []string{}, Files: []artifactFileView{
-						{ID: "result.json", Path: "result.json", Bytes: int64(len(metal.Result)), SHA256: metal.ResultSHA},
-						{ID: "checker.json", Path: "checker.json", Bytes: int64(len(metal.Checker)), SHA256: metal.CheckerSHA},
-					}})
-			}
-			files, err := a.db.RunDesktopFiles(r.Context(), runID)
-			if err != nil {
-				failure(w, err)
-				return
-			}
-			if len(files) != 0 {
-				var desktopClient *store.Client
-				if client {
-					desktopClient = clientIdentity(r)
-				}
-				run, err := a.db.DesktopRun(r.Context(), desktopClient, runID, false)
-				if err != nil {
-					failure(w, err)
-					return
-				}
-				view := artifactView{ID: "desktop", RunID: runID, Generation: run.Generation, Phase: artifacts.Committed, Files: []artifactFileView{}, Missing: []string{}}
-				present := map[store.DesktopFile]bool{}
-				for _, f := range files {
-					present[f.Name] = true
-					view.Files = append(view.Files, artifactFileView{ID: string(f.Name), Path: string(f.Name), Bytes: int64(f.Bytes), SHA256: f.SHA256})
-				}
-				for _, name := range []store.DesktopFile{"actions.json", "result.blend"} {
-					if !present[name] {
-						view.Missing = append(view.Missing, string(name))
-					}
-				}
-				if !present["screenshot.png"] && !present["screenshot.jpg"] {
-					view.Missing = append(view.Missing, "screenshot")
-				}
-				view.Outcome = "complete"
-				if len(view.Missing) != 0 {
-					view.Outcome = "partial"
-				}
-				views = append(views, view)
 			}
 			respond(w, 200, map[string]any{"artifacts": views})
 		})
@@ -104,15 +52,15 @@ func (a *API) registerArtifacts(mux *http.ServeMux, reader ArtifactReader) {
 				a.desktopArtifact(w, r, desktopClient)
 				return
 			}
-			exports, err := a.authorizedArtifacts(r, client)
+			exports, err := a.authorizedArtifacts(r, client, r.PathValue("id"))
 			if err != nil {
 				failure(w, err)
 				return
 			}
 			if r.PathValue("export") == "metal-v1" {
-				evidence, readErr := a.db.RunMetalEvidence(r.Context(), r.PathValue("id"))
-				if readErr != nil {
-					failure(w, readErr)
+				evidence, err := a.db.RunMetalEvidence(r.Context(), r.PathValue("id"))
+				if err != nil {
+					failure(w, err)
 					return
 				}
 				name := r.PathValue("file")
@@ -124,7 +72,20 @@ func (a *API) registerArtifacts(mux *http.ServeMux, reader ArtifactReader) {
 				if name == "checker.json" {
 					body = evidence.Checker
 				}
-				artifactDownload(w, name, body)
+				writeArtifactFile(w, name, body)
+				return
+			}
+			if r.PathValue("export") == artifacts.PyBaMMResultID {
+				_, method, err := a.db.RetainedPyBaMMFile(r.Context(), r.PathValue("id"))
+				if err != nil {
+					failure(w, err)
+					return
+				}
+				if method == nil || r.PathValue("file") != "result.jsonl" {
+					failure(w, store.ErrNotFound)
+					return
+				}
+				writeArtifactFile(w, method.Path, []byte(method.Content))
 				return
 			}
 			var entry *artifacts.Entry
@@ -163,14 +124,14 @@ func (a *API) registerArtifacts(mux *http.ServeMux, reader ArtifactReader) {
 				failure(w, errors.New("stored artifact integrity mismatch"))
 				return
 			}
-			artifactDownload(w, path.Base(entry.Path), body)
+			writeArtifactFile(w, entry.Path, body)
 		})
 	}
 }
 
-func artifactDownload(w http.ResponseWriter, name string, body []byte) {
+func writeArtifactFile(w http.ResponseWriter, name string, body []byte) {
 	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": path.Base(name)}))
 	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
@@ -178,11 +139,78 @@ func artifactDownload(w http.ResponseWriter, name string, body []byte) {
 	_, _ = w.Write(body)
 }
 
-func (a *API) authorizedArtifacts(r *http.Request, client bool) ([]artifacts.Export, error) {
-	if client {
-		return a.db.ClientArtifactExports(r.Context(), clientIdentity(r), r.PathValue("id"))
+func (a *API) publishedArtifacts(r *http.Request, client bool, runID string) ([]artifactView, error) {
+	exports, err := a.authorizedArtifacts(r, client, runID)
+	if err != nil {
+		return nil, err
 	}
-	return a.db.RunArtifactExports(r.Context(), r.PathValue("id"))
+	views := []artifactView{}
+	for _, e := range exports {
+		views = append(views, viewArtifact(e))
+	}
+	generation, method, err := a.db.RetainedPyBaMMFile(r.Context(), runID)
+	if err != nil {
+		return nil, err
+	}
+	if method != nil {
+		views = append(views, artifactView{
+			ID: artifacts.PyBaMMResultID, RunID: runID, Generation: generation,
+			Phase: artifacts.Committed, Outcome: "complete", Missing: []string{},
+			Files: []artifactFileView{{ID: "result.jsonl", Path: method.Path, Bytes: int64(len(method.Content)), SHA256: method.SHA256}},
+		})
+	}
+	metal, err := a.db.RunMetalEvidence(r.Context(), runID)
+	if err != nil {
+		return nil, err
+	}
+	if metal != nil {
+		views = append(views, artifactView{ID: "metal-v1", RunID: runID, Generation: metal.Generation,
+			Phase: artifacts.Committed, Outcome: "complete", Missing: []string{}, Files: []artifactFileView{
+				{ID: "result.json", Path: "result.json", Bytes: int64(len(metal.Result)), SHA256: metal.ResultSHA},
+				{ID: "checker.json", Path: "checker.json", Bytes: int64(len(metal.Checker)), SHA256: metal.CheckerSHA},
+			}})
+	}
+	files, err := a.db.RunDesktopFiles(r.Context(), runID)
+	if err != nil {
+		return nil, err
+	}
+	if len(files) != 0 {
+		var desktopClient *store.Client
+		if client {
+			desktopClient = clientIdentity(r)
+		}
+		run, err := a.db.DesktopRun(r.Context(), desktopClient, runID, false)
+		if err != nil {
+			return nil, err
+		}
+		view := artifactView{ID: "desktop", RunID: runID, Generation: run.Generation, Phase: artifacts.Committed, Files: []artifactFileView{}, Missing: []string{}}
+		present := map[store.DesktopFile]bool{}
+		for _, f := range files {
+			present[f.Name] = true
+			view.Files = append(view.Files, artifactFileView{ID: string(f.Name), Path: string(f.Name), Bytes: int64(f.Bytes), SHA256: f.SHA256})
+		}
+		for _, name := range []store.DesktopFile{"actions.json", "result.blend"} {
+			if !present[name] {
+				view.Missing = append(view.Missing, string(name))
+			}
+		}
+		if !present["screenshot.png"] && !present["screenshot.jpg"] {
+			view.Missing = append(view.Missing, "screenshot")
+		}
+		view.Outcome = "complete"
+		if len(view.Missing) != 0 {
+			view.Outcome = "partial"
+		}
+		views = append(views, view)
+	}
+	return views, nil
+}
+
+func (a *API) authorizedArtifacts(r *http.Request, client bool, runID string) ([]artifacts.Export, error) {
+	if client {
+		return a.db.ClientArtifactExports(r.Context(), clientIdentity(r), runID)
+	}
+	return a.db.RunArtifactExports(r.Context(), runID)
 }
 
 // HTTP projection of protocol/remote.tsp Artifact. Omits private bucket keys

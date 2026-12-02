@@ -148,8 +148,18 @@ descriptor (including write/edit or MCP-origin approval requests) remain denied.
 This policy does not sandbox or disable separately configured MCP servers.
 Titles, model arguments, permission names, and MCP hints are never authority.
 Replayed calls, unknown sessions, ambiguous/persistent options and requests after
-cancellation or completion are denied. Only a redacted decision event is uploaded;
-no approval controls or tool arguments are sent to the coordinator.
+cancellation or completion are denied. By default the operator policy decides locally.
+
+Set `"decision": "device_owner"` on an entry to require the paired owner to
+choose **Allow once** or **Deny** in the Run. This option requires the trusted
+native foreground `shell` tool. The agent supplies its resolved command and a
+workspace-relative directory in `_meta["pero.dev/native-shell-target"]`.
+Interactive Bash, background jobs and calls without a resolved target are denied
+in this mode. The Worker registers the request under its active lease and waits;
+only the original live ACP responder can consume the returned decision. A stopped
+Run cannot be resumed by an old decision. The approval list and decision route
+are available to its paired owner. Existing project Run logs retain their own
+visibility, including tool inputs already published by the agent.
 
 Strict sandbox admission also requires operator-controlled workspace ancestors and
 runtime mounts, with no concurrent external host mutation during admission/launch.

@@ -1,11 +1,14 @@
 // The renderer sends bounded task actions; endpoint and credentials stay here.
-import { randomUUID } from 'node:crypto';
-import { DesktopLogin } from './desktop-login';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
+import { DeviceLogin } from '../../../packages/app-sdk/src/device-login';
 import { safeStorage, shell } from 'electron';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { z } from 'zod';
 import schema from '../../../protocol/generated/remote.schema.json';
-import type { Detail, RemoteState, Task, TaskSpec, TaskPage, Worker, Identity, GitHubStatus, GitHubSyncResult, EnrollWorker, WorkerCredential } from '../../../protocol/generated/remote';
+import type { Detail, RemoteState, Task, TaskSpec, TaskPage, Worker, Identity, GitHubStatus, GitHubSyncResult, ArtifactPage, EnrollWorker, WorkerCredential } from '../../../protocol/generated/remote';
+import { matchRunArtifactLocation, parseRunArtifactLocation } from '../../../packages/app-sdk/src/run-artifact.ts';
+import { controlPlaneRunObserve } from '../../../packages/app-sdk/src/run-lifecycle.mjs';
+import type { ScientificReference } from '../../../packages/notebook/src/document.ts';
 import { connectCloudBrowser } from './browser-use/cloud-use.ts';
 
 type Emit = (event: object) => void;
@@ -93,7 +96,7 @@ function sourceURL(source: Detail['task']['source']): string {
 }
 
 export class RemoteAdapter {
-  private login = new DesktopLogin();
+  private login = new DeviceLogin('desktop', (a, b) => timingSafeEqual(Buffer.from(a), Buffer.from(b)));
   private base: string | null = null;
   private configError: string | null = null;
   private clientMode = !!process.env.PERO_CLIENT_TOKEN || !process.env.PERO_OPERATOR_TOKEN;
@@ -218,6 +221,29 @@ export class RemoteAdapter {
     catch { throw new RemoteRequestError('invalid_response'); }
   }
   get contributionIdentity() { return this.state.identity; }
+  async notebookRunArtifact(input: unknown) {
+    const pin = parseRunArtifactLocation(input);
+    await this.initialize();
+    const account = this.state.identity?.id;
+    if (!account) throw new Error('Connect the Desktop Workbench to the shared Project first.');
+    const target = { projectId: pin.project, origin: pin.origin, accountId: account };
+    const projectRoute = await this.sharedProjectRoute(target);
+    const binding = controlPlaneRunObserve(pin.project, { id: pin.run, generation: pin.generation },
+      { operation: 'status', requestId: randomUUID() });
+    const observation = await this.request(projectRoute + '/runs/observe', 'POST', binding);
+    if (!observation || typeof observation !== 'object' || !('outcome' in observation) || (observation.outcome !== 'observed' && observation.outcome !== 'execution_failure')) {
+      throw new Error('The original Project and Run generation could not be confirmed.');
+    }
+    const page = checked<ArtifactPage>('ArtifactPage', await this.request(`/api/client/v1/runs/${pin.run}/artifacts`));
+    await this.sharedProjectRoute(target);
+    const locator = input as string;
+    const file = matchRunArtifactLocation(locator, pin, page.artifacts);
+    const reference: ScientificReference = {
+      app: 'control-plane', kind: 'run-artifact-file',
+      id: [pin.run, pin.artifact, pin.file].join('/'), version: pin.sha256, locator,
+    };
+    return { label: (file.path.split('/').pop() || file.id).slice(0, 200), reference };
+  }
   async sharedWebSource(input: unknown): Promise<unknown> {
     const request = sharedSourceRead.parse(input);
     const path = await this.sharedProjectRoute(request.target) + '/web-sources';
@@ -237,7 +263,7 @@ export class RemoteAdapter {
     if (this.closed || !this.clientMode || !this.token || this.base !== target.origin ||
         identity?.role !== 'client' || identity.id !== target.accountId || !identity.projects.includes(target.projectId))
       throw new Error('The shared Project or Cloud account changed. Select the destination again.');
-    return `/api/client/v1/projects/${target.projectId}`;
+    return `/api/client/v1/projects/${encodeURIComponent(target.projectId)}`;
   }
   async contributionRequest(path: string, method = 'GET', body?: unknown): Promise<unknown> {
     await this.initialize();

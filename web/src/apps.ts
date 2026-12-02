@@ -25,7 +25,7 @@ export type AppChatSlot = { scope: { app: string; panel: string }; rect: { x: nu
 type SlotRequest = { frame: Frame; id: string; rect: AppChatSlot['rect'] };
 
 /** Retains App documents across navigation; GPUI owns selection and layout. */
-export function mountAppSurfaces(command: (value: object) => Promise<void>, onChat?: (context: { name: string; panel: string; text?: string;options?:unknown }) => void|Promise<unknown>, onDocument?:(value:ReturnType<AppDocuments['admit']>)=>void,onFocus?:(pane:number)=>void,onChatSlot?:(slot:AppChatSlot|null)=>boolean|Promise<boolean>,onExamples?:(json:string)=>void,mcpSettings?:(input:unknown)=>Promise<unknown>, onWindowModal?:(open:boolean)=>void) {
+export function mountAppSurfaces(command: (value: object) => Promise<unknown>, onChat?: (context: { name: string; panel: string; text?: string;options?:unknown }) => void|Promise<unknown>, onDocument?:(value:ReturnType<AppDocuments['admit']>)=>void,onFocus?:(pane:number)=>void,onChatSlot?:(slot:AppChatSlot|null)=>boolean|Promise<boolean>,onExamples?:(json:string)=>void,mcpSettings?:(input:unknown)=>Promise<unknown>, onWindowModal?:(open:boolean)=>void) {
   const frames = new Map<string, Frame>();
   const examples=mountAppExamples((scope,request)=>frames.get(`${scope.app}:${scope.panel}`)?.element.contentWindow?.postMessage(request,'*'),onExamples);
   window.peroColumnHeader = json => {
@@ -390,6 +390,10 @@ export function mountAppSurfaces(command: (value: object) => Promise<void>, onCh
       const slot = mounts.get(key(frame.name,frame.panel));
       const apply = async () => {
         if (!slot?.surface.visible) throw new Error('Open the App before using its Host presentation');
+        if (operation === 'verify-run-artifact') {
+          if (frame.name !== 'notebook' || frame.panel !== 'main') throw new Error('Open Notebook to attach Run evidence.');
+          return command({ action: 'remote_notebook_run_artifact', locator: input?.locator });
+        }
         if (operation === 'mcp-settings') {
           if (frame.name !== 'connectors') throw new Error('This App cannot edit Agent MCP connectors');
           if (!mcpSettings) throw new Error('MCP connectors are unavailable');

@@ -709,3 +709,12 @@ the before-and-after check on a live Automations canvas. In the rebuilt macOS
 Native Preview, Block actions stayed open, Escape restored trigger focus,
 outside clicks dismissed the menu, and collapsing and expanding the block
 preserved the embedded calendar selection.
+
+
+## Companion 产物引用与桌面 Finding
+
+在 390 × 844 Chrome 上使用项目 client 打开真实 PyBaMM Run `run_4b4b18c2e6bb03f86b2cc5baabb10e54` 的 generation 1。从预览的 Source details 选择 Copy Notebook reference。来源文件 `pybamm-result/files/result.jsonl` 为 3933 字节，SHA-256 为 `b2e2b34021327681da9dec7f40b1bcc3cc33564b185685cb17e9d5c1de8740b7`。Go 控制面使用独立 PostgreSQL，文件经共享项目授权及原始字节校验，复制的引用未携带 client token。
+
+在实际 Electron Workbench 中用另一获准 client 打开 Notebook，依次选择 Insert → Evidence，打开该块与 Run artifact，粘贴引用并选择 Check source and attach。主进程查询当前项目的 Run 与已提交文件，换项目、换 generation 或修改 SHA 的引用均遭拒绝。用无原项目授权的第三个 Desktop client 粘贴原引用也遭拒绝。随后插入 Finding 并勾选 `result.jsonl`，将研究记录保存在 Notebook 条目 `6cdcbd0fc0ff4f878f2be61df62100cb` 第 2 版。重启 Electron 后，逐字段核对相同 locator、Evidence 块 `ef3810bc-4c1a-46ab-a508-51932c1386f9` 及引用它的 Finding 块 `4905be41-af6e-45b1-a263-1eccb485b300`。
+
+在同一条目保留未保存的 Finding，另一写入者先提交第 3 版。旧编辑器保存时显示冲突且保留本地文本。载入最新版本并回看第 2 版，历史 Evidence 无写入入口。控制面复核文件登记与摘要，研究者负责审阅结论。QA 使用预构建 Rust Host 和 Workbench Wasm、此分支构建的 Electron、NSH、Workbench JS 及 Notebook UI 和 Python。执行相同流程需要两个有权 client、一个无原项目权限的 client，以及已发布可预览文件的 Run。

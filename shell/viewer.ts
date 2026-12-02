@@ -17,15 +17,10 @@ export function researchWorkspaceApps(): readonly WorkspaceApp[] {
   return [
     { app: 'paper-agent', title: 'Paper Agent', status: 'available' },
     { app: 'scientific-viewer', title: 'Scientific Viewer', status: 'available' },
-    { app: 'notebook', title: 'Notebook', status: 'desktop' },
+    { app: 'notebook', title: 'Notebook', status: 'available' },
   ];
 }
 
-export function workspaceAppReason(app: WorkspaceApp['app']) {
-  if (app === 'notebook') {
-    return 'Notebook revisions stay in the Host App. The control plane has no app-resources/notebook route.';
-  }
-}
 
 export function artifactFileName(path: string) {
   const parts = path.replaceAll('\\', '/').split('/').filter(part => part && part !== '.' && part !== '..');

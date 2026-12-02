@@ -3,7 +3,7 @@ import type { HostEvent } from './bootstrap';
 import type { AppPreparation as Preparation } from '../../protocol/generated/host';
 
 /** Installation has its own status, independent of the App iframe readiness timer. */
-export function mountAppPreparation(command: (value: object) => Promise<void>, chinese: () => boolean) {
+export function mountAppPreparation(command: (value: object) => Promise<unknown>, chinese: () => boolean) {
   const records = new Map<string, { value: Preparation; log: string[] }>();
   const region = document.createElement('section');
   region.className = 'app-preparation'; region.hidden = true;

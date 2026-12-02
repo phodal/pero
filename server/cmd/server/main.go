@@ -82,7 +82,24 @@ func run() error {
 		runtime.Start(ctx)
 	}
 	papers := &httpapi.PersistedPaper{DB: db}
+	if path := os.Getenv("PERO_SHARED_PAPER_OWNERS"); path != "" {
+		papers.SharedOwners, err = httpapi.LoadSharedPaperOwners(path)
+		if err != nil {
+			return fmt.Errorf("configure shared Paper Agent: %w", err)
+		}
+	}
 	options := httpapi.ServerOptions{Runtime: runtime, GitHub: sources, Paper: papers, Importer: papers, ProtocolRoot: os.Getenv("PERO_PROTOCOL_ROOT")}
+	communityConfig := community.FromEnv()
+	if notebookBindings := os.Getenv("PERO_SHARED_NOTEBOOK_OWNERS"); notebookBindings != "" {
+		origin, err := communityConfig.PublicOrigin()
+		if err != nil {
+			return err
+		}
+		options.Notebooks, err = httpapi.LoadSharedNotebooks(notebookBindings, origin)
+		if err != nil {
+			return fmt.Errorf("configure shared Notebook owners: %w", err)
+		}
+	}
 	if profile != nil && profile.Gateway != nil {
 		options.Gateway, options.Reviewer, options.Objects = profile.Gateway, profile.Reviewer, profile.Objects
 	}
@@ -106,7 +123,7 @@ func run() error {
 		}
 	}
 	api := httpapi.ServerHandler(db, token, options)
-	handler, err := community.Handler(db, token, community.FromEnv(), api)
+	handler, err := community.Handler(db, token, communityConfig, api)
 	if err != nil {
 		return err
 	}

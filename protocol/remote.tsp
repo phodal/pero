@@ -103,6 +103,7 @@ model RunDesktopHandoff {
   ...Closed;
 }
 model Run {
+  conversation?: boolean;
   id: Id;
   task_id: Id;
   generation: safeint;
@@ -194,6 +195,23 @@ model Artifact {
   missing?: string[];
   ...Closed;
 }
+model NotebookFilePin {
+  runId: Id; generation: safeint; artifactId: Id; fileId: Id; bytes: safeint;
+  sha256: string; manifest: string;
+  ...Closed;
+}
+model NotebookFindingRequest {
+  expectedEntry: Id; baseRevision: safeint; requestId: Id; claim: string; limitations: string; file: NotebookFilePin;
+  ...Closed;
+}
+model NotebookEntry {
+  id: Id; title: string; revision: safeint; updatedAt: string; latestFinding?: string;
+  ...Closed;
+}
+model NotebookFindingReceipt {
+  ...NotebookEntry; evidenceId: Id; findingId: Id;
+  ...Closed;
+}
 model ArtifactPage { artifacts: Artifact[]; ...Closed }
 model EventReceipt { accepted: safeint; last_seq: safeint; ...Closed }
 model RemoteState {
@@ -239,6 +257,37 @@ model Dispatch { worker_id?: string; desktop_profile?: "blender"; ...Closed }
 model Claim { request_id: Id; instance_id: Id; runtime_pod_uid?: Id; accelerator?: AcceleratorObservation; ...Closed }
 model ClaimResult { run: Run | null; ...Closed }
 model LeaseIdentity { generation: safeint; instance_id: Id; ...Closed }
+model ToolApprovalScope {
+  @minLength(1) @maxLength(256) session_id: string;
+  @minLength(1) @maxLength(256) tool_call_id: string;
+  operation: "shell";
+  workspace: Id;
+  @minLength(1) @maxLength(1024) workdir: string;
+  @minLength(1) @maxLength(8192) command: string;
+  sandbox_mode: "read-only" | "workspace-write";
+  enforcement: "required";
+  network: "deny";
+  ...Closed;
+}
+union ToolApprovalState { "pending", "allowed", "denied" }
+model WorkerToolApprovalRequest { ...LeaseIdentity; ...ToolApprovalScope; ...Closed }
+model ToolApprovalReceipt { request_id: Id; state: ToolApprovalState; ...Closed }
+model ToolApproval { ...ToolApprovalScope; ...ToolApprovalReceipt; generation: safeint; ...Closed }
+model PendingToolRun { run_id: Id; task_id: Id; title: string; generation: safeint; requests: Id[]; ...Closed }
+model PendingToolRunPage { runs: PendingToolRun[]; ...Closed }
+model ToolApprovalPage { approvals: ToolApproval[]; ...Closed }
+model ToolApprovalDecision { decision: "allowed" | "denied"; ...Closed }
+
+model ConversationSummary { run_id: Id; task_id: Id; title: string; status: RunStatus; ...Closed }
+model ProjectConversations { runs: ConversationSummary[]; ...Closed }
+model ConversationAction { request_id: Id; kind: "reply" | "finish"; @maxLength(8192) text: string; ...Closed }
+model ConversationMessage { ...ConversationAction; turn: safeint; delivery: "accepted" | "unknown" | "delivered"; ...Closed }
+model RunConversation { session_id: string; turn: safeint; can_reply: boolean; messages: ConversationMessage[]; ...Closed }
+model ConversationInput { ...ConversationAction; session_id: Id; turn: safeint; ...Closed }
+model ConversationReview { session_id: Id; turn: safeint; previous_id?: Id; ...Closed }
+model ConversationPoll { ...LeaseIdentity; ...ConversationReview; ...Closed }
+model ConversationDelivery { ...ConversationReview; action: ConversationAction | null; ...Closed }
+
 model RenewResult { cancel_requested: boolean; lease_expires_at: string; ...Closed }
 model EventBatch { ...LeaseIdentity; events: RunEvent[]; ...Closed }
 model Complete { ...LeaseIdentity; outcome: Outcome; @maxLength(16000) summary: string; ...Closed }
@@ -280,4 +329,4 @@ model RuntimeBinding {
 model SandboxDispatchResult { run: Run; runtime: RuntimeBinding; ...Closed }
 
 @oneOf
-union RemoteProtocol { TaskSpec, Task, Run, Worker, RunEvent, RemoteState, TaskPage, ArtifactFile, Artifact, ArtifactPage, EventReceipt, ProvisionWorker, EnrollWorker, WorkerCapability, WorkerMcpInventory, WorkerAgentAvailability, DisableWorkerResult, WorkerCredential, ClientCredential, Identity, GitHubStatus, GitHubSyncResult, Dispatch, Claim, ClaimResult, ProjectComputePolicy, LeaseIdentity, RenewResult, EventBatch, Complete, RuntimeBinding, SandboxDispatchResult, ErrorResponse }
+union RemoteProtocol { TaskSpec, Task, Run, Worker, RunEvent, RemoteState, TaskPage, ArtifactFile, Artifact, ArtifactPage, EventReceipt, ProvisionWorker, EnrollWorker, WorkerCapability, WorkerMcpInventory, WorkerAgentAvailability, DisableWorkerResult, WorkerCredential, ClientCredential, Identity, GitHubStatus, GitHubSyncResult, Dispatch, Claim, ClaimResult, ProjectComputePolicy, LeaseIdentity, ProjectConversations, RunConversation, ConversationInput, ConversationPoll, ConversationDelivery, WorkerToolApprovalRequest, ToolApprovalReceipt, ToolApproval, ToolApprovalPage, ToolApprovalDecision, PendingToolRun, PendingToolRunPage, RenewResult, EventBatch, Complete, RuntimeBinding, SandboxDispatchResult, NotebookEntry, NotebookFindingReceipt, NotebookFindingRequest, ErrorResponse }

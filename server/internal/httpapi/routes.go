@@ -18,13 +18,16 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	gh "github.com/phodal/pero/server/internal/github"
+	"github.com/phodal/pero/server/internal/runconversation"
 	"github.com/phodal/pero/server/internal/runtimeauth"
 	"github.com/phodal/pero/server/internal/runtimegateway"
 	"github.com/phodal/pero/server/internal/sandbox"
 	"github.com/phodal/pero/server/internal/store"
+	"github.com/phodal/pero/server/internal/toolapproval"
 )
 
 type API struct {
+	notebooks    *SharedNotebooks
 	db           *store.Store
 	operatorHash [32]byte
 	github       *gh.Service
@@ -39,6 +42,7 @@ type API struct {
 type contextKey struct{}
 
 type ServerOptions struct {
+	Notebooks    *SharedNotebooks
 	Runtime      *sandbox.Runtime
 	Gateway      *runtimegateway.Gateway
 	Reviewer     *runtimeauth.Reviewer
@@ -51,7 +55,7 @@ type ServerOptions struct {
 }
 
 func ServerHandler(db *store.Store, token string, opts ServerOptions) http.Handler {
-	ordinary := configuredHandler(db, token, opts.Runtime, opts.Objects, opts.Gateway, opts.Campaigns, opts.Paper, opts.Importer, opts.GitHub)
+	ordinary := configuredHandler(db, token, opts.Runtime, opts.Objects, opts.Gateway, opts.Campaigns, opts.Paper, opts.Importer, opts.Notebooks, opts.GitHub)
 	var next http.Handler = ordinary
 	if opts.Gateway != nil {
 		next = isolatedTransports(db, ordinary, opts.Reviewer, opts.Objects)
@@ -84,16 +88,18 @@ func HandlerWithSandbox(db *store.Store, operatorToken string, runtime *sandbox.
 	return handler(db, operatorToken, runtime, nil, services...)
 }
 func handler(db *store.Store, operatorToken string, runtime *sandbox.Runtime, artifactReader ArtifactReader, services ...*gh.Service) http.Handler {
-	return configuredHandler(db, operatorToken, runtime, artifactReader, nil, nil, nil, nil, services...)
+	return configuredHandler(db, operatorToken, runtime, artifactReader, nil, nil, nil, nil, nil, services...)
 }
-func configuredHandler(db *store.Store, operatorToken string, runtime *sandbox.Runtime, artifactReader ArtifactReader, gateway *runtimegateway.Gateway, campaigns *ResearchCampaigns, paper PaperDomain, importer PaperImporter, services ...*gh.Service) http.Handler {
-	a := &API{db: db, operatorHash: sha256.Sum256([]byte(operatorToken)), sandbox: runtime, gateway: gateway, campaigns: campaigns, paper: paper, runs: &persistedRuns{db: db}}
+func configuredHandler(db *store.Store, operatorToken string, runtime *sandbox.Runtime, artifactReader ArtifactReader, gateway *runtimegateway.Gateway, campaigns *ResearchCampaigns, paper PaperDomain, importer PaperImporter, notebooks *SharedNotebooks, services ...*gh.Service) http.Handler {
+	a := &API{db: db, notebooks: notebooks, operatorHash: sha256.Sum256([]byte(operatorToken)), sandbox: runtime, gateway: gateway, campaigns: campaigns, paper: paper, runs: &persistedRuns{db: db}}
 	mountDeviceDesk(a, importer)
 	if len(services) > 0 {
 		a.github = services[0]
 	}
 	mux := http.NewServeMux()
 	a.registerClients(mux)
+	mux.HandleFunc("GET /api/client/v1/projects/{project}/app-resources/notebook", a.sharedNotebook)
+	mux.HandleFunc("POST /api/client/v1/projects/{project}/app-resources/notebook/findings", a.sharedNotebook)
 	a.registerRunOperations(mux)
 	a.registerDeliveries(mux, artifactReader)
 	a.registerCampaigns(mux)
@@ -125,6 +131,8 @@ func configuredHandler(db *store.Store, operatorToken string, runtime *sandbox.R
 	mux.HandleFunc("POST /api/worker/v1/runs/{id}/channel", a.runtimeChannel)
 	mux.HandleFunc("GET /api/worker/v1/runs/{id}", a.workerRun)
 	mux.HandleFunc("POST /api/worker/v1/runs/{id}/renew", a.renew)
+	mux.HandleFunc("POST /api/worker/v1/runs/{id}/conversation", a.pollRunConversation)
+	mux.HandleFunc("POST /api/worker/v1/runs/{id}/approvals/{request}", a.pollToolApproval)
 	mux.HandleFunc("POST /api/worker/v1/runs/{id}/events", a.events)
 	mux.HandleFunc("POST /api/worker/v1/runs/{id}/complete", a.complete)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -201,13 +209,13 @@ func failure(w http.ResponseWriter, err error) {
 	case errors.Is(err, store.ErrNotFound):
 		status = 404
 		message = err.Error()
-	case errors.Is(err, store.ErrContributionInput), errors.Is(err, store.ErrEnrollmentInput), errors.Is(err, store.ErrTaskInput), errors.Is(err, store.ErrRunReconciliationInput), errors.Is(err, store.ErrCampaignInput), errors.Is(err, store.ErrDeliveryInput), errors.Is(err, store.ErrComputePolicy):
+	case errors.Is(err, runconversation.ErrInvalid), errors.Is(err, toolapproval.ErrInvalid), errors.Is(err, store.ErrContributionInput), errors.Is(err, store.ErrEnrollmentInput), errors.Is(err, store.ErrTaskInput), errors.Is(err, store.ErrRunReconciliationInput), errors.Is(err, store.ErrCampaignInput), errors.Is(err, store.ErrDeliveryInput), errors.Is(err, store.ErrComputePolicy):
 		status = 400
 		message = err.Error()
 	case errors.Is(err, store.ErrForbidden):
 		status = 403
 		message = err.Error()
-	case errors.Is(err, store.ErrConflict), errors.Is(err, store.ErrLease), errors.Is(err, store.ErrWorkerIneligible), errors.Is(err, store.ErrVerificationTarget), errors.Is(err, store.ErrQuotaUnknown), errors.Is(err, store.ErrDataLocality):
+	case errors.Is(err, runconversation.ErrConflict), errors.Is(err, toolapproval.ErrConflict), errors.Is(err, store.ErrConflict), errors.Is(err, store.ErrLease), errors.Is(err, store.ErrWorkerIneligible), errors.Is(err, store.ErrVerificationTarget), errors.Is(err, store.ErrQuotaUnknown), errors.Is(err, store.ErrDataLocality):
 		status = 409
 		message = err.Error()
 	case errors.Is(err, context.DeadlineExceeded):

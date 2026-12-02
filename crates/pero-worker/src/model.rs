@@ -3,6 +3,8 @@ use serde_json::Value;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Run {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub conversation: bool,
     pub id: String,
     pub generation: u64,
     pub instance_id: String,

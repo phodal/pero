@@ -1,5 +1,6 @@
 mod approval;
 mod control;
+mod conversation;
 mod executor;
 mod journal;
 mod mcp_inventory;

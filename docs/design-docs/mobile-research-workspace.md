@@ -16,7 +16,7 @@
 | 阅读 | Paper 修订。阅读器只接收校验后的 PDF 字节。批注将来记在 Paper 上 | 单列正文，返回进入时的列表 | 打开表单与正文并排 | 同一 PDF.js。Paper App 的 Ask 与研究布局仍由 Paper App 拥有 | 已有翻页和来源详情。批注、Finding 不进入 |
 | 决策与审批 | Run 回执归控制面。工具审批归既有 ACP 会话。手机只提交一次决定 | 选择已登记 Worker、查看 Run；将来在这里处理待审批 | 同一条 Run 可与列表并排 | 完整会话留在 Desktop。执行留在 Worker | 已有派发、回执归并、状态和产物。扫码、钥匙串、流式对话、工具审批不进入 |
 | Notebook | [Notebook App](../adr/0032-ai4s-notebook-block-editor.md)。执行归领域 App 与 Worker，见 [ADR 0033](../adr/0033-notebook-interop-and-computation.md) | Overview 行尾 Desktop | 同一说明 | Notebook App | 控制面没有修订 HTTP。设备上不启动内核 |
-| 领域可视化 | [Scientific Viewer](../../apps/scientific-viewer/README.md)。手机上的轻量查看只呈现已发布且核对过摘要的产物 | Viewer `inspect` 允许的前端预览 | 宽窗与 Run 详情并排 | Scientific Viewer | 已有 PDF.js、表格/文本/HTML 沙箱、图片和只读 `.ipynb`。Mol*、RDKit、网格、序列和 Jupyter 内核不进入 |
+| 领域可视化 | [Scientific Viewer](../../apps/scientific-viewer/README.md)。手机上的轻量查看只呈现已发布且核对过摘要的产物 | Viewer `inspect` 允许的前端预览 | 宽窗与 Run 详情并排 | Scientific Viewer | 已有 PDF.js、表格/文本/HTML 沙箱、图片和只读 `.ipynb`。已发布的 [PyBaMM 原始结果](../fitness/native-shell-scientific-curves.md) 支持带单位的 SVG 放电曲线、逐点读数和原值表。Mol*、RDKit、网格、序列和 Jupyter 内核不进入 |
 
 Desktop 上现有的 GPUI 工作台和 Electron 继续承担本地工作台与 ACP 会话。移动表面关闭后回到原来的会话，不把桌面会话搬进手机。
 
@@ -100,7 +100,16 @@ ccpocket 的 `ApprovalBar` 只呈现。`ChatSessionCubit.approve` 标记该 `too
 
 审批真的进入手机时，一次点击对应一个现有 approval id。等待发出期间再次点击不发送第二次。失败保持未决定，并保留原来的请求。另一客户端持有控制权时，这台设备不能代批。记住规则若存在，也写在会话所有者一侧，不写进壳层的本地开关。
 
-## 与现有 shell 的差距
+## 2026-12-02 的移动工作台
+
+| 在设备上做的事 | 可复核的行为 |
+| --- | --- |
+| 找论文和重读 | 按项目文件名搜索，打开固定修订。选订下载的成员可在登录会话中断网翻页。已有项目副本和本地书库各有入口。[共享与离线阅读](../fitness/native-shell.md) |
+| 批注和记录假设 | 在授予权限的原文页上选取文字并写备注。另一位获准成员从批注返回同一修订、同一页的矩形高亮。[Paper 验收](../fitness/shared-paper-highlights.md) |
+| 和 Worker 对话或审批 | Agent 页发起对话和续写同一会话。项目 Activity 可打开配对 Worker 的命令审批，查看命令和沙箱后允许一次或拒绝。[会话回执](../fitness/conversation-verification.md) · [Worker 审批](../fitness/go-acp-worker-verification.md) |
+| 复核计算结果并写 Finding | 通过 Run 打开 Worker 发布的原件，检查电压曲线和逐点数值。来源详情可在绑定 Notebook 中保存 Evidence 与 Finding，出现冲突时保留草稿。[图表](../fitness/native-shell-scientific-curves.md) · [Notebook 修订](../fitness/shared-notebook-finding.md) |
+
+## 2026-11-30 的首版实现基线
 
 现在可以观察到的行为：
 
@@ -116,13 +125,13 @@ ccpocket 的 `ApprovalBar` 只呈现。`ChatSessionCubit.approve` 标记该 `too
 
 领域 App 在 Native Shell 上的边界：完整 `pero-app://` 面板、Python backend、Host ACP、`/host/sdk` 仍归 Electron/GPUI `NativeApps`。NSH 没有 Host catalog，也不启动 Jupyter。Notebook App 的修订在 Host SQLite，控制面没有 `app-resources/notebook`，因此不手造目录。其它 Host App（Control Lab、Virtual Cell、Data、Compute、HPC、Lab、LCMS2Yield、Environments、Insights、Automations、Connectors、Skills）同样需要本机 Host，移动端打不开面板。
 
-未接线且不造所有者的客户 API：控制面没有项目 Paper 目录，共享修订仍手填。`web-sources` 的 POST 保存、Campaign 的 POST start/cancel/review、`coding-deliveries` 的 POST/PUT 与证据 PUT、Contribution 的 claim/release/PR，以及 Worker 登记、device-transfer 和 trial-submissions PUT，仍归 Desktop 或 Host。GitHub 只读 `GET .../github/status`；`POST /api/v1/github/sync` 是 operator 路由。
+已选文件通过当前项目的 device transfer 进入 Paper owner，阅读器从 owner 重读该修订。已有 Paper 可从 Open by revision 输入身份和摘要。界面见 [Paper SVG](mobile-research/paper.svg)。控制面尚无项目 Paper 目录。`web-sources` 的 POST 保存、Campaign 的 POST start/cancel/review、`coding-deliveries` 的 POST/PUT 与证据 PUT、Contribution 的 claim/release/PR，以及 Worker 登记和 trial-submissions PUT，仍归 Desktop 或 Host。GitHub 只读 `GET .../github/status`；`POST /api/v1/github/sync` 是 operator 路由。
 
 本规范第一版要求这些行为保持，并守住下面的空位：没有信息流，没有批注工具，没有工具审批条，没有笔记本单元格，没有分子或序列视口。共享目录、批注、Notebook、领域视口和远程审批各自仍由上面的所有者接入；接入时不新写一个 SwiftUI 客户端，也不在手机上执行。
 
 真机、发行签名和 App Store 提审仍以 [Native Shell 验证](../fitness/native-shell.md) 为准。模拟器上的导航和离线书库不能代替钥匙串或扫码。
 
-## 验收
+## 2026-11-30 的首版验收
 
 每条都是可以观察的行为。
 

@@ -1,0 +1,8 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+go_library(
+    name = "runconversation",
+    srcs = ["conversation.go"],
+    importpath = "github.com/phodal/pero/server/internal/runconversation",
+    visibility = ["//server:__subpackages__"],
+)
+go_test(name = "runconversation_test", srcs = ["conversation_test.go"], embed = [":runconversation"])

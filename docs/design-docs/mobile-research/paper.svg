@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844" role="img" aria-labelledby="title desc">
+  <title id="title">Pero · Shared project Papers</title>
+  <desc id="desc">The project name stays above the Papers view. Add a selected PDF to this project or open a revision by its ID. The reader replaces this column on phone.</desc>
+  <rect width="390" height="844" fill="#f8faf9"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, sans-serif" fill="#152c32">
+    <g font-size="15" font-weight="600">
+      <rect x="20" y="53" width="158" height="42" rx="21" fill="#eaf0ee"/>
+      <text x="35" y="79">Quadrature Lab</text>
+      <path d="m151 72 5 5 5-5" fill="none" stroke="#427469" stroke-width="2"/>
+      <text x="339" y="80" font-size="22">···</text>
+    </g>
+    <text x="20" y="148" font-size="30" font-weight="700">Papers</text>
+    <rect x="20" y="175" width="350" height="46" rx="10" fill="#266253"/>
+    <text x="195" y="204" text-anchor="middle" font-size="16" font-weight="600" fill="#fff">Add PDF to project</text>
+    <text x="20" y="263" font-size="16" fill="#266253">Open by revision</text>
+    <path d="m350 251 6 6 6-6" stroke="#427469" stroke-width="2" fill="none"/>
+    <path d="M0 768h390" stroke="#d8e2de"/>
+    <g text-anchor="middle" font-size="13">
+      <text x="65" y="800">Overview</text>
+      <text x="195" y="800" fill="#266253" font-weight="700">Paper</text>
+      <text x="325" y="800">Runs</text>
+    </g>
+    <rect x="132" y="830" width="126" height="4" rx="2" fill="#152c32"/>
+  </g>
+</svg>

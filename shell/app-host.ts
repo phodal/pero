@@ -1,10 +1,19 @@
+import { findingResult, notebookResult } from './notebook-finding.ts';
+import type { NotebookFindingRequest } from '../protocol/generated/remote.ts';
+import { conversationList, conversationMessage, conversationView, matchesReceipt, type ConversationInput } from './conversation.ts';
+import { runArtifactLocation } from '../packages/app-sdk/src/run-artifact.ts';
+import type { HighlightPage, HighlightRequest } from './reader/highlights';
 import { createCapabilityClient, createCapabilitySnapshot } from '../packages/app-sdk/src/capability-client.mjs';
 import { dispatchRemoteResearchRun, observeRemoteRun, remotePaperTransport } from '../packages/app-sdk/src/remote-research.mjs';
+import { stageRemotePaper, type DeviceProvider } from '../packages/app-sdk/src/device-files.mjs';
 import { readPaperResource } from '../packages/app-sdk/src/resource-read.mjs';
-import type { ResearchDispatch, ResearchDispatchRequest, RunObservation, RunObservationRequest } from '../packages/app-sdk/src/run-lifecycle.mjs';
-import type { Artifact, ArtifactFile, ArtifactPage, Detail, GitHubStatus, Identity, Run, RunEvent, Task, TaskPage, Worker } from '../protocol/generated/remote.ts';
+import { dispatchResearchRun, type ResearchDispatch, type ResearchDispatchRequest, type RunObservation } from '../packages/app-sdk/src/run-lifecycle.mjs';
+import type { Artifact, ArtifactFile, ArtifactPage, Detail, GitHubStatus, Identity, PendingToolRun, Run, RunEvent, Task, TaskPage, ToolApproval, ToolApprovalDecision, Worker } from '../protocol/generated/remote.ts';
 
-export type { Artifact, ArtifactFile, Detail, GitHubStatus, Run, RunObservation, Task, Worker };
+import { controlPlaneRunObserve } from '../packages/app-sdk/src/run-lifecycle.mjs';
+
+export { controlPlaneRunObserve };
+export type { Artifact, ArtifactFile, Detail, GitHubStatus, PendingToolRun, Run, RunObservation, Task, ToolApproval, ToolApprovalDecision, Worker };
 export type RunDraft = Omit<ResearchDispatchRequest, 'project'>;
 export type RunObserve = { requestId: string; operation: 'status' | 'events'; cursor?: number };
 
@@ -95,19 +104,6 @@ export function retainedObserveCursor(firstSeq?: number | null, previous?: numbe
   return undefined;
 }
 
-export function controlPlaneRunObserve(project: string, run: Pick<Run, 'id' | 'generation'>, call: RunObserve): RunObservationRequest {
-  return {
-    binding: {
-      kind: 'control_plane_run', ownerHost: 'control-plane', project,
-      id: run.id, generation: run.generation, scope: project,
-    },
-    request: {
-      operation: call.operation, requestId: call.requestId, inputHash: call.operation,
-      generation: run.generation, ...(call.cursor != null ? { cursor: call.cursor } : {}),
-    },
-  };
-}
-
 export async function dispatchClaimedTask(
   post: (path: string, body: unknown, requestId?: string) => Promise<unknown>,
   taskId: string, workerId: string, requestId: string,
@@ -192,6 +188,17 @@ function listed<T>(value: unknown, key: string, kind: string, item: (entry: unkn
   if (values == null) return [];
   if (!Array.isArray(values)) invalid(kind);
   return values.map(item);
+}
+
+export function clientToolApproval(value: unknown, generation: number): ToolApproval {
+  const row = object(value, 'tool approval');
+  for (const key of ['request_id', 'session_id', 'tool_call_id', 'workspace', 'workdir', 'command']) {
+    if (typeof row[key] !== 'string' || !(row[key] as string).trim()) invalid('tool approval');
+  }
+  if (row.generation !== generation || row.operation !== 'shell' || row.enforcement !== 'required' ||
+      row.network !== 'deny' || (row.sandbox_mode !== 'workspace-write' && row.sandbox_mode !== 'read-only') ||
+      (row.state !== 'pending' && row.state !== 'allowed' && row.state !== 'denied')) invalid('tool approval');
+  return row as unknown as ToolApproval;
 }
 
 export type WebSourceSummary = {
@@ -419,18 +426,26 @@ export function clientGitHubStatus(value: unknown): GitHubStatus {
   };
 }
 
+export type ProjectPaper = { id: string; revision: string; title: string };
+
 export async function connectAppHost(input: string, token: string) {
   const origin = controlPlaneOrigin(input);
-  const request: typeof fetch = (url, options) => fetch(url, {
-    ...options, redirect: 'error', signal: options?.signal ?? AbortSignal.timeout(30_000),
-  });
-  const get = async (path: string) => {
+  let rejected = false;
+  const deniedPaperProjects = new Set<string>();
+  const request: typeof fetch = async (url, options) => {
+    const response = await fetch(url, {
+      ...options, redirect: 'error', signal: options?.signal ?? AbortSignal.timeout(30_000),
+    });
+    if (response.status === 401) rejected = true;
+    return response;
+  };
+  const get = async (path: string, allowAbsent = false) => {
     const response = await request(`${origin}/api/client/v1/${path}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     if (response.status === 401) throw new Error('The project token was rejected.');
     if (response.status === 403) throw new Error('Your account cannot access this item.');
-    if (!response.ok) throw new Error(`The server returned HTTP ${response.status}.`);
+    if (!response.ok && !(allowAbsent && response.status === 404)) throw new Error(`The server returned HTTP ${response.status}.`);
     return response;
   };
   const post = async (path: string, body: unknown, requestId?: string) => {
@@ -457,9 +472,17 @@ export async function connectAppHost(input: string, token: string) {
     return response.json();
   };
   const me: Identity = await (await get('me')).json();
-  if (me.role !== 'client' || !Array.isArray(me.projects)) {
+  if (me?.role !== 'client' || typeof me.id !== 'string' || !me.id.trim() || !Array.isArray(me.projects)) {
     throw new Error('This server did not return a project client identity.');
   }
+
+  const paperRequest = (project: string, id: string, revision: string) => ({
+    resource: {
+      ownerHost: 'pero-paper', appInstance: 'paper-agent@pero-paper', appVersion: '1',
+      sharedProject: project, localProject: project, app: 'paper-agent',
+      kind: 'paper', id, revision, class: 'immutable' as const,
+    },
+  });
 
   const capabilities = createCapabilityClient({
     snapshot: createCapabilitySnapshot({
@@ -470,13 +493,7 @@ export async function connectAppHost(input: string, token: string) {
       call(capability, operation, input) {
         if (capability === 'paper' && operation === 'read') {
           const { project, id, revision } = input as { project: string; id: string; revision: string };
-          return readPaperResource(remotePaperTransport({ origin, token, project, fetchImpl: request }), {
-            resource: {
-              ownerHost: 'pero-paper', appInstance: 'paper-agent@pero-paper', appVersion: '1',
-              sharedProject: project, localProject: project, app: 'paper-agent',
-              kind: 'paper', id, revision, class: 'immutable',
-            },
-          });
+          return readPaperResource(remotePaperTransport({ origin, token, project, fetchImpl: request }), paperRequest(project, id, revision));
         }
         if (capability === 'run' && operation === 'dispatch') {
           const { project, draft } = input as { project: string; draft: RunDraft };
@@ -495,6 +512,8 @@ export async function connectAppHost(input: string, token: string) {
   });
   const part = encodeURIComponent;
   return {
+    origin,
+    clientId: me.id,
     name: me.name,
     projects: me.projects,
     async tasks(project: string) {
@@ -510,12 +529,58 @@ export async function connectAppHost(input: string, token: string) {
     async task(id: string) {
       return clientDetail(await (await get(`tasks/${part(id)}`)).json());
     },
-    async workers(project: string) {
-      const data: { workers: Worker[] | null } = await (await get('workers?view=observed')).json();
+    async workers(project: string, pairedOnly = false) {
+      const data: { workers: Worker[] | null } = await (await get('workers?view=observed' + (pairedOnly ? '&owned=true' : ''))).json();
       return (data.workers ?? []).filter(worker => worker.projects.includes(project) && worker.enabled !== false);
     },
-    readPaper: (project: string, id: string, revision: string) =>
-      capabilities.call('paper', 'read', { project, id, revision }) as ReturnType<typeof readPaperResource>,
+    async projectPapers(project: string, search: string, after: string) {
+      const response = await request(`${origin}/api/client/v1/projects/${part(project)}/papers?q=${part(search)}&after=${part(after)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (response.status === 403) deniedPaperProjects.add(project);
+      if (!response.ok) throw new Error(response.status === 403 ? 'Project access ended.' : `Could not load papers (HTTP ${response.status}).`);
+      const page = await response.json();
+      if (!Array.isArray(page?.papers) || typeof page.next !== 'string' || page.papers.some((paper: ProjectPaper) =>
+        !paper || typeof paper.id !== 'string' || !paper.id || typeof paper.title !== 'string' ||
+        typeof paper.revision !== 'string' || !/^[a-f0-9]{64}$/.test(paper.revision))) invalid('project papers');
+      return { papers: page.papers as ProjectPaper[], next: page.next as string };
+    },
+    async importPaper(project: string, provider: DeviceProvider, name: string, bytes: Uint8Array) {
+      const transfer = await stageRemotePaper({ origin, token, project, provider, name, bytes, fetchImpl: request });
+      return transfer.finalize();
+    },
+    async highlights(project: string, id: string, revision: string, input: HighlightRequest): Promise<HighlightPage> {
+      const response = await request(`${origin}/api/client/v1/projects/${part(project)}/papers/${part(id)}/revisions/${part(revision)}/highlights`, {
+        method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      });
+      const value = await response.json();
+      if (!response.ok) {
+        if (value.error === 'owner_unavailable') throw new Error('The shared Paper Agent is unavailable.');
+        throw new Error(value.detail || value.error || `Could not open highlights (HTTP ${response.status}).`);
+      }
+      if (value.revision !== revision || value.page !== input.page || typeof value.text !== 'string' || !Array.isArray(value.annotations)) {
+        throw new Error('The Paper Agent returned a different source.');
+      }
+      return value;
+    },
+    async readPaper(project: string, id: string, revision: string) {
+      try {
+        const source = await (capabilities.call('paper', 'read', { project, id, revision }) as ReturnType<typeof readPaperResource>);
+        if (source.mediaType !== 'application/pdf') throw new Error('This revision is not a PDF.');
+        return source;
+      } catch (cause) {
+        if (cause instanceof Error && ['revoked', 'disabled_app'].includes(cause.message)) deniedPaperProjects.add(project);
+        throw cause;
+      }
+    },
+    async checkPaperDownload(project: string, id: string, revision: string) {
+      if (rejected || !me.projects.includes(project) || deniedPaperProjects.has(project)) return 'project_denied' as const;
+      const result = await remotePaperTransport({ origin, token, project, fetchImpl: request })
+        .checkDownload(paperRequest(project, id, revision));
+      if (result === 'project_denied') deniedPaperProjects.add(project);
+      return rejected ? 'project_denied' as const : result;
+    },
     dispatch: (project: string, draft: RunDraft) =>
       capabilities.call('run', 'dispatch', { project, draft }) as ReturnType<typeof dispatchRemoteResearchRun>,
     observe: (project: string, run: Run, call: RunObserve) =>
@@ -524,12 +589,82 @@ export async function connectAppHost(input: string, token: string) {
       dispatchClaimedTask(post, taskId, workerId, requestId),
     cancelTask: (taskId: string, requestId: string) => cancelClaimedTask(post, taskId, requestId),
     releaseTask: (taskId: string, requestId: string) => releaseClaimedTask(post, taskId, requestId),
+    async pendingToolRuns(project: string): Promise<PendingToolRun[]> {
+      const response = await get(`projects/${part(project)}/approvals`, true);
+      if (response.status === 404) return [];
+      const page = object(await response.json(), 'project approvals');
+      if (!Array.isArray(page.runs)) invalid('project approvals');
+      return page.runs.map(entry => {
+        const run = object(entry, 'project approval');
+        if (typeof run.run_id !== 'string' || !run.run_id || typeof run.task_id !== 'string' || !run.task_id ||
+            typeof run.title !== 'string' || !run.title || typeof run.generation !== 'number' ||
+            !Number.isSafeInteger(run.generation) || run.generation < 1 || !Array.isArray(run.requests) ||
+            !run.requests.length || run.requests.some(id => typeof id !== 'string' || !id)) invalid('project approval');
+        return run as unknown as PendingToolRun;
+      });
+    },
+    async projectConversations(project: string) {
+      const response = await get(`projects/${part(project)}/conversations`, true);
+      return response.status === 404 ? [] : conversationList(await response.json());
+    },
+    async startConversation(project: string, draft: RunDraft) {
+      const receipt = await dispatchResearchRun({ dispatch: async () => {
+        try {
+          return await post(`projects/${part(project)}/conversations`, draft);
+        } catch (error) {
+          if (error instanceof Error) throw Object.assign(error, { code: 'conversation_start' });
+          throw error;
+        }
+      } }, { ...draft, project });
+      if (receipt.project !== project || receipt.workerId !== draft.workerId) invalid('conversation dispatch');
+      const task = taskFromDispatch(draft, receipt);
+      if (task.run) task.run.conversation = true;
+      return task;
+    },
+    async conversation(run: Run) {
+      const response = await get(`runs/${part(run.id)}/conversation`, true);
+      return response.status === 404 ? undefined : conversationView(await response.json());
+    },
+    async sendConversation(run: Run, input: ConversationInput) {
+      const receipt = conversationMessage(await post(`runs/${part(run.id)}/conversation`, input));
+      if (!matchesReceipt(input, receipt)) invalid('conversation input receipt');
+      return receipt;
+    },
+    async toolApprovals(run: Run) {
+      const response = await get(`runs/${part(run.id)}/approvals`, true);
+      if (response.status === 404) return [];
+      const page = object(await response.json(), 'tool approvals');
+      if (!Array.isArray(page.approvals)) invalid('tool approvals');
+      return page.approvals.map(row => clientToolApproval(row, run.generation));
+    },
+    async decideToolApproval(run: Run, approval: ToolApproval, decision: ToolApprovalDecision['decision']) {
+      const value = await post(`runs/${part(run.id)}/approvals/${part(approval.request_id)}/decision`, { decision });
+      const receipt = clientToolApproval(value, run.generation);
+      if (receipt.request_id !== approval.request_id || receipt.state !== decision) invalid('tool approval receipt');
+      return receipt;
+    },
+    async sharedNotebook(project: string) {
+      const result = await request(`${origin}/api/client/v1/projects/${part(project)}/app-resources/notebook`, {
+        headers: { Authorization: `Bearer ${token}` }, redirect: 'error',
+      });
+      return notebookResult(result);
+    },
+    async saveFinding(project: string, value: NotebookFindingRequest) {
+      const result = await request(`${origin}/api/client/v1/projects/${part(project)}/app-resources/notebook/findings`, {
+        method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, redirect: 'error', body: JSON.stringify(value),
+      });
+      return findingResult(result);
+    },
     async artifacts(run: string) {
       return clientArtifacts(await (await get(`runs/${part(run)}/artifacts`)).json());
     },
-    async readArtifact(run: string, artifact: Artifact, file: ArtifactFile) {
-      const response = await get(`runs/${part(run)}/artifacts/${part(artifact.id)}/files/${part(file.id)}`);
-      return verifiedArtifactBytes(await response.arrayBuffer(), file);
+    async readArtifact(project: string, run: Run, artifact: Artifact, file: ArtifactFile) {
+      if (artifact.phase !== 'committed' || artifact.run_id !== run.id || artifact.generation !== run.generation || run.spec.project_id !== project) {
+        throw new Error('This artifact does not belong to the selected Run.');
+      }
+      const response = await get(`runs/${part(run.id)}/artifacts/${part(artifact.id)}/files/${part(file.id)}`);
+      const bytes = await verifiedArtifactBytes(await response.arrayBuffer(), file);
+      return { bytes, reference: runArtifactLocation(origin, project, artifact, file) };
     },
     async webSources(project: string) {
       return clientWebSources(await (await get(`projects/${part(project)}/web-sources`)).json());

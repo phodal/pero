@@ -20,6 +20,56 @@ pub struct Policy {
     pub env: BTreeMap<String, String>,
     pub sandbox_mode: String,
     pub operations: Vec<String>,
+    #[serde(default)]
+    pub decision: DecisionAuthority,
+}
+
+#[derive(Clone, Copy, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum DecisionAuthority {
+    #[default]
+    OperatorPolicy,
+    DeviceOwner,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct ShellTarget {
+    pub command: String,
+    pub workdir: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+pub struct OwnerRequest {
+    pub request_id: String,
+    pub session_id: String,
+    pub tool_call_id: String,
+    pub sandbox_mode: String,
+    #[serde(flatten)]
+    pub target: ShellTarget,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum DecisionState {
+    Pending,
+    Allowed,
+    Denied,
+}
+
+#[derive(Deserialize, Serialize)]
+pub struct OwnerDecision {
+    pub request_id: String,
+    pub state: DecisionState,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Admission {
+    Operator(String),
+    Owner {
+        request: OwnerRequest,
+        option: String,
+    },
 }
 
 impl Policy {
@@ -145,7 +195,10 @@ impl Gate {
     pub fn revoke(&mut self) {
         self.revoked = true;
     }
-    pub fn select(&mut self, request: &Value) -> Option<String> {
+    pub fn live(&self) -> bool {
+        !self.revoked
+    }
+    pub fn select(&mut self, request: &Value) -> Option<Admission> {
         // Bound memory even if a broken agent floods distinct approval requests.
         if self.seen.len() >= 8192 {
             self.revoke();
@@ -201,7 +254,38 @@ impl Gate {
         {
             return None;
         }
-        Some(option.to_owned())
+        if policy.decision == DecisionAuthority::OperatorPolicy {
+            return Some(Admission::Operator(option.to_owned()));
+        }
+        let target: ShellTarget = serde_json::from_value(
+            request
+                .get("_meta")?
+                .get("pero.dev/native-shell-target")?
+                .clone(),
+        )
+        .ok()?;
+        if target.command.trim().is_empty()
+            || target.command.len() > 8192
+            || target.workdir.is_empty()
+            || !Path::new(&target.workdir).components().all(|part| {
+                matches!(
+                    part,
+                    std::path::Component::Normal(_) | std::path::Component::CurDir
+                )
+            })
+        {
+            return None;
+        }
+        Some(Admission::Owner {
+            request: OwnerRequest {
+                request_id: id.into(),
+                session_id: self.session.clone()?,
+                tool_call_id: call.into(),
+                sandbox_mode: descriptor.sandbox_mode,
+                target,
+            },
+            option: option.to_owned(),
+        })
     }
 }
 
@@ -218,6 +302,7 @@ mod tests {
             env: BTreeMap::new(),
             sandbox_mode: "workspace-write".into(),
             operations: vec!["shell".into()],
+            decision: DecisionAuthority::OperatorPolicy,
         }
     }
     fn request() -> Value {
@@ -278,7 +363,56 @@ mod tests {
     #[test]
     fn bounded_shell_is_once_only() {
         let mut g = gate();
-        assert_eq!(g.select(&request()), Some("yes".into()));
+        assert_eq!(
+            g.select(&request()),
+            Some(Admission::Operator("yes".into()))
+        );
+        assert_eq!(g.select(&request()), None);
+    }
+    #[test]
+    fn device_owner_requires_the_resolved_foreground_target() {
+        let mut policy = policy();
+        policy.decision = DecisionAuthority::DeviceOwner;
+        for (command, workdir, admitted) in [
+            ("pwd", ".", true),
+            ("pwd", "experiment", true),
+            ("", ".", false),
+            ("pwd", "/outside", false),
+            ("pwd", "../outside", false),
+        ] {
+            let mut g = Gate::new(Some(policy.clone()), "/workspace/allowed".into());
+            g.ready(Some("s1"));
+            let mut r = request();
+            r["_meta"]["pero.dev/native-shell-target"] =
+                json!({"command": command, "workdir": workdir});
+            let admission = g.select(&r);
+            if admitted {
+                let Some(Admission::Owner { request, option }) = admission else {
+                    panic!("missing owner decision")
+                };
+                assert_eq!(
+                    (
+                        request.request_id.as_str(),
+                        request.session_id.as_str(),
+                        request.tool_call_id.as_str(),
+                        option.as_str()
+                    ),
+                    ("p1", "s1", "c1", "yes")
+                );
+                assert_eq!(
+                    (
+                        request.target.workdir.as_str(),
+                        request.target.command.as_str()
+                    ),
+                    (workdir, command)
+                );
+                assert_eq!(g.select(&r), None);
+            } else {
+                assert_eq!(admission, None);
+            }
+        }
+        let mut g = Gate::new(Some(policy), "/workspace/allowed".into());
+        g.ready(Some("s1"));
         assert_eq!(g.select(&request()), None);
     }
     #[test]

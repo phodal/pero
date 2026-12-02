@@ -1,5 +1,5 @@
 import { capabilityOutcome, createCapabilitySnapshot, wireAdmissionToOutcome } from '../../packages/app-sdk/src/capability-client.mjs';
-import { interpretDevicePick, planDeviceTransfer } from '../../packages/app-sdk/src/device-files.mjs';
+import { stageRemotePaper } from '../../packages/app-sdk/src/device-files.mjs';
 import { readPaperResource } from '../../packages/app-sdk/src/resource-read.mjs';
 import { observeRun } from '../../packages/app-sdk/src/run-lifecycle.mjs';
 import { remotePaperTransport } from '../../packages/app-sdk/src/remote-research.mjs';
@@ -24,11 +24,6 @@ async function negotiateRemote(origin, token, capability, operation, fetchImpl) 
   const payload = await response.json();
   if (payload?.outcome === 'accepted' && payload.grant === false) return 'accepted';
   return typeof payload?.code === 'string' ? payload.code : 'invalid_input';
-}
-
-async function sha256(bytes) {
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  return [...new Uint8Array(digest)].map(part => part.toString(16).padStart(2, '0')).join('');
 }
 
 function paperResource(corpus, id, revision) {
@@ -82,41 +77,14 @@ export async function runProtocolSlice({ origin, corpus, pdfBytes, fetchImpl = g
     if (!error || error.code !== 'missing') throw error;
   }
   const pdf = pdfBytes ?? textEncoder.encode(corpus.pdf);
-  const digest = await sha256(pdf);
-  const stamp = globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(16)}${Math.random().toString(16).slice(2)}`;
-  const handleId = `handle-${stamp}`;
-  const uploadId = `upload-${stamp}`;
+  const stamp = crypto.randomUUID();
   const requestId = `req-${stamp}`;
-  const pick = interpretDevicePick('browser', {
-    outcome: 'selected',
-    handle: { id: handleId, name: 'note.pdf', mediaType: 'application/pdf', size: pdf.byteLength },
+  const transfer = await stageRemotePaper({
+    origin, token: corpus.clientToken, project: corpus.project, provider: 'browser', name: 'note.pdf', bytes: pdf, fetchImpl,
   });
-  const plan = planDeviceTransfer(pick.handle, {
-    project: corpus.project, app: 'paper-agent', uploadId, digest,
-  });
-  if (plan.path || pick.handle.path) throw Object.assign(new Error('traversal'), { code: 'traversal' });
-  const registered = await fetchImpl(`${origin}/api/client/v1/projects/${corpus.project}/device-handles`, {
-    method: 'POST', headers: jsonHeaders,
-    body: JSON.stringify({ id: pick.handle.id, provider: 'browser', mediaType: pick.handle.mediaType, size: pick.handle.size, name: pick.handle.name }),
-  });
-  if (!registered.ok) throw Object.assign(new Error('foreign'), { code: 'foreign' });
-  const uploaded = await fetchImpl(`${origin}/api/client/v1/projects/${corpus.project}/device-transfers/${plan.uploadId}`, {
-    method: 'POST',
-    headers: { Authorization: headers.Authorization, 'X-Pero-Handle': pick.handle.id, 'Content-Type': 'application/pdf' },
-    body: pdf,
-  });
-  if (uploaded.status !== 202) throw Object.assign(new Error('interrupted'), { code: 'interrupted' });
-  async function finalize() {
-    const response = await fetchImpl(`${origin}/api/client/v1/projects/${corpus.project}/device-transfers/${plan.uploadId}/finalize`, {
-      method: 'POST', headers: jsonHeaders,
-      body: JSON.stringify({ app: 'paper-agent', digest, mediaType: 'application/pdf', size: pdf.byteLength, handle: pick.handle.id }),
-    });
-    const payload = await response.json();
-    if (!response.ok) throw Object.assign(new Error(payload.error || 'unavailable'), { code: payload.error || 'unavailable' });
-    return payload;
-  }
-  const first = await finalize();
-  const second = await finalize();
+  const first = await transfer.finalize();
+  const second = await transfer.finalize();
+  const digest = first.digest;
   const imported = await readPaperResource(papers, { resource: paperResource(corpus, first.paperId, first.revision) });
   const reopened = await readPaperResource(papers, { resource: paperResource(corpus, first.paperId, first.revision) });
   const observeStatus = new Map();

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { HTML_PREVIEW_CSP } from '../apps/scientific-viewer/ui-src/preview-source.ts';
 import {
   artifactFileName, researchWorkspaceApps, viewerDesktopReason, viewerDocument, viewerKind,
-  viewerOpensInShell, workspaceAppReason,
+  viewerOpensInShell,
 } from './viewer.ts';
 
 const digest = 'ab'.repeat(32);
@@ -17,9 +17,7 @@ test('research workspace apps name Paper, Viewer and Notebook without a parallel
   assert.equal(apps[0].title, 'Paper Agent');
   assert.equal(apps[0].status, 'available');
   assert.equal(apps[1].status, 'available');
-  assert.equal(apps[2].status, 'desktop');
-  assert.match(workspaceAppReason('notebook') ?? '', /app-resources\/notebook/);
-  assert.equal(workspaceAppReason('paper-agent'), undefined);
+  assert.equal(apps[2].status, 'available');
 });
 
 test('artifact rows use the file name, not the path', () => {

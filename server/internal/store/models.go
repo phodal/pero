@@ -105,6 +105,7 @@ type RemoteExecution struct {
 	WorkingDirectory string `json:"working_directory"`
 }
 type Run struct {
+	Conversation     bool               `json:"conversation,omitempty"`
 	RemoteExecution  *RemoteExecution   `json:"remote_execution,omitempty"`
 	DesktopProfile   RunDesktopProfile  `json:"desktop_profile,omitempty"`
 	DesktopHandoff   *RunDesktopHandoff `json:"desktop_handoff,omitempty"`

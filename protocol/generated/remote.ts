@@ -32,11 +32,26 @@ export type RemoteProtocol1 =
   | ClaimResult
   | ProjectComputePolicy
   | LeaseIdentity
+  | ProjectConversations
+  | RunConversation
+  | ConversationInput
+  | ConversationPoll
+  | ConversationDelivery
+  | WorkerToolApprovalRequest
+  | ToolApprovalReceipt
+  | ToolApproval
+  | ToolApprovalPage
+  | ToolApprovalDecision
+  | PendingToolRun
+  | PendingToolRunPage
   | RenewResult
   | EventBatch
   | Complete
   | RuntimeBinding
   | SandboxDispatchResult
+  | NotebookEntry
+  | NotebookFindingReceipt
+  | NotebookFindingRequest
   | ErrorResponse;
 export type Id = string;
 export type AcceleratorBackend = "cuda" | "metal" | "rocm";
@@ -44,6 +59,7 @@ export type TaskStatus = "draft" | RunStatus;
 export type RunStatus = "queued" | "running" | "cancel_requested" | "succeeded" | "failed" | "cancelled" | "reconcile";
 export type ArtifactPhase = "reserved" | "collecting" | "committed";
 export type ArtifactOutcome = "complete" | "partial";
+export type ToolApprovalState = "pending" | "allowed" | "denied";
 export type Outcome = "succeeded" | "failed" | "cancelled" | "reconcile";
 
 export interface TaskSpec {
@@ -129,6 +145,7 @@ export interface Task {
     | undefined;
 }
 export interface Run {
+  conversation?: boolean;
   id: Id;
   task_id: Id;
   generation: number;
@@ -366,6 +383,162 @@ export interface LeaseIdentity {
   generation: number;
   instance_id: Id;
 }
+export interface ProjectConversations {
+  runs: ConversationSummary[];
+}
+export interface ConversationSummary {
+  run_id: Id;
+  task_id: Id;
+  title: string;
+  status: RunStatus;
+}
+export interface RunConversation {
+  session_id: string;
+  turn: number;
+  can_reply: boolean;
+  messages: ConversationMessage[];
+}
+export interface ConversationMessage {
+  request_id: Id;
+  kind: "reply" | "finish";
+  text: string;
+  turn: number;
+  delivery: "accepted" | "unknown" | "delivered";
+  [k: string]:
+    | {
+        [k: string]: unknown | undefined;
+      }
+    | Id
+    | "reply"
+    | "finish"
+    | number
+    | "accepted"
+    | "unknown"
+    | "delivered"
+    | undefined;
+}
+export interface ConversationInput {
+  request_id: Id;
+  kind: "reply" | "finish";
+  text: string;
+  session_id: Id;
+  turn: number;
+  [k: string]:
+    | {
+        [k: string]: unknown | undefined;
+      }
+    | Id
+    | "reply"
+    | "finish"
+    | number
+    | undefined;
+}
+export interface ConversationPoll {
+  generation: number;
+  instance_id: Id;
+  session_id: Id;
+  turn: number;
+  previous_id?: Id;
+  [k: string]:
+    | {
+        [k: string]: unknown | undefined;
+      }
+    | number
+    | Id
+    | undefined;
+}
+export interface ConversationDelivery {
+  session_id: Id;
+  turn: number;
+  previous_id?: Id;
+  action: ConversationAction | null;
+  [k: string]:
+    | {
+        [k: string]: unknown | undefined;
+      }
+    | Id
+    | number
+    | ConversationAction
+    | null
+    | undefined;
+}
+export interface ConversationAction {
+  request_id: Id;
+  kind: "reply" | "finish";
+  text: string;
+}
+export interface WorkerToolApprovalRequest {
+  generation: number;
+  instance_id: Id;
+  session_id: string;
+  tool_call_id: string;
+  operation: "shell";
+  workspace: Id;
+  workdir: string;
+  command: string;
+  sandbox_mode: "read-only" | "workspace-write";
+  enforcement: "required";
+  network: "deny";
+  [k: string]:
+    | {
+        [k: string]: unknown | undefined;
+      }
+    | number
+    | Id
+    | "shell"
+    | "read-only"
+    | "workspace-write"
+    | "required"
+    | "deny"
+    | undefined;
+}
+export interface ToolApprovalReceipt {
+  request_id: Id;
+  state: ToolApprovalState;
+}
+export interface ToolApproval {
+  session_id: string;
+  tool_call_id: string;
+  operation: "shell";
+  workspace: Id;
+  workdir: string;
+  command: string;
+  sandbox_mode: "read-only" | "workspace-write";
+  enforcement: "required";
+  network: "deny";
+  request_id: Id;
+  state: ToolApprovalState;
+  generation: number;
+  [k: string]:
+    | {
+        [k: string]: unknown | undefined;
+      }
+    | string
+    | "shell"
+    | "read-only"
+    | "workspace-write"
+    | "required"
+    | "deny"
+    | ToolApprovalState
+    | number
+    | undefined;
+}
+export interface ToolApprovalPage {
+  approvals: ToolApproval[];
+}
+export interface ToolApprovalDecision {
+  decision: "allowed" | "denied";
+}
+export interface PendingToolRun {
+  run_id: Id;
+  task_id: Id;
+  title: string;
+  generation: number;
+  requests: Id[];
+}
+export interface PendingToolRunPage {
+  runs: PendingToolRun[];
+}
 export interface RenewResult {
   cancel_requested: boolean;
   lease_expires_at: string;
@@ -482,6 +655,46 @@ export interface RuntimeVolumeBinding {
 export interface SandboxDispatchResult {
   run: Run;
   runtime: RuntimeBinding;
+}
+export interface NotebookEntry {
+  id: Id;
+  title: string;
+  revision: number;
+  updatedAt: string;
+  latestFinding?: string;
+}
+export interface NotebookFindingReceipt {
+  id: Id;
+  title: string;
+  revision: number;
+  updatedAt: string;
+  latestFinding?: string;
+  evidenceId: Id;
+  findingId: Id;
+  [k: string]:
+    | {
+        [k: string]: unknown | undefined;
+      }
+    | Id
+    | number
+    | undefined;
+}
+export interface NotebookFindingRequest {
+  expectedEntry: Id;
+  baseRevision: number;
+  requestId: Id;
+  claim: string;
+  limitations: string;
+  file: NotebookFilePin;
+}
+export interface NotebookFilePin {
+  runId: Id;
+  generation: number;
+  artifactId: Id;
+  fileId: Id;
+  bytes: number;
+  sha256: string;
+  manifest: string;
 }
 export interface ErrorResponse {
   error: string;

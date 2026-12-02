@@ -1,3 +1,5 @@
+use crate::conversation::{Delivery, Review};
+use crate::approval::{OwnerDecision, OwnerRequest};
 use crate::{
     mcp_inventory::AgentObservation,
     journal::{Active, Claim},
@@ -217,6 +219,42 @@ impl Control {
             None,
         )
     }
+    pub fn poll_conversation(&self, run: &Run, review: &Review) -> Result<Delivery, CloudFailure> {
+        let response: Delivery = self.request(
+            reqwest::Method::POST,
+            &format!("/api/worker/v1/runs/{}/conversation", run.id),
+            Some(json!({
+                "generation": run.generation, "instance_id": run.instance_id,
+                "session_id": review.session_id, "turn": review.turn, "previous_id": review.previous_id,
+            })),
+        )?;
+        if response.review != *review {
+            return Err("Conversation response changed the active review point".into());
+        }
+        Ok(response)
+    }
+
+    pub fn owner_decision(
+        &self,
+        run: &Run,
+        request: &OwnerRequest,
+    ) -> Result<OwnerDecision, CloudFailure> {
+        let result: OwnerDecision = self.request(
+            reqwest::Method::POST,
+            &format!("/api/worker/v1/runs/{}/approvals/{}", run.id, request.request_id),
+            Some(json!({
+                "generation": run.generation, "instance_id": run.instance_id, "session_id": request.session_id,
+                "tool_call_id": request.tool_call_id, "operation": "shell", "workspace": run.spec.workspace_key,
+                "workdir": request.target.workdir, "command": request.target.command, "sandbox_mode": request.sandbox_mode,
+                "enforcement": "required", "network": "deny"
+            })),
+        )?;
+        if result.request_id != request.request_id {
+            return Err("Owner decision changed request identity".into());
+        }
+        Ok(result)
+    }
+
     pub fn renew(&self, run: &Run) -> Result<Renewal, CloudFailure> {
         self.request(
             reqwest::Method::POST,
@@ -243,7 +281,8 @@ impl Control {
         Ok(receipt.last_seq)
     }
     pub fn complete(&self, run: &Run, result: &Outcome) -> Result<Run, CloudFailure> {
-        self.request(reqwest::Method::POST, &format!("/api/worker/v1/runs/{}/complete", run.id), Some(json!({"generation":run.generation,"instance_id":run.instance_id,"outcome":result.outcome,"summary":result.summary})))
+        self.request(
+            reqwest::Method::POST, &format!("/api/worker/v1/runs/{}/complete", run.id), Some(json!({"generation":run.generation,"instance_id":run.instance_id,"outcome":result.outcome,"summary":result.summary})))
     }
 }
 
@@ -274,6 +313,7 @@ mod tests {
         let text = format!("{}{}", "\\\n".repeat(15000), "x".repeat(5000));
         let mut active = Active {
             run: Run {
+                conversation: false,
                 desktop_profile: None,
                 remote_execution: None,
                 id: "r".into(),

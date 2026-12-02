@@ -1,4 +1,5 @@
-import { horizontalSizeClass, Image, keyboardFrame, type JSX, platform, Scroll, signal, Text, View, windowSize } from 'nsh';
+import type { OpenResearchLink } from './research-link';
+import { effect, horizontalSizeClass, Image, keyboardFrame, type JSX, Notifications, Picker, platform, Scroll, signal, Storage, Text, View, windowSize } from 'nsh';
 import { Button, MenuButton, Tab, Tabs } from 'nsh/base';
 import { TabBar } from 'nsh/mobile';
 import {
@@ -6,33 +7,81 @@ import {
   type Delivery, type Detail, type GitHubStatus, type Task, type WebSourceSummary,
 } from './app-host';
 import { paperDocument } from './reader/document';
+import { MAX_DEVICE_BYTES } from '../packages/app-sdk/src/device-files.mjs';
+import { sharedPaperDownloads, type DownloadedPaper } from './shared-paper-downloads';
 import { PaperReader, type PaperSource } from './PaperReader';
 import { Runs } from './Runs';
+import { ProjectPaperLibrary } from './ProjectPaperLibrary';
+import { AgentStart } from './AgentConversation';
+import { ProjectApprovalActivity } from './ProjectApprovalActivity';
 import {
   Action, colors, DetailsSheet, DetailValue, Field, ios, Label, mobileResearchSurface, MoreMenu, NameStatusRow,
   ObservatoryBackdrop, RowGroup, RunTimelineMarker, RunTimelineStatus, runStatusPresentation,
 } from './ui';
-import { researchWorkspaceApps, workspaceAppReason } from './viewer';
+import { SharedNotebook } from './SharedNotebook';
+import { researchWorkspaceApps } from './viewer';
 import folderIcon from './assets/icons.generated/folder.svg';
 import paperIcon from './assets/icons.generated/file-text.svg';
 import runsIcon from './assets/icons.generated/layout-list.svg';
+import agentIcon from './assets/icons.generated/message-circle.svg';
 
-type Page = 'Overview' | 'Paper' | 'Runs';
+type Page = 'Overview' | 'Paper' | 'Runs' | 'Agent';
 type ProjectMenuActions = { openApp: (id: string) => void; refresh: () => void; refreshing: () => boolean };
-const pages: Page[] = ['Overview', 'Paper', 'Runs'];
-const pageIcons = { Overview: folderIcon, Paper: paperIcon, Runs: runsIcon };
+const pages: Page[] = ['Overview', 'Paper', 'Runs', 'Agent'];
+const pageIcons = { Overview: folderIcon, Paper: paperIcon, Runs: runsIcon, Agent: agentIcon };
 const compactTaskPreviewLimit = 4;
 const apps = researchWorkspaceApps();
 const tabs = [
   { title: 'Overview', icon: 'square.grid.2x2' },
   { title: 'Paper', icon: 'doc.text' },
   { title: 'Runs', icon: 'list.bullet.rectangle' },
+  { title: 'Agent', icon: 'bubble.left' },
 ];
 
-export function Workspace(props: { host: AppHost; signOut: () => void; showPrivacy: () => void; openLocal: () => void }) {
+export function Workspace(props: { host: AppHost; opened?: OpenResearchLink; consumeLink: () => void; signOut: () => void; showPrivacy: () => void; openLocal: () => void }) {
   const project = signal(props.host.projects[0]);
   const page = signal<Page>('Overview');
+  effect(() => {
+    const link = props.opened;
+    if (link) {
+      project.set(link.project);
+      page.set(link.kind === 'paper' ? 'Paper' : 'Runs');
+    }
+  });
   const compact = () => windowSize().width < 760 || (ios && (platform.idiom === 'phone' || horizontalSizeClass() === 'compact'));
+
+  const alertSheet = signal(false);
+  const alerts = signal(false);
+  const alertError = signal('');
+  const changingAlerts = signal(false);
+  const alertKey = 'approval-alerts.v1:' + JSON.stringify([props.host.origin, props.host.clientId]);
+  const restoringAlerts = signal(true);
+  void Storage.getItem(alertKey).then(async value => {
+    if (value === 'on') alerts.set(await Notifications.permission() === 'granted');
+  }).catch(() => alertError.set('Could not read the notification setting.'))
+    .finally(() => restoringAlerts.set(false));
+
+  async function toggleAlerts() {
+    if (changingAlerts() || restoringAlerts()) return;
+    changingAlerts.set(true);
+    alertError.set('');
+    try {
+      const enabled = !alerts();
+      if (enabled) {
+        const permission = await Notifications.requestPermission();
+        if (permission !== 'granted') {
+          alertError.set(permission === 'denied' ? 'Notifications are disabled in system settings.' : 'Notifications are unavailable here.');
+          return;
+        }
+      }
+      await Storage.setItem(alertKey, enabled ? 'on' : 'off');
+      alerts.set(enabled);
+    } catch {
+      alertError.set('Could not change approval notifications.');
+    } finally {
+      changingAlerts.set(false);
+    }
+  }
 
   function selectProject(id: string) {
     if (project() === id) return;
@@ -49,11 +98,13 @@ export function Workspace(props: { host: AppHost; signOut: () => void; showPriva
             icon: app.app === 'paper-agent' ? 'doc.text' : app.app === 'scientific-viewer' ? 'chart.xyaxis.line' : 'book.closed' })) : undefined }] : []),
         ...(!ios && menu.projectActions ? [{ id: 'refresh', label: menu.projectActions.refreshing() ? 'Refreshing…' : 'Refresh',
           disabled: menu.projectActions.refreshing() }] : []),
+        { id: 'alerts', label: 'Approval notifications', icon: 'bell' },
         { id: 'local', label: 'Local papers', icon: 'doc.text' },
         { id: 'privacy', label: 'Privacy policy', icon: 'hand.raised' },
         { id: 'disconnect', label: 'Disconnect', icon: 'rectangle.portrait.and.arrow.right' },
       ]} select={id => {
-        if (id === 'local') props.openLocal();
+        if (id === 'alerts') alertSheet.set(true);
+        else if (id === 'local') props.openLocal();
         else if (id === 'privacy') props.showPrivacy();
         else if (id === 'disconnect') props.signOut();
         else if (id === 'project-apps') appSheet.set(true);
@@ -99,6 +150,11 @@ export function Workspace(props: { host: AppHost; signOut: () => void; showPriva
   }
 
   return <View style={{ flex: 1, flexDirection: compact() ? 'column' : 'row' }}>
+    <DetailsSheet title="Approval notifications" open={alertSheet()} close={() => alertSheet.set(false)}>
+      <Label text="Show a notification when a Worker in the current project needs approval while this workspace is in the foreground." />
+      <Action text={alerts() ? 'Turn off notifications' : 'Enable notifications'} primary disabled={changingAlerts() || restoringAlerts()} onPress={toggleAlerts} />
+      <If when={alertError()}><Label text={alertError()} tone="error" /></If>
+    </DetailsSheet>
     <If when={!compact()}>
       <View style={{ width: 224, gap: 12, padding: 16, backgroundColor: colors()['surface-muted'] }}>
         <If when={ios} else={
@@ -139,14 +195,14 @@ export function Workspace(props: { host: AppHost; signOut: () => void; showPriva
       </View>
     </If>
     <Each of={project() ? [project()] : []}>{(id) =>
-      <Project host={props.host} id={id()} page={page()} setPage={page.set}
+      <Project host={props.host} id={id()} opened={props.opened} consumeLink={props.consumeLink} page={page()} alerts={alerts()} setPage={page.set}
         compact={compact()} compactToolbar={actions => <CompactToolbar projectActions={actions} />} />
     }</Each>
   </View>;
 }
 
 function Project(props: {
-  host: AppHost; id: string; page: Page; setPage: (page: Page) => void;
+  host: AppHost; id: string; opened?: OpenResearchLink; consumeLink: () => void; page: Page; alerts: boolean; setPage: (page: Page) => void;
   compact: boolean; compactToolbar: (actions: ProjectMenuActions) => JSX.Element;
 }) {
   const paper = signal<PaperSource>();
@@ -171,6 +227,17 @@ function Project(props: {
   const githubError = signal('');
   const sheet = signal<{ title: string; rows: { label: string; value: string }[]; error?: string }>();
   let taskRequest = 0;
+  effect(() => {
+    const link = props.opened;
+    if (link?.kind !== 'run' || link.project !== props.id) return;
+    ++taskRequest;
+    taskLoading.set(false);
+    taskError.set('');
+    viewer.set(undefined);
+    selected.set(link.detail);
+    returnToOverview.set(false);
+    props.consumeLink();
+  });
 
   function fail(err: unknown, fallback: string) {
     return err instanceof Error ? err.message : fallback;
@@ -287,6 +354,7 @@ function Project(props: {
     padding: ios || props.compact ? 0 : 16, backgroundColor: colors().bg }}>
     <If when={observatory()}><ObservatoryBackdrop subdued={props.page === 'Runs'} /></If>
     <If when={props.compact && !showingDetail()}>{props.compactToolbar({ openApp, refresh, refreshing: loading })}</If>
+    <ProjectApprovalActivity host={props.host} project={props.id} visible={props.page === 'Overview'} alerts={props.alerts} open={openRuns} />
     <If when={!ios && !props.compact}>
       <Label text={props.id} size={24} bold />
       <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -366,7 +434,7 @@ function Project(props: {
               </View>
             </If>
             <DetailsSheet title="Notebook" open={notebook()} close={() => notebook.set(false)}>
-              <Label text={workspaceAppReason('notebook') ?? ''} />
+              <If when={notebook()}><SharedNotebook host={props.host} project={props.id} /></If>
             </DetailsSheet>
             <ProjectCatalog title="Web sources" error={sourceError()} count={sources()?.length}
               emptyText={props.compact ? undefined : 'No web sources in this project yet.'}>
@@ -466,7 +534,8 @@ function Project(props: {
           </View>
         </Scroll>
       </If>
-      <Paper host={props.host} project={props.id} visible={props.page === 'Paper'} source={paper()} setSource={paper.set} wide={!props.compact} />
+      <If when={props.page === 'Agent'}><AgentStart host={props.host} project={props.id} open={task => { returnToOverview.set(false); props.setPage('Runs'); selectTask(task); void refresh(); }} /></If>
+      <Paper host={props.host} project={props.id} visible={props.page === 'Paper'} opened={props.opened} consumeLink={props.consumeLink} source={paper()} setSource={paper.set} wide={!props.compact} />
       <Runs host={props.host} project={props.id} visible={props.page === 'Runs'}
         tasks={tasks()} listError={error()} listLoading={loading()} detail={selected()}
         selectTask={selectTask} refreshTasks={refresh} refreshTask={refreshTask} taskError={taskError()} taskLoading={taskLoading()}
@@ -488,7 +557,7 @@ function Project(props: {
         }>
           <View style={{ alignItems: 'center', paddingHorizontal: 16, paddingTop: 6, paddingBottom: 12 }}>
             <Tabs accessibilityLabel="Workspace" orientation="horizontal"
-              style={{ flexDirection: 'row', width: '100%', maxWidth: 310, alignItems: 'stretch', padding: 3,
+              style={{ flexDirection: 'row', width: '100%', maxWidth: 370, alignItems: 'stretch', padding: 3,
                 borderRadius: 30, borderWidth: 1, borderColor: colors().border, backgroundColor: colors().surface }}>
               <Each of={pages}>{(item) =>
                 <Tab accessibilityLabel={item()} selected={props.page === item()} onPress={() => props.setPage(item())}
@@ -527,27 +596,111 @@ function ProjectCatalog(props: { title: string; error: string; count?: number; e
 }
 
 function Paper(props: {
-  host: AppHost; project: string; visible: boolean; source?: PaperSource; wide: boolean;
+  host: AppHost; project: string; visible: boolean; opened?: OpenResearchLink; consumeLink: () => void; source?: PaperSource; wide: boolean;
   setSource: (source: PaperSource | undefined) => void;
 }) {
   const id = signal('');
   const revision = signal('');
   const error = signal('');
-  const busy = signal(false);
+  const busy = signal<'import' | 'open'>();
+  const byRevision = signal(false);
+  const libraryVersion = signal(0);
+
+  const store = sharedPaperDownloads(props.host.origin, props.host.clientId, props.project);
+  const downloads = signal<DownloadedPaper[]>([]);
+
+  async function loadDownloads() {
+    downloads.set(await (await store).list());
+  }
+  void loadDownloads().catch(() => error.set('Could not load saved papers.'));
+
+  function show(paperId: string, sha: string, source: Awaited<ReturnType<AppHost['readPaper']>>, title?: string) {
+    props.setSource({
+      html: paperDocument(source.body, ios), id: paperId, digest: source.digest, title, app: 'Paper Agent',
+      location: 'Shared project', link: { kind: 'paper', origin: props.host.origin, project: props.project, id: paperId, revision: sha },
+      highlights: input => props.host.highlights(props.project, paperId, sha, input),
+      renderPage: (page, rects) => paperDocument(source.body, ios, { page, rects }),
+      keepOnDevice: async () => {
+        const grant = await props.host.checkPaperDownload(props.project, paperId, sha);
+        if (grant !== 'available') throw new Error('Connect to the shared project to save this revision.');
+        await (await store).save({ id: paperId, digest: sha, title: title ?? paperId, size: source.body.length }, source.body);
+        await loadDownloads();
+      },
+    });
+  }
+
+  async function read(paperId: string, sha: string, title?: string) {
+    show(paperId, sha, await props.host.readPaper(props.project, paperId, sha), title);
+  }
+
+  effect(() => {
+    const link = props.opened;
+    if (link?.kind !== 'paper' || link.project !== props.project) return;
+    show(link.id, link.revision, link.source);
+    props.consumeLink();
+  });
+
+  async function openDownload(paper: DownloadedPaper) {
+    if (busy()) return;
+    busy.set('open');
+    error.set('');
+    try {
+      const available = await props.host.checkPaperDownload(props.project, paper.id, paper.digest);
+      const library = await store;
+      if (available === 'denied' || available === 'project_denied') {
+        const removed = available === 'project_denied' ? await library.list() : [paper];
+        for (const entry of removed) await library.remove(entry);
+        await loadDownloads();
+        throw new Error('Access to this revision ended. The saved copy was removed.');
+      }
+      const body = await library.read(paper);
+      props.setSource({ html: paperDocument(body, ios), id: paper.id, digest: paper.digest,
+        link: { kind: 'paper', origin: props.host.origin, project: props.project, id: paper.id, revision: paper.digest },
+        title: paper.title, app: 'Paper Agent', location: available === 'offline' ? 'Offline · Saved on this device' : 'Saved on this device' });
+    } catch (err) {
+      error.set(err instanceof Error ? err.message : 'Could not open the saved copy.');
+    } finally {
+      busy.set(undefined);
+    }
+  }
 
   async function open() {
     if (busy()) return;
-    const paperId = id().trim();
-    busy.set(true);
+    busy.set('open');
     error.set('');
     try {
-      const source = await props.host.readPaper(props.project, paperId, revision().trim().toLowerCase());
-      if (source.mediaType !== 'application/pdf') throw new Error('This revision is not a PDF.');
-      props.setSource({ html: paperDocument(source.body, ios), id: paperId, digest: source.digest, app: 'Paper Agent' });
+      await read(id().trim(), revision().trim().toLowerCase());
     } catch (err) {
       error.set(err instanceof Error ? 'Could not open revision (' + err.message + ').' : 'Could not open revision.');
     } finally {
-      busy.set(false);
+      busy.set(undefined);
+    }
+  }
+
+  async function importPaper() {
+    if (busy()) return;
+    busy.set('import');
+    error.set('');
+    let imported = false;
+    try {
+      const [picked] = await Picker.pickFiles({ filters: [{ name: 'PDF', extensions: ['pdf'] }], maxSize: MAX_DEVICE_BYTES });
+      if (!picked) return;
+      if (picked.status === 'tooLarge') throw new Error('Choose a PDF under 32 MB.');
+      if (!picked.file) throw new Error('Download the file to this device and choose it again.');
+      const bytes = new Uint8Array(await picked.file.arrayBuffer());
+      const provider = platform.os === 'web' ? 'browser' : platform.os === 'ios' || platform.os === 'android' ? 'native' : 'desktop';
+      const receipt = await props.host.importPaper(props.project, provider, picked.name, bytes);
+      id.set(receipt.paperId);
+      revision.set(receipt.revision);
+      imported = true;
+      libraryVersion.update(version => version + 1);
+      await read(receipt.paperId, receipt.revision, picked.name);
+    } catch (err) {
+      if (imported) byRevision.set(true);
+      const message = err instanceof Error ? err.message : 'The server could not be reached.';
+      error.set(imported ? 'PDF added. Open the saved revision again. ' + message : message === 'invalid_pdf' ? 'Choose a PDF file.' : 'Could not add PDF. ' + message);
+    } finally {
+      busy.set(undefined);
     }
   }
 
@@ -557,12 +710,50 @@ function Paper(props: {
       <If when={!props.source || props.wide}>
         <Scroll keyboardDismissMode="interactive" style={{ flex: 1, maxWidth: split() ? 360 : undefined }}>
           <View style={{ gap: ios ? 16 : 12, padding: ios ? 20 : 16, width: '100%', maxWidth: 640 }}>
-            <Label text="Open Paper revision" size={ios ? 21 : 18} bold />
-            <Field name="Paper ID" value={id()} set={id.set} placeholder="rev_…" />
-            <Field name="Revision SHA-256" value={revision()} set={revision.set} />
+            <Label text="Papers" size={ios ? 30 : 24} bold />
+            <Action text={busy() === 'import' ? 'Adding PDF…' : 'Add PDF to project'} primary
+              accessibilityLabel={`Add PDF to project ${props.project}`} disabled={!!busy()} onPress={importPaper} />
+            <Each of={[libraryVersion()]}>{() =>
+              <ProjectPaperLibrary host={props.host} project={props.project} busy={!!busy()} open={async paper => {
+                if (busy()) return;
+                busy.set('open');
+                error.set('');
+                try {
+                  await read(paper.id, paper.revision, paper.title);
+                } catch (err) {
+                  error.set(err instanceof Error ? err.message : 'Could not open this revision.');
+                } finally {
+                  busy.set(undefined);
+                }
+              }} />
+            }</Each>
+            <Action text={byRevision() ? 'Hide revision fields' : 'Open by revision'} plain
+              onPress={() => byRevision.set(!byRevision())} />
+            <If when={byRevision()}>
+              <Field name="Paper ID" value={id()} set={id.set} placeholder="rev_…" />
+              <Field name="Revision SHA-256" value={revision()} set={revision.set} />
+              <Action text={busy() === 'open' ? 'Opening…' : 'Open PDF'} onPress={open}
+                disabled={!!busy() || !id().trim() || !/^[a-f0-9]{64}$/i.test(revision().trim())} />
+            </If>
+            <If when={downloads().length}>
+              <Label text="Downloaded on this device" bold />
+              <Each of={downloads()}>{paper => <View style={{ gap: 6, flexDirection: 'row', alignItems: 'center' }}>
+                <View style={{ flex: 1, minWidth: 0 }}><Action text={paper().title} disabled={!!busy()} onPress={() => openDownload(paper())} /></View>
+                <Action text="Remove" plain accessibilityLabel={`Remove ${paper().title} from this device`} disabled={!!busy()} onPress={async () => {
+                  busy.set('open');
+                  error.set('');
+                  try {
+                    await (await store).remove(paper());
+                    await loadDownloads();
+                  } catch {
+                    error.set('Could not remove the saved copy.');
+                  } finally {
+                    busy.set(undefined);
+                  }
+                }} />
+              </View>}</Each>
+            </If>
             <If when={error()}><Label text={error()} tone="error" /></If>
-            <Action text={busy() ? 'Opening…' : 'Open PDF'} primary onPress={open}
-              disabled={busy() || !id().trim() || !/^[a-f0-9]{64}$/i.test(revision().trim())} />
           </View>
         </Scroll>
       </If>

@@ -44,7 +44,9 @@ def research_stage(record):
     return dict(stage='select', id=record.id, requestId=record.plan.request.request_id + '-r' + str(len(record.queries)), question=record.plan.request.question, prompt=record.prompt(), round=len(record.queries))
 
 
-def handler(store, secret, literature=None, now=utc_now, pdf_files=None, thumbnails=None, compute_secret=None, documents=None):
+def handler(store, secret, literature=None, now=utc_now, pdf_files=None, thumbnails=None, compute_secret=None, documents=None, shared_project=None):
+    if shared_project:
+        store.bind_shared_project(shared_project)
     literature = literature if literature is not None else LiteratureClient()
     pdf_files = pdf_files if pdf_files is not None else PdfFiles()
     thumbnails = thumbnails if thumbnails is not None else PaperThumbnails()
@@ -347,6 +349,14 @@ def handler(store, secret, literature=None, now=utc_now, pdf_files=None, thumbna
                     if path == '/api/pdf/locate':
                         document = store.pdf(data.get('documentId'))
                         return self.reply(200, pdf_files.locate_anchor(store.pdf_bytes(document), document, data))
+                    if path == '/internal/research-shared-highlights':
+                        if not shared_project or data.get('project') != shared_project:
+                            raise Invalid('Shared Paper project binding differs from this owner', 403)
+                        from .shared_highlights import shared_highlights
+                        page = shared_highlights(store, pdf_files, data, now)
+                        if page is None:
+                            return self.reply(404, {'code': 'shared_pdf_missing'})
+                        return self.reply(200, page)
                     if path == '/api/annotations':
                         document = store.pdf(data.get('documentId'))
                         annotation = PdfAnnotation.create(data, document, now())

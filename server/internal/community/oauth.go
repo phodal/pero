@@ -80,7 +80,7 @@ func (s *server) oauthCallback(w http.ResponseWriter, r *http.Request) {
 		s.cookie(w, "pero_desktop_request", "", "/auth/github/callback", -1)
 		values, err := url.ParseQuery(pending.Value)
 		if err == nil && store.ValidDesktopProof(values.Get("state")) && store.ValidDesktopProof(values.Get("code_challenge")) {
-			http.Redirect(w, r, "/connect/desktop?"+url.Values{"state": {values.Get("state")}, "code_challenge": {values.Get("code_challenge")}}.Encode(), 303)
+			http.Redirect(w, r, deviceTarget(values.Get("consent")).Consent+"?"+url.Values{"state": {values.Get("state")}, "code_challenge": {values.Get("code_challenge")}}.Encode(), 303)
 			return
 		}
 	}

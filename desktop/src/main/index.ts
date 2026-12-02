@@ -589,6 +589,9 @@ app.whenReady().then(async () => {
   ipcMain.handle('pero:locale:get', (sender) => { trusted(sender); return locale; });
   ipcMain.handle('pero:remote', async (sender, command: unknown) => {
     trusted(sender);
+    if ((command as { action?: string })?.action === 'remote_notebook_run_artifact') {
+      return remote.notebookRunArtifact((command as { locator?: unknown }).locator);
+    }
     if ((command as { action?: string })?.action?.startsWith('remote_contribution_')) return contributions.command(command);
     if (['remote_disconnect', 'remote_configure'].includes((command as { action?: string })?.action || '')) contributions.reset();
     await remote.command(command);

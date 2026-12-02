@@ -33,6 +33,11 @@ class ReplaceText:
 
 
 @dataclass(frozen=True)
+class AddEvidence:
+    attrs: dict
+
+
+@dataclass(frozen=True)
 class AddFinding:
     identity: str
     claim: str
@@ -182,6 +187,9 @@ def apply_operations(original, operations):
     for operation in operations:
         from block_registry import apply_registered_operation
         if apply_registered_operation(document, operation):
+            continue
+        if isinstance(operation, AddEvidence):
+            blocks.append({'type': 'evidence', 'attrs': operation.attrs})
             continue
         if isinstance(operation, AddFinding):
             for identity in operation.evidence:

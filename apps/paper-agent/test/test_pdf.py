@@ -155,6 +155,32 @@ class PdfTest(unittest.TestCase):
                 with self.subTest(checksum=checksum, scope=scope), self.assertRaises(Invalid):
                     files.locate_anchors(original, doc, checksum, page.number, scope)
 
+    def test_shared_highlight_reopens_from_its_original_pdf(self):
+        from paper_agent.local_pdf import LocalPdf
+        from paper_agent.shared_highlights import shared_highlights
+        with tempfile.TemporaryDirectory() as directory:
+            store = ResearchStore(directory)
+            store.bind_shared_project('lab')
+            files = PdfFiles()
+            upload = LocalPdf.parse(pdf_fixture(repeated=True), 'source.pdf')
+            read = dict(action='read', page=2, revision=upload.file_digest)
+            self.assertIsNone(shared_highlights(store, files, read, lambda: NOW))
+            store.import_pdf(upload, files, NOW)
+            page = shared_highlights(store, files, read, lambda: NOW)
+            quote = 'Exact original evidence.'
+            start = page['text'].index(quote)
+            select = dict(read, action='create', start=start, end=start + len(quote), note='Compare this passage.')
+            saved = shared_highlights(store, files, select, lambda: NOW)['annotations'][0]
+            self.assertEqual((saved['quote'], saved['note'], saved['anchor']['fileDigest']),
+                             (quote, select['note'], upload.file_digest))
+            self.assertTrue(saved['rects'])
+            opened = ResearchStore(directory)
+            self.assertEqual(shared_highlights(opened, files, dict(read, page=1), lambda: NOW)['annotations'], [saved])
+            with self.assertRaises(Invalid):
+                opened.bind_shared_project('another-project')
+            with self.assertRaises(Invalid):
+                shared_highlights(store, files, dict(select, end=999999), lambda: NOW)
+
     def test_pdfium_files_and_persistent_annotations(self):
         from PIL import Image
         paper = PaperSnapshot.from_reading(dict(title='Synthetic PDF', sourceId='1706.03762',

@@ -15,6 +15,7 @@ go_library(
         "deliveries.go",
         "clients.go",
         "project_sources.go",
+        "shared_notebook.go",
         "artifacts.go",
         "artifact_collector.go",
         "runtime_channel.go",
@@ -25,6 +26,7 @@ go_library(
         "protocol_ready.go",
         "capability_negotiate.go",
         "resource_read.go",
+        "shared_highlights.go",
         "research_dispatch.go",
         "run_observe.go",
         "routes.go",
@@ -32,12 +34,15 @@ go_library(
         "run_operations.go",
         "sandbox.go",
         "worker.go",
+        "tool_approvals.go",
+        "run_conversation.go",
         "worker_devices.go",
         "worker_pairing.go",
     ],
     importpath = "github.com/phodal/pero/server/internal/httpapi",
     visibility = ["//server:__subpackages__"],
     deps = [
+        "//server/internal/appowner",
         "//server/internal/campaign",
         "//server/internal/campaignruntime",
         "//server/internal/github",
@@ -51,6 +56,8 @@ go_library(
         "//server/internal/paperdomain",
         "//server/internal/resourceref",
         "//server/internal/researchdispatch",
+        "//server/internal/toolapproval",
+        "//server/internal/runconversation",
         "//server/internal/runlifecycle",
         "//server/internal/runtimeauth",
         "//server/internal/runtimechannel",
@@ -58,6 +65,12 @@ go_library(
         "//server/internal/runtimegateway",
         "@com_github_jackc_pgx_v5//pgconn",
     ],
+)
+
+go_test(
+    name = "httpapi_notebook_test",
+    srcs = ["shared_notebook_test.go"],
+    embed = [":httpapi"],
 )
 
 go_test(
@@ -127,6 +140,8 @@ go_test(
         "isolated_process_test.go",
         "isolated_live_test.go",
         "isolated_live_diagnostics_test.go",
+        "tool_approvals_test.go",
+        "run_conversation_test.go",
         "worker_devices_test.go",
         "worker_pairing_test.go",
         "self_hosted_test.go",
@@ -151,6 +166,7 @@ go_test(
     ],
     visibility = ["//server:__pkg__"],
     deps = [
+        "//server/internal/toolapproval",
         ":httpapi",
         "//server/internal/campaign",
         "//server/internal/campaignruntime",

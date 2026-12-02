@@ -1,12 +1,17 @@
-import { Image, Scroll, signal, Text, View } from 'nsh';
+import { ResearchLinkShare } from './ResearchLinkShare';
+import { Image, Scroll, signal, Storage, Text, View } from 'nsh';
 import { Button } from 'nsh/base';
 import fileText from './assets/icons.generated/file-text.svg';
 import {
   retainedObserveCursor, taskFromDispatch, taskFromRun, type AppHost, type Artifact, type ArtifactFile,
-  type Detail, type Run, type RunDraft, type RunObservation, type Task, type Worker,
+  type Detail, type Run, type RunObservation, type Task, type ToolApproval, type Worker,
 } from './app-host';
+import { blankRunInput, restoreRunDraft, runDraftKey, submittedRun, type DeviceRunDraft, type RunDraftInput } from './run-draft';
+import { RunApprovals } from './RunApprovals';
+import { ConversationReview } from './AgentConversation';
 import { PaperReader, type PaperSource } from './PaperReader';
 import { paperDocument } from './reader/document';
+import { pybammDocument } from './reader/curve-document';
 import {
   Action, colors, DetailsSheet, DetailValue, Field, ios, Label, mobileResearchSurface, MoreMenu, NameStatusRow, RowGroup,
   runStatusPresentation, RunTimelineMarker, RunTimelineStatus, StatusChip,
@@ -20,6 +25,7 @@ const fields = [
   ['workspaceKey', 'Worker workspace'],
   ['agentId', 'Worker agent'],
 ] as const;
+
 const metalAgent = 'pero-metal-matmul-v1';
 const metalDraft = {
   title: 'Metal matrix reference',
@@ -27,8 +33,6 @@ const metalDraft = {
   acceptance: 'Publish the raw result for independent analytic verification.',
   agentId: metalAgent,
 };
-type Fields = Pick<RunDraft, typeof fields[number][0]>;
-const empty: Fields = { title: '', prompt: '', acceptance: '', workspaceKey: '', agentId: '' };
 
 const runSections = ['Uncertain outcome', 'In progress', 'Recent results', 'Tasks'] as const;
 const runSection: Record<Task['state'], typeof runSections[number]> = {
@@ -55,63 +59,158 @@ export function Runs(props: {
   wide: boolean; backLabel?: string; viewer?: PaperSource; setViewer: (source: PaperSource | undefined) => void;
 }) {
   const form = signal<'create' | 'existing' | ''>('');
-  const input = signal(empty);
+  const key = runDraftKey(props.host.origin, props.host.clientId, props.project);
+  const draft = signal<DeviceRunDraft>();
+  const input = () => draft()?.input ?? blankRunInput;
+  const restoring = signal(true);
+  const readError = signal('');
+  const damagedDraft = signal(false);
+  const saveError = signal('');
+  const saving = signal(false);
+  const confirmForget = signal(false);
+  const pending = () => !!draft()?.requestId;
   const workers = signal<Worker[]>();
   const worker = signal<Worker>();
   const submitting = signal(false);
   const acting = signal(false);
   const error = signal('');
   const actionError = signal('');
-  let requestId: string | undefined;
+  let existingRequestId: string | undefined;
   let cancelRequestId: string | undefined;
   let releaseRequestId: string | undefined;
 
+  async function restore() {
+    restoring.set(true);
+    readError.set('');
+    damagedDraft.set(false);
+    let read = false;
+    try {
+      const contents = await Storage.getItem(key);
+      read = true;
+      draft.set(restoreRunDraft(contents));
+    } catch {
+      damagedDraft.set(read);
+      readError.set(read ? 'The saved draft is damaged.' : 'The saved run draft could not be read on this device.');
+    } finally {
+      restoring.set(false);
+    }
+  }
+  void restore();
+
+  function editDraft(changes: Partial<RunDraftInput>) {
+    if (pending() || submitting() || readError() || restoring()) return;
+    const next: DeviceRunDraft = { input: { ...input(), ...changes }, requestId: null };
+    draft.set(next);
+    saving.set(true);
+    // NSH storage applies writes in call order as the researcher edits.
+    void Storage.setItem(key, JSON.stringify(next)).then(
+      () => { if (draft() === next) saveError.set(''); },
+      () => { if (draft() === next) saveError.set('Could not save the draft on this device.'); },
+    ).finally(() => { if (draft() === next) saving.set(false); });
+  }
+
+  async function discard() {
+    if (submitting()) return;
+    submitting.set(true);
+    try {
+      await Storage.removeItem(key);
+      draft.set(undefined);
+      readError.set('');
+      damagedDraft.set(false);
+      saving.set(false);
+      saveError.set('');
+      confirmForget.set(false);
+      form.set('');
+    } catch {
+      saveError.set('Could not remove the saved draft.');
+    } finally {
+      submitting.set(false);
+    }
+  }
+
   async function openForm(mode: 'create' | 'existing') {
-    if (form() !== mode) requestId = undefined;
+    if (form() !== mode) {
+      existingRequestId = undefined;
+      worker.set(undefined);
+    }
     form.set(mode);
     error.set('');
+    workers.set(undefined);
+    if (mode === 'create' && pending()) return;
     try {
-      workers.set(await props.host.workers(props.project));
+      const available = await props.host.workers(props.project);
+      workers.set(available);
+      if (mode === 'existing') worker.set(available.find(machine => machine.id === worker()?.id));
     } catch (err) {
       error.set(err instanceof Error ? err.message : 'Could not load workers.');
     }
   }
 
   function selectWorker(machine: Worker) {
-    worker.set(machine);
+    if (form() === 'existing') {
+      worker.set(machine);
+      return;
+    }
     const placement = (machine.available_capabilities ?? machine.capabilities ?? [])
       .find(capability => capability.project_id === props.project);
-    input.update(draft => ({ ...draft, workspaceKey: placement?.workspace_key ?? '', agentId: placement?.agent_id ?? '' }));
+    editDraft({ workerId: machine.id, workspaceKey: placement?.workspace_key ?? '', agentId: placement?.agent_id ?? '' });
   }
 
-  function selectMetal() {
-    const machine = worker();
-    if (!machine) return;
-    const placement = (machine.available_capabilities ?? machine.capabilities ?? [])
+  const metalPlacement = () => {
+    const machine = workers()?.find(candidate => candidate.id === input().workerId);
+    return (machine?.available_capabilities ?? machine?.capabilities ?? [])
       .find(capability => capability.project_id === props.project && capability.agent_id === metalAgent);
-    if (placement) input.set({ ...metalDraft, workspaceKey: placement.workspace_key });
-  }
+  };
 
   async function dispatch() {
-    const machine = worker();
-    if (!machine || submitting()) return;
+    if (submitting()) return;
     submitting.set(true);
     error.set('');
-    requestId ??= crypto.randomUUID();
     try {
       if (form() === 'existing') {
         const task = props.detail?.task;
-        if (!task) {
-          error.set('Select a task to dispatch.');
+        const machine = worker();
+        if (!task || !machine) return;
+        existingRequestId ??= crypto.randomUUID();
+        show(taskFromRun(task, await props.host.dispatchTask(task.id, machine.id, existingRequestId)));
+        existingRequestId = undefined;
+      } else {
+        const current = draft();
+        if (!current) return;
+        const request = submittedRun(current, current.requestId ?? crypto.randomUUID());
+        const submitted = { input: current.input, requestId: request.requestId };
+        // Keep the exact request before the POST can reach the control plane.
+        try {
+          await Storage.setItem(key, JSON.stringify(submitted));
+        } catch {
+          saveError.set('Could not save the request on this device. Dispatch was not sent.');
           return;
         }
-        show(taskFromRun(task, await props.host.dispatchTask(task.id, machine.id, requestId)));
-      } else {
-        const draft = { ...input(), workerId: machine.id, requestId };
-        show(taskFromDispatch(draft, await props.host.dispatch(props.project, draft)));
-        input.set(empty);
+        draft.set(submitted);
+        saving.set(false);
+        saveError.set('');
+        let receipt;
+        try {
+          receipt = await props.host.dispatch(props.project, request);
+        } catch (err) {
+          // These decisions precede a committed dispatch in the control plane.
+          const code = err && typeof err === 'object' && 'code' in err ? err.code : undefined;
+          if (code === 'invalid' || code === 'worker_busy' || code === 'worker_unavailable' || code === 'no_enrolled_machine') {
+            const editable = { input: current.input, requestId: null };
+            await Storage.setItem(key, JSON.stringify(editable));
+            draft.set(editable);
+            await openForm('create');
+          }
+          throw err;
+        }
+        show(taskFromDispatch(request, receipt));
+        try {
+          await Storage.removeItem(key);
+          draft.set(undefined);
+        } catch {
+          actionError.set('Run confirmed. This device could not clear the saved request. Checking it again opens the same run.');
+        }
       }
-      requestId = undefined;
       worker.set(undefined);
       form.set('');
       void props.refreshTasks();
@@ -180,7 +279,7 @@ export function Runs(props: {
 
   return <If when={props.visible}>
     <If when={props.viewer && !props.wide}>
-      <PaperReader source={props.viewer!} back={() => props.setViewer(undefined)}
+      <PaperReader source={props.viewer!} host={props.host} project={props.project} back={() => props.setViewer(undefined)}
         backLabel="‹ Artifacts" closeLabel="Close file" />
     </If>
     <If when={!props.viewer || props.wide}>
@@ -200,7 +299,8 @@ export function Runs(props: {
                     accessibilityLabel={props.listLoading ? undefined : 'Refresh runs'}
                     disabled={props.listLoading} plain onPress={props.refreshTasks} />
                 </If>
-                <Action text="New run" primary onPress={() => openForm('create')} />
+                <Action text={pending() ? 'Check dispatch' : draft() ? 'Resume draft' : 'New run'} primary
+                  disabled={restoring()} onPress={() => openForm('create')} />
               </View>
             }>
               <Action text={form() === 'existing' ? 'Back to task' : form() === 'create' ? 'Back to runs' : backLabel()}
@@ -260,7 +360,7 @@ export function Runs(props: {
                     </If>
                   </View>
                 </If>
-                <Label text={selected().task.title} size={compactIOS() ? 32 : !props.wide ? 22 : undefined} bold />
+                <If when={!selected().run?.conversation}><Label text={selected().task.title} size={compactIOS() ? 32 : !props.wide ? 22 : undefined} bold /></If>
               </If>
               <If when={selected().run}>{(run) =>
                 <Each of={[run()]} key={(value) => value.id}>{(value) =>
@@ -298,36 +398,70 @@ export function Runs(props: {
             <If when={form() === 'existing'}>
               <If when={props.detail}>{(selected) => <Label text={selected().task.title} bold />}</If>
             </If>
-            <Label text="Execution machine" bold />
-            <If when={!workers() && !error()}><Label text="Loading machines…" tone="muted" /></If>
-            <If when={workers()?.length === 0}><Label text="No enabled machines are registered for this project." tone="muted" /></If>
-            <Each of={workers()} key={(machine) => machine.id}>{(machine) =>
-              <Action text={machine().name} selected={worker()?.id === machine().id} onPress={() => selectWorker(machine())}
-                disabled={submitting()} />
-            }</Each>
-            <Action text="Refresh machines" onPress={() => openForm(form() === 'existing' ? 'existing' : 'create')}
-              disabled={submitting()} />
-            <If when={form() !== 'existing'}>
-              <If when={(worker()?.available_capabilities ?? worker()?.capabilities ?? []).some(
-                capability => capability.project_id === props.project && capability.agent_id === metalAgent)}>
-                <Action text="Use fixed Metal benchmark" onPress={selectMetal} disabled={submitting()} />
+            <If when={form() === 'create' && readError()} else={
+              <If when={form() === 'create' && pending()} else={
+                <>
+                  <Label text="Execution machine" bold />
+                  <If when={!workers() && !error()}><Label text="Loading machines…" tone="muted" /></If>
+                  <If when={workers()?.length === 0}><Label text="No enabled machines are registered for this project." tone="muted" /></If>
+                  <Each of={workers()} key={(machine) => machine.id}>{(machine) =>
+                    <Action text={machine().name}
+                      selected={machine().id === (form() === 'existing' ? worker()?.id : input().workerId)}
+                      onPress={() => selectWorker(machine())} disabled={submitting()} />
+                  }</Each>
+                  <If when={form() !== 'existing' && workers() && input().workerId && !workers()?.some(w => w.id === input().workerId)}>
+                    <Label text="The saved machine is no longer available. Choose another machine." tone="error" />
+                  </If>
+                  <Action text="Refresh machines" onPress={() => openForm(form() === 'existing' ? 'existing' : 'create')}
+                    disabled={submitting()} />
+                  <If when={form() !== 'existing'}>
+                    <If when={metalPlacement()}>{placement =>
+                      <Action text="Use fixed Metal benchmark"
+                        onPress={() => editDraft({ ...metalDraft, workspaceKey: placement().workspace_key })}
+                        disabled={submitting()} />
+                    }</If>
+                    <Each of={fields}>{(field) =>
+                      <Field name={field()[1]} value={input()[field()[0]]} multiline={field()[0] === 'prompt' || field()[0] === 'acceptance'}
+                        set={value => editDraft({ [field()[0]]: value })} />
+                    }</Each>
+                  </If>
+                  <Action text={submitting() ? 'Dispatching…' : form() === 'existing' ? 'Dispatch this task' : 'Dispatch run'} primary
+                    onPress={dispatch} disabled={submitting() || (form() === 'existing' ? !worker() :
+                      !workers()?.some(w => w.id === input().workerId) || fields.some(([key]) => !input()[key].trim()))} />
+                  <If when={form() === 'create' && draft()}>
+                    <If when={!saveError()}><Label text={saving() ? 'Saving draft…' : 'Draft saved on this device.'} tone="muted" /></If>
+                    <Action text="Discard draft" plain disabled={submitting()} onPress={discard} />
+                  </If>
+                </>
+              }>
+                <Label text="Dispatch receipt pending" bold />
+                <Label text="Retry sends the saved request and recovers its original run if it was accepted." tone="muted" />
+                <DetailValue label="Execution machine" value={input().workerId} />
+                <Each of={fields}>{(field) => <DetailValue label={field()[1]} value={input()[field()[0]]} />}</Each>
+                <Action text={submitting() ? 'Checking dispatch…' : 'Retry dispatch'} primary disabled={submitting()} onPress={dispatch} />
+                <Action text="Forget local request" plain disabled={submitting()} onPress={() => confirmForget.set(true)} />
               </If>
-              <Each of={fields}>{(field) =>
-                <Field name={field()[1]} value={input()[field()[0]]} multiline={field()[0] === 'prompt' || field()[0] === 'acceptance'}
-                  set={value => input.update(current => ({ ...current, [field()[0]]: value }))} />
-              }</Each>
+            }>
+              <Label text={readError()} tone="error" />
+              <Action text="Retry reading draft" disabled={restoring()} onPress={restore} />
+              <If when={damagedDraft()}><Action text="Forget damaged draft" plain onPress={() => confirmForget.set(true)} /></If>
             </If>
+            <DetailsSheet title="Forget local request" open={confirmForget()} close={() => confirmForget.set(false)}>
+              <Label text="A worker may already be running this request. Forgetting it removes its recovery information from this device. Check Runs before submitting a new run." />
+              <Action text="Forget this request" disabled={submitting()} onPress={discard} />
+            </DetailsSheet>
             <If when={error()}><Label text={error()} tone="error" /></If>
-            <Action text={submitting() ? 'Dispatching…' : form() === 'existing' ? 'Dispatch this task' : 'Dispatch run'} primary
-              onPress={dispatch}
-              disabled={submitting() || !worker() || (form() !== 'existing' && fields.some(([key]) => !input()[key].trim()))} />
+            <If when={form() === 'create' && saveError()}>
+              <Label text={saveError()} tone="error" />
+              <If when={!pending() && draft()}><Action text="Retry saving draft" plain onPress={() => editDraft({})} /></If>
+            </If>
           </View>
         </If>
       </View>
     </Scroll>
     <If when={props.viewer && props.wide}>
       <View style={{ flex: 2, minWidth: 0 }}>
-        <PaperReader source={props.viewer!} back={() => props.setViewer(undefined)}
+        <PaperReader source={props.viewer!} host={props.host} project={props.project} back={() => props.setViewer(undefined)}
           backLabel="‹ Artifacts" closeLabel="Close file" />
       </View>
     </If>
@@ -361,6 +495,20 @@ function RunDetails(props: {
   cancelTask: () => void; releaseTask: () => void; acting: boolean; actionError: string;
   openViewer: (source: PaperSource | undefined) => void;
 }) {
+  const approvals = signal<ToolApproval[]>([]);
+  const approvalError = signal('');
+  async function refreshApprovals() {
+    approvalError.set('');
+    if (props.run.status !== 'running') {
+      approvals.set([]);
+      return;
+    }
+    try {
+      approvals.set(await props.host.toolApprovals(props.run));
+    } catch (err) {
+      approvalError.set(err instanceof Error ? err.message : 'Could not load approval requests.');
+    }
+  }
   const artifacts = signal<Artifact[]>();
   const observation = signal<RunObservation>();
   const historyExpired = signal(false);
@@ -390,6 +538,7 @@ function RunDetails(props: {
     loading.set(true);
     error.set('');
     observeError.set('');
+    const checkingApprovals = refreshApprovals();
     try {
       artifacts.set(await props.host.artifacts(props.run.id));
     } catch (err) {
@@ -409,6 +558,7 @@ function RunDetails(props: {
     } catch (err) {
       observeError.set(err instanceof Error ? err.message : 'Could not observe the run.');
     } finally {
+      await checkingApprovals;
       loading.set(false);
     }
   }
@@ -431,12 +581,15 @@ function RunDetails(props: {
     reading.set(true);
     previewError.set('');
     try {
-      const bytes = await props.host.readArtifact(props.run.id, artifact, file);
+      const { bytes, reference } = await props.host.readArtifact(props.project, props.run, artifact, file);
       props.openViewer({
-        html: viewerDocument({ name, bytes, digest: file.sha256.replace(/^sha256:/, '') }, ios, paperDocument),
+        html: artifact.id === 'pybamm-result' && name === 'result.jsonl'
+          ? pybammDocument(bytes)
+          : viewerDocument({ name, bytes, digest: file.sha256.replace(/^sha256:/, '') }, ios, paperDocument),
         digest: file.sha256.replace(/^sha256:/, ''),
         title: name,
         app: 'Scientific Viewer',
+        artifactReference: reference,
       });
     } catch (err) {
       previewError.set(err instanceof Error ? err.message : 'Could not open artifact.');
@@ -446,17 +599,19 @@ function RunDetails(props: {
   }
 
   return <View style={{ gap: mobile() ? 20 : 12 }}>
-    <If when={ios || props.compact}>
+    <If when={ios || props.compact || props.run.conversation}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
         marginLeft: -12, marginRight: mobile() ? 0 : -12, marginBottom: mobile() ? -6 : 0 }}>
-        <RunBack label={props.backLabel} compact={props.compact} back={props.back} />
+        <If when={ios || props.compact} else={<RunTimelineStatus status={props.run.status} />}>
+          <RunBack label={props.backLabel} compact={props.compact} back={props.back} />
+        </If>
         <MoreMenu label="Run actions" items={[
           ...(mobile() ? [] : [{ id: 'details', label: 'Run details', icon: 'info.circle' }]),
-          { id: 'dispatch', label: 'Dispatch this task', icon: 'paperplane', disabled: props.compact && active() },
+          { id: 'dispatch', label: 'Dispatch this task', icon: 'paperplane', disabled: (props.compact || !!props.run.conversation) && active() },
           { id: 'cancel', label: 'Cancel run', icon: 'stop.circle', destructive: ios,
-            disabled: props.acting || (props.compact && props.run.status !== 'queued' && props.run.status !== 'running') },
+            disabled: props.acting || ((props.compact || !!props.run.conversation) && props.run.status !== 'queued' && props.run.status !== 'running') },
           { id: 'release', label: 'Release claim', icon: 'person.crop.circle.badge.minus',
-            disabled: props.acting || (props.compact && active()) },
+            disabled: props.acting || ((props.compact || !!props.run.conversation) && active()) },
           { id: 'refresh', label: 'Refresh run and artifacts', icon: 'arrow.clockwise', disabled: loading() || props.taskLoading },
         ]} select={id => {
           if (id === 'details') details.set(true);
@@ -475,9 +630,12 @@ function RunDetails(props: {
       <DetailValue label="Task ID" value={props.detail.task.id} />
       <DetailValue label="Run ID" value={props.run.id} />
       <DetailValue label="Generation" value={String(props.run.generation)} />
+      <ResearchLinkShare link={{ kind: 'run', origin: props.host.origin, project: props.project,
+        task: props.detail.task.id, id: props.run.id, generation: props.run.generation }} />
       <If when={props.run.worker_id}>{(id) => <DetailValue label="Worker ID" value={id()} />}</If>
       <Each of={artifacts()} key={(artifact) => artifact.id}>{(artifact) =>
         <View style={{ gap: 16 }}>
+          <If when={artifact().id === 'pybamm-result'}><DetailValue label="Source" value="PyBaMM Worker result" /></If>
           <If when={artifact().manifest_digest}>
             {(digest) => <DetailValue label="Manifest SHA-256" value={digest().replace(/^sha256:/, '')} />}
           </If>
@@ -486,7 +644,7 @@ function RunDetails(props: {
           }</Each>
         </View>
       }</Each>
-      <If when={props.compact}>
+      <If when={props.compact || props.run.conversation}>
         <Label text="Task inputs" size={18} bold />
         <TaskSpec task={props.detail.task} />
         <RunEvents detail={props.detail} />
@@ -494,14 +652,14 @@ function RunDetails(props: {
     </DetailsSheet>
     <If when={props.compact} else={
       <>
-        <Label text={props.run.status} bold />
-        <If when={observation()}>{(seen) => <Label text={seen().outcome} tone="muted" />}</If>
+        <If when={!props.run.conversation}><Label text={props.run.status} bold /></If>
+        <If when={props.run.conversation ? undefined : observation()}>{(seen) => <Label text={seen().outcome} tone="muted" />}</If>
       </>
     }>
       <If when={mobile()} else={
         <>
           <StatusChip text={status().label} tone={status().tone} />
-          <If when={lastEvent()}>{(event) =>
+          <If when={props.run.conversation ? undefined : lastEvent()}>{(event) =>
             <View style={{ gap: 4, padding: 12, borderRadius: 12, backgroundColor: colors()['surface-muted'] }}>
               <Label text="Last recorded activity" tone="muted" />
               <Label text={event().text?.trim() || event().kind.replaceAll('_', ' ')} lines={3} />
@@ -521,7 +679,7 @@ function RunDetails(props: {
           <If when={props.run.status !== 'succeeded' ? props.run.summary : undefined}>{(summary) =>
             <Label text={summary()} tone="muted" size={16} />
           }</If>
-          <If when={lastEvent()}>{(event) =>
+          <If when={props.run.conversation ? undefined : lastEvent()}>{(event) =>
             <View style={{ gap: 4, marginTop: 5, paddingLeft: 12, borderLeftWidth: 2, borderColor: colors()['info-bg'] }}>
               <Label text="Last recorded activity" tone="muted" size={13} bold />
               <Label text={event().text?.trim() || event().kind.replaceAll('_', ' ')} size={16} lines={3} />
@@ -532,18 +690,22 @@ function RunDetails(props: {
       <If when={observationNotice()}><Label text={observationNotice()} tone="muted" /></If>
       <If when={loading() && !props.taskLoading}><Label text="Checking run updates and artifacts…" tone="muted" /></If>
     </If>
+    <If when={props.run.conversation}><ConversationReview host={props.host} detail={props.detail} syncStatus={props.refreshTask} /></If>
+    <If when={props.run.status === 'running'}>
+      <RunApprovals host={props.host} run={props.run} items={approvals()} error={approvalError()} refresh={refreshApprovals} />
+    </If>
     <If when={observeError()}><Label text={observeError()} tone="error" /></If>
     <If when={props.actionError}><Label text={props.actionError} tone="error" /></If>
     <If when={!mobile() ? props.run.summary : undefined}>{(summary) => <Label text={summary()} />}</If>
-    <If when={!props.compact}>
+    <If when={!props.compact && !props.run.conversation}>
       <TaskSpec task={props.detail.task} />
       <RunEvents detail={props.detail} />
     </If>
-    <If when={(!ios && !props.compact) || error() || observeError()}>
+    <If when={(!ios && !props.compact && !props.run.conversation) || error() || observeError()}>
       <Action text={loading() || props.taskLoading ? 'Refreshing…' : 'Refresh run and artifacts'}
         disabled={loading() || props.taskLoading} onPress={refreshRun} />
     </If>
-    <If when={!ios && !props.compact}>
+    <If when={!ios && !props.compact && !props.run.conversation}>
       <Action text="Run details" onPress={() => details.set(true)} />
       <Action text="Dispatch this task" onPress={props.dispatchTask} />
       <Action text="Cancel run" onPress={props.cancelTask} disabled={props.acting} />
@@ -563,6 +725,7 @@ function RunDetails(props: {
       const partial = () => artifact().outcome === 'partial' || !!missing();
       const publication = () => {
         const { phase, outcome } = artifact();
+        if (artifact().id === 'pybamm-result') return 'PyBaMM Worker result';
         if (props.compact) {
           if (phase === 'reserved') return 'Awaiting publication';
           if (phase === 'collecting') return 'Collecting artifacts';

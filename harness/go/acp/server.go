@@ -555,6 +555,9 @@ func (s *Server) requestApproval(ctx context.Context, request harness.ApprovalRe
 			params["_meta"] = meta
 		}
 		meta["pero.dev/native-approval"] = *request.Native
+		if request.Native.Foreground.Command != "" {
+			meta["pero.dev/native-shell-target"] = request.Native.Foreground
+		}
 	}
 	if binding := harness.MCPApprovalBinding(ctx, request); binding != "" {
 		meta, ok := params["_meta"].(map[string]any)

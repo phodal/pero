@@ -1,6 +1,7 @@
 use crate::{
+    conversation::{Kind, OwnerInput, Review},
     mcp_inventory::Candidate,
-    approval::{Gate, Policy, protected_path},
+    approval::{Admission, DecisionState, Gate, Policy, protected_path},
     model::{Outcome, RemoteGrant, Run},
     run_desktop::{HandoffMonitor, HandoffStatus},
 };
@@ -43,6 +44,8 @@ pub struct Config {
 
 #[derive(Deserialize, Serialize)]
 pub struct Execution {
+    #[serde(default)]
+    conversation: bool,
     workspace: PathBuf,
     agent: AgentConfig,
     prompt: String,
@@ -171,7 +174,7 @@ impl Config {
         };
         Ok(Execution {
             workspace, agent, prompt: prompt(run), run_id: run.id.clone(),
-            approval: None, remote: true, run_desktop: None,
+            conversation: false, approval: None, remote: true, run_desktop: None,
         })
     }
     pub fn execution(&self, run: &Run) -> Result<Execution, String> {
@@ -238,6 +241,7 @@ impl Config {
             prompt,
             run_id: run.id.clone(),
             approval,
+            conversation: run.conversation,
             remote: false,
             run_desktop: None,
         })
@@ -338,12 +342,23 @@ pub fn child_execute() -> Result<(), String> {
     let handle = acp::start_supervised(execution.agent, execution.workspace, execution.run_id, tx, permission);
     let cancel = Arc::new(AtomicBool::new(false));
     let stdin_cancel = cancel.clone();
+    let (decision_tx, decisions) = mpsc::channel();
     std::thread::spawn(move || {
         let mut input = std::io::stdin().lock();
-        // EOF also revokes execution authority.
-        let _ = bounded_line(&mut input, 128);
+        while let Ok(Some(line)) = bounded_line(&mut input, 65536) {
+            let Ok(decision) = serde_json::from_slice::<OwnerInput>(&line) else {
+                break;
+            };
+            if decision_tx.send(decision).is_err() {
+                break;
+            }
+        }
+        // Cancel, EOF and malformed supervisor input all revoke the grant.
         stdin_cancel.store(true, Ordering::SeqCst);
     });
+    let mut review = Review::default();
+    let mut awaiting_review = false;
+    let mut pending_options = BTreeMap::<String, String>::new();
     let mut cancelled_at = None;
     let mut result = None;
     let mut closing_at = None;
@@ -354,6 +369,46 @@ pub fn child_execute() -> Result<(), String> {
             gate.revoke();
             let _ = handle.tx.send(SessionCommand::Cancel);
             cancelled_at = Some(Instant::now());
+        }
+        for input in decisions.try_iter() {
+            let decision = match input {
+                OwnerInput::Permission(decision) => decision,
+                OwnerInput::Conversation(delivery) => {
+                    if !awaiting_review || delivery.review != review || result.is_some()
+                        || cancel.load(Ordering::SeqCst) { continue; }
+                    let Some(action) = delivery.action else { continue; };
+                    awaiting_review = false;
+                    match action.kind {
+                        Kind::Reply => {
+                            if handle.tx.send(SessionCommand::Prompt(action.text)).is_err() {
+                                result = Some(Outcome::new("reconcile", "The ACP session closed during delivery"));
+                            }
+                            emit("conversation_input", "", json!({ "request_id": action.request_id }))?;
+                            review.previous_id = action.request_id;
+                        }
+                        Kind::Finish => {
+                            result = Some(Outcome::new("succeeded", "Owner finished the conversation"));
+                        }
+                    }
+                    continue;
+                }
+            };
+            let Some(option) = pending_options.remove(&decision.request_id) else {
+                continue;
+            };
+            let Some(answer) = handle.permissions.lock().unwrap().remove(&decision.request_id) else {
+                continue;
+            };
+            let allowed = decision.state == DecisionState::Allowed
+                && gate.live()
+                && result.is_none()
+                && !cancel.load(Ordering::SeqCst);
+            let delivered = answer.send(allowed.then_some(option)).is_ok();
+            if allowed && delivered {
+                emit("permission_approved", "Device owner approved one sandboxed shell call", Value::Null)?;
+            } else {
+                emit("permission_denied", "Worker denied an Agent permission request", Value::Null)?;
+            }
         }
         if cancelled_at.is_some_and(|at| at.elapsed() > ACP_CANCEL_GRACE) {
             result = Some(Outcome::new("cancelled", "Execution cancelled"));
@@ -393,21 +448,30 @@ pub fn child_execute() -> Result<(), String> {
             retain_tool_evidence_references(&mut event.data);
         }
         if event.kind == "permission" {
-            // Only a live local responder can consume a decision. No remote action
-            // or agent-supplied display text can create approval authority.
-            let mut approved = false;
-            if let Some(id) = event.data["permission_id"].as_str()
-                && let Some(answer) = handle.permissions.lock().unwrap().remove(id)
-            {
-                if cancel.load(Ordering::SeqCst) || result.is_some() {
-                    gate.revoke();
-                }
-                let selected = gate.select(&event.data);
-                approved = selected.is_some();
-                if answer.send(selected).is_err() {
-                    approved = false;
-                }
+            let Some(id) = event.data["permission_id"].as_str() else {
+                continue;
+            };
+            if !handle.permissions.lock().unwrap().contains_key(id) {
+                continue;
             }
+            if cancel.load(Ordering::SeqCst) || result.is_some() {
+                gate.revoke();
+            }
+            let selected = match gate.select(&event.data) {
+                Some(Admission::Owner { request, option }) => {
+                    pending_options.insert(id.to_owned(), option);
+                    // Keep the owner approval request on private supervisor IPC.
+                    let data = serde_json::to_value(request).map_err(|e| e.to_string())?;
+                    emit("worker_owner_approval", "", data)?;
+                    continue;
+                }
+                Some(Admission::Operator(option)) => Some(option),
+                None => None,
+            };
+            let allow = selected.is_some();
+            let answer = handle.permissions.lock().unwrap().remove(id);
+            let delivered = answer.is_some_and(|answer| answer.send(selected).is_ok());
+            let approved = allow && delivered;
             emit(
                 if approved {
                     "permission_approved"
@@ -432,6 +496,9 @@ pub fn child_execute() -> Result<(), String> {
         match event.kind.as_str() {
             "session_ready" => {
                 gate.ready(event.data["sessionId"].as_str());
+                if execution.conversation {
+                    review.session_id = event.data["sessionId"].as_str().ok_or("Missing ACP session identity")?.into();
+                }
                 handle
                     .tx
                     .send(SessionCommand::Prompt(execution.prompt.clone()))
@@ -445,6 +512,12 @@ pub fn child_execute() -> Result<(), String> {
             }
             "turn_finished" => {
                 let reason = event.data["stopReason"].as_str().unwrap_or("");
+                if execution.conversation && cancelled_at.is_none() && reason == "end_turn" {
+                    review.turn += 1;
+                    awaiting_review = true;
+                    emit("worker_conversation_review", "", serde_json::to_value(&review).map_err(|e|e.to_string())?)?;
+                    continue;
+                }
                 if cancelled_at.is_none() && reason == "end_turn" && run_desktop.is_some() {
                     handoff_poll_at = Some(Instant::now());
                     continue;
@@ -536,6 +609,7 @@ mod tests {
             allowed_agents: BTreeMap::new(),
         };
         let run = Run {
+            conversation: false,
             desktop_profile: None,
             remote_execution: None,
             id: "r".into(),

@@ -81,7 +81,7 @@ func (o *sliceOwner) Paper(_ context.Context, owner, project, id string) (PaperR
 	return record, true
 }
 
-func (o *sliceOwner) ImportPDF(_ context.Context, project string, body []byte, digest string) (string, string, bool) {
+func (o *sliceOwner) ImportPDF(_ context.Context, project, _ string, body []byte, digest string) (string, string, bool) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	sum := sha256.Sum256(body)

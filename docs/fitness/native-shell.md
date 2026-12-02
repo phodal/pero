@@ -1,5 +1,7 @@
 # Native Shell Research Workspace
 
+2026-12-02 的后续验收覆盖真实求解、浏览器退出与另一项目成员读取同一 Run 的原件。[PyBaMM 跨浏览器交接](native-shell-pybamm-handoff.md)。
+
 2026-11-30。Pero 基线 `5331de277`，NSH v0.7.2（`0c29b5e`）。范围是 [#255](https://github.com/phodal/pero/issues/255) 的 Foundation 首版。后端使用生产入口 `server/cmd/server` 和独立 PostgreSQL，通过回环地址访问。
 
 | 运行面 | 实测 |
@@ -96,6 +98,10 @@ Chromium 与 UIKit WebView 显示同一修订。浏览器提交和 iPad 重开�
 - 项目概览和 Run 详情的[设计稿](../design-docs/mobile-research-workspace.md)均为独立 SVG。正式 Web 包与 iOS 模拟器包包含矢量天文台及七枚共享 SVG 图标。`nsh check shell` 和 AppHost、Viewer 的 23 项测试通过。
 - 单独安装采用 NSH 预编译 UIKit runner 的模拟器包后，通过系统控件输入回环地址与样例令牌，从概览进入 Run 并打开 JSON。首次实拍发现文件正文被 WebView 以桌面宽度缩小；共享预览文档声明设备宽度后，重打包并在同一 iPhone、同一文件上确认正文以正常字号显示。Scientific Viewer 的类型检查和 37 项测试通过。此次未覆盖真机、生产账号或发行签名。
 
+## Run 草稿恢复
+
+[设备草稿与派发回执恢复](mobile-run-draft-recovery.md)记录真实浏览器、Go 控制面和 PostgreSQL 的验收路径。
+
 ## 回归命令
 
 - 先运行 `node shell/prepare.mjs` 准备阅读器和 SVG 图标，再执行 `nsh check shell` 与 `nsh package shell --target web`。
@@ -104,3 +110,29 @@ Chromium 与 UIKit WebView 显示同一修订。浏览器提交和 iPad 重开�
 - `node --test web/protocol-harness/dispatch.test.mjs web/protocol-harness/session-soft-fail.test.mjs scripts/ci/protocol-ready.test.mjs packages/app-sdk/test/capability-client.test.mjs`，18 项通过。
 
 [工作台运行步骤](../../shell/README.md) · [架构决策](../adr/0048-native-shell-research-workspace.md)
+
+## 共享项目 PDF 导入与重开
+
+2026-12-02，390 × 844 Chrome，NSH 0.7.2 Web 包，生产 Go 控制面和独立 PostgreSQL。使用含中文和空格的项目名「量子 Lab d22f0d10」。两个不同的项目 client 使用各自独立的浏览器会话。
+
+1. 第一位研究者从 Paper → Add PDF to project 选取一页的 quadrature-observations.pdf。选择前没有文件请求。随后服务端登记 handle（201）、接收原始字节（202）、返回 Paper 修订（200）。
+2. Paper owner 返回 `rev_037fcdec16c597739b0611a707bdfd8d`。修订 SHA-256 `27518aa6f0702f1eb227af18d4a52734503bf4360a80df67c1c138c5454abb85` 与磁盘原文相同。阅读器重新向 owner 取回原文，PDF.js 渲染第一页与文字「Quadrature observations」。
+3. 关闭第一个浏览器会话。第二位研究者在 Open by revision 输入同一 ID 和摘要，读取与渲染成功。第三个仅获准访问其他项目的 client 对同一个引用收到 403。
+
+此项覆盖浏览器文件选择、传输与复核。iPad Safari 真机选取文件和原生系统选择器需要单独验收。
+
+## 手机项目审批提醒
+
+在 NSH 0.7.2 的 390 × 844 Chromium Web 包与真实 Go/PostgreSQL 上，已配对机器的所有者从 Overview 看到 Needs approval。同项目的另一位研究者打开同一个项目时，此栏为空。在浏览器测试配置中授予系统通知权限后，使用者仍需通过工作台的 Approval notifications 显式启用提醒。浏览器创建的通知仅包含「Worker approval requested」和「Open Pero to review the command.」。调用该通知的点击回调打开原 Run，选择 Deny 后 Worker 端读取到同一个请求的 denied 状态。这里的请求由验收 Worker 客户端提交，通知点击通过自动化触发。该记录覆盖前台检查与点击路由；另行验收系统通知中心、应用退出后的远程推送。
+
+## 项目论文检索与离线阅读
+
+2026-12-02，两位项目成员分别使用 390 px Chrome。第一位选择并导入 PDF 后，第二位在 Papers 中按不区分大小写的文件名检索并打开原文。无匹配词返回空列表，项目外身份请求同一目录返回 403。早期导入记录保留原 Paper ID 和 SHA-256，缺少文件名时用原 ID 显示。
+
+在同一浏览器配置中，两位使用相同显示名的成员先后登录，只有保存者能看到下载项。保存者重新登录、断开网络后，PDF.js 仍能显示页面文字和画布。重新联网后将该测试账号移出项目，再打开下载项收到 403，设备目录清除了该项目的副本。下载操作和在线检查使用相同的项目权限与固定修订。冷启动需要重新登录。
+
+Android 15 / API 35 模拟器使用系统安装的 Chrome 124，在 412 CSS px 宽窗口打开 `battery-handoff`。第二位成员从 Paper Agent 的批注返回 Chen 等人论文第 2/23 页，画布高亮与 owner 保存的矩形一致。随后在 Source details 保存该修订，切断浏览器网络，重新打开 23 页原文并从第 1 页翻至第 2 页。原文 SHA-256 为 `4e6f5271cc7e43bfc027133741358e08d0ef177bd7543a4c8b3127c80100bb9f`。[批注及账号隔离](shared-paper-highlights.md)
+
+同一 Android Chrome 打开研究 Run `run_4b4b18c2e6bb03f86b2cc5baabb10e54` 的 `result.jsonl`，在 SVG 中触选末点并读取 600 s、3.4669651266763566 V。表格的 61 组数值和原件一致，曲线所在文档宽 412 CSS px，无横向溢出。[原件与图表验收](native-shell-scientific-curves.md)
+
+[从 Chen2020 论文、iPad 派发和手机曲线到 Notebook Finding 的同一条运行](native-shell-chen-handoff.md)。

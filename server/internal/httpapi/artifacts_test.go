@@ -735,3 +735,83 @@ func TestArtifactCollectorStalledBodyReleasesTransport(t *testing.T) {
 		t.Fatal("partial body became a verified object")
 	}
 }
+
+func TestRetainedMethodArtifactDownload(t *testing.T) {
+	ctx := t.Context()
+	var db *store.Store
+	server := testAPI(t, func(s *store.Store) http.Handler {
+		db = s
+		return httpapi.HandlerWithArtifacts(s, "operator", nil)
+	})
+	_, member, err := db.CreateClient(ctx, "reader", []string{"battery"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, foreign, err := db.CreateClient(ctx, "another project", []string{"other"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	worker, _, err := db.CreateWorker(ctx, "method worker", []string{"battery"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	method := strings.Repeat("a", 64)
+	task, err := db.CreateTask(ctx, store.Spec{ProjectID: "battery", Title: "Discharge", WorkspaceKey: "lab", AgentID: "pybamm-sweep-v1", Prompt: `PERO_PYBAMM_V1 {"experiment":"c20-t308","method_sha256":"` + method + `"}`, Acceptance: "Read result"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := db.Dispatch(ctx, task.ID, worker.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	claim, err := db.Claim(ctx, worker.ID, "process", "claim")
+	if err != nil || claim == nil || claim.ID != run.ID {
+		t.Fatalf("claim: %v, %v", claim, err)
+	}
+	const session = "f2c5fb66-6b5a-4f0b-be5a-19372db95701"
+	const path = "pybamm-results/" + session + "/result.jsonl"
+	series := "[" + strings.Repeat("1,", 60) + "1]"
+	content := `{"method_id":"pybamm-dfn-chen2020-v1","method_sha256":"` + method + `","experiment":{"id":"c20-t308"},"time_s":` + series + `,"voltage_v":` + series + `,"current_a":` + series + `,"discharge_capacity_ah":` + series + `}` + "\n"
+	hash := fmt.Sprintf("%x", sha256.Sum256([]byte(content)))
+	receipt, err := json.Marshal(map[string]string{"content": content, "sha256": hash, "session": session, "path": path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	events := []store.Event{{Seq: 1, Kind: "session_ready", Data: json.RawMessage(`{"sessionId":"` + session + `"}`)}}
+	for _, message := range []string{`PERO_PYBAMM_START {"session":"` + session + `","experiment":"c20-t308"}`, "PERO_PYBAMM_RESULT " + string(receipt)} {
+		update, err := json.Marshal(map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]string{"type": "text", "text": message}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		events = append(events, store.Event{Seq: int64(len(events) + 1), Kind: "session_update", Data: update})
+	}
+	if _, err = db.AppendEvents(ctx, run.ID, worker.ID, "process", run.Generation, events); err != nil {
+		t.Fatal(err)
+	}
+	list := "/api/client/v1/runs/" + run.ID + "/artifacts"
+	file := list + "/pybamm-result/files/result.jsonl"
+	request(t, server, "GET", file, member, nil, "", 404)
+	if _, err = db.Complete(ctx, run.ID, worker.ID, "process", run.Generation, store.Completion{Outcome: "succeeded"}); err != nil {
+		t.Fatal(err)
+	}
+	index := request(t, server, "GET", list, member, nil, "", 200)
+	if !bytes.Contains(index, []byte(path)) || !bytes.Contains(index, []byte("sha256:"+hash)) {
+		t.Fatalf("missing delivery: %s", index)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+file, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+member)
+	response, err := server.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil || response.StatusCode != http.StatusOK || string(body) != content || response.Header.Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("invalid method download: status %d, bytes %d, error %v", response.StatusCode, len(body), err)
+	}
+	request(t, server, "GET", list, foreign, nil, "", 404)
+	request(t, server, "GET", file, foreign, nil, "", 404)
+}

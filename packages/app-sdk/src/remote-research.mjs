@@ -1,19 +1,43 @@
 import { dispatchResearchRun, observeRun } from './run-lifecycle.mjs';
+import { readPaperResource } from './resource-read.mjs';
 
 export function remotePaperTransport({ origin, token, project, fetchImpl = globalThis.fetch }) {
+  const send = (request, minimal = false) => fetchImpl(`${origin}/api/client/v1/projects/${encodeURIComponent(project)}/app-resources/paper`, {
+    method: 'POST', redirect: 'error',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...(minimal && { Prefer: 'return=minimal' }) },
+    body: JSON.stringify(request.resource),
+  });
   return {
     async read(request) {
-      const response = await fetchImpl(`${origin}/api/client/v1/projects/${encodeURIComponent(project)}/app-resources/paper`, {
-        method: 'POST', redirect: 'error',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(request.resource),
-      });
+      const response = await send(request);
       const payload = await response.json();
       if (!response.ok) {
         const code = payload.error || 'owner_unavailable';
         throw Object.assign(new Error(code), { code });
       }
       return payload;
+    },
+    async checkDownload(request) {
+      let response;
+      try {
+        response = await send(request, true);
+      } catch {
+        return 'offline';
+      }
+      if (response.status === 204) return 'available';
+      if (response.status === 401) return 'project_denied';
+      if (response.status === 403) {
+        const { error } = await response.json();
+        return ['revoked', 'disabled_app'].includes(error) ? 'project_denied' : 'denied';
+      }
+      if (response.status === 404) return 'denied';
+      if (response.status === 409) {
+        return (await response.json()).error === 'owner_unavailable' ? 'offline' : 'denied';
+      }
+      if (!response.ok) throw new Error(`Could not check this download (HTTP ${response.status}).`);
+      // Older control planes return the complete evidence for the same resource.
+      await readPaperResource({ read: () => response.json() }, request);
+      return 'available';
     },
   };
 }

@@ -8,13 +8,14 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/phodal/pero/server/internal/researchdispatch"
+	"github.com/phodal/pero/server/internal/runconversation"
 )
 
 // DispatchResearch creates one research task and dispatches it to an enrolled
 // machine. The request id is the existing create receipt and the existing
 // dispatch receipt. A repeat of that id returns the same Run. A different
 // input with that id is a conflict. This method does not enroll a device.
-func (s *Store) DispatchResearch(ctx context.Context, client *Client, spec Spec, workerID, requestID string) (*Task, *Run, error) {
+func (s *Store) DispatchResearch(ctx context.Context, client *Client, spec Spec, workerID, requestID string, conversation bool) (*Task, *Run, error) {
 	draft, err := spec.ForClient(client)
 	if err != nil {
 		return nil, nil, err
@@ -52,7 +53,7 @@ func (s *Store) DispatchResearch(ctx context.Context, client *Client, spec Spec,
 			if err != nil {
 				return nil, nil, err
 			}
-			if run.TaskID != task.ID {
+			if run.TaskID != task.ID || run.Conversation != conversation {
 				return nil, nil, ErrConflict
 			}
 			if err = tx.Commit(ctx); err != nil {
@@ -64,6 +65,15 @@ func (s *Store) DispatchResearch(ctx context.Context, client *Client, spec Spec,
 	machine, err := loadResearchMachine(ctx, tx, workerID)
 	if err != nil {
 		return nil, nil, err
+	}
+	if conversation {
+		var authorized bool
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM worker_devices WHERE worker_id=$1 AND owner_id=$2 AND enabled)`, workerID, client.ID).Scan(&authorized); err != nil {
+			return nil, nil, err
+		}
+		if !authorized {
+			return nil, nil, ErrForbidden
+		}
 	}
 	if err = researchdispatch.Admit(machine); err != nil {
 		return nil, nil, err
@@ -87,6 +97,12 @@ func (s *Store) DispatchResearch(ctx context.Context, client *Client, spec Spec,
 	run, err := dispatchTx(ctx, tx, task.ID, workerID, dispatchKey, ordinaryDispatch)
 	if err != nil {
 		return nil, nil, err
+	}
+	if conversation {
+		if _, err = tx.Exec(ctx, `UPDATE runs SET conversation=$2 WHERE id=$1`, run.ID, runconversation.State{Owner: client.ID}); err != nil {
+			return nil, nil, err
+		}
+		run.Conversation = true
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, nil, err

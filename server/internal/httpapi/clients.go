@@ -34,9 +34,18 @@ func (a *API) registerClients(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/client/v1/tasks/{id}/release", a.releaseTask)
 	mux.HandleFunc("POST /api/client/v1/tasks/{id}/dispatch", a.clientDispatch)
 	mux.HandleFunc("POST /api/client/v1/tasks/{id}/cancel", a.clientCancel)
+	mux.HandleFunc("GET /api/client/v1/projects/{project}/papers", a.listProjectPapers)
 	mux.HandleFunc("POST /api/client/v1/projects/{project}/app-resources/paper", a.readPaperResource)
+	mux.HandleFunc("POST /api/client/v1/projects/{project}/papers/{paper}/revisions/{revision}/highlights", a.sharedHighlights)
 	mux.HandleFunc("POST /api/client/v1/projects/{project}/runs/observe", a.observeRun)
 	mux.HandleFunc("POST /api/client/v1/projects/{project}/runs/dispatch", a.dispatchResearch)
+	mux.HandleFunc("GET /api/client/v1/projects/{project}/conversations", a.projectConversations)
+	mux.HandleFunc("POST /api/client/v1/projects/{project}/conversations", a.dispatchResearch)
+	mux.HandleFunc("GET /api/client/v1/runs/{id}/conversation", a.clientRunConversation)
+	mux.HandleFunc("POST /api/client/v1/runs/{id}/conversation", a.submitRunConversation)
+	mux.HandleFunc("GET /api/client/v1/projects/{project}/approvals", a.pendingToolRuns)
+	mux.HandleFunc("GET /api/client/v1/runs/{id}/approvals", a.clientToolApprovals)
+	mux.HandleFunc("POST /api/client/v1/runs/{id}/approvals/{request}/decision", a.decideToolApproval)
 	if a.files != nil {
 		mux.HandleFunc("POST /api/client/v1/projects/{project}/device-handles", a.acceptDeviceHandle)
 		mux.HandleFunc("POST /api/client/v1/projects/{project}/device-transfers/{upload}", a.acceptDeviceBytes)
@@ -46,7 +55,11 @@ func (a *API) registerClients(mux *http.ServeMux) {
 }
 
 func (a *API) clientWorkers(w http.ResponseWriter, r *http.Request) {
-	workers, err := a.db.ClientWorkers(r.Context(), clientIdentity(r))
+	list := a.db.ClientWorkers
+	if r.URL.Query().Get("owned") == "true" {
+		list = a.db.PairedClientWorkers
+	}
+	workers, err := list(r.Context(), clientIdentity(r))
 	if err != nil {
 		failure(w, err)
 		return

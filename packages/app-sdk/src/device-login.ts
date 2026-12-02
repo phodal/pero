@@ -1,8 +1,25 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes } from 'crypto';
 
-// One pending browser sign-in belongs to this running Desktop instance.
+function base64url(value: string) {
+  return value.replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+}
+
+function equalProof(left: string, right: string) {
+  // Both values have the validated, fixed length of a 32-byte S256 proof.
+  let difference = 0;
+  for (let i = 0; i < left.length; i++) difference |= left.charCodeAt(i) ^ right.charCodeAt(i);
+  return difference === 0;
+}
+
+// One pending browser sign-in belongs to this running device.
 // The callback cannot choose an origin or supply a bearer credential.
-export class DesktopLogin {
+export class DeviceLogin {
+  private readonly target: 'desktop' | 'mobile';
+  private readonly equalState: (left: string, right: string) => boolean;
+  constructor(target: 'desktop' | 'mobile', equalState = equalProof) {
+    this.target = target;
+    this.equalState = equalState;
+  }
   private attempt?: { base: string; state: string; verifier: string; expires: number };
   private timer?: ReturnType<typeof setTimeout>;
   private completedCallback?: string;
@@ -11,27 +28,27 @@ export class DesktopLogin {
   cancel() { clearTimeout(this.timer); this.attempt = undefined; }
   begin(base: string, expired: () => void): string {
     this.cancel();
-    const state = randomBytes(32).toString('base64url');
-    const verifier = randomBytes(32).toString('base64url');
+    const state = base64url(randomBytes(32).toString('base64'));
+    const verifier = base64url(randomBytes(32).toString('base64'));
     this.attempt = { base, state, verifier, expires: Date.now() + 10 * 60_000 };
     this.timer = setTimeout(() => { this.cancel(); expired(); }, 10 * 60_000);
-    const challenge = createHash('sha256').update(verifier).digest('base64url');
-    return `${base}/connect/desktop?${new URLSearchParams({ state, code_challenge: challenge })}`;
+    const challenge = base64url(createHash('sha256').update(verifier).digest('base64'));
+    return `${base}/connect/${this.target}?${new URLSearchParams({ state, code_challenge: challenge })}`;
   }
   async complete(value: string): Promise<{ url: string; token: string }> {
-    if (value.length > 1024) throw new Error('Invalid Desktop sign-in link. Start GitHub sign-in again.');
+    if (value.length > 1024) throw new Error('Invalid device sign-in link. Start GitHub sign-in again.');
     const link = new URL(value);
     const state = link.searchParams.get('state') || '';
     const code = link.searchParams.get('code') || '';
     const attempt = this.attempt;
-    if (link.protocol !== 'pero:' || link.hostname !== 'connect' || link.pathname !== '/callback' || link.username || link.password || link.port || link.hash
+    if (link.protocol !== (this.target === 'mobile' ? 'pero-research-auth:' : 'pero:') || link.hostname !== 'connect' || link.pathname !== '/callback' || link.username || link.password || link.port || link.hash
       || !/^[a-f0-9]{64}$/.test(code) || !/^[A-Za-z0-9_-]{43}$/.test(state)
       || [...link.searchParams.keys()].length !== 2 || !attempt || Date.now() >= attempt.expires
-      || !timingSafeEqual(Buffer.from(state), Buffer.from(attempt.state))) {
-      throw new Error('This sign-in link is expired or belongs to another Desktop. Start GitHub sign-in again.');
+      || !this.equalState(state, attempt.state)) {
+      throw new Error('This sign-in link is expired or belongs to another device. Start GitHub sign-in again.');
     }
     this.cancel();
-    const response = await fetch(`${attempt.base}/auth/desktop/token`, {
+    const response = await fetch(`${attempt.base}/auth/${this.target}/token`, {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ code, code_verifier: attempt.verifier }),

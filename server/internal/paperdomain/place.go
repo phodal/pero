@@ -21,7 +21,14 @@ const (
 var ErrRejected = errors.New("rejected")
 
 // Record is one immutable Paper revision. Body is the domain copy.
+type Reference struct {
+	ID       string `json:"id"`
+	Revision string `json:"revision"`
+	Title    string `json:"title"`
+}
+
 type Record struct {
+	Title        string
 	ID           string
 	Project      string
 	OwnerHost    string

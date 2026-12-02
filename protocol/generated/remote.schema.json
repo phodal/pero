@@ -385,6 +385,271 @@
       ],
       "additionalProperties": false
     },
+    "ConversationAction": {
+      "title": "ConversationAction",
+      "type": "object",
+      "properties": {
+        "request_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "reply"
+            },
+            {
+              "type": "string",
+              "const": "finish"
+            }
+          ]
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 8192
+        }
+      },
+      "required": [
+        "request_id",
+        "kind",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "ConversationDelivery": {
+      "title": "ConversationDelivery",
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "turn": {
+          "type": "integer"
+        },
+        "previous_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "action": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConversationAction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "session_id",
+        "turn",
+        "action"
+      ],
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "not": {}
+          },
+          {
+            "not": {}
+          }
+        ]
+      }
+    },
+    "ConversationInput": {
+      "title": "ConversationInput",
+      "type": "object",
+      "properties": {
+        "request_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "reply"
+            },
+            {
+              "type": "string",
+              "const": "finish"
+            }
+          ]
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 8192
+        },
+        "session_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "turn": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "request_id",
+        "kind",
+        "text",
+        "session_id",
+        "turn"
+      ],
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "not": {}
+          },
+          {
+            "not": {}
+          }
+        ]
+      }
+    },
+    "ConversationMessage": {
+      "title": "ConversationMessage",
+      "type": "object",
+      "properties": {
+        "request_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "reply"
+            },
+            {
+              "type": "string",
+              "const": "finish"
+            }
+          ]
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 8192
+        },
+        "turn": {
+          "type": "integer"
+        },
+        "delivery": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "accepted"
+            },
+            {
+              "type": "string",
+              "const": "unknown"
+            },
+            {
+              "type": "string",
+              "const": "delivered"
+            }
+          ]
+        }
+      },
+      "required": [
+        "request_id",
+        "kind",
+        "text",
+        "turn",
+        "delivery"
+      ],
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "not": {}
+          },
+          {
+            "not": {}
+          }
+        ]
+      }
+    },
+    "ConversationPoll": {
+      "title": "ConversationPoll",
+      "type": "object",
+      "properties": {
+        "generation": {
+          "type": "integer"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "session_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "turn": {
+          "type": "integer"
+        },
+        "previous_id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "generation",
+        "instance_id",
+        "session_id",
+        "turn"
+      ],
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "not": {}
+          },
+          {
+            "not": {}
+          },
+          {
+            "not": {}
+          }
+        ]
+      }
+    },
+    "ConversationReview": {
+      "title": "ConversationReview",
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "turn": {
+          "type": "integer"
+        },
+        "previous_id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "session_id",
+        "turn"
+      ],
+      "additionalProperties": false
+    },
+    "ConversationSummary": {
+      "title": "ConversationSummary",
+      "type": "object",
+      "properties": {
+        "run_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "task_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "title": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/RunStatus"
+        }
+      },
+      "required": [
+        "run_id",
+        "task_id",
+        "title",
+        "status"
+      ],
+      "additionalProperties": false
+    },
     "DataResidence": {
       "title": "DataResidence",
       "type": "object",
@@ -779,6 +1044,149 @@
       ],
       "additionalProperties": false
     },
+    "NotebookEntry": {
+      "title": "NotebookEntry",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "title": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string"
+        },
+        "latestFinding": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "revision",
+        "updatedAt"
+      ],
+      "additionalProperties": false
+    },
+    "NotebookFilePin": {
+      "title": "NotebookFilePin",
+      "type": "object",
+      "properties": {
+        "runId": {
+          "$ref": "#/$defs/Id"
+        },
+        "generation": {
+          "type": "integer"
+        },
+        "artifactId": {
+          "$ref": "#/$defs/Id"
+        },
+        "fileId": {
+          "$ref": "#/$defs/Id"
+        },
+        "bytes": {
+          "type": "integer"
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "manifest": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "runId",
+        "generation",
+        "artifactId",
+        "fileId",
+        "bytes",
+        "sha256",
+        "manifest"
+      ],
+      "additionalProperties": false
+    },
+    "NotebookFindingReceipt": {
+      "title": "NotebookFindingReceipt",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "title": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string"
+        },
+        "latestFinding": {
+          "type": "string"
+        },
+        "evidenceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "findingId": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "revision",
+        "updatedAt",
+        "evidenceId",
+        "findingId"
+      ],
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "not": {}
+          },
+          {
+            "not": {}
+          }
+        ]
+      }
+    },
+    "NotebookFindingRequest": {
+      "title": "NotebookFindingRequest",
+      "type": "object",
+      "properties": {
+        "expectedEntry": {
+          "$ref": "#/$defs/Id"
+        },
+        "baseRevision": {
+          "type": "integer"
+        },
+        "requestId": {
+          "$ref": "#/$defs/Id"
+        },
+        "claim": {
+          "type": "string"
+        },
+        "limitations": {
+          "type": "string"
+        },
+        "file": {
+          "$ref": "#/$defs/NotebookFilePin"
+        }
+      },
+      "required": [
+        "expectedEntry",
+        "baseRevision",
+        "requestId",
+        "claim",
+        "limitations",
+        "file"
+      ],
+      "additionalProperties": false
+    },
     "Outcome": {
       "title": "Outcome",
       "anyOf": [
@@ -800,6 +1208,54 @@
         }
       ]
     },
+    "PendingToolRun": {
+      "title": "PendingToolRun",
+      "type": "object",
+      "properties": {
+        "run_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "task_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "title": {
+          "type": "string"
+        },
+        "generation": {
+          "type": "integer"
+        },
+        "requests": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          }
+        }
+      },
+      "required": [
+        "run_id",
+        "task_id",
+        "title",
+        "generation",
+        "requests"
+      ],
+      "additionalProperties": false
+    },
+    "PendingToolRunPage": {
+      "title": "PendingToolRunPage",
+      "type": "object",
+      "properties": {
+        "runs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PendingToolRun"
+          }
+        }
+      },
+      "required": [
+        "runs"
+      ],
+      "additionalProperties": false
+    },
     "ProjectComputePolicy": {
       "title": "ProjectComputePolicy",
       "type": "object",
@@ -819,6 +1275,22 @@
       },
       "required": [
         "quota"
+      ],
+      "additionalProperties": false
+    },
+    "ProjectConversations": {
+      "title": "ProjectConversations",
+      "type": "object",
+      "properties": {
+        "runs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConversationSummary"
+          }
+        }
+      },
+      "required": [
+        "runs"
       ],
       "additionalProperties": false
     },
@@ -988,6 +1460,42 @@
           "$ref": "#/$defs/LeaseIdentity"
         },
         {
+          "$ref": "#/$defs/ProjectConversations"
+        },
+        {
+          "$ref": "#/$defs/RunConversation"
+        },
+        {
+          "$ref": "#/$defs/ConversationInput"
+        },
+        {
+          "$ref": "#/$defs/ConversationPoll"
+        },
+        {
+          "$ref": "#/$defs/ConversationDelivery"
+        },
+        {
+          "$ref": "#/$defs/WorkerToolApprovalRequest"
+        },
+        {
+          "$ref": "#/$defs/ToolApprovalReceipt"
+        },
+        {
+          "$ref": "#/$defs/ToolApproval"
+        },
+        {
+          "$ref": "#/$defs/ToolApprovalPage"
+        },
+        {
+          "$ref": "#/$defs/ToolApprovalDecision"
+        },
+        {
+          "$ref": "#/$defs/PendingToolRun"
+        },
+        {
+          "$ref": "#/$defs/PendingToolRunPage"
+        },
+        {
           "$ref": "#/$defs/RenewResult"
         },
         {
@@ -1001,6 +1509,15 @@
         },
         {
           "$ref": "#/$defs/SandboxDispatchResult"
+        },
+        {
+          "$ref": "#/$defs/NotebookEntry"
+        },
+        {
+          "$ref": "#/$defs/NotebookFindingReceipt"
+        },
+        {
+          "$ref": "#/$defs/NotebookFindingRequest"
         },
         {
           "$ref": "#/$defs/ErrorResponse"
@@ -1138,6 +1655,9 @@
       "title": "Run",
       "type": "object",
       "properties": {
+        "conversation": {
+          "type": "boolean"
+        },
         "id": {
           "$ref": "#/$defs/Id"
         },
@@ -1198,6 +1718,34 @@
         "generation",
         "status",
         "spec"
+      ],
+      "additionalProperties": false
+    },
+    "RunConversation": {
+      "title": "RunConversation",
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "type": "string"
+        },
+        "turn": {
+          "type": "integer"
+        },
+        "can_reply": {
+          "type": "boolean"
+        },
+        "messages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConversationMessage"
+          }
+        }
+      },
+      "required": [
+        "session_id",
+        "turn",
+        "can_reply",
+        "messages"
       ],
       "additionalProperties": false
     },
@@ -1975,6 +2523,232 @@
         }
       ]
     },
+    "ToolApproval": {
+      "title": "ToolApproval",
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "tool_call_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "operation": {
+          "type": "string",
+          "const": "shell"
+        },
+        "workspace": {
+          "$ref": "#/$defs/Id"
+        },
+        "workdir": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192
+        },
+        "sandbox_mode": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "read-only"
+            },
+            {
+              "type": "string",
+              "const": "workspace-write"
+            }
+          ]
+        },
+        "enforcement": {
+          "type": "string",
+          "const": "required"
+        },
+        "network": {
+          "type": "string",
+          "const": "deny"
+        },
+        "request_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "state": {
+          "$ref": "#/$defs/ToolApprovalState"
+        },
+        "generation": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "session_id",
+        "tool_call_id",
+        "operation",
+        "workspace",
+        "workdir",
+        "command",
+        "sandbox_mode",
+        "enforcement",
+        "network",
+        "request_id",
+        "state",
+        "generation"
+      ],
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "not": {}
+          },
+          {
+            "not": {}
+          },
+          {
+            "not": {}
+          }
+        ]
+      }
+    },
+    "ToolApprovalDecision": {
+      "title": "ToolApprovalDecision",
+      "type": "object",
+      "properties": {
+        "decision": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "allowed"
+            },
+            {
+              "type": "string",
+              "const": "denied"
+            }
+          ]
+        }
+      },
+      "required": [
+        "decision"
+      ],
+      "additionalProperties": false
+    },
+    "ToolApprovalPage": {
+      "title": "ToolApprovalPage",
+      "type": "object",
+      "properties": {
+        "approvals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ToolApproval"
+          }
+        }
+      },
+      "required": [
+        "approvals"
+      ],
+      "additionalProperties": false
+    },
+    "ToolApprovalReceipt": {
+      "title": "ToolApprovalReceipt",
+      "type": "object",
+      "properties": {
+        "request_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "state": {
+          "$ref": "#/$defs/ToolApprovalState"
+        }
+      },
+      "required": [
+        "request_id",
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "ToolApprovalScope": {
+      "title": "ToolApprovalScope",
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "tool_call_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "operation": {
+          "type": "string",
+          "const": "shell"
+        },
+        "workspace": {
+          "$ref": "#/$defs/Id"
+        },
+        "workdir": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192
+        },
+        "sandbox_mode": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "read-only"
+            },
+            {
+              "type": "string",
+              "const": "workspace-write"
+            }
+          ]
+        },
+        "enforcement": {
+          "type": "string",
+          "const": "required"
+        },
+        "network": {
+          "type": "string",
+          "const": "deny"
+        }
+      },
+      "required": [
+        "session_id",
+        "tool_call_id",
+        "operation",
+        "workspace",
+        "workdir",
+        "command",
+        "sandbox_mode",
+        "enforcement",
+        "network"
+      ],
+      "additionalProperties": false
+    },
+    "ToolApprovalState": {
+      "title": "ToolApprovalState",
+      "anyOf": [
+        {
+          "type": "string",
+          "const": "pending"
+        },
+        {
+          "type": "string",
+          "const": "allowed"
+        },
+        {
+          "type": "string",
+          "const": "denied"
+        }
+      ]
+    },
     "Worker": {
       "title": "Worker",
       "type": "object",
@@ -2218,6 +2992,91 @@
         "observed_at"
       ],
       "additionalProperties": false
+    },
+    "WorkerToolApprovalRequest": {
+      "title": "WorkerToolApprovalRequest",
+      "type": "object",
+      "properties": {
+        "generation": {
+          "type": "integer"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "session_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "tool_call_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "operation": {
+          "type": "string",
+          "const": "shell"
+        },
+        "workspace": {
+          "$ref": "#/$defs/Id"
+        },
+        "workdir": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192
+        },
+        "sandbox_mode": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "read-only"
+            },
+            {
+              "type": "string",
+              "const": "workspace-write"
+            }
+          ]
+        },
+        "enforcement": {
+          "type": "string",
+          "const": "required"
+        },
+        "network": {
+          "type": "string",
+          "const": "deny"
+        }
+      },
+      "required": [
+        "generation",
+        "instance_id",
+        "session_id",
+        "tool_call_id",
+        "operation",
+        "workspace",
+        "workdir",
+        "command",
+        "sandbox_mode",
+        "enforcement",
+        "network"
+      ],
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "not": {}
+          },
+          {
+            "not": {}
+          },
+          {
+            "not": {}
+          }
+        ]
+      }
     }
   }
 }

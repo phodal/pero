@@ -8,7 +8,7 @@ export const maxLocalPaperBytes = 4 * partSize;
 
 export type LocalPaper = { title: string; digest: string; size: number };
 
-async function sha256(body: Uint8Array) {
+export async function sha256(body: Uint8Array) {
   const hash = await crypto.subtle.digest('SHA-256', body);
   return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
 }
@@ -44,17 +44,24 @@ export async function saveLocalPaper(name: string, body: Uint8Array): Promise<Lo
 
   const paper = { digest, title: existing?.title ?? (name.replace(/\.pdf$/i, '').trim() || 'Paper'), size: body.length };
   const directory = `${library}/${digest}`;
-  await mkdir(directory, { recursive: true });
-  for (let offset = 0; offset < body.length; offset += partSize) {
-    await writeFile(`${directory}/${offset / partSize}`, body.subarray(offset, offset + partSize));
-  }
+  await writePaperBytes(directory, body);
   await writeFile(`${directory}/paper.json`, JSON.stringify({ title: paper.title, size: paper.size }));
   return paper;
 }
 
-export async function readLocalPaper(paper: LocalPaper) {
+export async function writePaperBytes(directory: string, body: Uint8Array) {
+  await mkdir(directory, { recursive: true });
+  for (let offset = 0; offset < body.length; offset += partSize) {
+    await writeFile(`${directory}/${offset / partSize}`, body.subarray(offset, offset + partSize));
+  }
+}
+
+export function readLocalPaper(paper: LocalPaper) {
+  return readPaperBytes(`${library}/${paper.digest}`, paper);
+}
+
+export async function readPaperBytes(directory: string, paper: LocalPaper) {
   const body = new Uint8Array(paper.size);
-  const directory = `${library}/${paper.digest}`;
   for (let offset = 0; offset < body.length; offset += partSize) {
     body.set(await readFile(`${directory}/${offset / partSize}`), offset);
   }

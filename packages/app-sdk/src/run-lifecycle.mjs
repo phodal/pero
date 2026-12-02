@@ -1,3 +1,12 @@
+/** Bind an observation to the exact control-plane Run in its original Project. */
+export function controlPlaneRunObserve(project, run, call) {
+  return {
+    binding: { kind: 'control_plane_run', ownerHost: 'control-plane', project, id: run.id, generation: run.generation, scope: project },
+    request: { operation: call.operation, requestId: call.requestId, inputHash: call.operation, generation: run.generation,
+      ...(call.cursor != null ? { cursor: call.cursor } : {}) },
+  };
+}
+
 /**
  * Observe one existing Run. A closed consumer is a transport abort.
  * This client does not resend a prompt and does not choose another Host.

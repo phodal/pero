@@ -58,7 +58,7 @@ Skills 市场复用这些执行边界：内置 Skills App 读取固定来源目�
 [ADR 0048](adr/0048-native-shell-research-workspace.md) 定义 [#255](https://github.com/phodal/pero/issues/255) 的 Native Shell-first 路线。
 `shell/` 以同一套 NSH TSX 装配共享 Project、Paper 和 Runs，Paper 原文通过隔离的 PDF.js 阅读器展示。
 App SDK 复用 scoped Client API，Go 控制面继续拥有项目授权、任务和 Run，Paper owner 保留修订身份，Worker 执行与发布回执。
-运行情况见 [Native Shell 验证](fitness/native-shell.md)。
+项目可将 Paper 批注和 Notebook 条目分别绑定到对应 App。控制面校验项目权限、原文或 Run 产物身份，App 持久化科学对象及修订。下载的 PDF 和未提交的草稿位于设备的账号与项目范围内。移动端和 Desktop 可以按同一 Run、generation、文件摘要交接 Evidence。[Native Shell 验证](fitness/native-shell.md) · [Notebook 修订](fitness/shared-notebook-finding.md)。
 
 ## 本地研究项目
 

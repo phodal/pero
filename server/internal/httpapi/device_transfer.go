@@ -25,7 +25,7 @@ const (
 
 // PaperImporter is the domain that owns a Paper. The control plane does not mint its id.
 type PaperImporter interface {
-	ImportPDF(ctx context.Context, project string, body []byte, digest string) (paperID, revision string, ok bool)
+	ImportPDF(ctx context.Context, project, name string, body []byte, digest string) (paperID, revision string, ok bool)
 }
 
 // DeviceDesk keeps one project's in-flight upload and asks the domain to import it once.
@@ -35,7 +35,7 @@ type DeviceDesk interface {
 	Put(project, upload string, body []byte, transfer devicetransfer.Transfer) string
 	Get(project, upload string) (body []byte, transfer devicetransfer.Transfer, commit *devicetransfer.Commit, ok bool)
 	Remember(project, upload string, commit devicetransfer.Commit)
-	Import(ctx context.Context, project, digest string, body []byte) (devicetransfer.Commit, bool)
+	Import(ctx context.Context, project, name, digest string, body []byte) (devicetransfer.Commit, bool)
 	Cancel(project, upload string) string
 	Reserve(project, upload string, fn func(body []byte, transfer devicetransfer.Transfer, prior *devicetransfer.Commit) (devicetransfer.Commit, string)) (devicetransfer.Commit, string, bool)
 }
@@ -281,11 +281,11 @@ func (d *importingDesk) Reserve(project, upload string, fn func(body []byte, tra
 	return commit, "", true
 }
 
-func (d *importingDesk) Import(ctx context.Context, project, digest string, body []byte) (devicetransfer.Commit, bool) {
+func (d *importingDesk) Import(ctx context.Context, project, name, digest string, body []byte) (devicetransfer.Commit, bool) {
 	if d.importer == nil {
 		return devicetransfer.Commit{}, false
 	}
-	id, revision, ok := d.importer.ImportPDF(ctx, project, body, digest)
+	id, revision, ok := d.importer.ImportPDF(ctx, project, name, body, digest)
 	if !ok || id == "" || revision == "" || id == "paper-"+digest[:12] {
 		return devicetransfer.Commit{}, false
 	}
@@ -367,7 +367,7 @@ func (a *API) acceptDeviceHandle(w http.ResponseWriter, r *http.Request) {
 		deviceError(w, devicetransfer.Conflict)
 		return
 	}
-	if request.Provider != "browser" && request.Provider != "desktop" {
+	if request.Provider != "browser" && request.Provider != "desktop" && request.Provider != "native" {
 		deviceError(w, devicetransfer.Foreign)
 		return
 	}
@@ -481,11 +481,11 @@ func (a *API) finalizeDeviceTransfer(w http.ResponseWriter, r *http.Request) {
 		stored.Digest = request.Digest
 		stored.Size = request.Size
 		stored.App = request.App
-		_, known, expired := a.files.Lookup(project, stored.HandleID)
+		handle, known, expired := a.files.Lookup(project, stored.HandleID)
 		sum := sha256.Sum256(body)
 		domainID, domainRevision := "", ""
 		if prior == nil && known && !expired && hex.EncodeToString(sum[:]) == request.Digest && uint64(len(body)) == request.Size {
-			imported, ok := a.files.Import(r.Context(), project, request.Digest, body)
+			imported, ok := a.files.Import(r.Context(), project, handle.Name, request.Digest, body)
 			if ok {
 				domainID, domainRevision = imported.PaperID, imported.Revision
 			}

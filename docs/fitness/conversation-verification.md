@@ -25,3 +25,28 @@ Zed references inspected locally: crates/acp_thread/src/acp_thread.rs
 Pero follows retained entities, incremental append, 16ms ticks and adaptive
 200ms reveal, using Kit's Web-compatible document/parser rather than linking
 Zed's distinct GPUI snapshot. Terminal completion immediately flushes all text.
+
+## Paired Worker conversation, 2026-12-02
+
+A 390 px Chromium client started an Agent conversation on its paired Worker. The
+browser closed after the first response. A 1120 px Chromium client signed in as
+the same owner, reopened the conversation from the project's Agent page, replied
+and finished the Run. The Go HTTP control plane, PostgreSQL, Rust Worker and Go
+ACP Harness were production executables running on loopback. The provider
+returned fixed messages and recorded whether the second model request included
+the original user message and first assistant response.
+
+| Observation | Result |
+| --- | --- |
+| Same live ACP session | Run `run_90416a2923c2cc4f1a2fd21f9a050f8a` recorded one `session_ready` for `b8b826ea-cce1-4c94-9479-4abd7573a493` and two `turn_finished` events. The second provider request contained the conversation history. Finish produced `succeeded`. |
+| Lost client receipt | The proxy dropped the successful response to Send message. One reply reached the control plane, and the original message ID returned a delivered receipt. |
+| Lost Worker delivery | In Run `run_1d4e3acec60d54f6db135537620255b4`, the proxy dropped the response releasing a reply to the Worker. Three subsequent polls returned no action. The Harness received only the initial prompt. Explicit retry with the same ID returned `unknown`, which was still visible after the owner cancelled the Run. |
+| Scope | A second client with the same display name and project grant could not read or submit to the owner's conversation. The server integration test also checks the paired-machine and project conversation lists. |
+
+To verify the transport rules, run `go -C server test -race ./internal/runconversation`
+and `go -C server test -race ./internal/httpapi -run TestPairedConversationReceipts`
+with an isolated `PERO_TEST_DATABASE_URL`. To repeat the browser path, choose
+**Agent**, select a paired machine, enter a message, then reopen the project
+from another browser with the same client identity. Send a second message and
+choose **Finish conversation**. Physical-device, remote deployment and real
+model-provider acceptance remain open.

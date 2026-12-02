@@ -39,7 +39,7 @@ func TestIPadTaskFixture(t *testing.T) {
 	if err := f.db.CreateDesktopGrant(ctx, code, store.DesktopGrant{UserID: 101, Challenge: base64.RawURLEncoding.EncodeToString(challenge[:]), ExpiresAt: now.Add(time.Minute)}); err != nil {
 		t.Fatal(err)
 	}
-	token, err := f.db.ExchangeDesktopGrant(ctx, code, verifier, now)
+	token, err := f.db.ExchangeDeviceGrant(ctx, code, verifier, now, store.DesktopDevice)
 	if err != nil {
 		t.Fatal(err)
 	}

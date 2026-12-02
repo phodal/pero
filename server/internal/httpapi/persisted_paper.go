@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"log"
+	"net/http"
+	"strings"
 
 	"github.com/phodal/pero/server/internal/paperdomain"
 	"github.com/phodal/pero/server/internal/resourceref"
@@ -12,7 +14,8 @@ import (
 
 // PersistedPaper is the production Paper owner. A nil database fails closed.
 type PersistedPaper struct {
-	DB *store.Store
+	DB           *store.Store
+	SharedOwners SharedPaperOwners
 }
 
 func (p *PersistedPaper) Paper(ctx context.Context, owner, project, id string) (PaperRecord, bool) {
@@ -36,7 +39,7 @@ func (p *PersistedPaper) Paper(ctx context.Context, owner, project, id string) (
 	}, true
 }
 
-func (p *PersistedPaper) ImportPDF(ctx context.Context, project string, body []byte, digest string) (string, string, bool) {
+func (p *PersistedPaper) ImportPDF(ctx context.Context, project, name string, body []byte, digest string) (string, string, bool) {
 	if p == nil || p.DB == nil {
 		return "", "", false
 	}
@@ -56,9 +59,10 @@ func (p *PersistedPaper) ImportPDF(ctx context.Context, project string, body []b
 	if err != nil {
 		return "", "", false
 	}
-	if prior != nil && prior.ID == record.ID {
+	if prior != nil && prior.ID == record.ID && prior.Title != "" {
 		return record.ID, record.Revision, true
 	}
+	record.Title = name
 	if err = p.DB.SavePaper(ctx, record); err != nil {
 		if !errors.Is(err, store.ErrConflict) {
 			log.Printf("paper import: %v", err)
@@ -72,4 +76,30 @@ func (p *PersistedPaper) ImportPDF(ctx context.Context, project string, body []b
 		return again.ID, again.Revision, true
 	}
 	return record.ID, record.Revision, true
+}
+
+func (a *API) listProjectPapers(w http.ResponseWriter, r *http.Request) {
+	project := r.PathValue("project")
+	if !deviceMember(r, project) {
+		writeResourceError(w, resourceref.ErrRevoked)
+		return
+	}
+	paper, ok := a.paper.(*PersistedPaper)
+	if !ok || paper.DB == nil {
+		writeResourceError(w, resourceref.ErrOwnerUnavailable)
+		return
+	}
+	const pageSize = 30
+	query := r.URL.Query()
+	entries, err := paper.DB.ProjectPapers(r.Context(), project, strings.TrimSpace(query.Get("q")), query.Get("after"), pageSize+1)
+	if err != nil {
+		respond(w, 500, map[string]string{"error": "could not load project papers"})
+		return
+	}
+	next := ""
+	if len(entries) > pageSize {
+		next = entries[pageSize-1].ID
+		entries = entries[:pageSize]
+	}
+	respond(w, 200, map[string]any{"papers": entries, "next": next})
 }
