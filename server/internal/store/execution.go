@@ -290,6 +290,18 @@ func (s *Store) Complete(ctx context.Context, id, worker, instance string, gener
 	if r.Status == "cancel_requested" && result.Outcome == "succeeded" {
 		return nil, ErrConflict
 	}
+	if r.Spec.AgentID == MetalAgentID && result.Outcome == "succeeded" {
+		published, publishErr := publishMetalEvidence(ctx, tx, r)
+		if publishErr != nil {
+			return nil, publishErr
+		}
+		if !published {
+			// Retain the original completion request for idempotent retransmission.
+			result.Outcome, result.Summary = "failed", "Metal result missing, ambiguous, or failed independent verification"
+		} else {
+			result.Summary = "Fixed Metal reference passed the independent numeric check"
+		}
+	}
 	r, err = readRun(tx.QueryRow(ctx, `UPDATE runs SET status=$2,summary=$3,completion=$4 WHERE id=$1 AND lease_expires_at>clock_timestamp() RETURNING `+runColumns, id, result.Outcome, result.Summary, data))
 	if errors.Is(err, ErrNotFound) {
 		return nil, ErrLease

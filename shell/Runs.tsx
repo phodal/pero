@@ -20,6 +20,13 @@ const fields = [
   ['workspaceKey', 'Worker workspace'],
   ['agentId', 'Worker agent'],
 ] as const;
+const metalAgent = 'pero-metal-matmul-v1';
+const metalDraft = {
+  title: 'Metal matrix reference',
+  prompt: 'Run the fixed Pero Metal matrix reference.',
+  acceptance: 'Publish the raw result for independent analytic verification.',
+  agentId: metalAgent,
+};
 type Fields = Pick<RunDraft, typeof fields[number][0]>;
 const empty: Fields = { title: '', prompt: '', acceptance: '', workspaceKey: '', agentId: '' };
 
@@ -75,6 +82,14 @@ export function Runs(props: {
     const placement = (machine.available_capabilities ?? machine.capabilities ?? [])
       .find(capability => capability.project_id === props.project);
     input.update(draft => ({ ...draft, workspaceKey: placement?.workspace_key ?? '', agentId: placement?.agent_id ?? '' }));
+  }
+
+  function selectMetal() {
+    const machine = worker();
+    if (!machine) return;
+    const placement = (machine.available_capabilities ?? machine.capabilities ?? [])
+      .find(capability => capability.project_id === props.project && capability.agent_id === metalAgent);
+    if (placement) input.set({ ...metalDraft, workspaceKey: placement.workspace_key });
   }
 
   async function dispatch() {
@@ -293,6 +308,10 @@ export function Runs(props: {
             <Action text="Refresh machines" onPress={() => openForm(form() === 'existing' ? 'existing' : 'create')}
               disabled={submitting()} />
             <If when={form() !== 'existing'}>
+              <If when={(worker()?.available_capabilities ?? worker()?.capabilities ?? []).some(
+                capability => capability.project_id === props.project && capability.agent_id === metalAgent)}>
+                <Action text="Use fixed Metal benchmark" onPress={selectMetal} disabled={submitting()} />
+              </If>
               <Each of={fields}>{(field) =>
                 <Field name={field()[1]} value={input()[field()[0]]} multiline={field()[0] === 'prompt' || field()[0] === 'acceptance'}
                   set={value => input.update(current => ({ ...current, [field()[0]]: value }))} />

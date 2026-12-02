@@ -32,6 +32,7 @@ go_library(
         "031_worker_pairings.sql",
         "032_project_compute_policy.sql",
         "033_trial_verified_predecessor.sql",
+        "034_run_metal_evidence.sql",
     ],
     importpath = "github.com/phodal/pero/server/migrations",
     visibility = ["//server:__subpackages__"],

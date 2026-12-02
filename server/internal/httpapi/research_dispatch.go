@@ -41,6 +41,9 @@ func (a *API) dispatchResearch(w http.ResponseWriter, r *http.Request) {
 		Title: in.Title, Prompt: in.Prompt, Acceptance: in.Acceptance,
 		ProjectID: project, WorkspaceKey: in.WorkspaceKey, AgentID: in.AgentID,
 	}
+	if spec.AgentID == store.MetalAgentID {
+		spec.Accelerator = &store.AcceleratorNeed{Backend: "metal", MemoryMiB: 4096}
+	}
 	task, run, err := a.db.DispatchResearch(r.Context(), clientIdentity(r), spec, in.WorkerID, in.RequestID)
 	if err != nil {
 		researchFailure(w, err)

@@ -46,6 +46,18 @@ func (a *API) registerArtifacts(mux *http.ServeMux, reader ArtifactReader) {
 				views = append(views, viewArtifact(e))
 			}
 			runID := r.PathValue("id")
+			metal, err := a.db.RunMetalEvidence(r.Context(), runID)
+			if err != nil {
+				failure(w, err)
+				return
+			}
+			if metal != nil {
+				views = append(views, artifactView{ID: "metal-v1", RunID: runID, Generation: metal.Generation,
+					Phase: artifacts.Committed, Outcome: "complete", Missing: []string{}, Files: []artifactFileView{
+						{ID: "result.json", Path: "result.json", Bytes: int64(len(metal.Result)), SHA256: metal.ResultSHA},
+						{ID: "checker.json", Path: "checker.json", Bytes: int64(len(metal.Checker)), SHA256: metal.CheckerSHA},
+					}})
+			}
 			files, err := a.db.RunDesktopFiles(r.Context(), runID)
 			if err != nil {
 				failure(w, err)
@@ -97,6 +109,24 @@ func (a *API) registerArtifacts(mux *http.ServeMux, reader ArtifactReader) {
 				failure(w, err)
 				return
 			}
+			if r.PathValue("export") == "metal-v1" {
+				evidence, readErr := a.db.RunMetalEvidence(r.Context(), r.PathValue("id"))
+				if readErr != nil {
+					failure(w, readErr)
+					return
+				}
+				name := r.PathValue("file")
+				if evidence == nil || (name != "result.json" && name != "checker.json") {
+					failure(w, store.ErrNotFound)
+					return
+				}
+				body := evidence.Result
+				if name == "checker.json" {
+					body = evidence.Checker
+				}
+				artifactDownload(w, name, body)
+				return
+			}
 			var entry *artifacts.Entry
 			for _, e := range exports {
 				if e.ID == r.PathValue("export") && e.Phase == artifacts.Committed && e.Manifest != nil {
@@ -133,15 +163,19 @@ func (a *API) registerArtifacts(mux *http.ServeMux, reader ArtifactReader) {
 				failure(w, errors.New("stored artifact integrity mismatch"))
 				return
 			}
-			w.Header().Set("Content-Type", "application/octet-stream")
-			w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": path.Base(entry.Path)}))
-			w.Header().Set("Content-Length", strconv.Itoa(len(body)))
-			w.Header().Set("X-Content-Type-Options", "nosniff")
-			w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
-			w.Header().Set("Cache-Control", "private, no-store")
-			_, _ = w.Write(body)
+			artifactDownload(w, path.Base(entry.Path), body)
 		})
 	}
+}
+
+func artifactDownload(w http.ResponseWriter, name string, body []byte) {
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
+	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
+	w.Header().Set("Cache-Control", "private, no-store")
+	_, _ = w.Write(body)
 }
 
 func (a *API) authorizedArtifacts(r *http.Request, client bool) ([]artifacts.Export, error) {
