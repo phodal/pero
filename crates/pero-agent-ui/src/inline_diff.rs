@@ -404,7 +404,7 @@ pub(super) fn inline_diff_view(
                     .text_size(px(12.5))
                     .line_height(px(16.25))
                     .text_color(p.muted)
-                    .child(div().size(px(13.)).flex().items_center().justify_center().line_height(px(13.)).text_size(px(10.)).child("✦"))
+                    .child(sparkle(13., p.muted))
                     .child(LABEL),
             )
         })
@@ -461,7 +461,12 @@ fn bar(state: &InlineDiffState, p: &Palette, cx: &mut Context<Gallery>) -> impl 
             .child(toolbar(state, p, cx)),
     );
     let check = {
-        let mark = div().size(px(16.)).flex().items_center().justify_center().line_height(px(16.)).text_size(px(11.)).text_color(p.ok).child("✓");
+        let mark = div().size(px(16.)).flex().items_center().justify_center().child(stroke_svg(
+            &["M3.75 8.4 6.6 11.1 12.25 5"],
+            16.,
+            if p.clean { 1.5 } else { 1.8 },
+            p.ok,
+        ));
         if done {
             mark.with_animation(
                 "inline-diff-check",
@@ -495,13 +500,19 @@ fn bar(state: &InlineDiffState, p: &Palette, cx: &mut Context<Gallery>) -> impl 
                     .child(check)
                     .child("All changes reviewed"),
             )
-            .child(            text_btn(
+            .child(text_btn(
                 "inline-diff-undo",
                 "Undo",
                 if p.clean { hue(0x000000ff) } else { p.ink },
                 p.hover,
                 state.history.is_empty(),
                 p.clean,
+                Some(stroke_svg(
+                    &["M5.5 4 2.75 6.75 5.5 9.5", "M3 6.75h6.5a3.75 3.75 0 0 1 0 7.5H7.5"],
+                    if p.clean { 16. } else { 14. },
+                    if p.clean { 1.1 } else { 1.6 },
+                    if p.clean { p.icon } else { p.ink },
+                )),
                 cx,
                 |this, _, _, cx| {
                     this.inline_diff.undo();
@@ -556,7 +567,6 @@ fn toolbar(state: &InlineDiffState, p: &Palette, cx: &mut Context<Gallery>) -> i
                 .when(!p.clean, |el| el.mr(px(2.)))
                 .child(icon_btn(
                     "inline-diff-prev",
-                    "‹",
                     empty,
                     p.clean,
                     p.icon,
@@ -567,7 +577,6 @@ fn toolbar(state: &InlineDiffState, p: &Palette, cx: &mut Context<Gallery>) -> i
                 ))
                 .child(icon_btn(
                     "inline-diff-next",
-                    "›",
                     empty,
                     p.clean,
                     p.icon,
@@ -584,6 +593,7 @@ fn toolbar(state: &InlineDiffState, p: &Palette, cx: &mut Context<Gallery>) -> i
             p.hover,
             empty,
             p.clean,
+            None,
             cx,
             |this, _, _, cx| {
                 this.inline_diff.auto = false;
@@ -611,7 +621,6 @@ fn toolbar(state: &InlineDiffState, p: &Palette, cx: &mut Context<Gallery>) -> i
 
 fn icon_btn(
     id: &'static str,
-    glyph: &'static str,
     disabled: bool,
     clean: bool,
     ink: Hsla,
@@ -621,6 +630,7 @@ fn icon_btn(
     dir: i8,
 ) -> impl IntoElement {
     let h = if clean { 28. } else { 30. };
+    let path = if dir < 0 { "M10 12.5 5.5 8 10 3.5" } else { "M6 3.5 10.5 8 6 12.5" };
     div()
         .id(id)
         .w(px(28.))
@@ -641,7 +651,7 @@ fn icon_btn(
             this.inline_diff.nav(dir);
             cx.notify();
         }))
-        .child(glyph)
+        .child(stroke_svg(&[path], if clean { 16. } else { 14. }, if clean { 1.1 } else { 1.6 }, ink))
 }
 
 fn text_btn(
@@ -651,14 +661,30 @@ fn text_btn(
     hover: Hsla,
     disabled: bool,
     clean: bool,
+    leading: Option<AnyElement>,
     cx: &mut Context<Gallery>,
     on_click: impl Fn(&mut Gallery, &ClickEvent, &mut Window, &mut Context<Gallery>) + 'static,
 ) -> impl IntoElement {
     let h = if clean { 28. } else { 30. };
-    div()
+    let (pad_l, pad_r) = if leading.is_some() && clean {
+        (8., 10.)
+    } else if clean {
+        (10., 10.)
+    } else {
+        (11., 11.)
+    };
+    let mut btn = div()
         .id(id)
         .h(px(h))
-        .px(px(if clean { 10. } else { 11. }))
+        .pl(px(pad_l))
+        .pr(px(pad_r));
+    if leading.is_some() {
+        btn = btn.gap(px(6.));
+    }
+    if let Some(mark) = leading {
+        btn = btn.child(mark);
+    }
+    btn
         .rounded(px(if clean { 6. } else { 8. }))
         .flex()
         .items_center()
@@ -723,7 +749,7 @@ fn body_block(state: &InlineDiffState, p: &Palette, cx: &mut Context<Gallery>) -
                     .text_size(px(12.))
                     .line_height(px(16.))
                     .text_color(p.text)
-                    .child(div().size(px(16.)).flex().items_center().justify_center().line_height(px(16.)).text_color(p.accent).child("✦"))
+                    .child(sparkle(16., p.accent))
                     .child(LABEL),
             )
         })
@@ -908,20 +934,23 @@ fn pop_action(
     p: &Palette,
     cx: &mut Context<Gallery>,
 ) -> impl IntoElement {
-    let (label, key, glyph) = if accept {
-        ("Accept", "Y", "✓")
-    } else {
-        ("Reject", "N", "×")
-    };
+    let (size, stroke) = if p.clean { (16., 1.1) } else { (14., 1.8) };
     let ink = if p.clean {
-        if accept {
-            p.on_primary
-        } else {
-            hue(0x000000ff)
-        }
+        if accept { p.on_primary } else { hue(0x000000ff) }
     } else {
         p.pop_ink
     };
+    let glyph = stroke_svg(
+        if accept {
+            &["M3.75 8.4 6.6 11.1 12.25 5"]
+        } else {
+            &["M4.5 4.5l7 7M11.5 4.5l-7 7"]
+        },
+        size,
+        stroke,
+        ink,
+    );
+    let (label, key) = if accept { ("Accept", "Y") } else { ("Reject", "N") };
     let mut btn = div()
         .id(if accept {
             "inline-diff-pop-accept"
@@ -989,4 +1018,20 @@ fn pop_action(
                 .justify_center()
                 .child(key),
         )
+}
+
+fn stroke_svg(paths: &[&str], size: f32, stroke: f32, color: Hsla) -> AnyElement {
+    let mut body = String::new();
+    for d in paths {
+        body.push_str(&format!(r#"<path d="{d}"/>"#));
+    }
+    let data = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="{stroke}" stroke-linecap="round" stroke-linejoin="round">{body}</svg>"#
+    );
+    svg().data(data.as_bytes()).size(px(size)).flex_shrink_0().text_color(color).into_any_element()
+}
+
+fn sparkle(size: f32, color: Hsla) -> AnyElement {
+    const SPARKLE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="currentColor" d="M8 1.75c.3 2.9 1.35 3.95 4.25 4.25-2.9.3-3.95 1.35-4.25 4.25C7.7 7.35 6.65 6.3 3.75 6 6.65 5.7 7.7 4.65 8 1.75Z"/><path fill="currentColor" d="M12.5 10.25c.15 1.25.6 1.7 1.75 1.75-1.15.15-1.6.6-1.75 1.75-.15-1.15-.6-1.6-1.75-1.75 1.15-.05 1.6-.5 1.75-1.75Z"/></svg>"#;
+    svg().data(SPARKLE.as_bytes()).size(px(size)).flex_shrink_0().text_color(color).into_any_element()
 }
