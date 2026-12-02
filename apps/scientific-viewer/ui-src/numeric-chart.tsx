@@ -1,14 +1,38 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { NumericPoint } from './files';
 
-const numberFormat = new Intl.NumberFormat('en', { maximumSignificantDigits: 5 });
+const chartText = {
+  en: {
+    title: (x: string, y: string) => `Chart of ${y} against ${x}`,
+    description: 'Original row order. Missing and nonnumeric values break the line. Use Left and Right arrow keys to inspect points. All values are available in Table.',
+    row: (row: number) => `Row ${row}: `,
+    pairs: (valid: number, total: number) => `${valid} of ${total} numeric pairs`,
+    select: 'Select a point to inspect',
+    empty: 'No numeric pairs',
+    chooseColumns: 'Choose different columns or open Table to inspect the values.',
+    gaps: (count: number) => `${count} missing or nonnumeric pairs; gaps are not interpolated.`,
+  },
+  zh: {
+    title: (x: string, y: string) => `${y}随${x}的变化`,
+    description: '数据按原始行排列，缺失或非数值处断开。用左右方向键查看各点，完整数值见数据表。',
+    row: (row: number) => `第 ${row} 行：`,
+    pairs: (valid: number, total: number) => `共 ${total} 对数据，${valid} 对有效`,
+    select: '选择数据点以查看数值',
+    empty: '没有有效数值对',
+    chooseColumns: '请选择其他列，或打开数据表查看原值。',
+    gaps: (count: number) => `${count} 对数据缺失或含非数值，间断处未插值。`,
+  },
+};
 
-function formatTick(value: number): string {
-  const magnitude = Math.abs(value);
-  return magnitude !== 0 && (magnitude < 0.001 || magnitude >= 1_000_000) ? value.toExponential(2) : numberFormat.format(value);
-}
-
-export function NumericChart({ points, xLabel, yLabel }: { points: Array<NumericPoint | null>; xLabel: string; yLabel: string }) {
+export function NumericChart({ points, xLabel, yLabel, language = 'en' }: {
+  points: Array<NumericPoint | null>; xLabel: string; yLabel: string; language?: string;
+}) {
+  const text = chartText[language.startsWith('zh') ? 'zh' : 'en'];
+  const numberFormat = useMemo(() => new Intl.NumberFormat(language, { maximumSignificantDigits: 5 }), [language]);
+  function formatTick(value: number): string {
+    const magnitude = Math.abs(value);
+    return magnitude !== 0 && (magnitude < 0.001 || magnitude >= 1_000_000) ? value.toExponential(2) : numberFormat.format(value);
+  }
   const container = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(640), [active, setActive] = useState<number | null>(null);
   const valid = useMemo(() => points.filter((point): point is NumericPoint => point !== null), [points]);
@@ -49,14 +73,14 @@ export function NumericChart({ points, xLabel, yLabel }: { points: Array<Numeric
   return <div className="numeric-chart" ref={container}>
     {geometry ? <>
       <svg width="100%" height={height} viewBox={`0 0 ${Math.max(width, 1)} ${height}`} role="img"
-        aria-label={`Chart of ${yLabel} against ${xLabel}`} aria-describedby={descriptionId} tabIndex={0}
+        aria-label={text.title(xLabel, yLabel)} aria-describedby={descriptionId} tabIndex={0}
         onFocus={() => setActive(current => current ?? 0)} onKeyDown={event => {
           if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
           event.preventDefault();
           setActive(current => event.key === 'Home' ? 0 : event.key === 'End' ? valid.length - 1
             : Math.max(0, Math.min(valid.length - 1, (current ?? 0) + (event.key === 'ArrowRight' ? 1 : -1))));
         }}>
-        <desc id={descriptionId}>Original row order. Missing and nonnumeric values break the line. Use Left and Right arrow keys to inspect points. All values are available in Table.</desc>
+        <desc id={descriptionId}>{text.description}</desc>
         {geometry.yTicks.map((tick, i) => <g key={`y-${i}`}>
           <line className="numeric-gridline" x1={left} x2={width - right} y1={geometry.y(tick)} y2={geometry.y(tick)} />
           <text className="numeric-tick" x={left - 10} y={geometry.y(tick)} textAnchor="end" dominantBaseline="middle">{formatTick(tick)}</text>
@@ -71,15 +95,15 @@ export function NumericChart({ points, xLabel, yLabel }: { points: Array<Numeric
         {valid.map((point, i) => <circle className={`numeric-point${active === i ? ' is-active' : ''}`} key={point.row} data-row={point.row - 1}
           cx={geometry.x(point.x)} cy={geometry.y(point.y)} r={active === i ? 5 : valid.length > 500 ? 2 : 3.5}
           onMouseEnter={() => setActive(i)} onClick={() => setActive(i)}>
-          <title>{`Row ${point.row - 1}: ${xLabel} = ${point.x}, ${yLabel} = ${point.y}`}</title>
+          <title>{`${text.row(point.row - 1)}${xLabel} = ${point.x}, ${yLabel} = ${point.y}`}</title>
         </circle>)}
       </svg>
       <div className="numeric-chart-labels"><span className="numeric-y-label" title={yLabel}>{yLabel}</span><span className="numeric-x-label" title={xLabel}>{xLabel}</span></div>
       <div className="numeric-chart-caption">
-        <span>{valid.length} of {points.length} numeric pairs</span>
-        <output aria-live="polite">{selected ? `Row ${selected.row - 1}: ${xLabel} ${selected.x}, ${yLabel} ${selected.y}` : 'Select a point to inspect'}</output>
+        <span>{text.pairs(valid.length, points.length)}</span>
+        <output aria-live="polite">{selected ? `${text.row(selected.row - 1)}${xLabel} ${selected.x}, ${yLabel} ${selected.y}` : text.select}</output>
       </div>
-    </> : <div className="numeric-empty" role="status"><h2>No numeric pairs</h2><p>Choose different columns or open Table to inspect the values.</p></div>}
-    {valid.length < points.length && <p className="numeric-gap-warning" role="alert">{points.length - valid.length} missing or nonnumeric pairs; gaps are not interpolated.</p>}
+    </> : <div className="numeric-empty" role="status"><h2>{text.empty}</h2><p>{text.chooseColumns}</p></div>}
+    {valid.length < points.length && <p className="numeric-gap-warning" role="alert">{text.gaps(points.length - valid.length)}</p>}
   </div>;
 }

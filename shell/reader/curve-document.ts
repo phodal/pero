@@ -1,13 +1,18 @@
+import { t } from 'nsh/i18n';
 import theme from '../../web/src/theme.generated.json';
 import { script, styles } from './curve.generated';
 
 export function pybammDocument(bytes: Uint8Array) {
   const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   const source = JSON.stringify(text).replaceAll('<', '\\u003c');
-  return `<!doctype html><html lang="en"><meta charset="utf-8">
+  const labels = {
+    title: t('curve_title'), time: t('curve_time'), voltage: t('curve_voltage'),
+    table: t('curve_table', { count: '{count}' }), empty: t('curve_empty'), original: t('curve_original'),
+  };
+  return `<!doctype html><html lang="${t('document_language')}"><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
-    <title>Discharge voltage</title><style>${styles}
+    <title>${labels.title}</title><style>${styles}
       :root { color-scheme:light dark; --pero-surface:${theme.light.surface}; --pero-text:${theme.light.text};
         --pero-text-muted:${theme.light['text-muted']}; --pero-border:${theme.light.border};
         --pero-input-border:${theme.light['input-border']}; --pero-action:${theme.light.action}; }
@@ -23,5 +28,6 @@ export function pybammDocument(bytes: Uint8Array) {
       th,td { padding:4px 0; text-align:left; border-bottom:1px solid var(--pero-border); }
       pre { white-space:pre-wrap; overflow-wrap:anywhere; font-size:.85rem; }
     </style><main></main>
+    <script type="application/json" id="labels">${JSON.stringify(labels).replaceAll('<', '\\u003c')}</script>
     <script type="application/json" id="source">${source}</script><script>${script}</script></html>`;
 }

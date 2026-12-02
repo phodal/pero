@@ -6,6 +6,7 @@ globalThis.pdfjsWorker = { WorkerMessageHandler };
 const canvas = document.querySelector('canvas');
 const status = document.querySelector('[role=status]');
 const pageText = document.querySelector('#page-text');
+const messages = document.querySelector('nav').dataset;
 const previous = document.querySelector('#previous');
 const next = document.querySelector('#next');
 
@@ -50,7 +51,7 @@ async function open() {
       window.nsh?.postMessage(JSON.stringify({ type: 'paper-page', page: number }));
       const text = await page.getTextContent().catch(() => undefined);
       pageText.textContent = text?.items.map(item => 'str' in item ? item.str + (item.hasEOL ? '\n' : ' ') : '').join('') ?? '';
-      status.textContent = `Page ${number} of ${pdf.numPages}`;
+      status.textContent = messages.pageCount.replace('{page}', String(number)).replace('{total}', String(pdf.numPages));
       previous.disabled = number === 1;
       next.disabled = number === pdf.numPages;
     } catch {
@@ -71,7 +72,7 @@ async function open() {
 }
 
 function fail() {
-  status.textContent = 'Unable to render this PDF.';
+  status.textContent = messages.renderError;
 }
 
 open().catch(fail);

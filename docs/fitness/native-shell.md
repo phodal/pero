@@ -140,3 +140,9 @@ Android 15 / API 35 模拟器使用系统安装的 Chrome 124，在 412 CSS px �
 同一 Android Chrome 打开研究 Run `run_4b4b18c2e6bb03f86b2cc5baabb10e54` 的 `result.jsonl`，在 SVG 中触选末点并读取 600 s、3.4669651266763566 V。表格的 61 组数值和原件一致，曲线所在文档宽 412 CSS px，无横向溢出。[原件与图表验收](native-shell-scientific-curves.md)
 
 [从 Chen2020 论文、iPad 派发和手机曲线到 Notebook Finding 的同一条运行](native-shell-chen-handoff.md)。
+
+## 移动工作台语言
+
+2026-12-02，iPhone 17 模拟器在中文语言偏好下，通过本机测试服务从论文库进入共享工作区，打开运行中的任务并返回，再打开已成功任务的文件预览并返回概览。状态、文件计数、按钮及辅助功能标签使用中文，项目名、任务名和文件名保留原值。法语偏好下同一路径使用英文。iPad Pro 11 英寸模拟器在中文偏好下从论文库进入宽屏项目概览。
+
+独立 Chromium 阅读器以相同的中文目录生成文档，验证了两页 PDF 的翻页与页码、批注控件，以及放电曲线的空状态、有效数据计数和键盘选择末点。此项覆盖嵌入文档，不涵盖真机 WebView 或旁白朗读。
