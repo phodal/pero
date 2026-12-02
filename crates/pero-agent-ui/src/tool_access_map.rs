@@ -794,6 +794,10 @@ pub(super) use view::tool_access_map_view;
 #[cfg(test)]
 mod tests {
     use super::*;
+    // `super` glob-imports gpui, which also exports an attribute macro named
+    // `test`. Its expansion writes a plain `#[test]`, so an unqualified one
+    // would expand into itself; name the builtin again.
+    use ::core::prelude::v1::test;
 
     #[test]
     fn coder_opens_on_six_calls() {
