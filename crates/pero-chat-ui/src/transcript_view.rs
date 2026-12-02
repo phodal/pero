@@ -6,6 +6,7 @@ use crate::{
     session_artifacts::InlineArtifactAction,
 };
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use pero_agent_ui::{PromptBubble, PromptBubbleStyle};
 use pero_contracts::session_artifact::ArtifactPreviewTarget;
 use gpui_kit::{
     component::{button::*, *},
@@ -110,6 +111,24 @@ impl ChatPanel {
                 })
                 .into_any_element();
         }
+        let body = if user {
+            let radius = px(pero_theme::RADIUS_BUBBLE);
+            PromptBubble::new(
+                body,
+                PromptBubbleStyle {
+                    max_width: relative(0.88).into(),
+                    padding_x: px(pero_theme::SPACE_12),
+                    padding_y: px(pero_theme::SPACE_8),
+                    radius,
+                    lower_right_radius: radius,
+                    background: p.surface_muted,
+                    shadow: Vec::new(),
+                },
+            )
+            .into_any_element()
+        } else {
+            div().child(body).into_any_element()
+        };
         div()
             .id(("message", i))
             .mb(px(pero_theme::SPACE_12))
@@ -126,19 +145,7 @@ impl ChatPanel {
                 !pero_contracts::pull_request::mentions(&message.text).is_empty(),
                 |el| el.child(self.pull_request_chips(&message.text, cx)),
             )
-            .child(
-                div()
-                    .when(user, |el| {
-                        el.self_end()
-                            .max_w(relative(0.88))
-                            .min_w_0()
-                            .px(px(pero_theme::SPACE_12))
-                            .py(px(pero_theme::SPACE_8))
-                            .bg(p.surface_muted)
-                            .rounded(px(pero_theme::RADIUS_BUBBLE))
-                    })
-                    .child(body),
-            )
+            .child(body)
             .when(!message.attached_files.is_empty(), |el| {
                 el.child(
                     div()

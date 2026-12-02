@@ -1,6 +1,7 @@
 //! Keep the existing Host approval next to its tool; retain a fallback for early requests.
 use crate::panel::ChatPanel;
 use gpui_kit::{component::Icon, prelude::*, *};
+use pero_agent_ui::PermissionRequestHeading;
 use pero_theme::{
     ActionKind, Chrome, GHOST_ICON_BUTTON, ICON_GAP, RADIUS_PANEL, SPACE_4, SPACE_8, SPACE_12,
     TYPE_BODY, TYPE_CAPTION, action_button, feedback_actions,
@@ -75,11 +76,8 @@ impl ChatPanel {
                         .flex_1()
                         .flex_basis(relative(0.5))
                         .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .gap(chrome.geo(SPACE_4))
-                        .child(
-                            div()
+                        .child(PermissionRequestHeading {
+                            label: div()
                                 .flex()
                                 .items_center()
                                 .gap(chrome.geo(ICON_GAP))
@@ -90,16 +88,17 @@ impl ChatPanel {
                                         .path("icons/shield.svg")
                                         .size(chrome.text(TYPE_BODY)),
                                 )
-                                .child(self.t("chat.permission")),
-                        )
-                        .when(!matches!(placement, ApprovalPlacement::Tool(_)), |el| {
-                            el.child(
-                                div().whitespace_normal().child(
-                                    crate::tool_ui::display_tool_title(
+                                .child(self.t("chat.permission"))
+                                .into_any_element(),
+                            detail: (!matches!(placement, ApprovalPlacement::Tool(_))).then(|| {
+                                div()
+                                    .whitespace_normal()
+                                    .child(crate::tool_ui::display_tool_title(
                                         permission["toolCall"]["title"].as_str().unwrap_or_default(),
-                                    ),
-                                ),
-                            )
+                                    ))
+                                    .into_any_element()
+                            }),
+                            gap: chrome.geo(SPACE_4),
                         }),
                 )
                 .child(

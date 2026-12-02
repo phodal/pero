@@ -7085,6 +7085,7 @@ dependencies = [
  "js-sys",
  "latex-rust",
  "markdown",
+ "pero-agent-ui",
  "pero-contracts",
  "pero-theme",
  "serde",

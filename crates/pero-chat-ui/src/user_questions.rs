@@ -9,11 +9,13 @@ use gpui_kit::{
     prelude::*,
     *,
 };
+use pero_agent_ui::{DecisionOptionContent, DecisionOptionLayout};
 use pero_contracts::{
     HostCommand,
     project_agent::ProjectQuestion,
     user_questions::{PendingQuestions, QuestionAnswer, QuestionReply, QuestionRequest},
 };
+use pero_theme::{SPACE_4, SPACE_8, TextRole, UiAppearance};
 use serde::Serialize;
 use std::{cell::OnceCell, rc::Rc};
 
@@ -226,7 +228,10 @@ impl ChatPanel {
         let form = chat.user_questions.iter().find(|form| form.batch.request_id == request)?;
         let controls = form.controls(thread, &self.locale, window, cx);
         let valid = form.reply(cx).validate(&form.batch.request).is_ok();
-        let p = pero_theme::UiAppearance::global(cx).palette.clone();
+        let appearance = UiAppearance::global(cx);
+        let p = appearance.palette.clone();
+        let option_title_size = appearance.text(TextRole::Body);
+        let option_description_size = appearance.text(TextRole::Caption);
         let thread = thread.to_owned();
         let request = request.to_owned();
         let scope = format!("{thread}-{request}");
@@ -247,6 +252,11 @@ impl ChatPanel {
                 let thread = thread.clone();
                 let request = request.clone();
                 let selected = form.selected[index].contains(&option_index);
+                let mut label = format!("{}: {}", question.question, option.label);
+                if !option.description.is_empty() {
+                    label.push_str(". ");
+                    label.push_str(&option.description);
+                }
                 let mut choice = div()
                     .flex()
                     .flex_col()
@@ -260,13 +270,36 @@ impl ChatPanel {
                             .outline()
                             .small()
                             .w_full()
+                            .min_w_0()
+                            .h_auto()
+                            .min_h(px(32.))
+                            .px(px(SPACE_8))
+                            .py(px(SPACE_4))
                             .relative()
                             .child(controls.options[index][option_index].probe())
+                            .selected(selected)
+                            .when(selected && !form.submitted, |button| button.bg(p.accent_soft))
                             .toggled(selected)
                             .disabled(form.submitted)
-                            .when(selected, |button| button.icon(IconName::Check))
-                            .label(option.label.clone())
-                            .accessibility_label(format!("{}: {}", question.question, option.label))
+                            .child(DecisionOptionContent {
+                                title: option.label.clone().into(),
+                                description: option.description.clone().into(),
+                                title_size: option_title_size,
+                                title_line_height: option_title_size * 1.4,
+                                title_color: None,
+                                description_size: option_description_size,
+                                description_line_height: option_description_size * 1.4,
+                                description_color: p.text_muted,
+                                layout: DecisionOptionLayout::Wrapped,
+                            })
+                            .child(div().w(px(16.)).flex_none().when(selected, |el| {
+                                el.child(
+                                    self.icon("check")
+                                        .size(px(16.))
+                                        .text_color(if form.submitted { p.text_muted } else { p.text }),
+                                )
+                            }))
+                            .accessibility_label(label)
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 let Some(form) = this
                                     .chats
@@ -301,12 +334,6 @@ impl ChatPanel {
                                 form.error = None;
                                 cx.notify();
                             })),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .text_color(p.text_muted)
-                            .child(option.description.clone()),
                     );
                 if selected && !option.preview.is_empty() {
                     choice = choice.child(

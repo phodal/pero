@@ -733,6 +733,12 @@ LoadPackages 复核不执行 hook、脚本、MCP 或模型请求。“可编译�
 
 结构化问答经过实际 Desktop/GPUI → Host → Runtime/ACP → Agent 的请求与回答路径。`node tests/e2e/user-questions.mjs` 使用真实 Electron 与脚本化 ACP fixture，无真实模型或外部服务；[result.json](../../test-results/user-questions/result.json) 记录 `passed:true`、`errors:[]` 和 10 项检查。实际渲染图为 [浅色](../../test-results/user-questions/answered-light.png)、[深色](../../test-results/user-questions/answered-dark.png)、[窄窗](../../test-results/user-questions/answered-narrow.png)。这属于开发版 L1 证据，不扩大为所有操作系统或签名安装包验收。
 
+2026-12-01，Gallery Decision Card 与普通聊天、项目 Agent 委派问答共用 `DecisionOptionContent`。产品把原来的按钮标签和按钮外说明放进同一个可点击选项，使用 `pero_theme` 的正文、说明及选中颜色，长文案随可用宽度换行。`QuestionForm` 继续管理单选、多选、自由输入和整批提交，按钮保留键盘、辅助功能及禁用状态，选项预览随选择展示。Gallery 保有键帽、推荐标记、固定行数和原有演示时钟。
+
+本地 macOS arm64 的原生窗口完成两次实际 ACP 问答，验证单选切换、多选与自填、回执和关闭。Electron 的 1000px 窗口验证长说明可点击、预览随选择显示及原回答索引。项目 Agent 的主视图提交了子会话的单选和多选，独立子 ACP 会话只收到一次准确回复，Host 的请求和处理回执均对应原子线程，卡片随后关闭。检查了原生勾号、长文案的浅色截图和项目暗色截图。 [原生截图](../../test-results/decision-option/native/native-selected-multiselect-and-other.png) · [窄窗长说明](../../test-results/decision-option/narrow/selected-preview-1000-light.png) · [项目回执](../../test-results/decision-option/project/result.json)
+
+Gallery 窗口验证自动作答、双向翻页、点击后暂停和收起再打开，并查看 Clean 与 Default。Gallery 编译检查、Native/Wasm/Web 构建、42 项 Chat UI 单测和 7 项项目契约测试通过。带 `native` 功能的 Chat UI 单测编译在 `team_board.rs` 的 `#[test]` 宏递归处中止。物理键盘及真实模型留待验证。 [Gallery 点击后暂停](../../test-results/decision-option/gallery/07-clean-paused-after-click.png)
+
 同步 Workflow 只执行所选插件资源清单中的 `workflows/*.js`/`.mjs`，要求绝对 scriptPath 和未变化的文件 digest。CLI 仅在选中这些脚本时解析 Node，默认从 PATH 查找 `node`，可用 `--workflow-node` 指定；当前进程回收支持 macOS/Linux。脚本保留 `export const meta` 和原始 args，支持嵌套 workflow 及 agent、parallel、pipeline、phase、log。agent() 经 RPC 复用 `ClaudeContribution.Invoke`，模型路由、结构化输出、工具限制、审批、取消和会话记录均进入现有 Harness；脚本不取得 provider 凭据。Node VM 不构成 OS sandbox，所选脚本仍属于可信安装代码。
 
 当前 [Workflow 测试](../../harness/go/workflow/workflow_test.go) 使用仓库自有的最小脚本，验证真实工具调用、子代理、结构化输出、嵌套编排与预算。此前用于审查流程验证的第三方脚本副本及其专用集成测试已移除；历史执行记录不代表当前仓库仍包含该回归用例。真实模型的外部插件验收另见 16.16 与 16.22。

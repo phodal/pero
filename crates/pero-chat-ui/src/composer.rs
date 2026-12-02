@@ -11,6 +11,7 @@ use gpui_kit::{
     prelude::*,
     *,
 };
+use pero_agent_ui::StopGlyph;
 use pero_contracts::context::ContextKind;
 use serde_json::json;
 
@@ -472,7 +473,7 @@ impl ChatPanel {
                                                         .p_0(),
                                                     cx,
                                                 )
-                                                .icon(IconName::Square)
+                                                .child(StopGlyph { color: p.text })
                                                 .accessibility_label(self.t("chat.stop"))
                                                 .tooltip(self.t("chat.stop"))
                                                 .on_click(cx.listener(|this, _, _, cx| {

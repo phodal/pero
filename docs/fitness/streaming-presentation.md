@@ -273,3 +273,120 @@ is not reconstructed from prose. Four selectable DSH detail modes and whole-turn
 collapse timing remain outside this body-rendering increment; the existing
 Standard-like process/call disclosures remain. These distinctions must not be
 reported as complete DSH equivalence.
+
+## Shared tool-call heading — 2026-12-01
+
+The old inline heading in `ChatPanel::tool_row` and the Gallery Tool Call Card
+heading now use `pero_agent_ui::ToolCallHeading`. It lays out the icon, labels,
+status and trailing disclosure. Workbench and standalone Product Chat supply
+localized labels and `pero_theme` colors. The existing GPUI Button owns focus and
+activation. ChatPanel still owns each tool's expansion, parameter disclosure,
+result reader and approval placement. The Gallery keeps its scripted data and
+animation.
+
+Verified on macOS 27.2.1 arm64 from `c6705b86` plus the heading migration. The
+Gallery check, Native GPUI build, all Wasm targets, Web and Electron bundles,
+and 42 Chat UI unit tests passed. The Wasm feature tree used the existing GPUI
+backend. Electron `toolcalls.mjs` and `streaming-presentation.mjs` passed with
+the local Host and ACP fixture. The former exercises tool expansion, typed
+results, failure and cancellation. The latter exercises the separate parameters
+disclosure and ACP approval. Inspected the expanded Read row, completion and
+failure statuses and trailing controls in `test-results/toolcalls/expanded.png`
+and the 1000 px dark window in `test-results/toolcalls/narrow.png`.
+
+Standalone Product Chat passed all ten checks on rerun, including opening and
+closing the tool row and continuing a pending approval in an embedded slot. The
+first run passed the tool disclosure checks, then timed out once at the later
+App preparation transition. The rerun had no page errors. Its receipt is at
+`test-results/tool-call-heading/product-chat/result.json`.
+In a 360 × 300 embedded slot, a focused fixture check opened the same tool
+using its trailing chevron and closed it from the row center, then completed
+an ACP approval. Inspected the status and chevron in
+`test-results/tool-call-heading/product-chat/tool-expanded-360-dark.png`.
+
+In a real Native Workbench window, the fixture completed nine calls through
+Host. macOS accessibility button activation opened the process group, opened
+and closed Search, displayed its parameters JSON and result, and opened the
+failed call with its 503 output. The empty cancelled call stayed hidden. The
+accessibility tree exposed the localized action and pressed state. Inspected
+the dark window in `test-results/tool-call-heading/native/toolmatrix-group.png`
+and `toolmatrix-parameters.png` beside the native receipt. Physical keyboard,
+real providers, and signed distributions remain outside these checks.
+
+## Shared composer stop glyph — 2026-12-02
+
+Native Workbench, Electron Workbench and standalone Product Chat use the
+Run Controls preview's `StopGlyph`. It draws a filled 8 px mark in a 16 px
+slot with the product theme foreground. The existing composer button provides
+the localized Stop name, tooltip, keyboard focus and activation. ChatPanel
+targets the selected thread's Host cancellation.
+
+In the real Native Workbench window, a scripted ACP peer streamed a partial
+reply. Activating Stop through macOS accessibility sent exactly one cancel to
+the active ACP session. The visible partial reply was retained. The next Send
+finished on the same thread and rendered the expected reply.
+[Native receipt](../../test-results/run-controls-stop/native/result.json)
+
+Electron clicked the actual Stop button in a 1000 × 788 dark Workbench and in
+a dark 360 × 300 embedded Product Chat. Both recorded `cancelled` followed by
+`end_turn` for a new prompt in the same thread and ACP session. The standard
+Workbench and structured-question suites also passed, including stopping a
+turn with an unanswered question. Native and Wasm builds passed. The checks
+used local ACP fixtures. [Workbench receipt](../../test-results/run-controls-stop/workbench/result.json)
+· [Embedded chat](../../test-results/run-controls-stop/product/running-stop-dark.png)
+
+Gallery's Run Controls keeps the 50 ms script, queue, demo copy and icon assets
+in the preview. Gallery owns the subscribed composer input and its focus.
+`RunControls` renders a snapshot with that field supplied, and emits typed
+events for click, key and scrolling actions. Four preview state tests passed,
+including permission-menu priority over run shortcuts. The existing dismiss
+test now seeds a queued message before checking that it survives dismissal.
+The old and migrated Native Gallery windows both passed Stop, Resume, Retry
+and Dismiss with Clean and Default inspected. The 1,600-pixel Stop glyph crop
+was identical. The window run used pointer activation. The Gallery compilation
+check passed. [Gallery stopped](../../test-results/run-controls-stop/gallery/02-clean-stopped.png)
+· [pixel comparison](../../test-results/run-controls-stop/gallery/pixels.txt)
+
+## Shared permission request heading — 2026-12-02
+
+`PermissionRequestHeading` lays out the request label and optional operation
+details. The Permission Request preview and product `ChatPanel::approval` use
+it. ChatPanel keeps the tool association, footer placement for early and
+previous-turn requests, provider options and their IDs. The product uses the
+existing shield, action tokens and primary emphasis for the first `allow_once`
+option.
+
+Native and Wasm builds passed. In a real 1000 × 900-point Native Workbench
+window, a long early operation wrapped and all actions remained visible.
+Approval associated with the current tool appeared in the process group while
+collapsed and expanded. A request referencing the previous turn appeared above
+the composer. Each click sent one decision to Host, and the same thread
+displayed the matching ACP fixture reply. [Native record](../../test-results/permission-request-reuse/native/result.json)
+· [Expanded tool](../../test-results/permission-request-reuse/native/native-approval-attached-expanded.png)
+
+Electron Workbench at 1000 × 788 and standalone Product Chat in a 360 × 300
+slot preserved the pending request when switching from light to dark. All
+three actions stayed visible alongside the wrapped operation. The ACP fixture
+received `reject`, `always` and `allow` in separate requests, and each turn
+completed. The pending card in the 360 × 300 slot leaves the composer below
+the visible area. [Workbench record](../../test-results/permission-request-reuse/workbench/result.json)
+· [Embedded approval](../../test-results/permission-request-reuse/product/permission-reject-dark.png)
+
+These product checks used macOS development builds from `c4515dcf8` with the
+local migration applied and a local ACP fixture.
+Native dark mode, real providers, screen-reader output and signed builds
+remain unverified for this migration.
+
+Gallery renders `PermissionRequestCard` from a snapshot, a `Look` and a
+typed event callback. The preview owns the 50 ms tick, scripted decisions,
+timed grants, copy and SVGs. The Gallery check and build passed. All three
+preview state tests passed, including click-to-pause and the accelerated
+clock after a manual pause. [State tests](../../test-results/permission-request-reuse/gallery/state-tests.txt)
+
+Both Native Gallery builds showed automatic approval and denial,
+then stopped the script when the viewer changed the decision. Clean recipient
+details expanded and collapsed. In Default, the viewer selected Always,
+denied, reopened, granted one hour and reopened after expiry. The automatic
+denial, both Clean disclosure frames and the Default expiry frame matched
+byte for byte. [Matching frames](../../test-results/permission-request-reuse/gallery/matching-frames.txt)
+· [Default expiry](../../test-results/permission-request-reuse/gallery/11-default-expired.png)

@@ -367,6 +367,39 @@ clearing that edge allows deletion. The deleted row and edited successor
 are read back after restart. No change to checkout or artifact boundaries
 is implied.
 
+### Shared activity counts — 2026-12-02
+
+The Team board header uses the `ActivityCount` layout shared with Running Now.
+The old joined text becomes separate marked counts that can wrap beside the
+existing Refresh action. The labels and colors come from the product locale and
+theme. Counts come from the selected `TeamBoard` snapshot and include tasks
+outside the folded list. A blocked task contributes to pending.
+
+Native Workbench on macOS used the actual Rust Host, Go ACP and a scripted
+loopback model. The open board advanced from one to two pending tasks, then to
+one in progress and one pending, then to one done and one pending. The board
+refreshed automatically, and opening the completed row read its exact task ID
+and revision. The final header, Refresh and task details fit a 1000 × 900 point
+window. [Native receipt](../../test-results/running-now-team-board/native/result.json)
+
+Electron verified separate restored roots, explicit refresh, live changes,
+folding and retained task detail. At 1000 × 788 the visible count advanced from
+7 pending to 1 in progress with 6 pending and then 1 done with 6 pending. Both
+themes kept the completed count visible. The focused Team fixture used the
+existing Host configuration command after the original confirmation gesture
+timed out. [Electron receipt](../../test-results/running-now-team-board/electron/result.json)
+· [dark window](../../test-results/running-now-team-board/electron/team-completed-dark-narrow.png)
+
+The Gallery preview keeps the 50 ms tick, script, labels, icon assets and
+inter-frame sampling. `RunningNow` renders the sampled snapshot and sends
+typed events to Gallery. Native Gallery acceptance exercised pause, resume,
+opening an attention task, collapse and Default reopen. The four preview
+state tests, four Team board state tests, Gallery compilation and Native/Wasm
+Workbench builds passed. With the same task state, the settled Clean header
+and panel were pixel-identical. The settled Default open screenshot was
+byte-identical. [Gallery Default](../../test-results/running-now-team-board/gallery/08-default-open.png)
+· [pixel comparison](../../test-results/running-now-team-board/gallery/pixels.txt)
+
 ## Compaction route and evidence
 
 The Go regression writes a JSONL session, removes the active agent, loads
