@@ -25,7 +25,9 @@ Reuse the existing GPUI task form/detail and Worker page plus Electron/Native ad
 - [x] Electron client creation and Native adapter implementation/build.
 - [x] Actual Native-window client creation and execution acceptance.
 - [x] Locally built macOS arm64 Native DMG, installed copy and bundled Worker.
-- [ ] Public release acceptance and old-client compatibility before rollout.
+- [x] Public v0.1.0 Electron and Native installation acceptance with the standalone Linux Worker and matching control plane.
+- [x] Closed-schema Electron `v0.1.0-dev.20261112` listing and enrollment contract on the current control plane ([#284](https://github.com/phodal/pero/pull/284)).
+- [ ] Verify the control-plane upgrade path for installed v0.1.0 clients, which lose Worker presence and capability defaults on current `master`.
 - [x] Real Desktop creation, target selection, progress and cancellation; inspect light/dark/narrow states.
 
 ## Implementation and verification
@@ -88,3 +90,14 @@ with the same task identity, excluded a compatible spare, showed the chosen
 machine running and displayed `Stopped` after cancellation. The installed
 scenario ran the Worker bundled in the DMG. See the
 [observations, commands and receipts](../fitness/remote-dispatch-verification.md#2026-11-20--native-scoped-task-acceptance-223).
+
+### Public v0.1.0 installation acceptance — 2026-12-02
+
+Both public macOS clients completed the scoped creation, retry, targeted
+execution and cancellation scenario with the public standalone Linux Worker
+and Go/PostgreSQL at the release tag. The Electron check also covered dark and
+narrow windows. On `master` at `c6245536a`, both apps could list and select
+machines by name, but selection no longer supplied the registered workspace
+and Agent. The identity-only default that preserves the older preview client
+omits those fields and presence. Keep this issue open for the version transition
+and see the [release verification record](../fitness/remote-dispatch-verification.md#2026-12-02--public-v010-task-acceptance-223).
