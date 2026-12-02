@@ -331,6 +331,13 @@ fn hue(color: u32) -> Hsla {
     rgba(color).into()
 }
 
+fn stroke_icon(d: &str, vb: f32, size: f32, stroke: f32, color: Hsla) -> AnyElement {
+    let data = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {vb} {vb}" fill="none" stroke="currentColor" stroke-width="{stroke}" stroke-linecap="round" stroke-linejoin="round"><path d="{d}"/></svg>"#
+    );
+    svg().data(data.as_bytes()).size(px(size)).flex_shrink_0().text_color(color).into_any_element()
+}
+
 fn clean_card_shadow() -> Vec<BoxShadow> {
     vec![
         BoxShadow::new(px(0.), px(0.), hue(0x0000000f)).spread_radius(px(0.5)),
@@ -741,7 +748,7 @@ fn part_row(
     index: usize,
     tokens: u32,
     has_items: bool,
-    open: bool,
+    _open: bool,
     swatch: u32,
     clean: bool,
     cx: &mut Context<Gallery>,
@@ -802,9 +809,11 @@ fn part_row(
                             .flex()
                             .items_center()
                             .justify_center()
-                            .line_height(px(16.))
-                            .text_color(hue(if clean { 0x00000072 } else { 0x8f8f8fff }))
-                            .child(if open { "⌃" } else { "⌄" }),
+                            .child(if clean {
+                                stroke_icon("m5 6.75 3 3 3-3", 16., 16., 1.1, hue(0x00000072))
+                            } else {
+                                stroke_icon("m3 4.5 3 3 3-3", 12., 12., 1.4, hue(0x8f8f8fff))
+                            }),
                     )
                 }),
         )
@@ -908,9 +917,15 @@ fn compact_button(
                     )
                     .into_any_element()
             } else if done {
-                "✓".into_any_element()
+                stroke_icon("m2.6 6.3 2.2 2.2 4.6-5", 12., 12., if clean { 1.3 } else { 1.6 }, fg)
             } else {
-                "⇅".into_any_element()
+                stroke_icon(
+                    "M6 1.5v3m0 0L4.6 3.1M6 4.5l1.4-1.4M6 10.5v-3m0 0L4.6 8.9M6 7.5l1.4 1.4M2 6h8",
+                    12.,
+                    12.,
+                    if clean { 1.1 } else { 1.4 },
+                    fg,
+                )
             };
             div()
                 .size(px(12.))
@@ -1008,8 +1023,6 @@ fn file_items(
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .line_height(px(if clean { 24. } else { 22. }))
-                                .text_color(hue(if clean { 0x00000072 } else { 0x8f8f8fff }))
                                 .cursor_pointer()
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     if !this.context_window.removed.contains(item.id) {
@@ -1019,7 +1032,11 @@ fn file_items(
                                     }
                                     cx.notify();
                                 }))
-                                .child("×"),
+                                .child(if clean {
+                                    stroke_icon("m5 5 6 6m0-6-6 6", 16., 16., 1.1, hue(0x00000072))
+                                } else {
+                                    stroke_icon("m2.5 2.5 5 5m0-5-5 5", 10., 10., 1.4, hue(0x8f8f8fff))
+                                }),
                         )
                         .into_any_element(),
                 );
@@ -1076,7 +1093,11 @@ fn footer(
                 cx.notify();
             }))
             .child("New chat")
-            .child("→"),
+            .child(if clean {
+                stroke_icon("M3.5 8h9M9 4.5 12.5 8 9 11.5", 16., 16., 1.1, hue(0x00000072))
+            } else {
+                stroke_icon("M2.5 6h7M6.5 3l3 3-3 3", 12., 12., 1.4, hue(0x404040ff))
+            }),
     )
 }
 
