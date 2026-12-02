@@ -58,10 +58,22 @@ pub(crate) fn install(workbench: &Entity<Workbench>, cx: &mut App) {
 }
 
 impl Render for TerminalPane {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(owner) = self.owner.upgrade() else {
             return div().id("terminal-pane");
         };
+        // The dock owns every shell, so showing this resource with none yet
+        // starts the first one. Any entry point lands on a running terminal.
+        if owner.read(cx).terminal.tabs.is_empty() {
+            let owner = owner.clone();
+            window.defer(cx, move |window, cx| {
+                let _ = owner.update(cx, |this, cx| {
+                    if this.terminal.tabs.is_empty() {
+                        this.open_terminal(window, cx);
+                    }
+                });
+            });
+        }
         let terminal = owner.read(cx).terminal_pane_content(self.owner.clone(), cx);
         div()
             .id("terminal-pane-host")
