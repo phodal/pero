@@ -127,15 +127,26 @@ observed verification in the existing research-project record.
 
 ## Project work briefs
 
-Overview embeds the existing React Insights App below the research goal.
-Electron and Native supply the active saved Project ID through App context.
-The two sections use the same surface and content inset. The embedded brief
-puts its actions beside its heading and lays out the results in one column.
+Overview puts the saved research goal above recent progress and items to
+verify. The existing React Insights App renders those sections on the same
+surface in Electron and Native. A missing goal has one add action. Progress
+uses the saved brief's changes and reported completions. Items to verify
+show its watch items, risks and decisions, with links to existing sources.
 The Host selects the Project's Agent conversations and ordinary conversations
 whose workspace belongs to a single Project. A checkout shared by multiple
 Projects cannot by itself assign a conversation to one of them.
 
-Generate brief starts an App session on explicit request and freezes that
-Project ID in the existing App session binding. The same binding selects the
-latest readable brief after reopening or restarting. Existing brief links
-still open their original publication from the session journal.
+Generate brief uses the saved research goal as context. It starts an App
+session on explicit request and freezes the Project ID in the existing
+binding. The same binding selects the latest readable brief after reopening
+or restarting. Existing brief links open their original publication from
+the session journal.
+
+## Project materials
+
+Materials shows App references and reviewed web excerpts in one list with
+type filters. Clicking a linked record opens its owner. Clicking a web
+excerpt opens the saved content in the project, with the collection reason
+and research question. The capture's local or shared scope follows the
+existing source destination. The Add material picker links existing App
+records or shows how to save from Chrome.

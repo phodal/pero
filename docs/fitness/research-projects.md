@@ -703,3 +703,39 @@ Native build and 92 UI unit tests passed, as did the Wasm UI check, repository
 checks, and the Project Agent Host integration with its scripted loopback
 model. Connected UI checks used fixture responses. Hosted review, delivery
 submission and installed release behavior were outside this run.
+
+## Project overview and materials list — 2026-12-03
+
+Verified `3b1d002cf` with the overview, Insights and materials changes.
+In the macOS Native development window with an isolated profile, inspected
+the Chinese project inspector at 320 points in light mode and at 640 points
+in dark mode. A saved fixture brief showed
+the research goal, progress and items to verify in order, with source
+actions. A second project showed the compact add-goal action and the empty
+progress and verification states.
+
+Combined the former App-reference and web-source sections into one shared
+list surface. Reused the shared section and row components, and moved
+unlinking to the existing dropdown menu component. The list opened with
+two papers, one unrun experiment and one web excerpt. The paper,
+experiment and web-excerpt filters each showed their own records. Opening
+the excerpt showed its saved text, reason and research question. The
+Add material picker exposed the Chrome capture help and the existing
+App catalogs.
+
+Native captures are in `test-results/project-layout-native/`. The Native
+run used fixture research records and a saved brief. Its scope was the
+local development preview.
+
+Electron passed the research-project and project-insights flows. They cover
+type filtering, opening the exact App records, unlinking, preference-save
+recovery, and generation with the saved research goal in the scripted ACP
+request. The Native UI suite passed 96 tests. The Insights app suite passed
+six tests, and its TypeScript check and the repository checks passed.
+
+The review reran both Electron flows after the fixes. A saved brief with
+only a watch item now shows the progress empty state beside its verification
+item. The Materials view shows loading only while a source request is
+pending. If an available scope has yet to load, the view points to Refresh.
+The shared-scope transition was reviewed in code. The Electron test used
+local fixture sources.
