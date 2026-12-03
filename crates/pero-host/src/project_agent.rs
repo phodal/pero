@@ -62,9 +62,29 @@ impl Manager {
     pub(crate) fn poll_project_tools(&mut self) {
         let calls = self.project_tools.as_ref().map(|tools| tools.drain()).unwrap_or_default();
         for call in calls {
-            let result = (|| {
+            let primary = (|| {
                 let primary = self.project_session(&call.thread_id)?;
-                if primary.binding.parent_thread.is_some() {return Err("Only the Project's primary Agent can delegate work".into());}
+                if primary.binding.parent_thread.is_some() {
+                    return Err("Only the Project's primary Agent can use Project tools".into());
+                }
+                Ok(primary)
+            })();
+            let primary = match primary {
+                Ok(primary) => primary,
+                Err(error) => { let _ = call.reply.send(Err(error)); continue; }
+            };
+            if let crate::project_tools::Action::Ontology { request } = call.action {
+                if let Some(apps) = self.apps.clone() {
+                    std::thread::spawn(move || {
+                        let result = crate::project_ontology::agent(&apps, &primary.binding.project_id, request);
+                        let _ = call.reply.send(result);
+                    });
+                } else {
+                    let _ = call.reply.send(Err("Project ontology services are unavailable".into()));
+                }
+                continue;
+            }
+            let result = (|| {
                 if let Some(target) = call.action.target() {
                     let child = self.project_session(target)?;
                     if !primary.binding.owns_child(&call.thread_id, &child.binding) {
