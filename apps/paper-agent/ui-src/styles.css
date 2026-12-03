@@ -56,7 +56,7 @@ html,body,#app{height:100%;margin:0;background:var(--pero-material-chrome)}
 .pa-scientific ul,.pa-scientific ol{padding-inline-start:24px}.pa-scientific blockquote{margin-inline:0;padding-inline-start:16px;color:var(--pero-text-muted)}
 .pa-scientific pre{overflow:auto;padding:14px;background:var(--pero-surface-muted);border:0.5px solid var(--pero-border);border-radius:4px;font:12px/1.7 ui-monospace,monospace;white-space:pre}
 .pa-scientific :not(pre)>code{background:var(--pero-surface-muted);padding:2px 4px;border-radius:3px;font-size:inherit}
-.pa-scientific img{max-width:100%;height:auto}.pa-scientific .katex-display{overflow:auto;padding-block:8px}.pa-scientific .katex{font-size:1.1em}
+.pa-scientific img{max-width:100%;height:auto}
 .pa-scientific .hljs-comment,.pa-scientific .hljs-quote{color:var(--pero-text-muted);font-style:normal}.pa-scientific .hljs-keyword,.pa-scientific .hljs-title{font-weight:700}.pa-scientific .hljs-string,.pa-scientific .hljs-number{color:var(--pero-link)}
 .pa-workbench .pa-inline-citation.pero-ui-button,.pa-workbench .pa-matrix-source.pero-ui-button{display:inline;min-height:0;font:inherit;text-align:start;white-space:normal;padding:2px 4px}
 .pa-workbench .pa-inline-citation.pero-ui-button{font-size:var(--pero-font-caption)}.pa-inline-citation sup{margin-inline-start:3px}.pa-table-scroll:focus-visible{outline:2px solid var(--pero-focus);outline-offset:2px}

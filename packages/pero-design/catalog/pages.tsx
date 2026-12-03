@@ -1,5 +1,5 @@
 import {
-  Button, CanvasHost, createCanvasTheme, Page, Section, Segmented, Table, Text, useCanvasState,
+  Button, CanvasHost, createCanvasTheme, Equation, Page, Section, Segmented, Table, Text, useCanvasState,
 } from '@pero/app-sdk/pages';
 import '@pero/app-sdk/pages.css';
 
@@ -19,6 +19,11 @@ function ReleaseReport() {
     <Section heading="交接条件">
       <Text>窄窗键盘验收通过后可以交接。</Text>
       <Button label="查看待核验项目" onClick={() => setView('pending')} />
+    </Section>
+    <Section heading="数学公式">
+      <Text>注意力分数按键向量维度 <Equation latex="d_k" inline /> 缩放。</Text>
+      <Equation label="缩放点积注意力"
+        latex={String.raw`\operatorname{Attention}(Q,K,V)=\operatorname{softmax}\!\left(\frac{QK^\top}{\sqrt{d_k}}\right)V`} />
     </Section>
   </Page>;
 }

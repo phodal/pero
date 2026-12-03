@@ -23,12 +23,10 @@
     "@embedpdf/plugin-viewport": "2.15.1",
     "@embedpdf/plugin-zoom": "2.15.1",
     "@pero/paper-reader": "file:../../packages/paper-reader",
-    "katex": "0.16.25",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "react-markdown": "10.1.0",
     "rehype-highlight": "7.0.2",
-    "rehype-katex": "7.0.1",
     "remark-gfm": "4.0.1",
     "remark-math": "6.0.0"
   },

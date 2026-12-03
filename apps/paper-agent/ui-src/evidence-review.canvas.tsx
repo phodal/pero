@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useAppContext } from '@pero/app-sdk';
 import { CanvasHost, createCanvasTheme, Page, Section, Select } from '@pero/app-sdk/pages';
-import '@pero/app-sdk/pages.css';
 import './evidence-review.css';
 import type { Translator } from './i18n';
 

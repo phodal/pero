@@ -20,6 +20,7 @@ import { WorkspaceNav, type LibraryScreen } from './workspace-nav';
 import { useLibraryData } from './library-data';
 import { loadShelf, openPaper, saveShelf, statusOf, withStatus, type Shelf, type ShelfFilter } from './shelf';
 import type { EvidenceLocation, FisherNotebookReceipt, Intent, Library, LocalSearchHit, Paper, PdfAnnotation, PdfFocus, PdfReading, PdfSource, SavedDiscovery, StudySummary, PaperResearchSelection, TextFocus, ReaderLocation } from './types';
+import '@pero/app-sdk/pages.css';
 import './styles.css';
 import './workspace.css';
 import './library-papers.css';

@@ -295,7 +295,7 @@ try {
     checks.push('unified results find a saved comparison by report title and open the cited source');
     const turn = await showPaperReport(frame, page, firstReport.intentId);
     await expect(turn.locator('.pa-scientific table')).toBeVisible();
-    await expect(turn.locator('.pa-scientific .katex-display')).toBeVisible();
+    await expect(turn.locator('.pa-scientific math[display="block"]')).toBeVisible();
     await expect(turn.locator('.pa-scientific code .hljs-built_in')).toContainText('print');
     await expect(turn.locator('.pa-matrix td[data-status="missing"]').first()).toContainText('Not provided');
     await frame.getByRole('button', { name: 'Scope Citation evidence 1', exact: true }).click();
