@@ -12,6 +12,7 @@ import '../../app-sdk/src/ui.css';
 import './style.css';
 import { FormsExample } from './forms';
 import { MenusExample } from './menus';
+import { PagesExample } from './pages';
 import { Feedback } from '../../app-sdk/src/components/feedback';
 import { EmptyState } from '../../app-sdk/src/components/empty-state';
 import { EmptyIllustration } from '../../app-sdk/src/components/empty-illustration';
@@ -21,7 +22,7 @@ import { ContentPanesExample } from './content-panes';
 import { Select } from '../../app-sdk/src/components/select';
 import { IconButton } from '../../app-sdk/src/components/icon-button';
 
-const screens = ['窗口与导航', '标签与控件', '标题与列表', '输入与状态', '表单与反馈', '菜单与浮层', '内容区'] as const;
+const screens = ['窗口与导航', '标签与控件', '标题与列表', '输入与状态', '表单与反馈', '菜单与浮层', '内容区', '交互报告'] as const;
 function Catalog() {
   const [screen, setScreen] = useState<string>(screens[0]);
   const [dark, setDark] = useState(false), [collapsed, setCollapsed] = useState(false);
@@ -44,7 +45,7 @@ function Catalog() {
       <Split key={String(collapsed)} storageKey={collapsed ? undefined : 'pero-design-catalog/sidebar'} collapseBelow={560} className="catalog-split">
         <SplitPane id="navigation" size={collapsed ? 56 : 208} min={collapsed ? 56 : 160} resizeLabel="调整侧栏宽度">{nav}</SplitPane>
         <SplitPane id="content" min={280}>
-          <LibraryHeader title={screen} actions={<Button onClick={() => setMessage('组件入口：@pero/app-sdk/ui；布局与状态由调用页面控制。')}>查看用法</Button>}/>
+          <LibraryHeader title={screen} actions={<Button onClick={() => setMessage(screen === '交互报告' ? '页面组件入口为 @pero/app-sdk/pages。' : '组件入口为 @pero/app-sdk/ui。')}>查看用法</Button>}/>
           <main className="catalog-content">
             {screen === '窗口与导航' && <>
               <p className="catalog-muted">窗口栏只放窗口操作、内容标签和全局动作。页面标题由内容区负责。</p>
@@ -55,6 +56,7 @@ function Catalog() {
             {screen === '表单与反馈' && <FormsExample/>}
             {screen === '菜单与浮层' && <MenusExample/>}
             {screen === '内容区' && <ContentPanesExample/>}
+            {screen === '交互报告' && <PagesExample dark={dark}/>}
             {screen === '标签与控件' && <WorkbenchExample/>}
             {screen === '标题与列表' && <>
               <SearchField id="catalog-search" aria-label="搜索论文" placeholder="搜索论文…" value={query} onChange={e => setQuery(e.target.value)}/>

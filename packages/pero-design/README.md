@@ -236,3 +236,17 @@ GPUI 的项目 Agent 复用同一个 `ChatPanel`，中央对话与右侧资料�
 名称和版本控件移至正文上方，避免与固定高度窗口栏重叠。
 
 Shared Chat uses content-width right-aligned user bubbles (up to 88% of the reading column). The Composer rests on one line, grows for multiline text or attachments, and keeps model/stop/send in the input frame. Agent, acknowledged permission, diff and workspace controls remain below it. Bubble radius and neutral navigation wash come from the generated design contract.
+
+## 交互报告与原型
+
+Web App 从 `@pero/app-sdk/pages` 引用 Pages 组件，并加载
+`@pero/app-sdk/pages.css`。在已有 App 主题下，通过 `CanvasHost` 为每份报告绑定稳定的
+`canvasId`，并按 App 外观传入 `createCanvasTheme({ kind })`。组件目录的「交互报告」
+使用这些公开入口。
+
+从其他宿主迁入的页面统一改用 `@pero/app-sdk/pages` 和 `usePageTheme()`。
+
+状态默认留在本次挂载内，需要跨刷新保留时由调用方提供 `storage`。
+资源、实时来源、回复草稿和工作区动作由调用方通过 `CanvasHost` 显式提供。
+这些回调由 App 按现有权限和执行链路接入。Notebook 的已安装 App Canvas 仍使用其
+声明式视图和 Host 回执。

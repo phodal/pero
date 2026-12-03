@@ -601,3 +601,31 @@ Native development build passed; inspected the rebuilt macOS window and verified
 Settings opens its menu and Escape dismisses it. Local before/after captures:
 `target/tabs-review/screenshots/settings-before.png` and `settings-after.png`.
 Electron/Wasm and other font sizes were not re-verified for this follow-up.
+
+## Pages SDK 迁移验收（2026-12-03）
+
+Pero 基线为 `1ca1b6bbc`，包含本次未提交的 Pages 改动。移植来源为
+Showcase Agents `20343a8e850e82b221cdc4fd24d1f6965eccb669`。
+`@pero/app-sdk/pages` 保留 Pages 的报告组件和调用契约，兼容导入通过 App 构建解析到同一模块。
+Pages 的按钮采用共享 App Button。章节、正文和语义色使用 Pero 的设计 token。
+「交互报告」是当前目录消费者，示例数据为静态发布检查记录。
+
+- SDK、组件目录和仓库检查通过。App SDK 套件通过 201 项测试。
+  Showcase 的 79 项 Pages 渲染用例指向 Pero 的入口后全部通过。
+  本机 Cursor 的声明双向比较覆盖 100 个运行时导出和 179 个类型导出。
+- 原样的 Showcase `cursor-pages.canvas.tsx` 通过 Pero App 的 esbuild
+  别名和 Notebook App 的 React 依赖打包，在 Chrome 中由 Diff 切换到待办列表。
+- Chrome 加载了生产构建后的组件目录。检查了 1120px 浅色和 390px 深色截图，
+  报告在两种宽度均可读且无横向溢出。鼠标折叠章节后来源仍可见，
+  Space 可重新展开，Enter 可过滤表格，主题切换保留筛选状态。
+- 本轮浏览器检查覆盖 Web 组件目录和隔离的 App 构建样例。Desktop
+  中的 Agent 产物生成和打开流程、实时来源和宿主动作留待实际调用方接入验证。
+
+### Pero 命名复核（2026-12-03）
+
+Pages 统一使用 `@pero/app-sdk/pages` 和 `usePageTheme()`。移植早期的
+第三方导入映射、主题别名和备用品牌调色板已移除。上面的声明兼容数据属于首次迁移，
+当前发布入口以 Pero 的公开契约为准。样式选择器改为 `pero-page-*` 和 `pero-canvas-*`。
+
+重新编译了组件目录，并在 Chrome 的 1120px 浅色和 390px 深色视口复核了
+报告布局、章节折叠、来源文字、键盘筛选和主题切换。79 项 Pages 渲染测试通过。
