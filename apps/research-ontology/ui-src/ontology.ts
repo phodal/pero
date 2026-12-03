@@ -81,3 +81,12 @@ export type Ontology = { version: number; classes: string[]; relations: Relation
 export type Knowledge = { project: { id: string; title: string }; assertions: Assertion[]; ontology: Ontology };
 
 export const reviewStatus = (row: Assertion): ReviewStatus => row.decision ?? 'needs_review';
+
+export function retainDecisions(previous: Knowledge | null, loaded: Knowledge): Knowledge {
+  if (previous?.project.id !== loaded.project.id) return loaded;
+  const decisions = new Map(previous.assertions.map(row => [row.id, row.decision]));
+  return { ...loaded, assertions: loaded.assertions.map(row => {
+    const decision = decisions.get(row.id);
+    return !row.decision && decision ? { ...row, decision } : row;
+  })};
+}

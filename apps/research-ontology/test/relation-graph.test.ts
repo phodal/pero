@@ -1,17 +1,18 @@
 import { deepStrictEqual, strictEqual } from 'node:assert';
 import { test } from 'node:test';
-import type { Assertion, Triple } from '../ui-src/ontology.ts';
+import { retainDecisions, type Assertion, type Knowledge, type Triple } from '../ui-src/ontology.ts';
 import { instanceGraph, schemaGraph } from '../ui-src/relation-graph.ts';
 
+const triple: Triple = {subject: 'A', subjectType: 'method', predicate: 'uses', object: 'B', objectType: 'method'};
+const assertion = (id: string, triple: Triple, decision?: Assertion['decision']): Assertion => ({
+  id, triple, decision,
+  evidence: {
+    title: 'Source', quote: id,
+    source: {paperId: 'paper', paperRevision: 'revision', documentId: 'pdf', fileDigest: 'digest', page: 1, startLine: 1, endLine: 1},
+  },
+});
+
 test('a directed typed relation owns every assertion with the same triple', () => {
-  const triple: Triple = {subject: 'A', subjectType: 'method', predicate: 'uses', object: 'B', objectType: 'method'};
-  const assertion = (id: string, triple: Triple, decision?: Assertion['decision']): Assertion => ({
-    id, triple, decision,
-    evidence: {
-      title: 'Source', quote: id,
-      source: {paperId: 'paper', paperRevision: 'revision', documentId: 'pdf', fileDigest: 'digest', page: 1, startLine: 1, endLine: 1},
-    },
-  });
   const {edges} = instanceGraph([
     assertion('first quote', triple, 'accepted'),
     assertion('second quote', triple, 'rejected'),
@@ -24,6 +25,17 @@ test('a directed typed relation owns every assertion with the same triple', () =
   strictEqual(edges[0].status, 'mixed');
   strictEqual(edges[0].rejected, false);
   deepStrictEqual(edges[0].assertions.map(row => row.id), ['first quote', 'second quote']);
+});
+
+test('an older snapshot cannot erase a completed review', () => {
+  const previous: Knowledge = {
+    project: {id: 'project', title: 'Research Project'}, ontology: {version: 1, classes: ['method'], relations: []},
+    assertions: [assertion('first', triple, 'accepted')],
+  };
+  const loaded = {...previous, assertions: [assertion('first', triple), assertion('second', triple)]};
+  deepStrictEqual(retainDecisions(previous, loaded).assertions.map(row => row.decision), ['accepted', undefined]);
+  const other = {...loaded, project: {id: 'other', title: 'Other Project'}};
+  strictEqual(retainDecisions(previous, other), other);
 });
 
 test('same-type schema relations only connect each class to itself', () => {

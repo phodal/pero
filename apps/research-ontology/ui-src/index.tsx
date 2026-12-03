@@ -5,7 +5,7 @@ import {
   Tabs, TabsContent, TabsList, TabsTrigger,
 } from '@pero/app-sdk/ui';
 import { GraphWorkspace } from './instance-graph';
-import { messages, type Assertion, type Decision, type Knowledge, type PaperSource } from './ontology';
+import { messages, retainDecisions, type Assertion, type Decision, type Knowledge, type PaperSource } from './ontology';
 import { SchemaWorkspace } from './schema';
 import './styles.css';
 
@@ -50,7 +50,7 @@ function OntologyWorkspace({ projectId }: { projectId: string }) {
     setLoading(true);
     setError('');
     void projectRequest<Knowledge>({ operation: 'view', projectId })
-      .then(result => { if (current) setKnowledge(result); })
+      .then(result => { if (current) setKnowledge(previous => retainDecisions(previous, result)); })
       .catch(reason => { if (current) setError(reason instanceof Error ? reason.message : String(reason)); })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
