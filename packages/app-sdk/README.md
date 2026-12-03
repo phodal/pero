@@ -68,6 +68,11 @@ SDK 源码生成，通过 Go 服务原有的浏览器入口加载。
 SDK 仓库中的 [pero-pages](skills/pero-pages/SKILL.md) 提供组件参考、编写示例和
 Web App / 独立预览接入步骤。
 
+`@pero/app-sdk/pages` 的 `Equation` 可直接接收 LaTeX。
+`<Equation latex={String.raw`\frac{1}{\sqrt{n}}`} />` 显示独立公式，
+`<Equation latex="d_k" inline />` 显示行内公式。把公式正文传给 `latex`，
+并通过 `@pero/app-sdk/pages.css` 加载块级公式的布局样式。
+
 ## 样式目录
 
 CSS 源文件放在所属模块的 `styles/` 下。共享控件用 `ui/styles`，报告和

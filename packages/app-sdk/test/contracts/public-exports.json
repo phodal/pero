@@ -190,6 +190,7 @@
     "./pages": [
       "Button",
       "CanvasHost",
+      "Equation",
       "Page",
       "Section",
       "Table",

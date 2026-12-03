@@ -377,6 +377,14 @@
 .pero-page-watch-body { flex: 1 1 160px; min-inline-size: 0; overflow-wrap: anywhere; }
 .pero-page-watch-body p { color: var(--canvas-muted, #515861); }
 .pero-page-equation { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; align-items: center; font: 18px/1.35 Georgia, serif; padding-block: 6px; }
+.pero-page-math-display { margin: 0; min-inline-size: 0; }
+.pero-page-math-body {
+  box-sizing: border-box;
+  inline-size: max-content;
+  min-inline-size: 100%;
+  padding: 6px 4px;
+  text-align: center;
+}
 .pero-page-fraction, .pero-page-sum { display: inline-grid; text-align: center; vertical-align: middle; }
 .pero-page-fraction > span:first-child { border-block-end: 1px solid currentColor; }
 .pero-page-radical > span { border-block-start: 1px solid currentColor; }

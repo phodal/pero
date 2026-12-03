@@ -47,6 +47,7 @@
     "@radix-ui/react-tabs": "1.1.22",
     "@radix-ui/react-toggle-group": "1.2.1",
     "@tanstack/react-table": "8.21.3",
+    "katex": "0.19.1",
     "lucide-react": "1.59.0",
     "react-aria-components": "1.22.1",
     "uplot": "1.6.32",

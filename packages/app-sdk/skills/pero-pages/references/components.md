@@ -35,7 +35,8 @@ Import these components from `@pero/app-sdk/pages`. The tables explain when to u
 | What is the trend or relationship? | `LineChart` takes `points` and a `ceiling` and supports extra `lines`. `Scatter` uses numeric `x` and `y`, with optional series and point sizes. |
 | When or where are values high? | `Heatmap` uses row and column labels with a value matrix. `CalendarHeatmap` maps dates to values. `DayView`, `WeekView`, and `MonthView` show events. Use ISO date strings and express time-of-day positions in hours. |
 | How are these objects related? | `Diagram` uses stable node IDs and edges. `Sequence` uses actors, messages, and notes to show order. `Matrix2x2` compares two dimensions and `Venn` explains overlap. |
-| How do I express a custom relationship or formula? | `computeDAGLayout` calculates dependency positions and `SvgArrow` draws connections inside SVG. `Equation` groups a formula with `Frac`, `Pow`, `Paren`, `Sum`, and `Sqrt` for its parts. |
+| How do I express a custom relationship? | `computeDAGLayout` calculates dependency positions and `SvgArrow` draws connections inside SVG. |
+| How do I display a formula? | Pass the LaTeX body to `<Equation latex={source} />` for a displayed equation or set `inline` inside prose. Use `String.raw` for literal commands with backslashes. Add a short `label` when the formula needs a descriptive name. `Frac`, `Pow`, `Paren`, `Sum`, and `Sqrt` compose JSX formulas through `Equation` children. |
 
 Align every series to the label positions. Choose an interpretable range, give units, and explain any clipping or omissions.
 

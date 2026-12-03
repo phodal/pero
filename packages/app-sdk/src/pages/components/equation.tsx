@@ -1,7 +1,34 @@
 import { Children, type JSX, type ReactNode } from "react";
+import katex from "katex";
+import { OverflowX } from "./overflow-x.js";
 
-export interface EquationProps { label?: string; children?: ReactNode }
-export function Equation({ label, children }: EquationProps): JSX.Element | null {
+export interface EquationProps {
+  label?: string;
+  /** LaTeX body, without math delimiters. Takes precedence over JSX children. */
+  latex?: string;
+  inline?: boolean;
+  children?: ReactNode;
+}
+
+export function Equation({ label, latex, inline, children }: EquationProps): JSX.Element | null {
+  if (latex !== undefined) {
+    if (!latex.trim()) return null;
+    const math = { __html: katex.renderToString(latex, {
+      displayMode: !inline,
+      output: "mathml",
+      trust: false,
+      throwOnError: false,
+      strict: "error",
+      maxExpand: 1000,
+      maxSize: 20,
+    }) };
+    return inline ? <span className="pero-page-math" role={label ? "math" : undefined} aria-label={label} dangerouslySetInnerHTML={math} />
+      : <figure className="pero-page-math-display">
+          <OverflowX label={label ?? latex}>
+            <div className="pero-page-math-body" dangerouslySetInnerHTML={math} />
+          </OverflowX>
+        </figure>;
+  }
   if (Children.count(children) === 0) return null;
   return <figure className="pero-page-equation" aria-label={label}>{children}</figure>;
 }
