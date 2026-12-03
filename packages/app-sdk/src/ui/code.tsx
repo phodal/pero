@@ -4,7 +4,7 @@ import type {CodeEditorProps} from './code-editor-engine';
 import type {CommandLineProps} from './command-line-engine';
 export type {CommandLineProps} from './command-line-engine';
 import type {CodeCompareProps} from './code-compare-engine';
-import './code.css';
+import './styles/code.css';
 export type {CodeViewerProps, CodeViewerLineMark} from './code-viewer-engine';
 export type {CodeEditorProps} from './code-editor-engine';
 export type {CodeCompareProps, CodeCompareSide, CodeCompareBlock, CodeCompareComment} from './code-compare-engine';

@@ -1,6 +1,3 @@
-@import "./pages.css";
-@import "./media-and-widgets.css";
-
 :where([data-canvas-host]) {
   color: var(--canvas-ink, #20242a);
   font: 13px/18px var(--canvas-text-family, var(--canvas-font, system-ui, sans-serif));

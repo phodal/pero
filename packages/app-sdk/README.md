@@ -62,6 +62,16 @@ SDK 实现用 `.ts`，渲染 JSX 的模块用 `.tsx`。公开类型与实现放�
 Protocol Ready 的浏览器入口由 `npm run gen:protocol-harness` 从同一份
 SDK 源码生成，通过 Go 服务原有的浏览器入口加载。
 
+## 样式目录
+
+CSS 源文件放在所属模块的 `styles/` 下。共享控件用 `ui/styles`，报告和
+Canvas 用 `pages/styles`，图表和环境分别用 `chart/styles` 和
+`environments/styles`。主题、结构 token 和字体在 `tokens/styles`。
+
+App 使用 `@pero/app-sdk/pages.css`、`@pero/app-sdk/tokens.css` 和
+`@pero/app-sdk/fonts.css` 加载公开样式表。编辑 token 或需要运行时注入的
+CSS 后，运行 `npm run gen:design` 更新生成文件。图表的 uPlot 样式来自锁定的 npm 依赖。
+
 ## 组件分层
 
 `/ui` 是自有样式的控件库。不另开包，也不使用 Tailwind、`cva` 或 `cn()`。颜色、
@@ -180,6 +190,7 @@ context，并将它冻结到 Run。普通交互式 App 不需要声明准备方�
 npm run typecheck --workspace @pero/app-sdk
 npm test --workspace @pero/app-sdk
 node scripts/build/app-sdk-tokens.mjs --check
+node scripts/build/app-sdk-styles.mjs --check
 node --test scripts/build/apps.test.mjs
 node tests/e2e/app-sdk.mjs
 node tests/contracts/app-agent-runs.mjs

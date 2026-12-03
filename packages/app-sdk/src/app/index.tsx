@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import themes from '../../../../web/src/theme.generated.json';
-import '../ui/ui.css';
+import '../ui/styles/index.css';
 import { applyAppearance, readAppearance, type AppearanceSnapshot } from '../tokens/appearance';
 import type { AppChatAttachment,AppChatLaunch } from '../surfaces/app-chat';
 export type { AppChatAttachment,AppChatLaunch } from '../surfaces/app-chat';

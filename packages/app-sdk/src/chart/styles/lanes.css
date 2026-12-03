@@ -1,0 +1,11 @@
+
+[data-pero-lanes]{--pero-lane-text:var(--pero-text,#172536);--pero-lane-muted:var(--pero-text-muted,#4A5C6E);--pero-lane-accent:var(--pero-chart-1,#3B6FD8);--pero-lane-select:var(--pero-domain-app-sdk-pero-lane-select, rgba(88,211,192,.12));color:var(--pero-lane-text);font:12px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
+[data-pero-lanes] .pero-lane{margin-bottom:var(--pero-spacing-2)}
+[data-pero-lanes] .pero-lane__head{display:flex;gap:var(--pero-spacing-3);align-items:baseline;flex-wrap:wrap;min-height:18px}
+[data-pero-lanes] .pero-lane__title{font-weight:var(--pero-font-weight-semibold, 600)}
+[data-pero-lanes] .pero-lane[data-primary=true] .pero-lane__title{color:var(--pero-lane-accent)}
+[data-pero-lanes] .pero-lane__readout{margin-left:auto;font:12px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--pero-lane-muted);font-variant-numeric:tabular-nums}
+[data-pero-lanes] .pero-lane__note{font-size:var(--pero-font-caption);color:var(--pero-lane-muted)}
+[data-pero-lanes] .pero-lane[data-error=true] .pero-lane__note{color:var(--pero-danger,#a62f41)}
+[data-pero-lanes] .uplot{font-family:inherit}
+[data-pero-lanes] .u-select{background:var(--pero-lane-select)}

@@ -1,4 +1,4 @@
-import { TOKENS_CSS } from "./tokens-css.ts";
+import { TOKENS_CSS } from "./styles/embedded.generated.ts";
 import { applyDevStyle } from "./themes.ts";
 
 /**

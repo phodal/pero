@@ -18,7 +18,7 @@ before(async () => {
       import { Button } from './src/ui/button';
       import { SearchField, SidebarRow } from '../pero-design/src/components';
       import { Tabs, TabsList, TabsTrigger } from './src/ui/tabs';
-      import './src/ui/ui.css';
+      import './src/ui/styles/index.css';
       createRoot(document.getElementById('app')).render(<>
         <Button>Before form</Button>
         <form>

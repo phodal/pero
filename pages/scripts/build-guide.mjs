@@ -41,7 +41,7 @@ export function buildGuide(root, output, escapeHtml) {
   }
 
   const styles = [
-    'packages/app-sdk/src/tokens/appearance.css',
+    'packages/app-sdk/src/tokens/styles/appearance.generated.css',
     'packages/pero-design/src/tokens.generated.css',
     'pages/src/guide.css',
   ].map((file) => fs.readFileSync(path.join(root, file), 'utf8')).join('\n');

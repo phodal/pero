@@ -14,14 +14,14 @@
     "./ui": "./src/ui/index.tsx",
     "./chart": "./src/chart/index.tsx",
     "./pages": "./src/pages/index.ts",
-    "./pages.css": "./src/pages/style.css",
-    "./tokens.css": "./src/tokens/tokens.css",
-    "./tokens-css": "./src/tokens/tokens-css.ts",
+    "./pages.css": "./src/pages/styles/index.css",
+    "./tokens.css": "./src/tokens/styles/index.css",
+    "./tokens-css": "./src/tokens/styles/embedded.generated.ts",
     "./themes": "./src/tokens/themes.ts",
     "./client": "./src/app/client.tsx",
     "./core": "./src/host-client/core.ts",
     "./surface": "./src/surfaces/surface.ts",
-    "./fonts.css": "./src/tokens/fonts.css"
+    "./fonts.css": "./src/tokens/styles/fonts.css"
   },
   "peerDependencies": {
     "react": ">=19",

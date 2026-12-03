@@ -3,7 +3,7 @@ import { useAppContext } from '../app/index';
 import { EnvironmentManager } from './workspace';
 import { EnvironmentInspectorAction } from './inspection';
 import type { ScientificMethod } from './view.ts';
-import './styles.css';
+import './styles/index.css';
 
 export type { ScientificMethod } from './view.ts';
 /** Managed local environments; preparation and binding remain Host-owned. */

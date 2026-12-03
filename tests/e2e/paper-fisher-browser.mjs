@@ -49,7 +49,7 @@ try {
   const source = `import React,{useState,useRef} from 'react';import{createRoot}from'react-dom/client';
 import{AppSdkProvider}from'@pero/app-sdk';
 import{PdfViewer}from'${app}/ui-src/pdf-reader';import{messages}from'${app}/ui-src/i18n';
-import '${root}/packages/app-sdk/src/ui/ui.css';import '${app}/ui-src/styles.css';
+import '${root}/packages/app-sdk/src/ui/styles/index.css';import '${app}/ui-src/styles.css';
 const api={get:async path=>{const r=await fetch(path);if(!r.ok)throw Error(await r.text());return r.json();},post:async(path,body)=>{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok)throw Error(await r.text());return r.json();}};
 function App(){const[annotations,setAnnotations]=useState([]);const preserveView=useRef(null);return <PdfViewer document={${JSON.stringify(info.document)}} annotations={annotations} api={api} t={key=>messages[key].en} active readLabel="Read" onSaved={a=>setAnnotations(rows=>[...rows.filter(r=>r.id!==a.id),a])} onMatrixAdded={async()=>{}} onText={()=>{}} chrome={{toolbar:null,preserveView,onNavigate(){},onSave(){}}}/>;}
 createRoot(document.getElementById('root')).render(<AppSdkProvider host={{info:{locale:'en',active:true}}}><App/></AppSdkProvider>);`;

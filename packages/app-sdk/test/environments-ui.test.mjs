@@ -13,7 +13,7 @@ function observation() {
 }
 const response = data => new Response(JSON.stringify(data));
 async function runtime(t) {
-  const env = await createUiRuntime(t, {contents:"export * from './environments/workspace'; export * from './environments/inspection'; export {default as styles} from './environments/styles.css';",resolveDir:resolve(import.meta.dirname,'../src'),cssText:true});
+  const env = await createUiRuntime(t, {contents:"export * from './environments/workspace'; export * from './environments/inspection'; export {default as styles} from './environments/styles/index.css';",resolveDir:resolve(import.meta.dirname,'../src'),cssText:true});
   const {React,dom} = env;
   dom.window.HTMLElement.prototype.scrollIntoView = function () {};
   dom.window.HTMLElement.prototype.getBoundingClientRect = function () {return {x:20,y:60,top:60,left:20,right:220,bottom:90,width:200,height:30,toJSON(){return this;}};};

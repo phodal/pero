@@ -1,4 +1,4 @@
-import { APPEARANCE_PROPERTIES } from './appearance-properties.ts';
+import { APPEARANCE_PROPERTIES } from './styles/appearance-properties.generated.ts';
 // Theme registry and runtime API. A theme is selected by data-theme on <html> (or any
 // subtree root); the generated stylesheet maps it to tokens. data-color-scheme mirrors the
 // theme's declared scheme so code that only cares about light/dark can read one attribute.

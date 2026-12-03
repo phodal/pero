@@ -7,7 +7,7 @@ import { searchKeymap } from '@codemirror/search';
 import { defaultKeymap } from '@codemirror/commands';
 import { MergeView } from '@codemirror/merge';
 import {Split, SplitPane} from './split';
-import './ui.css';
+import './styles/index.css';
 import { tags } from '@lezer/highlight';
 import { cobol } from '@codemirror/legacy-modes/mode/cobol';
 import { mappedCompareLine, mappedCompareBlock } from './code-compare-blocks.ts';
