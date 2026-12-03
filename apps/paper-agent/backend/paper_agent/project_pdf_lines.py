@@ -20,12 +20,13 @@ def project_pdf_lines(store, value):
         raise Invalid('This PDF page has no selectable text', 409)
     start = value.get('startLine')
     end = value.get('endLine')
-    if type(start) is not int:
-        raise Invalid('Choose a PDF source line')
-    end = min(start + 9, len(source.lines)) if end is None else end
-    _, quote = source.range(start, end)
-    if not quote.strip():
-        raise Invalid('Choose source lines containing text')
+    truncated_line = False
+    if end is None:
+        end, quote, truncated_line = source.preview(start)
+    else:
+        _, quote = source.range(start, end)
+        if not quote.strip():
+            raise Invalid('Choose source lines containing text')
     return dict(
         source=dict(kind='paper', paperId=paper.id, paperRevision=paper.content_digest,
                     documentId=document.id, fileDigest=document.file_digest, page=page.number,
@@ -33,4 +34,5 @@ def project_pdf_lines(store, value):
         title=paper.title, quote=quote,
         lines=[dict(line=number, text=line) for number, line in enumerate(SourceText(quote).lines, start)],
         nextLine=end + 1 if end < len(source.lines) else None,
+        truncatedLine=truncated_line,
     )

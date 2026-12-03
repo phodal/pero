@@ -34,6 +34,8 @@ struct PaperPage {
     evidence: Evidence,
     lines: Vec<NumberedLine>,
     next_line: Option<u32>,
+    #[serde(default)]
+    truncated_line: bool,
 }
 
 fn saved_project(settings: &Path, project_id: &str) -> Result<ResearchProject, String> {
