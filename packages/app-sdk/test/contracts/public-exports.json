@@ -187,6 +187,20 @@
       "projectAppChartDocument",
       "seriesStyle"
     ],
+    "./pages": [
+      "Button",
+      "CanvasHost",
+      "Page",
+      "Section",
+      "Table",
+      "TableOfContents",
+      "createCanvasTheme",
+      "refreshSources",
+      "useCanvasAction",
+      "useCanvasState",
+      "usePageTheme",
+      "useSource"
+    ],
     "./ui": [
       "Button",
       "Card",

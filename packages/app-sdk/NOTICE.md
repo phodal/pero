@@ -28,3 +28,9 @@ This package adapts portions of the public API design and protocol behavior from
 The upstream checkout, its build cache and its runtime dependencies are not
 vendored or distributed by Pero. The accompanying license text is in
 `LICENSE-KIROCREW`.
+
+# Pages source provenance
+
+Pages is adapted from the Showcase Agents implementation in `packages/canvas`
+at revision `20343a8e850e82b221cdc4fd24d1f6965eccb669` ([Showcase PR #30](https://github.com/phodal/aiworkforce-showcase-agents/pull/30)).
+The port uses Pero design tokens and the shared Button.
