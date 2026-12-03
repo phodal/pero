@@ -1,22 +1,47 @@
 import React, { useEffect, useRef } from 'react';
-import cytoscape, { type Core, type ElementDefinition } from 'cytoscape';
+import cytoscape, { type Core, type ElementDefinition, type Position } from 'cytoscape';
 import { useAppContext } from '@pero/app-sdk';
 import { Icon, IconButton } from '@pero/app-sdk/ui';
-import type { Assertion, Translate } from './ontology';
+import type { Translate } from './ontology';
+import type { GraphData } from './relation-graph';
 
-const nodeKey = (kind: string, label: string) => JSON.stringify([kind, label]);
-const fitPadding = 54;
 const maxFitZoom = 1.32;
 
 function fit(graph: Core) {
-  graph.fit(undefined, fitPadding);
+  graph.fit(graph.elements().not('.dimmed'), Math.min(54, graph.width() * 0.08, graph.height() * 0.08));
   if (graph.zoom() > maxFitZoom) {
     graph.zoom({level: maxFitZoom, renderedPosition: {x: graph.width() / 2, y: graph.height() / 2}});
   }
 }
 
-export function GraphCanvas({ rows, selected, onSelect, t }: {
-  rows: Assertion[]; selected?: string; onSelect: (id: string) => void; t: Translate;
+function layoutSchema(graph: Core, data: GraphData) {
+  const sources = new Set<string>(), targets = new Set<string>();
+  for (const {source, target} of data.edges) {
+    if (source === target) continue;
+    sources.add(source);
+    targets.add(target);
+  }
+  const columns: string[][] = [[], [], []];
+  for (const {id} of data.nodes) {
+    const sends = sources.has(id), receives = targets.has(id);
+    columns[sends === receives ? 1 : sends ? 0 : 2].push(id);
+  }
+  const occupied = columns.filter(column => column.length > 0);
+  if (occupied.length < 2) {
+    graph.layout({name: 'grid', cols: 3, fit: false, avoidOverlapPadding: 58,
+      boundingBox: {x1: 0, y1: 0, w: 630, h: 240}}).run();
+    return;
+  }
+  const positions: Record<string, Position> = {};
+  occupied.forEach((column, x) => column.forEach((id, y) => {
+    positions[id] = {x: x * 250, y: (y - (column.length - 1) / 2) * 116};
+  }));
+  graph.layout({name: 'preset', positions, fit: false}).run();
+}
+
+export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSelectNode, t }: {
+  data: GraphData; selected?: string; focused?: string; mode?: 'schema';
+  onSelectEdge: (id: string) => void; onSelectNode: (id: string) => void; t: Translate;
 }) {
   const { active } = useAppContext();
   const element = useRef<HTMLDivElement>(null);
@@ -45,18 +70,27 @@ export function GraphCanvas({ rows, selected, onSelect, t }: {
           'text-background-shape': 'roundrectangle', 'min-zoomed-font-size': 7,
         }},
         ...['study', 'method', 'research_domain', 'dataset', 'metric', 'result'].map(kind => ({
-          selector: "node[kind='" + kind + "']", style: {'background-color': color('--ontology-' + kind)},
+          selector: "node[kind='" + kind + "']", style: mode === 'schema'
+            ? {'border-color': color('--ontology-' + kind)} : {'background-color': color('--ontology-' + kind)},
         })),
+        ...(mode === 'schema' ? [{selector: 'node', style: {
+          shape: 'round-rectangle', width: 134, height: 38, 'background-color': surface,
+          'text-valign': 'center', 'text-margin-y': 0, 'text-background-opacity': 0, 'font-size': 13,
+          'text-max-width': '124px',
+        }} as cytoscape.StylesheetJsonBlock] : []),
         {selector: 'edge', style: {
           width: 1.1, opacity: 0.64, 'line-color': muted, 'curve-style': 'bezier',
           'target-arrow-shape': 'triangle', 'target-arrow-color': muted, 'arrow-scale': 0.8,
-          color: text, 'font-size': 10, 'text-background-color': surface, 'text-background-opacity': 0.96,
+          color: text, 'font-size': 12, 'text-background-color': surface, 'text-background-opacity': 0.96,
           'text-background-padding': '3px', 'text-background-shape': 'roundrectangle', 'min-zoomed-font-size': 7,
         }},
         {selector: 'edge[rejected]', style: {'line-style': 'dashed'}},
-        {selector: 'edge[labelVisible], edge.current', style: {label: 'data(label)'}},
+        {selector: 'edge[labelVisible], edge.neighbor, edge.current', style: {label: 'data(label)'}},
+        {selector: '.dimmed', style: {opacity: 0.14}},
+        {selector: 'edge.dimmed', style: {label: ''}},
         {selector: 'edge.current', style: {opacity: 1, width: 2.2, 'line-color': accent, 'target-arrow-color': accent}},
         {selector: 'node.current', style: {'border-color': accent, 'border-width': 3}},
+        {selector: 'node.focused', style: {'border-color': accent, 'border-width': 4, 'z-index': 4}},
       ]);
     };
     applyTheme();
@@ -78,22 +112,22 @@ export function GraphCanvas({ rows, selected, onSelect, t }: {
       cy.destroy();
       graph.current = null;
     };
-  }, [active]);
+  }, [active, mode]);
 
   useEffect(() => {
     const cy = graph.current;
     if (!cy) return;
 
-    const nodes = new Map<string, ElementDefinition>();
-    const edges: ElementDefinition[] = rows.map(({ id, triple, decision }) => {
-      const source = nodeKey(triple.subjectType, triple.subject), target = nodeKey(triple.objectType, triple.object);
-      for (const [nodeId, kind, label] of [[source, triple.subjectType, triple.subject], [target, triple.objectType, triple.object]]) {
-        nodes.set(nodeId, {data: {id: nodeId, label, kind}});
-      }
-      return {data: {id, source, target, label: t(triple.predicate),
-        ...(decision === 'rejected' ? {rejected: true} : {}), ...(rows.length <= 8 ? {labelVisible: true} : {})}};
-    });
-    const elements = [...nodes.values(), ...edges];
+    const showEdgeLabels = mode === 'schema'
+      ? new Set(data.edges.map(edge => edge.predicate)).size > 1 && data.edges.length <= 12
+      : data.edges.length <= 8;
+    const elements: ElementDefinition[] = [
+      ...data.nodes.map(node => ({data: {...node}})),
+      ...data.edges.map(({id, source, target, predicate, evidenceCount, rejected}) => ({data: {
+        id, source, target, label: evidenceCount && evidenceCount > 1 ? t('graphEdgeLabel', {predicate: t(predicate), count: evidenceCount}) : t(predicate),
+        ...(rejected ? {rejected: true} : {}), ...(showEdgeLabels ? {labelVisible: true} : {}),
+      }})),
+    ];
     const topologyChanged = cy.elements().length !== elements.length || elements.some(entry => cy.getElementById(entry.data.id!).empty());
     cy.batch(() => {
       if (topologyChanged) {
@@ -108,40 +142,49 @@ export function GraphCanvas({ rows, selected, onSelect, t }: {
       }
     });
     if (topologyChanged) {
-      cy.layout({name: 'cose', animate: false, fit: false, nodeDimensionsIncludeLabels: true,
-        idealEdgeLength: () => 106, nodeRepulsion: () => 6800, componentSpacing: 100,
-      }).run();
+      if (mode === 'schema') {
+        layoutSchema(cy, data);
+      } else {
+        cy.layout({name: 'cose', animate: false, fit: false, nodeDimensionsIncludeLabels: true,
+          idealEdgeLength: () => 100, nodeRepulsion: () => 6200, componentSpacing: 80}).run();
+      }
       fit(cy);
     }
-  }, [active, rows, t]);
+  }, [active, data, mode, t]);
 
   useEffect(() => {
     const cy = graph.current;
     if (!cy) return;
-    const edge = cy.getElementById(selected ?? '');
-    cy.elements('.current').removeClass('current');
+    const edge = cy.getElementById(selected ?? ''), node = cy.getElementById(focused ?? '');
+    cy.elements().removeClass('current focused neighbor dimmed');
+    if (node.isNode()) {
+      const neighborhood = node.closedNeighborhood();
+      cy.elements().difference(neighborhood).addClass('dimmed');
+      node.connectedEdges().addClass('neighbor');
+      node.addClass('focused');
+    }
     edge.addClass('current');
     if (edge.isEdge()) edge.connectedNodes().addClass('current');
     const tap = (event: cytoscape.EventObject) => {
       const item = event.target;
-      const target = item.isEdge() ? item : item.connectedEdges().first();
-      if (target.nonempty()) onSelect(target.id());
+      if (item.isEdge()) onSelectEdge(item.id());
+      else onSelectNode(item.id());
     };
     cy.on('tap', 'node, edge', tap);
     return () => { cy.off('tap', 'node, edge', tap); };
-  }, [active, onSelect, rows, selected]);
+  }, [active, data, focused, mode, onSelectEdge, onSelectNode, selected]);
 
   const zoom = (factor: number) => {
     const cy = graph.current;
     if (!cy) return;
     cy.zoom({level: cy.zoom() * factor, renderedPosition: {x: cy.width() / 2, y: cy.height() / 2}});
   };
-  const kinds = [...new Set(rows.flatMap(({triple}) => [triple.subjectType, triple.objectType]))];
+  const kinds = [...new Set(data.nodes.map(node => node.kind))];
 
-  return <section className="ontology-graph" aria-label={t('canvas')}>
-    <div className="ontology-legend" aria-label={t('legend')}>
+  return <section className="ontology-graph" aria-label={t(mode === 'schema' ? 'schemaCanvas' : 'canvas')}>
+    {mode !== 'schema' && <div className="ontology-legend" aria-label={t('legend')}>
       {kinds.map(kind => <span className="ontology-type" key={kind}><span className="ontology-dot" data-kind={kind}/>{t(kind)}</span>)}
-    </div>
+    </div>}
     <div ref={element} className="ontology-canvas" data-graph aria-hidden="true"/>
     <div className="ontology-view-controls">
       <IconButton label={t('zoomIn')} onClick={() => zoom(1.2)}><Icon name="plus"/></IconButton>
