@@ -48,7 +48,7 @@ embedded HTML/table scrolling and refreshed Reviews ran without a panic.
 Full command receipts,
 screenshot observations, stale legacy harness and scope limits are recorded in
 [verification](../fitness/pull-request-view.md). The full reference matrix is
-[Cursor content views](../../research_notes/cursor-content-view-capabilities.md).
+[Cursor content views](../research/cursor-content-view-capabilities.md).
 
 ## Continuous reading layout — 2026-11-13
 

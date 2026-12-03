@@ -2,8 +2,8 @@
 
 2026-11-07, macOS arm64 development builds. Base `master` is `1f61064d`;
 implementation is on `codex/pull-request-view`. Research:
-[Cursor PR View](../../research_notes/cursor-pr-view-implementation.md) and
-[all 22 registered content kinds](../../research_notes/cursor-content-view-capabilities.md).
+[Cursor PR View](../research/cursor-pr-view-implementation.md) and
+[all 22 registered content kinds](../research/cursor-content-view-capabilities.md).
 
 ## Delivered behavior
 

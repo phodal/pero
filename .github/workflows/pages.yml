@@ -181,7 +181,7 @@ jobs:
         run: |
           rm -rf site
           mkdir -p site
-          rsync -a --exclude '.DS_Store' docs/ site/
+          rsync -a --exclude '.DS_Store' --exclude '/research/' docs/ site/
           rm -rf site/workbench
           mkdir -p site/workbench
           # Full Noto files are font-build inputs. The workbench embeds the faces it draws.

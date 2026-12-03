@@ -261,7 +261,9 @@ pero/
 │   ├── exec-plans/
 │   ├── fitness/
 │   ├── index.html           # 生成的中文原型
-│   └── issues/
+│   ├── issues/
+│   └── research/            # 产品、交互与技术调研
+├── environments/            # Linux Desktop 镜像与启动脚本
 ├── experiments/             # 试验记录，不是产品运行时
 ├── harness/
 │   ├── examples/
@@ -287,10 +289,11 @@ pero/
 ├── patches/                 # GPUI 依赖补丁
 ├── products/                # 工作台与独立产品交付配置
 ├── protocol/                # TypeSpec 契约
-├── research_notes/
 ├── resources/               # 应用图标与标志
 ├── scripts/                 # 仓库工具链
 ├── server/                  # Go 控制面（module github.com/phodal/pero/server）
+├── shell/                   # 跨设备研究工作台
+├── skills/                  # Pero Agent 技能
 ├── spec/                    # 设计 token 与组件契约（design.tsp）
 ├── tests/                   # 契约、构建与桌面验收
 ├── use/
@@ -301,11 +304,11 @@ pero/
 
 `apps/connectors` 呈现 Workbench 管理界面，`packages/connectors` 持有连接器领域以及 connect、probe、OAuth 转移，`use/connectors/worker` 作为独立 Rust MCP worker 持有协议连接与子进程生命周期，Electron 保管加密凭据，Rust Host 准入 `/host/connectors`，这些都是实际工作（[ADR 0025](adr/0025-connectors-app.md)）。
 
-没有顶层 `environments/`：`apps/environments` 是软件观察和本地准备界面并把探测交给 Rust Host，`server/internal/environments` 负责 Kubernetes 资源的绑定、供给与释放且不授予 Agent 执行，`harness/go/environmentservice` 监督显式拉起并活过单次 Agent 进程的服务进程组，科学环境的匹配与 Use 转移在 `crates/pero-runtime/src/environments`，使用记录在 `crates/pero-runtime/src/environment_use_store`（[ADR 0029](adr/0029-ai4s-environments.md)）。
+顶层 `environments/linux-desktop` 提供桌面镜像与启动脚本。`apps/environments` 是软件观察和本地准备界面并把探测交给 Rust Host，`server/internal/environments` 负责 Kubernetes 资源的绑定、供给与释放且不授予 Agent 执行，`harness/go/environmentservice` 监督显式拉起并活过单次 Agent 进程的服务进程组，科学环境的匹配与 Use 转移在 `crates/pero-runtime/src/environments`，使用记录在 `crates/pero-runtime/src/environment_use_store`（[ADR 0029](adr/0029-ai4s-environments.md)）。
 
 `harness/go` 是独立于 `server` 的 Go module（`github.com/phodal/pero/harness/go`，`go.mod` 声明 Go 1.25.0，`server` 声明 Go 1.24，仓库没有 `go.work`），提供 Agent loop 和 `cmd/pero-agent-acp` 的 ACP stdio 入口，模块内部把 `github.com/phodal/pero/harness/go/runtime` 别名为 `point`，这个名字是遗留，不是另一个 module。
 
-早期草图里的 `contracts/`、`cloud/`、`daemon/`、`environments/`、`delivery/` 没有建成，不要创建这些目录，对应职责今天在 `server/`、`crates/pero-host`、`harness/go` 和 `use/`。
+早期草图里的 `contracts/`、`cloud/`、`daemon/`、`delivery/` 没有建成，不要创建这些目录，对应职责今天在 `server/`、`crates/pero-host`、`harness/go` 和 `use/`。
 
 ## 语言与技术栈
 

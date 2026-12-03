@@ -91,4 +91,4 @@ Chat、ContentReader、PR 描述/评审和上下文引用均经同一 Workbench 
 [剩余内容视图实现](cursor-remaining-content-views.md)。Canvas 分享、持续远端桌面、
 机器指标和语音记录仍然没有生产来源，没有为它们添加空页。
 
-验证与未覆盖范围见 [PR 内容页验收](../docs/fitness/pull-request-view.md)。
+验证与未覆盖范围见 [PR 内容页验收](../fitness/pull-request-view.md)。
