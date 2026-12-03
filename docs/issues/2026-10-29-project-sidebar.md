@@ -102,7 +102,7 @@ an application/service release. GitHub issue #14 remains open for integration/re
 
 Screenshots and fixture snapshots are in `test-results/sidebar/` and
 `test-results/apps/`. Visual comparison and boundaries are in
-[design-qa.md](../../design-qa.md). These are L0/L1 development checks, not
+`test-results/sidebar/design-qa.md`. These are L0/L1 development checks, not
 packaged Desktop, production or real remote-compute acceptance.
 
 
