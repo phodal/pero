@@ -21,6 +21,7 @@ mod research_assets;
 mod capability_wire_host;
 mod project_resources;
 mod project_sources;
+mod project_ontology;
 mod project_tools;
 mod notebook_projects;
 mod paper_reproduction;

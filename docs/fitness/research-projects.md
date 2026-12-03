@@ -739,3 +739,70 @@ item. The Materials view shows loading only while a source request is
 pending. If an available scope has yet to load, the view points to Refresh.
 The shared-scope transition was reviewed in code. The Electron test used
 local fixture sources.
+
+## Project ontology (2026-12-03)
+
+The PDF prototype's typed graph, schema and evidence inspector moved to
+Project → Materials → Ontology. The view uses the same App SDK tabs, badges
+and review controls. The Host stores assertions and review decisions by
+Project ID. Paper provides exact quotations and opens the pinned PDF and
+page. Existing prototype data stays under its original Paper profile path.
+
+Verified `ad54bb17d` plus these changes on macOS arm64 with an isolated
+Electron profile, the Rust Host and Paper's Python backend. The Project MCP
+test used a scripted ACP adapter and an imported public PDF. It checked
+exact quote recovery, replay, invalid types and digests, and denial when the
+Paper belongs to a different project's materials. The desktop opened the
+schema and graph from Materials, followed an evidence link to page 1,
+recorded both review decisions, switched projects, and refreshed the saved
+graph with Paper disabled. Inspected the light graph and schema and the
+dark graph at the narrower window size.
+
+A separate run used the MCP skill instructions and local `qwen2.5:3b`
+through the QA ACP adapter. It generated a pending, typed evaluation
+assertion from lines 10–11 of the abstract of DOI `10.1039/d5dd00275c`.
+The result covers that model response, source location and typed storage.
+Review of semantic support remains a user decision.
+
+The structure navigator follows the class and relation views in
+[Protégé](https://protegeproject.github.io/protege/views/class-hierarchy/) and
+[VocBench](https://vocbench.uniroma2.it/doc/user/data_view.jsf). The graph
+uses [Cytoscape.js](https://js.cytoscape.org/), the renderer used by the
+cloned [PaperTrail](https://github.com/abs768/PaperTrail). The review layout
+follows the list, canvas and inspector in the cloned
+[Interactive Ontology Builder](https://github.com/sadmad/interactive-ontology-builder).
+
+The updated Electron flow verifies class filtering, relationship constraints,
+canvas zoom, drag and edge selection, search and review filters, source
+navigation, persisted decisions, and isolation. The narrow dark check also
+verifies that resize keeps the nodes within the canvas and that their labels
+follow the current theme. The inspected screenshots and
+`industry-desktop-receipt.json` are in
+`/Volumes/P7/tmp/pero-project-ontology.gZSvB8`. Native passed a compile check.
+The installed Native window and production Agent providers require separate
+runtime verification.
+
+The compact view moves the schema version to the tab tooltip and shows a
+selected relation's constraint in its table row. Review states use icons
+with accessible names, and the evidence link combines the title and page
+range. The Electron rerun covers those controls, source navigation, decisions,
+filters and the narrow dark layout. The same output directory contains the
+compact screenshots and `compact-desktop-receipt.json`.
+
+### Class graph and evidence groups
+
+Schema opens on one relation type and offers the original table in the same
+view. The class graph lays out source and target types and draws same-type
+rules as loops. In the project graph, choosing a node reveals its incoming
+and outgoing neighbors while keeping the camera in place. One directed edge
+represents each typed triple. Its evidence picker preserves each assertion's
+source, quote and review decision.
+
+The two App tests cover directed and typed edge identity, evidence grouping
+and same-type schema rules. An isolated macOS Electron run imported the public
+PDF above and used the scripted ACP adapter to seed four assertions. It
+verified three visible edges, node focus with a stable camera, independent
+reviews of two PDF line ranges, review filtering, navigation to the pinned
+PDF page, the class graph and table, and project isolation. Inspected light
+and narrow dark screenshots. The screenshots and `graph-desktop-receipt.json`
+are under `/Volumes/P7/tmp/pero-ontology-graph-qa.ch0ayC`.

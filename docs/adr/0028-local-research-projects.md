@@ -150,3 +150,16 @@ excerpt opens the saved content in the project, with the collection reason
 and research question. The capture's local or shared scope follows the
 existing source destination. The Add material picker links existing App
 records or shows how to save from Chrome.
+
+## Project ontology
+
+Materials opens the ontology for the selected Research Project. The local
+profile stores assertions and review decisions by stable Project ID. The
+ontology MVP uses a shared v1 schema of concept types and directed relations.
+Projects can open the schema and review saved assertions with Paper disabled.
+
+The primary Project Agent can propose typed assertions through its scoped
+MCP tool. Paper resolves the Project's linked revision and returns the exact
+saved PDF page and line range. Each assertion includes the original quote and
+the PDF identity for reopening the evidence. The Project records acceptance
+or rejection. Paper remains the owner of the original document and reader.

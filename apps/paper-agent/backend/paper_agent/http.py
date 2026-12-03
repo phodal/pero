@@ -249,6 +249,9 @@ def handler(store, secret, literature=None, now=utc_now, pdf_files=None, thumbna
                         record = {"papers": store.paper, "intents": store.intent, "reports": store.report}[kind](identity)
                         return self.reply(200, ArxivPaper.reading_view(record) if kind == 'papers' else record.to_dict())
                 if self.command == "POST":
+                    if path == '/internal/research-pdf-lines':
+                        from .project_pdf_lines import project_pdf_lines
+                        return self.reply(200, project_pdf_lines(store, data))
                     if path == '/api/numeric/extract':
                         return self.reply(201, numeric.extract(data, now()))
                     if path == '/api/numeric/layout':

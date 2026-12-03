@@ -25,6 +25,7 @@ pub(crate) struct Broker {
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum Action {
     List {},
+    Ontology { request: pero_contracts::project_ontology::AgentRequest },
     Delegate {#[serde(default)] agent_id: Option<String>, title: String, prompt: String},
     Followup {thread_id: String, prompt: String},
     Cancel {thread_id: String},
@@ -32,7 +33,7 @@ pub(crate) enum Action {
 impl Action {
     pub fn command(self, primary: &str, default_agent: &str) -> Option<ProjectAgentAction> {
         match self {
-            Self::List {} => None,
+            Self::List {} | Self::Ontology { .. } => None,
             Self::Delegate {agent_id, title, prompt} => Some(ProjectAgentAction::Delegate {
                 thread_id: primary.into(), agent_id: agent_id.unwrap_or_else(|| default_agent.into()), title, prompt,
             }),
@@ -114,9 +115,22 @@ pub(crate) fn serve(address: &str, token: &str, thread: &str) -> io::Result<()> 
                     "request_id":{"type":"string","description":"Stable identity for delegate retries. Use a new ID for new work."},
                     "thread_id":{"type":"string"},"agent_id":{"type":"string"},"title":{"type":"string"},"prompt":{"type":"string"}
                 }}
+            }, {
+                "name":"project_ontology",
+                "description":include_str!("../../../agent/skills/project-ontology/SKILL.md").split_once("\n---\n").map(|(_, body)| body.trim()).unwrap_or("Propose assertions in the current Research Project."),
+                "inputSchema":{"type":"object","additionalProperties":false,"required":["operation"],"properties":{
+                    "operation":{"enum":["list","page","propose"]},
+                    "paperId":{"type":"string"},"documentId":{"type":"string"},"fileDigest":{"type":"string"},
+                    "page":{"type":"integer","minimum":1},"startLine":{"type":"integer","minimum":1},"endLine":{"type":"integer","minimum":1},
+                    "triple":{"type":"object","additionalProperties":false,"required":["subject","subjectType","predicate","object","objectType"],"properties":{
+                        "subject":{"type":"string"},"subjectType":{"type":"string"},"predicate":{"type":"string"},"object":{"type":"string"},"objectType":{"type":"string"}
+                    }}
+                }}
             }]})),
-            Some("tools/call") if input["params"]["name"] == "project_work" => {
-                let outcome = forward(address, token, thread, input["params"]["arguments"].clone());
+            Some("tools/call") if matches!(input["params"]["name"].as_str(), Some("project_work" | "project_ontology")) => {
+                let args = input["params"]["arguments"].clone();
+                let args = if input["params"]["name"] == "project_ontology" { json!({"action":"ontology","request":args}) } else { args };
+                let outcome = forward(address, token, thread, args);
                 Ok(match outcome {
                     Ok(value) => json!({"content":[{"type":"text","text":serde_json::to_string_pretty(&value)?}]}),
                     Err(error) => json!({"isError":true,"content":[{"type":"text","text":error}]}),

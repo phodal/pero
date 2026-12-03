@@ -435,6 +435,13 @@ impl NativeApps {
             return Ok(Response::builder().header("Content-Type", "application/json")
                 .header("Cache-Control", "no-store").body(serde_json::to_vec(&value)?)?);
         }
+        if path == "/host/project-ontology" {
+            anyhow::ensure!(name == "research-ontology" && method == "POST" && body.len() <= 4096, "Invalid Project ontology request");
+            let request: Value = serde_json::from_slice(body)?;
+            let value: Value = self.request("project-ontology", json!({"name": name, "request": request}))?;
+            return Ok(Response::builder().header("Content-Type", "application/json")
+                .header("Cache-Control", "no-store").body(serde_json::to_vec(&value)?)?);
+        }
         if path == "/host/notebook-projects" { return self.notebook_projects_response(name, method.as_str(), body, is_live); }
         if path == "/host/canvas" { return self.canvas_response(name, method.as_str(), body, is_live); }
         if path == "/host/sdk" {

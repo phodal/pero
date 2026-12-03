@@ -334,6 +334,27 @@ export default function PaperAgent() {
   useEffect(() => {
     const receive=(event:MessageEvent)=>{
       if(event.source!==window.parent || event.data?.type!=='pero:app:location' || typeof event.data.location!=='string')return;
+      const pinnedPage = /^paper\/([a-f0-9]{64})\/pdf\/([a-f0-9]{64})\/([a-f0-9]{64})\/page\/([1-9][0-9]{0,8})$/.exec(event.data.location);
+      if (pinnedPage) {
+        const [, paperId, documentId, fileDigest, pageNumber] = pinnedPage;
+        const readRequest = readVersion.current, focusRequest = ++focusVersion.current;
+        const current = () => mounted.current && readRequest === readVersion.current && focusRequest === focusVersion.current;
+        const page = Number(pageNumber);
+        void (async () => {
+          const [paper, pdf] = await Promise.all([
+            api.get<Paper>('/api/papers/' + paperId),
+            api.get<PdfReading>('/api/pdf/' + documentId),
+          ]);
+          if (!current()) return;
+          if (pdf.document?.paperId !== paper.id || pdf.document.fileDigest !== fileDigest || !pdf.document.pages[page - 1]) {
+            throw new Error(t('paperMissing'));
+          }
+          setHitPreview(false);
+          setOpenHit(null);
+          await revealPdf(paper, { documentId, page });
+        })().catch(error => { if (current()) onError(error); });
+        return;
+      }
       const resource=/^(paper|study)\/([a-f0-9]{64})$/.exec(event.data.location);
       const match=/^report\/([a-f0-9]{64})\/citation\/(\d+)$/.exec(event.data.location);
       const passage=/^report\/([a-f0-9]{64})\/passage\/([a-f0-9]{64})$/.exec(event.data.location);
