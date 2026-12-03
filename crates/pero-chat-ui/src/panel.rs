@@ -55,7 +55,6 @@ pub enum ChatAction {
     StartProjectAgent { project_id: String, agent_id: String },
     /// A compact surface needs room for a picker or a larger draft.
     CompactNeedsSpace,
-    ClosePanel,
     Activated,
     OpenDesktop,
     OpenCompute,
@@ -112,8 +111,6 @@ pub struct ChatPanel {
     pub can_open_documents: bool,
     /// Render only the composer and required attention controls in compact shells.
     pub compact: bool,
-    /// The shell places this conversation in a dock with a close action.
-    pub docked: bool,
     /// The workbench titleband is drawing the side resources header.
     pub host_titleband: bool,
     /// The shell already exposes the resource navigation beside this chat.
@@ -215,7 +212,6 @@ impl ChatPanel {
             show_return_to_review: false,
             can_open_documents: false,
             compact: false,
-            docked: false,
             host_titleband: false,
             external_resource_navigation: false,
             resource_column: None,

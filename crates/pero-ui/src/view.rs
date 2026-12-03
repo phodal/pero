@@ -467,8 +467,6 @@ impl Render for Workbench {
             let covered = covered || app_window_modal.is_some();
             chat.set_artifact_surface_covered(covered,cx);
             chat.external_resource_navigation = external_resource_navigation;
-            let docked = layout.chat == ChatPlacement::Dock;
-            if chat.docked != docked { chat.docked = docked; cx.notify(); }
         });
         self.sync_artifact_preview(cx);
         #[cfg(not(target_family="wasm"))]
