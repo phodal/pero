@@ -27,3 +27,9 @@ Notebook interchange on Node 22 and Python 3.12; a delayed, split UTF-8 Git-log
 fixture that fails on the old CLI and passes after the fix. The hosted CI must
 be verified separately. This change does not publish a release or retry the
 failed release job.
+
+On the first run after syncing with the ontology merge, the Electron Team
+board check saw a board update from B and sent a prompt on A before B's turn
+released the shared workspace. Host correctly rejected the overlap. The
+fixture still reads B's board while A is selected but now waits for B's
+`turn_finished` receipt before prompting A. No runtime lease rule changed.

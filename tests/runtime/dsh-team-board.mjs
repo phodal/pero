@@ -305,6 +305,7 @@ async function checkElectron(boards, sessionIds, savedGoalStatus){
     assert.equal(modelRequests,originalRequests,'live mode changes cannot run inference');
 
     phase='mutate inactive root B while root A remains selected';
+    const beforeB=receipts.length;
     const hintB=await live({action:'prompt',thread_id:b,text:'Other root live task'});
     // Read B explicitly after its hint to prove it really changed. The reader
     // remains on A; this tagged test request is not a renderer auto-refresh.
@@ -316,6 +317,9 @@ async function checkElectron(boards, sessionIds, savedGoalStatus){
       ]}},
     });
     assert.ok(hintB.revision>boards[b].revision);
+    // A board mutation is visible before B's turn releases the shared workspace.
+    // Wait for the Host's completion receipt before prompting the other root.
+    await expect.poll(()=>receipts.slice(beforeB).filter(e=>e.kind==='turn_finished' && e.thread===b).length,poll).toBe(1);
     phase='refresh active root A after its own task mutation';
     await live({action:'prompt',thread_id:a,text:'Active root live task'});
     await expect.poll(()=>receipts.filter(e=>e.kind==='turn_finished').length,poll).toBe(2);
