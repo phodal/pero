@@ -17,6 +17,16 @@ mod symbols;
 const MAX_TEXT: usize = 128_000;
 pub const MAX_RESULTS: usize = 100;
 const MAX_SCAN: usize = 10_000;
+const PAGES_SKILL_SOURCE: &str = "pero-skill:pero-pages";
+const PAGES_SKILL: &str = concat!(
+    include_str!("../../../packages/app-sdk/skills/pero-pages/SKILL.md"),
+    "\n\n## Reference: components.md\n\n",
+    include_str!("../../../packages/app-sdk/skills/pero-pages/references/components.md"),
+    "\n\n## Reference: authoring.md\n\n",
+    include_str!("../../../packages/app-sdk/skills/pero-pages/references/authoring.md"),
+    "\n\n## Reference: host-integration.md\n\n",
+    include_str!("../../../packages/app-sdk/skills/pero-pages/references/host-integration.md"),
+);
 
 #[derive(Clone, Copy)]
 pub enum ContextWorkspace<'a> {
@@ -140,6 +150,16 @@ impl ContextSources<'_> {
                 }
             }
             ContextKind::Skill => {
+                if "pero-pages report review prototype canvas 交互报告 证据审阅 原型 画布"
+                    .contains(&query.to_lowercase())
+                {
+                    items.push(ContextCandidate {
+                        kind,
+                        label: "pero-pages".into(),
+                        source: PAGES_SKILL_SOURCE.into(),
+                        detail: "Build and verify interactive reports and prototypes with the Pero Pages SDK".into(),
+                    });
+                }
                 if "pero-browser-use chrome external browser tabs collector 浏览器 采集".contains(&query.to_lowercase()) {
                     items.push(ContextCandidate { kind, label: "pero-browser-use".into(), source: "pero-skill:pero-browser-use".into(),
                         detail: "Use an approved tab in external Chrome and verify the page effect".into() });
@@ -239,6 +259,15 @@ impl ContextSources<'_> {
     ) -> Result<ContextReference, String> {
         if source.is_empty() || source.len() > 4096 {
             return Err("Invalid context source".into());
+        }
+        if kind == ContextKind::Skill && source == PAGES_SKILL_SOURCE {
+            return Ok(ContextReference {
+                id: source.into(),
+                kind,
+                label: "pero-pages".into(),
+                source: source.into(),
+                content: ContextContent::Text { text: PAGES_SKILL.into() },
+            });
         }
         if kind==ContextKind::Skill && source=="pero-skill:app-use" {
             return Ok(ContextReference{id:"pero-skill:app-use".into(),kind,label:"app-use".into(),source:source.into(),content:ContextContent::Text{text:crate::acp::APP_USE_SKILL.into()}});
@@ -776,6 +805,19 @@ mod tests {
             let chosen = choices.iter().find(|item| item.source == "pero-skill:molecular-report").unwrap();
             let loaded = sources.resolve(chosen.kind, &chosen.source, None, None).unwrap();
             assert!(matches!(loaded.content, ContextContent::Text { text } if text == include_str!("../../../apps/scientific-viewer/skills/molecular-report/SKILL.md")));
+        }
+        for query in ["pero-pages", "prototype", "交互报告"] {
+            let choices = sources.search(ContextKind::Skill, query).unwrap();
+            let chosen = choices.iter().find(|item| item.source == PAGES_SKILL_SOURCE).unwrap();
+            assert_eq!(chosen.label, "pero-pages");
+            let loaded = sources.resolve(chosen.kind, &chosen.source, None, None).unwrap();
+            let ContextContent::Text { text } = loaded.content else {
+                panic!("Pages skill must deliver text context");
+            };
+            assert!(text.contains("@pero/app-sdk/pages"));
+            for reference in ["## Reference: components.md", "## Reference: authoring.md", "## Reference: host-integration.md"] {
+                assert!(text.contains(reference), "missing {reference}");
+            }
         }
         let directory = sources
             .resolve(ContextKind::Directory, ".agents/skills", None, None)

@@ -62,6 +62,12 @@ SDK 实现用 `.ts`，渲染 JSX 的模块用 `.tsx`。公开类型与实现放�
 Protocol Ready 的浏览器入口由 `npm run gen:protocol-harness` 从同一份
 SDK 源码生成，通过 Go 服务原有的浏览器入口加载。
 
+## Pages 技能
+
+在聊天的「技能」选择器搜索 `pero-pages` 或「交互报告」，可添加编写技能及配套参考。
+SDK 仓库中的 [pero-pages](skills/pero-pages/SKILL.md) 提供组件参考、编写示例和
+Web App / 独立预览接入步骤。
+
 ## 样式目录
 
 CSS 源文件放在所属模块的 `styles/` 下。共享控件用 `ui/styles`，报告和

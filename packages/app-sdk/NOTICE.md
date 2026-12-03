@@ -33,4 +33,5 @@ vendored or distributed by Pero. The accompanying license text is in
 
 Pages is adapted from the Showcase Agents implementation in `packages/canvas`
 at revision `20343a8e850e82b221cdc4fd24d1f6965eccb669` ([Showcase PR #30](https://github.com/phodal/aiworkforce-showcase-agents/pull/30)).
-The port uses Pero design tokens and the shared Button.
+The port uses Pero design tokens and the shared Button. The Pero Pages skill and its
+authoring and component references are adapted from the same revision.
