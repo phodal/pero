@@ -18,7 +18,7 @@ const appNames = args.includes('--app') ? [args[args.indexOf('--app') + 1]] : JS
 const readerDirectory = args.includes('--reader-dist') ? resolve(args[args.indexOf('--reader-dist') + 1]) : resolve(root, 'clients/web/dist-reader');
 // Notebook opens frozen sources in their owning Apps; it does not embed Reader.
 // Skills consumes no document reader; carrying its Wasm prevents small updates on full disks.
-const readerApps = appNames.filter(name => !['notebook', 'scientific-viewer', 'automations', 'skills'].includes(name));
+const readerApps = appNames.filter(name => !['notebook', 'scientific-viewer', 'automations', 'skills', 'research-ontology'].includes(name));
 if (readerApps.length && !args.includes('--reader-dist')) await buildReader();
 for (const appName of appNames) {
 if (appName === 'scientific-viewer') { await buildScientificViewer(); continue; }

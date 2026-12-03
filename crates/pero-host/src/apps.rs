@@ -58,6 +58,8 @@ enum Request {
     Sdkcontext { method: Method, id: String, name: AppName },
     #[serde(rename = "notebook-projects")]
     NotebookProjects { method: Method, id: String, name: AppName, request: crate::notebook_projects::Request },
+    #[serde(rename = "project-ontology")]
+    ProjectOntology { method: Method, id: String, name: AppName, request: pero_contracts::project_ontology::BrowseRequest },
     Canvas { method: Method, id: String, name: AppName, request: crate::app_canvas::Request },
     Agentcatalog { method: Method, id: String, name: AppName, path: String },
     Prepare { method: Method, id: String, name: AppName },
@@ -131,6 +133,7 @@ enum Request {
 #[derive(Clone)]
 pub struct Apps {
     settings: Option<PathBuf>,
+    ontology_store: std::sync::Arc<std::sync::Mutex<()>>,
     canvas: std::sync::Arc<std::sync::Mutex<pero_runtime::apps::canvas::CanvasInstances>>,
     market: skill_market::Market,
     store: std::sync::Arc<std::sync::Mutex<Result<AppStore, String>>>,
@@ -141,6 +144,11 @@ pub struct Apps {
 pub struct AppsShutdown(Apps);
 impl Drop for AppsShutdown { fn drop(&mut self) { self.0.shutdown(); } }
 impl Apps {
+    pub(crate) fn ontology_context(&self) -> Result<(&Path, &std::sync::Mutex<()>), String> {
+        let settings = self.settings.as_deref().ok_or("Research Projects require a persistent profile")?;
+        Ok((settings, &self.ontology_store))
+    }
+
     pub(crate) fn paper_research_access(&self) -> Result<(pero_runtime::apps::BackendAccess, pero_runtime::apps::AppSummary), String> {
         let mut guard = self.store.try_lock().map_err(|_| APP_PREPARING)?;
         let store = guard.as_mut().map_err(|e| e.clone())?;
@@ -219,6 +227,7 @@ impl Apps {
         })();
         Self {
             settings: settings.map(Path::to_path_buf),
+            ontology_store: Default::default(),
             canvas: Default::default(),
             market: skill_market::open(settings),
             store: std::sync::Arc::new(std::sync::Mutex::new(store)),
@@ -300,6 +309,15 @@ impl Apps {
                 let guard=self.store.lock().map_err(|e|e.to_string())?;
                 return serde_json::to_value(guard.as_ref().map_err(Clone::clone)?.local_environments(name,pero_runtime::apps::local_environment::Request::List { compute })?).map_err(|e|e.to_string());
             }
+            if let Request::ProjectOntology { method, id, name, request } = request {
+                let _ = (method, id);
+                if name.as_str() != "research-ontology" { return Err("Research Ontology App origin required".into()); }
+                {
+                    let guard = self.store.lock().map_err(|error| error.to_string())?;
+                    guard.as_ref().map_err(Clone::clone)?.sdk_context(&name)?;
+                }
+                return crate::project_ontology::browse(self, request);
+            }
             if let Request::Canvas { name, request, .. } = &request {
                 return crate::app_canvas::execute(self.store.clone(), self.canvas.clone(), name, request.clone());
             }
@@ -314,7 +332,7 @@ impl Apps {
                 let _ = crate::emit(event);
             };
             match request {
-                Request::Canvas { .. } => unreachable!(),
+                Request::Canvas { .. } | Request::ProjectOntology { .. } => unreachable!(),
                 Request::NotebookProjects { method, id, name, request } => {
                     let _ = (method, id);
                     return crate::notebook_projects::execute(store, self.settings.as_deref(), &name, request);

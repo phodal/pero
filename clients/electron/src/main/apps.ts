@@ -280,6 +280,17 @@ export class DesktopApps {
         const value = await this.request('environment', { name: url.hostname, target: input.target });
         return Response.json(value, { headers: { 'Cache-Control': 'no-store' } });
       }
+      if (url.pathname === '/host/project-ontology') {
+        if (url.hostname !== 'research-ontology') return new Response('Research Ontology App origin required', { status: 403 });
+        if (request.method !== 'POST') return new Response('Method refused', { status: 405 });
+        if (request.headers.get('Content-Type') !== 'application/json') return new Response('Expected a JSON request', { status: 415 });
+        const body = await request.text();
+        if (Buffer.byteLength(body) > 4096) return new Response('Request too large', { status: 413 });
+        let input: unknown;
+        try { input = JSON.parse(body); }
+        catch { return new Response('Invalid request', { status: 400 }); }
+        return Response.json(await this.request('project-ontology', { name: url.hostname, request: input }), { headers: { 'Cache-Control': 'no-store' } });
+      }
       if (url.pathname === '/host/notebook-projects') {
         if (url.hostname !== 'notebook' || caller !== origin) return new Response('Notebook origin required', { status: 403 });
         if (request.method !== 'POST') return new Response('Method refused', { status: 405 });

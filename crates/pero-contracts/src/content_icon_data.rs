@@ -236,6 +236,7 @@ pub fn lookup(section: &str, value: &str) -> Option<&'static str> {
         ("apps", "virtual-cell") => Some("dna"),
         ("apps", "scientific-viewer") => Some("microscope"),
         ("apps", "paper-agent") => Some("book-open-text"),
+        ("apps", "research-ontology") => Some("network"),
         ("apps", "control-lab") => Some("activity"),
         ("apps", "lab") => Some("flask-conical"),
         ("apps", "lcms2yield") => Some("test-tubes"),

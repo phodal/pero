@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "name": "research-ontology",
+  "version": "0.1.0",
+  "displayName": "Research Ontology",
+  "description": "管理研究项目中的概念、关系和证据。",
+  "contributes": {
+    "panels": [
+      {"id": "main", "title": "Research Ontology", "entry": "dist/index.html"}
+    ]
+  }
+}

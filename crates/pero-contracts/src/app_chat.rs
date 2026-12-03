@@ -46,6 +46,20 @@ impl AppLocation {
         })
     }
 
+    /// Project evidence opens a particular Paper PDF revision and page.
+    pub fn project_pdf_source(href: &str) -> Option<Self> {
+        let address = Self::parse(href)?;
+        if address.scope.app != "paper-agent" || address.scope.panel != "main" {
+            return None;
+        }
+        let parts: Vec<_> = address.location.split('/').collect();
+        let ["paper", paper, "pdf", document, digest, "page", page] = parts.as_slice() else { return None; };
+        let hex = |value: &str| value.len() == 64 && value.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+        (hex(paper) && hex(document) && hex(digest)
+            && page.len() <= 9 && page.bytes().all(|b| b.is_ascii_digit()) && page.parse::<u32>().is_ok_and(|n| n > 0))
+            .then_some(address)
+    }
+
     /// Notebook may reopen saved citations and run receipts in their owner.
     pub fn notebook_source(href: &str) -> Option<Self> {
         let address = Self::parse(href)?;
