@@ -788,3 +788,21 @@ with accessible names, and the evidence link combines the title and page
 range. The Electron rerun covers those controls, source navigation, decisions,
 filters and the narrow dark layout. The same output directory contains the
 compact screenshots and `compact-desktop-receipt.json`.
+
+### Class graph and evidence groups
+
+Schema opens on one relation type and offers the original table in the same
+view. The class graph lays out source and target types and draws same-type
+rules as loops. In the project graph, choosing a node reveals its incoming
+and outgoing neighbors while keeping the camera in place. One directed edge
+represents each typed triple. Its evidence picker preserves each assertion's
+source, quote and review decision.
+
+The two App tests cover directed and typed edge identity, evidence grouping
+and same-type schema rules. An isolated macOS Electron run imported the public
+PDF above and used the scripted ACP adapter to seed four assertions. It
+verified three visible edges, node focus with a stable camera, independent
+reviews of two PDF line ranges, review filtering, navigation to the pinned
+PDF page, the class graph and table, and project isolation. Inspected light
+and narrow dark screenshots. The screenshots and `graph-desktop-receipt.json`
+are under `/Volumes/P7/tmp/pero-ontology-graph-qa.ch0ayC`.
