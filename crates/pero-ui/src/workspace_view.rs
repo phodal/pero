@@ -493,7 +493,7 @@ impl Workbench {
         }
         self.preferences.layout.chat_open = open;
         self.save_preferences(self.preferences.clone(), cx);
-        // The close control lives on the host dock, outside the App webview.
+        // The close control belongs to the workbench, outside the App webview.
         #[cfg(not(target_family = "wasm"))]
         if !open {
             if let Some(WorkspaceItem::App { name, panel }) = self.navigation.current() {
@@ -655,9 +655,7 @@ impl Workbench {
                     None
                 }
             });
-        let chat_label = if self.chat_dock_visible() {
-            self.t("chat.close_panel").to_string()
-        } else if let Some(attention) = attention {
+        let chat_label = if let Some(attention) = attention {
             format!("{} · {}", self.t("chat.open_panel"), self.t(attention))
         } else {
             self.t("chat.open_panel").to_string()
@@ -714,7 +712,7 @@ impl Workbench {
             )
             .when(
                 !self.project_agent_active()
-                    && !matches!(self.layout.chat, ChatPlacement::Slot | ChatPlacement::Float)
+                    && self.layout.chat == ChatPlacement::Hidden
                     && (self.navigation.page() == WorkbenchPage::Tasks
                         || self.navigation.page() == WorkbenchPage::Web
                         || matches!(self.navigation.current(), Some(WorkspaceItem::App { .. }))),
@@ -728,13 +726,8 @@ impl Workbench {
                                 .typography
                                 .control_height()))
                             .mr(px(8.))
-                            .icon(Icon::default().path(if self.chat_dock_visible() {
-                                "icons/panel-right-close.svg"
-                            } else {
-                                "icons/panel-right-open.svg"
-                            }))
+                            .icon(Icon::default().path("icons/panel-right-open.svg"))
                             .label(chat_label)
-                            .toggled(self.chat_dock_visible())
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.set_chat_dock(!this.preferences.layout.chat_open, cx)
                             })),
@@ -794,31 +787,6 @@ impl Workbench {
             .bg(p.surface)
             .border_l_1()
             .border_color(p.border)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .px(px(pero_theme::SPACE_8))
-                    .py(px(pero_theme::SPACE_4))
-                    .border_b_1()
-                    .border_color(p.border)
-                    .child(self.t("chat.panel_title"))
-                    .child(
-                        Button::new("workspace-chat-new")
-                            .relative()
-                            .child(self.view_bounds.chat_new.probe("dock".into()))
-                            .ghost()
-                            .small()
-                            .icon(Icon::default().path("icons/plus.svg"))
-                            .label(self.t("chat.new"))
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                let composer = this.chat.read(cx).composer.clone();
-                                this.chat.update(cx, |chat, cx| chat.new_chat(cx));
-                                composer.update(cx, |input, cx| input.focus(window, cx));
-                            })),
-                    ),
-            )
             .child(self.chat.clone())
             .when(!narrow, |el| {
                 el.child(

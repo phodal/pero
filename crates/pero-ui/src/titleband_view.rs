@@ -3,9 +3,10 @@
 use crate::app::Workbench;
 use crate::components::sidebar::{self, keep_click, window_drag};
 use crate::layout::{ChatPlacement, SidebarToggleSlot, sidebar_toggle_slot};
-use crate::titleband::{self, Action, ColumnKind, MainFocus, Primary, Segment, SegmentWidth};
+use crate::titleband::{self, Action, ChatControls, ColumnKind, MainFocus, Primary, Segment, SegmentWidth};
 use crate::workspace::{ConversationTab, WorkbenchPage, WorkspaceItem, WorkspaceRoute};
 use gpui_kit::{component::Icon, prelude::*, *};
+use pero_chat_ui::assets::UiIcon;
 use serde_json::json;
 
 impl Workbench {
@@ -50,7 +51,7 @@ impl Workbench {
 
     pub(crate) fn conversation_resources_in_titleband(&self) -> bool {
         !self.project_agent_active()
-            && (self.layout.chat == ChatPlacement::Main
+            && (matches!(self.layout.chat, ChatPlacement::Main | ChatPlacement::Dock)
                 || (self.tab == ConversationTab::Chat
                     && matches!(self.focused_item(), Some(WorkspaceItem::Conversation(_)))))
     }
@@ -115,14 +116,14 @@ impl Workbench {
             )
     }
 
-    fn titleband_close_chat(&self, cx: &App) -> bool {
-        if self.content_tabs_hold_chat_toggle() {
-            return false;
+    fn titleband_chat_controls(&self, cx: &App) -> ChatControls {
+        if self.layout.chat == ChatPlacement::Dock && !self.chat.read(cx).has_expanded_mcp() {
+            ChatControls::Docked
+        } else if self.titleband_open_chat() {
+            ChatControls::Open
+        } else {
+            ChatControls::None
         }
-        if matches!(self.focused_item(), Some(WorkspaceItem::PullRequest(_))) {
-            return self.chat_dock_visible();
-        }
-        self.layout.chat == ChatPlacement::Dock && self.resource_band_claimed(cx)
     }
 
     fn focused_column_app(&self, cx: &App) -> Option<titleband::FocusedApp> {
@@ -195,9 +196,10 @@ impl Workbench {
             let width = self.clamp_inspector_width(self.chat.read(cx).artifact_pane_width(), viewport_width);
             titleband::ResourcesColumn { width, primary: titleband::ResourcePrimary::Run }
         }));
-        let resource_launcher = self.conversation_resources_in_titleband();
         #[cfg(all(feature = "native", target_os = "macos"))]
-        let resource_launcher = resource_launcher || self.run_desktop_available();
+        let run_desktop = self.run_desktop_available();
+        #[cfg(not(all(feature = "native", target_os = "macos")))]
+        let run_desktop = false;
         titleband::project(&titleband::WorkbenchColumns {
             sidebar_width: self.layout.sidebar_width,
             main: titleband::MainColumn {
@@ -215,9 +217,9 @@ impl Workbench {
                     && pero_contracts::workbench::LayoutPreferences::sessions_fit(
                         viewport_width - self.layout.sidebar_width,
                     ),
-                open_chat: self.titleband_open_chat(),
-                close_chat: self.titleband_close_chat(cx),
-                resource_launcher,
+                chat: self.titleband_chat_controls(cx),
+                resource_launcher: self.conversation_resources_in_titleband(),
+                run_desktop,
             },
             resources,
         })
@@ -487,6 +489,9 @@ impl Workbench {
                         .flex()
                         .items_center()
                         .flex_shrink_0()
+                        .when(segment.actions.contains(&Action::NewDockChat), |el| {
+                            el.ml(px(pero_theme::SPACE_8))
+                        })
                         .pr(px(pero_theme::SPACE_8))
                         .gap(px(pero_theme::SPACE_4))
                         .children(actions),
@@ -571,12 +576,12 @@ impl Workbench {
         for action in actions {
             match action {
                 Action::RightPanel => {
+                    let docked = self.layout.chat == ChatPlacement::Dock;
+                    painted.extend(self.chat.update(cx, |chat, cx| chat.titlebar_artifacts(docked, cx)));
+                }
+                Action::RunDesktop => {
                     #[cfg(all(feature = "native", target_os = "macos"))]
-                    if self.run_desktop_available() {
-                        painted.push(self.run_desktop_toggle(cx));
-                        continue;
-                    }
-                    painted.extend(self.chat.update(cx, |chat, cx| chat.titlebar_artifacts(cx)));
+                    painted.push(self.run_desktop_toggle(cx));
                 }
                 Action::Search => {
                     let shortcut =
@@ -606,7 +611,7 @@ impl Workbench {
                 }
                 Action::OpenChat => painted.push(
                     pero_theme::ghost_icon_button("titleband-chat-open", pero_theme::Chrome::from_app(cx), cx)
-                        .icon(Icon::default().path("icons/panel-right-open.svg"))
+                        .icon(Icon::default().path(UiIcon::PanelRightOpen.path()))
                         .tooltip(self.t("chat.open_panel"))
                         .accessibility_label(self.t("chat.open_panel"))
                         .on_click(cx.listener(|this, _, _, cx| {
@@ -620,10 +625,24 @@ impl Workbench {
                 ),
                 Action::CloseChat => painted.push(
                     pero_theme::ghost_icon_button("titleband-chat-close", pero_theme::Chrome::from_app(cx), cx)
-                        .icon(Icon::default().path("icons/panel-right-close.svg"))
+                        .icon(Icon::default().path(UiIcon::PanelRightClose.path()))
                         .tooltip(self.t("chat.close_panel"))
                         .accessibility_label(self.t("chat.close_panel"))
                         .on_click(cx.listener(|this, _, _, cx| this.set_chat_dock(false, cx)))
+                        .into_any_element(),
+                ),
+                Action::NewDockChat => painted.push(
+                    pero_theme::ghost_icon_button("workspace-chat-new", pero_theme::Chrome::from_app(cx), cx)
+                        .relative()
+                        .child(self.view_bounds.chat_new.probe("dock".into()))
+                        .icon(Icon::default().path(UiIcon::Plus.path()))
+                        .tooltip(self.t("chat.new"))
+                        .accessibility_label(self.t("chat.new"))
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            let composer = this.chat.read(cx).composer.clone();
+                            this.chat.update(cx, |chat, cx| chat.new_chat(cx));
+                            composer.update(cx, |input, cx| input.focus(window, cx));
+                        }))
                         .into_any_element(),
                 ),
                 Action::App { id, label, icon } => {

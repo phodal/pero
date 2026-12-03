@@ -106,3 +106,23 @@ No Agent prompt was submitted by this action. The Native build passed, but
 computer-use app selection could not distinguish the isolated preview from
 other running bundles with the same identifier; this change has no Native
 runtime visual acceptance or signed-package acceptance yet.
+
+## Docked conversation title bar (2026-12-03)
+
+The Workbench title bar places the tab switcher before the dock actions.
+New chat uses the shared plus, the visibility control uses the paired
+right-panel icons, and Artifacts uses the shared box at the right edge.
+The buttons use the same ghost control with tooltips and accessible names.
+The Artifacts button exposes its selected state. The conversation and its
+resource views retain their existing actions and state.
+
+The macOS debug build at `3b1d002cf` with the title bar changes passed all
+96 `pero-ui` library tests. The title bar test also covers a dock beside
+a Run with its own Desktop action. Workbench and standalone Chat passed
+the Wasm compile check. In an isolated light-theme Native preview with
+the Paper library open and a 575px dock, the four controls aligned in one
+row. The tab switcher opened its menu, New chat replaced a local draft with
+an empty focused composer, and Artifacts opened its resource picker and
+tab. Collapsing and reopening the dock restored the selected Artifacts
+tab while the Paper view stayed open. Dark theme, narrow windows, Electron
+runtime, and screen-reader navigation were outside this check.

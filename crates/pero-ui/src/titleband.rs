@@ -19,9 +19,16 @@ pub(crate) struct MainColumn {
     /// Failure keeps retry and drops the declared actions.
     pub app: Option<FocusedApp>,
     pub toggle_sessions: bool,
-    pub open_chat: bool,
-    pub close_chat: bool,
+    pub chat: ChatControls,
     pub resource_launcher: bool,
+    pub run_desktop: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ChatControls {
+    None,
+    Open,
+    Docked,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -92,7 +99,9 @@ pub(crate) enum Action {
     SessionsToggle,
     Search,
     RightPanel,
+    RunDesktop,
     OpenChat,
+    NewDockChat,
     CloseChat,
     Retry,
     App {
@@ -143,8 +152,13 @@ pub(crate) fn project(columns: &WorkbenchColumns) -> Titleband {
             actions: vec![Action::ResourceToolbar],
         });
     }
-    if columns.main.resource_launcher {
-        if let Some(rightmost) = segments.last_mut() {
+    if let Some(rightmost) = segments.last_mut() {
+        if columns.main.run_desktop {
+            rightmost.actions.push(Action::RunDesktop);
+        }
+        if columns.main.resource_launcher
+            && (!columns.main.run_desktop || columns.main.chat == ChatControls::Docked)
+        {
             rightmost.actions.push(Action::RightPanel);
         }
     }
@@ -174,11 +188,10 @@ fn main_segment(main: &MainColumn) -> Segment {
     if main.toggle_sessions {
         actions.push(Action::SessionsToggle);
     }
-    if main.open_chat {
-        actions.push(Action::OpenChat);
-    }
-    if main.close_chat {
-        actions.push(Action::CloseChat);
+    match main.chat {
+        ChatControls::None => {}
+        ChatControls::Open => actions.push(Action::OpenChat),
+        ChatControls::Docked => actions.extend([Action::NewDockChat, Action::CloseChat]),
     }
     Segment {
         column: ColumnKind::Main,
@@ -221,9 +234,9 @@ mod tests {
             focus,
             app,
             toggle_sessions: false,
-            open_chat: false,
-            close_chat: false,
+            chat: ChatControls::None,
             resource_launcher: false,
+            run_desktop: false,
         }
     }
 
@@ -250,6 +263,38 @@ mod tests {
                 columns(main(MainFocus::Tabs, None), None),
                 None,
                 vec![],
+            ),
+            (
+                "docked chat beside an app",
+                columns(
+                    MainColumn {
+                        chat: ChatControls::Docked,
+                        resource_launcher: true,
+                        ..main(MainFocus::Tabs, None)
+                    },
+                    None,
+                ),
+                None,
+                vec![Action::NewDockChat, Action::CloseChat, Action::RightPanel],
+            ),
+            (
+                "docked chat beside a run with its own desktop",
+                columns(
+                    MainColumn {
+                        chat: ChatControls::Docked,
+                        resource_launcher: true,
+                        run_desktop: true,
+                        ..main(MainFocus::Tabs, None)
+                    },
+                    None,
+                ),
+                None,
+                vec![
+                    Action::NewDockChat,
+                    Action::CloseChat,
+                    Action::RunDesktop,
+                    Action::RightPanel,
+                ],
             ),
             (
                 "conversation list can be toggled",

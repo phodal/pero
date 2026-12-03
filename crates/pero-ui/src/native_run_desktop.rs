@@ -152,7 +152,7 @@ impl Workbench {
         } else {
             "run_desktop.resources"
         });
-        pero_theme::ghost_icon_button("titleband-artifacts", pero_theme::Chrome::from_app(cx), cx)
+        pero_theme::ghost_icon_button("titleband-run-desktop", pero_theme::Chrome::from_app(cx), cx)
             .icon(Icon::default().path(if active {
                 "icons/panel-right-close.svg"
             } else {

@@ -206,13 +206,26 @@ impl ChatPanel {
         cx.notify();
     }
 
-    pub fn titlebar_artifacts(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub fn titlebar_artifacts(&self, docked: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
         let thread = self.chats.get(self.active_chat?)?.id.clone();
         let active = self.resource_pane_open();
-        let action = self.t(if active { "resources.close_panel" } else { "resources.open_panel" });
+        let action = self.t(if active {
+            "resources.close_panel"
+        } else if docked {
+            "artifacts.title"
+        } else {
+            "resources.open_panel"
+        });
+        let icon = if docked {
+            UiIcon::Box
+        } else if active {
+            UiIcon::PanelRightClose
+        } else {
+            UiIcon::PanelRightOpen
+        };
         Some(
             pero_theme::ghost_icon_button("titleband-artifacts", pero_theme::Chrome::from_app(cx), cx)
-            .icon(Icon::default().path(if active { "icons/panel-right-close.svg" } else { "icons/panel-right-open.svg" }))
+            .icon(Icon::default().path(icon.path()))
             .selected(active)
             .toggled(active)
             .tooltip(action)
@@ -475,8 +488,7 @@ impl ChatPanel {
         let header_height = pero_theme::WorkbenchStyle::TAB
             .max(pero_theme::UiAppearance::global(cx).typography.row_height() + 4.)
             .max(36.);
-        let header = (!split && (!thread.is_empty() || self.docked)
-            && (!self.external_resource_navigation || open || self.docked)).then(|| {
+        let header = (!split && (open || (!thread.is_empty() && !self.external_resource_navigation))).then(|| {
             div()
                 .h(px(header_height))
                 .min_h(px(header_height))
@@ -509,18 +521,6 @@ impl ChatPanel {
                         self.pane_toolbar(&thread, state, false, desktop.then_some(size.width.into()), false, cx)
                     };
                     el.child(div().min_w_0().flex_1().child(toolbar))
-                })
-                .when(self.docked, |el| {
-                    el.child(
-                        self.artifact_icon_button(
-                            &thread,
-                            "workspace-chat-close",
-                            "close-chat",
-                            "panel-right-close",
-                            self.t("chat.close_panel"),
-                        )
-                        .on_click(cx.listener(|_, _, _, cx| cx.emit(ChatAction::ClosePanel))),
-                    )
                 })
                 .into_any_element()
         });
@@ -623,21 +623,7 @@ impl ChatPanel {
                                             } else {
                                                 self.pane_toolbar(&thread, collection, compact_toolbar, desktop.then_some(shown), false, cx)
                                             }),
-                                        )
-                                        .when(self.docked, |row| {
-                                            row.child(
-                                                self.artifact_icon_button(
-                                                    &thread,
-                                                    "workspace-chat-close",
-                                                    "close-chat",
-                                                    "panel-right-close",
-                                                    self.t("chat.close_panel"),
-                                                )
-                                                .on_click(cx.listener(|_, _, _, cx| {
-                                                    cx.emit(ChatAction::ClosePanel)
-                                                })),
-                                            )
-                                        }),
+                                        ),
                                 )
                             })
                             .when(show_actions, |column| {

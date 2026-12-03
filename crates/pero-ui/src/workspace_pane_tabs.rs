@@ -13,6 +13,7 @@ use gpui_kit::{
     prelude::*,
     *,
 };
+use pero_chat_ui::assets::UiIcon;
 use pero_contracts::{
     pane_tabs::{PaneItem, PaneItemKind, ViewId},
     workspace_panes::{PaneId, PaneLeaf},
@@ -353,7 +354,7 @@ impl Workbench {
             .children(self.app_examples_button(leaf,cx))
             .children((!connector).then(||
                 pero_theme::ghost_icon_button(("pane-tab-list", pane.0 as usize), pero_theme::Chrome::from_app(cx), cx)
-                    .icon(IconName::ChevronDown)
+                    .icon(Icon::default().path(UiIcon::ChevronDown.path()))
                     .tooltip(self.t("workspace.switch_tabs"))
                     .accessibility_label(self.t("workspace.switch_tabs"))
                     .dropdown_caret(false)
@@ -401,20 +402,6 @@ impl Workbench {
                                     this.set_chat_dock(true, cx);
                                 }
                             })),
-                    )
-                },
-            )
-            .when(
-                placement == TabBarPlacement::Pane
-                    && self.chat_dock_visible()
-                    && matches!(leaf.route(), Some(WorkspaceRoute::Content(WorkspaceItem::PullRequest(_)))),
-                |bar| {
-                    bar.child(
-                        pero_theme::ghost_icon_button(("pane-chat-close", pane.0 as usize), pero_theme::Chrome::from_app(cx), cx)
-                            .icon(Icon::default().path("icons/panel-right-close.svg"))
-                            .tooltip(self.t("chat.close_panel"))
-                            .accessibility_label(self.t("chat.close_panel"))
-                            .on_click(cx.listener(|this, _, _, cx| this.set_chat_dock(false, cx))),
                     )
                 },
             )
