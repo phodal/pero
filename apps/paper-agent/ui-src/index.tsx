@@ -348,6 +348,8 @@ export default function PaperAgent() {
           if (pdf.document?.paperId !== paper.id || pdf.document.fileDigest !== fileDigest || !pdf.document.pages[page - 1]) {
             throw new Error(t('paperMissing'));
           }
+          setHitPreview(false);
+          setOpenHit(null);
           await revealPdf(paper, { documentId, page });
         })().catch(error => { if (mounted.current && request === focusVersion.current) onError(error); });
         return;
