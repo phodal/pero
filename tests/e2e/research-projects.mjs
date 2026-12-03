@@ -65,7 +65,20 @@ async function fillControl(id, text) {
   await page.keyboard.insertText(text);
 }
 async function selectProjectView(label) {
-  await clickControl(`tab:${label}`);
+  const controls = (await state()).projectControls;
+  const shown = key => controls[`tab:${key}`]?.width > 0;
+  if (shown(label)) {
+    await clickControl(`tab:${label}`);
+    return;
+  }
+  const hidden = ['project.overview', 'research.linked', 'nav.tasks', 'project.sources', 'project.execution', 'settings.title']
+    .filter(key => !shown(key));
+  await clickControl('agent:views-overflow');
+  for (let position = 0; position <= hidden.indexOf(label); position++) {
+    await page.keyboard.press('ArrowDown');
+  }
+  await page.keyboard.press('Enter');
+  await frames();
 }
 async function projectOverview() {
   await clickControl(`sidebar:open:${projectKey}`);
@@ -144,8 +157,17 @@ try {
   await attach('paper-agent', seeds.paper.id, 1);
   await attach('control-lab', seeds.control.id, 2);
   await attach('lab', seeds.lab.id, 3);
+  await clickControl('materials-filter:research.paper');
+  expect((await state()).projectControls['resource-open:0']).toBeDefined();
+  expect((await state()).projectControls['resource-open:1']).toBeUndefined();
+  await clickControl('materials-filter:research.experiment');
+  expect((await state()).projectControls['resource-open:0']).toBeUndefined();
+  expect((await state()).projectControls['resource-open:1']).toBeDefined();
+  await clickControl('materials-filter:research.web_sources');
+  expect((await state()).projectControls['resource-open:1']).toBeUndefined();
+  await clickControl('materials-filter:research.materials_all');
   await capture('02-three-linked-app-records');
-  checks.push('explicit-cross-app-resource-links');
+  checks.push('explicit-cross-app-resource-links', 'materials-type-filtering');
   await selectProjectView('project.overview');
   for (const [index, name, record] of [[0, 'paper-agent', seeds.paper], [1, 'control-lab', seeds.control], [2, 'lab', seeds.lab]]) {
     await selectProjectView('research.linked');
@@ -183,22 +205,21 @@ try {
   checks.push('precise-app-record-navigation-without-experiment-mutation');
   const beforeEdit = await savedProject(), validSettings = await readFile(settings, 'utf8');
   await clickControl('edit');
-  await fillControl('research-title', 'Control evidence revised');
-  await fillControl('research-goal', 'Review the linked source and experimental plans together.');
+  const updatedGoal = 'Review the linked source and experimental plans together.';
+  await fillControl('research-goal', updatedGoal);
   // Force the real preference writer to reject a malformed isolated settings file.
   await writeFile(settings, 'invalid');
   await clickControl('save');
   await expect.poll(async () => (await state()).error).toBe('error.preferences');
   expect(await savedProject()).toEqual(beforeEdit);
-  expect((await state()).researchProjects.editor).toMatchObject({ title: 'Control evidence revised',
-    goal: 'Review the linked source and experimental plans together.', workspace: '' });
+  expect((await state()).researchProjects.editor).toMatchObject({ title: beforeEdit.title, goal: updatedGoal, workspace: '' });
   expect(await readFile(settings, 'utf8')).toBe('invalid');
   await capture('04-preference-save-error');
   await writeFile(settings, validSettings);
   await clickControl('save');
-  await expect.poll(async () => (await savedProject()).title).toBe('Control evidence revised');
+  await expect.poll(async () => (await savedProject()).goal).toBe(updatedGoal);
   await expect.poll(async () => (await state()).error).toBeNull();
-  expect((await savedProject()).goal).toBe('Review the linked source and experimental plans together.');
+  expect((await savedProject()).title).toBe(beforeEdit.title);
   expect((await state()).researchProjects.editor).toBeNull();
   checks.push('preference-save-failure-keeps-project-and-draft-then-recovers');
   expect((await savedProject()).id).toBe(projectId);
@@ -209,7 +230,9 @@ try {
   await writeFile(resolve(workspaceDirectory, 'ROADMAP.md'), '- [ ] Canonical project task\n');
   const canonicalWorkspace = await realpath(workspaceDirectory);
   await symlink(canonicalWorkspace, workspaceAlias, 'dir');
-  await clickControl('edit');
+  await selectProjectView('settings.title');
+  await clickControl('edit-details');
+  await fillControl('research-title', 'Control evidence revised');
   await fillControl('research-workspace', `${workspaceAlias}/`);
   await clickControl('save');
   await expect.poll(async () => (await savedProject()).workspace).toBe(canonicalWorkspace);
@@ -251,7 +274,9 @@ try {
   await expect.poll(async () => (await state()).researchProjects.saving).toBe(false);
   checks.push('stale-reference-update-keeps-the-same-app-object');
 
-  await clickControl('unlink:2');
+  await clickControl('resource-menu:2');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
   await expect.poll(async () => (await savedProject()).resources.length).toBe(2);
   await openCatalogApp(page, 'lab');
   frame = page.frameLocator('iframe[title="lab"]');
@@ -268,7 +293,7 @@ try {
   expect((await state()).researchProjects.catalogs['paper-agent'].resources.some(item => item.reference.id === seeds.paper.id)).toBe(false);
   await selectProjectView('research.linked');
   expect((await state()).projectControls['resource-open:0']).toBeUndefined();
-  expect((await state()).projectControls['unlink:0']).toBeDefined();
+  expect((await state()).projectControls['resource-menu:0']).toBeDefined();
   await capture('08-missing-original-record');
   checks.push('missing-original-retains-link-and-recovery-action');
   expect(errors).toEqual([]);

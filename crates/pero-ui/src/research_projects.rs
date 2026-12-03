@@ -33,6 +33,7 @@ pub(crate) struct ResearchProjectsView {
     transient_editor: Option<ProjectEditor>,
     saved_editors: BTreeMap<String, ProjectEditor>,
     pub choosing: bool,
+    materials_filter: materials::MaterialFilter,
     pub unavailable_workspaces: BTreeMap<String, String>,
     catalogs: BTreeMap<String, ProjectResourceCatalog>,
     loading: BTreeSet<String>,

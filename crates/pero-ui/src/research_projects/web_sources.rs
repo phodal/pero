@@ -18,10 +18,10 @@ use serde_json::json;
 #[derive(Default)]
 pub(super) struct WebSourcesView {
     target: Option<WebSourceTarget>,
-    sources: Vec<ProjectWebSourceSummary>,
-    preview: Option<ProjectWebSource>,
-    pending: Option<(String, Option<ProjectSourceId>)>,
-    error: Option<String>,
+    pub(super) sources: Vec<ProjectWebSourceSummary>,
+    pub(super) preview: Option<ProjectWebSource>,
+    pub(super) pending: Option<(String, Option<ProjectSourceId>)>,
+    pub(super) error: Option<String>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -185,185 +185,157 @@ impl Workbench {
         true
     }
 
-    pub(super) fn project_web_sources(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let choices = self.web_source_choices(cx);
-        if !choices.iter().any(Option::is_some) {
-            return None;
-        }
+    pub(super) fn current_web_sources(&self, cx: &App) -> Option<&WebSourcesView> {
         let view = &self.research.web_sources;
-        let current = view
-            .target
-            .as_ref()
-            .is_some_and(|target| choices.iter().flatten().any(|choice| choice == target));
-        let sources = if current {
-            view.sources.as_slice()
-        } else {
-            &[]
+        let target = view.target.as_ref()?;
+        self.web_source_choices(cx)
+            .iter()
+            .flatten()
+            .any(|choice| choice == target)
+            .then_some(view)
+    }
+
+    pub(super) fn can_read_web_sources(&self, cx: &App) -> bool {
+        self.web_source_choices(cx).iter().any(Option::is_some)
+    }
+
+    pub(super) fn web_source_scope(&self, cx: &Context<Self>) -> Option<impl IntoElement> {
+        let [Some(local), Some(shared)] = self.web_source_choices(cx) else {
+            return None;
         };
-        let preview = view.preview.as_ref().filter(|_| current);
-        let pending = current && view.pending.is_some();
-        let chrome = pero_theme::Chrome::from_app(cx);
-        let palette = chrome.palette;
-        let refresh = pero_theme::ghost_icon_button("project-web-sources-refresh", chrome, cx)
-            .icon(Icon::default().path("icons/refresh.svg"))
-            .accessibility_label(self.t("remote.refresh"))
-            .tooltip(self.t("remote.refresh"))
-            .disabled(pending)
-            .on_click(cx.listener(|this, _, _, cx| this.refresh_project_web_sources(cx)));
-        let help = crate::settings_controls::settings_help(
-            "project-web-sources-help", self.t("settings.about"),
-            [self.t("research.web_sources_empty").into()], self.t("settings.dismiss"), cx,
-        );
+        let selected = self.research.web_sources.target.as_ref();
         Some(
-            div()
-                .id("project-web-sources")
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .gap(chrome.geo(pero_theme::SPACE_8))
-                .child(pero_theme::section_header("project-web-sources-heading",
-                    self.t("research.web_sources"), [refresh.into_any_element(), help.into_any_element()], chrome))
-                .when(choices[1].is_some(), |panel| {
-                    panel.child(
-                        div().flex().items_center().gap(px(8.)).children(
-                            choices
-                                .into_iter()
-                                .enumerate()
-                                .filter_map(|(index, target)| {
-                                    let target = target?;
-                                    let label = self.t(if index == 0 {
-                                        "research.web_sources_local"
-                                    } else {
-                                        "research.web_sources_shared"
-                                    });
-                                    Some(
-                                        Button::new(("web-source-scope", index))
-                                            .ghost()
-                                            .small()
-                                            .label(label)
-                                            .selected(view.target.as_ref() == Some(&target))
-                                            .on_click(cx.listener(move |this, _, _, cx| {
-                                                this.request_project_web_source(
-                                                    None,
-                                                    Some(target.clone()),
-                                                    cx,
-                                                );
-                                            })),
-                                    )
-                                }),
-                        ),
-                    )
-                })
-                .when(pending, |panel| {
-                    panel.child(
+            div().flex().flex_wrap().gap(px(4.)).children(
+                [
+                    (local, "research.web_sources_local"),
+                    (shared, "research.web_sources_shared"),
+                ]
+                .into_iter()
+                .enumerate()
+                .map(|(index, (target, label))| {
+                    Button::new(("web-source-scope", index))
+                        .ghost()
+                        .small()
+                        .label(self.t(label))
+                        .selected(selected == Some(&target))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.request_project_web_source(None, Some(target.clone()), cx);
+                        }))
+                }),
+            ),
+        )
+    }
+
+    pub(super) fn web_source_help(&self, cx: &Context<Self>) -> impl IntoElement {
+        crate::settings_controls::settings_help(
+            "project-web-sources-help",
+            self.t("research.web_sources_add"),
+            [self.t("research.web_sources_empty").into()],
+            self.t("settings.dismiss"),
+            cx,
+        )
+    }
+
+    pub(super) fn web_source_row(
+        &self,
+        index: usize,
+        source: &ProjectWebSourceSummary,
+        view: &WebSourcesView,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        let chrome = pero_theme::Chrome::from_app(cx);
+        let id = source.id.clone();
+        let selected = view
+            .preview
+            .as_ref()
+            .is_some_and(|source| source.source.capture().id == id);
+        let domain = source
+            .url
+            .split_once("://")
+            .map(|(_, authority)| authority.split(['/', '?', '#']).next().unwrap_or(authority));
+        let label = self.t("research.web_sources");
+        let detail = domain.map_or_else(|| label.to_owned(), |host| format!("{label} · {host}"));
+        let open_name = format!("{} {}", self.t("project.open"), source.title);
+        Button::new(("project-web-source", index))
+            .ghost()
+            .w_full()
+            .p_0()
+            .h(chrome.geo(pero_theme::ROW_NAV))
+            .accessibility_label(open_name)
+            .tooltip(format!("{} · {}", source.title, source.url))
+            .disabled(view.pending.is_some())
+            .child(pero_theme::list_row(
+                ("web-source-title", index),
+                source.title.clone(),
+                Some(detail.into()),
+                None,
+                selected,
+                None,
+                chrome,
+            ))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.request_project_web_source(Some(id.clone()), None, cx)
+            }))
+            .into_any_element()
+    }
+
+    pub(super) fn web_source_preview(
+        &self,
+        source: &ProjectWebSource,
+        cx: &Context<Self>,
+    ) -> impl IntoElement {
+        let palette = pero_theme::Chrome::from_app(cx).palette;
+        let capture = source.source.capture();
+        let sections: [(&str, &str); 2] = [
+            ("research.web_sources_reason", capture.reason.as_str()),
+            ("research.web_sources_question", capture.question.as_str()),
+        ];
+        div()
+            .id("project-web-source-preview")
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .p(px(12.))
+            .gap(px(8.))
+            .bg(palette.surface_muted)
+            .rounded_md()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
                         div()
-                            .id("project-web-sources-loading")
-                            .role(Role::Status)
-                            .text_color(palette.text_muted)
-                            .child(self.t("research.web_sources_loading")),
-                    )
-                })
-                .when_some(view.error.as_ref().filter(|_| current), |panel, error| {
-                    panel.child(
-                        div()
-                            .id("project-web-sources-error")
-                            .role(Role::Alert)
-                            .text_color(palette.error)
+                            .flex_1()
+                            .font_weight(FontWeight::SEMIBOLD)
                             .whitespace_normal()
-                            .child(error.clone()),
+                            .child(capture.title.clone()),
                     )
-                })
-                .when(
-                    current && sources.is_empty() && !pending && view.error.is_none(),
-                    |panel| {
-                        panel.child(
-                            pero_theme::empty_state_icon("icons/globe.svg", self.t("research.web_sources_no_items"), None, chrome),
-                        )
-                    },
-                )
-                .when(!sources.is_empty(), |body| body.child(pero_theme::settings_rows(
-                    sources.iter().enumerate().map(|(index, source)| {
-                    let id = source.id.clone();
-                    let selected = preview.is_some_and(|source| source.source.capture().id == id);
-                    pero_theme::settings_row(
-                        source.title.clone(), Some(source.url.clone().into()), None,
-                        pero_theme::action_button(("project-web-source", index),
-                            self.t("project.open"), pero_theme::ActionKind::Ghost, chrome, cx)
-                            .selected(selected)
-                            .accessibility_label(source.title.clone())
-                            .tooltip(source.title.clone())
-                            .disabled(pending)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.request_project_web_source(Some(id.clone()), None, cx)
-                            })).into_any_element(),
-                        chrome,
-                    ).into_any_element()
-                }), chrome)))
-                .when_some(preview, |panel, source| {
-                    let capture = source.source.capture();
-                    let sections: [(&str, &str); 2] = [
-                        ("research.web_sources_reason", capture.reason.as_str()),
-                        ("research.web_sources_question", capture.question.as_str()),
-                    ];
-                    panel.child(
+                    .child(
+                        Button::new("project-web-source-close")
+                            .ghost()
+                            .small()
+                            .icon(Icon::default().path("icons/x.svg"))
+                            .accessibility_label(self.t("research.web_sources_close"))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.research.web_sources.preview = None;
+                                cx.notify();
+                            })),
+                    ),
+            )
+            .child(div().whitespace_normal().child(capture.content.clone()))
+            .children(
+                sections
+                    .into_iter()
+                    .filter(|(_, value)| !value.is_empty())
+                    .map(|(key, value)| {
                         div()
-                            .id("project-web-source-preview")
-                            .min_w_0()
                             .flex()
                             .flex_col()
-                            .p(px(12.))
-                            .gap(px(8.))
-                            .bg(palette.surface_muted)
-                            .rounded_md()
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(8.))
-                                    .child(
-                                        div()
-                                            .flex_1()
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .whitespace_normal()
-                                            .child(capture.title.clone()),
-                                    )
-                                    .child(
-                                        Button::new("project-web-source-close")
-                                            .ghost()
-                                            .small()
-                                            .icon(Icon::default().path("icons/x.svg"))
-                                            .accessibility_label(
-                                                self.t("research.web_sources_close"),
-                                            )
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                this.research.web_sources.preview = None;
-                                                cx.notify();
-                                            })),
-                                    ),
-                            )
-                            .child(div().whitespace_normal().child(capture.content.clone()))
-                            .children(
-                                sections
-                                    .into_iter()
-                                    .filter(|(_, value)| !value.is_empty())
-                                    .map(|(key, value)| {
-                                        div()
-                                            .flex()
-                                            .flex_col()
-                                            .gap(px(4.))
-                                            .child(
-                                                div()
-                                                    .font_weight(FontWeight::SEMIBOLD)
-                                                    .child(self.t(key)),
-                                            )
-                                            .child(
-                                                div().whitespace_normal().child(value.to_owned()),
-                                            )
-                                    }),
-                            ),
-                    )
-                })
-                .into_any_element(),
-        )
+                            .gap(px(4.))
+                            .child(div().font_weight(FontWeight::SEMIBOLD).child(self.t(key)))
+                            .child(div().whitespace_normal().child(value.to_owned()))
+                    }),
+            )
     }
 }
