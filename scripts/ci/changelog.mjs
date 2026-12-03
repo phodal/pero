@@ -1,6 +1,5 @@
 // One release changelog: conventional commit subjects in a range, grouped by
 // type. A merge sync is not a change. The caller supplies the log and the base.
-import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -72,7 +71,7 @@ function entry(hash, text) {
   return `- ${text} (\`${hash}\`)`;
 }
 
-function main() {
+async function main() {
   const sinceFlag = process.argv.indexOf('--since');
   const since = sinceFlag === -1 ? '' : process.argv[sinceFlag + 1] || '';
   if (since.length === 0 || since.startsWith('--')) {
@@ -83,7 +82,10 @@ function main() {
     console.error('changelog reads git log lines on stdin');
     process.exit(1);
   }
-  process.stdout.write(renderChangelog(readFileSync(0, 'utf8'), since));
+  process.stdin.setEncoding('utf8');
+  let log = '';
+  for await (const chunk of process.stdin) log += chunk;
+  process.stdout.write(renderChangelog(log, since));
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();
