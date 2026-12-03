@@ -137,7 +137,7 @@ export function briefFromReply(text) {
  * Brief instructions with the selected Host evidence inlined. This Host has no
  * pulse_context or pulse_publish tool, so the reply is that tool's arguments.
  */
-export function briefResultPrompt(recap, repositories = [], conflicts = [], locale = 'zh') {
+export function briefResultPrompt(recap, repositories = [], conflicts = [], locale = 'zh', researchGoal = '') {
   const repos = Array.isArray(repositories) ? repositories : [];
   const noted = Array.isArray(conflicts) ? conflicts : [];
   const note = locale === 'en'
@@ -147,6 +147,7 @@ export function briefResultPrompt(recap, repositories = [], conflicts = [], loca
   const project = recap?.scope === 'project_host_journal';
   const context = {
     workRecap: recap ? { ...recap, sessions } : null,
+    ...(project && researchGoal ? { researchGoal } : {}),
     memoryContext: { items: [], coverage: { examined: 0, matched: 0, shown: 0, unreadable: 0, omitted: 0, complete: true }, policy: '' },
     decisions: [],
     repositories: repos,
@@ -160,5 +161,8 @@ export function briefResultPrompt(recap, repositories = [], conflicts = [], loca
       repositories: { count: repos.length, scope: project ? 'The current project checkout, when available.' : "this Host's registered repositories only; absent repositories do not establish clean local work" },
     },
   };
-  return `${pulseBriefPrompt}\n\n${note}\n\n${JSON.stringify(context)}`;
+  const goalNote = project && researchGoal ? (locale === 'zh'
+    ? '围绕 researchGoal 整理有依据的内容。summary 聚焦已记录的进展，待核对的问题放在 watch、risk 或 needs_you 卡片里。研究目标是上下文，不是研究结果。'
+    : 'Use researchGoal to focus on relevant evidence. Summarize recorded progress in summary and use watch, risk, or needs_you cards for items still to check. The goal is context, not a finding.') : '';
+  return `${pulseBriefPrompt}\n\n${note}${goalNote ? `\n${goalNote}` : ""}\n\n${JSON.stringify(context)}`;
 }

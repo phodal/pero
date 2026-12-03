@@ -267,6 +267,7 @@ impl Manager {
         let conflicts = super::local_repo::conflicts(&repositories, &events);
         Ok(serde_json::json!({
             "sessions":self.insights_catalog_from(&events),
+            "project": {"goal": project.goal, "linkedMaterials": project.resources.len()},
             "agentId":agent_id,
             "repositories":repositories,
             "conflicts":conflicts,

@@ -18,7 +18,7 @@ const copy = {
     generating: '正在更新简报，当前内容继续保留。',
     evidence: '依据', why: '为什么给你看', sources: '来源', handled: 'Agent 报告已完成', more: '查看依据',
     needs_you: '需要你', risk: '风险', change: '变化', done: '已完成', watch: '待复核', filtered: '已过滤',
-    sessionSource: '会话', webSource: '网页',
+    sessionSource: '会话', webSource: '网页', verify: '待验证事项', nothingToVerify: '这份简报未列出待验证事项。', unreviewed: '尚未整理。',
   },
   en: {
     engineering: 'Engineering', research: 'Research', title: 'Insights', summary: 'AI work summary', findings: 'Key findings', attention: 'Needs your decision', discussion: 'Continue the conversation',
@@ -31,7 +31,7 @@ const copy = {
     generating: 'Updating your brief. The current edition is kept.',
     evidence: 'Evidence', why: 'Why you are seeing this', sources: 'Sources', handled: 'Agent reported this done', more: 'View evidence',
     needs_you: 'Needs you', risk: 'Risk', change: 'Change', done: 'Done', watch: 'To review', filtered: 'Filtered',
-    sessionSource: 'Session', webSource: 'Web source',
+    sessionSource: 'Session', webSource: 'Web source', verify: 'Items to verify', nothingToVerify: 'This brief lists no items to verify.', unreviewed: 'No review summary yet.',
   },
 };
 
@@ -106,10 +106,10 @@ function RegisterBrief({ brief, title }: { brief: ResultBrief; title: string }) 
   return null;
 }
 
-export function PulseHomeResult({ brief, createdAt, running, locale, notice, onDiscuss, header, supplement, fallback, embedded }: {
+export function PulseHomeResult({ brief, createdAt, running, locale, notice, onDiscuss, header, supplement, fallback, embedded, projectProgress }: {
   brief: ResultBrief | null; createdAt?: string; running?: boolean; locale: 'zh' | 'en'; notice?: ReactNode;
   onDiscuss?: (action: { discuss: (question: string) => void; discussing: boolean; label: string } | null) => void;
-  header?: ReactNode; supplement?: ReactNode; fallback?: ReactNode; embedded?: boolean;
+  header?: ReactNode; supplement?: ReactNode; fallback?: ReactNode; embedded?: boolean; projectProgress?: string;
 }) {
   const t = copy[locale], chat = useAppChat(), id = useId();
   const briefTitle = locale === 'zh' ? '工作简报' : 'Work brief';
@@ -136,8 +136,7 @@ export function PulseHomeResult({ brief, createdAt, running, locale, notice, onD
   const reading = !brief ? fallback : !populated
     ? <section className="point-insights-empty-result" aria-label={t.title}>
       {notice}
-      {embedded ? <p className="point-insights-start-copy">{t.projectEmpty}</p>
-        : <EmptyState icon={<EmptyIllustration kind="brief"/>} description={t.personalEmpty}/>}
+      <EmptyState icon={<EmptyIllustration kind="brief"/>} description={t.personalEmpty}/>
       {running && <p className="point-pulse-muted" role="status">{t.generating}</p>}
       {createdAt && <p className="point-pulse-generated">{t.generatedAt.replace('{time}', stamp)}</p>}
     </section>
@@ -162,10 +161,7 @@ export function PulseHomeResult({ brief, createdAt, running, locale, notice, onD
                 const key = `${topic.type}:${topic.label}`;
                 const label = topic.type === 'general' ? topic.label || undefined : t[topic.type];
                 const posts = <div className="point-pulse-feed">{topic.cards.map((card: ResultCard) => <Post key={card.id} card={card} t={t} locale={locale} />)}</div>;
-                return embedded ? <div key={key} className="point-brief-topic">
-                  {label && <h4 className="point-brief-topic-title">{label}</h4>}
-                  {posts}
-                </div> : <Card asChild key={key} className="point-brief-topic"><section aria-label={label}>
+                return <Card asChild key={key} className="point-brief-topic"><section aria-label={label}>
                   <CardHeader tone={topic.type === 'engineering' ? 'blue' : topic.type === 'research' ? 'apricot' : 'neutral'}>
                     <h2 className="point-brief-topic-title">{label || t.findings}</h2>
                   </CardHeader>
@@ -187,14 +183,33 @@ export function PulseHomeResult({ brief, createdAt, running, locale, notice, onD
       {originalOpen && <><p>{t.originalNote}</p><pre>{JSON.stringify(brief, null, 2)}</pre></>}
     </Disclosure>
   </section>;
-  if (embedded) return <>
-    {registeredBrief}
-    {populated && notice}
-    {reading}
-    {populated && <div className="point-embedded-brief-discussion">
-      <ContentSection id={`${id}-discussion`} title={t.discussion}>{discussion}</ContentSection>
-    </div>}
-  </>;
+  if (embedded) {
+    const progress = edition.cards.filter((card: ResultCard) => ['change', 'done'].includes(cardKind(card)));
+    const pending = [...edition.needCards, ...edition.cards.filter((card: ResultCard) => ['risk', 'watch'].includes(cardKind(card)))];
+    const hasProgress = !!summary || progress.length > 0;
+    return <>
+      {registeredBrief}
+      {notice}
+      {projectProgress && <p className="point-insights-start-copy">{projectProgress}</p>}
+      {running && brief && <p className="point-pulse-muted" role="status">{t.generating}</p>}
+      {!brief ? fallback : !hasProgress ? <p className="point-insights-start-copy">{t.projectEmpty}</p> : <>
+        {summary && <div className="point-brief-summary-text"><RichText text={summary} /></div>}
+        {!!progress.length && <div className="point-pulse-feed">{progress.map((card: ResultCard) => <Post key={card.id} card={card} t={t} locale={locale} />)}</div>}
+      </>}
+      {brief && createdAt && <p className="point-pulse-generated">{t.generatedAt.replace('{time}', stamp)}</p>}
+      <div className="point-project-verification">
+        <ContentSection id={`${id}-verification`} title={t.verify}>
+          {pending.length ? <div className="point-pulse-feed">{pending.map((card: ResultCard) =>
+            <Post key={card.id} card={card} t={t} locale={locale} />)}</div>
+            : <p className="point-insights-start-copy">{brief ? t.nothingToVerify : t.unreviewed}</p>}
+        </ContentSection>
+      </div>
+      {populated && <div className="point-embedded-brief-discussion">
+        <ContentSection id={`${id}-discussion`} title={t.discussion}>{discussion}</ContentSection>
+      </div>}
+    </>;
+  }
+
   return <>
     {registeredBrief}
     <Split key="insights-brief-shell" className="point-insights-split" storageKey="pero.insights.brief-inspector" collapseBelow={contentLayout.collapseBelow}>

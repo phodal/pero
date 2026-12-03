@@ -480,6 +480,7 @@ impl Workbench {
         let details = self.saved_research_project().map(|_| {
             let edit = action_button("edit-project-details", self.t("research.edit_details"),
                 ActionKind::Ghost, chrome, cx)
+                .relative().child(self.view_bounds.projects.probe("edit-details".into()))
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.select_project_view(ProjectTab::Overview, cx);
                     this.edit_research_project(crate::research_projects::ProjectEdit::Details, window, cx);

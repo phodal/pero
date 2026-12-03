@@ -21,7 +21,7 @@ use pero_contracts::{
     research_project::{ProjectResourceRef, ResearchProject, ResearchProjectError},
 };
 use pero_theme::{
-    ActionKind, Chrome, action_button, empty_state_icon,
+    ActionKind, Chrome, action_button,
     inspector_page, section_header, settings_dialog_actions, settings_dialog_frame,
     settings_panel,
 };
@@ -461,20 +461,13 @@ impl Workbench {
             .disabled(saving)
             .relative().child(self.view_bounds.projects.probe("edit".into()))
             .on_click(cx.listener(|this, _, window, cx| this.edit_research_project(ProjectEdit::Goal, window, cx)));
-            let goal = if has_goal {
-                settings_panel(
-                    div().id("project-goal-body").max_h(px(120.)).overflow_y_scroll()
-                        .px(chrome.geo(pero_theme::SPACE_16)).py(chrome.geo(pero_theme::SPACE_12))
-                        .child(gpui_kit::component::text::TextView::markdown("project-goal", saved.goal.clone()).selectable(true))
-                        .into_any_element(),
-                    chrome,
-                )
-            } else {
-                empty_state_icon("icons/target.svg", self.t("research.goal_empty"), None, chrome)
-            };
+            let goal = has_goal.then(|| {
+                div().id("project-goal-body").max_h(px(120.)).overflow_y_scroll()
+                    .child(gpui_kit::component::text::TextView::markdown("project-goal", saved.goal.clone()).selectable(true))
+            });
             return page.child(div().flex_shrink_0().flex().flex_col().gap(chrome.geo(pero_theme::SPACE_8))
                 .child(section_header("project-goal-heading", self.t("research.goal"), [edit.into_any_element()], chrome))
-                .child(goal))
+                .children(goal))
                 .child(self.project_insights_panel(cx)).into_any_element();
         }
 

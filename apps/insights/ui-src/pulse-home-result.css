@@ -27,7 +27,6 @@ body:has(.point-insights-embedded),
   border-block-start: var(--pero-hairline);
 }
 .point-embedded-brief-header,
-.point-embedded-brief-header h1,
 .point-embedded-brief-header > div { display: flex; align-items: center; gap: var(--pero-spacing-2); }
 .point-embedded-brief-header {
   justify-content: space-between;
@@ -35,20 +34,16 @@ body:has(.point-insights-embedded),
   margin-block-end: var(--pero-spacing-2);
 }
 .point-embedded-brief-header h1 {
-  min-height: var(--pero-control-height);
   margin: 0;
   font-size: var(--pero-font-body);
   font-weight: var(--pero-font-weight-semibold);
 }
-.point-embedded-brief-header h1 svg { color: var(--pero-text-muted); flex: none; }
 .point-embedded-brief-header > div { margin-inline-start: auto; flex-wrap: wrap; }
-.point-insights-embedded :is(.point-insights-start, .point-brief-layout, .point-brief-primary, .point-brief-topics) {
-  gap: var(--pero-spacing-3);
+.point-project-verification {
+  margin-block-start: var(--pero-spacing-4);
+  padding-block-start: var(--pero-spacing-3);
+  border-block-start: var(--pero-hairline);
 }
-.point-insights-embedded .point-brief-topics { grid-template-columns: minmax(0, 1fr); }
-.point-insights-embedded .point-brief-topic { overflow: visible; }
-.point-insights-embedded .point-brief-topic > .point-pulse-feed { padding: 0; }
-.point-insights-embedded .point-brief-topic-title { color: var(--pero-text-muted); font-size: var(--pero-font-caption); }
 .point-embedded-brief-discussion {
   margin-block-start: var(--pero-spacing-4);
   padding-block-start: var(--pero-spacing-3);

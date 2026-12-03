@@ -7,6 +7,8 @@ import type { RecapSession, RecapTurn, WorkRecap } from './pulse-work-recap';
 import { ResearchUpdates } from './research-updates';
 import { InsightsError } from './feedback';
 
+type ProjectBriefContext = { goal: string; linkedMaterials: number };
+
 type GenerationFailure = { kind: 'host'; message: string } | { kind: 'needs_input' | 'incomplete' };
 
 type HostTurn = { status?: string; request?: string; response?: string; response_kind?: string; boundary?: string; seq_start?: number; seq_end?: number; truncated?: boolean };
@@ -118,6 +120,7 @@ function WorkBrief({ projectId, selectedThread, active }: { projectId: string | 
   const [repositories, setRepositories] = useState<unknown[]>([]);
   const [conflicts, setConflicts] = useState<unknown[]>([]);
   const [projectAgentId, setProjectAgentId] = useState<string>();
+  const [project, setProject] = useState<ProjectBriefContext>();
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [generationError, setGenerationError] = useState<GenerationFailure | null>(null);
@@ -146,13 +149,14 @@ function WorkBrief({ projectId, selectedThread, active }: { projectId: string | 
     fetch('/host/insights', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(projectId ? { projectId } : {}), signal: controller.signal })
       .then(async response => {
         if (!response.ok) throw new Error((await response.text()).slice(0, 500) || 'Insights failed');
-        return response.json() as Promise<{ sessions?: HostSession[]; agentId?: string | null; repositories?: unknown[]; conflicts?: unknown[] }>;
+        return response.json() as Promise<{ sessions?: HostSession[]; project?: ProjectBriefContext; agentId?: string | null; repositories?: unknown[]; conflicts?: unknown[] }>;
       })
       .then(async body => {
         if (controller.signal.aborted) return;
         setRepositories(Array.isArray(body.repositories) ? body.repositories : []);
         setConflicts(Array.isArray(body.conflicts) ? body.conflicts : []);
         setProjectAgentId(body.agentId ?? undefined);
+        setProject(body.project);
         const sessions = body.sessions ?? [];
         const history = sessions.filter(session => session.app === 'insights' && session.threadId && (selectedThread === null || session.threadId === selectedThread)).reverse();
         if (history.length || selectedThread !== null) started.current = true;
@@ -235,7 +239,7 @@ function WorkBrief({ projectId, selectedThread, active }: { projectId: string | 
   const waiting = loading || agent.infoLoading;
   const generateLabel = running ? (locale === 'zh' ? '正在更新…' : 'Updating…') : generationSession
     ? (locale === 'zh' ? '继续检查生成结果' : 'Check generation') : brief
-    ? (locale === 'zh' ? '重新生成' : 'Regenerate') : generationError
+    ? (projectId ? (locale === 'zh' ? '更新简报' : 'Update brief') : (locale === 'zh' ? '重新生成' : 'Regenerate')) : generationError
     ? (locale === 'zh' ? '重试生成' : 'Retry generation') : (locale === 'zh' ? '生成简报' : 'Generate brief');
   const discussRef = useRef<((question: string) => void) | null>(null);
   const [discussAction, setDiscussAction] = useState<{ discussing: boolean; label: string } | null>(null);
@@ -246,11 +250,15 @@ function WorkBrief({ projectId, selectedThread, active }: { projectId: string | 
   }, []);
   const hasEvidence = !!recap?.sessions.length || repositories.length > 0;
   const generationDisabled = waiting || !recap || !modelReady || (!!projectId && !hasEvidence);
-  const generate = selectedThread !== null ? undefined : brief
-    ? <IconButton label={generateLabel} busy={running} disabled={generationDisabled}
-        onClick={() => recap && runAnalysis(briefResultPrompt(recap, repositories, conflicts, locale))}><Icon name="refresh" size={16}/></IconButton>
+  const generateBrief = () => {
+    if (recap) runAnalysis(briefResultPrompt(recap, repositories, conflicts, locale, project?.goal));
+  };
+  const generate = selectedThread !== null ? undefined : projectId && brief
+    ? <Button variant="ghost" busy={running} disabled={generationDisabled} onClick={generateBrief}>{generateLabel}</Button>
+    : brief ? <IconButton label={generateLabel} busy={running} disabled={generationDisabled}
+        onClick={generateBrief}><Icon name="refresh" size={16}/></IconButton>
     : <Button variant="primary" busy={running} disabled={generationDisabled}
-        onClick={() => recap && runAnalysis(briefResultPrompt(recap, repositories, conflicts, locale))}>{generateLabel}</Button>;
+        onClick={generateBrief}>{generateLabel}</Button>;
   const feedback = <>
     {error && <><InsightsError error={error} locale={locale} context="records" /><Button disabled={loading} onClick={() => { started.current = false; setAttempt(value => value + 1); }}>{locale === 'zh' ? '重试' : 'Retry'}</Button></>}
     {restoreError && <>
@@ -280,34 +288,47 @@ function WorkBrief({ projectId, selectedThread, active }: { projectId: string | 
   const briefTitle = locale === 'zh' ? '工作简报' : 'Work brief';
   const discuss = discussAction ? <Button variant={projectId ? 'ghost' : 'primary'} busy={discussAction.discussing}
     onClick={() => discussRef.current?.(discussAction.label)}>{discussAction.label}</Button> : undefined;
+  const progressTitle = locale === 'zh' ? '近期进展' : 'Recent progress';
+  const projectStatus = error || restoreError || generationError ? null : waiting || running
+    ? <Feedback kind="status">{waiting
+      ? (locale === 'zh' ? '正在读取项目记录…' : 'Loading project records…')
+      : (locale === 'zh' ? '正在生成简报…' : 'Preparing the brief…')}</Feedback>
+    : <p className="point-insights-start-copy">{!hasEvidence
+      ? (locale === 'zh' ? '暂无可整理的项目会话或仓库记录。' : 'No project conversations or repository records to summarize.')
+      : !modelReady
+      ? (locale === 'zh' ? '连接 Agent 后可生成简报。' : 'Connect an Agent to generate a brief.')
+      : (locale === 'zh' ? '暂无简报。' : 'No brief yet.')}</p>;
   const startContent = <>
           {selectedThread === null && <p className="point-insights-start-title">{locale === 'zh' ? '今天有哪些值得关注的事？' : 'What deserves your attention today?'}</p>}
           {error || restoreError || generationError ? <div className="point-insights-feedback">{feedback}</div>
             : waiting || running ? <Feedback kind="status">{waiting
               ? (locale === 'zh' ? '正在读取工作记录与 Agent 状态…' : 'Loading work records and Agent availability…')
               : (locale === 'zh' ? '正在整理工作记录，生成你的简报…' : 'Reading your work records and preparing your brief…')}</Feedback>
-            : <p className="point-insights-start-copy">{projectId && !hasEvidence
-              ? (locale === 'zh' ? '开始项目会话后，可以在这里生成工作简报。' : 'Start a project conversation to generate a work brief here.')
-              : !modelReady
+            : <p className="point-insights-start-copy">{!modelReady
               ? (locale === 'zh' ? '未连接可用 Agent。请先在设置 → 模型与 Agent 中配置，再检查连接。' : 'No Agent is connected. Connect an Agent to generate a brief.')
-              : projectId
-                ? (locale === 'zh' ? '从项目会话和仓库快照中整理进展、待决事项和需要复核的结果。' : 'Summarize project progress, open decisions, and results to review.')
-                : (locale === 'zh' ? '从工作会话和研究变化中整理重点，生成后可查看来源并继续处理。' : 'Bring together the important changes from your work and research, with sources you can review.')}</p>}
+              : (locale === 'zh' ? '从工作会话和研究变化中整理重点，生成后可查看来源并继续处理。' : 'Bring together the important changes from your work and research, with sources you can review.')}</p>}
           <div className="point-insights-start-actions">
             {!modelReady && !waiting && <Button variant="ghost" onClick={() => void agent.refresh()}>{locale === 'zh' ? '检查 Agent 连接' : 'Check Agent connection'}</Button>}
-            {projectId && !waiting && !running && <Button variant="ghost" onClick={() => setAttempt(value => value + 1)}>{locale === 'zh' ? '刷新工作记录' : 'Refresh work records'}</Button>}
           </div>
   </>;
+  const linkedMaterials = project?.linkedMaterials;
   const result = <PulseHomeResult embedded={!!projectId} brief={brief} createdAt={generatedAt || undefined}
     running={running} locale={locale} notice={feedback} onDiscuss={onDiscuss}
+    projectProgress={linkedMaterials ? (locale === 'zh' ? `已关联 ${linkedMaterials} 条记录`
+      : `${linkedMaterials} linked ${linkedMaterials === 1 ? 'record' : 'records'}`) : undefined}
     header={projectId ? undefined : <LibraryHeader density="compact" className="point-pulse-top" title={briefTitle} />}
     supplement={!projectId && selectedThread === null ? <ResearchUpdates hideEmpty={!!brief} /> : undefined}
-    fallback={<Card tone="blue" variant="soft" className="point-insights-start">{startContent}</Card>} />;
+    fallback={projectId ? projectStatus : <Card tone="blue" variant="soft" className="point-insights-start">{startContent}</Card>} />;
   if (projectId) return <AppFrame className="point-pulse-page point-insights-embedded" label={briefTitle}>
     <section aria-labelledby="project-brief-title">
       <header className="point-embedded-brief-header">
-        <h1 id="project-brief-title"><Icon name="file-text" size={16} />{briefTitle}</h1>
-        <div>{brief ? discuss : null}{generate}</div>
+        <h1 id="project-brief-title">{progressTitle}</h1>
+        <div>
+          {!waiting && !running && <IconButton label={locale === 'zh' ? '刷新工作记录' : 'Refresh work records'}
+            onClick={() => setAttempt(value => value + 1)}><Icon name="refresh" size={16}/></IconButton>}
+          {brief ? discuss : null}{generate}
+          {!modelReady && !waiting && <Button variant="ghost" onClick={() => void agent.refresh()}>{locale === 'zh' ? '检查 Agent 连接' : 'Check Agent connection'}</Button>}
+        </div>
       </header>
       {result}
     </section>

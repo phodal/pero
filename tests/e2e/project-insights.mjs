@@ -14,9 +14,9 @@ const settings = resolve(temp, 'settings.json');
 const history = resolve(temp, 'history.jsonl');
 const agents = resolve(temp, 'agents.json');
 const reply = resolve(temp, 'reply.json');
-const projects = ['alpha', 'beta'].map(id => ({ id, title: `Project ${id}`, goal: `Goal for ${id}`, workspace, resources: [] }));
+const projects = ['alpha', 'beta', 'gamma'].map(id => ({ id, title: `Project ${id}`, goal: `Goal for ${id}`, workspace, resources: [] }));
 await writeFile(settings, JSON.stringify({ locale: 'en', workbench: { appearance: 'light', research_projects: projects } }));
-const publication = title => JSON.stringify({ summary: `${title} with supporting project records.`, cards: [{ kind: 'change', title }] });
+const publication = title => JSON.stringify({ summary: `${title} with supporting project records.`, cards: [{ kind: 'change', title }, { kind: 'watch', title: 'Check the reported result' }] });
 await writeFile(reply, publication('Generated Beta finding'));
 await writeFile(agents, JSON.stringify([{ id: 'fixture', name: 'Scripted ACP', command: process.execPath,
   args: [resolve(root, 'tests/fixtures/acp-agent.mjs'), `--reply-file=${reply}`] }]));
@@ -33,6 +33,9 @@ await writeFile(history, [
   ...thread('app:insights:old-alpha', { scope: { app: 'insights', panel: 'main' }, appBinding: {
     app: 'insights', requestId: 'old-alpha', agentId: 'fixture', prompt: 'Saved Alpha brief', insightsProjectId: 'alpha',
   } }, 'Saved Alpha brief', publication('Saved Alpha finding')),
+  ...thread('app:insights:old-gamma', { scope: { app: 'insights', panel: 'main' }, appBinding: {
+    app: 'insights', requestId: 'old-gamma', agentId: 'fixture', prompt: 'Saved Gamma brief', insightsProjectId: 'gamma',
+  } }, 'Saved Gamma brief', JSON.stringify({ cards: [{ kind: 'watch', title: 'Verify the calibration' }] })),
   ...thread('app:insights:legacy', { scope: { app: 'insights', panel: 'main' }, appBinding: {
     app: 'insights', requestId: 'legacy', agentId: 'fixture', prompt: 'Legacy brief',
   } }, 'Legacy brief', publication('Unscoped legacy finding')),
@@ -65,7 +68,7 @@ async function openProject(id) {
   const control = await bounds(state => state.projectControls[`sidebar:open:research:${id}`]);
   await page.mouse.click(control.x + control.width / 2, control.y + control.height / 2);
   await expect.poll(async () => (await state()).selectedProject).toBe(`research:${id}`);
-  await expect(brief().getByRole('heading', { name: 'Work brief', exact: true })).toBeVisible();
+  await expect(brief().getByRole('heading', { name: 'Recent progress', exact: true })).toBeVisible();
   await expect(brief().locator('.pero-app-bar, .point-insights-split')).toHaveCount(0);
   expect(await brief().locator('main').evaluate(main => {
     const sample = document.createElement('span');
@@ -91,6 +94,8 @@ try {
   await launch();
   await openProject('alpha');
   await expect(brief().getByRole('heading', { name: 'Saved Alpha finding' })).toBeVisible();
+  await expect(brief().getByRole('heading', { name: 'Items to verify', exact: true })).toBeVisible();
+  await expect(brief().locator('.point-project-verification').getByRole('heading', { name: 'Check the reported result' })).toBeVisible();
   expect((await state()).sidebarButtonBounds.insights).toBeUndefined();
   await expect.poll(visibleTabs).toEqual(projectTabs.slice(0, 3));
   await page.screenshot({ path: resolve(out, 'alpha-overview.png') });
@@ -128,6 +133,7 @@ try {
   const beta = journal.find(event => event.kind === 'session_created' && event.data.appBinding?.insightsProjectId === 'beta');
   expect(beta.data.workspace).toBe(workspace);
   expect(beta.data.appBinding.prompt).toContain('Beta-only source');
+  expect(beta.data.appBinding.prompt).toContain('"researchGoal":"Goal for beta"');
   expect(beta.data.appBinding.prompt).not.toMatch(/Alpha-only source|Unassigned shared-directory source|Unscoped legacy finding/);
   await app.close(); app = undefined;
 
@@ -138,6 +144,9 @@ try {
   await openProject('beta');
   await expect(brief().getByRole('heading', { name: 'Generated Beta finding' })).toBeVisible();
   await page.screenshot({ path: resolve(out, 'beta-overview-dark.png') });
+  await openProject('gamma');
+  await expect(brief().getByText('No project updates to highlight in this brief.', { exact: true })).toBeVisible();
+  await expect(brief().locator('.point-project-verification').getByRole('heading', { name: 'Verify the calibration' })).toBeVisible();
   await openProject('alpha');
   await expect(brief().getByRole('heading', { name: 'Saved Alpha finding' })).toBeVisible();
   await expect(brief().getByRole('heading', { name: 'Generated Beta finding' })).toHaveCount(0);
