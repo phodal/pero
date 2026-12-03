@@ -1,0 +1,21 @@
+.pa-pages-report .pero-page {
+  padding: 0;
+}
+
+.pa-pages-filter {
+  inline-size: min(100%, 24rem);
+}
+
+.pa-pages-filter select {
+  min-inline-size: 0;
+}
+
+@media print {
+  .pa-pages-filter {
+    display: none;
+  }
+
+  .pa-pages-finding[hidden] {
+    display: block;
+  }
+}

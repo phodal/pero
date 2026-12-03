@@ -302,6 +302,8 @@ export const messages = {
   noExperiments: { zh: '这份报告未包含实验', en: 'This report contains no experiments' },
   noExperimentsCopy: { zh: '需要代码验证时，在下次研究中启用并明确判定标准。', en: 'Enable code verification and define its criteria for a future research input.' },
   unverified: { zh: '结论尚未核验', en: 'Conclusions not verified' },
+  filterFindings: { zh: '筛选发现', en: 'Filter findings' },
+  allFindings: { zh: '全部发现', en: 'All findings' },
   reported: { zh: '实验状态由 Agent 报告', en: 'Experiment status is Agent-reported' },
   exportMarkdown: { zh: '导出 Markdown', en: 'Export Markdown' }, exportJson: { zh: '导出 JSON', en: 'Export JSON' },
   print: { zh: '打印 / PDF', en: 'Print / PDF' },

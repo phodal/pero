@@ -174,11 +174,14 @@ class ResearchStudies(unittest.TestCase):
         forged = copy.deepcopy(valid)
         forged['sections'][0]['evidence'][0]['passageId'] = '0' * 64
         for value in (forged, {**valid, 'intentId': '0' * 64}, {**valid, 'schema':'invalid-report'},
-                      {**valid, 'sections': [{**valid['sections'][0], 'evidence':[{**valid['sections'][0]['evidence'][0], 'quote':'Invented evidence'}]}]}):
+                      {**valid, 'presentation': 'html'},
+                      {**valid, 'presentation': 'pages', 'sections': [
+                          {**valid['sections'][0], 'evidence': [{**valid['sections'][0]['evidence'][0], 'quote': 'Invented evidence'}]}]}):
             with self.subTest(value=value), self.assertRaises(Invalid):
                 StudyCommand.parse(dict(studyId=study.id, action='finalize', report=value), study)
         finalized = StudyCommand.parse(dict(studyId=study.id, action='finalize', report=valid), study)
         self.assertEqual(finalized.intent.passages, study.passages)
+        self.assertNotIn('presentation', finalized.report.to_dict())
         ref = valid['sections'][0]['evidence'][0]
         note = StudyCommand.parse(dict(studyId=study.id, action='note', text='Bounded finding',
                                        gaps=['No benchmark'], evidence=[ref]), study)
@@ -224,10 +227,12 @@ class ResearchStudies(unittest.TestCase):
             reopened.study_step(dict(studyId=study.id, action='note', gaps=[]), NOW)
             self.assertEqual(reopened.study(study.id).gaps, ())
             self.assertEqual(reopened.study_view(study.id)['prompt'], continued['prompt'])
-            command = dict(studyId=study.id, action='finalize', report=final_report(study, PdfPassage.from_record(passage)))
+            command = dict(studyId=study.id, action='finalize',
+                           report={**final_report(study, PdfPassage.from_record(passage)), 'presentation': 'pages'})
             finalized = reopened.study_step(command, NOW)
-            saved = reopened.report(finalized['reportId'])
+            saved = ResearchStore(root).report(finalized['reportId'])
             self.assertEqual(saved.to_dict()['binding'], dict(provenance='app-submitted'))
+            self.assertEqual(saved.to_dict()['presentation'], 'pages')
             self.assertEqual(reopened.study_view(study.id)['report']['id'], saved.id)
             self.assertEqual(len(reopened.library()['studies']), 1)
             self.assertEqual(reopened.intent(study.id).passages[0].document_id, document.id)

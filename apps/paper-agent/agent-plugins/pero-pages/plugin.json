@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "name": "pero-pages",
+  "version": "0.1.0",
+  "instructions": "In Paper Ask for saved PDFs, apply the mounted pero-pages skill when the user asks for an interactive evidence report or review. Use research-step to read the original and finalize the usual cited report. Add \"presentation\": \"pages\" inside the report object alongside title and sections. Use one focused section per finding so readers can filter findings. Select the shortest exact passage lines that support each finding and explain limits. Save through the App tool so Paper Agent can render the Pages view. Omit presentation for ordinary reading answers.",
+  "skills": ["skill/SKILL.md"]
+}

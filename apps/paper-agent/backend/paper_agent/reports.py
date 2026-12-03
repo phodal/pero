@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 import json
 import re
+from typing import Literal
 
 from .source_text import SourceText
 from .model import REPORT_SCHEMA, Invalid, ResearchInput, canonical, mapping, sequence, text
@@ -218,6 +219,7 @@ class ResearchReport:
     experiments: tuple[Experiment, ...]
     limitations: str
     matrix: "EvidenceMatrix | None" = None
+    presentation: Literal["pages"] | None = None
 
     @classmethod
     def parse(cls, value, intent):
@@ -243,7 +245,11 @@ class ResearchReport:
         if len(title.encode("utf-8")) > 200:
             raise Invalid("Report title exceeds 200 UTF-8 bytes")
         matrix = EvidenceMatrix.parse(value["matrix"], intent.papers, intent.passages) if value.get("matrix") is not None else None
-        result = cls(intent.id, title, tuple(sections), experiments, text(value.get("limitations"), 8000, "limitations"), matrix)
+        presentation = value.get("presentation")
+        if "presentation" in value and presentation != "pages":
+            raise Invalid("Unsupported report presentation")
+        result = cls(intent.id, title, tuple(sections), experiments,
+                     text(value.get("limitations"), 8000, "limitations"), matrix, presentation)
         if len(canonical(result.to_dict())) > 450000:
             raise Invalid("Report exceeds 450,000 bytes")
         return result
@@ -264,7 +270,8 @@ class ResearchReport:
         return dict(**({"matrix": self.matrix.to_dict()} if self.matrix else {}), schema=REPORT_SCHEMA, intentId=self.intent_id, title=self.title,
                     sections=[section.to_dict() for section in self.sections],
                     experiments=[experiment.to_dict() for experiment in self.experiments],
-                    limitations=self.limitations, acceptance="unverified")
+                    limitations=self.limitations, acceptance="unverified",
+                    **({"presentation": self.presentation} if self.presentation else {}))
 
     def markdown(self, intent: ResearchInput):
         # Reports are plain text; escape embedded HTML while retaining Markdown export.

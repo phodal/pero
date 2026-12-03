@@ -1,5 +1,6 @@
 /node_modules/
 /dist/
+/agent-plugins/pero-pages/skill/
 /.venv/
 __pycache__/
 *.pyc

@@ -2,6 +2,7 @@ import React from 'react';
 import { Button, Disclosure, EmptyState, Toolbar } from '@pero/app-sdk/ui';
 import { ScientificContent } from './scientific-content';
 import { EvidenceMatrix } from './evidence-matrix';
+import EvidenceReview from './evidence-review.canvas';
 import type { Api, Evidence, Intent, Report, PdfFocus } from './types';
 import type { Translator } from './i18n';
 
@@ -24,14 +25,22 @@ function PrintedEvidence({ evidence, paperIds, intent }: { evidence?: Evidence[]
 }
 export function ReportView({ report, intent, onCite, t, api }: { report: Report | null; intent: Intent | null; onCite(value: Citation): void; t: Translator; api?: Api }) {
   if (!report || !intent) return <EmptyState heading={t('noReport')} description={t('noReportCopy')}/>;
-  return <article className="pa-document pa-report" data-report-id={report.id}>
-    <header className="pa-document-heading"><h1>{report.title}</h1><p className="pa-document-meta">{t('unverified')}</p></header>
-    {report.sections?.map((section, index) => <section className="pa-report-section" key={index}>
-      <h2>{section.heading}</h2>
-      <ScientificContent content={section.content} evidence={section.evidence} onCite={onCite} citationLabel={t('evidence')}/><PrintedEvidence evidence={section.evidence} paperIds={section.paperIds} intent={intent}/><Citations paperIds={section.paperIds} evidence={section.evidence} intent={intent} onCite={onCite} t={t}/>
-    </section>)}
+  const findings = (report.sections ?? []).map(section => ({
+    heading: section.heading,
+    body: <>
+      <ScientificContent content={section.content} evidence={section.evidence} onCite={onCite} citationLabel={t('evidence')}/>
+      <PrintedEvidence evidence={section.evidence} paperIds={section.paperIds} intent={intent}/>
+      <Citations paperIds={section.paperIds} evidence={section.evidence} intent={intent} onCite={onCite} t={t}/>
+    </>,
+  }));
+  const details = <>
     <EvidenceMatrix api={api} reportId={report.id} matrix={report.matrix} intent={intent} onCite={onCite} t={t}/>
-    <footer className="pa-report-limitations"><h2>{t('limitations')}</h2><p className="pa-prose">{report.limitations}</p>{!!intent.retrieval?.gaps?.length && <><h3>{t('researchGaps')}</h3><ul>{intent.retrieval.gaps.map((gap, index) => <li key={index}>{gap}</li>)}</ul></>}{!!report.experiments?.length && <small>{t('reported')}</small>}</footer>
+    <footer className="pa-report-limitations">
+      <h2>{t('limitations')}</h2>
+      {report.limitations && <ScientificContent content={report.limitations}/>}
+      {!!intent.retrieval?.gaps?.length && <><h3>{t('researchGaps')}</h3><ul>{intent.retrieval.gaps.map((gap, index) => <li key={index}>{gap}</li>)}</ul></>}
+      {!!report.experiments?.length && <small>{t('reported')}</small>}
+    </footer>
     <section className="pa-print-only pa-print-appendix">
       {!!report.experiments?.length && <><h2>{t('experiments')}</h2>{report.experiments.map((experiment, index) => <section key={index}>
         <h3>{experiment.title} / {t(experiment.status === 'passed' ? 'passed' : experiment.status === 'failed' ? 'experimentFailed' : experiment.status === 'blocked' ? 'blocked' : 'notRun')}</h3>
@@ -42,6 +51,17 @@ export function ReportView({ report, intent, onCite, t, api }: { report: Report 
       </section>)}</>}
       <h2>{t('sourceVersions')}</h2><ol>{intent.papers.map(paper => <li key={paper.id}><strong>{paper.title}</strong><br/><a href={paper.url}>{paper.url}</a><br/>{paper.source} / {t(paper.contentKind === 'abstract' ? 'abstract' : paper.contentKind === 'report' ? 'sourceReport' : 'fullText')}<br/><code>{paper.contentDigest}</code><br/>{paper.fetchedAt}</li>)}</ol>
     </section>
+  </>;
+  return <article className="pa-document pa-report" data-report-id={report.id} data-report-presentation={report.presentation}>
+    {report.presentation === 'pages' ? (
+      <EvidenceReview reportId={report.id} title={report.title} findings={findings} t={t}>{details}</EvidenceReview>
+    ) : <>
+      <header className="pa-document-heading"><h1>{report.title}</h1><p className="pa-document-meta">{t('unverified')}</p></header>
+      {findings.map(({ heading, body }, index) => <section className="pa-report-section" key={index}>
+        <h2>{heading}</h2>{body}
+      </section>)}
+      {details}
+    </>}
   </article>;
 }
 export function Experiments({ report, intent, onCite, t }: { report: Report | null; intent: Intent | null; onCite(value: Citation): void; t: Translator }) {

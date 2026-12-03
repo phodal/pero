@@ -72,6 +72,8 @@ await build({
   } }],
 });
 if (appName === 'paper-agent') {
+  await cp(resolve(root, 'packages/app-sdk/skills/pero-pages'),
+    resolve(appRoot, 'agent-plugins/pero-pages/skill'), { recursive: true });
   const reader = resolve(root, 'packages/paper-reader');
   const target = resolve(outdir, '_paper-reader');
   await mkdir(resolve(target, 'vendor'), { recursive: true });

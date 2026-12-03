@@ -21,6 +21,7 @@ export type Experiment = {
 export type Report = {
   id: string; createdAt?: string; intentId: string; title: string; sections?: ReportSection[];
   experiments?: Experiment[]; limitations?: string; acceptance: 'unverified';
+  presentation?: 'pages';
   matrix?: { columns: { id: string; label: string }[]; cells: { paperId: string; columnId: string; value: string; status: 'supported' | 'missing' | 'conflict'; evidence: Evidence[] }[] };
 };
 export type StudyFinding = { text: string; evidence?: Evidence[] };
