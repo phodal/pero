@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { transformSync } from 'esbuild';
 import { runInNewContext } from 'node:vm';
-import { AppApiError } from '../../packages/app-sdk/src/core.mjs';
+import { AppApiError } from '../../packages/app-sdk/src/host-client/core.mjs';
 
 // Execute complete production components, not source fragments. This shallow
 // hook host leaves DOM/PDF rendering to e2e; effects and handlers run unchanged.

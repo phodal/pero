@@ -26,13 +26,13 @@
         "./node_modules/@types/three/*"
       ],
       "@pero/app-sdk": [
-        "../../packages/app-sdk/src/index.tsx"
+        "../../packages/app-sdk/src/app/index.tsx"
       ],
       "@pero/app-sdk/ui": [
-        "../../packages/app-sdk/src/ui.tsx"
+        "../../packages/app-sdk/src/ui/index.tsx"
       ],
       "@pero/app-sdk/chart": [
-        "../../packages/app-sdk/src/chart.ts"
+        "../../packages/app-sdk/src/chart/index.tsx"
       ]
     }
   },

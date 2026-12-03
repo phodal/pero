@@ -1,14 +1,14 @@
 import React, { useState } from 'react';
-import { Button } from '../../app-sdk/src/components/button';
-import { Select } from '../../app-sdk/src/components/select';
-import { Field } from '../../app-sdk/src/components/field';
-import { Input } from '../../app-sdk/src/components/input';
-import { Feedback } from '../../app-sdk/src/components/feedback';
-import { Popover } from '../../app-sdk/src/components/popover';
-import { InfoTip } from '../../app-sdk/src/components/help-tip';
-import { Tooltip } from '../../app-sdk/src/components/tooltip';
-import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuLabel, DropdownMenuItem, DropdownMenuCheckboxItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent } from '../../app-sdk/src/components/dropdown-menu';
-import { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from '../../app-sdk/src/components/context-menu';
+import { Button } from '../../app-sdk/src/ui/button';
+import { Select } from '../../app-sdk/src/ui/select';
+import { Field } from '../../app-sdk/src/ui/field';
+import { Input } from '../../app-sdk/src/ui/input';
+import { Feedback } from '../../app-sdk/src/ui/feedback';
+import { Popover } from '../../app-sdk/src/ui/popover';
+import { InfoTip } from '../../app-sdk/src/ui/help-tip';
+import { Tooltip } from '../../app-sdk/src/ui/tooltip';
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuLabel, DropdownMenuItem, DropdownMenuCheckboxItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent } from '../../app-sdk/src/ui/dropdown-menu';
+import { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from '../../app-sdk/src/ui/context-menu';
 
 export function MenusExample() {
   const [model, setModel] = useState('scgpt'), [density, setDensity] = useState('comfortable');

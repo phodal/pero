@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matchRunArtifactLocation, parseRunArtifactLocation, runArtifactLocation } from '../src/run-artifact.ts';
+import { matchRunArtifactLocation, parseRunArtifactLocation, runArtifactLocation } from '../src/host-client/run-artifact.ts';
 
 const digest = 'a'.repeat(64);
 const exportDigest = 'b'.repeat(64);

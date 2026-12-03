@@ -5,7 +5,7 @@ import { createUiRuntime } from './ui-test-runtime.mjs';
 
 test('color picker exposes presets, hex entry and clear', async t => {
   const env = await createUiRuntime(t, {
-    contents: "export { ColorPicker, normalizeHexColor } from './components/color-picker';",
+    contents: "export { ColorPicker, normalizeHexColor } from './ui/color-picker';",
     resolveDir: fileURLToPath(new URL('../src', import.meta.url)),
   });
   if (!env) return;

@@ -60,7 +60,7 @@ test('icon generation retains exact bytes with Windows checkout defaults', t => 
   const licenses = ['web/public/icons/LICENSE.txt', 'packages/icons/LICENSE-LUCIDE'];
   for (const path of licenses) write(path, readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n'));
   const outputs = [
-    'crates/pero-chat-ui/src/assets.rs', 'packages/app-sdk/src/icons.generated.tsx',
+    'crates/pero-chat-ui/src/assets.rs', 'packages/app-sdk/src/ui/icons.generated.tsx',
     'packages/icons/content-data.generated.js', 'packages/icons/content-data.generated.d.ts',
     'crates/pero-contracts/src/content_icon_data.rs',
   ];

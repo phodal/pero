@@ -20,10 +20,10 @@
         "./node_modules/@types/react-dom/client.d.ts"
       ],
       "@pero/app-sdk": [
-        "../../packages/app-sdk/src/index.tsx"
+        "../../packages/app-sdk/src/app/index.tsx"
       ],
       "@pero/app-sdk/ui": [
-        "../../packages/app-sdk/src/ui.tsx"
+        "../../packages/app-sdk/src/ui/index.tsx"
       ]
     },
     "allowImportingTsExtensions": true

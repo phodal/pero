@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import type { EnvironmentProposal } from '../../../../protocol/generated/host';
-import { Button } from '../components/button';
-import { Disclosure } from '../components/disclosure';
-import { Field } from '../components/field';
-import { Input } from '../components/input';
-import { Feedback } from '../components/feedback';
+import { Button } from '../ui/button';
+import { Disclosure } from '../ui/disclosure';
+import { Field } from '../ui/field';
+import { Input } from '../ui/input';
+import { Feedback } from '../ui/feedback';
 import { ContentSection } from '../../../pero-design/src/content';
 
 export function ProjectProposal({locale, fetchFn}: {locale:string;fetchFn:typeof fetch}) {

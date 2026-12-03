@@ -31,7 +31,7 @@ await mkdir(join(domain, 'dist'), { recursive: true });
 await writeFile(join(domain, 'app.json'), JSON.stringify({ schemaVersion: 1, name: 'fixture', version: '1.0.0', displayName: 'Fixture',
   contributes: { panels: [{ id: 'main', title: 'Fixture', entry: 'dist/index.html' }] } }));
 await writeFile(join(domain, 'dist/index.html'), '<!doctype html><style>html{height:100%}body{min-height:100%}</style><h1>Experiment</h1><label>Notes <input></label><button>Discuss selection</button><script src="index.js"></script>');
-const fixtureScript = await build({ stdin: { contents: `import {AppSurface, installAppUseBridge} from './packages/app-sdk/src/app-use.ts';
+const fixtureScript = await build({ stdin: { contents: `import {AppSurface, installAppUseBridge} from './packages/app-sdk/src/surfaces/app-use.ts';
   installAppUseBridge(new AppSurface());
   parent.postMessage({type:'pero:app:ready'},'*');
   document.querySelector('button').onclick=()=>parent.postMessage({type:'pero:app:chat',text:'Selected experiment'},'*');`, resolveDir: root }, bundle: true, format: 'iife', write: false });

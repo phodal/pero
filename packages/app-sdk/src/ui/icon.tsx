@@ -1,5 +1,5 @@
 // Upstream attribution and license: packages/app-sdk/NOTICE.md.
-import { iconArtwork } from '../icons.generated';
+import { iconArtwork } from './icons.generated';
 import React, { forwardRef } from 'react';
 import type { ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';

@@ -58,11 +58,11 @@ func TestProtocolReadyCorpus(t *testing.T) {
 		}
 	}
 	for _, path := range []string{
-		"/packages/app-sdk/src/capability-client.mjs",
-		"/packages/app-sdk/src/device-files.mjs",
-		"/packages/app-sdk/src/resource-read.mjs",
-		"/packages/app-sdk/src/remote-research.mjs",
-		"/packages/app-sdk/src/run-lifecycle.mjs",
+		"/packages/app-sdk/src/host-client/capability-client.mjs",
+		"/packages/app-sdk/src/host-client/device-files.mjs",
+		"/packages/app-sdk/src/host-client/resource-read.mjs",
+		"/packages/app-sdk/src/host-client/remote-research.mjs",
+		"/packages/app-sdk/src/host-client/run-lifecycle.mjs",
 	} {
 		asset, err := http.Get(server.URL + path)
 		if err != nil {

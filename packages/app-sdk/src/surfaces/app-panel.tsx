@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { useAppContext } from './index';
-import { useAppI18n } from './host';
-import { Button, Feedback } from './ui';
+import { useAppContext } from '../app/index';
+import { useAppI18n } from '../app/host';
+import { Button, Feedback } from '../ui/index';
 
 
 const messages = {

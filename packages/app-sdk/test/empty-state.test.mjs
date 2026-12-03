@@ -25,7 +25,7 @@ test('paragraph empty state keeps native text, ref, and ARIA without slots', asy
 });
 
 test('composed empty state slots submit through a native form', async (t) => {
-  const runtime = await createUiRuntime(t, { contents: "export * from './components/empty-state'; export * from './components/empty-illustration';", resolveDir: fileURLToPath(new URL('../src', import.meta.url)) });
+  const runtime = await createUiRuntime(t, { contents: "export * from './ui/empty-state'; export * from './ui/empty-illustration';", resolveDir: fileURLToPath(new URL('../src', import.meta.url)) });
   if (!runtime) return;
   const { React, ui: { EmptyState, EmptyIllustration }, render, click } = runtime;
   const h = React.createElement;

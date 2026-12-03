@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { observeRemoteRun, remotePaperTransport } from '../src/remote-research.mjs';
+import { observeRemoteRun, remotePaperTransport } from '../src/host-client/remote-research.mjs';
 
 const binding = { kind: 'control_plane_run', ownerHost: 'control-plane', project: 'lab', id: 'run_1', generation: 1 };
 const observed = {

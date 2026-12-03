@@ -1,5 +1,5 @@
 import type { ContextReference } from '../../protocol/generated/host';
-import type { AppChatLaunch } from '../../packages/app-sdk/src/app-chat';
+import type { AppChatLaunch } from '../../packages/app-sdk/src/surfaces/app-chat';
 export type AppDraft = { threadId?: string; scope?: { app: string; panel: string } };
 export type AppChatIntent = { name: string; panel: string; text?: string; options?: unknown };
 

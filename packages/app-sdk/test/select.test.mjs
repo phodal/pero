@@ -12,7 +12,7 @@ const options = [
 
 test('select keeps listbox semantics, controlled intent, and dialog portal', async t => {
   const env = await createUiRuntime(t, {
-    contents: "export { Select } from './components/select'; export { Dialog } from './components/dialog';",
+    contents: "export { Select } from './ui/select'; export { Dialog } from './ui/dialog';",
     resolveDir: fileURLToPath(new URL('../src', import.meta.url)),
   }); if (!env) return;
   const { React, dom, ui, render, click } = env;

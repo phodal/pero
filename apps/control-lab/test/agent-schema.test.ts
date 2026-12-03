@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { AppParameterSchema } from '../../../packages/app-sdk/src/app-use.ts';
+import { AppParameterSchema } from '../../../packages/app-sdk/src/surfaces/app-use.ts';
 
 test('Agent routes expose only existing experiments and bounded proposals', () => {
   const app = JSON.parse(readFileSync(new URL('../app.json', import.meta.url), 'utf8'));

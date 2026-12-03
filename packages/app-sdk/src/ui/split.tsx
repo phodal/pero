@@ -1,5 +1,5 @@
 import { Children, Fragment, isValidElement, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode, type RefObject } from 'react';
-import { keyboardSize, paneLimit, readStoredSizes, resizeDelta, separatorPane, shownPaneSize, type SplitPaneSpec } from '../split';
+import { keyboardSize, paneLimit, readStoredSizes, resizeDelta, separatorPane, shownPaneSize, type SplitPaneSpec } from './split-layout';
 
 export type SplitPaneProps = Omit<HTMLAttributes<HTMLElement>, 'id'> & {
   id: string;

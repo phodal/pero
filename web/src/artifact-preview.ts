@@ -1,5 +1,5 @@
 import type { ArtifactBrowserState, ArtifactInlineAction, ArtifactTarget } from '../../protocol/artifact-browser';
-import type { AppearanceSnapshot } from '../../packages/app-sdk/src/appearance';
+import type { AppearanceSnapshot } from '../../packages/app-sdk/src/tokens/appearance';
 
 export type { ArtifactTarget } from '../../protocol/artifact-browser';
 export type ArtifactSurface = { visible: boolean; browser?: ArtifactBrowserState; left?: number; top?: number; width?: number; height?: number; clip?: number[]; dark?: boolean; locale?: string; appearance?: AppearanceSnapshot };

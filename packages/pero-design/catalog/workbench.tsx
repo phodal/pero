@@ -1,16 +1,16 @@
 import React, { useState } from 'react';
 import { BookOpen, FileText, MoreHorizontal, Plus } from 'lucide-react';
 import { WindowTitlebar } from '../src';
-import { AppBar } from '../../app-sdk/src/components/layout';
-import { Dialog } from '../../app-sdk/src/components/dialog';
-import { Feedback } from '../../app-sdk/src/components/feedback';
-import { Button } from '../../app-sdk/src/components/button';
-import { IconButton } from '../../app-sdk/src/components/icon-button';
-import { FilePicker } from '../../app-sdk/src/components/input';
-import { Select } from '../../app-sdk/src/components/select';
-import { ContentTab } from '../../app-sdk/src/components/tabs';
-import { Tabs, TabsList, TabsContent } from '../../app-sdk/src/components/tabs';
-import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from '../../app-sdk/src/components/dropdown-menu';
+import { AppBar } from '../../app-sdk/src/ui/layout';
+import { Dialog } from '../../app-sdk/src/ui/dialog';
+import { Feedback } from '../../app-sdk/src/ui/feedback';
+import { Button } from '../../app-sdk/src/ui/button';
+import { IconButton } from '../../app-sdk/src/ui/icon-button';
+import { FilePicker } from '../../app-sdk/src/ui/input';
+import { Select } from '../../app-sdk/src/ui/select';
+import { ContentTab } from '../../app-sdk/src/ui/tabs';
+import { Tabs, TabsList, TabsContent } from '../../app-sdk/src/ui/tabs';
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from '../../app-sdk/src/ui/dropdown-menu';
 
 const initialTabs = [
   { id: 'viewer', label: 'Scientific Viewer', pinned: true, dirty: false, preview: false },

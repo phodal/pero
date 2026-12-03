@@ -1,21 +1,21 @@
 import React, { useState } from 'react';
 import { Badge } from '../src';
-import { Button } from '../../app-sdk/src/components/button';
-import { Card, CardHeader } from '../../app-sdk/src/components/card';
-import { Checkbox } from '../../app-sdk/src/components/checkbox';
-import { Dialog } from '../../app-sdk/src/components/dialog';
-import { Disclosure } from '../../app-sdk/src/components/disclosure';
-import { EmptyState } from '../../app-sdk/src/components/empty-state';
-import { Feedback } from '../../app-sdk/src/components/feedback';
-import { Field } from '../../app-sdk/src/components/field';
-import { Input } from '../../app-sdk/src/components/input';
-import { Progress } from '../../app-sdk/src/components/progress';
-import { RadioGroup, RadioGroupItem } from '../../app-sdk/src/components/radio-group';
-import { Select } from '../../app-sdk/src/components/select';
-import { Slider } from '../../app-sdk/src/components/slider';
-import { Switch } from '../../app-sdk/src/components/switch';
-import { Table } from '../../app-sdk/src/components/table';
-import { Tooltip } from '../../app-sdk/src/components/tooltip';
+import { Button } from '../../app-sdk/src/ui/button';
+import { Card, CardHeader } from '../../app-sdk/src/ui/card';
+import { Checkbox } from '../../app-sdk/src/ui/checkbox';
+import { Dialog } from '../../app-sdk/src/ui/dialog';
+import { Disclosure } from '../../app-sdk/src/ui/disclosure';
+import { EmptyState } from '../../app-sdk/src/ui/empty-state';
+import { Feedback } from '../../app-sdk/src/ui/feedback';
+import { Field } from '../../app-sdk/src/ui/field';
+import { Input } from '../../app-sdk/src/ui/input';
+import { Progress } from '../../app-sdk/src/ui/progress';
+import { RadioGroup, RadioGroupItem } from '../../app-sdk/src/ui/radio-group';
+import { Select } from '../../app-sdk/src/ui/select';
+import { Slider } from '../../app-sdk/src/ui/slider';
+import { Switch } from '../../app-sdk/src/ui/switch';
+import { Table } from '../../app-sdk/src/ui/table';
+import { Tooltip } from '../../app-sdk/src/ui/tooltip';
 
 const rows = [
   { id: 'baseline', name: '基线', observations: 12, label: '未核验', tone: 'warning' as const },

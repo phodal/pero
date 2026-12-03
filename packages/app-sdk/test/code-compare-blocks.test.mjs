@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mappedCompareLine, mappedCompareBlock} from './code-compare-blocks.mjs';
+import {mappedCompareLine, mappedCompareBlock} from '../src/ui/code-compare-blocks.mjs';
 
 test('source correspondence stays within explicit blocks and preserves unmapped gaps', () => {
   const outer = {left: {startLine: 10, endLine: 20}, right: {startLine: 100, endLine: 120}};

@@ -1,4 +1,4 @@
-import type { Artifact, ArtifactFile } from '../../../protocol/generated/remote.ts';
+import type { Artifact, ArtifactFile } from '../../../../protocol/generated/remote.ts';
 
 export type RunArtifactLocation = {
   origin: string;

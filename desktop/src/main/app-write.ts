@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { AppParameterSchema, type AppJson } from '../../../packages/app-sdk/src/app-use.ts';
+import { AppParameterSchema, type AppJson } from '../../../packages/app-sdk/src/surfaces/app-use.ts';
 import { AppUseError } from './app-use-task.ts';
 
 export type AppWriteDefinition = Readonly<{

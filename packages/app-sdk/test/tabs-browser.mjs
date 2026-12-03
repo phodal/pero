@@ -13,8 +13,8 @@ before(async () => {
     stdin: { resolveDir: sdk, loader: 'tsx', contents: `
       import React from 'react';
       import { createRoot } from 'react-dom/client';
-      import { Tabs, TabsList, TabsTrigger, ContentTab, TabsContent } from './src/components/tabs';
-      import { Checkbox } from './src/components/checkbox';
+      import { Tabs, TabsList, TabsTrigger, ContentTab, TabsContent } from './src/ui/tabs';
+      import { Checkbox } from './src/ui/checkbox';
       const ids = ['First document', 'Second document', 'Third document', 'Fourth document'];
       createRoot(document.getElementById('app')).render(<>
         {['page', 'content'].map(variant => <Tabs key={variant} defaultValue={ids[0]}>

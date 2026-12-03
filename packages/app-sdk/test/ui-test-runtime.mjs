@@ -58,15 +58,15 @@ export async function createUiRuntime(t, component) {
   const { build } = require('esbuild');
   const outfile = resolve(temporary, 'ui.mjs');
   // Embed actual Wasm bytes so native Node fetch can load them without an asset server or fetch mock.
-  const contents = typeof component === 'object' ? component.contents : component ? `export * from './components/${component}';` : "export * from './ui'; export * as UI from './ui';";
+  const contents = typeof component === 'object' ? component.contents : component ? `export * from './ui/${component}';` : "export * from './ui/index'; export * as UI from './ui/index';";
   // Unqualified browser timeouts belong to this window and are cancelled by dom.window.close().
   const browserTimers = 'const setTimeout = window.setTimeout.bind(window), clearTimeout = window.clearTimeout.bind(window);';
   await build({ stdin: { contents, resolveDir: typeof component === 'object' ? component.resolveDir : resolve(import.meta.dirname, '../src'), loader: 'tsx' }, outfile, banner: { js: "import { createRequire as sdkTestCreateRequire } from 'node:module'; const require = sdkTestCreateRequire(import.meta.url);" + browserTimers }, bundle: true, jsx: 'automatic', platform: 'node', format: 'esm', mainFields: ['module', 'main'], loader: { '.css': typeof component === 'object' && component.cssText ? 'text' : 'empty', '.wasm': 'dataurl' }, plugins: [{ name: 'host-react', setup(b) {
     // ESM accepts file URLs; CommonJS require still needs a filesystem path.
     const externalReact = (path, kind) => ({ path: kind.startsWith('require-') ? path : pathToFileURL(path).href, external: true });
     for (const [name, root] of Object.entries(typeof component === 'object' ? component.modules ?? {} : {})) b.onResolve({ filter: new RegExp(`^${name}$`) }, () => ({ path: require.resolve(name, { paths: [root] }) }));
-    b.onResolve({ filter: /^@pero\/app-sdk$/ }, () => ({ path: resolve(import.meta.dirname, '../src/index.tsx') }));
-    b.onResolve({ filter: /^@pero\/app-sdk\/ui$/ }, () => ({ path: resolve(import.meta.dirname, '../src/ui.tsx') }));
+    b.onResolve({ filter: /^@pero\/app-sdk$/ }, () => ({ path: resolve(import.meta.dirname, '../src/app/index.tsx') }));
+    b.onResolve({ filter: /^@pero\/app-sdk\/ui$/ }, () => ({ path: resolve(import.meta.dirname, '../src/ui/index.tsx') }));
     b.onResolve({ filter: /^@pero\/app-sdk\/chart$/ }, () => ({ path: resolve(import.meta.dirname, '../src/chart/index.tsx') }));
     b.onResolve({ filter: /^react(?:\/.*)?$/ }, args => externalReact(resolve(reactRoot, args.path === 'react' ? 'index.js' : args.path.slice(6) + '.js'), args.kind));
     b.onResolve({ filter: /^react-dom(?:\/.*)?$/ }, args => externalReact(resolve(domRoot, args.path === 'react-dom' ? 'index.js' : args.path.slice(10) + '.js'), args.kind));

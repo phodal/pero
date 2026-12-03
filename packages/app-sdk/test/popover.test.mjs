@@ -8,7 +8,7 @@ function box(x, y, width, height) {
 }
 
 test('popover roles, dismissal, menu keys, and portal containers', async t => {
-  const env = await createUiRuntime(t, { contents: "export * from './components/popover'; export * from './components/select';", resolveDir: resolve(import.meta.dirname, '../src') }); if (!env) return;
+  const env = await createUiRuntime(t, { contents: "export * from './ui/popover'; export * from './ui/select';", resolveDir: resolve(import.meta.dirname, '../src') }); if (!env) return;
   const { React, dom, ui, render, click } = env;
   const { Popover, Select } = ui;
   dom.window.HTMLElement.prototype.scrollIntoView = () => {};

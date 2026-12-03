@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { listInstalledAppViews } from '../src/installed-app-views.ts';
+import { listInstalledAppViews } from '../src/surfaces/installed-app-views.ts';
 
 const declaration = { app: 'control-lab', title: 'Control Lab', version: '1.0', revision: 'a'.repeat(64), enabled: true,
   panels: [{ id: 'main', title: 'Experiments' }], actions: [{ name: 'read', description: 'Read an experiment' }] };

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import test from 'node:test';
-import { DOMAIN_PROVENANCE, PAPER_DIGEST, PAPER_EVIDENCE, readPaperResource } from '../src/resource-read.mjs';
+import { DOMAIN_PROVENANCE, PAPER_DIGEST, PAPER_EVIDENCE, readPaperResource } from '../src/host-client/resource-read.mjs';
 
 const other = 'other-host-evidence';
 const otherDigest = createHash('sha256').update(other).digest('hex');

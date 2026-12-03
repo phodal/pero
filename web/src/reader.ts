@@ -1,12 +1,12 @@
 import { installContentAnalysis } from './content-analysis';
 import init, { run, receive_document, receive_chart, set_context, set_icon_theme, snapshot } from './reader-wasm/pero_reader_web';
 import { AppDocuments, type AppDocumentInput } from '../../packages/content-source/app-document';
-import { applyAppearance, readAppearance } from '../../packages/app-sdk/src/appearance';
+import { applyAppearance, readAppearance } from '../../packages/app-sdk/src/tokens/appearance';
 import type { DocumentHeader } from '../../protocol/generated/host';
 import { normalizeLocale, translate } from '../../locales';
 import themes from './theme.generated.json';
 import './chat.css';
-import type { ReaderContext } from '../../packages/app-sdk/src/reader-surface';
+import type { ReaderContext } from '../../packages/app-sdk/src/surfaces/reader-surface';
 
 type Source = { header: DocumentHeader; text: string };
 type Reading = { source?: Source; document?: AppDocumentInput; chart?: unknown; context: ReaderContext };

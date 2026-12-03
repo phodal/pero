@@ -33,7 +33,7 @@ const projection = {
 
 test('owner results require explicit selection, preserve their data, and never dispatch an action', async t => {
   const { ui, React, render, click, dom } = await createUiRuntime(t, {
-    contents: "export { DeclaredAppCanvas } from './app-canvas'; export { AppSdkProvider, createAppHost } from './host';",
+    contents: "export { DeclaredAppCanvas } from './surfaces/app-canvas'; export { AppSdkProvider, createAppHost } from './app/host';",
     resolveDir: new URL('../src', import.meta.url).pathname,
   });
   dom.window.HTMLElement.prototype.getBoundingClientRect = function () { return { left: 20, right: 320, top: 20, bottom: 50, width: 300, height: 30, x: 20, y: 20, toJSON() {} }; };
@@ -64,7 +64,7 @@ test('owner results require explicit selection, preserve their data, and never d
 test("declared view renders owner data and routes one explicitly confirmed action with its returned receipt", async (t) => {
   const env = await createUiRuntime(t, {
     contents:
-      "export { DeclaredAppCanvas } from './app-canvas'; export { AppSdkProvider, createAppHost } from './host';",
+      "export { DeclaredAppCanvas } from './surfaces/app-canvas'; export { AppSdkProvider, createAppHost } from './app/host';",
     resolveDir: new URL("../src", import.meta.url).pathname,
   });
   const { ui, React, render, click } = env;
@@ -134,7 +134,7 @@ test("declared view renders owner data and routes one explicitly confirmed actio
 test("late mount replies release their exact instance after removal; two bindings do not share identity", async (t) => {
   const env = await createUiRuntime(t, {
     contents:
-      "export { DeclaredAppCanvas } from './app-canvas'; export { AppSdkProvider, createAppHost } from './host';",
+      "export { DeclaredAppCanvas } from './surfaces/app-canvas'; export { AppSdkProvider, createAppHost } from './app/host';",
     resolveDir: new URL("../src", import.meta.url).pathname,
   });
   const { ui, React, render } = env;
@@ -190,7 +190,7 @@ test("late mount replies release their exact instance after removal; two binding
 test("remount can inspect durable unknown operations in readonly mode without dispatching again", async (t) => {
   const env = await createUiRuntime(t, {
     contents:
-      "export { DeclaredAppCanvas } from './app-canvas'; export { AppSdkProvider, createAppHost } from './host';",
+      "export { DeclaredAppCanvas } from './surfaces/app-canvas'; export { AppSdkProvider, createAppHost } from './app/host';",
     resolveDir: new URL("../src", import.meta.url).pathname,
   });
   const { ui, React, render, click } = env;
@@ -254,7 +254,7 @@ test("remount can inspect durable unknown operations in readonly mode without di
 });
 
 test('owner-declared bounded text edits preserve drafts on denial and route exact values only through Canvas', async t => {
-  const env = await createUiRuntime(t, { contents: "export { DeclaredAppCanvas } from './app-canvas'; export { AppSdkProvider, createAppHost } from './host';", resolveDir: new URL('../src', import.meta.url).pathname });
+  const env = await createUiRuntime(t, { contents: "export { DeclaredAppCanvas } from './surfaces/app-canvas'; export { AppSdkProvider, createAppHost } from './app/host';", resolveDir: new URL('../src', import.meta.url).pathname });
   const { React, ui, render, click, dom } = env, calls = [];
   const edit = { name: 'canvas-update', label: 'Save dataset details', params: { name: 'Actual dataset', projectRef: '', expectedName: 'Actual dataset', expectedProjectRef: '', expectedArchived: false },
     inputs: [{ name: 'name', label: 'Dataset name', maxLength: 200 }, { name: 'projectRef', label: 'Project reference (Data label)', maxLength: 200 }] };
@@ -274,7 +274,7 @@ test('owner-declared bounded text edits preserve drafts on denial and route exac
 });
 
 test('known owner refusal is shown as not applied rather than a successful dataset mutation', async t => {
-  const env = await createUiRuntime(t, { contents: "export { DeclaredAppCanvas } from './app-canvas'; export { AppSdkProvider, createAppHost } from './host';", resolveDir: new URL('../src', import.meta.url).pathname });
+  const env = await createUiRuntime(t, { contents: "export { DeclaredAppCanvas } from './surfaces/app-canvas'; export { AppSdkProvider, createAppHost } from './app/host';", resolveDir: new URL('../src', import.meta.url).pathname });
   const { React, ui, render, click } = env;
   t.mock.method(globalThis, 'fetch', async (_path, init) => {
     const input = JSON.parse(init.body);

@@ -25,7 +25,7 @@ function installDialogElements(window) {
 
 test('dialog is a native modal with refusal, escape, form, focus and backdrop bounds', async (t) => {
   const runtime = await createUiRuntime(t, {
-    contents: "export { Dialog } from './components/dialog'; export { resolvePopupContainer } from './components/popup-container';",
+    contents: "export { Dialog } from './ui/dialog'; export { resolvePopupContainer } from './ui/popup-container';",
     resolveDir: fileURLToPath(new URL('../src', import.meta.url)),
   });
   if (!runtime) return;

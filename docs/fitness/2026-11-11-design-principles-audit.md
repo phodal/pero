@@ -229,7 +229,7 @@ Native Sidebar 和 Tab 实拍均显示通用网格，见 `12`。
 | A1 研究草稿切换丢失 | 条件卸载 → [稳定挂载的研究工作区](../../apps/paper-agent/ui-src/index.tsx)，由 [研究界面状态](../../apps/paper-agent/ui-src/research-program-state.ts) 保留草稿 | 真实 Native 填写问题、范围、纳入/排除标准并选择起始论文，切文库再返回后均保留；这不代表未保存草稿跨进程恢复 |
 | A2 已保存记录分页依赖Agent | 读取附着于执行准入 → 只读记录/分页与Agent启动条件分离 | 生产组件覆盖无Agent条件的历史阅读和分页；执行仍由原有准入与Host拥有 |
 | A3 失败混入成功空态 | 用空数组推导空态 → 独立数据是否加载、请求进度和错误 | 首次失败给读取重试，不呈现成功空态；刷新失败保留已有列表；生产组件回归通过 |
-| A4 Notebook菜单键盘缺口 | Insert / Format / File / View / Help私有details浮层 → [共享Popover组合](../../apps/notebook/ui-src/notebook-menu.tsx) | 显式使用 [keepMounted](../../packages/app-sdk/src/components/popover.tsx) 保留科学工具和Dialog状态；子组逐层退出，Dialog方向键不被外层菜单夺走；真实Native的Insert Escape关闭并返回焦点 |
+| A4 Notebook菜单键盘缺口 | Insert / Format / File / View / Help私有details浮层 → [共享Popover组合](../../apps/notebook/ui-src/notebook-menu.tsx) | 显式使用 [keepMounted](../../packages/app-sdk/src/ui/popover.tsx) 保留科学工具和Dialog状态；子组逐层退出，Dialog方向键不被外层菜单夺走；真实Native的Insert Escape关闭并返回焦点 |
 | A5 自动研究私有控件与固定字阶 | 页面自建普通控件 → [SDK控件与按阶段组织的页面](../../apps/paper-agent/ui-src/research-programs.tsx)、[共享字阶布局](../../apps/paper-agent/ui-src/research-programs.css) | 保留起始论文、范围/筛选、获取策略、预算和停止条件；保存与启动继续为独立操作；Native24px及深色实拍可读，保存区可达 |
 | N1 全局App错误遮住正常页面 | 全局错误直接作为页面打开失败 → [按App/Panel记录打开错误](../../crates/pero-ui/src/apps.rs)，[保留页面不受目录错误覆盖](../../crates/pero-ui/src/native_app_surface.rs) | Native事件保留失败请求身份，页面自身错误仍显示；领域行为测试通过，尚未做真实Native目录/其他App失败注入 |
 | N2 Notebook图标漏映射 | 已有SVG但App映射缺项 → [共享内容registry登记Notebook](../../packages/icons/content.json) 并生成Rust/TS产物 | Sidebar与Tab继续走同一映射；生成检查通过，不新增另一套图标资源 |

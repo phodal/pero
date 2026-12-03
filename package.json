@@ -78,7 +78,7 @@
     "test:hpc": "python3 -m unittest discover -s apps/hpc/test -p 'test_*.py' -v",
     "test:hpc:e2e": "node tests/e2e/hpc.mjs",
     "test:control-lab:science": "CONTROL_LAB_REQUIRE_SOLVERS=1 python3 -m unittest discover -s apps/control-lab/test -p 'test_*.py' -v",
-    "test:app-use:unit": "node --test desktop/src/main/app-use.test.ts desktop/src/main/app-agent-plugin.test.ts desktop/src/main/app-context.test.ts desktop/src/main/control-lab-goal.test.ts && node --disallow-code-generation-from-strings --test packages/app-sdk/src/app-use.test.ts packages/app-sdk/src/split.test.ts",
+    "test:app-use:unit": "node --test desktop/src/main/app-use.test.ts desktop/src/main/app-agent-plugin.test.ts desktop/src/main/app-context.test.ts desktop/src/main/control-lab-goal.test.ts && node --disallow-code-generation-from-strings --test packages/app-sdk/src/surfaces/app-use.test.ts packages/app-sdk/src/ui/split.test.ts",
     "test:app-use:real": "PERO_APP_USE_REAL_AGENT=1 node tests/e2e/app-use-real.mjs",
     "test:app-use:bridge": "node tests/e2e/app-use-bridge.mjs",
     "test:app-use": "npm run test:app-use:unit && npm run test:app-use:bridge && node tests/e2e/app-use-workbench.mjs && node tests/e2e/app-use.mjs",

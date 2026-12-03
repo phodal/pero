@@ -3,7 +3,7 @@
  * 65b08d3f963cb5b81b5ea7c06047e4dca763c602 (Apache-2.0).
  * See ../NOTICE.md and ../LICENSE-KIROCREW.
  */
-import { normalizeAppLocale } from './i18n.mjs';
+import { normalizeAppLocale } from '../app/i18n.mjs';
 const LOCAL_ORIGIN = "http://pero.invalid";
 
 export class AppApiError extends Error {

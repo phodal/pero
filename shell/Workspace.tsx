@@ -8,7 +8,7 @@ import {
   type Delivery, type Detail, type GitHubStatus, type Task, type WebSourceSummary,
 } from './app-host';
 import { paperDocument } from './reader/document';
-import { MAX_DEVICE_BYTES } from '../packages/app-sdk/src/device-files.mjs';
+import { MAX_DEVICE_BYTES } from '../packages/app-sdk/src/host-client/device-files.mjs';
 import { sharedPaperDownloads, type DownloadedPaper } from './shared-paper-downloads';
 import { PaperReader, type PaperSource } from './PaperReader';
 import { Runs } from './Runs';

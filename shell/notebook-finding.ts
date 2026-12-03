@@ -1,5 +1,5 @@
 import type { NotebookEntry, NotebookFilePin, NotebookFindingReceipt } from '../protocol/generated/remote.ts';
-import { parseRunArtifactLocation } from '../packages/app-sdk/src/run-artifact.ts';
+import { parseRunArtifactLocation } from '../packages/app-sdk/src/host-client/run-artifact.ts';
 
 export type FindingDraft = {
   source: string; entry: string; revision: number; claim: string; limitations: string; requestId: string | null;

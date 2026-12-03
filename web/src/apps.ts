@@ -1,4 +1,4 @@
-import { appPanelSlot, type AppPanelSlot } from '../../packages/app-sdk/src/app-panel-slot';
+import { appPanelSlot, type AppPanelSlot } from '../../packages/app-sdk/src/surfaces/app-panel-slot';
 import { appPresentation } from './app-sdk-presentation';
 import { admitPaperNavigation } from './app-navigation';
 import { mountAppExamples } from './app-examples';
@@ -7,7 +7,7 @@ import { mountAppPreparation } from './app-preparation';
 import { translate, normalizeLocale } from '../../locales';
 import type { HostEvent } from './bootstrap';
 import themes from './theme.generated.json';
-import { applyAppearance, type AppearanceSnapshot } from '../../packages/app-sdk/src/appearance';
+import { applyAppearance, type AppearanceSnapshot } from '../../packages/app-sdk/src/tokens/appearance';
 import { mountAppUseFrames } from './app-use';
 import { AppDocuments } from '../../packages/content-source/app-document';
 import type { IconThemePackage } from '../../packages/icons/theme';

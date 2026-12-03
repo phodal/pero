@@ -157,11 +157,11 @@ func harnessFile(root, urlPath string) (string, bool) {
 	case "web/protocol-harness/index.html",
 		"web/protocol-harness/page.mjs",
 		"web/protocol-harness/session.mjs",
-		"packages/app-sdk/src/capability-client.mjs",
-		"packages/app-sdk/src/device-files.mjs",
-		"packages/app-sdk/src/resource-read.mjs",
-		"packages/app-sdk/src/remote-research.mjs",
-		"packages/app-sdk/src/run-lifecycle.mjs":
+		"packages/app-sdk/src/host-client/capability-client.mjs",
+		"packages/app-sdk/src/host-client/device-files.mjs",
+		"packages/app-sdk/src/host-client/resource-read.mjs",
+		"packages/app-sdk/src/host-client/remote-research.mjs",
+		"packages/app-sdk/src/host-client/run-lifecycle.mjs":
 	default:
 		return "", false
 	}

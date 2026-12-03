@@ -34,7 +34,7 @@ test('CI selects affected expensive consumers on PR and push while full and unkn
     { event: 'schedule' }, { event: 'workflow_dispatch' },
     { event: 'pull_request', labels: ['ci:full'] },
     { event: 'push', unknown: true },
-    { event: 'pull_request', files: ['packages/app-sdk/src/ui.tsx'] },
+    { event: 'pull_request', files: ['packages/app-sdk/src/ui/index.tsx'] },
     { event: 'push', files: ['.github/workflows/ci.yml'] },
   ]) assert(Object.values(ciScope(input)).every(value => value === true), JSON.stringify(input));
   assert(Object.isFrozen(ciScopeGlobs));

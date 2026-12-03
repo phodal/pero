@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { capabilityOutcome, createCapabilitySnapshot, wireAdmissionToOutcome } from '../../packages/app-sdk/src/capability-client.mjs';
+import { capabilityOutcome, createCapabilitySnapshot, wireAdmissionToOutcome } from '../../packages/app-sdk/src/host-client/capability-client.mjs';
 import { dispatchEnvelope } from '../../desktop/src/main/capability-dispatch.mjs';
 import { admitNegotiation, remoteNegotiationKnown } from '../../desktop/src/main/capability-negotiate.mjs';
 

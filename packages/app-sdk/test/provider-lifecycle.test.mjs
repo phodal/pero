@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createUiRuntime } from './ui-test-runtime.mjs';
 
 async function fixture(t) {
-  const env = await createUiRuntime(t, { contents: "export * from './index';", resolveDir: new URL('../src', import.meta.url).pathname });
+  const env = await createUiRuntime(t, { contents: "export * from './app/index';", resolveDir: new URL('../src', import.meta.url).pathname });
   if (!env) return;
   const { React, ui, render } = env;
   const calls = [], lifecycle = [];
@@ -31,7 +31,7 @@ async function fixture(t) {
 }
 
 async function eventFixture(t) {
-  const env = await createUiRuntime(t, { contents: "export * from './index';", resolveDir: new URL('../src', import.meta.url).pathname });
+  const env = await createUiRuntime(t, { contents: "export * from './app/index';", resolveDir: new URL('../src', import.meta.url).pathname });
   if (!env) return;
   const { React, ui, render } = env;
   const lifecycle = [], delivered = [], errors = [], listeners = new Set();
@@ -173,7 +173,7 @@ test('Session, API permissions and Host changes replace the scoped interfaces', 
 });
 
 test('App conversation slot belongs only to an active App and releases on hide or unmount', async t => {
-  const env = await createUiRuntime(t, { contents: "export * from './index';", resolveDir: new URL('../src', import.meta.url).pathname });
+  const env = await createUiRuntime(t, { contents: "export * from './app/index';", resolveDir: new URL('../src', import.meta.url).pathname });
   if (!env) return;
   const { React, ui, render } = env;
   const calls = [];
@@ -195,7 +195,7 @@ test('App conversation slot belongs only to an active App and releases on hide o
 });
 
 test('Session-bound conversation fails closed on older Hosts and releases each exact binding', async t => {
-  const env = await createUiRuntime(t, { contents: "export * from './index';", resolveDir: new URL('../src', import.meta.url).pathname });
+  const env = await createUiRuntime(t, { contents: "export * from './app/index';", resolveDir: new URL('../src', import.meta.url).pathname });
   if (!env) return;
   const { React, ui, render } = env;
   const calls = [];
@@ -230,7 +230,7 @@ test('Session-bound conversation fails closed on older Hosts and releases each e
 });
 
 test('Project conversation capability is explicit and never downgrades to generic chat or Session-only slots', async t => {
-  const env = await createUiRuntime(t, { contents: "export * from './index';", resolveDir: new URL('../src', import.meta.url).pathname });
+  const env = await createUiRuntime(t, { contents: "export * from './app/index';", resolveDir: new URL('../src', import.meta.url).pathname });
   if (!env) return;
   const { React, ui, render } = env;
   let launcher, unavailable = 0;
@@ -250,7 +250,7 @@ test('Project conversation capability is explicit and never downgrades to generi
 });
 
 test('App desktop slot mounts inside the App and releases on hide without navigating or executing', async t => {
-  const env = await createUiRuntime(t, { contents: "export * from './index';", resolveDir: new URL('../src', import.meta.url).pathname });
+  const env = await createUiRuntime(t, { contents: "export * from './app/index';", resolveDir: new URL('../src', import.meta.url).pathname });
   if (!env) return;
   const { React, ui, render } = env;
   const calls = [];

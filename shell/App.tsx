@@ -1,6 +1,6 @@
 import { t } from 'nsh/i18n';
 import { cleanup, mount, openUrl, platform, Scroll, setTheme, signal, Text, UrlScheme, View, windowSize } from 'nsh';
-import { DeviceLogin } from '../packages/app-sdk/src/device-login';
+import { DeviceLogin } from '../packages/app-sdk/src/ui/device-login';
 import { connectAppHost, controlPlaneOrigin, type AppHost } from './app-host';
 import { LocalPapers } from './LocalPapers';
 import { Action, colors, DetailsSheet, DetailValue, Field, ios, Label } from './ui';

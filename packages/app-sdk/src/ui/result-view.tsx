@@ -1,6 +1,6 @@
 // Upstream attribution and license: packages/app-sdk/NOTICE.md.
 import React from 'react';
-import { validateStructuredResult } from '../structured-result.mjs';
+import { validateStructuredResult } from './structured-result.mjs';
 import { ensureUiStyles } from './ui-styles';
 
 /** Copy shown by ResultView. Apps pass translated strings; English is the fallback. */

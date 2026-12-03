@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { ContentPane, ContentSection, InspectorHeader, LibraryHeader, ListRow, MetadataList, SearchField, contentLayout } from '../src';
-import { Button } from '../../app-sdk/src/components/button';
-import { Split, SplitPane } from '../../app-sdk/src/components/split';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../app-sdk/src/components/tabs';
+import { Button } from '../../app-sdk/src/ui/button';
+import { Split, SplitPane } from '../../app-sdk/src/ui/split';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../app-sdk/src/ui/tabs';
 
 /** Reference compositions. They are catalog examples, not a second runtime. */
 export function ContentPanesExample() {

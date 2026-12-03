@@ -13,8 +13,8 @@ const directory = await mkdtemp(join(tmpdir(), 'pero-code-surfaces-'));
 const output = join(root, 'test-results/app-sdk-code'); await mkdir(output, {recursive: true});
 await build({stdin: {resolveDir: root, loader: 'tsx', contents: `
 import React,{useState} from 'react';import {createRoot} from 'react-dom/client';
-import {AppProvider} from './packages/app-sdk/src/index';
-import {CodeViewer,CodeEditor,CodeCompare,CommandLine} from './packages/app-sdk/src/ui';
+import {AppProvider} from './packages/app-sdk/src/app/index';
+import {CodeViewer,CodeEditor,CodeCompare,CommandLine} from './packages/app-sdk/src/ui/index';
 const source=['identification division.','program-id. ACCOUNT.','data division.','working-storage section.','01 AMOUNT PIC 9(5)V99.','procedure division.','MAIN.','    move 100 to AMOUNT','    display AMOUNT','    display AMOUNT','    goback.','end program ACCOUNT.'].join('\\n');
 function App(){const [dark,setDark]=useState(false),[line,setLine]=useState(101),[second,setSecond]=useState(false),[value,setValue]=useState('classDiagram\\nclass Account {\\n  +balance: decimal\\n}\\n'),[disabled,setDisabled]=useState(false),[mode,setMode]=useState('mapped'),[active,setActive]=useState(null);
 return <main><h1>SDK code surfaces</h1><label>Dark theme <input type="checkbox" checked={dark} onChange={e=>{setDark(e.target.checked);window.postMessage({type:'pero:app:context',context:{locale:'en',dark:e.target.checked,active:true}},'*')}}/></label>

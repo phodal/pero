@@ -14,11 +14,11 @@ before(async () => {
     stdin: { resolveDir: sdk, loader: 'tsx', contents: `
       import React from 'react';
       import { createRoot } from 'react-dom/client';
-      import { Input, Textarea, NativeSelect, MultiSelect } from './src/components/input';
-      import { Button } from './src/components/button';
+      import { Input, Textarea, NativeSelect, MultiSelect } from './src/ui/input';
+      import { Button } from './src/ui/button';
       import { SearchField, SidebarRow } from '../pero-design/src/components';
-      import { Tabs, TabsList, TabsTrigger } from './src/components/tabs';
-      import './src/ui.css';
+      import { Tabs, TabsList, TabsTrigger } from './src/ui/tabs';
+      import './src/ui/ui.css';
       createRoot(document.getElementById('app')).render(<>
         <Button>Before form</Button>
         <form>

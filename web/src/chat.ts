@@ -6,7 +6,7 @@ import { normalizeLocale, translate } from '../../locales';
 import type { HostEvent } from './bootstrap';
 import type { ChatSurfaceContext } from './chat-surface';
 import './chat.css';
-import { applyAppearance, readAppearance } from '../../packages/app-sdk/src/appearance';
+import { applyAppearance, readAppearance } from '../../packages/app-sdk/src/tokens/appearance';
 import { mountArtifactPreview, type ArtifactSurface } from './artifact-preview';
 
 declare global {

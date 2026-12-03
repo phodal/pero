@@ -42,6 +42,17 @@ App 界面、Agent 对象与宿主交互的公共契约。App 使用自己的 Re
 给出 size 和 min。storageKey 保存在 App 自己的存储中；窄窗口通过 collapseBelow 堆叠。
 可折叠面板保留稳定 id，使用 hidden 切换可见性，以保留关闭时的宽度偏好。
 
+## 源码目录
+
+| 目录 | 职责 |
+| --- | --- |
+| `src/app` | App 上下文、Provider、国际化和客户端注册 |
+| `src/host-client` | 权限作用域 API、能力调用、iframe 传输和宿主请求 |
+| `src/surfaces` | App Use 对象和面板、Chat、Reader、Canvas 的挂载 |
+| `src/ui` | 共享控件及布局 |
+| `src/pages`、`src/chart`、`src/environments` | 报告、图表和环境视图 |
+| `src/tokens` | 主题、外观、字体和设计 token |
+
 ## 组件分层
 
 `/ui` 是自有样式的控件库。不另开包，也不使用 Tailwind、`cva` 或 `cn()`。颜色、
@@ -61,7 +72,7 @@ App 界面、Agent 对象与宿主交互的公共契约。App 使用自己的 Re
 单一交互使用封闭 props：`Button`、`Select`、`Dialog`。主操作和次操作是 `Button`
 的 `primary` 与 `ghost`。空状态只有 `EmptyState`，包含 heading、description 和 actions。
 
-控件在 `packages/app-sdk/src/components`，一个概念一个文件。工作台 chrome 在
+控件在 `packages/app-sdk/src/ui/components`，一个概念一个文件。工作台 chrome 在
 `packages/pero-design`，由 `/ui` 再导出：SidebarRow、ListRow、LibraryHeader、
 ReaderFrame、SearchField、SettingsGroup、SettingsRow、Badge、Composer。
 `PageHeader` / `AppBar` 是 App 内的紧凑行；`LibraryHeader` 是栏目标题、副标题和

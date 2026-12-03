@@ -251,8 +251,8 @@ Select 选择值，Menu 执行动作；保留可识别的触发方式和原有�
 界面图标使用可维护的 SVG，按实际渲染器支持的能力绘制；GPUI 当前单色绘制不能用 Web
 中的多色预览冒充已支持。品牌插画与界面操作图标分别处理，避免将复杂位图缩成工具栏图标。
 
-Web 的公共 `Icon` 封装与语义名见 [icon.tsx](packages/app-sdk/src/components/icon.tsx) 和
-[icon-lucide.tsx](packages/app-sdk/src/components/icon-lucide.tsx)；跨端内容图标与主题约定见
+Web 的公共 `Icon` 封装与语义名见 [icon.tsx](packages/app-sdk/src/ui/icon.tsx) 和
+[icon-lucide.tsx](packages/app-sdk/src/ui/icon-lucide.tsx)；跨端内容图标与主题约定见
 [共享图标库](packages/icons/README.md)。共享图形登记在 `packages/icons/catalog.json`，
 内容关联维护在 `packages/icons/content.json`，通过 `npm run gen:icons` 生成 Rust / TS 产物。
 保留来源和许可证；先为一个真实入口验证图形与映射，再扩展到其他入口。

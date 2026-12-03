@@ -2,7 +2,7 @@ import { loadContentResult, cancelContentResult } from './content-results';
 import type { ContentChunk, ConversationReadParameters } from '../../packages/content-source/index';
 import { normalizeLocale, translate } from '../../locales';
 import type { HostEvent } from './bootstrap';
-import { readAppearance, type AppearanceSnapshot } from '../../packages/app-sdk/src/appearance';
+import { readAppearance, type AppearanceSnapshot } from '../../packages/app-sdk/src/tokens/appearance';
 
 export type ChatSurfaceContext = { dark: boolean; locale: string; active: boolean; appearance?: AppearanceSnapshot; scope?: { app: string; panel: string } };
 export type ChatSurface = ReturnType<typeof mountChatSurface>;

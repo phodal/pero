@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { useAppInfo, useAppI18n } from "./host";
-import { Button, Disclosure, Feedback, Icon, IconButton, Select, Table } from "./ui";
+import { useAppInfo, useAppI18n } from "../app/host";
+import { Button, Disclosure, Feedback, Icon, IconButton, Select, Table } from "../ui/index";
 import { CanvasActionForm, type CanvasAction } from "./canvas-action-form";
 
 export interface CanvasSource {

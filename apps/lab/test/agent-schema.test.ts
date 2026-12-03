@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { AppParameterSchema } from '../../../packages/app-sdk/src/app-use.ts';
+import { AppParameterSchema } from '../../../packages/app-sdk/src/surfaces/app-use.ts';
 import { exampleProtocol } from '../ui-src/presentation.ts';
 
 test('real Lab manifest schemas admit bounded proposals, never review or policy writes', () => {

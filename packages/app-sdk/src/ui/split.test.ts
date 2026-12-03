@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { keyboardSize, paneLimit, readStoredSizes, resizeDelta, separatorPane, shownPaneSize, type SplitPaneSpec } from './split.ts';
+import { keyboardSize, paneLimit, readStoredSizes, resizeDelta, separatorPane, shownPaneSize, type SplitPaneSpec } from './split-layout.ts';
 
 const preview: SplitPaneSpec[] = [
   { id: 'list', size: null, min: 320 },

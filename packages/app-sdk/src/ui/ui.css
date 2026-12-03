@@ -1,7 +1,7 @@
-@import "../../pero-design/src/tokens.css";
-@import "./tokens/structure.css";
-@import "../../pero-design/src/components.css";
-@import "../../pero-design/src/shell.css";
+@import "../../../pero-design/src/tokens.css";
+@import "../tokens/structure.css";
+@import "../../../pero-design/src/components.css";
+@import "../../../pero-design/src/shell.css";
 
 html, body, #app { margin: 0; min-height: 100%; font: var(--pero-font-body) var(--pero-font-family-sans, system-ui, sans-serif); color: var(--pero-text); background: var(--pero-material-chrome); }
 button, input, select, textarea { font: inherit; color: inherit; }

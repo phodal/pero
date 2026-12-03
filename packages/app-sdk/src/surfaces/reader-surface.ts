@@ -1,8 +1,8 @@
-import type { DocumentHeader, ReaderLocation } from '../../../protocol/generated/host';
-import type { AppDocumentInput } from '../../content-source/app-document';
-import type { AppearanceSnapshot } from './appearance';
-import { normalizeLocale, translate } from '../../../locales';
-import {getActiveIconTheme,type IconThemePackage} from '../../icons/theme';
+import type { DocumentHeader, ReaderLocation } from '../../../../protocol/generated/host';
+import type { AppDocumentInput } from '../../../content-source/app-document';
+import type { AppearanceSnapshot } from '../tokens/appearance';
+import { normalizeLocale, translate } from '../../../../locales';
+import {getActiveIconTheme,type IconThemePackage} from '../../../icons/theme';
 
 export type ReaderContext = { locale: string; dark: boolean; appearance?: AppearanceSnapshot; iconTheme?: IconThemePackage|null };
 export type ReadingSource = { header: DocumentHeader; text: string; location?: ReaderLocation } | { document: AppDocumentInput };

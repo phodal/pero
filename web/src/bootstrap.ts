@@ -10,7 +10,7 @@ import { openExistingAppSession } from './app-session';
 import { previewContext } from './context-preview';
 import themes from './theme.generated.json';
 import './shell.css';
-import { applyAppearance } from '../../packages/app-sdk/src/appearance';
+import { applyAppearance } from '../../packages/app-sdk/src/tokens/appearance';
 import { normalizeLocale, translate } from '../../locales';
 import { mountAppSurfaces, type AppSurface, type AppSurfaceBatch } from './apps';
 import { admitAgents, exchangeMcpSettings } from './mcp-settings-bridge';

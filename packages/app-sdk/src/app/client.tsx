@@ -4,8 +4,8 @@ import * as JSX from 'react/jsx-runtime';
 import * as ReactDOM from 'react-dom';
 import * as ReactDOMClient from 'react-dom/client';
 import * as sdk from './index';
-import * as chart from './chart/index';
-import * as ui from './ui';
+import * as chart from '../chart/index';
+import * as ui from '../ui/index';
 export * from './index';
 
 export const PERO_APP_SDK_MODULE_ID = '@pero/app-sdk';

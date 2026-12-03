@@ -1,5 +1,5 @@
 import React from 'react';
-import { useHostColumnHeader } from '../host';
+import { useHostColumnHeader } from '../app/host';
 export { Toolbar, type ToolbarProps } from './toolbar';
 
 function present(node: React.ReactNode) {

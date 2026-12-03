@@ -1,11 +1,11 @@
 import React from 'react';
-import { useAppContext } from './index';
-import { EnvironmentManager } from './environments/workspace';
-import { EnvironmentInspectorAction } from './environments/inspection';
-import type { ScientificMethod } from './environments/view.mjs';
-import './environments/styles.css';
+import { useAppContext } from '../app/index';
+import { EnvironmentManager } from './workspace';
+import { EnvironmentInspectorAction } from './inspection';
+import type { ScientificMethod } from './view.mjs';
+import './styles.css';
 
-export type { ScientificMethod } from './environments/view.mjs';
+export type { ScientificMethod } from './view.mjs';
 /** Managed local environments; preparation and binding remain Host-owned. */
 export function EnvironmentBrowser() {
   const { locale } = useAppContext();

@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAppI18n, normalizeAppLocale, translateAppMessage } from '../src/i18n.mjs';
+import { createAppI18n, normalizeAppLocale, translateAppMessage } from '../src/app/i18n.mjs';
 import { createUiRuntime } from './ui-test-runtime.mjs';
 import { resolve } from 'node:path';
 import themes from '../../../web/src/theme.generated.json' with {type:'json'};
-import { createAppHost } from '../src/core.mjs';
+import { createAppHost } from '../src/host-client/core.mjs';
 
 const messages = {
   greeting: { zh: '你好，{name}', en: 'Hello, {name}' },
@@ -30,7 +30,7 @@ test('App host exposes a normalized locale alongside its stable identity', () =>
 
 test('the App accepts host language changes with older or incompatible appearance data', async t => {
   const {React,dom,ui,render} = await createUiRuntime(t, {
-    resolveDir:resolve(import.meta.dirname,'../src'), contents:"export {AppProvider} from './index';",
+    resolveDir:resolve(import.meta.dirname,'../src'), contents:"export {AppProvider} from './app/index';",
   });
   globalThis.location = dom.window.location;
   t.after(() => { delete globalThis.location; });

@@ -7,7 +7,7 @@ import { PreparedAppWrite, parseAppWrite } from './app-write.ts';
 import { AppUseTask, type AppSurface } from './app-use-task.ts';
 import type { AppUsePorts } from './app-use.ts';
 import type { ContextReference } from '../../../protocol/generated/host';
-import { parseAppChatLaunch } from '../../../packages/app-sdk/src/app-chat.ts';
+import { parseAppChatLaunch } from '../../../packages/app-sdk/src/surfaces/app-chat.ts';
 
 const surface: AppSurface = {
   app: 'demo',

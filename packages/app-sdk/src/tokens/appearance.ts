@@ -1,5 +1,5 @@
-import { colorRoles } from '../../pero-design/src/tokens.generated';
-import themes from '../../../web/src/theme.generated.json';
+import { colorRoles } from '../../../pero-design/src/tokens.generated';
+import themes from '../../../../web/src/theme.generated.json';
 
 export type AppearanceSnapshot = {
   dark: boolean;

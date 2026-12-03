@@ -13,7 +13,7 @@
  *    (bounded SVG subset; same contract as Canvas / inline answers).
  */
 import React, { useEffect, useRef } from "react";
-import { useTheme } from "../index";
+import { useTheme } from "../app/index";
 import { LaneChart as LaneChartImpl, alignLane, countRuns, ensureChartStyles } from "./lanes.mjs";
 import { PERO_CHART_SERIES, PERO_CHART_SERIES_DARK, dashArray, appChartTheme, seriesStyle } from "./palette.mjs";
 import {

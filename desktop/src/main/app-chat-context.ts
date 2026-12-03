@@ -2,8 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { AppUsePorts } from './app-use.ts';
 import { AppUseError, type AppScope, type AppSurface } from './app-use-task.ts';
 import type { ContextReference } from '../../../protocol/generated/host';
-import { parseAppChatLaunch } from '../../../packages/app-sdk/src/app-chat.ts';
-import type { AppObjectSnapshot } from '../../../packages/app-sdk/src/app-use.ts';
+import { parseAppChatLaunch } from '../../../packages/app-sdk/src/surfaces/app-chat.ts';
+import type { AppObjectSnapshot } from '../../../packages/app-sdk/src/surfaces/app-use.ts';
 
 /** A frozen App context is owned by the draft selected before an asynchronous capture. */
 export class AppChatContext {

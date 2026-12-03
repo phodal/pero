@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { AppParameterSchema } from '../../packages/app-sdk/src/app-use.ts';
+import { AppParameterSchema } from '../../packages/app-sdk/src/surfaces/app-use.ts';
 import { PreparedAppWrite } from '../../desktop/src/main/app-write.ts';
 import { AppWriteRoutes } from '../../desktop/src/main/app-write-routes.ts';
 import { reviseEvidence, reportsCitingPaper, type ManualEvidence } from '../../apps/paper-agent/ui-src/manual-evidence.ts';

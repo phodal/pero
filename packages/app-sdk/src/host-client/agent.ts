@@ -1,4 +1,4 @@
-import { useHostCapability, type AppAgent } from './host';
+import { useHostCapability, type AppAgent } from '../app/host';
 import { createAppAgent } from './agent.mjs';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 

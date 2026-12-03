@@ -77,7 +77,7 @@ test('refresh gate inspects a clone of Request input and honors init overrides',
 
 import { installPaperFetchObserver } from '../../tests/e2e/paper-fetch-observer.mjs';
 import { deferPdfLocate } from '../../tests/e2e/paper-search-flow.mjs';
-import { createScopedApi } from '../../packages/app-sdk/src/core.mjs';
+import { createScopedApi } from '../../packages/app-sdk/src/host-client/core.mjs';
 
 test('SDK captured before late response observers still holds real refresh and locate delivery', async () => {
   const previousWindow = globalThis.window;

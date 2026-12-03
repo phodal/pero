@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppApiError, downloadFile, openDocument, useAppApi, useAppContext, useAppObject } from '@pero/app-sdk';
 import { Disclosure, Table, Button, ContentSection, Dialog, Feedback, FilePicker, InspectorHeader, ListRow, Select } from '@pero/app-sdk/ui';
-import { mountChartSurface } from '../../../packages/app-sdk/src/chart-surface';
+import { mountChartSurface } from '../../../packages/app-sdk/src/chart/chart-surface';
 import type { ChartDataset, ViewSpec } from './model';
 
 type ChartDocument = {

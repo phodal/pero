@@ -19,7 +19,7 @@ for (const mode of ['browser', 'desktop-fixture']) await build({
   stdin: { contents: source, loader: 'tsx', resolveDir: root }, outfile: join(output, mode + '.js'), bundle: true,
   format: 'esm', platform: 'browser', jsx: 'automatic',
   alias: { react: resolve(app, 'node_modules/react'), 'react-dom': resolve(app, 'node_modules/react-dom'),
-    '@pero/app-sdk/ui': resolve(root, 'packages/app-sdk/src/ui.tsx') },
+    '@pero/app-sdk/ui': resolve(root, 'packages/app-sdk/src/ui/index.tsx') },
   ...(mode === 'desktop-fixture' ? { define: { 'location.protocol': '"pero-app:"' } } : {}),
 });
 let item = null, attempts = [], requests = [], polls = 0, runCount = 0;

@@ -1,4 +1,4 @@
-import type { ReaderContext } from './reader-surface';
+import type { ReaderContext } from '../surfaces/reader-surface';
 
 /** Mounts a GPUI Kit chart using the same isolated GPUI surface as the reader. */
 export function mountChartSurface(container: HTMLElement, options: {

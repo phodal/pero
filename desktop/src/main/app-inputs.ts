@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { ContextReference } from '../../../protocol/generated/host';
-import { AppParameterSchema, type AppJson } from '../../../packages/app-sdk/src/app-use.ts';
+import { AppParameterSchema, type AppJson } from '../../../packages/app-sdk/src/surfaces/app-use.ts';
 import type { AppUseTask } from './app-use-task.ts';
 import { AppUseError } from './app-use-task.ts';
 

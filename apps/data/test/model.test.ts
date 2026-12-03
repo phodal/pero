@@ -91,7 +91,7 @@ test('reverting a number removes only conversion issues that lose their interpre
 
 test('semantic samples omit absent optional values and pass the SDK JSON boundary', async () => {
   const { sampleRows, applyInterpretation, emptyView } = await import('../ui-src/model.ts');
-  const { AppSurface } = await import('../../../packages/app-sdk/src/app-use.ts');
+  const { AppSurface } = await import('../../../packages/app-sdk/src/surfaces/app-use.ts');
   const sample = sampleRows({ columns: ['text', 'number', 'failed', 'missing'], rows: Array.from({ length: 11 }, (_, index) => ({
     row: index + 1, pointer: `/records/${index}`, line: index + 2, cells: [
       { kind: 'string', text: '001' }, { kind: 'number', text: '02', exact: '2' },

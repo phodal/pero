@@ -1,13 +1,13 @@
 // The renderer sends bounded task actions; endpoint and credentials stay here.
 import { randomUUID, timingSafeEqual } from 'node:crypto';
-import { DeviceLogin } from '../../../packages/app-sdk/src/device-login';
+import { DeviceLogin } from '../../../packages/app-sdk/src/ui/device-login';
 import { safeStorage, shell } from 'electron';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { z } from 'zod';
 import schema from '../../../protocol/generated/remote.schema.json';
 import type { Detail, RemoteState, Task, TaskSpec, TaskPage, Worker, Identity, GitHubStatus, GitHubSyncResult, ArtifactPage, EnrollWorker, WorkerCredential } from '../../../protocol/generated/remote';
-import { matchRunArtifactLocation, parseRunArtifactLocation } from '../../../packages/app-sdk/src/run-artifact.ts';
-import { controlPlaneRunObserve } from '../../../packages/app-sdk/src/run-lifecycle.mjs';
+import { matchRunArtifactLocation, parseRunArtifactLocation } from '../../../packages/app-sdk/src/host-client/run-artifact.ts';
+import { controlPlaneRunObserve } from '../../../packages/app-sdk/src/host-client/run-lifecycle.mjs';
 import type { ScientificReference } from '../../../packages/notebook/src/document.ts';
 import { connectCloudBrowser } from './browser-use/cloud-use.ts';
 

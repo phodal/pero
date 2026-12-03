@@ -1,4 +1,4 @@
-import type { AppApi, AppHost, HostCallFn, AppSurface, AppExamples } from './host';
+import type { AppApi, AppHost, HostCallFn, AppSurface, AppExamples } from '../app/host';
 export class AppApiError extends Error { constructor(status: number, body: string); status: number; body: string }
 export function normalizeAllowedApiPaths(paths: string[]): readonly string[];
 export function scopedApiPath(path: string, paths: readonly string[], appName?: string): string;

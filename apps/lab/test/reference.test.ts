@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { AppSurface, AppUseError } from '../../../packages/app-sdk/src/app-use.ts';
+import { AppSurface, AppUseError } from '../../../packages/app-sdk/src/surfaces/app-use.ts';
 import { labReferenceState } from '../ui-src/reference.ts';
 
 test('Lab approval reference ignores UI churn but rejects a changed experiment or frozen digest', async () => {

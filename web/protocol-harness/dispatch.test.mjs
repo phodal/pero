@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { dispatchRemoteResearchRun } from './session.mjs';
-import { observeRun } from '../../packages/app-sdk/src/run-lifecycle.mjs';
+import { observeRun } from '../../packages/app-sdk/src/host-client/run-lifecycle.mjs';
 
 const request = {
   requestId: 'req-1',

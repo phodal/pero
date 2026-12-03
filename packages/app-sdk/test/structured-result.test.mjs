@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STRUCTURED_RESULT_LIMITS, PROVENANCE_KINDS, PROVENANCE_REF_TYPES, truncateStructuredResult, validateStructuredResult } from '../src/structured-result.mjs';
+import { STRUCTURED_RESULT_LIMITS, PROVENANCE_KINDS, PROVENANCE_REF_TYPES, truncateStructuredResult, validateStructuredResult } from '../src/ui/structured-result.mjs';
 import { createUiRuntime } from './ui-test-runtime.mjs';
 
 const prov = { kind: 'calculated', label: 'Data Lab run', ref: { type: 'run', id: 'run_1', digest: 'sha256:ab' } };

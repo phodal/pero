@@ -27,7 +27,7 @@ test('Content editing runs locally in Chromium with highlighted code and derived
       window.editor=editor;return <EditorContent editor={editor}/>;}
     createRoot(document.getElementById('root')).render(<AppSdkProvider host={createAppHost({name:'notebook',locale:'en'})}><Fixture/></AppSdkProvider>);
   ` }, bundle: true, write: false, format: 'iife', jsx: 'automatic', loader: { '.css': 'empty' },
-    alias: { react: resolve(root, 'node_modules/react'), 'react-dom': resolve(root, 'node_modules/react-dom'), '@pero/app-sdk/ui': resolve(root, 'packages/app-sdk/src/ui.tsx'), '@pero/app-sdk': resolve(root, 'packages/app-sdk/src/index.tsx') } });
+    alias: { react: resolve(root, 'node_modules/react'), 'react-dom': resolve(root, 'node_modules/react-dom'), '@pero/app-sdk/ui': resolve(root, 'packages/app-sdk/src/ui/index.tsx'), '@pero/app-sdk': resolve(root, 'packages/app-sdk/src/app/index.tsx') } });
   const server = createServer((req, res) => {
     res.setHeader('Content-Type', req.url === '/script.js' ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8');
     res.end(req.url === '/script.js' ? result.outputFiles[0].contents : '<meta charset="utf-8"><div id="root"></div><script src="/script.js"></script>');

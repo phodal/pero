@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createUiRuntime } from './ui-test-runtime.mjs';
 
 test('App module registration shares React, refuses foreign runtimes and releases its own claims',async t=>{
-  const env=await createUiRuntime(t,{contents:"export * from './client';",resolveDir:new URL('../src',import.meta.url).pathname});
+  const env=await createUiRuntime(t,{contents:"export * from './app/client';",resolveDir:new URL('../src',import.meta.url).pathname});
   const target={};
   const release=env.ui.installPeroAppSdk(target);
   const modules=target.__pero_modules;

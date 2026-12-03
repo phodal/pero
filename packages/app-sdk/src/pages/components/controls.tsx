@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type JSX, type ReactNode } from "react";
-import { Button as AppButton } from "../../components/button";
+import { Button as AppButton } from "../../ui/button";
 import type { Tone } from "./document.js";
 import { pageBlocks } from "./blocks.js";
 

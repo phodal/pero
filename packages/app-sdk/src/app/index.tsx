@@ -1,14 +1,14 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
-import themes from '../../../web/src/theme.generated.json';
-import './ui.css';
-import { applyAppearance, readAppearance, type AppearanceSnapshot } from './appearance';
-import type { AppChatAttachment,AppChatLaunch } from './app-chat';
-export type { AppChatAttachment,AppChatLaunch } from './app-chat';
-import { AppSurface, appSurface, installAppUseBridge, } from './app-use';
-export { AppSurface, appSurface } from './app-use';
-export type { AppObject, AppObjectAction, AppObjectSnapshot } from './app-use';
-export { appObjectProps } from './app-use';
-export { useAppAgent } from './agent';
+import themes from '../../../../web/src/theme.generated.json';
+import '../ui/ui.css';
+import { applyAppearance, readAppearance, type AppearanceSnapshot } from '../tokens/appearance';
+import type { AppChatAttachment,AppChatLaunch } from '../surfaces/app-chat';
+export type { AppChatAttachment,AppChatLaunch } from '../surfaces/app-chat';
+import { AppSurface, appSurface, installAppUseBridge, } from '../surfaces/app-use';
+export { AppSurface, appSurface } from '../surfaces/app-use';
+export type { AppObject, AppObjectAction, AppObjectSnapshot } from '../surfaces/app-use';
+export { appObjectProps } from '../surfaces/app-use';
+export { useAppAgent } from '../host-client/agent';
 export * from './host';
 export {
   capabilityOutcome,
@@ -17,27 +17,27 @@ export {
   createFrameTransport,
   createLocalCapabilityTransport,
   wireAdmissionToOutcome,
-} from './capability-client.mjs';
-export { readPaperResource } from './resource-read.mjs';
-export { dispatchResearchRun, observeRun } from './run-lifecycle.mjs';
-export { createBrowserFileProvider, createDesktopFileProvider, interpretDevicePick, planDeviceTransfer } from './device-files.mjs';
-import { mountAppConversation } from './chat-slot';
+} from '../host-client/capability-client.mjs';
+export { readPaperResource } from '../host-client/resource-read.mjs';
+export { dispatchResearchRun, observeRun } from '../host-client/run-lifecycle.mjs';
+export { createBrowserFileProvider, createDesktopFileProvider, interpretDevicePick, planDeviceTransfer } from '../host-client/device-files.mjs';
+import { mountAppConversation } from '../surfaces/chat-slot';
 import { AppApiProvider } from './host';
-import { subscribeAppEvent, navigateApp, notifyApp, setAppBadge, launchAppChat, callAppHost } from './iframe-host';
-export { openAppSession, requestAppShell, useInstalledSkill } from './iframe-host';
-export { DeclaredAppCanvas } from './app-canvas';
-export { EmbeddedAppPanel } from './app-panel';
-export type { CanvasSource } from './app-canvas';
-export { listInstalledAppViews } from './installed-app-views';
-export type { InstalledAppViews } from './installed-app-views';
+import { subscribeAppEvent, navigateApp, notifyApp, setAppBadge, launchAppChat, callAppHost } from '../host-client/iframe-host';
+export { openAppSession, requestAppShell, useInstalledSkill } from '../host-client/iframe-host';
+export { DeclaredAppCanvas } from '../surfaces/app-canvas';
+export { EmbeddedAppPanel } from '../surfaces/app-panel';
+export type { CanvasSource } from '../surfaces/app-canvas';
+export { listInstalledAppViews } from '../surfaces/installed-app-views';
+export type { InstalledAppViews } from '../surfaces/installed-app-views';
 export { openPaperApp } from './navigation';
-export { openDocument } from './document';
-export type { AppDocumentInput } from './document';
-export {ContentIconRegistry,contentIcons,contentIcon} from '../../icons/content';
-export type {ContentIconInput,ContentIconKind,ContentIconAssociation,BundledIconName} from '../../icons/content';
-import {setActiveIconTheme,type IconThemePackage} from '../../icons/theme';
-export {getActiveIconTheme} from '../../icons/theme';
-export type {IconThemePackage} from '../../icons/theme';
+export { openDocument } from '../surfaces/document';
+export type { AppDocumentInput } from '../surfaces/document';
+export {ContentIconRegistry,contentIcons,contentIcon} from '../../../icons/content';
+export type {ContentIconInput,ContentIconKind,ContentIconAssociation,BundledIconName} from '../../../icons/content';
+import {setActiveIconTheme,type IconThemePackage} from '../../../icons/theme';
+export {getActiveIconTheme} from '../../../icons/theme';
+export type {IconThemePackage} from '../../../icons/theme';
 
 export type AppContext = { locale: 'en' | 'zh-CN'; dark: boolean; active: boolean; projectId?: string | null; hostColumnHeader?: boolean; nativeResearchWorkspace?: boolean; appearance?: AppearanceSnapshot; iconTheme?:IconThemePackage|null; name?: string; version?: string; slots?: string[]; permissions?: { api: string[]; events: string[]; host: string[] } };
 const Context = createContext<AppContext>({ locale: 'en', dark: false, active: true });

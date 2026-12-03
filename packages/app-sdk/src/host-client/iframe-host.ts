@@ -1,5 +1,5 @@
-import type { HostCallFn, AppHost, ChatLaunchOptions } from './host';
-import type { AppChatLaunch } from './app-chat';
+import type { HostCallFn, AppHost, ChatLaunchOptions } from '../app/host';
+import type { AppChatLaunch } from '../surfaces/app-chat';
 
 /** Correlated requests to the owning Workbench; the frame carries no credentials. */
 export function requestAppShell<T>(operation: string, input: unknown): Promise<T> {

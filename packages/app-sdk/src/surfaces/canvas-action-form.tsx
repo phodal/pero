@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Field, Input } from './ui';
+import { Button, Field, Input } from '../ui/index';
 
 /** A bounded owner-declared form, never arbitrary App HTML, URLs or execution. */
 export interface CanvasAction {

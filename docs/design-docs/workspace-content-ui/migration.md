@@ -29,7 +29,7 @@ AGENTS.md → DESIGN.md → packages/pero-design/README.md → 本契约 → DES
 | 内容 | 位置与要求 |
 | --- | --- |
 | ContentPane / InspectorHeader / ContentSection / MetadataList | 在 `packages/pero-design` 中按已有组织方式实现；四个组件无业务依赖 |
-| 公共出口 | 实现与测试完成后更新 `packages/app-sdk/src/ui.tsx`；没有实现前不得导出声明 |
+| 公共出口 | 实现与测试完成后更新 `packages/app-sdk/src/ui/index.tsx`；没有实现前不得导出声明 |
 | 布局 preset | 复用 `spec/pero-design/design.tsp`；确需新增字段时一处定义并更新生成器，不手改输出 |
 | 行为复用 | Split、Tabs、Toolbar、Button、Feedback、EmptyState 均调用既有实现 |
 | Native 对齐 | 在 `crates/pero-theme` 记录相同的面板/标题/分组规则；需要时实现 GPUI 对应组件，单独验收 |

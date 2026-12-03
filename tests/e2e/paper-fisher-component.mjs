@@ -13,7 +13,7 @@ const spec = { id: 'protocol-1', python_version: '3.11.fixture', data_sha256: 'f
 const source = `import React from 'react';import {createRoot} from 'react-dom/client';
 import {AppSdkProvider} from '@pero/app-sdk';
 import {FisherReproduction} from '${root}/apps/paper-agent/ui-src/fisher-reproduction';
-import '${root}/packages/app-sdk/src/ui.css';
+import '${root}/packages/app-sdk/src/ui/ui.css';
 const api={post:async(path,body)=>{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok)throw Error('Fixture transport error');return r.json();}};
 createRoot(document.getElementById('root')).render(<AppSdkProvider host={{info:{locale:'en',active:true}}}><FisherReproduction api={api} annotation={{id:'source-annotation'}} onSource={()=>{}}/></AppSdkProvider>);`;
 let items = [], failStatus = false, loseRunResponse = false, delayedReport = false;
