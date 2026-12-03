@@ -18,7 +18,7 @@ const binary = resolve(root, 'target/debug/pero-native');
 const icon = resolve(root, 'target/debug/AppIcon.icns');
 const sources = [
   ...['pero-ui', 'pero-chat-ui', 'pero-contracts', 'pero-runtime', 'pero-host', 'pero-worker', 'pero-theme'].map(name => `crates/${name}`),
-  'agent/harness/go', 'packages/connectors/src', 'clients/electron/src/main', 'locales',
+  'agent/harness/go', 'packages/connectors/src', 'clients/electron/src/main', 'resources/locales',
   // Watch the directory so atomic manifest replacements remain observable.
   'agent/use/connectors/worker',
 ];
