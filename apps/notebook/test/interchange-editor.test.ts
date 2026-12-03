@@ -20,7 +20,11 @@ test('the document parser and interchange block list name the same blocks', () =
 
 test('evidence shows the editor block id separately from the object version, and a retained block survives the editor', async t => {
   let editor: { getJSON(): unknown; destroy(): void } | undefined;
-  t.after(() => editor?.destroy());
+  let unmount: (() => Promise<void>) | undefined;
+  t.after(async () => {
+    await unmount?.();
+    editor?.destroy();
+  });
   const runtime = await createUiRuntime(t, { resolveDir: fileURLToPath(new URL('../ui-src', import.meta.url)), contents: `
     import { useEditor, EditorContent } from '@tiptap/react';
     import { notebookExtensions } from './editor-extensions';
@@ -32,6 +36,7 @@ test('evidence shows the editor block id separately from the object version, and
     }
   ` });
   const { React, ui, render } = runtime;
+  unmount = async () => { await render(null); };
   const host = ui.createAppHost({ name: 'Notebook', locale: 'en' });
   const payload = { type: 'instrumentReading', attrs: { blockId: 'inst-1', reading: 'kept' } };
   const protectedContent = protectUnknownNodes({ type: 'doc', content: [payload] }).content;
