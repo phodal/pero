@@ -566,10 +566,14 @@ impl Workbench {
                             this.open_automation_session(id, cx);
                         }
                         Some("open-research-source") => {
-                            anyhow::ensure!(scope.app == "notebook" && scope.panel == "main", "This App cannot open Notebook evidence");
+                            anyhow::ensure!(scope.panel == "main", "This panel cannot open research evidence");
                             anyhow::ensure!(input.as_object().is_some_and(|value| value.len() == 1), "Invalid research source request");
-                            let address = input["href"].as_str().and_then(pero_contracts::app_chat::AppLocation::notebook_source)
-                                .ok_or_else(|| anyhow::anyhow!("Invalid research source location"))?;
+                            let href = input["href"].as_str().ok_or_else(|| anyhow::anyhow!("Research source location is required"))?;
+                            let address = match scope.app.as_str() {
+                                "notebook" => pero_contracts::app_chat::AppLocation::notebook_source(href),
+                                "research-ontology" => pero_contracts::app_chat::AppLocation::project_pdf_source(href),
+                                _ => None,
+                            }.ok_or_else(|| anyhow::anyhow!("Invalid research source location"))?;
                             anyhow::ensure!(this.apps.contains_panel(&address.scope.app, &address.scope.panel), "Research source App is unavailable");
                             this.open_app_location(address, cx);
                         }
