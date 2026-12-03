@@ -93,7 +93,7 @@ impl InstalledApp {
             || (skills_folded_into_customize && self.name == "connectors" && current == Some("skills"))
     }
     pub fn category(&self) -> AppCategory {
-        match self.name.as_str() { "virtual-cell" | "control-lab" | "scientific-viewer" | "hpc" | "compute" | "lcms2yield" | "notebook" => AppCategory::Research, "data" | "insights" => AppCategory::Data, _ => AppCategory::Tools }
+        match self.name.as_str() { "virtual-cell" | "control-lab" | "scientific-viewer" | "hpc" | "compute" | "lcms2yield" | "notebook" | "research-ontology" => AppCategory::Research, "data" | "insights" => AppCategory::Data, _ => AppCategory::Tools }
     }
 }
 
