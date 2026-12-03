@@ -11,11 +11,11 @@ import { EmptyIllustration } from '../ui/empty-illustration';
 import { Dialog } from '../ui/dialog';
 import { Badge, LibraryHeader, ListRow } from '../../../pero-design/src/components';
 import { ContentPane, ContentSection, InspectorHeader, MetadataList } from '../../../pero-design/src/content';
-import { METHODS, METHOD_IDS, OBSERVATION_MAX_AGE_MS, observationState, requirementText, filterMethods } from './model.mjs';
-import { createInspectionSession, type InspectEnvironment } from './client.mjs';
-import type { InspectionRecord, EnvironmentObservation } from './model.mjs';
-import { messages } from './messages.mjs';
-import type { EnvironmentViewOptions, ScientificMethod } from './view.mjs';
+import { METHODS, METHOD_IDS, OBSERVATION_MAX_AGE_MS, observationState, requirementText, filterMethods } from './model.ts';
+import { createInspectionSession, type InspectEnvironment } from './client.ts';
+import type { InspectionRecord, EnvironmentObservation } from './model.ts';
+import { messages } from './messages.ts';
+import type { EnvironmentViewOptions, ScientificMethod } from './view.ts';
 
 export interface InspectionProps extends EnvironmentViewOptions {
   inspect?: InspectEnvironment;

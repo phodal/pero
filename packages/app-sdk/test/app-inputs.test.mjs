@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createScopedApi } from '../src/host-client/core.mjs';
+import { createScopedApi } from '../src/host-client/core.ts';
 
 const prefix = '/api/apps/vehicle-investigation/inputs';
 const path = prefix + '/' + 'a'.repeat(64);

@@ -12,7 +12,7 @@ import {
   ensureDocumentChartStyles,
   formatChartTick,
   projectAppChartDocument,
-} from "./document.mjs";
+} from "./document-model.ts";
 
 export { APP_DOCUMENT_CHART_TYPES, ensureDocumentChartStyles, projectAppChartDocument };
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
-import { createBrowserFileProvider, createDesktopFileProvider, interpretDevicePick, planDeviceTransfer, stageRemotePaper } from '../src/host-client/device-files.mjs';
+import { createBrowserFileProvider, createDesktopFileProvider, interpretDevicePick, planDeviceTransfer, stageRemotePaper } from '../src/host-client/device-files.ts';
 
 const pdf = Buffer.from('%PDF-1.1\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
 const digest = createHash('sha256').update(pdf).digest('hex');

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { downloadFile } from '../src/ui/download.mjs';
+import { downloadFile } from '../src/ui/download.ts';
 
 function stubBrowser(t) {
   const calls = { clicked: [], revoked: [], timers: [], blobs: [] };

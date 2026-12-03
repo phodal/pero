@@ -10,7 +10,7 @@ import {Split, SplitPane} from './split';
 import './ui.css';
 import { tags } from '@lezer/highlight';
 import { cobol } from '@codemirror/legacy-modes/mode/cobol';
-import { mappedCompareLine, mappedCompareBlock } from './code-compare-blocks.mjs';
+import { mappedCompareLine, mappedCompareBlock } from './code-compare-blocks.ts';
 import { java } from '@codemirror/legacy-modes/mode/clike';
 
 export type CodeCompareSide = {

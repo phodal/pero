@@ -2,7 +2,7 @@
 // No external SDK, private source or provider.
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
-import { createScopedApi } from '../../packages/app-sdk/src/host-client/core.mjs';
+import { createScopedApi } from '../../packages/app-sdk/src/host-client/core.ts';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { mkdtemp,mkdir,writeFile,readFile,rm } from 'node:fs/promises';

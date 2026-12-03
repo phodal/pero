@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DOMAIN_PROVENANCE } from '../../packages/app-sdk/src/host-client/resource-read.mjs';
+import { DOMAIN_PROVENANCE } from '../../packages/app-sdk/src/host-client/resource-read.ts';
 import { runProtocolSlice } from './session.mjs';
 
 const corpus = {

@@ -3,8 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "typecheck": "tsc --ignoreConfig --noEmit --jsx react-jsx --moduleResolution bundler --module esnext --target es2022 --esModuleInterop --skipLibCheck --types node,vite/client src/app/client.tsx src/ui/index.tsx src/chart/index.tsx src/pages/index.ts",
-    "test": "node --test --test-concurrency=1 test/*.test.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test --test-concurrency=1 test/*.test.ts test/*.test.mjs",
     "test:tabs-browser": "node --test test/tabs-browser.mjs",
     "test:input-browser": "node --test test/input-browser.mjs"
   },
@@ -16,11 +16,11 @@
     "./pages": "./src/pages/index.ts",
     "./pages.css": "./src/pages/style.css",
     "./tokens.css": "./src/tokens/tokens.css",
-    "./tokens-css": "./src/tokens/tokens-css.mjs",
-    "./themes": "./src/tokens/themes.mjs",
+    "./tokens-css": "./src/tokens/tokens-css.ts",
+    "./themes": "./src/tokens/themes.ts",
     "./client": "./src/app/client.tsx",
-    "./core": "./src/host-client/core.mjs",
-    "./surface": "./src/surfaces/surface.mjs",
+    "./core": "./src/host-client/core.ts",
+    "./surface": "./src/surfaces/surface.ts",
     "./fonts.css": "./src/tokens/fonts.css"
   },
   "peerDependencies": {

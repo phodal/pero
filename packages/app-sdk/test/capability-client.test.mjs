@@ -8,7 +8,7 @@ import {
   createCorrelation,
   createFrameTransport,
   createLocalCapabilityTransport,
-} from '../src/host-client/capability-client.mjs';
+} from '../src/host-client/capability-client.ts';
 
 function renderAgentStatus(value) {
   if (!value || typeof value.status !== 'string' || typeof value.id !== 'string') throw new Error('malformed');
@@ -132,7 +132,7 @@ test('a failed call is not repeated against another operation', async () => {
 });
 
 test('the browser fixture uses an injected transport and does not import Electron', async () => {
-  const source = readFileSync(new URL('../src/host-client/capability-client.mjs', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../src/host-client/capability-client.ts', import.meta.url), 'utf8');
   assert.equal(source.includes('electron'), false);
   const fetches = [];
   const transport = createLocalCapabilityTransport(async (url, init) => {

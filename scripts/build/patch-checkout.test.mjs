@@ -123,7 +123,7 @@ test('SDK token generation retains exact bytes with Windows checkout defaults', 
     ...['theme-light', 'theme-dark', 'theme-contrast', 'structure'].map(name => `${tokenRoot}${name}.css`),
     'packages/pero-design/src/tokens.css',
   ];
-  const outputs = ['appearance.css', 'appearance-properties.mjs', 'tokens-css.mjs'].map(name => tokenRoot + name);
+  const outputs = ['appearance.css', 'appearance-properties.ts', 'tokens-css.ts'].map(name => tokenRoot + name);
   const files = ['.gitattributes', 'scripts/build/app-sdk-tokens.mjs', 'web/src/theme.generated.json', ...sources, ...outputs];
   for (const path of files) write(path, readFileSync(new URL(`../../${path}`, import.meta.url)));
   const canonical = outputs.map(path => readFileSync(join(root, path)));

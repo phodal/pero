@@ -17,10 +17,10 @@ export {
   createFrameTransport,
   createLocalCapabilityTransport,
   wireAdmissionToOutcome,
-} from '../host-client/capability-client.mjs';
-export { readPaperResource } from '../host-client/resource-read.mjs';
-export { dispatchResearchRun, observeRun } from '../host-client/run-lifecycle.mjs';
-export { createBrowserFileProvider, createDesktopFileProvider, interpretDevicePick, planDeviceTransfer } from '../host-client/device-files.mjs';
+} from '../host-client/capability-client.ts';
+export { readPaperResource } from '../host-client/resource-read.ts';
+export { dispatchResearchRun, observeRun } from '../host-client/run-lifecycle.ts';
+export { createBrowserFileProvider, createDesktopFileProvider, interpretDevicePick, planDeviceTransfer } from '../host-client/device-files.ts';
 import { mountAppConversation } from '../surfaces/chat-slot';
 import { AppApiProvider } from './host';
 import { subscribeAppEvent, navigateApp, notifyApp, setAppBadge, launchAppChat, callAppHost } from '../host-client/iframe-host';

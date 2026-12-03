@@ -1,5 +1,5 @@
 import { useHostCapability, type AppAgent } from '../app/host';
-import { createAppAgent } from './agent.mjs';
+import { createAppAgent } from './agent-capability.ts';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 type Info = { available: boolean; agents: { id: string; name: string; available: boolean }[]; workspace: string };

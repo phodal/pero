@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { METHODS, readInspection, observationState, filterMethods, requirementText, OBSERVATION_MAX_AGE_MS } from '../src/environments/model.mjs';
-import { inspectEnvironment, createInspectionSession } from '../src/environments/client.mjs';
+import { METHODS, readInspection, observationState, filterMethods, requirementText, OBSERVATION_MAX_AGE_MS } from '../src/environments/model.ts';
+import { inspectEnvironment, createInspectionSession } from '../src/environments/client.ts';
 
 const target = 'paper-agent.pcgym';
 function observation(matched = true) {

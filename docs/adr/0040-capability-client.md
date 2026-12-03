@@ -6,7 +6,7 @@ Status: accepted for P0.3 of #256. Depends on [0038](0038-capability-inventory.m
 
 ## Decision
 
-`packages/app-sdk/src/host-client/capability-client.mjs` is a typed client over an injected transport. `createAppHost` and `HostCapability.call` stay the legacy path. A legacy `hostCall` and this client can perform the same agent status read.
+`packages/app-sdk/src/host-client/capability-client.ts` is a typed client over an injected transport. `createAppHost` and `HostCapability.call` stay the legacy path. A legacy `hostCall` and this client can perform the same agent status read.
 
 The snapshot carries protocol version, provider generation, availability, an authorization hint, and operation versions. The hint is not a grant.
 

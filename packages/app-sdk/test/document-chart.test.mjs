@@ -5,7 +5,7 @@ import {
   appHistogramBins,
   buildDocumentPlot,
   projectAppChartDocument,
-} from "../src/chart/document.mjs";
+} from "../src/chart/document-model.ts";
 
 const barDocument = (overrides = {}) => ({
   schemaVersion: 1,

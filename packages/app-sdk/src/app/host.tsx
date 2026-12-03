@@ -1,4 +1,4 @@
-import { createAppAgent } from '../host-client/agent.mjs';
+import { createAppAgent } from '../host-client/agent-capability.ts';
 /*
  * Adapted and modified for Pero from KiroCrew website/src/app-sdk at
  * 65b08d3f963cb5b81b5ea7c06047e4dca763c602 (Apache-2.0).
@@ -16,17 +16,17 @@ import React, {
 } from "react";
 import {
   createAppHost,
-} from "../host-client/core.mjs";
+} from "../host-client/core.ts";
 import { createPortal } from "react-dom";
-import { normalizeAppLocale, translateAppMessage } from "./i18n.mjs";
-import { currentStyleId, currentThemeId, getTheme, subscribeTheme } from "../tokens/themes.mjs";
-export { THEMES, STYLES, BASE_STYLE, applyDevStyle, applyStyle, applyTheme, currentStyleId, currentThemeId, subscribeStyle, subscribeTheme, tokenColor, tokenValue } from "../tokens/themes.mjs";
+import { normalizeAppLocale, translateAppMessage } from "./i18n.ts";
+import { currentStyleId, currentThemeId, getTheme, subscribeTheme } from "../tokens/themes.ts";
+export { THEMES, STYLES, BASE_STYLE, applyDevStyle, applyStyle, applyTheme, currentStyleId, currentThemeId, subscribeStyle, subscribeTheme, tokenColor, tokenValue } from "../tokens/themes.ts";
 
-export { createAppI18n, normalizeAppLocale, translateAppMessage } from "./i18n.mjs";
-export { downloadFile } from "../ui/download.mjs";
+export { createAppI18n, normalizeAppLocale, translateAppMessage } from "./i18n.ts";
+export { downloadFile } from "../ui/download.ts";
 export { Select, type SelectOption, type SelectProps } from '../ui/select';
 
-export { createAppExamples, readAppExample } from "./examples.mjs";
+export { createAppExamples, readAppExample } from "./examples.ts";
 export interface AppExampleDocument {
   schema: 'pero.app.example.v1'; id: string;
   files: Array<{ name: string; content: string; mediaType: string; sha256: string }>;
@@ -37,7 +37,7 @@ export interface AppExampleAdapter {
   ready: boolean; empty: boolean; busy: boolean; currentExampleId?: string;
   load(document: AppExampleDocument, context: {requestId: string; signal: AbortSignal}): Promise<void>;
 }
-export type AppExamples = ReturnType<typeof import('./examples.mjs').createAppExamples>;
+export type AppExamples = ReturnType<typeof import('./examples.ts').createAppExamples>;
 export function useAppExamples(adapter: AppExampleAdapter) {
   const bridge = useHost().examples;
   const current = useRef(adapter); current.current = adapter;
@@ -70,7 +70,7 @@ export {
   createAppSurface,
   appObjectProps,
   validateParameters,
-} from "../surfaces/surface.mjs";
+} from "../surfaces/surface.ts";
 
 export {
   AppApiError,
@@ -87,7 +87,7 @@ export {
   scopedApiPath,
   stripKeepVisibleMarker,
   stripOptionMarkers,
-} from "../host-client/core.mjs";
+} from "../host-client/core.ts";
 
 export interface AppApi {
   readFile(path: string, init?: RequestInit): Promise<ArrayBuffer>;

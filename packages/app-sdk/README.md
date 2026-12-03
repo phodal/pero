@@ -11,6 +11,7 @@ App 界面、Agent 对象与宿主交互的公共契约。App 使用自己的 Re
 | --- | --- |
 | `@pero/app-sdk` | Provider、App 信息、API、事件、国际化、Agent、会话与宿主挂载槽 |
 | `/ui` | 控件、表格、树、菜单、弹层、Markdown、结果视图、CodeMirror、布局 |
+| `/pages` | 报告、原型和 Canvas 组件 |
 | `/chart` | 声明式 SVG 图表、交互式时间序列、配色与线型 |
 | `/core` | 权限作用域 API、事件 hub、消息标记解析 |
 | `/surface` | 对象注册、快照、修订号、参数校验、mention 搜索 |
@@ -52,6 +53,14 @@ App 界面、Agent 对象与宿主交互的公共契约。App 使用自己的 Re
 | `src/ui` | 共享控件及布局 |
 | `src/pages`、`src/chart`、`src/environments` | 报告、图表和环境视图 |
 | `src/tokens` | 主题、外观、字体和设计 token |
+
+## TypeScript
+
+SDK 实现用 `.ts`，渲染 JSX 的模块用 `.tsx`。公开类型与实现放在同一模块。
+由 Node 直接加载的实现使用带 `.ts` 扩展名的运行时导入，类型使用 `import type`。
+
+Protocol Ready 的浏览器入口由 `npm run gen:protocol-harness` 从同一份
+SDK 源码生成，通过 Go 服务原有的浏览器入口加载。
 
 ## 组件分层
 

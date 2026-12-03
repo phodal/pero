@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { alignLane, countRuns } from '../src/chart/lanes.mjs';
-import { dashArray, seriesStyle } from '../src/chart/palette.mjs';
+import { alignLane, countRuns } from '../src/chart/lanes.ts';
+import { dashArray, seriesStyle } from '../src/chart/palette.ts';
 
 test('lane breaks stay gaps, retain sample identity and sort observations', () => {
   for (const points of [ [[20, 2, 2], null, [40, 4, 4]], [[20, 2, 2], null, null, [40, 4, 4]] ]) {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, webcrypto } from 'node:crypto';
-import { createAppExamples, readAppExample } from '../src/app/examples.mjs';
+import { createAppExamples, readAppExample } from '../src/app/examples.ts';
 const entries = [{id:'iris',default:true},{id:'co2'}];
 const tick = () => new Promise(resolve=>queueMicrotask(resolve));
 test('default waits for active, ready, empty; existing data wins and imports are serialized',async()=>{

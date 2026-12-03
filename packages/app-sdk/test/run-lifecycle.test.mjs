@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { dispatchResearchRun, observeRun } from '../src/host-client/run-lifecycle.mjs';
+import { dispatchResearchRun, observeRun } from '../src/host-client/run-lifecycle.ts';
 
 const binding = { kind: 'control_plane_run', ownerHost: 'host-a', project: 'lab', id: 'run-1', generation: 2 };
 const snapshot = { status: 'running', outcome: 'observed', effect: 'none', cursor: 3, events: [1, 2, 3], continuation: 'not_applicable', ownerHost: 'host-a', bindingId: 'run-1' };

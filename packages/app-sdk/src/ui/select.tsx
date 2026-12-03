@@ -4,7 +4,7 @@ import React, { forwardRef, useCallback, useEffect, useId, useLayoutEffect, useR
 import { createPortal } from 'react-dom';
 import { Icon } from './icon';
 import { resolvePopupContainer } from './popup-container';
-import { ensureSelectStyles } from './select-styles.mjs';
+import { ensureSelectStyles } from './select-styles.ts';
 import { ensureUiStyles } from './ui-styles';
 
 export type SelectOption = { value: string; label: string; group?: string; disabled?: boolean; hint?: string; leading?: React.ReactNode; /** Nest under a parent for tree-like menus (0 = root). */ depth?: number };

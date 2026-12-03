@@ -1,10 +1,10 @@
-import { capabilityOutcome, createCapabilitySnapshot, wireAdmissionToOutcome } from '../../packages/app-sdk/src/host-client/capability-client.mjs';
-import { stageRemotePaper } from '../../packages/app-sdk/src/host-client/device-files.mjs';
-import { readPaperResource } from '../../packages/app-sdk/src/host-client/resource-read.mjs';
-import { observeRun } from '../../packages/app-sdk/src/host-client/run-lifecycle.mjs';
-import { remotePaperTransport } from '../../packages/app-sdk/src/host-client/remote-research.mjs';
+import { capabilityOutcome, createCapabilitySnapshot, wireAdmissionToOutcome } from '../../packages/app-sdk/src/host-client/capability-client.ts';
+import { stageRemotePaper } from '../../packages/app-sdk/src/host-client/device-files.ts';
+import { readPaperResource } from '../../packages/app-sdk/src/host-client/resource-read.ts';
+import { observeRun } from '../../packages/app-sdk/src/host-client/run-lifecycle.ts';
+import { remotePaperTransport } from '../../packages/app-sdk/src/host-client/remote-research.ts';
 
-export { dispatchRemoteResearchRun } from '../../packages/app-sdk/src/host-client/remote-research.mjs';
+export { dispatchRemoteResearchRun } from '../../packages/app-sdk/src/host-client/remote-research.ts';
 
 const textEncoder = new TextEncoder();
 

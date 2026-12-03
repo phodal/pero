@@ -7,7 +7,7 @@ import { z } from 'zod';
 import schema from '../../../protocol/generated/remote.schema.json';
 import type { Detail, RemoteState, Task, TaskSpec, TaskPage, Worker, Identity, GitHubStatus, GitHubSyncResult, ArtifactPage, EnrollWorker, WorkerCredential } from '../../../protocol/generated/remote';
 import { matchRunArtifactLocation, parseRunArtifactLocation } from '../../../packages/app-sdk/src/host-client/run-artifact.ts';
-import { controlPlaneRunObserve } from '../../../packages/app-sdk/src/host-client/run-lifecycle.mjs';
+import { controlPlaneRunObserve } from '../../../packages/app-sdk/src/host-client/run-lifecycle.ts';
 import type { ScientificReference } from '../../../packages/notebook/src/document.ts';
 import { connectCloudBrowser } from './browser-use/cloud-use.ts';
 

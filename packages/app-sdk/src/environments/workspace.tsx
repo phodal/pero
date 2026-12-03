@@ -19,7 +19,7 @@ import { Disclosure } from '../ui/disclosure';
 import { Dialog } from '../ui/dialog';
 import { Badge, OutlineBadge, LibraryHeader } from '../../../pero-design/src/components';
 import { ContentPane, ContentSection, InspectorHeader, MetadataList } from '../../../pero-design/src/content';
-import { METHODS } from './model.mjs';
+import { METHODS } from './model.ts';
 import { EnvironmentChecks, type InspectionProps } from './inspection';
 
 export const managerMessages = (locale: string) => locale.startsWith('zh') ? {

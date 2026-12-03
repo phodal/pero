@@ -14,8 +14,8 @@
  */
 import React, { useEffect, useRef } from "react";
 import { useTheme } from "../app/index";
-import { LaneChart as LaneChartImpl, alignLane, countRuns, ensureChartStyles } from "./lanes.mjs";
-import { PERO_CHART_SERIES, PERO_CHART_SERIES_DARK, dashArray, appChartTheme, seriesStyle } from "./palette.mjs";
+import { LaneChart as LaneChartImpl, alignLane, countRuns, ensureChartStyles } from "./lanes.ts";
+import { PERO_CHART_SERIES, PERO_CHART_SERIES_DARK, dashArray, appChartTheme, seriesStyle } from "./palette.ts";
 import {
   APP_DOCUMENT_CHART_TYPES,
   DocumentChart,
@@ -89,7 +89,7 @@ export interface LaneChart {
   destroy(): void;
 }
 
-export const LaneChart = LaneChartImpl as unknown as new (root: HTMLElement, callbacks?: LaneCallbacks, options?: LaneChartOptions) => LaneChart;
+export const LaneChart: new (root: HTMLElement, callbacks?: LaneCallbacks, options?: LaneChartOptions) => LaneChart = LaneChartImpl;
 
 export interface TimeSeriesLanesProps extends LaneCallbacks, Omit<React.HTMLAttributes<HTMLDivElement>, "onSelect" | "onReset"> {
   lanes: LaneInput[];

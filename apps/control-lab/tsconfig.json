@@ -26,7 +26,7 @@
         "../../packages/app-sdk/src/ui/index.tsx"
       ],
       "@pero/app-sdk/core": [
-        "../../packages/app-sdk/src/host-client/core.mjs"
+        "../../packages/app-sdk/src/host-client/core.ts"
       ]
     },
     "allowJs": true,

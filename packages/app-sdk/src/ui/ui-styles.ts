@@ -1,5 +1,5 @@
 // Upstream attribution and license: packages/app-sdk/NOTICE.md.
-import { ensureDesignTokens } from '../tokens/ensure-tokens.mjs';
+import { ensureDesignTokens } from '../tokens/ensure-tokens.ts';
 /** Exported for isolated renderers whose CSP requires external stylesheets. */
 export const uiStyles = `
 .pero-ui-markdown-text { min-width:0; overflow-wrap:anywhere; color:var(--pero-text); font:inherit; line-height:1.7; }

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { createUiRuntime } from './ui-test-runtime.mjs';
-import { METHODS } from '../src/environments/model.mjs';
+import { METHODS } from '../src/environments/model.ts';
 
 const target = 'control-lab.python-control';
 const profile = {id:'local-control',label:'Research',target,dependencies:['control==0.10.2'],state:'preparing',log:['Installing control'],error:null,bound:false};

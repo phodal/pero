@@ -33,7 +33,7 @@ export { Tooltip, type TooltipProps } from './tooltip';
 export { InfoTip, type InfoTipProps } from './help-tip';
 export { Dialog, type DialogProps } from './dialog';
 export { ResultView, type ResultViewProps, type ResultViewLabels } from './result-view';
-export { validateStructuredResult, truncateStructuredResult, STRUCTURED_RESULT_LIMITS, PROVENANCE_KINDS, PROVENANCE_REF_TYPES } from './structured-result.mjs';
+export { validateStructuredResult, truncateStructuredResult, STRUCTURED_RESULT_LIMITS, PROVENANCE_KINDS, PROVENANCE_REF_TYPES } from './structured-result.ts';
 export { CodeViewer, type CodeViewerProps, type CodeViewerLineMark } from './code';
 export { CodeCompare, type CodeCompareProps, type CodeCompareSide, type CodeCompareBlock, type CodeCompareComment } from './code';
 export { CodeEditor, type CodeEditorProps } from './code';

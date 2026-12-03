@@ -11,7 +11,7 @@ import {
   parseOptions,
   scopedApiPath,
   stripKeepVisibleMarker,
-} from "../src/host-client/core.mjs";
+} from "../src/host-client/core.ts";
 
 test("scoped API normalizes traversal and rejects foreign authorities", async () => {
   const calls = [];

@@ -39,9 +39,9 @@ for (const ancestorReact of [false, true]) {
       }
       symlinkSync(resolve(root, 'node_modules/esbuild'), join(checkout, 'node_modules/esbuild'), 'junction');
       cpSync(join(root, 'scripts'), join(checkout, 'scripts'), { recursive: true });
-      writeFileSync(join(sdk, '../package.json'), JSON.stringify({name:'@pero/app-sdk',exports:{'.':'./src/index.tsx','./core':'./src/core.mjs'}}));
+      writeFileSync(join(sdk, '../package.json'), JSON.stringify({name:'@pero/app-sdk',exports:{'.':'./src/index.tsx','./core':'./src/core.ts'}}));
       cpSync(join(root, 'packages/mcp-apps/package.json'), join(mcp, 'package.json'));
-      writeFileSync(join(sdk, 'core.mjs'), 'export const supported = true;');
+      writeFileSync(join(sdk, 'core.ts'), 'export const supported = true;');
       writeFileSync(join(app, 'app.json'), JSON.stringify({ displayName: 'React fixture' }));
       writeFileSync(join(reader, 'index.html'), 'reader fixture');
       const imports = `import React from 'react';

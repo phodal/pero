@@ -3,14 +3,14 @@ import type { NotebookFindingRequest } from '../protocol/generated/remote.ts';
 import { conversationList, conversationMessage, conversationView, matchesReceipt, type ConversationInput } from './conversation.ts';
 import { runArtifactLocation } from '../packages/app-sdk/src/host-client/run-artifact.ts';
 import type { HighlightPage, HighlightRequest } from './reader/highlights';
-import { createCapabilityClient, createCapabilitySnapshot } from '../packages/app-sdk/src/host-client/capability-client.mjs';
-import { dispatchRemoteResearchRun, observeRemoteRun, remotePaperTransport } from '../packages/app-sdk/src/host-client/remote-research.mjs';
-import { stageRemotePaper, type DeviceProvider } from '../packages/app-sdk/src/host-client/device-files.mjs';
-import { readPaperResource } from '../packages/app-sdk/src/host-client/resource-read.mjs';
-import { dispatchResearchRun, type ResearchDispatch, type ResearchDispatchRequest, type RunObservation } from '../packages/app-sdk/src/host-client/run-lifecycle.mjs';
+import { createCapabilityClient, createCapabilitySnapshot } from '../packages/app-sdk/src/host-client/capability-client.ts';
+import { dispatchRemoteResearchRun, observeRemoteRun, remotePaperTransport } from '../packages/app-sdk/src/host-client/remote-research.ts';
+import { stageRemotePaper, type DeviceProvider } from '../packages/app-sdk/src/host-client/device-files.ts';
+import { readPaperResource } from '../packages/app-sdk/src/host-client/resource-read.ts';
+import { dispatchResearchRun, type ResearchDispatch, type ResearchDispatchRequest, type RunObservation } from '../packages/app-sdk/src/host-client/run-lifecycle.ts';
 import type { Artifact, ArtifactFile, ArtifactPage, Detail, GitHubStatus, Identity, PendingToolRun, Run, RunEvent, Task, TaskPage, ToolApproval, ToolApprovalDecision, Worker } from '../protocol/generated/remote.ts';
 
-import { controlPlaneRunObserve } from '../packages/app-sdk/src/host-client/run-lifecycle.mjs';
+import { controlPlaneRunObserve } from '../packages/app-sdk/src/host-client/run-lifecycle.ts';
 
 export { controlPlaneRunObserve };
 export type { Artifact, ArtifactFile, Detail, GitHubStatus, PendingToolRun, Run, RunObservation, Task, ToolApproval, ToolApprovalDecision, Worker };
