@@ -37,7 +37,7 @@ await stageWorkbench(payload, product);
 }
 // Generate platform assets from the Product's SVG; keep generated binaries out of source.
 if (product.icon || !staged) {
-  writeIcns(product.icon ? resolve(staged || resolve(root, 'products'), product.icon) : resolve(root, 'resources/app-icon.svg'), join(resources, 'product.icns'));
+  writeIcns(product.icon ? resolve(staged || resolve(root, 'products'), product.icon) : resolve(root, 'resources/brand/app-icon.svg'), join(resources, 'product.icns'));
   rmSync(join(resources, 'electron.icns'), { force: true });
 }
 const plist = join(output, 'Contents/Info.plist');

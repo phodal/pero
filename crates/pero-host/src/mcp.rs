@@ -21,7 +21,7 @@ impl Provider {
         let script = std::env::var_os("PERO_MCP_PROVIDER_SCRIPT")
             .map(PathBuf::from)
             .unwrap_or_else(|| {
-                Path::new(env!("CARGO_MANIFEST_DIR")).join("../../desktop/dist/mcp-provider.cjs")
+                Path::new(env!("CARGO_MANIFEST_DIR")).join("../../clients/electron/dist/mcp-provider.cjs")
             });
         if !script.is_file() {
             return Err("MCP Apps is unavailable: build the Node provider (node scripts/build/desktop.mjs), or configure PERO_MCP_PROVIDER_SCRIPT.".into());

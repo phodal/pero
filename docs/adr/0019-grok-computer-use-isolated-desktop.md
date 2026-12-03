@@ -6,7 +6,7 @@ Status: proposed (design only, no implementation), 2026-10-30.
 
 2026-11-22 implementation scope. The Electron workbench has a local Docker
 variant for macOS/Colima and explicitly selected Unix Docker sockets. See the
-[standalone environment](../../environments/linux-desktop/README.md) for the
+[standalone environment](../../deployment/environments/linux-desktop/README.md) for the
 delivered runtime and product entry point. The broader design below describes
 its original Linux-host proposal.
 
@@ -26,7 +26,7 @@ Goals:
   (secure) input, then resume safely with a fresh observation.
 - Let the user watch the isolated desktop live from inside Pero Desktop.
 - Reuse the v1 contract, admission function, receipts and the existing
-  `use/computer` X11 platform layer (`use/computer/crates/computer-linux`); the backend choice is invisible to the
+  `agent/use/computer` X11 platform layer (`agent/use/computer/crates/computer-linux`); the backend choice is invisible to the
   model except through capabilities.
 
 Non-goals:
@@ -51,9 +51,9 @@ Non-goals:
 ```mermaid
 flowchart LR
   Agent["Agent (model)"] -->|ACP| Host["Pero Host<br/>sessions, authorization, receipts"]
-  Host -->|MCP tools/call computer_use| MCP["Desktop MCP<br/>desktop/src/main/app-use-mcp.ts / computer.ts"]
+  Host -->|MCP tools/call computer_use| MCP["Desktop MCP<br/>clients/electron/src/main/app-use-mcp.ts / computer.ts"]
   MCP --> Router{"backend"}
-  Router -->|local| Local["use/computer on the Linux desktop<br/>X11"]
+  Router -->|local| Local["agent/use/computer on the Linux desktop<br/>X11"]
   Router -->|isolated| Session["isolated-session.ts (new)<br/>container, VNC token, handoff state"]
   Session -->|"spawns binary + args<br/>(container exec)"| Client["computer-client.ts (existing)<br/>one process, NDJSON over stdio"]
 
@@ -61,7 +61,7 @@ flowchart LR
     Xvfb["Xvfb / Xvnc<br/>:99, fixed geometry"]
     WM["Window manager<br/>(e.g. openbox)"]
     Browser["Browser<br/>persistent profile"]
-    Runtime["use/computer X11 platform<br/>XTest input + screenshots"]
+    Runtime["agent/use/computer X11 platform<br/>XTest input + screenshots"]
     VNC["VNC server<br/>x11vnc or TigerVNC<br/>unix socket / 127.0.0.1"]
     WM --- Xvfb
     Browser --- Xvfb
@@ -77,7 +77,7 @@ flowchart LR
 ```
 
 Client choice: extend by composition, not a new transport. The existing
-`desktop/src/main/computer-client.ts` already owns exactly one native process
+`clients/electron/src/main/computer-client.ts` already owns exactly one native process
 given `binary` and `args`, serializes its private NDJSON stream, validates
 replies against the generated schema and reports interrupted work as
 `dispatched`. That is the same stream the isolated runtime speaks, so it is
@@ -85,10 +85,10 @@ reused unchanged: the isolated backend passes a container exec command (for
 example `docker exec -i <session> use-computer`) as `binary`/`args`.
 
 What the client must not own is session lifecycle. A new
-`desktop/src/main/isolated-session.ts` owns container/VM start and stop, the
+`clients/electron/src/main/isolated-session.ts` owns container/VM start and stop, the
 profile volume, the VNC server and websockify one-time token, view-only versus
 write mode, and handoff state (pause admission, epoch invalidation, human
-interval receipt). `desktop/src/main/computer.ts` selects the local `ComputerClient` or the one
+interval receipt). `clients/electron/src/main/computer.ts` selects the local `ComputerClient` or the one
 held by the isolated session per backend. Folding lifecycle and VNC into
 `ComputerClient` would mix a transport with a stateful session and make the
 local path carry container code it never uses.
@@ -178,7 +178,7 @@ Draft only; `protocol/*.tsp` is not changed by this document.
 Only Linux Desktop hosts are covered.
 
 - Container mode (default): a local Docker or Podman container runs Xvfb (or
-  Xvnc), a window manager, a browser, the `use/computer` binary, a VNC server
+  Xvnc), a window manager, a browser, the `agent/use/computer` binary, a VNC server
   and websockify. Only the websockify port is published, on host loopback.
   Desktop detects the container runtime and reports `unsupported` with a
   reason when neither Docker nor Podman is available.

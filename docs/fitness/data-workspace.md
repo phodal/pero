@@ -28,7 +28,7 @@ parser and unchanged downloader/source modules matched their Git blob hashes:
 
 | File | Baseline blob |
 | --- | --- |
-| `harness/go/charts/python/dataset.py` | `e02840435ebb70105295697e6fb0cd87bfcf4332` |
+| `agent/harness/go/charts/python/dataset.py` | `e02840435ebb70105295697e6fb0cd87bfcf4332` |
 | `apps/data/backend/downloads.py` | `1c00ebaa74edc44b3a2eb44062e06b56c1d9df07` |
 | `apps/data/backend/sources.py` | `41007d9699ca14e8e3ca5fc78bbfb59df7561560` |
 
@@ -112,7 +112,7 @@ The local GPUI Kit checkout was `944803984cf0ba3111861d6e1aa9d6265c109ff9`.
 | `npm run check` and `npm --prefix apps/data run typecheck` | Passed |
 | `python3 -m unittest discover -s apps/data/test -v` | 59 passed, including legacy catalog migration, JSON/JSONL exact values, and source-line errors |
 | `npm --prefix apps/data run test:ui` and `npm --prefix apps/data run test:browser` | 4 UI tests and 6 Chromium tests passed, including keyboard focus and retry |
-| `go -C harness/go test -race ./charts` | Passed against the shared Python core |
+| `go -C agent/harness/go test -race ./charts` | Passed against the shared Python core |
 | `node tests/contracts/research-import.mjs` | Passed with installed Paper and Data fixture composition, real Rust Host and Data downloader, synthetic metadata and byte streams |
 | `node tests/e2e/data.mjs` | Passed real Electron/Host import, exact bytes and SHA-256, v1/v2 history, pagination, saved reference download, project unlink, archive/restore and restart |
 | `node tests/e2e/data-product.mjs` | Passed real Electron/Host import and restart in a separate standalone development profile using system Python |
@@ -160,7 +160,7 @@ Local verification in the assistant workspace:
   **78 passed / 1 blocked** by the unavailable Paper EmbedPDF plugin dependency.
 - New browser journey syntax check and diff whitespace check: passed.
 - Repository-wide `npm run check` is blocked by absent generated reader Wasm
-  TypeScript declarations (`web/src/reader-wasm/pero_reader_web`); the strict Data
+  TypeScript declarations (`clients/web/src/reader-wasm/pero_reader_web`); the strict Data
   App typecheck above is separate and did pass.
 - Chromium startup is blocked by `socket(): Operation not permitted`, including
   one permitted retry. No local UI screenshots or browser pass are claimed.

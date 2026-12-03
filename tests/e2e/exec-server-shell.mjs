@@ -70,7 +70,7 @@ try {
   await writeFile(resolve(workspace, 'marker'), marker + '\n');
   await new Promise((ok, fail) => provider.once('error', fail).listen(0, '127.0.0.1', ok));
   const binary = resolve(privateDir, 'pero-agent-acp');
-  execFileSync('go', ['build', '-o', binary, './cmd/pero-agent-acp'], { cwd: resolve(root, 'harness/go') });
+  execFileSync('go', ['build', '-o', binary, './cmd/pero-agent-acp'], { cwd: resolve(root, 'agent/harness/go') });
   const args = ['--workspace', workspace, '--session-dir', resolve(privateDir, 'sessions'), '--enable-shell',
     '--shell-exec-server', codex, '--sandbox', 'strict-workspace-write', '--sandbox-runtime', '/bin/bash',
     '--sandbox-runtime', '/bin/sleep', '--sandbox-runtime', '/usr/bin/env', '--sandbox-runtime', '/usr/bin/true',
@@ -83,7 +83,7 @@ try {
     native_approvals: { repo: { agent_id: 'fixture', executable: binary, args, env, sha256,
       operations: ['shell'], sandbox_mode: 'workspace-write' } } }));
 
-  app = await electron.launch({ args: [resolve(root, 'desktop')], cwd: root, env: { ...test.env,
+  app = await electron.launch({ args: [resolve(root, 'clients/electron')], cwd: root, env: { ...test.env,
     PERO_HOST_EXECUTABLE: process.env.PERO_HOST_EXECUTABLE || resolve(root, 'target/debug/pero-host'),
     PERO_LOCALE: 'zh-CN', PERO_CLOUD_URL: test.url, PERO_CLIENT_TOKEN: test.client.token, PERO_DESKTOP_DATA_DIR: resolve(test.temp, 'desktop'),
     PERO_SETTINGS_PATH: resolve(test.temp, 'settings.json'), PERO_HISTORY_PATH: resolve(test.temp, 'history.jsonl') } });

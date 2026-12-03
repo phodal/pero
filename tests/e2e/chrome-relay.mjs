@@ -151,7 +151,7 @@ const siteUrl = `http://127.0.0.1:${site.address().port}/`;
 let app, chrome, panel, page;
 try {
   app = await electron.launch({
-    args: ['--use-mock-keychain', resolve(root, 'desktop')],
+    args: ['--use-mock-keychain', resolve(root, 'clients/electron')],
     cwd: root,
     env: { ...process.env, PERO_DESKTOP_DATA_DIR: resolve(temporary, 'desktop'), PERO_SETTINGS_PATH: settings,
       PERO_AGENTS_FILE: agents, PERO_HISTORY_PATH: resolve(temporary, 'sessions.jsonl'), PERO_LOCALE: 'en',

@@ -203,7 +203,7 @@ mod tests {
 
     #[test]
     fn generated_palettes_preserve_chart_colors_and_reject_unknown_tokens() {
-        let source = include_str!("../../../web/src/theme.generated.json");
+        let source = include_str!("../../../clients/web/src/theme.generated.json");
         let palettes: Palettes = serde_json::from_str(source).unwrap();
         let mut input: Value = serde_json::from_str(source).unwrap();
         for (dark, mode) in [(false, "light"), (true, "dark")] {

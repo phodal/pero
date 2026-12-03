@@ -240,7 +240,7 @@ Frozen inputs were unchanged at completion. The credential-literal scan found
 zero matches. Binaries, raw traces and dataset/test records remain outside Git.
 
 Related: [benchmark candidates](coding-benchmark-candidates.md),
-[Session reporting](../../harness/tools/session_report/README.md).
+[Session reporting](../../agent/harness/tools/session_report/README.md).
 
 
 ## Live feedback follow-up

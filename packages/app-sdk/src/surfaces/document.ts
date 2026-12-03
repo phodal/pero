@@ -1,6 +1,6 @@
 import {AppDocuments, type AppDocumentInput} from '../../../content-source/app-document';
 import {mountReaderSurface} from './reader-surface';
-import {normalizeLocale,translate} from '../../../../locales';
+import {normalizeLocale,translate} from '../../../../resources/locales';
 import type {ReaderContext} from './reader-surface';
 export type { AppDocumentInput };
 

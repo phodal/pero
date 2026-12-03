@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 const directory = resolve(import.meta.dirname, '../dist');
-const palettes = JSON.parse(await readFile(resolve(import.meta.dirname, '../../../web/src/theme.generated.json'), 'utf8'));
+const palettes = JSON.parse(await readFile(resolve(import.meta.dirname, '../../../clients/web/src/theme.generated.json'), 'utf8'));
 const pulse = { id: 'pulse-daily-brief', name: 'Pulse 每日简报', prompt: 'Summarize the supplied local material.', rule: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYHOUR=9;BYMINUTE=0;BYSECOND=0', timezone: 'Local', enabled: true, target: { kind: 'local' }, next: null, scheduled: false, error: 'Re-save this schedule to freeze its IANA time zone', runs: [
   { key: { automation: 'pulse-daily-brief', slot: '2026-10-31T08:35:00+08:00', trigger: 'manual' }, scheduled_for: '2026-10-31T08:35:00+08:00', settled_at: '2026-10-31T08:35:00+08:00', state: 'succeeded', session_id: 'fixture-session' },
   { key: { automation: 'pulse-daily-brief', slot: '2026-10-31T08:33:00+08:00', trigger: 'schedule' }, scheduled_for: '2026-10-31T08:33:00+08:00', state: 'skipped', skip_reason: 'missed' },

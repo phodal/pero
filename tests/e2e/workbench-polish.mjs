@@ -18,7 +18,7 @@ const env = { ...process.env, PERO_DESKTOP_DATA_DIR: resolve(temp, 'desktop'), P
   PERO_SETTINGS_PATH: resolve(temp, 'settings.json'), PERO_HISTORY_PATH: resolve(temp, 'history.jsonl'),
   PERO_APPS_ROOT: resolve(temp, 'apps'), PERO_AGENTS_FILE: agents };
 delete env.ELECTRON_RUN_AS_NODE;
-const app = await electron.launch({ args: [resolve(root, 'desktop')], cwd: root, env });
+const app = await electron.launch({ args: [resolve(root, 'clients/electron')], cwd: root, env });
 const page = await app.firstWindow();
 const errors = [];
 const checks = [];

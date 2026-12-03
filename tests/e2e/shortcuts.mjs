@@ -19,7 +19,7 @@ const primary=process.platform==='darwin'?'Meta':'Control';
 const platform=process.platform==='darwin'?'macos':'other';
 const state=()=>page.evaluate(()=>JSON.parse(window.peroDiagnostics.snapshot()));
 async function launch(){
- app=await electron.launch({args:[...(process.platform==='darwin'?['--use-mock-keychain']:[]),resolve(root,'desktop')],cwd:root,env:{...process.env,PERO_DESKTOP_DATA_DIR:resolve(data,'profile'),PERO_SETTINGS_PATH:settings,PERO_HISTORY_PATH:resolve(data,'history.jsonl'),PERO_AGENTS_FILE:agents,PERO_LOCALE:'en'}});
+ app=await electron.launch({args:[...(process.platform==='darwin'?['--use-mock-keychain']:[]),resolve(root,'clients/electron')],cwd:root,env:{...process.env,PERO_DESKTOP_DATA_DIR:resolve(data,'profile'),PERO_SETTINGS_PATH:settings,PERO_HISTORY_PATH:resolve(data,'history.jsonl'),PERO_AGENTS_FILE:agents,PERO_LOCALE:'en'}});
  page=await app.firstWindow();await focusPage(page);
  page.on('pageerror',e=>errors.push(e.message));
  await page.waitForSelector('#loading',{state:'hidden',timeout:60000});

@@ -164,7 +164,7 @@ file read under the catalog lock. No Paper PDF/TeX ownership is moved into Data.
 
 Python 3.10+ standard library only. Host supplies the backend process, private
 App token and data directory. The App build packages the shared
-`harness/go/charts/python` modules `dataset.py`, `view.py` and `chart_document.py`
+`agent/harness/go/charts/python` modules `dataset.py`, `view.py` and `chart_document.py`
 under `backend/_core`. Generated copies are not committed. Conversation
 `chart_render` stays in the harness and does not open this App.
 

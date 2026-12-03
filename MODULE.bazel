@@ -28,11 +28,11 @@ npm.npm_translate_lock(
     data = [
         "//:package.json",
         "//:pnpm-workspace.yaml",
-        "//:desktop/package.json",
+        "//:clients/electron/package.json",
         "//:packages/app-sdk/package.json",
         "//:packages/notebook/package.json",
         "//:packages/mcp-apps/package.json",
-        "//:web/package.json",
+        "//:clients/web/package.json",
     ],
     run_lifecycle_hooks = False,
     update_pnpm_lock = True,

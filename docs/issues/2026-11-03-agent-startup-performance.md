@@ -112,8 +112,8 @@ The critical path is:
 `session/new` → `Agents.Create.Configure` → `MountMCPServers` → initial
 `supervisor.connect` → tool discovery → `session_ready`.
 
-`harness/go/harness/mcp.go` mounts servers sequentially. In
-`harness/go/mcp/connection.go`, the initial `supervisor.connect(ctx)` runs
+`agent/harness/go/harness/mcp.go` mounts servers sequentially. In
+`agent/harness/go/mcp/connection.go`, the initial `supervisor.connect(ctx)` runs
 **before** the background supervisor is started with `run.Go`. The Node
 process/request handlers are asynchronous; the initial connection remains a
 dependency of `session/new`. Reconnection after mounting is separate.
@@ -128,7 +128,7 @@ The captured Connector HTTP sequence was:
 
 `packages/connectors/src/mcp.ts` combines the non-POST check with authentication
 checks and returns 403 for all of them. `headerRoundTripper` in
-`harness/go/harness/mcp.go` turns 401/403 into a sticky authentication error.
+`agent/harness/go/harness/mcp.go` turns 401/403 into a sticky authentication error.
 The Go MCP SDK's `connectSSE` retries transport errors with jittered exponential
 backoff (default five retries), including that local sentinel. Later retries
 are rejected locally, explaining why the trace contains only one network GET.
@@ -410,7 +410,7 @@ Bare ACP handshake is not the multi-second delay. Setup timeout is 45s
 ## Do we need ACP?
 
 **Yes for the conversational Agent.** The built-in `pero` Agent *is*
-`harness/go/cmd/pero-agent-acp`. Chat, cancel, approvals, model options and
+`agent/harness/go/cmd/pero-agent-acp`. Chat, cancel, approvals, model options and
 tool turns all ride ACP. Removing ACP means a second Agent transport, not a
 toggle.
 

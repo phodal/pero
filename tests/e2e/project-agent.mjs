@@ -93,7 +93,7 @@ async function rightTab(key, tab, fromMenu = false) {
   await expect.poll(async () => (await state()).projectControls[`tab:${key}`]?.width || 0).toBeGreaterThan(0);
 }
 async function launch() {
-  app = await electron.launch({ args: ['--use-mock-keychain', join(root, 'desktop')], cwd: root, env });
+  app = await electron.launch({ args: ['--use-mock-keychain', join(root, 'clients/electron')], cwd: root, env });
   page = await app.firstWindow(); await focusPage(page);
   page.on('pageerror', error => errors.push(error.message));
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1500, 1020));

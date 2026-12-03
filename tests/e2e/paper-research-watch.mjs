@@ -23,7 +23,7 @@ delete env.PERO_APPS_ROOT;
 let app, page;
 const errors = [];
 async function launch() {
-  app = await electron.launch({ args: [resolve(root, 'desktop')], cwd: root, env });
+  app = await electron.launch({ args: [resolve(root, 'clients/electron')], cwd: root, env });
   page = await app.firstWindow();
   page.on('pageerror', error => errors.push(error.message));
   await page.waitForFunction(() => window.peroDiagnostics && !document.getElementById('loading'), undefined, { timeout: 60000 });

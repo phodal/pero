@@ -8,8 +8,8 @@ import { run } from './run.mjs';
 
 const target=resolve(root,process.env.CARGO_TARGET_DIR || 'target');
 mkdirSync(target,{recursive:true});
-const patch = resolve(root, 'patches/gpui-pre-web-0.3.14-ime.patch');
-const conduits=['js','rs'].map(extension=>resolve(root,`patches/gpui-pre-web-input-conduit.${extension}`));
+const patch = resolve(root, 'scripts/build/patches/gpui-pre-web-0.3.14-ime.patch');
+const conduits=['js','rs'].map(extension=>resolve(root,`scripts/build/patches/gpui-pre-web-input-conduit.${extension}`));
 const digest = createHash('sha256').update(readFileSync(patch)).update(readFileSync(conduits[0])).update(readFileSync(conduits[1])).digest('hex');
 export const webBackend = resolve(realpathSync(target), `patched-dependencies/gpui-pre-web-0.3.14-${digest.slice(0,12)}`);
 

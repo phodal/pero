@@ -7,7 +7,7 @@ import { test } from 'node:test';
 
 // Exercise Git's real checkout conversion, independent of the host platform.
 test('pinned GPUI patch retains canonical bytes with Windows checkout defaults', t => {
-  const canonical = readFileSync(new URL('../../patches/gpui-pre-web-0.3.14-ime.patch', import.meta.url));
+  const canonical = readFileSync(new URL('./patches/gpui-pre-web-0.3.14-ime.patch', import.meta.url));
   const attributes = readFileSync(new URL('../../.gitattributes', import.meta.url));
   const root = mkdtempSync(join(tmpdir(), 'pero-patch-checkout-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -18,12 +18,12 @@ test('pinned GPUI patch retains canonical bytes with Windows checkout defaults',
   const emptyAttributes = join(root, 'empty-attributes');
   writeFileSync(emptyAttributes, '');
   git('config', '--local', 'core.attributesFile', emptyAttributes);
-  mkdirSync(join(root, 'patches'));
-  const patch = join(root, 'patches/gpui-pre-web-0.3.14-ime.patch');
+  mkdirSync(join(root, 'scripts/build/patches'), { recursive: true });
+  const patch = join(root, 'scripts/build/patches/gpui-pre-web-0.3.14-ime.patch');
   writeFileSync(patch, canonical);
-  git('add', 'patches');
+  git('add', 'scripts/build/patches');
   rmSync(patch);
-  git('checkout', '--', 'patches');
+  git('checkout', '--', 'scripts/build/patches');
   assert.ok(readFileSync(patch).includes(Buffer.from('\r\n')));
   const corrupt = spawnSync('git', ['apply', '--numstat', patch], { cwd: root, encoding: 'utf8' });
   assert.notEqual(corrupt.status, 0);
@@ -32,7 +32,7 @@ test('pinned GPUI patch retains canonical bytes with Windows checkout defaults',
   writeFileSync(join(root, '.gitattributes'), attributes);
   git('add', '.gitattributes');
   rmSync(patch);
-  git('checkout', '--', 'patches');
+  git('checkout', '--', 'scripts/build/patches');
   assert.deepEqual(readFileSync(patch), canonical);
   assert.match(git('apply', '--numstat', patch).toString(), /src\/events\.rs/);
 });
@@ -56,8 +56,8 @@ test('icon generation retains exact bytes with Windows checkout defaults', t => 
   write('packages/icons/content.json', JSON.stringify({
     kinds: { folder: 'layout-grid' }, languages: {}, filenames: {}, extensions: {}, apps: {},
   }));
-  write('web/public/icons/layout-grid.svg', '<svg viewBox="0 0 24 24">\n<path d="M0 0"/>\n</svg>\n');
-  const licenses = ['web/public/icons/LICENSE.txt', 'packages/icons/LICENSE-LUCIDE'];
+  write('clients/web/public/icons/layout-grid.svg', '<svg viewBox="0 0 24 24">\n<path d="M0 0"/>\n</svg>\n');
+  const licenses = ['clients/web/public/icons/LICENSE.txt', 'packages/icons/LICENSE-LUCIDE'];
   for (const path of licenses) write(path, readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n'));
   const outputs = [
     'crates/pero-chat-ui/src/assets.rs', 'packages/app-sdk/src/ui/icons.generated.tsx',
@@ -124,7 +124,7 @@ test('SDK token generation retains exact bytes with Windows checkout defaults', 
     'packages/pero-design/src/tokens.css',
   ];
   const outputs = ['appearance.generated.css', 'appearance-properties.generated.ts', 'embedded.generated.ts'].map(name => tokenRoot + name);
-  const files = ['.gitattributes', 'scripts/build/app-sdk-tokens.mjs', 'web/src/theme.generated.json', ...sources, ...outputs];
+  const files = ['.gitattributes', 'scripts/build/app-sdk-tokens.mjs', 'clients/web/src/theme.generated.json', ...sources, ...outputs];
   for (const path of files) write(path, readFileSync(new URL(`../../${path}`, import.meta.url)));
   const canonical = outputs.map(path => readFileSync(join(root, path)));
   const generate = (...args) => spawnSync(process.execPath, ['scripts/build/app-sdk-tokens.mjs', ...args], {

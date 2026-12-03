@@ -11,7 +11,7 @@ if (process.platform !== 'darwin' || process.env.PERO_COMPUTER_NATIVE !== '1')
   throw new Error('Run with PERO_COMPUTER_NATIVE=1 on macOS');
 const root = resolve(import.meta.dirname, '../..');
 const temp = await mkdtemp(resolve(tmpdir(), 'pero-parallel-'));
-const source = resolve(root, 'desktop/src/main');
+const source = resolve(root, 'clients/electron/src/main');
 await build({
   stdin: {
     resolveDir: source,

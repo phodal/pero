@@ -46,7 +46,7 @@ zero recent protection, and pending duplicate errors. Existing consumed-history
 watermark, failure and replay/readback cases remain. The batch test also checks
 that a pending-batch member becomes prunable after a response.
 
-`go test -race ./...` passes in `harness/go`, covering 36 packages. A subsequent
+`go test -race ./...` passes in `agent/harness/go`, covering 36 packages. A subsequent
 stronger assertion on consumed-batch membership passes the focused tool race
 suite as well.
 

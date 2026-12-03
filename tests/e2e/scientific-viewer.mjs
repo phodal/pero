@@ -46,7 +46,7 @@ async function open(){
  await expect(fileTrigger()).toBeVisible();
 }
 try{
- app=await electron.launch({args:[resolve(root,'desktop')],cwd:root,env});page=await app.firstWindow();page.on('pageerror',recordPageError);await open();
+ app=await electron.launch({args:[resolve(root,'clients/electron')],cwd:root,env});page=await app.firstWindow();page.on('pageerror',recordPageError);await open();
  await expect(frame.getByRole('img',{name:'Ethanol. 3D molecule. Drag or use arrow keys to rotate.',exact:true})).toBeVisible();
  await frame.getByRole('button',{name:'Water',exact:true}).click();await expect(frame.getByText('3 atoms, 2 bonds',{exact:true})).toBeVisible();
  await frame.getByRole('button',{name:'Benzene',exact:true}).click();await expect(frame.getByText('12 atoms, 12 bonds',{exact:true})).toBeVisible();
@@ -110,7 +110,7 @@ try{
  await expectFileOption('model.weights',1);expect(await readFile(removalPath)).toEqual(removalBytes);
  checks.push('confirmed local-copy removal; original disk file retained');
  phase='restart-and-restore';
- await closeOwnedElectron(app);app=undefined;app=await electron.launch({args:[resolve(root,'desktop')],cwd:root,env});page=await app.firstWindow();page.on('pageerror',recordPageError);await open();await chooseFile('sample.pdf');await expect(frame.getByLabel('sample.pdf, page 1',{exact:true})).toBeVisible();
+ await closeOwnedElectron(app);app=undefined;app=await electron.launch({args:[resolve(root,'clients/electron')],cwd:root,env});page=await app.firstWindow();page.on('pageerror',recordPageError);await open();await chooseFile('sample.pdf');await expect(frame.getByLabel('sample.pdf, page 1',{exact:true})).toBeVisible();
  await expectFileOption('removal-check.json',0);expect(await readFile(removalPath)).toEqual(removalBytes);
  await chooseFile('model.weights');await expect(frame.getByText(/Metadata only/)).toBeVisible();await setAppearance(page,'dark');const narrowSize=await app.evaluate(({BrowserWindow})=>{const window=BrowserWindow.getAllWindows()[0];window.setSize(800,700);return window.getContentSize();});
  await page.waitForFunction(([width,height])=>{const canvas=document.querySelector('canvas');return innerWidth===width&&innerHeight===height&&canvas?.width===Math.round(width*devicePixelRatio)&&canvas.height===Math.round(height*devicePixelRatio);},narrowSize);

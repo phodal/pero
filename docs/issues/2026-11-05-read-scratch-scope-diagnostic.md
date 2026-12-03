@@ -27,7 +27,7 @@ require a separate evaluation. Frozen benchmark binaries remain unchanged.
 ## Validation
 
 The full native tools and ACP CLI package suites pass with the race detector:
-`GOWORK=off go -C harness/go test -race ./nativetools ./cmd/pero-agent-acp`.
+`GOWORK=off go -C agent/harness/go test -race ./nativetools ./cmd/pero-agent-acp`.
 Existing cases retain denied outside reads/writes, selected read-only plugin
 resources and workspace authority. This change only replaces the diagnostic
 string; no new benchmark or reduction in failed calls is claimed.

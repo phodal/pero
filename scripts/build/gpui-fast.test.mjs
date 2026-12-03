@@ -20,7 +20,7 @@ test('pinned Native backend patch preserves the registry and can be reused', t =
     write(`scripts/lib/${module}.mjs`, readFileSync(new URL(`../lib/${module}.mjs`, import.meta.url)));
   }
   const patch = 'gpui-fast-0.1.19-a11y-prepaint-rollback.patch';
-  write(`patches/${patch}`, readFileSync(new URL(`../../patches/${patch}`, import.meta.url)));
+  write(`scripts/build/patches/${patch}`, readFileSync(new URL(`./patches/${patch}`, import.meta.url)));
   const cargoCache = join(fixture, 'cargo/registry/cache/pinned');
   mkdirSync(cargoCache, { recursive: true });
   copyFileSync(archive, join(cargoCache, name));

@@ -17,7 +17,7 @@ An ordinary session receives none of that App's plugin content. Disabling the
 dependency closes its dependent session and prevents a new mount while preserving
 the user's disabled choice. No model or remote MCP service is invoked.
 
-`desktop/src/main/app-agent-plugin.test.ts` checks the pure scoped write/budget
+`clients/electron/src/main/app-agent-plugin.test.ts` checks the pure scoped write/budget
 concept and the shared loopback MCP adapter: aliases and generic writes share
 the limit, undeclared writes fail, changed declarations fail, history replay
 cannot recreate a capability, and secondary panels retain their session scope.
@@ -28,7 +28,7 @@ Commands:
 node scripts/cargo.mjs test -p pero-runtime -p pero-host -p pero-worker
 npm run build:host
 node tests/runtime/app-agent-plugins.mjs
-node --test desktop/src/main/app-agent-plugin.test.ts desktop/src/main/app-use.test.ts
+node --test clients/electron/src/main/app-agent-plugin.test.ts clients/electron/src/main/app-use.test.ts
 npm run check
 node tests/contracts/apps.mjs
 ```

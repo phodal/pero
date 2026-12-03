@@ -18,10 +18,10 @@ baseline: 0847ddc
 WinForms 源码，由本机工具编译到临时目录；测试工具依赖不进入生产驱动。
 服务会话、无显示设备和实际交互桌面分别记录结果。
 
-- [平台包](../../use/computer/crates/computer-windows/src/desktop.rs)：UIA、窗口输入与启动。
-- [profile](../../use/computer/crates/computer-windows/src/profile.rs)：当前允许的组合。
-- [bridge](../../use/computer/crates/computer-windows/src/bridge.rs)：Point 与 Pero 的唯一值转换。
-- [vendored Windows](../../use/computer/vendor/point/crates/point-computer-windows/src/lib.rs)：
+- [平台包](../../agent/use/computer/crates/computer-windows/src/desktop.rs)：UIA、窗口输入与启动。
+- [profile](../../agent/use/computer/crates/computer-windows/src/profile.rs)：当前允许的组合。
+- [bridge](../../agent/use/computer/crates/computer-windows/src/bridge.rs)：Point 与 Pero 的唯一值转换。
+- [vendored Windows](../../agent/use/computer/vendor/point/crates/point-computer-windows/src/lib.rs)：
   UIA、WGC/PrintWindow、按键/鼠标与停止相关原生代码。
 - [WinForms fixture](../../tests/fixtures/computer-app-windows.cs) 和
   [验收入口](../../tests/e2e/computer-windows.mjs) 使用现有 NDJSON 协议和证据目录。

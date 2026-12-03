@@ -1,7 +1,7 @@
 # npm remains the developer package manager; Bazel translates its lockfile.
 packages:
-  - desktop
-  - web
+  - clients/electron
+  - clients/web
   - packages/app-sdk
   - packages/notebook
   - packages/mcp-apps

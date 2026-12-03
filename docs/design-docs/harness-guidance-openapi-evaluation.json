@@ -507,7 +507,7 @@
     "plugin_version": "0.58.0",
     "plugin_digest": "f01fc824f53919f262b2e1cc01a9824932cf799b53685d854fd50cbf291372e8",
     "source_workflow_sha256": "ec19a97377b7a0172e185a55892bac623360379b7969794230e6aefdde3a45a8",
-    "hook_migration": "harness/go/plugins/migrations/selected-coder-hook-v1.json"
+    "hook_migration": "agent/harness/go/plugins/migrations/selected-coder-hook-v1.json"
   },
   "verification": {
     "baseline_go_race": "passed",

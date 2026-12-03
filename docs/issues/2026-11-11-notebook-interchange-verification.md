@@ -56,7 +56,7 @@ editor replacement, or changes to the other open PR's Notes-tab implementation.
   The earlier default run skipped two opt-in OCR cases; both passed in the final run.
 - Notebook TypeScript check and production App build passed.
 - Generated theme, design, SDK tokens, locales and protocol checks passed.
-  Root `npm run check` stops at missing generated `web/src/reader-wasm/pero_reader_web`.
+  Root `npm run check` stops at missing generated `clients/web/src/reader-wasm/pero_reader_web`.
   Icon verification separately stops at missing external GPUI Kit `pin.svg`.
 - The extended scientific-block browser regression covers accept/reject,
   consecutive proposals, stale rejection, disabled stale acceptance, reload,

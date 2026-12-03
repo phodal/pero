@@ -137,7 +137,7 @@ func TestProtocolReadyListen(t *testing.T) {
 
 func runBrowserHarness(t *testing.T, origin string, corpus readyCorpus) []string {
 	t.Helper()
-	script := filepath.Join(protocolRepoRoot(t), "web", "protocol-harness", "session.test.mjs")
+	script := filepath.Join(protocolRepoRoot(t), "clients", "web", "protocol-harness", "session.test.mjs")
 	node := protocolNode(t)
 	command := exec.Command(node, "--test", script)
 	command.Env = append(os.Environ(), "PROTOCOL_READY_ORIGIN="+origin)

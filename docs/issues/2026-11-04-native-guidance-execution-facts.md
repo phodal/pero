@@ -55,7 +55,7 @@ in adapter preparation removes their guidance, while a later actual Bash `pwd`
 confirms that prompt rendering preserved the owner's directory. Capability cases
 cover both shell and terminal names. No paid model calls are required.
 
-`go -C harness/go test -race ./nativetools`, package `go vet` and
+`go -C agent/harness/go test -race ./nativetools`, package `go vet` and
 `git diff --check` passed. The explicit Bazel test source list includes the new
 guidance tests. This verifies prompt assembly and existing directory behavior;
 it does not establish a model-quality or benchmark-score improvement.

@@ -39,7 +39,7 @@ async function launch() {
   const env = { ...process.env, PERO_DESKTOP_DATA_DIR: resolve(temp, 'profile'), PERO_SETTINGS_PATH: settings,
     PERO_HISTORY_PATH: history, PERO_LOCALE: 'zh-CN', PERO_AGENTS_FILE: agents };
   for (const key of ['PERO_CLOUD_URL', 'PERO_CLIENT_TOKEN', 'PERO_OPERATOR_TOKEN', 'ELECTRON_RUN_AS_NODE']) delete env[key];
-  app = await electron.launch({ args: ['--use-mock-keychain', resolve(root, 'desktop')], cwd: root, env });
+  app = await electron.launch({ args: ['--use-mock-keychain', resolve(root, 'clients/electron')], cwd: root, env });
   page = await app.firstWindow(); await focusPage(page);
   page.on('pageerror', error => errors.push(error.message));
   await page.waitForFunction(() => window.peroDiagnostics && JSON.parse(window.peroDiagnostics.snapshot()).localExecution?.setup && !document.getElementById('loading'), undefined, { timeout: 60000 });

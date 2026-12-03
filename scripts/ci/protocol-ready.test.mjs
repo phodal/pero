@@ -3,8 +3,8 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { capabilityOutcome, createCapabilitySnapshot, wireAdmissionToOutcome } from '../../packages/app-sdk/src/host-client/capability-client.ts';
-import { dispatchEnvelope } from '../../desktop/src/main/capability-dispatch.mjs';
-import { admitNegotiation, remoteNegotiationKnown } from '../../desktop/src/main/capability-negotiate.mjs';
+import { dispatchEnvelope } from '../../clients/electron/src/main/capability-dispatch.mjs';
+import { admitNegotiation, remoteNegotiationKnown } from '../../clients/electron/src/main/capability-negotiate.mjs';
 
 const root = new URL('../../', import.meta.url);
 const corpus = JSON.parse(readFileSync(new URL('protocol/fixtures/protocol-ready/corpus.json', root), 'utf8'));
@@ -29,7 +29,7 @@ test('Electron dispatch matches the protocol corpus', () => {
 });
 
 test('session soft-fail distinguishes absent Run from transport failures', () => {
-  const result = spawnSync(process.execPath, ['--test', 'web/protocol-harness/session-soft-fail.test.mjs'], {
+  const result = spawnSync(process.execPath, ['--test', 'clients/web/protocol-harness/session-soft-fail.test.mjs'], {
     encoding: 'utf8',
   });
   if (result.status !== 0) {
@@ -106,11 +106,11 @@ test('local-only operations are not remote grants', () => {
   assert.match(clients, /device-handles/);
   assert.match(clients, /capabilities\/negotiate/);
   assert.doesNotMatch(clients, /\/host\/app-agent/);
-  const electron = readFileSync(new URL('desktop/src/main/capability-dispatch.mjs', root), 'utf8');
+  const electron = readFileSync(new URL('clients/electron/src/main/capability-dispatch.mjs', root), 'utf8');
   const native = readFileSync(new URL('crates/pero-ui/src/capability_dispatch.rs', root), 'utf8');
   assert.match(electron, /protocol\/inventory\/capabilities\.json/);
   assert.match(native, /protocol\/inventory\/capabilities\.json/);
-  const harness = readFileSync(new URL('web/protocol-harness/session.mjs', root), 'utf8');
+  const harness = readFileSync(new URL('clients/web/protocol-harness/session.mjs', root), 'utf8');
   assert.doesNotMatch(harness, /electron|capacitor|preload/);
   const exports = JSON.parse(readFileSync(new URL('packages/app-sdk/test/contracts/public-exports.json', root), 'utf8'));
   for (const name of ['readPaperResource', 'observeRun', 'dispatchResearchRun', 'interpretDevicePick', 'planDeviceTransfer', 'capabilityOutcome', 'wireAdmissionToOutcome']) {

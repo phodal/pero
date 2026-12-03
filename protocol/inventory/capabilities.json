@@ -28,7 +28,7 @@
       "id": "agent",
       "permission": "agent",
       "envelope": "/host/capability",
-      "evidence": "desktop/src/main/apps.ts; crates/pero-ui/src/native_apps.rs",
+      "evidence": "clients/electron/src/main/apps.ts; crates/pero-ui/src/native_apps.rs",
       "operations": [
         {"name": "prepare", "owner": "host", "route": "/host/app-agent", "hostAction": "agentrun", "input": "AgentRunPrepare", "output": "prepared context", "effect": "control", "permission": "permissions.host agent; Host session owner", "carrier": "capability-envelope", "platforms": ["electron", "native"], "exposure": "local_only", "evidence": "crates/pero-runtime/src/apps/agent_run.rs Request::Prepare"},
         {"name": "terminal", "owner": "host", "route": "/host/app-agent", "hostAction": "agentrun", "input": "AgentRunTerminal", "output": "terminal list or page", "effect": "read", "permission": "permissions.host agent; Host-lent terminal", "carrier": "capability-envelope", "platforms": ["electron", "native"], "exposure": "local_only", "evidence": "crates/pero-runtime/src/apps/agent_run.rs Request::Terminal"},
@@ -61,7 +61,7 @@
       "carrier": "direct-and-envelope",
       "platforms": ["electron", "native"],
       "exposure": "local_only",
-      "evidence": "desktop/src/main/apps.ts /host/insights; apps/insights/ui-src/index.tsx"
+      "evidence": "clients/electron/src/main/apps.ts /host/insights; apps/insights/ui-src/index.tsx"
     },
     {
       "id": "connectors",
@@ -163,7 +163,7 @@
     "operations": ["science", "science_sessions"],
     "route": "/host/agent",
     "note": "These two envelope operations are forwarded to /host/agent. Every other agent envelope operation is forwarded to /host/app-agent. science.action status is a kernel read, not AgentRun status.",
-    "evidence": "desktop/src/main/apps.ts capability route; crates/pero-ui/src/native_apps.rs"
+    "evidence": "clients/electron/src/main/apps.ts capability route; crates/pero-ui/src/native_apps.rs"
   },
   "directRoutes": [
     {"path": "/host/sdk", "owner": "shell", "effect": "read", "exposure": "local_only", "permission": "App origin", "carrier": "app-frame", "platforms": ["electron", "native"], "deferred": true, "evidence": "apps.ts /host/sdk; native_apps.rs /host/sdk"},
@@ -171,31 +171,31 @@
     {"path": "/host/environment/profiles", "owner": "host", "effect": "control", "exposure": "local_only", "permission": "App origin", "carrier": "app-frame", "platforms": ["electron", "native"], "deferred": true, "evidence": "apps.ts /host/environment/profiles"},
     {"path": "/host/notebook-projects", "owner": "host", "effect": "control", "exposure": "local_only", "permission": "notebook origin", "carrier": "app-frame", "platforms": ["electron", "native"], "deferred": true, "evidence": "apps.ts /host/notebook-projects"},
     {"path": "/host/canvas", "owner": "host", "effect": "control", "exposure": "local_only", "permission": "notebook origin", "carrier": "app-frame", "platforms": ["electron", "native"], "deferred": true, "evidence": "apps.ts /host/canvas"},
-    {"path": "/host/inputs", "owner": "shell", "effect": "read", "exposure": "privileged", "permission": "frozen input grant", "carrier": "app-frame", "platforms": ["electron"], "deferred": true, "evidence": "desktop/src/main/apps.ts /host/inputs and /api/apps/${name}/inputs/"},
+    {"path": "/host/inputs", "owner": "shell", "effect": "read", "exposure": "privileged", "permission": "frozen input grant", "carrier": "app-frame", "platforms": ["electron"], "deferred": true, "evidence": "clients/electron/src/main/apps.ts /host/inputs and /api/apps/${name}/inputs/"},
     {"path": "/host/artifacts", "owner": "shell", "effect": "read", "exposure": "local_only", "permission": "scientific-viewer snapshot", "carrier": "app-frame", "platforms": ["electron", "native"], "deferred": true, "evidence": "apps.ts /host/artifacts"},
     {"path": "/host/docling-runtime", "owner": "shell", "effect": "control", "exposure": "local_only", "permission": "paper-agent origin", "carrier": "app-frame", "platforms": ["electron", "native"], "deferred": true, "evidence": "apps.ts /host/docling-runtime"},
-    {"path": "/host/reproduction", "owner": "host", "effect": "control", "exposure": "privileged", "permission": "paper-agent; Host approval stays private", "carrier": "app-frame", "platforms": ["electron"], "deferred": true, "evidence": "desktop/src/main/apps.ts /host/reproduction"},
+    {"path": "/host/reproduction", "owner": "host", "effect": "control", "exposure": "privileged", "permission": "paper-agent; Host approval stays private", "carrier": "app-frame", "platforms": ["electron"], "deferred": true, "evidence": "clients/electron/src/main/apps.ts /host/reproduction"},
     {"path": "/api/*", "owner": "domain-app", "effect": "control", "exposure": "privileged", "permission": "apiaccess allowlist plus backend token", "carrier": "app-frame-proxy", "platforms": ["electron", "native"], "deferred": true, "evidence": "apps.ts /api proxy"},
     {"path": "/api/workspaces", "owner": "host", "effect": "read", "exposure": "local_only", "permission": "App origin", "carrier": "app-frame", "platforms": ["electron", "native"], "deferred": true, "evidence": "protocol/apps.tsp AgentCatalogCommand"},
     {"path": "/api/harnesses", "owner": "host", "effect": "read", "exposure": "local_only", "permission": "App origin", "carrier": "app-frame", "platforms": ["electron", "native"], "deferred": true, "evidence": "protocol/apps.tsp AgentCatalogCommand"}
   ],
   "carriers": [
     {"id": "sdk-exports", "owner": "sdk", "exposure": "transport_neutral", "evidence": "packages/app-sdk/src/app/index.tsx; packages/app-sdk/src/app/host.tsx; packages/app-sdk/test/contracts/public-exports.json", "note": "Public surface includes useHostCapability, useHostAgent, and createAppHost. permissions.host gates the call. No export was added or renamed."},
-    {"id": "parent-frame", "owner": "shell", "exposure": "local_only", "evidence": "packages/app-sdk/src/host-client/iframe-host.ts; web/src/apps.ts", "note": "pero:app:sdk, ready, context, navigate, chat, chat-slot, document, event, window-modal, panel-slot, examples, location, icon-theme, data-changed. Presentation stays in the shell. Not forwarded to a remote Host."},
-    {"id": "ipc-preload", "owner": "electron", "exposure": "privileged", "platforms": ["electron"], "evidence": "desktop/src/preload/index.ts; desktop/src/main/index.ts", "note": "pero:connect, locale, probe, content-read, app-use, web, shortcuts, session, remote, apps, computer, workspace, context, event, linux-desktop. The App frame has no preload."},
-    {"id": "product-preload", "owner": "electron", "exposure": "privileged", "platforms": ["electron"], "evidence": "desktop/src/product/preload.ts", "note": "product:connect, open, content-read, app-use, session, open-external, event, context."},
+    {"id": "parent-frame", "owner": "shell", "exposure": "local_only", "evidence": "packages/app-sdk/src/host-client/iframe-host.ts; clients/web/src/apps.ts", "note": "pero:app:sdk, ready, context, navigate, chat, chat-slot, document, event, window-modal, panel-slot, examples, location, icon-theme, data-changed. Presentation stays in the shell. Not forwarded to a remote Host."},
+    {"id": "ipc-preload", "owner": "electron", "exposure": "privileged", "platforms": ["electron"], "evidence": "clients/electron/src/preload/index.ts; clients/electron/src/main/index.ts", "note": "pero:connect, locale, probe, content-read, app-use, web, shortcuts, session, remote, apps, computer, workspace, context, event, linux-desktop. The App frame has no preload."},
+    {"id": "product-preload", "owner": "electron", "exposure": "privileged", "platforms": ["electron"], "evidence": "clients/electron/src/product/preload.ts", "note": "product:connect, open, content-read, app-use, session, open-external, event, context."},
     {"id": "host-jsonl", "owner": "host", "exposure": "privileged", "evidence": "protocol/host.tsp", "note": "Shell-to-host stdio. Not an App capability and not published as an App DTO."},
     {"id": "go-client-api", "owner": "go", "exposure": "privileged", "evidence": "server/internal/httpapi/routes.go; server/internal/httpapi/clients.go", "note": "Client and worker HTTP for tasks, runs, enrollment, artifacts, and runtime. Separate from AppHost. WorkerCapability stays the execution tuple."},
-    {"id": "mcp-adapters", "owner": "shell", "exposure": "privileged", "evidence": "packages/connectors/src/host.mjs; desktop/src/main/mcp-sources.ts; desktop/src/main/mcp-session-sources.ts; desktop/src/main/app-use-mcp.ts; crates/pero-ui/src/native_connectors.rs", "note": "Tool, resource, and App Use adapters. A connector operation is not an MCP tool grant."}
+    {"id": "mcp-adapters", "owner": "shell", "exposure": "privileged", "evidence": "packages/connectors/src/host.mjs; clients/electron/src/main/mcp-sources.ts; clients/electron/src/main/mcp-session-sources.ts; clients/electron/src/main/app-use-mcp.ts; crates/pero-ui/src/native_connectors.rs", "note": "Tool, resource, and App Use adapters. A connector operation is not an MCP tool grant."}
   ],
   "asymmetries": [
-    {"id": "sdk-slots", "electron": "/host/sdk adds slots [conversation]", "native": "/host/sdk sets slots []", "evidence": "desktop/src/main/apps.ts; crates/pero-ui/src/native_apps.rs sdk branch"},
+    {"id": "sdk-slots", "electron": "/host/sdk adds slots [conversation]", "native": "/host/sdk sets slots []", "evidence": "clients/electron/src/main/apps.ts; crates/pero-ui/src/native_apps.rs sdk branch"},
     {"id": "capability-rejection", "electron": "Unknown migrated operations return HTTP 403 CapabilityError. Method and size keep 405 and 413.", "native": "The same migrated rejections return HTTP 403 CapabilityError. Method and size still bail to HTTP 503.", "evidence": "capability-dispatch.mjs; capability_dispatch.rs; native_apps.rs serve Err mapping"},
     {"id": "opaque-origin", "electron": "A set Origin must equal the pero-app origin", "native": "respond also allows Origin null", "evidence": "apps.ts caller check; native_apps.rs respond"},
     {"id": "skillhub-deadline", "electron": "skillhub-search and skillhub-versions use a 12000ms host deadline", "native": "skillsmarket uses the shared request timeout", "evidence": "apps.ts /host/skills"},
     {"id": "agent-cancel-hook", "electron": "Direct /host/agent cancel with cancelled true calls onAgentCancel", "native": "The route returns the Host result and does not show that shell hook", "evidence": "apps.ts /host/agent"},
     {"id": "reproduction-route", "electron": "POST /host/reproduction exists for paper-agent", "native": "No matching /host/reproduction branch in native_apps.rs", "evidence": "apps.ts /host/reproduction; native_apps.rs"},
-    {"id": "inputs-route", "electron": "GET /host/inputs/:sha256 and the /api/apps/${name}/inputs/ rewrite serve a frozen input grant", "native": "native_apps.rs has neither /host/inputs/ nor that rewrite", "evidence": "desktop/src/main/apps.ts; crates/pero-ui/src/native_apps.rs"},
+    {"id": "inputs-route", "electron": "GET /host/inputs/:sha256 and the /api/apps/${name}/inputs/ rewrite serve a frozen input grant", "native": "native_apps.rs has neither /host/inputs/ nor that rewrite", "evidence": "clients/electron/src/main/apps.ts; crates/pero-ui/src/native_apps.rs"},
     {"id": "automation-envelope", "electron": "Envelope forwards the automation input without an operation field", "native": "Same forward", "evidence": "capability-dispatch.mjs automation branch; automation_app.rs deny_unknown_fields AppRequest", "note": "P0.2 stopped injecting operation. Direct /host/automation remains the working carrier."}
   ],
   "drift": [

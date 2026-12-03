@@ -12,7 +12,7 @@ await mkdir(out, { recursive: true });
 const profile = await mkdtemp(resolve(tmpdir(), 'pero-connectors-e2e-')), remote = await fixture();
 const env = { ...process.env, PERO_DESKTOP_DATA_DIR: profile, PERO_LOCALE: 'en', PERO_SETTINGS_PATH: resolve(profile, 'settings.json'), PERO_HISTORY_PATH: resolve(profile, 'history.jsonl') };
 delete env.ELECTRON_RUN_AS_NODE; delete env.PERO_APPS_ROOT;
-const launch = () => electron.launch({ args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve(root, 'desktop')], cwd: root, env });
+const launch = () => electron.launch({ args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve(root, 'clients/electron')], cwd: root, env });
 let app;
 const errors = [];
 try {

@@ -77,11 +77,11 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: "1.27.3"
-          cache-dependency-path: harness/go/go.sum
+          cache-dependency-path: agent/harness/go/go.sum
       # Explicitly authorized security tests: ACL/Low integrity edits apply only
       # to test-created temporary directories, never this checkout/user projects.
       - name: Require positive partial-boundary and lifecycle contracts
-        working-directory: harness/go
+        working-directory: agent/harness/go
         run: |
           go test -race -count=1 -json ./fstools ./sandbox ./shell ./nativetools ./cmd/pero-agent-acp -run "Windows|TestCodingModelCLICombinedActivationWire" | tee "$RUNNER_TEMP/windows-acl-results.jsonl"
           python - "$RUNNER_TEMP/windows-acl-results.jsonl" <<'PYTEST'

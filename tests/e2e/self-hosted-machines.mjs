@@ -25,7 +25,7 @@ export async function setup(database) {
   try {
     app = await electron.launch({
       executablePath: installed || process.env.PERO_TEST_ELECTRON_EXECUTABLE,
-      args: installed ? ['--use-mock-keychain'] : [resolve(root, 'desktop')],
+      args: installed ? ['--use-mock-keychain'] : [resolve(root, 'clients/electron')],
       cwd: installed ? temp : root,
       env,
     });

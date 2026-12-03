@@ -59,8 +59,8 @@ test('patched Kit retains its own workspace and leaves the source immutable', t 
     ['gpui-webview-0.11.0-hide-focus', 'viewport patched', 'all patched'],
   ]) {
     const actual = name === 'gpui-component-0.11.0-diff-header-viewport'
-      ? readFileSync(new URL(`../../patches/${name}.patch`, import.meta.url), 'utf8') : '';
-    write(`patches/${name}.patch`, `${actual}diff --git a/crates/base/src/lib.rs b/crates/base/src/lib.rs\n--- a/crates/base/src/lib.rs\n+++ b/crates/base/src/lib.rs\n@@ -1 +1 @@\n-// ${before}\n+// ${after}\n`);
+      ? readFileSync(new URL(`./patches/${name}.patch`, import.meta.url), 'utf8') : '';
+    write(`scripts/build/patches/${name}.patch`, `${actual}diff --git a/crates/base/src/lib.rs b/crates/base/src/lib.rs\n--- a/crates/base/src/lib.rs\n+++ b/crates/base/src/lib.rs\n@@ -1 +1 @@\n-// ${before}\n+// ${after}\n`);
   }
   write('prepare.mjs', 'import {patchedKit, prepareKit} from "./scripts/lib/gpui-kit.mjs"; await prepareKit(); console.log(patchedKit);');
   const prepare = () => execFileSync(process.execPath, ['prepare.mjs'], {

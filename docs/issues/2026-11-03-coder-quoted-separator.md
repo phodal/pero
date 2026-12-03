@@ -23,7 +23,7 @@ cases, the original hook tests, and a separately recorded real-model attempt
 with a sufficient declared budget. Do not hide or automatically replay the
 incomplete first attempt, or claim the hook alone caused budget exhaustion.
 
-The explicit [P03 migration](../../harness/go/plugins/migrations/selected-coder-hook-v1.json)
+The explicit [P03 migration](../../agent/harness/go/plugins/migrations/selected-coder-hook-v1.json)
 now removes only the optional-quote match from the echo rule. Eight JavaScript
 cases preserve the previous bare-command policy and admit the observed quoted
 commands; all twelve original resilience tests pass. The selected clone was
@@ -34,6 +34,6 @@ an 80-request cap, and no automatic retries. It completed with 56 real model
 requests, four review agents, four parsed pass reports and an approved Workflow
 result. Six tests still pass; the source commit, tracked files and selected
 plugin contents are unchanged. The first 32-request attempt remains recorded
-as incomplete. The [reusable verifier](../../harness/tools/trial/verify_coder.py)
+as incomplete. The [reusable verifier](../../agent/harness/tools/trial/verify_coder.py)
 checks the actual source journal and original parsers; full development and
 merge orchestration remains outside this review acceptance.

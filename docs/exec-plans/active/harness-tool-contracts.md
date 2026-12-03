@@ -166,7 +166,7 @@ PERO_EVAL_API_KEY="$OPENAI_API_KEY" \
 PERO_EVAL_API_FORMAT=responses \
 PERO_EVAL_ALLOW_HTTP=1 \
 PERO_EVAL_DISABLE_STREAMING=1 \
-go -C harness/go test -race ./nativetools \
+go -C agent/harness/go test -race ./nativetools \
   -run '^TestNativeGuidanceModelEvaluationOptIn$' -count=3 -v -timeout=15m
 ```
 

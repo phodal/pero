@@ -18,7 +18,7 @@ Its `paper-source-study/fixture/failure.png` shows the editor still mounted;
 `failure-view.json` confirms the reading screen and active App.
 
 The record editor depended on native form submission to call its API save.
-Production App frames intentionally omit `allow-forms` (`web/src/apps.ts`), so
+Production App frames intentionally omit `allow-forms` (`clients/web/src/apps.ts`), so
 Chromium blocks that submission before React's submit handler. The previous
 component smoke ran as an unrestricted top-level file page and missed this
 boundary. There is no evidence here of a slow backend or a remount race.

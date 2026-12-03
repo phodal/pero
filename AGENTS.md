@@ -29,7 +29,7 @@ an adapter or a test helper.
   `(state, input) -> (next state, effects) | error`. It reads no clock,
   environment, file, network or process; the caller passes time and IDs in.
   The shell (the Go control plane in `server`, the Rust host and worker,
-  `harness/go`, and providers) does I/O, calls the core, and carries out the
+  `agent/harness/go`, and providers) does I/O, calls the core, and carries out the
   effects the core returned. One fold owns the transition.
 - **One owner per transition.** A state machine has one definition, and
   everything else calls it. A handler does not repeat a core check "for
@@ -46,7 +46,7 @@ an adapter or a test helper.
   in-process DTO copy of a domain type. Convert at a boundary once, in one
   place.
 - **Replaceable means deletable.** If you delete an implementation, only its
-  composition root (`server/cmd`, `harness/go/cmd`, or the Rust host and worker
+  composition root (`server/cmd`, `agent/harness/go/cmd`, or the Rust host and worker
   binaries) should break. If a domain package breaks, the seam is in the wrong
   place.
 - **A code file stays within 1000 lines, tests included.** A longer file holds a
@@ -82,9 +82,9 @@ beyond loopback unless the test is an explicit opt-in, such as
 
 - Go control plane: `go -C server test -race ./...`. PostgreSQL cases need
   `PERO_TEST_DATABASE_URL`.
-- Go agent harness: `go -C harness/go test -race ./...`.
+- Go agent harness: `go -C agent/harness/go test -race ./...`.
   There is no `go.work`. Test these modules separately. Root Bazel reads
-  `server/go.mod` and ignores `harness/go`; from `harness/go`, run
+  `server/go.mod` and ignores `agent/harness/go`; from `agent/harness/go`, run
   `bazel test //...`.
 
 ## UI

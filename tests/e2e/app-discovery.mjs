@@ -18,7 +18,7 @@ await mkdir(resolve(profile, 'app-data/virtual-cell'), { recursive: true });
 await writeFile(resolve(profile, 'app-data/virtual-cell/draft.txt'), 'retained research');
 const env = { ...process.env, PERO_DESKTOP_DATA_DIR: profile, PERO_SETTINGS_PATH: resolve(profile, 'settings.json'), PERO_HISTORY_PATH: resolve(profile, 'history.jsonl'), PERO_LOCALE: 'en' };
 delete env.ELECTRON_RUN_AS_NODE; delete env.PERO_APPS_ROOT;
-const launch = () => electron.launch({ args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve(root, 'desktop')], cwd: root, env });
+const launch = () => electron.launch({ args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve(root, 'clients/electron')], cwd: root, env });
 let app;
 const errors = [];
 async function catalog() {

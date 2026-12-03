@@ -13,7 +13,7 @@
         "sha256": "ad9ee0778c0a93dec40363f88b53f442add9b033837b9ff049675a1ada3df61f"
       },
       "right": {
-        "path": "harness/go/harness/loop.go",
+        "path": "agent/harness/go/harness/loop.go",
         "language": "go",
         "symbol": "Agent.runTurn",
         "sha256": "f22f7ed99144a42521538529a8bde0839a8e8e0364db4523c92543cc1a6f9195"
@@ -52,7 +52,7 @@
         "sha256": "ad9ee0778c0a93dec40363f88b53f442add9b033837b9ff049675a1ada3df61f"
       },
       "right": {
-        "path": "harness/go/harness/loop.go",
+        "path": "agent/harness/go/harness/loop.go",
         "language": "go",
         "symbol": "Agent.runTurn",
         "sha256": "f22f7ed99144a42521538529a8bde0839a8e8e0364db4523c92543cc1a6f9195"
@@ -81,7 +81,7 @@
         "sha256": "a2d065645058a70195a504b101e9eed23df3eaced3def868d602f3a863b03887"
       },
       "right": {
-        "path": "harness/go/providers/openai/stream.go",
+        "path": "agent/harness/go/providers/openai/stream.go",
         "language": "go",
         "symbol": "streamAssembly.completion",
         "sha256": "f6a6a0ed871682863df0ea21c6626b1a6d9210575e619cdb245cbc5ac5706be4"
@@ -110,7 +110,7 @@
         "sha256": "7d1f6ed8fe861ee71ba2d0c6a2a9e8512ddc1b6dc17d43a8795ab520a38746b6"
       },
       "right": {
-        "path": "harness/go/providers/openai/provider_errors.go",
+        "path": "agent/harness/go/providers/openai/provider_errors.go",
         "language": "go",
         "symbol": "httpErrorCode",
         "sha256": "87fb195455876733167b922e90d08edabdc234a3ea022c471a52f2567fe7ffa3"
@@ -149,7 +149,7 @@
         "sha256": "254f4b8fe292dadc5c24df3375b01920f5e5b345be09eae4290e91e9e810c1ba"
       },
       "right": {
-        "path": "harness/go/providers/openai/stream.go",
+        "path": "agent/harness/go/providers/openai/stream.go",
         "language": "go",
         "symbol": "mapUsage",
         "sha256": "f6a6a0ed871682863df0ea21c6626b1a6d9210575e619cdb245cbc5ac5706be4"
@@ -178,7 +178,7 @@
         "sha256": "72bcf4a70fd3e0908d4aa3869e0fbd6ee63b05ad790af65951af0c5db9edba84"
       },
       "right": {
-        "path": "harness/go/fstools/workspace.go",
+        "path": "agent/harness/go/fstools/workspace.go",
         "language": "go",
         "symbol": "FormatRead",
         "sha256": "6280d22bfc853935e626526cfe042ef958616f489917ce13f8e59efc462bf9b9"
@@ -207,7 +207,7 @@
         "sha256": "72bcf4a70fd3e0908d4aa3869e0fbd6ee63b05ad790af65951af0c5db9edba84"
       },
       "right": {
-        "path": "harness/go/fstools/workspace.go",
+        "path": "agent/harness/go/fstools/workspace.go",
         "language": "go",
         "symbol": "FormatRead",
         "sha256": "6280d22bfc853935e626526cfe042ef958616f489917ce13f8e59efc462bf9b9"
@@ -236,7 +236,7 @@
         "sha256": "e4d624d1a4d305d924ae0cff23e0f005becf9a797b02c037e45a1e86c3c17d12"
       },
       "right": {
-        "path": "harness/go/acp/prompt.go",
+        "path": "agent/harness/go/acp/prompt.go",
         "language": "go",
         "symbol": "Server.prompt",
         "sha256": "0f1646f209cba0a2df0330e44b0baa93450a8d9c8603ca73f33e0bd7f5de1789"
@@ -275,7 +275,7 @@
         "sha256": "e4d624d1a4d305d924ae0cff23e0f005becf9a797b02c037e45a1e86c3c17d12"
       },
       "right": {
-        "path": "harness/go/acp/server.go",
+        "path": "agent/harness/go/acp/server.go",
         "language": "go",
         "symbol": "Server.handleNotification",
         "sha256": "b3be3472cd23e0d104f8894b957f48e1e315beb160092836c4463f017c7b4d29"
@@ -304,7 +304,7 @@
         "sha256": "e4d624d1a4d305d924ae0cff23e0f005becf9a797b02c037e45a1e86c3c17d12"
       },
       "right": {
-        "path": "harness/go/acp/prompt.go",
+        "path": "agent/harness/go/acp/prompt.go",
         "language": "go",
         "symbol": "Server.prompt",
         "sha256": "0f1646f209cba0a2df0330e44b0baa93450a8d9c8603ca73f33e0bd7f5de1789"
@@ -333,7 +333,7 @@
         "sha256": "87d536ead041fb953f866e0191a79b4dbbbc510aee1461706f9cdc2e4c46a038"
       },
       "right": {
-        "path": "harness/go/session/persistence.go",
+        "path": "agent/harness/go/session/persistence.go",
         "language": "go",
         "symbol": "scanPersistedLine",
         "sha256": "99ce800c2ae64af1e927388b9eaa54967f1284e12be5d2458bb0865812fab1cf"
@@ -362,7 +362,7 @@
         "sha256": "57d5fa1d7efd17789d6a223f6aa5e06b79092665bea13f8a23d3bab644d066c3"
       },
       "right": {
-        "path": "harness/go/session/persistence.go",
+        "path": "agent/harness/go/session/persistence.go",
         "language": "go",
         "symbol": "JSONLSessionPersistence.Attach",
         "sha256": "99ce800c2ae64af1e927388b9eaa54967f1284e12be5d2458bb0865812fab1cf"
@@ -391,7 +391,7 @@
         "sha256": "9aa4df293c02c28aaf74515443a7c089c660c33e66c3ece2255ff8c53d47add1"
       },
       "right": {
-        "path": "harness/go/storage/json_units.go",
+        "path": "agent/harness/go/storage/json_units.go",
         "language": "go",
         "symbol": "perRecordUnit.LoadAll",
         "sha256": "f001054d8cf58146d48c7ed840f96866edbd0da5ea6488e79b2116ec73491f52"
@@ -430,7 +430,7 @@
         "sha256": "80559ed95b7fc9c1dc083312f187885254bf2c1498d0f7a079dad21427d24def"
       },
       "right": {
-        "path": "harness/go/todos/normalization.go",
+        "path": "agent/harness/go/todos/normalization.go",
         "language": "go",
         "symbol": "normalizeWithMode",
         "sha256": "df8da35d86358b0d8e5a9be8226c1b17cef340d3c4a4da34b0337ed84ed26d09"
@@ -469,7 +469,7 @@
         "sha256": "80559ed95b7fc9c1dc083312f187885254bf2c1498d0f7a079dad21427d24def"
       },
       "right": {
-        "path": "harness/go/cmd/pero-agent-acp/coding.go",
+        "path": "agent/harness/go/cmd/pero-agent-acp/coding.go",
         "language": "go",
         "symbol": "mountCoding",
         "sha256": "4e6e846d366441170dfa7537559adcaa1bcaddd5dfa7171d0a067b0af339fd83"
@@ -498,7 +498,7 @@
         "sha256": "59203150bda479a990afcdaf60483a35a836887926892e1074e02d0294c01af9"
       },
       "right": {
-        "path": "harness/go/mcp/tools.go",
+        "path": "agent/harness/go/mcp/tools.go",
         "language": "go",
         "symbol": "ListTools",
         "sha256": "117220e70a7701892c3a44e1ba3a30a59367f04ebd950079e391d1ea54ba8e0d"
@@ -527,7 +527,7 @@
         "sha256": "59203150bda479a990afcdaf60483a35a836887926892e1074e02d0294c01af9"
       },
       "right": {
-        "path": "harness/go/mcp/tools.go",
+        "path": "agent/harness/go/mcp/tools.go",
         "language": "go",
         "symbol": "fromMCPResult",
         "sha256": "117220e70a7701892c3a44e1ba3a30a59367f04ebd950079e391d1ea54ba8e0d"

@@ -19,7 +19,7 @@ test('runtime archive starts installed Data Apps without the source-tree parser 
     mkdirSync(destination);
     writeFileSync(resolve(source, 'products/pero.json'), JSON.stringify({ apps: Object.keys(modules) }));
     for (const path of runtimePaths(source)) {
-      const file = path.endsWith('/dist') || path.endsWith('/helpers') || path.startsWith('web/src/') ? `${path}/entry.js` : path;
+      const file = path.endsWith('/dist') || path.endsWith('/helpers') || path.startsWith('clients/web/src/') ? `${path}/entry.js` : path;
       mkdirSync(dirname(resolve(source, file)), { recursive: true });
       writeFileSync(resolve(source, file), `fixture ${path}`);
     }
@@ -29,7 +29,7 @@ test('runtime archive starts installed Data Apps without the source-tree parser 
         recursive: true, filter: path => !['__pycache__', '_core'].includes(path.split('/').at(-1)),
       });
       mkdirSync(resolve(source, `apps/${app}/backend/_core`), { recursive: true });
-      for (const name of names) cpSync(resolve(root, `harness/go/charts/python/${name}`), resolve(source, `apps/${app}/backend/_core/${name}`));
+      for (const name of names) cpSync(resolve(root, `agent/harness/go/charts/python/${name}`), resolve(source, `apps/${app}/backend/_core/${name}`));
     }
     const revision = 'a'.repeat(40);
     pack(source, archive, revision);

@@ -1,25 +1,25 @@
-import { NotebookInspector } from '../../../desktop/src/main/notebook-inspector.ts';
+import { NotebookInspector } from '../../../clients/electron/src/main/notebook-inspector.ts';
 import { fileURLToPath } from 'node:url';
 // Native shell composition. Same manager and MCP authority as Electron Main.
 import { createInterface } from 'node:readline';
 import { HostConnectors } from './host.mjs';
-import { DesktopComputer } from '../../../desktop/src/main/computer.ts';
-import { DesktopAppUse } from '../../../desktop/src/main/app-use-mcp.ts';
-import { AppWriteRoutes } from '../../../desktop/src/main/app-write-routes.ts';
+import { DesktopComputer } from '../../../clients/electron/src/main/computer.ts';
+import { DesktopAppUse } from '../../../clients/electron/src/main/app-use-mcp.ts';
+import { AppWriteRoutes } from '../../../clients/electron/src/main/app-write-routes.ts';
 import { join, dirname } from 'node:path';
 import { cp } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { EXTENSION_ID } from '../../chrome-extension/src/protocol.ts';
-import { NativeBrowserUse } from '../../../desktop/src/main/browser-use/native-use.ts';
-import { BrowserDeveloperMode } from '../../../desktop/src/main/browser-use/diagnostics.ts';
-import { BrowserSiteToolsMode } from '../../../desktop/src/main/browser-use/site-tool-session.ts';
-import { freezeDownloadBytes } from '../../../desktop/src/main/browser-use/download.ts';
-import { WorkbenchBrowserUse } from '../../../desktop/src/main/browser-use/chrome-relay.ts';
-import { projectSourceCommand } from '../../../desktop/src/main/browser-use/chrome-sidebar.ts';
-import { connectCloudBrowser } from '../../../desktop/src/main/browser-use/cloud-use.ts';
+import { NativeBrowserUse } from '../../../clients/electron/src/main/browser-use/native-use.ts';
+import { BrowserDeveloperMode } from '../../../clients/electron/src/main/browser-use/diagnostics.ts';
+import { BrowserSiteToolsMode } from '../../../clients/electron/src/main/browser-use/site-tool-session.ts';
+import { freezeDownloadBytes } from '../../../clients/electron/src/main/browser-use/download.ts';
+import { WorkbenchBrowserUse } from '../../../clients/electron/src/main/browser-use/chrome-relay.ts';
+import { projectSourceCommand } from '../../../clients/electron/src/main/browser-use/chrome-sidebar.ts';
+import { connectCloudBrowser } from '../../../clients/electron/src/main/browser-use/cloud-use.ts';
 import { ConnectorMcp } from './mcp.ts';
-import { ConversationRepl } from '../../../desktop/src/main/repl/repl.ts';
-import { pythonRepl } from '../../../desktop/src/main/repl/python.ts';
+import { ConversationRepl } from '../../../clients/electron/src/main/repl/repl.ts';
+import { pythonRepl } from '../../../clients/electron/src/main/repl/python.ts';
 
 // stdout carries private protocol replies; management diagnostics use stderr.
 console.log = console.error;

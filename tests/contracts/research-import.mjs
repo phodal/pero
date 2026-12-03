@@ -76,7 +76,7 @@ async function stage(name) {
   if (name === 'data') {
     await mkdir(resolve(source, 'backend/_core'), { recursive: true });
     for (const module of ['dataset.py', 'view.py', 'chart_document.py'])
-      await cp(resolve(root, 'harness/go/charts/python', module), resolve(source, 'backend/_core', module));
+      await cp(resolve(root, 'agent/harness/go/charts/python', module), resolve(source, 'backend/_core', module));
   }
   for (const [from, to] of [['research-import-backend.py', 'research_fixture_server.py'],
                            ['research-resources.py', 'research_resources_fixture.py']])

@@ -53,7 +53,7 @@ published SHA-256, Node 24.22.1. Dependencies passed `go mod verify`. Test
 processes used a temporary home, a minimal environment, and offline module
 resolution. No live-provider credentials or opt-in model flags were supplied.
 
-- `go test -race -count=1 ./...` in `harness/go`: **35 packages passed**,
+- `go test -race -count=1 ./...` in `agent/harness/go`: **35 packages passed**,
   **1,022 top-level tests and 1,841 subtests passed**, **15 top-level skips**,
   **zero failures**. This is 2,863 passing test events, not 2,863 independent
   top-level tests.

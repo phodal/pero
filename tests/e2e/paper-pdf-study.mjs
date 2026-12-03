@@ -32,7 +32,7 @@ const seed = live ? 'https://research.google/blog/grounding-ai-agents-in-biologi
 const selectedUrl = live ? 'https://www.gstatic.com/science-ai/verid_semantic_lab.pdf' : 'https://pdf.example.org/first.pdf';
 const checks = [], errors = [], receipts = [];
 let app, page, frame;
-const launch = () => electron.launch({ args: [resolve(root, 'desktop')], cwd: root, env });
+const launch = () => electron.launch({ args: [resolve(root, 'clients/electron')], cwd: root, env });
 async function ready() {
   page = await app.firstWindow(); page.on('pageerror', error => errors.push(error.message));
   await page.waitForFunction(() => window.peroDiagnostics && !document.getElementById('loading'), undefined, { timeout: 60000 });

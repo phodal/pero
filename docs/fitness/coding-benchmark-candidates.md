@@ -7,8 +7,8 @@ date: 2026-11-04
 
 Start with Terminal-Bench 2.0 through Harbor's existing ACP integration, then
 add SWE-bench Verified or Lite for real repository repairs. The existing
-[Polyglot](../../harness/tools/benchmark/README.md) and
-[QuixBugs](../../harness/tools/benchmark/quixbugs.md) runners remain the ready
+[Polyglot](../../agent/harness/tools/benchmark/README.md) and
+[QuixBugs](../../agent/harness/tools/benchmark/quixbugs.md) runners remain the ready
 local controls. This note records source research and a proposed bounded
 sample; no new benchmark agent run or score was produced by this research.
 
@@ -47,7 +47,7 @@ finding; Pero-to-Harbor execution has not yet been verified.
 
 Harbor writes `acp-events.jsonl`, `acp-summary.json`, `acp.txt` and an ATIF
 `trajectory.json`. Export those alongside Pero's native Session JSONL and run
-the existing [Session reporter](../../harness/tools/session_report/README.md)
+the existing [Session reporter](../../agent/harness/tools/session_report/README.md)
 on the native files. Protocol event logs and ATIF do not replace provider usage
 or native tool-result metadata. Missing usage remains unobserved; reconcile
 root and child Sessions before summing tokens.

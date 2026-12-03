@@ -5,18 +5,18 @@ use std::borrow::Cow;
 pub fn initialize(cx: &mut App) {
     cx.text_system()
         .add_fonts(vec![
-            Cow::Borrowed(include_bytes!("../../../web/public/fonts/Inter-Regular.ttf").as_slice()),
+            Cow::Borrowed(include_bytes!("../../../clients/web/public/fonts/Inter-Regular.ttf").as_slice()),
             Cow::Borrowed(
-                include_bytes!("../../../web/public/fonts/Workbench-regular.ttf").as_slice(),
+                include_bytes!("../../../clients/web/public/fonts/Workbench-regular.ttf").as_slice(),
             ),
             Cow::Borrowed(
-                include_bytes!("../../../web/public/fonts/Workbench-bold.ttf").as_slice(),
+                include_bytes!("../../../clients/web/public/fonts/Workbench-bold.ttf").as_slice(),
             ),
             Cow::Borrowed(
-                include_bytes!("../../../web/public/fonts/IBMPlexSans-Regular.ttf").as_slice(),
+                include_bytes!("../../../clients/web/public/fonts/IBMPlexSans-Regular.ttf").as_slice(),
             ),
             Cow::Borrowed(
-                include_bytes!("../../../web/public/fonts/JetBrainsMono-Regular.ttf").as_slice(),
+                include_bytes!("../../../clients/web/public/fonts/JetBrainsMono-Regular.ttf").as_slice(),
             ),
         ])
         .expect("bundled fonts");

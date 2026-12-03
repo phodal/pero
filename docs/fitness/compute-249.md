@@ -34,7 +34,7 @@ The case, checker and thresholds are under [poiseuille](../../apps/hpc/benchmark
 
 ## Commands and receipts
 
-- `PERO_TEST_DATABASE_URL=… go -C server test -race ./...` and `go -C harness/go test -race ./...` passed. The harness used Python 3.12.11 on PATH. The real Temporal HTTP gate ran separately with `PERO_TEST_TEMPORAL=1`.
+- `PERO_TEST_DATABASE_URL=… go -C server test -race ./...` and `go -C agent/harness/go test -race ./...` passed. The harness used Python 3.12.11 on PATH. The real Temporal HTTP gate ran separately with `PERO_TEST_TEMPORAL=1`.
 - `node scripts/cargo.mjs test -p pero-runtime -p pero-worker -p pero-ui --locked --lib` passed 235 tests using the existing Kit wrapper and Python 3.14 for the runtime probe. The opt-in Metal test, native Project test, and a native application build ran separately. The workbench Wasm check passed with the repository's pinned `nightly-2026-10-28`. Stable blocked on the existing `wasm_thread` feature.
 - `npm run check` passed with generated Reader/content bindings and the repository's GPUI Kit path. The Data Python suite passed 70 tests, its TypeScript unit suite passed 9 tests, and Chromium passed 18 tests. The added arrival-inspection browser path passed against the real backend after restart.
 - `python3 -I verify.py EVIDENCE_DIRECTORY` verifies a downloaded archive after extraction. For OpenFOAM, `python3 -I check-openfoam.py EVIDENCE_DIRECTORY` independently checks the measurements. The benchmark source also provides its own `verify.py`.

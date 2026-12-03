@@ -86,7 +86,7 @@ fn setting_help(label: &str, text: Option<SharedString>) -> Option<SharedString>
 
 ## 文案键的形态
 
-`locales/en.json` 与 `locales/zh-CN.json` 各 1584 条。以后缀计：`hint` 44、`help` 7、`description` 10、`subtitle` 1。其中设置、连接、MCP、记忆、Computer、项目、研究、Worker 相关的有 27 条，键名是 `*.hint`、`*.help`、`*.description`，没有统一的 `settings.*.description`。
+`resources/locales/en.json` 与 `resources/locales/zh-CN.json` 各 1584 条。以后缀计：`hint` 44、`help` 7、`description` 10、`subtitle` 1。其中设置、连接、MCP、记忆、Computer、项目、研究、Worker 相关的有 27 条，键名是 `*.hint`、`*.help`、`*.description`，没有统一的 `settings.*.description`。
 
 另外一批整句没有这些后缀，调用处仍把它们画成标题下的第二行：`project.no_workspace`、`project.environment_limit`、`project.no_sources`、`mcp.no_secrets`、`harness.source_settings`、`harness.source_env`。
 

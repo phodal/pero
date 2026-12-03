@@ -8,8 +8,8 @@ import {mkdir, mkdtemp, readFile, writeFile, rm, realpath} from 'node:fs/promise
 import {join, resolve} from 'node:path';
 import {createInterface} from 'node:readline';
 import {isDeepStrictEqual} from 'node:util';
-import {DesktopAppUse} from '../../desktop/src/main/app-use-mcp.ts';
-import {HostArtifactDelivery} from '../../desktop/src/main/artifact-delivery.ts';
+import {DesktopAppUse} from '../../clients/electron/src/main/app-use-mcp.ts';
+import {HostArtifactDelivery} from '../../clients/electron/src/main/artifact-delivery.ts';
 import {mixedProvider} from './skills-mixed-provider.mjs';
 
 assert.equal(process.env.PERO_SKILLS_MARKET_PUBLIC, '1', 'Set PERO_SKILLS_MARKET_PUBLIC=1 for the two pinned public Git sources');

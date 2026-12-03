@@ -4,11 +4,11 @@ Tracks [issue #3](https://github.com/phodal/pero/issues/3).
 
 ## Ownership and executable
 
-`harness/go` is the independent Go module
+`agent/harness/go` is the independent Go module
 `github.com/phodal/pero/harness/go`. Build its stdio entrypoint with:
 
 ```sh
-cd harness/go
+cd agent/harness/go
 go build -o /absolute/output/pero-agent-acp ./cmd/pero-agent-acp
 ```
 

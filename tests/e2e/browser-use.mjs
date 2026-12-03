@@ -278,7 +278,7 @@ const original = site.origin + '/';
 let app, page;
 try {
   const launch = () => electron.launch({
-    args: ['--use-mock-keychain', resolve(root, 'desktop')], cwd: root,
+    args: ['--use-mock-keychain', resolve(root, 'clients/electron')], cwd: root,
     env: { ...process.env, PERO_DESKTOP_DATA_DIR: profile, PERO_SETTINGS_PATH: settings,
       PERO_AGENTS_FILE: agents, PERO_HISTORY_PATH: resolve(temp, 'sessions.jsonl'), PERO_LOCALE: 'en', PERO_APPS_ROOT: resolve(temp, 'apps') },
   });

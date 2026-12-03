@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "workspaces": [
-    "desktop",
-    "web",
+    "clients/electron",
+    "clients/web",
     "packages/app-sdk",
     "packages/notebook",
     "packages/mcp-apps"
@@ -79,7 +79,7 @@
     "test:hpc": "python3 -m unittest discover -s apps/hpc/test -p 'test_*.py' -v",
     "test:hpc:e2e": "node tests/e2e/hpc.mjs",
     "test:control-lab:science": "CONTROL_LAB_REQUIRE_SOLVERS=1 python3 -m unittest discover -s apps/control-lab/test -p 'test_*.py' -v",
-    "test:app-use:unit": "node --test desktop/src/main/app-use.test.ts desktop/src/main/app-agent-plugin.test.ts desktop/src/main/app-context.test.ts desktop/src/main/control-lab-goal.test.ts && node --disallow-code-generation-from-strings --test packages/app-sdk/src/surfaces/app-use.test.ts packages/app-sdk/src/ui/split.test.ts",
+    "test:app-use:unit": "node --test clients/electron/src/main/app-use.test.ts clients/electron/src/main/app-agent-plugin.test.ts clients/electron/src/main/app-context.test.ts clients/electron/src/main/control-lab-goal.test.ts && node --disallow-code-generation-from-strings --test packages/app-sdk/src/surfaces/app-use.test.ts packages/app-sdk/src/ui/split.test.ts",
     "test:app-use:real": "PERO_APP_USE_REAL_AGENT=1 node tests/e2e/app-use-real.mjs",
     "test:app-use:bridge": "node tests/e2e/app-use-bridge.mjs",
     "test:app-use": "npm run test:app-use:unit && npm run test:app-use:bridge && node tests/e2e/app-use-workbench.mjs && node tests/e2e/app-use.mjs",
@@ -90,7 +90,7 @@
     "test:computer:macos": "PERO_COMPUTER_NATIVE=1 node tests/e2e/computer-macos.mjs && PERO_COMPUTER_NATIVE=1 node tests/e2e/computer-frameworks.mjs && PERO_COMPUTER_NATIVE=1 node tests/e2e/computer-parallel.mjs && PERO_COMPUTER_NATIVE=1 node tests/e2e/computer-paste.mjs",
     "test:computer:linux": "xvfb-run -a node tests/e2e/computer-linux.mjs",
     "build:connectors": "node scripts/build/connectors.mjs",
-    "test:connectors": "npm run build:connectors && node --test apps/connectors/test/*.test.mjs packages/connectors/test/*.test.mjs desktop/src/main/connector-*.test.ts && node scripts/build/connectors.mjs --test",
+    "test:connectors": "npm run build:connectors && node --test apps/connectors/test/*.test.mjs packages/connectors/test/*.test.mjs clients/electron/src/main/connector-*.test.ts && node scripts/build/connectors.mjs --test",
     "test:mcp-official": "node scripts/test/mcp-official.mjs",
     "test:mcp-official-conversation": "node scripts/test/mcp-official-conversation.mjs",
     "test:mcp-notebook-conversation": "node scripts/test/mcp-notebook-conversation.mjs",

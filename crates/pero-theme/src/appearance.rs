@@ -230,7 +230,7 @@ mod tests {
     #[test]
     fn resolved_appearance_respects_mode_and_preserves_typography_and_status_colors() {
         let palettes: Palettes =
-            serde_json::from_str(include_str!("../../../web/src/theme.generated.json")).unwrap();
+            serde_json::from_str(include_str!("../../../clients/web/src/theme.generated.json")).unwrap();
         for (mode, system_dark, dark) in [
             (Appearance::System, false, false),
             (Appearance::System, true, true),

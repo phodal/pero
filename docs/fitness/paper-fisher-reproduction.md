@@ -102,7 +102,7 @@ directory, not counted as passes. No production change was needed.
 ```sh
 node scripts/build/source-parsers.mjs
 PERO_FISHER_PDF=/Users/phodal/workspaces/pero-issue-77/test-results/paper-fisher/fisher1936.pdf PYTHONPATH=apps/paper-agent/backend /Users/phodal/.pero/environment/pero-python312/bin/python3 -m unittest discover -s apps/paper-agent/test -p 'test_fisher*.py' -v
-/opt/homebrew/opt/node@24/bin/node --experimental-transform-types --test desktop/src/main/reproduction-approval-linux.test.ts desktop/src/main/apps-reproduction.test.ts tests/fixtures/paper-host-approval.test.mjs
+/opt/homebrew/opt/node@24/bin/node --experimental-transform-types --test clients/electron/src/main/reproduction-approval-linux.test.ts clients/electron/src/main/apps-reproduction.test.ts tests/fixtures/paper-host-approval.test.mjs
 /Users/phodal/.pero/environment/pero-python312/bin/python3 -I -S test-results/paper-77-closure/handoff-rechecked/verify.py
 ```
 
@@ -318,7 +318,7 @@ format, nor does it claim their runtime behavior was independently tested.
   4 skipped, no failures**. `test-results/fisher-app-20261107/python.log` records
   the 82.680-second run; new App workflow tests are 5 of these.
 - Paper TypeScript typecheck passed. Full root `npm run check` is blocked at the
-  pre-existing missing generated `web/src/reader-wasm/pero_reader_web` module.
+  pre-existing missing generated `clients/web/src/reader-wasm/pero_reader_web` module.
   Full Paper product build is blocked by absent `PERO_GPUI_KIT_PATH`; the shared
   Reader build requires the GPUI Kit checkout. Neither blocked stage is a pass.
 
@@ -365,7 +365,7 @@ is made.
 Final-source aggregate rerun: **381 Python tests, 377 passed and 4 skipped, no
 failures**, 87.398 seconds (`python-final.log`). Paper TypeScript typecheck passed
 (`typecheck.log`). Root `npm run check` remains blocked by the existing missing
-`web/src/reader-wasm/pero_reader_web` generated module (`root-check.log`), so its
+`clients/web/src/reader-wasm/pero_reader_web` generated module (`root-check.log`), so its
 later generated-asset checks did not execute. `git diff --check` passed. Logs
 are under `test-results/fisher-app-20261107/`.
 

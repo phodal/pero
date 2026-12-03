@@ -23,5 +23,5 @@ if (createHash('sha256').update(readFileSync(archive)).digest('hex') !== checksu
   throw new Error('Pinned Native Shell archive checksum mismatch.');
 }
 await run('tar', ['-xzf', archive, '-C', directory]);
-await run(process.execPath, ['shell/prepare.mjs']);
-await run(join(directory, 'nsh/bin/nsh'), ['build', 'shell', '--release', '-o', 'shell/.nsh/out']);
+await run(process.execPath, ['clients/native-shell/prepare.mjs']);
+await run(join(directory, 'nsh/bin/nsh'), ['build', 'clients/native-shell', '--release', '-o', 'clients/native-shell/.nsh/out']);

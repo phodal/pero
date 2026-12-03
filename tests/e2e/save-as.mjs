@@ -15,7 +15,7 @@ await writeFile(resolve(temp,'content.txt'),'```rust\n'+code+'\n```');
 await writeFile(resolve(temp,'settings.json'),JSON.stringify({chat_agent:'fixture'}));
 await writeFile(resolve(temp,'agents.json'),JSON.stringify([{id:'fixture',name:'Save As fixture',command:process.execPath,args:[resolve(root,'tests/fixtures/acp-agent.mjs'),`--content-file=${resolve(temp,'content.txt')}`,'--content-title=Code result']}]));
 const env={...process.env,PERO_DESKTOP_DATA_DIR:resolve(temp,'desktop'),PERO_LOCALE:'en',PERO_APPS_ROOT:resolve(temp,'apps'),PERO_SETTINGS_PATH:resolve(temp,'settings.json'),PERO_HISTORY_PATH:resolve(temp,'history.jsonl'),PERO_AGENTS_FILE:resolve(temp,'agents.json')};delete env.ELECTRON_RUN_AS_NODE;
-const app=await electron.launch({args:['--use-mock-keychain',resolve(root,'desktop')],cwd:root,env});
+const app=await electron.launch({args:['--use-mock-keychain',resolve(root,'clients/electron')],cwd:root,env});
 const modifier=process.platform==='darwin'?'Meta':'Control';let page;
 try {
   page=await app.firstWindow();const errors=[];page.on('pageerror',error=>errors.push(error.message));

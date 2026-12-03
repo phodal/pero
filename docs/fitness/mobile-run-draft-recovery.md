@@ -22,12 +22,12 @@
 
 ## 复验
 
-从仓库根目录准备 [工作台](../../shell/README.md)，运行：
+从仓库根目录准备 [工作台](../../clients/native-shell/README.md)，运行：
 
 ```sh
-nsh check shell
-node --test shell/app-host.test.ts shell/run-draft.test.ts shell/viewer.test.ts
-nsh package shell --target web -o ./target/run-draft-web
+nsh check clients/native-shell
+node --test clients/native-shell/app-host.test.ts clients/native-shell/run-draft.test.ts clients/native-shell/viewer.test.ts
+nsh package clients/native-shell --target web -o ./target/run-draft-web
 ```
 
 按[控制面测试部署](protocol-ready.md)建立临时数据库、HTTPS 或回环服务地址以及已登记机器。按上述用户路径使用同一浏览器 profile 和两个获准项目。回执测试的代理应在上游 `POST /api/client/v1/projects/{project}/runs/dispatch` 成功后只替换首次响应，保留请求和上游回执供比对。测试结束后从 Runs 打开已确认任务。用相同凭据请求任务列表，核对任务/Run 身份和计数。

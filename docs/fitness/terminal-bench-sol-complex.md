@@ -21,7 +21,7 @@ The existing cached Terminal-Bench 2.0 task inputs, original solutions and
 verifiers are frozen by file hashes. All five task images are amd64; their
 content IDs and registry digests are retained in the machine-readable report.
 Publication incorporates the later master `332b282c` architecture/GPUI updates;
-its `harness/go` Git tree is identical to the evaluated snapshot.
+its `agent/harness/go` Git tree is identical to the evaluated snapshot.
 
 The configured model is `gpt-6.1-sol` at
 `http://187.124.157.143:8989/v1`, using nonstreaming Responses and explicit HTTP

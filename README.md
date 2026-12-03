@@ -52,7 +52,7 @@ Read the saved original. Select a passage and choose **Highlight** to keep an an
 
 ### 3. Ask
 
-Choose **Ask AI** or **Discuss selection** to open a conversation with paper context. It does not send automatically. Configure an Agent first: **Settings → Built-in Agent** needs an API provider and key; external Agents use their own login. Full-PDF research requires HTTP MCP support. See [Agent setup](desktop/README.md#agents-and-conversations).
+Choose **Ask AI** or **Discuss selection** to open a conversation with paper context. It does not send automatically. Configure an Agent first: **Settings → Built-in Agent** needs an API provider and key; external Agents use their own login. Full-PDF research requires HTTP MCP support. See [Agent setup](clients/electron/README.md#agents-and-conversations).
 
 Send a question such as: **“What evidence supports this method, and which limitations should I check? Cite the original passages.”**
 

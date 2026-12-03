@@ -295,7 +295,7 @@ job on this run was skipped. Desktop and Native visuals remain unreviewed.
 Error [ERR_MODULE_NOT_FOUND]: Cannot find package '@playwright/test' imported from /private/tmp/pero-eln-final/tests/e2e/notebook.mjs
 ```
 
-This checkout has no `node_modules` and no `desktop/dist/main.cjs`.
+This checkout has no `node_modules` and no `clients/electron/dist/main.cjs`.
 `apps/notebook/README.md` installs with root `npm ci` and
 `npm ci --prefix apps/notebook`, then expects a built Workbench and Host.
 That is not one install-and-run command. This failure is not Desktop
@@ -441,7 +441,7 @@ hardcoded bilingual pairs.
 | Research and configured print | `research-tools.tsx`, `notebook-print.tsx`, `notebook-print-content.tsx`, package research-tools/notebook-print/worksheet | `research-print-tools.test.ts`, `research-print-browser-scenario.mjs`, package research/print tests |
 | Saved worksheet amendments | `worksheet-amendments.tsx`, `backend/worksheet_amendments.py` | `worksheet-amendments.test.ts`, `test_worksheet_amendments.py`, `research-print-browser-scenario.mjs` |
 | Home/provenance and file intake | `notebook-home.tsx`, `file-intake.tsx`, `backend/notebook_home.py` | `home-file-intake-tools.test.ts`, `test_notebook_home_checks.py`, `remaining-workflows-browser-scenario.mjs` |
-| Real Host project associations | `notebook-projects.tsx`, App SDK Notebook project contract, Desktop `notebook-projects.ts`, Rust `notebook_projects.rs` | `notebook-projects.test.ts`, `desktop/src/main/notebook-projects.test.ts`, `tests/contracts/notebook-projects.mjs` |
+| Real Host project associations | `notebook-projects.tsx`, App SDK Notebook project contract, Desktop `notebook-projects.ts`, Rust `notebook_projects.rs` | `notebook-projects.test.ts`, `clients/electron/src/main/notebook-projects.test.ts`, `tests/contracts/notebook-projects.mjs` |
 | Inline Canvas and Data quick-edit | `app-canvas.tsx`, App SDK Canvas/action form, Desktop/Rust Host owners, `apps/data/backend/canvas.py` | `tests/contracts/app-canvas.mjs`, `tests/e2e/notebook-canvas-browser.mjs`, Data Python and SDK/Desktop Canvas tests |
 
 Unqualified UI/backend/test paths are under `apps/notebook/` in their respective

@@ -41,7 +41,7 @@ const env = {
   PERO_AGENTS_FILE: resolve(temp, 'agents.json'),
 };
 delete env.ELECTRON_RUN_AS_NODE;
-const app = await electron.launch({ args: ['--use-mock-keychain', resolve(root, 'desktop')], cwd: root, env });
+const app = await electron.launch({ args: ['--use-mock-keychain', resolve(root, 'clients/electron')], cwd: root, env });
 let page;
 try {
   page = await app.firstWindow();

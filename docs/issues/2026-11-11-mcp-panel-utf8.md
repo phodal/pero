@@ -39,7 +39,7 @@ The error and limit remain unchanged. The regression table lives in the existing
   persist exactly `数值实验🧪`; 16,000,000 bytes succeeds and 16,000,001 bytes
   returns HTTP 400 without creating a config file or changing the live catalog.
 - `node scripts/build/mcp.mjs` passes.
-- `node --test desktop/src/main/mcp-sources.test.ts desktop/src/main/mcp-session-sources.test.ts`
+- `node --test clients/electron/src/main/mcp-sources.test.ts clients/electron/src/main/mcp-session-sources.test.ts`
   passes 14/14, including the built sidecar's duplex-stdio check and existing
   real MCP transport/official App bridge test (macOS, Node v26.8.1).
 - `./node_modules/.bin/tsc --noEmit -p scripts/ci/tsconfig.core.json` and
@@ -47,7 +47,7 @@ The error and limit remain unchanged. The regression table lives in the existing
 
 The first extended run lacked the generated MCP provider in this fresh worktree;
 building it and rerunning resolved that setup failure. The root TypeScript
-check stops at the absent generated `web/src/reader-wasm/pero_reader_web` module;
+check stops at the absent generated `clients/web/src/reader-wasm/pero_reader_web` module;
 the repository's core CI typecheck above covers the changed code.
 
 ## Closure — 2026-11-11

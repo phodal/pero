@@ -41,7 +41,7 @@ async function launch() {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('PERO_') && key !== 'ELECTRON_RUN_AS_NODE'));
   Object.assign(env, { PERO_SETTINGS_PATH: settings, PERO_HISTORY_PATH: resolve(temp, 'history.jsonl'),
     PERO_DESKTOP_DATA_DIR: resolve(temp, 'profile'), PERO_LOCALE: 'zh-CN' });
-  app = await electron.launch({ args: [resolve(root, 'desktop')], cwd: root, env });
+  app = await electron.launch({ args: [resolve(root, 'clients/electron')], cwd: root, env });
   const page = await app.firstWindow();
   page.on('pageerror', error => errors.push(redacted(error.message)));
   const state = () => page.evaluate(() => window.peroDiagnostics ? JSON.parse(window.peroDiagnostics.snapshot()) : { ready: false });

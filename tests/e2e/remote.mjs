@@ -67,7 +67,7 @@ try {
   };
   const env = { ...process.env, PERO_CLOUD_URL: base, PERO_OPERATOR_TOKEN: operator, PERO_DATABASE_URL: db.href, FIXTURE_ENV_REPORT: resolve(temp, 'local-agent-env.json'), PERO_DESKTOP_DATA_DIR: resolve(temp, 'profile'), PERO_SETTINGS_PATH: resolve(temp, 'settings.json'), PERO_HISTORY_PATH: resolve(temp, 'history.jsonl'), PERO_AGENTS_FILE: agents, PERO_LOCALE: 'zh-CN' };
   delete env.ELECTRON_RUN_AS_NODE;
-  app = await electron.launch({ args: [resolve(root, 'desktop')], cwd: root, env });
+  app = await electron.launch({ args: [resolve(root, 'clients/electron')], cwd: root, env });
   const page = await app.firstWindow();
   page.on('pageerror', error => errors.push(error.message));
   const state = () => page.evaluate(() => window.peroDiagnostics ? JSON.parse(window.peroDiagnostics.snapshot()) : { ready: false });
@@ -166,7 +166,7 @@ try {
   await app.close(); app = undefined;
   const unconfiguredEnv = { ...env, PERO_DESKTOP_DATA_DIR: resolve(temp, 'unconfigured-profile') };
   delete unconfiguredEnv.PERO_CLOUD_URL; delete unconfiguredEnv.PERO_OPERATOR_TOKEN;
-  app = await electron.launch({ args: [resolve(root, 'desktop')], cwd: root, env: unconfiguredEnv });
+  app = await electron.launch({ args: [resolve(root, 'clients/electron')], cwd: root, env: unconfiguredEnv });
   const unconfiguredPage = await app.firstWindow();
   await unconfiguredPage.waitForFunction(() => window.peroDiagnostics, undefined, { timeout: 60000 });
   await expect.poll(async () => (await unconfiguredPage.evaluate(() => JSON.parse(window.peroDiagnostics.snapshot()))).ready).toBe(true);

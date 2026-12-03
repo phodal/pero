@@ -25,7 +25,7 @@ flowchart LR
   CP <-->|"既有执行协议"| W
 ```
 
-`shell/` 使用同一套 NSH TSX 装配 Web、原生 macOS 与 iPadOS，宽窗给项目独立侧栏，窄窗使用横向项目入口。视图使用 NSH 基础输入和按钮，并消费由 `DESIGN.md` 生成的 Pero 明暗色板。现有 Rust/GPUI Desktop 和 Electron 继续承担本地工作台和 ACP 会话。
+`clients/native-shell/` 使用同一套 NSH TSX 装配 Web、原生 macOS 与 iPadOS，宽窗给项目独立侧栏，窄窗使用横向项目入口。视图使用 NSH 基础输入和按钮，并消费由 `DESIGN.md` 生成的 Pero 明暗色板。现有 Rust/GPUI Desktop 和 Electron 继续承担本地工作台和 ACP 会话。
 
 控制面按 project client 身份授权。Shell 在内存中保留令牌。现有 App SDK 校验 Paper owner、revision、provenance 和内容摘要，派发重复请求由控制面原有回执归并。Paper 阅读器只接收 PDF 字节，脚本随 App 构建，Web iframe 不获取控制面令牌或宿主接口。Remote Run 直接读取原 Task/Run 和 Artifact 投影。小型文本产物以纯文本呈现并比对清单摘要。
 
@@ -42,4 +42,4 @@ flowchart LR
 macOS 启用 `native-shell` 的构建从论文库的「…」菜单创建内嵌 `AppView`，使用随二进制编译的源码和 NSH 能力清单。
 用户在工作台中输入项目 client token。关闭视图会停止其运行，并释放连接和阅读状态。
 
-[构建入口](../../shell/README.md) · [运行证据](../fitness/native-shell.md)
+[构建入口](../../clients/native-shell/README.md) · [运行证据](../fitness/native-shell.md)

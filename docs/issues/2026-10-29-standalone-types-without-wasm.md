@@ -7,9 +7,9 @@ date: 2026-10-29
 # Standalone release type check requires unrelated Wasm output
 
 Release run 40841125534 for `v0.1.0-dev.20261029.4` built the Virtual Cell
-macOS package, then failed `npm run check` with TS2307 in `web/src/bootstrap.ts`.
+macOS package, then failed `npm run check` with TS2307 in `clients/web/src/bootstrap.ts`.
 The standalone product does not build the workbench Wasm module, while the shared
-TypeScript check imports its generated, ignored `web/src/wasm/pero_ui` bindings.
+TypeScript check imports its generated, ignored `clients/web/src/wasm/pero_ui` bindings.
 Existing local Wasm output hid the missing source-only declaration.
 
 Keep the shared checks and standalone build scope. Declare the small workbench

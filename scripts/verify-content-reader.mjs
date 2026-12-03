@@ -39,16 +39,17 @@ for (const path of [
   'scripts/build/apps.mjs',
   'scripts/build/reader.mjs',
   'scripts/lib',
-  'patches',
-  'desktop/src',
-  'desktop/package.json',
-  'web/src',
-  'web/public',
-  'web/index.html',
-  'web/chat.html',
-  'web/reader.html',
-  'web/vite.config.ts',
-  'locales',
+  'scripts/build/patches',
+  'clients/electron/src',
+  'clients/electron/package.json',
+  'clients/web/src',
+  'clients/web/public',
+  'clients/web/index.html',
+  'clients/web/chat.html',
+  'clients/web/reader.html',
+  'clients/web/vite.config.ts',
+  'resources/locales',
+  'agent/skills',
   'protocol/generated',
   'packages/product',
   'packages/content-source',
@@ -113,12 +114,12 @@ await Promise.all(
     ['pero_reader_web', 'reader-wasm'],
     ['pero_content_worker', 'content-wasm'],
   ].map(async ([artifact, folder]) => {
-    const directory = join(isolated, 'web/src', folder);
+    const directory = join(isolated, 'clients/web/src', folder);
     await mkdir(directory, { recursive: true });
     await run(resolve(root, 'target/tools/bin/wasm-bindgen'), [
       resolve(root, `target/wasm32-unknown-unknown/release/${artifact}.wasm`),
       '--target',
-      'web',
+      'clients/web',
       '--out-dir',
       directory,
     ]);
@@ -143,20 +144,20 @@ await Promise.all(
 );
 await run(resolve(root, 'node_modules/.bin/vite'), [
   'build',
-  join(isolated, 'web'),
+  join(isolated, 'clients/web'),
   '--config',
-  join(isolated, 'web/vite.config.ts'),
+  join(isolated, 'clients/web/vite.config.ts'),
 ]);
 if(process.argv.includes('--app-documents')) {
   await symlink(resolve(root,'apps/virtual-cell/node_modules'),join(isolated,'apps/virtual-cell/node_modules'),'dir');
-  await run(process.execPath,[resolve(isolated,'scripts/build/apps.mjs'),'--app','virtual-cell','--reader-dist',join(isolated,'web/dist')],{cwd:isolated});
+  await run(process.execPath,[resolve(isolated,'scripts/build/apps.mjs'),'--app','virtual-cell','--reader-dist',join(isolated,'clients/web/dist')],{cwd:isolated});
 }
 await build({
   entryPoints: {
-    main: join(isolated, 'desktop/src/main/index.ts'),
-    preload: join(isolated, 'desktop/src/preload/index.ts'),
+    main: join(isolated, 'clients/electron/src/main/index.ts'),
+    preload: join(isolated, 'clients/electron/src/preload/index.ts'),
   },
-  outdir: join(isolated, 'desktop/dist'),
+  outdir: join(isolated, 'clients/electron/dist'),
   outExtension: { '.js': '.cjs' },
   bundle: true,
   platform: 'node',

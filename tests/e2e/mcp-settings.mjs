@@ -160,7 +160,7 @@ async function open(direct = false) {
 }
 async function launch() {
   progress('launch Electron');
-  app = await electron.launch({ args: [resolve(root, 'desktop'), ...(process.env.PERO_MCP_TEST_HEADLESS === '1' ? ['--headless'] : [])], cwd: root, env: fixture.env });
+  app = await electron.launch({ args: [resolve(root, 'clients/electron'), ...(process.env.PERO_MCP_TEST_HEADLESS === '1' ? ['--headless'] : [])], cwd: root, env: fixture.env });
   app.process().stderr.on('data', chunk => { runtimeLog = (runtimeLog + String(chunk).replaceAll(fixture.secret, '[redacted]')).slice(-32768); });
   await bounded(app.evaluate(({ BrowserWindow }) => {
     globalThis.mcpRendererExits = [];

@@ -53,7 +53,7 @@ test('materials reference Pero roles and do not copy Wake colors', () => {
 });
 
 test('surface, emphasis and interaction pairs remain readable in both palettes', () => {
-  const palettes = JSON.parse(readFileSync(resolve(dir, '../../..', 'web/src/theme.generated.json'), 'utf8'));
+  const palettes = JSON.parse(readFileSync(resolve(dir, '../../..', 'clients/web/src/theme.generated.json'), 'utf8'));
   const luminance = hex => {
     const channels = hex.slice(1).match(/../g).map(part => parseInt(part, 16) / 255)
       .map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4);

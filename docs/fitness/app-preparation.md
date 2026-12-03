@@ -94,7 +94,7 @@ Source SHA-256 for the preparation implementation used by the verified flow:
 
 - `crates/pero-runtime/src/apps/preparation.rs`: `0c7a093876395ac0a2097270cb524f8154d376d49b77937a87f3c8befd5fafbc`
 - `crates/pero-host/src/apps.rs`: `6f331a368da0d890a8b0302e262e8ec4aa2b24f09b627ce5dc7a8777990c581d`
-- `web/src/app-preparation.ts`: `3cea06b5bc2853cec81a90d5cd9cfae8dec4b59b0a5451fa74ae6ce952cd948c`
+- `clients/web/src/app-preparation.ts`: `3cea06b5bc2853cec81a90d5cd9cfae8dec4b59b0a5451fa74ae6ce952cd948c`
 
 ## 2026-11-10 App panel status
 

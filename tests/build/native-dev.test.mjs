@@ -12,7 +12,7 @@ import { createContext, SourceTextModule, SyntheticModule } from 'node:vm';
 async function previewFixture(t) {
   const root = mkdtempSync(resolve(tmpdir(), 'pero-native-dev-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const python = resolve(root, 'harness/go/charts/python');
+  const python = resolve(root, 'agent/harness/go/charts/python');
   mkdirSync(python, { recursive: true });
   for (const name of ['dataset.py', 'view.py', 'chart_document.py']) writeFileSync(resolve(python, name), 'initial\n');
   const watchers = new Map();
@@ -71,21 +71,21 @@ test('connector worker source edits rebuild the preview while build outputs are 
   const builds = () => fixture.commands.filter(command => command.includes('scripts/build/connectors.mjs')).length;
   let expected = builds();
   for (const path of ['src/main.rs', 'build.rs', 'lib.rs', 'Cargo.toml', 'Cargo.lock']) {
-    await fixture.change(`use/connectors/worker/${path}`);
+    await fixture.change(`agent/use/connectors/worker/${path}`);
     assert.equal(builds(), ++expected);
   }
-  await fixture.change('use/connectors/worker/target/debug/build/generated.rs', 'change', false);
-  await fixture.change('use/connectors/worker/target/debug/.fingerprint/worker.json', 'rename', false);
+  await fixture.change('agent/use/connectors/worker/target/debug/build/generated.rs', 'change', false);
+  await fixture.change('agent/use/connectors/worker/target/debug/.fingerprint/worker.json', 'rename', false);
   assert.equal(builds(), expected);
 });
 
 test('worker manifest replacement and subsequent edits remain eligible through the directory watcher', async t => {
   const fixture = await previewFixture(t);
-  assert.ok(fixture.watchers.has('use/connectors/worker'));
+  assert.ok(fixture.watchers.has('agent/use/connectors/worker'));
   for (const name of ['Cargo.toml', 'Cargo.lock']) {
-    assert.ok(!fixture.watchers.has(`use/connectors/worker/${name}`));
-    await fixture.change(`use/connectors/worker/${name}`, 'rename');
-    await fixture.change(`use/connectors/worker/${name}`, 'change');
+    assert.ok(!fixture.watchers.has(`agent/use/connectors/worker/${name}`));
+    await fixture.change(`agent/use/connectors/worker/${name}`, 'rename');
+    await fixture.change(`agent/use/connectors/worker/${name}`, 'change');
   }
 });
 
@@ -95,7 +95,7 @@ test('chart edits refresh every copied Data module on the next preview cycle', a
     const output = resolve(fixture.root, 'apps/data/backend/_core', name);
     assert.equal(readFileSync(output, 'utf8'), 'initial\n');
     writeFileSync(resolve(fixture.python, name), `updated ${name}\n`);
-    await fixture.change(`harness/go/charts/python/${name}`);
+    await fixture.change(`agent/harness/go/charts/python/${name}`);
     assert.equal(readFileSync(output, 'utf8'), `updated ${name}\n`);
   }
 });

@@ -7,7 +7,7 @@ import { createNotebookCanvasHost } from '../fixtures/notebook-canvas-host.mjs';
 import { openNotebookMenu, openNotebookReference, openNotebookView } from '../../apps/notebook/test/notebook-browser-actions.mjs';
 import { readControlEvidence } from '../../packages/notebook/src/control-evidence.ts';
 import { readPaperEvidence } from '../../packages/notebook/src/paper-evidence.ts';
-import { appPresentation } from '../../web/src/app-sdk-presentation.ts';
+import { appPresentation } from '../../clients/web/src/app-sdk-presentation.ts';
 
 test('Paper → Notebook → PI verification → Finding → Project preserves PASS, FAIL and old revisions', { timeout: 120_000 }, async t => {
   const fixture = await createNotebookCanvasHost(t, { controlLab: true, interop: true });

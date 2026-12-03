@@ -11,7 +11,7 @@ if (process.platform !== 'darwin' || process.env.PERO_COMPUTER_NATIVE !== '1')
   throw new Error('Run with PERO_COMPUTER_NATIVE=1 on macOS');
 const root = resolve(import.meta.dirname, '../..');
 const temp = await mkdtemp(resolve(tmpdir(), 'pero-native-paste-'));
-await build({ entryPoints: [resolve(root, 'desktop/src/main/computer.ts')], bundle: true, platform: 'node',
+await build({ entryPoints: [resolve(root, 'clients/electron/src/main/computer.ts')], bundle: true, platform: 'node',
   format: 'esm', outfile: resolve(temp, 'computer.mjs') });
 const { DesktopComputer } = await import(resolve(temp, 'computer.mjs'));
 const desktop = new DesktopComputer(process.env.PERO_COMPUTER_BINARY || resolve(root, 'target/debug/pero-computer'),

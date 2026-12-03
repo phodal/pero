@@ -51,7 +51,7 @@ All commands below ran from this checkout:
 | --- | --- |
 | `cargo test -p pero-contracts session_artifact --offline` | 3 passed; v1 compatibility and honest terminal observations |
 | `cargo test -p pero-runtime session_artifacts --offline` | 3 passed; snapshots, version retention and workspace admission |
-| `node --test scripts/record-external-run.test.mjs desktop/src/main/artifact-delivery.test.ts` | 7 passed; real processes and delivery transport |
+| `node --test scripts/record-external-run.test.mjs clients/electron/src/main/artifact-delivery.test.ts` | 7 passed; real processes and delivery transport |
 | `npm --prefix apps/scientific-viewer test` | 35 passed, including 4 provenance/export tests and an actual exported Node replay |
 | `npm --prefix apps/scientific-viewer run typecheck` | Passed |
 | `node scripts/build/scientific-viewer.mjs` | Production bundle built |
@@ -89,7 +89,7 @@ failure and unknown provenance. These generated binary files are not committed.
 ## Remaining verification scope
 
 `npm run check` stops at an absent generated
-`web/src/reader-wasm/pero_reader_web` type binding in the clean checkout. The
+`clients/web/src/reader-wasm/pero_reader_web` type binding in the clean checkout. The
 affected Viewer typecheck passes. Theme, design, SDK token, locale and generated
 contract checks pass separately; shared icons pass with
 `PERO_GPUI_KIT_PATH=/Users/phodal/test/gpui-kit`. Cargo's incidental registry

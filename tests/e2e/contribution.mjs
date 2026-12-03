@@ -51,7 +51,7 @@ try {
     PERO_HISTORY_PATH: join(scratch, 'history.jsonl'), PERO_AGENTS_FILE: agents, PERO_CLOUD_URL: url, PERO_LOCALE: 'en',
     CONTRIBUTION_FIXTURE_STATE: githubState, CONTRIBUTION_FIXTURE_FORK: fork };
   for (const key of ['ELECTRON_RUN_AS_NODE', 'PERO_OPERATOR_TOKEN', 'PERO_CLIENT_TOKEN']) delete env[key];
-  app = await electron.launch({ ...(packaged ? { executablePath: packaged } : {}), args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), ...(packaged ? [] : [resolve(root, 'desktop')])], cwd: scratch, env });
+  app = await electron.launch({ ...(packaged ? { executablePath: packaged } : {}), args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), ...(packaged ? [] : [resolve(root, 'clients/electron')])], cwd: scratch, env });
   ui = await app.firstWindow(); ui.on('pageerror', error => errors.push(error.message));
   await expect.poll(async () => (await state()).ready, { timeout: 60_000 }).toBe(true);
   await app.evaluate(({ shell, dialog }, parent) => {

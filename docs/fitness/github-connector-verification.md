@@ -51,7 +51,7 @@ assertions; screenshots include `masked-connection-form.png`,
 | --- | --- |
 | `npm run test:connector` | Passed: one Issue plus five checkbox Tasks, heading groups, explicit IDs, nested parent navigation, actual tag-chip filtering and checked-source controls |
 | `npm run test:remote-settings` | Passed: actual OS encryption, Host-owned 0600 writes, restart, URL/mode binding, no client-to-operator fallback, storage-error recovery, retryable failed disconnect and persistent disconnect |
-| Desktop launched from `desktop/` | Project-local Codex remains available and Host workspace resolves to the repository root |
+| Desktop launched from `clients/electron/` | Project-local Codex remains available and Host workspace resolves to the repository root |
 | `npm run test:github` | Passed: two clients, claim conflict/release/handoff, Worker execution, automatic dispatch once, changed/closed source gates |
 | `npm run test:remote` | Passed: 51 Tasks, pagination, execute/cancel, server restart, connection recovery, English/dark/narrow views |
 | `npm test` | 35 Rust tests passed, including six Worker integration cases |

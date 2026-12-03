@@ -55,7 +55,7 @@ try {
   // Reuse the validated engine; keep Computer Use disabled in this isolated profile.
   await writeFile(settings, JSON.stringify({ chat_agent: 'codex', computer_use: { enabled: false }, app_python: { apps: { 'control-lab': pythonRoot.trim() } } }));
   if (scene === 'active-filter') await execute('ngspice', ['--version'], { timeout: 30000 });
-  app = await electron.launch({ requiresNativeWindow: true, args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve(root, 'desktop')], cwd: root, env });
+  app = await electron.launch({ requiresNativeWindow: true, args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve(root, 'clients/electron')], cwd: root, env });
   page = await app.firstWindow();
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1488, 1086));
   await page.waitForFunction(() => window.peroDiagnostics && !document.getElementById('loading'), undefined, { timeout: 60000 });

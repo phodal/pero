@@ -93,7 +93,7 @@ PYTHONPATH=apps/paper-agent/backend "$PERO_RESEARCH_PYTHON" -m unittest discover
 "$PERO_RESEARCH_PYTHON" -m unittest discover -s tests/runtime -p 'test_research_quality.py'
 node --test tests/runtime/research-quality/*.test.mjs
 node tests/contracts/paper-research-budget.mjs
-go -C harness/go test -race ./cmd/pero-agent-acp -run 'Test(PaperResearch|ResearchRequest|OrdinaryRequest)' -count=1
+go -C agent/harness/go test -race ./cmd/pero-agent-acp -run 'Test(PaperResearch|ResearchRequest|OrdinaryRequest)' -count=1
 node tests/runtime/paper-program-python.mjs
 node tests/runtime/paper-program-journey.mjs
 node tests/runtime/paper-program-harness.mjs --no-status-poll

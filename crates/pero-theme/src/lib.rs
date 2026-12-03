@@ -53,7 +53,7 @@ mod contract {
     #[test]
     fn roles_match_design_md_theme() {
         let theme: serde_json::Value =
-            serde_json::from_str(include_str!("../../../web/src/theme.generated.json")).unwrap();
+            serde_json::from_str(include_str!("../../../clients/web/src/theme.generated.json")).unwrap();
         for (key, light, dark) in [
             ("bg", PAGE_LIGHT, PAGE_DARK),
             ("surface-muted", SIDEBAR_LIGHT, SIDEBAR_DARK),

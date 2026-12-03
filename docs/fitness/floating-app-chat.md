@@ -38,7 +38,7 @@ removes the mask while taking the capture and then restores it.
   An isolated rebuild of `1350cf7f` with the unrelated modifications present
   at the start of this task reproduced the same failure without the floating
   Chat changes. The cause and behavior on a clean HEAD remain unverified.
-- Direct `node --test desktop/src/main/app-context.test.ts desktop/src/main/app-use.test.ts`
+- Direct `node --test clients/electron/src/main/app-context.test.ts clients/electron/src/main/app-use.test.ts`
   passed seven cases and failed three on Node 26.8.1, which cannot strip the
   existing TypeScript parameter property in `app-use-mcp.ts`. Node 24 with
   `--experimental-transform-types` instead failed to resolve that file's

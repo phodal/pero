@@ -7,7 +7,7 @@ Acceptance: L0, with fake providers, loopback HTTP and real local Bash scripts.
 No paid provider requests or model-quality A/B were run.
 
 The opt-in native Go App is documented in
-[engineeringprofile](../../harness/go/engineeringprofile/README.md). ACP and
+[engineeringprofile](../../agent/harness/go/engineeringprofile/README.md). ACP and
 print mode select it with `--engineering-profile observe|feedback`; default is
 `off`. A trusted JSON contract can bind a new session's first human request.
 Native composition can explicitly stage later revisions and steering messages.
@@ -39,7 +39,7 @@ Implemented behavior:
 - Measurements record the final request route, system bytes/digest, tool schema
   bytes and turn/step. They do not estimate provider tokens or cache hits.
 
-Original implementation validation from `harness/go`:
+Original implementation validation from `agent/harness/go`:
 
 - `go test -p 1 ./... -count=1` passed across the final module changes.
 - Race checks passed for engineeringprofile, harness, skills, subagents, ACP,

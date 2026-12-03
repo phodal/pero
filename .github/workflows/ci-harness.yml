@@ -27,13 +27,13 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: "1.27.3"
-          cache-dependency-path: harness/go/go.sum
+          cache-dependency-path: agent/harness/go/go.sum
       - name: Harness race tests
-        working-directory: harness/go
+        working-directory: agent/harness/go
         run: go test -race -count=1 ./...
       - name: Harness vet and build
         if: ${{ !cancelled() }}
-        working-directory: harness/go
+        working-directory: agent/harness/go
         run: |
           go vet ./...
           go build ./cmd/pero-agent-acp
@@ -44,11 +44,11 @@ jobs:
       - name: Verify DSH Goal delegation through real ACP processes
         if: runner.os == 'Linux'
         timeout-minutes: 2
-        run: node tests/contracts/dsh-goal-delegation.mjs "$PWD/harness/go/pero-agent-acp"
+        run: node tests/contracts/dsh-goal-delegation.mjs "$PWD/agent/harness/go/pero-agent-acp"
       - name: Verify asynchronous DSH subagents through real ACP processes
         if: runner.os == 'Linux'
         timeout-minutes: 2
-        run: node tests/contracts/dsh-native-continuations.mjs "$PWD/harness/go/pero-agent-acp"
+        run: node tests/contracts/dsh-native-continuations.mjs "$PWD/agent/harness/go/pero-agent-acp"
       - name: Compare published DSH alpha.2 and the built ACP agent
         if: runner.os == 'Linux' && inputs.published_dsh_comparator
         timeout-minutes: 6
@@ -57,7 +57,7 @@ jobs:
           trap 'rm -rf "$scratch"' EXIT
           npm install --prefix "$scratch" --ignore-scripts --no-audit --no-fund @deepseek-ai/dsh@0.2.3-alpha.2
           bash scripts/harness/check-dsh-alpha2.sh \
-            "$scratch/node_modules/@deepseek-ai/dsh/package.json" "$PWD/harness/go/pero-agent-acp"
+            "$scratch/node_modules/@deepseek-ai/dsh/package.json" "$PWD/agent/harness/go/pero-agent-acp"
       - name: Set up Bazel
         if: ${{ !cancelled() && runner.os == 'Linux' }}
         uses: bazel-contrib/setup-bazel@0.19.1
@@ -67,13 +67,13 @@ jobs:
           repository-cache: true
       - name: Verify generated build declarations
         if: ${{ !cancelled() && runner.os == 'Linux' }}
-        working-directory: harness/go
+        working-directory: agent/harness/go
         run: bazel run --lockfile_mode=error //:gazelle -- -mode=diff
       - name: Build standalone agent
         if: ${{ !cancelled() && runner.os == 'Linux' }}
-        working-directory: harness/go
+        working-directory: agent/harness/go
         run: bazel build --lockfile_mode=error //cmd/pero-agent-acp
       - name: Test standalone contracts with race detector
         if: ${{ !cancelled() && runner.os == 'Linux' }}
-        working-directory: harness/go
+        working-directory: agent/harness/go
         run: bazel test --lockfile_mode=error --@rules_go//go/config:race=true //...

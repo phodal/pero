@@ -17,7 +17,7 @@ const ssh = (...args) => promisify(execFile)('/usr/bin/ssh', ['-F', process.env.
 await mkdir(out, { recursive: true });
 let desktop;
 try {
-  desktop = await electron.launch({ args: ['--use-mock-keychain', resolve(root, 'desktop')], cwd: root,
+  desktop = await electron.launch({ args: ['--use-mock-keychain', resolve(root, 'clients/electron')], cwd: root,
     env: { ...process.env, PERO_REMOTE_HOST_PROFILE: profilePath, PERO_DESKTOP_DATA_DIR: resolve(temp, 'profile'), PERO_LOCALE: 'en' } });
   const page = await desktop.firstWindow();
   const state = () => page.evaluate(() => JSON.parse(window.peroDiagnostics.snapshot()));

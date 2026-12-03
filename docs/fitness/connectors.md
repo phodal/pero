@@ -28,11 +28,11 @@ connections. Existing ACP sessions own Agent execution and permission.
 
 - Baseline `npm run check` passed before editing.
 - `npm run check` and Connectors App TypeScript checking passed.
-- `node --test apps/connectors/test/*.test.mjs packages/connectors/test/*.test.mjs desktop/src/main/connector-*.test.ts`:
+- `node --test apps/connectors/test/*.test.mjs packages/connectors/test/*.test.mjs clients/electron/src/main/connector-*.test.ts`:
   46 passed, no skipped tests. Includes loopback HTTP/OAuth, real pinned stdio,
   credentials, configuration conflict/restart, cancellation without replay,
   session-token admission and encrypted-store restart.
-- `cargo test --locked --manifest-path use/connectors/worker/Cargo.toml`:
+- `cargo test --locked --manifest-path agent/use/connectors/worker/Cargo.toml`:
   44 passed. Covers fixed provider routes, scopes, pagination, errors, framing,
   registry admission and owned-process reaping.
 - `node scripts/cargo.mjs test -p pero-runtime -p pero-contracts`: 62 runtime

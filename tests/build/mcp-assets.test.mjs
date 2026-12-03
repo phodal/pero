@@ -11,7 +11,7 @@ import {buildMcpHost} from '../../scripts/build/mcp-assets.mjs';
 
 test('staged MCP provider serves its own renderer assets from a foreign working directory',{timeout:15000},async t=>{
   const home=await mkdtemp(join(tmpdir(),'pero-staged-mcp-'));
-  const assets=join(home,'desktop/dist');await buildMcpHost(assets);
+  const assets=join(home,'clients/electron/dist');await buildMcpHost(assets);
   const provider=spawn(process.execPath,[join(assets,'mcp-provider.cjs'),'--stdio','--config',join(home,'servers.json')],{cwd:home,stdio:'pipe'});
   const lines=createInterface({input:provider.stdout}),iterator=lines[Symbol.asyncIterator]();
   let stderr='';provider.stderr.on('data',chunk=>{stderr+=chunk;});

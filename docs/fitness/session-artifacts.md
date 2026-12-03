@@ -68,7 +68,7 @@ the existing App Use, plugin, App context, bounded-research and content-read
 regressions:
 
 ```sh
-node --test desktop/src/main/artifact-delivery.test.ts desktop/src/main/apps-frames.test.ts desktop/src/main/app-use.test.ts desktop/src/main/app-agent-plugin.test.ts desktop/src/main/app-context.test.ts desktop/src/main/control-lab-goal.test.ts desktop/src/main/content-artifacts.test.ts
+node --test clients/electron/src/main/artifact-delivery.test.ts clients/electron/src/main/apps-frames.test.ts clients/electron/src/main/app-use.test.ts clients/electron/src/main/app-agent-plugin.test.ts clients/electron/src/main/app-context.test.ts clients/electron/src/main/control-lab-goal.test.ts clients/electron/src/main/content-artifacts.test.ts
 ```
 
 The delivery checks exercise the actual loopback MCP adapter and shared Host

@@ -24,7 +24,7 @@ names without connecting to them.
    A, the file now contains A's rejected title. A fresh provider loading the
    same file also lists that title.
 
-In `desktop/src/main/mcp-sources.ts`, the configure handler changes the live
+In `clients/electron/src/main/mcp-sources.ts`, the configure handler changes the live
 map before it writes and renames the configuration file. The next successful
 save serializes that map, including the rejected edit.
 
@@ -59,6 +59,6 @@ is present on the current mainline in `ac3d46fe`; the existing rejected-save
 and overlapping-save regressions also passed during the November 11 MCP
 verification (14 tests including the separate #185 increment). Both persistence
 regressions were also rerun directly on the `561e2850` mainline checkout and
-passed with `node --test --test-name-pattern='a rejected server edit|overlapping server saves' desktop/src/main/mcp-sources.test.ts`. This record
+passed with `node --test --test-name-pattern='a rejected server edit|overlapping server saves' clients/electron/src/main/mcp-sources.test.ts`. This record
 is resolved for its configuration-persistence scope, not a new platform or
 release-package acceptance claim.

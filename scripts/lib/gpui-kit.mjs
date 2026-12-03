@@ -7,7 +7,7 @@ import { run } from './run.mjs';
 
 const source = resolve(process.env.PERO_GPUI_KIT_PATH || resolve(root, '../../test/gpui-kit'));
 if (!existsSync(resolve(source, 'crates/kit/Cargo.toml'))) {
-  throw new Error('Set PERO_GPUI_KIT_PATH to your gpui-kit checkout (see desktop/README.md).');
+  throw new Error('Set PERO_GPUI_KIT_PATH to your gpui-kit checkout (see clients/electron/README.md).');
 }
 export const kit = realpathSync(source);
 const patches = [
@@ -17,7 +17,7 @@ const patches = [
   'gpui-component-0.11.0-menu-height.patch',
   'gpui-component-0.11.0-diff-header-viewport.patch',
   'gpui-webview-0.11.0-hide-focus.patch',
-].map(name => resolve(root, 'patches', name));
+].map(name => resolve(root, 'scripts/build/patches', name));
 const version = readFileSync(resolve(kit, 'crates/base/Cargo.toml'), 'utf8');
 if (!/^version\s*=\s*"0\.11\.0"\s*$/m.test(version)) {
   throw new Error('The source-search patch requires gpui-base 0.11.0. Revalidate it before updating Kit.');

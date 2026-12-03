@@ -99,7 +99,7 @@ separate suites; a Bazel package pass does not establish those paths.
 ## Remaining limits
 
 The original clean pilot worktree could not run the full `npm run check` before
-building the `web/src/wasm/pero_ui` TypeScript declarations. No substitute
+building the `clients/web/src/wasm/pero_ui` TypeScript declarations. No substitute
 declarations were added. The integrated Bazel targets still do not build those
 artifacts. Rust/GPUI Wasm, Vite/Electron, provider, signed-package, Linux and
 remote-execution verification remain separate gates; current remote/source

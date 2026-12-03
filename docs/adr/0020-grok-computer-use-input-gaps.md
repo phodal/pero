@@ -53,7 +53,7 @@ Known gaps:
   `allowed_apps: string[] | null` (null = current behaviour, any app). Entries
   are platform app identifiers (bundle ID, executable path or desktop file ID,
   per adapter), not window titles.
-- Enforcement lives in `use/computer/crates/computer-runtime/src/runtime.rs`: target resolution
+- Enforcement lives in `agent/use/computer/crates/computer-runtime/src/runtime.rs`: target resolution
   (`remember` / `target`) and `observe` drop or reject windows whose app is
   not allowed, and `act` re-checks the resolved target before executing. A
   refusal returns `permission_required` (or a new `app_not_allowed` code) with
@@ -81,7 +81,7 @@ Known gaps:
 
 - Contract: tsp + generated schemas + `pero-contracts` round-trip tests for
   new kinds and fields, including bounds rejection.
-- Runtime: allowlist unit tests in `use/computer/crates/computer-runtime/src/runtime.rs` (observe filter, act
+- Runtime: allowlist unit tests in `agent/use/computer/crates/computer-runtime/src/runtime.rs` (observe filter, act
   re-check, null list keeps behaviour).
 - Fitness rows in `docs/fitness/computer-use.md` for hover, hold (done for
   Linux Xvfb/Tk/XTest in #48) and allowlist refusal per platform (pending).

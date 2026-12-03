@@ -514,7 +514,7 @@ Validation on this recovered source:
   protocol checks, **984** bilingual messages and **85** shared icons. The shell
   initially omitted `rustfmt`; rerunning with the installed stable toolchain's
   `bin` directory on PATH passed without changing generated files.
-- All **12** built-in App bundles rebuilt with the existing `web/dist-reader`
+- All **12** built-in App bundles rebuilt with the existing `clients/web/dist-reader`
   assets; reader Wasm did not change and was not rebuilt.
 - Actual Paper / Connectors App entries passed **8/8** Chromium fixture scenarios:
   retained results, loading/empty states, navigation, shared search and reader

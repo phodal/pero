@@ -97,7 +97,7 @@ $env:PYTHONPATH='apps/paper-agent/backend'
 python -m unittest discover -s apps/paper-agent/test -p 'test_*program*.py'
 python -m unittest discover -s apps/paper-agent/test -p test_research_candidates.py
 python -m unittest discover -s apps/paper-agent/test -p test_research_exports.py
-go -C harness/go test -race ./cmd/pero-agent-acp -run 'Test(PaperResearch|ResearchRequest|OrdinaryRequest)' -count=1
+go -C agent/harness/go test -race ./cmd/pero-agent-acp -run 'Test(PaperResearch|ResearchRequest|OrdinaryRequest)' -count=1
 node scripts/build/harness.mjs
 node scripts/cargo.mjs build -p pero-host --target-dir target/research-validation
 node scripts/cargo.mjs test -p pero-runtime --test research_artifacts --target-dir target/research-validation

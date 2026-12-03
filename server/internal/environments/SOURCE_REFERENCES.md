@@ -22,7 +22,7 @@ references, not copied source. This port includes no Coder, Crossplane, labgrid,
 E2B, desktop, browser, VNC, credentials, kubeconfig, product configuration, or
 private diagnostic payloads.
 
-| Source relative to Point `environments/` | Verified Git blob | Port scope |
+| Source relative to Point `deployment/environments/` | Verified Git blob | Port scope |
 | --- | --- | --- |
 | `model/refs.go` | `4b2003474646a8c67d7e385abda88207a64515e4` | References, resource/runtime observations, validation and digest; desktop endpoint/target types removed |
 | `model/instance.go` | `e71d3d25831fbc5b3cf23cd63f1037ef6fbc93e4` | Minimal `Binding` fields only; no Instance/Use state machine |

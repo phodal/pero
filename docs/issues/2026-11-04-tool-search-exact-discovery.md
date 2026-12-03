@@ -62,7 +62,7 @@ introduced.
 
 ## Verification
 
-`go -C harness/go test -race ./nativetools`, package `go vet` and `git diff
+`go -C agent/harness/go test -race ./nativetools`, package `go vet` and `git diff
 --check` passed. Matching cases cover full-name priority, case-insensitive exact
 selection, duplicate/unknown names, literal AND behavior and zero-result
 recovery. Caller restriction and unregistration checks run against keyword,

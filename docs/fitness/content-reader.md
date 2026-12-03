@@ -35,7 +35,7 @@ source editor still owns text selection, syntax colors, scrolling and copying.
 Core and shell checks are:
 
 - `node scripts/cargo.mjs test -p pero-chat-ui`.
-- `node --test desktop/src/main/content-artifacts.test.ts desktop/src/main/app-use.test.ts web/src/content-results.test.ts`.
+- `node --test clients/electron/src/main/content-artifacts.test.ts clients/electron/src/main/app-use.test.ts clients/web/src/content-results.test.ts`.
 - `node scripts/cargo.mjs +nightly-2026-10-28 check -p pero-ui --features native`.
 - `npm run check`.
 

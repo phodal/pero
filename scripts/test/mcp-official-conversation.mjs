@@ -38,7 +38,7 @@ const businessCalls=async()=>{
 const logs=[],errors=[];
 let desktop,page;
 try{
-  desktop=await electron.launch({args:[...(process.platform==='darwin'?['--use-mock-keychain']:[]),resolve('desktop')],cwd:root,
+  desktop=await electron.launch({args:[...(process.platform==='darwin'?['--use-mock-keychain']:[]),resolve('clients/electron')],cwd:root,
     env:{...process.env,PERO_DESKTOP_DATA_DIR:join(home,'profile'),PERO_SETTINGS_PATH:settings,
       PERO_HISTORY_PATH:join(home,'history.jsonl'),PERO_AGENTS_FILE:agents,PERO_LOCALE:'en'}});
   desktop.process().stderr?.on('data',data=>logs.push(String(data)));
@@ -161,7 +161,7 @@ try{
   assert.equal(provider.calls.length,modelsBeforeRestart,'Closing the live session sent a model request');
   await page.screenshot({path:join(evidence,'history-closed-same-process-zh.png'),scale:'css'});
   await desktop.close();
-  desktop=await electron.launch({args:[...(process.platform==='darwin'?['--use-mock-keychain']:[]),resolve('desktop')],cwd:root,
+  desktop=await electron.launch({args:[...(process.platform==='darwin'?['--use-mock-keychain']:[]),resolve('clients/electron')],cwd:root,
     env:{...process.env,PERO_DESKTOP_DATA_DIR:join(home,'profile'),PERO_SETTINGS_PATH:settings,
       PERO_HISTORY_PATH:join(home,'history.jsonl'),PERO_AGENTS_FILE:agents,PERO_LOCALE:'zh-CN'}});
   desktop.process().stderr?.on('data',data=>logs.push(String(data)));

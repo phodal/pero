@@ -43,7 +43,7 @@ root.mkdir(parents=True, exist_ok=False)
 shutil.copyfile('experiments/notebook-runtime/input.csv', root / 'input.csv')
 (root / 'cells.json').write_text(json.dumps(CELLS))
 PY
-go -C harness/go run ../../experiments/notebook-runtime/science_probe.go "$PWD/test-results/notebook-runtime/venv/bin/python" "$PWD/test-results/notebook-runtime/science-replay" "$PWD/test-results/notebook-runtime/science-replay/cells.json" > test-results/notebook-runtime/science-replay/receipt.json
+go -C agent/harness/go run ../../../experiments/notebook-runtime/science_probe.go "$PWD/test-results/notebook-runtime/venv/bin/python" "$PWD/test-results/notebook-runtime/science-replay" "$PWD/test-results/notebook-runtime/science-replay/cells.json" > test-results/notebook-runtime/science-replay/receipt.json
 test-results/notebook-runtime/venv/bin/python - <<'PY'
 import json, sys
 from pathlib import Path

@@ -2,7 +2,7 @@ ignore_directories([
     "**/node_modules",
     "target",
     "test-results",
-    "desktop/dist",
-    "web/dist",
-    "web/src/wasm",
+    "clients/electron/dist",
+    "clients/web/dist",
+    "clients/web/src/wasm",
 ])

@@ -14,7 +14,7 @@ const bridge = resolve(run, 'client.mjs');
 let client, fixture, guard;
 try {
   await build({
-    entryPoints: [resolve(root, 'desktop/src/main/computer-client.ts')], outfile: bridge,
+    entryPoints: [resolve(root, 'clients/electron/src/main/computer-client.ts')], outfile: bridge,
     bundle: true, platform: 'node', format: 'esm',
   });
   const { ComputerClient } = await import(bridge);

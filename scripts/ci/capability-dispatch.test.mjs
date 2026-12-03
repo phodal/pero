@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 
 test('Electron dispatch corpus runs with the desktop shell', () => {
-  const result = spawnSync(process.execPath, ['--experimental-transform-types', '--test', 'desktop/src/main/capability-dispatch.test.ts'], {
+  const result = spawnSync(process.execPath, ['--experimental-transform-types', '--test', 'clients/electron/src/main/capability-dispatch.test.ts'], {
     encoding: 'utf8',
   });
   if (result.status !== 0) {

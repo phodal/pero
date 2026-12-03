@@ -89,13 +89,13 @@ Chromium 与 UIKit WebView 显示同一修订。浏览器提交和 iPad 重开�
 - 2026-12-01，从 `86ae5b09` 加工作树中的 NSH 界面改动构建 Web 包。用 390 px 浏览器和独立的本地样例接口，查看浅色 Papers、明暗项目概览、列表行状态以及完成和运行中详情。确认两个项目可切换，Run 菜单能打开任务输入和事件，部分发布的 JSON 产物可打开并返回原 Run，从该 Run 返回概览。在宽窗确认保留项目侧栏和 Paper 入口。
 - 在 iPhone 17、iOS 27 模拟器上启动安装包，观察本地 Papers 的大标题和空库入口。随后用 NSH iOS 开发宿主及同一份界面在浅色和深色各跑一轮，输入样例连接信息，从 Overview 打开 Run，查看部分发布提示，打开 JSON 产物并返回原 Run 和 Overview。截图检查了 UIKit 标签栏选中态、分组列表和详情层级。模拟器使用本地样例接口，真机与生产账号待复验。
 - 更新任务优先的 Overview 后，在同一 iPhone 模拟器复拍明暗界面。置顶的运行中任务打开同一 Run 并显示最近活动。已结束的任务从近期列表打开，确认 Run details 可读、部分发布信息与文件预览可用，并可返回原处。仅返回终态任务时，概览无置顶入口，近期结果仍可打开。用 UIKit 菜单切到另一个项目，再从 Project apps 打开 Paper Agent。
-- `nsh check shell -- --allowImportingTsExtensions` 和现有 AppHost、Viewer 的 23 项测试通过。安装包使用 NSH 预构建 runner。
+- `nsh check clients/native-shell -- --allowImportingTsExtensions` 和现有 AppHost、Viewer 的 23 项测试通过。安装包使用 NSH 预构建 runner。
 
 ### #255 手机时间线与 SVG 稿
 
 - 在 iPhone 17、iOS 27 模拟器的 NSH 开发宿主使用本地样例连接，在深色和浅色下分别从概览打开运行中任务、查看最近活动、返回，再打开成功任务。成功状态、部分发布提示以及缺失的 `reference.csv` 可同时读到。打开 `results.json` 后可读到样例正文，也可检查来源摘要。关闭文件回到原 Run，再返回原项目。通过原生菜单切换到空项目并进入 Paper Agent。
 - 在应用内浏览器检查 390 px 深色和 320 px 浅色。深色下从运行时间线打开已结束任务，依次核对发布提示、JSON 正文、Run 摘要和返回位置，然后通过项目应用菜单打开 Paper Agent。320 px 浅色使用只有终态任务的样例，实际看过长标题换行、缺失文件提示和标签栏。这两项使用同源本地样例接口。
-- 项目概览和 Run 详情的[设计稿](../design-docs/mobile-research-workspace.md)均为独立 SVG。正式 Web 包与 iOS 模拟器包包含矢量天文台及七枚共享 SVG 图标。`nsh check shell` 和 AppHost、Viewer 的 23 项测试通过。
+- 项目概览和 Run 详情的[设计稿](../design-docs/mobile-research-workspace.md)均为独立 SVG。正式 Web 包与 iOS 模拟器包包含矢量天文台及七枚共享 SVG 图标。`nsh check clients/native-shell` 和 AppHost、Viewer 的 23 项测试通过。
 - 单独安装采用 NSH 预编译 UIKit runner 的模拟器包后，通过系统控件输入回环地址与样例令牌，从概览进入 Run 并打开 JSON。首次实拍发现文件正文被 WebView 以桌面宽度缩小；共享预览文档声明设备宽度后，重打包并在同一 iPhone、同一文件上确认正文以正常字号显示。Scientific Viewer 的类型检查和 37 项测试通过。此次未覆盖真机、生产账号或发行签名。
 
 ### 2026-12-02 书库、时间线和文件行
@@ -108,12 +108,12 @@ Chromium 与 UIKit WebView 显示同一修订。浏览器提交和 iPad 重开�
 
 ## 回归命令
 
-- 先运行 `node shell/prepare.mjs` 准备阅读器和 SVG 图标，再执行 `nsh check shell` 与 `nsh package shell --target web`。
-- `nsh package shell --target ios-simulator`，随后在 iPad 模拟器安装、启动。
+- 先运行 `node clients/native-shell/prepare.mjs` 准备阅读器和 SVG 图标，再执行 `nsh check clients/native-shell` 与 `nsh package clients/native-shell --target web`。
+- `nsh package clients/native-shell --target ios-simulator`，随后在 iPad 模拟器安装、启动。
 - PostgreSQL HTTP 集成测试使用 `go -C server test -race -count=1 ./internal/httpapi -run 'TestProtocolReadyCorpus|TestProductionServerKeepsAPaperAndARunReceipt|TestBrowserDispatchesRemoteResearch|TestRunDesktopHandoffAndEvidenceStayWithOriginalRun'`。
-- `node --test web/protocol-harness/dispatch.test.mjs web/protocol-harness/session-soft-fail.test.mjs scripts/ci/protocol-ready.test.mjs packages/app-sdk/test/capability-client.test.mjs`，18 项通过。
+- `node --test clients/web/protocol-harness/dispatch.test.mjs clients/web/protocol-harness/session-soft-fail.test.mjs scripts/ci/protocol-ready.test.mjs packages/app-sdk/test/capability-client.test.mjs`，18 项通过。
 
-[工作台运行步骤](../../shell/README.md) · [架构决策](../adr/0048-native-shell-research-workspace.md)
+[工作台运行步骤](../../clients/native-shell/README.md) · [架构决策](../adr/0048-native-shell-research-workspace.md)
 
 ## 共享项目 PDF 导入与重开
 

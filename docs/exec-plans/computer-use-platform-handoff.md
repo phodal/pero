@@ -66,10 +66,10 @@ v1 继续在每次尝试时消费观察，包括被拒绝的动作。采用 #44 
 
 ## 平台实现可以直接改什么
 
-- 主范围是各自 `use/computer/crates/computer-{macos,windows,linux}/`，
-  各自 fixture/e2e 和验收记录。装配依赖变更集中在 `use/computer/Cargo.toml`
+- 主范围是各自 `agent/use/computer/crates/computer-{macos,windows,linux}/`，
+  各自 fixture/e2e 和验收记录。装配依赖变更集中在 `agent/use/computer/Cargo.toml`
   与 `src/main.rs`。不要向 core/runtime 引入平台 SDK。
-- 驱动端口见 [DesktopDriver](../../use/computer/crates/computer-runtime/src/driver.rs)。
+- 驱动端口见 [DesktopDriver](../../agent/use/computer/crates/computer-runtime/src/driver.rs)。
   平台保存自己的 opaque snapshot，公共引用由 Pero 发行，原生句柄留在适配器。
 - 普通用户权限、后台输入、前台输入是不同验收场景；能力按
   action/delivery/addressing 广告。尚未实现的组合保留 `unsupported`。
@@ -80,7 +80,7 @@ v1 继续在每次尝试时消费观察，包括被拒绝的动作。采用 #44 
 
 ```sh
 node scripts/build/computer.mjs --test
-cargo clippy --manifest-path use/computer/Cargo.toml --locked --workspace --all-targets -- -D warnings
+cargo clippy --manifest-path agent/use/computer/Cargo.toml --locked --workspace --all-targets -- -D warnings
 node scripts/build/computer.mjs
 ```
 

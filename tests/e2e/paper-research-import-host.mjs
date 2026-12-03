@@ -38,7 +38,7 @@ if (cloneFixture) {
 const env = { ...process.env, PERO_DESKTOP_DATA_DIR: resolve(profile, 'desktop'), PERO_LOCALE: 'en', PERO_SETTINGS_PATH: settings,
   PERO_HISTORY_PATH: resolve(profile, 'sessions.jsonl'), PERO_AGENTS_FILE: agents, PERO_BUILTIN_APPS: 'paper-agent', PERO_REQUIRED_APPS: 'paper-agent', PERO_APP_INFRA_EMBED: '0' };
 delete env.ELECTRON_RUN_AS_NODE; delete env.PERO_APPS_ROOT;
-const launch = () => electron.launch({ args: [resolve(root, 'desktop')], cwd: root, env });
+const launch = () => electron.launch({ args: [resolve(root, 'clients/electron')], cwd: root, env });
 const seed = 'https://research.example.org/forecasting', errors = [], checks = [], assetRequests = [], payloads = {}, consoleErrors = [], researchResponses = [];
 let app, page;
 function observe(current) {

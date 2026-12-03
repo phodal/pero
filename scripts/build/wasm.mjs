@@ -26,7 +26,7 @@ for (const [pkg, artifact, folder] of [
   ['pero-content-worker', 'pero_content_worker', 'content-wasm'],
 ]) {
   await run('cargo', cargoArgs(['+nightly-2026-10-28', 'build', '--locked', ...(release ? ['--release'] : []), '-p', pkg, '--target', 'wasm32-unknown-unknown']));
-  const output = `${root}/web/src/${folder}`;
+  const output = `${root}/clients/web/src/${folder}`;
   mkdirSync(output, { recursive: true });
   await run(bindgen, [`${root}/target/wasm32-unknown-unknown/${release ? 'release' : 'debug'}/${artifact}.wasm`, '--target', 'web', '--out-dir', output]);
   if (release) {

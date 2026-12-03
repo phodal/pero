@@ -474,129 +474,129 @@ impl AssetSource for UiAssets {
             .and_then(UiIcon::lookup);
         Ok(match icon {
             Some(UiIcon::Settings) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/settings.svg"
+                "../../../clients/web/public/icons/settings.svg"
             ))),
             Some(UiIcon::Pin) => SelectedKitIcons.load("icons/pin.svg")?,
             Some(UiIcon::Microscope) => SelectedKitIcons.load("icons/microscope.svg")?,
             Some(UiIcon::FlaskConical) => SelectedKitIcons.load("icons/flask-conical.svg")?,
             Some(UiIcon::AlertCircle) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/alert-circle.svg"
+                "../../../clients/web/public/icons/alert-circle.svg"
             ))),
             Some(UiIcon::Database) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/database.svg"
+                "../../../clients/web/public/icons/database.svg"
             ))),
             Some(UiIcon::Languages) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/languages.svg"
+                "../../../clients/web/public/icons/languages.svg"
             ))),
             Some(UiIcon::Sun) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/sun.svg"
+                "../../../clients/web/public/icons/sun.svg"
             ))),
             Some(UiIcon::Moon) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/moon.svg"
+                "../../../clients/web/public/icons/moon.svg"
             ))),
             Some(UiIcon::CircleFilled) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/circle-filled.svg"
+                "../../../clients/web/public/icons/circle-filled.svg"
             ))),
             Some(UiIcon::CircleCheckFilled) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/circle-check-filled.svg"
+                "../../../clients/web/public/icons/circle-check-filled.svg"
             ))),
             Some(UiIcon::ArrowLeft) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/arrow-left.svg"
+                "../../../clients/web/public/icons/arrow-left.svg"
             ))),
             Some(UiIcon::Server) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/server.svg"
+                "../../../clients/web/public/icons/server.svg"
             ))),
             Some(UiIcon::Clock) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/clock.svg"
+                "../../../clients/web/public/icons/clock.svg"
             ))),
             Some(UiIcon::Copy) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/copy.svg"
+                "../../../clients/web/public/icons/copy.svg"
             ))),
             Some(UiIcon::LayoutList) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/layout-list.svg"
+                "../../../clients/web/public/icons/layout-list.svg"
             ))),
             Some(UiIcon::Folder) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/folder.svg"
+                "../../../clients/web/public/icons/folder.svg"
             ))),
             Some(UiIcon::Devices) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/devices.svg"
+                "../../../clients/web/public/icons/devices.svg"
             ))),
             Some(UiIcon::BrandGithub) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/brand-github.svg"
+                "../../../clients/web/public/icons/brand-github.svg"
             ))),
             Some(UiIcon::Search) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/search.svg"
+                "../../../clients/web/public/icons/search.svg"
             ))),
             Some(UiIcon::ChevronDown) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/chevron-down.svg"
+                "../../../clients/web/public/icons/chevron-down.svg"
             ))),
             Some(UiIcon::Plus) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/plus.svg"
+                "../../../clients/web/public/icons/plus.svg"
             ))),
             Some(UiIcon::Check) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/check.svg"
+                "../../../clients/web/public/icons/check.svg"
             ))),
             Some(UiIcon::FileCode) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/file-code.svg"
+                "../../../clients/web/public/icons/file-code.svg"
             ))),
             Some(UiIcon::Terminal) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/terminal.svg"
+                "../../../clients/web/public/icons/terminal.svg"
             ))),
             Some(UiIcon::ArrowRight) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/arrow-right.svg"
+                "../../../clients/web/public/icons/arrow-right.svg"
             ))),
             Some(UiIcon::ArrowUp) => SelectedKitIcons.load("icons/arrow-up.svg")?,
             Some(UiIcon::PlayerPause) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/player-pause.svg"
+                "../../../clients/web/public/icons/player-pause.svg"
             ))),
             Some(UiIcon::ExternalLink) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/external-link.svg"
+                "../../../clients/web/public/icons/external-link.svg"
             ))),
             Some(UiIcon::File) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/file-text.svg"
+                "../../../clients/web/public/icons/file-text.svg"
             ))),
             Some(UiIcon::Square) => SelectedKitIcons.load("icons/square.svg")?,
             Some(UiIcon::ChevronRight) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/chevron-right.svg"
+                "../../../clients/web/public/icons/chevron-right.svg"
             ))),
             Some(UiIcon::Lightbulb) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/lightbulb.svg"
+                "../../../clients/web/public/icons/lightbulb.svg"
             ))),
             Some(UiIcon::Shield) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/shield.svg"
+                "../../../clients/web/public/icons/shield.svg"
             ))),
             Some(UiIcon::Image) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/image.svg"
+                "../../../clients/web/public/icons/image.svg"
             ))),
             Some(UiIcon::Sparkles) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/sparkles.svg"
+                "../../../clients/web/public/icons/sparkles.svg"
             ))),
             Some(UiIcon::AiSparkles) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/ai-sparkles.svg"
+                "../../../clients/web/public/icons/ai-sparkles.svg"
             ))),
             Some(UiIcon::Code) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/code.svg"
+                "../../../clients/web/public/icons/code.svg"
             ))),
             Some(UiIcon::MessageCircle) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/message-circle.svg"
+                "../../../clients/web/public/icons/message-circle.svg"
             ))),
             Some(UiIcon::TextCursor) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/text-cursor.svg"
+                "../../../clients/web/public/icons/text-cursor.svg"
             ))),
             Some(UiIcon::Globe) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/globe.svg"
+                "../../../clients/web/public/icons/globe.svg"
             ))),
             Some(UiIcon::GitBranch) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/git-branch.svg"
+                "../../../clients/web/public/icons/git-branch.svg"
             ))),
             Some(UiIcon::X) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/x.svg"
+                "../../../clients/web/public/icons/x.svg"
             ))),
             Some(UiIcon::Refresh) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/refresh.svg"
+                "../../../clients/web/public/icons/refresh.svg"
             ))),
             Some(UiIcon::PlayerPlay) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/player-play.svg"
+                "../../../clients/web/public/icons/player-play.svg"
             ))),
             Some(UiIcon::LayoutGrid) => SelectedKitIcons.load("icons/layout-grid.svg")?,
             Some(UiIcon::GalleryHorizontal) => {
@@ -610,7 +610,7 @@ impl AssetSource for UiAssets {
             Some(UiIcon::PanelLeftOpen) => SelectedKitIcons.load("icons/panel-left-open.svg")?,
             Some(UiIcon::PanelLeftClose) => SelectedKitIcons.load("icons/panel-left-close.svg")?,
             Some(UiIcon::SidebarLeft) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/sidebar-left.svg"
+                "../../../clients/web/public/icons/sidebar-left.svg"
             ))),
             Some(UiIcon::Minus) => SelectedKitIcons.load("icons/minus.svg")?,
             Some(UiIcon::Maximize) => SelectedKitIcons.load("icons/maximize.svg")?,
@@ -640,7 +640,7 @@ impl AssetSource for UiAssets {
             Some(UiIcon::Dna) => SelectedKitIcons.load("icons/dna.svg")?,
             Some(UiIcon::RotateCcw) => SelectedKitIcons.load("icons/rotate-ccw.svg")?,
             Some(UiIcon::Dots) => Some(Cow::Borrowed(include_bytes!(
-                "../../../web/public/icons/dots.svg"
+                "../../../clients/web/public/icons/dots.svg"
             ))),
             Some(UiIcon::Info) => SelectedKitIcons.load("icons/info.svg")?,
             Some(UiIcon::LoaderCircle) => SelectedKitIcons.load("icons/loader-circle.svg")?,

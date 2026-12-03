@@ -29,10 +29,10 @@ else {
   const quote=value=>"'"+value.replace(/'/g,"'\\''")+"'";
   await writeFile(join(distribution,'bin',host),'#!/bin/sh\nexec '+[process.execPath,resolve(root,'tests/fixtures/app-use-host.mjs'),realHost,temp].map(quote).join(' ')+'\n',{mode:0o755});
 }
-await cp(resolve(root, 'web/dist'), join(distribution, 'web/chat'), { recursive: true });
-await build({ entryPoints: { product: resolve(root, 'desktop/src/main/product.ts'), 'product-preload': resolve(root, 'desktop/src/product/preload.ts') },
+await cp(resolve(root, 'clients/web/dist'), join(distribution, 'web/chat'), { recursive: true });
+await build({ entryPoints: { product: resolve(root, 'clients/electron/src/main/product.ts'), 'product-preload': resolve(root, 'clients/electron/src/product/preload.ts') },
   outdir: join(distribution, 'desktop/dist'), outExtension: { '.js': '.cjs' }, bundle: true, platform: 'node', format: 'cjs', external: ['electron'] });
-const script = await build({ entryPoints: [resolve(root, 'desktop/src/product/shell.ts')], bundle: true, platform: 'browser', format: 'iife', write: false });
+const script = await build({ entryPoints: [resolve(root, 'clients/electron/src/product/shell.ts')], bundle: true, platform: 'browser', format: 'iife', write: false });
 const style = productShellStyle(root);
 await writeFile(join(distribution, 'desktop/dist/product.html'), `<!doctype html><html><head><meta charset="utf-8"><style>${style}</style></head><body><script>${script.outputFiles[0].text}</script></body></html>`);
 await writeFile(join(distribution, 'package.json'), JSON.stringify({ main: 'desktop/dist/product.cjs' }));

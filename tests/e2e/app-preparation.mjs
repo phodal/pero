@@ -19,7 +19,7 @@ delete env.PERO_APP_PYTHON;
 delete env.PERO_APPS_ROOT;
 let app;
 const errors = [], events = [];
-const launch = () => electron.launch({ args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve(root, 'desktop')], cwd: root, env });
+const launch = () => electron.launch({ args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve(root, 'clients/electron')], cwd: root, env });
 try {
   app = await launch();
   let page = await app.firstWindow();

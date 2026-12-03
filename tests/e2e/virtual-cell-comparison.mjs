@@ -218,7 +218,7 @@ try {
   delete env.PERO_VIRTUAL_CELL_MODEL_URL;
   delete env.PERO_VIRTUAL_CELL_MODEL_TOKEN;
   const launch = async () => {
-    app = await electron.launch({ args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve(root, 'desktop')], cwd: root, env });
+    app = await electron.launch({ args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve(root, 'clients/electron')], cwd: root, env });
     page = await app.firstWindow();
     observe(page);
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1488, 1086));

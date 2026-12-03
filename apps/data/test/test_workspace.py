@@ -44,7 +44,7 @@ class InstalledCoreTests(unittest.TestCase):
                 shutil.copyfile(source, app / source.name)
             (app / '_core').mkdir()
             for name in ('dataset.py', 'view.py', 'chart_document.py'):
-                shutil.copyfile(root / 'harness/go/charts/python' / name, app / '_core' / name)
+                shutil.copyfile(root / 'agent/harness/go/charts/python' / name, app / '_core' / name)
             script = """import base64
 from catalog import Catalog, ImportFile
 from datasets import PreviewRequest

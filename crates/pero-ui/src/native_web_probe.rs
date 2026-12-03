@@ -39,7 +39,7 @@ impl Probe {
         cx: &mut Context<Self>,
     ) -> Self {
         let palettes: Palettes =
-            serde_json::from_str(include_str!("../../../web/src/theme.generated.json"))
+            serde_json::from_str(include_str!("../../../clients/web/src/theme.generated.json"))
                 .expect("palette");
         pero_theme::ResolvedAppearance::resolve(&Default::default(), false, &palettes).install(cx);
         let root = cx.new(|cx| Workbench::new(palettes, false, "en".into(), window, cx));
@@ -333,14 +333,14 @@ pub(crate) fn run() -> anyhow::Result<()> {
             cx.text_system()
                 .add_fonts(vec![
                     std::borrow::Cow::Borrowed(
-                        include_bytes!("../../../web/public/fonts/Workbench-regular.ttf")
+                        include_bytes!("../../../clients/web/public/fonts/Workbench-regular.ttf")
                             .as_slice(),
                     ),
                     std::borrow::Cow::Borrowed(
-                        include_bytes!("../../../web/public/fonts/Workbench-bold.ttf").as_slice(),
+                        include_bytes!("../../../clients/web/public/fonts/Workbench-bold.ttf").as_slice(),
                     ),
                     std::borrow::Cow::Borrowed(
-                        include_bytes!("../../../web/public/fonts/JetBrainsMono-Regular.ttf")
+                        include_bytes!("../../../clients/web/public/fonts/JetBrainsMono-Regular.ttf")
                             .as_slice(),
                     ),
                 ])

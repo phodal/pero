@@ -23,7 +23,7 @@ async function launch(base) {
   const env = { ...process.env, PERO_DESKTOP_DATA_DIR: resolve(scratch, 'profile'), PERO_SETTINGS_PATH: settings,
     PERO_HISTORY_PATH: resolve(scratch, 'history'), PERO_LOCALE: 'en', PERO_CLOUD_URL: base };
   for (const key of ['ELECTRON_RUN_AS_NODE', 'PERO_OPERATOR_TOKEN', 'PERO_CLIENT_TOKEN']) delete env[key];
-  app = await electron.launch({ args: [resolve(root, 'desktop')], cwd: root, env });
+  app = await electron.launch({ args: [resolve(root, 'clients/electron')], cwd: root, env });
   const page = await app.firstWindow(); page.on('pageerror', x => errors.push(x.message));
   const state = () => page.evaluate(() => window.peroDiagnostics ? JSON.parse(window.peroDiagnostics.snapshot()) : {});
   await expect.poll(async () => (await state()).ready, { timeout: 60_000 }).toBe(true);

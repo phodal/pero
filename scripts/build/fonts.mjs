@@ -9,7 +9,7 @@ import { prepareFontTools } from './fonttools.mjs';
 const manifestPath = join(root, 'scripts/build/fonts.manifest.json');
 const manifestBytes = await readFile(manifestPath);
 const manifest = JSON.parse(manifestBytes);
-const destination = join(root, 'web/public/fonts');
+const destination = join(root, 'clients/web/public/fonts');
 const cache = join(root, 'target/font-cache');
 const local = process.env.PERO_FONT_DIR ? resolve(process.env.PERO_FONT_DIR) : null;
 const kit = resolve(process.env.PERO_GPUI_KIT_PATH || join(root, '../../test/gpui-kit'));
@@ -20,7 +20,7 @@ const characters = new Set(Array.from({ length: 95 }, (_, i) => String.fromCodeP
 const scientificUnitCharacters = '°µμΩÅÅ¹²³·×÷±−';
 for (const character of scientificUnitCharacters) characters.add(character);
 for (const locale of ['en', 'zh-CN']) {
-  const catalog = JSON.parse(await readFile(join(root, `locales/${locale}.json`), 'utf8'));
+  const catalog = JSON.parse(await readFile(join(root, `resources/locales/${locale}.json`), 'utf8'));
   for (const value of Object.values(catalog)) for (const character of value) {
     if (character.codePointAt(0) >= 32) characters.add(character);
   }

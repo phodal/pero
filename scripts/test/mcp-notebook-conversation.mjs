@@ -16,7 +16,7 @@ import {notebookConversationProvider, notebookConversationPrompt, notebookInitia
   notebookContextPrompt, notebookContextAnswer} from '../../tests/fixtures/mcp-app/notebook-conversation-provider.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
-const html = resolve('desktop/dist/notebook-inspector.html');
+const html = resolve('clients/electron/dist/notebook-inspector.html');
 assert.equal(existsSync(html), true, 'Build Desktop so the registered inspector document exists');
 await promisify(execFile)(process.execPath, ['scripts/build/apps.mjs', '--app', 'notebook']);
 const sourceTools = resolve('apps/notebook/backend/pero_source_tools.py');
@@ -75,7 +75,7 @@ await writeFile(settings, JSON.stringify({chat_agent: 'notebook-conversation', a
 const logs = [], errors = [];
 let desktop, page;
 try {
-  desktop = await electron.launch({args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve('desktop')], cwd: root,
+  desktop = await electron.launch({args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve('clients/electron')], cwd: root,
     env: {...process.env, PERO_DESKTOP_DATA_DIR: join(home, 'profile'), PERO_SETTINGS_PATH: settings,
       PERO_HISTORY_PATH: join(home, 'history.jsonl'), PERO_AGENTS_FILE: agents, PERO_LOCALE: 'en'}});
   desktop.process().stderr?.on('data', data => logs.push(String(data)));
@@ -241,7 +241,7 @@ try {
   assert.equal(provider.calls.length, modelsBeforeRestart);
   await page.screenshot({path: join(evidence, 'notebook-history-closed-zh.png'), scale: 'css'});
   await desktop.close();
-  desktop = await electron.launch({args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve('desktop')], cwd: root,
+  desktop = await electron.launch({args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve('clients/electron')], cwd: root,
     env: {...process.env, PERO_DESKTOP_DATA_DIR: join(home, 'profile'), PERO_SETTINGS_PATH: settings,
       PERO_HISTORY_PATH: join(home, 'history.jsonl'), PERO_AGENTS_FILE: agents, PERO_LOCALE: 'zh-CN'}});
   desktop.process().stderr?.on('data', data => logs.push(String(data)));

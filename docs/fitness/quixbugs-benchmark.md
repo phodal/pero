@@ -2,7 +2,7 @@
 
 2026-11-04, macOS arm64, Python 3.9.6. Six fixed programs from
 [QuixBugs](https://github.com/jkoppel/QuixBugs) were repaired through the real
-ACP agent using the [tracked runner](../../harness/tools/benchmark/quixbugs.md).
+ACP agent using the [tracked runner](../../agent/harness/tools/benchmark/quixbugs.md).
 All six first submissions passed their 46 unchanged official tests. This is a
 small algorithm-repair diagnostic, with the coverage and procedure limits below.
 Three additional repairs and a Polyglot React rerun are recorded in the separate

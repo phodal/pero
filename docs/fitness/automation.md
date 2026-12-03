@@ -138,7 +138,7 @@ cargo test -p pero-contracts automation
 cargo test -p pero-host automation
 cargo build -p pero-host
 node tests/runtime/automation.mjs
-node --test web/src/automation-model.test.ts tests/contracts/automation.test.mjs
+node --test clients/web/src/automation-model.test.ts tests/contracts/automation.test.mjs
 ```
 
 The store tests cover rollback/no ACK, competing owner, immutable input integrity,

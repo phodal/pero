@@ -13,7 +13,7 @@ export const acceptancePaths = Object.freeze({
     "Cargo.toml",
     "Cargo.lock",
     "scripts/cargo.mjs",
-    "harness/go/**",
+    "agent/harness/go/**",
     "server/**",
     ".github/workflows/acceptance.yml",
     "scripts/ci/acceptance-scope.mjs",

@@ -16,7 +16,7 @@ const env = { ...process.env, PERO_DESKTOP_DATA_DIR: resolve(profile, 'desktop')
   PERO_HISTORY_PATH: resolve(profile, 'history.jsonl'), PERO_AGENTS_FILE: resolve(profile, 'agents.json') };
 delete env.ELECTRON_RUN_AS_NODE;
 const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
-const app = await electron.launch({ args: ['--use-mock-keychain', resolve(root, 'desktop')], cwd: root, env });
+const app = await electron.launch({ args: ['--use-mock-keychain', resolve(root, 'clients/electron')], cwd: root, env });
 let page;
 let phase = 'start';
 const errors = [];

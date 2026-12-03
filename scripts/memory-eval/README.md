@@ -18,9 +18,9 @@ git clone --depth 1 --branch v1.20.0 https://github.com/Gentleman-Programming/en
 git -C test-results/issue-161/vendor/engram rev-parse HEAD
 # Required: ba9e46ced152c37a7cb9e576153c41995873e2fc
 (cd test-results/issue-161/vendor/engram && GOWORK=off go build -trimpath -ldflags='-X main.version=1.20.0' -o ../../engram ./cmd/engram)
-GOWORK=off go -C harness/go build -trimpath -o ../../test-results/issue-161/search-files ../../scripts/memory-eval/search.go
+GOWORK=off go -C agent/harness/go build -trimpath -o ../../../test-results/issue-161/search-files ../../../scripts/memory-eval/search.go
 python3.12 -m unittest discover -s scripts/memory-eval -p 'test_*.py' -v
-GOWORK=off go -C harness/go test -race -count=1 ./fstools ./nativetools
+GOWORK=off go -C agent/harness/go test -race -count=1 ./fstools ./nativetools
 python3.12 scripts/memory-eval/evaluate.py --engram test-results/issue-161/engram --search-binary test-results/issue-161/search-files --output test-results/issue-161/replay-a
 python3.12 scripts/memory-eval/evaluate.py --engram test-results/issue-161/engram --search-binary test-results/issue-161/search-files --output test-results/issue-161/replay-b
 python3.12 scripts/memory-eval/check_results.py test-results/issue-161/replay-a/report.json test-results/issue-161/replay-b/report.json

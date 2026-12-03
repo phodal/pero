@@ -6,7 +6,7 @@ import { build } from 'esbuild';
 import { Product } from '../../packages/product/product.ts';
 
 const bundled = await build({
-  entryPoints: ['desktop/src/product/shell.ts'], bundle: true, write: false, format: 'iife',
+  entryPoints: ['clients/electron/src/product/shell.ts'], bundle: true, write: false, format: 'iife',
   plugins: [{ name: 'product-ports', setup(build) {
     build.onResolve({ filter: /.*/ }, args => {
       if (args.kind === 'entry-point' || args.path === '../../../web/src/mcp-settings-bridge') return;
@@ -117,7 +117,7 @@ for (const panel of ['main', 'detail']) {
   test(`App link opens its requested panel through the Product bridge: ${panel}`, async () => {
     const fixture = await shell(true);
     const product = Product.parse({ schemaVersion: 1, id: 'com.pero.fixture', name: 'Fixture', version: '1.0.0', shell: 'app', apps: ['fixture', 'other'], entry: { app: 'fixture', panel: 'main' }, python: 'system' });
-    const preload = await build({ entryPoints: ['desktop/src/product/preload.ts'], bundle: true, write: false, format: 'cjs', external: ['electron'] });
+    const preload = await build({ entryPoints: ['clients/electron/src/product/preload.ts'], bundle: true, write: false, format: 'cjs', external: ['electron'] });
     let bridge;
     runInNewContext(preload.outputFiles[0].text, { require: () => ({
       contextBridge: { exposeInMainWorld: (_, value) => { bridge = value; } },

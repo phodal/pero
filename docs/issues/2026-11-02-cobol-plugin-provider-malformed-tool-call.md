@@ -9,7 +9,7 @@ date: 2026-11-02
 During the owner-built Point COBOL analysis App verification, one independent
 `deepseek-flash` reject-path run ended with
 `MALFORMED_RESPONSE: tool arguments must be a JSON object`.
-The provider adapter rejected it at `harness/go/providers/openai/stream.go`; this
+The provider adapter rejected it at `agent/harness/go/providers/openai/stream.go`; this
 does not establish a Point domain or App receipt failure. No validation was relaxed.
 
 The failed run preceded event capture in the migration driver, so its raw provider

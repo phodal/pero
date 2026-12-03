@@ -24,7 +24,7 @@ test('DesktopApps.serve forwards protocol-ready agent envelopes to agentrun', as
     const appsBundle = join(dir, 'desktop-apps.cjs');
     buildSync({
       absWorkingDir: root,
-      entryPoints: [resolve(root, 'desktop/src/main/apps.ts')],
+      entryPoints: [resolve(root, 'clients/electron/src/main/apps.ts')],
       outfile: appsBundle,
       bundle: true,
       platform: 'node',

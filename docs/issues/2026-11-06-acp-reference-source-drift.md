@@ -8,7 +8,7 @@ date: 2026-11-06
 
 PR #139 merge CI run `42189089741`, job `127796391822`, extracts fourteen
 selected official DSH references and rejects three source receipts. The merged
-master adds opt-in session-title generation in `harness/go/acp/prompt.go` and
+master adds opt-in session-title generation in `agent/harness/go/acp/prompt.go` and
 its configuration in `server.go`, changing both files' hashes. The mapping
 still pins their earlier bytes. This is source-admission failure, not evidence
 of changed prompt cancellation or settlement behavior.
@@ -34,7 +34,7 @@ restores source admission for review and does not establish semantic parity.
 PR #217 head `c1bea070b` fails DSH AST CI job `131756063448`: fifteen
 selected pairs extract and two are unavailable. Both unavailable selectors
 (`mcp-tool-capability` and `mcp-structured-output-gap`) pin the containing file
-`harness/go/mcp/tools.go`; no ACP prompt/server receipt is stale this time.
+`agent/harness/go/mcp/tools.go`; no ACP prompt/server receipt is stale this time.
 
 Commit `fef46c64f` adds the declaring Tool resource URI/generation and captures
 the original MCP App result in `buildMCPAudienceTools`. It changes the file hash

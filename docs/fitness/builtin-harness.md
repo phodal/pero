@@ -5,7 +5,7 @@ date: 2026-10-30
 
 # Built-in DeepSeek harness
 
-Desktop registers `harness/go/cmd/pero-agent-acp` as `pero`, first in the built-in
+Desktop registers `agent/harness/go/cmd/pero-agent-acp` as `pero`, first in the built-in
 registry. Saved `chat_agent` preferences still win. The Agent launches a compiled
 Go executable, with the chosen conversation workspace, ACP approval, native file
 tools, Unix shell, workspace instructions and todos. The generic explicit

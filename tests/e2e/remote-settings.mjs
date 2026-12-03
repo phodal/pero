@@ -54,7 +54,7 @@ async function launch(withEnvironment = false) {
   for (const key of ['ELECTRON_RUN_AS_NODE', 'PERO_CLOUD_URL', 'PERO_CLIENT_TOKEN', 'PERO_OPERATOR_TOKEN']) delete env[key];
   if (withEnvironment) { env.PERO_CLOUD_URL = base; env.PERO_OPERATOR_TOKEN = operatorToken; }
   // Match npm's Desktop workspace launch, where the shell cwd is desktop/.
-  app = await electron.launch({ args: [resolve(root, 'desktop')], cwd: resolve(root, 'desktop'), env });
+  app = await electron.launch({ args: [resolve(root, 'clients/electron')], cwd: resolve(root, 'clients/electron'), env });
   const page = await app.firstWindow();
   page.on('pageerror', error => errors.push(error.message));
   const state = () => page.evaluate(() => window.peroDiagnostics ? JSON.parse(window.peroDiagnostics.snapshot()) : { ready: false });

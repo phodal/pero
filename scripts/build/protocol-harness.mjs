@@ -3,10 +3,10 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
-const output = new URL('../../web/protocol-harness/page.generated.mjs', import.meta.url);
+const output = new URL('../../clients/web/protocol-harness/page.generated.mjs', import.meta.url);
 const { outputFiles: [page] } = await build({
   absWorkingDir: root,
-  entryPoints: ['web/protocol-harness/page.mjs'],
+  entryPoints: ['clients/web/protocol-harness/page.mjs'],
   bundle: true,
   format: 'esm',
   platform: 'browser',

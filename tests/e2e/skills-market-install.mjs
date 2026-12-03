@@ -24,7 +24,7 @@ let app,page,frame;
 const errors=[];
 const installed=async()=>JSON.parse(await readFile(resolve(profile,'skill-market/state.json'),'utf8')).items;
 async function open(){
-  app=await electron.launch({args:[...(process.platform==='darwin'?['--use-mock-keychain']:[]),resolve(root,'desktop')],cwd:root,env});
+  app=await electron.launch({args:[...(process.platform==='darwin'?['--use-mock-keychain']:[]),resolve(root,'clients/electron')],cwd:root,env});
   page=await app.firstWindow();page.on('pageerror',error=>errors.push(error.message));
   await page.waitForFunction(()=>window.peroDiagnostics&&!document.getElementById('loading'),undefined,{timeout:60000});
   await expect.poll(async()=>JSON.parse(await page.evaluate(()=>window.peroDiagnostics.snapshot())).apps?.some(item=>item.name==='connectors'),{timeout:30000}).toBe(true);

@@ -2,7 +2,7 @@
  * Opt-in: dispatch protocol-ready agent envelopes through a real Electron
  * process that registers production DesktopApps.serve on pero-app.
  * Fake only the Host / agentrun boundary. CI proof of the same adapter is
- * desktop/src/main/capability-dispatch.test.ts (via capability-dispatch.test.mjs).
+ * clients/electron/src/main/capability-dispatch.test.ts (via capability-dispatch.test.mjs).
  *
  *   node scripts/ci/protocol-ready-electron-shell.mjs
  */
@@ -23,7 +23,7 @@ const appsBundle = join(runDir, 'desktop-apps.cjs');
 
 buildSync({
   absWorkingDir: root,
-  entryPoints: [resolve(root, 'desktop/src/main/apps.ts')],
+  entryPoints: [resolve(root, 'clients/electron/src/main/apps.ts')],
   outfile: appsBundle,
   bundle: true,
   platform: 'node',
@@ -58,7 +58,7 @@ async function run() {
       data: { ok: true, value: { state: 'queued' } },
     });
   }, () => { throw new Error('Private Host result was published'); }, async () => undefined);
-  // Production registration: same adapter as desktop/src/main/index.ts / product.ts.
+  // Production registration: same adapter as clients/electron/src/main/index.ts / product.ts.
   protocol.handle('pero-app', request => apps.serve(request));
   const corpus = JSON.parse(readFileSync(${JSON.stringify(resolve(root, 'protocol/fixtures/protocol-ready/corpus.json'))}, 'utf8'));
   const cases = corpus.dispatch.filter(item => item.id === 'agent-status' || item.id === 'agent-start-stays-local');

@@ -43,7 +43,7 @@ const focus=async()=>{await frames();const t=await terminal(),b=t.tabs[t.active]
 const command=async command=>{await focus();await page.keyboard.type(command);await page.keyboard.press('Enter');};
 const shot=async name=>{await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));await page.screenshot({path:resolve(out,name)});};
 try {
- desktop=await electron.launch({args:[...(process.platform==='darwin'?['--use-mock-keychain']:[]),resolve(root,'desktop')],cwd:root,env});page=await desktop.firstWindow();page.on('pageerror',e=>errors.push(e.message));
+ desktop=await electron.launch({args:[...(process.platform==='darwin'?['--use-mock-keychain']:[]),resolve(root,'clients/electron')],cwd:root,env});page=await desktop.firstWindow();page.on('pageerror',e=>errors.push(e.message));
  await page.waitForFunction(()=>window.peroDiagnostics&&JSON.parse(window.peroDiagnostics.snapshot()).connected,undefined,{timeout:60000});
  // The wide toolbar renders one destination per resource; the narrow band
  // collapses them into a menu, so open wide before entering through it.

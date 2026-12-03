@@ -58,7 +58,7 @@ window.sdk={surfaceRef,update(theme,locale){applyMcpAppTheme({theme,locale});con
 mountMcpApp(document.querySelector('#raw'),resource('raw'),window.adapters.raw,context,{hostInfo:{name:'Direct Host adapter',version:'1.0.0'},size})
   .then(runtime=>{window.sdk.raw=runtime;render();window.sdkReady=true;});
 `,'sdk-host');
-const sandbox=await build({entryPoints:[resolve(root,'web/src/mcp/sandbox.ts')],write:false,bundle:true,platform:'browser',format:'iife',target:'es2022'});
+const sandbox=await build({entryPoints:[resolve(root,'clients/web/src/mcp/sandbox.ts')],write:false,bundle:true,platform:'browser',format:'iife',target:'es2022'});
 const resources=new Map();let hostOrigin='',proxyOrigin='';
 const proxyServer=createServer((request,response)=>{
   const url=new URL(request.url,proxyOrigin);

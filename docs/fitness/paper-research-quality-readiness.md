@@ -212,7 +212,7 @@ produced the expected non-ready report.
   CI now runs these offline Node checks and the nine Python scoring contracts;
   it never enables live inference or injects a provider credential.
 - Root `npm run check` fails at TypeScript because
-  `web/src/reader-wasm/pero_reader_web` has not been generated in this checkout.
+  `clients/web/src/reader-wasm/pero_reader_web` has not been generated in this checkout.
   The subsequent generated-file checks did not run. No replacement declarations
   were fabricated to make the aggregate pass.
 

@@ -15,13 +15,14 @@ await writeFile(settings, JSON.stringify({ other: { retained: true } }));
 // Keep this test's runtime independent of concurrent local builds.
 const runtime = resolve(temp, 'runtime');
 await mkdir(resolve(runtime, 'target/debug'), {recursive:true});
-await cp(resolve(root,'desktop/dist'),resolve(runtime,'desktop/dist'),{recursive:true});
-await cp(resolve(root,'desktop/package.json'),resolve(runtime,'desktop/package.json'));
+await cp(resolve(root,'clients/electron/dist'),resolve(runtime,'clients/electron/dist'),{recursive:true});
+await cp(resolve(root,'clients/electron/package.json'),resolve(runtime,'clients/electron/package.json'));
 for (const name of ['pero-host','pero-agent-acp','pero-computer']) {
   const executable = name + (process.platform === 'win32' ? '.exe' : '');
   await cp(resolve(root,'target/debug',executable),resolve(runtime,'target/debug',executable));
 }
-for (const name of ['web','apps','node_modules']) await symlink(resolve(root,name),resolve(runtime,name),process.platform === 'win32' ? 'junction' : 'dir');
+await mkdir(resolve(runtime, 'clients'), { recursive: true });
+for (const name of ['clients/web','apps','node_modules']) await symlink(resolve(root,name),resolve(runtime,name),process.platform === 'win32' ? 'junction' : 'dir');
 const key = 'fixture-harness-settings-key';
 const requests = [];
 const server = createServer(async (req, res) => {
@@ -37,7 +38,7 @@ const errors = [];
 const state = () => page.evaluate(() => window.peroDiagnostics ? JSON.parse(window.peroDiagnostics.snapshot()) : {});
 const frames = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
 async function launch() {
-  app = await electron.launch({ args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve(runtime, 'desktop')], cwd: runtime,
+  app = await electron.launch({ args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve(runtime, 'clients/electron')], cwd: runtime,
     env: { ...process.env, PERO_DESKTOP_DATA_DIR: resolve(temp, 'profile'), PERO_SETTINGS_PATH: settings, PERO_HISTORY_PATH: resolve(temp, 'history.jsonl'), PERO_LOCALE: 'en', PERO_ENV_FILE: resolve(root,'.env') } });
   page = await app.firstWindow(); page.on('pageerror', e => { errors.push(e.message); console.error('renderer:', e.message); });
   page.on('console', m => { if (m.type() === 'error') console.error('console:', m.text()); });

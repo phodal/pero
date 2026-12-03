@@ -11,12 +11,12 @@ filegroup(
     name = "protocol_ready_harness",
     srcs = [
         "protocol/fixtures/protocol-ready/corpus.json",
-        "web/protocol-harness/index.html",
-        "web/protocol-harness/page.generated.mjs",
-        "web/protocol-harness/session.mjs",
-        "web/protocol-harness/session.test.mjs",
-        "web/protocol-harness/session-soft-fail.test.mjs",
-        "web/protocol-harness/dispatch.test.mjs",
+        "clients/web/protocol-harness/index.html",
+        "clients/web/protocol-harness/page.generated.mjs",
+        "clients/web/protocol-harness/session.mjs",
+        "clients/web/protocol-harness/session.test.mjs",
+        "clients/web/protocol-harness/session-soft-fail.test.mjs",
+        "clients/web/protocol-harness/dispatch.test.mjs",
         "packages/app-sdk/src/host-client/capability-client.ts",
         "packages/app-sdk/src/host-client/device-files.ts",
         "packages/app-sdk/src/host-client/resource-read.ts",
@@ -67,7 +67,7 @@ js_run_binary(
 diff_test(
     name = "theme_check",
     size = "small",
-    file1 = "web/src/theme.generated.json",
+    file1 = "clients/web/src/theme.generated.json",
     file2 = ":generated/theme/theme.generated.json",
 )
 
@@ -122,8 +122,8 @@ js_test(
     size = "small",
     entry_point = "scripts/check/locales.mjs",
     data = _SCRIPT_LIBS + _LOCALE_SOURCES + [
-        "locales/en.json",
-        "locales/zh-CN.json",
+        "resources/locales/en.json",
+        "resources/locales/zh-CN.json",
     ],
     args = ["--root", "."] + ["--source=" + source for source in _LOCALE_SOURCES],
 )

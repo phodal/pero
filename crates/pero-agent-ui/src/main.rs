@@ -167,9 +167,9 @@ fn main() -> anyhow::Result<()> {
         gpui_kit::init(cx);
         cx.text_system()
             .add_fonts(vec![
-                std::borrow::Cow::Borrowed(include_bytes!("../../../web/public/fonts/Inter-Regular.ttf").as_slice()),
-                std::borrow::Cow::Borrowed(include_bytes!("../../../web/public/fonts/Workbench-regular.ttf").as_slice()),
-                std::borrow::Cow::Borrowed(include_bytes!("../../../web/public/fonts/Workbench-bold.ttf").as_slice()),
+                std::borrow::Cow::Borrowed(include_bytes!("../../../clients/web/public/fonts/Inter-Regular.ttf").as_slice()),
+                std::borrow::Cow::Borrowed(include_bytes!("../../../clients/web/public/fonts/Workbench-regular.ttf").as_slice()),
+                std::borrow::Cow::Borrowed(include_bytes!("../../../clients/web/public/fonts/Workbench-bold.ttf").as_slice()),
             ])
             .expect("agent gallery fonts");
         let options = WindowOptions {

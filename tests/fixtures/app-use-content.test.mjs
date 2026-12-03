@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { test } from 'node:test';
-import { ContentArtifacts } from '../../desktop/src/main/content-artifacts.ts';
+import { ContentArtifacts } from '../../clients/electron/src/main/content-artifacts.ts';
 import { ContentRead } from '../../packages/content-source/index.ts';
 import { appUseContent } from './app-use-content.mjs';
 

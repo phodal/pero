@@ -17,7 +17,7 @@ await writeFile(agents,JSON.stringify([{id:'questions',name:'Structured question
 await writeFile(resolve(temp,'settings.json'),JSON.stringify({chat_agent:'questions'}));
 const env={...process.env,PERO_DESKTOP_DATA_DIR:resolve(temp,'profile'),PERO_SETTINGS_PATH:resolve(temp,'settings.json'),PERO_HISTORY_PATH:resolve(temp,'sessions.jsonl'),PERO_LOCALE:'en',PERO_AGENTS_FILE:agents};
 delete env.ELECTRON_RUN_AS_NODE;
-const app=await electron.launch({args:[...(process.platform==='darwin'?['--use-mock-keychain']:[]),resolve(root,'desktop')],cwd:root,env});
+const app=await electron.launch({args:[...(process.platform==='darwin'?['--use-mock-keychain']:[]),resolve(root,'clients/electron')],cwd:root,env});
 const errors=[];
 try {
     const page=await app.firstWindow();

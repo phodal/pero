@@ -17,7 +17,7 @@ try {
   await writeFile(settings, JSON.stringify({chat_agent: 'fixture', workbench: {
     projects: [{workspace, project_id: 'team'}],
   }}));
-  app = await electron.launch({cwd: root, args: ['--use-mock-keychain', resolve(root, 'desktop')],
+  app = await electron.launch({cwd: root, args: ['--use-mock-keychain', resolve(root, 'clients/electron')],
     env: {...fixture.env, PERO_CLOUD_URL: url, PERO_CLIENT_TOKEN: client.token, PERO_LOCALE: 'en',
       PERO_DESKTOP_DATA_DIR: resolve(temp, 'desktop'), PERO_HISTORY_PATH: resolve(temp, 'history.jsonl'),
       PERO_AGENTS_FILE: agents, PERO_SETTINGS_PATH: settings}});

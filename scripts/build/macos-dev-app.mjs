@@ -16,6 +16,6 @@ content = content.replace('<string>com.github.Electron</string>', '<string>com.o
   .replace('</dict>\n</plist>', `<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>Pero Desktop</string><key>CFBundleURLSchemes</key><array><string>pero</string></array></dict></array></dict>\n</plist>`);
 writeFileSync(plist, content);
 const app = resolve(output, 'Contents/Resources/app');
-if (!existsSync(app)) symlinkSync(resolve(root, 'desktop'), app, 'dir');
+if (!existsSync(app)) symlinkSync(resolve(root, 'clients/electron'), app, 'dir');
 execFileSync('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', output], { stdio: 'pipe' });
 console.log(output);

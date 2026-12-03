@@ -106,7 +106,7 @@ node scripts/build/scientific-runtime.mjs
 node scripts/build/source-parsers.mjs
 npm run check
 node --test packages/app-sdk/test/environments.test.mjs
-node --experimental-strip-types --test desktop/src/main/environment-inspection.test.ts
+node --experimental-strip-types --test clients/electron/src/main/environment-inspection.test.ts
 node scripts/cargo.mjs test -p pero-runtime environment
 node scripts/cargo.mjs test -p pero-host
 node scripts/build/apps.mjs --app environments

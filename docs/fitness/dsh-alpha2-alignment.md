@@ -26,7 +26,7 @@ Pero checkout root on a development machine:
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 npm install --prefix "$scratch" --ignore-scripts --no-audit --no-fund @deepseek-ai/dsh@0.2.3-alpha.2
-go -C harness/go build -o "$scratch/pero-agent-acp" ./cmd/pero-agent-acp
+go -C agent/harness/go build -o "$scratch/pero-agent-acp" ./cmd/pero-agent-acp
 node scripts/harness/compare-acp-alpha2.mjs \
   "$scratch/node_modules/@deepseek-ai/dsh/package.json" "$scratch/pero-agent-acp"
 ```
@@ -433,7 +433,7 @@ selected by default. The fixture checks the recent synthetic PDF
 reference survives compaction with the original event sequence, attachment
 ID, file name and byte count. No file was resolved, sent or uploaded.
 
-Run `go -C harness/go test -race ./harness -run TestCompactionRouteAndRetainedSource -count=5`.
+Run `go -C agent/harness/go test -race ./harness -run TestCompactionRouteAndRetainedSource -count=5`.
 This verifies the local Go adapter and durable receipts; the DSH behavior
 was checked against the pinned implementation and upstream tests, not
 against a live provider or a second run of the upstream suite.

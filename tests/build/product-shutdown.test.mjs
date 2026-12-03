@@ -8,7 +8,7 @@ import { runInNewContext } from 'node:vm';
 import { build } from 'esbuild';
 
 const bundled = await build({
-  entryPoints: ['desktop/src/main/product.ts'], bundle: true, write: false, format: 'cjs', platform: 'node',
+  entryPoints: ['clients/electron/src/main/product.ts'], bundle: true, write: false, format: 'cjs', platform: 'node',
   plugins: [{ name: 'product-ports', setup(build) {
     build.onResolve({ filter: /.*/ }, args => args.kind === 'entry-point' || args.path.startsWith('node:') ? undefined : { path: args.path, namespace: 'ports' });
     build.onLoad({ filter: /.*/, namespace: 'ports' }, () => ({ contents: `

@@ -154,7 +154,7 @@ not configured. Setup and invocation instructions live in [Bazel quality gates](
 3. `npm test`: Rust tests for `pero-contracts`, `pero-runtime`, `pero-host`, `pero-chat-ui`, `pero-chat-web`, `pero-ui`, and `pero-worker`, including the ACP lifecycle cases in `tests/runtime/`.
 4. `npm run test:contracts`: every Host stdio JSONL line against the Host and Computer Use extension schemas.
 5. `npm run test:e2e`: real Electron against the ACP fixture. Workbench session behavior, then the tool-call matrix.
-6. `npm run test:i18n`: shared catalogs in real Electron, including live switching, persistence after restart, native menus, and untranslated user content. Source rules are in [locales/README.md](../../locales/README.md).
+6. `npm run test:i18n`: shared catalogs in real Electron, including live switching, persistence after restart, native menus, and untranslated user content. Source rules are in [resources/locales/README.md](../../resources/locales/README.md).
 7. `cd server && go test ./...`: control-plane tests. PostgreSQL cases skip without `PERO_TEST_DATABASE_URL`. See [server/README.md](../../server/README.md).
 8. `npm run test:github`: opt-in shared-client flow with a read-only GitHub fixture, real Go/PostgreSQL, two Electron clients and an independent ACP Worker. Requires `PERO_TEST_DATABASE_URL` and the same development builds as `test:remote`.
 9. `npm run test:community`: Go/PostgreSQL and Chromium verification of publication, OAuth fixtures, Worker ownership, claims, review/scoring and source changes. Requires `PERO_TEST_DATABASE_URL`; set `PERO_CHROMIUM_PATH` to an installed Chromium executable when Playwright's browser is unavailable.
@@ -174,7 +174,7 @@ Connector screenshots/results are in `test-results/connector/fixture/` and
 `test-results/connector/live/`; saved-connection evidence is in
 `test-results/remote-settings/`. The service remains local in both connector modes:
 these checks do not deploy openpero.com. Desktop connection setup is in
-[desktop/README.md](../../desktop/README.md#remote-tasks); repository and ROADMAP
+[clients/electron/README.md](../../clients/electron/README.md#remote-tasks); repository and ROADMAP
 configuration is in [server/README.md](../../server/README.md#github-issue-intake).
 
 First-run connection and local execution: [local-execution.md](local-execution.md).

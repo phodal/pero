@@ -59,7 +59,7 @@ if (process.env.PERO_PAPER_HOST_APPROVAL_DBUS !== '1') {
     await mkdir(out, { recursive: true });
     // Static production preload is built by the existing Desktop build. Never
     // generate a test preload or change the production window's IPC boundary.
-    await copyFile(resolve(root, 'desktop/dist/reproduction-approval-preload.cjs'), join(temporary, 'reproduction-approval-preload.cjs'));
+    await copyFile(resolve(root, 'clients/electron/dist/reproduction-approval-preload.cjs'), join(temporary, 'reproduction-approval-preload.cjs'));
     await build({
       stdin: { contents: `
         import { app, BrowserWindow } from 'electron';

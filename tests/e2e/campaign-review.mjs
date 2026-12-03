@@ -34,7 +34,7 @@ async function click(key, isCurrent) {
 
 async function openCampaign(saved) {
   app = await electron.launch({
-    args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve(root, 'desktop')],
+    args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve(root, 'clients/electron')],
     cwd: root,
     env: { ...process.env, PERO_DESKTOP_DATA_DIR: profile, PERO_SETTINGS_PATH: join(profile, 'settings.json'),
       PERO_HISTORY_PATH: join(profile, 'history.jsonl'), PERO_CLOUD_URL: origin,

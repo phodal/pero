@@ -9,7 +9,7 @@ const root = resolve(import.meta.dirname, '../..');
 const copy = mkdtempSync(join(tmpdir(), 'pero-computer-source-'));
 try {
   // Copy the real manifests and sources; retain workspace dependency inheritance.
-  for (const path of ['Cargo.toml', 'use/computer', 'crates/pero-contracts', 'locales', 'scripts/build/computer.mjs', 'tests/contracts/computer-use.json', 'tests/contracts/computer-platforms.json']) {
+  for (const path of ['Cargo.toml', 'agent/use/computer', 'crates/pero-contracts', 'resources/locales', 'scripts/build/computer.mjs', 'tests/contracts/computer-use.json', 'tests/contracts/computer-platforms.json']) {
     const destination = join(copy, path);
     mkdirSync(resolve(destination, '..'), { recursive: true });
     cpSync(join(root, path), destination, { recursive: true, filter: path => !['target', '.git'].includes(basename(path)) });
@@ -19,9 +19,9 @@ try {
     // Delete both Point implementations. Only the executable composition manifest
     // changes; core/runtime/Linux manifests and sources remain byte-for-byte copies.
     for (const path of ['vendor', 'crates/computer-macos', 'crates/computer-windows']) {
-      rmSync(join(copy, 'use/computer', path), { recursive: true, force: true });
+      rmSync(join(copy, 'agent/use/computer', path), { recursive: true, force: true });
     }
-    const manifest = join(copy, 'use/computer/Cargo.toml');
+    const manifest = join(copy, 'agent/use/computer/Cargo.toml');
     let cargo = readFileSync(manifest, 'utf8');
     for (const platform of ['macos', 'windows']) {
       const block = `[target.'cfg(target_os = "${platform}")'.dependencies]\ncomputer-${platform} = { path = "crates/computer-${platform}" }\n\n`;
@@ -44,8 +44,8 @@ try {
   if (process.argv.includes('--linux-only')) {
     // Removing implementations changes the composition graph. Let Cargo prune
     // only this temporary lockfile, then verify registry versions stayed pinned.
-    const manifest = join(copy, 'use/computer/Cargo.toml');
-    const locked = readFileSync(join(copy, 'use/computer/Cargo.lock'), 'utf8');
+    const manifest = join(copy, 'agent/use/computer/Cargo.toml');
+    const locked = readFileSync(join(copy, 'agent/use/computer/Cargo.lock'), 'utf8');
     const metadata = JSON.parse(execFileSync('cargo', ['metadata', '--manifest-path', manifest, '--format-version', '1'], { cwd: copy, env, encoding: 'utf8' }));
     for (const pkg of metadata.packages.filter(pkg => pkg.source?.startsWith('registry+'))) {
       assert.ok(locked.includes(`name = "${pkg.name}"\nversion = "${pkg.version}"\nsource = "${pkg.source}"`), `Registry dependency changed: ${pkg.name} ${pkg.version}`);

@@ -13,7 +13,7 @@ const agents=resolve(temp,'agents.json');await writeFile(agents,JSON.stringify([
 await writeFile(resolve(temp,'settings.json'),JSON.stringify({chat_agent:'fixture'}));
 const env={...process.env,PERO_DESKTOP_DATA_DIR:resolve(temp,'profile'),PERO_LOCALE:'zh-CN',PERO_SETTINGS_PATH:resolve(temp,'settings.json'),PERO_HISTORY_PATH:resolve(temp,'sessions.jsonl'),PERO_AGENTS_FILE:agents};delete env.ELECTRON_RUN_AS_NODE;
 // No real credentials in this fixture; macOS must not prompt for the user's keychain.
-const args=[...(process.platform==='darwin'?['--use-mock-keychain']:[]),...(packaged?[]:[resolve(root,'desktop')])];
+const args=[...(process.platform==='darwin'?['--use-mock-keychain']:[]),...(packaged?[]:[resolve(root,'clients/electron')])];
 const app=await electron.launch({...(packaged?{executablePath:packaged}:{}),args,cwd:packaged?temp:root,env});
 const errors=[];
 let invalidHostEventErrors=0;

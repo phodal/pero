@@ -43,7 +43,7 @@ VoiceOver、物理IME及全15-App深层状态仍未完整验收，因此不宣�
 | 内容 | 维护源 |
 | --- | --- |
 | 产品原则、气质、品牌与语义颜色 | [DESIGN.md](../../DESIGN.md) |
-| 尺寸、字阶、圆角和共享几何 | [design.tsp](../../spec/pero-design/design.tsp) |
+| 尺寸、字阶、圆角和共享几何 | [design.tsp](../../packages/pero-design/spec/design.tsp) |
 | 组件用途、两端 API 和交互契约 | [组件库](../../packages/pero-design/README.md) |
 | 真实场景与证据要求 | [DESIGN-REVIEW.md](../../DESIGN-REVIEW.md) |
 | 开发执行规则 | [AGENTS.md](../../AGENTS.md#ui) |

@@ -6,7 +6,7 @@ Status: accepted for P0.2 of #256. Depends on [0038](0038-capability-inventory.m
 
 ## Decision
 
-Electron and Native take the route for a migrated family from `protocol/inventory/capabilities.json`. `desktop/src/main/capability-dispatch.mjs` and `crates/pero-ui/src/capability_dispatch.rs` apply the same rules to that file. The golden corpus is `protocol/fixtures/capability-dispatch/cases.json`.
+Electron and Native take the route for a migrated family from `protocol/inventory/capabilities.json`. `clients/electron/src/main/capability-dispatch.mjs` and `crates/pero-ui/src/capability_dispatch.rs` apply the same rules to that file. The golden corpus is `protocol/fixtures/capability-dispatch/cases.json`.
 
 A route is not a grant. The owner already named in the inventory still admits the call:
 

@@ -20,7 +20,7 @@ await writeFile(settings, JSON.stringify({ chat_agent: 'artifact-fixture',
   workbench: { appearance, layout: { artifact_view: 'list' } } }));
 let app, page;
 try {
-  app = await electron.launch({ args: ['--use-mock-keychain', resolve(root, 'desktop')], cwd: root,
+  app = await electron.launch({ args: ['--use-mock-keychain', resolve(root, 'clients/electron')], cwd: root,
     env: { ...process.env, PERO_DESKTOP_DATA_DIR: resolve(temp, 'profile'), PERO_SETTINGS_PATH: settings,
       PERO_HISTORY_PATH: resolve(temp, 'history.jsonl'), PERO_AGENTS_FILE: agents, PERO_ENV_FILE: resolve(temp, 'no-env'),
       PERO_BUILTIN_APPS: 'scientific-viewer', PERO_REQUIRED_APPS: 'scientific-viewer', PERO_LOCALE: 'en' } });

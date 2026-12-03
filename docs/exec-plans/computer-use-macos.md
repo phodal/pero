@@ -25,15 +25,15 @@ guard 焦点保护、回执和 stop/restart 均有证据。它们不等于完整
 
 ## 源码核对发现，不能直接写成实机结论
 
-- [desktop.rs](../../use/computer/crates/computer-macos/src/desktop.rs) 只有后台单击
+- [desktop.rs](../../agent/use/computer/crates/computer-macos/src/desktop.rs) 只有后台单击
   调用 AX 阶梯；前台和多击用元素几何发送鼠标事件。右键的 AX 路线已有菜单阶梯，
   不能把它误报成普通左键 press。中键走哪条动作语义仍需要独立 fixture 验证。
-- [window_input.rs](../../use/computer/crates/computer-macos/src/window_input.rs)
+- [window_input.rs](../../agent/use/computer/crates/computer-macos/src/window_input.rs)
   的前台命中检查比较 PID，没有比较命中窗口与选定 window ID。
   同应用两个窗口覆盖时是否串到另一窗口，需要双窗口实测，再决定修复。
-- [Point driver](../../use/computer/vendor/point/crates/point-computer-macos/src/driver.rs)
+- [Point driver](../../agent/use/computer/vendor/point/crates/point-computer-macos/src/driver.rs)
   已有 `set_value` / `perform_action`；v1 的五个输入没有这些入口。
-  [bridge](../../use/computer/crates/computer-macos/src/bridge.rs) 只把 `AXPress`
+  [bridge](../../agent/use/computer/crates/computer-macos/src/bridge.rs) 只把 `AXPress`
   归为 invocable，公共投影还依赖 Button/Edit 等角色；只支持 `AXOpen` 的节点
   可能没有可用的语义操作广告。
 - 当前 Swift fixture 的 drag 证据是事件回调计数；需增加真实对象位置变化，
@@ -46,7 +46,7 @@ P0 交付要明确 expected success/refusal，并独立检查目标与 guard 的
 ## 共享设计门与 PR 顺序
 
 1. **原生回归 PR**：只改 macOS 包、Swift fixture/e2e 和证据。
-   保留 [profile](../../use/computer/crates/computer-macos/src/profile.rs) 的准确广告；
+   保留 [profile](../../agent/use/computer/crates/computer-macos/src/profile.rs) 的准确广告；
    输入不支持时明确拒绝。
 2. **Set-value 契约 PR**：TypeSpec/Rust/生成物/corpus 一次更新。
    replacement value 必须允许空串；现有 `ComputerText` 非空，不能直接复用。

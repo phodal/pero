@@ -62,22 +62,22 @@ for (const { app, input } of inputs) {
 execFileSync(process.execPath, [resolve(root, 'scripts/cargo.mjs'), 'build', '--release', '--locked', '-p', 'pero-host', '-p', 'pero-worker'], { stdio: 'inherit' });
 if (product.chat) {
   execFileSync(process.execPath, [resolve(root, 'scripts/build/computer.mjs'), '--release'], { stdio: 'inherit' });
-  execFileSync(process.execPath, [resolve(root, 'node_modules/vite/bin/vite.js'), 'build', '--outDir', resolve(root, 'web/dist-chat')], {
-    cwd: resolve(root, 'web'), stdio: 'inherit', env: { ...process.env, PERO_CHAT_ONLY: '1' },
+  execFileSync(process.execPath, [resolve(root, 'node_modules/vite/bin/vite.js'), 'build', '--outDir', resolve(root, 'clients/web/dist-chat')], {
+    cwd: resolve(root, 'clients/web'), stdio: 'inherit', env: { ...process.env, PERO_CHAT_ONLY: '1' },
   });
 }
 rmSync(output, { recursive: true, force: true });
 mkdirSync(join(output, 'desktop/dist'), { recursive: true });
 mkdirSync(join(output, 'bin'), { recursive: true });
-await build({ entryPoints: { product: resolve(root, 'desktop/src/main/product.ts'), 'product-preload': resolve(root, 'desktop/src/product/preload.ts'), 'reproduction-approval-preload': resolve(root, 'desktop/src/preload/reproduction-approval.ts') }, outdir: join(output, 'desktop/dist'), outExtension: { '.js': '.cjs' }, bundle: true, platform: 'node', format: 'cjs', external: ['electron'] });
-const script = await build({ entryPoints: [resolve(root, 'desktop/src/product/shell.ts')], bundle: true, platform: 'browser', format: 'iife', write: false, minify: true });
+await build({ entryPoints: { product: resolve(root, 'clients/electron/src/main/product.ts'), 'product-preload': resolve(root, 'clients/electron/src/product/preload.ts'), 'reproduction-approval-preload': resolve(root, 'clients/electron/src/preload/reproduction-approval.ts') }, outdir: join(output, 'desktop/dist'), outExtension: { '.js': '.cjs' }, bundle: true, platform: 'node', format: 'cjs', external: ['electron'] });
+const script = await build({ entryPoints: [resolve(root, 'clients/electron/src/product/shell.ts')], bundle: true, platform: 'browser', format: 'iife', write: false, minify: true });
 const style = productShellStyle(root);
 writeFileSync(join(output, 'desktop/dist/product.html'), `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${style}</style></head><body><script>${script.outputFiles[0].text}</script></body></html>`);
 if (icon) {
   mkdirSync(dirname(join(output, product.icon)), { recursive: true });
   cpSync(icon, join(output, product.icon));
 }
-if (existsSync(resolve(root, 'desktop/dist/release.json'))) cpSync(resolve(root, 'desktop/dist/release.json'), join(output, 'desktop/dist/release.json'));
+if (existsSync(resolve(root, 'clients/electron/dist/release.json'))) cpSync(resolve(root, 'clients/electron/dist/release.json'), join(output, 'desktop/dist/release.json'));
 writeFileSync(join(output, 'product.json'), JSON.stringify(product, null, 2));
 writeFileSync(join(output, 'package.json'), JSON.stringify({ name: name || product.entry.app, version: product.version, main: 'desktop/dist/product.cjs' }));
 const host = process.platform === 'win32' ? 'pero-host.exe' : 'pero-host';
@@ -87,8 +87,8 @@ rmSync(join(output, 'web/reader/fonts'), { recursive: true, force: true });
 if (product.chat) {
   cpSync(resolve(root, 'target/release', process.platform === 'win32' ? 'pero-computer.exe' : 'pero-computer'), join(output, 'bin', process.platform === 'win32' ? 'pero-computer.exe' : 'pero-computer'));
   cpSync(resolve(root, 'target/release/computer-source.json'), join(output, 'bin/computer-source.json'));
-  cpSync(resolve(root, 'use/computer/NOTICE.md'), join(output, 'Computer-Use-NOTICE.md'));
-  cpSync(resolve(root, 'web/dist-chat'), join(output, 'web/chat'), { recursive: true });
+  cpSync(resolve(root, 'agent/use/computer/NOTICE.md'), join(output, 'Computer-Use-NOTICE.md'));
+  cpSync(resolve(root, 'clients/web/dist-chat'), join(output, 'web/chat'), { recursive: true });
   // The Chat Wasm embeds its fonts. Avoid shipping Vite's duplicate public copy.
   rmSync(join(output, 'web/chat/fonts'), { recursive: true, force: true });
   await stageAgentAdapters(output);

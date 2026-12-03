@@ -71,7 +71,7 @@ narrow panels retain a Back action. Files remain distinct from immutable Artifac
 - Rust value/runtime tests: Chat 27, contracts 104, runtime 127 passed (4 explicit skips).
   Native workbench and Host built separately; all four Wasm outputs, Web and Desktop built.
   `npm run check` passed (1,052 bilingual messages, 85 icons), with Kit path configured.
-- `go -C harness/go test -race ./charts ./acp` passed. Mounted `table_render` and
+- `go -C agent/harness/go test -race ./charts ./acp` passed. Mounted `table_render` and
   `chart_render` each exercise a real default spill with 2,000 exact numeric source
   records and a one-record selection. Complete presentation and source precision
   survive; ACP live delivery and history replay use the complete presentation.

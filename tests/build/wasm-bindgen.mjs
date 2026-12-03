@@ -61,7 +61,7 @@ for (const [name, probe, reinstall, entry = 'wasm.mjs', flags = []] of cases) {
         ...(flags.length ? [] : ['pero_ui']), 'pero_chat_web', 'pero_reader_web', 'pero_content_worker',
       ].map(cargoOutput));
       if (entry === 'workbench-apps.mjs') {
-        const appReader = join(root, 'web', 'dist-reader');
+        const appReader = join(root, 'clients/web', 'dist-reader');
         assert.deepEqual(calls.slice(-2).map(([, args]) => args), [
           [join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'build', '--outDir', appReader],
           ['scripts/build/apps.mjs', '--reader-dist', appReader],

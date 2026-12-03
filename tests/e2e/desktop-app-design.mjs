@@ -11,7 +11,7 @@ import { appSdkAliases } from '../../scripts/build/app-sdk.mjs';
 const root = resolve(import.meta.dirname, '../..');
 let temporary, server, browser, origin;
 const screenshots = process.env.PERO_DESIGN_SCREENSHOTS;
-const themes = JSON.parse(await readFile(resolve(root,'web/src/theme.generated.json'),'utf8'));
+const themes = JSON.parse(await readFile(resolve(root,'clients/web/src/theme.generated.json'),'utf8'));
 before(async () => {
   temporary = await mkdtemp(resolve(tmpdir(),'pero-app-design-'));
   if (screenshots) await mkdir(screenshots,{recursive:true});

@@ -28,7 +28,7 @@ async function launch(name, token, client = true) {
   delete env.ELECTRON_RUN_AS_NODE; delete env.PERO_CLIENT_TOKEN;
   // Deliberately retain the operator variable: client mode must never fall back to it.
   if (client) env.PERO_CLIENT_TOKEN = token;
-  const app = await electron.launch({ args: [resolve(root, 'desktop')], cwd: root, env }); apps.push(app);
+  const app = await electron.launch({ args: [resolve(root, 'clients/electron')], cwd: root, env }); apps.push(app);
   const page = await app.firstWindow(); page.on('pageerror', e => errors.push(e.message));
   const state = () => page.evaluate(() => window.peroDiagnostics ? JSON.parse(window.peroDiagnostics.snapshot()) : { ready: false });
   await expect.poll(async () => (await state()).ready, { timeout: 60000 }).toBe(true);

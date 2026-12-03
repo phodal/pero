@@ -32,7 +32,7 @@ results intact; any corrected follow-up must have separate receipts.
 
 ## Resolution and verification
 
-The reusable [Harbor adapter](../../harness/tools/harbor_acp.md) records its exact
+The reusable [Harbor adapter](../../agent/harness/tools/harbor_acp.md) records its exact
 agent and runner PIDs. On cancellation it verifies the staged agent argv and
 direct runner parent, sends SIGTERM to both, and joins agent termination before
 returning to Harbor. Rosetta exposes its interpreter via `/proc/pid/exe`, so

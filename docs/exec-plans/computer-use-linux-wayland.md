@@ -40,7 +40,7 @@ portal 如果只给 monitor/stream 而不给可靠窗口/PID 身份，必须先�
 
 ## 实现路径
 
-主代码在 [computer-linux](../../use/computer/crates/computer-linux/src/desktop.rs) 的
+主代码在 [computer-linux](../../agent/use/computer/crates/computer-linux/src/desktop.rs) 的
 新 `wayland/` 模块；X11 与 Wayland 按已初始化的后端选择，不在输入失败时隐式切换。
 可参考 [Cua platform-linux](https://github.com/trycua/cua/tree/cbe3991f268c7e155bd028fbc9b449b40146cfe9/libs/cua-driver/rust/crates/platform-linux)
 及 [SDK 接入评估](../design-docs/computer-use-cua-adapter.md)，固定 SDK 的桌面 Linux

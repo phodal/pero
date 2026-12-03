@@ -123,7 +123,7 @@ npm run dev</code></pre>
               <tr><th scope="row">科研 App</th><td>论文快照、数据集文件版本、笔记修订或实验尝试，具体由 App 决定。</td><td><a href="{{workflows}}">各 App 工作流和原记录</a></td></tr>
               <tr><th scope="row">Agent 会话</th><td>对话、工具和审批记录。会话由本机 Host 管理，启动时选定 Agent 和工作区。</td><td><a href="{{agents}}">对话历史和工具记录</a></td></tr>
               <tr><th scope="row">计算尝试</th><td>方法、输入、运行环境及该次尝试的状态、日志或产物。具体字段取决于工作流。</td><td><a href="{{compute}}">计算记录</a>或实验所属 App</td></tr>
-              <tr><th scope="row">共享任务与 Worker</th><td>可选控制面协调协作任务，已登记的 Worker 在其环境执行。该部署用于共享任务。</td><td><a href="https://github.com/phodal/pero/blob/master/desktop/README.md#remote-tasks">Desktop 远程任务接入</a></td></tr>
+              <tr><th scope="row">共享任务与 Worker</th><td>可选控制面协调协作任务，已登记的 Worker 在其环境执行。该部署用于共享任务。</td><td><a href="https://github.com/phodal/pero/blob/master/clients/electron/README.md#remote-tasks">Desktop 远程任务接入</a></td></tr>
             </tbody>
           </table>
           <p>例如，在 Project 里关联 Paper 报告后，打开关联会回到 Paper 的原记录。希望固定当时看到的数据时，要记下 Data 的具体文件版本，或保存带引用的 Notebook 修订。</p>`,

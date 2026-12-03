@@ -11,7 +11,7 @@ assertDesktopAccess();
 const root = resolve(import.meta.dirname, '../..');
 const run = await mkdtemp(resolve(root, 'target/computer-frameworks-'));
 const out = computerEvidenceDirectory(root); await mkdir(out, { recursive: true });
-await build({ entryPoints: [resolve(root, 'desktop/src/main/computer.ts')], outfile: resolve(run, 'computer.mjs'), bundle: true, platform: 'node', format: 'esm' });
+await build({ entryPoints: [resolve(root, 'clients/electron/src/main/computer.ts')], outfile: resolve(run, 'computer.mjs'), bundle: true, platform: 'node', format: 'esm' });
 const { DesktopComputer } = await import(resolve(run, 'computer.mjs'));
 const desktop = new DesktopComputer(resolve(root, 'target/debug/pero-computer'), resolve(run, 'evidence'), () => {});
 const call = request => desktop.call('framework-acceptance', request, new AbortController().signal);

@@ -11,7 +11,7 @@ const agents=resolve(temp,'agents.json');await writeFile(agents,JSON.stringify([
 const env={...process.env,PERO_DESKTOP_DATA_DIR:resolve(temp,'profile'),PERO_SETTINGS_PATH:resolve(temp,'settings.json'),PERO_HISTORY_PATH:resolve(temp,'history.jsonl'),PERO_AGENTS_FILE:agents,PERO_LOCALE:'en'};delete env.ELECTRON_RUN_AS_NODE;delete env.PERO_APPS_ROOT;
 let app;const errors=[];
 try{
- app=await electron.launch({args:[...(process.platform==='darwin'?['--use-mock-keychain']:[]),resolve(root,'desktop')],cwd:root,env});
+ app=await electron.launch({args:[...(process.platform==='darwin'?['--use-mock-keychain']:[]),resolve(root,'clients/electron')],cwd:root,env});
  const page=await app.firstWindow();page.on('pageerror',error=>errors.push(error.message));
  await page.waitForFunction(()=>window.peroDiagnostics&&!document.getElementById('loading'),undefined,{timeout:60000});
  const state=()=>page.evaluate(()=>JSON.parse(window.peroDiagnostics.snapshot()));

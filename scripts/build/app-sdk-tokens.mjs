@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 const root = new URL('../../packages/app-sdk/src/tokens/styles/', import.meta.url);
-const palette = JSON.parse(await readFile(new URL('../../web/src/theme.generated.json', import.meta.url), 'utf8'));
+const palette = JSON.parse(await readFile(new URL('../../clients/web/src/theme.generated.json', import.meta.url), 'utf8'));
 const aliases = {primary:'action','primary-hover':'action-hover','primary-border':'action','on-primary':'on-action',danger:'error','danger-surface':'error-bg','danger-button':'error','danger-button-hover':'error','border-control':'input-border','border-subtle':'border','text-secondary':'text-muted',hover:'surface-hover',active:'accent-soft',page:'bg'};
 const block = (selectors, values) => `${selectors.join(',\n')} {\n${Object.entries(values).map(([name,value]) => `  --pero-${name}: ${value};`).join('\n')}\n}\n`;
 const roles = Object.fromEntries(Object.entries(aliases).map(([name,role]) => [name,`var(--pero-${role})`]));

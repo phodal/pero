@@ -103,7 +103,7 @@ try {
     if (name === "data") {
       await mkdir(resolve(target, "backend/_core"), { recursive: true });
       for (const module of ["dataset.py", "view.py", "chart_document.py"])
-        await cp(resolve(root, "harness/go/charts/python", module), resolve(target, "backend/_core", module));
+        await cp(resolve(root, "agent/harness/go/charts/python", module), resolve(target, "backend/_core", module));
     }
     await cp(
       resolve(root, "apps", name, "app.json"),

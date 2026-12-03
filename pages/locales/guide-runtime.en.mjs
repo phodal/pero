@@ -13,7 +13,7 @@ export default {
             <li>Select <strong>Save</strong> and look for <strong>Saved</strong>. Desktop encrypts the key through the system credential store. Leave the key field empty to keep the saved key when editing the URL or model. To clear it, select <strong>Remove saved key</strong> and confirm.</li>
             <li>Open <strong>New chat</strong> and select <strong>Pero (DeepSeek)</strong> near the composer. The new session uses your saved configuration.</li>
           </ol>
-          <p>Saved settings take precedence over development <code>DEEPSEEK_*</code> variables and <code>.env</code>. Existing sessions keep the configuration they started with. See <a href="{{install}}#from-source">launching from source</a> and the <a href="https://github.com/phodal/pero/blob/master/desktop/README.md#agents-and-conversations">Desktop configuration reference</a>.</p>`,
+          <p>Saved settings take precedence over development <code>DEEPSEEK_*</code> variables and <code>.env</code>. Existing sessions keep the configuration they started with. See <a href="{{install}}#from-source">launching from source</a> and the <a href="https://github.com/phodal/pero/blob/master/clients/electron/README.md#agents-and-conversations">Desktop configuration reference</a>.</p>`,
       },
       {
         id: 'external-agents',

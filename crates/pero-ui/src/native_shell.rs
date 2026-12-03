@@ -1,8 +1,8 @@
 use gpui_kit::{component::WindowExt, prelude::*, *};
 use nsh_platform_gpui::{App as ShellApp, AppOptions, AppView, Appearance, Bundle};
 
-const SOURCE: &str = include_str!("../../../shell/.nsh/out/bundle.js");
-const CAPABILITIES: &str = include_str!("../../../shell/.nsh/out/capabilities.json");
+const SOURCE: &str = include_str!("../../../clients/native-shell/.nsh/out/bundle.js");
+const CAPABILITIES: &str = include_str!("../../../clients/native-shell/.nsh/out/capabilities.json");
 const APP_ID: &str = "dev.pero.research-workspace";
 
 pub(crate) fn open(title: String, window: &mut Window, cx: &mut App) {

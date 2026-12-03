@@ -22,7 +22,7 @@ delete env.ELECTRON_RUN_AS_NODE;delete env.PERO_APPS_ROOT;
 let app,page,frame;const shot=name=>page.screenshot({path:resolve(out,name+'.png')});
 const list=()=>frame.locator('body').evaluate(async()=>{const r=await fetch('/host/environment/profiles',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({operation:'list',compute:true})});if(!r.ok)throw Error(await r.text());return r.json();});
 try {
-  app=await electron.launch({args:['--use-mock-keychain',resolve(root,'desktop')],cwd:root,env});page=await app.firstWindow();
+  app=await electron.launch({args:['--use-mock-keychain',resolve(root,'clients/electron')],cwd:root,env});page=await app.firstWindow();
   await page.waitForFunction(()=>window.peroDiagnostics&&!document.getElementById('loading'),undefined,{timeout:60000});
   await openCatalogApp(page,'environments');frame=page.frameLocator('iframe[title="environments"]');
   await frame.getByRole('tab',{name:'Compute',exact:true}).click();

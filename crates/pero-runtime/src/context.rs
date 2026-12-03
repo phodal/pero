@@ -248,7 +248,7 @@ impl ContextSources<'_> {
         }
         if kind == ContextKind::Skill && source == "pero-skill:pero-browser-use" {
             return Ok(ContextReference { id: source.into(), kind, label: "pero-browser-use".into(), source: source.into(),
-                content: ContextContent::Text { text: include_str!("../../../skills/pero-browser-use/SKILL.md").into() } });
+                content: ContextContent::Text { text: include_str!("../../../agent/skills/pero-browser-use/SKILL.md").into() } });
         }
         if kind == ContextKind::Skill && source == "pero-skill:molecular-report" {
             return Ok(ContextReference{id:source.into(),kind,label:"molecular-report".into(),source:source.into(),content:ContextContent::Text{text:include_str!("../../../apps/scientific-viewer/skills/molecular-report/SKILL.md").into()}});

@@ -52,9 +52,9 @@ try {
   await mkdir(join(distribution, 'bin'), { recursive: true });
   const host = process.platform === 'win32' ? 'pero-host.exe' : 'pero-host';
   await cp(process.env.PERO_TEST_HOST_BINARY || resolve(root, 'target/debug', host), join(distribution, 'bin', host));
-  await build({ entryPoints: { product: resolve(root, 'desktop/src/main/product.ts'), 'product-preload': resolve(root, 'desktop/src/product/preload.ts') },
+  await build({ entryPoints: { product: resolve(root, 'clients/electron/src/main/product.ts'), 'product-preload': resolve(root, 'clients/electron/src/product/preload.ts') },
     outdir: join(distribution, 'desktop/dist'), outExtension: { '.js': '.cjs' }, bundle: true, platform: 'node', format: 'cjs', external: ['electron'] });
-  const script = await build({ entryPoints: [resolve(root, 'desktop/src/product/shell.ts')], bundle: true, platform: 'browser', format: 'iife', write: false });
+  const script = await build({ entryPoints: [resolve(root, 'clients/electron/src/product/shell.ts')], bundle: true, platform: 'browser', format: 'iife', write: false });
   await writeFile(join(distribution, 'desktop/dist/product.html'), `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${productShellStyle(root)}</style></head><body><script>${script.outputFiles[0].text}</script></body></html>`);
   await writeFile(join(distribution, 'package.json'), JSON.stringify({ main: 'desktop/dist/product.cjs' }));
   const production = JSON.parse(await readFile(resolve(root, 'products/data/product.json'), 'utf8'));

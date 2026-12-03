@@ -215,7 +215,7 @@
     "full_race_after_repair": {
       "runtime_revision": "6dc2c921ec7808769ecd9fd5b4de970908c9aecc",
       "command": "go test -race ./...",
-      "cwd": "harness/go",
+      "cwd": "agent/harness/go",
       "packages": 36,
       "exit_code": 0
     },

@@ -35,7 +35,7 @@ const capture=async name=>{await frame();await page.screenshot({path:resolve(out
 try{
   const env={...process.env,PERO_DESKTOP_DATA_DIR:resolve(temp,'profile'),PERO_SETTINGS_PATH:settings,PERO_HISTORY_PATH:resolve(temp,'history.jsonl'),PERO_LOCALE:'zh-CN',PERO_AGENTS_FILE:agents,PERO_CLOUD_URL:`http://127.0.0.1:${server.address().port}`,PERO_OPERATOR_TOKEN:'local-roadmap-fixture'};
   delete env.ELECTRON_RUN_AS_NODE;delete env.PERO_CLIENT_TOKEN;
-  app=await electron.launch({args:[...(process.platform==='darwin'?['--use-mock-keychain']:[]),resolve(root,'desktop')],cwd:root,env});
+  app=await electron.launch({args:[...(process.platform==='darwin'?['--use-mock-keychain']:[]),resolve(root,'clients/electron')],cwd:root,env});
   page=await app.firstWindow();await focusPage(page);page.on('pageerror',error=>errors.push(error.message));
   await page.waitForFunction(()=>window.peroDiagnostics && JSON.parse(window.peroDiagnostics.snapshot()).localRoadmap?.data?.items?.length>100,undefined,{timeout:60000});
   await page.waitForFunction(()=>!document.getElementById('loading'));

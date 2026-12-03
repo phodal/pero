@@ -12,7 +12,7 @@ await mkdir(out, { recursive: true });
 const env = { ...process.env, PERO_DESKTOP_DATA_DIR: resolve(temp, 'profile'), PERO_SETTINGS_PATH: resolve(temp, 'settings.json'), PERO_HISTORY_PATH: resolve(temp, 'history.jsonl'), PERO_LOCALE: 'en' };
 delete env.ELECTRON_RUN_AS_NODE;
 const started = performance.now();
-const app = await electron.launch({ args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve(root, 'desktop')], cwd: root, env });
+const app = await electron.launch({ args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve(root, 'clients/electron')], cwd: root, env });
 const errors = [];
 try {
   const page = await app.firstWindow();

@@ -150,7 +150,7 @@ async function checkElectron(boards, sessionIds, savedGoalStatus){
   const out=join(repo,'test-results/dsh-team-board');
   await mkdir(out,{recursive:true});
   const app=await electron.launch({
-    args:[...(process.platform==='darwin'?['--use-mock-keychain']:[]),join(repo,'desktop')],
+    args:[...(process.platform==='darwin'?['--use-mock-keychain']:[]),join(repo,'clients/electron')],
     cwd:repo,env:{...fixtureEnv,PERO_HOST_EXECUTABLE:host,PERO_DESKTOP_DATA_DIR:join(root,'profile'),PERO_LOCALE:'en'},
   });
   let page, snapshot, phase='load Electron';

@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 const root=resolve(import.meta.dirname,'../..');
 const temp=await mkdtemp(resolve(tmpdir(),'pero-computer-transport-'));
-await build({entryPoints:[resolve(root,'desktop/src/main/computer.ts'),resolve(root,'desktop/src/main/app-use-mcp.ts')],outdir:temp,outExtension:{'.js':'.mjs'},bundle:true,platform:'node',format:'esm'});
+await build({entryPoints:[resolve(root,'clients/electron/src/main/computer.ts'),resolve(root,'clients/electron/src/main/app-use-mcp.ts')],outdir:temp,outExtension:{'.js':'.mjs'},bundle:true,platform:'node',format:'esm'});
 const { DesktopComputer }=await import(pathToFileURL(resolve(temp,'computer.mjs')).href);
 const { DesktopAppUse }=await import(pathToFileURL(resolve(temp,'app-use-mcp.mjs')).href);
 const corpus=JSON.parse(await readFile(resolve(root,'tests/contracts/computer-use.json'),'utf8'));

@@ -10,7 +10,7 @@ After building the production executables using the repository's supported build
 environment, build the permission-only fixture against the same Go module:
 
 ```sh
-go -C harness/go build -o /tmp/pero-acp-permission-fixture \
+go -C agent/harness/go build -o /tmp/pero-acp-permission-fixture \
   "$PWD/tests/fixtures/go-acp-permission/main.go"
 node tests/runtime/go-acp-worker.mjs \
   /absolute/path/to/pero-worker /absolute/path/to/pero-agent-acp \

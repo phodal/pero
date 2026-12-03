@@ -6,10 +6,10 @@ level: local-runtime
 
 # Computer Use implementation and acceptance
 
-The implementation is in `use/computer/`, based on Point
+The implementation is in `agent/use/computer/`, based on Point
 `a1b9150059a8858bac68497e6789e2b7cac8b08c` for macOS/Windows. Cua
 `cbe3991f268c7e155bd028fbc9b449b40146cfe9` supplies the platform-separation
-reference. The [platform matrix](../../use/README.md) records supported delivery
+reference. The [platform matrix](../../agent/use/README.md) records supported delivery
 and observation kinds, including the X11/Wayland and keyboard-layout limits.
 Paper Agent and appearance work in this shared checkout are separate concerns.
 
@@ -18,7 +18,7 @@ Paper Agent and appearance work in this shared checkout are separate concerns.
 The original build fetched private `phodal/point` into ignored `target/`.
 Local acceptance reused that extracted source and missed the clean-runner
 authentication prerequisite. The native dependency closure is now tracked in
-`use/computer/vendor/point/`; the build uses local Cargo paths and never fetches
+`agent/use/computer/vendor/point/`; the build uses local Cargo paths and never fetches
 Point. `SOURCE.json` and the vendor README retain the revision, crate selection
 and module adaptations. Each copied code file stays below 1000 lines.
 
@@ -170,7 +170,7 @@ npm run test:computer:native
 PERO_COMPUTER_NATIVE=1 PERO_COMPUTER_FOREGROUND=1 node tests/e2e/computer-native.mjs
 PERO_COMPUTER_AGENT=1 PERO_COMPUTER_AGENT_NATIVE=1 node tests/e2e/computer-agent.mjs
 npm run test:computer:linux
-CARGO_TARGET_DIR=target/computer cargo clippy --manifest-path use/computer/Cargo.toml --locked --all-targets -- -D warnings
+CARGO_TARGET_DIR=target/computer cargo clippy --manifest-path agent/use/computer/Cargo.toml --locked --all-targets -- -D warnings
 ```
 
 The shared `target/debug/pero-host` initially disagreed with current source
@@ -369,7 +369,7 @@ PERO_NATIVE_COMPUTER_INSTALLED_APP="$HOME/Applications/Pero Native.app" \
 
 ## Managed Linux desktop via Colima, 2026-11-22
 
-The [Linux desktop image](../../environments/linux-desktop/README.md) was built
+The [Linux desktop image](../../deployment/environments/linux-desktop/README.md) was built
 in the dedicated `pero-remote-desktop` Colima Docker engine on arm64 macOS. The
 standalone runner reached X11 and both private RFB listeners, and returned an
 available Linux/X11 status from the Pero Computer Use stdio stream.

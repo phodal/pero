@@ -28,7 +28,7 @@ only detaches observation; exact Agent retirement closes its own kernels.
 ## Checks and evidence
 
 - `PATH=/opt/homebrew/bin:$PATH go test -race ./scienceenv ./acp ./model`
-  from `harness/go`: passed. The shared lifecycle check runs real Python with
+  from `agent/harness/go`: passed. The shared lifecycle check runs real Python with
   actual Harness tools/approval, user submission, stdout/failure, file-observed
   readiness before interruption, restart, isolation, retirement and resume.
   Journal tables cover pure transitions and incomplete receipt recovery.
@@ -89,7 +89,7 @@ npm run build --prefix apps/scientific-viewer
 PERO_SCIENCE_PYTHON=/opt/homebrew/bin/python3 node tests/e2e/shared-science-browser.mjs
 ```
 
-ACP build command (from `harness/go`):
+ACP build command (from `agent/harness/go`):
 
 ```sh
 go build -o ../../target/debug/pero-agent-acp ./cmd/pero-agent-acp

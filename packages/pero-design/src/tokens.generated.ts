@@ -1,4 +1,4 @@
-/** Generated from spec/pero-design/design.tsp. Do not edit. */
+/** Generated from packages/pero-design/spec/design.tsp. Do not edit. */
 export const designContract = {
   "space": {
     "space4": 4,

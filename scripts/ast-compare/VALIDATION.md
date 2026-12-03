@@ -9,7 +9,7 @@ stop continuation when max steps are explicitly unlimited. Those behaviors have
 their own native tests; the output-limit landmarks do not establish them.
 
 Against the unchanged official pin, the previous mapping reproduces 15 extracted
-pairs and two `source_hash_mismatch` selectors, both for `harness/go/harness/loop.go`.
+pairs and two `source_hash_mismatch` selectors, both for `agent/harness/go/harness/loop.go`.
 Refreshing only those containing-file hashes restores 17 extracted and zero
 unavailable, exit 0. Every right-side file is byte-identical to the committed
 source; all 11 official file receipts match the retained exact-pin source copy.
@@ -28,7 +28,7 @@ This is a local admission correction, separately covered by native lifecycle
 tests, not a semantic-equivalence conclusion from the output-limit landmarks.
 
 Against the exact official pin, the old mapping reports 15 extracted and two
-`source_hash_mismatch` selectors, both for `harness/go/harness/loop.go`.
+`source_hash_mismatch` selectors, both for `agent/harness/go/harness/loop.go`.
 Refreshing those two file receipts restores all 17 extracted pairs and zero
 unavailable. All 11 official source files are SHA256-verified after retrieval
 at `f3803c96974ad4a94195fb97e5c637e9c2a3afe3`; every right-side source is
@@ -62,7 +62,7 @@ The official pin remains `f3803c96974ad4a94195fb97e5c637e9c2a3afe3`.
 The previous full extraction record below is historical, not a fresh pass.
 
 PR #92 AST job `124909064537` reported 14 extracted / 3 unavailable (exit 2).
-All three stale right-side selectors reference `harness/go/acp/server.go`:
+All three stale right-side selectors reference `agent/harness/go/acp/server.go`:
 `acp-prompt-admission`, `acp-cancel-admission`, and `acp-settlement`.
 The previous containing-file hash was
 `aff1929fafdce8abbf04970466b46bf6a32a44b1feeae69d9c2356ce446dbd5e`;
@@ -112,7 +112,7 @@ Updated run: 2026-10-31 (ACP source-receipt refresh). Python 3.12.14; pinned req
 The previous `bac3bbaf6edd66357d6972eea86e71eb65ad8f86` mapping reproduced
 **14 extracted / 3 unavailable**, exit 2, against the fixed `db533bc` checkout.
 All three unavailable pairs reported `source_hash_mismatch` for
-`harness/go/acp/server.go`: `acp-prompt-admission`, `acp-cancel-admission` and
+`agent/harness/go/acp/server.go`: `acp-prompt-admission`, `acp-cancel-admission` and
 `acp-settlement`. They were not missing symbols or parser failures.
 
 Reviewed the file diff from the previous pin. Commit `9b91b793d4ec5820fa67945d241afc768fff86e2`
@@ -147,7 +147,7 @@ The previous mapping still recorded the `ad001471c794cb5d116729b6631c7f7f4a73126
 source snapshot. With the pinned grammar and current source, the unchanged
 mapping reproduced **15 extracted / 2 unavailable**, exit 2. Both unavailable
 pairs, `read-physical-window` and `read-continuation`, reported
-`source_hash_mismatch` for `harness/go/fstools/workspace.go`; these were not
+`source_hash_mismatch` for `agent/harness/go/fstools/workspace.go`; these were not
 TypeScript parse failures.
 
 Reviewed the file diff and both official read functions. The Windows changes
@@ -225,13 +225,13 @@ Each unique file below was independently compared byte-for-byte with `git show R
 | left | `packages/session/session-persistence-jsonl/src/storage.ts` | `57d5fa1d7efd17789d6a223f6aa5e06b79092665bea13f8a23d3bab644d066c3` |
 | left | `packages/storage/storage-json/src/per-record-unit.ts` | `9aa4df293c02c28aaf74515443a7c089c660c33e66c3ece2255ff8c53d47add1` |
 | left | `packages/todo/tool-todo/src/index.ts` | `80559ed95b7fc9c1dc083312f187885254bf2c1498d0f7a079dad21427d24def` |
-| right | `harness/go/acp/server.go` | `aff1929fafdce8abbf04970466b46bf6a32a44b1feeae69d9c2356ce446dbd5e` |
-| right | `harness/go/cmd/pero-agent-acp/coding.go` | `6898a4178c921c7683991e735c369554978162b610de0237b1728b07ab53c583` |
-| right | `harness/go/fstools/workspace.go` | `f24afcaace3efc212eac8f765d39e055032d2115b25b37690cb28298ddd6ffd6` |
-| right | `harness/go/harness/loop.go` | `95113ee77a8856acf39b64319cb1db92cabc2799e8e1581796885e6daa64d798` |
-| right | `harness/go/mcp/tools.go` | `d96b44c95d72f1df01643024312ce3bfc8400159abbccf527a2d9ae3b00a136e` |
-| right | `harness/go/providers/openai/provider_errors.go` | `20ce09a75aa29b167c5e680dd14643ebd60593a5866451f22ba12f3b198ba8ab` |
-| right | `harness/go/providers/openai/stream.go` | `2cecfaf622dcebbb5400207ddeadd95d2b24ed3c9ece466d82fa8d42288aae8f` |
-| right | `harness/go/session/persistence.go` | `99ce800c2ae64af1e927388b9eaa54967f1284e12be5d2458bb0865812fab1cf` |
-| right | `harness/go/storage/json_units.go` | `f001054d8cf58146d48c7ed840f96866edbd0da5ea6488e79b2116ec73491f52` |
-| right | `harness/go/todos/normalization.go` | `df8da35d86358b0d8e5a9be8226c1b17cef340d3c4a4da34b0337ed84ed26d09` |
+| right | `agent/harness/go/acp/server.go` | `aff1929fafdce8abbf04970466b46bf6a32a44b1feeae69d9c2356ce446dbd5e` |
+| right | `agent/harness/go/cmd/pero-agent-acp/coding.go` | `6898a4178c921c7683991e735c369554978162b610de0237b1728b07ab53c583` |
+| right | `agent/harness/go/fstools/workspace.go` | `f24afcaace3efc212eac8f765d39e055032d2115b25b37690cb28298ddd6ffd6` |
+| right | `agent/harness/go/harness/loop.go` | `95113ee77a8856acf39b64319cb1db92cabc2799e8e1581796885e6daa64d798` |
+| right | `agent/harness/go/mcp/tools.go` | `d96b44c95d72f1df01643024312ce3bfc8400159abbccf527a2d9ae3b00a136e` |
+| right | `agent/harness/go/providers/openai/provider_errors.go` | `20ce09a75aa29b167c5e680dd14643ebd60593a5866451f22ba12f3b198ba8ab` |
+| right | `agent/harness/go/providers/openai/stream.go` | `2cecfaf622dcebbb5400207ddeadd95d2b24ed3c9ece466d82fa8d42288aae8f` |
+| right | `agent/harness/go/session/persistence.go` | `99ce800c2ae64af1e927388b9eaa54967f1284e12be5d2458bb0865812fab1cf` |
+| right | `agent/harness/go/storage/json_units.go` | `f001054d8cf58146d48c7ed840f96866edbd0da5ea6488e79b2116ec73491f52` |
+| right | `agent/harness/go/todos/normalization.go` | `df8da35d86358b0d8e5a9be8226c1b17cef340d3c4a4da34b0337ed84ed26d09` |

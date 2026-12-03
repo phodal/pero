@@ -75,7 +75,7 @@ CSS 后，运行 `npm run gen:design` 更新生成文件。图表的 uPlot 样�
 ## 组件分层
 
 `/ui` 是自有样式的控件库。不另开包，也不使用 Tailwind、`cva` 或 `cn()`。颜色、
-字号和行高来自仓库的色彩规范和 `spec/pero-design/design.tsp`。样式使用
+字号和行高来自仓库的色彩规范和 `packages/pero-design/spec/design.tsp`。样式使用
 `--pero-*` 与 `data-variant`，由 `ensureUiStyles` 写入 App 自己的 document。
 
 行为原语只在状态机难写、且已经有真实用法时引入：

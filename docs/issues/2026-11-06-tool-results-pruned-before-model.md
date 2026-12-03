@@ -95,7 +95,7 @@ Four added table rows fail before the repair and pass after it: no acknowledged
 response, a pending batch larger than the recent count, no recent protection,
 and pending duplicate errors. The tests also confirm the batch becomes eligible
 after a response, consumed recent results survive, and original readback/replay
-is retained. `go test -race ./...` passes in `harness/go` (36 packages).
+is retained. `go test -race ./...` passes in `agent/harness/go` (36 packages).
 
 Repair `6dc2c921` also retains all six originally lost Read results when replaying
 the five affected historical boundaries. Two fresh serial OpenManus trials

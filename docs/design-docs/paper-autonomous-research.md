@@ -203,7 +203,7 @@ On TurnStopping:
   否则记录 runtime_incomplete，交付现有事实后结束
 ```
 
-这复用 `harness/go/harness/agent.go` 的 `TurnStoppingInput.CanContinue` 和 `loop.go` 的注入机制。已有 Claude Stop hook 也展示了有界续跑，但命令 hook 带平台限制，故首版选择 Go 挂载函数，不依赖 `/bin/sh`。它只消费 Paper 的决定，不在 Go 再实现候选/研究完成规则。
+这复用 `agent/harness/go/harness/agent.go` 的 `TurnStoppingInput.CanContinue` 和 `loop.go` 的注入机制。已有 Claude Stop hook 也展示了有界续跑，但命令 hook 带平台限制，故首版选择 Go 挂载函数，不依赖 `/bin/sh`。它只消费 Paper 的决定，不在 Go 再实现候选/研究完成规则。
 
 反馈不是伪造新用户消息，不自动创建另一个 ACP session，也不在 Paper UI 做定时发送。“反馈次数”和累计模型预算均有限；同一 checkpoint 无进展不能反复获得新的续跑额度。Provider 错误与请求耗尽不能借 StopFailure 再启动模型。
 
@@ -291,7 +291,7 @@ UI 保存 Draft Program 不产生执行权。真实用户发送冻结计划时�
 | 1：领域和存储 | 新 `apps/paper-agent/backend/paper_agent/research_program.py`、`research_candidates.py`、`research_rounds.py`；`store.py` 只接分区存储 | protocol/candidate/round/checkpoint、额度与停止纯函数；能保存和恢复固定 fixture |
 | 2：工具和来源 | 新 `research_program_commands.py`；现有 `literature.py`、`http.py`、`library_files.py`、`app.json` | 搜索/发现 Agent 入口、候选筛选、获准获取、冻结 Study；旧单次问答回归通过 |
 | 3：真实研究启动 | `protocol/` 对应 TypeSpec、`crates/pero-host/src/apps.rs` 组合处及新研究绑定概念；共享 App Use 适配；`apps/session_plugins.rs` 装配 | 用户发送计划后绑定真实会话，累计预算和模式化工具准入，声明 Skill 实际挂载 |
-| 4：自动推进 | `harness/go/cmd/pero-agent-acp/` 的研究组合；现有 `harness` 的 TurnStopping 信号；新 `paper-autoresearch` Skill | 同一回合至少三轮，提前结束会得到有界反馈；预算/取消不会被反馈绕过 |
+| 4：自动推进 | `agent/harness/go/cmd/pero-agent-acp/` 的研究组合；现有 `harness` 的 TurnStopping 信号；新 `paper-autoresearch` Skill | 同一回合至少三轮，提前结束会得到有界反馈；预算/取消不会被反馈绕过 |
 | 5：产物交付 | 新 `research_exports.py`、Host `research_delivery.rs`；现有 `session_artifact.rs`、`session_artifacts.rs`、`artifacts.rs`、共享 `app-write-routes.ts` | 四种文档、稳定 slot/版本、可信来源键、回执丢失对账、恢复/跨会话关联 |
 | 6：产品与验收 | `apps/paper-agent/ui-src/` 的计划/进度/候选视图、研究记录与资源 catalog；共享 Chat 只加导航；fitness 文档与真实旅程 | 从 Reader 启动到产物回原文的完整体验；明暗/窄窗/键盘/失败恢复；真实来源+provider 验收 |
 

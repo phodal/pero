@@ -59,7 +59,7 @@ Character reductions are not token or billing estimates.
 
 ## Explicit model launch profiles
 
-Copy [the example](../../harness/examples/model-profiles/coding-experiment.json),
+Copy [the example](../../agent/harness/examples/model-profiles/coding-experiment.json),
 replace its exact provider model ID and declare its actual capacity. Launch with
 `--model-profile /absolute/profile.json`; an explicit `--model` must match.
 The bounded version-1 JSON file rejects unknown fields and trailing objects.

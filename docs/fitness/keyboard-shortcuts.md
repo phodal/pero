@@ -23,7 +23,7 @@ mode. Existing Actions retain ownership of navigation, tabs, chat and terminal.
   preferences acquire empty overrides, overrides survive restart, conflicts fail.
 - TypeScript, locales (1039 messages), contract generators and shared icons pass
   `npm run check`; Native, Wasm, Web and Electron builds pass.
-- `desktop/src/main/shortcuts.test.ts`: App-frame policy, extra modifiers, DOM
+- `clients/electron/src/main/shortcuts.test.ts`: App-frame policy, extra modifiers, DOM
   arrow-key names, key-up, repeat, composition and top-frame exclusion pass.
 - `npm run test:shortcuts`: real isolated Electron and Host verify Cmd+/,
   remapping the sidebar command, removal of its previous binding, persisted

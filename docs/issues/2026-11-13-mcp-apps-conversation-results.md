@@ -51,10 +51,10 @@ the rejected adoption adds neither. Core TypeScript and Desktop build pass.
 
 ### 真正需要补齐的链路
 
-1. `harness/go/mcp/access.go` 已保留工具目录的 UI 声明；连接发现不是从零开始。
-2. `harness/go/mcp/tools.go` 目前只在 App audience 调用分支保存完整 MCP Result；普通模型调用的 canonical output 主要保留 `content` 与 `structuredContent`。
-3. `harness/go/acp/server_history.go` 把结果投影为工具状态和展示内容，尚未携带完整的 UI 来源绑定与可供 View 消费的结果。不能从聊天文本、展示标题或规范化工具名反推这些身份。
-4. `desktop/src/main/mcp-session-sources.ts` 的 `execute` 会调用初始工具，并为手动入口生成新的 `tool_call`。将它直接接到已完成工具行会二次执行业务操作。
+1. `agent/harness/go/mcp/access.go` 已保留工具目录的 UI 声明；连接发现不是从零开始。
+2. `agent/harness/go/mcp/tools.go` 目前只在 App audience 调用分支保存完整 MCP Result；普通模型调用的 canonical output 主要保留 `content` 与 `structuredContent`。
+3. `agent/harness/go/acp/server_history.go` 把结果投影为工具状态和展示内容，尚未携带完整的 UI 来源绑定与可供 View 消费的结果。不能从聊天文本、展示标题或规范化工具名反推这些身份。
+4. `clients/electron/src/main/mcp-session-sources.ts` 的 `execute` 会调用初始工具，并为手动入口生成新的 `tool_call`。将它直接接到已完成工具行会二次执行业务操作。
 5. `mountMcpApp` 已能接收输入和结果并挂载；需要新增的是执行到会话的数据接线与 slot 生命周期，而非另一个 Renderer。
 
 ## 技术选择与协议边界
@@ -229,7 +229,7 @@ acceptance with the unmodified official demo passed after SDK integration.
 Historical live-binding recovery remains separate; this issue is kept open.
 
 CI at SDK head `c1bea070` rejected two full-file source receipts for
-`harness/go/mcp/tools.go`: `mcp-tool-capability` and `mcp-structured-output-gap`.
+`agent/harness/go/mcp/tools.go`: `mcp-tool-capability` and `mcp-structured-output-gap`.
 Conversation commit `fef46c64f` added resource identity and original-result capture
 to other declarations in that file. The selected `ListTools` and `fromMCPResult`
 functions are byte-identical to base `7f10d0919`; the remaining 15 right-side

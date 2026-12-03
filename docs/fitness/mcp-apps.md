@@ -262,8 +262,8 @@ text or descriptor.
 | Command | Result |
 | --- | --- |
 | `PERO_GPUI_KIT_PATH=… node scripts/cargo.mjs test --locked -p pero-contracts --lib -- i18n session_history mcp_source` | 8 passed, 0 failed, 141 filtered out |
-| `go -C harness/go test -race -count=1 -timeout 180s -run 'TestSharedUIResourceStaysOnItsServer\|TestModelInputOmitsUIOnlyMeta\|TestMCPOriginalAppCall\|TestMCPSessionAccessUsesOwnedHTTPConnection' ./harness ./acp` | both packages `ok` |
-| `go -C harness/go test -count=1 -v -run` the same filter | `TestMCPOriginalAppCall` (including its four subtests), `TestSharedUIResourceStaysOnItsServer`, `TestModelInputOmitsUIOnlyMeta`, and `TestMCPSessionAccessUsesOwnedHTTPConnection` passed |
+| `go -C agent/harness/go test -race -count=1 -timeout 180s -run 'TestSharedUIResourceStaysOnItsServer\|TestModelInputOmitsUIOnlyMeta\|TestMCPOriginalAppCall\|TestMCPSessionAccessUsesOwnedHTTPConnection' ./harness ./acp` | both packages `ok` |
+| `go -C agent/harness/go test -count=1 -v -run` the same filter | `TestMCPOriginalAppCall` (including its four subtests), `TestSharedUIResourceStaysOnItsServer`, `TestModelInputOmitsUIOnlyMeta`, and `TestMCPSessionAccessUsesOwnedHTTPConnection` passed |
 | `node scripts/check/locales.mjs` | 1416 bilingual messages checked |
 | `xvfb-run -a env PERO_TEST_SOFTWARE_GL=1 node scripts/test/mcp-official-conversation.mjs` | passed, about 42s, after Wasm, `npm run build --workspace @pero/web`, Desktop, Host, and Harness were built |
 
@@ -295,7 +295,7 @@ Keyboard focus of the historical notice was not verified.
 
 `xvfb-run -a env PERO_TEST_SOFTWARE_GL=1 node scripts/test/mcp-notebook-conversation.mjs`
 passed locally. The Agent calls the Host-registered `app__notebook__read-entry`
-on `pero-app-use`. `desktop/src/main/notebook-inspector.ts` serves
+on `pero-app-use`. `clients/electron/src/main/notebook-inspector.ts` serves
 `ui://pero/notebook/inspector-v1`. `app-write-routes.ts` reads Notebook's
 `/api/agent-read`. The saved tool text is 582 bytes, inside that route's
 1 MiB response limit. The HTML document is read separately by resource URI and

@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const computerUseGlobs = Object.freeze([
-  'use/**',
+  'agent/use/**',
   'protocol/computer-*.tsp',
   'crates/pero-contracts/**',
   'scripts/build/computer.mjs',
@@ -19,8 +19,8 @@ export const computerUseGlobs = Object.freeze([
   'tests/fixtures/paper-host-approval-diagnostics.mjs',
   'tests/e2e/paper-native-diagnostic.mjs',
   'tests/e2e/paper-host-approval-native.mjs',
-  'desktop/src/main/reproduction-approval-linux.test.ts',
-  'desktop/src/main/apps-reproduction.test.ts',
+  'clients/electron/src/main/reproduction-approval-linux.test.ts',
+  'clients/electron/src/main/apps-reproduction.test.ts',
   'scripts/ci/workflow-scope.mjs',
   '.github/workflows/computer-use.yml',
 ]);
@@ -48,7 +48,7 @@ export function fisherSelected(input) {
 const sharedAppInputs = [
   '.github/workflows/ci*.yml', 'scripts/ci/workflow-scope*.mjs', 'scripts/ci/gate.mjs',
   'package.json', 'package-lock.json', 'packages/app-sdk/**', 'packages/pero-design/**',
-  'spec/pero-design/**', 'DESIGN.md', 'locales/**', 'scripts/build/**',
+  'packages/pero-design/spec/**', 'DESIGN.md', 'resources/locales/**', 'scripts/build/**',
 ];
 const notebookInputs = ['apps/notebook/**', 'packages/notebook/**', 'packages/mcp-apps/**', 'packages/source-extraction/**', 'tests/**/notebook*'];
 const hostInputs = ['crates/pero-host/**', 'crates/pero-runtime/**', 'crates/pero-contracts/**', 'protocol/**', 'Cargo.toml', 'Cargo.lock'];
@@ -60,7 +60,7 @@ export const ciScopeGlobs = Object.freeze(Object.fromEntries(Object.entries({
   notebook: notebookInputs,
   'notebook-canvas': [...notebookInputs, ...hostInputs, ...scienceInputs, 'apps/data/**',
     'apps/control-lab/**', 'apps/paper-agent/backend/**', 'tests/contracts/app-canvas.mjs'],
-  'native-ui': [...hostInputs, 'crates/pero-ui/**', 'crates/pero-chat-ui/**', 'crates/pero-theme/**', 'patches/**'],
+  'native-ui': [...hostInputs, 'crates/pero-ui/**', 'crates/pero-chat-ui/**', 'crates/pero-theme/**', 'scripts/build/patches/**'],
   'scientific-viewer': ['apps/scientific-viewer/**', 'apps/research-lab/**', 'tests/e2e/scientific-viewer*',
     'tests/e2e/research-lab*', 'tests/e2e/app-use-bridge.mjs'],
   lcms2yield: ['apps/lcms2yield/**', 'tests/e2e/lcms2yield*'],
@@ -68,12 +68,12 @@ export const ciScopeGlobs = Object.freeze(Object.fromEntries(Object.entries({
   lab: [...scienceInputs, 'apps/lab/**', 'tests/runtime/lab/**', 'tests/e2e/lab*'],
   'control-lab': [...scienceInputs, 'apps/control-lab/**', 'tests/runtime/control-lab/**', 'tests/e2e/control-lab*'],
   'virtual-cell': [...scienceInputs, 'apps/virtual-cell/**', 'tests/runtime/virtual-cell/**', 'tests/e2e/virtual-cell*'],
-  'mcp-browser': [...notebookInputs, ...hostInputs, 'harness/go/mcp/**', 'harness/go/acp/**',
-    'harness/go/providers/messages/**', 'harness/go/providers/openai/messages*.go', 'harness/go/providers/openai/generate.go',
-    'harness/go/team/**', 'tests/runtime/dsh-team-board.mjs', 'tests/contracts/dsh-messages-files.mjs',
+  'mcp-browser': [...notebookInputs, ...hostInputs, 'agent/harness/go/mcp/**', 'agent/harness/go/acp/**',
+    'agent/harness/go/providers/messages/**', 'agent/harness/go/providers/openai/messages*.go', 'agent/harness/go/providers/openai/generate.go',
+    'agent/harness/go/team/**', 'tests/runtime/dsh-team-board.mjs', 'tests/contracts/dsh-messages-files.mjs',
     'scripts/harness/compare-dsh-alpha2-files.mjs', 'tests/contracts/desktop-chat-reconnect.mjs',
     'tests/runtime/paper-study/**', 'tests/fixtures/research-source.py',
-    'desktop/src/main/mcp-*.ts', 'web/src/mcp-*.ts', 'tests/contracts/mcp-*', 'tests/e2e/mcp-*', 'scripts/test/mcp-*.mjs'],
+    'clients/electron/src/main/mcp-*.ts', 'clients/web/src/mcp-*.ts', 'tests/contracts/mcp-*', 'tests/e2e/mcp-*', 'scripts/test/mcp-*.mjs'],
 }).map(([name, globs]) => [name, Object.freeze([...sharedAppInputs, ...globs])])));
 
 export function ciScope(input) {

@@ -71,7 +71,7 @@ SOFTWARE.
 import React from 'react';
 
 const artwork = {
-  // web/public/icons/settings.svg (LICENSE.txt)
+  // clients/web/public/icons/settings.svg (LICENSE.txt)
   "settings": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065" /> <path d="M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0" /></> },
   // gpui-kit/assets/icons/pin.svg (Lucide, LICENSE-LUCIDE)
   "pin": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M12 17v5" /> <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" /></> },
@@ -79,87 +79,87 @@ const artwork = {
   "microscope": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M6 18h8" /> <path d="M3 22h18" /> <path d="M14 22a7 7 0 1 0 0-14h-1" /> <path d="M9 14h2" /> <path d="M9 12a2 2 0 0 1-2-2V6h6v4a2 2 0 0 1-2 2Z" /> <path d="M12 6V3a1 1 0 0 0-1-1H9a1 1 0 0 0-1 1v3" /></> },
   // gpui-kit/assets/icons/flask-conical.svg (Lucide, LICENSE-LUCIDE)
   "flask-conical": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2" /> <path d="M6.453 15h11.094" /> <path d="M8.5 2h7" /></> },
-  // web/public/icons/alert-circle.svg (LICENSE.txt)
+  // clients/web/public/icons/alert-circle.svg (LICENSE.txt)
   "alert-circle": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" /> <path d="M12 8v4" /> <path d="M12 16h.01" /></> },
-  // web/public/icons/database.svg (LICENSE.txt)
+  // clients/web/public/icons/database.svg (LICENSE.txt)
   "database": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M4 6a8 3 0 1 0 16 0a8 3 0 1 0 -16 0" /> <path d="M4 6v6a8 3 0 0 0 16 0v-6" /> <path d="M4 12v6a8 3 0 0 0 16 0v-6" /></> },
-  // web/public/icons/languages.svg (LICENSE.txt)
+  // clients/web/public/icons/languages.svg (LICENSE.txt)
   "languages": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="m5 8 6 6" /> <path d="m4 14 6-6 2-3" /> <path d="M2 5h12" /> <path d="M7 2h1" /> <path d="m22 22-5-10-5 10" /> <path d="M14 18h6" /></> },
-  // web/public/icons/sun.svg (LICENSE.txt)
+  // clients/web/public/icons/sun.svg (LICENSE.txt)
   "sun": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><circle cx="12" cy="12" r="4" /> <path d="M12 2v2" /> <path d="M12 20v2" /> <path d="m4.93 4.93 1.41 1.41" /> <path d="m17.66 17.66 1.41 1.41" /> <path d="M2 12h2" /> <path d="M20 12h2" /> <path d="m6.34 17.66-1.41 1.41" /> <path d="m19.07 4.93-1.41 1.41" /></> },
-  // web/public/icons/moon.svg (LICENSE.txt)
+  // clients/web/public/icons/moon.svg (LICENSE.txt)
   "moon": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" /></> },
-  // web/public/icons/circle-filled.svg (LICENSE.txt)
+  // clients/web/public/icons/circle-filled.svg (LICENSE.txt)
   "circle-filled": { props: {"viewBox":"0 0 24 24","fill":"currentColor"}, children: <><path d="M7 3.34a10 10 0 1 1 -4.995 8.984l-.005 -.324l.005 -.324a10 10 0 0 1 4.995 -8.336z" /></> },
-  // web/public/icons/circle-check-filled.svg (LICENSE.txt)
+  // clients/web/public/icons/circle-check-filled.svg (LICENSE.txt)
   "circle-check-filled": { props: {"viewBox":"0 0 24 24","fill":"currentColor"}, children: <><path d="M17 3.34a10 10 0 1 1 -14.995 8.984l-.005 -.324l.005 -.324a10 10 0 0 1 14.995 -8.336zm-1.293 5.953a1 1 0 0 0 -1.32 -.083l-.094 .083l-3.293 3.292l-1.293 -1.292l-.094 -.083a1 1 0 0 0 -1.403 1.403l.083 .094l2 2l.094 .083a1 1 0 0 0 1.226 0l.094 -.083l4 -4l.083 -.094a1 1 0 0 0 -.083 -1.32z" /></> },
-  // web/public/icons/arrow-left.svg (LICENSE.txt)
+  // clients/web/public/icons/arrow-left.svg (LICENSE.txt)
   "arrow-left": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M5 12l14 0" /> <path d="M5 12l6 6" /> <path d="M5 12l6 -6" /></> },
-  // web/public/icons/server.svg (LICENSE.txt)
+  // clients/web/public/icons/server.svg (LICENSE.txt)
   "server": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M3 7a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3v-2" /> <path d="M3 15a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3l0 -2" /> <path d="M7 8l0 .01" /> <path d="M7 16l0 .01" /></> },
-  // web/public/icons/clock.svg (LICENSE.txt)
+  // clients/web/public/icons/clock.svg (LICENSE.txt)
   "clock": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" /> <path d="M12 7v5l3 3" /></> },
-  // web/public/icons/copy.svg (LICENSE.txt)
+  // clients/web/public/icons/copy.svg (LICENSE.txt)
   "copy": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M7 9.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667l0 -8.666" /> <path d="M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1" /></> },
-  // web/public/icons/layout-list.svg (LICENSE.txt)
+  // clients/web/public/icons/layout-list.svg (LICENSE.txt)
   "layout-list": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v2a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -2" /> <path d="M4 16a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v2a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -2" /></> },
-  // web/public/icons/folder.svg (LICENSE.txt)
+  // clients/web/public/icons/folder.svg (LICENSE.txt)
   "folder": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M5 4h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2" /></> },
-  // web/public/icons/devices.svg (LICENSE.txt)
+  // clients/web/public/icons/devices.svg (LICENSE.txt)
   "devices": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M13 9a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-6a1 1 0 0 1 -1 -1v-10" /> <path d="M18 8v-3a1 1 0 0 0 -1 -1h-13a1 1 0 0 0 -1 1v12a1 1 0 0 0 1 1h9" /> <path d="M16 9h2" /></> },
-  // web/public/icons/brand-github.svg (LICENSE.txt)
+  // clients/web/public/icons/brand-github.svg (LICENSE.txt)
   "brand-github": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M9 19c-4.3 1.4 -4.3 -2.5 -6 -3m12 5v-3.5c0 -1 .1 -1.4 -.5 -2c2.8 -.3 5.5 -1.4 5.5 -6a4.6 4.6 0 0 0 -1.3 -3.2a4.2 4.2 0 0 0 -.1 -3.2s-1.1 -.3 -3.5 1.3a12.3 12.3 0 0 0 -6.2 0c-2.4 -1.6 -3.5 -1.3 -3.5 -1.3a4.2 4.2 0 0 0 -.1 3.2a4.6 4.6 0 0 0 -1.3 3.2c0 4.6 2.7 5.7 5.5 6c-.6 .6 -.6 1.2 -.5 2v3.5" /></> },
-  // web/public/icons/search.svg (LICENSE.txt)
+  // clients/web/public/icons/search.svg (LICENSE.txt)
   "search": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0" /> <path d="M21 21l-6 -6" /></> },
-  // web/public/icons/chevron-down.svg (LICENSE.txt)
+  // clients/web/public/icons/chevron-down.svg (LICENSE.txt)
   "chevron-down": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M6 9l6 6l6 -6" /></> },
-  // web/public/icons/plus.svg (LICENSE.txt)
+  // clients/web/public/icons/plus.svg (LICENSE.txt)
   "plus": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M12 5l0 14" /> <path d="M5 12l14 0" /></> },
-  // web/public/icons/check.svg (LICENSE.txt)
+  // clients/web/public/icons/check.svg (LICENSE.txt)
   "check": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M5 12l5 5l10 -10" /></> },
-  // web/public/icons/file-code.svg (LICENSE.txt)
+  // clients/web/public/icons/file-code.svg (LICENSE.txt)
   "file-code": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M14 3v4a1 1 0 0 0 1 1h4" /> <path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2" /> <path d="M10 13l-1 2l1 2" /> <path d="M14 13l1 2l-1 2" /></> },
-  // web/public/icons/terminal.svg (LICENSE.txt)
+  // clients/web/public/icons/terminal.svg (LICENSE.txt)
   "terminal": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M5 7l5 5l-5 5" /> <path d="M12 19l7 0" /></> },
-  // web/public/icons/arrow-right.svg (LICENSE.txt)
+  // clients/web/public/icons/arrow-right.svg (LICENSE.txt)
   "arrow-right": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M5 12l14 0" /> <path d="M13 18l6 -6" /> <path d="M13 6l6 6" /></> },
   // gpui-kit/assets/icons/arrow-up.svg (Lucide, LICENSE-LUCIDE)
   "arrow-up": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="m5 12 7-7 7 7" /> <path d="M12 19V5" /></> },
-  // web/public/icons/player-pause.svg (LICENSE.txt)
+  // clients/web/public/icons/player-pause.svg (LICENSE.txt)
   "player-pause": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M6 6a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v12a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1l0 -12" /> <path d="M14 6a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v12a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1l0 -12" /></> },
-  // web/public/icons/external-link.svg (LICENSE.txt)
+  // clients/web/public/icons/external-link.svg (LICENSE.txt)
   "external-link": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M12 6h-6a2 2 0 0 0 -2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-6" /> <path d="M11 13l9 -9" /> <path d="M15 4h5v5" /></> },
-  // web/public/icons/file-text.svg (LICENSE.txt)
+  // clients/web/public/icons/file-text.svg (LICENSE.txt)
   "file": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M14 3v4a1 1 0 0 0 1 1h4" /> <path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2" /> <path d="M9 9l1 0" /> <path d="M9 13l6 0" /> <path d="M9 17l6 0" /></> },
   // gpui-kit/assets/icons/square.svg (Lucide, LICENSE-LUCIDE)
   "square": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><rect width="18" height="18" x="3" y="3" rx="2" /></> },
-  // web/public/icons/chevron-right.svg (LICENSE.txt)
+  // clients/web/public/icons/chevron-right.svg (LICENSE.txt)
   "chevron-right": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M9 6l6 6l-6 6" /></> },
-  // web/public/icons/lightbulb.svg (LICENSE.txt)
+  // clients/web/public/icons/lightbulb.svg (LICENSE.txt)
   "lightbulb": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" /> <path d="M9 18h6" /> <path d="M10 22h4" /></> },
-  // web/public/icons/shield.svg (LICENSE.txt)
+  // clients/web/public/icons/shield.svg (LICENSE.txt)
   "shield": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /></> },
-  // web/public/icons/image.svg (LICENSE.txt)
+  // clients/web/public/icons/image.svg (LICENSE.txt)
   "image": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /> <circle cx="9" cy="9" r="2" /> <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" /></> },
-  // web/public/icons/sparkles.svg (LICENSE.txt)
+  // clients/web/public/icons/sparkles.svg (LICENSE.txt)
   "sparkles": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" /> <path d="M20 2v4" /> <path d="M22 4h-4" /> <circle cx="4" cy="20" r="2" /></> },
-  // web/public/icons/ai-sparkles.svg (LICENSE.txt)
+  // clients/web/public/icons/ai-sparkles.svg (LICENSE.txt)
   "ai-sparkles": { props: {"viewBox":"0 0 24 24","fill":"none"}, children: <><defs> <linearGradient id="pero-ai-main" x1="2" y1="14" x2="18" y2="6" gradientUnits="userSpaceOnUse"> <stop stopColor="#3B6FD8"/> <stop offset=".5" stopColor="#007F86"/> <stop offset="1" stopColor="#55D5DD"/> </linearGradient> <linearGradient id="pero-ai-small" x1="1.5" y1="1.5" x2="18.5" y2="18.5" gradientUnits="userSpaceOnUse"> <stop stopColor="#D88245"/> <stop offset="1" stopColor="#F2A65A"/> </linearGradient> </defs> <path fill="url(#pero-ai-main)" d="M10 1.5c.4 0 .7.25.85.65 1.35 3.95 3.05 5.65 7 7 .87.3.87 1.4 0 1.7-3.95 1.35-5.65 3.05-7 7-.3.87-1.4.87-1.7 0-1.35-3.95-3.05-5.65-7-7-.87-.3-.87-1.4 0-1.7 3.95-1.35 5.65-3.05 7-7 .15-.4.45-.65.85-.65Z"/> <path fill="url(#pero-ai-small)" transform="translate(14 14) scale(.46)" d="M10 1.5c.4 0 .7.25.85.65 1.35 3.95 3.05 5.65 7 7 .87.3.87 1.4 0 1.7-3.95 1.35-5.65 3.05-7 7-.3.87-1.4.87-1.7 0-1.35-3.95-3.05-5.65-7-7-.87-.3-.87-1.4 0-1.7 3.95-1.35 5.65-3.05 7-7 .15-.4.45-.65.85-.65Z"/></> },
-  // web/public/icons/code.svg (LICENSE.txt)
+  // clients/web/public/icons/code.svg (LICENSE.txt)
   "code": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="m16 18 6-6-6-6" /> <path d="m8 6-6 6 6 6" /></> },
-  // web/public/icons/message-circle.svg (LICENSE.txt)
+  // clients/web/public/icons/message-circle.svg (LICENSE.txt)
   "message-circle": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" /></> },
-  // web/public/icons/text-cursor.svg (LICENSE.txt)
+  // clients/web/public/icons/text-cursor.svg (LICENSE.txt)
   "text-cursor": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M17 22h-1a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4h1" /> <path d="M7 22h1a4 4 0 0 0 4-4" /> <path d="M7 2h1a4 4 0 0 1 4 4" /></> },
-  // web/public/icons/globe.svg (LICENSE.txt)
+  // clients/web/public/icons/globe.svg (LICENSE.txt)
   "globe": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><circle cx="12" cy="12" r="10" /> <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" /> <path d="M2 12h20" /></> },
-  // web/public/icons/git-branch.svg (LICENSE.txt)
+  // clients/web/public/icons/git-branch.svg (LICENSE.txt)
   "git-branch": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M5 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" /> <path d="M5 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" /> <path d="M15 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" /> <path d="M7 8l0 8" /> <path d="M9 18h6a2 2 0 0 0 2 -2v-5" /> <path d="M14 14l3 -3l3 3" /></> },
-  // web/public/icons/x.svg (LICENSE.txt)
+  // clients/web/public/icons/x.svg (LICENSE.txt)
   "x": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M18 6l-12 12" /> <path d="M6 6l12 12" /></> },
-  // web/public/icons/refresh.svg (LICENSE.txt)
+  // clients/web/public/icons/refresh.svg (LICENSE.txt)
   "refresh": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M20 11a8.1 8.1 0 0 0 -15.5 -2m-.5 -4v4h4" /> <path d="M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4" /></> },
-  // web/public/icons/player-play.svg (LICENSE.txt)
+  // clients/web/public/icons/player-play.svg (LICENSE.txt)
   "player-play": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M7 4v16l13 -8l-13 -8" /></> },
   // gpui-kit/assets/icons/layout-grid.svg (Lucide, LICENSE-LUCIDE)
   "layout-grid": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><rect width="7" height="7" x="3" y="3" rx="1" /> <rect width="7" height="7" x="14" y="3" rx="1" /> <rect width="7" height="7" x="14" y="14" rx="1" /> <rect width="7" height="7" x="3" y="14" rx="1" /></> },
@@ -175,7 +175,7 @@ const artwork = {
   "panel-left-open": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M9 3v18" /> <path d="m14 9 3 3-3 3" /></> },
   // gpui-kit/assets/icons/panel-left-close.svg (Lucide, LICENSE-LUCIDE)
   "panel-left-close": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M9 3v18" /> <path d="m16 15-3-3 3-3" /></> },
-  // web/public/icons/sidebar-left.svg (Lucide, LICENSE-LUCIDE)
+  // clients/web/public/icons/sidebar-left.svg (Lucide, LICENSE-LUCIDE)
   "sidebar-left": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M9 3v18" /></> },
   // gpui-kit/assets/icons/minus.svg (Lucide, LICENSE-LUCIDE)
   "minus": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M5 12h14" /></> },
@@ -231,7 +231,7 @@ const artwork = {
   "dna": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="m10 16 1.5 1.5" /> <path d="m14 8-1.5-1.5" /> <path d="M15 2c-1.798 1.998-2.518 3.995-2.807 5.993" /> <path d="m16.5 10.5 1 1" /> <path d="m17 6-2.891-2.891" /> <path d="M2 15c6.667-6 13.333 0 20-6" /> <path d="m20 9 .891.891" /> <path d="M3.109 14.109 4 15" /> <path d="m6.5 12.5 1 1" /> <path d="m7 18 2.891 2.891" /> <path d="M9 22c1.798-1.998 2.518-3.995 2.807-5.993" /></> },
   // gpui-kit/assets/icons/rotate-ccw.svg (Lucide, LICENSE-LUCIDE)
   "rotate-ccw": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /></> },
-  // web/public/icons/dots.svg (LICENSE.txt)
+  // clients/web/public/icons/dots.svg (LICENSE.txt)
   "dots": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M4 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /> <path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /> <path d="M18 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /></> },
   // gpui-kit/assets/icons/info.svg (Lucide, LICENSE-LUCIDE)
   "info": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><circle cx="12" cy="12" r="10" /> <path d="M12 16v-4" /> <path d="M12 8h.01" /></> },

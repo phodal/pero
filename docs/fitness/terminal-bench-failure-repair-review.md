@@ -114,7 +114,7 @@ ACP CLI 的 race suites 及对应 go vet 通过；standalone Harness Bazel targe
 
 当前 PR 分支远端为 `7c6d4952`，没有新的同分支提交。拉取后合入
 `origin/master` 的五个新提交，形成 `02ecac447579f10557c5d846333cd139ed775653`。
-这些提交涉及 UI/CI；与 `7c6d4952` 比较，`harness/go` 和 Session reporter
+这些提交涉及 UI/CI；与 `7c6d4952` 比较，`agent/harness/go` 和 Session reporter
 没有变化。本节审查的是旧轨迹在最新源码下的含义，没有启动新一轮模型运行。
 
 原 status 文件仍由旧 watcher 刷新；审查将必要字段冻结到独立的

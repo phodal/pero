@@ -10,7 +10,7 @@ if (process.env.PERO_COMPUTER_NATIVE !== '1' || process.platform !== 'darwin') t
 const root=resolve(import.meta.dirname,'../..');
 const run=await mkdtemp(resolve(root,'target/computer-acceptance-'));
 const out=computerEvidenceDirectory(root);await mkdir(out,{recursive:true});
-await build({entryPoints:[resolve(root,'desktop/src/main/computer.ts')],outfile:resolve(run,'computer.mjs'),bundle:true,platform:'node',format:'esm'});
+await build({entryPoints:[resolve(root,'clients/electron/src/main/computer.ts')],outfile:resolve(run,'computer.mjs'),bundle:true,platform:'node',format:'esm'});
 const { DesktopComputer }=await import(resolve(run,'computer.mjs'));
 const states=[];
 const fixtureId = 'dev.pero.perocomputerfixture';

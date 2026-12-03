@@ -8,7 +8,7 @@
 | 内容 | 唯一维护入口 | 使用方 |
 | --- | --- | --- |
 | 品牌与语义颜色 | `DESIGN.md` | Native、Web、App |
-| 尺寸、字阶、圆角 | `spec/pero-design/design.tsp` | 生成 Rust、TS、CSS |
+| 尺寸、字阶、圆角 | `packages/pero-design/spec/design.tsp` | 生成 Rust、TS、CSS |
 | 窗口与侧栏 | 本包 `src/shell.tsx` / `crates/pero-theme/src/shell.rs` | 宿主壳层 |
 | 列表、标题、阅读、输入 | 本包 `src/components.tsx` / `crates/pero-theme/src/design.rs` | 工作台页面 |
 | Button、Tabs、Input、Split 等行为控件 | `packages/app-sdk/src/ui/components.ts` / GPUI Kit | 使用现有焦点与键盘实现 |

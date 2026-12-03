@@ -1,6 +1,6 @@
 /**
  * Opt-in: dispatch protocol-ready agent envelopes through the REAL Pero desktop
- * workbench window (`desktop/src/main/index.ts` / `npm run start --workspace
+ * workbench window (`clients/electron/src/main/index.ts` / `npm run start --workspace
  * @pero/desktop`), via `protocol.handle('pero-app')` → `DesktopApps.serve`,
  * from a workbench-opened App iframe (paper-agent via real prepare/open, or
  * another products/pero.json App with host `agent` that opens without prepare).
@@ -44,8 +44,8 @@ if (!hostPath) {
 }
 const hostSha256 = createHash('sha256').update(readFileSync(hostPath)).digest('hex');
 
-if (!existsSync(resolve(root, 'desktop/dist/main.cjs'))) {
-  throw new Error('Missing desktop/dist/main.cjs. Run node scripts/build/desktop.mjs first.');
+if (!existsSync(resolve(root, 'clients/electron/dist/main.cjs'))) {
+  throw new Error('Missing clients/electron/dist/main.cjs. Run node scripts/build/desktop.mjs first.');
 }
 
 const preferredApp = process.env.PERO_PROTOCOL_READY_APP || 'paper-agent';
@@ -102,7 +102,7 @@ delete env.ELECTRON_RUN_AS_NODE;
 delete env.PERO_APP_PYTHON;
 
 const electronApp = await electron.launch({
-  args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve(root, 'desktop')],
+  args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve(root, 'clients/electron')],
   cwd: root,
   env,
 });
@@ -274,7 +274,7 @@ try {
     window: windowMeta,
     mode: 'workbench-window-protocol-handle',
     adapter: 'DesktopApps.serve',
-    entry: 'desktop/src/main/index.ts',
+    entry: 'clients/electron/src/main/index.ts',
     product: 'Pero workbench (products/pero.json)',
     host: { path: hostPath, sha256: hostSha256, shim: 'protocol-ready-host.mjs agentrun only' },
     hostFaked: 'agentrun',

@@ -11,7 +11,7 @@ rmSync(app, { recursive: true, force: true });
 mkdirSync(resolve(app, 'Contents/MacOS'), { recursive: true });
 cpSync(resolve(root, 'target/release/pero-native'), resolve(app, 'Contents/MacOS/pero-native'));
 const icon = resolve(app, 'Contents/Resources/AppIcon.icns');
-writeIcns(resolve(root, 'resources/app-icon.svg'), icon);
+writeIcns(resolve(root, 'resources/brand/app-icon.svg'), icon);
 stageComputerApp(resolve(root, 'target/release/Pero Computer Use.app'), resolve(root, 'target/release/pero-computer'), {
   identifier: 'com.openpero.computer-use.preview', version: '0.1.0', icon,
 });

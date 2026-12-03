@@ -72,7 +72,7 @@ The App Use test source is bundled without replacing its MCP behavior:
 ```sh
 node --input-type=module - <<'JS'
 import { build } from 'esbuild';
-await build({entryPoints:['desktop/src/main/app-use.test.ts'],outfile:'test-results/research-agent/app-use.test.mjs',bundle:true,platform:'node',format:'esm',packages:'external',target:'node26',sourcemap:'inline'});
+await build({entryPoints:['clients/electron/src/main/app-use.test.ts'],outfile:'test-results/research-agent/app-use.test.mjs',bundle:true,platform:'node',format:'esm',packages:'external',target:'node26',sourcemap:'inline'});
 JS
 node --test test-results/research-agent/app-use.test.mjs
 ```
@@ -133,7 +133,7 @@ PDF dependencies. Build only changed App/Desktop outputs, then run Electron
 suites sequentially:
 
 ```sh
-node scripts/build/apps.mjs --app paper-agent --reader-dist web/dist-reader
+node scripts/build/apps.mjs --app paper-agent --reader-dist clients/web/dist-reader
 npm run build:desktop
 PERO_APP_PYTHON=/path/to/prepared/bin/python PERO_HARNESS_PDF=/path/to/meta-harness.pdf node tests/e2e/paper-harness.mjs
 PERO_APP_PYTHON=/path/to/prepared/bin/python node tests/e2e/paper-agent.mjs

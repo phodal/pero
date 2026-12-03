@@ -159,9 +159,9 @@ server remain separate verification steps.
 ## Blender desktop Runs
 
 An operator can opt a named Linux Worker into the Blender desktop by installing
-the bundled `desktop/dist/run-desktop-worker.cjs` produced by `npm run build:desktop`
+the bundled `clients/electron/dist/run-desktop-worker.cjs` produced by `npm run build:desktop`
 and the `pero/linux-desktop:blender` image produced by
-`environments/linux-desktop/run.sh build-blender`. Set `PERO_RUN_DESKTOP_SCRIPT` to
+`deployment/environments/linux-desktop/run.sh build-blender`. Set `PERO_RUN_DESKTOP_SCRIPT` to
 the installed absolute script path and `PERO_RUN_DESKTOP_NODE` to the Node 24
 executable when it is outside the service PATH. The Worker uses `/var/run/docker.sock`
 by default and supports `PERO_REMOTE_DESKTOP_DOCKER_SOCKET` for a separate engine.

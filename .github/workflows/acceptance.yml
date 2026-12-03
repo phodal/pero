@@ -58,7 +58,7 @@ jobs:
           go-version: '1.26.4'
           cache-dependency-path: |
             server/go.sum
-            harness/go/go.sum
+            agent/harness/go/go.sum
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: '22.23.4'
@@ -75,7 +75,7 @@ jobs:
         run: |
           node scripts/cargo.mjs test --locked -p pero-worker
           node scripts/cargo.mjs build --locked --release -p pero-worker
-          CGO_ENABLED=0 go -C harness/go build -trimpath -o "$RUNNER_TEMP/pero-agent-acp" ./cmd/pero-agent-acp
+          CGO_ENABLED=0 go -C agent/harness/go build -trimpath -o "$RUNNER_TEMP/pero-agent-acp" ./cmd/pero-agent-acp
           echo "PERO_SANDBOX_WORKER_BINARY=$PWD/target/release/pero-worker" >> "$GITHUB_ENV"
           echo "PERO_SANDBOX_AGENT_BINARY=$RUNNER_TEMP/pero-agent-acp" >> "$GITHUB_ENV"
           echo "PERO_SANDBOX_EVIDENCE=$RUNNER_TEMP/agent-sandbox-evidence" >> "$GITHUB_ENV"
@@ -134,7 +134,7 @@ jobs:
           go-version: '1.26.4'
           cache-dependency-path: |
             server/go.sum
-            harness/go/go.sum
+            agent/harness/go/go.sum
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: '22.23.4'
@@ -151,7 +151,7 @@ jobs:
         run: |
           node scripts/cargo.mjs test --locked -p pero-worker
           node scripts/cargo.mjs build --locked --release -p pero-worker
-          CGO_ENABLED=0 go -C harness/go build -trimpath -o "$RUNNER_TEMP/pero-agent-acp" ./cmd/pero-agent-acp
+          CGO_ENABLED=0 go -C agent/harness/go build -trimpath -o "$RUNNER_TEMP/pero-agent-acp" ./cmd/pero-agent-acp
           CGO_ENABLED=0 go -C server build -trimpath -o "$RUNNER_TEMP/pero-agent-connect" ./cmd/pero-agent-connect
           CGO_ENABLED=0 go -C server build -trimpath -o "$RUNNER_TEMP/pero-acp-bridge" ./cmd/pero-acp-bridge
           CGO_ENABLED=0 go -C server build -trimpath -o "$RUNNER_TEMP/pero-artifact-collector" ./cmd/pero-artifact-collector

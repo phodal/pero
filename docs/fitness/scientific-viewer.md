@@ -119,7 +119,7 @@ inside the mesh preview; file provenance remains with its storage owner.
 - Theme, design, SDK tokens, locale and protocol generated checks: passed.
 - `git diff --check`: passed.
 - Whole-repository `npm run check`: blocked locally by absent generated
-  `web/src/reader-wasm/pero_reader_web`; separate icon check needs the GPUI kit
+  `clients/web/src/reader-wasm/pero_reader_web`; separate icon check needs the GPUI kit
   checkout. Neither generated output was stubbed or rewritten.
 
 ### Browser and platform boundaries

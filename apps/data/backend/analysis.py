@@ -6,7 +6,7 @@ from pathlib import Path
 import sys
 
 # The shell loads the shared chart core. The core does not import this App.
-_shared = Path(__file__).resolve().parents[3] / 'harness/go/charts/python'
+_shared = Path(__file__).resolve().parents[3] / 'agent/harness/go/charts/python'
 sys.path.insert(0, str(_shared if _shared.is_dir() else Path(__file__).parent / '_core'))
 from catalog import InspectionUnavailable
 from chart_document import ChartDocument, document_for_view

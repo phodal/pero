@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createAppI18n, normalizeAppLocale, translateAppMessage } from '../src/app/i18n.ts';
 import { createUiRuntime } from './ui-test-runtime.mjs';
 import { resolve } from 'node:path';
-import themes from '../../../web/src/theme.generated.json' with {type:'json'};
+import themes from '../../../clients/web/src/theme.generated.json' with {type:'json'};
 import { createAppHost } from '../src/host-client/core.ts';
 
 const messages = {

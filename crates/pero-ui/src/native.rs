@@ -507,7 +507,7 @@ pub fn run() -> anyhow::Result<()> {
         let _ = host.wait();
     });
     let palettes: Palettes =
-        serde_json::from_str(include_str!("../../../web/src/theme.generated.json"))?;
+        serde_json::from_str(include_str!("../../../clients/web/src/theme.generated.json"))?;
     let urls = commands.clone();
     let installation_root = root.clone();
     let included_apps = product.apps.clone();
@@ -546,13 +546,13 @@ pub fn run() -> anyhow::Result<()> {
         cx.text_system()
             .add_fonts(vec![
                 std::borrow::Cow::Borrowed(
-                    include_bytes!("../../../web/public/fonts/Workbench-regular.ttf").as_slice(),
+                    include_bytes!("../../../clients/web/public/fonts/Workbench-regular.ttf").as_slice(),
                 ),
                 std::borrow::Cow::Borrowed(
-                    include_bytes!("../../../web/public/fonts/Workbench-bold.ttf").as_slice(),
+                    include_bytes!("../../../clients/web/public/fonts/Workbench-bold.ttf").as_slice(),
                 ),
                 std::borrow::Cow::Borrowed(
-                    include_bytes!("../../../web/public/fonts/JetBrainsMono-Regular.ttf")
+                    include_bytes!("../../../clients/web/public/fonts/JetBrainsMono-Regular.ttf")
                         .as_slice(),
                 ),
             ])

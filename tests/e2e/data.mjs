@@ -55,7 +55,7 @@ async function openData() {
   await expect(frame.getByRole('button', { name: 'Add data', exact: true })).toBeEnabled({ timeout: 20000 });
 }
 async function launch() {
-  app = await electron.launch({ args: [resolve(root, 'desktop')], cwd: root, env });
+  app = await electron.launch({ args: [resolve(root, 'clients/electron')], cwd: root, env });
   page = await app.firstWindow();
   page.on('pageerror', error => errors.push(error.message));
   page.on('request', request => {

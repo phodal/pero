@@ -58,7 +58,7 @@ const env = {
 delete env.ELECTRON_RUN_AS_NODE;
 const errors = [];
 const app = await electron.launch({
-  args: ['--use-mock-keychain', resolve(root, 'desktop')],
+  args: ['--use-mock-keychain', resolve(root, 'clients/electron')],
   cwd: root,
   env,
 });
@@ -516,10 +516,10 @@ try {
       .some((s) => task.start < s.end && task.start + task.duration > s.start),
   );
   const frames = await page.evaluate(() => window.__contentFrames);
-  const wasmFile = (await readdir(resolve(root, 'web/dist/assets'))).find(
+  const wasmFile = (await readdir(resolve(root, 'clients/web/dist/assets'))).find(
     (name) => name.startsWith('pero_ui_bg-') && name.endsWith('.wasm'),
   );
-  const wasmBytes = await readFile(resolve(root, 'web/dist/assets', wasmFile));
+  const wasmBytes = await readFile(resolve(root, 'clients/web/dist/assets', wasmFile));
   if (process.env.PERO_CONTENT_BUILD_KIND === 'release-Oz')
     expect(wasmBytes.length).toBeLessThan(50 * 1024 * 1024);
   const receipt = {

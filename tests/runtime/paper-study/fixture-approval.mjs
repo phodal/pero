@@ -54,7 +54,7 @@ export class FixtureApproval {
   respond(event, thread) {
     const data = event.data || {}, id = data.permission_id, callId = data.toolCall?.toolCallId;
     const call = this.calls.get(callId), expected = this.expected.get(callId);
-    // Go ACP requestApproval (harness/go/acp/server.go) sends an ID-only
+    // Go ACP requestApproval (agent/harness/go/acp/server.go) sends an ID-only
     // ToolCallUpdate. Omitted fields retain the observed pending subject; an
     // explicitly supplied update must not contradict that subject.
     const subject = data.toolCall || {};

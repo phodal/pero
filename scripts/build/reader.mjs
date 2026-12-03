@@ -13,9 +13,9 @@ export async function buildReader({ release = process.env.PERO_BUILD_RELEASE ===
 
 /** Bundle the Reader entry using the Reader and Worker bindings already built by the caller. */
 export async function bundleReader() {
-  const output = resolve(root, 'web/dist-reader');
+  const output = resolve(root, 'clients/web/dist-reader');
   await run(process.execPath, [resolve(root, 'node_modules/vite/bin/vite.js'), 'build', '--outDir', output], {
-    cwd: resolve(root, 'web'), env: { ...process.env, PERO_READER_ONLY: '1' },
+    cwd: resolve(root, 'clients/web'), env: { ...process.env, PERO_READER_ONLY: '1' },
   });
   return output;
 }

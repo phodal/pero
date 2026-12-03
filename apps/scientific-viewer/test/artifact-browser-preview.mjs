@@ -14,7 +14,7 @@ const files = [
   { id: 'report', title: '验证报告', filename: 'report.md', media: { kind: 'document', format: { kind: 'markdown' } }, mime: 'text/markdown', texts: [report(7), report(9)] },
   { id: 'saved', title: '验证报告已保存', filename: 'saved-report.md', media: { kind: 'document', format: { kind: 'markdown' } }, mime: 'text/markdown', texts: ['# 验证报告已保存\n\n第 2 版报告已交付到本会话产物区。旧版本保持不变。\n\n未执行科学实验，没有调用真实模型。'] },
   { id: 'copy', title: 'report.md', filename: 'report.md', media: { kind: 'document', format: { kind: 'markdown' } }, mime: 'text/markdown', texts: [report(9)] },
-  { id: 'logo', title: 'Pero 标志', filename: 'logo.svg', media: { kind: 'image', mime_type: 'image/svg+xml' }, mime: 'image/svg+xml', texts: [await readFile(resolve(root, 'resources/logo.svg'), 'utf8')] },
+  { id: 'logo', title: 'Pero 标志', filename: 'logo.svg', media: { kind: 'image', mime_type: 'image/svg+xml' }, mime: 'image/svg+xml', texts: [await readFile(resolve(root, 'resources/brand/logo.svg'), 'utf8')] },
   { id: 'code', title: '分析代码', filename: 'analysis.py', media: { kind: 'document', format: { kind: 'code', language: 'python' } }, mime: 'text/x-python', texts: ['from statistics import mean\n\nvalues = [20, 21, 23, 22]\nprint(mean(values))\n'] },
   { id: 'csv', title: '合成数据表', filename: 'results.csv', media: { kind: 'csv' }, mime: 'text/csv', texts: ['time[s],voltage[V]\n0,4.2\n1,\n2,3.9\n'] },
   { id: 'pdf', title: '合成 PDF 证据', filename: 'evidence.pdf', media: { kind: 'pdf' }, mime: 'application/pdf', texts: [examples.find(item => item.name === 'sample.pdf').text] },

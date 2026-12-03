@@ -3,12 +3,12 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import test from 'node:test';
-import { DesktopAppUse } from '../../../desktop/src/main/app-use-mcp.ts';
-import { AppWriteRoutes } from '../../../desktop/src/main/app-write-routes.ts';
+import { DesktopAppUse } from '../../../clients/electron/src/main/app-use-mcp.ts';
+import { AppWriteRoutes } from '../../../clients/electron/src/main/app-write-routes.ts';
 import { publicSourceTools } from './scenarios.mjs';
 import { paperWritesForSession } from '../research-import/host-harness.mjs';
 import { readFileSync } from 'node:fs';
-import { PreparedAppWrite } from '../../../desktop/src/main/app-write.ts';
+import { PreparedAppWrite } from '../../../clients/electron/src/main/app-write.ts';
 
 test('public replay registry denies guessed generic and alias legacy writes before backend access', async () => {
   const directory = await mkdtemp(resolve(tmpdir(), 'source-tool-boundary-'));

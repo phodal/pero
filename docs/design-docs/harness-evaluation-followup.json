@@ -458,7 +458,7 @@
     "deepseek_guidance": "docs/design-docs/harness-guidance-evaluation.json",
     "sol_guidance_and_coder": "docs/design-docs/harness-guidance-openapi-evaluation.json",
     "deepseek_native_coding": "docs/fitness/live-coding-feedback.md",
-    "selected_plugin_flows": "harness/tools/trial/local-plugin-acceptance.json"
+    "selected_plugin_flows": "agent/harness/tools/trial/local-plugin-acceptance.json"
   },
   "findings": [
     "Both eager variant orders reproduce the extra AGENTS.md discovery and report readback; those calls have verification purposes, so existing guidance is retained.",

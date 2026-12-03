@@ -22,7 +22,7 @@ const original = await containers();
 let desktop, viewer, guest;
 const errors = [];
 try {
-  desktop = await electron.launch({ args: ['--use-mock-keychain', resolve(root, 'desktop')], cwd: root,
+  desktop = await electron.launch({ args: ['--use-mock-keychain', resolve(root, 'clients/electron')], cwd: root,
     env: { ...process.env, PERO_DESKTOP_DATA_DIR: resolve(temp, 'profile'), PERO_SETTINGS_PATH: settings,
       PERO_HISTORY_PATH: resolve(temp, 'history.jsonl'), PERO_AGENTS_FILE: agents, PERO_LOCALE: 'en' } });
   const workbench = await desktop.firstWindow();

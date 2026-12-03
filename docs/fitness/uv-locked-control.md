@@ -168,8 +168,8 @@ Shared components supply progress, errors, dialogs, inputs, actions and disclosu
 only layout styles were added. Existing service binding and inspection stay intact.
 
 Actual macOS arm64 development Electron acceptance used an isolated data home,
-the branch's own Host/Desktop/App builds and the existing shell/reader build from
-main (the shell/reader sources were not modified). Shared node_modules were read
+the branch's own Host/Desktop/App builds and the existing clients/native-shell/reader build from
+main (the clients/native-shell/reader sources were not modified). Shared node_modules were read
 only; app/connector dependencies and target outputs were local to this checkout.
 No Notebook source, production data home, model or paid API was used.
 
@@ -205,7 +205,7 @@ node scripts/build/apps.mjs --app control-lab --reader-dist /absolute/built/read
 PERO_ENVIRONMENT_PREPARATION_REAL=1 PERO_ENVIRONMENTS_TEST_VENV=/absolute/existing/control-venv node tests/e2e/locked-control-environments.mjs
 ```
 
-Build the shell/reader normally when not reusing existing outputs; the fixture's
+Build the clients/native-shell/reader normally when not reusing existing outputs; the fixture's
 App service venv must contain the existing Control Lab dependencies. The runtime
 unit suite requires a Python supporting repository syntax (`PERO_APP_PYTHON` was
 set to `/opt/homebrew/bin/python3`, avoiding macOS system Python 3.9). Root typecheck

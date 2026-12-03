@@ -52,7 +52,7 @@ Pero 把论文原文、科研 App 和 Agent 对话放进同一个桌面工作台
 
 ### 3. 提问
 
-点击**询问 AI / Ask AI**，或选中文字后点击**讨论选段 / Discuss selection**，带着论文上下文打开对话，不会自动发送。先配置 Agent：内置 Agent 在**设置 → 内置 Agent**中填写 API 服务和 Key，外部 Agent 使用各自的登录方式。PDF 全文研究需要 HTTP MCP 支持，见 [Agent 配置](desktop/README.md#agents-and-conversations)。
+点击**询问 AI / Ask AI**，或选中文字后点击**讨论选段 / Discuss selection**，带着论文上下文打开对话，不会自动发送。先配置 Agent：内置 Agent 在**设置 → 内置 Agent**中填写 API 服务和 Key，外部 Agent 使用各自的登录方式。PDF 全文研究需要 HTTP MCP 支持，见 [Agent 配置](clients/electron/README.md#agents-and-conversations)。
 
 发送一个具体问题，例如：**“这篇论文的方法有哪些证据支持？有哪些限制需要核对？请引用原文片段。”**
 

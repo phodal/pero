@@ -33,7 +33,7 @@ async function savedTrial(){
  return {record,exported:await read(control,`/api/experiments/${created.id}/export`)};
 }
 try{
- app=await electron.launch({args:['--use-mock-keychain',resolve(root,'desktop')],cwd:root,env});page=await app.firstWindow();
+ app=await electron.launch({args:['--use-mock-keychain',resolve(root,'clients/electron')],cwd:root,env});page=await app.firstWindow();
  await page.waitForFunction(()=>window.peroDiagnostics&&!document.getElementById('loading'),undefined,{timeout:60000});
  await openCatalogApp(page,'control-lab');control=page.frameLocator('iframe[title="control-lab"]');
  await expect(control.getByLabel('Template',{exact:true})).toBeVisible({timeout:30000});

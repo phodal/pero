@@ -78,7 +78,7 @@ impl AssetSource for UiAssets {
         Ok(match icon {
 ${entries.map(([name, icon]) => icon.kit
   ? `            Some(UiIcon::${variant(name)}) => SelectedKitIcons.load("icons/${name}.svg")?,`
-  : `            Some(UiIcon::${variant(name)}) => Some(Cow::Borrowed(include_bytes!("../../../web/public/icons/${icon.source || name}.svg"))),`).join('\n')}
+  : `            Some(UiIcon::${variant(name)}) => Some(Cow::Borrowed(include_bytes!("../../../clients/web/public/icons/${icon.source || name}.svg"))),`).join('\n')}
             None => None,
         })
     }
@@ -97,7 +97,7 @@ const shapes = [];
 for (const [name, icon] of entries) {
   const source = icon.kit
     ? resolve(kit, `crates/assets/assets/icons/${name}.svg`)
-    : resolve(root, `web/public/icons/${icon.source || name}.svg`);
+    : resolve(root, `clients/web/public/icons/${icon.source || name}.svg`);
   const svg = (await readFile(source, 'utf8')).replace(/<!--[\s\S]*?-->/g, '').trim();
   const match = /^<svg\b([^>]*)>([\s\S]*)<\/svg>$/.exec(svg);
   if (!match) throw new Error(`Invalid SVG icon: ${source}`);
@@ -108,13 +108,13 @@ for (const [name, icon] of entries) {
   const origin = icon.kit
     ? `gpui-kit/assets/icons/${name}.svg (Lucide, LICENSE-LUCIDE)`
     : icon.license === 'lucide'
-      ? `web/public/icons/${name}.svg (Lucide, LICENSE-LUCIDE)`
-      : `web/public/icons/${icon.source || name}.svg (LICENSE.txt)`;
+      ? `clients/web/public/icons/${name}.svg (Lucide, LICENSE-LUCIDE)`
+      : `clients/web/public/icons/${icon.source || name}.svg (LICENSE.txt)`;
   shapes.push(`  // ${origin}\n  ${JSON.stringify(name)}: { props: ${JSON.stringify(attrs)}, children: <>${children}</> },`);
 }
 const aliases = entries.flatMap(([name, icon]) => (icon.aliases || []).map(alias => `  ${JSON.stringify(alias)}: ${JSON.stringify(name)},`));
 const licenses = await Promise.all([
-  'web/public/icons/LICENSE.txt', 'packages/icons/LICENSE-LUCIDE',
+  'clients/web/public/icons/LICENSE.txt', 'packages/icons/LICENSE-LUCIDE',
 ].map(path => readFile(resolve(root, path), 'utf8')));
 const tsx = `${header}/*! Bundled icon artwork licenses:\n${licenses.join('\n\n')}\n*/
 import React from 'react';

@@ -216,7 +216,7 @@ async function runNative() {
 }
 
 async function runElectron() {
-  app = await electron.launch({ args: ['--use-mock-keychain', resolve(root, 'desktop')], cwd: root, env: {
+  app = await electron.launch({ args: ['--use-mock-keychain', resolve(root, 'clients/electron')], cwd: root, env: {
     PATH: process.env.PATH, HOME: process.env.HOME, PERO_LOCALE: 'en',
     PERO_CLOUD_URL: origin, PERO_CLIENT_TOKEN: client, PERO_DESKTOP_DATA_DIR: resolve(temp, 'desktop'),
     PERO_SETTINGS_PATH: resolve(temp, 'settings.json'), PERO_HISTORY_PATH: resolve(temp, 'history.jsonl'),

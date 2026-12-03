@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
 import { scriptOptions } from '../lib/options.mjs';
-const options = scriptOptions('web/src');
+const options = scriptOptions('clients/web/src');
 const { root, outDir, check } = options;
 const source = readFileSync(`${root}/DESIGN.md`, 'utf8').split('---')[1];
 const { light, dark } = parse(source).colors;

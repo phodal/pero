@@ -23,7 +23,7 @@ remote-task keys. Generated outputs land under
 `bazel-bin/generated/contracts/` and `bazel-bin/generated/theme/`; freshness tests
 compare those outputs with the committed files. The theme generator emits both
 `theme.generated.json` and `theme.generated.css` into its declared output folder;
-npm generation keeps the JSON under `web/src/` and the CSS under
+npm generation keeps the JSON under `clients/web/src/` and the CSS under
 `server/internal/community/assets/`. Build only the generated outputs:
 
 ```sh

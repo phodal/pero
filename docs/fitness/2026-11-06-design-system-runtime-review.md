@@ -173,7 +173,7 @@ Virtual Cell 的补充优化包括：
 
 补充检查：HPC 类型检查与UI测试1/1、Paper类型检查、Insights类型检查与测试6/6、
 Virtual Cell类型检查与测试7/7通过；四个受影响App入口构建通过，复用了已有的
-`web/dist-reader`产物。根目录 `npm run check` 通过，包含984条双语消息和85个共享图标。
+`clients/web/dist-reader`产物。根目录 `npm run check` 通过，包含984条双语消息和85个共享图标。
 没有重新构建或验收Native二进制，也没有新增或修改生成的设计token。
 
 补充Native检查仍被macOS锁屏挡住。此批错误边界没有注入真实运行异常；Paper真实PDF
@@ -239,7 +239,7 @@ Table 回归覆盖排序、选择和来源行列跨度；Feedback 回归重新�
 
 ### 最终自动验证
 
-所有 12 个 App 在最终组件迁移后重新构建成功，复用已有 `web/dist-reader`。
+所有 12 个 App 在最终组件迁移后重新构建成功，复用已有 `clients/web/dist-reader`。
 SDK 类型检查及全部 161 项测试通过。受影响 App 的类型检查与 UI 测试通过：
 Paper 7、Data 8、Lab 10、HPC 1、Viewer 23、Cell 7、Connectors 45、
 Control Lab 46、Insights 6；Compute 类型检查通过。根目录 `npm run check` 通过，

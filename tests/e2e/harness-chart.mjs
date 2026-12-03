@@ -29,7 +29,7 @@ const server=createServer(async(req,res)=>{
 });server.listen(0,'127.0.0.1');await once(server,'listening');
 const agents=join(temp,'agents.json');await writeFile(agents,JSON.stringify([{id:'chart-harness',name:'Real harness / fixture model',command:join(root,'target/debug/pero-agent-acp'),args:['--endpoint',`http://127.0.0.1:${server.address().port}/v1`,'--model','fixture','--session-dir',join(temp,'sessions'),'--approval','never'],env:{AGENT_PROVIDER_API_KEY:'loopback-fixture-only'}}]));
 const settings=join(temp,'settings.json');await writeFile(settings,JSON.stringify({chat_agent:'chart-harness'}));
-let app=await electron.launch({args:['--use-mock-keychain',join(root,'desktop')],cwd:root,env:{...process.env,PERO_DESKTOP_DATA_DIR:join(temp,'profile'),PERO_SETTINGS_PATH:settings,PERO_HISTORY_PATH:join(temp,'history.jsonl'),PERO_AGENTS_FILE:agents,PERO_LOCALE:'en'}});
+let app=await electron.launch({args:['--use-mock-keychain',join(root,'clients/electron')],cwd:root,env:{...process.env,PERO_DESKTOP_DATA_DIR:join(temp,'profile'),PERO_SETTINGS_PATH:settings,PERO_HISTORY_PATH:join(temp,'history.jsonl'),PERO_AGENTS_FILE:agents,PERO_LOCALE:'en'}});
 let page;const errors=[],logs=[];app.process().stderr?.on('data',data=>logs.push(String(data)));
 try {
  page=await app.firstWindow();page.on('pageerror',error=>errors.push(error.message));
@@ -55,7 +55,7 @@ try {
  await expect.poll(async()=>(await state()).chats[0]?.tools.filter(tool=>tool.chart).length).toBe(7);
  expect((await state()).chats[0].tools.filter(tool=>tool.chart).map(tool=>tool.chart.artifact_id)).toEqual(identities);expect(requests).toBe(before);
  await app.evaluate(({BrowserWindow})=>{for(const window of BrowserWindow.getAllWindows())window.destroy();});await app.close();
- app=await electron.launch({args:['--use-mock-keychain',join(root,'desktop')],cwd:root,env:{...process.env,PERO_DESKTOP_DATA_DIR:join(temp,'profile'),PERO_SETTINGS_PATH:settings,PERO_HISTORY_PATH:join(temp,'history.jsonl'),PERO_AGENTS_FILE:agents,PERO_LOCALE:'en'}});
+ app=await electron.launch({args:['--use-mock-keychain',join(root,'clients/electron')],cwd:root,env:{...process.env,PERO_DESKTOP_DATA_DIR:join(temp,'profile'),PERO_SETTINGS_PATH:settings,PERO_HISTORY_PATH:join(temp,'history.jsonl'),PERO_AGENTS_FILE:agents,PERO_LOCALE:'en'}});
  page=await app.firstWindow();page.on('pageerror',error=>errors.push(error.message));
  await page.waitForFunction(()=>window.peroDiagnostics&&!document.getElementById('loading'),undefined,{timeout:60000});
  await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1488,1086));

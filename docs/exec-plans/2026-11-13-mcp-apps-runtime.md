@@ -15,7 +15,7 @@ reuses it instead of introducing another MCP connection or authorization owner.
 | --- | --- | --- |
 | MCP App resource | Tool metadata + existing Host resolver | Same server, exact URI, standard MIME, validated CSP |
 | MCP App surface | `@pero/mcp-apps` | Official AppBridge, initial input/result, bound operations, revoke-before-teardown |
-| View lifecycle | Move `web/src/mcp/lifecycle.ts` into SDK | Hung teardown never delays revocation; existing chain test imports the new owner |
+| View lifecycle | Move `clients/web/src/mcp/lifecycle.ts` into SDK | Hung teardown never delays revocation; existing chain test imports the new owner |
 | Notebook Inspector | `apps/notebook/mcp/inspector.tsx` | Saved identity/revision, text fallback, partial index/chunk reads, scientific status |
 | Saved read authority | Existing `AppUse` | Selected open conversation may inspect; writes still require a running turn |
 | Product assembly | Desktop, Product and Native connector composition roots | Same backend route and policy; self-contained HTML travels with built assets |
@@ -43,7 +43,7 @@ generated token edit is introduced. Its theme receives live standard Host contex
 ## Shared SDK UI migration — 2026-11-13
 
 The public SDK now owns the Host Surface as well as the protocol runtime.
-`web/src/mcp/panel.tsx` consumes that same Surface for explicit tool opening and
+`clients/web/src/mcp/panel.tsx` consumes that same Surface for explicit tool opening and
 the conversation's recorded-result route; catalogs and execution remain in the
 adapter. The original result is a value, not an instruction to run a tool again.
 

@@ -4,23 +4,23 @@
     "../../desktop/src/**/*.ts",
     "../../web/src/**/*.ts",
     "../../web/src/**/*.tsx",
-    "../../web/vite.config.ts",
+    "../../clients/web/vite.config.ts",
     "../../protocol/generated/*.ts"
   ],
   "exclude": [
-    "../../desktop/src/product/shell.ts",
-    "../../web/src/bootstrap.ts",
-    "../../web/src/chat.ts",
-    "../../web/src/reader.ts",
-    "../../web/src/content-analysis.worker.ts",
-    "../../web/src/wasm.d.ts",
-    "../../web/src/app-preparation.ts",
-    "../../web/src/apps.ts",
-    "../../web/src/chat-surface.ts",
-    "../../web/src/content-results.ts",
-    "../../web/src/content-results.test.ts",
-    "../../web/src/wasm/**",
+    "../../clients/electron/src/product/shell.ts",
+    "../../clients/web/src/bootstrap.ts",
+    "../../clients/web/src/chat.ts",
+    "../../clients/web/src/reader.ts",
+    "../../clients/web/src/content-analysis.worker.ts",
+    "../../clients/web/src/wasm.d.ts",
+    "../../clients/web/src/app-preparation.ts",
+    "../../clients/web/src/apps.ts",
+    "../../clients/web/src/chat-surface.ts",
+    "../../clients/web/src/content-results.ts",
+    "../../clients/web/src/content-results.test.ts",
+    "../../clients/web/src/wasm/**",
     "../../web/src/*-wasm/**",
-    "../../web/src/app-examples.ts"
+    "../../clients/web/src/app-examples.ts"
   ]
 }

@@ -274,7 +274,7 @@ fixture uses the development Host and Worker under `target/debug`;
 This run used Host and Worker binaries from the local #223 package acceptance.
 Screenshots and the machine-readable receipt are in `test-results/exec-server-shell/`.
 The direct check runs with the same Codex variable and
-`go -C harness/go test -race ./shell -run TestExecServerForegroundCancellation`.
+`go -C agent/harness/go test -race ./shell -run TestExecServerForegroundCancellation`.
 
 ### Cancellation retains Shell output, 2026-11-22
 

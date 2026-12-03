@@ -246,7 +246,7 @@ prompts, not four independent real-world provider evaluations.
 Build provenance:
 
 - Go 1.27.3, `GOWORK=off`, existing GOPATH/GOCACHE, `GOPROXY=off GOSUMDB=off`;
-  `go -C harness/go build -trimpath -o <worktree>/target/debug/pero-agent-acp ./cmd/pero-agent-acp`.
+  `go -C agent/harness/go build -trimpath -o <worktree>/target/debug/pero-agent-acp ./cmd/pero-agent-acp`.
 - Bare `cargo build --offline --locked -p pero-host` initially failed because the
   workspace's GPUI manifest inputs were absent from the registry index. This was
   not bypassed by deleting workspace members or changing production sources.
@@ -331,7 +331,7 @@ was true; `skillListed` and `digestValidatedRead` remained false. Images, Data
 acquisition and execution stayed absent. Each Host exited 0 with all four owned
 descendants exiting normally and no forced cleanup. The Go/Host binary hashes
 above were unchanged; `80b77090..13be5104` has no changes under `crates/` or
-`harness/go/`. The changed Skill and test composition were read from the new commit.
+`agent/harness/go/`. The changed Skill and test composition were read from the new commit.
 
 Local result directories under `test-results/paper-study-harness/` are
 `fixture-standard-u8I8rR`, `fixture-nonstandard-decline-0vxWU8`,

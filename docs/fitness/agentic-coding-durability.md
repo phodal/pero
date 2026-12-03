@@ -35,8 +35,8 @@ The macOS arm64 binary is built with Go 1.27.3 and `CGO_ENABLED=0` from master
 `5e87d45aaa496097d67217e4be50ebb57c4a742a`, with `vcs.modified=false`.
 Its SHA-256 is
 `57aa75636f49a02dceb7f8ed9c65e7bfe8b52d058172acdf94081708e35f541b`.
-Publication incorporates master `08a0e6a2`; the `harness/go` and
-`harness/tools/trial` Git trees are unchanged from the evaluated revision.
+Publication incorporates master `08a0e6a2`; the `agent/harness/go` and
+`agent/harness/tools/trial` Git trees are unchanged from the evaluated revision.
 
 The configured endpoint is `http://187.124.157.143:8989/v1`, using Responses,
 nonstreaming requests and explicit HTTP admission. The ignored mode-0600 `.env`

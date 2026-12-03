@@ -13,7 +13,7 @@ await writeFile(agents,JSON.stringify([{id:'fixture',name:'ACP test fixture',com
 await writeFile(resolve(temp,'settings.json'),JSON.stringify({chat_agent:'fixture'}));
 const context=resolve(temp,'context.txt');await writeFile(context,'USER_SELECTED_CONTEXT_42');
 const env={...process.env,PERO_DESKTOP_DATA_DIR:resolve(temp,'profile'),PERO_LOCALE:'zh-CN',PERO_SETTINGS_PATH:resolve(temp,'settings.json'),PERO_HISTORY_PATH:resolve(temp,'sessions.jsonl'),PERO_AGENTS_FILE:agents};delete env.ELECTRON_RUN_AS_NODE;
-const app=await electron.launch({args:[resolve(root,'desktop')],cwd:root,env});
+const app=await electron.launch({args:[resolve(root,'clients/electron')],cwd:root,env});
 const errors=[];
 try{
  const page=await app.firstWindow();page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});

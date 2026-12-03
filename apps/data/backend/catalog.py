@@ -10,7 +10,7 @@ import threading
 import uuid
 
 # Source and installed Apps use the same shared exact-value parser, not Data Agent.
-_shared = Path(__file__).resolve().parents[3] / 'harness/go/charts/python'
+_shared = Path(__file__).resolve().parents[3] / 'agent/harness/go/charts/python'
 sys.path.insert(0, str(_shared if _shared.is_dir() else Path(__file__).parent / '_core'))
 from datasets import (Dataset, DatasetEdit, MAX_COLUMNS, MAX_FIELDS, MAX_ROWS, PARSER_VERSION,
                       PREVIEW_BYTES, PreviewRequest, QualityReport, SaveView, SavedView, fields, identity, text)

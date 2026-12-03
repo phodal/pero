@@ -27,7 +27,7 @@ async function query(){
  }));
 }
 async function launch(){
- app=await electron.launch({args:[resolve(root,'desktop')],cwd:root,env});
+ app=await electron.launch({args:[resolve(root,'clients/electron')],cwd:root,env});
  page=await app.firstWindow();page.on('pageerror',error=>errors.push(error.message));
  await page.waitForFunction(()=>window.peroDiagnostics&&!document.getElementById('loading'),undefined,{timeout:60000});
  await app.evaluate(({Menu})=>Menu.getApplicationMenu().getMenuItemById('automation-operations').click());

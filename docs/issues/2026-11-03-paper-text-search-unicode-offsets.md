@@ -116,7 +116,7 @@ Local verification:
 GitHub closed #114 completed on 2026-11-03.
 
 Full repository `npm run check` is blocked by the absent generated
-`web/src/reader-wasm/pero_reader_web` module. The separate icon check needs the
+`clients/web/src/reader-wasm/pero_reader_web` module. The separate icon check needs the
 external GPUI-kit asset checkout. Full Rust Host/Desktop, PDF, cross-platform
 and signed release acceptance were not run for this change. The focused preview
 replaces Desktop serving/transport; no model or literature provider was called.

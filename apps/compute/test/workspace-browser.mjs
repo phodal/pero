@@ -209,7 +209,7 @@ test('loading and navigation failures recover while keyboard, locale and appeara
   await add.click();
   const dialog = frame.getByRole('dialog');
   await dialog.getByRole('textbox', { name: '集群名称', exact: true }).fill('Unlost draft');
-  const palette = JSON.parse(await readFile(resolve(root, 'web/src/theme.generated.json'), 'utf8')).dark;
+  const palette = JSON.parse(await readFile(resolve(root, 'clients/web/src/theme.generated.json'), 'utf8')).dark;
   await page.evaluate(palette => {
     window.context = { locale: 'en', dark: true, active: true, appearance: { dark: true, accent: 'teal', palette, typography: { ui: 24, chat: 24, code: 24 } } };
     document.querySelector('iframe').contentWindow.postMessage({ type: 'pero:app:context', context: window.context }, '*');
@@ -449,7 +449,7 @@ test('remote controls consume Host observations, frozen approval and fixed colle
   await expect(frame.getByText('需要核对', { exact: true })).toBeVisible();
   await expect(frame.getByRole('button', { name: '批准并提交', exact: true })).toHaveCount(0);
   await expect(frame.getByText('/tmp/research/remote-3', { exact: true })).toBeVisible();
-  const palette = JSON.parse(await readFile(resolve(root, 'web/src/theme.generated.json'), 'utf8')).dark;
+  const palette = JSON.parse(await readFile(resolve(root, 'clients/web/src/theme.generated.json'), 'utf8')).dark;
   await page.evaluate(palette => { window.context = { locale: 'en', dark: true, active: true,
     appearance: { dark: true, accent: 'teal', palette, typography: { ui: 24, chat: 24, code: 24 } } };
     document.querySelector('iframe').contentWindow.postMessage({ type: 'pero:app:context', context: window.context }, '*'); }, palette);

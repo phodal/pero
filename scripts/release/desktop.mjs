@@ -46,7 +46,7 @@ const app = join(packageDir, process.platform === 'darwin' ? `${appName}.app` : 
 const executable = process.platform === 'darwin' ? join(app, native ? 'Contents/MacOS/pero-native' : 'Contents/MacOS/Pero') : join(app, process.platform === 'win32' ? 'Pero.exe' : 'pero');
 const payload = join(app, process.platform === 'darwin' ? 'Contents/Resources/app' : 'resources/app');
 const archive = join(packageDir, asset + (process.platform === 'darwin' ? '.dmg' : process.platform === 'win32' ? '.zip' : '.tar.gz'));
-const metadataPath = resolve(root, 'desktop/dist/release.json');
+const metadataPath = resolve(root, 'clients/electron/dist/release.json');
 const outputDir = resolve(root, 'test-results/release');
 mkdirSync(outputDir, { recursive: true });
 
@@ -64,7 +64,7 @@ if (operation === 'prepare') {
     ...(native ? { nodeVersion: '22.23.4' } : {}),
     ...(standalone || native ? { python: JSON.parse(readFileSync(resolve(root, 'scripts/release/python.json'), 'utf8')) } : {}),
   };
-  mkdirSync(resolve(root, 'desktop/dist'), { recursive: true });
+  mkdirSync(resolve(root, 'clients/electron/dist'), { recursive: true });
   writeFileSync(metadataPath, JSON.stringify(metadata, null, 2) + '\n');
 } else if (operation === 'verify') {
   if (!existsSync(archive)) throw new Error('Missing native release archive.');

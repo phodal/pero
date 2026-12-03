@@ -1,6 +1,6 @@
 # 移动端研究工作台
 
-本文约束 iPhone 与 iPad 如何沿着 Native Shell 长出研究表面。当前产品仍是 [`shell/`](../../shell/README.md) 的工作台：离线 Papers、共享项目、Paper 的固定修订、Worker Run。后续表面继续用这一套 NSH 装配，调用既有的 Paper、Notebook、Scientific Viewer、控制面和 Worker。本文不替代 [ADR 0048](../adr/0048-native-shell-research-workspace.md)。
+本文约束 iPhone 与 iPad 如何沿着 Native Shell 长出研究表面。当前产品仍是 [`clients/native-shell/`](../../clients/native-shell/README.md) 的工作台：离线 Papers、共享项目、Paper 的固定修订、Worker Run。后续表面继续用这一套 NSH 装配，调用既有的 Paper、Notebook、Scientific Viewer、控制面和 Worker。本文不替代 [ADR 0048](../adr/0048-native-shell-research-workspace.md)。
 
 手机负责发现、阅读、决策、审批和轻量查看。iPad 负责分栏工作台、批注、Notebook 交互和领域可视化。Host 与 Worker 负责执行。下面把这组分工收成可检查的规则，并标出 Pero 已经有的部分，以及明确留在本规范第一版之外的部分。
 

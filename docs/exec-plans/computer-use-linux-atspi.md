@@ -17,9 +17,9 @@ baseline: 0847ddc
 记录发行版、工具包、a11y bridge 和应用启动条件。Xvfb/Tk 那一条是像素基线，
 新的 GTK/AT-SPI 用例要单独报告，不能只把原用例换一个能力名称。
 
-主范围在 [computer-linux](../../use/computer/crates/computer-linux/src/desktop.rs)，
+主范围在 [computer-linux](../../agent/use/computer/crates/computer-linux/src/desktop.rs)，
 建议新增 `accessibility/`，保持 Point-free；端口与 snapshot 见
-[DesktopDriver](../../use/computer/crates/computer-runtime/src/driver.rs)。
+[DesktopDriver](../../agent/use/computer/crates/computer-runtime/src/driver.rs)。
 后端自己的 snapshot 可保存 D-Bus 代理/对象引用及捕获几何；这些不能进入模型请求。
 
 参考 Cua 固定 revision 的

@@ -1,6 +1,6 @@
-import type { DriverOperation } from '../../../desktop/src/main/browser-use/native-use.ts';
-import { captureChromiumDocument, rasterScreenshot } from '../../../desktop/src/main/browser-use/screenshot.ts';
-import { downloadLinkScript } from '../../../desktop/src/main/browser-use/download-link.ts';
+import type { DriverOperation } from '../../../clients/electron/src/main/browser-use/native-use.ts';
+import { captureChromiumDocument, rasterScreenshot } from '../../../clients/electron/src/main/browser-use/screenshot.ts';
+import { downloadLinkScript } from '../../../clients/electron/src/main/browser-use/download-link.ts';
 import { MAX_TRANSFER_BYTES, webOrigin } from './protocol.ts';
 
 export type Cdp = (method: string, params?: Record<string, unknown>) => Promise<any>;

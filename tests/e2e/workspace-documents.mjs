@@ -51,7 +51,7 @@ const env = {
 };
 delete env.ELECTRON_RUN_AS_NODE;
 const app = await electron.launch({
-  args: ['--use-mock-keychain', resolve(root, 'desktop')],
+  args: ['--use-mock-keychain', resolve(root, 'clients/electron')],
   cwd: root,
   env,
 });

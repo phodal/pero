@@ -9,7 +9,7 @@ updated: 2026-11-12
 
 The notebook list's Delete item calls `window.confirm` before the existing
 DELETE endpoint. Workbench App frames intentionally omit `allow-modals`
-(`web/src/apps.ts`), so the browser suppresses this native dialog and returns
+(`clients/web/src/apps.ts`), so the browser suppresses this native dialog and returns
 false. The menu closes without a confirmation or a deletion request.
 
 Replace only this confirmation with the shared SDK Dialog. Show the target's

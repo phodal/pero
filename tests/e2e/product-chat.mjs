@@ -17,10 +17,10 @@ const host = process.platform === 'win32' ? 'pero-host.exe' : 'pero-host';
 await cp(process.env.PERO_TEST_HOST_BINARY || resolve(root, 'target/debug', host), join(distribution, 'bin', host));
 const computer = process.platform === 'win32' ? 'pero-computer.exe' : 'pero-computer';
 await cp(resolve(root, 'target/debug', computer), join(distribution, 'bin', computer));
-await cp(resolve(root, 'web/dist'), join(distribution, 'web/chat'), { recursive: true });
-await build({ entryPoints: { product: resolve(root, 'desktop/src/main/product.ts'), 'product-preload': resolve(root, 'desktop/src/product/preload.ts') },
+await cp(resolve(root, 'clients/web/dist'), join(distribution, 'web/chat'), { recursive: true });
+await build({ entryPoints: { product: resolve(root, 'clients/electron/src/main/product.ts'), 'product-preload': resolve(root, 'clients/electron/src/product/preload.ts') },
   outdir: join(distribution, 'desktop/dist'), outExtension: { '.js': '.cjs' }, bundle: true, platform: 'node', format: 'cjs', external: ['electron'] });
-const script = await build({ entryPoints: [resolve(root, 'desktop/src/product/shell.ts')], bundle: true, platform: 'browser', format: 'iife', write: false });
+const script = await build({ entryPoints: [resolve(root, 'clients/electron/src/product/shell.ts')], bundle: true, platform: 'browser', format: 'iife', write: false });
 const style = productShellStyle(root);
 await writeFile(join(distribution, 'desktop/dist/product.html'), `<!doctype html><html><head><meta charset="utf-8"><style>${style}</style></head><body><script>${script.outputFiles[0].text}</script></body></html>`);
 await writeFile(join(distribution, 'package.json'), JSON.stringify({ main: 'desktop/dist/product.cjs' }));

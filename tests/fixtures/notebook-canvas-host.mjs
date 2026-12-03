@@ -8,8 +8,8 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
-import { AppCanvasRequests } from '../../desktop/src/main/app-canvas.ts';
-import { NotebookProjectRequests } from '../../desktop/src/main/notebook-projects.ts';
+import { AppCanvasRequests } from '../../clients/electron/src/main/app-canvas.ts';
+import { NotebookProjectRequests } from '../../clients/electron/src/main/notebook-projects.ts';
 import { canvasPythonEnvironment } from './canvas-python.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
@@ -122,7 +122,7 @@ export async function createNotebookCanvasHost(t, { controlLab = false, interop 
     } else {
       await mkdir(resolve(target, 'backend/_core'), { recursive: true });
       for (const name of ['dataset.py', 'view.py', 'chart_document.py'])
-        await cp(resolve(root, 'harness/go/charts/python', name), resolve(target, 'backend/_core', name));
+        await cp(resolve(root, 'agent/harness/go/charts/python', name), resolve(target, 'backend/_core', name));
       // Data contributes bounded JSON, never an embedded HTML panel in this test.
       await writeFile(resolve(target, 'dist/index.html'), '<h1>Data backend owner</h1>');
     }

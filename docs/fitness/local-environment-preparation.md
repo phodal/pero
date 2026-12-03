@@ -151,7 +151,7 @@ changes and the create-refusal recovery path.
 Source: `bab57286` (including shared radio correction `f0e55001`), based on
 `ebc13c66`, plus the expanded `environment-preparation.mjs` checks in this commit.
 Built with `node scripts/build/apps.mjs --app environments --reader-dist
-web/dist-reader`. Observed in real macOS arm64 Electron/Chromium with the existing
+clients/web/dist-reader`. Observed in real macOS arm64 Electron/Chromium with the existing
 Desktop/Host binaries and GPUI Wasm shell, 14px and Host-persisted 24px UI size.
 Before images are attached to [PR #151](https://github.com/phodal/pero/pull/151);
 the new default light/dark captures use the same initial window and Control input.

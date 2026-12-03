@@ -142,8 +142,8 @@ Current ownership evidence: [Notebook revisions](../../apps/notebook/backend/sto
 [inert code blocks](../../apps/notebook/ui-src/code-block.tsx),
 [ipynb import/edit/export](../../packages/notebook/src/ipynb.ts),
 [bounded recorded-output rendering](../../packages/notebook/src/ipynb-render.ts),
-[Science Kernel](../../harness/go/scienceenv/kernel.go) and its
-[session binding](../../harness/go/scienceenv/tools.go), plus
+[Science Kernel](../../agent/harness/go/scienceenv/kernel.go) and its
+[session binding](../../agent/harness/go/scienceenv/tools.go), plus
 [ADR-0032](../adr/0032-ai4s-notebook-block-editor.md).
 
 The next bounded implementation can attach a frozen computation output through

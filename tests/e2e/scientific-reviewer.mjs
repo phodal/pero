@@ -129,7 +129,7 @@ async function reviewerMode(value) {
   await expect.poll(async () => (await active()).pending_setting).toBe(null);
 }
 async function launch() {
-  app = await electron.launch({ args: ['--use-mock-keychain', join(root, 'desktop')], cwd: root, env });
+  app = await electron.launch({ args: ['--use-mock-keychain', join(root, 'clients/electron')], cwd: root, env });
   app.process().stderr?.on('data', data => logs.push(String(data)));
   page = await app.firstWindow();
   page.on('pageerror', error => errors.push(error.message));

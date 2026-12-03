@@ -92,7 +92,7 @@ App 服务环境与科学计算环境可暂时相同，但必须可分别引用�
   preflight 核对 Python、pipeline、源码及包版本。CPU、单 torch 线程、seed 和原始
   reward 的加载均有明确实现。计算路径不安装依赖、不下载代码、不调用模型。
 - [私有 Host 入口](../../crates/pero-host/src/paper_reproduction.rs) 只接受原 item/spec/request
-  身份及私有 decision；[Main 确认](../../desktop/src/main/reproduction-approval.ts) 展示
+  身份及私有 decision；[Main 确认](../../clients/electron/src/main/reproduction-approval.ts) 展示
   Host 冻结摘要。[审批核心](../../apps/paper-agent/backend/paper_agent/reproduction_approval.py)
   要求消费原 ticket 并持久化决定后才能派发；公开路由、Agent 写操作和环境就绪均不授予运行权。
 - CLI checker 回读原 observations/receipt，核对 attempt、Spec 和准确字节哈希，重算
@@ -132,7 +132,7 @@ App 服务环境与科学计算环境可暂时相同，但必须可分别引用�
 | PC-Gym 纯模型/完整性 | 双指标完整分母、policy 覆盖、原始源码和 PDF binding、Spec/attempt/输出哈希一致；不增加可调科学 PASS 开关 | [reproduction](../../apps/paper-agent/test/test_pcgym_reproduction.py)；软件 Profile 迁移不得重算历史身份 |
 | PC-Gym 真实 CPU smoke | 固定真实 upstream；smoke 为每个 DDPG 128 steps、2 episodes × 60 samples；记录实际 steps/updates、CPU/线程、checkpoint 和全部 policy 数据 | [runtime](../../apps/paper-agent/backend/paper_agent/pcgym_runtime.py)、[历史回执](../fitness/paper-pcgym-smoke.md)；新模型需新实跑，不启动 table6 全量训练来替代该门槛 |
 | PC-Gym 独立重算 | 独立 checker 读取准确原字节；导出后在无科学依赖环境重新计算；receipt 一致、数值检查与 paper verdict 分开展示 | [CLI/checker](../../apps/paper-agent/backend/paper_agent/pcgym.py)、[现有测试](../../apps/paper-agent/test/test_pcgym_reproduction.py)；论文仍 INCONCLUSIVE |
-| 精确审批与能力 | prepare 不执行；错 ticket、binding、item 或环境拒绝；allow 一次；重复请求不派发；未批准环境准备不扩大权限 | [approval tests](../../apps/paper-agent/test/test_reproduction_approval.py)、[Main tests](../../desktop/src/main/apps-reproduction.test.ts)；未来需覆盖科学解释器变化 |
+| 精确审批与能力 | prepare 不执行；错 ticket、binding、item 或环境拒绝；allow 一次；重复请求不派发；未批准环境准备不扩大权限 | [approval tests](../../apps/paper-agent/test/test_reproduction_approval.py)、[Main tests](../../clients/electron/src/main/apps-reproduction.test.ts)；未来需覆盖科学解释器变化 |
 | 取消、重启、未知效果 | 观测原 owner 退出后才释放；未知不重放；原 request 仍可取消；失败与部分文件保留 | [Control I/O](../../apps/control-lab/test/test_store_io.py)、[PC-Gym lifecycle](../../apps/paper-agent/test/test_pcgym_lifecycle.py)；环境记录不能另发取消或 retry loop |
 | 实际 UI | 准备/阻塞/运行/成功/失败/取消均有反馈；App 服务与计算环境可辨；结果定位准确快照；light/dark、窄窗、键盘与关闭后恢复 | [Control E2E](../../tests/e2e/control-lab.mjs)、[Paper native](../../tests/e2e/paper-reproduction-native.mjs)、[Paper component](../../tests/e2e/paper-reproduction-component.mjs) 为已有入口；新环境交互需真实截图和回执 |
 

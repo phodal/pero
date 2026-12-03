@@ -277,7 +277,7 @@ PERO_DOCLING_ARTIFACTS_PATH=/chosen/local/models \
   -s apps/paper-agent/test -p test_docling_layout.py
 cargo test -p pero-runtime --locked
 cargo test -p pero-host --locked
-node --experimental-transform-types --test desktop/src/main/docling-runtime.test.ts
+node --experimental-transform-types --test clients/electron/src/main/docling-runtime.test.ts
 ```
 
 Before the macOS extension, automated checks in this workspace ran Paper 320 tests (four explicit

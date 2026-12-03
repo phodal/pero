@@ -15,7 +15,7 @@ const content=resolve(temp,'wide.json');await writeFile(content,source);
 await writeFile(resolve(temp,'settings.json'),JSON.stringify({chat_agent:'fixture'}));
 await writeFile(resolve(temp,'agents.json'),JSON.stringify([{id:'fixture',name:'Wide fixture',command:process.execPath,
   args:[resolve(root,'tests/fixtures/acp-agent.mjs'),`--content-file=${content}`]}]));
-const app=await electron.launch({args:['--use-mock-keychain',resolve(root,'desktop')],cwd:root,
+const app=await electron.launch({args:['--use-mock-keychain',resolve(root,'clients/electron')],cwd:root,
   env:{...process.env,PERO_DESKTOP_DATA_DIR:resolve(temp,'desktop'),PERO_LOCALE:'en',PERO_APPS_ROOT:resolve(temp,'apps'),
     PERO_SETTINGS_PATH:resolve(temp,'settings.json'),PERO_HISTORY_PATH:resolve(temp,'history.jsonl'),PERO_AGENTS_FILE:resolve(temp,'agents.json')}});
 let page;

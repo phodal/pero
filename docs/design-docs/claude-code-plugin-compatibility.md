@@ -1,6 +1,6 @@
 # Claude Code 插件完整兼容性分析与实施方案
 
-日期：2026-11-02。目标：让 `harness/go` 完整运行本次评估的 Claude Code 插件，并能准确说明每个配置的兼容程度、依赖和剩余工作。
+日期：2026-11-02。目标：让 `agent/harness/go` 完整运行本次评估的 Claude Code 插件，并能准确说明每个配置的兼容程度、依赖和剩余工作。
 
 结论：应在现有 Go Harness 上增加 **Claude 插件格式与执行语义适配层**，复用现有会话、工具注册、审批、MCP、子代理和持久化。仅扫描 `skills/`、替换工具名或装配 DSH 的现有模块，都不足以完整运行这批插件。插件宿主、Claude 执行语义和插件自身问题需要分别处理。
 
@@ -15,10 +15,10 @@
 | Pero | `78881615e37790b0a0b4635a197e18f974ea6867`，工作区有既存未提交变更 | 当前 Harness 实现基线；本次不改动既存变更 |
 | 目标插件集合 | 已固定源码快照 | 用户当前目录与新克隆目录的源码一致；逐文件以相对路径定位 |
 | 官方 DSH 当前 checkout | `ce7073d51254c26cd63b22a60835b8f948deb447` | 本次查阅的官方能力 |
-| Pero 既有 DSH 对照版本 | `f3803c96974ad4a94195fb97e5c637e9c2a3afe3` | `harness/go/SOURCE.json` 与既有 parity 文档固定的历史基线 |
+| Pero 既有 DSH 对照版本 | `f3803c96974ad4a94195fb97e5c637e9c2a3afe3` | `agent/harness/go/SOURCE.json` 与既有 parity 文档固定的历史基线 |
 | Claude Code 规范 | 2026-11-02 查阅的官方文档 | 配置、命令、技能、agent、hooks、MCP 的目标语义；不是以旧博客作为规范 |
 
-官方 DSH 的源码能力不等于已经移植到 Pero。当前能力还应结合 [Harness 行为对照](../fitness/harness-behavior-parity.md)、[Go Harness 说明](../../harness/go/README.md) 阅读。
+官方 DSH 的源码能力不等于已经移植到 Pero。当前能力还应结合 [Harness 行为对照](../fitness/harness-behavior-parity.md)、[Go Harness 说明](../../agent/harness/go/README.md) 阅读。
 
 ### 1.2 已克隆项目
 
@@ -54,11 +54,11 @@ coder 的独立上游克隆返回 `Repository not found`，不能确认是私有
 
 ## 2 Pero 与官方 DSH 的能力对应（实施前基线）
 
-下表的 DSH 路径相对于已克隆的 `deepseek-harness`；未带仓库前缀的 Go 包路径相对于 `harness/go`。DSH 可用表示有实现可借鉴，不表示可直接导入 Go，也不表示已经完成运行等价测试。
+下表的 DSH 路径相对于已克隆的 `deepseek-harness`；未带仓库前缀的 Go 包路径相对于 `agent/harness/go`。DSH 可用表示有实现可借鉴，不表示可直接导入 Go，也不表示已经完成运行等价测试。
 
 | 能力 | Pero 现状与证据 | 官方 DSH 对应 | 实施判断 |
 | --- | --- | --- | --- |
-| 插件包和 marketplace | 无 Claude 插件安装、清单装配或 namespace；`harness/go/README.md` 明确排除产品插件装配 | DSH 自身插件机制，不等于 Claude marketplace loader | 新增格式边界与安装快照，复用现有 runtime |
+| 插件包和 marketplace | 无 Claude 插件安装、清单装配或 namespace；`agent/harness/go/README.md` 明确排除产品插件装配 | DSH 自身插件机制，不等于 Claude marketplace loader | 新增格式边界与安装快照，复用现有 runtime |
 | 技能目录 | `skills/catalog.go:20-23`：8 roots、64 skills、单文件 64 KiB；只读固定目录 | `packages/skill/skill-filesystem`、`tool-skill` | 全量 102 skills、15 roots 超出现有限制；先设计命名目录，不能只调常量 |
 | 技能元数据 | `skills/catalog.go:251-266` 只消费 name、description、disable-model-invocation | DSH 有更完整 visibility/catalog 语义 | 补齐字段；区分用户调用与模型调用 |
 | 用户 slash | `skills/invocation.go` 已有直接用户文本的显式调用 | DSH `tool-skill` | 可复用 admission 时机；新增参数、namespace、commands 统一注册 |
@@ -496,11 +496,11 @@ flowchart TD
 
 | 拟新增/扩展位置 | 拥有的概念 | 复用边界 |
 | --- | --- | --- |
-| `harness/go/plugins` | PluginID、PluginSnapshot、ComponentOrigin、安装声明与兼容诊断 | loader I/O 在 shell；快照与冲突决策是纯值逻辑 |
-| `harness/go/compat/claude` | Claude 配置解码、字段转换、工具参数/结果与 transcript 投影 | 外部 JSON/YAML 只在入口一次校验 |
+| `agent/harness/go/plugins` | PluginID、PluginSnapshot、ComponentOrigin、安装声明与兼容诊断 | loader I/O 在 shell；快照与冲突决策是纯值逻辑 |
+| `agent/harness/go/compat/claude` | Claude 配置解码、字段转换、工具参数/结果与 transcript 投影 | 外部 JSON/YAML 只在入口一次校验 |
 | 现有 `skills` | InvocationDefinition、可见性、参数、激活内容与目录提醒 | 保留现有 digest、admission 与上下文生命周期 |
 | 现有 `subagents` | AgentDefinition 与稳定后台 activation 投影 | 继续使用原 registry、生命周期、capacity、模型路由 |
-| `harness/go/hooks` | HookRule、HookInvocation、HookDecision、事件聚合与续步决策 | runner 执行进程；领域 reducer 不直接 I/O |
+| `agent/harness/go/hooks` | HookRule、HookInvocation、HookDecision、事件聚合与续步决策 | runner 执行进程；领域 reducer 不直接 I/O |
 | 现有 MCP/config | server 运行定义、secret 绑定、作用域与命名 | 不建第二个连接池或配置存储 |
 | Host/ACP composition | 安装/启用、命令展示、用户问答、子代理审批、能力描述 | UI/transport 不重复解释插件策略 |
 
@@ -628,15 +628,15 @@ P5 的依赖核查可与早期实现并行，但需要真实环境的验证不�
 - Claude 配置：[Settings](https://code.claude.com/docs/en/settings)、[Permissions](https://code.claude.com/docs/en/permissions)、[Memory](https://code.claude.com/docs/en/memory)、[Output styles](https://code.claude.com/docs/en/output-styles)。
 - 目标插件逐文件配置与源码相对位置见 [本地清单](claude-code-plugin-inventory.json)。
 - [DSH 固定源码](https://github.com/deepseek-ai/deepseek-harness/tree/ce7073d51254c26cd63b22a60835b8f948deb447)，关键入口是 `packages/experimental/hooks-claude-code`、`hook-protocol`、`packages/skill`、`packages/subagent`、`packages/workflow`、`packages/web`。
-- Pero 当前实现：[skills](../../harness/go/skills/README.md)、[subagents](../../harness/go/subagents/README.md)、[agentinstructions](../../harness/go/agentinstructions/README.md)、[native tools](../../harness/go/nativetools/README.md)、[MCP 与工具链路](../fitness/mcp-tools-resources.md)、[行为对照](../fitness/harness-behavior-parity.md)。
+- Pero 当前实现：[skills](../../agent/harness/go/skills/README.md)、[subagents](../../agent/harness/go/subagents/README.md)、[agentinstructions](../../agent/harness/go/agentinstructions/README.md)、[native tools](../../agent/harness/go/nativetools/README.md)、[MCP 与工具链路](../fitness/mcp-tools-resources.md)、[行为对照](../fitness/harness-behavior-parity.md)。
 
 ## 15 配置检查阶段的实现状态
 
-2026-11-02：新增 `harness/go/plugins` 和实际 CLI 入口：
+2026-11-02：新增 `agent/harness/go/plugins` 和实际 CLI 入口：
 
 ```sh
-go -C harness/go run ./cmd/pero-agent-acp plugins inspect /absolute/path/to/plugin
-go -C harness/go run ./cmd/pero-agent-acp plugins validate /absolute/path/to/marketplace
+go -C agent/harness/go run ./cmd/pero-agent-acp plugins inspect /absolute/path/to/plugin
+go -C agent/harness/go run ./cmd/pero-agent-acp plugins validate /absolute/path/to/marketplace
 ```
 
 已实现本地插件/marketplace 读取、typed frontmatter、组件 namespace、独立调用可见性、默认/显式路径规则、版本漂移、hook 格式与执行形式诊断，以及 MCP 配置归一和摘要脱敏。MCP 默认配置先读，显式定义后读，同名 server 由后者覆盖；路径与 inline 混合数组按顺序处理。
@@ -645,7 +645,7 @@ go -C harness/go run ./cmd/pero-agent-acp plugins validate /absolute/path/to/mar
 
 P0 检查命令不执行远程获取、marketplace entry 组件合并或 Workflow。entry 上出现尚未处理的组件声明时给出明确错误，不静默忽略。后续运行时实现见下节；检查报告的 `inspectionOnly` 不表示运行时入口被禁用。
 
-详细使用与输出边界见 [配置检查说明](../../harness/go/plugins/README.md)。验证使用临时配置、真实 CLI 分派、未执行 sentinel 和既有 ACP 测试，不把格式检查通过表示成插件工作流已经可运行。
+详细使用与输出边界见 [配置检查说明](../../agent/harness/go/plugins/README.md)。验证使用临时配置、真实 CLI 分派、未执行 sentinel 和既有 ACP 测试，不把格式检查通过表示成插件工作流已经可运行。
 
 本阶段验证通过 `go test -race ./...`、`go vet ./...`、相关 Bazel 测试及 Gazelle 一致性检查。实际检查了全部 15 个插件，识别 102 个 skill、6 个 command 和 22 个 agent 定义文件；另 1 个 agent 因 manifest 指向非法目录而没有加载，诊断已明确指出。检查器也复现了 9 处缺失 agent name、8 处缺失 agent description、3 处 hook argv 形态错误、6 处版本漂移和 4 处 MCP timeout 单位问题。validate 对这些配置返回非零是预期结果。
 
@@ -741,17 +741,17 @@ Gallery 窗口验证自动作答、双向翻页、点击后暂停和收起再打
 
 同步 Workflow 只执行所选插件资源清单中的 `workflows/*.js`/`.mjs`，要求绝对 scriptPath 和未变化的文件 digest。CLI 仅在选中这些脚本时解析 Node，默认从 PATH 查找 `node`，可用 `--workflow-node` 指定；当前进程回收支持 macOS/Linux。脚本保留 `export const meta` 和原始 args，支持嵌套 workflow 及 agent、parallel、pipeline、phase、log。agent() 经 RPC 复用 `ClaudeContribution.Invoke`，模型路由、结构化输出、工具限制、审批、取消和会话记录均进入现有 Harness；脚本不取得 provider 凭据。Node VM 不构成 OS sandbox，所选脚本仍属于可信安装代码。
 
-当前 [Workflow 测试](../../harness/go/workflow/workflow_test.go) 使用仓库自有的最小脚本，验证真实工具调用、子代理、结构化输出、嵌套编排与预算。此前用于审查流程验证的第三方脚本副本及其专用集成测试已移除；历史执行记录不代表当前仓库仍包含该回归用例。真实模型的外部插件验收另见 16.16 与 16.22。
+当前 [Workflow 测试](../../agent/harness/go/workflow/workflow_test.go) 使用仓库自有的最小脚本，验证真实工具调用、子代理、结构化输出、嵌套编排与预算。此前用于审查流程验证的第三方脚本副本及其专用集成测试已移除；历史执行记录不代表当前仓库仍包含该回归用例。真实模型的外部插件验收另见 16.16 与 16.22。
 
-Workflow 并发默认 3、总 agent() 调用预算默认 64，嵌套脚本共享同一预算；它们统计脚本 helper 调用，不宣称覆盖模型自行委派的整棵代理树，后者继续受现有 agent 策略与全局 provider 请求预算约束。与 pinned DSH 相同，脚本 return 后保留返回值并取消未等待的成员，等待实际回收后工具才返回；`stopReason=completed` 表示程序返回，不表示每个成员都成功。真实未 await fixture 验证 `approved:true` 保留，同时持久记录未完成成员为 cancelled/aborted，agent-end 早于 workflow/end，且仅剩根代理。取消、runtime disposal 和异步 CPU 循环 fixture 也确认 Node 与子代理均被回收。[生命周期测试](../../harness/go/workflow/lifecycle_test.go)、[DSH host 固定源码](https://github.com/deepseek-ai/deepseek-harness/blob/ce7073d51254c26cd63b22a60835b8f948deb447/packages/workflow/workflow-ptc/src/host.ts#L286)
+Workflow 并发默认 3、总 agent() 调用预算默认 64，嵌套脚本共享同一预算；它们统计脚本 helper 调用，不宣称覆盖模型自行委派的整棵代理树，后者继续受现有 agent 策略与全局 provider 请求预算约束。与 pinned DSH 相同，脚本 return 后保留返回值并取消未等待的成员，等待实际回收后工具才返回；`stopReason=completed` 表示程序返回，不表示每个成员都成功。真实未 await fixture 验证 `approved:true` 保留，同时持久记录未完成成员为 cancelled/aborted，agent-end 早于 workflow/end，且仅剩根代理。取消、runtime disposal 和异步 CPU 循环 fixture 也确认 Node 与子代理均被回收。[生命周期测试](../../agent/harness/go/workflow/lifecycle_test.go)、[DSH host 固定源码](https://github.com/deepseek-ai/deepseek-harness/blob/ce7073d51254c26cd63b22a60835b8f948deb447/packages/workflow/workflow-ptc/src/host.ts#L286)
 
-前台 Bash、后台 Bash 和动态命令共用 `shell.FileCapture`，输出流写入受工作区授权约束的私有目录，文件权限 0600、目录 0700，并拒绝 symlink 替换。Bash 回执保留 output_file、字节数与 partial 标记；动态命令只保留成功的大输出文件，失败或取消清理临时文件。真实进程 fixture 验证超过 70 KB 的前后台 Bash 输出可完整回读，Bash 取消后保留实际日志；输出上限使用有界小阈值测试验证，不产生 5 GB 测试文件。后台任务还覆盖等待超时不终止进程、失败退出码、TaskStop、owner 中断/回收、重复调用不重放，以及 JSONL 恢复的 completed/interrupted 与文件引用。当前冷恢复恢复的是事实和输出，不会重新启动已失去 owner 的进程。[输出文件测试](../../harness/go/nativetools/output_file_test.go)、[任务恢复测试](../../harness/go/nativetools/background_restart_test.go)
+前台 Bash、后台 Bash 和动态命令共用 `shell.FileCapture`，输出流写入受工作区授权约束的私有目录，文件权限 0600、目录 0700，并拒绝 symlink 替换。Bash 回执保留 output_file、字节数与 partial 标记；动态命令只保留成功的大输出文件，失败或取消清理临时文件。真实进程 fixture 验证超过 70 KB 的前后台 Bash 输出可完整回读，Bash 取消后保留实际日志；输出上限使用有界小阈值测试验证，不产生 5 GB 测试文件。后台任务还覆盖等待超时不终止进程、失败退出码、TaskStop、owner 中断/回收、重复调用不重放，以及 JSONL 恢复的 completed/interrupted 与文件引用。当前冷恢复恢复的是事实和输出，不会重新启动已失去 owner 的进程。[输出文件测试](../../agent/harness/go/nativetools/output_file_test.go)、[任务恢复测试](../../agent/harness/go/nativetools/background_restart_test.go)
 
-实现契约、来源和许可见 [Workflow README](../../harness/go/workflow/README.md) 与 [SOURCE.json](../../harness/go/workflow/SOURCE.json)。
+实现契约、来源和许可见 [Workflow README](../../agent/harness/go/workflow/README.md) 与 [SOURCE.json](../../agent/harness/go/workflow/SOURCE.json)。
 
 ### 16.5 验证检查点
 
-此前检查点在 `harness/go` 完成 `go test -race ./...`、`go vet ./...`、`bazel test //...`（当时 30 个测试 target 全部通过）与相关目录 Gazelle `-mode=diff` 检查，`git diff --check` 通过。该数量保留为历史记录，不作为新增 Workflow/Bash 代码的验收数量。
+此前检查点在 `agent/harness/go` 完成 `go test -race ./...`、`go vet ./...`、`bazel test //...`（当时 30 个测试 target 全部通过）与相关目录 Gazelle `-mode=diff` 检查，`git diff --check` 通过。该数量保留为历史记录，不作为新增 Workflow/Bash 代码的验收数量。
 
 上一批基线重新完成 Go 全量 race、vet 和 Bazel **31/31**；Rust ACP 35 个测试通过，Host/worker/native chat 检查通过，`npm run check` 的 879 个双语词条及相关检查通过，实际 Electron 问答检查通过。该数量保留为历史检查点，不覆盖后来增加的全部 LSP/Bash timing/Trial/研究依赖变更。
 
@@ -761,35 +761,35 @@ Workflow 并发默认 3、总 agent() 调用预算默认 64，嵌套脚本共享
 
 ### 16.6 Web、子代理结束检查与输出呈现
 
-显式增加 `--web-provider deepseek-api --web-api-key-env DEEPSEEK_API_KEY` 才启用 Web 工具；同名模型凭据在移出子进程环境前供所选 Web provider 复用。`--web-max-requests` 限制网页 API 的总 HTTP 尝试，模型提取仍计入原 provider 请求预算。无插件也可显式启用 Web。实际 CLI fixture 验证 5 次模型请求、2 次网页请求与 2 次 ACP 审批；摘要子代理工具 allowlist 为空，构造的隐藏写文件调用被真实 registry 拒绝。父历史只接收摘要，子会话保留实际提取输入。[Web 契约与差异](../../harness/go/webtools/README.md)
+显式增加 `--web-provider deepseek-api --web-api-key-env DEEPSEEK_API_KEY` 才启用 Web 工具；同名模型凭据在移出子进程环境前供所选 Web provider 复用。`--web-max-requests` 限制网页 API 的总 HTTP 尝试，模型提取仍计入原 provider 请求预算。无插件也可显式启用 Web。实际 CLI fixture 验证 5 次模型请求、2 次网页请求与 2 次 ACP 审批；摘要子代理工具 allowlist 为空，构造的隐藏写文件调用被真实 registry 拒绝。父历史只接收摘要，子会话保留实际提取输入。[Web 契约与差异](../../agent/harness/go/webtools/README.md)
 
 使用项目 `.env` 的现有凭据，独立调用真实 Search 与 Fetch API 各一次：域名过滤后返回 8 条官方文档来源，抓取 Search & Fetch 文档得到 9405 个 Unicode 字符。两次请求均成功，没有辅助模型请求。此结果证明所选检索服务可用，模型提取的生命周期另由 loopback CLI 证明；没有把两类验证混成真实访谈闭环。[API 文档](https://api-docs.deepseek.com/guides/search/)
 
-新增子代理 hook 回归发现并修复结论性工具跳过结束检查的问题。现在普通文本与 structured_output 共用同一个 Stop gate；反馈导致同 turn 实际进入下一步时，才撤销已提交的候选并释放其 capture admission。嵌套工具原有 exact-token 提交/回滚规则保留。配置一次续跑的真实子代理测试证明父只接收修订后的结构化答案。[修复与验证](../issues/2026-11-02-structured-completion-hooks.md)、[生命周期测试](../../harness/go/pluginruntime/hooks_subagent_lifecycle_test.go)
+新增子代理 hook 回归发现并修复结论性工具跳过结束检查的问题。现在普通文本与 structured_output 共用同一个 Stop gate；反馈导致同 turn 实际进入下一步时，才撤销已提交的候选并释放其 capture admission。嵌套工具原有 exact-token 提交/回滚规则保留。配置一次续跑的真实子代理测试证明父只接收修订后的结构化答案。[修复与验证](../issues/2026-11-02-structured-completion-hooks.md)、[生命周期测试](../../agent/harness/go/pluginruntime/hooks_subagent_lifecycle_test.go)
 
-原生 Bash 的读回默认 30000 字符，`BASH_MAX_OUTPUT_LENGTH` 上限 150000；`--bash-output-max-chars` 可显式覆盖 inline/readback，最大 128000，优先于环境变量。工作日志与成功 artifact 分开，失败不给成功 artifact 引用。新回执保存呈现并支持冷恢复；旧回执保留原有有界结果与日志。实际命令替换工作区的回归证明 artifact 写入会失败，替换目标不会被额外写入，命令和审批各执行一次，原日志与实际退出码仍保留。[Bash 契约](../../harness/go/nativetools/README.md)
+原生 Bash 的读回默认 30000 字符，`BASH_MAX_OUTPUT_LENGTH` 上限 150000；`--bash-output-max-chars` 可显式覆盖 inline/readback，最大 128000，优先于环境变量。工作日志与成功 artifact 分开，失败不给成功 artifact 引用。新回执保存呈现并支持冷恢复；旧回执保留原有有界结果与日志。实际命令替换工作区的回归证明 artifact 写入会失败，替换目标不会被额外写入，命令和审批各执行一次，原日志与实际退出码仍保留。[Bash 契约](../../agent/harness/go/nativetools/README.md)
 
 该批后续验证通过相关 Go race/vet、完整 CLI 包回归和真实 SSE 连接生命周期测试。后来增加的 LSP、Bash timing、Trial 与研究依赖状态如下，最终全量检查见 16.5。
 
 ### 16.7 LSP、Bash timing、Trial 与研究技能接入
 
-LSP 通过可重复的 `--lsp-config /absolute/servers.json` 选择 operator 配置；所选插件的 `.lsp.json` 与 manifest `lspServers` 默认进入装配，`--disable-plugin-lsp` 仅关闭 bundled 声明。配置在边界严格校验，执行文件需预先可用，匹配 query 才启动真实 stdio 服务器。query 使用既有工作区读权限及 one-based UTF-16 坐标，九类操作逐项检查服务器 capability；宿主不执行服务器返回的编辑或命令。取消发 `$/cancelRequest`，不应答时强制回收；失败 query 不自动重试，后续 query 按配置的重启次数决定是否重连。当前仅支持 macOS/Linux 进程管理；该检查点尚未实现 post-edit diagnostics；当前已支持原生保存后的有界检查（16.9），连续异步诊断和动态 capability 注册仍缺。[LSP 契约](../../harness/go/lsp/README.md)
+LSP 通过可重复的 `--lsp-config /absolute/servers.json` 选择 operator 配置；所选插件的 `.lsp.json` 与 manifest `lspServers` 默认进入装配，`--disable-plugin-lsp` 仅关闭 bundled 声明。配置在边界严格校验，执行文件需预先可用，匹配 query 才启动真实 stdio 服务器。query 使用既有工作区读权限及 one-based UTF-16 坐标，九类操作逐项检查服务器 capability；宿主不执行服务器返回的编辑或命令。取消发 `$/cancelRequest`，不应答时强制回收；失败 query 不自动重试，后续 query 按配置的重启次数决定是否重连。当前仅支持 macOS/Linux 进程管理；该检查点尚未实现 post-edit diagnostics；当前已支持原生保存后的有界检查（16.9），连续异步诊断和动态 capability 注册仍缺。[LSP 契约](../../agent/harness/go/lsp/README.md)
 
-实际 `/usr/bin/clangd` 在临时 C++ 工作区完成 hover。独立 CLI fixture 分别走 operator `--lsp-config` 与 bundled plugin `.lsp.json`，都经真实 LSP 工具把代码位置送回 loopback 模型，并检查配置值不进入模型回执。协议 fixture 另外验证设置交换、取消与退出。这证明已装配和协议交互，不表示任意服务器可用或 issue-fixer 的真实修复/PR 工作流已通过。[真实服务器测试](../../harness/go/lsp/client_test.go)、[CLI 两路径测试](../../harness/go/cmd/pero-agent-acp/lsp_cli_test.go)
+实际 `/usr/bin/clangd` 在临时 C++ 工作区完成 hover。独立 CLI fixture 分别走 operator `--lsp-config` 与 bundled plugin `.lsp.json`，都经真实 LSP 工具把代码位置送回 loopback 模型，并检查配置值不进入模型回执。协议 fixture 另外验证设置交换、取消与退出。这证明已装配和协议交互，不表示任意服务器可用或 issue-fixer 的真实修复/PR 工作流已通过。[真实服务器测试](../../agent/harness/go/lsp/client_test.go)、[CLI 两路径测试](../../agent/harness/go/cmd/pero-agent-acp/lsp_cli_test.go)
 
-Bash 前台默认等待 120 秒、初始上限 600 秒；达到期限时，仅已启动的命令会作为同一进程转后台。独立的 `shell-task/promoted` 事实 Append/Flush 成功后才返回真实 task_id 与 working_log_file；持久化失败取消并 join，不重放命令。`sleep` 开头、`--disable-bash-background`、`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` 或 library host 的 Bare 策略都会保留到期停止行为。`--bash-host-mode unattended` 默认后台 30 分钟、上限 2 小时；promoted 期限从转后台提交后算。显式 `--bash-host-mode interactive` 不给后台进程期限，不依据 TTY 猜测；owner 中断、TaskStop 和运行时退出仍会回收。`BASH_DEFAULT_TIMEOUT_MS`/`BASH_MAX_TIMEOUT_MS` 可提高默认/上限，低值不缩短基线，默认值可抬高上限，溢出拒绝；模型不能提高 host cap。原生 Bash 不再被旧固定外层 timer 截断；legacy shell 的限时行为保留，ACP 不冒充 Claude plain-text `-p` 的 10 分钟等待策略。[Bash timing](../../harness/go/nativetools/README.md#claude-plugin-bash)
+Bash 前台默认等待 120 秒、初始上限 600 秒；达到期限时，仅已启动的命令会作为同一进程转后台。独立的 `shell-task/promoted` 事实 Append/Flush 成功后才返回真实 task_id 与 working_log_file；持久化失败取消并 join，不重放命令。`sleep` 开头、`--disable-bash-background`、`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` 或 library host 的 Bare 策略都会保留到期停止行为。`--bash-host-mode unattended` 默认后台 30 分钟、上限 2 小时；promoted 期限从转后台提交后算。显式 `--bash-host-mode interactive` 不给后台进程期限，不依据 TTY 猜测；owner 中断、TaskStop 和运行时退出仍会回收。`BASH_DEFAULT_TIMEOUT_MS`/`BASH_MAX_TIMEOUT_MS` 可提高默认/上限，低值不缩短基线，默认值可抬高上限，溢出拒绝；模型不能提高 host cap。原生 Bash 不再被旧固定外层 timer 截断；legacy shell 的限时行为保留，ACP 不冒充 Claude plain-text `-p` 的 10 分钟等待策略。[Bash timing](../../agent/harness/go/nativetools/README.md#claude-plugin-bash)
 
-真实进程回归确认同一 PID、一次副作用与一次审批，返回后取消原 tool context 不会误杀已交接的任务；Flush 失败、TaskStop 与 owner retirement 都等待实际回收。交互模式超过无人值守测试期限仍保持 running，cold recovery 保留原 foreground intent 与 promotion 事实，并把失去 owner 的运行标记为 interrupted，绝不重启进程。此结果没有补齐后台子代理驻留或完成通知/自动唤醒。[转后台生命周期测试](../../harness/go/nativetools/promotion_test.go)、[冷恢复测试](../../harness/go/nativetools/background_restart_test.go)
+真实进程回归确认同一 PID、一次副作用与一次审批，返回后取消原 tool context 不会误杀已交接的任务；Flush 失败、TaskStop 与 owner retirement 都等待实际回收。交互模式超过无人值守测试期限仍保持 running，cold recovery 保留原 foreground intent 与 promotion 事实，并把失去 owner 的运行标记为 interrupted，绝不重启进程。此结果没有补齐后台子代理驻留或完成通知/自动唤醒。[转后台生命周期测试](../../agent/harness/go/nativetools/promotion_test.go)、[冷恢复测试](../../agent/harness/go/nativetools/background_restart_test.go)
 
-Trial 以独立标准库 Python ACP 客户端复用真实 `pero-agent-acp`，显式选择 agent binary、endpoint、model/alias、credential 环境变量、工作区和 session 目录；原 Claude SDK runner 仍可选择。每个 session 自有 timeout/idle 限制，continuation 留在原 session；默认不自动回答，只有显式 first-option 试验策略才选择首项，并记录这不是人类确认。所有请求的 session、各 session 的产物和顶层最终 success_patterns 都要成功；pipeline 结束时重新检查全部产物，后续删除早先文件也会失败。session/close 失败、强制清理、非零或未确认的 agent 退出均不得因文件存在而成功，receipt 保留 agent_exit_code 与 cleanup_failures。仅有 stderr 不自动判失败。已提交 prompt 和 provider 请求不自动重试，未知 usage/总量/费用不估算，正数 USD budget 明确拒绝，使用 max_requests 控制实际尝试。[Trial 契约](../../harness/tools/trial/README.md)
+Trial 以独立标准库 Python ACP 客户端复用真实 `pero-agent-acp`，显式选择 agent binary、endpoint、model/alias、credential 环境变量、工作区和 session 目录；原 Claude SDK runner 仍可选择。每个 session 自有 timeout/idle 限制，continuation 留在原 session；默认不自动回答，只有显式 first-option 试验策略才选择首项，并记录这不是人类确认。所有请求的 session、各 session 的产物和顶层最终 success_patterns 都要成功；pipeline 结束时重新检查全部产物，后续删除早先文件也会失败。session/close 失败、强制清理、非零或未确认的 agent 退出均不得因文件存在而成功，receipt 保留 agent_exit_code 与 cleanup_failures。仅有 stderr 不自动判失败。已提交 prompt 和 provider 请求不自动重试，未知 usage/总量/费用不估算，正数 USD budget 明确拒绝，使用 max_requests 控制实际尝试。[Trial 契约](../../agent/harness/tools/trial/README.md)
 
-Trial 源码检查点为 `49135115`、`72ea0376`，15 项本地测试通过，包含真实 CLI、loopback SSE、问答、写入/续跑、最终全量产物复核、关闭 RPC 失败/退出码与后台进程回收。内容寻址迁移保留原 SDK 文件，支持 preflight 与幂等重放；未修改来源仓库，也未调用付费模型。本轮没有据此宣称优化质量已经达标。[运行回归](../../harness/tools/trial/test_runtime.py)、[迁移记录](../../harness/tools/trial/MIGRATION.json)
+Trial 源码检查点为 `49135115`、`72ea0376`，15 项本地测试通过，包含真实 CLI、loopback SSE、问答、写入/续跑、最终全量产物复核、关闭 RPC 失败/退出码与后台进程回收。内容寻址迁移保留原 SDK 文件，支持 preflight 与幂等重放；未修改来源仓库，也未调用付费模型。本轮没有据此宣称优化质量已经达标。[运行回归](../../agent/harness/tools/trial/test_runtime.py)、[迁移记录](../../agent/harness/tools/trial/MIGRATION.json)
 
-用户另行指定的研究技能来源为 [Deep-Research-skills](https://github.com/Weizhena/Deep-Research-skills/tree/6ce38f60e3f8b22502c29873f96503a4e0c5addb)，固定版本 `6ce38f60e3f8b22502c29873f96503a4e0c5addb`，MIT。**2026-11-03，原中文三阶段链已接入并完成真实 CLI loopback 验收**。显式提供 `--research-source`、`--research-python`、`--plugin-model opus=MODEL`、`--enable-shell` 与 Web provider，才会准备只读来源的内容寻址 package view；Python/PyYAML 必须预先可用，不改来源 checkout 或全局技能目录。原来源没有名为 deep-research 的技能，适配入口 `deep-research:deep-research` 组合原 research → research-deep → research-report，调用方的唯一裸名依赖由此解析。[研究 profile 契约](../../harness/go/researchprofile/README.md)
+用户另行指定的研究技能来源为 [Deep-Research-skills](https://github.com/Weizhena/Deep-Research-skills/tree/6ce38f60e3f8b22502c29873f96503a4e0c5addb)，固定版本 `6ce38f60e3f8b22502c29873f96503a4e0c5addb`，MIT。**2026-11-03，原中文三阶段链已接入并完成真实 CLI loopback 验收**。显式提供 `--research-source`、`--research-python`、`--plugin-model opus=MODEL`、`--enable-shell` 与 Web provider，才会准备只读来源的内容寻址 package view；Python/PyYAML 必须预先可用，不改来源 checkout 或全局技能目录。原来源没有名为 deep-research 的技能，适配入口 `deep-research:deep-research` 组合原 research → research-deep → research-report，调用方的唯一裸名依赖由此解析。[研究 profile 契约](../../agent/harness/go/researchprofile/README.md)
 
 三阶段留在 root session，保留初始 items/fields、时间范围、outline/batch 配置、后续每批和报告摘要字段的人工 gate。实际 fixture 经过 **6 次 ACP 问答交互、2 个后台研究 Agent、10 次 WebSearch、2 次 WebFetch、2 次无工具摘要提取及 16 次 ACP 工具审批**；问答与审批由 fixture 客户端响应，用于验证 gate 和控制会话归属，不能说真人已经审阅研究内容。后台代理读原策略模块、写 item JSON，原 Python/PyYAML validator 实际通过；thin launcher 对缺 JSON、空选择或显式缺 schema 先拒绝，避免原 validator 未验证任何项目却返回成功。[大纲 gate](https://github.com/Weizhena/Deep-Research-skills/blob/6ce38f60e3f8b22502c29873f96503a4e0c5addb/skills/research-zh/research/SKILL.md)、[分批 gate](https://github.com/Weizhena/Deep-Research-skills/blob/6ce38f60e3f8b22502c29873f96503a4e0c5addb/skills/research-zh/research-deep/SKILL.md)、[报告 gate](https://github.com/Weizhena/Deep-Research-skills/blob/6ce38f60e3f8b22502c29873f96503a4e0c5addb/skills/research-zh/research-report/SKILL.md)
 
-原生成脚本真实产生 report.md，随后由 Read 回读，再经批准的 Bash `cp` 与 `cmp` 把 **492 字节**报告原样归档为 raw research，调用方继续创建 source ledger、final report 和 executive summary。测试校验 raw 与 report 字节相同且含引用，不把 Skill 的 instructions 响应当成研究正文。适配来源、许可、解释器/PyYAML 版本及逐文件前后 SHA-256 写入快照 provenance；同一选择可重用已验证 view，来源变化则拒绝套用旧迁移。[原链运行测试](../../harness/go/cmd/pero-agent-acp/research_cli_test.go)、[来源与 validator 测试](../../harness/go/researchprofile/source_test.go)
+原生成脚本真实产生 report.md，随后由 Read 回读，再经批准的 Bash `cp` 与 `cmp` 把 **492 字节**报告原样归档为 raw research，调用方继续创建 source ledger、final report 和 executive summary。测试校验 raw 与 report 字节相同且含引用，不把 Skill 的 instructions 响应当成研究正文。适配来源、许可、解释器/PyYAML 版本及逐文件前后 SHA-256 写入快照 provenance；同一选择可重用已验证 view，来源变化则拒绝套用旧迁移。[原链运行测试](../../agent/harness/go/cmd/pero-agent-acp/research_cli_test.go)、[来源与 validator 测试](../../agent/harness/go/researchprofile/source_test.go)
 
 本次研究验收的 **provider 与网页语料均为 loopback fixture**，证明真实工具链、人工 gate 的交互位置、校验与归档，不证明真实研究质量。实际 DeepSeek 验收仍限于 16.1 的 PRD 流程和 16.6 的各一次 Search/Fetch API 请求；未把它们当作真实完整研究链。后台研究 Agent 使用现有 live-session 生命周期，不承诺 parent 退出后驻留或进程重启后恢复。机器 first-option 试验策略不替代正常研究的人类确认，也不由这次验收推导全部插件业务完全等同。
 
@@ -798,7 +798,7 @@ Trial 源码检查点为 `49135115`、`72ea0376`，15 项本地测试通过，�
 
 2026-11-03，补齐 stdio `textDocument/publishDiagnostics` 接收链路。查询打开文档时分配递增版本，声明 versionSupport，只接收当前 URI 与匹配版本；新通知替换旧集合，空数组清除旧诊断。查询回执呈现构建回执时已收到的最新诊断，限制 100 条与 16000 Unicode 字符，并沿用总输出上限。未收到通知不等于无错误，省略版本的服务器也无法标识同 URI 旧打开周期的延迟通知。[协议依据](https://raw.githubusercontent.com/microsoft/language-server-protocol/gh-pages/_specifications/lsp/3.17/language/publishDiagnostics.md)
 
-真实 stdio 工具测试覆盖诊断呈现、Unicode、空集合清除、其他 URI、过期版本和重复打开。此步骤尚未接通 Write/Edit 后的变更通知及异步注入，`diagnostics:true` 仍明确拒绝；不能据此宣称自动编辑诊断已经完成。[接收契约](../../harness/go/lsp/README.md#query-time-diagnostic-evidence)
+真实 stdio 工具测试覆盖诊断呈现、Unicode、空集合清除、其他 URI、过期版本和重复打开。此步骤尚未接通 Write/Edit 后的变更通知及异步注入，`diagnostics:true` 仍明确拒绝；不能据此宣称自动编辑诊断已经完成。[接收契约](../../agent/harness/go/lsp/README.md#query-time-diagnostic-evidence)
 
 本步骤验证：`go test -race ./lsp ./cmd/pero-agent-acp`、`go vet ./lsp` 通过，Bazel LSP 与 CLI 两个测试目标通过。未重复调用付费模型或扩大为完整编辑诊断验收。
 
@@ -807,18 +807,18 @@ Trial 源码检查点为 `49135115`、`72ea0376`，15 项本地测试通过，�
 
 `diagnostics` 现在按官方配置默认 true，可显式 false。原生 Write/Edit 成功后，现有工具 After pipeline 根据实际 applied 文件回执读取保存内容，按工作区权限送入新版本 didOpen；服务器声明 save capability 时发送 didSave，并仅在要求时携带正文。通过同一连接等待首个有效诊断通知，写入同工具回执的持久 additional context，带 lsp-diagnostics 来源，进入下一模型请求。该步骤不执行第二次文件操作。[默认与配置](https://code.claude.com/docs/en/plugins-reference#lspservers)、[保存协议](https://raw.githubusercontent.com/microsoft/language-server-protocol/gh-pages/_specifications/lsp/3.17/textDocument/didSave.md)
 
-检查使用最多两秒的预算，涵盖服务器启动和连接等待；等待通知还受 requestTimeout 限制。退出、超时、无通知都保留已成功的文件操作，只追加诊断不可用说明，不伪造无错误结论。拒绝、失败、无映射或 diagnostics:false 不触发检查。真实 native Write→错误→Edit→空诊断与三次模型调用通过，模型确实接收错误和清除上下文，两次实际审批，两次实际文件副作用；另覆盖服务器崩溃、静默超时和显式关闭。[运行测试](../../harness/go/lsp/after_edit_test.go)
+检查使用最多两秒的预算，涵盖服务器启动和连接等待；等待通知还受 requestTimeout 限制。退出、超时、无通知都保留已成功的文件操作，只追加诊断不可用说明，不伪造无错误结论。拒绝、失败、无映射或 diagnostics:false 不触发检查。真实 native Write→错误→Edit→空诊断与三次模型调用通过，模型确实接收错误和清除上下文，两次实际审批，两次实际文件副作用；另覆盖服务器崩溃、静默超时和显式关闭。[运行测试](../../agent/harness/go/lsp/after_edit_test.go)
 
-此实现使用临时打开/保存/关闭的文件快照，空集合只表示该时刻服务器的回执，不承诺异步分析全部结束。保留文档并持续接收后续异步诊断、任意 Bash 或外部编辑器改动通知仍待实现；不将这一检查点扩大为完整连续诊断等价。[运行契约](../../harness/go/lsp/README.md#automatic-checks-after-saved-files)
+此实现使用临时打开/保存/关闭的文件快照，空集合只表示该时刻服务器的回执，不承诺异步分析全部结束。保留文档并持续接收后续异步诊断、任意 Bash 或外部编辑器改动通知仍待实现；不将这一检查点扩大为完整连续诊断等价。[运行契约](../../agent/harness/go/lsp/README.md#automatic-checks-after-saved-files)
 
 本步骤冻结后通过 Go 全量 `go test -race ./...`（34 个有测试的包）、`go vet ./...`，Bazel LSP、plugins、完整 ACP CLI 三个测试目标全部通过。验证使用本地 stdio 与模型 seam，无付费模型请求。
 
 
 ### 16.10 后台 Workflow 与任务终态恢复
 
-Workflow 的 run_in_background:true 已接入同一个 Node/Claude 子代理执行器。启动前把 task intent Append/Flush，返回真实 workflow task_id；现有 TaskOutput/TaskStop 分发到该 Workflow owner，精确父会话隔离。当前轮正常结束或工具返回后，已接受工作继续执行；中断、退役和运行时退出取消。并发后台流程上限 16，重复 call ID/turn 不启动副本。实际结束并清理成员后记录终态；只有真实 completed result 才报告完成。[任务契约](../../harness/go/workflow/README.md#background-task-ownership)
+Workflow 的 run_in_background:true 已接入同一个 Node/Claude 子代理执行器。启动前把 task intent Append/Flush，返回真实 workflow task_id；现有 TaskOutput/TaskStop 分发到该 Workflow owner，精确父会话隔离。当前轮正常结束或工具返回后，已接受工作继续执行；中断、退役和运行时退出取消。并发后台流程上限 16，重复 call ID/turn 不启动副本。实际结束并清理成员后记录终态；只有真实 completed result 才报告完成。[任务契约](../../agent/harness/go/workflow/README.md#background-task-ownership)
 
-测试真实运行两个 member 阶段，在父轮结束后进行一次 Write 和一次审批，取得最终结果；覆盖其他父会话拒绝、查询等待、TaskStop、应用退出、父会话实际退役。退出测试发现并修复了 Workflow 等待子代理而子代理回执等待父退役的生命周期死锁。退役钩子只 fence/cancel；原 AgentManager 完成子树回收，Workflow owner drain 再等待账务收尾。[问题与修复](../issues/2026-11-03-workflow-retirement-wait.md)、[运行回归](../../harness/go/workflow/background_test.go)
+测试真实运行两个 member 阶段，在父轮结束后进行一次 Write 和一次审批，取得最终结果；覆盖其他父会话拒绝、查询等待、TaskStop、应用退出、父会话实际退役。退出测试发现并修复了 Workflow 等待子代理而子代理回执等待父退役的生命周期死锁。退役钩子只 fence/cancel；原 AgentManager 完成子树回收，Workflow owner drain 再等待账务收尾。[问题与修复](../issues/2026-11-03-workflow-retirement-wait.md)、[运行回归](../../agent/harness/go/workflow/background_test.go)
 
 任务查询可从所属 Session 日志恢复终态；无活跃进程的未结束 intent 只标记 interrupted，绝不重新启动 Node、模型或文件副作用。测试验证终态恢复与一次 interrupted 落账；这不是恢复工作流执行进度，也不代替真实进程崩溃后的逐插件业务验收。此检查点通过 TaskOutput 取得结果；16.11 已接入在线完成通知，可续跑后台执行仍待补。Session 的外部持久化仍使用现有配置，不将内存 fixture 写成磁盘恢复验收。
 
@@ -827,9 +827,9 @@ Workflow 的 run_in_background:true 已接入同一个 Node/Claude 子代理执�
 
 ### 16.11 后台 Workflow 在线完成通知
 
-真实流程结束并 Flush 终态后，completed/failed Workflow 会把实际 result 投递到原父会话 inbox，source 为 workflow-settled。工作流不是子会话，不冒用 subagent-settled。通知使用任务派生的稳定 message ID；现有 inbox 记住已接受/消费身份，重复投递不增加模型请求。有持久化配置时先 Flush inbox 再唤醒；内存 Session 仍只有内存日志。新的 DeliverBackgroundNotice 复用 Agent worker，不会像显式用户恢复一样清除 interrupt latch。[通知契约](../../harness/go/workflow/README.md#completion-notifications)
+真实流程结束并 Flush 终态后，completed/failed Workflow 会把实际 result 投递到原父会话 inbox，source 为 workflow-settled。工作流不是子会话，不冒用 subagent-settled。通知使用任务派生的稳定 message ID；现有 inbox 记住已接受/消费身份，重复投递不增加模型请求。有持久化配置时先 Flush inbox 再唤醒；内存 Session 仍只有内存日志。新的 DeliverBackgroundNotice 复用 Agent worker，不会像显式用户恢复一样清除 interrupt latch。[通知契约](../../agent/harness/go/workflow/README.md#completion-notifications)
 
-运行测试从真实父 Prompt 启动后台流程，父轮先结束，子代理实际 Write（一次审批）后，主会话无需第二次用户输入或 TaskOutput 就开启后续轮，取得实际执行结果。验证两次父 turn、三次父模型调用、两次子模型调用、一次 notice 入账与稳定 ID 去重。另验证失败脚本通知携带真实错误、活跃父会话中断后无补发唤醒、持久化失败不越过 wake barrier。模型仍为本地 adapter seam，不冒充真实服务研究质量或新 ACP stdio 验收。[运行测试](../../harness/go/workflow/notifications_test.go)、[inbox 边界测试](../../harness/go/harness/background_notice_test.go)
+运行测试从真实父 Prompt 启动后台流程，父轮先结束，子代理实际 Write（一次审批）后，主会话无需第二次用户输入或 TaskOutput 就开启后续轮，取得实际执行结果。验证两次父 turn、三次父模型调用、两次子模型调用、一次 notice 入账与稳定 ID 去重。另验证失败脚本通知携带真实错误、活跃父会话中断后无补发唤醒、持久化失败不越过 wake barrier。模型仍为本地 adapter seam，不冒充真实服务研究质量或新 ACP stdio 验收。[运行测试](../../agent/harness/go/workflow/notifications_test.go)、[inbox 边界测试](../../agent/harness/go/harness/background_notice_test.go)
 
 取消、退役、替代父实例、运行时关闭或不确定终态持久化不主动唤醒父会话。通知交付未确认时，在线 TaskOutput 的 notification_error 保留说明，真实任务状态不会被改写。已经持久化的 inbox 使用原有恢复通道；该在线检查点的终态到 inbox 崩溃窗口当时尚缺对账；16.12 已补齐 journal/inbox 对账，仍不承诺恢复丢失的执行栈。工作流执行续跑仍未实现。
 
@@ -838,9 +838,9 @@ Workflow 的 run_in_background:true 已接入同一个 Node/Claude 子代理执�
 
 ### 16.12 Workflow 通知恢复对账
 
-新增 BeforeInboxResume 边界，在控制器已 Attach 持久化、发布会话与事件订阅后才运行。Workflow 把所属日志中的终态当作 outbox，以稳定 task/message ID 与原 inbox 对账，按终态日志顺序先 staging、Flush，完成后由原 ResumeDurableInbox 启动消费。已入队或已经消费的身份都去重，不另造消息确认数据库。未结束且丢失所有者的 intent 只落 interrupted 与说明，不重跑 Node、子模型或文件操作。[恢复契约](../../harness/go/workflow/README.md#recovery-reconciliation)
+新增 BeforeInboxResume 边界，在控制器已 Attach 持久化、发布会话与事件订阅后才运行。Workflow 把所属日志中的终态当作 outbox，以稳定 task/message ID 与原 inbox 对账，按终态日志顺序先 staging、Flush，完成后由原 ResumeDurableInbox 启动消费。已入队或已经消费的身份都去重，不另造消息确认数据库。未结束且丢失所有者的 intent 只落 interrupted 与说明，不重跑 Node、子模型或文件操作。[恢复契约](../../agent/harness/go/workflow/README.md#recovery-reconciliation)
 
-控制轮最后为 aborted/error 时不自动唤醒；后续有效轮次的 PreStep 会对账遗漏通知。仍在当前进程运行的任务保持原所有者，不误判 interrupted；在线未确认终态持久化也不伪造通知。恢复预算五秒。实际 JSONL 测试运行真实 child Write 与一次审批，在终态边界故障注入遗漏通知，丢弃原运行时后用全新 runtime/persistence 加载文件，验证仅补通知、没有第二次 workflow/start、没有子模型/文件副作用重放；第二次全新加载无模型重复调用。另有停止控制轮延迟、丢失所有者与 FIFO staging 测试。此处为边界故障注入，未伪称实际 SIGKILL 压测。[磁盘恢复测试](../../harness/go/workflow/recovery_test.go)
+控制轮最后为 aborted/error 时不自动唤醒；后续有效轮次的 PreStep 会对账遗漏通知。仍在当前进程运行的任务保持原所有者，不误判 interrupted；在线未确认终态持久化也不伪造通知。恢复预算五秒。实际 JSONL 测试运行真实 child Write 与一次审批，在终态边界故障注入遗漏通知，丢弃原运行时后用全新 runtime/persistence 加载文件，验证仅补通知、没有第二次 workflow/start、没有子模型/文件副作用重放；第二次全新加载无模型重复调用。另有停止控制轮延迟、丢失所有者与 FIFO staging 测试。此处为边界故障注入，未伪称实际 SIGKILL 压测。[磁盘恢复测试](../../agent/harness/go/workflow/recovery_test.go)
 
 磁盘验收同时修复了 headless 启动时 intent 写入 turn:0、导致新 Agent 无法恢复的问题：没有活动轮时省略该可选字段，保留 Session 对正数 turn 的原验证。[问题记录](../issues/2026-11-03-workflow-zero-turn-journal.md)。这些结果证明通知对账和不重放，不证明能恢复 JavaScript 执行栈或驻留后台 Agent；完整目标继续保留这些剩余项。
 
@@ -849,21 +849,21 @@ Workflow 的 run_in_background:true 已接入同一个 Node/Claude 子代理执�
 
 ### 16.13 已结束子代理的对话续跑
 
-按当前官方说明，通用/自定义代理可保留完整历史续跑，Explore/Plan 仍一次性；当前主要入口是 SendMessage。所选 Claude profile 已新增独立 managed provider，通过原 registry/AgentManager 实现同 ID Session 的续跑，并保留旧插件 Agent.resume 参数。新 SendMessage 接受 to=agent ID、message 文本及可选 summary；名字、团队协议和跨会话消息尚未实现。旧 resume 必须带 description/prompt，仍使用原定义/模型，不接受同时指定 subagent_type/model 来替换它们。[官方说明](https://code.claude.com/docs/en/sub-agents#resume-subagents)、[实现契约](../../harness/go/subagents/README.md#selected-claude-agents-and-continuation)
+按当前官方说明，通用/自定义代理可保留完整历史续跑，Explore/Plan 仍一次性；当前主要入口是 SendMessage。所选 Claude profile 已新增独立 managed provider，通过原 registry/AgentManager 实现同 ID Session 的续跑，并保留旧插件 Agent.resume 参数。新 SendMessage 接受 to=agent ID、message 文本及可选 summary；名字、团队协议和跨会话消息尚未实现。旧 resume 必须带 description/prompt，仍使用原定义/模型，不接受同时指定 subagent_type/model 来替换它们。[官方说明](https://code.claude.com/docs/en/sub-agents#resume-subagents)、[实现契约](../../agent/harness/go/subagents/README.md#selected-claude-agents-and-continuation)
 
-初始执行冻结实际 route、persona 和声明的工具过滤器，恢复时保留原历史，并重做当前父会话、模型有效性、预算、层级、容量和审批检查；当前所选定义的工具与原声明过滤器相交，继承工具仍由当前精确父 scope 决定。已结束 child 可从内存恢复，显式 Persistence 可在全新 runtime 读取 JSONL 恢复。运行中的 SendMessage 则入原 activation 队列，结果只观察一次并向父会话通知。Explore/Plan 以及带任意 ConfigureChild 回调的内部调用走独立一次性 provider，防止 Web 提取、Skill fork、Workflow helper 恢复后丢失临时约束。managed structured_output 使用原 admission gate。[续跑与边界测试](../../harness/go/subagents/resume_test.go)
+初始执行冻结实际 route、persona 和声明的工具过滤器，恢复时保留原历史，并重做当前父会话、模型有效性、预算、层级、容量和审批检查；当前所选定义的工具与原声明过滤器相交，继承工具仍由当前精确父 scope 决定。已结束 child 可从内存恢复，显式 Persistence 可在全新 runtime 读取 JSONL 恢复。运行中的 SendMessage 则入原 activation 队列，结果只观察一次并向父会话通知。Explore/Plan 以及带任意 ConfigureChild 回调的内部调用走独立一次性 provider，防止 Web 提取、Skill fork、Workflow helper 恢复后丢失临时约束。managed structured_output 使用原 admission gate。[续跑与边界测试](../../agent/harness/go/subagents/resume_test.go)
 
-真实 HTTP loopback 测试验证同一 ID 三轮、完整先前工具结果/回复、父模式改只读后拒写、SendMessage 排队与完成通知。JSONL 测试先真实 Write 与一次审批，关闭原 runtime 后由全新实例加载同一 child；新定义只允许 Read，恢复模型仍看到旧历史与真实原文件，没有第二次 Write/审批，并拒绝无 live-cache 时的其他父会话续跑。[磁盘测试](../../harness/go/subagents/resume_disk_test.go)。此处模型是本地 HTTP fixture；证明已结束会话续跑，不宣称恢复运行中的进程、后台 Bash 或 JavaScript 执行栈。后台活动驻留见 16.14；运行中任务冷恢复继续保留。
+真实 HTTP loopback 测试验证同一 ID 三轮、完整先前工具结果/回复、父模式改只读后拒写、SendMessage 排队与完成通知。JSONL 测试先真实 Write 与一次审批，关闭原 runtime 后由全新实例加载同一 child；新定义只允许 Read，恢复模型仍看到旧历史与真实原文件，没有第二次 Write/审批，并拒绝无 live-cache 时的其他父会话续跑。[磁盘测试](../../agent/harness/go/subagents/resume_disk_test.go)。此处模型是本地 HTTP fixture；证明已结束会话续跑，不宣称恢复运行中的进程、后台 Bash 或 JavaScript 执行栈。后台活动驻留见 16.14；运行中任务冷恢复继续保留。
 
 本批通过 Go 全量 race/vet；后续工具过滤与 fresh-parent 拒绝补测通过对应包 race，subagents race 连续两次通过。Bazel harness、subagents、workflow、pluginruntime 和完整 CLI 五个目标通过。无付费模型请求。
 
 ### 16.14 后台子代理的 Bash 活动驻留
 
-所选 managed 后台代理在启动原生后台 Bash、或将已启动命令提升到后台前，取得绑定精确 activation 的活动所有权。当前 turn 结束后仍有活动时，不提前发布最终结果或回收 child；TaskOutput 继续显示 running。前台代理、Explore/Plan 和带临时 ConfigureChild 的内部调用继续按原 run 结束条件清理命令，不统一放宽存活范围。[官方停止条件](https://code.claude.com/docs/en/tools-reference#when-a-background-command-stops)、[运行契约](../../harness/go/subagents/README.md#background-bash-activity)
+所选 managed 后台代理在启动原生后台 Bash、或将已启动命令提升到后台前，取得绑定精确 activation 的活动所有权。当前 turn 结束后仍有活动时，不提前发布最终结果或回收 child；TaskOutput 继续显示 running。前台代理、Explore/Plan 和带临时 ConfigureChild 的内部调用继续按原 run 结束条件清理命令，不统一放宽存活范围。[官方停止条件](https://code.claude.com/docs/en/tools-reference#when-a-background-command-stops)、[运行契约](../../agent/harness/go/subagents/README.md#background-bash-activity)
 
-命令终态先写日志并 Flush，随后发布实际 task receipt，再通过原 managed admission 路径把带稳定 ID 的有界 Bash 结果通知原 child。活动保留到通知接收入账后才释放：活跃 child 在下一步处理，idle child 进入后续 turn。该轮处理完真实命令结果后，父会话才收到最终子代理结果。structured_output 拒绝未完成活动和待处理输入；完成结果的持久化或通知失败使 activation 失败，不返回之前的成功回答掩盖缺口。归档活动快照能识别持有进程的 idle child，停止、归档和父会话退役均回收原进程。[活动实现](../../harness/go/harness/subagents_background_activity.go)、[命令通知](../../harness/go/nativetools/activity.go)
+命令终态先写日志并 Flush，随后发布实际 task receipt，再通过原 managed admission 路径把带稳定 ID 的有界 Bash 结果通知原 child。活动保留到通知接收入账后才释放：活跃 child 在下一步处理，idle child 进入后续 turn。该轮处理完真实命令结果后，父会话才收到最终子代理结果。structured_output 拒绝未完成活动和待处理输入；完成结果的持久化或通知失败使 activation 失败，不返回之前的成功回答掩盖缺口。归档活动快照能识别持有进程的 idle child，停止、归档和父会话退役均回收原进程。[活动实现](../../agent/harness/go/harness/subagents_background_activity.go)、[命令通知](../../agent/harness/go/nativetools/activity.go)
 
-真实 FIFO 阻塞命令验证七条路径：后台完成、前台提升后的同 PID 完成、SendMessage 续跑后的后台完成、前台代理结束清理、TaskStop、归档停止及父会话退役。完成路径包含两次 child turn、实际输出通知、最终父会话自动唤醒；已结束会话续跑的用例额外保留之前的 conversation。各路径均只执行一次命令、经过一次审批。活动还验证结构化结束门、等待、失败呈现与精确 generation 释放。模型为本地 HTTP fixture，无付费请求。[真实进程测试](../../harness/go/subagents/background_activity_test.go)、[活动边界测试](../../harness/go/harness/subagents_background_activity_test.go)
+真实 FIFO 阻塞命令验证七条路径：后台完成、前台提升后的同 PID 完成、SendMessage 续跑后的后台完成、前台代理结束清理、TaskStop、归档停止及父会话退役。完成路径包含两次 child turn、实际输出通知、最终父会话自动唤醒；已结束会话续跑的用例额外保留之前的 conversation。各路径均只执行一次命令、经过一次审批。活动还验证结构化结束门、等待、失败呈现与精确 generation 释放。模型为本地 HTTP fixture，无付费请求。[真实进程测试](../../agent/harness/go/subagents/background_activity_test.go)、[活动边界测试](../../agent/harness/go/harness/subagents_background_activity_test.go)
 
 这一步只提供当前运行时的活动驻留，不恢复重启前的 PID、模型请求或 JavaScript 执行栈；丢失所有者的命令仍标 interrupted，不重跑。根会话 Bash 的自动完成通知后来已接通，见 16.15；普通文本 `-p` 退出等待策略仍不包含在此次接线内。
 
@@ -871,23 +871,23 @@ Workflow 的 run_in_background:true 已接入同一个 Node/Claude 子代理执�
 
 ### 16.15 根会话 Bash 完成通知与恢复对账
 
-所选插件 CLI 默认启用根会话 Bash 通知；库宿主显式选择 `Options.BackgroundNotifications`。后台命令或已提升命令完成后，实际终态先 Append/Flush，再以稳定 `bash-notice-<task_id>` 身份提交既有 inbox，原 root 无需第二次用户输入或 TaskOutput 即可进入后续 turn，读取有界真实结果。前台普通命令不额外通知；失败命令携实际失败/退出结果。任务 receipt 先发布，完成通知不会与同步 TaskOutput/TaskStop 形成循环等待。未确认的终态持久化不唤醒模型；通知失败在 TaskOutput 的 notification_error 中呈现，后续成功接收清除该状态。[在线实现](../../harness/go/nativetools/notifications.go)、[运行契约](../../harness/go/nativetools/README.md)
+所选插件 CLI 默认启用根会话 Bash 通知；库宿主显式选择 `Options.BackgroundNotifications`。后台命令或已提升命令完成后，实际终态先 Append/Flush，再以稳定 `bash-notice-<task_id>` 身份提交既有 inbox，原 root 无需第二次用户输入或 TaskOutput 即可进入后续 turn，读取有界真实结果。前台普通命令不额外通知；失败命令携实际失败/退出结果。任务 receipt 先发布，完成通知不会与同步 TaskOutput/TaskStop 形成循环等待。未确认的终态持久化不唤醒模型；通知失败在 TaskOutput 的 notification_error 中呈现，后续成功接收清除该状态。[在线实现](../../agent/harness/go/nativetools/notifications.go)、[运行契约](../../agent/harness/go/nativetools/README.md)
 
-恢复时沿用 BeforeInboxResume，在控制器、订阅和持久化就绪后按终态日志顺序 staging，随后由原 FIFO driver 消费，每条 next-turn notice 保持各自的 turn。PreStep 对账遗漏消息；源终态与已接受 inbox 身份构成 outbox，不增加通知数据库。仍有本进程所有者的运行任务不误判失主；丢失所有者标 interrupted，不重启进程。最后控制轮被用户停止时不自动入队/唤醒，后续明确用户输入才允许对账。恢复有五秒预算。通知始终按原始持久终态呈现，日志文件后来不可用时仅改变 TaskOutput 的当前可用性，不改变已接受消息的内容。[恢复实现](../../harness/go/nativetools/notice_recovery.go)
+恢复时沿用 BeforeInboxResume，在控制器、订阅和持久化就绪后按终态日志顺序 staging，随后由原 FIFO driver 消费，每条 next-turn notice 保持各自的 turn。PreStep 对账遗漏消息；源终态与已接受 inbox 身份构成 outbox，不增加通知数据库。仍有本进程所有者的运行任务不误判失主；丢失所有者标 interrupted，不重启进程。最后控制轮被用户停止时不自动入队/唤醒，后续明确用户输入才允许对账。恢复有五秒预算。通知始终按原始持久终态呈现，日志文件后来不可用时仅改变 TaskOutput 的当前可用性，不改变已接受消息的内容。[恢复实现](../../agent/harness/go/nativetools/notice_recovery.go)
 
-真实 FIFO 进程验证根轮结束后存活、成功/失败通知、同 PID 提升、一次命令/审批、前台不额外唤醒，以及中断和实际退役回收。JSONL 故障注入在真实命令终态处暂时 fence 在线通知，全新 runtime 补发实际结果；第二次全新加载不再请求模型，也不重放命令，删除原 working log 后仍保持 notice 身份和内容一致。另有终态 FIFO、失主、中断延迟和持久化失败门测试；故障注入不是实际 SIGKILL 压测。[在线测试](../../harness/go/nativetools/notifications_test.go)、[磁盘恢复测试](../../harness/go/nativetools/notice_recovery_test.go)
+真实 FIFO 进程验证根轮结束后存活、成功/失败通知、同 PID 提升、一次命令/审批、前台不额外唤醒，以及中断和实际退役回收。JSONL 故障注入在真实命令终态处暂时 fence 在线通知，全新 runtime 补发实际结果；第二次全新加载不再请求模型，也不重放命令，删除原 working log 后仍保持 notice 身份和内容一致。另有终态 FIFO、失主、中断延迟和持久化失败门测试；故障注入不是实际 SIGKILL 压测。[在线测试](../../agent/harness/go/nativetools/notifications_test.go)、[磁盘恢复测试](../../agent/harness/go/nativetools/notice_recovery_test.go)
 
-实际 CLI/ACP/HTTP fixture 验证先完成根 session/prompt，再释放真实 Bash，随后在没有第二次 prompt 或 TaskOutput 的情况下生成并持久化后续 turn；既有 TaskOutput 路径也接收一次完成通知，审批仍只有一次。模型为 loopback fixture，无付费请求。本步骤不实现普通文本 `-p` 退出等待或运行中 PID 冷恢复。[CLI 验证](../../harness/go/cmd/pero-agent-acp/plugin_execution_test.go)
+实际 CLI/ACP/HTTP fixture 验证先完成根 session/prompt，再释放真实 Bash，随后在没有第二次 prompt 或 TaskOutput 的情况下生成并持久化后续 turn；既有 TaskOutput 路径也接收一次完成通知，审批仍只有一次。模型为 loopback fixture，无付费请求。本步骤不实现普通文本 `-p` 退出等待或运行中 PID 冷恢复。[CLI 验证](../../agent/harness/go/cmd/pero-agent-acp/plugin_execution_test.go)
 
 本批通过 Go 全量 race/vet 和六个相关 Bazel 目标。通知/恢复用例连续五次、实际 CLI 三路径连续三次通过；最后的通知状态清理调整另通过 native/完整 CLI race、全量 vet 及两个 Bazel 目标。
 
 ### 16.16 优先验证真实插件：coder 审查闭环
 
-按用户优先级，连续 LSP 诊断暂列后续，不再优先扩展。本轮选择 coder 原始审查子流程做真实模型验证。独立临时 Git 工程先保留旧函数及其测试，再提交稳定批量标签规范化功能，覆盖去空格、顺序去重、空输入、Unicode/大小写和调用方输入不变，实际六条 Python 测试通过。原插件的 task-provenance、scope-check、cr-prepare 和 review-selector 脚本实际运行；范围检查通过，风险选择器选出 D9/D8/D4。没有为了降低难度缩减选择器的输入。[可重跑验证入口](../../harness/tools/trial/verify_coder.py)、[使用说明](../../harness/tools/trial/README.md#original-coder-review-acceptance)
+按用户优先级，连续 LSP 诊断暂列后续，不再优先扩展。本轮选择 coder 原始审查子流程做真实模型验证。独立临时 Git 工程先保留旧函数及其测试，再提交稳定批量标签规范化功能，覆盖去空格、顺序去重、空输入、Unicode/大小写和调用方输入不变，实际六条 Python 测试通过。原插件的 task-provenance、scope-check、cr-prepare 和 review-selector 脚本实际运行；范围检查通过，风险选择器选出 D9/D8/D4。没有为了降低难度缩减选择器的输入。[可重跑验证入口](../../agent/harness/tools/trial/verify_coder.py)、[使用说明](../../agent/harness/tools/trial/README.md#original-coder-review-acceptance)
 
-第一次尝试设置 32 次请求上限，在两个报告已生成、Workflow 尚未完成时耗尽预算，记录为 incomplete。真实日志还发现四次带引号 echo 输出被插件自带的 PreToolUse hook 误拒。该判断来自插件源码，不是 Harness Bash；已提供独立、带前后 SHA-256 的 P03 修复迁移，只移除 echo 判断中的可选引号匹配，保留原有裸分隔线规则和其他限制。八条 JavaScript 用例和原插件十二条 resilience 测试通过。没有在 Harness 中绕过 hook，也不将预算耗尽完全归因于这一问题。[迁移与规则](../../harness/go/plugins/migrations/README.md#selected-review-hook-repair)、[问题记录](../issues/2026-11-03-coder-quoted-separator.md)
+第一次尝试设置 32 次请求上限，在两个报告已生成、Workflow 尚未完成时耗尽预算，记录为 incomplete。真实日志还发现四次带引号 echo 输出被插件自带的 PreToolUse hook 误拒。该判断来自插件源码，不是 Harness Bash；已提供独立、带前后 SHA-256 的 P03 修复迁移，只移除 echo 判断中的可选引号匹配，保留原有裸分隔线规则和其他限制。八条 JavaScript 用例和原插件十二条 resilience 测试通过。没有在 Harness 中绕过 hook，也不将预算耗尽完全归因于这一问题。[迁移与规则](../../agent/harness/go/plugins/migrations/README.md#selected-review-hook-repair)、[问题记录](../issues/2026-11-03-coder-quoted-separator.md)
 
-第二次是新的隔离工程，显式设置 80 次请求上限、零自动重试，opus/sonnet 均路由到实际 deepseek-flash，明确关闭 thinking。这不代表使用了相应 Claude 模型。原始 Workflow 完成 **56 次真实 HTTP 请求、4 个审查代理、1 次 Workflow 调用**，实际结果为 completed/approved。spec、D9、D8、D4 四个报告均通过原 cr-parse.mjs，必需标题存在；独立验证从真实 tool/result 日志确认脚本及 args 与选择器输入完全相同，保存的 runtime-result.json 与实际 Workflow 结果一致。六条测试复验通过，tracked source、Git 提交和所选插件内容未被改写。[匿名验收回执](../../harness/tools/trial/coder-review-acceptance.json)
+第二次是新的隔离工程，显式设置 80 次请求上限、零自动重试，opus/sonnet 均路由到实际 deepseek-flash，明确关闭 thinking。这不代表使用了相应 Claude 模型。原始 Workflow 完成 **56 次真实 HTTP 请求、4 个审查代理、1 次 Workflow 调用**，实际结果为 completed/approved。spec、D9、D8、D4 四个报告均通过原 cr-parse.mjs，必需标题存在；独立验证从真实 tool/result 日志确认脚本及 args 与选择器输入完全相同，保存的 runtime-result.json 与实际 Workflow 结果一致。六条测试复验通过，tracked source、Git 提交和所选插件内容未被改写。[匿名验收回执](../../agent/harness/tools/trial/coder-review-acceptance.json)
 
 实际调用合计 Read 23、Bash 39、Write 4、Edit 1、Grep 2、structured_output 4；44 次批准由显式测试客户端自动选择 allow-once，并非真人审阅，Bash 没有额外 OS sandbox。工具错误为零，根 session/prompt 正常 end_turn，进程退出码为 0 且无清理错误。56 个 completion 都带 provider usage；回执保留实际字段，不估算美元费用。第一次不完整记录与第二次成功记录分别保留，不合并为一次成功运行。
 
@@ -895,9 +895,9 @@ Workflow 的 run_in_background:true 已接入同一个 Node/Claude 子代理执�
 
 ### 16.17 多仓 worktree 的真实 CLI 链路
 
-继续优先验证插件业务链路，LSP 连续诊断保留为低优先级。新增显式选择原 coder 包的 CLI/ACP 回归：外层目录不是 Git 仓库且路径含空格，内含两个独立仓库。原 multi-repo-worktree 脚本创建两个 worktree，真实子代理通过原生 Read/Write 操作隔离文件；父代理实际提交、从 worktree 内恢复 registry，最后以显式 --repos 清理。两个原仓库的文件不变，隔离分支的提交保留，两个 worktree 目录均移除。[可重跑测试](../../harness/go/cmd/pero-agent-acp/coder_worktree_test.go)
+继续优先验证插件业务链路，LSP 连续诊断保留为低优先级。新增显式选择原 coder 包的 CLI/ACP 回归：外层目录不是 Git 仓库且路径含空格，内含两个独立仓库。原 multi-repo-worktree 脚本创建两个 worktree，真实子代理通过原生 Read/Write 操作隔离文件；父代理实际提交、从 worktree 内恢复 registry，最后以显式 --repos 清理。两个原仓库的文件不变，隔离分支的提交保留，两个 worktree 目录均移除。[可重跑测试](../../agent/harness/go/cmd/pero-agent-acp/coder_worktree_test.go)
 
-首次运行在清理阶段暴露原插件 `args.repos.map(resolve)` 的回调参数问题；Node 把 index/array 当作路径，尚未运行 Git 就报错。独立迁移用单参数回调修复这一精确快照，保留 before/after SHA-256、预检和幂等机制，没有在 Harness 中忽略清理失败，也没有移除 --repos 掩盖缺陷。[迁移入口](../../harness/go/plugins/migrations/README.md#selected-worktree-repair)、[问题与证据](../issues/2026-11-03-coder-worktree-repos.md)
+首次运行在清理阶段暴露原插件 `args.repos.map(resolve)` 的回调参数问题；Node 把 index/array 当作路径，尚未运行 Git 就报错。独立迁移用单参数回调修复这一精确快照，保留 before/after SHA-256、预检和幂等机制，没有在 Harness 中忽略清理失败，也没有移除 --repos 掩盖缺陷。[迁移入口](../../agent/harness/go/plugins/migrations/README.md#selected-worktree-repair)、[问题与证据](../issues/2026-11-03-coder-worktree-repos.md)
 
 修复后带 race 的实际 CLI 回归连续三次通过，每次五次父模型请求、四次子模型请求、五次实际工具审批。模型为 loopback HTTP fixture；Git、Node、文件和 CLI 子进程均真实执行，不冒充真实模型的开发判断。原插件八条 worktree/branch-merge 测试另行通过。最终完整 CLI race/vet 与 Go 模块下的 Bazel CLI 目标通过。此步骤证明多仓工作目录和清理链路，不表示完整开发入口或最终合并已经通过。
 
@@ -905,11 +905,11 @@ Workflow 的 run_in_background:true 已接入同一个 Node/Claude 子代理执�
 
 真实模型完整入口使用隔离 Node ES module 项目，通过原 `/coder:coder` 新建 batch-labels；由原分类器选择 standard，保留需求、方案和人工确认门禁。首轮实际发出 167 次 HTTP 请求，推进到 `plan:design`，以 max_tokens 终止；不能因部分报告已存在而判成功。单次输出上限为 4096，零自动重试；既有会话、工程和原 workflow 状态全部保留，用于显式恢复同一需求。模型为明确映射后的 deepseek-flash，不能当作原 Claude 模型质量等价的证明。
 
-首轮手动 full-access 模式中，未预授权的动态 skill 命令被 noninteractive unavailable 拒绝。这符合动态注入不能弹出审批问题的手动权限契约，不作为运行时缺陷绕过。Trial 现可通过 permission_mode 显式选择已有 ACP 模式，默认仍为开启 shell 时 full-access、否则 workspace-write，回执记录实际选择。Harness auto-review 允许普通 scoped 操作，语义不等于 Claude 的自动风险分类器；开启 shell 仍需明确 enable_shell 和 allow-unsandboxed。[官方注入权限说明](https://code.claude.com/docs/en/skills#permission-checks-on-injected-commands)、[Trial 使用契约](../../harness/tools/trial/README.md)
+首轮手动 full-access 模式中，未预授权的动态 skill 命令被 noninteractive unavailable 拒绝。这符合动态注入不能弹出审批问题的手动权限契约，不作为运行时缺陷绕过。Trial 现可通过 permission_mode 显式选择已有 ACP 模式，默认仍为开启 shell 时 full-access、否则 workspace-write，回执记录实际选择。Harness auto-review 允许普通 scoped 操作，语义不等于 Claude 的自动风险分类器；开启 shell 仍需明确 enable_shell 和 allow-unsandboxed。[官方注入权限说明](https://code.claude.com/docs/en/skills#permission-checks-on-injected-commands)、[Trial 使用契约](../../agent/harness/tools/trial/README.md)
 
 真实 CLI/loopback 回归验证同一动态 skill 在 full-access 下于首次模型请求之前失败，显式 auto-review 下完成动态上下文展开及两次原生 Write，没有额外审批问题；没有修改运行时审批规则。Trial 十六项测试与迁移五项测试通过。恢复验收显式提高单次输出上限到 16384、选择 auto-review，继续原 session 和 batch-labels。确认由 first-option 测试客户端回答，记录为机器策略，不是真人验收；最终仍以原编排状态、实际测试、审查结果和合并快照为准。
 
-该恢复尝试实际发出 151 次 HTTP 请求，150 个 completion 已持久化。第一轮对抗审查给出 11 条 open finding；返修时新增文档 AC，原需求确认因此失效。第二轮审查尚在输出期间，主会话 ACP 静默达到配置的 180 秒 idle 上限，Trial 取消并回收进程，退出码 0、无清理错误，但没有正常 prompt 回执，明确记 incomplete。原只读状态脚本此时要求 `clarify:requirement`，原因是 requirement inputs changed after confirmation；不能仅看持久 current_step 仍为 plan:adversarial-review 就跳过重新确认。[分开的匿名不完整回执](../../harness/tools/trial/coder-entry-acceptance.json)
+该恢复尝试实际发出 151 次 HTTP 请求，150 个 completion 已持久化。第一轮对抗审查给出 11 条 open finding；返修时新增文档 AC，原需求确认因此失效。第二轮审查尚在输出期间，主会话 ACP 静默达到配置的 180 秒 idle 上限，Trial 取消并回收进程，退出码 0、无清理错误，但没有正常 prompt 回执，明确记 incomplete。原只读状态脚本此时要求 `clarify:requirement`，原因是 requirement inputs changed after confirmation；不能仅看持久 current_step 仍为 plan:adversarial-review 就跳过重新确认。[分开的匿名不完整回执](../../agent/harness/tools/trial/coder-entry-acceptance.json)
 
 后续显式继续同一 session 时，将 idle 观察上限提高到 600 秒、总时限 1800 秒，仍保留 192 次请求限制和零自动重试，按原状态脚本重新进入需要的确认。提高观察时限不是放宽业务 gate。前两次结果保持 incomplete；其中第二次 usage 单独扣除导入的历史，取消中的一次请求没有已提交 completion，不推算其 token 或美元费用。
 
@@ -943,15 +943,15 @@ SubagentResult 现在统一拥有 ParentContent 投影：向父会话传递支�
 
 独立复验重新执行原 done 与 merge-review-confirmed gate，均 pass；原状态脚本 current_step/resume_step 均为 done、revision 30。main 和 feat/batch-labels 指向相同提交，主工作区干净。重新运行 Node 测试 **17/17 pass**，源文件行/分支/函数覆盖率均为 100%；原 Oracle 回执另记录 12/12 pass。合并确认中的 JSON/HTML SHA-256 与实际文件一致，报告源 HEAD 与 main HEAD 一致。确认文件虽由插件记录 confirmed_by:user，实际来自显式机器问答策略，不是真人审阅。
 
-两次恢复合计 501 次 HTTP；连同此前三次不完整尝试，总计 **1011 次 HTTP、1010 个已提交 usage 回执**。续轮统计扣除导入历史，费用未知。该工程没有 Git remote，没有外部 push 或 PR；feature 分支和登记 worktree 仍保留，不声称完成清理。所选插件关键文件与原快照加显式迁移后的哈希一致，未将它扩展为全包不可变性审计。[完整分段回执与证据哈希](../../harness/tools/trial/coder-entry-acceptance.json)
+两次恢复合计 501 次 HTTP；连同此前三次不完整尝试，总计 **1011 次 HTTP、1010 个已提交 usage 回执**。续轮统计扣除导入历史，费用未知。该工程没有 Git remote，没有外部 push 或 PR；feature 分支和登记 worktree 仍保留，不声称完成清理。所选插件关键文件与原快照加显式迁移后的哈希一致，未将它扩展为全包不可变性审计。[完整分段回执与证据哈希](../../agent/harness/tools/trial/coder-entry-acceptance.json)
 
 此证据证明该原始完整流程经显式恢复后可在真实模型和真实文件/Git/测试操作下完成；它包含多次预算边界和跨 root 的恢复，不是从初始请求开始的一次无中断运行，也不证明 Claude 模型质量等价或全部 15 个插件完成验收。
 
 ### 16.23 new-code 多仓生命周期与大 JSON 输入
 
-原 CLI/ACP 回归在含空格的非 Git 外层工作区发现两个真实仓库，创建 request、绑定真实 session 并建立两个 worktree。原 PreToolUse 拒绝主仓写入；真实失败测试触发原 Stop hook 续轮，实际 Edit 修复后提交、重测，再调用原 fresh-reviewer 读取两个文件。新增提交导致旧证据失效，原 publish-all 正确拒绝；重测后只推送到两个临时本地 bare remote，并保持 published_testing、绑定和 worktree。第二条显式 done 命令才完成、解绑、清理，保留本地和远端分支，原仓文件未变。[可重跑测试](../../harness/go/cmd/pero-agent-acp/new_code_cli_test.go)
+原 CLI/ACP 回归在含空格的非 Git 外层工作区发现两个真实仓库，创建 request、绑定真实 session 并建立两个 worktree。原 PreToolUse 拒绝主仓写入；真实失败测试触发原 Stop hook 续轮，实际 Edit 修复后提交、重测，再调用原 fresh-reviewer 读取两个文件。新增提交导致旧证据失效，原 publish-all 正确拒绝；重测后只推送到两个临时本地 bare remote，并保持 published_testing、绑定和 worktree。第二条显式 done 命令才完成、解绑、清理，保留本地和远端分支，原仓文件未变。[可重跑测试](../../agent/harness/go/cmd/pero-agent-acp/new_code_cli_test.go)
 
-初次运行暴露本机 Node 文件入口携带大 JSON 参数时 SIGKILL；后来在 Harness 外同样复现，不能归为 Harness 进程终止缺陷。独立、带精确前后哈希的 P08 迁移新增互斥的 --payload-file 输入，保留旧 --payload 及原 CLI 状态 owner，并给两个 skill 增加使用说明；不直接修改状态文件或放宽发布 gate。宿主根因仍未知。[迁移说明](../../harness/go/plugins/migrations/README.md#selected-state-payload-input)、[问题及验证](../issues/2026-11-03-new-code-cli-transition-signal.md)
+初次运行暴露本机 Node 文件入口携带大 JSON 参数时 SIGKILL；后来在 Harness 外同样复现，不能归为 Harness 进程终止缺陷。独立、带精确前后哈希的 P08 迁移新增互斥的 --payload-file 输入，保留旧 --payload 及原 CLI 状态 owner，并给两个 skill 增加使用说明；不直接修改状态文件或放宽发布 gate。宿主根因仍未知。[迁移说明](../../agent/harness/go/plugins/migrations/README.md#selected-state-payload-input)、[问题及验证](../issues/2026-11-03-new-code-cli-transition-signal.md)
 
 本步骤六条迁移测试、原插件 62 条 Node 测试、实际 CLI opt-in race 回归、完整 CLI race/vet 与 Bazel CLI 目标通过。生命周期模型为 loopback HTTP fixture，17 次父请求、3 次子请求、12 次审批；Git、Node、文件、hook 和进程效果真实，不冒充付费模型独立开发验收。连续 LSP、后台 Workflow 执行栈续跑及其余插件的外部依赖和完整业务验收仍按前文边界保留。
 
@@ -971,4 +971,4 @@ SubagentResult 现在统一拥有 ParentContent 投影：向父会话传递支�
 | new-code 0.5.0 | 原入口真实 deepseek-flash 共 43 HTTP，双仓 clamp 开发、真实测试、独立 reviewer、原发布流程到临时本地 bare remote；独立重测各 6/6 和额外边界断言，测试/发布 HEAD 一致 | 保留 published_testing/worktree；done 与错误/旧证据拒绝由当前 loopback CLI 生命周期覆盖，不冒充本次模型完成 done |
 | sad 1.4.0 | 真实模型 21 HTTP 加载 standards，执行原 validator 正样本 0 错/退出 0、负样本 19 错/退出 1，调用原 reviewer 并写报告；14 个样本未变 | 只验收局部审查流程；结构通过样本仍存在来源追溯缺口；缺 draw.io 可执行程序，未验证完整生成/重新导出 |
 
-两个新模型回执均正常 end_turn、退出 0、无清理错误。opus/sonnet/haiku 别名显式映射同一 deepseek-flash，不声称 Claude 模型质量等价；机器问答策略不代表真人审批。实际计量、插件关键文件哈希与独立断言在 [匿名验收回执](../../harness/tools/trial/local-plugin-acceptance.json)。15/15 编译通过仍仅指显式迁移后的配置，不代表 15 个真实业务流程。更大提示词效果评测仍不能由这两个样本证明最优。
+两个新模型回执均正常 end_turn、退出 0、无清理错误。opus/sonnet/haiku 别名显式映射同一 deepseek-flash，不声称 Claude 模型质量等价；机器问答策略不代表真人审批。实际计量、插件关键文件哈希与独立断言在 [匿名验收回执](../../agent/harness/tools/trial/local-plugin-acceptance.json)。15/15 编译通过仍仅指显式迁移后的配置，不代表 15 个真实业务流程。更大提示词效果评测仍不能由这两个样本证明最优。

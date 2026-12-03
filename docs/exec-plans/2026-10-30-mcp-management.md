@@ -238,7 +238,7 @@ The current environment cannot supply graphical acceptance: a minimal headless
 Electron window exits with SIGTRAP, with D-Bus socket access denied in stderr;
 there is no display or Xvfb. The sandbox was not disabled to work around this.
 Whole-project TypeScript checking also remains blocked by the missing generated
-`web/src/reader-wasm/pero_reader_web` artifact; the targeted modified-source check
+`clients/web/src/reader-wasm/pero_reader_web` artifact; the targeted modified-source check
 passed, but this is not a claim that the whole-project check passed.
 
 At this documentation checkpoint the changes have not been published, pushed or

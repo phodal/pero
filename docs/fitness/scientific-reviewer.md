@@ -42,8 +42,8 @@ marked resolved remains an unverified response to a model opinion.
 Passed:
 
 ```sh
-go -C harness/go test -race ./scientificreview ./scientificreviewer ./acp ./cmd/pero-agent-acp
-go -C harness/go vet ./scientificreview ./scientificreviewer ./acp ./cmd/pero-agent-acp
+go -C agent/harness/go test -race ./scientificreview ./scientificreviewer ./acp ./cmd/pero-agent-acp
+go -C agent/harness/go vet ./scientificreview ./scientificreviewer ./acp ./cmd/pero-agent-acp
 git diff --check
 ```
 
@@ -118,7 +118,7 @@ evidence-consistency interaction, not research correctness or model reliability.
 Reproduce only with explicit opt-in and an existing credential in the environment:
 
 ```sh
-DEEPSEEK_REAL_API=1 go -C harness/go test -count=1 -run '^TestScientificReviewerLive$' -v ./scientificreviewer
+DEEPSEEK_REAL_API=1 go -C agent/harness/go test -count=1 -run '^TestScientificReviewerLive$' -v ./scientificreviewer
 ```
 
 The smoke has a four-request hard ceiling, zero retries and a 110-second test

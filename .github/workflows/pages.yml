@@ -1,5 +1,5 @@
 # Publishes the existing docs/ site and the WASM workbench to GitHub Pages.
-# The workbench is the Vite build of web/, served at /workbench/. It draws the
+# The workbench is the Vite build of clients/web/, served at /workbench/. It draws the
 # GPUI shell in the browser. Agent, remote, and Apps actions still require Desktop.
 #
 # Pages must use GitHub Actions as its source (Settings → Pages → Build and
@@ -189,7 +189,7 @@ jobs:
             --exclude 'fonts/NotoSansSC-Regular.ttf' \
             --exclude 'fonts/NotoSansSC-Bold.ttf' \
             --exclude 'fonts/.fonts-stamp.json' \
-            web/dist/ site/workbench/
+            clients/web/dist/ site/workbench/
           test "$(tr -d '[:space:]' < site/CNAME)" = "openpero.com"
           test -f site/index.html
           test -f site/en/index.html

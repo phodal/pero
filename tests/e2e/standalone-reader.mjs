@@ -10,7 +10,7 @@ import {tmpdir} from 'node:os';
 import {randomUUID} from 'node:crypto';
 const root=resolve(import.meta.dirname,'../..'),out=join(root,'test-results/standalone-reader');await mkdir(out,{recursive:true});
 const temp=await mkdtemp(join(tmpdir(),'pero-standalone-reader-'));
-const assets=process.env.PERO_READER_TEST_ASSETS||join(root,'web/dist-reader');
+const assets=process.env.PERO_READER_TEST_ASSETS||join(root,'clients/web/dist-reader');
 execFileSync(process.execPath,[join(root,'scripts/build/apps.mjs'),'--app','data','--reader-dist',assets],{cwd:root,stdio:'inherit'});
 const token=randomUUID();
 const backend=spawn('python3',['-E','-s','-u','-B',join(root,'apps/data/backend/server.py')],{env:{...process.env,PERO_APP_DATA:join(temp,'data'),PERO_APP_TOKEN:token},stdio:['ignore','pipe','pipe']});

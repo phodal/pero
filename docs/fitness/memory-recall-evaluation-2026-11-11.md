@@ -20,7 +20,7 @@ Inspected Pero base `561e2850157f3a0b406289dba9488206188451ab`:
 
 - `crates/pero-ui/src/sessions_view.rs` filters session titles. It is not a
   cross-session transcript-body search API. Here, **search_files** means the
-  actual `harness/go/fstools` search/read implementation over explicit synthetic
+  actual `agent/harness/go/fstools` search/read implementation over explicit synthetic
   exports, invoked by an evaluation bridge. Export and retrieval integration
   would still be needed before offering this as a Transcript Search product.
 - `crates/pero-host/src/insights.rs` and `crates/session-analysis` own the

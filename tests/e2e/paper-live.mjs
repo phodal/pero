@@ -32,7 +32,7 @@ const api = (path) => frame.locator('body').evaluate(async (_element, path) => {
   return value;
 }, path);
 async function open() {
-  app = await electron.launch({ args: [resolve(root, 'desktop')], cwd: root, env });
+  app = await electron.launch({ args: [resolve(root, 'clients/electron')], cwd: root, env });
   page = await app.firstWindow();
   page.on('pageerror', e => errors.push(e.message));
   page.on('request', request => {

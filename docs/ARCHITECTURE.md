@@ -56,7 +56,7 @@ Skills 市场复用这些执行边界：内置 Skills App 读取固定来源目�
 ## 跨设备研究工作台
 
 [ADR 0048](adr/0048-native-shell-research-workspace.md) 定义 [#255](https://github.com/phodal/pero/issues/255) 的 Native Shell-first 路线。
-`shell/` 以同一套 NSH TSX 装配共享 Project、Paper 和 Runs，Paper 原文通过隔离的 PDF.js 阅读器展示。
+`clients/native-shell/` 以同一套 NSH TSX 装配共享 Project、Paper 和 Runs，Paper 原文通过隔离的 PDF.js 阅读器展示。
 App SDK 复用 scoped Client API，Go 控制面继续拥有项目授权、任务和 Run，Paper owner 保留修订身份，Worker 执行与发布回执。
 项目可将 Paper 批注和 Notebook 条目分别绑定到对应 App。控制面校验项目权限、原文或 Run 产物身份，App 持久化科学对象及修订。下载的 PDF 和未提交的草稿位于设备的账号与项目范围内。移动端和 Desktop 可以按同一 Run、generation、文件摘要交接 Evidence。[Native Shell 验证](fitness/native-shell.md) · [Notebook 修订](fitness/shared-notebook-finding.md)。
 
@@ -175,7 +175,7 @@ macOS Native 连接器装配 `python_repl`，在系统沙箱中运行 CPython。
 使用同一 MCP 会话，脚本通过 `cua.browser` 和 `cua.computer` 逐步调用现有 Host
 工具。Agent 会话策略审批 REPL 调用，Host 在每个动作检查会话、标签或目标授权，
 并保存原有回执。重置、取消或关闭会话时销毁解释器。
-开发命令和功能验收见 [Pero REPL 开发技能](../skills/pero-cua-repl/SKILL.md)。
+开发命令和功能验收见 [Pero REPL 开发技能](../agent/skills/pero-cua-repl/SKILL.md)。
 
 Paper App 的提问、选区与比较通过 SDK 冻结引用进入共享 Chat 草稿，用户提交后在
 同一 Host Agent 会话内调用声明的研究准备、`research-step`、续研与报告保存路由，
@@ -191,7 +191,7 @@ Python `ResearchStudy` 保存领域台账，执行、取消和授权仍由 Host 
 `protocol/computer-use.tsp` 生成观察与动作 Schema/TypeScript，`pero-contracts`
 持有 Rust 类型和纯函数操作准入。契约绑定运行实例、目标、观察和截图坐标，
 执行回执区分已执行、拒绝和结果未知。Electron Desktop 通过既有 MCP 和
-选中会话权限接入独立原生进程。`use/computer/` 的共享执行核心维护观察和回执，
+选中会话权限接入独立原生进程。`agent/use/computer/` 的共享执行核心维护观察和回执，
 按 Cua 的平台分派方式接入 macOS、Windows、Linux X11 驱动；
 macOS/Windows 从固定 Point 源码构建，Linux 使用 X11/XTest。
 Host 保存设置开关，Desktop 保存输入回执与截图证据，停止时确认进程退出。
@@ -219,96 +219,42 @@ macOS AppKit 与 Linux X11 窗口已有实际输入效果验证，Windows 已通
 
 ```text
 pero/
-├── ROADMAP.md
-├── .github/                 # Actions 工作流
-├── apps/                    # 本地 Web 面板与可选 Python 后端
-│   ├── automations/
-│   ├── compute/
-│   ├── connectors/          # Connectors 管理界面
-│   ├── control-lab/
-│   ├── data/
-│   ├── environments/        # 软件观察与本地准备界面
-│   ├── hpc/
-│   ├── insights/
-│   ├── lab/
-│   ├── lcms2yield/
-│   ├── notebook/
-│   ├── paper-agent/
-│   ├── scientific-viewer/
-│   ├── skills/
-│   └── virtual-cell/
-├── crates/
-│   ├── pero-chat-ui/        # 共享 GPUI 会话组件
-│   ├── pero-chat-web/       # 独立 chat Wasm 入口；Host 仍拥有 ACP 会话
-│   ├── pero-content-worker/ # 浏览器 Worker 中的内容分析入口
-│   ├── pero-contracts/      # 协议与 Host 的 Rust 类型
-│   ├── pero-host/           # stdio JSONL Host
-│   ├── pero-reader-web/     # 不带 Host 的 GPUI 阅读器 Wasm
-│   ├── pero-runtime/        # ACP 会话、App 目录、科学环境模型
-│   ├── pero-theme/          # 共享外观定义
-│   ├── pero-ui/             # GPUI Wasm 工作台
-│   ├── pero-worker/         # 独立远程执行入口
-│   └── session-analysis/    # 单份会话记录的纯 fold，不是 harness
-├── deployment/              # 任务中心与 agent sandbox 的部署说明
-├── desktop/                 # Electron 壳
-├── docs/
-│   ├── adr/
-│   ├── assets/
-│   ├── design/
-│   ├── design-docs/
-│   ├── en/                  # 生成的英文原型
-│   ├── examples/
-│   ├── exec-plans/
-│   ├── fitness/
-│   ├── index.html           # 生成的中文原型
-│   ├── issues/
-│   └── research/            # 产品、交互与技术调研
-├── environments/            # Linux Desktop 镜像与启动脚本
-├── experiments/             # 试验记录，不是产品运行时
-├── harness/
-│   ├── examples/
-│   ├── go/                  # 独立 Go module：Agent loop 与 ACP stdio
-│   └── tools/
-├── locales/                 # 工作台文案
-├── packages/
-│   ├── agent-runtime/
-│   ├── app-infra/
-│   ├── app-sdk/             # Web App SDK 与共享控件
-│   ├── connectors/          # 连接器领域与管理组合
-│   ├── content-source/
-│   ├── icons/
-│   ├── mcp-apps/            # MCP Apps 渲染与生命周期
-│   ├── molecule-viewer/
-│   ├── notebook/            # 版本化 Notebook 块与表格计算
-│   ├── paper-reader/
-│   ├── pero-design/         # 组件契约与目录
-│   ├── product/             # 不可变 Product 模型与校验
-│   ├── scientific-runtime/
-│   └── source-extraction/
-├── pages/                   # 交互原型源码
-├── patches/                 # GPUI 依赖补丁
-├── products/                # 工作台与独立产品交付配置
-├── protocol/                # TypeSpec 契约
-├── resources/               # 应用图标与标志
-├── scripts/                 # 仓库工具链
-├── server/                  # Go 控制面（module github.com/phodal/pero/server）
-├── shell/                   # 跨设备研究工作台
-├── skills/                  # Pero Agent 技能
-├── spec/                    # 设计 token 与组件契约（design.tsp）
-├── tests/                   # 契约、构建与桌面验收
-├── use/
-│   ├── computer/            # Computer Use 原生可执行文件
-│   └── connectors/          # 独立 Rust MCP worker
-└── web/                     # Wasm 加载与共享静态资源
+├── .github/                    # Actions 工作流
+├── agent/
+│   ├── harness/go/             # 独立 Go module，Agent loop 与 ACP stdio
+│   ├── skills/                 # Pero 随附的 Agent 技能
+│   └── use/                    # Computer Use 与独立 Connectors worker
+├── apps/                       # Paper、Notebook、Compute 等领域 App
+├── clients/
+│   ├── electron/               # Electron 主进程、桥接与产品壳
+│   ├── native-shell/           # NSH 跨设备研究工作台
+│   └── web/                    # GPUI Wasm 加载器与 Web 入口
+├── crates/                     # Rust Host、Worker、GPUI 与共享运行时
+├── deployment/                 # Task Center、Worker、Agent Sandbox
+│   └── environments/           # Linux Desktop 镜像与启动脚本
+├── docs/                       # ADR、设计、验证、调研与站点发布内容
+├── experiments/                # 可重跑的研究实验
+├── packages/                   # App SDK 与共享库
+│   └── pero-design/spec/       # Web 与 GPUI 共用的设计契约
+├── pages/                      # 官网与使用文档的生成源码
+├── products/                   # Workbench 与独立产品装配定义
+├── protocol/                   # 跨进程通信契约
+├── resources/
+│   ├── brand/                  # 产品图标与标志
+│   └── locales/                # Workbench 共享文案
+├── scripts/                    # 仓库工具链
+│   └── build/patches/          # GPUI 构建补丁
+├── server/                     # Go 控制面
+└── tests/                      # 跨模块契约、构建与端到端验收
 ```
 
-`apps/connectors` 呈现 Workbench 管理界面，`packages/connectors` 持有连接器领域以及 connect、probe、OAuth 转移，`use/connectors/worker` 作为独立 Rust MCP worker 持有协议连接与子进程生命周期，Electron 保管加密凭据，Rust Host 准入 `/host/connectors`，这些都是实际工作（[ADR 0025](adr/0025-connectors-app.md)）。
+`apps/connectors` 呈现 Workbench 管理界面，`packages/connectors` 持有连接器领域以及 connect、probe、OAuth 转移，`agent/use/connectors/worker` 作为独立 Rust MCP worker 持有协议连接与子进程生命周期，Electron 保管加密凭据，Rust Host 准入 `/host/connectors`，这些都是实际工作（[ADR 0025](adr/0025-connectors-app.md)）。
 
-顶层 `environments/linux-desktop` 提供桌面镜像与启动脚本。`apps/environments` 是软件观察和本地准备界面并把探测交给 Rust Host，`server/internal/environments` 负责 Kubernetes 资源的绑定、供给与释放且不授予 Agent 执行，`harness/go/environmentservice` 监督显式拉起并活过单次 Agent 进程的服务进程组，科学环境的匹配与 Use 转移在 `crates/pero-runtime/src/environments`，使用记录在 `crates/pero-runtime/src/environment_use_store`（[ADR 0029](adr/0029-ai4s-environments.md)）。
+`deployment/environments/linux-desktop` 提供桌面镜像与启动脚本。`apps/environments` 是软件观察和本地准备界面并把探测交给 Rust Host，`server/internal/environments` 负责 Kubernetes 资源的绑定、供给与释放且不授予 Agent 执行，`agent/harness/go/environmentservice` 监督显式拉起并活过单次 Agent 进程的服务进程组，科学环境的匹配与 Use 转移在 `crates/pero-runtime/src/environments`，使用记录在 `crates/pero-runtime/src/environment_use_store`（[ADR 0029](adr/0029-ai4s-environments.md)）。
 
-`harness/go` 是独立于 `server` 的 Go module（`github.com/phodal/pero/harness/go`，`go.mod` 声明 Go 1.25.0，`server` 声明 Go 1.24，仓库没有 `go.work`），提供 Agent loop 和 `cmd/pero-agent-acp` 的 ACP stdio 入口，模块内部把 `github.com/phodal/pero/harness/go/runtime` 别名为 `point`，这个名字是遗留，不是另一个 module。
+`agent/harness/go` 是独立于 `server` 的 Go module（`github.com/phodal/pero/harness/go`，`go.mod` 声明 Go 1.25.0，`server` 声明 Go 1.24，仓库没有 `go.work`），提供 Agent loop 和 `cmd/pero-agent-acp` 的 ACP stdio 入口，模块内部把 `github.com/phodal/pero/harness/go/runtime` 别名为 `point`，这个名字是遗留，不是另一个 module。
 
-早期草图里的 `contracts/`、`cloud/`、`daemon/`、`delivery/` 没有建成，不要创建这些目录，对应职责今天在 `server/`、`crates/pero-host`、`harness/go` 和 `use/`。
+早期草图里的 `contracts/`、`cloud/`、`daemon/`、`delivery/` 没有建成，不要创建这些目录，对应职责今天在 `server/`、`crates/pero-host`、`agent/harness/go` 和 `agent/use/`。
 
 ## 语言与技术栈
 
@@ -333,7 +279,7 @@ Go 承担长期运行的协调与执行管理，Cloud 和执行机器分开部�
 
 Cloud 与 Host 分工：协调服务拥有团队与 Project 权限，执行端拥有本机文件、工具、凭据与进程。界面和科研应用复用这些边界，不另建一套审批、任务状态或重试系统。Cloud 能记录离线 Worker 的状态，但不能因此使用它的本机工具。
 
-Pero 的 `harness/go` 提供基于 DeepSeek Agent 提取的 Agent loop 与 ACP stdio 入口。Desktop 将编译后的 `pero-agent-acp` 注册为首次使用的默认 Agent，通过已有 Rust Host 的会话、审批和取消链路接入；用户保存的 Agent 选择优先。配置与启动说明见 [Desktop](../desktop/README.md)。
+Pero 的 `agent/harness/go` 提供基于 DeepSeek Agent 提取的 Agent loop 与 ACP stdio 入口。Desktop 将编译后的 `pero-agent-acp` 注册为首次使用的默认 Agent，通过已有 Rust Host 的会话、审批和取消链路接入；用户保存的 Agent 选择优先。配置与启动说明见 [Desktop](../clients/electron/README.md)。
 
 ### Python for AI4S and Apps
 

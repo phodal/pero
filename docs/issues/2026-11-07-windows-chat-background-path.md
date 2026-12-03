@@ -71,7 +71,7 @@ Based on upstream `f514d945` with only this fix applied:
 - `node scripts/cargo.mjs test -p pero-runtime acp:: --lib`: 39 tests passed.
 - `node scripts/cargo.mjs build -p pero-host`: passed using upstream's pinned GPUI Kit 0.9.0 checkout.
 - `PERO_HOST_PATH=<isolated build>/debug/pero-host.exe node tests/contracts/host.mjs`: passed (43/113 declared event kinds exercised). Temporary test workspaces must be outside the repository's ignored `target/` tree, otherwise ignore-aware context search skips them.
-- `npm run check`: attempted; TypeScript stopped because the clean worktree has no generated `web/src/reader-wasm/pero_reader_web` artifact. No full clean-branch Wasm/Native/package acceptance is claimed.
+- `npm run check`: attempted; TypeScript stopped because the clean worktree has no generated `clients/web/src/reader-wasm/pero_reader_web` artifact. No full clean-branch Wasm/Native/package acceptance is claimed.
 - Security scanner: compared every staged commit with a separate clean upstream `f514d945` worktree. No new findings. The scanner reports the same eight baseline repository-wide ignore/config findings on both trees; the tracked `.npmrc` contains only `install-links=true` and no credential. Unrelated ignore/Docker changes were excluded.
 
 Existing screenshots above are from the original Windows Electron verification, not a claim of rerunning that surface on the newer upstream layout. Real provider requests remain unverified. The three screenshots below were committed after explicit permission for these binary evidence files.

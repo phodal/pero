@@ -18,9 +18,9 @@ const binary = resolve(root, 'target/debug/pero-native');
 const icon = resolve(root, 'target/debug/AppIcon.icns');
 const sources = [
   ...['pero-ui', 'pero-chat-ui', 'pero-contracts', 'pero-runtime', 'pero-host', 'pero-worker', 'pero-theme'].map(name => `crates/${name}`),
-  'harness/go', 'packages/connectors/src', 'desktop/src/main', 'locales',
+  'agent/harness/go', 'packages/connectors/src', 'clients/electron/src/main', 'locales',
   // Watch the directory so atomic manifest replacements remain observable.
-  'use/connectors/worker',
+  'agent/use/connectors/worker',
 ];
 
 let preview = null;
@@ -77,7 +77,7 @@ async function cycle() {
       const dataCore = resolve(root, 'apps/data/backend/_core');
       mkdirSync(dataCore, { recursive: true });
       for (const name of ['dataset.py', 'view.py', 'chart_document.py'])
-        cpSync(resolve(root, 'harness/go/charts/python', name), resolve(dataCore, name));
+        cpSync(resolve(root, 'agent/harness/go/charts/python', name), resolve(dataCore, name));
       await buildHarness();
       await run(process.execPath, ['scripts/build/connectors.mjs']);
       await run(process.execPath, ['scripts/build/computer.mjs']);
@@ -102,7 +102,7 @@ async function cycle() {
 
 let timer = null;
 if (!buildOnly) for (const source of sources) watch(resolve(root, source), { recursive: true }, (_event, filename) => {
-  if (source === 'use/connectors/worker' && /^target(?:\/|$)/.test(filename ?? '')) return;
+  if (source === 'agent/use/connectors/worker' && /^target(?:\/|$)/.test(filename ?? '')) return;
   if (!sourceChange(filename)) return;
   clearTimeout(timer);
   timer = setTimeout(() => {
@@ -114,7 +114,7 @@ if (!buildOnly) for (const source of sources) watch(resolve(root, source), { rec
 });
 
 console.log('Building the debug Harness, Host and native preview. Secrets stay in this process; the login keychain is not opened.');
-writeIcns(resolve(root, 'resources/app-icon.svg'), icon);
+writeIcns(resolve(root, 'resources/brand/app-icon.svg'), icon);
 await ensureGpuiLock();
 await run(process.execPath, ['scripts/build/apps.mjs', '--app', 'connectors']);
 await cycle();

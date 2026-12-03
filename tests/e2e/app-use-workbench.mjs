@@ -19,7 +19,7 @@ const env={...process.env,PERO_DESKTOP_DATA_DIR:resolve(temp,'profile'),PERO_SET
 delete env.ELECTRON_RUN_AS_NODE;delete env.PERO_APPS_ROOT;
 const errors=[];const checks=[];let app;
 try{
- app=await electron.launch({requiresNativeWindow:true,args:[...(process.platform==='darwin'?['--use-mock-keychain']:[]),resolve(root,'desktop')],cwd:root,env});
+ app=await electron.launch({requiresNativeWindow:true,args:[...(process.platform==='darwin'?['--use-mock-keychain']:[]),resolve(root,'clients/electron')],cwd:root,env});
  const page=await app.firstWindow();page.on('pageerror',error=>errors.push(error.message));
  const state=()=>page.evaluate(()=>JSON.parse(window.peroDiagnostics.snapshot()));
  await page.waitForFunction(()=>window.peroDiagnostics&&!document.getElementById('loading'),undefined,{timeout:60000});

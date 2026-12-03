@@ -17,7 +17,7 @@ const docker = async (...args) => (await promisify(execFile)('docker', ['--host'
 const guests = async () => (await docker('ps', '-a', '--filter', 'name=pero-linux-desktop-', '--format', '{{.Names}}')).split('\n').filter(Boolean);
 const original = await guests();
 const key = randomBytes(32).toString('hex');
-const relay = spawn(process.execPath, [resolve(root, 'environments/linux-desktop/relay.mjs')], {
+const relay = spawn(process.execPath, [resolve(root, 'deployment/environments/linux-desktop/relay.mjs')], {
   stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, PERO_DESKTOP_RELAY_KEY: key, PERO_DESKTOP_RELAY_PORT: '0' },
 });
 const lines = createInterface({ input: relay.stdout });
@@ -30,7 +30,7 @@ try {
   await mkdir(output, { recursive: true });
   expect((await fetch(url + '/api/pair', { method: 'POST' })).status).toBe(401);
   browser = await chromium.launch({ args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] });
-  desktop = await electron.launch({ args: ['--use-mock-keychain', '--disable-features=WebRtcHideLocalIpsWithMdns', resolve(root, 'desktop')],
+  desktop = await electron.launch({ args: ['--use-mock-keychain', '--disable-features=WebRtcHideLocalIpsWithMdns', resolve(root, 'clients/electron')],
     cwd: root, env: { ...process.env, PERO_DESKTOP_RELAY_URL: url, PERO_DESKTOP_RELAY_KEY: key,
       PERO_DESKTOP_DATA_DIR: resolve(temp, 'profile'), PERO_LOCALE: 'en' } });
   const workbench = await desktop.firstWindow();

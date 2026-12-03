@@ -81,8 +81,8 @@ context 分组；实际优先级还由 GPUI 分发决定。
 | `crates/pero-ui/src/settings_view.rs:90` | 设置页 Escape、搜索、聚焦导航 | 保留 SettingsPanel 局部语义；向同一目录提供描述 |
 | `crates/pero-chat-ui/src/web_platform.rs:25` | Wasm 的 macOS 编辑补充绑定 | 保留系统编辑语义，不混入工作区动作 |
 | `crates/pero-chat-ui/src/composer_actions.rs:347` | Composer 候选导航与输入法 marked text 检查 | 继续由 Composer 拥有；新绑定不得抢走候选确认 |
-| `desktop/src/main/index.ts:135` | Electron 菜单及自动化、远程任务等 accelerator | 菜单读同一有效绑定快照；点击和键盘进入相同命令入口 |
-| `desktop/src/main/frame-editing.ts:19` | 将剪切、复制、粘贴、全选路由至 App frame | 保留已修复的 frame 编辑路径，不能被通用全局处理覆盖 |
+| `clients/electron/src/main/index.ts:135` | Electron 菜单及自动化、远程任务等 accelerator | 菜单读同一有效绑定快照；点击和键盘进入相同命令入口 |
+| `clients/electron/src/main/frame-editing.ts:19` | 将剪切、复制、粘贴、全选路由至 App frame | 保留已修复的 frame 编辑路径，不能被通用全局处理覆盖 |
 | `crates/pero-ui/src/components/chrome.rs:24` | 手写 Spotlight 快捷键提示 | 改为从有效绑定取提示；用运行时平台判断替代编译目标判断 |
 | `crates/pero-ui/src/spotlight.rs:18` | 混合搜索会话、项目、任务和少量固定动作 | 复用搜索与列表界面，添加命令模式，不再新建另一套动作列表 |
 | `crates/pero-contracts/src/workbench.rs:213` | WorkbenchPreferences | 增加用户快捷键覆盖，沿用 Host 设置保存及回执 |

@@ -168,7 +168,7 @@ func TestBrowserDispatchesRemoteResearch(t *testing.T) {
 	covered["dispatch-unauthorized"] = true
 
 	root := researchRepoRoot(t)
-	command := exec.Command("node", "--test", filepath.Join(root, "web/protocol-harness/dispatch.test.mjs"))
+	command := exec.Command("node", "--test", filepath.Join(root, "clients/web/protocol-harness/dispatch.test.mjs"))
 	command.Env = append(os.Environ(),
 		"PROTOCOL_DISPATCH_ORIGIN="+api.URL,
 		"PROTOCOL_DISPATCH_TOKEN="+alice.Token,
@@ -201,7 +201,7 @@ func researchRepoRoot(t *testing.T) string {
 	for _, start := range starts {
 		dir := start
 		for range 8 {
-			if _, err := os.Stat(filepath.Join(dir, "web/protocol-harness/dispatch.test.mjs")); err == nil {
+			if _, err := os.Stat(filepath.Join(dir, "clients/web/protocol-harness/dispatch.test.mjs")); err == nil {
 				return dir
 			}
 			parent := filepath.Dir(dir)

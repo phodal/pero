@@ -27,13 +27,13 @@ for (const [source, name] of [
   ['target/nsh-0.7.2/nsh/LICENSE-APACHE', 'Native-Shell.LICENSE'],
   ['apps/scientific-viewer/node_modules/pdfjs-dist/LICENSE', 'PDF.js.LICENSE'],
 ]) cpSync(join(root, source), join(payload, name));
-if (existsSync(join(root, 'desktop/dist/release.json'))) {
+if (existsSync(join(root, 'clients/electron/dist/release.json'))) {
   mkdirSync(join(payload, 'desktop/dist'), { recursive: true });
-  cpSync(join(root, 'desktop/dist/release.json'), join(payload, 'desktop/dist/release.json'));
+  cpSync(join(root, 'clients/electron/dist/release.json'), join(payload, 'desktop/dist/release.json'));
 }
 cpSync(join(root, 'target/release/pero-native'), join(app, 'Contents/MacOS/pero-native'));
 const icon = join(app, 'Contents/Resources/AppIcon.icns');
-writeIcns(join(root, 'resources/app-icon.svg'), icon);
+writeIcns(join(root, 'resources/brand/app-icon.svg'), icon);
 const signingIdentity = process.env.PERO_MACOS_SIGN_IDENTITY || '-';
 const python = join(payload, 'runtime/python');
 cpSync(pythonSource, python, { recursive: true, verbatimSymlinks: true });

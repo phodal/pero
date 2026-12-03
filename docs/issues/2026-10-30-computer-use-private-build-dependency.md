@@ -13,7 +13,7 @@ Earlier local checks reused the extracted source under ignored `target/`, so
 they did not exercise this clean-build prerequisite.
 
 The repair is to check in the native dependency closure under
-`use/computer/vendor/point`, retain revision and license provenance, and use
+`agent/use/computer/vendor/point`, retain revision and license provenance, and use
 local Cargo paths. Builds must require neither Point credentials nor a Point
 checkout. Keep the existing three-platform CI checks enabled and verify from
 a source-only directory with no extracted-source cache.

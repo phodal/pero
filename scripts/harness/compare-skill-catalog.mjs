@@ -10,7 +10,7 @@ import vm from 'node:vm';
 const source = readFileSync(process.argv[2]);
 const blob = createHash('sha1').update(`blob ${source.length}\0`).update(source).digest('hex');
 assert.equal(blob, 'f08fb8206433bb40ec415c65e9a50382386a3bd0', 'requires the pinned official source, unchanged');
-const fixtures = JSON.parse(readFileSync(new URL('../../harness/go/skills/testdata/catalog-publication.json', import.meta.url)));
+const fixtures = JSON.parse(readFileSync(new URL('../../agent/harness/go/skills/testdata/catalog-publication.json', import.meta.url)));
 const code = stripTypeScriptTypes(source.toString(), { mode: 'strip' })
   .replace(/^import[\s\S]*?from\s+['"][^'"]+['"];?\n/gm, '')
   .replace(/^export /gm, '');

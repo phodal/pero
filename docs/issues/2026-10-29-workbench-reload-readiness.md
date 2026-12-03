@@ -24,7 +24,7 @@ from master commit `739ffc6`. This is not evidence of a sandbox runtime change.
 
 ## Sequencing correction and limits
 
-`web/src/bootstrap.ts` requests `list_agents` only after asynchronous Wasm and
+`clients/web/src/bootstrap.ts` requests `list_agents` only after asynchronous Wasm and
 GPUI initialization; the GPUI readiness loop itself permits 30 seconds. The test
 started its five-second replay poll immediately after `page.reload()`, before
 its existing renderer-ready/loading-removed wait. Move that unchanged wait

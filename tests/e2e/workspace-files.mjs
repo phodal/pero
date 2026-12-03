@@ -32,7 +32,7 @@ const env={...process.env,PERO_DESKTOP_DATA_DIR:join(temp,'profile'),PERO_SETTIN
 let app,page;const errors=[];
 const state=()=>page.evaluate(()=>JSON.parse(window.peroDiagnostics.snapshot()));
 const launch=async()=>{
-  app=await electron.launch({args:['--use-mock-keychain',join(root,'desktop')],cwd:root,env});page=await app.firstWindow();
+  app=await electron.launch({args:['--use-mock-keychain',join(root,'clients/electron')],cwd:root,env});page=await app.firstWindow();
   page.on('pageerror',e=>errors.push(e.message));
   await page.waitForFunction(()=>window.peroDiagnostics&&!document.getElementById('loading'),undefined,{timeout:60000});
   await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1600,1000));

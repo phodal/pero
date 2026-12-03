@@ -75,7 +75,7 @@ No automatic rerun graph or trusted verification badge has been introduced.
 
 ## Checks and boundaries
 
-- `go -C harness/go test -race ./charts ./cmd/pero-agent-acp -run 'Test(ExperimentalTable|ChartReceipt|Windows)' -count=1` passes.
+- `go -C agent/harness/go test -race ./charts ./cmd/pero-agent-acp -run 'Test(ExperimentalTable|ChartReceipt|Windows)' -count=1` passes.
 - `node scripts/cargo.mjs test -p pero-chat-ui --features native`: 32 unit tests
   and 1 integration test pass, including math syntax, table escaping and small numeric axes.
 - Native executable and Wasm compile; Web production bundle builds.
@@ -215,10 +215,10 @@ passed both tests. The real case depicts `CCO` and `C[C@H](O)C(=O)O`, keeps
 `invalid@@` as `Invalid molecule` with no SVG or descriptors, and repeats the
 same version. RDKit prints its usual SMILES parse errors for the invalid record.
 
-`PERO_MOLECULE_PYTHON=/tmp/control-lab-py/bin/python go -C harness/go test ./molecules -count=1`
+`PERO_MOLECULE_PYTHON=/tmp/control-lab-py/bin/python go -C agent/harness/go test ./molecules -count=1`
 
 passed the missing-backend case and the real RDKit case. The model summary does
-not contain the SVG. `go -C harness/go build -o /tmp/pero-agent-acp ./cmd/pero-agent-acp`
+not contain the SVG. `go -C agent/harness/go build -o /tmp/pero-agent-acp ./cmd/pero-agent-acp`
 succeeded.
 
 A second `pero-chat-ui` native library run passed 44 tests, adding the molecule
@@ -227,7 +227,7 @@ were still not run, so the RDKit SVG was not observed inside GPUI.
 
 ## 2026-11-10 Stable citations
 
-`go -C harness/go test -count=1 ./charts` passes, including a table whose method
+`go -C agent/harness/go test -count=1 ./charts` passes, including a table whose method
 is “mean of the saved samples” and whose value origin is calculated. A null cell
 stays null. Changing the origin changes the receipt bytes.
 

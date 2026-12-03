@@ -580,7 +580,7 @@ repository work requires explicit reviewed community publication.
 Submission records a candidate awaiting maintainer review. It creates no Worker
 Run, independent verification or contribution-point award. Private task and
 Worker endpoints retain their project scopes. Migration 013 applies through the
-existing startup migration owner. See [Desktop workflow](../desktop/README.md#contribute-on-this-computer)
+existing startup migration owner. See [Desktop workflow](../clients/electron/README.md#contribute-on-this-computer)
 and [verification](../docs/fitness/contributor-workflow.md).
 
 ## Community tasks and contributions (#2)

@@ -58,7 +58,7 @@ const errors=[];
 async function launch(){
   const env={...process.env,PERO_DESKTOP_DATA_DIR:resolve(temp,'profile'),PERO_SETTINGS_PATH:settings,PERO_HISTORY_PATH:history,PERO_AGENTS_FILE:agents,PERO_LOCALE:'zh-CN',PERO_CLOUD_URL:`http://127.0.0.1:${server.address().port}`,PERO_OPERATOR_TOKEN:token};
   for(const key of ['ELECTRON_RUN_AS_NODE','PERO_CLIENT_TOKEN'])delete env[key];
-  app=await electron.launch({args:[...(process.platform==='darwin'?['--use-mock-keychain']:[]),resolve(root,'desktop')],cwd:root,env});
+  app=await electron.launch({args:[...(process.platform==='darwin'?['--use-mock-keychain']:[]),resolve(root,'clients/electron')],cwd:root,env});
   page=await app.firstWindow();await focusPage(page);page.on('pageerror',error=>errors.push(error.message));
   await page.waitForFunction(()=>window.peroDiagnostics && JSON.parse(window.peroDiagnostics.snapshot()).connected,undefined,{timeout:60000});
   await expect.poll(async()=>(await state()).projects?.some(project=>project.shared_id==='pero'&&project.workspace===root)).toBe(true);

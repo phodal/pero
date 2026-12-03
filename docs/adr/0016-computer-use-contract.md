@@ -100,10 +100,10 @@ Source inspection used Point `a1b915005` and Cua `cbe3991f`:
 References: Point ADR 0065, `computer/README.md`,
 `browser/contracts/computer-use-xpc-v1.json`; Cua Driver README and embedding
 guide. The five-crate native dependency closure is copied into tracked
-`use/computer/vendor/point/`; `SOURCE.json`, its notice and the vendor README
+`agent/use/computer/vendor/point/`; `SOURCE.json`, its notice and the vendor README
 record provenance and module-only adaptations. Cargo uses local paths. Builds
 require no Point credentials, checkout or extraction cache; public registry
-dependencies remain locked in `use/computer/Cargo.lock`.
+dependencies remain locked in `agent/use/computer/Cargo.lock`.
 
 ## Package isolation
 

@@ -15,7 +15,7 @@ import { buildAutomationApp } from './automation-app.mjs';
 const root = resolve(import.meta.dirname, '../..');
 const args = process.argv.slice(2);
 const appNames = args.includes('--app') ? [args[args.indexOf('--app') + 1]] : JSON.parse(await readFile(resolve(root, 'products/pero.json'), 'utf8')).apps;
-const readerDirectory = args.includes('--reader-dist') ? resolve(args[args.indexOf('--reader-dist') + 1]) : resolve(root, 'web/dist-reader');
+const readerDirectory = args.includes('--reader-dist') ? resolve(args[args.indexOf('--reader-dist') + 1]) : resolve(root, 'clients/web/dist-reader');
 // Notebook opens frozen sources in their owning Apps; it does not embed Reader.
 // Skills consumes no document reader; carrying its Wasm prevents small updates on full disks.
 const readerApps = appNames.filter(name => !['notebook', 'scientific-viewer', 'automations', 'skills'].includes(name));
@@ -37,7 +37,7 @@ if (appName === 'data') {
   await mkdir(resolve(appRoot, 'backend/_core'), { recursive: true });
   const modules = ['dataset.py', 'view.py', 'chart_document.py'];
   for (const name of modules)
-    await cp(resolve(root, 'harness/go/charts/python', name), resolve(appRoot, 'backend/_core', name));
+    await cp(resolve(root, 'agent/harness/go/charts/python', name), resolve(appRoot, 'backend/_core', name));
 }
 await packageSourceParsers(root, appName);
 await packageScientificRuntime(root, appName);

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { AppParameterSchema } from '../../packages/app-sdk/src/surfaces/app-use.ts';
-import { PreparedAppWrite } from '../../desktop/src/main/app-write.ts';
-import { AppWriteRoutes } from '../../desktop/src/main/app-write-routes.ts';
+import { PreparedAppWrite } from '../../clients/electron/src/main/app-write.ts';
+import { AppWriteRoutes } from '../../clients/electron/src/main/app-write-routes.ts';
 import { reviseEvidence, reportsCitingPaper, type ManualEvidence } from '../../apps/paper-agent/ui-src/manual-evidence.ts';
 import type { Report } from '../../apps/paper-agent/ui-src/types.ts';
 

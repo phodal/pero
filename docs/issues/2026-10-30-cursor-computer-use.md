@@ -123,7 +123,7 @@ Cursor 对标了 `settable` 的元素直接替换值，同一次树快照里可�
 
 Point 的快照带有 `AXPress`、`AXOpen`、`AXConfirm`、`AXShowMenu` 这类动作名。
 单击时驱动会按按钮走一整条阶梯，右键只走菜单阶梯，并把实际生效的动作写进
-结果。Pero 在 `use/computer/crates/computer-macos/src/bridge.rs` 里只把含有
+结果。Pero 在 `agent/use/computer/crates/computer-macos/src/bridge.rs` 里只把含有
 `AXPress` 的控件标成可调用，`computer-core` 的 `into_element` 再收成
 `click`：可调用，或角色名包含 `Button`。
 
@@ -136,7 +136,7 @@ Cursor 把元素的 `actions=` 原样给模型，`press` 之外可以直接调�
 
 ### 3. 一次观察只能支撑一个动作
 
-`use/computer/crates/computer-runtime/src/runtime.rs` 的 `act` 在派发前就
+`agent/use/computer/crates/computer-runtime/src/runtime.rs` 的 `act` 在派发前就
 `observations.remove`。ADR 0016 把这定成规则：尝试过的动作都会消费观察。
 填三个字段就是三次观察加三次动作，每次都带一张截图。拒绝同样作废观察，模型
 不能在同一棵树上改锚点再试。
@@ -211,6 +211,6 @@ Pero 的点是该次截图的从零开始的像素，适配器按 `image_width` 
 
 ## 当前 master 的点击路径
 
-`168f6bc` 的 `use/computer/crates/computer-macos/src/desktop.rs` 里，只有后台
+`168f6bc` 的 `agent/use/computer/crates/computer-macos/src/desktop.rs` 里，只有后台
 单击调用 `ClickMethod::Accessibility`。前台单击、双击和像素点击走窗口鼠标事件。
 公开契约仍然没有 `set_value`、原生动作名、子树展开和观察复用。

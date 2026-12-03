@@ -6,7 +6,7 @@ come from loopback fixtures; no real model, credential or user file is involved.
 
 ## Reproduce
 
-Build `harness/go/cmd/pero-agent-acp` and the existing Rust Worker with the
+Build `agent/harness/go/cmd/pero-agent-acp` and the existing Rust Worker with the
 repository's supported build setup. Build the small test driver against the
 **existing** `pero-runtime` (it does not implement another ACP wire client):
 

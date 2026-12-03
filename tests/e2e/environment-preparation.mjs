@@ -13,7 +13,7 @@ await writeFile(resolve(profile,'settings.json'),JSON.stringify({workbench:{appe
 const env={...process.env,PERO_DESKTOP_DATA_DIR:profile,PERO_SETTINGS_PATH:resolve(profile,'settings.json'),PERO_HISTORY_PATH:resolve(profile,'history.jsonl'),PERO_BUILTIN_APPS:'environments,control-lab,paper-agent',PERO_LOCALE:'en'};delete env.ELECTRON_RUN_AS_NODE;
 let app, page;
 try{
- app=await electron.launch({args:['--use-mock-keychain',resolve(root,'desktop')],cwd:root,env});
+ app=await electron.launch({args:['--use-mock-keychain',resolve(root,'clients/electron')],cwd:root,env});
  page=await app.firstWindow();
  await page.waitForFunction(()=>window.peroDiagnostics && !document.getElementById('loading'),undefined,{timeout:60000});
  await expect.poll(()=>page.evaluate(()=>JSON.parse(window.peroDiagnostics.snapshot()).apps?.some(a=>a.name==='environments'))).toBe(true);

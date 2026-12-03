@@ -12,7 +12,7 @@ let app;
 let ready = false;
 try {
   app = await electron.launch({
-    args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve(root, 'desktop')],
+    args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve(root, 'clients/electron')],
     cwd: root,
     env: {
       ...process.env,

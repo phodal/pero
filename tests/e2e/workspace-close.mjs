@@ -11,7 +11,7 @@ const file=resolve(temp,'first.txt'),second=resolve(temp,'second.txt');
 await writeFile(file,'first source\n');await writeFile(second,'second source\n');await writeFile(resolve(temp,'agents.json'),'[]');
 const env={...process.env,PERO_DESKTOP_DATA_DIR:resolve(temp,'desktop'),PERO_LOCALE:'en',PERO_APPS_ROOT:resolve(temp,'apps'),PERO_SETTINGS_PATH:resolve(temp,'settings.json'),PERO_HISTORY_PATH:resolve(temp,'history.jsonl'),PERO_AGENTS_FILE:resolve(temp,'agents.json')};delete env.ELECTRON_RUN_AS_NODE;
 const modifier=process.platform==='darwin'?'Meta':'Control';
-const app=await electron.launch({args:['--use-mock-keychain',resolve(root,'desktop')],cwd:root,env});let page;
+const app=await electron.launch({args:['--use-mock-keychain',resolve(root,'clients/electron')],cwd:root,env});let page;
 const leaves=node=>!node?[]:node.kind==='leaf'?[node.view]:[...leaves(node.first),...leaves(node.second)];
 const state=()=>page.evaluate(()=>JSON.parse(window.peroDiagnostics.snapshot()));
 const views=()=>state().then(state=>leaves(state.workspaceNavigation.panes?.root).flatMap(pane=>pane.tabs.items));

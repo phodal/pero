@@ -12,7 +12,7 @@ Source setup, local development, standalone App packaging and verification. For 
 
 Use Node.js **22.18+**, Go **1.27.3** (the Desktop/release CI version), Rust stable, Rust **`nightly-2026-10-28`** with the Wasm target, and Git. Node 22.18+ also supports the TypeScript entry points used by the product tooling. Install the native compiler/linker and platform libraries required by Rust and Electron; the [Desktop CI setup](.github/workflows/desktop-check.yml) records the platform-specific build dependencies.
 
-The GPUI Kit checkout must be **0.9.0**, pinned to `7591a35eced761e3613c01e71ff04c10129dae1a`, matching the [release workflow](.github/workflows/release.yml). The build applies tracked patches to a cached copy, leaving that checkout unchanged. Keep it outside Pero and use LF source files, including on Windows.
+The GPUI Kit checkout must be **0.11.0**, pinned to `e97fe438129c5e4ccab504f2e6fafd9a4e396bba`, matching the [release workflow](.github/workflows/release.yml). The build applies tracked patches to a cached copy, leaving that checkout unchanged. Keep it outside Pero and use LF source files, including on Windows.
 
 The following commands use a POSIX shell:
 
@@ -25,7 +25,7 @@ rustup toolchain install stable --profile minimal
 rustup toolchain install nightly-2026-10-28 --profile minimal --target wasm32-unknown-unknown
 
 git -c core.autocrlf=false clone https://github.com/longbridge/gpui-kit.git ../gpui-kit
-git -C ../gpui-kit checkout --detach 7591a35eced761e3613c01e71ff04c10129dae1a
+git -C ../gpui-kit checkout --detach e97fe438129c5e4ccab504f2e6fafd9a4e396bba
 export PERO_GPUI_KIT_PATH="$(cd ../gpui-kit && pwd)"
 
 npm run dev
@@ -33,11 +33,11 @@ npm run dev
 
 `npm run dev` builds Apps, Wasm, Host, the Go Harness, native helpers and Worker before launching Electron. Builds may download additional App dependencies, crates, fonts and Wasm tools; installing the root npm packages alone is not an offline setup. After a successful build, `npm start` launches the existing outputs without rebuilding.
 
-In the app, choose **New task**, an Agent and a workspace. A fresh profile defaults to the built-in Pero Agent; configure its provider in **Settings → Built-in Agent**. Codex, Claude and Grok/OpenCode have separate installation and authentication requirements. See [Agent setup](desktop/README.md#agents-and-conversations), [font preparation](web/public/fonts/README.md) and the [GPUI upgrade record](docs/fitness/gpui-kit-0.9.md).
+In the app, choose **New task**, an Agent and a workspace. A fresh profile defaults to the built-in Pero Agent; configure its provider in **Settings → Built-in Agent**. Codex, Claude and Grok/OpenCode have separate installation and authentication requirements. See [Agent setup](clients/electron/README.md#agents-and-conversations), [font preparation](clients/web/public/fonts/README.md) and the [GPUI upgrade record](docs/fitness/gpui-kit-0.9.md).
 
 To preview a local App inside Desktop, run `npm run dev:apps`. It uses the same Desktop build prerequisites and opens Virtual Cell in a separate profile. Python selection for an isolated preview differs from a fresh normal workbench profile; see the environment setup below. See [apps/README.md](apps/README.md).
 
-`npm run dev:native` opens the native GPUI development preview and watches its sources. It builds the Go Harness, connector helpers and Rust runtime too; it is a separate path from Electron/Wasm. See [Native GPUI preview](desktop/README.md#native-gpui-preview) for platform dependencies, isolation and current limits.
+`npm run dev:native` opens the native GPUI development preview and watches its sources. It builds the Go Harness, connector helpers and Rust runtime too; it is a separate path from Electron/Wasm. See [Native GPUI preview](clients/electron/README.md#native-gpui-preview) for platform dependencies, isolation and current limits.
 
 ## Python environments and advanced overrides
 
@@ -89,7 +89,7 @@ PERO_DATABASE_URL=postgres://localhost/pero \
   go run ./cmd/server
 ```
 
-Replace the example operator token before use. The service listens on `127.0.0.1:8787`. Follow [server setup](server/README.md) to provision project-scoped client access, then [connect Desktop](desktop/README.md#remote-tasks) and optionally [bind GitHub repositories](server/README.md#github-issue-intake). Remote execution also requires a separately provisioned [Worker](crates/pero-worker/README.md).
+Replace the example operator token before use. The service listens on `127.0.0.1:8787`. Follow [server setup](server/README.md) to provision project-scoped client access, then [connect Desktop](clients/electron/README.md#remote-tasks) and optionally [bind GitHub repositories](server/README.md#github-issue-intake). Remote execution also requires a separately provisioned [Worker](crates/pero-worker/README.md).
 
 ## Verification
 
@@ -105,7 +105,7 @@ npm run test:product             # Product model and shell/payload tests
 go -C server test -race ./...    # control plane; PostgreSQL cases need PERO_TEST_DATABASE_URL
 ```
 
-`npm run test:product` can run after npm dependency installation without a Desktop build. On a clean checkout, `npm run check` needs the generated reader Wasm bindings; a missing `web/src/reader-wasm/pero_reader_web` is not resolved by `npm ci` alone. Contract tests need the built Host. Linux Electron tests also need X11/Xvfb and the platform runtime libraries.
+`npm run test:product` can run after npm dependency installation without a Desktop build. On a clean checkout, `npm run check` needs the generated reader Wasm bindings; a missing `clients/web/src/reader-wasm/pero_reader_web` is not resolved by `npm ci` alone. Contract tests need the built Host. Linux Electron tests also need X11/Xvfb and the platform runtime libraries.
 
 CI has separate source, platform and opt-in acceptance jobs; passing one is not a full cross-platform pass. PostgreSQL, live GitHub and real-model checks have their own prerequisites. Every suite and what it proves is listed in [docs/fitness](docs/fitness/README.md). Record checks as passed, failed, blocked or not run, and keep source checks separate from actual Desktop, provider and installed-package acceptance.
 

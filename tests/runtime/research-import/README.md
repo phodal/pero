@@ -8,7 +8,7 @@ research fixture. No GUI, live public metadata, clone or code execution is
 claimed. `--fixture` substitutes scripted provider output; it is **not evidence
 of natural Skill selection or real model effectiveness**.
 
-Build the Host and `harness/go/cmd/pero-agent-acp`, then run with Node 24+:
+Build the Host and `agent/harness/go/cmd/pero-agent-acp`, then run with Node 24+:
 
 ```sh
 for scene in references download unsafe digest restart; do

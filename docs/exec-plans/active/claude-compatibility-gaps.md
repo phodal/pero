@@ -46,7 +46,7 @@ errors; all 14 sample files remain unchanged. Its traceability findings show
 that structural success does not certify content. Both runs use deepseek-flash,
 not Claude model equivalence; no retries or fabricated usage/cost.
 
-Machine-readable evidence: [local-plugin-acceptance.json](../../../harness/tools/trial/local-plugin-acceptance.json).
+Machine-readable evidence: [local-plugin-acceptance.json](../../../agent/harness/tools/trial/local-plugin-acceptance.json).
 Coder's earlier complete real-model recovery evidence remains separate; its
 1011 cumulative requests are not part of these new runs.
 

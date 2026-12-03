@@ -7,8 +7,8 @@ import { mkdtemp, mkdir, readFile, writeFile, rm, realpath } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
-import { DesktopAppUse } from '../../desktop/src/main/app-use-mcp.ts';
-import { HostArtifactDelivery } from '../../desktop/src/main/artifact-delivery.ts';
+import { DesktopAppUse } from '../../clients/electron/src/main/app-use-mcp.ts';
+import { HostArtifactDelivery } from '../../clients/electron/src/main/artifact-delivery.ts';
 import { richArtifactFiles } from '../fixtures/session-artifact-files.mjs';
 import Ajv2020 from 'ajv/dist/2020.js';
 import schema from '../../protocol/generated/host.schema.json' with { type: 'json' };

@@ -1,17 +1,17 @@
 // Point Relay's socket lifecycle, adapted for Pero's local
 // conversation endpoint. Point source: browser/chrome-extension/relay.mjs (2449d4b98).
 import { parseRelayPairing, webOrigin, MAX_FRAME, MAX_PARALLEL_REQUESTS, MAX_TRANSFER_BYTES, RELAY_PATH, RELAY_PROTOCOL } from './protocol.ts';
-import { sendBrowserInput, type BrowserInput, type BrowserModifier } from '../../../desktop/src/main/browser-use/input.ts';
+import { sendBrowserInput, type BrowserInput, type BrowserModifier } from '../../../clients/electron/src/main/browser-use/input.ts';
 import { checkFrames, downloadLink, evaluateDocument, navigate, screenshot } from './tab-operations.ts';
-import type { BrowserPopupResult } from '../../../desktop/src/main/browser-use/browser-use.ts';
-import { dialogRefusal, type BrowserDialog } from '../../../desktop/src/main/browser-use/dialog.ts';
-import { captureBrowserDiagnostics } from '../../../desktop/src/main/browser-use/diagnostics.ts';
-import { ChromiumAccessibility } from '../../../desktop/src/main/browser-use/accessibility.ts';
-import { ChromiumCdp } from '../../../desktop/src/main/browser-use/cdp.ts';
-import { ChromiumCdpTargets, type SessionCdpSubscribe } from '../../../desktop/src/main/browser-use/cdp-targets.ts';
-import { siteToolsScript } from '../../../desktop/src/main/browser-use/site-tools.ts';
-import type { DriverOperation, TabAction } from '../../../desktop/src/main/browser-use/native-use.ts';
-import type { SidebarRequest } from '../../../desktop/src/main/browser-use/chrome-sidebar.ts';
+import type { BrowserPopupResult } from '../../../clients/electron/src/main/browser-use/browser-use.ts';
+import { dialogRefusal, type BrowserDialog } from '../../../clients/electron/src/main/browser-use/dialog.ts';
+import { captureBrowserDiagnostics } from '../../../clients/electron/src/main/browser-use/diagnostics.ts';
+import { ChromiumAccessibility } from '../../../clients/electron/src/main/browser-use/accessibility.ts';
+import { ChromiumCdp } from '../../../clients/electron/src/main/browser-use/cdp.ts';
+import { ChromiumCdpTargets, type SessionCdpSubscribe } from '../../../clients/electron/src/main/browser-use/cdp-targets.ts';
+import { siteToolsScript } from '../../../clients/electron/src/main/browser-use/site-tools.ts';
+import type { DriverOperation, TabAction } from '../../../clients/electron/src/main/browser-use/native-use.ts';
+import type { SidebarRequest } from '../../../clients/electron/src/main/browser-use/chrome-sidebar.ts';
 
 import { readVisiblePage } from './collector-capture.js';
 

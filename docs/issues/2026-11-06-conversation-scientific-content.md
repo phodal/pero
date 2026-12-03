@@ -50,7 +50,7 @@ Scientific Authoring + Computational Verification 是整体方向，但展示、
 
 ## 已有底座与缺口（2026-11-06 源码核查）
 
-- `harness/go/charts/tool.go`：`chart_render` 已通过共享 Python 数据核心产生 `pero.chart.v1` 回执，在 ChatPanel 内联呈现并随历史回放；支持七种图表，尚非完整科学绘图能力。数据标签/哈希不证明输入来自真实实验。
+- `agent/harness/go/charts/tool.go`：`chart_render` 已通过共享 Python 数据核心产生 `pero.chart.v1` 回执，在 ChatPanel 内联呈现并随历史回放；支持七种图表，尚非完整科学绘图能力。数据标签/哈希不证明输入来自真实实验。
 - `crates/pero-chat-ui/src/chart_view.rs`：共享会话图表展示可作为纵向接线参考，复用现有 ACP 工具结果流。
 - Host `deliver_artifact` 与 `SessionArtifact` 已保存文件快照和版本；产物保存本身不等于内联展示、计算血缘或科学验证。
 - Paper 已有 KaTeX/MathML 阅读展示、来源证据与数值参考；不能据此认定共享 GPUI Chat 已拥有同等公式能力。

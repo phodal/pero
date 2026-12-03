@@ -29,7 +29,7 @@ const review = async () => { const s = await state(); return s.changes.find(chan
 const frame = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
 const shot = async name => { await frame(); await page.screenshot({ path: resolve(out, `${name}.png`) }); };
 async function launch() {
-  app = await electron.launch({ args: [resolve(root, 'desktop')], cwd: root, env }); page = await app.firstWindow();
+  app = await electron.launch({ args: [resolve(root, 'clients/electron')], cwd: root, env }); page = await app.firstWindow();
   page.on('pageerror', error => errors.push(error.message));
   await page.waitForFunction(() => window.peroDiagnostics && JSON.parse(window.peroDiagnostics.snapshot()).connected && !document.getElementById('loading'), undefined, { timeout: 60000 });
 }

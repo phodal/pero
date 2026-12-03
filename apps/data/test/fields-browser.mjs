@@ -238,7 +238,7 @@ test('Chinese first import keeps optional drafts and a selected file through fai
   await dialog.getByRole('textbox', { name: '项目引用', exact: true }).press('Enter');
   await expect(dialog.getByRole('alert')).toBeVisible();
   await expect(dialog.getByRole('textbox', { name: '项目引用', exact: true })).toHaveValue('project-draft');
-  const palette = JSON.parse(await readFile(resolve(root, 'web/src/theme.generated.json'), 'utf8')).dark;
+  const palette = JSON.parse(await readFile(resolve(root, 'clients/web/src/theme.generated.json'), 'utf8')).dark;
   await page.evaluate(palette => window.postMessage({ type: 'pero:app:context', context: { locale: 'en', dark: true, active: true,
     appearance: { dark: true, accent: 'teal', palette, typography: { ui: 24, chat: 24, code: 24 } } } }, '*'), palette);
   await page.setViewportSize({ width: 390, height: 650 });
@@ -266,7 +266,7 @@ for (const kind of ['model', 'opaque']) test(`${kind} files expose file and hist
   await expect(page.getByRole('tab', { name: 'Versions (1)', exact: true })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Chart', exact: true })).toHaveCount(0);
   await expect(page.getByText('Fields are available', { exact: false })).toHaveCount(0);
-  const palette = JSON.parse(await readFile(resolve(root, 'web/src/theme.generated.json'), 'utf8')).dark;
+  const palette = JSON.parse(await readFile(resolve(root, 'clients/web/src/theme.generated.json'), 'utf8')).dark;
   await page.evaluate(palette => window.postMessage({ type: 'pero:app:context', context: { locale: 'en', dark: true, active: true, appearance: { dark: true, accent: 'teal', palette, typography: { ui: 24, chat: 24, code: 24 } } } }, '*'), palette);
   await expect(page.locator('html')).toHaveCSS('font-size', '24px');
   await page.setViewportSize({ width: 390, height: 900 });

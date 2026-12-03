@@ -23,7 +23,7 @@ delete env.ELECTRON_RUN_AS_NODE; delete env.PERO_APPS_ROOT;
 const seed = live ? 'https://arxiv.org/src/2610.24806v1' : 'https://research.example.org/source-study';
 const checks = [], errors = [], receipts = [], acquisitionConflicts = [];
 let app, page, frame, savedSourceReport, savedWindowReport, savedWindows;
-const launch = () => electron.launch({ args: [resolve(root, 'desktop')], cwd: root, env });
+const launch = () => electron.launch({ args: [resolve(root, 'clients/electron')], cwd: root, env });
 async function ready() {
   page = await app.firstWindow(); page.on('pageerror', error => errors.push(error.message));
   page.on('response', response => { if (response.status() === 409 && /\/api\/research\/(?:source|pdf)$/.test(response.url())) acquisitionConflicts.push(response.url()); });

@@ -20,7 +20,7 @@ was found). The older resolved extraction, deferred-invocation and duplicate-bod
 incidents remain separate historical records. GitHub #73 and merged #96 were
 rechecked on 2026-11-11; neither old comments nor test passes establish full parity.
 
-Implement `catalogReminder` in harness/go/skills using the existing registration,
+Implement `catalogReminder` in agent/harness/go/skills using the existing registration,
 PreStep, PostCompact and Session surface. Match the official publication lifecycle
 for the approved mount-time catalog. Bound message bytes, retain paging and the
 legacy digest read protocol, and withdraw guidance when the exact tool is hidden

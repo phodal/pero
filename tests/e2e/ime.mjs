@@ -11,7 +11,7 @@ const output = resolve(import.meta.dirname, '../../test-results/ime');
 const temp = await mkdtemp(resolve(tmpdir(), 'pero-ime-'));
 await mkdir(output, { recursive: true });
 const app = await electron.launch({
-  args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve(root, 'desktop')],
+  args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve(root, 'clients/electron')],
   cwd: root,
   env: { ...process.env, PERO_DESKTOP_DATA_DIR: resolve(temp, 'profile'), PERO_LOCALE: 'en',
     PERO_SETTINGS_PATH: resolve(temp, 'settings.json'), PERO_HISTORY_PATH: resolve(temp, 'sessions.jsonl') },

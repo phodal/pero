@@ -69,5 +69,5 @@ fixture GitHub upstream and independent ACP Worker. A public read-only live-sour
 check is separate from fixture and production acceptance.
 
 Setup and endpoint reference: [Go service](../../server/README.md#client-identities-and-shared-tasks)
-and [Desktop](../../desktop/README.md#remote-tasks). Results and limits are tracked
+and [Desktop](../../clients/electron/README.md#remote-tasks). Results and limits are tracked
 in [remote dispatch verification](../fitness/remote-dispatch-verification.md).

@@ -19,8 +19,8 @@ export function stageWorkbenchWeb(source, destination) {
 export async function stageWorkbench(payload, product) {
   mkdirSync(join(payload, 'desktop/dist'), { recursive: true });
   mkdirSync(join(payload, 'bin'), { recursive: true });
-  cpSync(resolve(root, 'desktop/dist'), join(payload, 'desktop/dist'), { recursive: true });
-  stageWorkbenchWeb(resolve(root, 'web/dist'), join(payload, 'web/dist'));
+  cpSync(resolve(root, 'clients/electron/dist'), join(payload, 'desktop/dist'), { recursive: true });
+  stageWorkbenchWeb(resolve(root, 'clients/web/dist'), join(payload, 'web/dist'));
   // GPUI embeds these fonts in Wasm; Vite's public copy is unused duplication.
   const fonts = join(payload, 'web/dist/fonts');
   for (const name of readdirSync(fonts)) {
@@ -34,7 +34,7 @@ export async function stageWorkbench(payload, product) {
 
 export async function stageWorkbenchRuntime(payload, product, node) {
   mkdirSync(payload, { recursive: true });
-  cpSync(resolve(root, "web/public/licenses/scientific-math.txt"), join(payload, "Scientific-Math-NOTICE.txt"));
+  cpSync(resolve(root, "clients/web/public/licenses/scientific-math.txt"), join(payload, "Scientific-Math-NOTICE.txt"));
   mkdirSync(join(payload, 'bin'), { recursive: true });
   for (const appName of product.apps) stageBuiltinApp(resolve(root, 'apps', appName), appName, join(payload, 'apps', appName));
   const host = process.platform === 'win32' ? 'pero-host.exe' : 'pero-host';
@@ -44,11 +44,11 @@ export async function stageWorkbenchRuntime(payload, product, node) {
   const computer = process.platform === 'win32' ? 'pero-computer.exe' : 'pero-computer';
   cpSync(resolve(root, 'target/release', computer), join(payload, 'bin', computer));
   cpSync(resolve(root, 'target/release/computer-source.json'), join(payload, 'bin/computer-source.json'));
-  cpSync(resolve(root, 'use/computer/NOTICE.md'), join(payload, 'Computer-Use-NOTICE.md'));
+  cpSync(resolve(root, 'agent/use/computer/NOTICE.md'), join(payload, 'Computer-Use-NOTICE.md'));
   const connectors = process.platform === 'win32' ? 'pero-connector-worker.exe' : 'pero-connector-worker';
   cpSync(resolve(root, 'target/release', connectors), join(payload, 'bin', connectors));
   cpSync(resolve(root, 'packages/connectors/helpers'), join(payload, 'packages/connectors/helpers'), { recursive: true });
-  cpSync(resolve(root, 'use/connectors/NOTICE.md'), join(payload, 'Connectors-NOTICE.md'));
+  cpSync(resolve(root, 'agent/use/connectors/NOTICE.md'), join(payload, 'Connectors-NOTICE.md'));
   if (process.platform === 'darwin') {
     for (const binary of [host, worker, computer, connectors]) execFileSync('/usr/bin/strip', ['-x', join(payload, 'bin', binary)]);
   }

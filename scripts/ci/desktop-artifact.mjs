@@ -8,9 +8,9 @@ const root = resolve(import.meta.dirname, '../..');
 export function runtimePaths(directory) {
   const product = JSON.parse(readFileSync(resolve(directory, 'products/pero.json'), 'utf8'));
   // Acceptance also bundles Product entry points from this checkout. Their source
-  // graph imports bindgen modules; web/dist alone cannot satisfy those imports.
-  return ['desktop/dist', 'web/dist',
-    ...['wasm', 'chat-wasm', 'reader-wasm', 'content-wasm'].map(name => `web/src/${name}`),
+  // graph imports bindgen modules; clients/web/dist alone cannot satisfy those imports.
+  return ['clients/electron/dist', 'clients/web/dist',
+    ...['wasm', 'chat-wasm', 'reader-wasm', 'content-wasm'].map(name => `clients/web/src/${name}`),
     ...product.apps.flatMap(name => [
       `apps/${name}/dist`,
       ...(['notebook', 'paper-agent'].includes(name) ? [`apps/${name}/backend/pero_source_tools.py`] : []),

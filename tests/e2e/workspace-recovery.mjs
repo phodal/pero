@@ -17,7 +17,7 @@ const state=()=>page.evaluate(()=>JSON.parse(window.peroDiagnostics.snapshot()))
 const paint=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
 const screen=name=>page.screenshot({scale:'css',path:resolve(out,name+'.png')});
 async function launch(){
-  app=await electron.launch({args:['--use-mock-keychain',resolve(root,'desktop')],cwd:root,env});page=await app.firstWindow();
+  app=await electron.launch({args:['--use-mock-keychain',resolve(root,'clients/electron')],cwd:root,env});page=await app.firstWindow();
   await page.waitForFunction(()=>window.peroDiagnostics&&JSON.parse(window.peroDiagnostics.snapshot()).connected&&!document.getElementById('loading'),undefined,{timeout:60000});
   await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1488,1086));
 }

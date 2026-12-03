@@ -37,11 +37,11 @@ test('new positive UI entry requires its own explicit Linux opt-in, default off'
   const connectorLock = JSON.parse(read('packages/connectors/package-lock.json'));
   for (const name of ['fflate', 'pdfjs-dist']) assert.ok(connectorLock.packages[`node_modules/${name}`]);
   assert.doesNotMatch(prepare, /--external|npm install|build\/connectors\.mjs/);
-  assert.ok(prepare.includes('--test desktop/src/main/reproduction-approval-linux.test.ts'));
+  assert.ok(prepare.includes('--test clients/electron/src/main/reproduction-approval-linux.test.ts'));
   assert.ok(workflow.includes('node scripts/build/computer.mjs\n'));
   for (const script of ['scripts/build/desktop.mjs', 'scripts/build/product.mjs']) {
     assert.ok(read(script).includes("'reproduction-approval-preload':"));
-    assert.ok(read(script).includes('desktop/src/preload/reproduction-approval.ts'));
+    assert.ok(read(script).includes('clients/electron/src/preload/reproduction-approval.ts'));
   }
 });
 
@@ -53,7 +53,7 @@ test('UI run is bounded, isolated and saves only its exact owned evidence', () =
   assert.match(step('Owned Host approval UI evidence'), /path: \|\n            test-results\/paper-host-approval-native\/\n            test-results\/ci\/paper-host-approval-native.json\n          retention-days: 7/);
   assert.ok(fixture.includes("spawnSync('dbus-run-session', ['--', process.execPath, import.meta.filename]"));
   assert.ok(fixture.includes('await copyFile('));
-  assert.ok(fixture.includes("desktop/dist/reproduction-approval-preload.cjs"));
+  assert.ok(fixture.includes("clients/electron/dist/reproduction-approval-preload.cjs"));
   assert.ok(fixture.includes('createHash(\'sha256\')'));
   assert.ok(fixture.includes("assert.equal(excludedOwnerMatches, 0"));
   assert.ok(fixture.includes("receipt.outcome.execution?.route, 'semantic'"));

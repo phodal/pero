@@ -160,7 +160,7 @@ func harnessFile(root, urlPath string) (string, bool) {
 	default:
 		return "", false
 	}
-	full := filepath.Join(root, filepath.FromSlash(rel))
+	full := filepath.Join(root, filepath.FromSlash("clients/" + rel))
 	prefix := filepath.Clean(root) + string(os.PathSeparator)
 	if !strings.HasPrefix(full, prefix) {
 		return "", false

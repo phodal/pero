@@ -1,5 +1,5 @@
 # Dependencies
-spec/pero-design/tsp-output/
+packages/pero-design/spec/tsp-output/
 node_modules/
 /bazel-*
 /.pnp
@@ -22,13 +22,13 @@ docs-site/
 # Rust
 Cargo.lock
 !/Cargo.lock
-!/use/computer/Cargo.lock
-!/use/connectors/worker/Cargo.lock
+!/agent/use/computer/Cargo.lock
+!/agent/use/connectors/worker/Cargo.lock
 target/
 /crates/pero-agent-ui/convert/out/
-/desktop/dist/
-/web/dist/
-/web/src/wasm/
+/clients/electron/dist/
+/clients/web/dist/
+/clients/web/src/wasm/
 
 # Misc
 .DS_Store
@@ -117,11 +117,11 @@ docs/issues/*-gh-*.md
 design-qa.md
 
 # Fonts are prepared from checked local files or pinned build sources.
-/web/public/fonts/*.ttf
-/web/public/fonts/*.otf
-/web/public/fonts/*.woff
-/web/public/fonts/*.woff2
-/web/public/fonts/.fonts-stamp.json
+/clients/web/public/fonts/*.ttf
+/clients/web/public/fonts/*.otf
+/clients/web/public/fonts/*.woff
+/clients/web/public/fonts/*.woff2
+/clients/web/public/fonts/.fonts-stamp.json
 
 # Local dependency/cache symlinks are ignored as well as directories.
 /node_modules
@@ -140,13 +140,13 @@ fonts/*.ttf
 # Shared per-workspace execution lease; never remove an active lock file.
 .pero-worker.lock
 
-/web/src/chat-wasm/
+/clients/web/src/chat-wasm/
 
-/web/dist-chat/
+/clients/web/dist-chat/
 
-/web/src/content-wasm/
-/web/src/reader-wasm/
-/web/dist-reader/
+/clients/web/src/content-wasm/
+/clients/web/src/reader-wasm/
+/clients/web/dist-reader/
 
 # Data Agent packages the harness-owned shared Python data core.
 /apps/data-agent/backend/_core/

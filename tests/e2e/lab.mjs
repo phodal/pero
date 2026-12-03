@@ -45,7 +45,7 @@ const env = { ...process.env, PERO_DESKTOP_DATA_DIR: resolve(temp, 'profile'), P
   PERO_BUILTIN_APPS: 'lab', PERO_REQUIRED_APPS: 'lab', PERO_APP_INFRA_EMBED: '0' };
 delete env.ELECTRON_RUN_AS_NODE; delete env.PERO_APPS_ROOT;
 async function launch() {
-  app = await electron.launch({ requiresNativeWindow: true, args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve(root, 'desktop')], cwd: root, env });
+  app = await electron.launch({ requiresNativeWindow: true, args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve(root, 'clients/electron')], cwd: root, env });
   page = await app.firstWindow();
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()); });

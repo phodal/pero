@@ -6,8 +6,8 @@ import { randomUUID } from 'node:crypto';
 import { cp, mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
-import { DesktopAppUse } from '../../../desktop/src/main/app-use-mcp.ts';
-import { AppWriteRoutes } from '../../../desktop/src/main/app-write-routes.ts';
+import { DesktopAppUse } from '../../../clients/electron/src/main/app-use-mcp.ts';
+import { AppWriteRoutes } from '../../../clients/electron/src/main/app-write-routes.ts';
 import { descendants, finishDescendants } from '../research-import/cleanup.mjs';
 
 export const root = resolve(import.meta.dirname, '../../..');

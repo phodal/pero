@@ -3,9 +3,9 @@
 Status: accepted for the first implementation slice, 2026-10-28.
 
 The user selected Electron, local GPUI Kit/Zed references and the official ACP
-Rust SDK. The slice uses desktop/ for the Electron shell, web/ for WASM loading,
+Rust SDK. The slice uses clients/electron/ for the Electron shell, clients/web/ for WASM loading,
 crates/ for UI/contracts/native execution, server/ for the Go control plane,
-protocol/ for platform contracts, and harness/ for a future custom Agent.
+protocol/ for platform contracts, and agent/harness/ for a future custom Agent.
 
 The three-column Workbench is rendered by GPUI Web, compiled for wasm32. Colors
 are generated from DESIGN.md. One GPUI snapshot family is resolved through Kit;

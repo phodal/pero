@@ -54,7 +54,7 @@ A mapping explicitly names both source files and callable symbols:
   "pairs": [{
     "id": "acp-prompt",
     "left": {"path": "packages/acp/acp/src/session.ts", "language": "typescript", "symbol": "AcpSession.prompt"},
-    "right": {"path": "harness/go/acp/server.go", "language": "go", "symbol": "Server.prompt"},
+    "right": {"path": "agent/harness/go/acp/server.go", "language": "go", "symbol": "Server.prompt"},
     "notes": "Intentional composition differences stay visible.",
     "landmarks": [{"id": "cancellation", "left_terms": ["abort"], "right_terms": ["promptCancel"]}]
   }]

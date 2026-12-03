@@ -262,7 +262,7 @@ Web 的公共 `Icon` 封装与语义名见 [icon.tsx](packages/app-sdk/src/ui/ic
 | 内容 | 维护入口 |
 | --- | --- |
 | 产品原则、默认品牌与语义色 | 本文；顶部 YAML 供主题生成器读取 |
-| 尺寸、字阶、圆角与共享几何 | [design.tsp](spec/pero-design/design.tsp)，生成 Rust / TS / CSS |
+| 尺寸、字阶、圆角与共享几何 | [design.tsp](packages/pero-design/spec/design.tsp)，生成 Rust / TS / CSS |
 | 组件用途、API、状态与两端实现 | [Pero 组件库](packages/pero-design/README.md) |
 | 开发执行规则 | [AGENTS.md 的 UI 约定](AGENTS.md#ui) |
 | 场景验收与证据要求 | [DESIGN-REVIEW.md](DESIGN-REVIEW.md) |

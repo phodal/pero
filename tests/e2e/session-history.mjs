@@ -72,7 +72,7 @@ try {
   const env = { ...process.env, PERO_HOST_EXECUTABLE: resolve(temp, 'pero-host'), PERO_DESKTOP_DATA_DIR: resolve(temp, 'profile'),
     PERO_HISTORY_PATH: history, PERO_SETTINGS_PATH: resolve(temp, 'settings.json'), PERO_AGENTS_FILE: resolve(temp, 'agents.json'), PERO_LOCALE: 'en' };
   app = await electron.launch({
-    args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve(root, 'desktop')], cwd: root, env,
+    args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve(root, 'clients/electron')], cwd: root, env,
   });
   page = await app.firstWindow();
   page.on('pageerror', error => errors.push(error.message));

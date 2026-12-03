@@ -45,7 +45,7 @@ async function prompt(text){
 const receipts=(current,kind)=>current.tools.filter(t=>t.status==='completed'&&t[kind]).map(t=>t[kind]);
 const document=table=>JSON.parse(JSON.parse(turns.at(-1).chat.tools.find(t=>t.table?.artifact_id===table.artifact_id).content).content);
 try{
-  app=await electron.launch({args:['--use-mock-keychain',join(root,'desktop')],cwd:root,env});page=await app.firstWindow();
+  app=await electron.launch({args:['--use-mock-keychain',join(root,'clients/electron')],cwd:root,env});page=await app.firstWindow();
   page.on('pageerror',e=>errors.push(e.message));
   await page.waitForFunction(()=>window.peroDiagnostics&&!document.getElementById('loading'),undefined,{timeout:60000});
   await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1300,1050));

@@ -1,7 +1,7 @@
 import type { DocumentHeader, ReaderLocation } from '../../../../protocol/generated/host';
 import type { AppDocumentInput } from '../../../content-source/app-document';
 import type { AppearanceSnapshot } from '../tokens/appearance';
-import { normalizeLocale, translate } from '../../../../locales';
+import { normalizeLocale, translate } from '../../../../resources/locales';
 import {getActiveIconTheme,type IconThemePackage} from '../../../icons/theme';
 
 export type ReaderContext = { locale: string; dark: boolean; appearance?: AppearanceSnapshot; iconTheme?: IconThemePackage|null };

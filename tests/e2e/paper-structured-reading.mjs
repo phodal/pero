@@ -31,7 +31,7 @@ const sourceFixture = await readFile(resolve(root, 'apps/paper-agent/test/fixtur
 const original = Buffer.from(sourceFixture.replace('</article>', '<table id="Tgap"><tr><td rowspan="2">A</td></tr><tr></tr><tr><td>B</td></tr></table></article>'));
 const checks = [], errors = [], remoteRequests = [];
 let app, page, frame;
-const launch = () => electron.launch({ args: [resolve(root, 'desktop')], cwd: root, env });
+const launch = () => electron.launch({ args: [resolve(root, 'clients/electron')], cwd: root, env });
 async function ready() {
   page = await app.firstWindow();
   await page.addInitScript(installPaperFetchObserver);

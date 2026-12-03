@@ -30,7 +30,7 @@ try {
   const control = ownerFixtures && ownerExport('control-export.py', 'control-lab');
   const expectedTrial = control && JSON.parse(control).experiment.trials.at(-1);
   app = await electron.launch({ args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []),
-    resolve(root, 'desktop')], cwd: root, env });
+    resolve(root, 'clients/electron')], cwd: root, env });
   const page = await app.firstWindow();
   const state = () => page.evaluate(() => JSON.parse(window.peroDiagnostics.snapshot()));
   const errors = [];

@@ -9,8 +9,8 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { chromium, expect } from '@playwright/test';
-import { WorkbenchBrowserUse } from '../../desktop/src/main/browser-use/chrome-relay.ts';
-import { projectSourceCommand } from '../../desktop/src/main/browser-use/chrome-sidebar.ts';
+import { WorkbenchBrowserUse } from '../../clients/electron/src/main/browser-use/chrome-relay.ts';
+import { projectSourceCommand } from '../../clients/electron/src/main/browser-use/chrome-sidebar.ts';
 import { EXTENSION_ID } from '../../packages/chrome-extension/src/protocol.ts';
 
 const root = await mkdtemp(resolve(tmpdir(), 'pero-sidepanel-'));

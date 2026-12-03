@@ -37,10 +37,10 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: use/computer -> ../../target/computer
+          workspaces: agent/use/computer -> ../../../target/computer
           cache-on-failure: true
       - run: node scripts/build/computer.mjs --test
-      - run: cargo clippy --manifest-path use/computer/Cargo.toml --locked --workspace --all-targets -- -D warnings
+      - run: cargo clippy --manifest-path agent/use/computer/Cargo.toml --locked --workspace --all-targets -- -D warnings
       - run: node scripts/build/computer.mjs
       - if: runner.os == 'Linux'
         run: |
@@ -91,7 +91,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y dbus-x11 at-spi2-core libatk-bridge2.0-0 libgtk-3-0 python3-gi gir1.2-gtk-3.0 libnss3 libgbm1 libasound2t64
           node scripts/build/desktop.mjs
-          node --experimental-transform-types --test desktop/src/main/reproduction-approval-linux.test.ts desktop/src/main/apps-reproduction.test.ts tests/fixtures/paper-host-approval.test.mjs
+          node --experimental-transform-types --test clients/electron/src/main/reproduction-approval-linux.test.ts clients/electron/src/main/apps-reproduction.test.ts tests/fixtures/paper-host-approval.test.mjs
       - name: Owned Host approval semantic UI only
         if: runner.os == 'Linux' && (github.event_name == 'workflow_dispatch' && inputs.paper_host_approval_native)
         timeout-minutes: 3

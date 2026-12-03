@@ -8,7 +8,7 @@ import { run } from './run.mjs';
 
 const target = resolve(root, process.env.CARGO_TARGET_DIR || 'target');
 mkdirSync(target, { recursive: true });
-const patch = resolve(root, 'patches/gpui-fast-0.1.19-a11y-prepaint-rollback.patch');
+const patch = resolve(root, 'scripts/build/patches/gpui-fast-0.1.19-a11y-prepaint-rollback.patch');
 const digest = createHash('sha256').update(readFileSync(patch)).digest('hex');
 export const fastBackend = resolve(realpathSync(target), `patched-dependencies/gpui-fast-0.1.19-${digest.slice(0,12)}`);
 

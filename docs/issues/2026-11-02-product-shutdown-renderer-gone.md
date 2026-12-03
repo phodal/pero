@@ -12,7 +12,7 @@ Reject returned a failed tool result without another write. Closing this test
 Product then displayed an uncaught `TypeError: Object has been destroyed`.
 
 The stack points at the bundled Product's Host readline handler. In
-`desktop/src/main/product.ts`, ordinary forwarded `product:event` and context
+`clients/electron/src/main/product.ts`, ordinary forwarded `product:event` and context
 messages access `window.webContents` without the destroyed-window check already
 used by the runtime-stopped callback. Late session/MCP events during shutdown
 can arrive after the renderer window has gone.

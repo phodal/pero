@@ -9,7 +9,7 @@ const profile = resolve(root, name === 'virtual-cell' ? 'target/apps-preview' : 
 const env = { ...process.env, PERO_DESKTOP_DATA_DIR: profile, PERO_SETTINGS_PATH: resolve(profile, 'settings.json'), PERO_HISTORY_PATH: resolve(profile, 'history.jsonl'), PERO_LOCALE: 'zh-CN' };
 delete env.ELECTRON_RUN_AS_NODE;
 delete env.PERO_APPS_ROOT;
-const app = await electron.launch({ args: [resolve(root, 'desktop')], cwd: root, env });
+const app = await electron.launch({ args: [resolve(root, 'clients/electron')], cwd: root, env });
 try {
   const page = await app.firstWindow();
   await page.waitForFunction(() => window.peroDiagnostics && !document.getElementById('loading'), undefined, { timeout: 60000 });

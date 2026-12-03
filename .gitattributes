@@ -1,5 +1,5 @@
 # Patch syntax and its cache digest must not depend on checkout line endings.
-patches/*.patch text eol=lf
+scripts/build/patches/*.patch text eol=lf
 
 # Icon generation compares exact bytes; keep outputs and embedded licenses canonical.
 crates/pero-chat-ui/src/assets.rs text eol=lf
@@ -7,7 +7,7 @@ packages/app-sdk/src/ui/icons.generated.tsx text eol=lf
 packages/icons/content-data.generated.js text eol=lf
 packages/icons/content-data.generated.d.ts text eol=lf
 crates/pero-contracts/src/content_icon_data.rs text eol=lf
-web/public/icons/LICENSE.txt text eol=lf
+clients/web/public/icons/LICENSE.txt text eol=lf
 packages/icons/LICENSE-LUCIDE text eol=lf
 
 # The LCMS2Yield reaction table is pinned by SHA-256 of the upstream bytes.
@@ -19,4 +19,4 @@ packages/app-sdk/src/tokens/styles/appearance-properties.generated.ts text eol=l
 packages/app-sdk/src/tokens/styles/embedded.generated.ts text eol=lf
 packages/app-sdk/src/ui/styles/embedded.generated.ts text eol=lf
 packages/app-sdk/src/chart/styles/embedded.generated.ts text eol=lf
-web/protocol-harness/page.generated.mjs text eol=lf
+clients/web/protocol-harness/page.generated.mjs text eol=lf

@@ -22,7 +22,7 @@ let app;
 let page;
 const errors = [], checks = [];
 try {
-  app = await electron.launch({ args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve(root, 'desktop')], cwd: root, env });
+  app = await electron.launch({ args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve(root, 'clients/electron')], cwd: root, env });
   page = await app.firstWindow();
   page.on('pageerror', error => errors.push(error.message));
   const state = () => page.evaluate(() => JSON.parse(window.peroDiagnostics.snapshot()));

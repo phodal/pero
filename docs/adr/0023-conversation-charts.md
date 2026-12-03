@@ -8,7 +8,7 @@ Status: implemented for local development, 2026-10-30.
 of App installation, navigation and App Use. It accepts the existing version 1
 chart JSON, or a supplied dataset, DatasetView and chart mapping. The Go shell
 runs the embedded Python data core with a trusted interpreter and no shell.
-The same core lives in `harness/go/charts/python` and is packaged into Data
+The same core lives in `agent/harness/go/charts/python` and is packaged into Data
 Agent's `backend/_core`; App handlers do not own another chart validator.
 
 The result is a `pero.chart.v1` receipt containing canonical chart JSON and its

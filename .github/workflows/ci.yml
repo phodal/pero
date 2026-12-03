@@ -1,7 +1,7 @@
 # Toolchains follow the repo, not a compatibility matrix:
-# Node.js 22 (desktop/README.md: 22.12+), npm from package-lock.json
+# Node.js 22 (clients/electron/README.md: 22.12+), npm from package-lock.json
 # Rust stable, plus nightly-2026-10-28 for Wasm (scripts/build/wasm.mjs)
-# gpui-kit e97fe43 (desktop/README.md)
+# gpui-kit e97fe43 (clients/electron/README.md)
 # Go 1.26.4 (MODULE.bazel). server/go.mod's `go 1.26.0` is the language version.
 # Bazel 9.2.0 (.bazelversion). pnpm-lock.yaml is the Bazel translation of the npm lock.
 # A pull request or master push runs the Linux jobs below. Each called workflow
@@ -86,7 +86,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: "1.27.3"
-          cache-dependency-path: harness/go/go.sum
+          cache-dependency-path: agent/harness/go/go.sum
       - name: Install supported sandbox backend
         timeout-minutes: 4
         run: |
@@ -125,7 +125,7 @@ jobs:
           test -x /usr/bin/bwrap
           bwrap --version
       - name: Require positive isolation contract
-        working-directory: harness/go
+        working-directory: agent/harness/go
         run: go test -count=1 -v ./sandbox -run '^TestNativeRuntime$'
 
   campaign-temporal:
@@ -434,19 +434,19 @@ jobs:
       - name: Research asset authorization contracts
         id: research_assets
         if: ${{ !cancelled() && steps.npm.outcome == 'success' }}
-        run: node --experimental-transform-types --test desktop/src/main/apps-research-assets.test.ts desktop/src/main/app-write-research-assets.test.ts desktop/src/main/apps-reproduction.test.ts
+        run: node --experimental-transform-types --test clients/electron/src/main/apps-research-assets.test.ts clients/electron/src/main/app-write-research-assets.test.ts clients/electron/src/main/apps-reproduction.test.ts
       - name: Automation model contracts
         id: automation_model
         if: ${{ !cancelled() && steps.npm.outcome == 'success' }}
-        run: node --test web/src/automation-model.test.ts tests/contracts/automation.test.mjs
+        run: node --test clients/web/src/automation-model.test.ts tests/contracts/automation.test.mjs
       - name: Host connection contracts
         id: host_connection
         if: ${{ !cancelled() && steps.npm.outcome == 'success' }}
-        run: node --test web/src/host-connection.test.ts web/src/mcp-settings-bridge.test.ts web/src/canvas-focus.test.ts
+        run: node --test clients/web/src/host-connection.test.ts clients/web/src/mcp-settings-bridge.test.ts clients/web/src/canvas-focus.test.ts
       - name: Desktop content and connector contracts
         id: desktop_content
         if: ${{ !cancelled() && steps.npm.outcome == 'success' }}
-        run: node --test desktop/src/main/{connector-secrets,content-artifacts,harness-environment,home,mcp-sources}.test.ts web/src/content-results.test.ts
+        run: node --test clients/electron/src/main/{connector-secrets,content-artifacts,harness-environment,home,mcp-sources}.test.ts clients/web/src/content-results.test.ts
       - name: ACP and lifecycle fixture contracts
         id: fixtures
         if: ${{ !cancelled() && steps.npm.outcome == 'success' }}
@@ -725,7 +725,7 @@ jobs:
           node scripts/build/source-parsers.mjs
           node scripts/build/scientific-runtime.mjs
           mkdir -p apps/data/backend/_core
-          cp harness/go/charts/python/{dataset,view,chart_document}.py apps/data/backend/_core/
+          cp agent/harness/go/charts/python/{dataset,view,chart_document}.py apps/data/backend/_core/
           venv="$RUNNER_TEMP/paper-messages-python"
           python3 -m venv "$venv"
           "$venv/bin/python" -c 'import json,subprocess,sys; deps=json.load(open("apps/paper-agent/app.json"))["backend"]["dependencies"]; subprocess.run([sys.executable,"-m","pip","install","--only-binary=:all:",*deps],check=True)'

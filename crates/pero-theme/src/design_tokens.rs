@@ -1,4 +1,4 @@
-// Generated from spec/pero-design/design.tsp. Do not edit.
+// Generated from packages/pero-design/spec/design.tsp. Do not edit.
 #![allow(dead_code)]
 pub const SPACE_4: f32 = 4.;
 pub const SPACE_8: f32 = 8.;

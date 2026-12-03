@@ -25,7 +25,7 @@ const env = { ...process.env, PERO_DESKTOP_DATA_DIR: resolve(temp, 'profile'), P
 delete env.PERO_AGENTS_FILE;
 let app, page;
 try {
-  app = await electron.launch({ args: [resolve(root, 'desktop')], cwd: root, env });
+  app = await electron.launch({ args: [resolve(root, 'clients/electron')], cwd: root, env });
   page = await app.firstWindow();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));

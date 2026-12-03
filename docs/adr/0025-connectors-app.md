@@ -46,7 +46,7 @@ Both sidebar widths retain a keyboard-accessible entry. Product marks are
 bundled from the original Point assets with their source/license records;
 domain glyphs use the shared icon catalog.
 
-`use/connectors/worker` compiles an independent portable Rust MCP worker from
+`agent/use/connectors/worker` compiles an independent portable Rust MCP worker from
 local source and Cargo.lock. It owns protocol connections and child process
 lifetime. stdio definitions pin executables/files; credential fields use secret
 references. Ordinary launch settings remain text. The worker supports stdio,

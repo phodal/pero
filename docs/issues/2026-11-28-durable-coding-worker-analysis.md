@@ -53,7 +53,7 @@ Pero 已经具备以下基础能力。
 | Worker journal 与不重放 prompt | `crates/pero-worker/src/journal.rs`、`src/main.rs` | 失联后的结果未知，保留原 Run 与本地证据 |
 | ACP Agent、workspace lock、取消与清理 | `crates/pero-worker/src/executor.rs` | 可以承载 DSH Go 和 Codex ACP，但还没有统一的 Coding 阶段协议 |
 | Go Temporal campaign | `server/internal/campaignruntime`、`docs/adr/0037-temporal-research-campaigns.md` | 已验证稳定 Workflow ID、精确 Run、review gate、continue-as-new 与 replay |
-| Harness Session durability | `harness/go/session` | 有事件日志、checkpoint、恢复与子会话基础，但尚未接入 Coding Workflow |
+| Harness Session durability | `agent/harness/go/session` | 有事件日志、checkpoint、恢复与子会话基础，但尚未接入 Coding Workflow |
 
 当前基础不足以证明以下结论。
 

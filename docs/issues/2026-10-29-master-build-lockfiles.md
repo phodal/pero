@@ -187,7 +187,7 @@ checks locally. Publication must rerun the remote frozen jobs; no gate was remov
 Reviewing the built-in Agent integration on master `034f36d2` reproduced a
 `build:computer` failure under `--locked`. The standalone workspace's
 `pero-contracts` entry lacked the reader dependencies already declared by the
-shared crate. Resolve those existing manifest pins into `use/computer/Cargo.lock`,
+shared crate. Resolve those existing manifest pins into `agent/use/computer/Cargo.lock`,
 retaining every previously locked package version. `npm run build:computer`
 then passes with its original `--locked` flag on macOS arm64.
 

@@ -17,7 +17,7 @@ const checks = [];
 const errors = [];
 
 try {
-  for (const [entry, output] of [['packages/app-sdk/src/surfaces/app-use.ts', 'sdk.js'], ['web/src/apps.ts', 'apps.js']]) {
+  for (const [entry, output] of [['packages/app-sdk/src/surfaces/app-use.ts', 'sdk.js'], ['clients/web/src/apps.ts', 'apps.js']]) {
     await build({ entryPoints: [resolve(root, entry)], outfile: resolve(temporary, output), bundle: true, format: 'esm', platform: 'browser' });
   }
   const sdk = await readFile(resolve(temporary, 'sdk.js'));

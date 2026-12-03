@@ -80,7 +80,7 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version: "1.27.3"
-          cache-dependency-path: harness/go/go.sum
+          cache-dependency-path: agent/harness/go/go.sum
 
       - name: Cache Cargo
         uses: Swatinem/rust-cache@v2
@@ -88,8 +88,8 @@ jobs:
           cache-on-failure: true
           workspaces: |
             . -> target
-            use/computer -> ../../target/computer
-            use/connectors/worker -> target
+            agent/use/computer -> ../../../target/computer
+            agent/use/connectors/worker -> target
 
       - name: Cache exact wasm-bindgen tool
         uses: actions/cache@v4
@@ -192,8 +192,8 @@ jobs:
           npm --prefix apps/control-lab run test:ui
           npm --prefix apps/data run typecheck
           npm --prefix apps/data run test:ui
-          node --test web/src/automation-model.test.ts tests/contracts/automation.test.mjs
-          node --test web/src/host-connection.test.ts web/src/mcp-settings-bridge.test.ts web/src/canvas-focus.test.ts
+          node --test clients/web/src/automation-model.test.ts tests/contracts/automation.test.mjs
+          node --test clients/web/src/host-connection.test.ts clients/web/src/mcp-settings-bridge.test.ts clients/web/src/canvas-focus.test.ts
 
       - name: Test
         run: npm test
@@ -210,7 +210,7 @@ jobs:
       - name: Linux fixture and transport contracts
         if: runner.os == 'Linux'
         run: |
-          node -e "require('esbuild').buildSync({entryPoints:['desktop/src/main/app-use.test.ts','desktop/src/main/app-context.test.ts'],outdir:process.env.RUNNER_TEMP+'/app-use-tests',bundle:true,platform:'node',format:'esm',external:['electron']})"
+          node -e "require('esbuild').buildSync({entryPoints:['clients/electron/src/main/app-use.test.ts','clients/electron/src/main/app-context.test.ts'],outdir:process.env.RUNNER_TEMP+'/app-use-tests',bundle:true,platform:'node',format:'esm',external:['electron']})"
           node --test "$RUNNER_TEMP"/app-use-tests/*.js
           node --test tests/fixtures/app-use-content.test.mjs tests/fixtures/app-use-progress.test.mjs tests/fixtures/app-chat-launch.test.mjs tests/fixtures/acp-agent.test.mjs tests/fixtures/owned-electron-close.test.mjs
           node --test tests/runtime/control-lab/*.test.mjs

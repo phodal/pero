@@ -1,5 +1,5 @@
 // Evaluation-only JSONL bridge to the exact search_files implementation owner.
-// Build from harness/go; this is not registered as a product tool or service.
+// Build from agent/harness/go; this is not registered as a product tool or service.
 package main
 
 import (

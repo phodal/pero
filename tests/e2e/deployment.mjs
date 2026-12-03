@@ -42,7 +42,7 @@ async function launch() {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('PERO_') && key !== 'ELECTRON_RUN_AS_NODE'));
   Object.assign(env, { PERO_DESKTOP_DATA_DIR: resolve(temp, 'desktop'), PERO_SETTINGS_PATH: resolve(temp, 'settings.json'),
     PERO_HISTORY_PATH: resolve(temp, 'history.jsonl'), PERO_LOCALE: 'zh-CN' });
-  app = await electron.launch({ args: [resolve(root, 'desktop')], cwd: root, env });
+  app = await electron.launch({ args: [resolve(root, 'clients/electron')], cwd: root, env });
   const page = await app.firstWindow();
   if (headed) await app.evaluate(({ BrowserWindow }) => { const window = BrowserWindow.getAllWindows()[0]; window.show(); window.focus(); });
   await focusPage(page);

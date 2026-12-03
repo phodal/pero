@@ -170,7 +170,7 @@ try {
   await writeFile(env.PERO_SETTINGS_PATH, JSON.stringify({ app_python: { apps: { 'control-lab': pythonEnvironment.root } } }));
   delete env.ELECTRON_RUN_AS_NODE; delete env.PERO_APPS_ROOT;
   const launch = async () => {
-    app = await electron.launch({ args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), ...(process.env.PERO_CONTROL_LAB_HEADLESS === '1' ? ['--headless'] : []), resolve(root, 'desktop')], cwd: root, env });
+    app = await electron.launch({ args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), ...(process.env.PERO_CONTROL_LAB_HEADLESS === '1' ? ['--headless'] : []), resolve(root, 'clients/electron')], cwd: root, env });
     page = await app.firstWindow();
     page.on('pageerror', error => errors.push({ type: 'pageerror', message: error.message }));
     page.on('console', message => { if (message.type() === 'error') consoleErrors.push({ message: message.text(), location: message.location().url.split('?')[0] }); });

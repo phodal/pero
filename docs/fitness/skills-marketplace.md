@@ -63,7 +63,7 @@ npm --prefix apps/skills run check
 npm --prefix apps/skills test
 npm run check
 node scripts/cargo.mjs test -p pero-runtime --lib skill_market
-go -C harness/go test -race ./plugins ./skills
+go -C agent/harness/go test -race ./plugins ./skills
 npm run build:host
 npm run build:harness
 node scripts/build/apps.mjs --app skills
@@ -120,7 +120,7 @@ node tests/e2e/skills-market-chat.mjs
 | `npm run check --prefix apps/skills` / `npm test --prefix apps/skills` | TypeScript 通过；6 tests passed |
 | `node scripts/cargo.mjs test -p pero-runtime skill_market --lib` | 9 passed，准入/旧 state/投影/重复身份/取消 |
 | `node scripts/cargo.mjs test -p pero-host skill_market` | 4 passed，目录缓存、失效刷新、能力缺失与打包优先级 |
-| `go -C harness/go test -race ./plugins` | passed；许可文本保留和原有未知执行字段/hooks/来源拒绝路径 |
+| `go -C agent/harness/go test -race ./plugins` | passed；许可文本保留和原有未知执行字段/hooks/来源拒绝路径 |
 | `node tests/runtime/skills-market.mjs` | 实际 Host/Git/Harness + 回环 provider；更新、回退、重启、旧会话、未启用选择、不同 ACP fixture |
 | `node tests/runtime/skills-market-concurrent.mjs` | 一项取消不阻塞另一项、重试、重启、关闭进程保留已安装 state |
 | `PERO_SKILLS_MARKET_PUBLIC=1 PERO_SKILLS_MARKET_PUBLIC_ID=obra/superpowers/skills/verification-before-completion/SKILL.md node tests/runtime/skills-market.mjs` | 真实固定公共 Git、摘要核对、正文到回环 provider |

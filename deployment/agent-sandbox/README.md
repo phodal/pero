@@ -50,7 +50,7 @@ before pinning its new registry digest.
 
 ```sh
 node scripts/cargo.mjs build --locked --release -p pero-worker
-CGO_ENABLED=0 go -C harness/go build -trimpath -o /tmp/pero-agent-acp ./cmd/pero-agent-acp
+CGO_ENABLED=0 go -C agent/harness/go build -trimpath -o /tmp/pero-agent-acp ./cmd/pero-agent-acp
 context=$(mktemp -d)
 cp deployment/agent-sandbox/{Dockerfile,entrypoint.sh} "$context/"
 cp target/release/pero-worker /tmp/pero-agent-acp "$context/"

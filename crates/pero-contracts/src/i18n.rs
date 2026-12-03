@@ -14,12 +14,12 @@ fn catalog(locale: &str) -> &'static BTreeMap<String, String> {
     static ZH: OnceLock<BTreeMap<String, String>> = OnceLock::new();
     if normalize(locale) == "zh-CN" {
         ZH.get_or_init(|| {
-            serde_json::from_str(include_str!("../../../locales/zh-CN.json"))
+            serde_json::from_str(include_str!("../../../resources/locales/zh-CN.json"))
                 .expect("Chinese catalog")
         })
     } else {
         EN.get_or_init(|| {
-            serde_json::from_str(include_str!("../../../locales/en.json")).expect("English catalog")
+            serde_json::from_str(include_str!("../../../resources/locales/en.json")).expect("English catalog")
         })
     }
 }

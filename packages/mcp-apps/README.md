@@ -81,7 +81,7 @@ remain Host responsibilities. The runtime does not treat tool annotations as
 authorization. `close()` revokes before requesting teardown and removes the
 frame even when teardown fails; initialization errors do not retry tools.
 
-Pero's adapter is `McpSessionSources` → `McpHost` → `web/src/mcp/panel.tsx`.
+Pero's adapter is `McpSessionSources` → `McpHost` → `clients/web/src/mcp/panel.tsx`.
 It reuses the current Agent's MCP connection and tool-policy path. The existing
 standalone source provider remains an explicit, separate authority.
 

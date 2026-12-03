@@ -12,7 +12,7 @@ import { waitFor } from '../fixtures/computer-app.mjs';
 
 const { jpegjs } = createRequire(import.meta.url)('playwright-core/lib/utilsBundle');
 const root = resolve(import.meta.dirname, '../..');
-const runner = resolve(root, 'environments/linux-desktop/run.sh');
+const runner = resolve(root, 'deployment/environments/linux-desktop/run.sh');
 const output = resolve(root, 'test-results/linux-desktop-blender');
 const guest = 'pero-blender-test-' + randomUUID();
 const image = process.env.PERO_REMOTE_DESKTOP_IMAGE || 'pero/linux-desktop:blender';

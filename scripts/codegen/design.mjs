@@ -4,7 +4,7 @@ import { compile as compileTypeSpec, NodeHost, logDiagnostics } from '@typespec/
 import { scriptOptions } from '../lib/options.mjs';
 
 const { root, check } = scriptOptions(null);
-const banner = 'Generated from spec/pero-design/design.tsp. Do not edit.';
+const banner = 'Generated from packages/pero-design/spec/design.tsp. Do not edit.';
 
 const components = {
   SidebarRow: ['label', 'active', 'level'],
@@ -46,17 +46,17 @@ async function compiledSchema() {
     mkdirp: async () => {},
     writeFile: async (path, content) => { files.set(resolve(path), content); },
   };
-  const program = await compileTypeSpec(host, resolve(root, 'spec/pero-design/design.tsp'), {
+  const program = await compileTypeSpec(host, resolve(root, 'packages/pero-design/spec/design.tsp'), {
     emit: ['@typespec/json-schema'],
-    outputDir: resolve(root, 'spec/pero-design/tsp-output'),
+    outputDir: resolve(root, 'packages/pero-design/spec/tsp-output'),
     warningAsError: true,
     options: { '@typespec/json-schema': { 'file-type': 'json', bundleId: 'design.schema.json' } },
   });
   if (program.hasError()) {
     logDiagnostics(program.diagnostics, NodeHost.logSink);
-    throw new Error('TypeSpec compilation failed: spec/pero-design/design.tsp');
+    throw new Error('TypeSpec compilation failed: packages/pero-design/spec/design.tsp');
   }
-  const path = [...files.keys()].find(file => file.endsWith(`${resolve('spec/pero-design/tsp-output', '@typespec/json-schema', 'design.schema.json')}`) || file.endsWith('design.schema.json'));
+  const path = [...files.keys()].find(file => file.endsWith(`${resolve('packages/pero-design/spec/tsp-output', '@typespec/json-schema', 'design.schema.json')}`) || file.endsWith('design.schema.json'));
   const bundle = path ? files.get(path) : [...files.values()][0];
   if (!bundle) throw new Error('TypeSpec did not emit design.schema.json');
   return JSON.parse(bundle);

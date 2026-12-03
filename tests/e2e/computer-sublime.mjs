@@ -24,7 +24,7 @@ const work = await mkdtemp(resolve(tmpdir(), 'pero-sublime-gui-'));
 const output = resolve(computerEvidenceDirectory(root), 'sublime', basename(work));
 await mkdir(output, { recursive: true });
 const driverModule = resolve(work, 'computer.mjs');
-await build({ entryPoints: [resolve(root, 'desktop/src/main/computer.ts')], outfile: driverModule,
+await build({ entryPoints: [resolve(root, 'clients/electron/src/main/computer.ts')], outfile: driverModule,
   bundle: true, platform: 'node', format: 'esm' });
 const { DesktopComputer } = await import(driverModule);
 const desktop = new DesktopComputer(resolve(root, 'target/debug/pero-computer'), resolve(work, 'evidence'), () => {});

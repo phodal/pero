@@ -55,7 +55,7 @@ const api = (path, body) => frame.locator('body').evaluate(async (_, { path, bod
 }, { path, body });
 async function launch() {
   app = await electron.launch({ requiresNativeWindow: true, args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []),
-    resolve(root, 'desktop')], cwd: root, env });
+    resolve(root, 'clients/electron')], cwd: root, env });
   page = await app.firstWindow();
   page.on('pageerror', error => errors.push(error.message));
   await page.waitForFunction(() => window.peroDiagnostics && !document.getElementById('loading'), undefined, { timeout: 60000 });

@@ -57,10 +57,10 @@ Codex 官方 [prompting 入口](https://developers.openai.com/codex/prompting)
 | 选择 Claude 插件的 CLI | 在同一 native executor 上替换定义为 `Read/Write/Edit/Glob/Grep/Bash`，增加 NotebookEdit、Agent、Skill、Task* 等；Web/LSP 仍需实际配置 | 保留插件所需兼容名称，明确 RE2、路径、媒体、后台任务与 Claude 版本差异 |
 | 宿主桥接 / DSH profile | 动态 catalog、output projection、权限与 provider 由宿主组合提供 | 以最终过滤后的声明与实际执行 owner 为准；包存在、源码含某名字，都不是本轮可调用的证明 |
 
-本地依据：[`nativetools/tools.go`](../../harness/go/nativetools/tools.go)、
-[`nativetools/claude.go`](../../harness/go/nativetools/claude.go)、
-[`main.go`](../../harness/go/cmd/pero-agent-acp/main.go)、
-[`tools_resolve.go`](../../harness/go/harness/tools_resolve.go)。
+本地依据：[`nativetools/tools.go`](../../agent/harness/go/nativetools/tools.go)、
+[`nativetools/claude.go`](../../agent/harness/go/nativetools/claude.go)、
+[`main.go`](../../agent/harness/go/cmd/pero-agent-acp/main.go)、
+[`tools_resolve.go`](../../agent/harness/go/harness/tools_resolve.go)。
 `--plugin-dir` 的存在会影响整套 native 工具定义；CLI 适配与库的默认行为应分别验收。
 
 ## 工具能力矩阵
@@ -146,9 +146,9 @@ prepared provider call 还能继续调整 route/request。
 全局方向应是捕获本 step 的模型、工具选择和权限事实，并让装配使用这些已捕获值；
 动态事实变化按既有 request-series/tool-update 规则发布，执行端仍验证 owner 和权限。
 
-依据：[`prompt.go`](../../harness/go/harness/prompt.go)、
-[`loop.go`](../../harness/go/harness/loop.go)、
-[`system_prompt.go`](../../harness/go/session/system_prompt.go)。
+依据：[`prompt.go`](../../agent/harness/go/harness/prompt.go)、
+[`loop.go`](../../agent/harness/go/harness/loop.go)、
+[`system_prompt.go`](../../agent/harness/go/session/system_prompt.go)。
 
 ### 分层与唯一来源
 

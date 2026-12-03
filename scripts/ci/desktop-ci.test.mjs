@@ -103,12 +103,12 @@ test('daily keeps all Desktop acceptance; ordinary tier runs independent core co
     'node tests/e2e/computer-transport.mjs', 'scripts/build/fonttools.test.mjs',
     'scripts/build/patch-checkout.test.mjs', 'scripts/build/gpui-kit.test.mjs',
     'node --test tests/runtime/control-lab/host-goal.test.ts',
-    'desktop/src/main/app-use.test.ts', 'desktop/src/main/app-context.test.ts',
+    'clients/electron/src/main/app-use.test.ts', 'clients/electron/src/main/app-context.test.ts',
     'tests/fixtures/app-use-content.test.mjs', 'tests/fixtures/app-use-progress.test.mjs',
     'tests/fixtures/app-chat-launch.test.mjs', 'npm --prefix apps/virtual-cell run typecheck',
     'npm --prefix apps/virtual-cell run test:ui', 'npm --prefix apps/control-lab run typecheck',
     'npm --prefix apps/control-lab run test:ui', 'npm --prefix apps/data run typecheck',
-    'npm --prefix apps/data run test:ui', 'node --test web/src/automation-model.test.ts tests/contracts/automation.test.mjs',
+    'npm --prefix apps/data run test:ui', 'node --test clients/web/src/automation-model.test.ts tests/contracts/automation.test.mjs',
     'tests/fixtures/owned-electron-close.test.mjs', 'node tests/runtime/automation.mjs']) assert.ok(commands.includes(command), command);
   const core = workflow.jobs.core.steps.map(step => step.run || '').join('\n');
   assert.ok(core.includes('node --test apps/paper-agent/test/docling-runtime.test.mjs'));
@@ -199,7 +199,7 @@ test('runtime archive is tied to exact revision, retains executable mode and ver
     mkdirSync(resolve(source, 'products'), { recursive: true }); mkdirSync(destination);
     writeFileSync(resolve(source, 'products/pero.json'), JSON.stringify({ apps: ['data'] }));
     for (const path of runtimePaths(source)) {
-      const file = path.endsWith('/dist') || path.endsWith('/helpers') || path.startsWith('web/src/') ? `${path}/entry.js` : path;
+      const file = path.endsWith('/dist') || path.endsWith('/helpers') || path.startsWith('clients/web/src/') ? `${path}/entry.js` : path;
       mkdirSync(dirname(resolve(source, file)), { recursive: true });
       writeFileSync(resolve(source, file), `fixture ${path}`, { mode: 0o755 });
     }
@@ -208,8 +208,8 @@ test('runtime archive is tied to exact revision, retains executable mode and ver
     // Artifact fixtures, not substitutes for the production-generated modules.
     // Exercise the actual producer/consumer boundary into an empty checkout.
     for (const binding of bindings) {
-      writeFileSync(resolve(source, `web/src/${binding}.js`), `export const artifact = '${binding}';`);
-      writeFileSync(resolve(source, `web/src/${binding}_bg.wasm`), Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]));
+      writeFileSync(resolve(source, `clients/web/src/${binding}.js`), `export const artifact = '${binding}';`);
+      writeFileSync(resolve(source, `clients/web/src/${binding}_bg.wasm`), Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]));
     }
     const sha = 'a'.repeat(40);
     pack(source, archive, sha);
@@ -218,15 +218,15 @@ test('runtime archive is tied to exact revision, retains executable mode and ver
     assert.equal(readFileSync(resolve(destination, 'target/debug/pero-host'), 'utf8'), 'fixture target/debug/pero-host');
     for (const binding of bindings) {
       for (const suffix of ['.js', '_bg.wasm']) {
-        const path = `web/src/${binding}${suffix}`;
+        const path = `clients/web/src/${binding}${suffix}`;
         assert.deepEqual(readFileSync(resolve(destination, path)), readFileSync(resolve(source, path)));
       }
     }
     // Generated imports have the same integrity enforcement as executable outputs.
-    writeFileSync(resolve(source, 'web/src/wasm/pero_ui.js'), 'different revision');
+    writeFileSync(resolve(source, 'clients/web/src/wasm/pero_ui.js'), 'different revision');
     execFileSync('tar', ['-czf', archive, ...runtimePaths(source), 'target/ci-runtime.json'], { cwd: source });
     assert.throws(() => unpack(destination, archive, sha), /checksum mismatch/);
-    writeFileSync(resolve(source, 'web/src/wasm/pero_ui.js'), `export const artifact = 'wasm/pero_ui';`);
+    writeFileSync(resolve(source, 'clients/web/src/wasm/pero_ui.js'), `export const artifact = 'wasm/pero_ui';`);
     // A changed payload cannot pass the manifest written by the producer.
     writeFileSync(resolve(source, 'target/debug/pero-host'), 'changed');
     assert.equal(statSync(resolve(destination, 'target/debug/pero-host')).mode & 0o777, 0o755);

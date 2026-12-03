@@ -42,7 +42,7 @@ failure cannot produce an allow decision; readiness/timeout fails closed.
 Passed:
 
 ```sh
-node --experimental-transform-types --test desktop/src/main/reproduction-approval-linux.test.ts desktop/src/main/apps-reproduction.test.ts tests/fixtures/paper-host-approval.test.mjs
+node --experimental-transform-types --test clients/electron/src/main/reproduction-approval-linux.test.ts clients/electron/src/main/apps-reproduction.test.ts tests/fixtures/paper-host-approval.test.mjs
 ```
 
 20 tests cover wrong sender/frame/URL/nonce, malformed/replayed decisions,

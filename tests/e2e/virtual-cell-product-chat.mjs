@@ -13,23 +13,23 @@ const temp = await realpath(await mkdtemp(resolve(tmpdir(), 'pero-virtual-cell-p
 await mkdir(output, { recursive: true });
 // Stage a development Product from the current build, avoiding stale packaged assets.
 const distribution = resolve(temp, 'distribution');
-await mkdir(resolve(distribution, 'desktop/dist'), { recursive: true });
+await mkdir(resolve(distribution, 'clients/electron/dist'), { recursive: true });
 await mkdir(resolve(distribution, 'bin'), { recursive: true });
 for (const binary of ['pero-host', 'pero-computer']) {
   const name = process.platform === 'win32' ? `${binary}.exe` : binary;
   await cp(resolve(root, 'target/debug', name), resolve(distribution, 'bin', name));
 }
-await cp(resolve(root, 'web/dist'), resolve(distribution, 'web/chat'), { recursive: true });
+await cp(resolve(root, 'clients/web/dist'), resolve(distribution, 'web/chat'), { recursive: true });
 await mkdir(resolve(distribution, 'apps/virtual-cell'), { recursive: true });
 for (const entry of ['app.json', 'dist', 'backend', 'examples', 'evidence', 'licenses']) {
   await cp(resolve(root, 'apps/virtual-cell', entry), resolve(distribution, 'apps/virtual-cell', entry), { recursive: true });
 }
-await build({ entryPoints: { product: resolve(root, 'desktop/src/main/product.ts'), 'product-preload': resolve(root, 'desktop/src/product/preload.ts') },
-  outdir: resolve(distribution, 'desktop/dist'), outExtension: { '.js': '.cjs' }, bundle: true, platform: 'node', format: 'cjs', external: ['electron'] });
-const script = await build({ entryPoints: [resolve(root, 'desktop/src/product/shell.ts')], bundle: true, platform: 'browser', format: 'iife', write: false });
+await build({ entryPoints: { product: resolve(root, 'clients/electron/src/main/product.ts'), 'product-preload': resolve(root, 'clients/electron/src/product/preload.ts') },
+  outdir: resolve(distribution, 'clients/electron/dist'), outExtension: { '.js': '.cjs' }, bundle: true, platform: 'node', format: 'cjs', external: ['electron'] });
+const script = await build({ entryPoints: [resolve(root, 'clients/electron/src/product/shell.ts')], bundle: true, platform: 'browser', format: 'iife', write: false });
 const style = productShellStyle(root);
-await writeFile(resolve(distribution, 'desktop/dist/product.html'), `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${style}</style></head><body><script>${script.outputFiles[0].text}</script></body></html>`);
-await writeFile(resolve(distribution, 'package.json'), JSON.stringify({ main: 'desktop/dist/product.cjs' }));
+await writeFile(resolve(distribution, 'clients/electron/dist/product.html'), `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${style}</style></head><body><script>${script.outputFiles[0].text}</script></body></html>`);
+await writeFile(resolve(distribution, 'package.json'), JSON.stringify({ main: 'clients/electron/dist/product.cjs' }));
 await writeFile(resolve(distribution, 'product.json'), JSON.stringify({ schemaVersion: 1, id: 'com.openpero.virtualcellchat', name: 'Virtual Cell Chat', version: '0.2.0', shell: 'app', apps: ['virtual-cell'], entry: { app: 'virtual-cell', panel: 'main' }, python: 'system', chat: true }));
 const agents = resolve(temp, 'agents.json');
 await writeFile(agents, JSON.stringify([{ id: 'fixture', name: 'Virtual Cell ACP fixture', command: process.execPath,

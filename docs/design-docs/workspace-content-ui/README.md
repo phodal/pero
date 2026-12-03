@@ -24,7 +24,7 @@ scope: workspace content area only
 | 职责 | 唯一来源 |
 | --- | --- |
 | 品牌、语义色、状态表达 | `DESIGN.md` |
-| 尺寸、间距、字阶、圆角 | `spec/pero-design/design.tsp`，经现有生成器生成 |
+| 尺寸、间距、字阶、圆角 | `packages/pero-design/spec/design.tsp`，经现有生成器生成 |
 | 视觉组合组件 | `packages/pero-design` |
 | Web 公共入口与行为控件 | `@pero/app-sdk/ui` |
 | Native 对应视觉实现 | `crates/pero-theme` / `pero_theme` |

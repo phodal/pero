@@ -164,8 +164,8 @@ remain available for those lazy continuations, with the same cache-directory
 lifetime as immutable blob segments. The cache owner must reclaim the directory
 when no history uses it; this change does not introduce background GC.
 
-Validation: `GOWORK=off go -C harness/go test -race ./sessionview` and
-`GOWORK=off go -C harness/go vet ./sessionview`. The original Point JavaScript
+Validation: `GOWORK=off go -C agent/harness/go test -race ./sessionview` and
+`GOWORK=off go -C agent/harness/go vet ./sessionview`. The original Point JavaScript
 projection oracle was not restored or executed; no full cross-language or UI
 acceptance claim follows from these native tests.
 

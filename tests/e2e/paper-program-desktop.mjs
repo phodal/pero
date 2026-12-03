@@ -26,7 +26,7 @@ Object.assign(env, { PERO_DESKTOP_DATA_DIR: join(profile, 'desktop'), PERO_SETTI
   PERO_APPS_ROOT: join(profile, 'apps'), PERO_BUILTIN_APPS: 'scientific-viewer', PERO_REQUIRED_APPS: 'paper-agent,scientific-viewer', PERO_LOCALE: 'en',
   PERO_HOST_EXECUTABLE: process.env.PERO_RESEARCH_HOST || join(root, 'target/research-validation/debug/pero-host' + (process.platform === 'win32' ? '.exe' : '')), PERO_APP_NODE: process.execPath,
   PERO_ENV_FILE: join(profile, 'no-env'), UV_OFFLINE: '1' });
-const app = await electron.launch({ args: [join(root, 'desktop')], cwd: root, env });
+const app = await electron.launch({ args: [join(root, 'clients/electron')], cwd: root, env });
 let page, chat;
 const errors = [];
 try {

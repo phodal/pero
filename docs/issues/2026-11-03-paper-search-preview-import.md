@@ -117,7 +117,7 @@ Learning workspace evidence outside the contribution tree:
 The focused local runner replaces only Desktop static serving/transport and
 Host context. This is not a full `npm run test:paper` Rust Host/Desktop pass.
 The root `npm run check` cannot complete in this checkout because generated
-`web/src/reader-wasm/pero_reader_web` is absent; no stub was substituted.
+`clients/web/src/reader-wasm/pero_reader_web` is absent; no stub was substituted.
 No model or external source service was exercised.
 
 ## Reopened importer follow-up

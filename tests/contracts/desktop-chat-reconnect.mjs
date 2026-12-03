@@ -84,7 +84,7 @@ async function desktopReconnect(inherited, originalId) {
     PERO_HOST_EXECUTABLE: process.env.PERO_HOST_PATH || join(root, 'target/debug/pero-host'),
   };
   const app = await electron.launch({
-    args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), join(root, 'desktop')],
+    args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), join(root, 'clients/electron')],
     cwd: root, env,
   });
   const out = join(root, 'test-results/desktop-chat-reconnect');

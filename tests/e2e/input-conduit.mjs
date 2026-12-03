@@ -8,7 +8,7 @@ const out=resolve(root,'test-results/input-conduit');await mkdir(out,{recursive:
 const app=await electron.launch({args:[resolve(root,'tests/fixtures/input-conduit-app.cjs')],cwd:root});
 try {
   const page=await app.firstWindow();
-  await page.addScriptTag({content:(await readFile(resolve(root,'patches/gpui-pre-web-input-conduit.js'),'utf8')).replace('export class','class')});
+  await page.addScriptTag({content:(await readFile(resolve(root,'scripts/build/patches/gpui-pre-web-input-conduit.js'),'utf8')).replace('export class','class')});
   const versions=await app.evaluate(()=>process.versions);
   const result=await page.evaluate(async()=>{
     const raf=()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));

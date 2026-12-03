@@ -34,7 +34,7 @@ await new Promise(done => site.listen(0, '127.0.0.1', done));
 const url = `http://127.0.0.1:${site.address().port}/`;
 let app, chrome;
 try {
-  app = await electron.launch({ args: ['--use-mock-keychain', resolve(root, 'desktop')], cwd: root,
+  app = await electron.launch({ args: ['--use-mock-keychain', resolve(root, 'clients/electron')], cwd: root,
     env: { ...process.env, PERO_REMOTE_HOST_PROFILE: profilePath, PERO_DESKTOP_DATA_DIR: resolve(temp, 'desktop'), PERO_LOCALE: 'en' } });
   const page = await app.firstWindow();
   await page.waitForFunction(() => window.peroDiagnostics && JSON.parse(window.peroDiagnostics.snapshot()).connected && !document.getElementById('loading'));

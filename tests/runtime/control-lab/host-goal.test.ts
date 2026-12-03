@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { runInNewContext } from 'node:vm';
-import { DesktopAppUse } from '../../../desktop/src/main/app-use-mcp.ts';
+import { DesktopAppUse } from '../../../clients/electron/src/main/app-use-mcp.ts';
 
 test('real Host user_message activates only the submitted frozen target before ACP uses MCP', { timeout: 30000 }, async () => {
   const root = resolve(import.meta.dirname, '../../..'), temp = await mkdtemp(resolve(tmpdir(), 'pero-goal-host-'));
