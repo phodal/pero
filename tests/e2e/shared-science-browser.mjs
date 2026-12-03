@@ -87,7 +87,7 @@ try {
       '--approval', 'ask', '--max-retries', '0', '--max-requests', '16', '--max-tokens', '2048',
     ] }]));
   await writeFile(resolve(directory, 'settings.json'), '{}');
-  await build({ stdin: { contents: "export {DesktopApps} from './desktop/src/main/apps.ts';", resolveDir: root },
+  await build({ stdin: { contents: "export {DesktopApps} from './clients/electron/src/main/apps.ts';", resolveDir: root },
     bundle: true, platform: 'node', format: 'esm', outfile: resolve(directory, 'desktop.mjs'), plugins: [{ name: 'loopback-network', setup(builder) {
       builder.onResolve({ filter: /^electron$/ }, () => ({ path: 'electron', namespace: 'loopback-network' }));
       builder.onLoad({ filter: /.*/, namespace: 'loopback-network' }, () => ({ contents: 'export const net={fetch:globalThis.fetch};' }));
