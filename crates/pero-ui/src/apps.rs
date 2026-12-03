@@ -293,6 +293,7 @@ mod surface {
             let key = match name {
                 "automations" => "nav.automations",
                 "paper-agent" => "nav.papers",
+                "research-ontology" => "research.ontology",
                 "environments" => "nav.environments",
                 "connectors" => "nav.customize",
                 "insights" => "nav.insights",
@@ -327,6 +328,11 @@ mod surface {
                 }
                 "app_sdk_page" => {
                     if let Ok(page) = serde_json::from_value(event.data["page"].clone()) { self.navigate(page, cx); }
+                }
+                "project_pdf_source" => {
+                    if let Some(address) = event.data["href"].as_str().and_then(pero_contracts::app_chat::AppLocation::project_pdf_source) {
+                        self.open_app_location(address, cx);
+                    }
                 }
                 "notebook_research_source" => {
                     if let Some(address) = event.data["href"].as_str().and_then(pero_contracts::app_chat::AppLocation::notebook_source) {

@@ -1367,6 +1367,7 @@
   "research.pinned_changed": "The catalog has a different revision. Open still targets the linked revision.",
   "research.changed": "The original record changed. Showing its latest content; the linked revision is unchanged.",
   "research.update_reference": "Update linked revision",
+  "research.ontology": "Ontology",
   "research.paper": "Paper",
   "research.study": "Research record",
   "research.experiment": "Experiment",

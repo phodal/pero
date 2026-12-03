@@ -126,6 +126,16 @@ impl Workbench {
             this.research.choosing = !this.research.choosing;
             cx.notify();
         }));
+        let ontology = project.map(|project| {
+            let location = format!("pero-app-location://research-ontology/main/project/{}", project.id);
+            action_button("project-ontology", self.t("research.ontology"),
+                ActionKind::Ghost, chrome, cx)
+                .relative().child(self.view_bounds.projects.probe("ontology".into()))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.open_workspace_link(&location, window, cx);
+                }))
+                .into_any_element()
+        });
         let filters = [
             MaterialFilter::All,
             MaterialFilter::Web,
@@ -146,8 +156,8 @@ impl Workbench {
             .child(section_header(
                 "project-materials-heading",
                 self.t("research.linked"),
-                refresh
-                    .into_iter()
+                ontology
+                    .into_iter().chain(refresh)
                     .chain((project.is_some() || can_read_web).then(|| add.into_any_element())),
                 chrome,
             ))
