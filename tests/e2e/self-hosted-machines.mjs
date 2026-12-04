@@ -54,28 +54,43 @@ export async function run(database) {
   const { page, app, state, screenshot } = test;
   const click = async (x,y) => { await page.mouse.click(x,y); await test.frame(); };
   const until = fn => expect.poll(async () => fn(await state()), { timeout: 30000 });
+  const waitForStableFrame = async () => {
+    let previous;
+    await expect.poll(async () => {
+      const pixels = await page.screenshot({ scale: 'css' });
+      const unchanged = previous?.equals(pixels) ?? false;
+      previous = pixels;
+      return unchanged;
+    }, { timeout: 5000, intervals: [100] }).toBe(true);
+  };
   const create = async (title, prompt, retry = false) => {
     await click(1228, 138);
     await until(s => s.remote.creating).toBe(true);
     await test.frame();
     await page.keyboard.insertText(title);
-    await click(300, 292); await page.keyboard.insertText(prompt);
+    await click(800, 300); await page.keyboard.insertText(prompt);
     await until(s => s.remote.prompt).toBe(prompt);
-    await click(285, 450); await page.keyboard.insertText('返回回复并保留执行事件');
+    await click(800, 455); await page.keyboard.insertText('返回回复并保留执行事件');
     await until(s => s.remote.acceptance).toBe('返回回复并保留执行事件');
-    await click(450, 633);
+    await click(1050, 545);
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.insertText('repo');
+    await until(s => s.remote.workspace).toBe('repo');
+    await click(670, 600);
+    await until(s => s.remote.agent).toBe('fixture');
+    await click(805, 656);
     await until(s => s.remote.target_worker).toBe(test.chosen.worker.id);
     expect((await state()).remote.workspace).toBe('repo');
     expect((await state()).remote.agent).toBe('fixture');
     await screenshot('create-form');
-    await click(305, 750);
+    await click(665, 692);
     if (retry) {
       await until(s => !!s.remote.state.error).toBe(true);
       expect((await state()).remote.creating).toBe(true);
       expect((await state()).remote.title).toBe(title);
       expect((await state()).remote.prompt).toBe(prompt);
       await screenshot('creation-retry');
-      await click(305, (await state()).remote.state.error ? 788 : 750);
+      await click(665, (await state()).remote.state.error ? 731 : 692);
     }
     await until(s => s.remote.creating).toBe(false);
     await until(s => s.remote.state.detail?.task.title).toBe(title);
@@ -93,9 +108,9 @@ export async function run(database) {
     expect(test.creationAttempts.length).toBe(2);
     expect(test.creationAttempts[0]).toEqual(test.creationAttempts[1]);
     expect((await state()).remote.state.tasks.length).toBe(1);
-    await click(470, 395);
+    await click(815, 400);
     await until(s => s.remote.target_worker).toBe(test.chosen.worker.id);
-    await click(485, 423);
+    await click(848, 428);
     await until(s => s.remote.state.detail?.task.state).toBe('queued');
     await test.assertTarget();
     const worker = test.startWorker();
@@ -105,24 +120,28 @@ export async function run(database) {
     expect(detail.events.some(event => event.kind === 'session_update')).toBe(true);
     await screenshot('completed');
     await test.stop(worker);
-    await click(770, 138);
+    await click(1252, 147);
     await test.frame();
     await create('停止自托管任务', 'wait');
-    await click(470, 395);
-    await click(485, 423);
+    await click(815, 400);
+    await click(848, 428);
     await until(s => s.remote.state.detail?.task.state).toBe('queued');
     test.startWorker();
     await until(s => s.remote.state.detail?.task.state).toBe('running');
     await screenshot('running');
     await until(s => s.remote.state.workers.find(w => w.id === test.chosen.worker.id)?.occupied).toBe(true);
-    await click(307, 373);
+    await click(668, 379);
     await until(s => s.remote.confirm_cancel !== null).toBe(true);
     await screenshot('cancel-confirmation');
-    await click(580, 373);
+    await click(938, 379);
     await until(s => s.remote.state.detail?.task.state).toBe('cancelled');
     await screenshot('cancelled');
-    await click(470, 97); await click(770, 390);
+    await click(58, 842);
+    await click(91, 805);
     await until(s => s.settingsOpen).toBe(true);
+    await waitForStableFrame();
+    await click(331, 312);
+    await waitForStableFrame();
     await screenshot('workers-idle');
     await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('locale-en').click());
     await until(s => s.locale).toBe('en');
@@ -134,14 +153,7 @@ export async function run(database) {
     await page.keyboard.press('Escape'); await until(s => s.settingsOpen).toBe(false); await test.frame();
     await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('remote-tasks').click());
     await test.frame();
-    // Observe the closing animation settle instead of pausing for a guessed duration.
-    let previous;
-    await expect.poll(async () => {
-      const pixels = await page.screenshot({ scale: 'css' });
-      const unchanged = previous?.equals(pixels) ?? false;
-      previous = pixels;
-      return unchanged;
-    }, { timeout: 5000, intervals: [100] }).toBe(true);
+    await waitForStableFrame();
     await screenshot('tasks-narrow');
     expect(test.errors).toEqual([]);
     const final = (await state()).remote;

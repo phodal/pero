@@ -86,7 +86,7 @@ try {
   const title = 'Native creation retry';
   const stopTitle = 'Native cancellation';
   console.log(`Native window: ${bundle}\nConnect as Project client to ${fixture.url}\nDisposable loopback token: ${client.token}`);
-  console.log(`Create a draft titled "${title}" with instructions "Return a fixture result", completion criteria "Retain execution events" and machine "Research machine". Observe the first response failure and retry the retained draft.`);
+  console.log(`Create a draft titled "${title}" with instructions "Return a fixture result" and completion criteria "Retain execution events". Set workspace "repo", choose Agent "fixture", and select "Research machine". Observe the first response failure and retry the retained draft.`);
   await poll(() => creationAttempts.length).toBe(2);
   expect(creationAttempts[0].key).toBeTruthy();
   expect(creationAttempts[1]).toEqual(creationAttempts[0]);
