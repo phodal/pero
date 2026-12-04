@@ -1,10 +1,11 @@
 ---
 kind: issue
-status: open
+status: resolved
 date: 2026-12-04
 github_issue: 306
-github_state: open
+github_state: closed
 github_url: https://github.com/phodal/pero/issues/306
+pull_request: https://github.com/phodal/pero/pull/308
 ---
 
 # Background Bash restores an obsolete working directory after a worktree switch
@@ -29,3 +30,9 @@ the next Bash command to report its directory. On the original revision the
 ordinary background directory change passed and all three transition cases
 failed. With the fix, the ordinary case, enter, exit and return to the original
 path pass.
+
+[PR #308](https://github.com/phodal/pero/pull/308) merged as `3840da3e8`.
+Local Harness race tests passed with Python 3.12, all 42 Bazel test targets
+passed, and the focused regression passed ten race runs. The
+[PR CI run](https://github.com/phodal/pero/actions/runs/47320129811) passed on
+`d14431681`.
