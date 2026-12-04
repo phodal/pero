@@ -42,6 +42,9 @@ func scanCampaign(row pgx.Row) (CampaignRecord, error) {
 		return c, err
 	}
 	c.Plan.TrialCount = len(c.trials)
+	if c.Plan.Mode == campaign.AdaptivePyBaMM {
+		c.Plan.TrialCount = campaign.AdaptiveTrialCount
+	}
 	if c.Plan.Mode == campaign.InputMatrix {
 		inFlight, conv := strconv.Atoi(c.checkerDigest)
 		if conv != nil || inFlight < 1 || inFlight > campaign.MaxInFlight {
@@ -68,10 +71,16 @@ func scanCampaign(row pgx.Row) (CampaignRecord, error) {
 	return c, nil
 }
 
-func (c CampaignRecord) TrialTitles() []string {
-	titles := make([]string, len(c.trials))
-	for i, trial := range c.trials {
-		titles[i] = trial.Task.Title
+func (c CampaignRecord) TrialTitles(choice *campaign.AdaptiveChoice) []string {
+	titles := make([]string, c.Plan.TrialCount)
+	for i := range titles {
+		titles[i] = c.trials[i].Task.Title
+	}
+	if c.Plan.Mode == campaign.AdaptivePyBaMM {
+		titles[1] = "Adaptive follow-up"
+		if choice != nil && choice.InputIndex > 0 && choice.InputIndex < len(c.trials) {
+			titles[1] = c.trials[choice.InputIndex].Task.Title
+		}
 	}
 	return titles
 }
@@ -79,7 +88,7 @@ func (c CampaignRecord) TrialTitles() []string {
 func (c CampaignRecord) MatrixInputs() []string { return c.matrixInputs }
 
 func (c CampaignRecord) CanReview(client *Client) bool {
-	return c.Plan.Mode == campaign.ReviewedPyBaMM && c.runnerID != client.ID
+	return c.Plan.RequiresReview() && c.runnerID != client.ID
 }
 
 type CampaignSummary struct {
@@ -93,7 +102,7 @@ func (s *Store) ListReviewedCampaigns(ctx context.Context, client *Client, proje
 		return nil, ErrNotFound
 	}
 	rows, err := s.pool.Query(ctx, `SELECT id,plan->0->'task'->>'title' FROM research_campaigns
-		WHERE project_id=$1 AND mode=$2 ORDER BY created_at DESC,id DESC LIMIT 50`, project, campaign.ReviewedPyBaMM)
+		WHERE project_id=$1 AND mode IN ($2,$3) ORDER BY created_at DESC,id DESC LIMIT 50`, project, campaign.ReviewedPyBaMM, campaign.AdaptivePyBaMM)
 	if err != nil {
 		return nil, err
 	}
@@ -124,6 +133,17 @@ func (s *Store) AdmitCampaign(ctx context.Context, caller *Client, project, requ
 		if inFlight != 0 || len(trials) != 2 || checker == "" {
 			return CampaignRecord{}, ErrCampaignInput
 		}
+	case campaign.AdaptivePyBaMM:
+		if inFlight != 0 || checker == "" {
+			return CampaignRecord{}, ErrCampaignInput
+		}
+		prompts := make([]string, len(trials))
+		for i, trial := range trials {
+			prompts[i] = trial.Task.Prompt
+		}
+		if !campaign.AdaptiveInputsValid(prompts) {
+			return CampaignRecord{}, ErrCampaignInput
+		}
 	case "":
 		if inFlight != 0 || len(trials) == 0 || len(trials) > campaign.MaxTrials {
 			return CampaignRecord{}, ErrCampaignInput
@@ -137,7 +157,7 @@ func (s *Store) AdmitCampaign(ctx context.Context, caller *Client, project, requ
 			strings.ContainsRune(trial.WorkerID, 0) || utf8.RuneCountInString(trial.WorkerID) > 128 {
 			return CampaignRecord{}, ErrCampaignInput
 		}
-		if mode == campaign.ReviewedPyBaMM && (trial.Task.AgentID != "pybamm-sweep-v1" || trial.WorkerID == "") {
+		if (campaign.PlanRef{Mode: mode}).RequiresReview() && (trial.Task.AgentID != "pybamm-sweep-v1" || trial.WorkerID == "") {
 			return CampaignRecord{}, ErrCampaignInput
 		}
 	}
@@ -187,13 +207,13 @@ func (s *Store) CampaignTrial(ctx context.Context, runner *Client, cmd campaign.
 	if err != nil {
 		return observation, err
 	}
-	if cmd.Index < 0 || cmd.Index >= len(c.trials) {
+	if cmd.Index < 0 || cmd.Index >= c.Plan.TrialCount {
 		return observation, ErrCampaignInput
 	}
 	if cmd.Action != campaign.Ensure && cmd.Action != campaign.Observe && cmd.Action != campaign.Cancel {
 		return observation, ErrCampaignInput
 	}
-	if c.Plan.Mode == campaign.ReviewedPyBaMM && cmd.Operation != "" {
+	if c.Plan.RequiresReview() && cmd.Operation != "" {
 		return observation, ErrCampaignInput
 	}
 	observation.CancelRequested = c.CancelRequested
@@ -208,22 +228,15 @@ func (s *Store) CampaignTrial(ctx context.Context, runner *Client, cmd campaign.
 	if err != nil {
 		return observation, err
 	}
-	if c.Plan.Mode == campaign.ReviewedPyBaMM && cmd.Index == 1 && cmd.Action == campaign.Ensure {
-		first, err := readVerification(s.pool.QueryRow(ctx, `SELECT observed FROM campaign_verifications
-			WHERE campaign_id=$1 AND trial_index=0`, c.Plan.ID))
-		if err != nil {
-			return observation, err
-		}
-		predecessor, approved := first.ApprovedPredecessor(c.Plan, c.Decision)
-		if !approved {
-			return observation, ErrConflict
-		}
-		op.verifiedPredecessor = &predecessor
-	}
 	var receipt TrialReceipt
 	switch cmd.Action {
 	case campaign.Ensure:
-		receipt, err = s.EnsureTrialRun(ctx, op, c.trials[cmd.Index])
+		input, predecessor, selectionErr := s.campaignTrialInput(ctx, c, cmd.Index)
+		if selectionErr != nil {
+			return observation, selectionErr
+		}
+		op.verifiedPredecessor = predecessor
+		receipt, err = s.EnsureTrialRun(ctx, op, input)
 	case campaign.Observe:
 		receipt, err = s.TrialReceipt(ctx, op)
 	case campaign.Cancel:
@@ -267,8 +280,8 @@ func (s *Store) FinishCampaign(ctx context.Context, runner *Client, id string, r
 	}
 	var same bool
 	err = s.pool.QueryRow(ctx, `UPDATE research_campaigns SET result=COALESCE(result,$4::jsonb)
-		WHERE id=$1 AND runner_id=$2 AND project_id=ANY($3) AND project_id=$5 AND plan_digest=$6 AND jsonb_array_length(plan)=$7
-		RETURNING result=$4::jsonb`, id, runner.ID, runner.Projects, data, result.Plan.Project, result.Plan.Digest, result.Plan.TrialCount).Scan(&same)
+		WHERE id=$1 AND runner_id=$2 AND project_id=ANY($3) AND project_id=$5 AND plan_digest=$6 AND jsonb_array_length(plan)=$7 AND mode=$8
+		RETURNING result=$4::jsonb`, id, runner.ID, runner.Projects, data, result.Plan.Project, result.Plan.Digest, result.Plan.FrozenInputCount(), result.Plan.Mode).Scan(&same)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}

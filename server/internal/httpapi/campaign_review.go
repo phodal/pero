@@ -18,8 +18,10 @@ import (
 	"github.com/phodal/pero/server/internal/store"
 )
 
+const adaptiveChecker = "campaign_adaptive_check.py"
+
 type PyBaMMVerifier struct {
-	python, root, digest string
+	python, root, digest, adaptiveDigest string
 }
 
 func NewPyBaMMVerifier(python, root string) (*PyBaMMVerifier, error) {
@@ -27,14 +29,23 @@ func NewPyBaMMVerifier(python, root string) (*PyBaMMVerifier, error) {
 		return nil, errors.New("configure absolute Python and PyBaMM method paths")
 	}
 	v := &PyBaMMVerifier{python: python, root: root}
-	digest, err := v.bundleDigest()
+	digest, err := v.bundleDigest(false)
+	if err != nil {
+		return nil, err
+	}
 	v.digest = digest
-	return v, err
+	// Older deployed method directories can still verify their existing campaigns.
+	v.adaptiveDigest, _ = v.bundleDigest(true)
+	return v, nil
 }
 
-func (v *PyBaMMVerifier) bundleDigest() (string, error) {
+func (v *PyBaMMVerifier) bundleDigest(adaptive bool) (string, error) {
 	h := sha256.New()
-	for _, name := range []string{"campaign_check.py", "dispatch.py", "check.py", "contract.py", "bundle.py", "manifest.json", "requirements.lock", "run.py", "reference.jsonl"} {
+	names := []string{"campaign_check.py", "dispatch.py", "check.py", "contract.py", "bundle.py", "manifest.json", "requirements.lock", "run.py", "reference.jsonl"}
+	if adaptive {
+		names = append(names, adaptiveChecker)
+	}
+	for _, name := range names {
 		data, err := os.ReadFile(filepath.Join(v.root, name))
 		if err != nil {
 			return "", err
@@ -65,7 +76,8 @@ func (a *API) verifyCampaign(w http.ResponseWriter, r *http.Request) {
 		respond(w, 503, map[string]string{"error": "frozen PyBaMM checker is unavailable"})
 		return
 	}
-	digest, err := v.bundleDigest()
+	adaptive := candidate.Plan.Mode == campaign.AdaptivePyBaMM
+	digest, err := v.bundleDigest(adaptive)
 	if err != nil || digest != candidate.CheckerDigest {
 		respond(w, 503, map[string]string{"error": "frozen PyBaMM checker bundle is unavailable"})
 		return
@@ -79,7 +91,11 @@ func (a *API) verifyCampaign(w http.ResponseWriter, r *http.Request) {
 		failure(w, err)
 		return
 	}
-	command := exec.CommandContext(ctx, v.python, "-B", filepath.Join(v.root, "campaign_check.py"))
+	script := "campaign_check.py"
+	if adaptive {
+		script = adaptiveChecker
+	}
+	command := exec.CommandContext(ctx, v.python, "-B", filepath.Join(v.root, script))
 	command.Stdin = bytes.NewReader(input)
 	command.Env = []string{"PYTHONNOUSERSITE=1"}
 	output, err := command.Output()

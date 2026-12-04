@@ -35,7 +35,7 @@ func Workflow(ctx workflow.Context, input WorkflowInput) (campaign.Progress, err
 	cancel := workflow.GetSignalChannel(ctx, CancelSignal)
 	name := WorkflowName
 	var ready workflow.Channel
-	if state.Plan.Mode == campaign.ReviewedPyBaMM {
+	if state.Plan.RequiresReview() {
 		name = ReviewWorkflowName
 		ready = workflow.NewBufferedChannel(ctx, 1)
 		if err := registerReview(ctx, &state, ready); err != nil {

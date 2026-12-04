@@ -33,14 +33,38 @@ func readVerification(row pgx.Row) (*campaign.ReviewedEvidence, error) {
 	return &observed, nil
 }
 
+// campaignTrialInput resolves the frozen input and its evidence-bound approval
+// for both dispatch and the independent checker of the dispatched Run.
+func (s *Store) campaignTrialInput(ctx context.Context, c CampaignRecord, index int) (TrialInput, *campaign.VerifiedPredecessor, error) {
+	if index != 1 || !c.Plan.RequiresReview() {
+		return c.trials[index], nil, nil
+	}
+	first, err := readVerification(s.pool.QueryRow(ctx, `SELECT observed FROM campaign_verifications
+		WHERE campaign_id=$1 AND trial_index=0`, c.Plan.ID))
+	if err != nil {
+		return TrialInput{}, nil, err
+	}
+	predecessor, approved := first.ApprovedPredecessor(c.Plan, c.Decision)
+	if !approved {
+		return TrialInput{}, nil, ErrConflict
+	}
+	if c.Plan.Mode == campaign.AdaptivePyBaMM {
+		if first.AdaptiveChoice == nil {
+			return TrialInput{}, nil, ErrConflict
+		}
+		index = first.AdaptiveChoice.InputIndex
+	}
+	return c.trials[index], &predecessor, nil
+}
+
 func (s *Store) CampaignCandidate(ctx context.Context, runner *Client, id string, index int) (CampaignCandidate, *campaign.ReviewedEvidence, error) {
 	var candidate CampaignCandidate
 	c, err := scanCampaign(s.pool.QueryRow(ctx, `SELECT `+campaignColumns+` FROM research_campaigns
-		WHERE id=$1 AND runner_id=$2 AND project_id=ANY($3) AND mode=$4`, id, runner.ID, runner.Projects, campaign.ReviewedPyBaMM))
+		WHERE id=$1 AND runner_id=$2 AND project_id=ANY($3) AND mode IN ($4,$5)`, id, runner.ID, runner.Projects, campaign.ReviewedPyBaMM, campaign.AdaptivePyBaMM))
 	if err != nil {
 		return candidate, nil, err
 	}
-	if index < 0 || index >= len(c.trials) {
+	if index < 0 || index >= c.Plan.TrialCount {
 		return candidate, nil, ErrCampaignInput
 	}
 	prior, err := readVerification(s.pool.QueryRow(ctx, `SELECT observed FROM campaign_verifications WHERE campaign_id=$1 AND trial_index=$2`, id, index))
@@ -66,8 +90,12 @@ func (s *Store) CampaignCandidate(ctx context.Context, runner *Client, id string
 	if run.Status != "succeeded" {
 		return candidate, nil, ErrConflict
 	}
+	input, _, err := s.campaignTrialInput(ctx, c, index)
+	if err != nil {
+		return candidate, nil, err
+	}
 	tail, err := s.Events(ctx, run.ID)
-	return CampaignCandidate{Plan: c.Plan, Index: index, Trial: c.trials[index], Run: run, Events: tail, CheckerDigest: c.checkerDigest}, nil, err
+	return CampaignCandidate{Plan: c.Plan, Index: index, Trial: input, Run: run, Events: tail, CheckerDigest: c.checkerDigest}, nil, err
 }
 
 func (s *Store) RecordCampaignVerification(ctx context.Context, candidate CampaignCandidate, verification campaign.Verification) (*campaign.ReviewedEvidence, error) {
@@ -78,7 +106,11 @@ func (s *Store) RecordCampaignVerification(ctx context.Context, candidate Campai
 	}
 	evidence.Digest = digest
 	observed := campaign.ReviewedEvidence{Evidence: evidence}
-	if candidate.Index == 0 && evidence.Status == "consistent" {
+	if candidate.Index == 0 && candidate.Plan.Mode == campaign.AdaptivePyBaMM {
+		observed.AdaptiveChoice = evidence.ChooseAdaptiveTrial()
+	}
+	if candidate.Index == 0 && evidence.Status == "consistent" &&
+		(candidate.Plan.Mode != campaign.AdaptivePyBaMM || observed.AdaptiveChoice != nil) {
 		observed.Gate = &campaign.ReviewGate{ID: candidate.Plan.ID + "-round-1", PlanDigest: candidate.Plan.Digest,
 			EvidenceDigest: digest, ExpiresAt: time.Now().UTC().Add(campaign.ReviewWindow)}
 	}
