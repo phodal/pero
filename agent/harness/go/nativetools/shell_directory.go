@@ -19,25 +19,30 @@ func WithSessionWorkingDirectory(ctx context.Context) context.Context {
 	return context.WithValue(ctx, sessionWorkingDirectoryKey{}, true)
 }
 
+type rememberedShellDirectory struct {
+	selection harness.WorkingDirectorySelection
+	path      string
+}
+
 // Explicit invocation paths are session-relative and do not inherit or mutate
-// the interactive directory. The executor still owns directory admission.
-func (s *shellTasks) directoryForCommand(ctx context.Context, agent *harness.Agent, requested string) (string, bool) {
-	workspace := agent.Session().WorkingDirectory()
+// the interactive directory. A nil selection means there is nothing to remember.
+func (s *shellTasks) directoryForCommand(ctx context.Context, agent *harness.Agent, requested string) (string, *harness.WorkingDirectorySelection) {
+	selection := agent.Session().WorkingDirectorySelection()
 	if anchored, _ := ctx.Value(sessionWorkingDirectoryKey{}).(bool); anchored {
-		return workspace, false
+		return selection.Path, nil
 	}
 	if requested != "" {
 		if !filepath.IsAbs(requested) {
-			requested = filepath.Join(workspace, requested)
+			requested = filepath.Join(selection.Path, requested)
 		}
-		return requested, false
+		return requested, nil
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if saved := s.shellCWD[agent.ID()]; saved != "" {
-		return saved, true
+	if saved, ok := s.shellCWD[agent.ID()]; ok && saved.selection == selection {
+		return saved.path, &selection
 	}
-	return workspace, true
+	return selection.Path, &selection
 }
 
 func commandWithDirectoryMarker(shellPath, command, outputFile string) (string, string) {
@@ -56,12 +61,12 @@ func quoteShell(value string) string {
 	return "'" + strings.ReplaceAll(value, "'", `'"'"'`) + "'"
 }
 
-func (s *shellTasks) observeShellDirectory(task *shellTask, old string) {
+func (s *shellTasks) observeShellDirectory(task *shellTask, old string, selection harness.WorkingDirectorySelection) {
 	if s == nil || task == nil || task.pwdMarker == "" || task.parent == nil {
 		return
 	}
 	// A replaced pathname no longer identifies the original sidecar or cwd.
-	if err := task.executor.CheckCWD(task.parent.Session().WorkingDirectory()); err != nil {
+	if err := task.executor.CheckCWD(selection.Path); err != nil {
 		return
 	}
 	data, err := os.ReadFile(task.pwdMarker)
@@ -88,7 +93,11 @@ func (s *shellTasks) observeShellDirectory(task *shellTask, old string) {
 		return
 	}
 	s.mu.Lock()
-	s.shellCWD[task.parent.ID()] = nextResolved
+	if task.parent.Session().WorkingDirectorySelection() != selection {
+		s.mu.Unlock()
+		return
+	}
+	s.shellCWD[task.parent.ID()] = rememberedShellDirectory{selection: selection, path: nextResolved}
 	s.mu.Unlock()
 	if s.onDirectory != nil {
 		s.onDirectory(task.parent, oldResolved, nextResolved)

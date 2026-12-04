@@ -300,11 +300,6 @@ func (owner *rootWorktrees) transition(ctx context.Context, agent *harness.Agent
 	if _, err := agent.Session().Append("working-directory/change", rootWorktreeTransition{CWD: cwd, Lease: &lease}); err != nil {
 		return err
 	}
-	if owner.app.background != nil {
-		owner.app.background.mu.Lock()
-		delete(owner.app.background.shellCWD, agent.ID())
-		owner.app.background.mu.Unlock()
-	}
 	return agent.Session().Flush(ctx)
 }
 

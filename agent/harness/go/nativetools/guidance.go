@@ -23,11 +23,7 @@ func mountNativeGuidance(ctx context.Context, h *harness.Harness, app *App, shel
 					name, cwd := "shell", workspace
 					if bash && app.background != nil {
 						name = "Bash"
-						app.background.mu.Lock()
-						if saved := app.background.shellCWD[agent.ID()]; saved != "" {
-							cwd = saved
-						}
-						app.background.mu.Unlock()
+						cwd, _ = app.background.directoryForCommand(context.Background(), agent, "")
 					}
 					parts = append(parts, fmt.Sprintf("%s default working directory: %q.", name, cwd))
 				}
