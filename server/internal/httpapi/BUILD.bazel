@@ -150,6 +150,7 @@ go_test(
         "desktop_connector_test.go",
         "github_test.go",
         "integration_test.go",
+        "dataset_analysis_test.go",
         "production_paper_test.go",
         "research_dispatch_test.go",
         "run_observe_store_test.go",
