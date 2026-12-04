@@ -209,13 +209,13 @@ func failure(w http.ResponseWriter, err error) {
 	case errors.Is(err, store.ErrNotFound):
 		status = 404
 		message = err.Error()
-	case errors.Is(err, runconversation.ErrInvalid), errors.Is(err, toolapproval.ErrInvalid), errors.Is(err, store.ErrContributionInput), errors.Is(err, store.ErrEnrollmentInput), errors.Is(err, store.ErrTaskInput), errors.Is(err, store.ErrRunReconciliationInput), errors.Is(err, store.ErrCampaignInput), errors.Is(err, store.ErrDeliveryInput), errors.Is(err, store.ErrComputePolicy):
+	case errors.Is(err, runconversation.ErrInvalid), errors.Is(err, toolapproval.ErrInvalid), errors.Is(err, store.ErrContributionInput), errors.Is(err, store.ErrEnrollmentInput), errors.Is(err, store.ErrTaskInput), errors.Is(err, store.ErrRunReconciliationInput), errors.Is(err, store.ErrCampaignInput), errors.Is(err, store.ErrDeliveryInput), errors.Is(err, store.ErrComputePolicy), errors.Is(err, store.ErrDatasetAnalysisInput):
 		status = 400
 		message = err.Error()
 	case errors.Is(err, store.ErrForbidden):
 		status = 403
 		message = err.Error()
-	case errors.Is(err, runconversation.ErrConflict), errors.Is(err, toolapproval.ErrConflict), errors.Is(err, store.ErrConflict), errors.Is(err, store.ErrLease), errors.Is(err, store.ErrWorkerIneligible), errors.Is(err, store.ErrVerificationTarget), errors.Is(err, store.ErrQuotaUnknown), errors.Is(err, store.ErrDataLocality):
+	case errors.Is(err, runconversation.ErrConflict), errors.Is(err, toolapproval.ErrConflict), errors.Is(err, store.ErrConflict), errors.Is(err, store.ErrLease), errors.Is(err, store.ErrWorkerIneligible), errors.Is(err, store.ErrVerificationTarget), errors.Is(err, store.ErrQuotaUnknown), errors.Is(err, store.ErrDataLocality), errors.Is(err, store.ErrDatasetAnalysisDisabled):
 		status = 409
 		message = err.Error()
 	case errors.Is(err, context.DeadlineExceeded):

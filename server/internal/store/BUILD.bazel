@@ -10,6 +10,7 @@ go_library(
         "clients.go",
         "metal_evidence.go",
         "project_compute.go",
+        "dataset_analysis.go",
         "project_sources.go",
         "artifacts.go",
         "artifact_objects.go",
