@@ -470,10 +470,45 @@ and run `tests/e2e/self-hosted-machines.mjs`. Receipts and screenshots remain
 local. The runs used loopback services, scoped tokens and deterministic ACP
 responses.
 
-The published set passed with its matching control plane. Keep #223 open for
-the control-plane upgrade path with installed v0.1.0 clients. Resolve the
-observation contract or establish the minimum supported Desktop release and
-verify that release against the control plane selected for rollout.
+The published set passed with its matching control plane. Its upgrade
+compatibility is recorded in the v0.1.3 verification below.
 
+## 2026-12-04 — Desktop-first Worker compatibility (#223)
+
+[Pero v0.1.3][pero-v013] published from tag commit
+`396d769bb6113d66677cd562552e3af3534f9ceb` in [release run 47302923485][release-47302923485].
+The workflow validated all five archive manifests, verified the aggregate
+SHA256SUMS and smoke-tested the Desktop packages on their native runners.
+The two downloaded macOS DMGs and the standalone Linux Worker matched the
+public checksum list. Both Apps were copied from read-only mounts and passed
+strict signature verification. The repository installer installed the Worker
+on Ubuntu 24.04 x86_64, and its executable hash matched the archived binary.
+
+Both installed v0.1.3 macOS clients passed the same creation, lost-response
+retry, specific Worker, execution progress and cancellation checks against each
+of these isolated deployments:
+
+| Control plane | Standalone Worker | Electron | Native |
+| --- | --- | --- | --- |
+| v0.1.0 (`fe5d08c82`) | Published v0.1.0 Linux x64 | Passed | Passed |
+| Master (`08ca78d83`) | Published v0.1.3 Linux x64 | Passed | Passed |
+
+The scenarios selected the registered `repo` workspace and `fixture` Agent
+before choosing a compatible machine. In each deployment the clients displayed
+Worker observation, excluded the incompatible Worker from selection and
+retained the explicit target through dispatch. The compatible spare could not claim the Run.
+Both Electron runs reported zero page errors. Native reached Agent done and
+Stopped, with 15 success events and 5 or 8 cancellation events. The full Go race
+suite passed with PostgreSQL. It covers the original closed-schema identity
+response and the explicit observed response used by v0.1.3.
+
+For this control-plane upgrade, install Desktop **v0.1.3 or later first**.
+The explicit `view=observed` request works against both tested control planes;
+the v0.1.0 Desktop uses the identity-only request on the newer one. This is
+standalone release acceptance with scoped local clients and deterministic ACP
+responses. Hosted deployment remains separate.
+
+[pero-v013]: https://github.com/phodal/pero/releases/tag/v0.1.3
+[release-47302923485]: https://github.com/phodal/pero/actions/runs/47302923485
 [pero-v010]: https://github.com/phodal/pero/releases/tag/v0.1.0
 [worker-284]: https://github.com/phodal/pero/pull/284

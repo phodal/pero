@@ -1,9 +1,9 @@
 ---
 kind: feature
-status: open
+status: resolved
 date: 2026-11-13
 github_issue: 223
-github_state: open
+github_state: closed
 github_url: https://github.com/phodal/pero/issues/223
 related: https://github.com/phodal/pero/issues/219
 pull_request: https://github.com/phodal/pero/pull/224
@@ -27,7 +27,7 @@ Reuse the existing GPUI task form/detail and Worker page plus Electron/Native ad
 - [x] Locally built macOS arm64 Native DMG, installed copy and bundled Worker.
 - [x] Public v0.1.0 Electron and Native installation acceptance with the standalone Linux Worker and matching control plane.
 - [x] Closed-schema Electron `v0.1.0-dev.20261112` listing and enrollment contract on the current control plane ([#284](https://github.com/phodal/pero/pull/284)).
-- [ ] Verify the control-plane upgrade path for installed v0.1.0 clients, which lose Worker presence and capability defaults on current `master`.
+- [x] Verify the Desktop-first upgrade path with public v0.1.3 clients against both the v0.1.0 and newer control planes.
 - [x] Real Desktop creation, target selection, progress and cancellation; inspect light/dark/narrow states.
 
 ## Implementation and verification
@@ -101,3 +101,14 @@ machines by name, but selection no longer supplied the registered workspace
 and Agent. The identity-only default that preserves the older preview client
 omits those fields and presence. Keep this issue open for the version transition
 and see the [release verification record](../fitness/remote-dispatch-verification.md#2026-12-02--public-v010-task-acceptance-223).
+
+## Public v0.1.3 upgrade acceptance — 2026-12-04
+
+The [v0.1.3 release](https://github.com/phodal/pero/releases/tag/v0.1.3)
+restores Worker observation through the explicit observed view. The published
+Electron and Native macOS clients passed creation, retry, target selection,
+progress and cancellation against both the v0.1.0 and newer control planes
+using the respective public Linux Workers. Upgrade Desktop to v0.1.3 first.
+The v0.1.0 Desktop retains the identity-only response on the newer server to
+preserve the closed-schema contract shared by the older preview. See the
+[upgrade acceptance](../fitness/remote-dispatch-verification.md#2026-12-04--desktop-first-worker-compatibility-223).
