@@ -1,11 +1,12 @@
 ---
 kind: issue
-status: open
+status: resolved
 date: 2026-12-04
 github_issue: 309
-github_state: open
+github_state: closed
 github_url: https://github.com/phodal/pero/issues/309
 related: https://github.com/phodal/pero/issues/249
+pull_request: https://github.com/phodal/pero/pull/313
 ---
 
 # Compute P2 — choose the next experiment from verified results

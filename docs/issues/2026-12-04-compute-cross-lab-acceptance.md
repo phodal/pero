@@ -1,14 +1,18 @@
 ---
 kind: issue
-status: open
+status: closed
 date: 2026-12-04
 github_issue: 311
-github_state: open
+github_state: closed
 github_url: https://github.com/phodal/pero/issues/311
 related: https://github.com/phodal/pero/issues/249
 ---
 
 # Compute P2 — validate authorized execution across two labs
+
+## Disposition on 2026-12-04
+
+Closed as not planned because two independently operated and authorized lab Workers are unavailable for live acceptance. The existing local PostgreSQL admission, quota and data-locality evidence remains in the [first-delivery verification](https://github.com/phodal/pero/blob/master/docs/fitness/compute-249.md).
 
 ## Goal
 

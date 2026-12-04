@@ -1,11 +1,12 @@
 ---
 kind: issue
-status: open
+status: resolved
 date: 2026-12-04
 github_issue: 310
-github_state: open
+github_state: closed
 github_url: https://github.com/phodal/pero/issues/310
 related: https://github.com/phodal/pero/issues/249
+pull_request: https://github.com/phodal/pero/pull/314
 ---
 
 # Compute P2 — start shared analysis from an authorized dataset version

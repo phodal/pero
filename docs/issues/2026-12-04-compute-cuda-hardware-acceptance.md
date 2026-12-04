@@ -1,14 +1,18 @@
 ---
 kind: issue
-status: open
+status: closed
 date: 2026-12-04
 github_issue: 312
-github_state: open
+github_state: closed
 github_url: https://github.com/phodal/pero/issues/312
 related: https://github.com/phodal/pero/issues/249
 ---
 
 # Compute acceptance — run a pinned workload on a physical CUDA GPU
+
+## Disposition on 2026-12-04
+
+Closed as not planned because a physical NVIDIA CUDA Worker is unavailable for live acceptance. The existing claim-matching and Apple Metal results remain in the [first-delivery verification](https://github.com/phodal/pero/blob/master/docs/fitness/compute-249.md).
 
 ## Goal
 
