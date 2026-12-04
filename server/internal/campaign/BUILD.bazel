@@ -2,7 +2,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
     name = "campaign",
-    srcs = ["campaign.go", "matrix.go", "review.go"],
+    srcs = ["adaptive.go", "campaign.go", "matrix.go", "review.go"],
     importpath = "github.com/phodal/pero/server/internal/campaign",
     visibility = ["//server:__subpackages__"],
     deps = ["//server/internal/runref"],
@@ -10,7 +10,7 @@ go_library(
 
 go_test(
     name = "campaign_test",
-    srcs = ["campaign_test.go", "matrix_test.go"],
+    srcs = ["adaptive_test.go", "campaign_test.go", "matrix_test.go"],
     embed = [":campaign"],
     deps = ["//server/internal/runref"],
 )

@@ -92,16 +92,17 @@ const (
 )
 
 type Progress struct {
-	Plan            PlanRef     `json:"plan"`
-	Phase           Phase       `json:"phase"`
-	Outcome         Outcome     `json:"outcome,omitempty"`
-	Trials          []Trial     `json:"trials"`
-	Current         int         `json:"current"`
-	CancelRequested bool        `json:"cancel_requested"`
-	Evidence        []Evidence  `json:"evidence,omitempty"`
-	Gate            *ReviewGate `json:"review_gate,omitempty"`
-	Decision        *Decision   `json:"decision,omitempty"`
-	Matrix          *Matrix     `json:"matrix,omitempty"`
+	Plan            PlanRef         `json:"plan"`
+	Phase           Phase           `json:"phase"`
+	Outcome         Outcome         `json:"outcome,omitempty"`
+	Trials          []Trial         `json:"trials"`
+	Current         int             `json:"current"`
+	CancelRequested bool            `json:"cancel_requested"`
+	Evidence        []Evidence      `json:"evidence,omitempty"`
+	Gate            *ReviewGate     `json:"review_gate,omitempty"`
+	Decision        *Decision       `json:"decision,omitempty"`
+	Matrix          *Matrix         `json:"matrix,omitempty"`
+	AdaptiveChoice  *AdaptiveChoice `json:"adaptive_choice,omitempty"`
 }
 
 func Start(plan PlanRef) Progress {
@@ -145,7 +146,7 @@ func (p *Progress) Record(trial Trial) {
 			p.Phase = Cancelling
 		}
 	case Succeeded, Failed, Cancelled, Reconciled, Rejected:
-		if p.Plan.Mode == ReviewedPyBaMM && trial.Status == Succeeded && !p.CancelRequested {
+		if p.Plan.RequiresReview() && trial.Status == Succeeded && !p.CancelRequested {
 			p.Phase = Verifying
 			return
 		}
