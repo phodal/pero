@@ -45,5 +45,8 @@ passed the executed App checks. Its Native Shell job was canceled and the gate
 failed. [Scheduled full CI](https://github.com/phodal/pero/actions/runs/47195220362)
 also failed. The release changelog fix is on master in `4b97864d2`. The original
 [tagged publish](https://github.com/phodal/pero/actions/runs/46853198210)
-still shows failure, and GitHub Releases has no v0.1.3 entry. Publication
-verification remains open.
+retains its failed attempt. [Release run 47302923485](https://github.com/phodal/pero/actions/runs/47302923485)
+used the same tag commit and the fixed release workflow on master. All five
+packages, combined checksums and notes passed. [v0.1.3](https://github.com/phodal/pero/releases/tag/v0.1.3)
+published successfully. This tracker remains open for the scheduled CI failures
+recorded above.
