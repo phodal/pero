@@ -120,7 +120,7 @@ Receipts and actual light/dark/narrow/fold screenshots remain under
 
 ## Actual Markdown/search navigation
 
-`tests/e2e/reader-navigation.mjs` passes on the real hidden Desktop: a heading
+In the earlier Desktop run, `tests/e2e/reader-navigation.mjs` passed: a heading
 link scrolls to its target, opening Source selects that heading, and an actual
 rendered drag hands its exact 3..11 byte range to Source and back. Canceling a
 Source gesture then clearing selection cannot resurrect the old range. Kit
@@ -133,6 +133,10 @@ match painting/navigation. One Enter advances once and Shift+Enter reverses;
 the reader consumes its focused search action so browser beforeinput cannot
 cause a second navigation. Invalid regex is recoverable. Dark and narrow search/
 error screenshots are in `test-results/reader-navigation/`; page errors are empty.
+
+On 2026-12-02 the suite failed at its first reader assertion because its document
+opening step still used the removed shortcut. See the
+[Desktop E2E incident](../issues/2026-12-02-stale-e2e-open-file-suites.md).
 
 ## Earlier boundaries before the pane and EditContext pass
 

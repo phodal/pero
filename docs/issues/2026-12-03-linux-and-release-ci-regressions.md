@@ -33,3 +33,17 @@ board check saw a board update from B and sent a prompt on A before B's turn
 released the shared workspace. Host correctly rejected the overlap. The
 fixture still reads B's board while A is selected but now waits for B's
 `turn_finished` receipt before prompting A. No runtime lease rule changed.
+
+## Hosted status on 2026-12-04
+
+The [post-merge push CI run](https://github.com/phodal/pero/actions/runs/47083827161)
+passed on `577bc11bc`, including the frozen Bazel checks and Linux core checks.
+The Bazel failure belongs to the existing
+[lockfile tracker](2026-10-29-master-build-lockfiles.md).
+The [scheduled Linux run](https://github.com/phodal/pero/actions/runs/47195573313)
+passed the executed App checks. Its Native Shell job was canceled and the gate
+failed. [Scheduled full CI](https://github.com/phodal/pero/actions/runs/47195220362)
+also failed. The release changelog fix is on master in `4b97864d2`. The original
+[tagged publish](https://github.com/phodal/pero/actions/runs/46853198210)
+still shows failure, and GitHub Releases has no v0.1.3 entry. Publication
+verification remains open.

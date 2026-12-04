@@ -1,6 +1,6 @@
 ---
 kind: incident
-status: open
+status: resolved
 ---
 
 # Native App paste breaks the Wasm workbench build
@@ -40,7 +40,10 @@ gpui-kit `ec89cfc36404667b7947aeb3d40b1c2859d729dd`:
 - `git diff --check` passes. No dependency lock, CI workflow or clipboard
   implementation changed.
 
-This is an L0 compile fix, not a new browser/desktop clipboard acceptance
-claim. Release optimization, wasm-bindgen packaging, Pages deployment and
-native desktop interaction have not been rerun locally. Keep this incident
-open until the published revision passes the Pages build.
+## Hosted verification
+
+The fix (`fb27a8318`) is on master. On `577bc11bc`,
+[Pages run 47086973654](https://github.com/phodal/pero/actions/runs/47086973654)
+built the release Wasm workbench, uploaded the Pages artifact and deployed it.
+This closes the Wasm compilation incident. Interactive clipboard behavior in
+a browser or a native window is outside this build check.

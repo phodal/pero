@@ -11,10 +11,14 @@ date: 2026-12-02
 Ten Playwright suites in `tests/e2e/` open a document by clicking the workbench
 and pressing `Meta+o`/`Control+o`, with the Electron dialog stubbed:
 
-- `reader-navigation.mjs`, `wide-content.mjs`, `file-documents.mjs`,
+- `reader-navigation.mjs`, `file-documents.mjs`,
   `save-as.mjs`, `recent-content.mjs`, `legacy-file-draft.mjs`,
   `workspace-close.mjs`, `workspace-window-close.mjs`,
-  `workspace-recovery.mjs`, `workspace-file-references.mjs`.
+  `workspace-recovery.mjs`, `workspace-file-references.mjs`,
+  `zed-content-parity.mjs`.
+
+`wide-content.mjs` opens its content through the ACP fixture and the tool-result
+view. Its entry point is outside this incident.
 
 That key binding no longer exists. `4455054d6 refactor(workspace): remove
 general file editing entry points` (2026-10-30) deleted
@@ -30,8 +34,8 @@ node tests/e2e/reader-navigation.mjs
 # Expected: true / Received: undefined  (reader().markdown)
 ```
 
-`docs/fitness/content-reader.md` ("Actual Markdown/search navigation") still
-states that `reader-navigation.mjs` passes, so the fitness record is stale too.
+The [content reader verification record](../fitness/content-reader.md#actual-markdownsearch-navigation)
+keeps the earlier passing receipt and points here for the current failure.
 
 ## Why it went unnoticed
 
