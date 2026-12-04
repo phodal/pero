@@ -63,9 +63,10 @@ model AcceleratorObservation {
   driver?: string | null;
   ...Closed;
 }
-model DataResidence { project: Id; version: Id; ...Closed }
+@pattern("^[a-f0-9]{64}$") scalar DatasetSHA256 extends string;
+model DataResidence { project: Id; version: Id; sha256?: DatasetSHA256; ...Closed }
 model RunSharing { data?: DataResidence; ...Closed }
-model DatasetPlacement { version: Id; worker_id: Id; workspace_key: Id; ...Closed }
+model DatasetPlacement { version: Id; worker_id: Id; workspace_key: Id; sha256?: DatasetSHA256; ...Closed }
 model ProjectComputePolicy {
   @minValue(0) quota: int32;
   @maxItems(256) datasets?: DatasetPlacement[];

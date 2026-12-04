@@ -55,6 +55,7 @@ export type RemoteProtocol1 =
   | ErrorResponse;
 export type Id = string;
 export type AcceleratorBackend = "cuda" | "metal" | "rocm";
+export type DatasetSHA256 = string;
 export type TaskStatus = "draft" | RunStatus;
 export type RunStatus = "queued" | "running" | "cancel_requested" | "succeeded" | "failed" | "cancelled" | "reconcile";
 export type ArtifactPhase = "reserved" | "collecting" | "committed";
@@ -106,6 +107,7 @@ export interface RunSharing {
 export interface DataResidence {
   project: Id;
   version: Id;
+  sha256?: DatasetSHA256;
 }
 export interface Task {
   title: string;
@@ -378,6 +380,7 @@ export interface DatasetPlacement {
   version: Id;
   worker_id: Id;
   workspace_key: Id;
+  sha256?: DatasetSHA256;
 }
 export interface LeaseIdentity {
   generation: number;
