@@ -37,6 +37,9 @@ func (spec Spec) Validate() error {
 		spec.Accelerator == nil || spec.Accelerator.Backend != "metal" || spec.Accelerator.MemoryMiB != 4096) {
 		return ErrTaskInput
 	}
+	if spec.AgentID == datasetCSVAgent && !spec.validDatasetAnalysisTask() {
+		return ErrTaskInput
+	}
 	if spec.Sharing != nil && spec.Sharing.Data != nil && !spec.Sharing.Data.belongsTo(spec.ProjectID) {
 		return ErrTaskInput
 	}

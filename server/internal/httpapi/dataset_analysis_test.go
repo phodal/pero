@@ -1,0 +1,247 @@
+package httpapi_test
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/phodal/pero/server/internal/httpapi"
+	"github.com/phodal/pero/server/internal/store"
+)
+
+func TestDatasetArrivalStartsSharedAnalysis(t *testing.T) {
+	const operator = "test-operator"
+	dsn := testAPIDatabase(t)
+	startAPI := func() (*httptest.Server, *store.Store) {
+		db, err := store.Open(context.Background(), dsn, time.Minute)
+		if err != nil {
+			t.Fatal(err)
+		}
+		server := httptest.NewServer(httpapi.Handler(db, operator))
+		t.Cleanup(func() { server.Close(); db.Close() })
+		return server, db
+	}
+	server, db := startAPI()
+	credential := func(project string) string {
+		return parse[struct {
+			Token string `json:"token"`
+		}](t, request(t, server, "POST", "/api/v1/clients", operator,
+			map[string]any{"name": "dataset publisher", "projects": []string{project}}, "", 201)).Token
+	}
+	publisher, reader, outsider := credential("lab"), credential("lab"), credential("other")
+
+	type workerCredential struct {
+		Worker store.Worker `json:"worker"`
+		Token  string       `json:"token"`
+	}
+	provision := func() workerCredential {
+		return parse[workerCredential](t, request(t, server, "POST", "/api/v1/workers", operator,
+			map[string]any{"name": "dataset Worker", "projects": []string{"lab"}}, "", 201))
+	}
+	resident, remote := provision(), provision()
+	const base = "/api/client/v1/projects/lab/datasets/"
+	configure := func(owner, dataset string, binding store.DatasetAnalysisBinding, status int) {
+		request(t, server, "PUT", base+dataset+"/analysis", owner, binding, "", status)
+	}
+	publish := func(owner, dataset string, arrival store.DatasetVersionArrival, status int) []byte {
+		return request(t, server, "POST", base+dataset+"/version-arrivals", owner, arrival, "", status)
+	}
+	binding := store.DatasetAnalysisBinding{Method: store.CSVRecordsV1, WorkerID: resident.Worker.ID, WorkspaceKey: "samples"}
+	configure(publisher, "public", binding, 204)
+
+	workspace := t.TempDir()
+	versions := filepath.Join(workspace, "dataset-versions")
+	if err := os.Mkdir(versions, 0700); err != nil {
+		t.Fatal(err)
+	}
+	version := func(id, expected, actual string) store.DatasetVersionArrival {
+		hash := sha256.Sum256([]byte(expected))
+		sum := hex.EncodeToString(hash[:])
+		if err := os.WriteFile(filepath.Join(versions, sum+".csv"), []byte(actual), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return store.DatasetVersionArrival{Version: store.DatasetVersion(id), SHA256: sum}
+	}
+	first := version("v1", "name,score\nA,2\nB,3\n", "name,score\nA,2\nB,3\n")
+	second := version("v2", "name,score\nC,5\n", "name,score\nC,5\n")
+	corrupt := version("v3", "name,score\nD,8\n", "name,score\nD,9\n")
+	quota := 1
+	placements := make([]store.DatasetPlacement, 0, 3)
+	for _, arrival := range []store.DatasetVersionArrival{first, second, corrupt} {
+		placements = append(placements, store.DatasetPlacement{
+			Version: arrival.Version, SHA256: arrival.SHA256, WorkerID: resident.Worker.ID, WorkspaceKey: binding.WorkspaceKey,
+		})
+	}
+	request(t, server, "PUT", "/api/v1/projects/lab/compute-policy", operator,
+		store.ProjectComputePolicy{Quota: &quota, Datasets: placements}, "", 204)
+	publish(publisher, "public", first, 409)
+	binding.Enabled = true
+	configure(publisher, "public", binding, 204)
+	configure(reader, "public", binding, 409)
+	publish(outsider, "public", first, 404)
+	publish(reader, "public", first, 404)
+	publish(publisher, "missing", first, 404)
+	publish(publisher, "public", store.DatasetVersionArrival{Version: "unknown", SHA256: first.SHA256}, 409)
+	publish(publisher, "public", store.DatasetVersionArrival{Version: first.Version, SHA256: second.SHA256}, 409)
+	misplaced := binding
+	misplaced.WorkerID = remote.Worker.ID
+	configure(publisher, "misplaced", misplaced, 204)
+	publish(publisher, "misplaced", first, 409)
+
+	firstReceipt := parse[store.DatasetAnalysisReceipt](t, publish(publisher, "public", first, 200))
+	if firstReceipt.Run == nil || firstReceipt.DatasetVersionArrival != first ||
+		firstReceipt.Dataset != "public" || firstReceipt.Method != store.CSVRecordsV1 {
+		t.Fatalf("unexpected publication receipt: %+v", firstReceipt)
+	}
+	server.Close()
+	db.Close()
+	server, _ = startAPI()
+	recovered := parse[store.DatasetAnalysisReceipt](t, publish(publisher, "public", first, 200))
+	if recovered.Run == nil || *recovered.Run != *firstReceipt.Run {
+		t.Fatalf("version delivery changed the original Run: %+v", recovered)
+	}
+	publish(publisher, "public", store.DatasetVersionArrival{Version: first.Version, SHA256: second.SHA256}, 409)
+	secondReceipt := parse[store.DatasetAnalysisReceipt](t, publish(publisher, "public", second, 200))
+	if secondReceipt.Run == nil || *secondReceipt.Run == *firstReceipt.Run {
+		t.Fatalf("new version did not receive its own Run: %+v", secondReceipt)
+	}
+	failedReceipt := parse[store.DatasetAnalysisReceipt](t, publish(publisher, "public", corrupt, 200))
+	request(t, server, "GET", "/api/client/v1/tasks/"+firstReceipt.Run.TaskID, outsider, nil, "", 404)
+	if binary := os.Getenv("PERO_TEST_DATASET_WORKER"); binary != "" {
+		startDatasetWorker(t, binary, server.URL, resident.Token, workspace)
+		for _, expected := range []struct {
+			ref     *store.RunRef
+			arrival store.DatasetVersionArrival
+			count   int
+			status  string
+		}{
+			{firstReceipt.Run, first, 2, "succeeded"},
+			{secondReceipt.Run, second, 1, "succeeded"},
+			{failedReceipt.Run, corrupt, 0, "failed"},
+		} {
+			run := waitDatasetRun(t, server, reader, *expected.ref, expected.status)
+			if run.WorkerID != resident.Worker.ID || run.ComputeAdmission == nil ||
+				run.ComputeAdmission.DatasetVersion != expected.arrival.Version {
+				t.Fatalf("Run did not retain its authorized placement: %+v", run)
+			}
+			if expected.status == "failed" {
+				continue
+			}
+			detail := parse[store.EventTail](t, request(t, server, "GET", "/api/client/v1/tasks/"+run.TaskID, reader, nil, "", 200))
+			var found int
+			for _, event := range detail.Events {
+				var update struct {
+					Content struct {
+						Text string `json:"text"`
+					} `json:"content"`
+				}
+				if event.Kind != "session_update" || json.Unmarshal(event.Data, &update) != nil {
+					continue
+				}
+				result, ok := strings.CutPrefix(update.Content.Text, "PERO_DATA_VERSION_RESULT ")
+				if !ok {
+					continue
+				}
+				found++
+				report := parse[struct {
+					store.DatasetVersionArrival
+					Count int `json:"record_count"`
+				}](t, []byte(result))
+				if report.DatasetVersionArrival != expected.arrival || report.Count != expected.count {
+					t.Fatalf("result differs from independently known CSV: %+v", report)
+				}
+			}
+			if found != 1 {
+				t.Fatalf("expected one method result for %s, got %d", expected.arrival.Version, found)
+			}
+		}
+		repeated := parse[store.DatasetAnalysisReceipt](t, publish(publisher, "public", corrupt, 200))
+		if repeated.Run == nil || *repeated.Run != *failedReceipt.Run {
+			t.Fatalf("failed Run was retried on duplicate event: %+v", repeated)
+		}
+	}
+}
+
+func startDatasetWorker(t *testing.T, binary, origin, token, workspace string) {
+	t.Helper()
+	python, err := exec.LookPath("python3.12")
+	if err != nil {
+		t.Fatal(err)
+	}
+	method, err := filepath.Abs("../../../apps/data/worker/csv_records.py")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(filename string, value any) string {
+		t.Helper()
+		path := filepath.Join(workspace, filename)
+		data, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	agents := write("agents.json", []map[string]any{{
+		"id": "pero-data-csv-records-v1", "name": "CSV records v1", "command": python,
+		"supervision": "gate", "args": []string{method, "--workspace", workspace},
+	}})
+	config := write("worker.json", map[string]any{"workspaces": map[string]string{"samples": workspace}, "agents_file": agents})
+	log, err := os.Create(filepath.Join(workspace, "worker.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	cmd := exec.CommandContext(ctx, binary)
+	cmd.Env = append(os.Environ(), "PERO_CLOUD_URL="+origin, "PERO_WORKER_TOKEN="+token,
+		"PERO_WORKER_CONFIG="+config, "PERO_WORKER_STATE="+filepath.Join(workspace, "worker-state.json"))
+	cmd.Stdout, cmd.Stderr = log, log
+	t.Cleanup(func() {
+		stop()
+		if cmd.Process != nil {
+			_ = cmd.Wait()
+		}
+		_ = log.Close()
+		if t.Failed() {
+			data, _ := os.ReadFile(log.Name())
+			t.Logf("dataset Worker log:\n%s", data)
+		}
+	})
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func waitDatasetRun(t *testing.T, server *httptest.Server, token string, ref store.RunRef, want string) store.Run {
+	t.Helper()
+	ctx, stop := context.WithTimeout(context.Background(), 45*time.Second)
+	defer stop()
+	poll := time.NewTicker(150 * time.Millisecond)
+	defer poll.Stop()
+	path := fmt.Sprintf("/api/client/v1/tasks/%s/runs/%s?generation=%d", ref.TaskID, ref.RunID, ref.Generation)
+	for {
+		run := parse[store.Run](t, request(t, server, "GET", path, token, nil, "", 200))
+		if run.Status == want {
+			return run
+		}
+		if run.Status == "failed" || run.Status == "succeeded" || run.Status == "cancelled" {
+			t.Fatalf("version Run reached %s, wanted %s: %s", run.Status, want, run.Summary)
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("version Run did not reach %s: %v", want, ctx.Err())
+		case <-poll.C:
+		}
+	}
+}

@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"strings"
 
@@ -20,15 +22,21 @@ func (version DatasetVersion) valid() bool {
 	return validEnrollmentID(string(version)) && !strings.ContainsAny(string(version), "/\\:")
 }
 
+func validDatasetSHA256(value string) bool {
+	digest, err := hex.DecodeString(value)
+	return err == nil && len(digest) == sha256.Size && strings.ToLower(value) == value
+}
+
 // DataResidence identifies a version at its project owner. Its physical
 // location is supplied by the operator's policy.
 type DataResidence struct {
 	Project string         `json:"project"`
 	Version DatasetVersion `json:"version"`
+	SHA256  string         `json:"sha256,omitempty"`
 }
 
 func (d DataResidence) belongsTo(project string) bool {
-	return d.Project == project && d.Version.valid()
+	return d.Project == project && d.Version.valid() && (d.SHA256 == "" || validDatasetSHA256(d.SHA256))
 }
 
 type RunSharing struct {
@@ -39,6 +47,7 @@ type DatasetPlacement struct {
 	Version      DatasetVersion `json:"version"`
 	WorkerID     string         `json:"worker_id"`
 	WorkspaceKey string         `json:"workspace_key"`
+	SHA256       string         `json:"sha256,omitempty"`
 }
 
 type ProjectComputePolicy struct {
@@ -61,7 +70,8 @@ func (s *Store) ConfigureProjectCompute(ctx context.Context, project string, pol
 	}
 	seen := make(map[DatasetVersion]bool, len(policy.Datasets))
 	for _, placement := range policy.Datasets {
-		if !placement.Version.valid() || !validEnrollmentID(placement.WorkerID) || !validEnrollmentID(placement.WorkspaceKey) || seen[placement.Version] {
+		if !placement.Version.valid() || !validEnrollmentID(placement.WorkerID) || !validEnrollmentID(placement.WorkspaceKey) ||
+			(placement.SHA256 != "" && !validDatasetSHA256(placement.SHA256)) || seen[placement.Version] {
 			return ErrComputePolicy
 		}
 		seen[placement.Version] = true
@@ -82,6 +92,7 @@ func datasetPlacementMatches(workerParameter string) string {
 		EXISTS (SELECT 1 FROM jsonb_array_elements(policy.datasets) binding
 			WHERE binding->>'version'=spec->'sharing'->'data'->>'version'
 			AND binding->>'workspace_key'=spec->>'workspace_key'
+			AND (COALESCE(spec->'sharing'->'data'->>'sha256','')='' OR binding->>'sha256'=spec->'sharing'->'data'->>'sha256')
 			AND (` + workerParameter + `='' OR binding->>'worker_id'=` + workerParameter + `))))`
 }
 

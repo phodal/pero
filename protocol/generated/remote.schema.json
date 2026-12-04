@@ -659,6 +659,9 @@
         },
         "version": {
           "$ref": "#/$defs/Id"
+        },
+        "sha256": {
+          "$ref": "#/$defs/DatasetSHA256"
         }
       },
       "required": [
@@ -679,6 +682,9 @@
         },
         "workspace_key": {
           "$ref": "#/$defs/Id"
+        },
+        "sha256": {
+          "$ref": "#/$defs/DatasetSHA256"
         }
       },
       "required": [
@@ -687,6 +693,11 @@
         "workspace_key"
       ],
       "additionalProperties": false
+    },
+    "DatasetSHA256": {
+      "title": "DatasetSHA256",
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
     },
     "Detail": {
       "title": "Detail",
