@@ -2,7 +2,7 @@
 kind: verification_report
 date: 2026-11-11
 github_issue: 161
-github_state: open
+github_state: closed
 github_url: https://github.com/phodal/pero/issues/161
 ---
 

@@ -2,7 +2,7 @@
 kind: analysis
 date: 2026-11-13
 github_issue: 219
-github_state: open
+github_state: closed
 github_url: https://github.com/phodal/pero/issues/219
 ---
 

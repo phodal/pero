@@ -1,7 +1,7 @@
 ---
 kind: verification_report
 github_issue: 77
-github_state: open
+github_state: closed
 github_url: https://github.com/phodal/pero/issues/77
 ---
 

@@ -2,7 +2,7 @@
 kind: verification_report
 status: complete
 github_issue: 180
-github_state: open
+github_state: closed
 github_url: https://github.com/phodal/pero/issues/180
 ---
 
