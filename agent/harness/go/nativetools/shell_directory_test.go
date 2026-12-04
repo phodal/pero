@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/phodal/pero/harness/go/harness"
+	"github.com/phodal/pero/harness/go/shell"
 )
 
 func TestSessionWorkingDirectoryKeepsCheckAndInteractiveDirectoriesSeparate(t *testing.T) {
@@ -67,5 +68,66 @@ func TestSessionWorkingDirectoryKeepsCheckAndInteractiveDirectoriesSeparate(t *t
 		if row.failed && strings.Contains(outcome.Result.Content[0].Text, "must-not-run") {
 			t.Fatal("invalid workdir executed command")
 		}
+	}
+}
+
+func TestBackgroundShellDirectoryFollowsWorktreeSelection(t *testing.T) {
+	for _, tt := range []struct {
+		name            string
+		startInWorktree bool
+		transitions     []string
+	}{
+		{name: "same selection"},
+		{name: "enter worktree", transitions: []string{"EnterWorktree"}},
+		{name: "exit worktree", startInWorktree: true, transitions: []string{"ExitWorktree"}},
+		{name: "return to original path", transitions: []string{"EnterWorktree", "ExitWorktree"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newBackgroundFixture(t)
+			initializeWorktreeRepository(t, f.root)
+			root := f.app.files.Path()
+			if tt.startInWorktree {
+				if result := f.call(t, f.allowed, "EnterWorktree", struct{}{}); result.IsError {
+					t.Fatal(result)
+				}
+			}
+			start := f.allowed.Session().WorkingDirectory()
+			child := filepath.Join(start, "child")
+			if err := os.Mkdir(child, 0700); err != nil {
+				t.Fatal(err)
+			}
+			ready, release := filepath.Join(root, "ready"), filepath.Join(root, "release")
+			task := startShell(t, f, "cd child || exit; printf '%s' $$ > "+quoteShell(ready)+
+				"; while [ ! -f "+quoteShell(release)+" ]; do sleep .01; done; pwd -P")
+			waitShellPID(t, ready)
+
+			for _, tool := range tt.transitions {
+				if result := f.call(t, f.allowed, tool, struct{}{}); result.IsError {
+					t.Fatal(result)
+				}
+			}
+			want := child
+			if len(tt.transitions) != 0 {
+				want = f.allowed.Session().WorkingDirectory()
+			}
+			if err := os.WriteFile(release, nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+			result := f.call(t, f.allowed, "TaskOutput", taskQuery(task.ID, true, 2000))
+			receipt := shellReceipt(t, result)
+			if result.IsError || receipt.Status != shellTaskCompleted || receipt.Result == nil ||
+				strings.TrimSpace(receipt.Result.Stdout.Text) != child {
+				t.Fatalf("background command lost its original directory or result: %+v", result)
+			}
+
+			bash := f.call(t, f.allowed, "Bash", map[string]string{"command": "pwd -P"})
+			var probe shell.RunResult
+			if bash.IsError || json.Unmarshal([]byte(bash.Content[0].Text), &probe) != nil {
+				t.Fatal(bash)
+			}
+			if got := strings.TrimSpace(probe.Stdout.Text); got != want {
+				t.Fatalf("next Bash directory = %q, want %q", got, want)
+			}
+		})
 	}
 }

@@ -183,12 +183,23 @@ func (s *Session) ExecutionEnvironment() (map[string]string, error) {
 	return nil, nil
 }
 
-// WorkingDirectory is the Session's current execution directory. The latest
-// well-formed working-directory/change wins. With no such event, the original
-// project path on the header is the directory. The header itself stays put.
+// WorkingDirectorySelection identifies the Session's current execution directory.
+// ChangeSeq is zero for the original selection from the Session header.
+type WorkingDirectorySelection struct {
+	Path      string
+	ChangeSeq uint64
+}
+
+// WorkingDirectory is the Session's current execution path.
 func (s *Session) WorkingDirectory() string {
+	return s.WorkingDirectorySelection().Path
+}
+
+// WorkingDirectorySelection returns the latest well-formed directory change, or
+// the original selection from the header if there is no such event.
+func (s *Session) WorkingDirectorySelection() WorkingDirectorySelection {
 	if s == nil {
-		return ""
+		return WorkingDirectorySelection{}
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -203,9 +214,9 @@ func (s *Session) WorkingDirectory() string {
 		if json.Unmarshal(event.Data, &payload) != nil || strings.TrimSpace(payload.CWD) == "" {
 			continue
 		}
-		return payload.CWD
+		return WorkingDirectorySelection{Path: payload.CWD, ChangeSeq: event.Seq}
 	}
-	return s.header.CWD
+	return WorkingDirectorySelection{Path: s.header.CWD}
 }
 
 // FirstLiveSeq is the process-local telemetry/replay boundary. New Sessions

@@ -18,6 +18,7 @@ var (
 const SessionFormatVersion = harnesssession.SessionFormatVersion
 
 type Session = harnesssession.Session
+type WorkingDirectorySelection = harnesssession.WorkingDirectorySelection
 type SessionStore = harnesssession.SessionStore
 type SessionStoreEventKind = harnesssession.SessionStoreEventKind
 type SessionStoreEvent = harnesssession.SessionStoreEvent

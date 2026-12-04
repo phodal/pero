@@ -48,6 +48,14 @@ func TestRootWorktreeSwitchesRealFilesAndShellWithoutDiscardingChanges(t *testin
 	if _, err := os.Stat(filepath.Join(f.root, ".pero", "worktrees")); !os.IsNotExist(err) {
 		t.Fatal("denied enter created worktree storage")
 	}
+	if runtime.GOOS != "windows" {
+		if err := os.Mkdir(filepath.Join(f.root, "previous-shell-directory"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if bash := f.call(t, f.allowed, "Bash", map[string]string{"command": "cd previous-shell-directory"}); bash.IsError {
+			t.Fatal(bash)
+		}
+	}
 	entered := f.call(t, f.allowed, "EnterWorktree", map[string]any{"name": "feature"})
 	var receipt rootWorktreeReceipt
 	if entered.IsError || json.Unmarshal([]byte(entered.Content[0].Text), &receipt) != nil || receipt.State != "active" {
@@ -72,30 +80,12 @@ func TestRootWorktreeSwitchesRealFilesAndShellWithoutDiscardingChanges(t *testin
 			t.Fatalf("unsandboxed Windows shell accepted: %v %v", executor, err)
 		}
 	} else {
-		// A prior Bash cwd must not override the root transition.
-		f.app.background.mu.Lock()
-		f.app.background.shellCWD[f.allowed.ID()] = f.root
-		f.app.background.mu.Unlock()
-		if _, err := f.allowed.Session().Append("working-directory/change", rootWorktreeTransition{CWD: f.root}); err != nil {
-			t.Fatal(err)
-		}
-		lease, err := readRootWorktree(f.allowed.Session().Events())
-		if err != nil {
-			t.Fatal(err)
-		}
-		owner := rootWorktrees{app: f.app}
-		if err := owner.transition(t.Context(), f.allowed, *lease); err != nil {
-			t.Fatal(err)
-		}
 		bash := f.call(t, f.allowed, "Bash", map[string]any{"command": "printf shell-worktree > shell-marker"})
 		if bash.IsError {
 			t.Fatal(bash)
 		}
 		if data, err := os.ReadFile(filepath.Join(worktree, "shell-marker")); err != nil || string(data) != "shell-worktree" {
 			t.Fatalf("shell did not follow current cwd: %q %v", data, err)
-		}
-		if _, err := os.Stat(filepath.Join(f.root, "shell-marker")); !os.IsNotExist(err) {
-			t.Fatal("shell used stale original cwd")
 		}
 	}
 	child, err := f.harness.Agents().Create(t.Context(), harness.AgentOptions{Parent: f.allowed, CWD: worktree})
