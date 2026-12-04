@@ -1,19 +1,38 @@
 ---
 kind: analysis
-status: active
+status: resolved
 date: 2026-11-29
 github_issue: 249
-github_state: open
+github_state: closed
 github_url: https://github.com/phodal/pero/issues/249
 ---
 
 # Compute epic #249 — reusable contracts and remaining gaps
 
+## 2026-12-04 first delivery closed
+
+[#249](https://github.com/phodal/pero/issues/249) closed as completed for the
+first delivery. [#300](https://github.com/phodal/pero/pull/300) and
+[#301](https://github.com/phodal/pero/pull/301) are merged into `master`.
+The [integrated verification](../fitness/compute-249.md) covers the bounded
+CPU path, reviewed PyBaMM and matrix campaigns, portable evidence, actual
+Apple Metal execution, and single-node Slurm/OpenFOAM with four MPI ranks.
+Selective staging, large artifact references, data-local execution and the
+bounded Temporal workflow have acceptance evidence.
+
+- [#309](2026-12-04-compute-adaptive-research.md) covers result-driven selection of new experiments.
+- [#310](2026-12-04-compute-dataset-version-analysis.md) covers shared analysis triggered by an authorized dataset version.
+- [#311](2026-12-04-compute-cross-lab-acceptance.md) covers live cross-lab execution.
+- [#312](2026-12-04-compute-cuda-hardware-acceptance.md) covers physical CUDA execution.
+- [#60](https://github.com/phodal/pero/issues/60) continues to track lab-operated Slurm and multi-node MPI acceptance.
+
+## Earlier branch audit
+
 The [2026-12-02 verification](../fitness/compute-249.md) records the integration
 branch, real Slurm and OpenFOAM results, and external site scope. The findings
 below retain the earlier branch’s observations.
 
-Audit of `master` at `4254b0830`, plus the work on `cursor/compute-epic-249`. This is the P0 audit the epic requires before new abstractions. Candidate tools in the epic table (ASE, LAMMPS, OpenMM, GROMACS, ngspice-as-a-product, Optuna, BoTorch) are not mandatory integrations. Rows below match commands that were actually run in this workspace. GitHub issue #249 stays open.
+Audit of `master` at `4254b0830`, plus the work on `cursor/compute-epic-249`. This is the P0 audit the epic requires before new abstractions. Candidate tools in the epic table (ASE, LAMMPS, OpenMM, GROMACS, ngspice-as-a-product, Optuna, BoTorch) are not mandatory integrations. Rows below match commands that were actually run in this workspace. At the time of the audit, #249 was open.
 
 ## Reuse these owners
 
