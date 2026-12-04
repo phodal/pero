@@ -1,7 +1,7 @@
 ---
 kind: github_mirror
 github_issue: 60
-github_state: open
+github_state: closed
 github_url: https://github.com/phodal/pero/issues/60
 ---
 
@@ -42,7 +42,9 @@ App 不增加 Worker 注册、资源调度、通用任务队列、第二套审�
 
 ## OpenFOAM / Slurm 后续验收
 
-2026-12-04：Compute 首期已在独立单节点 Slurm VM 上运行固定 OpenFOAM 基准，取得 4 个 MPI ranks 的回执，并验证原作业恢复、取消对账和导出包独立复验。实验室运营集群和多节点 MPI 继续由本 issue 验收。 [Compute #249](https://github.com/phodal/pero/issues/249) · [验证记录](https://github.com/phodal/pero/blob/master/docs/fitness/compute-249.md)
+2026-12-04：目前缺少可用于验收的已授权实验室 Slurm 集群，实验室站点和多节点 MPI 验收按「不计划」关闭。首版本地 ReFrame 和单节点 Slurm 的验收记录保留，以下站点验收条件仍待满足。
+
+Compute 首期已在独立单节点 Slurm VM 上运行固定 OpenFOAM 基准，取得 4 个 MPI ranks 的回执，并验证原作业恢复、取消对账和导出包独立复验。[Compute #249](https://github.com/phodal/pero/issues/249) · [验证记录](https://github.com/phodal/pero/blob/master/docs/fitness/compute-249.md)
 
 保留固定 Hagen–Poiseuille 圆管层流 Re=100 场景：锁定 OpenFOAM 发行版、solver、网格、流体性质、充分发展入口、取压截面和环境。解析压降为 Δp = 32 μ U L / D²，明确运动压强与静压、μ 与 ν 的单位转换。
 

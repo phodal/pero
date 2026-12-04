@@ -24,7 +24,7 @@ bounded Temporal workflow have acceptance evidence.
 - [#310](2026-12-04-compute-dataset-version-analysis.md) covers shared analysis triggered by an authorized dataset version.
 - [#311](2026-12-04-compute-cross-lab-acceptance.md) covers live cross-lab execution.
 - [#312](2026-12-04-compute-cuda-hardware-acceptance.md) covers physical CUDA execution.
-- [#60](https://github.com/phodal/pero/issues/60) continues to track lab-operated Slurm and multi-node MPI acceptance.
+- [#60](https://github.com/phodal/pero/issues/60) retains the lab-operated Slurm and multi-node MPI acceptance criteria. It closed as not planned because an authorized lab cluster is unavailable.
 
 ## Earlier branch audit
 
