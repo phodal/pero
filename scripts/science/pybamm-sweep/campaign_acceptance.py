@@ -17,6 +17,7 @@ from urllib.request import Request, urlopen
 import uuid
 
 from bundle import ROOT, load_identity
+from check import check as check_result, read_results
 from contract import digest
 from dispatch import ACCEPTANCE, task_prompt
 from loopback import alive, stop, wait_for
@@ -92,6 +93,9 @@ def acceptance(args):
     unique = uuid.uuid4().hex[:12]
     project = 'pybamm-campaign-' + unique
     cases = ('c05-t298', 'c10-t308')
+    if args.adaptive_seed:
+        expected = {'c05-t298': 'c20-t308', 'c10-t298': 'c05-t308'}
+        cases = (args.adaptive_seed, expected[args.adaptive_seed])
     temporal_address = f'127.0.0.1:{free_port()}'
     env = {key: os.environ[key] for key in ('PATH', 'HOME', 'TMPDIR') if key in os.environ}
     with ExitStack() as stack:
@@ -149,7 +153,13 @@ def acceptance(args):
             'project_id': project, 'workspace_key': 'battery', 'agent_id': 'pybamm-sweep-v1'}}
         base = f'/api/client/v1/projects/{project}/campaigns'
         plan = {'mode': 'pybamm_reviewed_v1', 'trials': [trial(case) for case in cases]}
+        if args.adaptive_seed:
+            candidates = [trial(case) for case in (args.adaptive_seed, 'c05-t308', 'c20-t308')]
+            plan = {'mode': 'pybamm_adaptive_v1', 'trials': candidates}
+            status_error(400, lambda: owner.request(base, {**plan, 'trials': candidates[:2]}, 'incomplete-plan'))
+            status_error(400, lambda: owner.request(base, {**plan, 'trials': candidates[:1] + candidates[:0:-1]}, 'unapproved-order'))
         admitted = owner.request(base, plan, 'campaign')
+        assert admitted['plan']['trial_count'] == 2
         campaign = admitted['plan']['id']
         path = base + '/' + campaign
         wait_for(dropped.is_set, 'committed first dispatch reply was dropped')
@@ -181,10 +191,21 @@ def acceptance(args):
         check = owner.request(path + '/evidence/0')
         assert check['evidence']['run'] == first_run and check['evidence']['status'] == 'consistent', check
         assert check['review_gate'] == gate and gate['evidence_digest'] == check['evidence']['digest']
+        if args.adaptive_seed:
+            choice = check['adaptive_choice']
+            assert choice['run'] == first_run and choice['experiment'] == cases[1]
+            assert choice['evidence_digest'] == check['evidence']['digest']
+            assert choice['terminal_voltage_v'] == check['evidence']['terminal_voltage_v']
+            assert owner.request(path)['trial_titles'] == list(cases)
         assert len(list(workspace.glob('pybamm-results/*/result.jsonl'))) == 1
         stop(observing)
         orchestrator('orchestrator-recover-review')
         assert wait_for(review_gate, 'recovered review gate') == gate
+        if args.adaptive_seed:
+            assert owner.request(path)['progress']['adaptive_choice'] == choice
+            assert owner.request(path + '/evidence/0')['adaptive_choice'] == choice
+            status_error(400, lambda: service.request(
+                f'/api/client/v1/campaign-runtime/{campaign}/trials/2/ensure', {}))
         status_error(404, lambda: service.request(trial_path + '2'))
         followup_dispatch = f'/api/client/v1/campaign-runtime/{campaign}/trials/1/ensure'
         status_error(409, lambda: service.request(followup_dispatch, {}))
@@ -233,7 +254,7 @@ def acceptance(args):
         assert human.request(review_path, approval, decision_key) == accepted
         assert service.request(trial_path + '1')['run'] == first_run
         assert len(list(workspace.glob('pybamm-results/*/result.jsonl'))) == 2
-        starts = []
+        starts, outputs = [], []
         for index, case in enumerate(cases):
             detail = owner.request(path + f'/evidence/{index}')
             evidence = detail['evidence']
@@ -245,6 +266,23 @@ def acceptance(args):
             local = workspace / 'pybamm-results' / matched[0]['session'] / 'result.jsonl'
             assert digest(local.read_bytes()) == evidence['result_digest']
             starts.extend(matched)
+            outputs.append(local.read_bytes())
+        if args.adaptive_seed:
+            assert done['adaptive_choice'] == choice
+            assert owner.request(path)['trial_titles'] == list(cases)
+            status_error(404, lambda: service.request(trial_path + '3'))
+            export = output / 'adaptive-evidence'
+            export.mkdir()
+            save(export / 'plan.json', plan)
+            save(export / 'result.json', done)
+            saved = export / 'results.jsonl'
+            saved.write_bytes(b''.join(outputs))
+            reference = read_results(ROOT / 'reference.jsonl')
+            calculated = read_results(saved)
+            assert tuple(calculated) == cases
+            for case in cases:
+                assert not check_result(calculated[case], reference[case], identity)
+            assert calculated[cases[0]].voltage_v[-1] == choice['terminal_voltage_v']
         history_command = [str(args.temporal), 'workflow', 'show', '--address', temporal_address,
                            '--workflow-id', campaign, '--run-id', admitted['workflow_run_id'], '--output', 'json']
         history = wait_for(lambda: completed_history(history_command), 'closed Temporal history')
@@ -343,4 +381,5 @@ if __name__ == '__main__':
     for name in ('database', 'python', 'checker-python'):
         parser.add_argument('--' + name, required=True)
     parser.add_argument('--desktop-review', type=Path)
+    parser.add_argument('--adaptive-seed', choices=('c05-t298', 'c10-t298'))
     acceptance(parser.parse_args())

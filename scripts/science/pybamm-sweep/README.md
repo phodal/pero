@@ -22,6 +22,17 @@ The harness injects a lease expiration into the disposable database. It
 records the original execution, including any unresolved cleanup, in
 `receipt.json`.
 
+Run the same acceptance with `--adaptive-seed c05-t298` and again with
+`--adaptive-seed c10-t298`, each with a fresh output directory. Each run
+starts two physical solver processes and uses the ordinary review gate.
+The first seed's checked terminal voltage is above 3.9 V and selects
+`c20-t308`. The second is below 3.9 V and selects `c05-t308`.
+The output's `adaptive-evidence/` contains the frozen plan, retained result
+with the review and choice receipts, and both raw solver outputs. The
+acceptance independently checks the exported results against `reference.jsonl`
+and verifies that the selected experiment follows the recorded seed voltage.
+Replay each run's saved history with the same command above.
+
 This method supports [#59](https://github.com/phodal/pero/issues/59) using the
 existing Task/Run/Worker owners. Numerical consistency is not battery accuracy.
 The independent macOS + Linux VM acceptance is recorded in the issue tracker.
