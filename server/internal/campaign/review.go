@@ -18,13 +18,14 @@ const (
 )
 
 type Verification struct {
-	Status            string `json:"status"`
-	Experiment        string `json:"experiment"`
-	MethodDigest      string `json:"method_digest"`
-	EnvironmentDigest string `json:"environment_digest,omitempty"`
-	ResultDigest      string `json:"result_digest,omitempty"`
-	CheckerDigest     string `json:"checker_digest"`
-	Reason            string `json:"reason,omitempty"`
+	Status            string   `json:"status"`
+	Experiment        string   `json:"experiment"`
+	MethodDigest      string   `json:"method_digest"`
+	EnvironmentDigest string   `json:"environment_digest,omitempty"`
+	ResultDigest      string   `json:"result_digest,omitempty"`
+	CheckerDigest     string   `json:"checker_digest"`
+	Reason            string   `json:"reason,omitempty"`
+	TerminalVoltage   *float64 `json:"terminal_voltage_v,omitempty"`
 }
 
 type Evidence struct {
@@ -56,8 +57,9 @@ type Decision struct {
 }
 
 type ReviewedEvidence struct {
-	Evidence Evidence    `json:"evidence"`
-	Gate     *ReviewGate `json:"review_gate,omitempty"`
+	Evidence       Evidence        `json:"evidence"`
+	Gate           *ReviewGate     `json:"review_gate,omitempty"`
+	AdaptiveChoice *AdaptiveChoice `json:"adaptive_choice,omitempty"`
 }
 
 // VerifiedPredecessor identifies the exact result that released a follow-up.
@@ -93,12 +95,14 @@ func (p *Progress) RecordVerification(observed ReviewedEvidence) {
 	switch {
 	case p.CancelRequested:
 		p.finish(CampaignCancelled)
-	case observed.Evidence.Status != "consistent":
+	case observed.Evidence.Status != "consistent" ||
+		(p.Plan.Mode == AdaptivePyBaMM && p.Current == 1 && observed.AdaptiveChoice == nil):
 		p.finish(VerificationFailed)
 	case p.Current == len(p.Trials):
 		p.finish(ExecutionCompleted)
 	default:
 		p.Gate = observed.Gate
+		p.AdaptiveChoice = observed.AdaptiveChoice
 		p.Phase = AwaitingReview
 	}
 }

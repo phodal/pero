@@ -26,7 +26,7 @@ func (t Temporal) Start(ctx context.Context, plan campaign.PlanRef, inputs []str
 		interval = 15 * time.Second
 	}
 	name, queue := WorkflowName, TaskQueue
-	if plan.Mode == campaign.ReviewedPyBaMM {
+	if plan.RequiresReview() {
 		name, queue = ReviewWorkflowName, ReviewTaskQueue
 	}
 	input := WorkflowInput{State: campaign.Start(plan), PollInterval: interval}

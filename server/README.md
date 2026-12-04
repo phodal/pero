@@ -319,6 +319,18 @@ The original decision receipt is returned for an identical request even after
 the Workflow closes. A stale or expired gate returns `409`. The reviewed
 Workflow keeps the next trial unsubmitted until an approval is persisted.
 
+For the bounded adaptive benchmark, use `"mode":"pybamm_adaptive_v1"` and
+submit three frozen trial specs in this order. The seed is `c05-t298` or
+`c10-t298`. The two permitted follow-ups are `c05-t308` and `c20-t308`.
+Use the same locked method digest and explicit authorized Worker bindings.
+The budget is two executions. After the seed result passes the checker,
+`pybamm_terminal_voltage_v1` selects `c05-t308` below 3.9 V and
+`c20-t308` at or above 3.9 V. The same approval gate releases the selected
+input. Inspect `adaptive_choice` in first-trial evidence and in Campaign
+progress or its retained result for the checked voltage, policy, reason and
+exact predecessor. The [PyBaMM acceptance harness](../scripts/science/pybamm-sweep/README.md)
+can export the frozen plan, decision and two checked results.
+
 The Workflow definition name is versioned. Preserve the current definition and
 run the committed history replay before replacing workers that may receive
 in-flight Campaigns. Plan content and runner credentials stay in Pero and the

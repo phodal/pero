@@ -79,8 +79,13 @@ func (a *API) startCampaign(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	var checker string
-	if a.campaigns.Verifier != nil && input.Mode == campaign.ReviewedPyBaMM {
-		checker = a.campaigns.Verifier.digest
+	if verifier := a.campaigns.Verifier; verifier != nil {
+		switch input.Mode {
+		case campaign.ReviewedPyBaMM:
+			checker = verifier.digest
+		case campaign.AdaptivePyBaMM:
+			checker = verifier.adaptiveDigest
+		}
 	}
 	record, err := a.db.AdmitCampaign(ctx, clientIdentity(r), project, request, a.campaigns.RunnerClientID, input.Trials, input.Mode, checker, input.InFlight)
 	if err != nil {
@@ -119,10 +124,12 @@ func (a *API) readCampaign(w http.ResponseWriter, r *http.Request) {
 		failure(w, err)
 		return
 	}
-	view := campaignView{CampaignRecord: record, TrialTitles: record.TrialTitles(), CanReview: record.CanReview(clientIdentity(r))}
+	view := campaignView{CampaignRecord: record, CanReview: record.CanReview(clientIdentity(r))}
+	var choice *campaign.AdaptiveChoice
 	switch {
 	case record.Result != nil:
 		view.Phase = campaign.Done
+		choice = record.Result.AdaptiveChoice
 	case record.WorkflowRunID == "":
 		view.Phase = campaign.Starting
 	default:
@@ -130,8 +137,10 @@ func (a *API) readCampaign(w http.ResponseWriter, r *http.Request) {
 		state, err := a.campaigns.Temporal.Progress(r.Context(), record.Plan.ID)
 		if err == nil {
 			view.Phase, view.Progress = state.Phase, &state
+			choice = state.AdaptiveChoice
 		}
 	}
+	view.TrialTitles = record.TrialTitles(choice)
 	respond(w, 200, view)
 }
 
