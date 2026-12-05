@@ -11,6 +11,8 @@
 <p align="center">
   <a href="#方法论">方法论</a> ·
   <a href="#paper从阅读到证据">Paper</a> ·
+  <a href="#科研-app">科研 App</a> ·
+  <a href="#工作台能力">工作台能力</a> ·
   <a href="#一个科研实例">科研实例</a> ·
   <a href="#开始体验">开始体验</a> ·
   <a href="DEVELOPMENT.md">开发指南</a> ·
@@ -18,7 +20,7 @@
   <a href="README.md">English</a>
 </p>
 
-Pero 把论文原文、科研 App 和 Agent 对话放进同一个桌面工作台。从一篇 PDF 开始：阅读、提问，再沿着回答中的引用回查原文。
+Pero 把论文原文、科研 App 和 Agent 对话放进同一个桌面工作台。从一篇 PDF 开始：阅读、提问，再沿着回答中的引用回查原文。把证据留在研究项目里，在自己掌控的机器上运行固定的计算，再从另一台设备打开同一份结果。
 
 [在 B 站观看 Pero 介绍](https://www.bilibili.com/video/BV13ZyQzhEiN/)，了解科研工作台和以插件化 App 为核心的 Agent 架构。
 
@@ -34,9 +36,9 @@ Pero 把论文原文、科研 App 和 Agent 对话放进同一个桌面工作台
 
 ## Paper：从阅读到证据
 
-想在 Electron 中跟着操作，可先看后面的[开始体验](#开始体验)。
+想跟着操作，可先看后面的[开始体验](#开始体验)。
 
-*以下是简化示意图，不是产品截图。图中部分导航晚于 11 月 4 日安装包，步骤使用该版本已有的控件。*
+*以下是简化示意图，不是产品截图。步骤使用当前源码中的控件名，示意图早于当前导航。*
 
 ### 1. 导入
 
@@ -66,57 +68,98 @@ Pero 把论文原文、科研 App 和 Agent 对话放进同一个桌面工作台
 
 ### 5. 把证据留在项目中
 
-在 **Projects** 创建本地研究项目。在 Paper 将已保存的报告导出为 JSON。在 **Notebook** 插入 **Evidence** 块，导入报告并选定一条引文。添加 **Finding**，勾选支持它的证据并保存修订。在项目的**资料与实验**里选择**关联已有记录 → Notebook**，关联该修订。从项目重开，即可查看保存的 Finding 并回到原始证据。
+在 **Projects** 创建本地研究项目。在 Paper 将已保存的报告导出为 JSON。在 **Notebook** 插入 **Evidence** 块，导入报告并选定一条引文。添加 **Finding**，勾选支持它的证据并保存修订。在项目的**资料**里点击**添加资料**，选择 Notebook，**关联**该修订。从项目重开，即可查看保存的 Finding 并回到原始证据。
 
-详见 [Paper 使用与边界](apps/paper-agent/README.md#pdf-reading) · [已有 Paper 流程记录](docs/fitness/paper-harness-journey.md)。
+**资料 → 本体**把项目中的概念和关系保存为带类型的断言。每条断言指向固定版本 PDF 某一页上的原文引句，并由你标明这段引句是否支持它。
 
-### 更多科研 App
+详见 [Paper 使用与边界](apps/paper-agent/README.md#pdf-reading) · [已有 Paper 流程记录](docs/fitness/paper-harness-journey.md) · [项目与本体验证记录](docs/fitness/research-projects.md)。
 
-- [Data](apps/data/README.md)：无需模型即可检查数据版本并绘图，可用 [6 条合成记录](docs/examples/first-dataset.json)体验。
-- [Virtual Cell](apps/virtual-cell/README.md)：探索 PBMC3k 参考图谱和演示用反应模拟。
+## 科研 App
+
+工作台内置 [`products/pero.json`](products/pero.json) 列出的 App。每个 App 管理自己的领域数据和方法，从**应用**进入。App 可用不代表其中的科学方法已通过验收。
+
+| 领域 | App | 用途 |
+| --- | --- | --- |
+| 阅读与记录 | [Paper Agent](apps/paper-agent/README.md) | 阅读并标注 PDF，带引用提问，保存报告，重新分析一个已发表数值。 |
+| | [Notebook](apps/notebook/README.md) | 编辑带版本的研究记录：文本、支持公式和 `.xlsx` 导入导出的表格、Evidence 与 Finding，并从已保存的修订生成 PDF。 |
+| | [Research Ontology](docs/fitness/research-projects.md#project-ontology-2026-12-03) | 查看项目的概念、关系及其原文引证。 |
+| 数据与文件 | [Data](apps/data/README.md) | 无需模型即可检查数据集版本并绘图，可用 [6 条合成记录](docs/examples/first-dataset.json)体验。 |
+| | [Scientific Viewer](apps/scientific-viewer/README.md) | 预览科学文件，在与 Agent 共享的 Python/R 会话或独立 Python 内核中运行 notebook。 |
+| 计算 | [Compute](apps/compute/README.md) | 连接 SSH 工作站和 Slurm 站点，批准一次固定的远程计算，并收回原始执行证据。 |
+| | [HPC Benchmarks](apps/hpc/README.md) | 运行固定的数值基准，并独立复核保存的证据。 |
+| 实验 | [Control Lab](apps/control-lab/README.md) | 用 python-control 和 ngspice 设计控制器与有源滤波器，再按冻结的策略重新评估。 |
+| | [Lab](apps/lab/README.md) | 规划、预演并独立评估一个纯仿真的混色实验。 |
+| | [LCMS2Yield](apps/lcms2yield/README.md) | 比对固定版本的 LCMS2Yield 产率表，并重跑校正因子权重。 |
+| | [Virtual Cell](apps/virtual-cell/README.md) | 探索 PBMC3k 参考图谱、扰动和演示用反应模拟。 |
+| 工作台 | [Insights](apps/insights) | 查看本地会话记录和项目简报。 |
+| | [Connectors](apps/connectors/README.md) | 配置 MCP 服务器、凭据和对话可用的工具。 |
+| | [Automations](apps/automations/README.md) | 用模板定时启动本地运行，并查看历史。 |
+| | [Environments](apps/environments/README.md) | 查看为 Paper、Control Lab 和 LCMS2Yield 配置的科学软件。 |
+
+想开发自己的 App，见 [App 清单与 SDK](apps/README.md)。
+
+## 工作台能力
+
+- **Agent。** 使用内置 Pero Agent，或 Codex、Claude 等外部 ACP Agent。对话流式输出，会请求审批，可以取消，重启后可以重新打开。[Agent 配置](clients/electron/README.md#agents-and-conversations)
+- **项目。** 本地项目保存研究目标、可选的目录，并关联论文、实验、固定版本的数据集、Notebook 修订和从 Chrome 保存的网页摘录。项目 Agent 可以把任务委派到隔离的工作区。[验证记录](docs/fitness/research-projects.md)
+- **浏览器与桌面。** Browser Use 读取并操作你为当前对话授权的标签页和站点，可用于 Electron 工作台、macOS Native 浏览器或已配对的 Chrome。Computer Use 操作已授权的 macOS 窗口；Linux X11 和 Windows 的验证范围较窄。[Browser Use](docs/fitness/browser-use.md) · [Computer Use](docs/fitness/computer-use.md)
+- **代码与工具。** 对话可以运行 JavaScript REPL（Electron）或沙箱中的 Python REPL（macOS Native），并使用内置终端。在**自定义 → Skills**安装固定版本的 Skill。MCP App 在 Electron 的对话中渲染。[Skills](apps/skills/README.md) · [MCP Apps](docs/fitness/mcp-apps.md)
+- **共享任务。** 项目从 GitHub Issue 或 Roadmap 文件获取任务。登录后认领一个公开任务：Pero 克隆仓库，在任务分支上运行 Agent，给你看 diff，再发布草稿 PR（Electron）。在自己的机器上登记的 Worker 执行派发给它的任务。[远程任务](clients/electron/README.md#remote-tasks) · [Linux Worker](deployment/worker/README.md)
+- **共享计算。** 共享项目中的 Campaign 把计算、独立复核和人工审批串起来。有界的自适应 Campaign 根据复核过的结果选择下一个实验；新授权的数据集版本可以在 Worker 上启动一次固定的分析。[Compute 验证记录](docs/fitness/compute-249.md)
+- **研究工作台。** 从 Web、macOS 或平板打开共享项目的论文、高亮、Notebook Finding 和 Worker Run，离线阅读已下载的 PDF，在手机上审批 Run。移动端的记录目前来自模拟器。[验证记录](docs/fitness/native-shell.md)
 
 ## 一个科研实例
 
 [Fisher（1936）案例](docs/fitness/paper-fisher-reproduction.md)使用 Table I 中核对过的 100 条测量值，复算 **Table III 的一个数值**：物种内离差平方和 **19.1434 cm²**。流程固定输入和比较规则，用独立进程复核算术，再导出证据 ZIP。解压后运行 `python -I -S verify.py`，仅用 Python 标准库检查，无需模型或网络。
 
-这是预先选定案例的单项重分析，不是通用论文复现；整篇论文仍为 `NOT_ASSESSED`（未评估）。已有后端/API、导出和重启检查，浏览器交互、Native/Electron 集成与安装包验收仍未完成。详见[固定案例说明](apps/paper-agent/skills/paper-reproduction/references/reproduction-protocol.md#fixed-real-source-reanalysis-fisher-table-iii)。
+这是预先选定案例的单项重分析，不是通用论文复现；整篇论文仍为 `NOT_ASSESSED`（未评估）。整个流程已在真实的 macOS Electron 工作台中跑通，下载的 ZIP 也在全新目录中重新检查过；Native 与公开安装包的验收另行记录。[第二个案例](docs/fitness/paper-numeric-corpus.md#figure-10-digitization-recheck--2026-11-24)复核扫描版 NACA TN-2825 一张图上的一个读数：数字化结果一致，论文的实验结论仍为 `INCONCLUSIVE`（无法判定）。详见[固定案例说明](apps/paper-agent/skills/paper-reproduction/references/reproduction-protocol.md#fixed-real-source-reanalysis-fisher-table-iii)。
 
 ## 开始体验
 
 > [!NOTE]
-> **开发预览。** 能力说明对应当前源码，示意图沿用 11 月 4 日版本的控件。下载包的能力和验收范围以对应版本的发布说明和[安装验证记录](docs/fitness/release-products.md)为准。
+> **开发预览。** 能力说明对应当前源码，可能比最新安装包更新。下载包的能力和验收范围以对应版本的发布说明和[安装验证记录](docs/fitness/release-products.md)为准。
 
 ### 下载开发版
 
-打开[最新公开发布页](https://github.com/phodal/pero/releases/latest)，按发布说明选择对应的文件。下表使用 v0.1.0 的文件名。
+打开[最新公开发布页](https://github.com/phodal/pero/releases/latest)，按发布说明选择对应的文件。下表使用 v0.1.3 的文件名。
 
 | 产品 | 平台 | 文件 |
 | --- | --- | --- |
-| Pero，原生工作台 | macOS Apple Silicon | `Pero-Native-macos-arm64.dmg` |
+| Pero，原生工作台 | macOS Apple Silicon | `Pero-macos-arm64.dmg` |
 | Pero，Electron 工作台 | Windows x64 | `Pero-windows-x64.zip` |
 | Pero，Electron 工作台 | Linux x64 | `Pero-linux-x64.tar.gz` |
-| Pero Electron，可选工作台 | macOS Apple Silicon | `Pero-macos-arm64.dmg` |
+| Pero Electron，可选工作台 | macOS Apple Silicon | `Pero-Electron-macos-arm64.dmg` |
+| Pero Worker，用于已登记的执行机器 | Linux x64 | `Pero-Worker-linux-x64.tar.gz` |
 
-下载页附有构建信息和 SHA256SUMS。macOS 包采用 ad-hoc 签名，尚未公证。Windows 与 Linux 包未签名。Electron 与 Native 使用独立配置。使用 11 月 4 日预览包体验 Paper 时请选择 **Electron**。详见 [Native 首次启动问题记录](DEVELOPMENT.md#native-fresh-profile-limitation)。
+下载页附有构建信息和 SHA256SUMS。macOS 包采用 ad-hoc 签名，尚未公证。Windows 与 Linux 包未签名。Electron 与 Native 使用独立配置。
+
+- **macOS Native：** 把 **Pero** 和 **Pero Computer Use** 一起拷入“应用程序”。使用 Computer Use 前，在系统设置中为该辅助程序授予“辅助功能”和“屏幕录制”权限。
+- **Agent：** 安装包不含 Codex、Claude 等编码 CLI。请自行安装并登录，或配置内置 Agent。
+- **Native 上的 Paper：** 已记录的 Paper → Notebook → Project 检查使用的是一台已有 Python 环境的 Mac。如果 Paper 在全新配置下无法准备环境，请改用 Electron DMG。详见 [Native 首次启动问题记录](DEVELOPMENT.md#native-fresh-profile-limitation)。
 
 ### 从源码运行
 
 完成[开发环境配置](DEVELOPMENT.md#desktop-from-source)，包括指定版本的 GPUI Kit，再在仓库根目录运行：
 
 ```sh
-npm run dev:paper  # 在独立开发配置中打开 Paper
+npm run dev         # 打开 Electron 工作台
+npm run dev:paper   # 在独立开发配置中打开 Paper
+npm run dev:native  # 打开原生 GPUI 预览
 ```
 
-`npm run dev:apps` 在独立开发配置中打开 Virtual Cell。11 月 4 日发布版不含独立 Virtual Cell 安装包。
+`npm run dev:apps` 在独立开发配置中打开 Virtual Cell。v0.1.3 不含独立 Virtual Cell 安装包。
 
 ## 当前状态
 
-论文阅读、引用报告、本地 App 和研究项目关联已有实现。自动研究已通过受控全链路检查，真实模型与独立人工质量验收待完成。App 与共享 Task/Run 的通用接线、共享项目记忆、团队同步和共享 Web/移动科研客户端仍在规划中。[质量门禁](docs/fitness/README.md)与[路线图](ROADMAP.md)区分实现和验收。
+带引用报告的论文阅读、内置 App、研究项目、Browser Use、macOS Computer Use、带 Worker 的共享任务和有界的 Compute Campaign 均已实现，并有运行记录。这些记录大多是本地运行：回环服务、ad-hoc 签名的安装包、模拟器或脚本化 Agent。每份记录都写明了自己覆盖的范围。
+
+尚未完成：研究工作台在实体手机和平板上的验收，Compute 的 CUDA 硬件和实验室运营的集群，Developer ID 签名与公证，以及自动研究的真实模型与独立人工质量验收。App 与 Task/Run 的通用接线、项目记忆和团队同步仍在规划中。[质量门禁](docs/fitness/README.md)与[路线图](ROADMAP.md)区分实现和验收。
 
 ## 数据、权限与费用
 
-- **数据：** App 在执行机器保存领域数据；远程模型、文献服务、MCP 连接器和共享任务服务可能收到所选提示词、来源内容或任务数据。
+- **数据：** App 在执行机器保存领域数据；远程模型、文献服务、MCP 连接器和共享任务服务可能收到所选提示词、来源内容或任务数据。本地阅读和 App 无需登录；共享任务会连接 Task Center，默认地址为 `https://app.openpero.com`。
 - **信任：** App 后端与本地插件是受信任代码，不是通用进程沙箱。处理敏感资料前，请检查工具与会话权限策略。
+- **浏览器与桌面控制：** Agent 只能操作为其对话授权的标签页、站点和窗口。授权前，请先确认页面或窗口会暴露哪些内容。
 - **费用：** 模型订阅/API 调用和远程算力由服务商计费。未报告用量不等于零费用，研究调用次数和时长限制不是账单上限。环境准备后，本地阅读无需模型调用，本地 App 计算无需控制面服务。
 - **证据：** 引用只能定位来源，运行成功或数值一致不代表科学结论成立。结论和未解决的证据缺口仍需自行复核。
 
