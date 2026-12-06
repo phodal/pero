@@ -7,7 +7,7 @@ import {
 import { GraphWorkspace } from './instance-graph';
 import { ObjectWorkspace } from './object-page';
 import {
-  messages, newerKnowledge, type AlignTarget, type End, type Knowledge, type ObjectKey, type ObjectPage,
+  messages, newerKnowledge, objectPageKey, type AlignTarget, type End, type Knowledge, type ObjectKey, type ObjectPage,
   type PaperSource, type ReviewChoice,
 } from './ontology';
 import { SchemaWorkspace } from './schema';
@@ -66,12 +66,12 @@ function OntologyWorkspace({ location }: { location: Location }) {
     return () => { current = false; };
   }, [active, projectId, refreshes]);
 
-  const datasetObject = location.dataset && knowledge?.objects.find(object => object.owner?.app === 'data' && object.owner.id === location.dataset);
   useEffect(() => {
-    if (!location.dataset || !knowledge) return;
+    if (!location.dataset) return;
     setView('object');
-    setObjectKey(datasetObject ? {kind: 'object', id: datasetObject.id} : null);
-  }, [location.sequence, Boolean(knowledge)]);
+    setObjectKey(null);
+  }, [location.sequence]);
+  const shownKey = knowledge && objectPageKey(objectKey, knowledge.objects, location.dataset);
 
   async function mutate(request: object): Promise<Knowledge | null> {
     setBusy(true);
@@ -139,11 +139,11 @@ function OntologyWorkspace({ location }: { location: Location }) {
         {knowledge && <GraphWorkspace knowledge={knowledge} reviewing={busy} review={review} openEvidence={openEvidence} openObject={openObject} t={t}/>}
       </TabsContent>
       <TabsContent value="object" className="ontology-pane">
-        {knowledge && (objectKey
-          ? <ObjectWorkspace load={loadObject} objectKey={objectKey} revision={knowledge.revision} reload={pageReloads} objects={knowledge.objects}
+        {knowledge && (shownKey
+          ? <ObjectWorkspace load={loadObject} objectKey={shownKey} revision={knowledge.revision} reload={pageReloads} objects={knowledge.objects}
             busy={busy} review={review} align={align} unlink={unlink} openObject={openObject} openEvidence={openEvidence}
             openSource={openSource} t={t} locale={locale}/>
-          : <EmptyState description={t(location.dataset && !datasetObject ? 'datasetUnaligned' : 'chooseObject')}/>)}
+          : <EmptyState description={t(location.dataset ? 'datasetUnaligned' : 'chooseObject')}/>)}
       </TabsContent>
     </Tabs>
   </section>;

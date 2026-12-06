@@ -830,8 +830,9 @@ test loads a saved v1 file,
 reviews and aligns it, and leaves another Project's file unchanged. Host tests
 cover owner attributes for the frozen version only while the Project links the
 owner, and refusal of a new object whose owner is not linked. App tests cover
-graph node identity by object rather than by name, and unaligned names keyed
-exactly as the Host keys them.
+graph node identity by object rather than by name, unaligned names keyed
+exactly as the Host keys them, and a dataset location that shows its object
+once a later snapshot aligns it while a page the person chose still wins.
 
 Electron and Native desktop acceptance of the page has not been run. The
 Data catalog does not expose a record count, so the page does not show one.

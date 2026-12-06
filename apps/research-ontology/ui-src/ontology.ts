@@ -201,6 +201,17 @@ export function referenceEnds(references: Assertion[], key: ObjectKey): { assert
     .filter(end => keyId(row[end].key) === id).map(end => ({ assertionId: row.id, end })));
 }
 
+/**
+ * The page the Object tab shows: the object or name the person chose, else the object aligned
+ * with the dataset the App was opened for. It follows every snapshot, so a dataset aligned later
+ * by an action or a refresh appears without reopening the App.
+ */
+export function objectPageKey(chosen: ObjectKey | null, objects: OntologyObject[], dataset?: string): ObjectKey | null {
+  if (chosen) return chosen;
+  const object = dataset && objects.find(item => item.owner?.app === 'data' && item.owner.kind === 'dataset' && item.owner.id === dataset);
+  return object ? {kind: 'object', id: object.id} : null;
+}
+
 /** The Host only appends, so a smaller revision is an older snapshot. */
 export function newerKnowledge(previous: Knowledge | null, loaded: Knowledge): Knowledge {
   return previous?.project.id === loaded.project.id && previous.revision > loaded.revision ? previous : loaded;
