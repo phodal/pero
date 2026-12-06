@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Badge, Button, ContentPane, ContentSection, EmptyState, Feedback, Icon, InspectorHeader,
+  Badge, Button, ContentPane, ContentSection, Disclosure, EmptyState, Feedback, Icon, InspectorHeader,
   LoadingSkeleton, MetadataList, SkeletonBlock, SkeletonText, type MetadataItem,
 } from '@pero/app-sdk/ui';
 import { AlignDialog, CandidateCompare, type AlignStart } from './align';
@@ -11,7 +11,7 @@ import {
 import { History } from './history';
 import { Relations } from './relations';
 import { ReasonDialog, ReviewActions, type Review } from './review';
-import { IdentityBadge, ReviewBadge, TypeGlyph } from './status';
+import { IdentityBadge, ReviewCounts, ReviewStatusText, TypeGlyph } from './status';
 import './object-page.css';
 
 export type ObjectActions = {
@@ -74,7 +74,7 @@ function ObjectView({ page, refreshError, objects, assertions, busy, review, ali
   return <ContentPane id="ontology-object" label={t('objectPage')} surface="reading" inset="regular" header={<>
     <InspectorHeader title={page.label}
       identity={<span className="ontology-object-type"><TypeGlyph kind={page.conceptType} size="md"/>{t(page.conceptType)}</span>}
-      status={<ObjectBadges page={page} t={t}/>}
+      status={<ObjectStatus page={page} t={t}/>}
       actions={<>
         {owner?.location && <Button onClick={() => openSource(owner.location!)}><Icon name="external-link"/>{t('openInData')}</Button>}
       </>}/>
@@ -83,50 +83,45 @@ function ObjectView({ page, refreshError, objects, assertions, busy, review, ali
     {refreshError}
     {page.identity !== 'verified' && <CandidateCompare page={page} assertions={assertions} busy={busy} openEvidence={openEvidence}
       onAlign={setAligning} t={t}/>}
-    <div className="ontology-object-layout">
-      <div className="ontology-object-side">
-        <ContentSection id="ontology-object-attributes" title={t(owner ? 'ownerAttributes' : 'attributes')}>
-          <MetadataList layout="stacked" items={attributes(page, t)}/>
-        </ContentSection>
-      </div>
-      <div className="ontology-object-main">
-        <ContentSection id="ontology-object-relations" title={t('relationships')}>
-          <div className="ontology-object-relations">
-            <Relations direction="outgoing" groups={page.outgoing} openObject={openObject} t={t}/>
-            <Relations direction="incoming" groups={page.incoming} openObject={openObject} t={t}/>
-          </div>
-        </ContentSection>
-        <ContentSection id="ontology-object-evidence" title={t('evidenceAndReferences')}
-          actions={<span className="ontology-section-count">{t('referenceCount', {count: page.references.length})}</span>}>
-          {!page.references.length ? <p className="ontology-quiet ontology-section-empty">{t('evidenceEmpty')}</p> :
-          <ul className="ontology-list-surface ontology-references" aria-label={t('evidenceAndReferences')}>
-            {page.references.map(row => <li key={row.id} className="ontology-reference">
-              <div className="ontology-reference-head">
-                <ReviewBadge status={reviewStatus(row)} t={t}/>
-                <span className="ontology-reference-triple">
-                  <EndLabel row={row} end="subject" page={page}/> <span className="ontology-predicate-text">{t(row.triple.predicate)}</span> <EndLabel row={row} end="object" page={page}/>
-                </span>
-                <span className="ontology-object-actions">
-                  {page.identity === 'verified' && ends.filter(end => end.assertionId === row.id).map(end =>
-                    <Button key={end.end} variant="ghost" disabled={busy} aria-label={unlinkEndLabel(row, end.end, t)}
-                      onClick={() => setUnlinking(end)}>{t('unlinkEnd', {end: endName(end.end, t)})}</Button>)}
-                  <ReviewActions assertionId={row.id} status={reviewStatus(row)} busy={busy} review={review} t={t}/>
-                </span>
-              </div>
+    <ContentSection id="ontology-object-relations" title={t('relationships')}>
+      <Relations page={page} openObject={openObject} t={t}/>
+    </ContentSection>
+    <div className="ontology-object-columns">
+      <ContentSection id="ontology-object-evidence" title={t('evidenceAndReferences')}
+        actions={<span className="ontology-section-count">{page.references.length}</span>}>
+        {!page.references.length ? <p className="ontology-quiet ontology-section-empty">{t('evidenceEmpty')}</p> :
+        <ul className="ontology-references" aria-label={t('evidenceAndReferences')}>
+          {page.references.map(row => <li key={row.id} className="ontology-reference">
+            <div className="ontology-reference-head">
+              <span className="ontology-reference-triple">
+                <EndLabel row={row} end="subject" page={page}/> <span className="ontology-predicate-text">{t(row.triple.predicate)}</span> <EndLabel row={row} end="object" page={page}/>
+              </span>
+              <span className="ontology-object-actions">
+                {page.identity === 'verified' && ends.filter(end => end.assertionId === row.id).map(end =>
+                  <Button key={end.end} variant="ghost" disabled={busy} aria-label={unlinkEndLabel(row, end.end, t)}
+                    onClick={() => setUnlinking(end)}>{t('unlinkEnd', {end: endName(end.end, t)})}</Button>)}
+                <ReviewActions assertionId={row.id} status={reviewStatus(row)} busy={busy} review={review} t={t}/>
+              </span>
+            </div>
+            <div className="ontology-reference-source">
+              <ReviewStatusText status={reviewStatus(row)} t={t}/>
               <Button variant="link" className="ontology-source" onClick={() => openEvidence(row.evidence.source)}>
                 <Icon name="book-open-text"/><span><strong>{row.evidence.title}</strong>
                   <small>{t('source', {page: row.evidence.source.page, start: row.evidence.source.startLine, end: row.evidence.source.endLine})}</small></span>
               </Button>
-              <blockquote>{row.evidence.quote.replaceAll('\ufffe', '\u00ad')}</blockquote>
-            </li>)}
-          </ul>}
-        </ContentSection>
-        <ContentSection id="ontology-object-history" title={t('reviewHistory')}
-          actions={<span className="ontology-section-count">{page.history.length + page.references.filter(row => row.legacyDecision).length}</span>}>
-          <History page={page} assertions={assertions} now={Date.now()} t={t} locale={locale}/>
-        </ContentSection>
-      </div>
+            </div>
+            <blockquote>{row.evidence.quote.replaceAll('\ufffe', '\u00ad')}</blockquote>
+          </li>)}
+        </ul>}
+      </ContentSection>
+      <ContentSection id="ontology-object-history" title={t('reviewHistory')}
+        actions={<span className="ontology-section-count">{page.history.length + page.references.filter(row => row.legacyDecision).length}</span>}>
+        <History page={page} assertions={assertions} now={Date.now()} t={t} locale={locale}/>
+      </ContentSection>
     </div>
+    {page.object && <Disclosure variant="inline" className="ontology-identifiers" summary={t('identifiers')}>
+      <MetadataList items={identifiers(page, t)}/>
+    </Disclosure>}
     {aligning && <AlignDialog page={page} objects={objects} start={aligning} busy={busy} t={t} onClose={() => setAligning(null)}
       onAlign={(chosen, target, reason) => align(chosen, target, reason).then(error => { if (!error) setAligning(null); return error; })}/>}
     {unlinking && <ReasonDialog title={t('unlinkTitle')} busy={busy} t={t} onClose={() => setUnlinking(null)}
@@ -139,45 +134,46 @@ function EndLabel({ row, end, page }: { row: Assertion; end: End; page: ObjectPa
   return keyId(row[end].key) === keyId(page.key) ? <strong>{row[end].label}</strong> : <span>{row[end].label}</span>;
 }
 
-function ObjectBadges({ page, t }: { page: ObjectPage; t: Translate }) {
-  const { accepted, rejected, needsReview } = page.review;
-  return <span className="ontology-badges">
+/** One identity badge; review decisions are plain counts so they do not compete with the title. */
+function ObjectStatus({ page, t }: { page: ObjectPage; t: Translate }) {
+  return <span className="ontology-object-status">
     <IdentityBadge status={page.identity} t={t}/>
-    {accepted > 0 && <ReviewBadge status="accepted" count={accepted} t={t}/>}
-    {needsReview > 0 && <ReviewBadge status="needs_review" count={needsReview} t={t}/>}
-    {rejected > 0 && <ReviewBadge status="rejected" count={rejected} t={t}/>}
-    {!page.references.length && <Badge>{t('noReferences')}</Badge>}
+    {page.references.length ? <ReviewCounts summary={page.review} labelled t={t}/> : <span>{t('noReferences')}</span>}
   </span>;
 }
 
+/** An identifier as a short handle; the full value is its tooltip and sits in the Identifiers disclosure. */
+const Handle = ({ value }: { value: string }) => <code title={value}>{value.length > 12 ? short(value) + '…' : value}</code>;
+
+/** The few facts a person needs first. Drift, a missing owner and owner errors stay here, in view. */
 function KeyProperties({ page, t }: { page: ObjectPage; t: Translate }) {
   const owner = page.owner;
   const papers = new Set(page.references.map(row => row.evidence.source.paperId)).size;
+  const drifted = owner?.linkedRevision && owner.linkedRevision !== owner.reference.revision ? owner.linkedRevision : null;
   return <dl className="ontology-key-properties" aria-label={t('keyProperties')}>
-    {owner ? <div><dt>{t('datasetName')}</dt><dd>{owner.name ?? owner.reference.id}</dd></div>
-      : <div><dt>{t(page.object ? 'owner' : 'identity')}</dt><dd>{t(page.object ? 'noOwner' : 'unresolvedLabel')}</dd></div>}
-    {owner && <div><dt>{t('alignedVersion')}</dt><dd><code title={owner.reference.revision}>{short(owner.reference.revision)}</code></dd></div>}
-    {owner?.sha256 && <div><dt>{t('sha256')}</dt><dd><code title={owner.sha256}>{short(owner.sha256)}…</code></dd></div>}
+    {!owner && <div><dt>{t(page.object ? 'owner' : 'identity')}</dt><dd>{t(page.object ? 'noOwner' : 'unresolvedLabel')}</dd></div>}
+    {owner?.name && owner.name !== page.label && <div><dt>{t('datasetName')}</dt><dd>{owner.name}</dd></div>}
+    {owner && <div><dt>{t('alignedVersion')}</dt><dd><Handle value={owner.reference.revision}/></dd></div>}
+    {drifted && <div data-tone="warning"><dt>{t('linkedVersion')}</dt><dd><Handle value={drifted}/></dd></div>}
+    {owner && !owner.linkedRevision && <div data-tone="warning"><dt>{t('owner')}</dt><dd>{t('ownerUnlinked')}</dd></div>}
     {owner?.availability && <div><dt>{t('availability')}</dt><dd className="ontology-availability" data-availability={owner.availability}>
       <Icon name={availabilityIcon[owner.availability]} size={14}/>{t(owner.availability)}{owner.archived && <Badge>{t('archivedDataset')}</Badge>}
     </dd></div>}
-    <div><dt>{t('references')}</dt><dd>{t('referenceCount', {count: page.references.length})} · {t('paperCount', {count: papers})}</dd></div>
+    {owner?.sha256 && <div><dt>{t('sha256')}</dt><dd><Handle value={owner.sha256}/></dd></div>}
+    <div><dt>{t('assertions')}</dt><dd>{page.references.length}</dd></div>
+    <div><dt>{t('papers')}</dt><dd>{papers}</dd></div>
+    {owner?.error && <div data-tone="warning"><dt>{t('owner')}</dt><dd><Feedback kind="warning">{owner.error}</Feedback></dd></div>}
   </dl>;
 }
 
-function attributes(page: ObjectPage, t: Translate): MetadataItem[] {
-  const identity: MetadataItem = page.object
-    ? {id: 'object', label: t('objectId'), value: page.object.id, format: 'code'}
-    : {id: 'identity', label: t('identity'), value: t('unresolvedLabel')};
+function identifiers(page: ObjectPage, t: Translate): MetadataItem[] {
   const owner = page.owner;
-  if (!owner) return [identity, {id: 'owner', label: t('owner'), value: t('noOwner')}];
-  const rows: MetadataItem[] = [identity, {id: 'owner', label: t('owner'), value: owner.linkedRevision ? t('dataset') : t('ownerUnlinked')}];
-  if (owner.name) rows.push({id: 'name', label: t('datasetName'), value: owner.archived ? `${owner.name} · ${t('archivedDataset')}` : owner.name});
+  const rows: MetadataItem[] = [{id: 'object', label: t('objectId'), value: page.object!.id, format: 'code'}];
+  if (!owner) return rows;
+  rows.push({id: 'dataset', label: t('datasetId'), value: owner.reference.id, format: 'code'});
   rows.push({id: 'version', label: t('alignedVersion'), value: owner.reference.revision, format: 'code'});
   if (owner.linkedRevision && owner.linkedRevision !== owner.reference.revision)
     rows.push({id: 'linked', label: t('linkedVersion'), value: owner.linkedRevision, format: 'code'});
   if (owner.sha256) rows.push({id: 'sha256', label: t('sha256'), value: owner.sha256, format: 'code'});
-  if (owner.availability) rows.push({id: 'availability', label: t('availability'), value: t(owner.availability)});
-  if (owner.error) rows.push({id: 'error', label: t('owner'), value: <Feedback kind="warning">{owner.error}</Feedback>});
   return rows;
 }

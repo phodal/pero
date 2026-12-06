@@ -7,7 +7,7 @@ import {
   type OntologyObject, type PaperSource, type Translate,
 } from './ontology';
 import { ReasonDialog } from './review';
-import { IdentityBadge, ReviewCounts, TypeGlyph } from './status';
+import { ReviewCounts, TypeGlyph } from './status';
 
 /** How the align dialog opens: merging into a chosen object, or creating a new one. */
 export type AlignStart = { mode: 'existing'; objectId: string } | { mode: 'new' };
@@ -25,7 +25,6 @@ export function CandidateCompare({ page, assertions, busy, openEvidence, onAlign
   const [selected, setSelected] = useState('');
   const ends = referenceEnds(page.references, page.key);
   const sameName = page.candidates.filter(item => item.sameName).length;
-  const papers = new Set(page.references.map(row => row.evidence.source.paperId)).size;
   const owners = new Map(page.ownerChoices.map(item => [item.reference.id, item.name]));
   const first = page.references[0];
   return <ContentSection id="ontology-object-identity" title={t('identityReview')}>
@@ -34,13 +33,8 @@ export function CandidateCompare({ page, assertions, busy, openEvidence, onAlign
     </Feedback>
     <div className="ontology-compare">
       <article className="ontology-compare-source" aria-labelledby="ontology-compare-source-name">
-        <span className="ontology-object-type"><TypeGlyph kind={page.conceptType}/>{t(page.conceptType)} · {t('unresolvedName')}</span>
+        <span className="ontology-object-type"><TypeGlyph kind={page.conceptType}/>{t('unresolvedName')}</span>
         <h4 id="ontology-compare-source-name" className="ontology-compare-name">{page.label}</h4>
-        <span className="ontology-badges"><IdentityBadge status={page.identity} t={t}/></span>
-        <dl className="ontology-compare-facts">
-          <div><dt>{t('references')}</dt><dd>{t('referenceCount', {count: page.references.length})}</dd></div>
-          <div><dt>{t('evidence')}</dt><dd>{t('paperCount', {count: papers})}</dd></div>
-        </dl>
         {first && <figure className="ontology-compare-quote">
           <blockquote>{first.evidence.quote.replaceAll('\ufffe', '\u00ad')}</blockquote>
           <figcaption><Button variant="link" className="ontology-source" onClick={() => openEvidence(first.evidence.source)}>
@@ -64,7 +58,7 @@ export function CandidateCompare({ page, assertions, busy, openEvidence, onAlign
             <span className="ontology-candidate-line"><Icon name="database" size={12}/>{object.owner
               ? t('candidateOwner', {name: owners.get(object.owner.id) ?? object.owner.id, version: short(object.owner.revision)}) : t('noOwner')}</span>
             <CandidateReview object={object} assertions={assertions} t={t}/>
-            <code className="ontology-candidate-id">{object.id}</code>
+            <code className="ontology-candidate-id" title={object.id}>{object.id.length > 12 ? short(object.id) + '…' : object.id}</code>
           </RadioGroupItem>)}
         </RadioGroup> : <p className="ontology-quiet ontology-section-empty">{t('noCandidates')}</p>}
       </div>

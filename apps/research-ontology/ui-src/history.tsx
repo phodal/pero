@@ -42,7 +42,6 @@ export function History({ page, assertions, now, t, locale }: {
           <div className="ontology-event-meta">
             <span>{t('actorLocalProfile')}</span>
             <time dateTime={new Date(entry.atMs).toISOString()} title={absolute.format(entry.atMs)}>{relativeTime(entry.atMs, now, locale)}</time>
-            <span>{absolute.format(entry.atMs)}</span>
           </div>
           <blockquote className="ontology-event-reason"><q>{entry.reason}</q></blockquote>
           {entry.invalid && <Feedback kind="warning">{t('historyInvalid', {error: entry.invalid})}</Feedback>}

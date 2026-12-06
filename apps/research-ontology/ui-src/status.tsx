@@ -13,6 +13,16 @@ export function TypeGlyph({ kind, size = 'sm' }: { kind: string; size?: 'sm' | '
   </span>;
 }
 
+/**
+ * The App's one mark for an entity, shared with Graph and Schema nodes: its type's tint and glyph
+ * around the name, with a border that says how sure its identity is.
+ */
+export function EntityTag({ kind, identity, label, size = 'md' }: { kind: string; identity?: IdentityStatus; label: string; size?: 'md' | 'lg' }) {
+  return <span className="ontology-tag" data-kind={kind} data-identity={identity} data-size={size}>
+    <Icon name={conceptIcons[kind] ?? 'box'} size={size === 'lg' ? 16 : 13}/><span>{label}</span>
+  </span>;
+}
+
 const identity = {
   verified: {tone: 'success', icon: 'circle-check'},
   candidate: {tone: 'warning', icon: 'circle-alert'},
@@ -38,6 +48,11 @@ export function ReviewBadge({ status, count, t }: { status: ReviewStatus | 'mixe
   </Badge>;
 }
 
+/** Review status as an icon and a word in running text, for rows where a chip would compete with the claim. */
+export function ReviewStatusText({ status, t }: { status: ReviewStatus | 'mixed'; t: Translate }) {
+  return <span className="ontology-status-text" data-status={status}><Icon name={review[status].icon} size={12}/>{t(status)}</span>;
+}
+
 /** Icon-only review status for dense rows; the status name is its accessible name and tooltip. */
 export function ReviewMark({ status, t }: { status: ReviewStatus | 'mixed'; t: Translate }) {
   return <span className="ontology-review-mark" data-status={status} role="img" aria-label={t(status)} title={t(status)}>
@@ -45,13 +60,13 @@ export function ReviewMark({ status, t }: { status: ReviewStatus | 'mixed'; t: T
   </span>;
 }
 
-/** Non-zero decision counts of a group of assertions, each with its icon, name and number. */
-export function ReviewCounts({ summary, t }: { summary: ReviewSummary; t: Translate }) {
+/** Non-zero decision counts of a group of assertions, each with its icon, name and number; `labelled` shows the name. */
+export function ReviewCounts({ summary, labelled, t }: { summary: ReviewSummary; labelled?: boolean; t: Translate }) {
   const counts = [['accepted', summary.accepted], ['needs_review', summary.needsReview], ['rejected', summary.rejected]] as const;
-  return <span className="ontology-review-counts">
+  return <span className="ontology-review-counts" data-labelled={labelled || undefined}>
     {counts.filter(([, count]) => count > 0).map(([status, count]) =>
       <span key={status} className="ontology-review-count" data-status={status} title={t('reviewCount', {status: t(status), count})}>
-        <Icon name={review[status].icon} size={12}/><span className="pero-visually-hidden">{t(status)}</span>{count}
+        <Icon name={review[status].icon} size={12}/><span className={labelled ? undefined : 'pero-visually-hidden'}>{t(status)}</span>{count}
       </span>)}
   </span>;
 }

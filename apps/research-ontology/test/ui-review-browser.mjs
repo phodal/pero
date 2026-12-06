@@ -66,12 +66,23 @@ test('an aligned dataset object shows its identity, owner facts, relations, evid
   await expect(header.getByRole('button', { name: '在数据中打开' })).toBeVisible();
   await expect(header.getByRole('button', { name: '对齐身份' })).toHaveCount(0);
 
+  await expect(header.getByLabel('关键属性').locator('code[title^="9a4f"]')).toHaveText('9a4f9a4f9a4f…');
+  await expect(pane.getByText('来源属性')).toHaveCount(0);
+
   const outgoing = pane.getByRole('region', { name: /出向关系/ });
-  await expect(outgoing.getByRole('list', { name: '出向关系 · 比较' }).getByRole('button')).toHaveText(/QM9\s*同名候选\s*待审核\s*1\s*1 条证据/);
+  await expect(outgoing.getByRole('button')).toHaveText(/比较\s*QM9\s*同名候选\s*待审核\s*1/);
   const incoming = pane.getByRole('region', { name: /入向关系/ });
-  await expect(incoming.getByRole('list')).toHaveCount(2);
+  await expect(incoming.getByRole('button')).toHaveText([/Graph Transformer\s*使用/, /GNN 基准研究 2025\s*应用于/]);
   await expect(pane.getByRole('list', { name: '证据与引用' }).getByRole('listitem')).toHaveCount(3);
   await shot('object-page-zh-light.png');
+
+  const identifiers = pane.locator('.ontology-identifiers');
+  await identifiers.getByText('标识符').click();
+  await expect(identifiers).toContainText(/对象 ID\s*obj-a1c3/);
+  await expect(identifiers.locator('code').filter({ hasText: /^9a4f/ })).toHaveText(/^(9a4f){16}$/);
+  await identifiers.evaluate(node => node.scrollIntoView({ block: 'end' }));
+  await shot('object-page-attributes-zh.png');
+  await identifiers.getByText('标识符').click();
 
   const history = pane.getByRole('list', { name: '审核历史，最新在前' });
   await expect(history.locator('.ontology-event-title strong')).toHaveText([
@@ -113,14 +124,15 @@ test('an unresolved same-name dataset is compared with each existing object and 
   await expect(review.getByRole('status')).toContainText('已有 1 个同名对象');
   await expect(review.getByRole('status')).toContainText('同名不会自动合并');
   const source = review.getByRole('article', { name: 'Measurements' });
-  await expect(source).toContainText('数据集 · 未解析名称');
-  await expect(source).toContainText('3 条断言');
+  await expect(source).toContainText('未解析名称');
+  await expect(pane.getByLabel('关键属性')).toContainText(/断言\s*3/);
   await expect(source.locator('blockquote')).toHaveText(/Message passing baseline uses the Measurements set/i);
   await expect(source.getByRole('button', { name: /Benchmarking Message Passing Networks.*第 3 页/ })).toBeVisible();
   const candidates = review.getByRole('radiogroup', { name: /同类型的已有对象/ }).getByRole('radio');
   await expect(candidates).toHaveCount(2);
   await expect(candidates.first()).toContainText(/Measurements\s*同名/);
-  await expect(candidates.first()).toContainText('Measurements · 版本 7f3e7f3e7f3e');
+  await expect(candidates.first()).toContainText('Measurements，版本 7f3e7f3e7f3e');
+  await expect(candidates.first().locator('code')).toHaveAttribute('title', MEASUREMENTS);
   await expect(candidates.first()).toContainText(/3 条断言\s*已接受\s*2\s*待审核\s*1/);
   await expect(candidates.nth(1)).toContainText('QM9');
   await expect(candidates.nth(1)).not.toContainText('同名');
