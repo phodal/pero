@@ -22,6 +22,16 @@ test('App presentation maps native pages and panels and bounds visible messages 
   ] as const) assert.throws(() => appPresentation(operation,input));
 });
 
+test('Project ontology sources open only a frozen Paper page or Data dataset version', () => {
+  const digest = 'a'.repeat(64), id = 'b'.repeat(32);
+  const page = `pero-app-location://paper-agent/main/paper/${digest}/pdf/${digest}/${digest}/page/3`;
+  const version = `pero-app-location://data/main/dataset/ds-${id}/version/${id}`;
+  for (const [href, app] of [[page, 'paper-agent'], [version, 'data']])
+    assert.deepEqual(appPresentation('open-research-source', { href }), { kind: 'project-source', app, href });
+  for (const href of [version.replace('/ds-', '/'), version.replace(`/version/${id}`, '/version/latest'), version + '/extra', version.replace('/main/', '/other/')])
+    assert.throws(() => appPresentation('open-research-source', { href }));
+});
+
 test('Notebook source navigation accepts only exact Paper and Control Lab locations', () => {
   const digest = 'a'.repeat(64), id = 'a'.repeat(32);
   const paper = `pero-app-location://paper-agent/main/report/${digest}/citation/0`;

@@ -571,7 +571,7 @@ impl Workbench {
                             let href = input["href"].as_str().ok_or_else(|| anyhow::anyhow!("Research source location is required"))?;
                             let address = match scope.app.as_str() {
                                 "notebook" => pero_contracts::app_chat::AppLocation::notebook_source(href),
-                                "research-ontology" => pero_contracts::app_chat::AppLocation::project_pdf_source(href),
+                                "research-ontology" => pero_contracts::app_chat::AppLocation::project_source(href),
                                 _ => None,
                             }.ok_or_else(|| anyhow::anyhow!("Invalid research source location"))?;
                             anyhow::ensure!(this.apps.contains_panel(&address.scope.app, &address.scope.panel), "Research source App is unavailable");
