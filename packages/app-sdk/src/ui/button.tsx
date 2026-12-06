@@ -9,7 +9,9 @@ export type ButtonProps = React.ComponentPropsWithoutRef<'button'> & {
   variant?: 'secondary' | 'primary' | 'danger' | 'ghost' | 'link' | 'unstyled';
 };
 
-/** A leaf control: callers own execution, translated content and busy state. */
+/** A leaf control: callers own execution, translated content and busy state.
+ * Compositions may set --pero-button-border-color / --pero-button-transition / --pero-button-active-transform / --pero-button-primary-shadow /
+ * --pero-button-link-hover-decoration / --pero-button-link-underline-offset on an ancestor; reduced motion clears the transition and transform. */
 export const Button = forwardRef<HTMLElement, ButtonProps>(function Button({ asChild, busy, disabled, variant = 'secondary', className, type, onClick, ...props }, forwardedRef) {
   const blocked = disabled || busy;
   const Control = asChild ? Slot : 'button';

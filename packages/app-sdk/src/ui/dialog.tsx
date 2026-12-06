@@ -83,6 +83,8 @@ function showModal(dialog: HTMLDialogElement) {
 /**
  * Native top-layer modal. Mounting opens it; unmounting closes it while the
  * node is still connected. Callers render conditionally or pass `open`.
+ * Compositions may set --pero-dialog-border / --pero-dialog-radius / --pero-dialog-shadow / --pero-dialog-animation /
+ * --pero-dialog-backdrop-filter and --pero-modal-backdrop on an ancestor; reduced motion clears the animation.
  */
 export const Dialog = forwardRef<HTMLDialogElement, DialogProps>(function Dialog({
   title, size = 'md', presentation = 'modal', scope = 'panel', className, onClose, onSubmit, footer, footerStart, initialFocus,
