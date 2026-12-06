@@ -455,6 +455,23 @@ test('a compare card kept for the next unresolved page drops the settle\'s ring 
   assert.equal(await next.locator('rect').evaluate(rect => rect.style.cssText), '', 'no settle style is left on the ring');
 });
 
+test('turning reduced motion on mid-settle closes the compare ring at its next frame and moves on', async t => {
+  const { page } = await open(t, { clock: true });
+  await openFromGraph(page, /Message Passing Neural Network\s*使用 Measurements/, 'Measurements');
+  await pauseClock(page);
+  await watchSettle(page);
+  await merge(page);
+  await expect(page.locator('.ontology-compare-source')).toHaveAttribute('data-settling', '');
+  await page.clock.runFor(48);
+  const mid = (await page.evaluate(() => window.__settle)).at(-1);
+  assert.ok(gapOf(mid.dashes) > 0.5, `the ring is still closing: ${JSON.stringify(mid)}`);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.clock.runFor(20);
+  const landed = (await page.evaluate(() => window.__settle)).at(-1);
+  assert.deepEqual({ gap: gapOf(landed.dashes), solid: landed.solid }, { gap: 0, solid: '100%' });
+  await expect(page.getByRole('region', { name: '对象页' }).locator('.pero-inspector-status')).toHaveText(/已核实身份/);
+});
+
 /** The focused tag's drawn box in viewport pixels, without its focus outline, once its style transitions have run out. */
 const focusedBox = page => page.locator('[data-graph]').evaluate(container => new Promise(done => {
   const cy = container._cyreg.cy, measure = () => {

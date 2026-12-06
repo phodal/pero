@@ -32,19 +32,20 @@ export function CandidateCompare({ page, assertions, busy, openEvidence, onAlign
   const settling = Boolean(settle);
   /*
    * The verified alignment closes the source card's dashes into a solid ring on the dial's spring, from wherever the
-   * flow has carried them; the candidate cards keep their own frames throughout. Reduced motion lands it at once.
+   * flow has carried them; the candidate cards keep their own frames throughout. Reduced motion, even turned on
+   * mid-settle, lands it at once.
    */
   useEffect(() => {
     const rect = outline.current, done = () => settled.current?.();
     if (!settling) return;
     if (!rect) { done(); return; }
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches, card = rect.closest('[data-identity]');
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)'), card = rect.closest('[data-identity]');
     rect.style.strokeDashoffset = getComputedStyle(rect).strokeDashoffset;
     rect.style.animation = 'none';
     card?.setAttribute('data-settling', '');
     let progress = {value: 0, velocity: 0}, last = 0, frame = 0;
     const step = (now: number) => {
-      progress = stepSettle(progress, last ? (now - last) / 1000 : 0, still);
+      progress = stepSettle(progress, last ? (now - last) / 1000 : 0, reducedMotion.matches);
       last = now;
       const ring = settleRing(progress.value, pattern);
       rect.style.strokeDasharray = `${ring.dash} ${ring.gap}`;
@@ -52,7 +53,7 @@ export function CandidateCompare({ page, assertions, busy, openEvidence, onAlign
       if (settleDone(progress)) done();
       else frame = requestAnimationFrame(step);
     };
-    if (still) step(0);
+    if (reducedMotion.matches) step(0);
     else frame = requestAnimationFrame(step);
     /*
      * The card stays mounted when the page after the held one is unresolved too; that page draws its own ring.
