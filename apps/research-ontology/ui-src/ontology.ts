@@ -27,7 +27,7 @@ export const messages = {
   range: { en: 'Range', zh: '值域' },
   property: { en: 'Relation', zh: '关系' },
   relationships: { en: 'Relationships', zh: '关系' },
-  graphEdgeLabel: { en: '{predicate} · {count}', zh: '{predicate} · {count}' },
+  graphEdgeLabel: { en: '{predicate} ({count})', zh: '{predicate}（{count}）' },
   clearFocus: { en: 'Clear focus', zh: '取消聚焦' },
   focusEntity: { en: 'Focus on {name}', zh: '聚焦 {name}' },
   neighbors: { en: 'Connected entities', zh: '相邻实体' },

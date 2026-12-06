@@ -2,7 +2,7 @@ import React from 'react';
 import { Badge, Icon } from '@pero/app-sdk/ui';
 import type { IdentityStatus, ReviewStatus, ReviewSummary, Translate } from './ontology';
 
-const conceptIcons: Record<string, string> = {
+export const conceptIcons: Record<string, string> = {
   study: 'microscope', method: 'flask-conical', research_domain: 'globe', dataset: 'database', metric: 'target', result: 'lightbulb',
 };
 

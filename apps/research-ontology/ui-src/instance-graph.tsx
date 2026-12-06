@@ -4,7 +4,7 @@ import { GraphCanvas } from './graph-canvas';
 import { reviewStatus, type Knowledge, type ObjectKey, type PaperSource, type Translate } from './ontology';
 import { instanceGraph, type EntityNode, type RelationGroup } from './relation-graph';
 import { ReviewActions, type Review } from './review';
-import { IdentityBadge, ReviewBadge, ReviewMark, TypeGlyph } from './status';
+import { IdentityBadge, ReviewMark, ReviewStatusText, TypeGlyph } from './status';
 
 const reviewStates = ['needs_review', 'accepted', 'rejected'];
 
@@ -67,7 +67,7 @@ export function GraphWorkspace({ knowledge, reviewing, review, openEvidence, ope
         </div>
       </div>
       {focused && <div className="ontology-focus">
-        <span className="ontology-dot" data-kind={focused.kind}/><strong title={focused.label}>{focused.label}</strong>
+        <TypeGlyph kind={focused.kind}/><strong title={focused.label}>{focused.label}</strong>
         <IconButton label={t('clearFocus')} onClick={() => focusNode('')}><Icon name="x"/></IconButton>
       </div>}
       <h3 className="ontology-list-title">{t('relationships')}<span className="ontology-subheading-count">{edges.length}</span></h3>
@@ -75,7 +75,7 @@ export function GraphWorkspace({ knowledge, reviewing, review, openEvidence, ope
         {edges.map(edge => <Button key={edge.id} className="ontology-relationship" variant="ghost" aria-pressed={selected?.id === edge.id}
           onClick={() => selectEdge(edge.id)}>
           <span className="ontology-relation-content">
-            <span className="ontology-relation-subject"><span className="ontology-dot" data-kind={edge.subject.kind} data-identity={edge.subject.identity}/><strong>{edge.subject.label}</strong></span>
+            <span className="ontology-relation-subject"><TypeGlyph kind={edge.subject.kind}/><strong>{edge.subject.label}</strong></span>
             <span className="ontology-relation-object"><span>{t(edge.predicate)}</span> {edge.object.label}</span>
           </span>
           <span className="ontology-relation-meta">
@@ -138,23 +138,23 @@ function EvidenceInspector({ group, reviewing, review, openEvidence, focusNode, 
   const row = group.assertions.find(assertion => assertion.id === evidenceId) ?? group.assertions[0];
   const status = reviewStatus(row);
   const sourceLabel = ({page, startLine, endLine}: PaperSource) => t('source', {page, start:startLine, end:endLine});
+  const end = (role: 'subject' | 'objectEnd', node: EntityNode, id: string) => <div className="ontology-claim-end" role="group" aria-label={t(role)}>
+    <TypeGlyph kind={node.kind} size="md"/>
+    <span className="ontology-edge-end-name"><strong>{node.label}</strong>
+      <span className="ontology-edge-end-meta">{t(node.kind)}{node.identity !== 'verified' && <IdentityBadge status={node.identity} t={t}/>}</span></span>
+    <IconButton label={t('focusEntity', {name: node.label})} onClick={() => focusNode(id)}><Icon name="target"/></IconButton>
+    <IconButton label={t('openObjectOf', {name: node.label})} onClick={() => openObject(node.key)}><Icon name="panel-right-open"/></IconButton>
+  </div>;
   return <aside className="ontology-inspector" aria-label={t('evidence')}>
     <div className="ontology-evidence">
-      <div className="ontology-edge-head">
-        <h3 className="ontology-inspector-title"><Icon name="arrow-right"/>{t(group.predicate)}</h3>
-        <ReviewBadge status={group.status} t={t}/>
+      <div className="ontology-claim" aria-label={t('relationEnds')} role="group">
+        {end('subject', group.subject, group.source)}
+        <div className="ontology-edge-head">
+          <h3 className="ontology-inspector-title">{t(group.predicate)}</h3>
+          <ReviewStatusText status={group.status} t={t}/>
+        </div>
+        {end('objectEnd', group.object, group.target)}
       </div>
-      <ul className="ontology-edge-ends" aria-label={t('relationEnds')}>
-        {([['subject', group.subject, group.source], ['objectEnd', group.object, group.target]] as const).map(([end, node, id]) =>
-          <li key={end} className="ontology-edge-end">
-            <TypeGlyph kind={node.kind} size="md"/>
-            <span className="ontology-edge-end-name"><strong>{node.label}</strong>
-              <small>{t(end)} · {t(node.kind)}</small>
-              {node.identity !== 'verified' && <IdentityBadge status={node.identity} t={t}/>}</span>
-            <IconButton label={t('focusEntity', {name: node.label})} onClick={() => focusNode(id)}><Icon name="target"/></IconButton>
-            <IconButton label={t('openObjectOf', {name: node.label})} onClick={() => openObject(node.key)}><Icon name="panel-right-open"/></IconButton>
-          </li>)}
-      </ul>
       {group.assertions.length > 1 && <Select className="ontology-evidence-select" label={t('chooseEvidence')} value={row.id}
         onChange={setEvidenceId} triggerLabel={t('evidenceIndex', {index: group.assertions.indexOf(row) + 1, count: group.assertions.length})}
         showHint options={group.assertions.map(item => ({

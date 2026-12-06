@@ -47,7 +47,11 @@ async function open(t, { location = 'project/' + PROJECT_ID, locale = 'zh-CN', d
   await appearance(locale, dark);
   await post({ type: 'pero:app:location', location });
   if (waitForData) await expect(page.getByRole('tab', { name: locale === 'en' ? 'Graph' : '关系图' })).toBeVisible();
-  const shot = name => page.screenshot({ path: resolve(screenshots, name) });
+  /** Cytoscape paints on animation frames, so a capture waits for two of them after the last change. */
+  const shot = async name => {
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await page.screenshot({ path: resolve(screenshots, name) });
+  };
   return { page, host, post, appearance, shot };
 }
 
@@ -245,7 +249,7 @@ test('a filter that matches nothing can be cleared from the empty canvas', async
 });
 
 test('Graph explains its marks and opens either end of a selected relationship as an object page', async t => {
-  const { page, shot } = await open(t);
+  const { page, appearance, shot } = await open(t);
   await expect(page.getByRole('tab', { name: '关系图' })).toHaveAttribute('aria-selected', 'true');
   const invalid = page.getByRole('button', { name: '1 条记录未生效' });
   await invalid.click();
@@ -264,16 +268,23 @@ test('Graph explains its marks and opens either end of a selected relationship a
   const inspector = page.getByRole('complementary', { name: '原文证据' });
   await expect(inspector.getByRole('heading', { name: '使用' })).toBeVisible();
   await expect(inspector.locator('.ontology-edge-head')).toContainText('待审核');
-  const ends = inspector.getByRole('list', { name: '关系两端' }).getByRole('listitem');
-  await expect(ends).toHaveCount(2);
-  await expect(ends.first()).toContainText(/Message Passing Neural Network\s*主语 · 方法\s*未对齐/);
-  await expect(ends.nth(1)).toContainText(/Measurements\s*宾语 · 数据集\s*同名候选/);
+  const claim = inspector.getByRole('group', { name: '关系两端' });
+  await expect(claim.getByRole('group', { name: '主语' })).toContainText(/Message Passing Neural Network\s*方法\s*未对齐/);
+  await expect(claim.getByRole('group', { name: '宾语' })).toContainText(/Measurements\s*数据集\s*同名候选/);
   await expect(inspector.locator('blockquote')).toContainText('message passing baseline');
   await shot('graph-zh.png');
-  await ends.nth(1).getByRole('button', { name: '打开 Measurements 的对象页' }).click();
+  await claim.getByRole('group', { name: '宾语' }).getByRole('button', { name: '打开 Measurements 的对象页' }).click();
   await expect(page.getByRole('tab', { name: '对象' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('region', { name: '身份对齐' })).toBeVisible();
-});
+
+  await page.getByRole('tab', { name: '关系图' }).click();
+  await relations.getByRole('button', { name: /Message Passing Neural Network\s*使用 Measurements/ }).click();
+  await inspector.getByRole('group', { name: '宾语' }).getByRole('button', { name: '聚焦 Measurements' }).click();
+  const neighbors = page.getByRole('complementary', { name: '相邻实体' });
+  await expect(neighbors.getByRole('heading', { name: 'Measurements' })).toBeVisible();
+  await shot('graph-selected-zh.png');
+  await appearance('zh-CN', true);
+  await shot('graph-zh-dark.png');});
 
 test('Schema summarises the ontology and defines the selected relation type or class', async t => {
   const { page, shot } = await open(t);
