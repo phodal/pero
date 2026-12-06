@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Button, EmptyIllustration, EmptyState, Icon, IconButton, SearchField, Select } from '@pero/app-sdk/ui';
 import { GraphCanvas } from './graph-canvas';
-import { reviewStatus, type Knowledge, type ObjectKey, type PaperSource, type Translate } from './ontology';
+import { reviewStatus, type Knowledge, type ObjectKey, type PaperSource, type Translate, type VerifiedAlignment } from './ontology';
 import { instanceGraph, type EntityNode, type RelationGroup } from './relation-graph';
 import { ReviewActions, type Review } from './review';
 import { IdentityBadge, ReviewMark, ReviewStatusText, TypeGlyph } from './status';
@@ -15,8 +15,8 @@ type EvidenceActions = {
   t: Translate;
 };
 
-export function GraphWorkspace({ knowledge, reviewing, review, openEvidence, openObject, t }: EvidenceActions & {
-  knowledge: Knowledge; openObject: (key: ObjectKey) => void;
+export function GraphWorkspace({ knowledge, reviewing, review, openEvidence, openObject, settling, onSettled, t }: EvidenceActions & {
+  knowledge: Knowledge; openObject: (key: ObjectKey) => void; settling?: VerifiedAlignment; onSettled: () => void;
 }) {
   const [query, setQuery] = useState('');
   const [type, setType] = useState('');
@@ -88,7 +88,7 @@ export function GraphWorkspace({ knowledge, reviewing, review, openEvidence, ope
       </div>
     </aside>
     {data.edges.length ? <GraphCanvas data={data} selected={selected?.id} focused={focused?.id} onSelectEdge={selectEdge} onSelectNode={focusNode}
-      onOpenNode={id => { const node = data.nodes.find(item => item.id === id); if (node) openObject(node.key); }} t={t}/> :
+      settling={settling} onSettled={onSettled} onOpenNode={id => { const node = data.nodes.find(item => item.id === id); if (node) openObject(node.key); }} t={t}/> :
       <section className="ontology-graph ontology-empty" aria-label={t('canvas')}>
         {knowledge.assertions.length ? <EmptyState icon={<EmptyIllustration kind="search"/>} heading={t('filterEmpty')} description={t('filterEmptyHint')}
           actions={filtered && <Button onClick={clearFilters}><Icon name="x"/>{t('clearFilters')}</Button>}/>

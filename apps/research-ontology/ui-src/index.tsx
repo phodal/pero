@@ -7,8 +7,8 @@ import {
 import { GraphWorkspace } from './instance-graph';
 import { ObjectWorkspace } from './object-page';
 import {
-  alignedObjectKey, messages, newerKnowledge, objectPageKey, type AlignTarget, type End, type Knowledge, type ObjectKey, type ObjectPage,
-  type PaperSource, type ReviewChoice,
+  alignedObjectKey, alignmentVerified, keyId, messages, newerKnowledge, objectPageKey, type AlignTarget, type End, type Knowledge, type ObjectKey,
+  type ObjectPage, type PaperSource, type ReviewChoice, type VerifiedAlignment,
 } from './ontology';
 import { SchemaWorkspace } from './schema';
 import './styles.css';
@@ -54,6 +54,16 @@ function OntologyWorkspace({ location }: { location: Location }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [sourceError, setSourceError] = useState('');
+  /* The last verified alignment, and the last one the graph has settled; the compare card tracks its own. */
+  const [aligned, setAligned] = useState<VerifiedAlignment | null>(null);
+  const [graphSettled, setGraphSettled] = useState(0);
+  /* Continuous CSS motion pauses with the lens's idle loop when the window loses focus. */
+  const [windowFocused, setWindowFocused] = useState(() => document.hasFocus());
+  useEffect(() => {
+    const update = () => setWindowFocused(document.hasFocus());
+    for (const type of ['focus', 'blur'] as const) window.addEventListener(type, update);
+    return () => { for (const type of ['focus', 'blur'] as const) window.removeEventListener(type, update); };
+  }, []);
 
   useEffect(() => {
     if (!active) return;
@@ -96,10 +106,14 @@ function OntologyWorkspace({ location }: { location: Location }) {
     failure(await mutate({ operation: 'unlink', assertionId, end, reason }));
   async function align(ends: { assertionId: string; end: End }[], target: AlignTarget, reason: string) {
     const before = knowledge?.objects ?? [];
+    const source = ends[0] && knowledge?.assertions.find(row => row.id === ends[0].assertionId)?.[ends[0].end];
     const started = locationSequence.current;
     const result = await mutate({ operation: 'align', ends, target, reason });
     const key = alignedObjectKey(target, before, 'knowledge' in result ? result.knowledge : null, started, locationSequence.current);
     if (key) setObjectKey(key);
+    if (key && source && 'knowledge' in result && alignmentVerified(result.knowledge, ends, key)) {
+      setAligned(prior => ({from: keyId(source.key), into: keyId(key), identity: source.status, sequence: (prior?.sequence ?? 0) + 1}));
+    }
     return failure(result);
   }
 
@@ -121,7 +135,7 @@ function OntologyWorkspace({ location }: { location: Location }) {
     setPageReloads(value => value + 1);
   };
   const invalidRecords = knowledge?.invalidRecords.length ?? 0;
-  return <section className="ontology-app" aria-label={t('ontology')}>
+  return <section className="ontology-app" aria-label={t('ontology')} data-window={windowFocused ? undefined : 'blurred'}>
     <Tabs className="ontology-tabs" value={view ?? (knowledge?.assertions.length ? 'graph' : 'schema')} onValueChange={setView}>
       <header className="ontology-header">
         <div className="ontology-title"><h1 title={knowledge?.project.title}>{knowledge?.project.title ?? t('ontology')}</h1></div>
@@ -156,12 +170,13 @@ function OntologyWorkspace({ location }: { location: Location }) {
         {knowledge && <SchemaWorkspace ontology={knowledge.ontology} assertions={knowledge.assertions} t={t}/>}
       </TabsContent>
       <TabsContent value="graph" className="ontology-pane">
-        {knowledge && <GraphWorkspace knowledge={knowledge} reviewing={busy} review={review} openEvidence={openEvidence} openObject={openObject} t={t}/>}
+        {knowledge && <GraphWorkspace knowledge={knowledge} reviewing={busy} review={review} openEvidence={openEvidence} openObject={openObject}
+          settling={aligned && aligned.sequence > graphSettled ? aligned : undefined} onSettled={() => setGraphSettled(aligned?.sequence ?? 0)} t={t}/>}
       </TabsContent>
       <TabsContent value="object" className="ontology-pane">
         {knowledge && (shownKey
           ? <ObjectWorkspace load={loadObject} objectKey={shownKey} revision={knowledge.revision} reload={pageReloads} objects={knowledge.objects} assertions={knowledge.assertions}
-            busy={busy} review={review} align={align} unlink={unlink} openObject={openObject} openEvidence={openEvidence}
+            aligned={aligned} busy={busy} review={review} align={align} unlink={unlink} openObject={openObject} openEvidence={openEvidence}
             openSource={openSource} t={t} locale={locale}/>
           : <section className="ontology-pane-state"><EmptyState icon={<EmptyIllustration kind="search"/>} heading={t('noObjectOpen')}
             description={t(location.dataset ? 'datasetUnaligned' : 'chooseObject')}

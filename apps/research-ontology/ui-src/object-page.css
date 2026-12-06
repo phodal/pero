@@ -205,7 +205,7 @@
 .ontology-identifiers .pero-metadata { margin-block-start: var(--pero-spacing-2); }
 .ontology-identifiers .pero-metadata dd { font-size: var(--pero-font-caption); }
 
-/* Same-name review: the unresolved name (dashed, like its graph node) beside each existing object. */
+/* Same-name review: the unresolved name (ringed like its graph node) beside each existing object. */
 .ontology-compare {
   display: grid;
   grid-template-columns: minmax(260px, 1fr) auto minmax(0, 1.25fr);
@@ -214,13 +214,35 @@
   margin-block-start: var(--pero-spacing-3);
 }
 .ontology-compare-source {
+  position: relative;
   display: grid;
   gap: var(--pero-spacing-2);
   min-width: 0;
   padding: var(--pero-spacing-4);
-  border: 1.5px dashed var(--pero-warning);
   border-radius: var(--pero-radius-selection);
 }
+/*
+ * The ring names the identity as the graph does: a same-name candidate's amber dashes flow slowly, an unaligned name's
+ * round dots stay still. The flow pauses with the lens's idle loop (an unfocused window, an open dialog) and under reduced
+ * motion; a verified alignment closes the dashes into the solid ink ring (`--identity-solid`, driven from the spring).
+ */
+.ontology-identity-outline { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.ontology-identity-outline rect {
+  --identity-color: var(--pero-warning);
+  x: 1px;
+  y: 1px;
+  width: calc(100% - 2px);
+  height: calc(100% - 2px);
+  rx: var(--pero-radius-selection);
+  fill: none;
+  stroke: color-mix(in oklab, var(--identity-color), var(--ontology-glyph-ink) var(--identity-solid, 0%));
+  stroke-width: 2px;
+}
+[data-identity=candidate] > .ontology-identity-outline rect { animation: ontology-identity-flow var(--identity-flow-duration) linear infinite; }
+[data-identity=unaligned] > .ontology-identity-outline rect { --identity-color: var(--ontology-ink-muted); stroke-linecap: round; }
+@keyframes ontology-identity-flow { to { stroke-dashoffset: calc(-1 * var(--identity-flow-distance)); } }
+.ontology-app[data-window=blurred] .ontology-identity-outline rect, :root:has(dialog[open]) .ontology-identity-outline rect { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { [data-identity] > .ontology-identity-outline rect { animation-name: none; } }
 .ontology-app .ontology-compare-name { margin: 0; font-size: var(--pero-font-heading); font-weight: 600; overflow-wrap: anywhere; }
 .ontology-compare-quote { display: grid; gap: var(--pero-spacing-1); margin: 0; }
 .ontology-compare-quote blockquote {

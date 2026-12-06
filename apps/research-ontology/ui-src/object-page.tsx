@@ -6,7 +6,7 @@ import {
 import { AlignDialog, CandidateCompare, type AlignStart } from './align';
 import {
   endName, keyId, referenceEnds, reviewStatus, unlinkEndLabel, type AlignTarget, type Assertion, type End,
-  type ObjectKey, type ObjectPage, type OntologyObject, type PaperSource, type Translate,
+  type ObjectKey, type ObjectPage, type OntologyObject, type PaperSource, type Translate, type VerifiedAlignment,
 } from './ontology';
 import { History } from './history';
 import { Relations } from './relations';
@@ -30,12 +30,19 @@ const short = (value: string) => value.slice(0, 12);
 const availabilityIcon = {present: 'circle-check', missing: 'circle-x', changed: 'alert-circle'} as const;
 
 /** `reload` counts refreshes and completed actions: owner facts, Project links and a repeated decision leave `revision` unchanged. */
-export function ObjectWorkspace({ load, objectKey, revision, reload, objects, assertions, ...actions }: ObjectActions & {
+export function ObjectWorkspace({ load, objectKey, revision, reload, objects, assertions, aligned, ...actions }: ObjectActions & {
   load: (key: ObjectKey) => Promise<ObjectPage>; objectKey: ObjectKey; revision: number; reload: number;
-  objects: OntologyObject[]; assertions: Assertion[];
+  objects: OntologyObject[]; assertions: Assertion[]; aligned: VerifiedAlignment | null;
 }) {
   const { t } = actions;
   const [page, setPage] = useState<ObjectPage | null>(null);
+  /* A verified alignment of the name on show keeps that page while its compare card settles to solid, then moves on. */
+  const [handled, setHandled] = useState(aligned?.sequence ?? 0);
+  const [holding, setHolding] = useState<ObjectPage | null>(null);
+  if (aligned && aligned.sequence !== handled) {
+    setHandled(aligned.sequence);
+    setHolding(page && keyId(page.key) === aligned.from && page.identity !== 'verified' ? page : null);
+  }
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const id = keyId(objectKey);
@@ -49,6 +56,8 @@ export function ObjectWorkspace({ load, objectKey, revision, reload, objects, as
   }, [id, revision, reload, attempt]);
   /** A failed reload keeps the page mounted: its open dialogs and entries survive; only a first load or another object shows the failure alone. */
   const shown = page && keyId(page.key) === id ? page : null;
+  if (holding) return <ObjectView page={holding} objects={objects} assertions={assertions} {...actions} refreshError={null}
+    settle={() => setHolding(null)}/>;
   if (!shown && error) return <section className="ontology-pane-state" aria-label={t('objectPage')}>
     <EmptyState role="alert" icon={<Icon name="alert-circle" size={28}/>} heading={t('objectLoadFailed')} description={error}
       actions={<Button onClick={() => setAttempt(value => value + 1)}>{t('retry')}</Button>}/>
@@ -64,8 +73,8 @@ export function ObjectWorkspace({ load, objectKey, revision, reload, objects, as
     </Feedback> : null}/>;
 }
 
-function ObjectView({ page, refreshError, objects, assertions, busy, review, align, unlink, openObject, openEvidence, openSource, t, locale }: ObjectActions & {
-  page: ObjectPage; refreshError: React.ReactNode; objects: OntologyObject[]; assertions: Assertion[];
+function ObjectView({ page, refreshError, objects, assertions, settle, busy, review, align, unlink, openObject, openEvidence, openSource, t, locale }: ObjectActions & {
+  page: ObjectPage; refreshError: React.ReactNode; objects: OntologyObject[]; assertions: Assertion[]; settle?: () => void;
 }) {
   const [aligning, setAligning] = useState<AlignStart | null>(null);
   const [unlinking, setUnlinking] = useState<{ assertionId: string; end: End } | null>(null);
@@ -81,8 +90,8 @@ function ObjectView({ page, refreshError, objects, assertions, busy, review, ali
     <KeyProperties page={page} t={t}/>
   </>}>
     {refreshError}
-    {page.identity !== 'verified' && <CandidateCompare page={page} assertions={assertions} busy={busy} openEvidence={openEvidence}
-      onAlign={setAligning} t={t}/>}
+    {page.identity !== 'verified' && <CandidateCompare page={page} assertions={assertions} busy={busy || Boolean(settle)} openEvidence={openEvidence}
+      onAlign={setAligning} settle={settle} t={t}/>}
     <ContentSection id="ontology-object-relations" title={t('relationships')}>
       <Relations page={page} openObject={openObject} t={t}/>
     </ContentSection>

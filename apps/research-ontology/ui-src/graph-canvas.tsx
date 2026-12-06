@@ -4,8 +4,10 @@ import { useAppContext } from '@pero/app-sdk';
 import { subscribeTheme } from '@pero/app-sdk/themes';
 import { Icon, IconButton } from '@pero/app-sdk/ui';
 import { claimRanks, layeredLayout, schemaColumns, segmentPlacement, type Box } from './graph-layout';
-import { mountLens } from './lens';
-import type { Translate } from './ontology';
+import { candidatePattern, dashOffset, mixHex, settleDone, settleRing, stepSettle, unalignedPattern } from './identity-motion';
+import { mountLens, type Motion } from './lens';
+import type { Translate, VerifiedAlignment } from './ontology';
+import { maxStep, type Frame, type Spring } from './optics';
 import { nodeReadings, tagLabels, type GraphData } from './relation-graph';
 import { conceptIcons, TypeGlyph } from './status';
 
@@ -75,8 +77,10 @@ const focusSteps: Record<string, (at: number, count: number) => number> = {
  * The Graph tab's canvas reads one entity at a time: the focused node, chosen with the pointer or with the arrow keys
  * on the focused canvas, carries the loupe and its readings. Schema draws classes and has no loupe.
  */
-export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSelectNode, onOpenNode, t }: {
+export function GraphCanvas({ data, selected, focused, mode, settling, onSettled, onSelectEdge, onSelectNode, onOpenNode, t }: {
   data: GraphData; selected?: string; focused?: string; mode?: 'schema';
+  /** A verified alignment whose node has yet to settle from its old dashes into the solid ring. */
+  settling?: VerifiedAlignment; onSettled?: () => void;
   onSelectEdge: (id: string) => void; onSelectNode: (id: string) => void; onOpenNode?: (id: string) => void; t: Translate;
 }) {
   const { active } = useAppContext();
@@ -93,6 +97,10 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
   const lens = useRef<ReturnType<typeof mountLens> | null>(null);
   const translate = useRef(t);
   translate.current = t;
+  const palette = useRef({candidate: '#000000', unaligned: '#000000', verified: '#000000'});
+  const settle = useRef<{ alignment: VerifiedAlignment; progress: Spring } | null>(null);
+  const settled = useRef(onSettled);
+  settled.current = onSettled;
   const metrics = tagMetrics[mode === 'schema' ? 'schema' : 'claims'];
 
   useEffect(() => {
@@ -102,16 +110,53 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
       container, minZoom, maxZoom, boxSelectionEnabled: false,
       autounselectify: true, layout: {name: 'preset'},
     });
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    /*
+     * Identity motion rides the lens's frames and gates. A same-name candidate's dashes flow slowly while the loop may
+     * run, and wait without a frame while it may not; reduced motion keeps them still. A verified alignment's node closes
+     * its old dashes into the solid ring on one spring, then hands back to the stylesheet.
+     */
+    let flowed = 0, offset: number | null = null;
+    function identityFrame(frame: Frame): Motion {
+      const candidates = cy.nodes("[identity='candidate']");
+      let motion: Motion = 'still';
+      if (frame.still || candidates.empty()) {
+        if (offset !== null) { cy.nodes().removeStyle('border-dash-offset'); offset = null; }
+      } else if (!frame.loopAllowed) motion = 'waiting';
+      else {
+        flowed += Math.min(frame.dt, maxStep);
+        const next = Math.round(dashOffset(flowed) * 2) / 2;
+        if (next !== offset) candidates.style('border-dash-offset', offset = next);
+        motion = 'moving';
+      }
+      const current = settle.current;
+      if (!current) return motion;
+      const node = cy.getElementById(current.alignment.into);
+      current.progress = stepSettle(current.progress, frame.dt, frame.still);
+      if (settleDone(current.progress) || !node.isNode()) {
+        node.removeStyle('border-style border-dash-pattern border-dash-offset border-color border-cap');
+        settle.current = null;
+        settled.current?.();
+        return motion;
+      }
+      const from = current.alignment.identity === 'unaligned' ? 'unaligned' : 'candidate';
+      const ring = settleRing(current.progress.value, from === 'unaligned' ? unalignedPattern : candidatePattern);
+      node.style({
+        'border-style': 'dashed', 'border-dash-pattern': [ring.dash, ring.gap], 'border-dash-offset': offset ?? 0,
+        'border-cap': from === 'unaligned' ? 'round' : 'butt', 'border-color': mixHex(palette.current[from], palette.current.verified, ring.solid),
+      });
+      return 'moving';
+    }
     const glass = lens.current = mountLens({cy, section: section.current!, controls: controls.current!, host: lensHost.current!, dial: dial.current!,
       loupe: loupe.current && loupeHost.current ? {element: loupe.current, host: loupeHost.current} : undefined,
-      reading: percent => translate.current('zoomReading', {percent})});
-    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+      reading: percent => translate.current('zoomReading', {percent}), onFrame: identityFrame});
     const themeSheet = () => {
       const style = getComputedStyle(container);
       const color = (name: string) => hex(style.getPropertyValue(name).trim());
       const text = color('--pero-text'), muted = color('--pero-text-muted'), surface = color('--ontology-stage');
       const page = color('--ontology-stage-muted'), accent = color('--ontology-accent'), warning = color('--pero-warning');
       const line = color('--ontology-edge'), ring = color('--ontology-ring'), ink = color('--ontology-glyph-ink');
+      palette.current = {candidate: warning, unaligned: muted, verified: ink};
       /* Hover and focus settle with a damped curve instead of jumping; a reduced-motion reader gets the end state at once. */
       const still = reducedMotion.matches;
       const motion = (properties: string) => still ? {} : {
@@ -295,6 +340,15 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
   }, [active, data, focused, mode, onSelectEdge, onSelectNode, selected]);
 
   useEffect(() => { lens.current?.focus(reads ? focused ?? '' : ''); }, [active, focused, mode]);
+
+  /* The settle starts once its node is laid out as verified; with no such node in view there is nothing to settle. */
+  useEffect(() => {
+    const cy = graph.current;
+    if (!cy || !settling || settle.current?.alignment.sequence === settling.sequence) return;
+    if (cy.getElementById(settling.into).data('identity') !== 'verified') { onSettled?.(); return; }
+    settle.current = {alignment: settling, progress: {value: 0, velocity: 0}};
+    lens.current?.wake();
+  }, [active, data, settling]);
 
   const keyDown = (event: React.KeyboardEvent) => {
     const cy = graph.current;
