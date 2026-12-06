@@ -47,9 +47,18 @@ function hex(value: string) {
   return context.fillStyle;
 }
 
+/** The zoom a button spring is heading for: the next press multiplies this, not the zoom still in flight. */
+const pendingZoom = new WeakMap<Core, number>();
+
+/** The reader or a fit takes the viewport, so the spring stops and its target is dropped. */
+function stopZoomSpring(graph: Core) {
+  graph.stop(true);
+  pendingZoom.delete(graph);
+}
+
 /** A viewport animation still in flight would overwrite the fit on its next frame, so the fit stops it first. */
 function fit(graph: Core) {
-  graph.stop(true);
+  stopZoomSpring(graph);
   graph.fit(graph.elements().not('.dimmed'), Math.min(48, graph.width() * 0.07, graph.height() * 0.08));
   if (graph.zoom() > maxFitZoom) {
     graph.zoom({level: maxFitZoom, renderedPosition: {x: graph.width() / 2, y: graph.height() / 2}});
@@ -162,12 +171,15 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
     const stopTheme = subscribeTheme(applyTheme);
     /* Turning reduced motion on lands a zoom spring still in flight on its target at the next frame. */
     const motionChanged = () => {
-      if (reducedMotion.matches) cy.stop(true, true);
+      if (reducedMotion.matches) {
+        cy.stop(true, true);
+        pendingZoom.delete(cy);
+      }
       applyTheme();
     };
     reducedMotion.addEventListener('change', motionChanged);
     /* Cytoscape emits these only for the reader's own pan, wheel zoom and pinch; a spring left running would pull the viewport back. */
-    cy.on('dragpan scrollzoom pinchzoom', () => { if (cy.animated()) cy.stop(true); });
+    cy.on('dragpan scrollzoom pinchzoom', () => stopZoomSpring(cy));
     cy.on('mouseover', 'node, edge', event => {
       event.target.addClass('hover');
       if (event.target.isNode()) event.target.connectedEdges().addClass('hover');
@@ -271,12 +283,21 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
   const zoom = (factor: number) => {
     const cy = graph.current;
     if (!cy) return;
-    const target = {level: Math.min(maxZoom, Math.max(minZoom, cy.zoom() * factor)), renderedPosition: {x: cy.width() / 2, y: cy.height() / 2}};
+    const level = Math.min(maxZoom, Math.max(minZoom, (pendingZoom.get(cy) ?? cy.zoom()) * factor));
+    const target = {level, renderedPosition: {x: cy.width() / 2, y: cy.height() / 2}};
     cy.stop(true);
     /* The viewport settles on a spring with a slight overshoot; a reduced-motion reader gets the new zoom at once. */
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) cy.zoom(target);
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      pendingZoom.delete(cy);
+      cy.zoom(target);
+      return;
+    }
+    pendingZoom.set(cy, level);
     /* cytoscape parses `spring(tension, friction)`; its typings list only the bare easing names. */
-    else cy.animate({zoom: target, duration: 420, easing: 'spring(400, 29)' as cytoscape.Css.TransitionTimingFunction});
+    cy.animate({
+      zoom: target, duration: 420, easing: 'spring(400, 29)' as cytoscape.Css.TransitionTimingFunction,
+      complete: () => { if (pendingZoom.get(cy) === level) pendingZoom.delete(cy); },
+    });
   };
   const kinds = kindOrder.filter(kind => data.nodes.some(node => node.kind === kind));
 

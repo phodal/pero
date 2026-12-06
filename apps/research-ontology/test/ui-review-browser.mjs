@@ -688,6 +688,58 @@ test('the reader’s own wheel zoom, drag pan and pinch take over from a zoom sp
   }
 });
 
+test('zoom presses that land while a spring is still running add up to full steps', async t => {
+  const { page } = await open(t, { clock: true });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const controls = page.locator('.ontology-view-controls');
+  await expect(controls).toHaveAttribute('data-optics', 'glass');
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 50));
+  await page.clock.runFor(1000);
+  const limits = await page.locator('[data-graph]').evaluate(node => ({ min: node._cyreg.cy.minZoom(), max: node._cyreg.cy.maxZoom() }));
+  const zoomIn = controls.getByRole('button', { name: '放大' }), zoomOut = controls.getByRole('button', { name: '缩小' });
+  const fitted = async () => {
+    await controls.getByRole('button', { name: '适应画布' }).click();
+    await page.clock.runFor(100);
+    return (await viewport(page)).zoom;
+  };
+  const settled = async () => { await page.clock.runFor(1000); return (await viewport(page)).zoom; };
+  const clamp = zoom => Math.min(limits.max, Math.max(limits.min, zoom));
+  const assertZoom = (actual, expected, message) => assert.ok(Math.abs(actual - expected) < 1e-5, `${message}: ${actual} is not ${expected}`);
+
+  let start = await fitted();
+  await zoomIn.click();
+  await page.clock.runFor(120);
+  const mid = await viewport(page);
+  assert.equal(mid.animated, true, 'the first spring is still running');
+  assert.ok(mid.zoom > start && mid.zoom < start * 1.2, 'the first spring is short of its target');
+  await zoomIn.click();
+  assertZoom(await settled(), clamp(start * 1.2 * 1.2), 'a second press mid-spring');
+
+  start = await fitted();
+  await zoomIn.click();
+  await zoomIn.click();
+  assert.equal((await viewport(page)).zoom, start, 'no frame has run between the two presses');
+  assertZoom(await settled(), clamp(start * 1.2 * 1.2), 'two presses in the same frame');
+
+  /* A pending target does not outlive its spring: the next press starts from where the viewport settled, in either direction. */
+  await zoomOut.click();
+  assertZoom(await settled(), clamp(start * 1.2), 'a press after the spring settled');
+
+  /* The clamp applies to the pending target, so presses past the limit stop at it. */
+  await fitted();
+  for (let press = 0; press < 12; press++) await zoomIn.click();
+  assertZoom(await settled(), limits.max, 'presses past the zoom limit');
+
+  /* A fit drops the pending target. */
+  start = await fitted();
+  await zoomIn.click();
+  await page.clock.runFor(120);
+  await controls.getByRole('button', { name: '适应画布' }).click();
+  await page.clock.runFor(100);
+  await zoomIn.click();
+  assertZoom(await settled(), clamp(start * 1.2), 'a press after a fit');
+});
+
 test('the lens loops after five idle seconds, yields to the pointer, and holds still under a dialog, a hidden page or reduced motion', async t => {
   const { page } = await open(t, { clock: true });
   const controls = page.locator('.ontology-view-controls');
