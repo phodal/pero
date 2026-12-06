@@ -14,7 +14,7 @@ export const messages = {
   allClasses: { en: 'All classes', zh: '全部概念类' },
   propertyTypes: { en: 'Relation types', zh: '关系类型' },
   sameType: { en: 'Same type at both ends', zh: '两端类型须相同' },
-  schemaSummary: { en: 'Classes: {classes} · Relation types: {relations}', zh: '{classes} 个概念类 · {relations} 种关系' },
+  schemaSummary: { en: 'Schema v{version}: {classes} classes, {relations} relation types', zh: '本体 v{version}：{classes} 个概念类，{relations} 种关系' },
   schemaDetails: { en: 'Definition', zh: '定义' },
   schemaHint: { en: 'Choose a class or relation type to see its definition.', zh: '选择概念类或关系类型查看定义。' },
   identifier: { en: 'Identifier', zh: '标识' },

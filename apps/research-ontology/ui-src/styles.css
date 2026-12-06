@@ -261,17 +261,19 @@
   padding: var(--pero-spacing-2) var(--pero-spacing-3);
   border-block-end: var(--pero-hairline);
 }
-.ontology-schema-toolbar .pero-ui-toggle-item { gap: var(--pero-spacing-1); }
+.ontology-schema-toolbar .pero-ui-toggle-item { display: inline-flex; align-items: center; gap: var(--pero-spacing-2); }
 .ontology-schema-summary { margin-inline-start: auto; color: var(--pero-text-muted); font-size: var(--pero-font-caption); }
-.ontology-schema-details { display: grid; align-content: start; justify-items: start; gap: var(--pero-spacing-2); padding: var(--pero-spacing-4); overflow-wrap: anywhere; }
-.ontology-schema-facts { display: grid; gap: var(--pero-spacing-3); justify-self: stretch; margin: var(--pero-spacing-2) 0 0; padding-block-start: var(--pero-spacing-3); border-block-start: var(--pero-hairline); }
+.ontology-schema-details { display: grid; align-content: start; justify-items: start; gap: var(--pero-spacing-1); padding: var(--pero-spacing-4); overflow-wrap: anywhere; }
+.ontology-schema-details > .ontology-quiet { margin: 0; }
+.ontology-schema-facts { display: grid; gap: var(--pero-spacing-4); justify-self: stretch; margin: var(--pero-spacing-5) 0 0; }
 .ontology-schema-facts > div { display: grid; gap: var(--pero-spacing-1); }
 .ontology-schema-facts dt { color: var(--pero-text-muted); font-size: var(--pero-font-caption); }
 .ontology-schema-facts dd { margin: 0; }
 .ontology-schema-facts code { font-size: var(--pero-font-caption); }
 .ontology-schema-rules { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .ontology-app .ontology-schema-rules .pero-ui-button[data-variant=link] { gap: var(--pero-spacing-1); height: auto; padding: 0; }
-.ontology-class-tags { display: flex; align-items: flex-start; flex-wrap: wrap; gap: var(--pero-spacing-1); }
+.ontology-class-tags { display: flex; align-items: center; flex-wrap: wrap; gap: var(--pero-spacing-1) var(--pero-spacing-4); }
+.ontology-class-tags .ontology-type { align-items: center; gap: var(--pero-spacing-2); }
 .ontology-rules { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .ontology-rules :is(th, td) { padding: var(--pero-spacing-3) var(--pero-spacing-4); border-block-end: var(--pero-hairline); text-align: start; }
 .ontology-rules :is(th, td):nth-child(2) { width: 27%; }

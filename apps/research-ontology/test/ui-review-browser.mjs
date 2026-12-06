@@ -284,21 +284,20 @@ test('Graph explains its marks and opens either end of a selected relationship a
   await expect(neighbors.getByRole('heading', { name: 'Measurements' })).toBeVisible();
   await shot('graph-selected-zh.png');
   await appearance('zh-CN', true);
-  await shot('graph-zh-dark.png');});
+  await shot('graph-zh-dark.png');
+});
 
 test('Schema summarises the ontology and defines the selected relation type or class', async t => {
   const { page, shot } = await open(t);
   await page.getByRole('tab', { name: '本体结构' }).click();
-  const body = page.locator('.ontology-schema-toolbar');
-  await expect(body).toContainText('6 个概念类 · 5 种关系');
-  await expect(body).toContainText('本体 v1');
+  await expect(page.locator('.ontology-schema-summary')).toHaveText('本体 v1：6 个概念类，5 种关系');
   const nav = page.getByRole('navigation', { name: '概念类' });
   await expect(nav.getByRole('button', { name: '使用' })).toHaveAttribute('aria-pressed', 'true');
   const details = page.getByRole('complementary', { name: '定义' });
   await expect(details.getByRole('heading', { name: '使用' })).toBeVisible();
   await expect(details).toContainText('uses');
-  await expect(details.locator('dd').nth(1)).toHaveText(/研究\s*方法/);
-  await expect(details.locator('dd').nth(2)).toHaveText(/方法\s*数据集\s*指标/);
+  await expect(details.locator('dd').nth(0)).toHaveText(/研究\s*方法/);
+  await expect(details.locator('dd').nth(1)).toHaveText(/方法\s*数据集\s*指标/);
   await expect(details).toContainText('项目中 5 条断言');
   await shot('schema-zh.png');
   await nav.getByRole('button', { name: '数据集' }).click();
