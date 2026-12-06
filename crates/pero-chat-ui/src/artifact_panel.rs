@@ -60,6 +60,7 @@ impl ChatPanel {
         };
         if changed {
             self.resource_column = next;
+            cx.emit(ChatAction::ResourceColumnChanged);
             cx.notify();
         }
     }
@@ -543,10 +544,19 @@ impl ChatPanel {
             let pane = self.resource_body(&thread, collection, inset, cx);
             if !split {
                 pane
-            } else if !bottom && self.host_titleband {
+            } else if !bottom && self.titleband_resources {
                 // The workbench column owns this header and body. Leaving the pane here would sit under that header.
-                side_width = Some(self.artifact_column_width(available));
-                chat
+                let width = self.artifact_column_width(available);
+                side_width = Some(width);
+                if self.host_titleband {
+                    chat
+                } else {
+                    // The column is claimed from this report, so hold its place until the titleband draws it.
+                    div().size_full().min_w_0().flex()
+                        .child(div().flex_1().min_w_0().h_full().child(chat))
+                        .child(div().w(px(width)).h_full().flex_shrink_0())
+                        .into_any_element()
+                }
             } else {
                 let height = f32::from(size.height);
                 let bottom_limit = (height - Self::BOTTOM_CHAT_RESERVE).max(Self::BOTTOM_PANE_MIN);

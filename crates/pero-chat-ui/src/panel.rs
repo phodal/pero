@@ -55,6 +55,8 @@ pub enum ChatAction {
     StartProjectAgent { project_id: String, agent_id: String },
     /// A compact surface needs room for a picker or a larger draft.
     CompactNeedsSpace,
+    /// The side resources column the titleband hosts changed after layout.
+    ResourceColumnChanged,
     Activated,
     OpenDesktop,
     OpenCompute,
@@ -113,6 +115,8 @@ pub struct ChatPanel {
     pub compact: bool,
     /// The workbench titleband is drawing the side resources header.
     pub host_titleband: bool,
+    /// The workbench titleband draws the side resources column once this chat reports it.
+    pub titleband_resources: bool,
     /// The shell already exposes the resource navigation beside this chat.
     pub external_resource_navigation: bool,
     /// Side resources column measured by the last layout. Bottom stack is none.
@@ -213,6 +217,7 @@ impl ChatPanel {
             can_open_documents: false,
             compact: false,
             host_titleband: false,
+            titleband_resources: false,
             external_resource_navigation: false,
             resource_column: None,
             #[cfg(all(feature = "native", target_os = "macos"))]

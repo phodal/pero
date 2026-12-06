@@ -288,6 +288,7 @@ impl Workbench {
                         this.apply_chat_dock(crate::chat_dock::ChatDockEvent::Expand, cx);
                     }
                 }
+                ChatAction::ResourceColumnChanged => cx.notify(),
                 ChatAction::OpenDesktop => {
                     if this.chat.read(cx).active_chat.is_some() {
                         this.chat.update(cx, |chat, cx| chat.open_desktop_pane(cx));

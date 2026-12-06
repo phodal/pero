@@ -105,7 +105,7 @@ impl ChatWindow {
                         cx.notify();
                         return;
                     }
-                    ChatAction::OpenDesktop | ChatAction::OpenCompute | ChatAction::PrepareRemoteTask {..} | ChatAction::OpenDocument(..) | ChatAction::StartProjectAgent { .. } | ChatAction::Activated | ChatAction::ReturnToReview => {
+                    ChatAction::OpenDesktop | ChatAction::OpenCompute | ChatAction::PrepareRemoteTask {..} | ChatAction::OpenDocument(..) | ChatAction::StartProjectAgent { .. } | ChatAction::Activated | ChatAction::ReturnToReview | ChatAction::ResourceColumnChanged => {
                         cx.notify();
                         return;
                     }

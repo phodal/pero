@@ -56,7 +56,7 @@ impl Workbench {
                     && matches!(self.focused_item(), Some(WorkspaceItem::Conversation(_)))))
     }
 
-    fn resource_band_claimed(&self, cx: &App) -> bool {
+    fn resource_band_available(&self) -> bool {
         if self.run_desktop_active() {
             return false;
         }
@@ -70,7 +70,6 @@ impl Workbench {
             return false;
         }
         matches!(self.layout.chat, ChatPlacement::Main | ChatPlacement::Dock | ChatPlacement::Fullscreen)
-            && self.chat.read(cx).resource_column.is_some()
     }
 
     fn content_tabs_hold_chat_toggle(&self) -> bool {
@@ -181,9 +180,12 @@ impl Workbench {
     }
 
     fn project_titleband(&self, viewport_width: f32, cx: &mut Context<Self>) -> titleband::Titleband {
-        let claim = self.resource_band_claimed(cx);
-        self.chat
-            .update(cx, |chat, _| chat.host_titleband = claim);
+        let available = self.resource_band_available();
+        let claim = available && self.chat.read(cx).resource_column.is_some();
+        self.chat.update(cx, |chat, _| {
+            chat.titleband_resources = available;
+            chat.host_titleband = claim;
+        });
         let resources = self.chat.read(cx).resource_column.filter(|_| claim).map(|column| {
             titleband::ResourcesColumn {
                 width: column.width,
