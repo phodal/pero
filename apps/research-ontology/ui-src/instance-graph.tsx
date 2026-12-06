@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Button, EmptyState, Icon, IconButton, SearchField, Select } from '@pero/app-sdk/ui';
+import { Button, EmptyIllustration, EmptyState, Icon, IconButton, SearchField, Select } from '@pero/app-sdk/ui';
 import { GraphCanvas } from './graph-canvas';
 import { reviewStatus, type Knowledge, type ObjectKey, type PaperSource, type Translate } from './ontology';
 import { instanceGraph, type EntityNode, type RelationGroup } from './relation-graph';
@@ -40,6 +40,13 @@ export function GraphWorkspace({ knowledge, reviewing, review, openEvidence, ope
     setSelectedId('');
   }
 
+  const filtered = Boolean(query.trim() || type || status);
+  function clearFilters() {
+    setQuery('');
+    setType('');
+    setStatus('');
+  }
+
   function selectEdge(id: string) {
     if (focused && !edges.some(edge => edge.id === id)) setFocusedId('');
     setSelectedId(id);
@@ -75,11 +82,14 @@ export function GraphWorkspace({ knowledge, reviewing, review, openEvidence, ope
               aria-label={t('evidenceCount', {count: edge.assertions.length})}>{edge.assertions.length}</span>}
           </span>
         </Button>)}
+        {!edges.length && knowledge.assertions.length > 0 && <p className="ontology-quiet ontology-list-empty">{t('filterEmpty')}</p>}
       </div>
     </aside>
     {data.edges.length ? <GraphCanvas data={data} selected={selected?.id} focused={focused?.id} onSelectEdge={selectEdge} onSelectNode={focusNode} t={t}/> :
       <section className="ontology-graph ontology-empty" aria-label={t('canvas')}>
-        <EmptyState description={t(knowledge.assertions.length ? 'filterEmpty' : 'empty')}/>
+        {knowledge.assertions.length ? <EmptyState icon={<EmptyIllustration kind="search"/>} heading={t('filterEmpty')} description={t('filterEmptyHint')}
+          actions={filtered && <Button onClick={clearFilters}><Icon name="x"/>{t('clearFilters')}</Button>}/>
+          : <EmptyState icon={<EmptyIllustration kind="connections"/>} heading={t('emptyHeading')} description={t('empty')}/>}
       </section>}
     {selected ? <EvidenceInspector key={selected.id} group={selected} reviewing={reviewing} review={review} openEvidence={openEvidence} focusNode={focusNode} t={t}/> :
       focused && <NeighborInspector node={focused} edges={edges} focusNode={focusNode} openObject={openObject} t={t}/>}

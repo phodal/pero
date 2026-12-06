@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { requestAppShell, useAppContext, useAppI18n } from '@pero/app-sdk';
 import {
-  AppBar, Button, EmptyState, Feedback, Icon, IconButton,
+  AppBar, Button, EmptyIllustration, EmptyState, Feedback, Icon, IconButton, LoadingSkeleton, SkeletonBlock, SkeletonText,
   Tabs, TabsContent, TabsList, TabsTrigger,
 } from '@pero/app-sdk/ui';
 import { GraphWorkspace } from './instance-graph';
@@ -38,7 +38,7 @@ export default function ProjectOntology() {
     return () => window.removeEventListener('message', receive);
   }, []);
   return location ? <OntologyWorkspace key={location.projectId} location={location}/> :
-    <main className="ontology-app"><EmptyState description={t('selectProject')}/></main>;
+    <main className="ontology-app ontology-pane-state"><EmptyState icon={<EmptyIllustration kind="connections"/>} heading={t('ontology')} description={t('selectProject')}/></main>;
 }
 
 function OntologyWorkspace({ location }: { location: Location }) {
@@ -53,6 +53,7 @@ function OntologyWorkspace({ location }: { location: Location }) {
   const [pageReloads, setPageReloads] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [sourceError, setSourceError] = useState('');
 
   useEffect(() => {
     if (!active) return;
@@ -106,7 +107,7 @@ function OntologyWorkspace({ location }: { location: Location }) {
 
   function openSource(href: string) {
     void requestAppShell('open-research-source', { href })
-      .catch(reason => setError(reason instanceof Error ? reason.message : String(reason)));
+      .catch(reason => setSourceError(reason instanceof Error ? reason.message : String(reason)));
   }
 
   const openEvidence = (source: PaperSource) => openSource('pero-app-location://paper-agent/main/paper/' + source.paperId
@@ -127,11 +128,24 @@ function OntologyWorkspace({ location }: { location: Location }) {
         </TabsList>} actions={<IconButton label={t('refresh')} disabled={loading}
           onClick={refresh}><Icon name="refresh"/></IconButton>}/>
       </header>
-      {error && <Feedback kind="error" variant="block" className="ontology-error"><span>{error}</span><Button variant="ghost" onClick={refresh}>{t('retry')}</Button></Feedback>}
+      {error && knowledge && <Feedback kind="error" variant="block" className="ontology-error">
+        <span>{t('refreshFailed', {error})}</span><Button variant="ghost" disabled={loading} onClick={refresh}>{t('retry')}</Button>
+      </Feedback>}
+      {sourceError && <Feedback kind="error" variant="block" className="ontology-error">
+        <span>{t('sourceFailed', {error: sourceError})}</span>
+        <IconButton label={t('close')} onClick={() => setSourceError('')}><Icon name="x"/></IconButton>
+      </Feedback>}
       {knowledge?.invalidRecords.length ? <Feedback kind="warning" variant="block" className="ontology-error">
         <span>{t('invalidRecords', {count: knowledge.invalidRecords.length})}</span>
       </Feedback> : null}
-      {loading && !knowledge && <p className="ontology-loading" role="status">{t('loading')}</p>}
+      {!knowledge && (error ? <section className="ontology-pane-state">
+        <EmptyState role="alert" icon={<Icon name="alert-circle" size={20}/>} heading={t('loadFailed')} description={error}
+          actions={<Button disabled={loading} onClick={refresh}><Icon name="refresh"/>{t('retry')}</Button>}/>
+      </section> : <LoadingSkeleton label={t('loading')} className="ontology-workspace-skeleton">
+        <div className="ontology-skeleton-side"><SkeletonBlock shape="surface"/><SkeletonText/><SkeletonText/></div>
+        <SkeletonBlock shape="surface"/>
+        <div className="ontology-skeleton-side"><SkeletonBlock shape="title" width="60%"/><SkeletonText/></div>
+      </LoadingSkeleton>)}
       <TabsContent value="schema" className="ontology-pane">
         {knowledge && <SchemaWorkspace ontology={knowledge.ontology} t={t}/>}
       </TabsContent>
@@ -143,7 +157,9 @@ function OntologyWorkspace({ location }: { location: Location }) {
           ? <ObjectWorkspace load={loadObject} objectKey={shownKey} revision={knowledge.revision} reload={pageReloads} objects={knowledge.objects} assertions={knowledge.assertions}
             busy={busy} review={review} align={align} unlink={unlink} openObject={openObject} openEvidence={openEvidence}
             openSource={openSource} t={t} locale={locale}/>
-          : <EmptyState description={t(location.dataset ? 'datasetUnaligned' : 'chooseObject')}/>)}
+          : <section className="ontology-pane-state"><EmptyState icon={<EmptyIllustration kind="search"/>} heading={t('noObjectOpen')}
+            description={t(location.dataset ? 'datasetUnaligned' : 'chooseObject')}
+            actions={<Button onClick={() => setView('graph')}><Icon name="network"/>{t('openGraph')}</Button>}/></section>)}
       </TabsContent>
     </Tabs>
   </section>;

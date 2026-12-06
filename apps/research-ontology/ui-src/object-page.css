@@ -221,8 +221,6 @@
 .ontology-compare-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--pero-spacing-2); margin-block-start: var(--pero-spacing-3); }
 .ontology-compare-actions .pero-ui-button { margin: 0; }
 
-.ontology-pane-state { display: grid; place-items: center; height: 100%; padding: var(--pero-spacing-6); text-align: center; }
-.ontology-pane-state > * { max-width: 420px; }
 .ontology-object-loading { padding: var(--pero-spacing-4) var(--pero-spacing-6); }
 .ontology-skeleton-header { display: flex; align-items: center; gap: var(--pero-spacing-3); }
 .ontology-skeleton-columns { display: grid; grid-template-columns: minmax(200px, 300px) minmax(0, 1fr); gap: var(--pero-spacing-6); margin-block-start: var(--pero-spacing-4); }

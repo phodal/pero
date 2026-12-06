@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Badge, Button, Icon, ToggleGroup, ToggleGroupItem } from '@pero/app-sdk/ui';
+import { Badge, Button, EmptyIllustration, EmptyState, Icon, ToggleGroup, ToggleGroupItem } from '@pero/app-sdk/ui';
 import { GraphCanvas } from './graph-canvas';
 import type { Ontology, Translate } from './ontology';
 import { schemaGraph } from './relation-graph';
@@ -23,6 +23,9 @@ export function SchemaWorkspace({ ontology, t }: { ontology: Ontology; t: Transl
   }
   const classTags = (types: string[]) => <div className="ontology-class-tags">{types.map(kind =>
     <Badge key={kind}><span className="ontology-type"><span className="ontology-dot" data-kind={kind}/>{t(kind)}</span></Badge>)}</div>;
+  if (!ontology.classes.length) return <section className="ontology-pane-state" aria-label={t('schema')}>
+    <EmptyState icon={<EmptyIllustration kind="brief"/>} heading={t('schema')} description={t('schemaEmpty')}/>
+  </section>;
   return <div className="ontology-workbench ontology-schema">
     <aside className="ontology-sidebar" aria-label={t('classes')}>
       <nav aria-label={t('classes')} className="ontology-nav">

@@ -33,9 +33,24 @@
 .ontology-title h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ontology-header > .pero-app-bar { flex: 1 0 auto; padding: 0; background: transparent; border: 0; }
 .ontology-header .pero-app-bar-tools { flex: 0 1 auto; }
-.ontology-loading { margin: var(--pero-spacing-3) var(--pero-spacing-4); color: var(--pero-text-muted); }
+/* A pane with no content yet: first load, a load failure, or loaded-empty. */
+.ontology-pane-state { display: grid; flex: 1; place-items: center; min-height: 0; height: 100%; padding: var(--pero-spacing-6); text-align: center; }
+.ontology-pane-state > * { max-width: 420px; }
+.ontology-app .ontology-workspace-skeleton { display: flex; flex: 1; flex-direction: column; min-height: 0; padding: var(--pero-spacing-3) var(--pero-spacing-4); }
+.ontology-app .ontology-workspace-skeleton .pero-ui-loading-shapes {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr) minmax(240px, 320px);
+  gap: var(--pero-spacing-4);
+  height: 100%;
+}
+.ontology-app .ontology-workspace-skeleton .pero-ui-loading-shapes > .pero-ui-skeleton-block--surface { height: 100%; min-height: 320px; }
+.ontology-skeleton-side { display: grid; align-content: start; gap: var(--pero-spacing-4); }
+.ontology-skeleton-side > .pero-ui-skeleton-block--surface { height: 36px; }
+.ontology-list-empty { padding: var(--pero-spacing-3); }
 .ontology-error { display: flex; align-items: center; justify-content: space-between; gap: var(--pero-spacing-3); }
 .ontology-pane { flex: 1; min-height: 0; min-width: 0; }
+.ontology-pane:empty { display: none; }
 .ontology-workbench {
   display: grid;
   grid-template-columns: minmax(202px, 0.76fr) minmax(0, 2.5fr) minmax(250px, 0.92fr);
