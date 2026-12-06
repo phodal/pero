@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import { ontologyApp } from './fixtures/ontology-app.mjs';
-import { MEASUREMENTS, ontologyHost } from './fixtures/ontology-host.mjs';
+import { MEASUREMENTS, QM9, ontologyHost } from './fixtures/ontology-host.mjs';
 
 const { open } = ontologyApp();
 
@@ -256,4 +256,179 @@ test('under reduced motion a verified merge lands solid at once, on the card and
   await page.getByRole('tab', { name: '关系图' }).click();
   await expect.poll(() => page.evaluate(() => window.__node.length)).toBe(30);
   assert.ok((await page.evaluate(() => window.__node)).every(frame => frame.style === 'solid'));
+});
+
+/** The focused tag's drawn box in viewport pixels, without its focus outline, once its style transitions have run out. */
+const focusedBox = page => page.locator('[data-graph]').evaluate(container => new Promise(done => {
+  const cy = container._cyreg.cy, measure = () => {
+    const stage = container.getBoundingClientRect();
+    const box = cy.nodes('.focused').renderedBoundingBox({ includeLabels: false, includeOverlays: false, includeOutlines: false });
+    return JSON.stringify({ x: stage.left + box.x1, y: stage.top + box.y1, width: box.w, height: box.h });
+  };
+  let last = '', same = 0;
+  const step = () => {
+    const now = measure();
+    same = now === last ? same + 1 : 0;
+    last = now;
+    if (same >= 10) done(JSON.parse(now)); else requestAnimationFrame(step);
+  };
+  step();
+}));
+const textBox = heading => heading.evaluate(title => {
+  const range = document.createRange();
+  range.selectNodeContents(title);
+  const box = range.getBoundingClientRect();
+  return { x: box.left, y: box.top, width: box.width, height: box.height, font: parseFloat(getComputedStyle(title).fontSize) };
+});
+/** Records the ghost on every frame until it has been gone for five frames (or never came within 90). */
+const watchGhost = page => page.evaluate(() => {
+  window.__ghost = [];
+  window.__ghostDone = false;
+  let frames = 0, quiet = 0;
+  const step = () => {
+    frames += 1;
+    const ghost = document.querySelector('.ontology-shared'), title = document.querySelector('#ontology-object .pero-inspector-title');
+    if (ghost) {
+      quiet = 0;
+      const box = ghost.getBoundingClientRect();
+      window.__ghost.push({ x: box.left, y: box.top, width: box.width, height: box.height, font: parseFloat(ghost.style.fontSize),
+        opacity: Number(ghost.style.opacity), landing: ghost.dataset.landing, direction: ghost.dataset.direction,
+        titleHidden: title ? getComputedStyle(title).opacity === '0' : null });
+    } else if (window.__ghost.length) quiet += 1;
+    if (window.__ghost.length ? quiet < 5 : frames < 90) requestAnimationFrame(step);
+    else window.__ghostDone = true;
+  };
+  requestAnimationFrame(step);
+});
+async function ghostFrames(page) {
+  await expect.poll(() => page.evaluate(() => window.__ghostDone), { timeout: 10_000 }).toBe(true);
+  return page.evaluate(() => window.__ghost);
+}
+function near(actual, expected, tolerance, message) {
+  for (const side of ['x', 'y', 'width', 'height']) assert.ok(Math.abs(actual[side] - expected[side]) <= tolerance, `${message}: ${side} ${JSON.stringify({ actual, expected })}`);
+}
+const heading = (page, name) => page.getByRole('region', { name: '对象页' }).getByRole('heading', { level: 2, name });
+/** Moves the keyboard focus through the tags until the tag with `id` holds it. */
+async function focusId(page, id) {
+  const graph = page.locator('section.ontology-graph');
+  await graph.focus();
+  const current = () => page.locator('[data-graph]').evaluate(container => container._cyreg.cy.nodes('.focused').map(node => node.id())[0]);
+  for (let step = 0; step < 20 && await current() !== id; step += 1) await graph.press('ArrowRight');
+  assert.equal(await current(), id);
+}
+
+test('opening a tag grows it into the page title, and Back collapses the title into the tag, the focus following each way', async t => {
+  const { page, shot } = await open(t);
+  await page.getByRole('tab', { name: '关系图' }).click();
+  await focusTag(page, 'Graph Transformer');
+  const tag = await focusedBox(page);
+  await watchGhost(page);
+  await page.locator('section.ontology-graph').press('Enter');
+  const title = heading(page, 'Graph Transformer');
+  await expect(title).toBeFocused();
+  const opening = await ghostFrames(page);
+  assert.ok(opening.length > 5 && opening.every(frame => frame.direction === 'open' && frame.landing !== 'fade'), JSON.stringify(opening.slice(0, 3)));
+  near(opening[0], tag, 2, 'it starts as the tag');
+  const place = await textBox(title);
+  near(opening.at(-1), place, 2, 'and lands on the title');
+  assert.ok(Math.abs(opening.at(-1).font - place.font) < 0.2 && opening[0].font < place.font, 'its type grows to the heading size');
+  assert.ok(opening.some(frame => frame.landing === 'fly' && frame.titleHidden), 'the title waits under the ghost');
+  await expect(title).toHaveCSS('opacity', '1');
+  await expect(page.locator('.ontology-shared')).toHaveCount(0);
+
+  await watchGhost(page);
+  await page.getByRole('button', { name: '返回关系图' }).click();
+  await expect(page.locator('section.ontology-graph')).toBeFocused();
+  assert.deepEqual(await focusedTags(page), ['Graph Transformer']);
+  const closing = await ghostFrames(page);
+  assert.ok(closing.length > 5 && closing.every(frame => frame.direction === 'back' && frame.landing !== 'fade'));
+  near(closing[0], place, 2, 'it leaves from the title');
+  near(closing.at(-1), await focusedBox(page), 2, 'and lands on the tag where the graph draws it now');
+  await expect(page.locator('.ontology-shared')).toHaveCount(0);
+  await shot('shared-back-zh.png');
+});
+
+test('a Back during the open turns the ghost around, and opening another tag during the Back settles on the new page', async t => {
+  const { page } = await open(t);
+  await page.getByRole('tab', { name: '关系图' }).click();
+  await focusTag(page, 'Graph Transformer');
+  await watchGhost(page);
+  const graphTab = page.getByRole('tab', { name: '关系图' });
+  await page.locator('section.ontology-graph').press('Enter');
+  await graphTab.click();
+  const turned = await ghostFrames(page);
+  const turn = turned.findIndex(frame => frame.direction === 'back');
+  assert.ok(turn > 0, JSON.stringify(turned.map(frame => frame.direction)));
+  near(turned[turn], turned[turn - 1], 30, 'the turnaround starts where the ghost was');
+  await expect(page.locator('.ontology-shared')).toHaveCount(0);
+  await expect(graphTab).toBeFocused();
+  await expect(graphTab).toHaveAttribute('aria-selected', 'true');
+
+  await page.locator('section.ontology-graph').press('Enter');
+  await expect(heading(page, 'Graph Transformer')).toBeFocused();
+  await expect(page.locator('.ontology-shared')).toHaveCount(0);
+  await watchGhost(page);
+  await page.getByRole('button', { name: '返回关系图' }).click();
+  const graph = page.locator('section.ontology-graph');
+  await expect(graph).toBeFocused();
+  await graph.press('ArrowRight');
+  const next = (await focusedTags(page))[0];
+  await graph.press('Enter');
+  await ghostFrames(page);
+  await expect(page.locator('.ontology-shared')).toHaveCount(0);
+  const title = page.getByRole('region', { name: '对象页' }).getByRole('heading', { level: 2 });
+  await expect(title).toBeFocused();
+  await expect(title).toHaveCSS('opacity', '1');
+  assert.ok(next && (await title.textContent()).startsWith(next.split(/\s[（(]/)[0]), `${next} → ${await title.textContent()}`);
+});
+
+test('under reduced motion the page and the graph swap at once, with no ghost, and the focus still follows', async t => {
+  const { page } = await open(t);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.getByRole('tab', { name: '关系图' }).click();
+  await focusTag(page, 'Graph Transformer');
+  await watchGhost(page);
+  await page.locator('section.ontology-graph').press('Enter');
+  await expect(heading(page, 'Graph Transformer')).toBeFocused();
+  assert.deepEqual(await ghostFrames(page), []);
+  await watchGhost(page);
+  await page.getByRole('button', { name: '返回关系图' }).click();
+  await expect(page.locator('section.ontology-graph')).toBeFocused();
+  assert.deepEqual(await ghostFrames(page), []);
+});
+
+test('Back fades the ghost where the title was when its tag is gone, or panned out of view mid-flight', async t => {
+  const { page } = await open(t);
+  await page.getByRole('tab', { name: '关系图' }).click();
+  await focusId(page, 'object:' + QM9);
+  await page.locator('section.ontology-graph').press('Enter');
+  await expect(heading(page, 'QM9')).toBeFocused();
+  await expect(page.locator('.ontology-shared')).toHaveCount(0);
+  await page.getByRole('button', { name: /^解除宾语对齐：/ }).click();
+  const dialog = page.getByRole('dialog', { name: '解除与此对象的对齐' });
+  await dialog.getByRole('textbox', { name: '理由' }).fill('这里的 QM9 指另一份数据');
+  await dialog.getByRole('button', { name: '确认' }).click();
+  await expect(dialog).toHaveCount(0);
+  const place = await textBox(heading(page, 'QM9'));
+  await watchGhost(page);
+  await page.getByRole('button', { name: '返回关系图' }).click();
+  const gone = await ghostFrames(page);
+  assert.ok(gone.length > 3 && gone.every(frame => frame.landing !== 'fly'), JSON.stringify(gone.map(frame => frame.landing)));
+  assert.ok(gone.some(frame => frame.landing === 'fade') && gone.at(-1).opacity < 0.2);
+  near(gone.at(-1), place, 1, 'it dissolves in place');
+  await expect(page.locator('section.ontology-graph')).toBeFocused();
+  assert.deepEqual(await focusedTags(page), []);
+
+  await focusTag(page, 'Graph Transformer');
+  await page.locator('section.ontology-graph').press('Enter');
+  await expect(heading(page, 'Graph Transformer')).toBeFocused();
+  await expect(page.locator('.ontology-shared')).toHaveCount(0);
+  await watchGhost(page);
+  await page.getByRole('button', { name: '返回关系图' }).click();
+  await page.waitForFunction(() => document.querySelector('[data-graph]')?._cyreg?.cy.nodes().length > 0);
+  await page.locator('[data-graph]').evaluate(container => container._cyreg.cy.panBy({ x: 4000, y: 0 }));
+  const panned = await ghostFrames(page);
+  const fade = panned.findIndex(frame => frame.landing === 'fade');
+  assert.ok(fade >= 0 && panned.at(-1).opacity < 0.2, JSON.stringify(panned.map(frame => frame.landing)));
+  await expect(page.locator('.ontology-shared')).toHaveCount(0);
 });
