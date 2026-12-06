@@ -1,3 +1,5 @@
+mod notebook;
+
 use crate::{app::Workbench, projects::ProjectTab, workspace::WorkbenchPage};
 use gpui_kit::{
     component::{button::*, *},
@@ -21,6 +23,7 @@ pub(super) struct CampaignsView {
     request: Option<(String, Request)>,
     poll: Option<Task<()>>,
     expanded: [bool; 2],
+    notebook: Option<notebook::Draft>,
     error: Option<String>,
 }
 
@@ -29,6 +32,8 @@ enum Request {
     List,
     Read,
     Review(&'static str),
+    NotebookPreview(usize),
+    NotebookSave(usize),
 }
 
 #[derive(Deserialize)]
@@ -184,6 +189,22 @@ impl Workbench {
                 };
                 json!({"kind":"read","target":target,"id":id})
             }
+            Request::NotebookPreview(index) => {
+                let Some(id) = view.selected.clone() else { return };
+                if !view.notebook.as_ref().is_some_and(|item| item.index == index) { return; }
+                json!({"kind":"notebook-preview","target":target,"id":id,"index":index})
+            }
+            Request::NotebookSave(index) => {
+                let Some(id) = view.selected.clone() else { return };
+                let Some(draft) = view.notebook.as_ref().filter(|item| item.index == index) else { return };
+                let Some(book) = draft.preview.as_ref().and_then(|item| item.notebook.as_ref()) else { return };
+                let Some(request_id) = draft.request_id.clone() else { return };
+                if draft.submitted_claim.is_empty() { return; }
+                json!({"kind":"notebook-save","target":target,"id":id,"index":index,"finding":{
+                    "expectedEntry": book.id, "baseRevision": book.revision, "requestId": request_id,
+                    "claim": draft.submitted_claim, "limitations": draft.submitted_limitations,
+                }})
+            }
             Request::Review(choice) => {
                 let Some(gate) = view.detail.as_ref().and_then(Detail::review_gate) else {
                     return;
@@ -227,12 +248,23 @@ impl Workbench {
         let request = *request;
         view.request = None;
         if event.data["ok"] != true {
-            view.error = Some(
-                event.data["error"]
-                    .as_str()
-                    .map(str::to_owned)
-                    .unwrap_or(invalid),
-            );
+            let message = event.data["error"].as_str().map(str::to_owned).unwrap_or(invalid);
+            let refresh = if let Request::NotebookSave(index) = request {
+                if !notebook::retryable(&message) {
+                    if let Some(draft) = view.notebook.as_mut().filter(|item| item.index == index) {
+                        draft.request_id = None;
+                    }
+                    Some(index)
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            view.error = Some(message);
+            if let Some(index) = refresh {
+                self.request_campaigns(Request::NotebookPreview(index), cx);
+            }
             cx.notify();
             return true;
         }
@@ -250,6 +282,7 @@ impl Workbench {
                         view.stale = false;
                         view.receipt = None;
                         view.expanded = [false; 2];
+                        view.notebook = None;
                     }
                     view.inventory = Some(campaigns);
                     self.request_campaigns(Request::Read, cx);
@@ -271,6 +304,23 @@ impl Workbench {
                     }
                 }
                 _ => view.error = Some(invalid),
+            },
+            Request::NotebookPreview(index) => match serde_json::from_value(value) {
+                Ok(preview) => {
+                    if let Some(draft) = view.notebook.as_mut().filter(|item| item.index == index && item.receipt.is_none()) {
+                        draft.preview = Some(preview);
+                    }
+                }
+                Err(_) => view.error = Some(invalid),
+            },
+            Request::NotebookSave(index) => match serde_json::from_value(value) {
+                Ok(receipt) => {
+                    if let Some(draft) = view.notebook.as_mut().filter(|item| item.index == index) {
+                        draft.receipt = Some(receipt);
+                        draft.editing = false;
+                    }
+                }
+                Err(_) => view.error = Some(invalid),
             },
             Request::Review(_) => match serde_json::from_value(value) {
                 Ok(receipt) => {
@@ -413,6 +463,7 @@ impl Workbench {
                                 view.stale = false;
                                 view.receipt = None;
                                 view.expanded = [false; 2];
+                                view.notebook = None;
                                 this.request_campaigns(Request::Read, cx);
                             }))
                     }),
@@ -707,6 +758,29 @@ impl Workbench {
                             ),
                     )
                 })
+            })
+            .when(evidence.is_some() || trial.and_then(|item| item.run.as_ref()).is_some(), |el| {
+                let open = self.research.campaigns.notebook.as_ref().is_some_and(|draft| draft.index == index);
+                el.child(
+                    Button::new(("campaign-notebook", index))
+                        .small()
+                        .ghost()
+                        .label(self.t(if open { "campaign.close_notebook" } else { "campaign.save_notebook" }))
+                        .disabled(self.research.campaigns.request.is_some())
+                        .relative()
+                        .child(self.view_bounds.projects.probe(format!("campaign:notebook:{index}")))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            if this.research.campaigns.notebook.as_ref().is_some_and(|draft| draft.index == index) {
+                                this.research.campaigns.notebook = None;
+                                cx.notify();
+                                return;
+                            }
+                            notebook::open(this, index, window, cx);
+                        })),
+                )
+            })
+            .when(self.research.campaigns.notebook.as_ref().is_some_and(|draft| draft.index == index), |el| {
+                el.child(self.notebook_panel(cx))
             })
             .into_any_element()
     }

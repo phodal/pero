@@ -157,14 +157,21 @@ func (a *API) sharedNotebook(w http.ResponseWriter, r *http.Request) {
 		}
 		payload = map[string]any{"entryId": entry.id, "baseRevision": input.BaseRevision, "requestId": input.RequestID, "actor": client.ID, "claim": input.Claim, "limitations": input.Limitations, "label": label, "source": ref}
 	}
-	data, err := json.Marshal(payload)
-	if err != nil {
-		failure(w, err)
-		return
-	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
-	status, body, err := entry.owner.Post(ctx, "/internal/research-notebook-finding", "application/json", data)
+	status, body, err := entry.call(ctx, payload)
+	writeNotebook(w, status, body, err)
+}
+
+func (entry sharedNotebookEntry) call(ctx context.Context, payload any) (int, []byte, error) {
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return 0, nil, err
+	}
+	return entry.owner.Post(ctx, "/internal/research-notebook-finding", "application/json", data)
+}
+
+func writeNotebook(w http.ResponseWriter, status int, body []byte, err error) {
 	if err != nil || (status != 200 && status != 400 && status != 404 && status != 409 && status != 422) {
 		respond(w, 503, map[string]string{"error": "The configured Notebook owner is unavailable."})
 		return

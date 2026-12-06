@@ -705,8 +705,9 @@ app.whenReady().then(async () => {
       });return;
     }
     if (method === 'shared_project_sources' || method === 'shared_project_campaigns') {
-      const { request_id, request } = command as { request_id?: unknown; request?: unknown };
-      if (typeof request_id !== 'string' || !request_id || request_id.length > 128 || JSON.stringify(command).length > 4096)
+      const { request_id, request } = command as { request_id?: unknown; request?: { kind?: unknown } };
+      const notebookSave = request?.kind === 'notebook-save';
+      if (typeof request_id !== 'string' || !request_id || request_id.length > 128 || JSON.stringify(command).length > (notebookSave ? 65536 : 4096))
         throw new Error('Invalid shared Project source reader request');
       const campaigns = method === 'shared_project_campaigns';
       const data = await (campaigns ? remote.sharedCampaign(request) : remote.sharedWebSource(request))

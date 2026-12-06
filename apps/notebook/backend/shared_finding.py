@@ -1,4 +1,4 @@
-"""Append one researcher-authored claim and its pinned Run file to an existing entry."""
+"""Append one researcher-authored claim and its pinned Run or attempt to an existing entry."""
 from dataclasses import dataclass
 from hashlib import sha256
 import json
@@ -6,9 +6,22 @@ import re
 from uuid import UUID
 
 from document import fields, integer, string
-from operations import AddEvidence, AddFinding, apply_operations
+from operations import AddEvidence, AddExperiment, AddFinding, apply_operations
 from scientific_block import accept_reference
 from store import RevisionConflict
+
+PINNED = re.compile('[a-f0-9]{64}')
+EVIDENCE_KINDS = {'run-artifact-file', 'campaign-evidence'}
+
+
+def _key(actor, request, salt=''):
+    material = [actor, request, salt] if salt else [actor, request]
+    return sha256(json.dumps(material, separators=(',', ':')).encode()).hexdigest()
+
+
+def _pinned(source, kinds):
+    if source['app'] != 'control-plane' or source['kind'] not in kinds or not PINNED.fullmatch(source['version']):
+        raise ValueError('Expected a pinned control-plane reference')
 
 
 @dataclass(frozen=True)
@@ -17,26 +30,37 @@ class SharedFinding:
     evidence_id: str
     finding: AddFinding
     evidence: dict
+    experiment: dict | None = None
 
     @classmethod
     def parse(cls, data):
-        fields(data, {'entryId', 'baseRevision', 'requestId', 'actor', 'claim', 'limitations', 'label', 'source'})
+        fields(data, {'entryId', 'baseRevision', 'requestId', 'actor', 'claim', 'limitations', 'label', 'source'}, {'experiment'})
         actor = string(data['actor'], 'project client', 128, required=True)
         request = string(data['requestId'], 'request ID', 36, required=True)
         if str(UUID(request)) != request:
             raise ValueError('Invalid request ID')
-        key = sha256(json.dumps([actor, request], separators=(',', ':')).encode()).hexdigest()
+        key = _key(actor, request)
         evidence_id = 'evidence-' + key[:32]
         evidence = accept_reference('evidence')({'blockId': evidence_id}, data['label'], data['source'])
-        source = evidence['source']
-        if source['app'] != 'control-plane' or source['kind'] != 'run-artifact-file' or not re.fullmatch('[a-f0-9]{64}', source['version']):
-            raise ValueError('Expected a pinned Run artifact')
+        _pinned(evidence['source'], EVIDENCE_KINDS)
+        cited = [evidence_id]
+        experiment = None
+        if 'experiment' in data:
+            body = fields(data['experiment'], {'label', 'source'})
+            experiment_id = 'experiment-' + _key(actor, request, 'experiment')[:32]
+            experiment = accept_reference('experiment')({'blockId': experiment_id}, body['label'], body['source'])
+            _pinned(experiment['source'], {'campaign-attempt'})
+            cited = [experiment_id, evidence_id]
         finding = AddFinding('finding-' + key[32:], string(data['claim'], 'claim', required=True),
-                             string(data['limitations'], 'limitations'), [evidence_id])
-        return cls(integer(data['baseRevision'], 'base revision'), evidence_id, finding, evidence)
+                             string(data['limitations'], 'limitations'), cited)
+        return cls(integer(data['baseRevision'], 'base revision'), evidence_id, finding, evidence, experiment)
 
     def apply(self, document):
-        return apply_operations(document, [AddEvidence(self.evidence), self.finding])
+        operations = []
+        if self.experiment is not None:
+            operations.append(AddExperiment(self.experiment))
+        operations.extend([AddEvidence(self.evidence), self.finding])
+        return apply_operations(document, operations)
 
     def save(self, store, entry_id):
         try:
@@ -49,9 +73,19 @@ class SharedFinding:
             entry = store.read(entry_id, self.base_revision + 1)
             evidence = entry.document.block(self.evidence_id)
             finding = entry.document.block(self.finding.identity)
-            if not evidence or evidence.get('attrs') != self.evidence or not finding or finding.get('attrs') != {
+            experiment_ok = self.experiment is None or _same(entry, 'experiment', self.experiment)
+            if not experiment_ok or not _same_block(evidence, 'evidence', self.evidence) or not finding or finding.get('type') != 'finding' or finding.get('attrs') != {
                 'blockId': self.finding.identity, 'claim': self.finding.claim,
                 'limitations': self.finding.limitations, 'evidenceIds': self.finding.evidence,
             }:
                 raise conflict
-        return {**entry.wire(summary=True), 'evidenceId': self.evidence_id, 'findingId': self.finding.identity}
+        return {**entry.wire(summary=True), 'evidenceId': self.evidence_id, 'findingId': self.finding.identity,
+                **({'experimentId': self.experiment['blockId']} if self.experiment else {})}
+
+
+def _same(entry, kind, attrs):
+    return _same_block(entry.document.block(attrs['blockId']), kind, attrs)
+
+
+def _same_block(block, kind, attrs):
+    return bool(block) and block.get('type') == kind and block.get('attrs') == attrs
