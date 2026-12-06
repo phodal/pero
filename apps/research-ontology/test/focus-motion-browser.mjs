@@ -20,6 +20,14 @@ const loupeGap = page => page.locator('[data-graph]').evaluate(container => {
   const stage = container.getBoundingClientRect(), box = ring.getBoundingClientRect(), at = node.renderedPosition();
   return Math.hypot(box.left + box.width / 2 - stage.left - at.x, box.top + box.height / 2 - stage.top - at.y);
 });
+/** The tags the readings cover, other than the focused one and the dimmed ones. */
+const covered = page => page.locator('[data-graph]').evaluate(container => {
+  const cy = container._cyreg.cy, stage = container.getBoundingClientRect(), ruler = document.querySelector('.ontology-loupe-ruler').getBoundingClientRect();
+  return cy.nodes().not('.dimmed').not('.focused').filter(node => {
+    const box = node.renderedBoundingBox({ includeLabels: false, includeOverlays: false });
+    return box.x1 + stage.left < ruler.right && box.x2 + stage.left > ruler.left && box.y1 + stage.top < ruler.bottom && box.y2 + stage.top > ruler.top;
+  }).map(node => node.data('label'));
+});
 const readings = page => page.locator('.ontology-loupe-ruler').evaluate(ruler => ({
   relations: ruler.querySelector('[data-reading=relations] .ontology-reading').textContent,
   evidence: ruler.querySelector('[data-reading=evidence] .ontology-reading').textContent,
@@ -52,21 +60,16 @@ test('the focus loupe follows keyboard and pointer focus over the one focused ta
     return { numerals: style.fontVariantNumeric, halo: style.webkitTextStrokeWidth, size: parseFloat(style.fontSize), mono: /mono|menlo|courier/i.test(style.fontFamily) };
   });
   assert.deepEqual({ ...reading, numerals: reading.numerals.includes('tabular-nums') }, { numerals: true, halo: '3px', size: 12, mono: true });
-  const covered = await page.locator('[data-graph]').evaluate(container => {
-    const cy = container._cyreg.cy, stage = container.getBoundingClientRect(), ruler = document.querySelector('.ontology-loupe-ruler').getBoundingClientRect();
-    return cy.nodes().not('.dimmed').not('.focused').filter(node => {
-      const box = node.renderedBoundingBox({ includeLabels: false, includeOverlays: false });
-      return box.x1 + stage.left < ruler.right && box.x2 + stage.left > ruler.left && box.y1 + stage.top < ruler.bottom && box.y2 + stage.top > ruler.top;
-    }).map(node => node.data('label'));
-  });
-  assert.deepEqual(covered, [], 'the readings hang clear of the neighbouring tags');
+  assert.deepEqual(await covered(page), [], 'the readings hang clear of the neighbouring tags');
   await shot('focus-lens-zh.png');
 
-  /* The loupe rides a pan and a zoom exactly; only the readings' wording, not a new announcement, follows the viewport. */
+  /* The loupe rides a pan and a zoom exactly, its readings still clear of the tags; the announcement does not repeat. */
   await page.locator('[data-graph]').evaluate(container => container._cyreg.cy.panBy({ x: 60, y: -20 }));
   await expect.poll(() => loupeGap(page)).toBeLessThan(1);
+  await expect.poll(() => covered(page)).toEqual([]);
   await page.getByRole('button', { name: '放大' }).click();
   await expect.poll(() => loupeGap(page)).toBeLessThan(1);
+  await expect.poll(() => covered(page)).toEqual([]);
   await expect(status).toHaveText('Graph Transformer：6 条关系，7 条证据');
 
   /* A tap lands on the graph through the loupe; the accent and the readings move to the tapped tag alone. */

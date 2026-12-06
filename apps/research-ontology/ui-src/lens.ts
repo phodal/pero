@@ -1,4 +1,4 @@
-import type { Core } from 'cytoscape';
+import type { BoundingBox12, Core, EventObject } from 'cytoscape';
 import {
   idleDelay, initialOptics, lean, loupeSettled, rulerTicks, settled, step, stepLoupe, type Box, type Frame, type Loupe, type Vec,
 } from './optics';
@@ -144,7 +144,10 @@ export type LensParts = {
   /** The focus loupe and the host for its glass; absent where the graph has no focus to read. */
   loupe?: { element: HTMLElement; host: HTMLElement };
   reading: (percent: number) => string;
-  /** Other graph motion that runs on these frames under these gates. */
+  /**
+   * Other graph motion that runs on these frames under these gates. The style it sets may only repaint elements
+   * within their own bounds (an identity ring's dashes or colour), never resize or move one.
+   */
   onFrame?: (frame: Frame) => Motion;
 };
 
@@ -188,7 +191,7 @@ export function mountLens({cy, section, controls, host, dial, loupe, reading, on
   let optics = initialOptics(Math.log2(cy.zoom()));
   let focus = '', shown: Loupe | null = null;
   let pointer: Vec | null = null, lastInteraction = performance.now() / 1000, last = 0;
-  let frameId = 0, idleTimer = 0, visible = true, sceneDirty = true, shownName = '', released = false, wasMoving = false;
+  let frameId = 0, idleTimer = 0, visible = true, sceneDirty = true, shownName = '', released = false, wasMoving = false, framing = false;
   let width = 0, height = 0, ratio = 1;
 
   const resize = () => {
@@ -294,13 +297,15 @@ export function mountLens({cy, section, controls, host, dial, loupe, reading, on
   };
   /**
    * The readings hang on whichever side of the loupe keeps them clear of the stage edge and of every tag still in
-   * view; with neither side clear, the side that covers fewer tags.
+   * view; with neither side clear, the side that covers fewer tags. The tags are measured again only after the graph
+   * has changed (see `graphChanged`) or the focus has moved.
    */
+  let clearOf: BoundingBox12[] | null = null;
   const rulerSide = (x: number, y: number, half: number) => {
     const ruler = loupe!.element.querySelector<HTMLElement>('.ontology-loupe-ruler');
     if (!ruler) return 'end';
     const gap = 6, w = ruler.offsetWidth, h = ruler.offsetHeight, top = y - h / 2, bottom = y + h / 2;
-    const tags = cy.nodes().not('.dimmed').filter(node => node.id() !== focus)
+    const tags = clearOf ??= cy.nodes().not('.dimmed').filter(node => node.id() !== focus)
       .map(node => node.renderedBoundingBox({includeLabels: false, includeOverlays: false}));
     const cost = (left: number) => (left < 0 || left + w > container.clientWidth ? 100 : 0)
       + tags.filter(box => box.x1 < left + w && box.x2 > left && box.y1 < bottom && box.y2 > top).length;
@@ -373,7 +378,9 @@ export function mountLens({cy, section, controls, host, dial, loupe, reading, on
     shown = stepLoupe(shown, target, frame.dt, frame.still);
     const gliding = !loupeSettled(shown, target);
     if (gliding || wasMoving) sceneDirty = true;
+    framing = true;
     const other = onFrame?.(frame) ?? 'still';
+    framing = false;
     if (moving || gliding || wasMoving || sceneDirty) draw();
     wasMoving = moving || gliding;
     if (released) return;
@@ -403,7 +410,10 @@ export function mountLens({cy, section, controls, host, dial, loupe, reading, on
   const rendered = () => { sceneDirty = true; if (!frameId) { draw(); if (focus) wake(); } };
   const visibility = () => { if (document.hidden) sleep(); else wake(); };
   const restyle = () => { theme = readTheme(); sceneDirty = true; draw(); wake(); };
-  const setFocus = (id: string) => { if (id !== focus) { focus = id; wake(); } };
+  const setFocus = (id: string) => { if (id !== focus) { focus = id; clearOf = null; wake(); } };
+  /* Every change cytoscape reports, except the style `onFrame` sets, which keeps every element's bounds. */
+  const changeEvents = 'add remove position data class style viewport resize';
+  const graphChanged = (event: EventObject) => { if (!framing || event.type !== 'style') clearOf = null; };
 
   resize();
   const sizes = new ResizeObserver(() => { resize(); draw(); });
@@ -418,6 +428,7 @@ export function mountLens({cy, section, controls, host, dial, loupe, reading, on
   reducedMotion.addEventListener('change', wake);
   cy.on('render', rendered);
   cy.on('viewport', touch);
+  cy.on(changeEvents, graphChanged);
   wake();
 
   /** Returns the controls to the CSS glass for good, on context loss and when a scene upload fails; the frames go on. */
@@ -451,6 +462,7 @@ export function mountLens({cy, section, controls, host, dial, loupe, reading, on
     reducedMotion.removeEventListener('change', wake);
     cy.off('render', rendered);
     cy.off('viewport', touch);
+    cy.off(changeEvents, graphChanged);
     if (loupe) delete loupe.element.dataset.shown;
   }
   return {restyle, redraw: draw, focus: setFocus, wake, destroy};
