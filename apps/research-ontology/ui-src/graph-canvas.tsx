@@ -68,6 +68,7 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
   const lensHost = useRef<HTMLDivElement>(null);
   const dial = useRef<HTMLDivElement>(null);
   const graph = useRef<Core | null>(null);
+  const lens = useRef<ReturnType<typeof mountLens> | null>(null);
   const translate = useRef(t);
   translate.current = t;
   const metrics = tagMetrics[mode === 'schema' ? 'schema' : 'claims'];
@@ -79,7 +80,7 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
       container, minZoom, maxZoom, boxSelectionEnabled: false,
       autounselectify: true, layout: {name: 'preset'},
     });
-    const lens = mountLens({cy, section: section.current!, controls: controls.current!, host: lensHost.current!, dial: dial.current!,
+    const glass = lens.current = mountLens({cy, section: section.current!, controls: controls.current!, host: lensHost.current!, dial: dial.current!,
       reading: percent => translate.current('zoomReading', {percent})});
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
     const themeSheet = () => {
@@ -152,7 +153,7 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
     /** A glyph swapped in while its SVG is still decoding can stay blank, so a theme change decodes first. */
     const applyTheme = () => {
       const {sheet, images} = themeSheet();
-      lens.restyle();
+      glass.restyle();
       void Promise.allSettled(images.map(src => Object.assign(new Image(), {src}).decode()))
         .then(() => { if (!cy.destroyed()) cy.style(sheet); });
     };
@@ -192,11 +193,13 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
       stopTheme();
       reducedMotion.removeEventListener('change', motionChanged);
       size.disconnect();
-      lens.destroy();
+      glass.destroy();
       cy.destroy();
-      graph.current = null;
+      graph.current = lens.current = null;
     };
   }, [active, mode]);
+
+  useEffect(() => { lens.current?.redraw(); }, [t]);
 
   useEffect(() => {
     const cy = graph.current;

@@ -494,6 +494,14 @@ test('the zoom controls are one WebGL2 lens over the graph, and return to the CS
   await controls.getByRole('button', { name: '放大' }).click();
   const zoomed = Math.round(await graphZoom(page) * 100);
   await expect(dial).toHaveAttribute('aria-label', `缩放 ${zoomed}%`);
+  /* The dial's name follows the language even when the zoom, and so its figure, stays the same. */
+  const dialName = controls.locator('.ontology-lens-dial');
+  await appearance('en', false);
+  await expect(dialName).toHaveAttribute('aria-label', `Zoom ${zoomed}%`);
+  await appearance('zh-CN', false);
+  await expect(dialName).toHaveAttribute('aria-label', `缩放 ${zoomed}%`);
+  assert.equal(Math.round(await graphZoom(page) * 100), zoomed);
+
   await page.mouse.move(640, 10);
   await panUnderLens(page, 'QM9（同名）');
   const box = await controls.boundingBox();

@@ -71,12 +71,15 @@ export type LensParts = {
   reading: (percent: number) => string;
 };
 
-/** Mounts the glass into `host`; where WebGL2 is unavailable both methods do nothing. */
+/**
+ * Mounts the glass into `host`; where WebGL2 is unavailable its methods do nothing.
+ * `redraw` repaints the dial and its accessible name, for when `reading` changes language with the zoom unchanged.
+ */
 export function mountLens({cy, section, controls, host, dial, reading}: LensParts) {
   const glass = document.createElement('canvas'), marks = document.createElement('canvas');
   const gl = glass.getContext('webgl2', {antialias: false, depth: false, stencil: false});
   const program = gl && compile(gl);
-  if (!gl || !program) return {restyle() {}, destroy() {}};
+  if (!gl || !program) return {restyle() {}, redraw() {}, destroy() {}};
   const container = cy.container()!;
   const dialRange = {min: Math.log2(cy.minZoom()), max: Math.log2(cy.maxZoom())};
   const paint = marks.getContext('2d')!;
@@ -117,7 +120,7 @@ export function mountLens({cy, section, controls, host, dial, reading}: LensPart
   let theme = readTheme();
   let optics = initialOptics(Math.log2(cy.zoom()));
   let pointer: Vec | null = null, lastInteraction = performance.now() / 1000, last = 0;
-  let frameId = 0, idleTimer = 0, visible = true, sceneDirty = true, shownPercent = -1, released = false;
+  let frameId = 0, idleTimer = 0, visible = true, sceneDirty = true, shownName = '', released = false;
   let width = 0, height = 0, ratio = 1;
 
   const resize = () => {
@@ -189,7 +192,8 @@ export function mountLens({cy, section, controls, host, dial, reading}: LensPart
     paint.strokeText(percent + '%', x, y);
     paint.fillStyle = theme.ink;
     paint.fillText(percent + '%', x, y);
-    if (percent !== shownPercent) dial.setAttribute('aria-label', reading(shownPercent = percent));
+    const name = reading(percent);
+    if (name !== shownName) dial.setAttribute('aria-label', shownName = name);
   };
 
   const draw = () => {
@@ -298,5 +302,5 @@ export function mountLens({cy, section, controls, host, dial, reading}: LensPart
     gl!.deleteProgram(program!);
     gl!.getExtension('WEBGL_lose_context')?.loseContext();
   }
-  return {restyle, destroy};
+  return {restyle, redraw: draw, destroy};
 }
