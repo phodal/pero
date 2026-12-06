@@ -175,6 +175,52 @@
 .ontology-event-reason { margin-block-start: var(--pero-spacing-1); }
 .ontology-event[data-kind=invalid] .ontology-event-subject, .ontology-event[data-kind=invalid] .ontology-event-reason { color: var(--pero-text-muted); }
 
+/* Same-name review: the unresolved name (dashed, like its graph node) beside each existing object. */
+#ontology-object-identity { margin-block-end: var(--pero-spacing-6); }
+#ontology-object-identity .pero-content-section-head { padding-block-end: var(--pero-spacing-2); margin-block-end: var(--pero-spacing-3); border-block-end: var(--pero-hairline); }
+.ontology-compare {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) auto minmax(0, 1.25fr);
+  gap: var(--pero-spacing-3);
+  align-items: start;
+  margin-block-start: var(--pero-spacing-3);
+}
+.ontology-compare-source {
+  display: grid;
+  gap: var(--pero-spacing-2);
+  min-width: 0;
+  padding: var(--pero-spacing-4);
+  border: 1px dashed var(--pero-input-border);
+  border-radius: var(--pero-radius-selection);
+  background: var(--pero-surface-muted);
+}
+.ontology-app .ontology-compare-name { margin: 0; font-size: var(--pero-font-heading); font-weight: 600; overflow-wrap: anywhere; }
+.ontology-compare-facts { display: flex; flex-wrap: wrap; gap: var(--pero-spacing-1) var(--pero-spacing-5); margin: 0; }
+.ontology-compare-facts > div { display: grid; gap: 2px; }
+.ontology-compare-facts dt { color: var(--pero-text-muted); font-size: var(--pero-font-caption); }
+.ontology-compare-facts dd { margin: 0; }
+.ontology-compare-quote { display: grid; gap: var(--pero-spacing-1); margin: 0; }
+.ontology-compare-quote blockquote {
+  margin: 0;
+  padding: var(--pero-spacing-2) var(--pero-spacing-3);
+  border-inline-start: 2px solid var(--pero-border);
+  background: var(--pero-surface);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.ontology-app .ontology-compare-quote .ontology-source[data-variant=link] { align-items: start; height: auto; min-height: 0; margin: 0; padding: 0; text-align: start; white-space: normal; }
+.ontology-compare-quote .ontology-source strong { font-weight: 500; }
+.ontology-compare-link { display: grid; place-items: center; align-self: center; width: 28px; height: 28px; border-radius: 50%; color: var(--pero-text-muted); background: var(--pero-surface-muted); }
+.ontology-compare-candidates { display: grid; gap: var(--pero-spacing-2); min-width: 0; }
+.ontology-app .ontology-candidate[data-variant=card] { margin: 0; padding: var(--pero-spacing-3) var(--pero-spacing-4); background: var(--pero-surface); color: var(--pero-text); }
+.ontology-candidate .pero-ui-radio-card-content { gap: var(--pero-spacing-1); }
+.ontology-candidate-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pero-spacing-2); }
+.ontology-candidate-head strong { font-weight: 600; overflow-wrap: anywhere; }
+.ontology-candidate-line { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--pero-spacing-2); color: var(--pero-text-muted); font-size: var(--pero-font-caption); }
+.ontology-candidate-id { color: var(--pero-text-muted); font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: var(--pero-font-caption); overflow-wrap: anywhere; }
+.ontology-compare-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--pero-spacing-2); margin-block-start: var(--pero-spacing-3); }
+.ontology-compare-actions .pero-ui-button { margin: 0; }
+
 .ontology-pane-state { display: grid; place-items: center; height: 100%; padding: var(--pero-spacing-6); text-align: center; }
 .ontology-pane-state > * { max-width: 420px; }
 .ontology-object-loading { padding: var(--pero-spacing-4) var(--pero-spacing-6); }
@@ -189,6 +235,10 @@
 @container (max-width: 900px) {
   .ontology-object-layout, .ontology-skeleton-columns { grid-template-columns: minmax(0, 1fr); }
   .ontology-object-side { position: static; }
+}
+@container (max-width: 760px) {
+  .ontology-compare { grid-template-columns: minmax(0, 1fr); }
+  .ontology-compare-link { transform: rotate(90deg); justify-self: center; }
 }
 @container (max-width: 640px) {
   .ontology-object-relations { grid-template-columns: minmax(0, 1fr); }

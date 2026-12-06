@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Badge, Button, ContentPane, ContentSection, EmptyState, Feedback, Icon, InspectorHeader, Input, Field,
-  LoadingSkeleton, MetadataList, RadioGroup, RadioGroupItem, Select, SkeletonBlock, SkeletonText, Checkbox, type MetadataItem,
+  Badge, Button, ContentPane, ContentSection, EmptyState, Feedback, Icon, InspectorHeader,
+  LoadingSkeleton, MetadataList, SkeletonBlock, SkeletonText, type MetadataItem,
 } from '@pero/app-sdk/ui';
+import { AlignDialog, CandidateCompare, type AlignStart } from './align';
 import {
-  endName, keyId, MAX_ALIGNED_ENDS, referenceEndText, referenceEnds, reviewStatus, unlinkEndLabel, type AlignTarget, type Assertion, type End,
+  endName, keyId, referenceEnds, reviewStatus, unlinkEndLabel, type AlignTarget, type Assertion, type End,
   type ObjectKey, type ObjectPage, type OntologyObject, type PaperSource, type Translate,
 } from './ontology';
 import { History } from './history';
@@ -61,10 +62,9 @@ export function ObjectWorkspace({ load, objectKey, revision, reload, objects, as
 function ObjectView({ page, objects, assertions, busy, review, align, unlink, openObject, openEvidence, openSource, t, locale }: ObjectActions & {
   page: ObjectPage; objects: OntologyObject[]; assertions: Assertion[];
 }) {
-  const [aligning, setAligning] = useState(false);
+  const [aligning, setAligning] = useState<AlignStart | null>(null);
   const [unlinking, setUnlinking] = useState<{ assertionId: string; end: End } | null>(null);
   const ends = referenceEnds(page.references, page.key);
-  const sameName = page.candidates.filter(item => item.sameName).length;
   const owner = page.owner;
   return <ContentPane id="ontology-object" label={t('objectPage')} surface="reading" inset="regular" header={<>
     <InspectorHeader title={page.label}
@@ -72,12 +72,11 @@ function ObjectView({ page, objects, assertions, busy, review, align, unlink, op
       status={<ObjectBadges page={page} t={t}/>}
       actions={<>
         {owner?.location && <Button onClick={() => openSource(owner.location!)}><Icon name="external-link"/>{t('openInData')}</Button>}
-        {page.identity !== 'verified' && <Button variant="primary" disabled={busy || !ends.length} onClick={() => setAligning(true)}>{t('align')}</Button>}
       </>}/>
     <KeyProperties page={page} t={t}/>
-  </>} feedback={page.identity !== 'verified' && <Feedback kind={page.identity === 'candidate' ? 'warning' : 'info'}>
-    {page.identity === 'candidate' ? t('candidateNotice', {count: sameName}) : t('unalignedNotice')}
-  </Feedback>}>
+  </>}>
+    {page.identity !== 'verified' && <CandidateCompare page={page} assertions={assertions} busy={busy} openEvidence={openEvidence}
+      onAlign={setAligning} t={t}/>}
     <div className="ontology-object-layout">
       <div className="ontology-object-side">
         <ContentSection id="ontology-object-attributes" title={t(owner ? 'ownerAttributes' : 'attributes')}>
@@ -122,8 +121,8 @@ function ObjectView({ page, objects, assertions, busy, review, align, unlink, op
         </ContentSection>
       </div>
     </div>
-    {aligning && <AlignDialog page={page} objects={objects} busy={busy} t={t} onClose={() => setAligning(false)}
-      onAlign={(chosen, target, reason) => align(chosen, target, reason).then(error => { if (!error) setAligning(false); return error; })}/>}
+    {aligning && <AlignDialog page={page} objects={objects} start={aligning} busy={busy} t={t} onClose={() => setAligning(null)}
+      onAlign={(chosen, target, reason) => align(chosen, target, reason).then(error => { if (!error) setAligning(null); return error; })}/>}
     {unlinking && <ReasonDialog title={t('unlinkTitle')} busy={busy} t={t} onClose={() => setUnlinking(null)}
       onConfirm={reason => unlink(unlinking.assertionId, unlinking.end, reason).then(error => { if (!error) setUnlinking(null); return error; })}/>}
   </ContentPane>;
@@ -175,54 +174,4 @@ function attributes(page: ObjectPage, t: Translate): MetadataItem[] {
   if (owner.availability) rows.push({id: 'availability', label: t('availability'), value: t(owner.availability)});
   if (owner.error) rows.push({id: 'error', label: t('owner'), value: <Feedback kind="warning">{owner.error}</Feedback>});
   return rows;
-}
-
-function AlignDialog({ page, objects, busy, onClose, onAlign, t }: {
-  page: ObjectPage; objects: OntologyObject[]; busy: boolean; onClose: () => void;
-  onAlign: (ends: { assertionId: string; end: End }[], target: AlignTarget, reason: string) => Promise<string | null>; t: Translate;
-}) {
-  const ends = referenceEnds(page.references, page.key);
-  const [chosen, setChosen] = useState(() => new Set(ends.slice(0, MAX_ALIGNED_ENDS).map(end => end.assertionId + ':' + end.end)));
-  const [mode, setMode] = useState<'existing' | 'new'>(page.candidates.some(item => item.sameName) ? 'existing' : 'new');
-  const [objectId, setObjectId] = useState(page.candidates[0]?.object.id ?? '');
-  const [label, setLabel] = useState(page.label);
-  const [owner, setOwner] = useState('');
-  const owned = new Set(objects.flatMap(object => object.owner ? [object.owner.app + '/' + object.owner.kind + '/' + object.owner.id] : []));
-  const selected = ends.filter(end => chosen.has(end.assertionId + ':' + end.end));
-  const choice = page.ownerChoices.find(item => item.reference.id === owner)?.reference;
-  const target: AlignTarget = mode === 'existing' ? {kind: 'existing', objectId}
-    : {kind: 'new', label: label.trim(), owner: choice ? {app: choice.app, kind: choice.kind, id: choice.id} : null};
-  const ready = selected.length > 0 && (mode === 'existing' ? Boolean(objectId) : Boolean(label.trim()));
-  return <ReasonDialog title={t('align')} size="md" busy={busy} ready={ready} t={t} onClose={onClose}
-    onConfirm={reason => onAlign(selected, target, reason)}>
-    <fieldset className="ontology-align-references">
-      <legend>{t('alignReferences')}</legend>
-      {ends.map(end => {
-        const id = end.assertionId + ':' + end.end;
-        const row = page.references.find(item => item.id === end.assertionId)!;
-        return <label key={id}><Checkbox checked={chosen.has(id)} disabled={!chosen.has(id) && chosen.size >= MAX_ALIGNED_ENDS} onCheckedChange={checked => setChosen(prior => {
-          const next = new Set(prior);
-          if (checked === true) next.add(id); else next.delete(id);
-          return next;
-        })}/>{referenceEndText(row, end.end, t)} · {row.evidence.title}</label>;
-      })}
-    </fieldset>
-    <RadioGroup value={mode} onValueChange={value => setMode(value as 'existing' | 'new')} aria-label={t('align')}>
-      <label><RadioGroupItem value="existing" disabled={!page.candidates.length}/>{t('mergeExisting')}</label>
-      <label><RadioGroupItem value="new"/>{t('createNew')}</label>
-    </RadioGroup>
-    {mode === 'existing' ? <Field label={t('targetObject')}>{control => <Select {...control} label={t('targetObject')} value={objectId}
-      onChange={setObjectId} showHint options={page.candidates.map(({object, sameName}) => ({
-        value: object.id, label: object.label,
-        hint: [sameName ? t('sameName') : '', object.owner ? object.owner.id : t('noOwner'), short(object.id)].filter(Boolean).join(' · '),
-      }))}/>}</Field> : <>
-      <Field label={t('objectName')}>{control => <Input {...control} required maxLength={300} value={label} onChange={event => setLabel(event.target.value)}/>}</Field>
-      {page.ownerChoices.length > 0 && <Field label={t('ownerChoice')}>{control => <Select {...control} label={t('ownerChoice')} value={owner}
-        onChange={setOwner} showHint options={[{value: '', label: t('noOwnerChoice')}, ...page.ownerChoices.map(item => {
-          const taken = owned.has(item.reference.app + '/' + item.reference.kind + '/' + item.reference.id);
-          return {value: item.reference.id, label: item.name ?? item.reference.id, disabled: taken,
-            hint: [t('datasetVersion', {version: short(item.reference.revision)}), taken ? t('ownerTaken') : ''].filter(Boolean).join(' · ')};
-        })]}/>}</Field>}
-    </>}
-  </ReasonDialog>;
 }

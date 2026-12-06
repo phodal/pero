@@ -1,7 +1,7 @@
 import { deepStrictEqual, strictEqual } from 'node:assert';
 import { test } from 'node:test';
 import {
-  alignedObjectKey, historyKind, messages, objectPageKey, referenceEnds, referenceEndText, relativeTime, unlinkEndLabel,
+  alignedObjectKey, historyKind, keyReview, messages, objectPageKey, referenceEnds, referenceEndText, relativeTime, unlinkEndLabel,
   type Assertion, type Endpoint, type HistoryEntry, type Knowledge, type ObjectKey, type OntologyObject, type Translate,
 } from '../ui-src/ontology.ts';
 
@@ -45,6 +45,22 @@ test('each end of a self-relation has its own align and unlink label', () => {
     ['Measurements compares with Measurements · as subject', 'Measurements compares with Measurements · as object']);
   deepStrictEqual(referenceEnds([row], end.key).map(item => unlinkEndLabel(row, item.end, t)),
     ['Unlink subject: Measurements compares with Measurements', 'Unlink object: Measurements compares with Measurements']);
+});
+
+test('a candidate review counts each assertion that resolves to it once, by its current decision', () => {
+  const at = (key: ObjectKey, label = 'X'): Endpoint => ({key, label, conceptType: 'dataset', status: key.kind === 'object' ? 'verified' : 'candidate'});
+  const object: ObjectKey = {kind: 'object', id: 'obj-a'};
+  const name: ObjectKey = {kind: 'label', conceptType: 'dataset', label: 'Measurements'};
+  const other: ObjectKey = {kind: 'object', id: 'obj-b'};
+  const row = (id: string, subject: ObjectKey, objectEnd: ObjectKey, decision?: 'accepted' | 'rejected'): Assertion => ({
+    id, subject: at(subject), object: at(objectEnd), decision,
+    triple: {subject: 'X', subjectType: 'dataset', predicate: 'compares_with', object: 'X', objectType: 'dataset'},
+    evidence: {title: 'Paper', quote: 'Quote', source: {paperId: 'p', paperRevision: 'r', documentId: 'd', fileDigest: 'f', page: 1, startLine: 1, endLine: 1}},
+  });
+  const rows = [row('1', object, other, 'accepted'), row('2', other, object), row('3', object, object, 'rejected'), row('4', name, other, 'accepted'), row('5', other, other)];
+  deepStrictEqual(keyReview(rows, object), {accepted: 1, needsReview: 1, rejected: 1});
+  deepStrictEqual(keyReview(rows, name), {accepted: 1, needsReview: 0, rejected: 0});
+  deepStrictEqual(keyReview(rows, {kind: 'object', id: 'obj-none'}), {accepted: 0, needsReview: 0, rejected: 0});
 });
 
 test('each saved record has one timeline kind, and a record the fold refused is marked as not applied', () => {

@@ -141,6 +141,14 @@ export const messages = {
   referenceEnd: { en: '{assertion} · as {end}', zh: '{assertion} · 作为{end}' },
   unlinkTitle: { en: 'Unlink from this object', zh: '解除与此对象的对齐' },
   align: { en: 'Align identity', zh: '对齐身份' },
+  identityReview: { en: 'Identity review', zh: '身份对齐' },
+  noAutoMerge: { en: 'A shared name never merges anything by itself: choose the object, then give a reason.', zh: '同名不会自动合并：请先选择对象，再填写理由。' },
+  unresolvedName: { en: 'Unresolved name', zh: '未解析名称' },
+  existingObjects: { en: 'Existing objects of this type', zh: '同类型的已有对象' },
+  noCandidates: { en: 'No object of this type exists yet. Create one to give this name a stable identity.', zh: '还没有此类型的对象。另建对象后，此名称才有稳定身份。' },
+  moreEvidence: { en: 'Other evidence items: {count}', zh: '另有 {count} 条证据' },
+  candidateOwner: { en: '{name} · version {version}', zh: '{name} · 版本 {version}' },
+  mergeSelected: { en: 'Merge into selected object', zh: '合并到所选对象' },
   alignReferences: { en: 'References to align', zh: '要对齐的引用' },
   mergeExisting: { en: 'Merge into an existing object', zh: '合并到已有对象' },
   createNew: { en: 'Create a new object', zh: '另建对象' },
@@ -245,6 +253,18 @@ export function alignedObjectKey(target: AlignTarget, before: OntologyObject[], 
   const known = new Set(before.map(object => object.id));
   const id = target.kind === 'existing' ? target.objectId : result.objects.find(object => !known.has(object.id))?.id;
   return id ? {kind: 'object', id} : null;
+}
+
+/** Decisions on the assertions that resolve to `key` at either end. */
+export function keyReview(assertions: Assertion[], key: ObjectKey): ReviewSummary {
+  const id = keyId(key);
+  const summary: ReviewSummary = {needsReview: 0, accepted: 0, rejected: 0};
+  for (const row of assertions) {
+    if (keyId(row.subject.key) !== id && keyId(row.object.key) !== id) continue;
+    const status = reviewStatus(row);
+    summary[status === 'needs_review' ? 'needsReview' : status] += 1;
+  }
+  return summary;
 }
 
 export type HistoryKind = 'accept' | 'reject' | 'revert' | 'create' | 'merge' | 'unlink' | 'invalid';
