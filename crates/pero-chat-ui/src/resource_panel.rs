@@ -97,6 +97,9 @@ pub fn panel_tab_strip(
 ) -> AnyElement {
     let palette = &pero_theme::UiAppearance::global(cx).palette;
     let chrome = pero_theme::Chrome::from_app(cx);
+    // Shorter than the content-tab control so the chip can sit in the middle
+    // of the band, clear of the rule under it.
+    let tab_height = chrome.control(pero_theme::CONTENT_TAB_CLOSE);
     let change = std::rc::Rc::new(change);
     let text = |key| pero_contracts::i18n::text(locale, key);
     let add = change.clone();
@@ -106,6 +109,7 @@ pub fn panel_tab_strip(
         .min_w_0()
         .flex()
         .items_center()
+        .py(px(pero_theme::SPACE_4))
         .gap(px(pero_theme::SPACE_4))
         .px(px(pero_theme::SPACE_8))
         .border_b_1()
@@ -115,6 +119,8 @@ pub fn panel_tab_strip(
                 .id("right-panel-tabs")
                 .role(Role::TabList)
                 .aria_label(text("resources.open_panel"))
+                .h(tab_height)
+                .flex_shrink_0()
                 .min_w_0()
                 .flex()
                 .items_center()
@@ -137,14 +143,16 @@ pub fn panel_tab_strip(
                                 format!("{} {}", text("resources.close_tab"), text(id));
                             div()
                                 .flex()
+                                .h(tab_height)
                                 .flex_shrink_0()
                                 .items_center()
+                                .justify_center()
                                 .gap(px(pero_theme::SPACE_4))
                                 .pr(px(pero_theme::SPACE_4))
                                 .rounded(px(pero_theme::RADIUS_SELECTION))
-                                // The strip paints the one continuous tab background. The label
-                                // and the close target never add a second layer on top of it.
-                                .when(selected, |el| el.bg(palette.surface_pressed))
+                                // The chip paints the one fill. The label and the close
+                                // target stay transparent on top of it.
+                                .when(selected, |el| el.bg(palette.surface_muted))
                                 .when(!selected, |el| {
                                     el.hover(|el| el.bg(palette.surface_hover))
                                 })
@@ -157,7 +165,7 @@ pub fn panel_tab_strip(
                                         )
                                         .toggled(selected)
                                         .small()
-                                        .h(chrome.control(pero_theme::CONTENT_TAB))
+                                        .h(tab_height)
                                         .px(px(pero_theme::SPACE_8))
                                         .rounded(px(pero_theme::RADIUS_SELECTION))
                                         .icon(
@@ -175,10 +183,8 @@ pub fn panel_tab_strip(
                                         chrome,
                                         cx,
                                     )
-                                    // A one-pixel lift centres the glyph in the tab without
-                                    // shrinking the 24 px pointer target.
-                                    .relative()
-                                    .top(px(-1.))
+                                    .h(tab_height)
+                                    .max_h(tab_height)
                                     .icon(Icon::default().path(UiIcon::named("x").path()))
                                     .tooltip(close_label.clone())
                                     .accessibility_label(close_label)
