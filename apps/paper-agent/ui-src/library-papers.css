@@ -11,6 +11,7 @@
 .pa-workbench .pa-workspace-nav .pero-sidebar-row[aria-current=page] { background: var(--pa-selection); color: var(--pero-text); }
 .pa-nav-label { margin: 18px 8px 4px; }
 .pa-library-screen { display: flex; flex-direction: column; background: var(--pero-surface); }
+.pa-library-screen:has(> .pa-library-content:not([hidden])) { overflow: hidden; }
 .pa-library-screen > .pa-library-content { display: flex; flex: 1; flex-direction: column; min-height: 0; width: 100%; max-width: none; margin: 0; padding: 0; }
 .pa-library-papers-screen { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; }
 .pa-library-papers { flex: 1; min-height: 0; }
@@ -120,13 +121,16 @@
 .pa-library-selection .pero-ui-button { font-size: var(--pero-font-caption); }
 .pa-library-saved { flex: none; padding: 8px 20px; }
 .pa-library-papers[data-stacked] > .pero-ui-split-pane[data-sized] { width: auto; flex: none; min-height: 0; }
-.pa-library-papers[data-stacked] > .pa-library-list-pane { flex: none; overflow: visible; }
-.pa-library-papers[data-stacked] > .pa-library-inspector-pane { overflow: visible; }
+/* Chat narrows this pane below the stack threshold. The catalog stays the
+   scrollport; the screen must not grow a second scrollbar beside it. */
+.pa-library-papers[data-stacked] > .pa-library-list-pane { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.pa-library-papers[data-stacked] > .pa-library-inspector-pane.pero-ui-split-pane[data-sized] { flex: 0 1 42%; overflow: auto; }
 .pa-shell[data-stacked] > #paper-navigation { width: auto; flex: none; min-height: 0; }
 .pa-shell[data-stacked] .pa-nav-label { display: none; }
 .pa-shell[data-stacked] > .pa-workspace-pane { min-height: 0; }
 @container pa-workbench (max-width: 760px) {
-  .pa-library-list-pane { padding: 16px 12px 12px; }
+  .pa-library-screen > .pa-library-content,
+  .pa-library-list-pane { padding: 0; }
   .pa-library-papers .pa-local-search .pa-query-line { margin: 0; }
   .pa-library-papers .pa-library-table { --pa-library-columns: minmax(0, 1fr) 64px max-content; --pa-library-gap: 8px; }
   .pa-library-papers .pa-library-head { margin-inline: 4px; }

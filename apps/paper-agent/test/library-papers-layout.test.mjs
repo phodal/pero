@@ -12,4 +12,7 @@ test('library papers rows use stacked grids instead of nested subgrid', () => {
   assert.doesNotMatch(css, /\.pa-library-papers \.pa-library-list\s*\{[^}]*display:\s*contents/s);
   assert.match(css, /--pa-library-columns:/);
   assert.match(css, /\.pero-list-open\.pero-ui-button\[aria-pressed=true\][^}]*background:\s*transparent/s);
+  assert.match(css, /@container pa-workbench \(max-width: 760px\)\s*\{[^}]*\.pa-library-list-pane\s*\{[^}]*padding:\s*0/s);
+  assert.match(css, /\.pa-library-papers\[data-stacked\] > \.pa-library-list-pane\s*\{[^}]*overflow:\s*hidden/s);
+  assert.doesNotMatch(css, /\.pa-library-papers\[data-stacked\] > \.pa-library-list-pane\s*\{[^}]*overflow:\s*visible/s);
 });
