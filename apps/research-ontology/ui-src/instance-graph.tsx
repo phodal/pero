@@ -87,7 +87,8 @@ export function GraphWorkspace({ knowledge, reviewing, review, openEvidence, ope
         {!edges.length && knowledge.assertions.length > 0 && <p className="ontology-quiet ontology-list-empty">{t('filterEmpty')}</p>}
       </div>
     </aside>
-    {data.edges.length ? <GraphCanvas data={data} selected={selected?.id} focused={focused?.id} onSelectEdge={selectEdge} onSelectNode={focusNode} t={t}/> :
+    {data.edges.length ? <GraphCanvas data={data} selected={selected?.id} focused={focused?.id} onSelectEdge={selectEdge} onSelectNode={focusNode}
+      onOpenNode={id => { const node = data.nodes.find(item => item.id === id); if (node) openObject(node.key); }} t={t}/> :
       <section className="ontology-graph ontology-empty" aria-label={t('canvas')}>
         {knowledge.assertions.length ? <EmptyState icon={<EmptyIllustration kind="search"/>} heading={t('filterEmpty')} description={t('filterEmptyHint')}
           actions={filtered && <Button onClick={clearFilters}><Icon name="x"/>{t('clearFilters')}</Button>}/>

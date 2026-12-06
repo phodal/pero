@@ -1,10 +1,14 @@
 import type { Core } from 'cytoscape';
-import { idleDelay, initialOptics, lean, rulerTicks, settled, step, type Frame, type Vec } from './optics';
+import {
+  idleDelay, initialOptics, lean, loupeSettled, rulerTicks, settled, step, stepLoupe, type Box, type Frame, type Loupe, type Vec,
+} from './optics';
 
 /*
- * The zoom controls as one piece of glass. WebGL2 refracts the graph cytoscape drew beneath them, with a slight
- * dispersion at the bevel; Canvas 2D lays the zoom dial and its reading on top; the buttons stay SDK controls above both.
- * Without WebGL2, or once the context is lost, the controls keep their CSS glass and nothing here runs.
+ * The graph's glass. WebGL2 refracts the graph cytoscape drew beneath two sheets: the zoom controls, with a slight
+ * dispersion at the bevel, and the focus loupe, which follows the focused node and magnifies the graph around it.
+ * Canvas 2D lays the zoom dial on the controls; the buttons stay SDK controls above both. The loupe's ring and readings
+ * are DOM, so without WebGL2, or once a context is lost, the controls keep their CSS glass and the loupe still reads.
+ * The frame loop and its gates run either way: they also move the loupe and carry the graph's identity motion.
  */
 const vertexSource = `#version 300 es
 in vec2 position;
@@ -14,14 +18,14 @@ void main() { uv = vec2(position.x * 0.5 + 0.5, 0.5 - position.y * 0.5); gl_Posi
 const fragmentSource = `#version 300 es
 precision highp float;
 uniform sampler2D scene;
-uniform vec2 size;
-uniform float margin, radius, veil, glint, shade;
+uniform vec2 size, shape;
+uniform float margin, radius, veil, glint, shade, magnify;
 uniform vec2 light;
 uniform vec3 veilColor;
 in vec2 uv;
 out vec4 color;
 float box(vec2 p) {
-  vec2 q = abs(p) - size * 0.5 + radius;
+  vec2 q = abs(p) - shape * 0.5 + radius;
   return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
 }
 vec3 seen(vec2 p) { return texture(scene, (p + margin) / (size + 2.0 * margin)).rgb; }
@@ -32,23 +36,27 @@ void main() {
   vec2 n = vec2(box(c + vec2(0.5, 0.0)) - box(c - vec2(0.5, 0.0)), box(c + vec2(0.0, 0.5)) - box(c - vec2(0.0, 0.5)));
   n = length(n) > 1e-4 ? normalize(n) : vec2(0.0);
   float rim = clamp(1.0 + d / 10.0, 0.0, 1.0), bend = rim * rim * rim;
-  /* The bevel pulls in what lies just past the edge, the body magnifies a little, and the whole sheet leans with the light. */
-  vec2 shift = n * bend * 10.0 - c * 0.04 + light * 2.5;
+  /* The bevel pulls in what lies just past the edge, the body magnifies, and the whole sheet leans with the light. */
+  vec2 shift = n * bend * 10.0 - c * magnify + light * 2.5;
   float spread = 0.1 * bend + 0.012;
   vec3 through = vec3(seen(p + shift * (1.0 + spread)).r, seen(p + shift).g, seen(p + shift * (1.0 - spread)).b);
   vec2 toward = length(light) > 1e-4 ? normalize(light) : vec2(0.0, -1.0);
   float facing = dot(n, toward), lit = max(facing, 0.0);
-  vec2 glow = c - light * size * 0.35;
+  vec2 glow = c - light * shape * 0.35;
   float rimLight = pow(rim, 6.0) * lit + smoothstep(-2.0, -0.4, d) * (0.35 + 0.65 * lit);
-  float sheen = 0.08 * exp(-dot(glow, glow) / (size.x * size.x * 0.5));
+  float sheen = 0.08 * exp(-dot(glow, glow) / (shape.x * shape.x * 0.5));
   vec3 body = mix(mix(through, veilColor, veil), vec3(1.0), clamp(glint * (rimLight + sheen), 0.0, 1.0));
   body *= 1.0 - shade * pow(rim, 4.0) * max(-facing, 0.0);
   color = vec4(body * coverage, coverage);
 }`;
 
-/** How far past the lens edge the scene is captured: the bevel and the lean sample up to this far out. */
+/** How far past a sheet's edge the scene is captured: the bevel and the lean sample up to this far out. */
 const margin = 16;
 const readingHeight = 18;
+/** The loupe's canvas: room for the largest loupe and its bevel. The pill drawn in it is the loupe's current size. */
+const loupeFrame = {width: 340, height: 140};
+/** How far the loupe reaches past the focused tag, in screen pixels, and how much its body magnifies (about 1.16×). */
+const loupePad = 12, loupeMagnify = 0.14;
 /** A dialog counts as open only while it renders: an ARIA dialog kept in the DOM but hidden by CSS does not hold the loop. */
 const dialogOpen = () => [...document.querySelectorAll('dialog[open], [role=dialog]')].some(node => node.checkVisibility({visibilityProperty: true}));
 
@@ -66,25 +74,19 @@ function compile(gl: WebGL2RenderingContext) {
   return gl.getProgramParameter(program, gl.LINK_STATUS) ? program : (gl.deleteProgram(program), null);
 }
 
-export type LensParts = {
-  cy: Core; section: HTMLElement; controls: HTMLElement; host: HTMLElement; dial: HTMLElement;
-  reading: (percent: number) => string;
+/** One sheet of glass in its own WebGL2 context, with the staging canvas its scene is captured into. */
+type Sheet = {
+  canvas: HTMLCanvasElement; gl: WebGL2RenderingContext; program: WebGLProgram; texture: WebGLTexture | null;
+  buffer: WebGLBuffer | null; vertices: WebGLVertexArrayObject | null; uniform: Record<string, WebGLUniformLocation | null>;
+  staging: HTMLCanvasElement; capture: CanvasRenderingContext2D; width: number; height: number;
 };
+type Material = { shape: readonly [number, number]; radius: number; veil: number; magnify: number };
 
-/**
- * Mounts the glass into `host`; where WebGL2 is unavailable its methods do nothing.
- * `redraw` repaints the dial and its accessible name, for when `reading` changes language with the zoom unchanged.
- */
-export function mountLens({cy, section, controls, host, dial, reading}: LensParts) {
-  const glass = document.createElement('canvas'), marks = document.createElement('canvas');
-  const gl = glass.getContext('webgl2', {antialias: false, depth: false, stencil: false});
+function glassSheet(): Sheet | null {
+  const canvas = document.createElement('canvas');
+  const gl = canvas.getContext('webgl2', {antialias: false, depth: false, stencil: false});
   const program = gl && compile(gl);
-  if (!gl || !program) return {restyle() {}, redraw() {}, destroy() {}};
-  const container = cy.container()!;
-  const dialRange = {min: Math.log2(cy.minZoom()), max: Math.log2(cy.maxZoom())};
-  const paint = marks.getContext('2d')!;
-  const staging = document.createElement('canvas'), capture = staging.getContext('2d')!;
-  const probe = document.createElement('canvas').getContext('2d', {willReadFrequently: true})!;
+  if (!gl || !program) { gl?.getExtension('WEBGL_lose_context')?.loseContext(); return null; }
   const texture = gl.createTexture(), buffer = gl.createBuffer(), vertices = gl.createVertexArray();
   gl.bindVertexArray(vertices);
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -95,10 +97,62 @@ export function mountLens({cy, section, controls, host, dial, reading}: LensPart
   for (const [name, value] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) {
     gl.texParameteri(gl.TEXTURE_2D, name, value);
   }
-  const uniform = Object.fromEntries(['size', 'margin', 'radius', 'veil', 'glint', 'shade', 'light', 'veilColor']
+  const uniform = Object.fromEntries(['size', 'shape', 'margin', 'radius', 'veil', 'glint', 'shade', 'magnify', 'light', 'veilColor']
     .map(name => [name, gl.getUniformLocation(program, name)]));
-  host.append(glass, marks);
-  controls.dataset.optics = 'glass';
+  const staging = document.createElement('canvas');
+  return {canvas, gl, program, texture, buffer, vertices, uniform, staging, capture: staging.getContext('2d')!, width: 0, height: 0};
+}
+
+function sizeSheet(sheet: Sheet, width: number, height: number, ratio: number) {
+  sheet.width = width;
+  sheet.height = height;
+  sheet.canvas.width = Math.round(width * ratio);
+  sheet.canvas.height = Math.round(height * ratio);
+  sheet.staging.width = Math.round((width + 2 * margin) * ratio);
+  sheet.staging.height = Math.round((height + 2 * margin) * ratio);
+}
+
+function releaseSheet(sheet: Sheet) {
+  sheet.canvas.remove();
+  const gl = sheet.gl;
+  if (gl.isContextLost()) return;
+  gl.deleteTexture(sheet.texture);
+  gl.deleteBuffer(sheet.buffer);
+  gl.deleteVertexArray(sheet.vertices);
+  gl.deleteProgram(sheet.program);
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
+}
+
+/** `moving` wants the next frame; `waiting` would move but a gate holds it back; `still` has nothing to do. */
+export type Motion = 'moving' | 'waiting' | 'still';
+
+export type LensParts = {
+  cy: Core; section: HTMLElement; controls: HTMLElement; host: HTMLElement; dial: HTMLElement;
+  /** The focus loupe and the host for its glass; absent where the graph has no focus to read. */
+  loupe?: { element: HTMLElement; host: HTMLElement };
+  reading: (percent: number) => string;
+  /** Other graph motion that runs on these frames under these gates. */
+  onFrame?: (frame: Frame) => Motion;
+};
+
+/**
+ * Mounts the glass into `host` (and the loupe's into its host); where WebGL2 is unavailable only the loupe's DOM moves.
+ * `redraw` repaints the dial and its accessible name, for when `reading` changes language with the zoom unchanged;
+ * `focus` names the node the loupe follows ('' for none); `wake` asks for frames after another motion has started.
+ */
+export function mountLens({cy, section, controls, host, dial, loupe, reading, onFrame}: LensParts) {
+  const container = cy.container()!;
+  const dialRange = {min: Math.log2(cy.minZoom()), max: Math.log2(cy.maxZoom())};
+  const marks = document.createElement('canvas'), paint = marks.getContext('2d')!;
+  const probe = document.createElement('canvas').getContext('2d', {willReadFrequently: true})!;
+  const zoomSheet = glassSheet(), loupeSheet = loupe ? glassSheet() : null;
+  let glass = zoomSheet && (!loupe || loupeSheet) ? {zoom: zoomSheet, loupe: loupeSheet} : null;
+  if (glass) {
+    host.append(glass.zoom.canvas, marks);
+    if (glass.loupe) loupe!.host.append(glass.loupe.canvas);
+    for (const sheet of [glass.zoom, glass.loupe]) sheet?.canvas.addEventListener('webglcontextlost', shatter);
+    controls.dataset.optics = 'glass';
+  } else for (const sheet of [zoomSheet, loupeSheet]) if (sheet) releaseSheet(sheet);
 
   const rgb = (value: string) => {
     probe.clearRect(0, 0, 1, 1);
@@ -112,54 +166,72 @@ export function mountLens({cy, section, controls, host, dial, reading}: LensPart
     return {
       stage: value('--ontology-stage-muted'), veilColor: rgb(value('--ontology-stage')), radius: parseFloat(style.borderTopLeftRadius) || 0,
       veil: parseFloat(value('--ontology-lens-veil')), glint: parseFloat(value('--ontology-lens-glint')), shade: parseFloat(value('--ontology-lens-shade')),
-      ink: value('--ontology-ink'), muted: value('--ontology-ink-muted'), accent: value('--ontology-accent'), ice: value('--ontology-accent-ice'),
+      loupeVeil: parseFloat(value('--ontology-loupe-veil')), ink: value('--ontology-ink'), muted: value('--ontology-ink-muted'),
       halo: value('--ontology-halo'), mono: value('--ontology-mono'),
     };
   };
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let theme = readTheme();
   let optics = initialOptics(Math.log2(cy.zoom()));
+  let focus = '', shown: Loupe | null = null;
   let pointer: Vec | null = null, lastInteraction = performance.now() / 1000, last = 0;
-  let frameId = 0, idleTimer = 0, visible = true, sceneDirty = true, shownName = '', released = false;
+  let frameId = 0, idleTimer = 0, visible = true, sceneDirty = true, shownName = '', released = false, wasMoving = false;
   let width = 0, height = 0, ratio = 1;
 
   const resize = () => {
     width = controls.clientWidth;
     height = controls.clientHeight;
     ratio = devicePixelRatio || 1;
-    for (const canvas of [glass, marks]) {
-      canvas.width = Math.round(width * ratio);
-      canvas.height = Math.round(height * ratio);
-    }
-    staging.width = Math.round((width + 2 * margin) * ratio);
-    staging.height = Math.round((height + 2 * margin) * ratio);
+    marks.width = Math.round(width * ratio);
+    marks.height = Math.round(height * ratio);
+    if (glass) sizeSheet(glass.zoom, width, height, ratio);
+    if (glass?.loupe) sizeSheet(glass.loupe, loupeFrame.width, loupeFrame.height, ratio);
     sceneDirty = true;
   };
 
   /**
-   * Copies the graph under the lens, and a margin around it, from cytoscape's layer canvases in their stacking order.
+   * Copies the graph under `area`, and a margin around it, from cytoscape's layer canvases in their stacking order.
    * The upload throws if a layer was tainted (a cross-origin image in the graph), and reports a GL error without
-   * throwing if the browser refuses it (out of memory); either way the lens gives way to the CSS glass for good,
+   * throwing if the browser refuses it (out of memory); either way the glass gives way to the CSS glass for good,
    * and reports false so the frame draws nothing more.
    */
-  const captureScene = () => {
-    const lens = controls.getBoundingClientRect(), stage = container.getBoundingClientRect();
+  const captureScene = (sheet: Sheet, area: DOMRect) => {
+    const stage = container.getBoundingClientRect(), {capture, staging, gl} = sheet;
     capture.fillStyle = theme.stage;
     capture.fillRect(0, 0, staging.width, staging.height);
     const layers = [...container.querySelectorAll('canvas')].sort((a, b) => Number(a.style.zIndex) - Number(b.style.zIndex));
     for (const layer of layers) {
       if (!layer.width || !layer.height) continue;
       const scale = layer.width / (stage.width || 1);
-      capture.drawImage(layer, (lens.left - stage.left - margin) * scale, (lens.top - stage.top - margin) * scale,
-        (width + 2 * margin) * scale, (height + 2 * margin) * scale, 0, 0, staging.width, staging.height);
+      capture.drawImage(layer, (area.left - stage.left - margin) * scale, (area.top - stage.top - margin) * scale,
+        (sheet.width + 2 * margin) * scale, (sheet.height + 2 * margin) * scale, 0, 0, staging.width, staging.height);
     }
-    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.bindTexture(gl.TEXTURE_2D, sheet.texture);
     try {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, staging);
       if (gl.getError() === gl.NO_ERROR) return true;
     } catch {}
-    destroy();
+    shatter();
     return false;
+  };
+
+  const render = (sheet: Sheet, material: Material) => {
+    const {gl, uniform} = sheet;
+    gl.viewport(0, 0, sheet.canvas.width, sheet.canvas.height);
+    gl.useProgram(sheet.program);
+    gl.bindVertexArray(sheet.vertices);
+    gl.bindTexture(gl.TEXTURE_2D, sheet.texture);
+    gl.uniform2f(uniform.size, sheet.width, sheet.height);
+    gl.uniform2f(uniform.shape, material.shape[0], material.shape[1]);
+    gl.uniform1f(uniform.margin, margin);
+    gl.uniform1f(uniform.radius, material.radius);
+    gl.uniform1f(uniform.veil, material.veil);
+    gl.uniform1f(uniform.glint, theme.glint);
+    gl.uniform1f(uniform.shade, theme.shade);
+    gl.uniform1f(uniform.magnify, material.magnify);
+    gl.uniform2f(uniform.light, optics.light.x, optics.light.y);
+    gl.uniform3f(uniform.veilColor, ...theme.veilColor);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
 
   const drawMarks = () => {
@@ -172,11 +244,9 @@ export function mountLens({cy, section, controls, host, dial, reading}: LensPart
       paint.fillStyle = tick.major ? theme.ink : theme.muted;
       paint.fillRect(center - length / 2, middle - tick.offset * (span - 3) - 0.5, length, 1);
     }
+    /* The current value is marked in ink: the ice-to-cobalt accent is kept for the one focused node. */
     paint.globalAlpha = 1;
-    const accent = paint.createLinearGradient(center - 11, 0, center + 11, 0);
-    accent.addColorStop(0, theme.ice);
-    accent.addColorStop(1, theme.accent);
-    paint.fillStyle = accent;
+    paint.fillStyle = theme.ink;
     paint.beginPath();
     paint.roundRect(center - 11, middle - 1, 22, 2, 1);
     paint.fill();
@@ -196,25 +266,46 @@ export function mountLens({cy, section, controls, host, dial, reading}: LensPart
     if (name !== shownName) dial.setAttribute('aria-label', shownName = name);
   };
 
+  const aim = (): Box | null => {
+    if (!loupe || !focus) return null;
+    const node = cy.getElementById(focus);
+    if (!node.isNode()) return null;
+    const {x, y} = node.position();
+    return {x, y, width: node.outerWidth(), height: node.outerHeight()};
+  };
+  /** Places the loupe over its node at the current pan and zoom; returns the pill drawn on screen, or null while there is none. */
+  const placeLoupe = () => {
+    if (!loupe) return null;
+    const element = loupe.element;
+    if (!shown) { delete element.dataset.shown; return null; }
+    const zoom = cy.zoom(), pan = cy.pan(), presence = Math.min(Math.max(shown.presence.value, 0), 1);
+    const scale = 0.85 + 0.15 * shown.presence.value, x = shown.x * zoom + pan.x, y = shown.y * zoom + pan.y;
+    const pill = (size: number, room: number) => Math.min(room - 8, Math.max(0, size * zoom + 2 * loupePad)) * scale;
+    const pillWidth = pill(shown.width.value, loupeFrame.width), pillHeight = pill(shown.height.value, loupeFrame.height);
+    element.dataset.shown = '';
+    /* The readings hang on the side with room for them. */
+    element.dataset.side = x + pillWidth / 2 + 132 > container.clientWidth ? 'start' : 'end';
+    element.style.transform = `translate(${x}px, ${y}px)`;
+    element.style.setProperty('--loupe-width', pillWidth + 'px');
+    element.style.setProperty('--loupe-height', pillHeight + 'px');
+    element.style.setProperty('--loupe-presence', String(presence));
+    return {width: pillWidth, height: pillHeight, presence};
+  };
+
   const draw = () => {
-    if (released || !width || !height || gl.isContextLost()) return;
+    if (released) return;
+    const pill = placeLoupe();
+    if (!glass || !width || !height || glass.zoom.gl.isContextLost() || glass.loupe?.gl.isContextLost()) return;
     if (sceneDirty) {
-      if (!captureScene()) return;
+      if (!captureScene(glass.zoom, controls.getBoundingClientRect())) return;
+      if (glass.loupe && pill && !captureScene(glass.loupe, loupe!.host.getBoundingClientRect())) return;
       sceneDirty = false;
     }
-    gl.viewport(0, 0, glass.width, glass.height);
-    gl.useProgram(program);
-    gl.bindVertexArray(vertices);
-    gl.uniform2f(uniform.size, width, height);
-    gl.uniform1f(uniform.margin, margin);
-    gl.uniform1f(uniform.radius, theme.radius);
-    gl.uniform1f(uniform.veil, theme.veil);
-    gl.uniform1f(uniform.glint, theme.glint);
-    gl.uniform1f(uniform.shade, theme.shade);
-    gl.uniform2f(uniform.light, optics.light.x, optics.light.y);
-    gl.uniform3f(uniform.veilColor, ...theme.veilColor);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    render(glass.zoom, {shape: [width, height], radius: theme.radius, veil: theme.veil, magnify: 0.04});
     drawMarks();
+    if (glass.loupe && pill) render(glass.loupe, {
+      shape: [pill.width, pill.height], radius: pill.height / 2, veil: theme.loupeVeil, magnify: loupeMagnify * pill.presence,
+    });
   };
 
   const frameAt = (now: number, dt: number): Frame => ({
@@ -222,31 +313,48 @@ export function mountLens({cy, section, controls, host, dial, reading}: LensPart
     loopAllowed: visible && !document.hidden && document.hasFocus() && !dialogOpen(),
   });
   /**
-   * Frames stop once everything has settled; a timer wakes them when the idle loop is due, or polls while a dialog holds it back.
-   * An unfocused window needs no poll: its `focus` event wakes the frames.
+   * Frames stop once everything has settled; a timer wakes them when the idle loop is due, or polls while a dialog holds
+   * back the loop or another motion. An unfocused window needs no poll: its `focus` event wakes the frames.
    */
-  const armIdle = (frame: Frame) => {
+  const armIdle = (frame: Frame, waiting: boolean) => {
     clearTimeout(idleTimer);
-    if (frame.still || !visible || document.hidden || !document.hasFocus()) return;
-    const due = idleDelay - (frame.now - frame.lastInteraction);
-    idleTimer = window.setTimeout(wake, due > 0 ? due * 1000 + 1 : 1000);
+    if (frame.still || !visible || document.hidden || !document.hasFocus() || (!glass && !waiting)) return;
+    const due = glass ? idleDelay - (frame.now - frame.lastInteraction) : 0, delay = due > 0 ? due * 1000 + 1 : 1000;
+    idleTimer = window.setTimeout(wake, waiting ? Math.min(delay, 1000) : delay);
   };
   const tick = () => {
     frameId = 0;
     const now = performance.now() / 1000, frame = frameAt(now, last ? now - last : 0);
     last = now;
-    optics = step(optics, frame);
-    if (controls.dataset.motion !== optics.mode) controls.dataset.motion = optics.mode;
-    draw();
+    let moving = false;
+    if (glass) {
+      optics = step(optics, frame);
+      if (controls.dataset.motion !== optics.mode) controls.dataset.motion = optics.mode;
+      moving = !settled(optics, frame);
+    }
+    const target = aim();
+    shown = stepLoupe(shown, target, frame.dt, frame.still);
+    const gliding = !loupeSettled(shown, target);
+    if (gliding || wasMoving) sceneDirty = true;
+    const other = onFrame?.(frame) ?? 'still';
+    if (moving || gliding || wasMoving || sceneDirty) draw();
+    wasMoving = moving || gliding;
     if (released) return;
-    if (settled(optics, frame)) { last = 0; armIdle(frame); } else frameId = requestAnimationFrame(tick);
+    if (wasMoving || other === 'moving') frameId = requestAnimationFrame(tick);
+    else { last = 0; armIdle(frame, other === 'waiting'); }
   };
   function wake() {
-    if (released || frameId || !visible || document.hidden || gl!.isContextLost()) return;
+    if (released || frameId || !visible || document.hidden) return;
     clearTimeout(idleTimer);
     frameId = requestAnimationFrame(tick);
   }
-  const sleep = () => { cancelAnimationFrame(frameId); frameId = 0; last = 0; clearTimeout(idleTimer); controls.dataset.motion = 'paused'; };
+  const sleep = () => {
+    cancelAnimationFrame(frameId);
+    frameId = 0;
+    last = 0;
+    clearTimeout(idleTimer);
+    if (glass) controls.dataset.motion = 'paused';
+  };
   const touch = () => { lastInteraction = performance.now() / 1000; wake(); };
   const follow = (event: PointerEvent) => {
     const lens = controls.getBoundingClientRect(), area = section.getBoundingClientRect();
@@ -254,9 +362,11 @@ export function mountLens({cy, section, controls, host, dial, reading}: LensPart
     touch();
   };
   const leave = () => { pointer = null; touch(); };
-  const rendered = () => { sceneDirty = true; if (!frameId) draw(); };
+  /* A render can move the focused node (a new layout), so the loupe gets a frame to glide after it. */
+  const rendered = () => { sceneDirty = true; if (!frameId) { draw(); if (focus) wake(); } };
   const visibility = () => { if (document.hidden) sleep(); else wake(); };
   const restyle = () => { theme = readTheme(); sceneDirty = true; draw(); wake(); };
+  const setFocus = (id: string) => { if (id !== focus) { focus = id; wake(); } };
 
   resize();
   const sizes = new ResizeObserver(() => { resize(); draw(); });
@@ -269,16 +379,31 @@ export function mountLens({cy, section, controls, host, dial, reading}: LensPart
   document.addEventListener('visibilitychange', visibility);
   for (const type of ['focus', 'blur'] as const) window.addEventListener(type, wake);
   reducedMotion.addEventListener('change', wake);
-  glass.addEventListener('webglcontextlost', destroy);
   cy.on('render', rendered);
   cy.on('viewport', touch);
   wake();
 
-  /** Returns the controls to the CSS glass; called on unmount, on context loss and when the scene upload fails. */
+  /** Returns the controls to the CSS glass for good, on context loss and when a scene upload fails; the frames go on. */
+  function shatter() {
+    if (!glass) return;
+    const sheets = [glass.zoom, glass.loupe];
+    glass = null;
+    for (const sheet of sheets) {
+      if (!sheet) continue;
+      sheet.canvas.removeEventListener('webglcontextlost', shatter);
+      releaseSheet(sheet);
+    }
+    marks.remove();
+    delete controls.dataset.optics;
+    delete controls.dataset.motion;
+    dial.removeAttribute('aria-label');
+  }
   function destroy() {
     if (released) return;
+    shatter();
     released = true;
-    sleep();
+    cancelAnimationFrame(frameId);
+    clearTimeout(idleTimer);
     sizes.disconnect();
     onscreen.disconnect();
     section.removeEventListener('pointermove', follow);
@@ -287,20 +412,9 @@ export function mountLens({cy, section, controls, host, dial, reading}: LensPart
     document.removeEventListener('visibilitychange', visibility);
     for (const type of ['focus', 'blur'] as const) window.removeEventListener(type, wake);
     reducedMotion.removeEventListener('change', wake);
-    glass.removeEventListener('webglcontextlost', destroy);
     cy.off('render', rendered);
     cy.off('viewport', touch);
-    delete controls.dataset.optics;
-    delete controls.dataset.motion;
-    dial.removeAttribute('aria-label');
-    glass.remove();
-    marks.remove();
-    if (gl!.isContextLost()) return;
-    gl!.deleteTexture(texture);
-    gl!.deleteBuffer(buffer);
-    gl!.deleteVertexArray(vertices);
-    gl!.deleteProgram(program!);
-    gl!.getExtension('WEBGL_lose_context')?.loseContext();
+    if (loupe) delete loupe.element.dataset.shown;
   }
-  return {restyle, redraw: draw, destroy};
+  return {restyle, redraw: draw, focus: setFocus, wake, destroy};
 }

@@ -6,7 +6,7 @@ import { Icon, IconButton } from '@pero/app-sdk/ui';
 import { claimRanks, layeredLayout, schemaColumns, segmentPlacement, type Box } from './graph-layout';
 import { mountLens } from './lens';
 import type { Translate } from './ontology';
-import { tagLabels, type GraphData } from './relation-graph';
+import { nodeReadings, tagLabels, type GraphData } from './relation-graph';
 import { conceptIcons, TypeGlyph } from './status';
 
 const maxFitZoom = 1.2, minZoom = 0.125, maxZoom = 3;
@@ -65,9 +65,19 @@ function fit(graph: Core) {
   }
 }
 
-export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSelectNode, t }: {
+/** Keys that move the focus through the tags in reading order, row by row; `at` is -1 while nothing is focused. */
+const forward = (at: number, count: number) => (at + 1) % count, backward = (at: number, count: number) => at <= 0 ? count - 1 : at - 1;
+const focusSteps: Record<string, (at: number, count: number) => number> = {
+  ArrowRight: forward, ArrowDown: forward, ArrowLeft: backward, ArrowUp: backward, Home: () => 0, End: (_, count) => count - 1,
+};
+
+/**
+ * The Graph tab's canvas reads one entity at a time: the focused node, chosen with the pointer or with the arrow keys
+ * on the focused canvas, carries the loupe and its readings. Schema draws classes and has no loupe.
+ */
+export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSelectNode, onOpenNode, t }: {
   data: GraphData; selected?: string; focused?: string; mode?: 'schema';
-  onSelectEdge: (id: string) => void; onSelectNode: (id: string) => void; t: Translate;
+  onSelectEdge: (id: string) => void; onSelectNode: (id: string) => void; onOpenNode?: (id: string) => void; t: Translate;
 }) {
   const { active } = useAppContext();
   const section = useRef<HTMLElement>(null);
@@ -76,6 +86,9 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
   const controls = useRef<HTMLDivElement>(null);
   const lensHost = useRef<HTMLDivElement>(null);
   const dial = useRef<HTMLDivElement>(null);
+  const loupe = useRef<HTMLDivElement>(null);
+  const loupeHost = useRef<HTMLDivElement>(null);
+  const reads = mode !== 'schema';
   const graph = useRef<Core | null>(null);
   const lens = useRef<ReturnType<typeof mountLens> | null>(null);
   const translate = useRef(t);
@@ -90,6 +103,7 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
       autounselectify: true, layout: {name: 'preset'},
     });
     const glass = lens.current = mountLens({cy, section: section.current!, controls: controls.current!, host: lensHost.current!, dial: dial.current!,
+      loupe: loupe.current && loupeHost.current ? {element: loupe.current, host: loupeHost.current} : undefined,
       reading: percent => translate.current('zoomReading', {percent})});
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
     const themeSheet = () => {
@@ -280,6 +294,24 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
     return () => { cy.off('tap', 'node, edge', tap); };
   }, [active, data, focused, mode, onSelectEdge, onSelectNode, selected]);
 
+  useEffect(() => { lens.current?.focus(reads ? focused ?? '' : ''); }, [active, focused, mode]);
+
+  const keyDown = (event: React.KeyboardEvent) => {
+    const cy = graph.current;
+    if (!cy || event.target !== event.currentTarget) return;
+    if (event.key === 'Enter' && focused && onOpenNode) onOpenNode(focused);
+    else if (event.key === 'Escape' && focused) onSelectNode('');
+    else {
+      const move = focusSteps[event.key], order = cy.nodes().toArray()
+        .sort((a, b) => a.position('y') - b.position('y') || a.position('x') - b.position('x')).map(node => node.id());
+      if (!move || !order.length) return;
+      onSelectNode(order[move(order.indexOf(focused ?? ''), order.length)]);
+    }
+    event.preventDefault();
+  };
+  const focusedNode = reads ? data.nodes.find(node => node.id === focused) : undefined;
+  const readings = focusedNode && nodeReadings(data, focusedNode.id);
+
   const zoom = (factor: number) => {
     const cy = graph.current;
     if (!cy) return;
@@ -301,8 +333,23 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
   };
   const kinds = kindOrder.filter(kind => data.nodes.some(node => node.kind === kind));
 
-  return <section ref={section} className="ontology-graph" aria-label={t(mode === 'schema' ? 'schemaCanvas' : 'canvas')}>
+  return <section ref={section} className="ontology-graph" aria-label={t(mode === 'schema' ? 'schemaCanvas' : 'canvas')}
+    tabIndex={reads ? 0 : undefined} aria-keyshortcuts={reads ? 'ArrowLeft ArrowRight ArrowUp ArrowDown Home End Enter Escape' : undefined}
+    onKeyDown={reads ? keyDown : undefined}>
     <div ref={element} className="ontology-canvas" data-graph aria-hidden="true"/>
+    {reads && <div className="ontology-loupe-layer" aria-hidden="true">
+      <div ref={loupe} className="ontology-loupe">
+        <div ref={loupeHost} className="ontology-loupe-glass"/>
+        <span className="ontology-loupe-ring"/>
+        {readings && <span className="ontology-loupe-ruler">
+          <span className="ontology-loupe-reading" data-reading="relations"><span className="ontology-reading">{readings.relations}</span>{t('relationsReading')}</span>
+          <span className="ontology-loupe-reading" data-reading="evidence"><span className="ontology-reading">{readings.evidence}</span>{t('evidenceReading')}</span>
+        </span>}
+      </div>
+    </div>}
+    {reads && <p className="pero-visually-hidden" role="status">
+      {focusedNode && readings ? t('focusReading', {name: focusedNode.label, ...readings}) : ''}
+    </p>}
     <div ref={glyphs} hidden>{kindOrder.map(kind => <span key={kind} data-glyph={kind}><Icon name={conceptIcons[kind]} size={metrics.glyph}/></span>)}</div>
     {mode !== 'schema' && <div className="ontology-legend" role="group" aria-label={t('legend')}>
       <ul aria-label={t('type')}>{kinds.map(kind => <li key={kind}><TypeGlyph kind={kind}/>{t(kind)}</li>)}</ul>

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import {
   messages, newerKnowledge, referenceEnds, type Assertion, type Endpoint, type Knowledge, type Translate, type Triple,
 } from '../ui-src/ontology.ts';
-import { instanceGraph, schemaGraph, tagLabels } from '../ui-src/relation-graph.ts';
+import { instanceGraph, nodeReadings, schemaGraph, tagLabels } from '../ui-src/relation-graph.ts';
 
 const triple: Triple = {subject: 'A', subjectType: 'method', predicate: 'uses', object: 'B', objectType: 'method'};
 const unresolved = (label: string, conceptType: string): Endpoint =>
@@ -34,6 +34,22 @@ test('a directed typed relation owns every assertion with the same triple', () =
   strictEqual(edges[0].status, 'mixed');
   strictEqual(edges[0].rejected, false);
   deepStrictEqual(edges[0].assertions.map(row => row.id), ['first quote', 'second quote']);
+});
+
+test('a node reads the relations drawn to it and the evidence behind them, a self-relation once', () => {
+  const graph = instanceGraph([
+    assertion('first quote', triple, 'accepted'),
+    assertion('second quote', triple),
+    assertion('reverse', {...triple, subject: 'B', object: 'A'}),
+    assertion('loop', {...triple, object: 'A', predicate: 'compares_with'}),
+    assertion('elsewhere', {...triple, subject: 'C', object: 'D'}),
+  ]);
+  const id = (label: string) => graph.nodes.find(node => node.label === label)!.id;
+  const rows: [string, { relations: number; evidence: number }][] = [
+    ['A', {relations: 3, evidence: 4}], ['B', {relations: 2, evidence: 3}], ['D', {relations: 1, evidence: 1}],
+  ];
+  for (const [label, readings] of rows) deepStrictEqual(nodeReadings(graph, id(label)), readings, label);
+  deepStrictEqual(nodeReadings(graph, 'missing'), {relations: 0, evidence: 0});
 });
 
 test('same-name datasets aligned to different objects stay separate nodes', () => {

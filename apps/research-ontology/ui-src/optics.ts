@@ -25,7 +25,7 @@ export const loopPeriod = 5;
 /** Light from slightly above, the resting pose; the loop begins and ends here, so entering it never snaps. */
 export const restLight: Vec = {x: 0, y: -0.45};
 /** A stalled frame (a tab coming back, a GC pause) advances at most this much time, so nothing leaps. */
-const maxStep = 1 / 20;
+export const maxStep = 1 / 20;
 const followRate = 7;
 /** A spring with a hair of overshoot (about 4%) that settles in under half a second. */
 const dialFrequency = 2.4, dialDamping = 0.72;
@@ -94,6 +94,47 @@ export function settled(state: Optics, frame: Frame) {
   const target = lightTarget(state.mode, frame, state.loopStart);
   return Math.hypot(state.light.x - target.x, state.light.y - target.y) < epsilon
     && Math.abs(state.dial.value - frame.zoom) < epsilon && Math.abs(state.dial.velocity) < epsilon;
+}
+
+/** A focused node's centre and size in graph coordinates. */
+export type Box = { x: number; y: number; width: number; height: number };
+/**
+ * The focus loupe. It lives in graph coordinates, so it rides a pan or a zoom exactly and only glides when the focus
+ * moves: its centre with the light's exponential damping, its size and its presence (0 gone, 1 shown) on the dial's spring.
+ */
+export type Loupe = { x: number; y: number; width: Spring; height: Spring; presence: Spring };
+const loupeEpsilon = 0.01;
+const rest = (value: number): Spring => ({value, velocity: 0});
+const springSettled = (state: Spring, target: number, tolerance: number) =>
+  Math.abs(state.value - target) < tolerance && Math.abs(state.velocity) < tolerance;
+
+/**
+ * The loupe's next pose toward the focused node (`target`), or toward nothing when the focus is cleared or gone.
+ * A first focus appears in place and grows in; a cleared focus shrinks away and returns null once it has gone.
+ */
+export function stepLoupe(state: Loupe | null, target: Box | null, dt: number, still: boolean): Loupe | null {
+  const time = Math.min(Math.max(dt, 0), maxStep);
+  if (!target) {
+    if (!state || still) return null;
+    const presence = spring(state.presence, 0, time);
+    return springSettled(presence, 0, epsilon) ? null : {...state, presence};
+  }
+  if (still) return {x: target.x, y: target.y, width: rest(target.width), height: rest(target.height), presence: rest(1)};
+  const from = state ?? {x: target.x, y: target.y, width: rest(target.width), height: rest(target.height), presence: rest(0)};
+  return {
+    x: damp(from.x, target.x, followRate, time), y: damp(from.y, target.y, followRate, time),
+    width: spring(from.width, target.width, time), height: spring(from.height, target.height, time),
+    presence: spring(from.presence, 1, time),
+  };
+}
+
+/** Whether the loupe has come to rest on `target` (or has gone, when there is none). */
+export function loupeSettled(state: Loupe | null, target: Box | null) {
+  if (!state) return !target;
+  if (!target) return false;
+  return Math.abs(state.x - target.x) < loupeEpsilon && Math.abs(state.y - target.y) < loupeEpsilon
+    && springSettled(state.width, target.width, loupeEpsilon) && springSettled(state.height, target.height, loupeEpsilon)
+    && springSettled(state.presence, 1, epsilon);
 }
 
 export type Tick = { offset: number; major: boolean; alpha: number };

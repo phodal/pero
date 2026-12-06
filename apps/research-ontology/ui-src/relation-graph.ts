@@ -34,6 +34,12 @@ export function instanceGraph(assertions: Assertion[]): { nodes: EntityNode[]; e
   return {nodes: [...nodes.values()], edges: [...edges.values()]};
 }
 
+/** What the focus loupe reads off a node: the relations drawn to it and the evidence items behind them. A self-relation counts once. */
+export function nodeReadings(data: GraphData, id: string): { relations: number; evidence: number } {
+  const edges = data.edges.filter(edge => edge.source === id || edge.target === id);
+  return {relations: edges.length, evidence: edges.reduce((total, edge) => total + (edge.evidenceCount ?? 1), 0)};
+}
+
 /**
  * The name each tag shows. A same-name candidate always says so; an unaligned name says so when
  * another tag shows the same name, so it never reads as the object beside it. A verified object

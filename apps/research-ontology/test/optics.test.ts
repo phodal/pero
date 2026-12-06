@@ -1,8 +1,8 @@
 import { deepStrictEqual, equal, ok } from 'node:assert';
 import { test } from 'node:test';
 import {
-  damp, idleDelay, initialOptics, lean, loopLight, loopPeriod, modeOf, restLight, rulerTicks, settled, spring, step,
-  type Frame, type Optics, type Vec,
+  damp, idleDelay, initialOptics, lean, loopLight, loopPeriod, loupeSettled, modeOf, restLight, rulerTicks, settled, spring, step, stepLoupe,
+  type Box, type Frame, type Loupe, type Optics, type Vec,
 } from '../ui-src/optics.ts';
 
 const frame = (overrides: Partial<Frame> = {}): Frame => ({
@@ -101,6 +101,53 @@ test('a loop held back mid-orbit glides to rest and settles, then glides back in
   const resumed = run(held.at(-1)!, 60, loopPeriod, idleSince);
   equal(resumed[1].mode, 'loop');
   ok(resumed.slice(1).every((pose, index) => distance(pose.light, resumed[index].light) < 0.02), 'resuming re-enters the loop without a snap');
+});
+
+/** Runs the loupe for `seconds` at `hz` toward a fixed `target`, keeping every pose. */
+function glide(state: Loupe | null, target: Box | null, hz: number, seconds: number, still = false) {
+  const poses = [state];
+  for (let index = 0; index < Math.round(seconds * hz); index += 1) poses.push(stepLoupe(poses.at(-1)!, target, 1 / hz, still));
+  return poses;
+}
+
+test('the focus loupe appears on its node, glides to the next one, and lands in the same place at any frame rate', () => {
+  const first: Box = {x: 100, y: 40, width: 120, height: 30}, second: Box = {x: 420, y: 200, width: 180, height: 30};
+  const appear = stepLoupe(null, first, 1 / 60, false)!;
+  deepStrictEqual({x: appear.x, y: appear.y, width: appear.width.value}, {x: 100, y: 40, width: 120}, 'a first focus appears in place, not flown in');
+  ok(appear.presence.value > 0 && appear.presence.value < 0.2, 'and grows in from nothing');
+  const shown = glide(appear, first, 60, 1).at(-1)!;
+  ok(loupeSettled(shown, first), JSON.stringify(shown));
+  const peak = Math.max(...glide(appear, first, 60, 1).map(pose => pose!.presence.value));
+  ok(peak > 1.005 && peak < 1.06, `presence settles on the dial's spring with a hair of overshoot: ${peak}`);
+
+  const ends = [30, 60, 144].map(hz => glide(shown, second, hz, 0.5).at(-1)!);
+  for (const end of ends.slice(1)) ok(Math.abs(end.x - ends[0].x) < 1e-9 && Math.abs(end.width.value - ends[0].width.value) < 1e-9, JSON.stringify(end));
+  const path = glide(shown, second, 60, 2);
+  ok(path.slice(1).every((pose, index) => pose!.x >= path[index]!.x && pose!.x <= second.x), 'the centre damps toward the new node and never passes it');
+  ok(loupeSettled(path.at(-1)!, second));
+  ok(!loupeSettled(path[10]!, second), 'mid-glide it is still moving');
+  const stalled = stepLoupe(shown, second, 2, false)!;
+  ok(stalled.x - shown.x < (second.x - shown.x) * 0.4, 'a two-second stall advances one capped step');
+});
+
+test('a cleared focus shrinks the loupe away, and reduced motion takes every end state at once', () => {
+  const box: Box = {x: 10, y: 20, width: 90, height: 30};
+  const shown = glide(null, box, 60, 1).at(-1)!;
+  const leaving = glide(shown, null, 60, 2);
+  ok(leaving[1]!.presence.value < shown.presence.value, 'it starts to shrink');
+  equal(leaving.at(-1), null, 'and is gone once it has shrunk');
+  ok(loupeSettled(null, null));
+  ok(!loupeSettled(null, box), 'a new focus still needs its first frame');
+  const rows: [string, Loupe | null, Box | null, Loupe | null][] = [
+    ['appear', null, box, {x: 10, y: 20, width: {value: 90, velocity: 0}, height: {value: 30, velocity: 0}, presence: {value: 1, velocity: 0}}],
+    ['move', shown, {...box, x: 300}, {x: 300, y: 20, width: {value: 90, velocity: 0}, height: {value: 30, velocity: 0}, presence: {value: 1, velocity: 0}}],
+    ['clear', shown, null, null],
+  ];
+  for (const [name, from, target, expected] of rows) {
+    const next = stepLoupe(from, target, 1 / 60, true);
+    deepStrictEqual(next, expected, name);
+    ok(loupeSettled(next, target), name);
+  }
 });
 
 test('the zoom dial marks every fifth tick on a doubling and fades both ends', () => {
