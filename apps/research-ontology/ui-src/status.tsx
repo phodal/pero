@@ -6,7 +6,7 @@ export const conceptIcons: Record<string, string> = {
   study: 'microscope', method: 'flask-conical', research_domain: 'globe', dataset: 'database', metric: 'target', result: 'lightbulb',
 };
 
-/** The concept type's glyph on its category tint. Decorative: the type name is always written next to it. */
+/** The concept type's glyph on the shared neutral fill. Decorative: the type name is always written next to it. */
 export function TypeGlyph({ kind, size = 'sm' }: { kind: string; size?: 'sm' | 'md' }) {
   return <span className="ontology-glyph" data-kind={kind} data-size={size} aria-hidden="true">
     <Icon name={conceptIcons[kind] ?? 'box'} size={size === 'md' ? 16 : 12}/>
@@ -14,8 +14,8 @@ export function TypeGlyph({ kind, size = 'sm' }: { kind: string; size?: 'sm' | '
 }
 
 /**
- * The App's one mark for an entity, shared with Graph and Schema nodes: its type's tint and glyph
- * around the name, with a border that says how sure its identity is.
+ * The App's one mark for an entity, shared with Graph and Schema nodes: its type's glyph beside
+ * the name, with a border that says how sure its identity is.
  */
 export function EntityTag({ kind, identity, label, size = 'md' }: { kind: string; identity?: IdentityStatus; label: string; size?: 'md' | 'lg' }) {
   return <span className="ontology-tag" data-kind={kind} data-identity={identity} data-size={size}>
@@ -55,7 +55,7 @@ export function ReviewCounts({ summary, labelled, t }: { summary: ReviewSummary;
   return <span className="ontology-review-counts" data-labelled={labelled || undefined}>
     {counts.filter(([, count]) => count > 0).map(([status, count]) =>
       <span key={status} className="ontology-review-count" data-status={status} title={t('reviewCount', {status: t(status), count})}>
-        <Icon name={reviewIcon[status]} size={12}/><span className={labelled ? undefined : 'pero-visually-hidden'}>{t(status)}</span>{count}
+        <Icon name={reviewIcon[status]} size={12}/><span className={labelled ? undefined : 'pero-visually-hidden'}>{t(status)}</span><span className="ontology-reading">{count}</span>
       </span>)}
   </span>;
 }

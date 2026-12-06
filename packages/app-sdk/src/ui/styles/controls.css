@@ -54,13 +54,14 @@
 .pero-ui-time-segment[data-type=hour], .pero-ui-time-segment[data-type=minute] { min-width:2ch; text-align:center; }
 .pero-ui-time-segment[data-placeholder] { color:var(--pero-text-muted, #4A5C6E); }
 .pero-ui-time-segment[data-focused] { background:var(--pero-hover, #E5EDF3); color:var(--pero-accent, #55D5DD); box-shadow:inset 0 0 0 var(--pero-border-width-thin, 1px) currentColor; }
-.pero-ui-dialog:not([data-unstyled]) { box-sizing: border-box; width: min(560px, calc(100vw - 32px)); max-height: min(80vh, 680px); padding:0; border: var(--pero-border-width-thin, 1px) solid var(--pero-border, #C5D3E0); border-radius:var(--pero-radius-panel); color: var(--pero-text, #172536); background: var(--pero-surface, #fff); box-shadow: 0 16px 48px var(--pero-domain-app-sdk-pero-ui-dialog-shadow, #0003); overflow: hidden; font:inherit; text-align:left; }
+.pero-ui-dialog:not([data-unstyled]) { box-sizing: border-box; width: min(560px, calc(100vw - 32px)); max-height: min(80vh, 680px); padding:0; border: var(--pero-dialog-border, var(--pero-border-width-thin, 1px) solid var(--pero-border, #C5D3E0)); border-radius:var(--pero-dialog-radius, var(--pero-radius-panel)); color: var(--pero-text, #172536); background: var(--pero-surface, #fff); box-shadow: var(--pero-dialog-shadow, 0 16px 48px var(--pero-domain-app-sdk-pero-ui-dialog-shadow, #0003)); animation: var(--pero-dialog-animation, none); overflow: hidden; font:inherit; text-align:left; }
 .pero-ui-dialog:not([data-unstyled])[data-size=sm] { width: min(420px, calc(100vw - 32px)); }
 .pero-ui-dialog:not([data-unstyled])[data-size=lg] { width: min(720px, calc(100vw - 32px)); }
 .pero-ui-dialog:not([data-unstyled])[data-presentation=drawer] { inset:0 0 0 auto; margin:0; width:min(580px,100vw); max-width:100vw; height:100dvh; max-height:100dvh; border:0; border-left:var(--pero-border-width-thin,1px) solid var(--pero-border); border-radius:0; }
 .pero-ui-dialog:not([data-unstyled])[open] { display: flex; flex-direction: column; }
-.pero-ui-dialog:not([data-unstyled])::backdrop { background: var(--pero-modal-backdrop, #0005); backdrop-filter: blur(2px); }
+.pero-ui-dialog:not([data-unstyled])::backdrop { background: var(--pero-modal-backdrop, #0005); backdrop-filter: var(--pero-dialog-backdrop-filter, blur(2px)); }
 .pero-ui-dialog[data-scope=window]::backdrop { backdrop-filter: none; }
+@media (prefers-reduced-motion:reduce) { .pero-ui-dialog { --pero-dialog-animation:none; } }
 .pero-ui-dialog *, .pero-ui-dialog *::before, .pero-ui-dialog *::after { box-sizing: border-box; }
 .pero-ui-dialog:focus, .pero-ui-dialog:focus-visible { outline: none; }
 .pero-ui-dialog:not([data-unstyled]) .pero-ui-dialog-frame { display: flex; flex-direction: column; flex: 1; min-height: 0; margin: 0; background: transparent; }
@@ -119,14 +120,19 @@
 .pero-ui-toolbar:not([data-unstyled]) > * { min-width:0; max-width:100%; }
 .pero-ui-toolbar-actions:not([data-unstyled]) { display:flex; align-items:center; flex-wrap:wrap; gap:var(--pero-icon-gap); margin-inline-start:auto; max-width:100%; }
 
-.pero-ui-button:not([data-variant=unstyled]) { box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; gap:var(--pero-icon-gap); max-width:100%; min-height:var(--pero-control-height); padding:1px var(--pero-spacing-2); border:1px solid var(--pero-border); border-radius:var(--pero-radius-button); background:var(--pero-surface); color:var(--pero-text); font:var(--pero-font-weight-regular, 400) var(--pero-font-body)/1.4 var(--pero-font-family-sans); cursor:pointer; }
+.pero-ui-button:not([data-variant=unstyled]) { box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; gap:var(--pero-icon-gap); max-width:100%; min-height:var(--pero-control-height); padding:1px var(--pero-spacing-2); border:1px solid var(--pero-button-border-color, var(--pero-border)); border-radius:var(--pero-radius-button); background:var(--pero-surface); color:var(--pero-text); font:var(--pero-font-weight-regular, 400) var(--pero-font-body)/1.4 var(--pero-font-family-sans); transition:var(--pero-button-transition, none); cursor:pointer; }
 .pero-ui-button:not([data-variant=unstyled]):hover:not(:disabled):not([aria-disabled=true]):not([aria-pressed=true]):not([aria-current=page]) { background:var(--pero-surface-hover); }
 .pero-ui-button[data-variant=primary] { background:var(--pero-action, var(--pero-primary)); border-color:var(--pero-action, var(--pero-primary-border)); color:var(--pero-on-action, var(--pero-on-primary)); }
 .pero-ui-button[data-variant=primary]:hover:not(:disabled):not([aria-disabled=true]):not([aria-pressed=true]):not([aria-current=page]) { background:var(--pero-action-hover, var(--pero-primary-hover)); }
-.pero-ui-button:not([data-variant=unstyled]):active:not(:disabled):not([aria-disabled=true]) { background:var(--pero-surface-pressed); }
+.pero-ui-button[data-variant=primary]:not(:disabled):not([aria-disabled=true]) { box-shadow:var(--pero-button-primary-shadow, none); }
+.pero-ui-button:not([data-variant=unstyled]):active:not(:disabled):not([aria-disabled=true]) { background:var(--pero-surface-pressed); transform:var(--pero-button-active-transform, none); }
 .pero-ui-button[data-variant=primary]:active:not(:disabled):not([aria-disabled=true]) { background:var(--pero-action-pressed); }
 .pero-ui-button[data-variant=danger] { color:var(--pero-danger); }
 .pero-ui-button[data-variant=link] { background:transparent; border-color:transparent; color:var(--pero-link); }
+/* A real link keeps the browser's underline; a link-styled button underlines only when its App asks. */
+.pero-ui-button[data-variant=link]:not(:any-link) { text-decoration:none transparent; text-underline-offset:var(--pero-button-link-underline-offset, auto); }
+.pero-ui-button[data-variant=link]:not(:any-link):hover:not(:disabled):not([aria-disabled=true]) { text-decoration:var(--pero-button-link-hover-decoration, none); }
+@media (prefers-reduced-motion:reduce) { .pero-ui-button { --pero-button-transition:none; --pero-button-active-transform:none; } }
 .pero-ui-button[data-variant=ghost] { background:transparent; border-color:transparent; }
 .pero-ui-button[data-variant=ghost]:hover:not(:disabled):not([aria-disabled=true]):not([aria-pressed=true]):not([aria-current=page]) { background:var(--pero-surface-hover); }
 .pero-ui-button:not([data-variant=unstyled])[aria-pressed=true], .pero-ui-button:not([data-variant=unstyled])[aria-current=page] { background:var(--pero-accent-soft); border-color:var(--pero-action); color:var(--pero-accent-text); }

@@ -11,7 +11,7 @@ import { DATASET_ID, MEASUREMENTS, NOW, PROJECT_ID, ontologyHost, serveOntology 
 
 const root = resolve(import.meta.dirname, '../../..'), appRoot = resolve(root, 'apps/research-ontology');
 const screenshots = process.env.PERO_ONTOLOGY_SCREENSHOTS ?? resolve(root, 'test-results/research-ontology');
-let browser, directory, bundle, css;
+let browser, directory, bundle, css, themes;
 
 before(async () => {
   await mkdir(screenshots, { recursive: true });
@@ -23,6 +23,9 @@ before(async () => {
       builder.onResolve({ filter: /^(react|react-dom)(\/|$)/ }, args => args.resolveDir === appRoot ? undefined : builder.resolve(args.path, { kind: args.kind, resolveDir: appRoot }));
     } }] });
   [bundle, css] = await Promise.all(['app.js', 'app.css'].map(name => readFile(resolve(directory, name))));
+  /* The Host context only says light or dark; any other SDK theme reaches an App through the SDK's own `applyTheme`. */
+  themes = (await build({ stdin: { contents: "import { applyTheme } from '@pero/app-sdk/themes'; globalThis.peroThemes = { applyTheme };", resolveDir: appRoot },
+    bundle: true, platform: 'browser', format: 'iife', alias: appSdkAliases(root), write: false })).outputFiles[0].text;
   browser = await chromium.launch({ ...(process.env.PERO_CHROMIUM_EXECUTABLE ? { executablePath: process.env.PERO_CHROMIUM_EXECUTABLE } : {}), headless: true });
 });
 after(async () => { await browser?.close(); if (directory) await rm(directory, { recursive: true, force: true }); });
@@ -36,6 +39,7 @@ async function open(t, { location = 'project/' + PROJECT_ID, locale = 'zh-CN', d
   page.on('pageerror', error => errors.push(error.message));
   t.after(async () => { await context.close(); await server.close(); assert.deepEqual(errors, []); });
   await page.clock.setFixedTime(NOW);
+  await page.addInitScript({ content: themes });
   await page.goto(server.url);
   await expect(page.locator('.ontology-app')).toBeVisible();
   const post = message => page.evaluate(message => window.postMessage(message, '*'), message);
@@ -47,13 +51,29 @@ async function open(t, { location = 'project/' + PROJECT_ID, locale = 'zh-CN', d
   await appearance(locale, dark);
   await post({ type: 'pero:app:location', location });
   if (waitForData) await expect(page.getByRole('tab', { name: locale === 'en' ? 'Graph' : '关系图' })).toBeVisible();
-  /** Cytoscape paints on animation frames, so a capture waits for two of them after the last change. */
+  /** An SDK theme id, or null to drop the html theme as `applyTheme(null)` does. */
+  const theme = async id => { await page.evaluate(id => window.peroThemes.applyTheme(id), id); };
+  /**
+   * Cytoscape paints on animation frames, so a capture waits until every canvas has taken the current stage colour
+   * (a theme change restyles it asynchronously) and its style transitions have finished, then two frames.
+   */
   const shot = async name => {
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-graph]')].every(node => {
+      const cy = node._cyreg?.cy;
+      if (!cy) throw new Error('No cytoscape instance on a mounted [data-graph]; the capture cannot wait for the canvas');
+      const context = document.createElement('canvas').getContext('2d');
+      const normal = value => { context.fillStyle = '#000000'; context.fillStyle = value; return context.fillStyle; };
+      const stage = normal(getComputedStyle(node).getPropertyValue('--ontology-stage').trim());
+      return cy.nodes().every(item => normal(item.style('background-color')) === stage) && !cy.elements().some(item => item.animated());
+    }));
     await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-    await page.screenshot({ path: resolve(screenshots, name) });
+    await page.screenshot({ path: resolve(screenshots, name), animations: 'disabled' });
   };
-  return { page, host, post, appearance, shot };
+  return { page, host, post, appearance, theme, shot };
 }
+
+/** The App's stage, the colour behind every pane, as the browser resolved it. */
+const stageColor = page => page.locator('.ontology-app').evaluate(node => getComputedStyle(node).backgroundColor);
 
 const datasetPage = 'project/' + PROJECT_ID + '/dataset/' + DATASET_ID;
 
@@ -90,7 +110,7 @@ function edgeClearance(page) {
 }
 
 test('an aligned dataset object shows its identity, owner facts, relations, evidence and newest-first history', async t => {
-  const { page, appearance, shot } = await open(t, { location: datasetPage });
+  const { page, appearance, theme, shot } = await open(t, { location: datasetPage });
   const pane = page.getByRole('region', { name: '对象页' });
   const header = pane.locator('.pero-content-header');
   await expect(header.getByRole('heading', { level: 2, name: 'Measurements' })).toBeVisible();
@@ -142,6 +162,9 @@ test('an aligned dataset object shows its identity, owner facts, relations, evid
   await pane.locator('#ontology-object-history').evaluate(node => node.closest('.pero-content-body').scrollTo(0, 0));
   await appearance('zh-CN', true);
   await shot('object-page-zh-dark.png');
+  await theme('pero-high-contrast');
+  assert.equal(await stageColor(page), 'rgb(0, 0, 0)');
+  await shot('object-page-zh-hc.png');
   await appearance('en', false);
   await expect(page.getByRole('region', { name: 'Object page' }).locator('.pero-inspector-status')).toHaveText(/Verified identity\s*Accepted\s*2\s*Needs review\s*1/);
   await expect(page.getByRole('list', { name: 'Review history, newest first' }).getByRole('listitem').nth(2).getByRole('status'))
@@ -158,7 +181,7 @@ async function openFromGraph(page, relation, name) {
 }
 
 test('an unresolved same-name dataset is compared with each existing object and merges only after a reason', async t => {
-  const { page, host, shot } = await open(t);
+  const { page, host, appearance, theme, shot } = await open(t);
   await openFromGraph(page, /Message Passing Neural Network\s*使用 Measurements/, 'Measurements');
   const pane = page.getByRole('region', { name: '对象页' });
   await expect(pane.getByRole('heading', { level: 2, name: 'Measurements' })).toBeVisible();
@@ -186,6 +209,11 @@ test('an unresolved same-name dataset is compared with each existing object and 
 
   await candidates.first().click();
   await expect(merge).toBeEnabled();
+  await appearance('zh-CN', true);
+  await shot('candidate-compare-zh-dark.png');
+  await theme('pero-high-contrast');
+  await shot('candidate-compare-zh-hc.png');
+  await appearance('zh-CN', false);
   await merge.click();
   const dialog = page.getByRole('dialog', { name: '对齐身份' });
   await expect(dialog.getByRole('checkbox', { name: /^Message Passing Neural Network 使用 Measurements（作为宾语）\s*Benchmarking Message Passing Networks/ })).toBeChecked();
@@ -193,6 +221,11 @@ test('an unresolved same-name dataset is compared with each existing object and 
   await expect(dialog.getByRole('radio', { name: '合并到已有对象' })).toBeChecked();
   await expect(dialog.getByRole('button', { name: '确认' })).toBeDisabled();
   await shot('align-dialog-zh.png');
+  await appearance('zh-CN', true);
+  await shot('align-dialog-zh-dark.png');
+  await theme('pero-high-contrast');
+  await shot('align-dialog-zh-hc.png');
+  await appearance('zh-CN', false);
   await dialog.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(merge).toBeFocused();
@@ -289,7 +322,7 @@ test('a filter that matches nothing can be cleared from the empty canvas', async
 });
 
 test('Graph explains its marks and opens either end of a selected relationship as an object page', async t => {
-  const { page, appearance, shot } = await open(t);
+  const { page, appearance, theme, shot } = await open(t);
   await expect(page.getByRole('tab', { name: '关系图' })).toHaveAttribute('aria-selected', 'true');
   const invalid = page.getByRole('button', { name: '1 条记录未生效' });
   await invalid.click();
@@ -327,6 +360,29 @@ test('Graph explains its marks and opens either end of a selected relationship a
   await shot('graph-selected-zh.png');
   await appearance('zh-CN', true);
   await shot('graph-zh-dark.png');
+
+  /* The focused Measurements is also the same-name candidate: its focus outline and its amber ring must stay two colours. */
+  const marks = () => page.locator('[data-graph]').evaluate(node => {
+    const cy = node._cyreg.cy, focused = cy.$('node.focused');
+    return { identity: focused.data('identity'), ring: focused.style('border-color'), focus: focused.style('outline-color'), motion: focused.style('transition-property') };
+  });
+  await theme('pero-high-contrast');
+  assert.equal(await stageColor(page), 'rgb(0, 0, 0)');
+  await shot('graph-zh-hc.png');
+  const contrast = await marks();
+  assert.equal(contrast.identity, 'candidate');
+  assert.notEqual(contrast.ring, contrast.focus, JSON.stringify(contrast));
+
+  await theme('pero-dark');
+  await theme(null);
+  await expect(page.locator('html')).not.toHaveAttribute('data-theme');
+  await expect(page.locator('body')).toHaveAttribute('data-ds-dark-theme', '');
+  assert.equal(await stageColor(page), 'rgb(5, 6, 8)');
+  await shot('graph-zh-dark-fallback.png');
+
+  assert.notEqual((await marks()).motion, 'none');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect.poll(async () => (await marks()).motion).toBe('none');
 });
 
 test('Schema summarises the ontology and defines the selected relation type or class', async t => {
@@ -354,7 +410,7 @@ test('Schema summarises the ontology and defines the selected relation type or c
 });
 
 test('accepting a pending reference records it at the top of the timeline and updates the counts', async t => {
-  const { page, host } = await open(t, { location: datasetPage });
+  const { page, host, appearance, theme, shot } = await open(t, { location: datasetPage });
   const pane = page.getByRole('region', { name: '对象页' });
   await expect(pane.locator('.pero-inspector-status')).toHaveText(/已接受\s*2\s*待审核\s*1/);
   const pending = pane.getByRole('list', { name: '证据与引用' }).getByRole('listitem').filter({ hasText: 'Unlike QM9' });
@@ -362,6 +418,12 @@ test('accepting a pending reference records it at the top of the timeline and up
   await accept.click();
   const dialog = page.getByRole('dialog', { name: '接受断言' });
   await dialog.getByRole('textbox', { name: '理由' }).fill('原文明确对比了两个数据集');
+  await shot('reason-dialog-zh.png');
+  await appearance('zh-CN', true);
+  await shot('reason-dialog-zh-dark.png');
+  await theme('pero-high-contrast');
+  await shot('reason-dialog-zh-hc.png');
+  await appearance('zh-CN', false);
   await dialog.getByRole('button', { name: '确认' }).click();
   await expect(dialog).toHaveCount(0);
   assert.deepEqual(host.requests.filter(request => request.operation === 'review').map(({ assertionId, choice, reason }) => ({ assertionId, choice, reason })),

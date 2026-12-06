@@ -1,16 +1,187 @@
+/*
+ * The App's stage: one white (or black) ground, graphite ink, and a single ice-to-cobalt accent kept for
+ * the one thing in focus. Type is carried by glyphs, never by hue; amber stays reserved for a same-name candidate.
+ * Host tokens are re-pointed here so SDK controls inside the App follow the same stage.
+ */
 .ontology-app {
-  --ontology-study: var(--pero-chart-1);
-  --ontology-method: var(--pero-chart-3);
-  --ontology-research_domain: var(--pero-chart-4);
-  --ontology-dataset: var(--pero-info);
-  --ontology-metric: var(--pero-chart-5);
-  --ontology-result: var(--pero-chart-2);
+  --ontology-stage: #FFFFFF;
+  --ontology-stage-muted: #F8F9FB;
+  --ontology-ink: #0D1015;
+  --ontology-ink-muted: #5B616C;
+  --ontology-hairline-color: #E3E6EB;
+  --ontology-line: #C3C8D0;
+  --ontology-control-line: #858B96;
+  --ontology-fill: #F0F2F5;
+  --ontology-fill-strong: #E4E7EC;
+  --ontology-accent: #1F56E0;
+  --ontology-accent-ice: #8CCBFF;
+  --ontology-accent-soft: #EEF3FE;
+  --ontology-action: #1F56E0;
+  --ontology-action-hover: #1A4BC7;
+  --ontology-action-pressed: #163FA8;
+  --ontology-on-action: #FFFFFF;
+  --ontology-shadow-ambient: rgb(5 6 8 / 0.10);
+  --ontology-shadow-cold: rgb(31 86 224 / 0.09);
+  --ontology-glass-edge: rgb(255 255 255 / 0.9);
+  --ontology-halo: rgb(255 255 255 / 0.92);
+  --ontology-backdrop: rgb(248 249 251 / 0.66);
+  /* The canvas cannot read CSS, so cytoscape takes these resolved colours: edges, the plain ring, glyph ink and the hover ring. */
+  --ontology-edge: #B6B9BF;
+  --ontology-ring: #8C9098;
+  --ontology-glyph-ink: #393B3F;
+  --ontology-hover-ring: #A2A5AC;
+  --ontology-mono: var(--pero-font-family-mono, ui-monospace, 'SF Mono', 'JetBrains Mono', SFMono-Regular, Menlo, monospace);
+  /* A damped settle for colour and outline, and a spring with a hair of overshoot for anything that moves. */
+  --ontology-damp: cubic-bezier(0.16, 1, 0.3, 1);
+  --ontology-spring: cubic-bezier(0.34, 1.3, 0.64, 1);
+  --ontology-motion: 240ms;
+
+  --pero-bg: var(--ontology-stage-muted);
+  --pero-page: var(--ontology-stage-muted);
+  --pero-surface: var(--ontology-stage);
+  --pero-material-reading: var(--ontology-stage);
+  --pero-material-list: var(--ontology-stage);
+  --pero-material-chrome: var(--ontology-stage);
+  --pero-material-sidebar: var(--ontology-stage);
+  --pero-surface-muted: var(--ontology-fill);
+  --pero-surface-hover: var(--ontology-fill);
+  --pero-surface-pressed: var(--ontology-fill-strong);
+  --pero-hover: var(--ontology-fill);
+  --pero-text: var(--ontology-ink);
+  --pero-text-muted: var(--ontology-ink-muted);
+  --pero-text-secondary: var(--ontology-ink-muted);
+  --pero-border: var(--ontology-hairline-color);
+  --pero-border-subtle: var(--ontology-hairline-color);
+  --pero-hairline: 1px solid var(--ontology-hairline-color);
+  --pero-input-border: var(--ontology-control-line);
+  --pero-border-control: var(--ontology-control-line);
+  --pero-disabled: var(--ontology-fill-strong);
+  --pero-disabled-text: var(--ontology-ink-muted);
+  --pero-accent: var(--ontology-accent);
+  --pero-accent-soft: var(--ontology-accent-soft);
+  --pero-accent-text: var(--ontology-accent);
+  --pero-active: var(--ontology-accent-soft);
+  --pero-on-accent: var(--ontology-on-action);
+  --pero-action: var(--ontology-action);
+  --pero-action-hover: var(--ontology-action-hover);
+  --pero-action-pressed: var(--ontology-action-pressed);
+  --pero-on-action: var(--ontology-on-action);
+  --pero-primary: var(--ontology-action);
+  --pero-primary-hover: var(--ontology-action-hover);
+  --pero-primary-border: var(--ontology-action);
+  --pero-on-primary: var(--ontology-on-action);
+  --pero-focus: var(--ontology-accent);
+  --pero-link: var(--ontology-ink);
+  /* Settled states read as ink; only what still needs a decision keeps a hue. */
+  --pero-success: var(--ontology-ink);
+  --pero-success-bg: var(--ontology-fill);
+  --pero-info: var(--ontology-ink-muted);
+  --pero-info-bg: var(--ontology-fill);
   position: absolute;
   inset: 0;
   overflow: hidden;
   container-type: inline-size;
   color: var(--pero-text);
   background: var(--pero-surface);
+}
+/* The same selectors as the SDK's dark theme, including its legacy body marker when <html> carries no theme. */
+:is([data-theme=dark], [data-theme=pero-dark], :root:not([data-theme]) [data-ds-dark-theme]:not([data-theme])) .ontology-app {
+  --ontology-stage: #050608;
+  --ontology-stage-muted: #050608;
+  --ontology-ink: #ECEEF2;
+  --ontology-ink-muted: #969DA9;
+  --ontology-hairline-color: #1B1F26;
+  --ontology-line: #3A404A;
+  --ontology-control-line: #5E6571;
+  --ontology-fill: #101217;
+  --ontology-fill-strong: #191C23;
+  --ontology-accent: #8CC6FF;
+  --ontology-accent-ice: #BFE3FF;
+  --ontology-accent-soft: #0D1A2E;
+  --ontology-action: #2F6BF0;
+  --ontology-action-hover: #3D78F7;
+  --ontology-action-pressed: #2759CC;
+  --ontology-shadow-ambient: rgb(0 0 0 / 0.55);
+  --ontology-shadow-cold: rgb(76 140 255 / 0.10);
+  --ontology-glass-edge: rgb(255 255 255 / 0.07);
+  --ontology-halo: rgb(5 6 8 / 0.9);
+  --ontology-backdrop: rgb(5 6 8 / 0.72);
+  --ontology-edge: #4E5259;
+  --ontology-ring: #6B7079;
+  --ontology-glyph-ink: #CCCED1;
+  --ontology-hover-ring: #555961;
+}
+/*
+ * High contrast keeps the black stage but at full strength: white ink, grey hairlines a reader can see, no soft shadows.
+ * The Host's accent there is the same yellow as its warning, which would make the focused node read as a same-name
+ * candidate; the App's one accent becomes the theme's cyan, so amber still means only "decide".
+ */
+[data-theme=pero-high-contrast] .ontology-app {
+  --ontology-stage: var(--pero-hc-black);
+  --ontology-stage-muted: var(--pero-hc-black);
+  --ontology-ink: var(--pero-hc-white);
+  --ontology-ink-muted: var(--pero-hc-gray);
+  --ontology-hairline-color: #8A8A8A;
+  --ontology-line: var(--pero-hc-gray);
+  --ontology-control-line: var(--pero-hc-white);
+  --ontology-fill: #141414;
+  --ontology-fill-strong: #2A2A2A;
+  --ontology-accent: var(--pero-hc-cyan);
+  --ontology-accent-ice: var(--pero-hc-cyan);
+  --ontology-accent-soft: #001A20;
+  --ontology-action: var(--pero-hc-cyan);
+  --ontology-action-hover: color-mix(in oklab, var(--pero-hc-cyan) 70%, var(--pero-hc-white));
+  --ontology-action-pressed: color-mix(in oklab, var(--pero-hc-cyan) 80%, var(--pero-hc-black));
+  --ontology-on-action: var(--pero-hc-black);
+  --ontology-shadow-ambient: transparent;
+  --ontology-shadow-cold: transparent;
+  --ontology-glass-edge: var(--pero-hc-white);
+  --ontology-halo: var(--pero-hc-black);
+  --ontology-backdrop: rgb(0 0 0 / 0.8);
+  --ontology-edge: var(--pero-hc-gray);
+  --ontology-ring: var(--pero-hc-gray);
+  --ontology-glyph-ink: var(--pero-hc-white);
+  --ontology-hover-ring: var(--pero-hc-white);
+  /* The SDK's appearance sheet re-declares the light status colours on :root after this theme, so the App sets the ones it draws with. */
+  --pero-warning: var(--pero-hc-yellow);
+  --pero-warning-bg: #1F1A00;
+  --pero-on-warning: var(--pero-hc-black);
+  --pero-error: var(--pero-hc-red);
+  --pero-error-bg: #200000;
+  --pero-on-error: var(--pero-hc-black);
+}
+/* Layered depth: a neutral ambient shadow and a faint cold transmitted one; glass gets a lit top edge and a split ice/cobalt rim. */
+.ontology-app {
+  --ontology-elevation: 0 18px 44px -18px var(--ontology-shadow-ambient), 0 6px 20px -8px var(--ontology-shadow-cold);
+  --ontology-glass-rim: inset 0 1px 0 var(--ontology-glass-edge), inset 1px 0 0 color-mix(in oklab, var(--ontology-accent-ice) 28%, transparent),
+    inset -1px 0 0 color-mix(in oklab, var(--ontology-accent) 14%, transparent), inset 0 0 0 1px var(--ontology-hairline-color);
+  /* SDK buttons settle colour with the damp curve and press with the spring; secondaries take the firmer line. */
+  --pero-button-transition: background-color var(--ontology-motion) var(--ontology-damp), color var(--ontology-motion) var(--ontology-damp),
+    border-color var(--ontology-motion) var(--ontology-damp), box-shadow var(--ontology-motion) var(--ontology-damp),
+    text-decoration-color var(--ontology-motion) var(--ontology-damp), transform 180ms var(--ontology-spring);
+  --pero-button-active-transform: scale(0.97);
+  --pero-button-border-color: var(--ontology-line);
+  --pero-button-primary-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 1px 2px var(--ontology-shadow-ambient),
+    0 4px 12px -6px color-mix(in oklab, var(--ontology-action) 55%, transparent);
+  --pero-button-link-hover-decoration: underline var(--ontology-line);
+  --pero-button-link-underline-offset: 3px;
+  /* Dialogs stand on the same stage: an opaque sheet with a glass rim, lifted by the two-layer shadow over a veiled backdrop. */
+  --pero-dialog-border: 0;
+  --pero-dialog-radius: 14px;
+  --pero-dialog-shadow: var(--ontology-glass-rim), var(--ontology-elevation), 0 40px 96px -32px var(--ontology-shadow-ambient);
+  --pero-dialog-animation: ontology-rise 280ms var(--ontology-spring);
+  --pero-dialog-backdrop-filter: blur(3px) saturate(0.9);
+  --pero-modal-backdrop: var(--ontology-backdrop);
+}
+@keyframes ontology-rise { from { opacity: 0; transform: translateY(6px) scale(0.985); } }
+@media (prefers-reduced-motion: reduce) {
+  .ontology-app *, .ontology-app *::before, .ontology-app *::after { transition-duration: 1ms !important; animation-duration: 1ms !important; }
+}
+/* Readings — counts, identifiers, versions — sit in mono, tabular figures, so they align and never shift as they change. */
+.ontology-reading, .ontology-subheading-count, .ontology-section-count, .ontology-relation-meta {
+  font-family: var(--ontology-mono);
+  font-size: 0.92em;
+  font-variant-numeric: tabular-nums slashed-zero;
 }
 .ontology-app :is(h1, h3) { margin: 0; }
 .ontology-app h1 { font-size: var(--pero-font-heading); }
@@ -113,7 +284,9 @@
 .ontology-relationship[aria-pressed=true], .ontology-nav-row[aria-pressed=true] {
   background: var(--pero-accent-soft);
   color: var(--pero-accent-text);
+  box-shadow: inset 2px 0 0 var(--ontology-accent);
 }
+.ontology-relationship[aria-pressed=true] .ontology-relation-object { color: var(--pero-text); }
 .ontology-relation-content { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 2px; }
 .ontology-relation-subject { display: flex; align-items: flex-start; gap: var(--pero-spacing-2); }
 .ontology-relation-subject .ontology-glyph { margin-block-start: 1px; }
@@ -141,37 +314,45 @@
   font-size: var(--pero-font-caption);
 }
 
-.ontology-graph { min-width: 0; min-height: 0; position: relative; background: var(--pero-page); }
+.ontology-graph { min-width: 0; min-height: 0; position: relative; background: var(--ontology-stage-muted); }
 .ontology-workbench:not(:has(.ontology-inspector)) .ontology-graph { grid-column: 2 / -1; }
-.ontology-canvas { position: absolute; inset: 0; background: var(--pero-page); }
-/* The legend explains exactly the marks on the canvas; it sits quietly at the foot, out of the drawing. */
+.ontology-canvas { position: absolute; inset: 0; background: var(--ontology-stage-muted); }
+/*
+ * The legend explains exactly the marks on the canvas; it sits quietly at the foot, out of the drawing.
+ * Its groups are separated by rhythm alone, and a halo keeps the words legible over edges.
+ */
 .ontology-legend {
   position: absolute;
   z-index: 1;
   inset: auto 64px var(--pero-spacing-3) var(--pero-spacing-4);
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--pero-spacing-1) var(--pero-spacing-6);
   color: var(--pero-text-muted);
   font-size: var(--pero-font-caption);
+  text-shadow: 0 0 2px var(--ontology-halo), 0 0 6px var(--ontology-halo), 0 0 12px var(--ontology-halo);
   pointer-events: none;
 }
 .ontology-legend ul { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pero-spacing-1) var(--pero-spacing-3); margin: 0; padding: 0; list-style: none; }
 .ontology-legend li { display: inline-flex; align-items: center; gap: 6px; }
-.ontology-legend .ontology-glyph { width: 16px; height: 16px; }
-.ontology-legend-node { width: 20px; height: 12px; border: 2px solid color-mix(in oklab, var(--pero-text-muted) 60%, var(--pero-text)); border-radius: 999px; }
+.ontology-legend .ontology-glyph { width: 16px; height: 16px; background: transparent; }
+.ontology-legend-node { width: 20px; height: 12px; border: 2px solid var(--ontology-ink); border-radius: 999px; background: var(--ontology-stage); }
 .ontology-legend-node[data-identity=candidate] { border: 2px dashed var(--pero-warning); }
 .ontology-legend-node[data-identity=unaligned] { border: 2px dotted var(--pero-text-muted); }
-.ontology-legend-edge { width: 20px; border-block-start: 1.5px solid var(--pero-text-muted); }
+.ontology-legend-edge { width: 20px; border-block-start: 1.25px solid var(--ontology-line); }
 .ontology-legend-edge[data-rejected] { border-block-start-style: dashed; }
+/* The only glass on the stage: a translucent sheet that bends what passes beneath, with a lit rim rather than a frosted fill. */
 .ontology-view-controls {
   position: absolute;
   inset: auto var(--pero-spacing-3) var(--pero-spacing-3) auto;
   display: flex;
   flex-direction: column;
-  background: var(--pero-surface);
-  border: var(--pero-hairline);
-  border-radius: var(--pero-radius-button);
+  padding: 2px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--ontology-stage) 82%, transparent), color-mix(in oklab, var(--ontology-stage) 64%, transparent));
+  backdrop-filter: blur(10px) saturate(1.25) contrast(1.04);
+  box-shadow: var(--ontology-glass-rim), var(--ontology-elevation);
 }
 .ontology-empty { display: grid; place-items: center; min-height: 230px; text-align: center; }
 .ontology-empty > * { max-width: 350px; }
@@ -227,6 +408,7 @@
   text-align: start;
   white-space: normal;
 }
+.ontology-source > svg { color: var(--pero-text-muted); }
 .ontology-source > span { min-width: 0; }
 .ontology-source small { display: block; color: var(--pero-text-muted); font-size: var(--pero-font-caption); }
 .ontology-review { display: flex; justify-content: flex-end; gap: var(--pero-spacing-2); margin-block-start: var(--pero-spacing-3); }
