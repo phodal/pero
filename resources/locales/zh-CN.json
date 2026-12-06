@@ -592,6 +592,7 @@
   "chat.delete_cancel": "取消",
   "chat.delete_confirm": "删除",
   "chat.actions": "会话操作",
+  "chat.switch": "切换对话",
   "chat.status": "会话状态",
   "chat.signin": "登录后继续会话",
   "chat.terminal_login": "请在终端登录",

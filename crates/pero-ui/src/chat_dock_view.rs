@@ -306,7 +306,7 @@ impl Workbench {
             .items_center()
             .flex_shrink_0()
             .p(px(2.))
-            .rounded_full()
+            .rounded(px(pero_theme::RADIUS_SELECTION))
             .bg(ui.palette.surface)
             .border_1()
             .border_color(ui.palette.border)
@@ -327,16 +327,40 @@ impl Workbench {
             .map(|chat| chat.title.display().to_owned())
             .unwrap_or_else(|| self.t("chat.panel_title").to_owned());
         let attention = self.chat_attention(cx);
-        let title = div()
+        let workbench = cx.entity().downgrade();
+        let label = self.t("chat.switch");
+        let title = pero_theme::ghost_icon_button("chat-dock-title", pero_theme::Chrome::from_app(cx), cx)
+            .w_auto()
             .h(control)
             .px(px(pero_theme::SPACE_8))
             .min_w_0()
-            .flex()
-            .items_center()
-            .gap(px(pero_theme::ICON_GAP))
-            .child(div().min_w_0().truncate().text_size(body).text_color(text).font_weight(FontWeight::SEMIBOLD).child(title))
-            .when_some(attention, |el, key| {
-                el.child(div().flex_shrink_0().text_size(caption).text_color(muted).child(self.t(key)))
+            .child(
+                div()
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .gap(px(pero_theme::ICON_GAP))
+                    .child(div().min_w_0().truncate().text_size(body).text_color(text).font_weight(FontWeight::SEMIBOLD).child(title))
+                    .when_some(attention, |el, key| {
+                        el.child(div().flex_shrink_0().text_size(caption).text_color(muted).child(self.t(key)))
+                    })
+                    .child(Icon::default().path(UiIcon::ChevronDown.path()).size(px(pero_theme::WorkbenchStyle::ICON)).text_color(muted)),
+            )
+            .tooltip(label)
+            .accessibility_label(label)
+            .dropdown_menu_with_anchor(Anchor::TopLeft, move |menu, _, cx| {
+                let Some(this) = workbench.upgrade() else { return menu };
+                let panel = this.read(cx).chat.read(cx);
+                let chats: Vec<_> = panel.chats.iter().enumerate().rev()
+                    .filter(|(_, chat)| !chat.title.display().is_empty())
+                    .map(|(index, chat)| (index, chat.title.display().to_owned(), panel.active_chat == Some(index)))
+                    .collect();
+                chats.into_iter().fold(menu.min_w(px(240.)).max_w(px(320.)).max_h(px(360.)).scrollable(true), |menu, (index, title, active)| {
+                    let workbench = workbench.clone();
+                    menu.item(PopupMenuItem::new(title).checked(active).on_click(move |_, _, cx| {
+                        let _ = workbench.update(cx, |this, cx| this.chat.update(cx, |chat, cx| chat.focus_chat(Some(index), cx)));
+                    }))
+                })
             })
             .into_any_element();
         div()

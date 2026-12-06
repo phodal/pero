@@ -592,6 +592,7 @@
   "chat.delete_cancel": "Cancel",
   "chat.delete_confirm": "Delete",
   "chat.actions": "Session actions",
+  "chat.switch": "Switch chat",
   "chat.status": "Session status",
   "chat.signin": "Sign in to continue",
   "chat.terminal_login": "Sign in from a terminal",
