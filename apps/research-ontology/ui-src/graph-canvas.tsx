@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import cytoscape, { type Core, type ElementDefinition } from 'cytoscape';
 import { useAppContext } from '@pero/app-sdk';
+import { subscribeTheme } from '@pero/app-sdk/themes';
 import { Icon, IconButton } from '@pero/app-sdk/ui';
 import { claimRanks, layeredLayout, schemaColumns, segmentPlacement, type Box } from './graph-layout';
 import type { Translate } from './ontology';
@@ -37,17 +38,12 @@ function tagBox(label: string, family: string, metrics: TagMetrics): Box {
   };
 }
 
-/** A CSS colour as `#rrggbb`, so it can be mixed for an opaque tint that hides edges passing underneath. */
+/** A CSS colour as `#rrggbb`, the form cytoscape parses. */
 function hex(value: string) {
   const context = context2d();
   context.fillStyle = '#000000';
   context.fillStyle = value;
   return context.fillStyle;
-}
-function mix(color: string, base: string, amount: number) {
-  const channels = (value: string) => [1, 3, 5].map(at => parseInt(hex(value).slice(at, at + 2), 16));
-  const [a, b] = [channels(color), channels(base)];
-  return '#' + a.map((channel, index) => Math.round(channel * amount + b[index] * (1 - amount)).toString(16).padStart(2, '0')).join('');
 }
 
 function fit(graph: Core) {
@@ -74,15 +70,15 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
       container, minZoom: 0.12, maxZoom: 3, boxSelectionEnabled: false,
       autounselectify: true, layout: {name: 'preset'},
     });
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
     const themeSheet = () => {
       const style = getComputedStyle(container);
       const color = (name: string) => hex(style.getPropertyValue(name).trim());
       const text = color('--pero-text'), muted = color('--pero-text-muted'), surface = color('--ontology-stage');
       const page = color('--ontology-stage-muted'), accent = color('--ontology-accent'), warning = color('--pero-warning');
-      const dark = parseInt(surface.slice(1, 3), 16) < 96;
-      const line = mix(muted, page, dark ? 0.5 : 0.42);
+      const line = color('--ontology-edge'), ring = color('--ontology-ring'), ink = color('--ontology-glyph-ink');
       /* Hover and focus settle with a damped curve instead of jumping; a reduced-motion reader gets the end state at once. */
-      const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const still = reducedMotion.matches;
       const motion = (properties: string) => still ? {} : {
         'transition-property': properties, 'transition-duration': 0.24, 'transition-timing-function': 'ease-out-expo',
       };
@@ -95,7 +91,6 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
         return 'data:image/svg+xml;utf8,' + encodeURIComponent(new XMLSerializer().serializeToString(svg));
       };
       /* Every type is drawn in the same ink on the same stage; the glyph alone names the type. */
-      const ink = mix(text, surface, dark ? 0.86 : 0.82);
       const images = kindOrder.map(kind => glyph(kind, ink));
       const sheet = [
         {selector: 'node', style: {
@@ -103,7 +98,7 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
           label: 'data(label)', 'text-valign': 'center', 'text-halign': 'center', 'text-margin-x': (metrics.glyph + metrics.gap) / 2,
           'text-wrap': 'wrap', 'text-max-width': metrics.maxText + 1 + 'px', 'line-height': metrics.line / metrics.font,
           'font-family': style.fontFamily, 'font-size': metrics.font, 'font-weight': 600, color: text, 'min-zoomed-font-size': 7,
-          'background-color': surface, 'border-width': 1.5, 'border-color': mix(muted, surface, 0.7),
+          'background-color': surface, 'border-width': 1.5, 'border-color': ring,
           'background-fit': 'none', 'background-clip': 'none', 'background-width': metrics.glyph, 'background-height': metrics.glyph,
           'background-position-x': metrics.padX, 'background-position-y': '50%',
           'outline-width': 0, 'outline-offset': 3, 'outline-color': accent, ...motion('outline-width, outline-color, opacity'),
@@ -130,7 +125,7 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
         {selector: 'edge[rejected]', style: {'line-style': 'dashed', 'line-dash-pattern': [5, 4]}},
         {selector: 'edge[labelVisible], edge.hover, edge.neighbor, edge.current', style: {label: 'data(label)'}},
         {selector: 'edge.hover', style: {'line-color': muted, 'target-arrow-color': muted, color: text}},
-        {selector: 'node.hover', style: {'outline-width': 2, 'outline-color': mix(muted, page, 0.55)}},
+        {selector: 'node.hover', style: {'outline-width': 2, 'outline-color': color('--ontology-hover-ring')}},
         {selector: 'node.faded', style: {opacity: 0.62}},
         {selector: 'edge.faded', style: {opacity: 0.45}},
         {selector: '.dimmed', style: {opacity: 0.14}},
@@ -149,7 +144,10 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
       void Promise.allSettled(images.map(src => Object.assign(new Image(), {src}).decode()))
         .then(() => { if (!cy.destroyed()) cy.style(sheet); });
     };
+    /* The Host context carries light/dark and its palette; an SDK theme switch (high contrast) and the motion preference arrive on their own. */
     window.addEventListener('pero:app:context-changed', applyTheme);
+    const stopTheme = subscribeTheme(applyTheme);
+    reducedMotion.addEventListener('change', applyTheme);
     cy.on('mouseover', 'node, edge', event => {
       event.target.addClass('hover');
       if (event.target.isNode()) event.target.connectedEdges().addClass('hover');
@@ -172,6 +170,8 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
     graph.current = cy;
     return () => {
       window.removeEventListener('pero:app:context-changed', applyTheme);
+      stopTheme();
+      reducedMotion.removeEventListener('change', applyTheme);
       size.disconnect();
       cy.destroy();
       graph.current = null;

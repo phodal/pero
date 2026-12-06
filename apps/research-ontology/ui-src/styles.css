@@ -25,6 +25,11 @@
   --ontology-glass-edge: rgb(255 255 255 / 0.9);
   --ontology-halo: rgb(255 255 255 / 0.92);
   --ontology-backdrop: rgb(248 249 251 / 0.66);
+  /* The canvas cannot read CSS, so cytoscape takes these resolved colours: edges, the plain ring, glyph ink and the hover ring. */
+  --ontology-edge: #B6B9BF;
+  --ontology-ring: #8C9098;
+  --ontology-glyph-ink: #393B3F;
+  --ontology-hover-ring: #A2A5AC;
   --ontology-mono: var(--pero-font-family-mono, ui-monospace, 'SF Mono', 'JetBrains Mono', SFMono-Regular, Menlo, monospace);
   /* A damped settle for colour and outline, and a spring with a hair of overshoot for anything that moves. */
   --ontology-damp: cubic-bezier(0.16, 1, 0.3, 1);
@@ -79,7 +84,8 @@
   color: var(--pero-text);
   background: var(--pero-surface);
 }
-:is([data-theme=dark], [data-theme=pero-dark]) .ontology-app {
+/* The same selectors as the SDK's dark theme, including its legacy body marker when <html> carries no theme. */
+:is([data-theme=dark], [data-theme=pero-dark], :root:not([data-theme]) [data-ds-dark-theme]:not([data-theme])) .ontology-app {
   --ontology-stage: #050608;
   --ontology-stage-muted: #050608;
   --ontology-ink: #ECEEF2;
@@ -100,6 +106,49 @@
   --ontology-glass-edge: rgb(255 255 255 / 0.07);
   --ontology-halo: rgb(5 6 8 / 0.9);
   --ontology-backdrop: rgb(5 6 8 / 0.72);
+  --ontology-edge: #4E5259;
+  --ontology-ring: #6B7079;
+  --ontology-glyph-ink: #CCCED1;
+  --ontology-hover-ring: #555961;
+}
+/*
+ * High contrast keeps the black stage but at full strength: white ink, grey hairlines a reader can see, no soft shadows.
+ * The Host's accent there is the same yellow as its warning, which would make the focused node read as a same-name
+ * candidate; the App's one accent becomes the theme's cyan, so amber still means only "decide".
+ */
+[data-theme=pero-high-contrast] .ontology-app {
+  --ontology-stage: var(--pero-hc-black);
+  --ontology-stage-muted: var(--pero-hc-black);
+  --ontology-ink: var(--pero-hc-white);
+  --ontology-ink-muted: var(--pero-hc-gray);
+  --ontology-hairline-color: #8A8A8A;
+  --ontology-line: var(--pero-hc-gray);
+  --ontology-control-line: var(--pero-hc-white);
+  --ontology-fill: #141414;
+  --ontology-fill-strong: #2A2A2A;
+  --ontology-accent: var(--pero-hc-cyan);
+  --ontology-accent-ice: var(--pero-hc-cyan);
+  --ontology-accent-soft: #001A20;
+  --ontology-action: var(--pero-hc-cyan);
+  --ontology-action-hover: color-mix(in oklab, var(--pero-hc-cyan) 70%, var(--pero-hc-white));
+  --ontology-action-pressed: color-mix(in oklab, var(--pero-hc-cyan) 80%, var(--pero-hc-black));
+  --ontology-on-action: var(--pero-hc-black);
+  --ontology-shadow-ambient: transparent;
+  --ontology-shadow-cold: transparent;
+  --ontology-glass-edge: var(--pero-hc-white);
+  --ontology-halo: var(--pero-hc-black);
+  --ontology-backdrop: rgb(0 0 0 / 0.8);
+  --ontology-edge: var(--pero-hc-gray);
+  --ontology-ring: var(--pero-hc-gray);
+  --ontology-glyph-ink: var(--pero-hc-white);
+  --ontology-hover-ring: var(--pero-hc-white);
+  /* The SDK's appearance sheet re-declares the light status colours on :root after this theme, so the App sets the ones it draws with. */
+  --pero-warning: var(--pero-hc-yellow);
+  --pero-warning-bg: #1F1A00;
+  --pero-on-warning: var(--pero-hc-black);
+  --pero-error: var(--pero-hc-red);
+  --pero-error-bg: #200000;
+  --pero-on-error: var(--pero-hc-black);
 }
 /* Layered depth: a neutral ambient shadow and a faint cold transmitted one; glass gets a lit top edge and a split ice/cobalt rim. */
 .ontology-app {
