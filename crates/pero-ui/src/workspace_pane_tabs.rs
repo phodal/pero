@@ -352,7 +352,8 @@ impl Workbench {
                     ),
             )
             .children(self.app_examples_button(leaf,cx))
-            .children((!connector).then(||
+            // The switcher only earns its place when some tab is scrolled out of view.
+            .children((!connector && (pinned_scroll.max_offset().x > px(0.) || ordinary_scroll.max_offset().x > px(0.))).then(||
                 pero_theme::ghost_icon_button(("pane-tab-list", pane.0 as usize), pero_theme::Chrome::from_app(cx), cx)
                     .icon(Icon::default().path(UiIcon::ChevronDown.path()))
                     .tooltip(self.t("workspace.switch_tabs"))
