@@ -1,4 +1,5 @@
 //! A Research Project owns typed assertions. Source Apps own the quoted originals.
+pub mod object_page;
 pub mod review;
 
 use crate::research_project::{ProjectResourceRef, ResearchProject};
@@ -331,6 +332,10 @@ pub enum AgentRequest {
 pub enum BrowseRequest {
     View {
         project_id: String,
+    },
+    Object {
+        project_id: String,
+        key: object_page::ObjectKey,
     },
     Review {
         project_id: String,
