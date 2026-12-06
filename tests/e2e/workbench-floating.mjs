@@ -198,7 +198,11 @@ try {
   await expect.poll(() => page.locator('iframe[title="virtual-cell"]').getAttribute('data-pero-chat-covered')).toBe('true');
   await screenshot('floating-popup');
   // Fullscreen replaces the App; Esc returns to the popup.
-  await clickDock('float-chat-fullscreen');
+  // The session menu lists artifacts, then fullscreen.
+  await clickDock('chat-dock-menu');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
   await expect.poll(async () => (await state()).chatPlacement).toBe('Fullscreen');
   await screenshot('floating-fullscreen');
   await clickComposer();

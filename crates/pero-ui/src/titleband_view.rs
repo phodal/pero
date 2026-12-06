@@ -668,25 +668,44 @@ impl Workbench {
         painted
     }
 
-    /// New chat and the session menu in one pill, then the buttons that move
-    /// the dock to its other forms.
+    /// New chat and the session menu in one pill, then the way back to the
+    /// popup and the way out of this form.
     fn titleband_chat_actions(&self, float: bool, fullscreen: bool, cx: &mut Context<Self>) -> AnyElement {
-        let mut entries = vec![];
+        use crate::chat_dock::ChatDockEvent;
+        let mut entries: Vec<Option<crate::chat_dock_view::ChatMenuEntry>> = vec![];
+        if fullscreen {
+            if !self.layout.narrow {
+                entries.push(Some((self.t("chat.dock").into(), UiIcon::PanelRightOpen, |this, _, cx| {
+                    this.apply_chat_dock(ChatDockEvent::ShowSidePanel, cx);
+                })));
+            }
+        } else {
+            entries.push(Some((self.t("chat.fullscreen").into(), UiIcon::Maximize, |this, _, cx| {
+                this.apply_chat_dock(ChatDockEvent::ToggleFullscreen, cx);
+            })));
+        }
         if self.chat_started(cx) {
             entries.push(Some(self.full_page_entry()));
-            entries.push(None);
         }
-        entries.push(Some((self.t("chat.close_panel").into(), UiIcon::PanelRightClose, |this, _, cx| {
-            this.set_chat_dock(false, cx);
-        })));
+        if fullscreen {
+            entries.push(None);
+            entries.push(Some((self.t("chat.close_panel").into(), UiIcon::Minus, |this, _, cx| {
+                this.set_chat_dock(false, cx);
+            })));
+        }
         let mut group = vec![self.chat_actions("titleband-chat-new", "titleband-chat-menu", entries, cx)];
-        if float {
+        if float || fullscreen {
             group.push(self.popup_button("titleband-chat-float", cx));
         }
-        if fullscreen && !self.layout.narrow {
-            group.push(self.side_panel_button("titleband-chat-dock", cx));
-        }
-        group.push(self.fullscreen_button("titleband-chat-fullscreen", fullscreen, cx));
+        group.push(if fullscreen {
+            self.dock_button("titleband-chat-fullscreen", UiIcon::X, "chat.exit_fullscreen", |this, _, cx| {
+                this.apply_chat_dock(ChatDockEvent::ToggleFullscreen, cx);
+            }, cx)
+        } else {
+            self.dock_button("titleband-chat-close", UiIcon::X, "chat.close_panel", |this, _, cx| {
+                this.set_chat_dock(false, cx);
+            }, cx)
+        });
         let frame = div().flex().items_center().gap(px(pero_theme::SPACE_4)).children(group);
         if cx.reduce_motion() {
             return frame.into_any_element();

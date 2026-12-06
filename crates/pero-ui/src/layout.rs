@@ -242,10 +242,11 @@ impl WorkspaceLayout {
 mod tests {
     use super::*;
 
-    use crate::chat_dock::{ChatDockEvent, DockPreference};
+    use crate::chat_dock::ChatDockEvent;
 
     fn dock(open: bool) -> ChatDock {
-        ChatDock::new(open, DockPreference::Docked)
+        let dock = ChatDock::new(open);
+        if open { dock.apply(ChatDockEvent::ShowSidePanel) } else { dock }
     }
 
     fn resolve(
@@ -314,7 +315,7 @@ mod tests {
         let web = Content(WorkspaceItem::Web("https://example.com/".into()));
         let side = dock(true);
         let closed = dock(false);
-        let popup = ChatDock::new(true, DockPreference::Overlay);
+        let popup = ChatDock::new(true);
         let fullscreen = popup.apply(ChatDockEvent::ToggleFullscreen);
 
         // Expected columns: sidebar, narrow, chat placement, dock width,
@@ -365,7 +366,7 @@ mod tests {
     #[test]
     fn a_child_above_the_workbench_keeps_the_dock_beside_it() {
         let app = WorkspaceRoute::Content(WorkspaceItem::App { name: "fixture".into(), panel: "main".into() });
-        let popup = ChatDock::new(true, DockPreference::Overlay);
+        let popup = ChatDock::new(true);
         let layout = WorkspaceLayout::resolve(
             1488., &app, ConversationTab::Chat, &LayoutPreferences::default(), popup, false, None, SurfaceStacking::AboveWorkbench,
         );
@@ -463,7 +464,7 @@ mod tests {
                 .unwrap(),
         ));
         let preferences = LayoutPreferences::default();
-        for open in [dock(true), dock(false), ChatDock::new(true, DockPreference::Overlay)] {
+        for open in [dock(true), dock(false), ChatDock::new(true)] {
             let project = resolve(1488., &route, ConversationTab::Chat, &preferences, open, false)
                 .without_project_companion(true);
             assert_eq!(project.chat, ChatPlacement::Hidden);

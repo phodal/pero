@@ -32,13 +32,6 @@ impl ChatDockView {
     }
 }
 
-/// Where opening a dock goes when nothing more specific applies.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum DockPreference {
-    Overlay,
-    Docked,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ChatDockEvent {
     /// The trigger, the toggle shortcut, or a feature that needs the conversation.
@@ -53,6 +46,8 @@ pub(crate) enum ChatDockEvent {
     ToggleFullscreen,
     /// The selected conversation's resources opened or closed.
     Resources { open: bool },
+    /// The user asked for the resources from a floating form, which has no room for them.
+    ShowResources,
     Escape,
     Minimize,
 }
@@ -76,19 +71,15 @@ pub(crate) struct ChatDock {
     /// The form outside fullscreen. Leaving fullscreen returns here.
     base: ChatDockView,
     fullscreen: Option<FullscreenEntry>,
-    preference: DockPreference,
     /// The last reported resources state. Only a change moves the dock.
     resources: bool,
 }
 
 impl ChatDock {
-    pub(crate) fn new(open: bool, preference: DockPreference) -> Self {
-        let base = match (open, preference) {
-            (false, _) => ChatDockView::Minimized,
-            (true, DockPreference::Overlay) => ChatDockView::Popup,
-            (true, DockPreference::Docked) => ChatDockView::SidePanel,
-        };
-        Self { base, fullscreen: None, preference, resources: false }
+    /// The bottom button always opens a floating form; the side panel is chosen from it.
+    pub(crate) fn new(open: bool) -> Self {
+        let base = if open { ChatDockView::Popup } else { ChatDockView::Minimized };
+        Self { base, fullscreen: None, resources: false }
     }
 
     pub(crate) fn view(self) -> ChatDockView {
@@ -110,11 +101,7 @@ impl ChatDock {
         match event {
             ChatDockEvent::Open { started } => {
                 if view == Minimized {
-                    self.base = match self.preference {
-                        DockPreference::Docked => SidePanel,
-                        DockPreference::Overlay if started => Popup,
-                        DockPreference::Overlay => SingleRow,
-                    };
+                    self.base = if started { Popup } else { SingleRow };
                 } else if view.composer_only() {
                     self.base = Popup;
                 }
@@ -125,12 +112,10 @@ impl ChatDock {
             }
             ChatDockEvent::ShowSidePanel if view.is_open() => {
                 self.base = SidePanel;
-                self.preference = DockPreference::Docked;
                 self.fullscreen = None;
             }
             ChatDockEvent::ShowPopup if view.is_open() => {
                 self.base = Popup;
-                self.preference = DockPreference::Overlay;
                 self.fullscreen = None;
             }
             ChatDockEvent::ToggleFullscreen if self.fullscreen.is_some() => self.fullscreen = None,
@@ -145,13 +130,11 @@ impl ChatDock {
                     self.fullscreen = None;
                 }
             }
+            ChatDockEvent::ShowResources if view.overlay() => {
+                self.fullscreen = Some(FullscreenEntry::ForResources);
+            }
             ChatDockEvent::Escape => self.fullscreen = None,
             ChatDockEvent::Minimize if view.is_open() => {
-                self.preference = if self.base == SidePanel {
-                    DockPreference::Docked
-                } else {
-                    DockPreference::Overlay
-                };
                 self.fullscreen = None;
                 self.base = Minimized;
             }
@@ -163,61 +146,62 @@ impl ChatDock {
 
 #[cfg(test)]
 mod tests {
-    use super::{ChatDockEvent::*, ChatDockView::*, DockPreference::*, *};
+    use super::{ChatDockEvent::*, ChatDockView::*, *};
 
     #[test]
     fn the_dock_moves_between_its_forms() {
-        let cases: &[(&str, DockPreference, &[ChatDockEvent], ChatDockView)] = &[
-            ("a closed dock is minimized", Overlay, &[], Minimized),
-            ("a new conversation opens on one row", Overlay, &[Open { started: false }], SingleRow),
-            ("the first prompt shows the transcript", Overlay, &[Open { started: false }, Expand], Popup),
-            ("a started conversation reopens as a popup", Overlay, &[Open { started: true }], Popup),
-            ("a side panel user reopens in the side panel", Docked, &[Open { started: false }], SidePanel),
-            ("a feature asking for the composer shows the transcript", Overlay, &[Open { started: false }, Open { started: false }], Popup),
-            ("opening an open popup keeps it", Overlay, &[Open { started: true }, Open { started: true }], Popup),
-            ("a new conversation shrinks to one row", Overlay, &[Open { started: true }, Shrink { started: false }], SingleRow),
-            ("a started conversation shrinks to two rows", Overlay, &[Open { started: true }, Shrink { started: true }], TwoRow),
-            ("two rows expand back to the popup", Overlay, &[Open { started: true }, Shrink { started: true }, Expand], Popup),
-            ("only a popup shrinks", Docked, &[Open { started: true }, Shrink { started: true }], SidePanel),
-            ("expanding a popup changes nothing", Overlay, &[Open { started: true }, Expand], Popup),
-            ("a popup docks to the side", Overlay, &[Open { started: true }, ShowSidePanel], SidePanel),
-            ("a composer docks to the side", Overlay, &[Open { started: false }, ShowSidePanel], SidePanel),
-            ("the side panel floats again", Docked, &[Open { started: true }, ShowPopup], Popup),
-            ("fullscreen docks to the side", Overlay, &[Open { started: true }, ToggleFullscreen, ShowSidePanel], SidePanel),
-            ("fullscreen floats as the popup", Docked, &[Open { started: true }, ToggleFullscreen, ShowPopup], Popup),
-            ("a minimized dock stays minimized", Overlay, &[ShowSidePanel, ShowPopup], Minimized),
-            ("minimizing a side panel reopens it", Overlay, &[Open { started: true }, ShowSidePanel, Minimize, Open { started: false }], SidePanel),
-            ("minimizing a popup reopens a popup", Docked, &[Open { started: true }, ShowPopup, Minimize, Open { started: true }], Popup),
-            ("a popup enters fullscreen", Overlay, &[Open { started: true }, ToggleFullscreen], Fullscreen),
-            ("fullscreen returns to the popup", Overlay, &[Open { started: true }, ToggleFullscreen, ToggleFullscreen], Popup),
-            ("fullscreen returns to the side panel", Docked, &[Open { started: true }, ToggleFullscreen, Escape], SidePanel),
-            ("escape outside fullscreen keeps the form", Overlay, &[Open { started: true }, Escape], Popup),
-            ("a minimized dock does not enter fullscreen", Overlay, &[ToggleFullscreen], Minimized),
-            ("minimizing fullscreen keeps the side panel preference", Docked, &[Open { started: true }, ToggleFullscreen, Minimize, Open { started: true }], SidePanel),
-            ("minimizing fullscreen keeps the overlay preference", Overlay, &[Open { started: true }, ToggleFullscreen, Minimize, Open { started: true }], Popup),
-            ("resources from a popup enter fullscreen", Overlay, &[Open { started: true }, Resources { open: true }], Fullscreen),
-            ("resources from one row enter fullscreen", Overlay, &[Open { started: false }, Resources { open: true }], Fullscreen),
-            ("closing those resources returns to the row", Overlay, &[Open { started: false }, Resources { open: true }, Resources { open: false }], SingleRow),
-            ("resources stay in the side panel", Docked, &[Open { started: true }, Resources { open: true }], SidePanel),
-            ("closing resources keeps a requested fullscreen", Overlay, &[Open { started: true }, ToggleFullscreen, Resources { open: true }, Resources { open: false }], Fullscreen),
-            ("resources do not open a minimized dock", Overlay, &[Resources { open: true }], Minimized),
-            ("resources still open after leaving fullscreen keep the popup", Overlay, &[Open { started: true }, Resources { open: true }, ToggleFullscreen, Resources { open: true }], Popup),
-            ("resources already open before the popup do not enter fullscreen", Overlay, &[Resources { open: true }, Open { started: true }, Resources { open: true }], Popup),
-            ("minimizing twice keeps the preference", Docked, &[Open { started: true }, Minimize, Minimize, Open { started: true }], SidePanel),
+        let side = Open { started: true };
+        let cases: &[(&str, &[ChatDockEvent], ChatDockView)] = &[
+            ("a closed dock is minimized", &[], Minimized),
+            ("a new conversation opens on one row", &[Open { started: false }], SingleRow),
+            ("the first prompt shows the transcript", &[Open { started: false }, Expand], Popup),
+            ("a started conversation reopens as a popup", &[Open { started: true }], Popup),
+            ("a feature asking for the composer shows the transcript", &[Open { started: false }, Open { started: false }], Popup),
+            ("opening an open popup keeps it", &[Open { started: true }, Open { started: true }], Popup),
+            ("a new conversation shrinks to one row", &[Open { started: true }, Shrink { started: false }], SingleRow),
+            ("a started conversation shrinks to two rows", &[Open { started: true }, Shrink { started: true }], TwoRow),
+            ("two rows expand back to the popup", &[Open { started: true }, Shrink { started: true }, Expand], Popup),
+            ("only a popup shrinks", &[side, ShowSidePanel, Shrink { started: true }], SidePanel),
+            ("expanding a popup changes nothing", &[Open { started: true }, Expand], Popup),
+            ("a popup docks to the side", &[Open { started: true }, ShowSidePanel], SidePanel),
+            ("a composer docks to the side", &[Open { started: false }, ShowSidePanel], SidePanel),
+            ("the side panel floats again", &[side, ShowSidePanel, ShowPopup], Popup),
+            ("fullscreen docks to the side", &[Open { started: true }, ToggleFullscreen, ShowSidePanel], SidePanel),
+            ("fullscreen floats as the popup", &[side, ShowSidePanel, ToggleFullscreen, ShowPopup], Popup),
+            ("a minimized dock stays minimized", &[ShowSidePanel, ShowPopup], Minimized),
+            ("a minimized side panel reopens floating", &[Open { started: true }, ShowSidePanel, Minimize, Open { started: true }], Popup),
+            ("a minimized side panel reopens a new conversation on one row", &[Open { started: true }, ShowSidePanel, Minimize, Open { started: false }], SingleRow),
+            ("a popup enters fullscreen", &[Open { started: true }, ToggleFullscreen], Fullscreen),
+            ("fullscreen returns to the popup", &[Open { started: true }, ToggleFullscreen, ToggleFullscreen], Popup),
+            ("fullscreen returns to the side panel", &[side, ShowSidePanel, ToggleFullscreen, Escape], SidePanel),
+            ("escape outside fullscreen keeps the form", &[Open { started: true }, Escape], Popup),
+            ("a minimized dock does not enter fullscreen", &[ToggleFullscreen], Minimized),
+            ("minimizing fullscreen reopens floating", &[side, ShowSidePanel, ToggleFullscreen, Minimize, Open { started: true }], Popup),
+            ("resources from a popup enter fullscreen", &[Open { started: true }, Resources { open: true }], Fullscreen),
+            ("resources from one row enter fullscreen", &[Open { started: false }, Resources { open: true }], Fullscreen),
+            ("closing those resources returns to the row", &[Open { started: false }, Resources { open: true }, Resources { open: false }], SingleRow),
+            ("resources stay in the side panel", &[side, ShowSidePanel, Resources { open: true }], SidePanel),
+            ("closing resources keeps a requested fullscreen", &[Open { started: true }, ToggleFullscreen, Resources { open: true }, Resources { open: false }], Fullscreen),
+            ("resources do not open a minimized dock", &[Resources { open: true }], Minimized),
+            ("resources still open after leaving fullscreen keep the popup", &[Open { started: true }, Resources { open: true }, ToggleFullscreen, Resources { open: true }], Popup),
+            ("resources already open before the popup do not enter fullscreen", &[Resources { open: true }, Open { started: true }, Resources { open: true }], Popup),
+            ("asking for resources already open enters fullscreen", &[Resources { open: true }, Open { started: true }, ShowResources], Fullscreen),
+            ("closing resources asked for returns to the popup", &[Resources { open: true }, Open { started: true }, ShowResources, Resources { open: false }], Popup),
+            ("asking for resources from one row enters fullscreen", &[Open { started: false }, ShowResources], Fullscreen),
+            ("the side panel shows resources in place", &[side, ShowSidePanel, ShowResources], SidePanel),
+            ("asking for resources does not open a minimized dock", &[ShowResources], Minimized),
+            ("minimizing twice stays minimized", &[Open { started: true }, Minimize, Minimize], Minimized),
         ];
-        for (name, preference, events, expected) in cases {
-            let dock = events
-                .iter()
-                .fold(ChatDock::new(false, *preference), |dock, event| dock.apply(*event));
+        for (name, events, expected) in cases {
+            let dock = events.iter().fold(ChatDock::new(false), |dock, event| dock.apply(*event));
             assert_eq!(dock.view(), *expected, "{name}");
         }
     }
 
     #[test]
-    fn a_saved_open_dock_restores_in_its_preferred_form() {
-        assert_eq!(ChatDock::new(true, Overlay).view(), Popup);
-        assert_eq!(ChatDock::new(true, Docked).view(), SidePanel);
-        assert_eq!(ChatDock::new(false, Docked).view(), Minimized);
+    fn a_saved_open_dock_restores_floating() {
+        assert_eq!(ChatDock::new(true).view(), Popup);
+        assert_eq!(ChatDock::new(false).view(), Minimized);
     }
 
     #[test]
@@ -226,9 +210,9 @@ mod tests {
         let narrow = DockFit { side_panel: false, overlay: true };
         let covered = DockFit { side_panel: true, overlay: false };
         let neither = DockFit { side_panel: false, overlay: false };
-        let popup = ChatDock::new(true, Overlay);
-        let side = ChatDock::new(true, Docked);
-        let row = ChatDock::new(false, Overlay).apply(Open { started: false });
+        let popup = ChatDock::new(true);
+        let side = popup.apply(ShowSidePanel);
+        let row = ChatDock::new(false).apply(Open { started: false });
         let full = popup.apply(ToggleFullscreen);
         for (name, dock, fit, expected) in [
             ("a side panel fits", side, both, SidePanel),
@@ -239,10 +223,9 @@ mod tests {
             ("a covered row docks", row, covered, SidePanel),
             ("a narrow row stays a row", row, narrow, SingleRow),
             ("fullscreen fits anywhere", full, neither, Fullscreen),
-            ("a minimized dock stays minimized", ChatDock::new(false, Overlay), neither, Minimized),
+            ("a minimized dock stays minimized", ChatDock::new(false), neither, Minimized),
         ] {
             assert_eq!(dock.effective(fit), expected, "{name}");
         }
-        assert_eq!(side.apply(Minimize).apply(Open { started: true }).effective(both), SidePanel);
     }
 }
