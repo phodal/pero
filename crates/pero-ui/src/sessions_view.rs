@@ -162,6 +162,9 @@ impl Workbench {
                             this.collapsed_projects.insert(key.clone());
                         }
                     }
+                    SidebarAction::ToggleUnassigned => {
+                        this.unassigned_collapsed = !this.unassigned_collapsed;
+                    }
                     SidebarAction::RevealSessions(key) => {
                         let shown = this
                             .revealed_sessions
@@ -199,13 +202,8 @@ impl Workbench {
             self.preferences.research_projects.iter().any(|project| project.id == binding.project_id)
         });
         let label = binding
-            .map(|binding| {
-                if binding.parent_thread.is_none() {
-                    self.t("project.agent.primary").to_owned()
-                } else {
-                    binding.label.clone()
-                }
-            })
+            .filter(|binding| binding.parent_thread.is_some())
+            .map(|binding| binding.label.clone())
             .unwrap_or_else(|| chat.title.display().to_owned());
         use pero_chat_ui::session_state::SessionListStatus as S;
         let mut status = chat.list_status();
@@ -295,21 +293,17 @@ impl Workbench {
             .into_iter()
             .enumerate()
             .filter_map(|(project_index, project)| {
-                let mut project_sessions = panel
+                let project_sessions = panel
                     .chats
                     .iter()
                     .enumerate()
                     .filter(|(_, chat)| {
                         chat.project_agent.as_ref().is_some_and(|binding| {
                             project.research_id() == Some(binding.project_id.as_str())
+                                && binding.parent_thread.is_some()
                         })
                     })
                     .collect::<Vec<_>>();
-                project_sessions.sort_by_key(|(_, chat)| {
-                    chat.project_agent
-                        .as_ref()
-                        .is_some_and(|binding| binding.parent_thread.is_some())
-                });
                 let mut rows = project_sessions
                     .into_iter()
                     .filter_map(|(index, chat)| {
@@ -396,6 +390,7 @@ impl Workbench {
                 }),
                 groups,
                 ungrouped,
+                unassigned_collapsed: query.is_empty() && self.unassigned_collapsed,
             },
             search,
             on_action,

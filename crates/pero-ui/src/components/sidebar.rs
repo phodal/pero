@@ -64,7 +64,9 @@ pub(crate) struct SessionsProps {
     pub empty_text: &'static str,
     pub searching: bool,
     pub search_button_probe: AnyElement,
-    pub groups: Vec<ProjectGroup>, pub ungrouped: Vec<RecentRow>,
+    pub groups: Vec<ProjectGroup>,
+    pub ungrouped: Vec<RecentRow>,
+    pub unassigned_collapsed: bool,
 }
 
 #[derive(Clone)]
@@ -83,6 +85,7 @@ pub(crate) enum SidebarAction {
     OpenEnvironment { name: String, panel: String },
     PrepareEnvironment { name: String },
     ToggleProject(String),
+    ToggleUnassigned,
     RevealSessions(String),
     SelectSession(usize),
     RequestDelete(usize),
@@ -200,6 +203,55 @@ fn project_header(
         }))
 }
 
+fn unassigned_header(
+    ui: Ui<'_>,
+    collapsed: bool,
+    on_action: &ActionHandler<SidebarAction>,
+    chrome: pero_theme::Chrome<'_>,
+    cx: &App,
+) -> impl IntoElement {
+    let name = ui.t("project.unassigned");
+    let label = format!(
+        "{} {}",
+        ui.t(if collapsed { "project.expand" } else { "project.collapse" }),
+        name
+    );
+    div()
+        .w_full()
+        .flex()
+        .items_center()
+        .mt(chrome.geo(pero_theme::SPACE_8))
+        .mb(chrome.geo(pero_theme::SPACE_4))
+        .child(
+            pero_theme::ghost_icon_button("session-unassigned", chrome, cx)
+                .flex_1()
+                .min_w_0()
+                .h(chrome.control(pero_theme::SESSION_ROW))
+                .px(chrome.geo(pero_theme::SPACE_8))
+                .text_size(chrome.text(pero_theme::TYPE_TAB))
+                .text_color(ui.palette.text_muted)
+                .child(
+                    div()
+                        .w_full()
+                        .flex()
+                        .items_center()
+                        .gap(chrome.geo(pero_theme::ICON_GAP))
+                        .child(
+                            Icon::default()
+                                .path(if collapsed {
+                                    "icons/chevron-right.svg"
+                                } else {
+                                    "icons/chevron-down.svg"
+                                })
+                                .size(px(12.)),
+                        )
+                        .child(div().min_w_0().text_ellipsis().child(name)),
+                )
+                .accessibility_label(label)
+                .on_click(click(on_action, SidebarAction::ToggleUnassigned)),
+        )
+}
+
 fn show_more(
     ui: Ui<'_>,
     group_index: usize,
@@ -257,7 +309,10 @@ pub(crate) fn keep_click(el: Div) -> Div {
 
 pub(crate) fn sessions(ui: Ui<'_>, width: f32, props: SessionsProps, search: AnyElement, on_action: ActionHandler<SidebarAction>, cx: &App) -> Stateful<Div> {
     let p = ui.palette; let chrome = ui.chrome(); let mut index = 0;
-    let empty = props.groups.is_empty() && props.ungrouped.is_empty();
+    let unassigned_collapsed = props.unassigned_collapsed;
+    let ungrouped = props.ungrouped;
+    let show_unassigned = !ungrouped.is_empty();
+    let empty = props.groups.is_empty() && !show_unassigned;
     div().id("sessions-list").w(px(width)).flex_shrink_0().h_full().flex().flex_col()
         .overflow_hidden()
         .rounded_tl(px(pero_theme::RADIUS_PANEL))
@@ -344,22 +399,20 @@ pub(crate) fn sessions(ui: Ui<'_>, width: f32, props: SessionsProps, search: Any
                                 })
                             },
                         ))
-                        .when(!props.ungrouped.is_empty(), |el| {
+                        .when(show_unassigned, |el| {
                             el.child(
-                                div()
-                                    .pt(px(8.))
-                                    .child(
-                                        div()
-                                            .px(px(8.))
-                                            .py(px(5.))
-                                            .text_size(px(pero_theme::TextRole::Caption
-                                                .pixels(ui.typography.ui)))
-                                            .text_color(p.text_muted)
-                                            .child(ui.t("project.unassigned")),
-                                    )
-                                    .children(props.ungrouped.into_iter().enumerate().map(
+                                div().child(unassigned_header(
+                                    ui,
+                                    unassigned_collapsed,
+                                    &on_action,
+                                    chrome,
+                                    cx,
+                                ))
+                                .when(!unassigned_collapsed, |section| {
+                                    section.children(ungrouped.into_iter().enumerate().map(
                                         |(i, row)| recent_row(ui, row, 100000 + i, &on_action, cx),
-                                    )),
+                                    ))
+                                }),
                             )
                         }),
                 )

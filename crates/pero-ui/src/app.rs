@@ -101,6 +101,8 @@ pub(crate) struct Workbench {
     pub(crate) project_agents: crate::project_agent::ProjectAgentsView,
     pub project_binding: Entity<InputState>,
     pub collapsed_projects: std::collections::HashSet<String>,
+    /// Conversations without a project stay behind this disclosure.
+    pub unassigned_collapsed: bool,
     pub revealed_sessions: std::collections::HashMap<String, usize>,
     /// Hides the sidebar column. Project expansion and revealed session counts stay.
     pub projects_collapsed: bool,
@@ -413,6 +415,7 @@ impl Workbench {
             research: Default::default(), project_agents: Default::default(),
             project_binding,
             collapsed_projects: Default::default(),
+            unassigned_collapsed: true,
             revealed_sessions: Default::default(),
             projects_collapsed: false,
             sidebar_collapsed: false,
