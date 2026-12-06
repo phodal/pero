@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { requestAppShell, useAppContext, useAppI18n } from '@pero/app-sdk';
 import {
-  AppBar, Button, EmptyIllustration, EmptyState, Feedback, Icon, IconButton, LoadingSkeleton, SkeletonBlock, SkeletonText,
+  AppBar, Button, EmptyIllustration, EmptyState, Feedback, Icon, IconButton, LoadingSkeleton, Popover, SkeletonBlock, SkeletonText,
   Tabs, TabsContent, TabsList, TabsTrigger,
 } from '@pero/app-sdk/ui';
 import { GraphWorkspace } from './instance-graph';
@@ -120,6 +120,7 @@ function OntologyWorkspace({ location }: { location: Location }) {
     setRefreshes(value => value + 1);
     setPageReloads(value => value + 1);
   };
+  const invalidRecords = knowledge?.invalidRecords.length ?? 0;
   return <section className="ontology-app" aria-label={t('ontology')}>
     <Tabs className="ontology-tabs" value={view ?? (knowledge?.assertions.length ? 'graph' : 'schema')} onValueChange={setView}>
       <header className="ontology-header">
@@ -128,8 +129,13 @@ function OntologyWorkspace({ location }: { location: Location }) {
           <TabsTrigger value="schema" title={knowledge ? t('version', {version: knowledge.ontology.version}) : undefined}>{t('schema')}</TabsTrigger>
           <TabsTrigger value="graph">{t('graph')}</TabsTrigger>
           <TabsTrigger value="object">{t('object')}</TabsTrigger>
-        </TabsList>} actions={<IconButton label={t('refresh')} disabled={loading}
-          onClick={refresh}><Icon name="refresh"/></IconButton>}/>
+        </TabsList>} actions={<>
+          {invalidRecords > 0 && <Popover label={t('invalidRecordsChip', {count: invalidRecords})} triggerClassName="ontology-invalid-chip"
+            contentClassName="ontology-invalid-panel" trigger={<><Icon name="alert-circle" size={14}/>{t('invalidRecordsChip', {count: invalidRecords})}</>}>
+            {() => <p>{t('invalidRecords', {count: invalidRecords})}</p>}
+          </Popover>}
+          <IconButton label={t('refresh')} disabled={loading} onClick={refresh}><Icon name="refresh"/></IconButton>
+        </>}/>
       </header>
       {error && knowledge && <Feedback kind="error" variant="block" className="ontology-error">
         <span>{t('refreshFailed', {error})}</span><Button variant="ghost" disabled={loading} onClick={refresh}>{t('retry')}</Button>
@@ -138,9 +144,6 @@ function OntologyWorkspace({ location }: { location: Location }) {
         <span>{t('sourceFailed', {error: sourceError})}</span>
         <IconButton label={t('close')} onClick={() => setSourceError('')}><Icon name="x"/></IconButton>
       </Feedback>}
-      {knowledge?.invalidRecords.length ? <Feedback kind="warning" variant="block" className="ontology-error">
-        <span>{t('invalidRecords', {count: knowledge.invalidRecords.length})}</span>
-      </Feedback> : null}
       {!knowledge && (error ? <section className="ontology-pane-state">
         <EmptyState role="alert" icon={<Icon name="alert-circle" size={20}/>} heading={t('loadFailed')} description={error}
           actions={<Button disabled={loading} onClick={refresh}><Icon name="refresh"/>{t('retry')}</Button>}/>

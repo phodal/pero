@@ -235,6 +235,12 @@ test('a filter that matches nothing can be cleared from the empty canvas', async
 test('Graph explains its marks and opens either end of a selected relationship as an object page', async t => {
   const { page, shot } = await open(t);
   await expect(page.getByRole('tab', { name: '关系图' })).toHaveAttribute('aria-selected', 'true');
+  const invalid = page.getByRole('button', { name: '1 条记录未生效' });
+  await invalid.click();
+  await expect(page.getByRole('dialog', { name: '1 条记录未生效' })).toContainText('该文件可能在 Pero 之外被修改');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: '1 条记录未生效' })).toHaveCount(0);
+  await expect(invalid).toBeFocused();
   const legend = page.getByRole('group', { name: '图例' });
   await expect(legend.getByRole('list', { name: '实体身份' })).toHaveText(/已核实身份\s*同名候选\s*未对齐/);
   await expect(legend.getByRole('list', { name: '关系审核' })).toHaveText(/已接受或待审核\s*已拒绝/);

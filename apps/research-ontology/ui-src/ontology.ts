@@ -144,6 +144,7 @@ export const messages = {
   legacyUnrecorded: { en: 'Made before review records were kept; actor, time and reason were not recorded', zh: '在保留审核记录之前做出，未记录操作人、时间与理由' },
   notApplied: { en: 'Not applied', zh: '未生效' },
   historyInvalid: { en: 'Not applied: {error}', zh: '未生效：{error}' },
+  invalidRecordsChip: { en: 'Records not applied: {count}', zh: '{count} 条记录未生效' },
   invalidRecords: {
     en: '{count} saved review records do not fit this Project’s log and were not applied. The file may have been edited outside Pero.',
     zh: '有 {count} 条已保存的审核记录与此项目的记录不符，未生效。该文件可能在 Pero 之外被修改。',

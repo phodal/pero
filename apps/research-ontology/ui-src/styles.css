@@ -33,6 +33,24 @@
 .ontology-title h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ontology-header > .pero-app-bar { flex: 1 0 auto; padding: 0; background: transparent; border: 0; }
 .ontology-header .pero-app-bar-tools { flex: 0 1 auto; }
+/* Saved records the Host did not apply: a quiet chip that opens the explanation, never a banner. */
+.ontology-app .ontology-invalid-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pero-spacing-1);
+  min-height: var(--pero-control-height);
+  padding: 0 var(--pero-spacing-2);
+  border: 0;
+  border-radius: var(--pero-radius-button);
+  background: transparent;
+  color: var(--pero-warning);
+  font-size: var(--pero-font-caption);
+  cursor: pointer;
+}
+.ontology-app .ontology-invalid-chip:hover, .ontology-app .ontology-invalid-chip[aria-expanded=true] { background: var(--pero-warning-bg); }
+.ontology-app .ontology-invalid-chip:focus-visible { outline: 2px solid var(--pero-focus); outline-offset: 1px; }
+.ontology-invalid-panel { max-width: 320px; padding: var(--pero-spacing-3) var(--pero-spacing-4); }
+.ontology-invalid-panel p { margin: 0; line-height: 1.55; }
 /* A pane with no content yet: first load, a load failure, or loaded-empty. */
 .ontology-pane-state { display: grid; flex: 1; place-items: center; min-height: 0; height: 100%; padding: var(--pero-spacing-6); text-align: center; }
 .ontology-pane-state > * { max-width: 420px; }
