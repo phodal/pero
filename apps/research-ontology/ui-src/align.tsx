@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import {
-  Badge, Button, Checkbox, ContentSection, Feedback, Field, Icon, Input, RadioGroup, RadioGroupItem, Select,
+  Badge, Button, Checkbox, ContentSection, Field, Icon, Input, RadioGroup, RadioGroupItem, Select,
 } from '@pero/app-sdk/ui';
 import {
   keyReview, MAX_ALIGNED_ENDS, referenceEnds, referenceEndText, type AlignTarget, type Assertion, type End, type ObjectPage,
@@ -24,13 +24,9 @@ export function CandidateCompare({ page, assertions, busy, openEvidence, onAlign
 }) {
   const [selected, setSelected] = useState('');
   const ends = referenceEnds(page.references, page.key);
-  const sameName = page.candidates.filter(item => item.sameName).length;
   const owners = new Map(page.ownerChoices.map(item => [item.reference.id, item.name]));
   const first = page.references[0];
   return <ContentSection id="ontology-object-identity" title={t('identityReview')}>
-    <Feedback kind={page.identity === 'candidate' ? 'warning' : 'info'}>
-      {page.identity === 'candidate' ? t('candidateNotice', {count: sameName}) : t('unalignedNotice')} {t('noAutoMerge')}
-    </Feedback>
     <div className="ontology-compare">
       <article className="ontology-compare-source" aria-labelledby="ontology-compare-source-name">
         <span className="ontology-object-type"><TypeGlyph kind={page.conceptType}/>{t('unresolvedName')}</span>
@@ -64,6 +60,7 @@ export function CandidateCompare({ page, assertions, busy, openEvidence, onAlign
       </div>
     </div>
     <div className="ontology-compare-actions">
+      {page.candidates.length > 0 && <p className="ontology-quiet ontology-compare-rule">{t('alignRule')}</p>}
       <Button variant="primary" disabled={busy || !selected || !ends.length} onClick={() => onAlign({mode: 'existing', objectId: selected})}>{t('mergeSelected')}</Button>
       <Button disabled={busy || !ends.length} onClick={() => onAlign({mode: 'new'})}>{t('createNew')}</Button>
     </div>

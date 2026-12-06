@@ -125,8 +125,8 @@ test('an unresolved same-name dataset is compared with each existing object and 
   await expect(pane.getByRole('heading', { level: 2, name: 'Measurements' })).toBeVisible();
   await expect(pane.locator('.pero-inspector-status')).toHaveText(/同名候选\s*待审核\s*2\s*已拒绝\s*1/);
   const review = pane.getByRole('region', { name: '身份对齐' });
-  await expect(review.getByRole('status')).toContainText('已有 1 个同名对象');
-  await expect(review.getByRole('status')).toContainText('同名不会自动合并');
+  await expect(review.getByRole('status')).toHaveCount(0);
+  await expect(review.locator('.ontology-compare-actions')).toContainText('选择已有对象或另建对象，再写明理由。不会按名称自动合并。');
   const source = review.getByRole('article', { name: 'Measurements' });
   await expect(source).toContainText('未解析名称');
   await expect(pane.getByLabel('关键属性')).toContainText(/断言\s*3/);

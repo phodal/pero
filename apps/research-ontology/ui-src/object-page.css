@@ -244,7 +244,8 @@
 .ontology-candidate-head strong { font-weight: 600; overflow-wrap: anywhere; }
 .ontology-candidate-line { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--pero-spacing-2); color: var(--pero-text-muted); font-size: var(--pero-font-caption); }
 .ontology-candidate-id { color: var(--pero-text-muted); font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: var(--pero-font-caption); }
-.ontology-compare-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--pero-spacing-2); margin-block-start: var(--pero-spacing-3); }
+.ontology-compare-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--pero-spacing-2); margin-block-start: var(--pero-spacing-3); }
+.ontology-compare-rule { flex: 1 1 18rem; text-align: end; }
 .ontology-compare-actions .pero-ui-button { margin: 0; }
 
 .ontology-object-loading { padding: var(--pero-spacing-5) var(--pero-spacing-6); }
