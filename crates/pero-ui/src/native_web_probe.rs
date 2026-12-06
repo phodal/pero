@@ -255,7 +255,7 @@ impl Probe {
                         root.chat_dock,
                         false,
                         None,
-                        crate::layout::OverlayReach::CURRENT,
+                        crate::layout::SurfaceStacking::CURRENT,
                     );
                     root.sync_web_surface(None, cx);
                     let original = root.native_web_pages[&self.uri].view.read(cx).visible(cx);
@@ -274,7 +274,7 @@ impl Probe {
                         root.chat_dock,
                         true,
                         None,
-                        crate::layout::OverlayReach::CURRENT,
+                        crate::layout::SurfaceStacking::CURRENT,
                     );
                     root.sync_web_surface(None, cx);
                     root.native_web_pages

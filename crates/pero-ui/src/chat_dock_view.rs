@@ -253,6 +253,17 @@ impl Workbench {
             .children(self.dock_controls(dock, cx))
     }
 
+    /// A native App or Web page is composited above the Workbench's base
+    /// surface, so a floating form over one paints on the overlay surface,
+    /// still below dialogs, menus and tooltips.
+    pub(crate) fn above_embedded(layout: &crate::layout::WorkspaceLayout, element: impl IntoElement) -> AnyElement {
+        if layout.embedded_surface_visible {
+            deferred(element).into_any_element()
+        } else {
+            element.into_any_element()
+        }
+    }
+
     /// One row, two rows or the popup, centered above the bottom of the content.
     pub(crate) fn chat_overlay(&self, content_width: f32, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let dock = self.layout.dock;

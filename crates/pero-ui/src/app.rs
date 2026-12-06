@@ -341,7 +341,7 @@ impl Workbench {
             ConversationTab::Chat,
             &preferences.layout,
             Self::initial_chat_dock(preferences.layout.chat_open),
-            false, None, crate::layout::OverlayReach::CURRENT,
+            false, None, crate::layout::SurfaceStacking::CURRENT,
         );
         Self {
             session_search,

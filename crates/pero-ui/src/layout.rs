@@ -24,23 +24,6 @@ pub(crate) enum SurfaceStacking {
     Composited,
 }
 
-/// What a floating dock can paint above. Native App and Web pages paint
-/// above GPUI. Electron clips App frames around the published overlay
-/// bounds, but not Web frames.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum OverlayReach {
-    Workbench,
-    ClippedApps,
-}
-
-impl OverlayReach {
-    pub(crate) const CURRENT: Self = if cfg!(target_family = "wasm") { Self::ClippedApps } else { Self::Workbench };
-
-    pub(crate) fn paints_above(self, app: bool, web: bool) -> bool {
-        !web && (!app || self == Self::ClippedApps)
-    }
-}
-
 impl SurfaceStacking {
     pub(crate) const CURRENT: Self = if cfg!(all(
         not(target_family = "wasm"),
@@ -127,6 +110,16 @@ impl WorkspaceLayout {
         }
     }
 
+    /// Whether Workbench paint can sit above the visible content. A child above
+    /// the Workbench covers it unless Electron clips that child around the
+    /// published overlay bounds.
+    pub(crate) fn paints_above(covering: bool, stacking: SurfaceStacking) -> bool {
+        match stacking {
+            SurfaceStacking::Composited => true,
+            SurfaceStacking::AboveWorkbench => cfg!(target_family = "wasm") && !covering,
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn resolve(
         viewport_width: f32,
@@ -136,7 +129,7 @@ impl WorkspaceLayout {
         dock: ChatDock,
         covered: bool,
         panes: Option<&pero_contracts::workspace_panes::PaneLayout>,
-        reach: OverlayReach,
+        stacking: SurfaceStacking,
     ) -> Self {
         let sidebar_width = Self::sidebar_span(viewport_width, preferences.sidebar_width());
         let narrow = viewport_width < 1050.;
@@ -149,18 +142,18 @@ impl WorkspaceLayout {
                 || leaf_routes.iter().any(|leaf| matches!(leaf.route(), Some(WorkspaceRoute::Content(item)) if embedded(item)))
         };
         let web_visible = shows(|item| matches!(item, WorkspaceItem::Web(_)));
-        let app_visible = shows(|item| matches!(item, WorkspaceItem::App { .. }));
-        let embedded = app_visible || web_visible;
+        let embedded = shows(|item| matches!(item, WorkspaceItem::App { .. } | WorkspaceItem::Web(_)));
+        // Electron clips App frames around an open overlay. A clipped App
+        // cannot be captured, so a closed dock leaves it whole.
         let dock = dock.effective(DockFit {
             side_panel: !narrow,
-            overlay: reach.paints_above(app_visible, web_visible),
+            overlay: Self::paints_above(web_visible, stacking),
         });
         // A narrow review or page stays primary instead of giving the dock its width.
         let review = matches!(route, WorkspaceRoute::Content(WorkspaceItem::PullRequest(_) | WorkspaceItem::Web(_)));
         let chat = match Self::chat_placement(route, tab, dock) {
             _ if chat_in_pane || (narrow && review && dock == ChatDockView::SidePanel) => ChatPlacement::Hidden,
-            // A clipped App cannot be captured, so a closed dock leaves App and Web pages whole.
-            ChatPlacement::Minimized if embedded => ChatPlacement::Hidden,
+            ChatPlacement::Minimized if !Self::paints_above(embedded, stacking) => ChatPlacement::Hidden,
             chat => chat,
         };
         let chat_width = if chat == ChatPlacement::Dock {
@@ -263,7 +256,7 @@ mod tests {
         dock: ChatDock,
         covered: bool,
     ) -> WorkspaceLayout {
-        WorkspaceLayout::resolve(viewport, route, tab, preferences, dock, covered, None, OverlayReach::ClippedApps)
+        WorkspaceLayout::resolve(viewport, route, tab, preferences, dock, covered, None, SurfaceStacking::Composited)
     }
 
     #[test]
@@ -294,7 +287,7 @@ mod tests {
                 dock(true),
                 covered,
                 Some(&panes),
-                OverlayReach::ClippedApps,
+                SurfaceStacking::Composited,
             );
             assert_eq!(layout.chat, ChatPlacement::Hidden);
             assert!(layout.content_visible);
@@ -330,8 +323,8 @@ mod tests {
             ("documents share the content dock without an App surface", 1488., document.clone(), Chat, side, 420., false, (260., false, Dock, 420., true, false)),
             ("a narrow document floats the dock above its content", 1000., document.clone(), Chat, side, 420., false, (260., true, Overlay, 0., true, false)),
             ("Web and dock share the available viewport", 1488., web.clone(), Chat, side, 420., false, (260., false, Dock, 420., true, true)),
-            ("a narrow Web view stays primary because nothing floats above a Web frame", 1000., web.clone(), Chat, side, 420., false, (260., true, Hidden, 0., true, true)),
-            ("a closed dock leaves the Web page whole", 1000., web.clone(), Chat, closed, 420., false, (260., true, Hidden, 0., true, true)),
+            ("a narrow Web view keeps the page under a floating dock", 1000., web.clone(), Chat, side, 420., false, (260., true, Overlay, 0., true, true)),
+            ("a closed narrow dock leaves its trigger over the retained Web engine", 1000., web.clone(), Chat, closed, 420., false, (260., true, Minimized, 0., true, true)),
             ("an overlay hides the native Web child without hiding the dock", 1488., web.clone(), Chat, side, 420., true, (260., false, Dock, 420., true, false)),
             ("conversation chat stays in the main content area", 1488., Page(Conversation), Chat, closed, 420., false, (260., false, Main, 0., true, false)),
             ("conversation logs do not show the shared chat", 1488., Page(Conversation), Logs, side, 420., false, (260., false, Hidden, 0., true, false)),
@@ -342,7 +335,7 @@ mod tests {
             ("a popup floats above the App", 1488., app.clone(), Chat, popup, 640., false, (260., false, Overlay, 0., true, true)),
             ("fullscreen chat replaces the App and keeps the saved width", 1488., app.clone(), Chat, fullscreen, 640., false, (260., false, Fullscreen, 0., false, false)),
             ("fullscreen chat fills a narrow document", 1000., document.clone(), Chat, fullscreen, 420., false, (260., true, Fullscreen, 0., false, false)),
-            ("closing the App dock leaves the App whole at narrow widths", 1000., app.clone(), Chat, closed, 512., false, (260., true, Hidden, 0., true, true)),
+            ("closing the App dock reveals the App at narrow widths", 1000., app.clone(), Chat, closed, 512., false, (260., true, Minimized, 0., true, true)),
             ("narrow App chat floats above the App without resizing its preference", 1049., app.clone(), Chat, side, 512., false, (260., true, Overlay, 0., true, true)),
             ("the dock fits the available proportion at the narrow breakpoint", 1050., app.clone(), Chat, side, 640., false, (260., false, Dock, 434.5, true, true)),
             ("the sidebar uses its full width at the compact breakpoint", 1150., app.clone(), Chat, side, 640., false, (260., false, Dock, 489.5, true, true)),
@@ -370,28 +363,25 @@ mod tests {
     }
 
     #[test]
-    fn a_native_page_above_the_workbench_keeps_the_dock_beside_it() {
+    fn a_child_above_the_workbench_keeps_the_dock_beside_it() {
         let app = WorkspaceRoute::Content(WorkspaceItem::App { name: "fixture".into(), panel: "main".into() });
         let popup = ChatDock::new(true, DockPreference::Overlay);
         let layout = WorkspaceLayout::resolve(
-            1488., &app, ConversationTab::Chat, &LayoutPreferences::default(), popup, false, None, OverlayReach::Workbench,
+            1488., &app, ConversationTab::Chat, &LayoutPreferences::default(), popup, false, None, SurfaceStacking::AboveWorkbench,
         );
         assert_eq!((layout.chat, layout.dock, layout.chat_width), (ChatPlacement::Dock, ChatDockView::SidePanel, 420.));
         assert_eq!(popup.view(), ChatDockView::Popup);
-        let tasks = WorkspaceRoute::Page(WorkbenchPage::Tasks);
-        let layout = WorkspaceLayout::resolve(
-            1488., &tasks, ConversationTab::Chat, &LayoutPreferences::default(), popup, false, None, OverlayReach::Workbench,
+        let closed = WorkspaceLayout::resolve(
+            1488., &app, ConversationTab::Chat, &LayoutPreferences::default(), dock(false), false, None, SurfaceStacking::AboveWorkbench,
         );
-        assert_eq!(layout.chat, ChatPlacement::Overlay, "GPUI content keeps the popup");
-        for (reach, app, web, fits) in [
-            (OverlayReach::ClippedApps, false, false, true),
-            (OverlayReach::ClippedApps, true, false, true),
-            (OverlayReach::ClippedApps, false, true, false),
-            (OverlayReach::Workbench, false, false, true),
-            (OverlayReach::Workbench, true, false, false),
-            (OverlayReach::Workbench, false, true, false),
+        assert_eq!(closed.chat, ChatPlacement::Hidden, "a closed dock leaves a covering App whole");
+        for (covering, stacking, fits) in [
+            (false, SurfaceStacking::Composited, true),
+            (true, SurfaceStacking::Composited, true),
+            (false, SurfaceStacking::AboveWorkbench, cfg!(target_family = "wasm")),
+            (true, SurfaceStacking::AboveWorkbench, false),
         ] {
-            assert_eq!(reach.paints_above(app, web), fits, "{reach:?} app={app} web={web}");
+            assert_eq!(WorkspaceLayout::paints_above(covering, stacking), fits, "{covering} {stacking:?}");
         }
     }
 
@@ -439,7 +429,7 @@ mod tests {
         assert_eq!(preferences.chat_width(), 420.);
 
         // Without overlays, a narrow dock takes the content width instead of floating.
-        let narrow = WorkspaceLayout::resolve(1000., &app, Chat, &preferences, dock(true), false, None, OverlayReach::Workbench);
+        let narrow = WorkspaceLayout::resolve(1000., &app, Chat, &preferences, dock(true), false, None, SurfaceStacking::AboveWorkbench);
         let narrow_hidden = narrow.hide_sidebar(1000., &preferences);
         assert_eq!(narrow.chat_width, 740.);
         assert_eq!(narrow_hidden.sidebar_width, SIDEBAR_RAIL);
@@ -458,8 +448,8 @@ mod tests {
     fn narrow_pull_request_keeps_the_review_visible_without_changing_saved_chat_preferences() {
         let route=WorkspaceRoute::Content(WorkspaceItem::PullRequest("https://github.com/phodal/pero/pull/164".to_owned().try_into().unwrap()));
         let preferences=LayoutPreferences::default();
-        for (width,reach,chat) in [(920.,OverlayReach::ClippedApps,ChatPlacement::Overlay),(920.,OverlayReach::Workbench,ChatPlacement::Overlay),(1488.,OverlayReach::Workbench,ChatPlacement::Dock)] {
-            let layout=WorkspaceLayout::resolve(width,&route,ConversationTab::Chat,&preferences,dock(true),false,None,reach);
+        for (width,stacking,chat) in [(920.,SurfaceStacking::Composited,ChatPlacement::Overlay),(920.,SurfaceStacking::AboveWorkbench,ChatPlacement::Hidden),(1488.,SurfaceStacking::Composited,ChatPlacement::Dock)] {
+            let layout=WorkspaceLayout::resolve(width,&route,ConversationTab::Chat,&preferences,dock(true),false,None,stacking);
             assert!(layout.content_visible);assert_eq!(layout.chat,chat);
         }
     }

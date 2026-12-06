@@ -392,7 +392,7 @@ impl Render for Workbench {
             self.chat_dock,
             covered,
             self.navigation.pane_layout().filter(|_| pane_tree),
-            crate::layout::OverlayReach::CURRENT,
+            SurfaceStacking::CURRENT,
         );
         if self.run_desktop_active() {
             layout.chat = ChatPlacement::Hidden;
@@ -936,9 +936,11 @@ impl Render for Workbench {
                             })
                             .when(!expanded_mcp && layout.chat == ChatPlacement::Fullscreen, |el| el.child(self.fullscreen_chat(cx)))
                             .when(!expanded_mcp && layout.chat == ChatPlacement::Overlay, |el| {
-                                el.child(self.chat_overlay(width - sidebar_width, window, cx))
+                                el.child(Self::above_embedded(&layout, self.chat_overlay(width - sidebar_width, window, cx)))
                             })
-                            .when(!expanded_mcp && layout.chat == ChatPlacement::Minimized, |el| el.child(self.chat_trigger(cx))),
+                            .when(!expanded_mcp && layout.chat == ChatPlacement::Minimized, |el| {
+                                el.child(Self::above_embedded(&layout, self.chat_trigger(cx)))
+                            }),
                     )
                                                         )
                                                     ),
