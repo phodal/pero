@@ -1,0 +1,259 @@
+/** The focus lens, identity motion and the graph-to-page transition, in the real App over the fake Host. */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { expect } from '@playwright/test';
+import { ontologyApp } from './fixtures/ontology-app.mjs';
+import { MEASUREMENTS, ontologyHost } from './fixtures/ontology-host.mjs';
+
+const { open } = ontologyApp();
+
+/** `as-03` restated: Graph Transformer → MAE carries two evidence items, so a node's evidence reading differs from its relation count. */
+const restated = () => ontologyHost({ repeat: ['as-03'] });
+const noWebGL2 = `{ const getContext = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (type, ...rest) { return type === 'webgl2' ? null : getContext.call(this, type, ...rest); }; }`;
+
+const focusedTags = page => page.locator('[data-graph]').evaluate(container => container._cyreg.cy.nodes('.focused').map(node => node.data('label')));
+/** How far the loupe's ring centre sits from the focused tag's rendered centre, in screen pixels; null while either is missing. */
+const loupeGap = page => page.locator('[data-graph]').evaluate(container => {
+  const node = container._cyreg.cy.nodes('.focused'), ring = document.querySelector('.ontology-loupe[data-shown] .ontology-loupe-ring');
+  if (!node.length || !ring) return null;
+  const stage = container.getBoundingClientRect(), box = ring.getBoundingClientRect(), at = node.renderedPosition();
+  return Math.hypot(box.left + box.width / 2 - stage.left - at.x, box.top + box.height / 2 - stage.top - at.y);
+});
+const readings = page => page.locator('.ontology-loupe-ruler').evaluate(ruler => ({
+  relations: ruler.querySelector('[data-reading=relations] .ontology-reading').textContent,
+  evidence: ruler.querySelector('[data-reading=evidence] .ontology-reading').textContent,
+}));
+/** Moves the keyboard focus through the tags until `label` holds it. */
+async function focusTag(page, label) {
+  const graph = page.locator('section.ontology-graph');
+  await graph.focus();
+  for (let step = 0; step < 20 && (await focusedTags(page))[0] !== label; step += 1) await graph.press('ArrowRight');
+  assert.deepEqual(await focusedTags(page), [label]);
+}
+
+test('the focus loupe follows keyboard and pointer focus over the one focused tag, reading its relations and evidence', async t => {
+  const { page, shot } = await open(t, { host: restated() });
+  await page.getByRole('tab', { name: '关系图' }).click();
+  const graph = page.locator('section.ontology-graph');
+  await expect(graph).toHaveAttribute('tabindex', '0');
+  await graph.focus();
+  await graph.press('Home');
+  assert.equal((await focusedTags(page)).length, 1);
+  await expect(page.locator('.ontology-loupe')).toHaveAttribute('data-shown', '');
+
+  await focusTag(page, 'Graph Transformer');
+  const status = graph.getByRole('status');
+  await expect(status).toHaveText('Graph Transformer：6 条关系，7 条证据');
+  assert.deepEqual(await readings(page), { relations: '6', evidence: '7' });
+  await expect.poll(() => loupeGap(page)).toBeLessThan(1);
+  const reading = await page.locator('[data-reading=evidence] .ontology-reading').evaluate(node => {
+    const style = getComputedStyle(node);
+    return { numerals: style.fontVariantNumeric, halo: style.webkitTextStrokeWidth, size: parseFloat(style.fontSize), mono: /mono|menlo|courier/i.test(style.fontFamily) };
+  });
+  assert.deepEqual({ ...reading, numerals: reading.numerals.includes('tabular-nums') }, { numerals: true, halo: '3px', size: 12, mono: true });
+  await shot('focus-lens-zh.png');
+
+  /* The loupe rides a pan and a zoom exactly; only the readings' wording, not a new announcement, follows the viewport. */
+  await page.locator('[data-graph]').evaluate(container => container._cyreg.cy.panBy({ x: 60, y: -20 }));
+  await expect.poll(() => loupeGap(page)).toBeLessThan(1);
+  await page.getByRole('button', { name: '放大' }).click();
+  await expect.poll(() => loupeGap(page)).toBeLessThan(1);
+  await expect(status).toHaveText('Graph Transformer：6 条关系，7 条证据');
+
+  /* A tap lands on the graph through the loupe; the accent and the readings move to the tapped tag alone. */
+  const mae = await page.locator('[data-graph]').evaluate(container => {
+    const cy = container._cyreg.cy, stage = container.getBoundingClientRect(), at = cy.nodes().filter(node => node.data('label') === 'MAE').renderedPosition();
+    return { x: stage.left + at.x, y: stage.top + at.y };
+  });
+  await page.mouse.click(mae.x, mae.y);
+  assert.deepEqual(await focusedTags(page), ['MAE']);
+  await expect(status).toHaveText('MAE：3 条关系，4 条证据');
+  await expect.poll(() => loupeGap(page)).toBeLessThan(1);
+  assert.equal(await page.evaluate(({ x, y }) => Boolean(document.elementFromPoint(x, y)?.closest('.ontology-canvas')), mae), true,
+    'the loupe takes no pointer events');
+  await expect(page.locator('.ontology-loupe')).toHaveCount(1);
+
+  await graph.focus();
+  await graph.press('Escape');
+  assert.deepEqual(await focusedTags(page), []);
+  await expect(status).toHaveText('');
+  await expect(page.locator('.ontology-loupe')).not.toHaveAttribute('data-shown');
+});
+
+test('without WebGL2, and after a lost context, the loupe still rings the focused tag and shows its readings, unrefracted', async t => {
+  const { page } = await open(t, { host: restated(), init: noWebGL2 });
+  await page.getByRole('tab', { name: '关系图' }).click();
+  await focusTag(page, 'Graph Transformer');
+  await expect(page.locator('.ontology-loupe-glass canvas')).toHaveCount(0);
+  await expect(page.locator('.ontology-loupe-ring')).toBeVisible();
+  assert.deepEqual(await readings(page), { relations: '6', evidence: '7' });
+  await expect.poll(() => loupeGap(page)).toBeLessThan(1);
+  await expect(page.locator('section.ontology-graph').getByRole('status')).toHaveText('Graph Transformer：6 条关系，7 条证据');
+});
+
+test('a lost WebGL2 context drops the loupe glass but keeps the ring and the readings on the focused tag', async t => {
+  const { page } = await open(t, { host: restated() });
+  await page.getByRole('tab', { name: '关系图' }).click();
+  await focusTag(page, 'MAE');
+  await expect(page.locator('.ontology-loupe-glass canvas')).toHaveCount(1);
+  await page.locator('.ontology-loupe-glass canvas').evaluate(canvas => canvas.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
+  await expect(page.locator('.ontology-loupe-glass canvas')).toHaveCount(0);
+  await expect(page.locator('.ontology-view-controls')).not.toHaveAttribute('data-optics');
+  await expect(page.locator('.ontology-loupe-ring')).toBeVisible();
+  assert.deepEqual(await readings(page), { relations: '3', evidence: '4' });
+  await focusTag(page, 'Graph Transformer');
+  await expect.poll(() => loupeGap(page)).toBeLessThan(1);
+});
+
+/** The window gaining or losing focus, as the browser reports it to `document.hasFocus()` and the window's events. */
+const windowFocus = (page, focused) => page.evaluate(focused => {
+  Object.defineProperty(document, 'hasFocus', { configurable: true, value: () => focused });
+  window.dispatchEvent(new Event(focused ? 'focus' : 'blur'));
+}, focused);
+/** Every graph ring's dash offset, by identity. */
+const rings = page => page.locator('[data-graph]').evaluate(container => {
+  const cy = container._cyreg.cy, read = identity => cy.nodes(`[identity='${identity}']`).map(node => node.style('border-dash-offset'));
+  return { candidate: read('candidate'), unaligned: read('unaligned') };
+});
+
+test('same-name candidate rings flow slowly while the loop may run, wait in an unfocused window, and hold still under reduced motion', async t => {
+  const { page } = await open(t, { clock: true });
+  await page.getByRole('tab', { name: '关系图' }).click();
+  await page.clock.runFor(400);
+  const first = await rings(page);
+  assert.ok(first.candidate.length >= 1 && first.unaligned.length >= 1, JSON.stringify(first));
+  await page.clock.runFor(800);
+  const later = await rings(page);
+  assert.notDeepEqual(later.candidate, first.candidate, 'candidate dashes flow');
+  assert.ok(later.unaligned.every(offset => Number(offset) === 0), 'unaligned dots stay still: ' + JSON.stringify(later));
+
+  await windowFocus(page, false);
+  await page.clock.runFor(100);
+  const held = await rings(page);
+  await page.clock.runFor(3000);
+  assert.deepEqual(await rings(page), held, 'no flow in an unfocused window');
+  await windowFocus(page, true);
+  await page.clock.runFor(800);
+  assert.notDeepEqual((await rings(page)).candidate, held.candidate, 'the flow resumes on focus');
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.clock.runFor(100);
+  const still = await rings(page);
+  assert.ok(still.candidate.every(offset => Number(offset) === 0), JSON.stringify(still));
+  await page.clock.runFor(3000);
+  assert.deepEqual(await rings(page), still);
+});
+
+async function openFromGraph(page, relation, name) {
+  await page.getByRole('tab', { name: '关系图' }).click();
+  await page.getByRole('complementary', { name: '关系' }).getByRole('button', { name: relation }).click();
+  await page.getByRole('complementary', { name: '原文证据' }).getByRole('button', { name: '聚焦 ' + name }).click();
+  await page.getByRole('complementary', { name: '相邻实体' }).getByRole('button', { name: '打开对象页' }).click();
+}
+const outline = page => page.locator('.ontology-compare-source .ontology-identity-outline rect').evaluate(rect => {
+  const style = getComputedStyle(rect);
+  return { animation: style.animationName, state: style.animationPlayState, offset: style.strokeDashoffset, dashes: style.strokeDasharray, cap: style.strokeLinecap };
+});
+
+test('the compare card flows like its graph node, pauses with the loop, and an unaligned name keeps still dots', async t => {
+  const { page } = await open(t);
+  await openFromGraph(page, /Message Passing Neural Network\s*使用 Measurements/, 'Measurements');
+  const source = page.getByRole('article', { name: 'Measurements' });
+  await expect(source).toHaveAttribute('data-identity', 'candidate');
+  const flowing = await outline(page);
+  assert.deepEqual({ animation: flowing.animation, state: flowing.state, dashes: flowing.dashes }, { animation: 'ontology-identity-flow', state: 'running', dashes: '6px, 3.5px' });
+  await expect.poll(async () => (await outline(page)).offset).not.toBe(flowing.offset);
+  await windowFocus(page, false);
+  await expect.poll(async () => (await outline(page)).state).toBe('paused');
+  await windowFocus(page, true);
+  await expect.poll(async () => (await outline(page)).state).toBe('running');
+  await page.getByRole('button', { name: '另建对象' }).click();
+  await expect(page.getByRole('dialog', { name: '对齐身份' })).toBeVisible();
+  assert.equal((await outline(page)).state, 'paused', 'an open dialog holds the flow');
+  await page.getByRole('dialog', { name: '对齐身份' }).press('Escape');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  assert.equal((await outline(page)).animation, 'none');
+
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.getByRole('tab', { name: '关系图' }).click();
+  await focusTag(page, 'MAE');
+  await page.locator('section.ontology-graph').press('Enter');
+  await expect(page.getByRole('article', { name: 'MAE' })).toHaveAttribute('data-identity', 'unaligned');
+  const dots = await outline(page);
+  assert.deepEqual({ animation: dots.animation, cap: dots.cap, dashes: dots.dashes }, { animation: 'none', cap: 'round', dashes: '0.01px, 4.5px' });
+});
+
+/** Records every step the compare card's ring takes, and how many candidate cards stand beside it, from the moment it starts settling. */
+const watchSettle = page => page.locator('.ontology-compare-source .ontology-identity-outline rect').evaluate(rect => {
+  window.__settle = [];
+  new MutationObserver(() => window.__settle.push({
+    dashes: rect.style.strokeDasharray, solid: rect.style.getPropertyValue('--identity-solid'),
+    candidates: document.querySelectorAll('.ontology-candidate').length, settling: rect.closest('[data-settling]') !== null,
+  })).observe(rect, { attributes: true, attributeFilter: ['style'] });
+});
+/** Records `node`'s ring on every frame once a graph is mounted, for `frames` frames. */
+const watchNode = (page, id, frames) => page.evaluate(({ id, frames }) => {
+  window.__node = [];
+  const step = () => {
+    const node = document.querySelector('[data-graph]')?._cyreg?.cy.getElementById(id);
+    if (node?.length) window.__node.push({ style: node.style('border-style'), pattern: String(node.style('border-dash-pattern')), color: node.style('border-color') });
+    if (window.__node.length < frames) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}, { id, frames });
+async function merge(page) {
+  const review = page.getByRole('region', { name: '身份对齐' });
+  await review.getByRole('radiogroup', { name: /同类型的已有对象/ }).getByRole('radio').first().click();
+  await review.getByRole('button', { name: '合并到所选对象' }).click();
+  const dialog = page.getByRole('dialog', { name: '对齐身份' });
+  await dialog.getByRole('textbox', { name: '理由' }).fill('三处引用都指向同一数据集');
+  await dialog.getByRole('button', { name: '确认' }).click();
+  await expect(dialog).toHaveCount(0);
+}
+const gapOf = pattern => Number(String(pattern).split(/[ ,]+/).filter(Boolean)[1]?.replace('px', '') ?? NaN);
+
+test('a verified merge closes the compare ring and then the graph node into solid on one spring, the two objects kept apart', async t => {
+  const { page } = await open(t);
+  await openFromGraph(page, /Message Passing Neural Network\s*使用 Measurements/, 'Measurements');
+  await watchSettle(page);
+  await merge(page);
+  const pane = page.getByRole('region', { name: '对象页' });
+  await expect(pane.locator('.pero-inspector-status')).toHaveText(/已核实身份/);
+  const steps = await page.evaluate(() => window.__settle);
+  assert.ok(steps.length > 5, `the ring settles over frames: ${steps.length}`);
+  assert.ok(steps.every(step => step.settling && step.candidates === 2), 'the source card and both candidate cards stay distinct while it settles');
+  const gaps = steps.filter(step => step.dashes).map(step => gapOf(step.dashes));
+  assert.ok(gaps[0] > 1 && gaps.at(-1) < 0.01, JSON.stringify(gaps));
+  assert.ok(gaps.every((gap, index) => index === 0 || gap <= gaps[index - 1] + 0.05), 'the gaps close once, without reopening');
+  assert.equal(steps.at(-1).solid, '100%');
+
+  await watchNode(page, 'object:' + MEASUREMENTS, 150);
+  await page.getByRole('tab', { name: '关系图' }).click();
+  await expect.poll(() => page.evaluate(() => window.__node.length), { timeout: 10_000 }).toBe(150);
+  const frames = await page.evaluate(() => window.__node);
+  const dashed = frames.filter(frame => frame.style === 'dashed');
+  assert.ok(dashed.length > 5, JSON.stringify(frames.slice(0, 8)));
+  assert.ok(gapOf(dashed[0].pattern) > 1, dashed[0].pattern);
+  assert.notEqual(dashed[0].color, frames.at(-1).color, 'the ring turns from amber to the verified ink');
+  assert.equal(frames.at(-1).style, 'solid');
+  await page.getByRole('tab', { name: '对象' }).click();
+  await page.getByRole('tab', { name: '关系图' }).click();
+  await expect.poll(() => page.locator('[data-graph]').evaluate((container, id) => container._cyreg.cy.getElementById(id).style('border-style'), 'object:' + MEASUREMENTS))
+    .toBe('solid');
+});
+
+test('under reduced motion a verified merge lands solid at once, on the card and on the graph', async t => {
+  const { page } = await open(t);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openFromGraph(page, /Message Passing Neural Network\s*使用 Measurements/, 'Measurements');
+  await watchSettle(page);
+  await merge(page);
+  await expect(page.getByRole('region', { name: '对象页' }).locator('.pero-inspector-status')).toHaveText(/已核实身份/);
+  const steps = await page.evaluate(() => window.__settle);
+  assert.ok(steps.length <= 2 && steps.every(step => gapOf(step.dashes) === 0), JSON.stringify(steps));
+  await watchNode(page, 'object:' + MEASUREMENTS, 30);
+  await page.getByRole('tab', { name: '关系图' }).click();
+  await expect.poll(() => page.evaluate(() => window.__node.length)).toBe(30);
+  assert.ok((await page.evaluate(() => window.__node)).every(frame => frame.style === 'solid'));
+});

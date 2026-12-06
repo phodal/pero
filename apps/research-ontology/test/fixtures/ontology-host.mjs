@@ -198,8 +198,14 @@ function act(state, assertionId, action, reason, now) {
  * Host's text; `hold(operation)` keeps the next such request pending until `release()`.
  * `empty` is a Project whose linked papers have not been extracted yet.
  */
-export function ontologyHost({ empty = false } = {}) {
+export function ontologyHost({ empty = false, repeat = [] } = {}) {
   const state = empty ? {assertions: [], history: [], objects: [], created: 0} : initialState();
+  /* `repeat` restates assertions with a second quote a page later, so one relation carries more than one evidence item. */
+  for (const id of repeat) {
+    const {legacyDecision, ...row} = state.assertions.find(item => item.id === id);
+    state.assertions.push({...row, id: id + '-again', evidence: {...row.evidence, quote: 'Restated: ' + row.evidence.quote,
+      source: {...row.evidence.source, page: row.evidence.source.page + 1}}});
+  }
   const failures = new Map(), holds = new Map(), requests = [];
   let now = NOW - 60_000;
   function answer(request) {
