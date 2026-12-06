@@ -54,17 +54,20 @@
 /* A pane with no content yet: first load, a load failure, or loaded-empty. */
 .ontology-pane-state { display: grid; flex: 1; place-items: center; min-height: 0; height: 100%; padding: var(--pero-spacing-6); text-align: center; }
 .ontology-pane-state > * { max-width: 420px; }
-.ontology-app .ontology-workspace-skeleton { display: flex; flex: 1; flex-direction: column; min-height: 0; padding: var(--pero-spacing-3) var(--pero-spacing-4); }
+.ontology-app .ontology-workspace-skeleton { display: flex; flex: 1; flex-direction: column; gap: 0; min-height: 0; padding: 0; }
+.ontology-app .ontology-workspace-skeleton > .pero-ui-loading-label { margin: 0; padding: var(--pero-spacing-3) var(--pero-spacing-4) var(--pero-spacing-1); }
 .ontology-app .ontology-workspace-skeleton .pero-ui-loading-shapes {
   display: grid;
   flex: 1;
-  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr) minmax(240px, 320px);
-  gap: var(--pero-spacing-4);
+  grid-template-columns: minmax(202px, 0.76fr) minmax(0, 2.5fr) minmax(250px, 0.92fr);
+  gap: 0;
   height: 100%;
 }
-.ontology-app .ontology-workspace-skeleton .pero-ui-loading-shapes > .pero-ui-skeleton-block--surface { height: 100%; min-height: 320px; }
-.ontology-skeleton-side { display: grid; align-content: start; gap: var(--pero-spacing-4); }
-.ontology-skeleton-side > .pero-ui-skeleton-block--surface { height: 36px; }
+.ontology-skeleton-side { display: grid; align-content: start; gap: var(--pero-spacing-4); padding: var(--pero-spacing-3); }
+.ontology-skeleton-side:first-child { border-inline-end: var(--pero-hairline); }
+.ontology-skeleton-side:last-child { padding: var(--pero-spacing-4); border-inline-start: var(--pero-hairline); }
+.ontology-skeleton-side > .pero-ui-skeleton-block--surface { height: 32px; }
+.ontology-skeleton-canvas { background: var(--pero-page); }
 .ontology-list-empty { padding: var(--pero-spacing-3); }
 .ontology-error { display: flex; align-items: center; justify-content: space-between; gap: var(--pero-spacing-3); }
 .ontology-pane { flex: 1; min-height: 0; min-width: 0; }

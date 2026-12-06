@@ -149,7 +149,7 @@ function OntologyWorkspace({ location }: { location: Location }) {
           actions={<Button disabled={loading} onClick={refresh}><Icon name="refresh"/>{t('retry')}</Button>}/>
       </section> : <LoadingSkeleton label={t('loading')} className="ontology-workspace-skeleton">
         <div className="ontology-skeleton-side"><SkeletonBlock shape="surface"/><SkeletonText/><SkeletonText/></div>
-        <SkeletonBlock shape="surface"/>
+        <div className="ontology-skeleton-canvas"/>
         <div className="ontology-skeleton-side"><SkeletonBlock shape="title" width="60%"/><SkeletonText/></div>
       </LoadingSkeleton>)}
       <TabsContent value="schema" className="ontology-pane">
