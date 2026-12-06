@@ -57,6 +57,38 @@ async function open(t, { location = 'project/' + PROJECT_ID, locale = 'zh-CN', d
 
 const datasetPage = 'project/' + PROJECT_ID + '/dataset/' + DATASET_ID;
 
+/** The narrowest gap, in screen pixels, between a drawn edge and a tag it does not connect, read from the canvas cytoscape renders. */
+function edgeClearance(page) {
+  return page.locator('[data-graph]').evaluate(container => {
+    const cy = container._cyreg.cy;
+    const distance = (p, box) => Math.hypot(Math.max(box.x1 - p.x, 0, p.x - box.x2), Math.max(box.y1 - p.y, 0, p.y - box.y2));
+    const toSegment = (p, a, b) => {
+      const dx = b.x - a.x, dy = b.y - a.y, along = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+      return Math.hypot(p.x - a.x - along * dx, p.y - a.y - along * dy);
+    };
+    const enters = (a, b, box) => {
+      let low = 0, high = 1;
+      for (const [p, q] of [[a.x - b.x, a.x - box.x1], [b.x - a.x, box.x2 - a.x], [a.y - b.y, a.y - box.y1], [b.y - a.y, box.y2 - a.y]]) {
+        if (p === 0) { if (q < 0) return false; continue; }
+        if (p < 0) low = Math.max(low, q / p); else high = Math.min(high, q / p);
+        if (low > high) return false;
+      }
+      return true;
+    };
+    const gaps = cy.edges().filter(edge => !edge.isLoop()).flatMap(edge => {
+      const path = [edge.renderedSourceEndpoint(), ...edge.data('weights') ? edge.renderedSegmentPoints() : [], edge.renderedTargetEndpoint()];
+      return cy.nodes().difference(edge.connectedNodes()).map(node => {
+        const box = node.renderedBoundingBox({ includeLabels: false, includeOverlays: false, includeOutlines: false });
+        const corners = [{ x: box.x1, y: box.y1 }, { x: box.x2, y: box.y1 }, { x: box.x1, y: box.y2 }, { x: box.x2, y: box.y2 }];
+        const gap = Math.min(...path.slice(1).map((b, at) => enters(path[at], b, box) ? 0
+          : Math.min(distance(path[at], box), distance(b, box), ...corners.map(corner => toSegment(corner, path[at], b)))));
+        return { gap, between: edge.source().data('label') + ' → ' + edge.target().data('label') + ' / ' + node.data('label') };
+      });
+    });
+    return gaps.sort((a, b) => a.gap - b.gap)[0];
+  });
+}
+
 test('an aligned dataset object shows its identity, owner facts, relations, evidence and newest-first history', async t => {
   const { page, appearance, shot } = await open(t, { location: datasetPage });
   const pane = page.getByRole('region', { name: '对象页' });
@@ -280,6 +312,8 @@ test('Graph explains its marks and opens either end of a selected relationship a
   await expect(claim.getByRole('group', { name: '主语' })).toContainText(/Message Passing Neural Network\s*方法\s*未对齐/);
   await expect(claim.getByRole('group', { name: '宾语' })).toContainText(/Measurements\s*数据集\s*同名候选/);
   await expect(inspector.locator('blockquote')).toContainText('message passing baseline');
+  const graphClearance = await edgeClearance(page);
+  assert.ok(graphClearance.gap >= 14, JSON.stringify(graphClearance));
   await shot('graph-zh.png');
   await claim.getByRole('group', { name: '宾语' }).getByRole('button', { name: '打开 Measurements 的对象页' }).click();
   await expect(page.getByRole('tab', { name: '对象' })).toHaveAttribute('aria-selected', 'true');
@@ -307,6 +341,8 @@ test('Schema summarises the ontology and defines the selected relation type or c
   await expect(details.locator('dd').nth(0)).toHaveText(/研究\s*方法/);
   await expect(details.locator('dd').nth(1)).toHaveText(/方法\s*数据集\s*指标/);
   await expect(details).toContainText('项目中 5 条断言');
+  const schemaClearance = await edgeClearance(page);
+  assert.ok(schemaClearance.gap >= 14, JSON.stringify(schemaClearance));
   await shot('schema-zh.png');
   await nav.getByRole('button', { name: '数据集' }).click();
   await expect(details.getByRole('heading', { name: '数据集' })).toBeVisible();

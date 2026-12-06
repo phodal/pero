@@ -17,11 +17,11 @@ function graph(nodes: [string, string][], edges: [string, string][]): GraphData 
 /** The Project fixture's claims: three study edges and one method edge skip a rank, two comparisons stay in one. */
 const claims = graph(
   [['GNN 基准研究 2025', 'study'], ['Graph Transformer', 'method'], ['Message Passing Neural Network', 'method'], ['Random Forest', 'method'],
-    ['Measurements', 'dataset'], ['Measurements?', 'dataset'], ['QM9', 'dataset'], ['QM9?', 'dataset'], ['MAE', 'metric'], ['MAE 降低 18%', 'result']],
+    ['Measurements', 'dataset'], ['Measurements（同名）', 'dataset'], ['QM9', 'dataset'], ['QM9（同名）', 'dataset'], ['MAE', 'metric'], ['MAE 降低 18%', 'result']],
   [['GNN 基准研究 2025', 'Graph Transformer'], ['Graph Transformer', 'Measurements'], ['Graph Transformer', 'MAE'],
-    ['Message Passing Neural Network', 'Measurements?'], ['Message Passing Neural Network', 'Graph Transformer'], ['Graph Transformer', 'QM9'],
-    ['GNN 基准研究 2025', 'MAE'], ['GNN 基准研究 2025', 'Measurements?'], ['Random Forest', 'Measurements?'], ['GNN 基准研究 2025', 'Measurements'],
-    ['Measurements', 'QM9?'], ['Graph Transformer', 'MAE 降低 18%'], ['Message Passing Neural Network', 'MAE']],
+    ['Message Passing Neural Network', 'Measurements（同名）'], ['Message Passing Neural Network', 'Graph Transformer'], ['Graph Transformer', 'QM9'],
+    ['GNN 基准研究 2025', 'MAE'], ['GNN 基准研究 2025', 'Measurements（同名）'], ['Random Forest', 'Measurements（同名）'], ['GNN 基准研究 2025', 'Measurements'],
+    ['Measurements', 'QM9（同名）'], ['Graph Transformer', 'MAE 降低 18%'], ['Message Passing Neural Network', 'MAE']],
 );
 /** The fixture's `uses` and `compares_with` Schema: Study skips Method's column, Method compares with itself. */
 const schema = graph(
@@ -44,7 +44,7 @@ function crosses(a: Point, b: Point, centre: Point, box: Box) {
 }
 
 /** Edges that pass within `clearance` of a tag other than their own ends. */
-function throughTags(data: GraphData, boxes: Map<string, Box>, {positions, routes}: Layout, clearance = 8) {
+function throughTags(data: GraphData, boxes: Map<string, Box>, {positions, routes}: Layout, clearance = 16) {
   const padded = (box: Box) => ({width: box.width + 2 * clearance, height: box.height + 2 * clearance});
   return data.edges.filter(edge => edge.source !== edge.target).flatMap(edge => {
     const path = [positions[edge.source], ...routes[edge.id] ?? [], positions[edge.target]];

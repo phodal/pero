@@ -17,8 +17,8 @@ const claimRank: Record<string, number> = {study: 0, method: 1, research_domain:
  */
 type Spacing = { along: number; across: number; lane: number; laneGap: number; overshoot: number; loop: number; channel: number; channelStep: number };
 const spacing: Record<Direction, Spacing> = {
-  columns: {along: 26, across: 120, lane: 10, laneGap: 12, overshoot: 10, loop: 40, channel: 22, channelStep: 12},
-  rows: {along: 32, across: 96, lane: 10, laneGap: 12, overshoot: 10, loop: 0, channel: 18, channelStep: 12},
+  columns: {along: 26, across: 120, lane: 10, laneGap: 12, overshoot: 18, loop: 40, channel: 28, channelStep: 12},
+  rows: {along: 32, across: 96, lane: 10, laneGap: 12, overshoot: 18, loop: 0, channel: 28, channelStep: 12},
 };
 
 /** Schema columns by role: classes that only send, classes that send and receive, classes that only receive. */
