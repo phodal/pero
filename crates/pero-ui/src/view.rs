@@ -354,6 +354,7 @@ impl Render for Workbench {
             }
             self.revealed_tab = tab;
         }
+        self.leave_fullscreen_for_content(cx);
         let width: f32 = viewport_width.into();
         let pane_tree = self.navigation.pane_layout_visible()
             && !(self.navigation.page() == WorkbenchPage::Conversation
@@ -364,15 +365,13 @@ impl Render for Workbench {
             || self.settings_panel.is_some()
             || window.has_active_dialog(cx);
         let chat_dock_menu = self.chat.read(cx).dock_menu
-            && WorkspaceLayout::chat_placement(
-                self.navigation.route(),
-                self.tab,
-                &self.preferences.layout,
-            ) == ChatPlacement::Dock
+            && matches!(
+                WorkspaceLayout::chat_placement(self.navigation.route(), self.tab, self.layout.dock),
+                ChatPlacement::Dock | ChatPlacement::Overlay
+            )
             && pane_layout
                 .as_ref()
                 .is_none_or(|layout| layout.conversation().is_none())
-            && !self.floating_chat
             && self.active_app_chat_slot().is_none();
         let covered = WorkspaceLayout::embedded_surface_covered(
             window_overlay,
@@ -390,8 +389,10 @@ impl Render for Workbench {
             self.navigation.route(),
             self.tab,
             &self.preferences.layout,
+            self.chat_dock,
             covered,
             self.navigation.pane_layout().filter(|_| pane_tree),
+            SurfaceStacking::CURRENT,
         );
         if self.run_desktop_active() {
             layout.chat = ChatPlacement::Hidden;
@@ -403,31 +404,22 @@ impl Render for Workbench {
             layout.chat_width = 0.;
             layout.content_visible = true;
         }
-        let single_pane = self
-            .navigation
-            .pane_layout()
-            .is_none_or(|layout| layout.leaves().len() <= 1);
         let expanded_mcp = self.chat.read(cx).has_expanded_mcp();
         let slot = self.active_app_chat_slot().cloned().filter(|_| !covered && !expanded_mcp);
-        let floating = !expanded_mcp && cfg!(target_family = "wasm")
-            && slot.is_none()
-            && self.floating_chat
-            && single_pane
-            && layout.chat == ChatPlacement::Dock
-            && matches!(self.navigation.current(), Some(WorkspaceItem::App { .. }));
         if slot.is_some() {
             layout.chat = ChatPlacement::Slot;
             layout.chat_width = 0.;
             layout.content_visible = true;
             layout.embedded_surface_visible = true;
         }
-        if floating {
-            layout.chat = ChatPlacement::Float;
-            layout.chat_width = 0.;
-            layout.content_visible = true;
-            layout.embedded_surface_visible = !covered;
+        if expanded_mcp && layout.chat == ChatPlacement::Overlay {
+            layout.chat = ChatPlacement::Dock;
+            layout.chat_width = WorkspaceLayout::dock_width(width - layout.sidebar_width, layout.narrow, &self.preferences.layout);
+            layout.content_visible = !layout.narrow;
         }
-        if !floating && slot.is_none() {
+        let compact = layout.chat == ChatPlacement::Overlay && layout.dock.composer_only();
+        self.chat.update(cx, |chat, cx| if chat.compact != compact { chat.compact = compact; cx.notify(); });
+        if layout.chat != ChatPlacement::Overlay && slot.is_none() {
             Self::publish_app_chat_overlay(None);
         }
         if expanded_mcp {
@@ -942,9 +934,11 @@ impl Render for Workbench {
                             .when(!expanded_mcp && dock, |el| {
                                 el.child(self.chat_dock(dock_span, narrow, window, cx))
                             })
-                            .when(!expanded_mcp && floating, |el| {
-                                el.child(self.floating_app_chat(width, window, cx))
-                            }),
+                            .when(!expanded_mcp && layout.chat == ChatPlacement::Fullscreen, |el| el.child(self.fullscreen_chat(cx)))
+                            .when(!expanded_mcp && layout.chat == ChatPlacement::Overlay, |el| {
+                                el.child(self.chat_overlay(width - sidebar_width, window, cx))
+                            })
+                            .when(!expanded_mcp && layout.chat == ChatPlacement::Minimized, |el| el.child(self.chat_trigger(cx))),
                     )
                                                         )
                                                     ),

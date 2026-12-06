@@ -40,6 +40,7 @@ pub(crate) struct WorkbenchBounds {
     pub app_open: ViewBounds,
     pub chat_close: ViewBounds,
     pub chat_new: ViewBounds,
+    pub chat_dock: ViewBounds,
     pub pull_request: ViewBounds,
     pub plan: ViewBounds,
 }
@@ -56,6 +57,7 @@ impl WorkbenchBounds {
         self.app_open.clear();
         self.chat_close.clear();
         self.chat_new.clear();
+        self.chat_dock.clear();
         self.pull_request.clear();
         self.plan.clear();
     }

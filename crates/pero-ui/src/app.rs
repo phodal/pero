@@ -122,8 +122,8 @@ pub(crate) struct Workbench {
     pub(crate) pending_app_location:Option<pero_contracts::app_chat::AppLocation>,
     pub app_surface: String,
     pub app_chat_slot: Option<crate::apps::AppChatSlot>,
-    pub floating_chat: bool,
-    pub floating_chat_expanded: bool,
+    pub(crate) chat_dock: crate::chat_dock::ChatDock,
+    pub(crate) fullscreen_content: Option<WorkspaceItem>,
     pub layout: WorkspaceLayout,
     pub(crate) chat_dock_drag: Option<crate::workspace_view::ChatDockDrag>,
     pub resizing_sidebar: bool,
@@ -170,6 +170,7 @@ impl Workbench {
         cx.bind_keys([
             KeyBinding::new("enter",crate::workspace_pane_tabs::ConfirmPaneTabSwitch,Some("PaneTabSwitcher")),
             KeyBinding::new("escape",crate::workspace_pane_tabs::CancelPaneTabSwitch,Some("PaneTabSwitcher")),
+            KeyBinding::new("escape",gpui_kit::base::actions::Cancel,Some("ChatDockFullscreen")),
         ]);
         #[cfg(all(feature = "native", not(target_family = "wasm")))]
         cx.bind_keys([
@@ -206,9 +207,9 @@ impl Workbench {
             let needs_attention = panel.error.is_some() || panel.chats.get(panel.active_chat.unwrap_or(usize::MAX)).is_some_and(|chat| {
                 chat.permission.is_some() || chat.error.is_some() || chat.state == pero_chat_ui::session_state::SessionState::AuthRequired
             });
-            if needs_attention && this.floating_chat && this.preferences.layout.chat_open && matches!(this.navigation.current(), Some(WorkspaceItem::App { .. })) {
-                this.floating_chat_expanded = true;
-            }
+            let resources = panel.resource_pane_open();
+            if needs_attention && this.layout.chat == crate::layout::ChatPlacement::Overlay { this.apply_chat_dock(crate::chat_dock::ChatDockEvent::Expand, cx); }
+            this.apply_chat_dock(crate::chat_dock::ChatDockEvent::Resources { open: resources }, cx);
             this.sync_follow(cx);
             cx.notify();
         }));
@@ -216,9 +217,8 @@ impl Workbench {
             match event {
                 ChatAction::Command(command) => {
                     let command = serde_json::to_value(command).expect("serializable command");
-                    if command["action"] == "prompt" && this.floating_chat && matches!(this.navigation.current(), Some(WorkspaceItem::App { .. })) {
-                        this.floating_chat_expanded = true;
-                        this.sync_follow(cx);
+                    if command["action"] == "prompt" && this.layout.chat == crate::layout::ChatPlacement::Overlay {
+                        this.apply_chat_dock(crate::chat_dock::ChatDockEvent::Expand, cx);
                     }
                     this.command(command, cx)
                 },
@@ -284,9 +284,8 @@ impl Workbench {
                     this.sync_follow(cx);
                 }
                 ChatAction::CompactNeedsSpace => {
-                    if this.floating_chat && this.chat_dock_visible() && !this.floating_chat_expanded {
-                        this.floating_chat_expanded = true;
-                        this.sync_follow(cx);
+                    if this.layout.chat == crate::layout::ChatPlacement::Overlay {
+                        this.apply_chat_dock(crate::chat_dock::ChatDockEvent::Expand, cx);
                     }
                 }
                 ChatAction::OpenDesktop => {
@@ -341,8 +340,8 @@ impl Workbench {
             navigation.route(),
             ConversationTab::Chat,
             &preferences.layout,
-            false,
-            None,
+            Self::initial_chat_dock(preferences.layout.chat_open),
+            false, None, crate::layout::SurfaceStacking::CURRENT,
         );
         Self {
             session_search,
@@ -381,8 +380,8 @@ impl Workbench {
             pending_app_location:None,
             app_surface: String::new(),
             app_chat_slot: None,
-            floating_chat: cfg!(target_family="wasm"),
-            floating_chat_expanded: false,
+            chat_dock: Self::initial_chat_dock(preferences.layout.chat_open),
+            fullscreen_content: None,
             layout,
             chat_dock_drag: None,
             resizing_sidebar: false,
@@ -473,7 +472,6 @@ impl Workbench {
             });
         let remote_project = self.composer_remote_project(cx);
         let compute_available = self.apps.contains_panel("compute", "main");
-        let compact = self.active_app_chat_slot().is_none() && self.floating_chat && !self.floating_chat_expanded && self.navigation.pane_layout().is_none_or(|layout| layout.leaves().len() <= 1) && matches!(self.navigation.current(), Some(WorkspaceItem::App { .. }));
         self.chat.update(cx, |chat, cx| {
             chat.set_conversation_page(conversation_page);
             if !visible { chat.set_visible(false, cx); }
@@ -495,11 +493,11 @@ impl Workbench {
             chat.set_visible(visible, cx);
             chat.ensure_conversation_target(cx);
             chat.show_return_to_review = show_return;
-            if chat.compact != compact { chat.compact = compact; cx.notify(); }
         });
         #[cfg(all(feature = "native", target_os = "macos"))]
         {
             let thread = self.browser_thread(cx);
+            let compact = self.chat.read(cx).compact;
             self.computer_preview.update(cx, |preview, cx| {
                 preview.select(thread, visible && !compact, &self.locale, cx);
             });
@@ -729,6 +727,7 @@ impl Workbench {
                         >(event.data.clone())
                         {
                             self.preferences = preferences;
+                            self.restore_chat_dock(cx);
                             self.install_shortcuts(cx);
                             let width = self.preferences.layout.artifact_pane_width();
                             let view = self.preferences.layout.artifact_view;
@@ -958,7 +957,7 @@ pub fn snapshot() -> String {
             "error": ui.error, "dark": pero_theme::UiAppearance::global(cx).dark, "navigation": ui.navigation.page().legacy_index(),
             "appearance": appearance_snapshot(cx), "preferences":ui.preferences,"selectedProject":ui.selected_project,"projectTab":ui.project_tab,"taskStatus":ui.task_status,
             "projects":ui.project_catalog(cx),"workspaceRepositories":ui.workspace_repositories,
-            "appExamplesBounds":ui.app_examples_bounds(), "apps": ui.apps.entries, "activeApp": ui.navigation.current().and_then(|item| match item { WorkspaceItem::App { name, panel } => Some(json!({"name":name,"panel":panel})), _ => None }), "appError": ui.apps.error, "appsLoading": ui.apps.loading, "appChatOpen": ui.preferences.layout.chat_open, "floatingChat": ui.layout.chat == crate::layout::ChatPlacement::Float, "floatingChatExpanded": ui.floating_chat_expanded, "appChatSlot": if ui.layout.chat == crate::layout::ChatPlacement::Slot { ui.active_app_chat_slot() } else { None },
+            "appExamplesBounds":ui.app_examples_bounds(), "apps": ui.apps.entries, "activeApp": ui.navigation.current().and_then(|item| match item { WorkspaceItem::App { name, panel } => Some(json!({"name":name,"panel":panel})), _ => None }), "appError": ui.apps.error, "appsLoading": ui.apps.loading, "appChatOpen": ui.preferences.layout.chat_open, "floatingChat": ui.layout.chat == crate::layout::ChatPlacement::Overlay, "floatingChatExpanded": ui.layout.chat == crate::layout::ChatPlacement::Overlay && ui.layout.dock == crate::chat_dock::ChatDockView::Popup, "chatDockView": format!("{:?}", ui.layout.dock), "chatPlacement": format!("{:?}", ui.layout.chat), "appChatSlot": if ui.layout.chat == crate::layout::ChatPlacement::Slot { ui.active_app_chat_slot() } else { None },
             "locale": ui.locale, "labels": { "tasks": ui.t("nav.tasks"), "send": ui.t("probe.send") },
             "tab": ui.tab.legacy_index(), "events": ui.events, "workspace": ui.workspace,
         });
@@ -975,6 +974,7 @@ pub fn snapshot() -> String {
         value["appOpenButtonBounds"] = ui.view_bounds.app_open.snapshot();
         value["chatCloseButtonBounds"] = ui.view_bounds.chat_close.snapshot()["float-chat-close"].clone();
         value["chatNewButtonBounds"] = ui.view_bounds.chat_new.snapshot()["dock"].clone();
+        value["chatDockBounds"] = ui.view_bounds.chat_dock.snapshot();
         value["chatVisible"] = serde_json::json!(ui.chat_visible(cx));
         value["pullRequests"]=json!(ui.pull_requests.iter().map(|view|json!({"reference":view.state.reference,"pending":view.state.pending,"error":view.state.error,"tab":view.state.tab,"selectedFile":view.state.selected_file,"snapshot":view.state.snapshot,"discussions":view.discussions.snapshot(cx)})).collect::<Vec<_>>());
         value["prControls"]=ui.view_bounds.pull_request.snapshot();

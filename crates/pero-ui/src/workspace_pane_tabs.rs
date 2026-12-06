@@ -386,7 +386,7 @@ impl Workbench {
                     && if matches!(leaf.route(), Some(WorkspaceRoute::Content(WorkspaceItem::PullRequest(_)))) {
                         !self.layout.narrow && !self.chat_dock_visible()
                     } else {
-                        !self.preferences.layout.chat_open
+                        !self.chat_dock.view().is_open() && self.layout.chat != crate::layout::ChatPlacement::Minimized
                     },
                 |bar| {
                     let review = matches!(leaf.route(), Some(WorkspaceRoute::Content(WorkspaceItem::PullRequest(_))));

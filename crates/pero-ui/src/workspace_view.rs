@@ -124,114 +124,6 @@ impl Workbench {
         let _ = bounds;
     }
 
-    pub(crate) fn floating_app_chat(
-        &self,
-        viewport_width: f32,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let p = &pero_theme::UiAppearance::global(cx).palette.clone();
-        let width = (viewport_width - self.layout.sidebar_width - 24.).clamp(100., 480.);
-        let expanded = self.floating_chat_expanded;
-        let panel = self.chat.read(cx);
-        let rows = panel.composer.read(cx).value().lines().count().clamp(1, 3);
-        let attachment_rows = panel.attachments.len().div_ceil(3).min(3);
-        let compact_height = 100. + (rows - 1) as f32 * 22. + attachment_rows as f32 * 32.;
-        let height = (f32::from(window.viewport_size().height) - 100.)
-            .max(100.)
-            .min(if expanded { 560. } else { compact_height });
-        div()
-            .id("floating-app-chat")
-            .absolute()
-            .right(px(12.))
-            .bottom(px(12.))
-            .w(px(width))
-            .h(px(height))
-            .on_prepaint(|bounds, _, _| Self::publish_app_chat_overlay(Some(bounds)))
-            .flex()
-            .flex_col()
-            .bg(p.surface)
-            .border_1()
-            .border_color(p.border)
-            .rounded(px(8.))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .px(px(6.))
-                    .when(expanded, |el| el.border_b_1().border_color(p.border))
-                    .child(
-                        div()
-                            .flex_1()
-                            .text_size(
-                                pero_theme::UiAppearance::global(cx)
-                                    .text(pero_theme::TextRole::Body),
-                            )
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .when(expanded, |el| el.child(self.t("chat.panel_title"))),
-                    )
-                    .child(
-                        Button::new("float-chat-expand")
-                            .ghost()
-                            .small()
-                            .icon(Icon::default().path(if expanded {
-                                "icons/chevron-down.svg"
-                            } else {
-                                "icons/maximize.svg"
-                            }))
-                            .accessibility_label(self.t(if expanded {
-                                "chat.hide_messages"
-                            } else {
-                                "chat.show_messages"
-                            }))
-                            .tooltip(self.t(if expanded {
-                                "chat.hide_messages"
-                            } else {
-                                "chat.show_messages"
-                            }))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.floating_chat_expanded = !this.floating_chat_expanded;
-                                this.sync_follow(cx);
-                                cx.notify();
-                            })),
-                    )
-                    .child(
-                        Button::new("float-chat-dock")
-                            .ghost()
-                            .small()
-                            .icon(Icon::default().path("icons/panel-right-open.svg"))
-                            .accessibility_label(self.t("chat.dock"))
-                            .tooltip(self.t("chat.dock"))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.floating_chat = false;
-                                this.sync_follow(cx);
-                                cx.notify();
-                            })),
-                    )
-                    .child(
-                        Button::new("float-chat-close")
-                            .relative().child(self.view_bounds.chat_close.probe("float-chat-close".into()))
-                            .ghost()
-                            .small()
-                            .icon(Icon::default().path("icons/minus.svg"))
-                            .accessibility_label(self.t("chat.close_panel"))
-                            .tooltip(self.t("chat.close_panel"))
-                            .on_click(cx.listener(|this, _, _, cx| this.set_chat_dock(false, cx))),
-                    ),
-            )
-            .when(expanded, |el| {
-                el.child(
-                    div()
-                        .px(px(8.))
-                        .text_size(
-                            pero_theme::UiAppearance::global(cx).text(pero_theme::TextRole::Body),
-                        )
-                        .text_color(p.text_muted)
-                        .child(self.t("chat.float_covered")),
-                )
-            })
-            .child(self.chat.clone())
-    }
     pub(crate) fn record_task_selection(&mut self, task: Option<String>) {
         // A selected task stays on the project list. Opening a task tab would
         // leave the conversation and replace the list with a detail page.
@@ -476,36 +368,6 @@ impl Workbench {
                 .is_some_and(|layout| layout.conversation().is_some()))
     }
 
-    pub(crate) fn chat_dock_visible(&self) -> bool {
-        matches!(self.layout.chat, ChatPlacement::Dock | ChatPlacement::Float)
-    }
-
-    pub(crate) fn set_chat_dock(&mut self, open: bool, cx: &mut Context<Self>) {
-        // Reopening from a closed dock is an explicit ask (titlebar toggle, Ask AI,
-        // compose handoff). Keep the floating panel expanded so App controls that
-        // hide themselves for question mode are not left with a collapsed stub.
-        if open
-            && !self.preferences.layout.chat_open
-            && self.floating_chat
-            && matches!(self.navigation.current(), Some(WorkspaceItem::App { .. }))
-        {
-            self.floating_chat_expanded = true;
-        }
-        self.preferences.layout.chat_open = open;
-        self.save_preferences(self.preferences.clone(), cx);
-        // The close control belongs to the workbench, outside the App webview.
-        #[cfg(not(target_family = "wasm"))]
-        if !open {
-            if let Some(WorkspaceItem::App { name, panel }) = self.navigation.current() {
-                let key = (name.clone(), panel.clone());
-                if let Some(page) = self.native_app_pages.get(&key) {
-                    page.view.read(cx).send(json!({"type":"pero:app:event","event":"chat:closed"}), cx);
-                }
-            }
-        }
-        self.sync_follow(cx);
-    }
-
     /// Opens the companion dock on an ordinary thread. A project-agent session
     /// stays with the project instead of filling the dock.
     pub(crate) fn open_companion_chat(&mut self, cx: &mut Context<Self>) {
@@ -638,23 +500,7 @@ impl Workbench {
 
     pub(crate) fn content_tabs(&self, ruled: bool, cx: &mut Context<Self>) -> impl IntoElement {
         let p = &pero_theme::UiAppearance::global(cx).palette.clone();
-        let chat = self.chat.read(cx);
-        let attention = chat
-            .active_chat
-            .and_then(|index| chat.chats.get(index))
-            .and_then(|chat| {
-                if chat.permission.is_some() {
-                    Some("chat.permission")
-                } else if chat.error.is_some() {
-                    Some("chat.failed")
-                } else if chat.state == pero_chat_ui::session_state::SessionState::AuthRequired {
-                    Some("chat.signin")
-                } else if chat.busy() {
-                    Some("chat.thinking")
-                } else {
-                    None
-                }
-            });
+        let attention = self.chat_attention(cx);
         let chat_label = if let Some(attention) = attention {
             format!("{} · {}", self.t("chat.open_panel"), self.t(attention))
         } else {
@@ -729,34 +575,7 @@ impl Workbench {
                             .icon(Icon::default().path("icons/panel-right-open.svg"))
                             .label(chat_label)
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.set_chat_dock(!this.preferences.layout.chat_open, cx)
-                            })),
-                    )
-                },
-            )
-            .when(
-                cfg!(target_family = "wasm")
-                    && self.layout.chat == ChatPlacement::Dock
-                    && self
-                        .navigation
-                        .pane_layout()
-                        .is_none_or(|layout| layout.leaves().len() <= 1)
-                    && matches!(self.navigation.current(), Some(WorkspaceItem::App { .. })),
-                |el| {
-                    el.child(
-                        Button::new("workspace-chat-floating")
-                            .ghost()
-                            .small()
-                            .label(self.t(if self.floating_chat {
-                                "chat.dock"
-                            } else {
-                                "chat.float"
-                            }))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.floating_chat = !this.floating_chat;
-                                this.floating_chat_expanded = false;
-                                this.sync_follow(cx);
-                                cx.notify();
+                                this.set_chat_dock(!this.chat_dock.view().is_open(), cx)
                             })),
                     )
                 },

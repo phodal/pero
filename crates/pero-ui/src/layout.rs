@@ -1,4 +1,5 @@
 //! Pure display choices shared by the Workbench renderer and App surface.
+use crate::chat_dock::{ChatDock, ChatDockView, DockFit};
 use crate::workspace::{ConversationTab, WorkbenchPage, WorkspaceItem, WorkspaceRoute};
 use pero_contracts::workbench::LayoutPreferences;
 
@@ -6,8 +7,13 @@ use pero_contracts::workbench::LayoutPreferences;
 pub(crate) enum ChatPlacement {
     Hidden,
     Main,
+    /// Only the bottom trigger of a closed dock.
+    Minimized,
+    /// One row, two rows or the popup above the content.
+    Overlay,
     Dock,
-    Float,
+    /// The dock fills the content area.
+    Fullscreen,
     Slot,
 }
 
@@ -68,78 +74,111 @@ pub(crate) struct WorkspaceLayout {
     pub sidebar_width: f32,
     pub narrow: bool,
     pub chat: ChatPlacement,
+    /// The dock form this viewport paints. It may differ from the requested form.
+    pub dock: ChatDockView,
     pub chat_width: f32,
     pub content_visible: bool,
     pub embedded_surface_visible: bool,
 }
 
 impl WorkspaceLayout {
-    pub(crate) fn chat_placement(
-        route: &WorkspaceRoute,
-        tab: ConversationTab,
-        preferences: &LayoutPreferences,
-    ) -> ChatPlacement {
+    /// Pages whose content shares the conversation dock.
+    pub(crate) fn docks_chat(route: &WorkspaceRoute) -> bool {
         match route.page() {
-            WorkbenchPage::Conversation if tab == ConversationTab::Chat => ChatPlacement::Main,
-            WorkbenchPage::Tasks | WorkbenchPage::Document | WorkbenchPage::Web
-                if preferences.chat_open =>
-            {
-                ChatPlacement::Dock
-            }
-            WorkbenchPage::Apps
-                if preferences.chat_open
-                    && matches!(route, WorkspaceRoute::Content(WorkspaceItem::App { .. })) =>
-            {
-                ChatPlacement::Dock
-            }
-            _ => ChatPlacement::Hidden,
+            WorkbenchPage::Tasks | WorkbenchPage::Document | WorkbenchPage::Web => true,
+            WorkbenchPage::Apps => matches!(route, WorkspaceRoute::Content(WorkspaceItem::App { .. })),
+            _ => false,
         }
     }
 
+    pub(crate) fn chat_placement(
+        route: &WorkspaceRoute,
+        tab: ConversationTab,
+        dock: ChatDockView,
+    ) -> ChatPlacement {
+        if route.page() == WorkbenchPage::Conversation {
+            return if tab == ConversationTab::Chat { ChatPlacement::Main } else { ChatPlacement::Hidden };
+        }
+        if !Self::docks_chat(route) {
+            return ChatPlacement::Hidden;
+        }
+        match dock {
+            ChatDockView::Minimized => ChatPlacement::Minimized,
+            ChatDockView::SidePanel => ChatPlacement::Dock,
+            ChatDockView::Fullscreen => ChatPlacement::Fullscreen,
+            ChatDockView::SingleRow | ChatDockView::TwoRow | ChatDockView::Popup => ChatPlacement::Overlay,
+        }
+    }
+
+    /// Whether Workbench paint can sit above the visible content. A child above
+    /// the Workbench covers it unless Electron clips that child around the
+    /// published overlay bounds.
+    pub(crate) fn paints_above(covering: bool, stacking: SurfaceStacking) -> bool {
+        match stacking {
+            SurfaceStacking::Composited => true,
+            SurfaceStacking::AboveWorkbench => cfg!(target_family = "wasm") && !covering,
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn resolve(
         viewport_width: f32,
         route: &WorkspaceRoute,
         tab: ConversationTab,
         preferences: &LayoutPreferences,
+        dock: ChatDock,
         covered: bool,
         panes: Option<&pero_contracts::workspace_panes::PaneLayout>,
+        stacking: SurfaceStacking,
     ) -> Self {
         let sidebar_width = Self::sidebar_span(viewport_width, preferences.sidebar_width());
         let narrow = viewport_width < 1050.;
         let available = (viewport_width - sidebar_width).max(0.);
         let panes = panes.filter(|layout| layout.is_active(route));
         let chat_in_pane = panes.is_some_and(|layout| layout.conversation().is_some());
-        let chat = if chat_in_pane || (narrow && matches!(route,WorkspaceRoute::Content(WorkspaceItem::PullRequest(_) | WorkspaceItem::Web(_)))) {
-            ChatPlacement::Hidden
-        } else {
-            Self::chat_placement(route, tab, preferences)
+        let leaf_routes = panes.map(|layout| layout.leaves()).unwrap_or_default();
+        let shows = |embedded: fn(&WorkspaceItem) -> bool| {
+            matches!(route, WorkspaceRoute::Content(item) if embedded(item))
+                || leaf_routes.iter().any(|leaf| matches!(leaf.route(), Some(WorkspaceRoute::Content(item)) if embedded(item)))
+        };
+        let web_visible = shows(|item| matches!(item, WorkspaceItem::Web(_)));
+        let embedded = shows(|item| matches!(item, WorkspaceItem::App { .. } | WorkspaceItem::Web(_)));
+        // Electron clips App frames around an open overlay. A clipped App
+        // cannot be captured, so a closed dock leaves it whole.
+        let dock = dock.effective(DockFit {
+            side_panel: !narrow,
+            overlay: Self::paints_above(web_visible, stacking),
+        });
+        // A narrow review or page stays primary instead of giving the dock its width.
+        let review = matches!(route, WorkspaceRoute::Content(WorkspaceItem::PullRequest(_) | WorkspaceItem::Web(_)));
+        let chat = match Self::chat_placement(route, tab, dock) {
+            _ if chat_in_pane || (narrow && review && dock == ChatDockView::SidePanel) => ChatPlacement::Hidden,
+            ChatPlacement::Minimized if !Self::paints_above(embedded, stacking) => ChatPlacement::Hidden,
+            chat => chat,
         };
         let chat_width = if chat == ChatPlacement::Dock {
             Self::dock_width(available, narrow, preferences)
         } else {
             0.
         };
-        let content_visible = chat != ChatPlacement::Dock || !narrow;
-        let embedded_surface_visible = (matches!(
-            route,
-            WorkspaceRoute::Content(WorkspaceItem::App { .. } | WorkspaceItem::Web(_))
-        ) || panes.is_some_and(|layout| {
-            layout.leaves().iter().any(|leaf| {
-                matches!(
-                    leaf.route(),
-                    Some(WorkspaceRoute::Content(WorkspaceItem::App { .. } | WorkspaceItem::Web(_)))
-                )
-            })
-        })) && content_visible
+        let content_visible = !(chat == ChatPlacement::Dock && narrow) && chat != ChatPlacement::Fullscreen;
+        let embedded_surface_visible = embedded
+            && content_visible
             && !covered;
         Self {
             sidebar_width,
             narrow,
             chat,
+            dock,
             chat_width,
             content_visible,
             embedded_surface_visible,
         }
+    }
+
+    /// A placement that paints the shared conversation outside the Conversation page.
+    pub(crate) fn chat_docked(self) -> bool {
+        matches!(self.chat, ChatPlacement::Overlay | ChatPlacement::Dock | ChatPlacement::Fullscreen)
     }
 
     /// Saved sidebar width, narrowed when the viewport cannot keep 480px of content.
@@ -161,7 +200,7 @@ impl WorkspaceLayout {
     /// A project-agent thread belongs on the project. It does not become the
     /// companion dock beside a pull request. The saved dock preference stays.
     pub(crate) fn without_project_companion(mut self, project_conversation: bool) -> Self {
-        if project_conversation && self.chat == ChatPlacement::Dock {
+        if project_conversation && (self.chat_docked() || self.chat == ChatPlacement::Minimized) {
             self.chat = ChatPlacement::Hidden;
             self.chat_width = 0.;
             self.content_visible = true;
@@ -203,6 +242,23 @@ impl WorkspaceLayout {
 mod tests {
     use super::*;
 
+    use crate::chat_dock::{ChatDockEvent, DockPreference};
+
+    fn dock(open: bool) -> ChatDock {
+        ChatDock::new(open, DockPreference::Docked)
+    }
+
+    fn resolve(
+        viewport: f32,
+        route: &WorkspaceRoute,
+        tab: ConversationTab,
+        preferences: &LayoutPreferences,
+        dock: ChatDock,
+        covered: bool,
+    ) -> WorkspaceLayout {
+        WorkspaceLayout::resolve(viewport, route, tab, preferences, dock, covered, None, SurfaceStacking::Composited)
+    }
+
     #[test]
     fn shared_chat_mount_disables_the_dock_and_keeps_other_pane_surfaces_visible() {
         use pero_contracts::workspace_panes::{PaneLayout, SplitDirection};
@@ -217,8 +273,7 @@ mod tests {
             .split(first, SplitDirection::Right, chat, None)
             .unwrap();
         panes.focus(first);
-        let mut preferences = LayoutPreferences::default();
-        preferences.chat_open = true;
+        let preferences = LayoutPreferences::default();
         for (width, covered, visible) in [
             (800., false, true),
             (1488., false, true),
@@ -229,8 +284,10 @@ mod tests {
                 &app,
                 ConversationTab::Chat,
                 &preferences,
+                dock(true),
                 covered,
                 Some(&panes),
+                SurfaceStacking::Composited,
             );
             assert_eq!(layout.chat, ChatPlacement::Hidden);
             assert!(layout.content_visible);
@@ -240,7 +297,7 @@ mod tests {
 
     #[test]
     fn workspace_layout_follows_content_and_available_space_without_changing_preferences() {
-        use ChatPlacement::{Dock, Hidden, Main};
+        use ChatPlacement::{Dock, Fullscreen, Hidden, Main, Minimized, Overlay};
         use ConversationTab::{Chat, Logs};
         use WorkbenchPage::{Apps, Connections, Conversation, Tasks};
         use WorkspaceRoute::{Content, Page};
@@ -248,216 +305,47 @@ mod tests {
             name: "paper-agent".into(),
             panel: "main".into(),
         });
+        let document = Content(WorkspaceItem::Document {
+            origin: pero_contracts::content_origin::ContentOrigin::Conversation {
+                thread_id: "conversation".into(),
+            },
+            source: "code".into(),
+        });
+        let web = Content(WorkspaceItem::Web("https://example.com/".into()));
+        let side = dock(true);
+        let closed = dock(false);
+        let popup = ChatDock::new(true, DockPreference::Overlay);
+        let fullscreen = popup.apply(ChatDockEvent::ToggleFullscreen);
 
         // Expected columns: sidebar, narrow, chat placement, dock width,
         // center content visible, embedded surface visible.
-        for (name, viewport, route, tab, open, preferred_width, covered, expected) in [
-            (
-                "documents share the content dock without an App surface",
-                1488.,
-                Content(WorkspaceItem::Document {
-                    origin: pero_contracts::content_origin::ContentOrigin::Conversation {
-                        thread_id: "conversation".into(),
-                    },
-                    source: "code".into(),
-                }),
-                Chat,
-                true,
-                420.,
-                false,
-                (260., false, Dock, 420., true, false),
-            ),
-            (
-                "narrow document content gives the shared dock the available width",
-                1000.,
-                Content(WorkspaceItem::Document {
-                    origin: pero_contracts::content_origin::ContentOrigin::Conversation {
-                        thread_id: "conversation".into(),
-                    },
-                    source: "code".into(),
-                }),
-                Chat,
-                true,
-                420.,
-                false,
-                (260., true, Dock, 740., false, false),
-            ),
-            (
-                "Web and dock share the available viewport",
-                1488.,
-                Content(WorkspaceItem::Web("https://example.com/".into())),
-                Chat,
-                true,
-                420.,
-                false,
-                (260., false, Dock, 420., true, true),
-            ),
-            (
-                "a narrow Web view keeps the page primary",
-                1000.,
-                Content(WorkspaceItem::Web("https://example.com/".into())),
-                Chat,
-                true,
-                420.,
-                false,
-                (260., true, Hidden, 0., true, true),
-            ),
-            (
-                "closing the narrow dock reveals the retained Web engine",
-                1000.,
-                Content(WorkspaceItem::Web("https://example.com/".into())),
-                Chat,
-                false,
-                420.,
-                false,
-                (260., true, Hidden, 0., true, true),
-            ),
-            (
-                "an overlay hides the native Web child without hiding the dock",
-                1488.,
-                Content(WorkspaceItem::Web("https://example.com/".into())),
-                Chat,
-                true,
-                420.,
-                true,
-                (260., false, Dock, 420., true, false),
-            ),
-            (
-                "conversation chat stays in the main content area",
-                1488.,
-                Page(Conversation),
-                Chat,
-                false,
-                420.,
-                false,
-                (260., false, Main, 0., true, false),
-            ),
-            (
-                "conversation logs do not show the shared chat",
-                1488.,
-                Page(Conversation),
-                Logs,
-                true,
-                420.,
-                false,
-                (260., false, Hidden, 0., true, false),
-            ),
-            (
-                "task page opens the preferred dock",
-                1488.,
-                Page(Tasks),
-                Chat,
-                true,
-                420.,
-                false,
-                (260., false, Dock, 420., true, false),
-            ),
-            (
-                "task content respects a closed dock",
-                1488.,
-                Content(WorkspaceItem::Task("task".into())),
-                Chat,
-                false,
-                512.,
-                false,
-                (260., false, Hidden, 0., true, false),
-            ),
-            (
-                "project content shares the task dock policy",
-                1488.,
-                Content(WorkspaceItem::Project("project".into())),
-                Logs,
-                true,
-                512.,
-                false,
-                (260., false, Dock, 512., true, false),
-            ),
-            (
-                "App and chat remain visible together in a wide viewport",
-                1488.,
-                app.clone(),
-                Chat,
-                true,
-                640.,
-                false,
-                (260., false, Dock, 640., true, true),
-            ),
-            (
-                "closing the App dock reveals the App at narrow widths",
-                1000.,
-                app.clone(),
-                Chat,
-                false,
-                512.,
-                false,
-                (260., true, Hidden, 0., true, true),
-            ),
-            (
-                "narrow App chat replaces the App view without resizing its preference",
-                1049.,
-                app.clone(),
-                Chat,
-                true,
-                512.,
-                false,
-                (260., true, Dock, 789., false, false),
-            ),
-            (
-                "the dock fits the available proportion at the narrow breakpoint",
-                1050.,
-                app.clone(),
-                Chat,
-                true,
-                640.,
-                false,
-                (260., false, Dock, 434.5, true, true),
-            ),
-            (
-                "the sidebar uses its full width at the compact breakpoint",
-                1150.,
-                app.clone(),
-                Chat,
-                true,
-                640.,
-                false,
-                (260., false, Dock, 489.5, true, true),
-            ),
-            (
-                "an overlay hides the iframe while retaining the GPUI content and dock",
-                1488.,
-                app.clone(),
-                Chat,
-                true,
-                420.,
-                true,
-                (260., false, Dock, 420., true, false),
-            ),
-            (
-                "the App catalog has no active App surface or dock",
-                1488.,
-                Page(Apps),
-                Chat,
-                true,
-                420.,
-                false,
-                (260., false, Hidden, 0., true, false),
-            ),
-            (
-                "other pages do not inherit an open dock",
-                1488.,
-                Page(Connections),
-                Chat,
-                true,
-                420.,
-                false,
-                (260., false, Hidden, 0., true, false),
-            ),
+        for (name, viewport, route, tab, dock, preferred_width, covered, expected) in [
+            ("documents share the content dock without an App surface", 1488., document.clone(), Chat, side, 420., false, (260., false, Dock, 420., true, false)),
+            ("a narrow document floats the dock above its content", 1000., document.clone(), Chat, side, 420., false, (260., true, Overlay, 0., true, false)),
+            ("Web and dock share the available viewport", 1488., web.clone(), Chat, side, 420., false, (260., false, Dock, 420., true, true)),
+            ("a narrow Web view keeps the page under a floating dock", 1000., web.clone(), Chat, side, 420., false, (260., true, Overlay, 0., true, true)),
+            ("a closed narrow dock leaves its trigger over the retained Web engine", 1000., web.clone(), Chat, closed, 420., false, (260., true, Minimized, 0., true, true)),
+            ("an overlay hides the native Web child without hiding the dock", 1488., web.clone(), Chat, side, 420., true, (260., false, Dock, 420., true, false)),
+            ("conversation chat stays in the main content area", 1488., Page(Conversation), Chat, closed, 420., false, (260., false, Main, 0., true, false)),
+            ("conversation logs do not show the shared chat", 1488., Page(Conversation), Logs, side, 420., false, (260., false, Hidden, 0., true, false)),
+            ("task page opens the preferred dock", 1488., Page(Tasks), Chat, side, 420., false, (260., false, Dock, 420., true, false)),
+            ("task content keeps only the trigger of a closed dock", 1488., Content(WorkspaceItem::Task("task".into())), Chat, closed, 512., false, (260., false, Minimized, 0., true, false)),
+            ("project content shares the task dock policy", 1488., Content(WorkspaceItem::Project("project".into())), Logs, side, 512., false, (260., false, Dock, 512., true, false)),
+            ("App and chat remain visible together in a wide viewport", 1488., app.clone(), Chat, side, 640., false, (260., false, Dock, 640., true, true)),
+            ("a popup floats above the App", 1488., app.clone(), Chat, popup, 640., false, (260., false, Overlay, 0., true, true)),
+            ("fullscreen chat replaces the App and keeps the saved width", 1488., app.clone(), Chat, fullscreen, 640., false, (260., false, Fullscreen, 0., false, false)),
+            ("fullscreen chat fills a narrow document", 1000., document.clone(), Chat, fullscreen, 420., false, (260., true, Fullscreen, 0., false, false)),
+            ("closing the App dock reveals the App at narrow widths", 1000., app.clone(), Chat, closed, 512., false, (260., true, Minimized, 0., true, true)),
+            ("narrow App chat floats above the App without resizing its preference", 1049., app.clone(), Chat, side, 512., false, (260., true, Overlay, 0., true, true)),
+            ("the dock fits the available proportion at the narrow breakpoint", 1050., app.clone(), Chat, side, 640., false, (260., false, Dock, 434.5, true, true)),
+            ("the sidebar uses its full width at the compact breakpoint", 1150., app.clone(), Chat, side, 640., false, (260., false, Dock, 489.5, true, true)),
+            ("an overlay hides the iframe while retaining the GPUI content and dock", 1488., app.clone(), Chat, side, 420., true, (260., false, Dock, 420., true, false)),
+            ("the App catalog has no active App surface or dock", 1488., Page(Apps), Chat, side, 420., false, (260., false, Hidden, 0., true, false)),
+            ("other pages do not inherit an open dock", 1488., Page(Connections), Chat, side, 420., false, (260., false, Hidden, 0., true, false)),
         ] {
             let mut preferences = LayoutPreferences::default();
             preferences.resize_chat(preferred_width);
-            preferences.chat_open = open;
-            let layout =
-                WorkspaceLayout::resolve(viewport, &route, tab, &preferences, covered, None);
+            let layout = resolve(viewport, &route, tab, &preferences, dock, covered);
             assert_eq!(
                 (
                     layout.sidebar_width,
@@ -471,6 +359,29 @@ mod tests {
                 "{name}",
             );
             assert_eq!(preferences.chat_width(), preferred_width, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_child_above_the_workbench_keeps_the_dock_beside_it() {
+        let app = WorkspaceRoute::Content(WorkspaceItem::App { name: "fixture".into(), panel: "main".into() });
+        let popup = ChatDock::new(true, DockPreference::Overlay);
+        let layout = WorkspaceLayout::resolve(
+            1488., &app, ConversationTab::Chat, &LayoutPreferences::default(), popup, false, None, SurfaceStacking::AboveWorkbench,
+        );
+        assert_eq!((layout.chat, layout.dock, layout.chat_width), (ChatPlacement::Dock, ChatDockView::SidePanel, 420.));
+        assert_eq!(popup.view(), ChatDockView::Popup);
+        let closed = WorkspaceLayout::resolve(
+            1488., &app, ConversationTab::Chat, &LayoutPreferences::default(), dock(false), false, None, SurfaceStacking::AboveWorkbench,
+        );
+        assert_eq!(closed.chat, ChatPlacement::Hidden, "a closed dock leaves a covering App whole");
+        for (covering, stacking, fits) in [
+            (false, SurfaceStacking::Composited, true),
+            (true, SurfaceStacking::Composited, true),
+            (false, SurfaceStacking::AboveWorkbench, cfg!(target_family = "wasm")),
+            (true, SurfaceStacking::AboveWorkbench, false),
+        ] {
+            assert_eq!(WorkspaceLayout::paints_above(covering, stacking), fits, "{covering} {stacking:?}");
         }
     }
 
@@ -507,9 +418,8 @@ mod tests {
             panel: "main".into(),
         });
         let mut preferences = LayoutPreferences::default();
-        preferences.chat_open = true;
         preferences.resize_chat(420.);
-        let open = WorkspaceLayout::resolve(1488., &app, Chat, &preferences, false, None);
+        let open = resolve(1488., &app, Chat, &preferences, dock(true), false);
         let hidden = open.hide_sidebar(1488., &preferences);
         assert_eq!(open.sidebar_width, 260.);
         assert_eq!(hidden.sidebar_width, SIDEBAR_RAIL);
@@ -518,7 +428,8 @@ mod tests {
         assert!(hidden.content_visible);
         assert_eq!(preferences.chat_width(), 420.);
 
-        let narrow = WorkspaceLayout::resolve(1000., &app, Chat, &preferences, false, None);
+        // Without overlays, a narrow dock takes the content width instead of floating.
+        let narrow = WorkspaceLayout::resolve(1000., &app, Chat, &preferences, dock(true), false, None, SurfaceStacking::AboveWorkbench);
         let narrow_hidden = narrow.hide_sidebar(1000., &preferences);
         assert_eq!(narrow.chat_width, 740.);
         assert_eq!(narrow_hidden.sidebar_width, SIDEBAR_RAIL);
@@ -526,14 +437,7 @@ mod tests {
         assert!(narrow_hidden.narrow);
         assert!(!narrow_hidden.content_visible);
 
-        let conversation = WorkspaceLayout::resolve(
-            1488.,
-            &Page(Conversation),
-            Chat,
-            &LayoutPreferences::default(),
-            false,
-            None,
-        );
+        let conversation = resolve(1488., &Page(Conversation), Chat, &LayoutPreferences::default(), dock(false), false);
         let conversation_hidden = conversation.hide_sidebar(1488., &LayoutPreferences::default());
         assert_eq!(conversation.chat, Main);
         assert_eq!(conversation_hidden.sidebar_width, SIDEBAR_RAIL);
@@ -543,12 +447,11 @@ mod tests {
     #[test]
     fn narrow_pull_request_keeps_the_review_visible_without_changing_saved_chat_preferences() {
         let route=WorkspaceRoute::Content(WorkspaceItem::PullRequest("https://github.com/phodal/pero/pull/164".to_owned().try_into().unwrap()));
-        let mut preferences=LayoutPreferences::default();preferences.chat_open=true;
-        for (width,chat) in [(920.,ChatPlacement::Hidden),(1488.,ChatPlacement::Dock)] {
-            let layout=WorkspaceLayout::resolve(width,&route,ConversationTab::Chat,&preferences,false,None);
+        let preferences=LayoutPreferences::default();
+        for (width,stacking,chat) in [(920.,SurfaceStacking::Composited,ChatPlacement::Overlay),(920.,SurfaceStacking::AboveWorkbench,ChatPlacement::Hidden),(1488.,SurfaceStacking::Composited,ChatPlacement::Dock)] {
+            let layout=WorkspaceLayout::resolve(width,&route,ConversationTab::Chat,&preferences,dock(true),false,None,stacking);
             assert!(layout.content_visible);assert_eq!(layout.chat,chat);
         }
-        assert!(preferences.chat_open);
     }
 
     #[test]
@@ -559,30 +462,16 @@ mod tests {
                 .try_into()
                 .unwrap(),
         ));
-        let mut preferences = LayoutPreferences::default();
-        preferences.chat_open = true;
-        let project = WorkspaceLayout::resolve(
-            1488.,
-            &route,
-            ConversationTab::Chat,
-            &preferences,
-            false,
-            None,
-        )
-        .without_project_companion(true);
-        assert_eq!(project.chat, ChatPlacement::Hidden);
-        assert_eq!(project.chat_width, 0.);
-        assert!(project.content_visible);
-        assert!(preferences.chat_open);
-        let ordinary = WorkspaceLayout::resolve(
-            1488.,
-            &route,
-            ConversationTab::Chat,
-            &preferences,
-            false,
-            None,
-        )
-        .without_project_companion(false);
+        let preferences = LayoutPreferences::default();
+        for open in [dock(true), dock(false), ChatDock::new(true, DockPreference::Overlay)] {
+            let project = resolve(1488., &route, ConversationTab::Chat, &preferences, open, false)
+                .without_project_companion(true);
+            assert_eq!(project.chat, ChatPlacement::Hidden);
+            assert_eq!(project.chat_width, 0.);
+            assert!(project.content_visible);
+        }
+        let ordinary = resolve(1488., &route, ConversationTab::Chat, &preferences, dock(true), false)
+            .without_project_companion(false);
         assert_eq!(ordinary.chat, ChatPlacement::Dock);
         assert!(ordinary.content_visible);
     }

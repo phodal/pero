@@ -876,11 +876,8 @@ impl crate::app::Workbench {
         if !self.apps.contains_panel(&app, &panel) {
             return;
         }
-        // Dock the float so the App is visible, the same way a side chat
-        // reveals the file it just opened.
-        if self.floating_chat {
-            self.floating_chat = false;
-        }
+        // The opened App is shown, not left behind a conversation that fills the window.
+        self.apply_chat_dock(crate::chat_dock::ChatDockEvent::Escape, cx);
         if let Some(location) = paper_location {
             self.open_workspace_link(
                 &format!("pero-app-location://{app}/{panel}/{location}"),

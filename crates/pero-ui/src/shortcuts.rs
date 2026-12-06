@@ -189,7 +189,7 @@ impl Workbench {
             }))
             .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| this.toggle_sidebar(cx)))
             .on_action(cx.listener(|this, _: &ToggleChat, _, cx| {
-                this.set_chat_dock(!this.preferences.layout.chat_open, cx)
+                this.set_chat_dock(!this.chat_dock.view().is_open(), cx)
             }))
             .on_action(
                 cx.listener(|this, _: &ToggleTerminal, window, cx| {
