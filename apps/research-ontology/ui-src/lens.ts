@@ -434,6 +434,8 @@ export function mountLens({cy, section, controls, host, dial, loupe, reading, on
   /*
    * A draw made only of `onFrame`'s repaints changes a sheet's capture only where a repainted element lies under it.
    * Anything else, and a draw no event explains (cytoscape refining its textures, an image decoding), re-captures both.
+   * The glass draws here at once, even while its own frames run: those come before cytoscape's in each frame, so a
+   * zoom or pan stepped in cytoscape's would otherwise leave the loupe a frame behind the graph it rings.
    * A render can also move the focused node (a new layout), so the loupe gets a frame to glide after it.
    */
   const rendered = () => {
@@ -444,7 +446,9 @@ export function mountLens({cy, section, controls, host, dial, loupe, reading, on
     }
     repainted = [];
     elsewhere = false;
-    if (!frameId && (stale.zoom || stale.loupe)) { draw(); if (focus) wake(); }
+    if (!stale.zoom && !stale.loupe) return;
+    draw();
+    if (!frameId && focus) wake();
   };
   const visibility = () => { if (document.hidden) sleep(); else wake(); };
   const restyle = () => { theme = readTheme(); stale.zoom = stale.loupe = true; draw(); wake(); };

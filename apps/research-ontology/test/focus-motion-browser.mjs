@@ -67,8 +67,25 @@ test('the focus loupe follows keyboard and pointer focus over the one focused ta
   await page.locator('[data-graph]').evaluate(container => container._cyreg.cy.panBy({ x: 60, y: -20 }));
   await expect.poll(() => loupeGap(page)).toBeLessThan(1);
   await expect.poll(() => covered(page)).toEqual([]);
+  /* Every painted frame of the zoom spring, sampled after the frame's callbacks have all run, keeps the ring on the tag. */
+  const start = await page.locator('[data-graph]').evaluate(container => {
+    const cy = container._cyreg.cy, channel = new MessageChannel();
+    window.__zoomed = [];
+    channel.port1.onmessage = () => {
+      const node = cy.nodes('.focused'), ring = document.querySelector('.ontology-loupe-ring').getBoundingClientRect();
+      const stage = container.getBoundingClientRect(), at = node.renderedPosition();
+      window.__zoomed.push({ zoom: cy.zoom(), gap: Math.hypot(ring.left + ring.width / 2 - stage.left - at.x, ring.top + ring.height / 2 - stage.top - at.y) });
+      if (window.__zoomed.length < 90) requestAnimationFrame(() => channel.port2.postMessage(0));
+    };
+    requestAnimationFrame(() => channel.port2.postMessage(0));
+    return cy.zoom();
+  });
   await page.getByRole('button', { name: '放大' }).click();
-  await expect.poll(() => loupeGap(page)).toBeLessThan(1);
+  await expect.poll(() => page.evaluate(() => window.__zoomed.length), { timeout: 10_000 }).toBe(90);
+  const zoomed = await page.evaluate(() => window.__zoomed), end = zoomed.at(-1).zoom;
+  const between = zoomed.filter(frame => Math.abs(frame.zoom - start) > 1e-3 && Math.abs(frame.zoom - end) > 1e-3);
+  assert.ok(Math.abs(end - start * 1.2) < 1e-3 && between.length >= 5, `frames sampled mid-zoom: ${JSON.stringify(zoomed.map(frame => frame.zoom))}`);
+  assert.deepEqual(zoomed.filter(frame => frame.gap >= 1), [], 'the ring stays centred on the tag through the zoom');
   await expect.poll(() => covered(page)).toEqual([]);
   await expect(status).toHaveText('Graph Transformer：6 条关系，7 条证据');
 
