@@ -38,6 +38,11 @@ class AddEvidence:
 
 
 @dataclass(frozen=True)
+class AddExperiment:
+    attrs: dict
+
+
+@dataclass(frozen=True)
 class AddFinding:
     identity: str
     claim: str
@@ -190,6 +195,9 @@ def apply_operations(original, operations):
             continue
         if isinstance(operation, AddEvidence):
             blocks.append({'type': 'evidence', 'attrs': operation.attrs})
+            continue
+        if isinstance(operation, AddExperiment):
+            blocks.append({'type': 'experiment', 'attrs': operation.attrs})
             continue
         if isinstance(operation, AddFinding):
             for identity in operation.evidence:
