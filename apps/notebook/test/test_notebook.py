@@ -61,6 +61,34 @@ class NotebookTest(unittest.TestCase):
                     SharedFinding.parse({**data, **changes}).save(store, entry.identity)
             self.assertEqual(store.read(entry.identity).revision, 3)
 
+    def test_checked_attempt_pins_experiment_and_replays_without_a_second_finding(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = EntryStore(directory)
+            entry = store.create(NotebookDocument.parse(document()))
+            digest = 'b' * 64
+            data = {'entryId': entry.identity, 'baseRevision': 1, 'actor': 'client-A',
+                    'requestId': '1368e902-e332-4846-a865-afe8eeab440c', 'claim': 'Voltage fell',
+                    'limitations': 'Numerical check: failed. No result curve is cited.', 'label': 'check:failed',
+                    'source': {'app': 'control-plane', 'kind': 'campaign-evidence', 'id': 'campaign/0',
+                               'version': digest, 'locator': 'https://client.example/evidence/0'},
+                    'experiment': {'label': 'c20-t308', 'source': {
+                        'app': 'control-plane', 'kind': 'campaign-attempt', 'id': 'campaign/0',
+                        'version': 'c' * 64, 'locator': 'https://client.example/evidence/0'}}}
+            submitted = SharedFinding.parse(data)
+            receipt = submitted.save(store, entry.identity)
+            stored = store.read(entry.identity)
+            finding = stored.document.block(receipt['findingId'])
+            self.assertEqual(finding['attrs']['evidenceIds'], [receipt['experimentId'], receipt['evidenceId']])
+            self.assertEqual(stored.document.block(receipt['evidenceId'])['attrs']['source']['kind'], 'campaign-evidence')
+            self.assertEqual(stored.document.block(receipt['experimentId'])['type'], 'experiment')
+            store.commit(entry.identity, 2, lambda draft: draft)
+            self.assertEqual(submitted.save(EntryStore(directory), entry.identity), receipt)
+            self.assertEqual(len([node for node in store.read(entry.identity).document.nodes() if node['type'] == 'finding']), 1)
+            with self.assertRaises(RevisionConflict):
+                SharedFinding.parse({**data, 'claim': 'A different conclusion'}).save(store, entry.identity)
+            with self.assertRaises(ValueError):
+                SharedFinding.parse({**data, 'source': {**data['source'], 'kind': 'run-artifact-file', 'version': 'sha256:' + digest}}).save(store, entry.identity)
+
     def test_revisions_survive_reopen_and_competing_saves_have_one_winner(self):
         with tempfile.TemporaryDirectory() as directory:
             store = EntryStore(directory)

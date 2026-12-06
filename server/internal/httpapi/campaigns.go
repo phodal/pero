@@ -39,6 +39,8 @@ func (a *API) registerCampaigns(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+base+"/{campaign}/retry", a.retryCampaignTrial)
 	mux.HandleFunc("POST "+base+"/{campaign}/review", a.reviewCampaign)
 	mux.HandleFunc("GET "+base+"/{campaign}/evidence/{index}", a.readCampaignEvidence)
+	mux.HandleFunc("GET "+base+"/{campaign}/evidence/{index}/notebook", a.readCampaignNotebook)
+	mux.HandleFunc("POST "+base+"/{campaign}/evidence/{index}/notebook", a.saveCampaignNotebook)
 	const runner = "/api/client/v1/campaign-runtime/{campaign}"
 	mux.HandleFunc("POST "+runner+"/trials/{index}/{action}", a.campaignTrial)
 	mux.HandleFunc("PUT "+runner+"/result", a.campaignResult)

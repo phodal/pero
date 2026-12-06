@@ -34,6 +34,13 @@ const sharedSourceRead = z.discriminatedUnion('kind', [
 ]);
 const campaignID = z.string().regex(/^[A-Za-z0-9_-]{1,96}$/);
 const campaignDigest = z.string().regex(/^[a-f0-9]{64}$/);
+const notebookFinding = z.strictObject({
+  expectedEntry: z.string().regex(/^[a-f0-9]{32}$/),
+  baseRevision: z.number().int().positive(),
+  requestId: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/),
+  claim: z.string().min(1).max(4000),
+  limitations: z.string().max(4000),
+});
 const campaignRequest = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('list'), target: sourceTarget }),
   z.strictObject({ kind: z.literal('read'), target: sourceTarget, id: campaignID }),
@@ -41,6 +48,8 @@ const campaignRequest = z.discriminatedUnion('kind', [
     gate_id: campaignID, plan_digest: campaignDigest, evidence_digest: campaignDigest,
     choice: z.enum(['approve', 'reject']),
   }) }),
+  z.strictObject({ kind: z.literal('notebook-preview'), target: sourceTarget, id: campaignID, index: z.union([z.literal(0), z.literal(1)]) }),
+  z.strictObject({ kind: z.literal('notebook-save'), target: sourceTarget, id: campaignID, index: z.union([z.literal(0), z.literal(1)]), finding: notebookFinding }),
 ]);
 const ajv = new Ajv2020({ strict: false, allErrors: true });
 ajv.addSchema(schema);
@@ -254,6 +263,10 @@ export class RemoteAdapter {
     const path = await this.sharedProjectRoute(request.target) + '/campaigns';
     if (request.kind === 'list') return this.request(path);
     if (request.kind === 'read') return this.request(`${path}/${request.id}`);
+    if (request.kind === 'notebook-preview') return this.request(`${path}/${request.id}/evidence/${request.index}/notebook`);
+    if (request.kind === 'notebook-save') {
+      return this.request(`${path}/${request.id}/evidence/${request.index}/notebook`, 'POST', request.finding, request.finding.requestId);
+    }
     const { decision } = request;
     return this.request(`${path}/${request.id}/review`, 'POST', decision, `desktop-${decision.gate_id}-${decision.choice}`);
   }
