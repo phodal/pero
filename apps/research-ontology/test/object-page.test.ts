@@ -17,7 +17,7 @@ test('a dataset location shows its object once a later snapshot aligns it', () =
   strictEqual(objectPageKey(null, [owned('obj-aligned', 'data', 'dataset', dataset)]), null);
 });
 
-test('only a completed alignment opens its object page', () => {
+test('only a completed alignment at the same location opens its object page', () => {
   const prior = owned('obj-prior', 'data', 'dataset', dataset);
   const created = {...prior, id: 'obj-created'};
   const knowledge = (objects: OntologyObject[]): Knowledge => ({
@@ -26,10 +26,12 @@ test('only a completed alignment opens its object page', () => {
   });
   const existing = {kind: 'existing', objectId: 'obj-prior'} as const;
   const fresh = {kind: 'new', label: 'Measurements', owner: null} as const;
-  strictEqual(alignedObjectKey(existing, [prior], null), null);
-  strictEqual(alignedObjectKey(fresh, [prior], null), null);
-  deepStrictEqual(alignedObjectKey(existing, [prior], knowledge([prior])), {kind: 'object', id: 'obj-prior'});
-  deepStrictEqual(alignedObjectKey(fresh, [prior], knowledge([prior, created])), {kind: 'object', id: 'obj-created'});
+  strictEqual(alignedObjectKey(existing, [prior], null, 1, 1), null);
+  strictEqual(alignedObjectKey(fresh, [prior], null, 1, 1), null);
+  deepStrictEqual(alignedObjectKey(existing, [prior], knowledge([prior]), 1, 1), {kind: 'object', id: 'obj-prior'});
+  deepStrictEqual(alignedObjectKey(fresh, [prior], knowledge([prior, created]), 1, 1), {kind: 'object', id: 'obj-created'});
+  strictEqual(alignedObjectKey(existing, [prior], knowledge([prior]), 1, 2), null);
+  strictEqual(alignedObjectKey(fresh, [prior], knowledge([prior, created]), 1, 2), null);
 });
 
 test('each end of a self-relation has its own align and unlink label', () => {

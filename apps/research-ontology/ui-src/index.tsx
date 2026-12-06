@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { requestAppShell, useAppContext, useAppI18n } from '@pero/app-sdk';
 import {
   AppBar, Button, EmptyIllustration, EmptyState, Feedback, Icon, IconButton, LoadingSkeleton, SkeletonBlock, SkeletonText,
@@ -67,7 +67,9 @@ function OntologyWorkspace({ location }: { location: Location }) {
     return () => { current = false; };
   }, [active, projectId, refreshes]);
 
+  const locationSequence = useRef(location.sequence);
   useEffect(() => {
+    locationSequence.current = location.sequence;
     if (!location.dataset) return;
     setView('object');
     setObjectKey(null);
@@ -94,8 +96,9 @@ function OntologyWorkspace({ location }: { location: Location }) {
     failure(await mutate({ operation: 'unlink', assertionId, end, reason }));
   async function align(ends: { assertionId: string; end: End }[], target: AlignTarget, reason: string) {
     const before = knowledge?.objects ?? [];
+    const started = locationSequence.current;
     const result = await mutate({ operation: 'align', ends, target, reason });
-    const key = alignedObjectKey(target, before, 'knowledge' in result ? result.knowledge : null);
+    const key = alignedObjectKey(target, before, 'knowledge' in result ? result.knowledge : null, started, locationSequence.current);
     if (key) setObjectKey(key);
     return failure(result);
   }

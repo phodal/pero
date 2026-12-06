@@ -271,9 +271,13 @@ export function objectPageKey(chosen: ObjectKey | null, objects: OntologyObject[
 /**
  * The object page to open after an alignment. A failed alignment (`null`) opens nothing, so the
  * dialog, the selected references and the entered reason stay where the person left them.
+ * An alignment that finishes after the App location changed opens nothing either, so the new
+ * location keeps its own object page.
  */
-export function alignedObjectKey(target: AlignTarget, before: OntologyObject[], result: Knowledge | null): ObjectKey | null {
-  if (!result) return null;
+export function alignedObjectKey(
+  target: AlignTarget, before: OntologyObject[], result: Knowledge | null, startSequence: number, currentSequence: number,
+): ObjectKey | null {
+  if (!result || startSequence !== currentSequence) return null;
   const known = new Set(before.map(object => object.id));
   const id = target.kind === 'existing' ? target.objectId : result.objects.find(object => !known.has(object.id))?.id;
   return id ? {kind: 'object', id} : null;
