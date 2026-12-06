@@ -285,7 +285,7 @@ export class DesktopApps {
         if (request.method !== 'POST') return new Response('Method refused', { status: 405 });
         if (request.headers.get('Content-Type') !== 'application/json') return new Response('Expected a JSON request', { status: 415 });
         const body = await request.text();
-        if (Buffer.byteLength(body) > 4096) return new Response('Request too large', { status: 413 });
+        if (Buffer.byteLength(body) > 16384) return new Response('Request too large', { status: 413 });
         let input: unknown;
         try { input = JSON.parse(body); }
         catch { return new Response('Invalid request', { status: 400 }); }
