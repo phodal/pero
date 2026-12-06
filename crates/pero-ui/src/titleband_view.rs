@@ -631,7 +631,7 @@ impl Workbench {
                         }))
                         .into_any_element(),
                 ),
-                Action::ChatMenu { float, fullscreen } => painted.push(self.chat_menu(*float, *fullscreen, cx)),
+                Action::ChatMenu { float, fullscreen } => painted.push(self.titleband_chat_menu(*float, *fullscreen, cx)),
                 Action::App { id, label, icon } => {
                     let element_id = SharedString::from(format!("titleband-app-{id}"));
                     let id_owned = id.clone();
@@ -666,16 +666,9 @@ impl Workbench {
         painted
     }
 
-    /// The docked conversation's session actions, kept behind one button.
-    fn chat_menu(&self, float: bool, fullscreen: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn titleband_chat_menu(&self, float: bool, fullscreen: bool, cx: &mut Context<Self>) -> AnyElement {
         use crate::chat_dock::ChatDockEvent;
-        use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
-        type Run = fn(&mut Workbench, &mut Window, &mut Context<Workbench>);
-        let mut entries: Vec<Option<(String, UiIcon, Run)>> = vec![Some((self.t("chat.new").into(), UiIcon::Plus, |this, window, cx| {
-            let composer = this.chat.read(cx).composer.clone();
-            this.chat.update(cx, |chat, cx| chat.new_chat(cx));
-            composer.update(cx, |input, cx| input.focus(window, cx));
-        }))];
+        let mut entries = vec![Some(self.new_chat_entry())];
         if float {
             entries.push(Some((self.t("chat.float").into(), UiIcon::PanelBottom, |this, _, cx| {
                 this.apply_chat_dock(ChatDockEvent::ToggleSidePanel, cx);
@@ -693,28 +686,7 @@ impl Workbench {
         entries.push(Some((self.t("chat.close_panel").into(), UiIcon::PanelRightClose, |this, _, cx| {
             this.set_chat_dock(false, cx);
         })));
-        let workbench = cx.entity().downgrade();
-        let label = self.t("chat.actions");
-        pero_theme::ghost_icon_button("titleband-chat-menu", pero_theme::Chrome::from_app(cx), cx)
-            .relative()
-            .child(self.view_bounds.chat_new.probe("dock".into()))
-            .icon(Icon::default().path("icons/dots.svg"))
-            .tooltip(label)
-            .accessibility_label(label)
-            .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
-                entries.iter().fold(menu.min_w(px(200.)), |menu, entry| match entry.clone() {
-                    None => menu.separator(),
-                    Some((label, icon, run)) => {
-                        let workbench = workbench.clone();
-                        menu.item(PopupMenuItem::new(label).icon(Icon::default().path(icon.path())).on_click(
-                            move |_, window, cx| {
-                                let _ = workbench.update(cx, |this, cx| run(this, window, cx));
-                            },
-                        ))
-                    }
-                })
-            })
-            .into_any_element()
+        self.chat_menu("titleband-chat-menu", entries, cx)
     }
 
     fn retry_focused_app(&mut self, cx: &mut Context<Self>) {

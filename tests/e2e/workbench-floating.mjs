@@ -39,6 +39,12 @@ const clickBounds = async read => {
 };
 const clickComposer = () => clickBounds(snapshot => snapshot.composerBounds?.input);
 const openChat = () => clickBounds(snapshot => snapshot.chatDockBounds?.['titleband-chat-open']);
+// Popup menu entries: new chat, side panel (wide windows), fullscreen, full page.
+const chooseDockMenu = async position => {
+  await clickBounds(snapshot => snapshot.chatDockBounds?.['chat-dock-menu']);
+  for (let step = 0; step < position; step++) await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+};
 const minimizeChat = () => clickBounds(snapshot => snapshot.chatDockBounds?.['float-chat-close']);
 const turns = async () => {
   try { return (await readFile(capture, 'utf8')).trim().split('\n').filter(Boolean).map(JSON.parse); }
@@ -197,7 +203,7 @@ try {
   await expect.poll(() => page.locator('iframe[title="virtual-cell"]').getAttribute('data-pero-chat-covered')).toBe('true');
   await screenshot('floating-popup');
   // Fullscreen replaces the App; Esc returns to the popup.
-  await clickBounds(snapshot => snapshot.chatDockBounds?.['chat-dock-fullscreen']);
+  await chooseDockMenu(3);
   await expect.poll(async () => (await state()).chatPlacement).toBe('Fullscreen');
   await screenshot('floating-fullscreen');
   await clickComposer();

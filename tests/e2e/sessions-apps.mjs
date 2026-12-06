@@ -100,7 +100,11 @@ try {
   await expect.poll(async () => (await state()).chatDockView).toBe('SingleRow');
   await clickDock('float-chat-expand');
   await expect.poll(async () => (await state()).floatingChatExpanded).toBe(true);
-  await clickDock('float-chat-dock');
+  // The popup menu lists new chat, then the side panel.
+  await clickDock('chat-dock-menu');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
   await expect.poll(async () => (await state()).floatingChat).toBe(false);
   const beforeDockNew = await state();
   const oldDockChat = beforeDockNew.chats[beforeDockNew.activeChat];
