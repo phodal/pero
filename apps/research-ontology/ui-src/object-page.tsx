@@ -174,6 +174,7 @@ function History({ page, t, locale }: { page: ObjectPage; t: Translate; locale: 
       <span><strong>{t('actorLocalProfile')}</strong> {verb(record)} <em>{subject(record)}</em></span>
       <time dateTime={new Date(record.atMs).toISOString()}>{time.format(record.atMs)}</time>
       <p>{record.reason}</p>
+      {record.invalid && <Feedback kind="warning" className="ontology-history-invalid">{t('historyInvalid', {error: record.invalid})}</Feedback>}
     </li>)}
     {legacy.map(row => <li key={'legacy:' + row.id}>
       <span><em>{summary(row, t)}</em></span>

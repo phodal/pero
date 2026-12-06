@@ -238,6 +238,7 @@
 .ontology-history li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--pero-spacing-3); }
 .ontology-history time { color: var(--pero-text-muted); font-size: var(--pero-font-caption); }
 .ontology-history p { grid-column: 1 / -1; margin: var(--pero-spacing-1) 0 0; }
+.ontology-history .ontology-history-invalid { grid-column: 1 / -1; margin-block-start: var(--pero-spacing-1); }
 .ontology-align-references { display: grid; gap: var(--pero-spacing-2); margin: 0 0 var(--pero-spacing-3); padding: 0; border: 0; }
 .ontology-align-references legend { margin-block-end: var(--pero-spacing-2); font-weight: 650; }
 .ontology-align-references label, .pero-ui-dialog-body [role=radiogroup] label { display: flex; align-items: center; gap: var(--pero-spacing-2); }

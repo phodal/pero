@@ -104,6 +104,11 @@ export const messages = {
   historyCreate: { en: 'created this object for the {end} of', zh: '为以下断言的{end}新建了对象' },
   historyMerge: { en: 'merged the {end} into an object for', zh: '将以下断言的{end}合并到对象' },
   historyUnlink: { en: 'unlinked the {end} of', zh: '解除了以下断言{end}的对齐' },
+  historyInvalid: { en: 'Not applied: {error}', zh: '未生效：{error}' },
+  invalidRecords: {
+    en: '{count} saved review records do not fit this Project’s log and were not applied. The file may have been edited outside Pero.',
+    zh: '有 {count} 条已保存的审核记录与此项目的记录不符，未生效。该文件可能在 Pero 之外被修改。',
+  },
   historyLegacy: { en: '{decision} before review records were kept; actor, time and reason were not recorded', zh: '{decision}（在保留审核记录之前，未记录操作人、时间与理由）' },
   subject: { en: 'subject', zh: '主语' },
   objectEnd: { en: 'object', zh: '宾语' },
@@ -154,9 +159,11 @@ export type OwnerRef = { app: string; kind: string; id: string; revision: string
 export type OntologyObject = { id: string; conceptType: string; label: string; owner?: OwnerRef };
 export type Relation = { predicate: string; domain: string[]; range: string[]; sameType: boolean };
 export type Ontology = { version: number; classes: string[]; relations: Relation[] };
+/** A saved log record the Host fold could not apply; it changed nothing. */
+export type InvalidRecord = { index: number; assertionId: string; error: string };
 export type Knowledge = {
   project: { id: string; title: string }; assertions: Assertion[]; ontology: Ontology;
-  objects: OntologyObject[]; revision: number;
+  objects: OntologyObject[]; invalidRecords: InvalidRecord[]; revision: number;
 };
 export type ReviewSummary = { needsReview: number; accepted: number; rejected: number };
 export type Neighbor = { endpoint: Endpoint; evidenceCount: number; review: ReviewSummary };
@@ -166,6 +173,7 @@ export type ReviewAction =
   | { kind: 'link'; end: End; objectId: string; created: boolean }
   | { kind: 'unlink'; end: End; objectId: string };
 export type ReviewRecord = { assertionId: string; action: ReviewAction; actor: { kind: 'local_profile' }; atMs: number; reason: string };
+export type HistoryEntry = ReviewRecord & { invalid?: string };
 export type OwnerView = {
   reference: OwnerRef; linkedRevision: string | null; location: string | null; name: string | null;
   sha256: string | null; availability: 'present' | 'missing' | 'changed' | null; archived: boolean; error: string | null;
@@ -173,7 +181,7 @@ export type OwnerView = {
 export type ObjectPage = {
   key: ObjectKey; label: string; conceptType: string; identity: IdentityStatus; object: OntologyObject | null;
   review: ReviewSummary; candidates: { object: OntologyObject; sameName: boolean }[];
-  outgoing: PredicateGroup[]; incoming: PredicateGroup[]; references: Assertion[]; history: ReviewRecord[];
+  outgoing: PredicateGroup[]; incoming: PredicateGroup[]; references: Assertion[]; history: HistoryEntry[];
   owner: OwnerView | null; ownerChoices: OwnerView[];
 };
 export type AlignTarget = { kind: 'existing'; objectId: string } | { kind: 'new'; label: string; owner: { app: string; kind: string; id: string } | null };

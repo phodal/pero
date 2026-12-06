@@ -181,7 +181,15 @@ Each record holds the action, the local profile, the time and a required
 reason. One fold derives the current decision and links: an assertion is
 accepted or rejected once, a revert appends a record, and an unlink precedes
 a new link. Repeating the current decision, as a double click or a retry
-does, succeeds and appends nothing; a different decision needs a revert. Assertions are never rewritten. A v1 file keeps its `decision`
+does, succeeds and appends nothing; a different decision needs a revert.
+Every write passes the fold's own transition step, so Pero never saves a
+record the fold cannot apply. A record in an edited or damaged file that
+names an unknown assertion or object, links an object of another concept
+type, or makes an impossible transition changes no state. The fold reports
+it by log position. The view lists these records, the App shows a warning
+and the object page marks each one in its history. Saving keeps them in the
+file. A file that does not parse is reported as an error and is never
+rewritten. Assertions are never rewritten. A v1 file keeps its `decision`
 field as the seed of that fold, and its labels read as unaligned names.
 
 The object page reads owner attributes from the owner App only while the

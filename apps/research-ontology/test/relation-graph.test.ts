@@ -56,7 +56,7 @@ test('an end resolves to an object page key on either side', () => {
 test('an older snapshot cannot erase a completed review', () => {
   const previous: Knowledge = {
     project: {id: 'project', title: 'Research Project'}, ontology: {version: 1, classes: ['method'], relations: []},
-    assertions: [assertion('first', triple, 'accepted')], objects: [], revision: 2,
+    assertions: [assertion('first', triple, 'accepted')], objects: [], invalidRecords: [], revision: 2,
   };
   const stale = {...previous, assertions: [assertion('first', triple)], revision: 1};
   strictEqual(newerKnowledge(previous, stale), previous);

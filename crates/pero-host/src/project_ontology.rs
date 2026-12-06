@@ -72,6 +72,7 @@ fn view(
         "assertions":&assertions[start..],
         "assertionCount":count,
         "objects":&ontology.objects,
+        "invalidRecords":ontology.fold().invalid,
         "revision":ontology.revision(),
         "papers":project.resources.iter().filter(|source|source.app=="paper-agent" && source.kind=="paper").collect::<Vec<_>>(),
     }))
@@ -514,6 +515,35 @@ mod tests {
             );
             assert_eq!(view.location.is_some(), project.id == "p");
         }
+    }
+
+    #[test]
+    fn the_view_lists_saved_records_the_fold_cannot_apply() {
+        let home =
+            std::env::temp_dir().join(format!("pero-host-ontology-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let store = ProjectOntologies::new(&home.join("settings.json"));
+        let project = project("p", vec![]);
+        store
+            .update(&project, |ontology| {
+                ontology.history.push(
+                    serde_json::from_value(json!({
+                        "assertionId":"gone","action":{"kind":"accept"},
+                        "actor":{"kind":"local_profile"},"atMs":1,"reason":"Edited"
+                    }))
+                    .unwrap(),
+                );
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(
+            view(&store, &project, None).unwrap()["invalidRecords"],
+            json!([{
+                "index":0,"assertionId":"gone",
+                "error":"The record names an assertion this Project does not have"
+            }])
+        );
+        std::fs::remove_dir_all(home).unwrap();
     }
 
     #[test]

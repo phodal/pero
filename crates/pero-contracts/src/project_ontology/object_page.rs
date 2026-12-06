@@ -109,7 +109,17 @@ pub struct ObjectPage<'a> {
     pub outgoing: Vec<PredicateGroup>,
     pub incoming: Vec<PredicateGroup>,
     pub references: Vec<AssertionView<'a>>,
-    pub history: Vec<&'a ReviewRecord>,
+    pub history: Vec<HistoryEntry<'a>>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryEntry<'a> {
+    #[serde(flatten)]
+    pub record: &'a ReviewRecord,
+    /// Why the fold did not apply this saved record.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub invalid: Option<&'static str>,
 }
 
 impl ProjectOntology {
@@ -145,7 +155,10 @@ impl ProjectOntology {
     }
 
     pub fn views(&self) -> Vec<AssertionView<'_>> {
-        let states = self.states();
+        self.views_of(&self.fold().states)
+    }
+
+    fn views_of(&self, states: &HashMap<&str, AssertionState>) -> Vec<AssertionView<'_>> {
         self.assertions
             .iter()
             .map(|item| {
@@ -165,8 +178,9 @@ impl ProjectOntology {
 
     /// A missing object and another Project's object return the same error.
     pub fn page(&self, key: &ObjectKey) -> Result<ObjectPage<'_>, &'static str> {
-        let views = self.views();
-        let references: Vec<_> = views
+        let folded = self.fold();
+        let references: Vec<_> = self
+            .views_of(&folded.states)
             .into_iter()
             .filter(|view| view.subject.key == *key || view.object.key == *key)
             .collect();
@@ -209,12 +223,21 @@ impl ProjectOntology {
         let history = self
             .history
             .iter()
-            .filter(|record| {
+            .enumerate()
+            .filter(|(_, record)| {
                 ids.contains(&record.assertion_id.as_str())
                     || matches!((&record.action, object), (
                         ReviewAction::Link { object_id, .. } | ReviewAction::Unlink { object_id, .. },
                         Some(object),
                     ) if *object_id == object.id)
+            })
+            .map(|(index, record)| HistoryEntry {
+                record,
+                invalid: folded
+                    .invalid
+                    .iter()
+                    .find(|item| item.index == index)
+                    .map(|item| item.error),
             })
             .collect();
         Ok(ObjectPage {
@@ -403,7 +426,7 @@ mod tests {
         assert!(page.references.is_empty());
         assert_eq!(page.history.len(), 2);
         assert!(
-            matches!(&page.history[1].action, ReviewAction::Unlink { object_id, .. } if *object_id == id)
+            matches!(&page.history[1].record.action, ReviewAction::Unlink { object_id, .. } if *object_id == id)
         );
     }
 

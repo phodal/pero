@@ -818,7 +818,13 @@ alignment and unlink each require a reason and append a record.
 Contract tests cover same-name Datasets as separate objects, explicit
 merge-or-create alignment, refusal to re-decide or to align an aligned end,
 reverts and unlinks that keep history, and the same response for a missing
-object and another Project's object. A runtime test loads a saved v1 file,
+object and another Project's object. A repeated identical decision succeeds
+and appends no record. A tampered log reports each record it cannot apply,
+by position and reason, and later writes never add such a record. A runtime
+test saves over a tampered file, keeps its invalid records and marks each
+one in the object page history, and it refuses to rewrite a file that does
+not parse. A Host test lists invalid records in the view response. A runtime
+test loads a saved v1 file,
 reviews and aligns it, and leaves another Project's file unchanged. Host tests
 cover owner attributes for the frozen version only while the Project links the
 owner, and refusal of a new object whose owner is not linked. App tests cover

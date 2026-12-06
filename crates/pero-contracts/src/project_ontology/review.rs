@@ -171,30 +171,82 @@ impl AssertionState {
     }
 }
 
+/// A saved record the fold could not apply. Writes never append one, so it comes from a file
+/// edited or damaged outside Pero. It changes no state and stays visible as a diagnostic.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InvalidRecord {
+    /// Position in the saved log.
+    pub index: usize,
+    pub assertion_id: String,
+    pub error: &'static str,
+}
+
+/// The current state of each saved assertion and every saved record that did not fit.
+#[derive(Debug, Default)]
+pub struct Folded<'a> {
+    pub states: HashMap<&'a str, AssertionState>,
+    pub invalid: Vec<InvalidRecord>,
+}
+
 impl ProjectOntology {
-    /// Folds the log over each saved assertion. A record that does not fit is ignored.
-    pub fn states(&self) -> HashMap<&str, AssertionState> {
-        let mut states: HashMap<&str, AssertionState> = self
-            .assertions
-            .iter()
-            .map(|item| {
-                (
-                    item.id.as_str(),
-                    AssertionState {
+    /// Folds the log over each saved assertion, in order. A v1 `decision` seeds the fold.
+    pub fn fold(&self) -> Folded<'_> {
+        let mut folded = Folded {
+            states: self
+                .assertions
+                .iter()
+                .map(|item| {
+                    let state = AssertionState {
                         decision: item.legacy_decision,
                         ..Default::default()
-                    },
-                )
-            })
+                    };
+                    (item.id.as_str(), state)
+                })
+                .collect(),
+            invalid: Vec::new(),
+        };
+        let assertions: HashMap<&str, &Assertion> = self
+            .assertions
+            .iter()
+            .map(|item| (item.id.as_str(), item))
             .collect();
-        for record in &self.history {
-            if let Some(state) = states.get_mut(record.assertion_id.as_str()) {
-                if let Ok(next) = state.next(&record.action) {
-                    *state = next;
+        for (index, record) in self.history.iter().enumerate() {
+            let id = record.assertion_id.as_str();
+            let next = match (assertions.get(id), folded.states.get(id)) {
+                (Some(assertion), Some(state)) => self.step(assertion, state, &record.action),
+                _ => Err("The record names an assertion this Project does not have"),
+            };
+            match next {
+                Ok(next) => {
+                    folded.states.insert(id, next);
                 }
+                Err(error) => folded.invalid.push(InvalidRecord {
+                    index,
+                    assertion_id: record.assertion_id.clone(),
+                    error,
+                }),
             }
         }
-        states
+        folded
+    }
+
+    /// The one transition rule for saved and new records alike.
+    fn step(
+        &self,
+        assertion: &Assertion,
+        state: &AssertionState,
+        action: &ReviewAction,
+    ) -> Result<AssertionState, &'static str> {
+        if let ReviewAction::Link { end, object_id, .. } = action {
+            let object = self
+                .object(object_id)
+                .ok_or("The record links an object this Project does not have")?;
+            if object.concept_type != assertion.triple.concept(*end).1 {
+                return Err("The object type does not match this reference");
+            }
+        }
+        state.next(action)
     }
 
     fn assertion(&self, id: &str) -> Result<&Assertion, &'static str> {
@@ -218,7 +270,7 @@ impl ProjectOntology {
             ReviewChoice::Reject => (ReviewAction::Reject, Some(Decision::Rejected)),
             ReviewChoice::Revert => (ReviewAction::Revert, None),
         };
-        if decision.is_some() && self.states()[assertion_id].decision == decision {
+        if decision.is_some() && self.fold().states[assertion_id].decision == decision {
             return Ok(None);
         }
         self.append(vec![(assertion_id.into(), action)], act)
@@ -227,7 +279,7 @@ impl ProjectOntology {
 
     pub fn unlink(&mut self, end: &AssertionEnd, act: Act) -> Result<&ReviewRecord, &'static str> {
         self.assertion(&end.assertion_id)?;
-        let object_id = self.states()[end.assertion_id.as_str()]
+        let object_id = self.fold().states[end.assertion_id.as_str()]
             .link(end.end)
             .ok_or("This reference is not aligned to an object")?
             .to_owned();
@@ -292,45 +344,43 @@ impl ProjectOntology {
                 (object, true)
             }
         };
-        if object.concept_type != concept_type {
-            return Err("The object type does not match these references");
-        }
         let id = object.id.clone();
         let records: Vec<_> = ends
             .iter()
             .map(|end| {
                 let action = ReviewAction::Link {
                     end: end.end,
-                    object_id: object.id.clone(),
+                    object_id: id.clone(),
                     created,
                 };
                 (end.assertion_id.clone(), action)
             })
             .collect();
-        self.check(&records)?;
         if created {
             self.objects.push(object);
         }
-        self.append(records, act)?;
+        if let Err(error) = self.append(records, act) {
+            if created {
+                self.objects.pop();
+            }
+            return Err(error);
+        }
         Ok(self.object(&id).expect("Aligned object exists"))
     }
 
-    fn check(&self, records: &[(String, ReviewAction)]) -> Result<(), &'static str> {
-        let mut states = self.states();
-        for (id, action) in records {
-            let state = states.get_mut(id.as_str()).ok_or(ASSERTION_UNAVAILABLE)?;
-            *state = state.next(action)?;
-        }
-        Ok(())
-    }
-
-    /// All records apply or none do.
+    /// All records apply or none do. Each passes the fold's own step, so writes never append
+    /// a record the fold would report as invalid.
     fn append(
         &mut self,
         records: Vec<(String, ReviewAction)>,
         act: Act,
     ) -> Result<&ReviewRecord, &'static str> {
-        self.check(&records)?;
+        let mut states = self.fold().states;
+        for (id, action) in &records {
+            let assertion = self.assertion(id)?;
+            let state = states.get_mut(id.as_str()).ok_or(ASSERTION_UNAVAILABLE)?;
+            *state = self.step(assertion, state, action)?;
+        }
         self.history.extend(
             records
                 .into_iter()
@@ -484,7 +534,7 @@ mod tests {
                 ("first", &ReviewAction::Revert)
             ],
         );
-        let states = ontology.states();
+        let states = ontology.fold().states;
         assert_eq!(
             (states["first"].decision, states["second"].decision),
             (None, Some(Decision::Rejected))
@@ -613,6 +663,112 @@ mod tests {
             .align(&[object_end("first")], AlignTarget::Existing(id), act(4))
             .unwrap();
         assert_eq!(ontology.history.len(), 3);
+    }
+
+    #[test]
+    fn a_tampered_log_reports_every_record_it_cannot_apply() {
+        let mut ontology = ontology();
+        let id = ontology
+            .align(
+                &[object_end("first")],
+                new_object('a', "Measurements", None),
+                act(1),
+            )
+            .unwrap()
+            .id
+            .clone();
+        let subject = |assertion_id: &str| AssertionEnd {
+            assertion_id: assertion_id.into(),
+            end: End::Subject,
+        };
+        let link = |end: End, object_id: &str| ReviewAction::Link {
+            end,
+            object_id: object_id.into(),
+            created: false,
+        };
+        let rows = [
+            (
+                "missing",
+                ReviewAction::Accept,
+                Some("The record names an assertion this Project does not have"),
+            ),
+            (
+                "first",
+                ReviewAction::Accept,
+                Some(
+                    "This assertion already has a review decision. Revert it before deciding again.",
+                ),
+            ),
+            (
+                "second",
+                ReviewAction::Unlink {
+                    end: End::Object,
+                    object_id: id.clone(),
+                },
+                Some("This reference is not aligned to that object"),
+            ),
+            (
+                "second",
+                link(End::Object, "obj-missing"),
+                Some("The record links an object this Project does not have"),
+            ),
+            (
+                "third",
+                link(End::Subject, &id),
+                Some("The object type does not match this reference"),
+            ),
+            ("second", ReviewAction::Reject, None),
+        ];
+        for (assertion_id, action, _) in &rows {
+            ontology.history.push(ReviewRecord {
+                assertion_id: (*assertion_id).into(),
+                action: action.clone(),
+                actor: Actor::LocalProfile,
+                at_ms: 2,
+                reason: "Edited outside Pero".to_owned().try_into().unwrap(),
+            });
+        }
+        let expected: Vec<_> = rows
+            .iter()
+            .enumerate()
+            .filter_map(|(index, (assertion_id, _, error))| {
+                error.map(|error| InvalidRecord {
+                    index: index + 1,
+                    assertion_id: (*assertion_id).into(),
+                    error,
+                })
+            })
+            .collect();
+        let folded = ontology.fold();
+        assert_eq!(folded.invalid, expected);
+        assert_eq!(
+            (&folded.states["second"], &folded.states["third"]),
+            (
+                &AssertionState {
+                    decision: Some(Decision::Rejected),
+                    ..Default::default()
+                },
+                &AssertionState::default()
+            )
+        );
+        assert_eq!(folded.states["first"].object.as_deref(), Some(id.as_str()));
+
+        let saved = ontology.history.len();
+        assert_eq!(
+            ontology.align(&[subject("third")], AlignTarget::Existing(id.clone()), act(3)),
+            Err("The object type does not match this reference")
+        );
+        ontology
+            .review("second", ReviewChoice::Reject, act(3))
+            .unwrap();
+        ontology
+            .review("first", ReviewChoice::Revert, act(4))
+            .unwrap();
+        ontology
+            .align(&[object_end("second")], AlignTarget::Existing(id), act(5))
+            .unwrap();
+        assert_eq!(ontology.history.len(), saved + 2);
+        assert_eq!(ontology.fold().invalid, expected);
     }
 
     #[test]

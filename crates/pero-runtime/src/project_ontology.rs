@@ -126,4 +126,76 @@ mod tests {
         assert!(store.read(&second).unwrap().page(&key).is_err());
         std::fs::remove_dir_all(home).unwrap();
     }
+
+    #[test]
+    fn a_tampered_log_keeps_its_invalid_records_visible_and_a_corrupt_one_is_never_rewritten() {
+        let home = std::env::temp_dir().join(format!("pero-ontology-{}", uuid::Uuid::new_v4()));
+        let store = ProjectOntologies::new(&home.join("settings.json"));
+        let project = ResearchProject::new("p".into(), "Project".into(), String::new(), None).unwrap();
+        let record = |assertion: &str, kind: &str, reason: &str| {
+            serde_json::json!({"assertionId":assertion,"action":{"kind":kind},"actor":{"kind":"local_profile"},"atMs":1,"reason":reason})
+        };
+        let assertions = serde_json::json!([{
+            "id":"a","ontologyVersion":1,"decision":"accepted",
+            "triple":{"subject":"Transformer","subjectType":"method","predicate":"applies_to","object":"Measurements","objectType":"dataset"},
+            "evidence":{"source":{"kind":"paper","paperId":"p","paperRevision":"r","documentId":"d","fileDigest":"f","page":1,"startLine":1,"endLine":2},"title":"Paper","quote":"Quote"}
+        }]);
+        let tampered = vec![
+            record("a", "accept", "Edited"),
+            record("gone", "reject", "Edited"),
+        ];
+        std::fs::create_dir_all(&store.directory).unwrap();
+        let write = |history: &[serde_json::Value]| {
+            let saved = serde_json::json!({"assertions":assertions,"history":history});
+            std::fs::write(store.path(&project), serde_json::to_vec(&saved).unwrap()).unwrap();
+        };
+        write(&tampered);
+        let act = Act {
+            actor: Actor::LocalProfile,
+            at_ms: 2,
+            reason: "Checked".to_owned().try_into().unwrap(),
+        };
+        store
+            .update(&project, |ontology| {
+                ontology
+                    .review("a", ReviewChoice::Revert, act.clone())
+                    .map(|_| ())
+            })
+            .unwrap();
+        let saved: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(store.path(&project)).unwrap()).unwrap();
+        assert_eq!(saved["history"].as_array().unwrap()[..2], tampered[..]);
+        let ontology = store.read(&project).unwrap();
+        let folded = ontology.fold();
+        assert_eq!(
+            folded
+                .invalid
+                .iter()
+                .map(|item| (item.index, item.assertion_id.as_str()))
+                .collect::<Vec<_>>(),
+            [(0, "a"), (1, "gone")]
+        );
+        assert_eq!(folded.states["a"].decision, None);
+        let page = ontology.views()[0].object.key.clone();
+        let history = serde_json::to_value(ontology.page(&page).unwrap().history).unwrap();
+        assert_eq!(history[0]["assertionId"], "a");
+        assert_eq!(
+            history[0]["invalid"],
+            "This assertion already has a review decision. Revert it before deciding again."
+        );
+        assert_eq!(history[1].get("invalid"), None);
+
+        write(&[record("a", "accept", "")]);
+        let corrupt = std::fs::read(store.path(&project)).unwrap();
+        assert!(store.read(&project).is_err());
+        assert!(
+            store
+                .update(&project, |ontology| ontology
+                    .review("a", ReviewChoice::Revert, act.clone())
+                    .map(|_| ()))
+                .is_err()
+        );
+        assert_eq!(std::fs::read(store.path(&project)).unwrap(), corrupt);
+        std::fs::remove_dir_all(home).unwrap();
+    }
 }

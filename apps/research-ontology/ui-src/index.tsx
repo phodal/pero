@@ -128,6 +128,9 @@ function OntologyWorkspace({ location }: { location: Location }) {
           onClick={refresh}><Icon name="refresh"/></IconButton>}/>
       </header>
       {error && <Feedback kind="error" variant="block" className="ontology-error"><span>{error}</span><Button variant="ghost" onClick={refresh}>{t('retry')}</Button></Feedback>}
+      {knowledge?.invalidRecords.length ? <Feedback kind="warning" variant="block" className="ontology-error">
+        <span>{t('invalidRecords', {count: knowledge.invalidRecords.length})}</span>
+      </Feedback> : null}
       {loading && !knowledge && <p className="ontology-loading" role="status">{t('loading')}</p>}
       <TabsContent value="schema" className="ontology-pane">
         {knowledge && <SchemaWorkspace ontology={knowledge.ontology} t={t}/>}
