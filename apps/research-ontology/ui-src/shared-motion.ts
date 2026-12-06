@@ -43,17 +43,17 @@ export function launch(from: Shape): Flight {
 
 /**
  * The next pose. A pending flight lands once the far end is on its stage, and fades when that end is gone, off its
- * stage, or has not rendered within `maxWait`. In the air it follows the far end's current place; if that end goes
- * mid-flight, it fades from where it is.
+ * stage, or has not rendered within `maxWait` of real time, however few frames that took. In the air it follows the
+ * far end's current place; if that end goes mid-flight, it fades from where it is.
  */
 export function stepFlight(flight: Flight, target: Target, dt: number): Flight {
-  const time = Math.min(Math.max(dt, 0), maxStep);
+  const elapsed = Math.max(dt, 0), time = Math.min(elapsed, maxStep);
   const landable = target ? onStage(target.shape, target.stage) : target;
   let next = flight;
   if (flight.landing === 'pending') {
     if (landable) next = {...flight, to: target!.shape, landing: 'fly'};
-    else if (landable === false || landable === null || flight.waited + time >= maxWait) next = {...flight, landing: 'fade'};
-    else return {...flight, waited: flight.waited + time};
+    else if (landable === false || landable === null || flight.waited + elapsed >= maxWait) next = {...flight, landing: 'fade'};
+    else return {...flight, waited: flight.waited + elapsed};
   } else if (flight.landing === 'fly') {
     if (landable) next = {...flight, to: target!.shape};
     else if (landable === false || landable === null) next = {...launch(flightFrame(flight).shape), landing: 'fade'};

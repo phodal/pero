@@ -52,6 +52,8 @@ test('a flight lands on its far end where it is now, and fades in place when the
   }
   const late = fly(launch(title), () => undefined, 60, maxWait + 0.05);
   strictEqual(late.at(-1)!.landing, 'fade', 'a far end slower than maxWait is not waited for');
+  strictEqual(stepFlight(launch(title), undefined, maxWait + 0.1).landing, 'fade', 'one stalled frame longer than maxWait has waited it out');
+  strictEqual(stepFlight(launch(title), undefined, maxWait - 0.1).landing, 'pending');
 
   const lost = fly(launch(tag), time => time < 0.15 ? at(title) : null, 60, 2);
   const turn = lost.findIndex(pose => pose.landing === 'fade');
