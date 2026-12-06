@@ -1,6 +1,7 @@
 /**
  * Draws the shared-element ghost between a graph tag and the object page title. It measures the far end on every
- * frame, so the ghost lands where that end is now; shared-motion.ts decides the pose. Reduced motion draws nothing.
+ * frame, so the ghost lands where that end is now; shared-motion.ts decides the pose. Reduced motion draws nothing,
+ * and turning it on mid-flight ends the flight at its next frame, showing the far end.
  */
 import { flightDone, flightFrame, launch, stepFlight, type Flight, type Shape, type Target } from './shared-motion';
 
@@ -17,6 +18,7 @@ export function mountSharedElement(layer: HTMLElement) {
   label.className = 'ontology-shared-label';
   ghost.setAttribute('aria-hidden', 'true');
   ghost.append(chrome, label);
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let flight: Flight | null = null, leg: Leg | null = null, hidden: HTMLElement | null = null, frameId = 0, last = 0;
 
   /* The far end is transparent while the ghost flies onto it (still focusable), and always comes back, however the flight ends. */
@@ -46,6 +48,7 @@ export function mountSharedElement(layer: HTMLElement) {
   const step = (now: number) => {
     frameId = 0;
     if (!flight || !leg) return;
+    if (reducedMotion.matches) return settle();
     const dt = last ? (now - last) / 1000 : 0;
     last = now;
     flight = stepFlight(flight, leg.to(), dt);
@@ -59,7 +62,7 @@ export function mountSharedElement(layer: HTMLElement) {
     const pose = flight && leg?.id === next.id ? flightFrame(flight) : null;
     const from = pose && pose.opacity > 0.5 ? pose.shape : next.from;
     settle();
-    if (!from || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!from || reducedMotion.matches) return;
     leg = next;
     flight = launch(from);
     label.textContent = next.label;

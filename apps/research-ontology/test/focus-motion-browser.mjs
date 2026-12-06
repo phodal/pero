@@ -449,6 +449,28 @@ test('under reduced motion the page and the graph swap at once, with no ghost, a
   assert.deepEqual(await ghostFrames(page), []);
 });
 
+/** Stops the page's clock where it is: frames and timers then run only on `runFor`; fetches and React still settle. */
+const pauseClock = async page => page.clock.pauseAt(await page.evaluate(() => Date.now()) + 50);
+const ghost = page => page.evaluate(() => {
+  const ghost = document.querySelector('.ontology-shared'), title = document.querySelector('#ontology-object .pero-inspector-title');
+  return { landing: ghost?.dataset.landing ?? null, titleOpacity: title ? getComputedStyle(title).opacity : null };
+});
+
+test('turning reduced motion on mid-flight ends the flight at its next frame and shows the title', async t => {
+  const { page } = await open(t, { clock: true });
+  await page.getByRole('tab', { name: '关系图' }).click();
+  await focusTag(page, 'Graph Transformer');
+  await pauseClock(page);
+  await page.locator('section.ontology-graph').press('Enter');
+  await expect(heading(page, 'Graph Transformer')).toBeVisible();
+  await page.clock.runFor(48);
+  assert.deepEqual(await ghost(page), { landing: 'fly', titleOpacity: '0' }, 'the ghost is in the air over the hidden title');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.clock.runFor(20);
+  assert.equal((await ghost(page)).landing, null, 'the ghost is gone');
+  await expect(heading(page, 'Graph Transformer')).toHaveCSS('opacity', '1');
+});
+
 test('Back fades the ghost where the title was when its tag is gone, or panned out of view mid-flight', async t => {
   const { page } = await open(t);
   await page.getByRole('tab', { name: '关系图' }).click();
