@@ -176,6 +176,7 @@
 .ontology-event[data-kind=invalid] .ontology-event-subject, .ontology-event[data-kind=invalid] .ontology-event-reason { color: var(--pero-text-muted); }
 
 /* Same-name review: the unresolved name (dashed, like its graph node) beside each existing object. */
+#ontology-object .pero-content-section { scroll-margin-block-start: var(--pero-spacing-4); }
 #ontology-object-identity { margin-block-end: var(--pero-spacing-6); }
 #ontology-object-identity .pero-content-section-head { padding-block-end: var(--pero-spacing-2); margin-block-end: var(--pero-spacing-3); border-block-end: var(--pero-hairline); }
 .ontology-compare {
