@@ -819,7 +819,9 @@ Contract tests cover same-name Datasets as separate objects, one exact name
 rule for grouping and same-name candidates (case and spacing variants stay
 separate names and two same-name objects stay separate), explicit
 merge-or-create alignment, refusal to re-decide or to align an aligned end,
-reverts and unlinks that keep history, and the same response for a missing
+reverts and unlinks that keep history (a decision made while an assertion
+was linked stays on the object page after the unlink, while another
+object's links and an unapplied link stay off), and the same response for a missing
 object and another Project's object. A repeated identical decision succeeds
 and appends no record. A tampered log reports each record it cannot apply,
 by position and reason, and later writes never add such a record. A runtime

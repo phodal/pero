@@ -193,7 +193,10 @@ type, or makes an impossible transition changes no state. The fold reports
 it by log position. The view lists these records, the App shows a warning
 and the object page marks each one in its history. Saving keeps them in the
 file. A file that does not parse is reported as an error and is never
-rewritten. Assertions are never rewritten. A v1 file keeps its `decision`
+rewritten. Assertions are never rewritten. An object's page history keeps
+every record of each assertion the fold ever linked to it, so an unlink does
+not hide the decisions made while the assertion was linked. A link or unlink
+appears only on the page of the object or name it changed. A v1 file keeps its `decision`
 field as the seed of that fold, and its labels read as unaligned names.
 
 The object page reads owner attributes from the owner App only while the

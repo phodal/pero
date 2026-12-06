@@ -1,10 +1,8 @@
 //! The fixed object page: identity, relations, references and review history of one entity.
 use super::review::{AssertionState, End, OBJECT_UNAVAILABLE, ReviewAction, ReviewRecord};
-use super::{
-    ConceptType, Decision, Evidence, OntologyObject, Predicate, ProjectOntology, Triple,
-};
+use super::{ConceptType, Decision, Evidence, OntologyObject, Predicate, ProjectOntology, Triple};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// An aligned object, or the unresolved v1 identity of a type and label.
 #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
@@ -228,25 +226,48 @@ impl ProjectOntology {
         };
         let mut review = ReviewSummary::default();
         references.iter().for_each(|view| review.add(view.decision));
-        let ids: Vec<&str> = references.iter().map(|view| view.id).collect();
+        let invalid: HashMap<usize, &'static str> = folded
+            .invalid
+            .iter()
+            .map(|item| (item.index, item.error))
+            .collect();
+        // An object keeps the history of every assertion the fold ever linked to it, so an
+        // unlink does not hide the decisions made while it was linked.
+        let scope: HashSet<&str> = match object {
+            Some(object) => self
+                .history
+                .iter()
+                .enumerate()
+                .filter(|(index, record)| {
+                    !invalid.contains_key(index)
+                        && matches!(&record.action, ReviewAction::Link { object_id, .. } if *object_id == object.id)
+                })
+                .map(|(_, record)| record.assertion_id.as_str())
+                .collect(),
+            None => references.iter().map(|view| view.id).collect(),
+        };
+        // Identity records appear only on the page of the object or name they changed.
+        let concerns = |record: &ReviewRecord| match (&record.action, object) {
+            (
+                ReviewAction::Link { object_id, .. } | ReviewAction::Unlink { object_id, .. },
+                Some(object),
+            ) => *object_id == object.id,
+            (ReviewAction::Link { end, .. } | ReviewAction::Unlink { end, .. }, None) => {
+                references.iter().any(|view| {
+                    view.id == record.assertion_id
+                        && view.triple.concept(*end) == (label.as_str(), concept_type)
+                })
+            }
+            _ => scope.contains(record.assertion_id.as_str()),
+        };
         let history = self
             .history
             .iter()
             .enumerate()
-            .filter(|(_, record)| {
-                ids.contains(&record.assertion_id.as_str())
-                    || matches!((&record.action, object), (
-                        ReviewAction::Link { object_id, .. } | ReviewAction::Unlink { object_id, .. },
-                        Some(object),
-                    ) if *object_id == object.id)
-            })
+            .filter(|(_, record)| concerns(record))
             .map(|(index, record)| HistoryEntry {
                 record,
-                invalid: folded
-                    .invalid
-                    .iter()
-                    .find(|item| item.index == index)
-                    .map(|item| item.error),
+                invalid: invalid.get(&index).copied(),
             })
             .collect();
         Ok(ObjectPage {
@@ -499,6 +520,87 @@ mod tests {
         assert_eq!(page.history.len(), 2);
         assert!(
             matches!(&page.history[1].record.action, ReviewAction::Unlink { object_id, .. } if *object_id == id)
+        );
+    }
+
+    #[test]
+    fn an_object_keeps_decisions_made_while_an_assertion_was_linked() {
+        let mut ontology = ontology();
+        let id = ontology
+            .align(
+                &[object_end("second")],
+                new_object('a', "Measurements", None),
+                act(1),
+            )
+            .unwrap()
+            .id
+            .clone();
+        let subject = |assertion_id: &str| super::super::review::AssertionEnd {
+            assertion_id: assertion_id.into(),
+            end: End::Subject,
+        };
+        let method = ontology
+            .align(&[subject("second")], new_object('b', "CNN", None), act(2))
+            .unwrap()
+            .id
+            .clone();
+        ontology
+            .review("second", ReviewChoice::Accept, act(3))
+            .unwrap();
+        ontology.unlink(&object_end("second"), act(4)).unwrap();
+        ontology
+            .review("first", ReviewChoice::Revert, act(5))
+            .unwrap();
+        ontology.history.push(ReviewRecord {
+            assertion_id: "first".into(),
+            action: ReviewAction::Link {
+                end: End::Subject,
+                object_id: id.clone(),
+                created: false,
+            },
+            actor: super::super::review::Actor::LocalProfile,
+            at_ms: 6,
+            reason: "Edited outside Pero".to_owned().try_into().unwrap(),
+        });
+        let history = |id: &str| {
+            let page = ontology.page(&ObjectKey::Object { id: id.into() }).unwrap();
+            page.history
+                .iter()
+                .map(|entry| {
+                    (
+                        entry.record.assertion_id.as_str(),
+                        entry.record.at_ms,
+                        entry.invalid.is_some(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            history(&id),
+            [
+                ("second", 1, false),
+                ("second", 3, false),
+                ("second", 4, false),
+                ("first", 6, true)
+            ]
+        );
+        assert_eq!(
+            history(&method),
+            [("second", 2, false), ("second", 3, false)]
+        );
+        let name = ontology.page(&label(Dataset, "Measurements")).unwrap();
+        assert_eq!(
+            name.history
+                .iter()
+                .map(|entry| (entry.record.assertion_id.as_str(), entry.record.at_ms))
+                .collect::<Vec<_>>(),
+            [("second", 1), ("second", 3), ("second", 4), ("first", 5)]
+        );
+        assert_eq!(
+            super::super::review::fixtures::ontology()
+                .page(&ObjectKey::Object { id })
+                .unwrap_err(),
+            OBJECT_UNAVAILABLE
         );
     }
 
