@@ -12,8 +12,8 @@ import { ReasonDialog, ReviewActions, ReviewMark, type Review } from './review';
 export type ObjectActions = {
   busy: boolean;
   review: Review;
-  align: (ends: { assertionId: string; end: End }[], target: AlignTarget, reason: string) => Promise<boolean>;
-  unlink: (assertionId: string, end: End, reason: string) => Promise<boolean>;
+  align: (ends: { assertionId: string; end: End }[], target: AlignTarget, reason: string) => Promise<string | null>;
+  unlink: (assertionId: string, end: End, reason: string) => Promise<string | null>;
   openObject: (key: ObjectKey) => void;
   openEvidence: (source: PaperSource) => void;
   openSource: (href: string) => void;
@@ -105,9 +105,9 @@ function ObjectView({ page, objects, busy, review, align, unlink, openObject, op
       <History page={page} t={t} locale={locale}/>
     </ContentSection>
     {aligning && <AlignDialog page={page} objects={objects} busy={busy} t={t} onClose={() => setAligning(false)}
-      onAlign={(chosen, target, reason) => void align(chosen, target, reason).then(done => { if (done) setAligning(false); })}/>}
+      onAlign={(chosen, target, reason) => align(chosen, target, reason).then(error => { if (!error) setAligning(false); return error; })}/>}
     {unlinking && <ReasonDialog title={t('unlinkTitle')} busy={busy} t={t} onClose={() => setUnlinking(null)}
-      onConfirm={reason => void unlink(unlinking.assertionId, unlinking.end, reason).then(done => { if (done) setUnlinking(null); })}/>}
+      onConfirm={reason => unlink(unlinking.assertionId, unlinking.end, reason).then(error => { if (!error) setUnlinking(null); return error; })}/>}
   </ContentPane>;
 }
 
@@ -182,7 +182,7 @@ function History({ page, t, locale }: { page: ObjectPage; t: Translate; locale: 
 
 function AlignDialog({ page, objects, busy, onClose, onAlign, t }: {
   page: ObjectPage; objects: OntologyObject[]; busy: boolean; onClose: () => void;
-  onAlign: (ends: { assertionId: string; end: End }[], target: AlignTarget, reason: string) => void; t: Translate;
+  onAlign: (ends: { assertionId: string; end: End }[], target: AlignTarget, reason: string) => Promise<string | null>; t: Translate;
 }) {
   const ends = referenceEnds(page.references, page.key);
   const [chosen, setChosen] = useState(() => new Set(ends.slice(0, MAX_ALIGNED_ENDS).map(end => end.assertionId + ':' + end.end)));

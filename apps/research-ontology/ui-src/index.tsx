@@ -73,30 +73,30 @@ function OntologyWorkspace({ location }: { location: Location }) {
   }, [location.sequence]);
   const shownKey = knowledge && objectPageKey(objectKey, knowledge.objects, location.dataset);
 
-  async function mutate(request: object): Promise<Knowledge | null> {
+  /** Every action runs from a reason dialog, which shows a rejection next to the reason. */
+  async function mutate(request: object): Promise<{ knowledge: Knowledge } | { error: string }> {
     setBusy(true);
-    setError('');
     try {
       const result = await projectRequest<Knowledge>({ ...request, projectId });
       setKnowledge(prior => newerKnowledge(prior, result));
       setPageReloads(value => value + 1);
-      return result;
+      return { knowledge: result };
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
-      return null;
+      return { error: reason instanceof Error ? reason.message : String(reason) };
     } finally { setBusy(false); }
   }
 
+  const failure = (result: { knowledge: Knowledge } | { error: string }) => 'error' in result ? result.error : null;
   const review = async (assertionId: string, choice: ReviewChoice, reason: string) =>
-    Boolean(await mutate({ operation: 'review', assertionId, choice, reason }));
+    failure(await mutate({ operation: 'review', assertionId, choice, reason }));
   const unlink = async (assertionId: string, end: End, reason: string) =>
-    Boolean(await mutate({ operation: 'unlink', assertionId, end, reason }));
+    failure(await mutate({ operation: 'unlink', assertionId, end, reason }));
   async function align(ends: { assertionId: string; end: End }[], target: AlignTarget, reason: string) {
     const before = knowledge?.objects ?? [];
     const result = await mutate({ operation: 'align', ends, target, reason });
-    const key = alignedObjectKey(target, before, result);
+    const key = alignedObjectKey(target, before, 'knowledge' in result ? result.knowledge : null);
     if (key) setObjectKey(key);
-    return Boolean(result);
+    return failure(result);
   }
 
   function openObject(key: ObjectKey) {
