@@ -160,8 +160,8 @@ function KeyProperties({ page, t }: { page: ObjectPage; t: Translate }) {
       <Icon name={availabilityIcon[owner.availability]} size={14}/>{t(owner.availability)}{owner.archived && <Badge>{t('archivedDataset')}</Badge>}
     </dd></div>}
     {owner?.sha256 && <div><dt>{t('sha256')}</dt><dd><Handle value={owner.sha256}/></dd></div>}
-    <div><dt>{t('assertions')}</dt><dd>{page.references.length}</dd></div>
-    <div><dt>{t('papers')}</dt><dd>{papers}</dd></div>
+    <div><dt>{t('assertions')}</dt><dd className="ontology-reading">{page.references.length}</dd></div>
+    <div><dt>{t('papers')}</dt><dd className="ontology-reading">{papers}</dd></div>
     {owner?.error && <div data-tone="warning"><dt>{t('owner')}</dt><dd><Feedback kind="warning">{owner.error}</Feedback></dd></div>}
   </dl>;
 }

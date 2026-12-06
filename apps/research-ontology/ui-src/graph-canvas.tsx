@@ -77,10 +77,15 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
     const themeSheet = () => {
       const style = getComputedStyle(container);
       const color = (name: string) => hex(style.getPropertyValue(name).trim());
-      const text = color('--pero-text'), muted = color('--pero-text-muted'), surface = color('--pero-surface');
-      const page = color('--pero-bg'), accent = color('--pero-accent-text'), warning = color('--pero-warning');
+      const text = color('--pero-text'), muted = color('--pero-text-muted'), surface = color('--ontology-stage');
+      const page = color('--ontology-stage-muted'), accent = color('--ontology-accent'), warning = color('--pero-warning');
       const dark = parseInt(surface.slice(1, 3), 16) < 96;
-      const line = mix(muted, page, dark ? 0.6 : 0.5);
+      const line = mix(muted, page, dark ? 0.5 : 0.42);
+      /* Hover and focus settle with a damped curve instead of jumping; a reduced-motion reader gets the end state at once. */
+      const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const motion = (properties: string) => still ? {} : {
+        'transition-property': properties, 'transition-duration': 0.24, 'transition-timing-function': 'ease-out-expo',
+      };
       const glyph = (kind: string, tint: string) => {
         const svg = glyphs.current?.querySelector(`[data-glyph="${kind}"] svg`)?.cloneNode(true) as SVGElement | undefined;
         if (!svg) return 'none';
@@ -89,37 +94,33 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
         svg.setAttribute('height', String(metrics.glyph));
         return 'data:image/svg+xml;utf8,' + encodeURIComponent(new XMLSerializer().serializeToString(svg));
       };
-      const images = kindOrder.map(kind => glyph(kind, mix(color('--ontology-' + kind), text, dark ? 0.75 : 0.85)));
+      /* Every type is drawn in the same ink on the same stage; the glyph alone names the type. */
+      const ink = mix(text, surface, dark ? 0.86 : 0.82);
+      const images = kindOrder.map(kind => glyph(kind, ink));
       const sheet = [
         {selector: 'node', style: {
           shape: 'round-rectangle', width: 'data(width)', height: 'data(height)', 'corner-radius': metrics.radius,
           label: 'data(label)', 'text-valign': 'center', 'text-halign': 'center', 'text-margin-x': (metrics.glyph + metrics.gap) / 2,
           'text-wrap': 'wrap', 'text-max-width': metrics.maxText + 1 + 'px', 'line-height': metrics.line / metrics.font,
           'font-family': style.fontFamily, 'font-size': metrics.font, 'font-weight': 600, color: text, 'min-zoomed-font-size': 7,
-          'background-color': surface, 'border-width': 1.5, 'border-color': muted,
+          'background-color': surface, 'border-width': 1.5, 'border-color': mix(muted, surface, 0.7),
           'background-fit': 'none', 'background-clip': 'none', 'background-width': metrics.glyph, 'background-height': metrics.glyph,
           'background-position-x': metrics.padX, 'background-position-y': '50%',
-          'outline-width': 0, 'outline-offset': 3, 'outline-color': accent,
+          'outline-width': 0, 'outline-offset': 3, 'outline-color': accent, ...motion('outline-width, outline-color, opacity'),
         }},
-        ...kindOrder.flatMap((kind, index) => {
-          const hue = color('--ontology-' + kind);
-          return [
-            {selector: "node[kind='" + kind + "']", style: {
-              'background-color': mix(hue, surface, dark ? 0.24 : 0.12), 'border-color': hue, 'background-image': images[index],
-            }},
-            {selector: "node[kind='" + kind + "'][identity='verified']", style: {'border-color': mix(hue, text, dark ? 0.8 : 0.68)}},
-          ];
-        }),
+        ...kindOrder.map((kind, index) => ({selector: "node[kind='" + kind + "']", style: {'background-image': images[index]}})),
         /* Identity is the ring: solid and strong once verified, amber dashes for a same-name candidate, round dots for an unaligned name. */
-        {selector: "node[identity='verified']", style: {'border-width': 2.5}},
+        {selector: "node[identity='verified']", style: {'border-width': 2.5, 'border-color': ink}},
         {selector: "node[identity='candidate']", style: {'border-style': 'dashed', 'border-dash-pattern': [6, 3.5], 'border-color': warning, 'border-width': 2.5}},
-        {selector: "node[identity='unaligned']", style: {'border-style': 'dashed', 'border-dash-pattern': [0.01, 4.5], 'border-cap': 'round', 'border-width': 2.25}},
+        {selector: "node[identity='unaligned']", style: {
+          'border-style': 'dashed', 'border-dash-pattern': [0.01, 4.5], 'border-cap': 'round', 'border-width': 2.25, 'border-color': muted,
+        }},
         {selector: 'edge', style: {
           width: 1.25, 'curve-style': 'bezier', 'line-color': line, 'target-arrow-shape': 'triangle', 'target-arrow-color': line,
           'arrow-scale': 0.8, 'source-distance-from-node': 2, 'target-distance-from-node': 2,
           'font-family': style.fontFamily, 'font-size': 11, 'font-weight': 500, color: muted, 'min-zoomed-font-size': 8,
-          'text-background-color': page, 'text-background-opacity': 1, 'text-background-padding': '3px', 'text-background-shape': 'roundrectangle',
-          'control-point-step-size': 28,
+          'text-background-color': page, 'text-background-opacity': 0.92, 'text-background-padding': '3px', 'text-background-shape': 'roundrectangle',
+          'control-point-step-size': 28, ...motion('line-color, target-arrow-color, width, opacity'),
         }},
         {selector: 'edge[weights]', style: {
           'curve-style': 'round-segments', 'edge-distances': 'node-position', 'segment-weights': 'data(weights)',
@@ -129,14 +130,15 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
         {selector: 'edge[rejected]', style: {'line-style': 'dashed', 'line-dash-pattern': [5, 4]}},
         {selector: 'edge[labelVisible], edge.hover, edge.neighbor, edge.current', style: {label: 'data(label)'}},
         {selector: 'edge.hover', style: {'line-color': muted, 'target-arrow-color': muted, color: text}},
-        {selector: 'node.hover', style: {'outline-width': 2, 'outline-color': line}},
+        {selector: 'node.hover', style: {'outline-width': 2, 'outline-color': mix(muted, page, 0.55)}},
         {selector: 'node.faded', style: {opacity: 0.62}},
         {selector: 'edge.faded', style: {opacity: 0.45}},
         {selector: '.dimmed', style: {opacity: 0.14}},
         {selector: 'edge.faded, edge.dimmed', style: {label: ''}},
-        {selector: 'edge.current', style: {width: 2.5, 'line-color': accent, 'target-arrow-color': accent, color: accent, 'font-weight': 650, 'z-index': 10}},
+        /* The accent lights one thing at a time: the current relation and its ends, or the focused entity. */
+        {selector: 'edge.current', style: {width: 2.25, 'line-color': accent, 'target-arrow-color': accent, color: accent, 'font-weight': 650, 'z-index': 10}},
         {selector: 'node.current', style: {'outline-width': 2, 'outline-color': accent}},
-        {selector: 'node.focused', style: {'outline-width': 3, 'outline-color': accent, 'z-index': 10}},
+        {selector: 'node.focused', style: {'outline-width': 2.5, 'outline-color': accent, 'z-index': 10}},
       ] as cytoscape.StylesheetJson;
       return {sheet, images};
     };

@@ -47,10 +47,11 @@ async function open(t, { location = 'project/' + PROJECT_ID, locale = 'zh-CN', d
   await appearance(locale, dark);
   await post({ type: 'pero:app:location', location });
   if (waitForData) await expect(page.getByRole('tab', { name: locale === 'en' ? 'Graph' : '关系图' })).toBeVisible();
-  /** Cytoscape paints on animation frames, so a capture waits for two of them after the last change. */
+  /** Cytoscape paints on animation frames, so a capture waits for its style transitions to finish, then two frames. */
   const shot = async name => {
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-graph]')].every(node => !node._cyreg?.cy.elements().some(item => item.animated())));
     await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-    await page.screenshot({ path: resolve(screenshots, name) });
+    await page.screenshot({ path: resolve(screenshots, name), animations: 'disabled' });
   };
   return { page, host, post, appearance, shot };
 }
@@ -158,7 +159,7 @@ async function openFromGraph(page, relation, name) {
 }
 
 test('an unresolved same-name dataset is compared with each existing object and merges only after a reason', async t => {
-  const { page, host, shot } = await open(t);
+  const { page, host, appearance, shot } = await open(t);
   await openFromGraph(page, /Message Passing Neural Network\s*使用 Measurements/, 'Measurements');
   const pane = page.getByRole('region', { name: '对象页' });
   await expect(pane.getByRole('heading', { level: 2, name: 'Measurements' })).toBeVisible();
@@ -186,6 +187,9 @@ test('an unresolved same-name dataset is compared with each existing object and 
 
   await candidates.first().click();
   await expect(merge).toBeEnabled();
+  await appearance('zh-CN', true);
+  await shot('candidate-compare-zh-dark.png');
+  await appearance('zh-CN', false);
   await merge.click();
   const dialog = page.getByRole('dialog', { name: '对齐身份' });
   await expect(dialog.getByRole('checkbox', { name: /^Message Passing Neural Network 使用 Measurements（作为宾语）\s*Benchmarking Message Passing Networks/ })).toBeChecked();
@@ -193,6 +197,9 @@ test('an unresolved same-name dataset is compared with each existing object and 
   await expect(dialog.getByRole('radio', { name: '合并到已有对象' })).toBeChecked();
   await expect(dialog.getByRole('button', { name: '确认' })).toBeDisabled();
   await shot('align-dialog-zh.png');
+  await appearance('zh-CN', true);
+  await shot('align-dialog-zh-dark.png');
+  await appearance('zh-CN', false);
   await dialog.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(merge).toBeFocused();
@@ -354,7 +361,7 @@ test('Schema summarises the ontology and defines the selected relation type or c
 });
 
 test('accepting a pending reference records it at the top of the timeline and updates the counts', async t => {
-  const { page, host } = await open(t, { location: datasetPage });
+  const { page, host, appearance, shot } = await open(t, { location: datasetPage });
   const pane = page.getByRole('region', { name: '对象页' });
   await expect(pane.locator('.pero-inspector-status')).toHaveText(/已接受\s*2\s*待审核\s*1/);
   const pending = pane.getByRole('list', { name: '证据与引用' }).getByRole('listitem').filter({ hasText: 'Unlike QM9' });
@@ -362,6 +369,10 @@ test('accepting a pending reference records it at the top of the timeline and up
   await accept.click();
   const dialog = page.getByRole('dialog', { name: '接受断言' });
   await dialog.getByRole('textbox', { name: '理由' }).fill('原文明确对比了两个数据集');
+  await shot('reason-dialog-zh.png');
+  await appearance('zh-CN', true);
+  await shot('reason-dialog-zh-dark.png');
+  await appearance('zh-CN', false);
   await dialog.getByRole('button', { name: '确认' }).click();
   await expect(dialog).toHaveCount(0);
   assert.deepEqual(host.requests.filter(request => request.operation === 'review').map(({ assertionId, choice, reason }) => ({ assertionId, choice, reason })),
