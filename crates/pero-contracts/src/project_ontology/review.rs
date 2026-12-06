@@ -251,7 +251,7 @@ impl ProjectOntology {
     /// The one assertion lookup for replay and writes. Writes never save two assertions with one
     /// ID, so a repeated ID comes from a file edited outside Pero. It resolves to an error rather
     /// than either copy: the fold reports its records as invalid and every write refuses it.
-    fn assertion_index(&self) -> HashMap<&str, Result<&Assertion, &'static str>> {
+    pub(super) fn assertion_index(&self) -> HashMap<&str, Result<&Assertion, &'static str>> {
         let mut index = HashMap::new();
         for item in &self.assertions {
             index

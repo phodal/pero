@@ -246,17 +246,17 @@ impl ProjectOntology {
                 .collect(),
             None => references.iter().map(|view| view.id).collect(),
         };
-        // Identity records appear only on the page of the object or name they changed.
+        // Identity records appear only on the page of the object or name they changed. A name
+        // matches the saved triple, so it keeps the records of a reference linked away from it.
+        let assertions = self.assertion_index();
         let concerns = |record: &ReviewRecord| match (&record.action, object) {
             (
                 ReviewAction::Link { object_id, .. } | ReviewAction::Unlink { object_id, .. },
                 Some(object),
             ) => *object_id == object.id,
             (ReviewAction::Link { end, .. } | ReviewAction::Unlink { end, .. }, None) => {
-                references.iter().any(|view| {
-                    view.id == record.assertion_id
-                        && view.triple.concept(*end) == (label.as_str(), concept_type)
-                })
+                matches!(assertions.get(record.assertion_id.as_str()), Some(Ok(assertion))
+                    if assertion.triple.concept(*end) == (label.as_str(), concept_type))
             }
             _ => scope.contains(record.assertion_id.as_str()),
         };
@@ -602,6 +602,61 @@ mod tests {
                 .unwrap_err(),
             OBJECT_UNAVAILABLE
         );
+    }
+
+    #[test]
+    fn a_name_keeps_the_identity_records_of_references_linked_away_from_it() {
+        let mut ontology = ontology();
+        let subject = super::super::review::AssertionEnd {
+            assertion_id: "first".into(),
+            end: End::Subject,
+        };
+        for (end, target, at_ms) in [
+            (
+                object_end("first"),
+                new_object('a', "Measurements", None),
+                1,
+            ),
+            (subject, new_object('b', "Transformer", None), 2),
+            (object_end("third"), new_object('c', "Baseline", None), 3),
+        ] {
+            ontology.align(&[end], target, act(at_ms)).unwrap();
+        }
+        ontology.history.push(ReviewRecord {
+            assertion_id: "elsewhere".into(),
+            action: ReviewAction::Unlink {
+                end: End::Object,
+                object_id: ontology.objects[0].id.clone(),
+            },
+            actor: super::super::review::Actor::LocalProfile,
+            at_ms: 4,
+            reason: "Edited outside Pero".to_owned().try_into().unwrap(),
+        });
+        let history = |ontology: &ProjectOntology, key: ObjectKey| {
+            ontology
+                .page(&key)
+                .unwrap()
+                .history
+                .iter()
+                .map(|entry| (entry.record.assertion_id.clone(), entry.record.at_ms))
+                .collect::<Vec<_>>()
+        };
+        let measurements = || label(Dataset, "Measurements");
+        assert_eq!(
+            history(&ontology, measurements()),
+            [("first".to_owned(), 1)]
+        );
+        assert_eq!(
+            history(&ontology, label(Method, "Transformer")),
+            [("first".to_owned(), 2)]
+        );
+        ontology.unlink(&object_end("first"), act(5)).unwrap();
+        assert_eq!(
+            history(&ontology, measurements()),
+            [("first".to_owned(), 1), ("first".to_owned(), 5)]
+        );
+        let other = super::super::review::fixtures::ontology();
+        assert!(history(&other, measurements()).is_empty());
     }
 
     #[test]
