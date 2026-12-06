@@ -610,10 +610,20 @@ test('the lens loops after five idle seconds, yields to the pointer, and holds s
   await expect(controls).toHaveAttribute('data-motion', 'rest');
 });
 
-/** Counts the lens's WebGL2 draws (it is the App's only WebGL2 user), to see its frames stop. */
-const watchGL = `{ window.__lens = { draws: 0 };
-  const drawArrays = WebGL2RenderingContext.prototype.drawArrays;
-  WebGL2RenderingContext.prototype.drawArrays = function (...args) { window.__lens.draws += 1; return drawArrays.apply(this, args); }; }`;
+/** Counts the lens's WebGL2 draws (it is the App's only WebGL2 user) and keeps its contexts, to see frames stop and GL being released. */
+const watchGL = `{ window.__lens = { draws: 0, contexts: [], refuseUpload: false };
+  const getContext = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+    const context = getContext.call(this, type, ...rest);
+    if (type === 'webgl2' && context) window.__lens.contexts.push(context);
+    return context;
+  };
+  const drawArrays = WebGL2RenderingContext.prototype.drawArrays, upload = WebGL2RenderingContext.prototype.texImage2D;
+  WebGL2RenderingContext.prototype.drawArrays = function (...args) { window.__lens.draws += 1; return drawArrays.apply(this, args); };
+  WebGL2RenderingContext.prototype.texImage2D = function (...args) {
+    if (window.__lens.refuseUpload) throw new DOMException("Failed to execute 'texImage2D': the canvas has been tainted by cross-origin data.", 'SecurityError');
+    return upload.apply(this, args);
+  }; }`;
 const lensDraws = page => page.evaluate(() => window.__lens.draws);
 
 test('the idle loop rests in an unfocused window and draws nothing there, then glides back into the loop on focus', async t => {
@@ -642,6 +652,23 @@ test('the idle loop rests in an unfocused window and draws nothing there, then g
   await page.clock.runFor(100);
   await expect(controls).toHaveAttribute('data-motion', 'loop');
   assert.ok(await lensDraws(page) > settled);
+});
+
+test('a refused scene upload (a tainted canvas) returns the zoom controls to the CSS glass and releases the GL context', async t => {
+  const { page, consoleErrors } = await open(t, { init: watchGL });
+  const controls = page.locator('.ontology-view-controls');
+  await expect(controls).toHaveAttribute('data-optics', 'glass');
+  await page.evaluate(() => { window.__lens.refuseUpload = true; });
+  await page.locator('[data-graph]').evaluate(container => container._cyreg.cy.panBy({ x: 30, y: 0 }));
+  await expect(controls).not.toHaveAttribute('data-optics');
+  const fallback = await lensState(page);
+  assert.deepEqual({ ...fallback, backdrop: /blur/.test(fallback.backdrop) }, { optics: null, motion: null, backdrop: true, canvases: 0, dial: 'none' });
+  const lost = await page.evaluate(() => window.__lens.contexts.map(context => context.isContextLost()));
+  assert.ok(lost.length && lost.every(Boolean), JSON.stringify(lost));
+  const before = await graphZoom(page);
+  await controls.getByRole('button', { name: '放大' }).click();
+  assert.ok(await graphZoom(page) > before);
+  assert.deepEqual(consoleErrors.filter(text => !/favicon|Failed to load resource/.test(text)), []);
 });
 
 /** Opt-in (`PERO_ONTOLOGY_FRAME_TIMING=1`): real frames of the idle loop in this browser, written next to the screenshots. */

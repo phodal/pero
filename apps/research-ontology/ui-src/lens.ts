@@ -117,7 +117,7 @@ export function mountLens({cy, section, controls, host, dial, reading}: LensPart
   let theme = readTheme();
   let optics = initialOptics(Math.log2(cy.zoom()));
   let pointer: Vec | null = null, lastInteraction = performance.now() / 1000, last = 0;
-  let frameId = 0, idleTimer = 0, visible = true, sceneDirty = true, shownPercent = -1;
+  let frameId = 0, idleTimer = 0, visible = true, sceneDirty = true, shownPercent = -1, released = false;
   let width = 0, height = 0, ratio = 1;
 
   const resize = () => {
@@ -133,7 +133,11 @@ export function mountLens({cy, section, controls, host, dial, reading}: LensPart
     sceneDirty = true;
   };
 
-  /** Copies the graph under the lens, and a margin around it, from cytoscape's layer canvases in their stacking order. */
+  /**
+   * Copies the graph under the lens, and a margin around it, from cytoscape's layer canvases in their stacking order.
+   * The upload throws if a layer was tainted (a cross-origin image in the graph) or the browser refuses it; the lens
+   * then gives way to the CSS glass for good, and reports false so the frame draws nothing more.
+   */
   const captureScene = () => {
     const lens = controls.getBoundingClientRect(), stage = container.getBoundingClientRect();
     capture.fillStyle = theme.stage;
@@ -146,7 +150,13 @@ export function mountLens({cy, section, controls, host, dial, reading}: LensPart
         (width + 2 * margin) * scale, (height + 2 * margin) * scale, 0, 0, staging.width, staging.height);
     }
     gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, staging);
+    try {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, staging);
+      return true;
+    } catch {
+      destroy();
+      return false;
+    }
   };
 
   const drawMarks = () => {
@@ -183,8 +193,11 @@ export function mountLens({cy, section, controls, host, dial, reading}: LensPart
   };
 
   const draw = () => {
-    if (!width || !height || gl.isContextLost()) return;
-    if (sceneDirty) { captureScene(); sceneDirty = false; }
+    if (released || !width || !height || gl.isContextLost()) return;
+    if (sceneDirty) {
+      if (!captureScene()) return;
+      sceneDirty = false;
+    }
     gl.viewport(0, 0, glass.width, glass.height);
     gl.useProgram(program);
     gl.bindVertexArray(vertices);
@@ -221,10 +234,11 @@ export function mountLens({cy, section, controls, host, dial, reading}: LensPart
     optics = step(optics, frame);
     if (controls.dataset.motion !== optics.mode) controls.dataset.motion = optics.mode;
     draw();
+    if (released) return;
     if (settled(optics, frame)) { last = 0; armIdle(frame); } else frameId = requestAnimationFrame(tick);
   };
   function wake() {
-    if (frameId || !visible || document.hidden || gl!.isContextLost()) return;
+    if (released || frameId || !visible || document.hidden || gl!.isContextLost()) return;
     clearTimeout(idleTimer);
     frameId = requestAnimationFrame(tick);
   }
@@ -239,7 +253,6 @@ export function mountLens({cy, section, controls, host, dial, reading}: LensPart
   const rendered = () => { sceneDirty = true; if (!frameId) draw(); };
   const visibility = () => { if (document.hidden) sleep(); else wake(); };
   const restyle = () => { theme = readTheme(); sceneDirty = true; draw(); wake(); };
-  const lost = () => { teardown(); };
 
   resize();
   const sizes = new ResizeObserver(() => { resize(); draw(); });
@@ -252,12 +265,15 @@ export function mountLens({cy, section, controls, host, dial, reading}: LensPart
   document.addEventListener('visibilitychange', visibility);
   for (const type of ['focus', 'blur'] as const) window.addEventListener(type, wake);
   reducedMotion.addEventListener('change', wake);
-  glass.addEventListener('webglcontextlost', lost);
+  glass.addEventListener('webglcontextlost', destroy);
   cy.on('render', rendered);
   cy.on('viewport', touch);
   wake();
 
-  function teardown() {
+  /** Returns the controls to the CSS glass; called on unmount, on context loss and when the scene upload fails. */
+  function destroy() {
+    if (released) return;
+    released = true;
     sleep();
     sizes.disconnect();
     onscreen.disconnect();
@@ -267,7 +283,7 @@ export function mountLens({cy, section, controls, host, dial, reading}: LensPart
     document.removeEventListener('visibilitychange', visibility);
     for (const type of ['focus', 'blur'] as const) window.removeEventListener(type, wake);
     reducedMotion.removeEventListener('change', wake);
-    glass.removeEventListener('webglcontextlost', lost);
+    glass.removeEventListener('webglcontextlost', destroy);
     cy.off('render', rendered);
     cy.off('viewport', touch);
     delete controls.dataset.optics;
@@ -275,14 +291,12 @@ export function mountLens({cy, section, controls, host, dial, reading}: LensPart
     dial.removeAttribute('aria-label');
     glass.remove();
     marks.remove();
+    if (gl!.isContextLost()) return;
+    gl!.deleteTexture(texture);
+    gl!.deleteBuffer(buffer);
+    gl!.deleteVertexArray(vertices);
+    gl!.deleteProgram(program!);
+    gl!.getExtension('WEBGL_lose_context')?.loseContext();
   }
-  return {restyle, destroy() {
-    teardown();
-    if (gl.isContextLost()) return;
-    gl.deleteTexture(texture);
-    gl.deleteBuffer(buffer);
-    gl.deleteVertexArray(vertices);
-    gl.deleteProgram(program);
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
-  }};
+  return {restyle, destroy};
 }
