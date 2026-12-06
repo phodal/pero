@@ -1,8 +1,16 @@
 import React from 'react';
 import { Badge, Feedback, Icon } from '@pero/app-sdk/ui';
 import {
-  assertionText, endName, historyKind, relativeTime, type Assertion, type HistoryEntry, type HistoryKind, type ObjectPage, type Translate,
+  assertionText, endName, historyKind, invalidReason, relativeTime, type Assertion, type HistoryEntry, type HistoryKind, type ObjectPage, type Translate,
 } from './ontology';
+
+/** Why the Host did not apply a record, in the reader's language; the Host's own wording stays in the tooltip, or beside an unknown reason. */
+function InvalidReason({ error, t }: { error: string; t: Translate }) {
+  const key = invalidReason(error);
+  return <Feedback kind="warning" title={error}>
+    {t(key)}{key === 'invalidUnknown' && <small className="ontology-event-detail">{error}</small>}
+  </Feedback>;
+}
 
 const marks: Record<HistoryKind | 'legacy', string> = {
   accept: 'circle-check', reject: 'circle-x', revert: 'rotate-ccw', create: 'plus', merge: 'git-branch', unlink: 'x', invalid: 'alert-circle', legacy: 'clock',
@@ -44,7 +52,7 @@ export function History({ page, assertions, now, t, locale }: {
             <time dateTime={new Date(entry.atMs).toISOString()} title={absolute.format(entry.atMs)}>{relativeTime(entry.atMs, now, locale)}</time>
           </div>
           <blockquote className="ontology-event-reason"><q>{entry.reason}</q></blockquote>
-          {entry.invalid && <Feedback kind="warning">{t('historyInvalid', {error: entry.invalid})}</Feedback>}
+          {entry.invalid && <InvalidReason error={entry.invalid} t={t}/>}
         </div>
       </li>;
     })}

@@ -144,7 +144,15 @@ export const messages = {
   eventLegacy: { en: 'Earlier decision: {decision}', zh: '早期决定：{decision}' },
   legacyUnrecorded: { en: 'Made before review records were kept; actor, time and reason were not recorded', zh: '在保留审核记录之前做出，未记录操作人、时间与理由' },
   notApplied: { en: 'Not applied', zh: '未生效' },
-  historyInvalid: { en: 'Not applied: {error}', zh: '未生效：{error}' },
+  invalidAlreadyDecided: { en: 'This assertion already had a decision, so it was not decided again', zh: '此断言已有审核决定，不能再次决定' },
+  invalidNoDecision: { en: 'This assertion had no decision to revert', zh: '此断言没有可撤回的审核决定' },
+  invalidAlreadyAligned: { en: 'This reference was already aligned to another object', zh: '此引用已对齐到其他对象' },
+  invalidNotAligned: { en: 'This reference was not aligned to that object', zh: '此引用并未对齐到该对象' },
+  invalidUnknownAssertion: { en: 'The record names an assertion this Project does not have', zh: '记录指向的断言不在此项目中' },
+  invalidUnknownObject: { en: 'The record links an object this Project does not have', zh: '记录关联的对象不在此项目中' },
+  invalidTypeMismatch: { en: 'The object’s type does not match this reference', zh: '对象类型与此引用不符' },
+  invalidDuplicateAssertion: { en: 'Several saved assertions share this ID', zh: '多条已保存的断言使用了同一 ID' },
+  invalidUnknown: { en: 'This record does not fit the Project’s review log', zh: '此记录与项目的审核记录不符' },
   invalidRecordsChip: { en: 'Records not applied: {count}', zh: '{count} 条记录未生效' },
   invalidRecords: {
     en: '{count} saved review records do not fit this Project’s log and were not applied. The file may have been edited outside Pero.',
@@ -307,6 +315,21 @@ export function historyKind(entry: HistoryEntry): HistoryKind {
   const action = entry.action;
   return action.kind === 'link' ? (action.created ? 'create' : 'merge') : action.kind;
 }
+
+/** The Host fold's reasons for refusing a saved record (`project_ontology/review.rs`), by their exact wording. */
+const invalidReasons: Record<string, string> = {
+  'This assertion already has a review decision. Revert it before deciding again.': 'invalidAlreadyDecided',
+  'This assertion has no review decision to revert': 'invalidNoDecision',
+  'This reference is already aligned. Unlink it before choosing another object.': 'invalidAlreadyAligned',
+  'This reference is not aligned to that object': 'invalidNotAligned',
+  'The record names an assertion this Project does not have': 'invalidUnknownAssertion',
+  'The record links an object this Project does not have': 'invalidUnknownObject',
+  'The object type does not match this reference': 'invalidTypeMismatch',
+  'Several saved assertions share this ID. Fix the Project ontology file before acting on it.': 'invalidDuplicateAssertion',
+};
+
+/** The message key for why a saved record was not applied; a reason the App does not know is `invalidUnknown`. */
+export const invalidReason = (error: string) => invalidReasons[error] ?? 'invalidUnknown';
 
 const timeUnits: [Intl.RelativeTimeFormatUnit, number][] = [
   ['year', 365 * 86_400_000], ['month', 30 * 86_400_000], ['week', 7 * 86_400_000], ['day', 86_400_000], ['hour', 3_600_000], ['minute', 60_000],

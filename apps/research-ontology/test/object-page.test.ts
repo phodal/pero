@@ -1,7 +1,7 @@
 import { deepStrictEqual, strictEqual } from 'node:assert';
 import { test } from 'node:test';
 import {
-  alignedObjectKey, historyKind, keyReview, messages, objectPageKey, referenceEnds, referenceEndText, relativeTime, unlinkEndLabel,
+  alignedObjectKey, historyKind, invalidReason, keyReview, messages, objectPageKey, referenceEnds, referenceEndText, relativeTime, unlinkEndLabel,
   type Assertion, type Endpoint, type HistoryEntry, type Knowledge, type ObjectKey, type OntologyObject, type Translate,
 } from '../ui-src/ontology.ts';
 
@@ -78,6 +78,23 @@ test('each saved record has one timeline kind, and a record the fold refused is 
     [entry({kind: 'revert'}, 'This assertion has no review decision to revert'), 'invalid'],
   ];
   deepStrictEqual(rows.map(([item]) => historyKind(item)), rows.map(([, kind]) => kind));
+});
+
+test('each reason the Host gives for a record it did not apply reads in both locales', () => {
+  const rows: [string, string, string][] = [
+    ['This assertion already has a review decision. Revert it before deciding again.', 'invalidAlreadyDecided', '此断言已有审核决定，不能再次决定'],
+    ['This assertion has no review decision to revert', 'invalidNoDecision', '此断言没有可撤回的审核决定'],
+    ['This reference is already aligned. Unlink it before choosing another object.', 'invalidAlreadyAligned', '此引用已对齐到其他对象'],
+    ['This reference is not aligned to that object', 'invalidNotAligned', '此引用并未对齐到该对象'],
+    ['The record names an assertion this Project does not have', 'invalidUnknownAssertion', '记录指向的断言不在此项目中'],
+    ['The record links an object this Project does not have', 'invalidUnknownObject', '记录关联的对象不在此项目中'],
+    ['The object type does not match this reference', 'invalidTypeMismatch', '对象类型与此引用不符'],
+    ['Several saved assertions share this ID. Fix the Project ontology file before acting on it.', 'invalidDuplicateAssertion', '多条已保存的断言使用了同一 ID'],
+    ['A reason added to the Host later', 'invalidUnknown', '此记录与项目的审核记录不符'],
+  ];
+  deepStrictEqual(rows.map(([error]) => invalidReason(error)), rows.map(([, key]) => key));
+  deepStrictEqual(rows.map(([, key]) => messages[key as keyof typeof messages].zh), rows.map(([, , zh]) => zh));
+  for (const [, key] of rows) strictEqual(Boolean(messages[key as keyof typeof messages].en), true, key);
 });
 
 test('a record time reads in the largest whole unit before now', () => {

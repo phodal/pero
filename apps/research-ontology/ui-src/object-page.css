@@ -205,6 +205,7 @@
 .ontology-event-meta { display: flex; flex-wrap: wrap; gap: 2px var(--pero-spacing-3); color: var(--pero-text-muted); font-size: var(--pero-font-caption); }
 .ontology-event-reason { margin: var(--pero-spacing-1) 0 0; padding: 0 0 0 var(--pero-spacing-3); border-inline-start: 2px solid var(--pero-border); line-height: 1.55; overflow-wrap: anywhere; }
 .ontology-event[data-kind=invalid] .ontology-event-subject, .ontology-event[data-kind=invalid] .ontology-event-reason { color: var(--pero-text-muted); }
+.ontology-event-detail { display: block; color: var(--pero-text-muted); font-size: var(--pero-font-caption); overflow-wrap: anywhere; }
 
 .ontology-identifiers { width: 100%; max-width: var(--pero-reading-width); margin-block-start: -12px; }
 .ontology-identifiers .pero-metadata { margin-block-start: var(--pero-spacing-2); }

@@ -97,7 +97,9 @@ test('an aligned dataset object shows its identity, owner facts, relations, evid
   await expect(events.first().locator('time')).toHaveAttribute('datetime', '2026-12-06T01:20:00.000Z');
   await expect(events.first().locator('q')).toHaveText('比较对象是同一份 Measurements');
   await expect(events.nth(2)).toHaveAttribute('data-kind', 'invalid');
-  await expect(events.nth(2)).toContainText('未生效：This assertion has no review decision to revert');
+  const refused = events.nth(2).getByRole('status');
+  await expect(refused).toHaveText('此断言没有可撤回的审核决定');
+  await expect(refused).toHaveAttribute('title', 'This assertion has no review decision to revert');
   await expect(events.last()).toContainText('未记录操作人、时间与理由');
   await pane.locator('#ontology-object-history').evaluate(node => node.scrollIntoView({ block: 'start' }));
   await shot('review-timeline-zh.png');
@@ -107,6 +109,8 @@ test('an aligned dataset object shows its identity, owner facts, relations, evid
   await shot('object-page-zh-dark.png');
   await appearance('en', false);
   await expect(page.getByRole('region', { name: 'Object page' }).locator('.pero-inspector-status')).toHaveText(/Verified identity\s*Accepted\s*2\s*Needs review\s*1/);
+  await expect(page.getByRole('list', { name: 'Review history, newest first' }).getByRole('listitem').nth(2).getByRole('status'))
+    .toHaveText('This assertion had no decision to revert');
   await shot('object-page-en.png');
 });
 
