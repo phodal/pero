@@ -610,6 +610,40 @@ test('the lens loops after five idle seconds, yields to the pointer, and holds s
   await expect(controls).toHaveAttribute('data-motion', 'rest');
 });
 
+/** Counts the lens's WebGL2 draws (it is the App's only WebGL2 user), to see its frames stop. */
+const watchGL = `{ window.__lens = { draws: 0 };
+  const drawArrays = WebGL2RenderingContext.prototype.drawArrays;
+  WebGL2RenderingContext.prototype.drawArrays = function (...args) { window.__lens.draws += 1; return drawArrays.apply(this, args); }; }`;
+const lensDraws = page => page.evaluate(() => window.__lens.draws);
+
+test('the idle loop rests in an unfocused window and draws nothing there, then glides back into the loop on focus', async t => {
+  const { page } = await open(t, { clock: true, init: watchGL });
+  const controls = page.locator('.ontology-view-controls');
+  await expect(controls).toHaveAttribute('data-optics', 'glass');
+  await page.mouse.move(10, 10);
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 50));
+  await page.clock.runFor(5300);
+  await expect(controls).toHaveAttribute('data-motion', 'loop');
+
+  const focus = focused => page.evaluate(focused => {
+    Object.defineProperty(document, 'hasFocus', { configurable: true, value: () => focused });
+    window.dispatchEvent(new Event(focused ? 'focus' : 'blur'));
+  }, focused);
+  await focus(false);
+  await page.clock.runFor(100);
+  await expect(controls).toHaveAttribute('data-motion', 'rest');
+  await page.clock.runFor(1500);
+  const settled = await lensDraws(page);
+  await page.clock.runFor(6000);
+  await expect(controls).toHaveAttribute('data-motion', 'rest');
+  assert.equal(await lensDraws(page), settled, 'no lens frames while the window is unfocused');
+
+  await focus(true);
+  await page.clock.runFor(100);
+  await expect(controls).toHaveAttribute('data-motion', 'loop');
+  assert.ok(await lensDraws(page) > settled);
+});
+
 /** Opt-in (`PERO_ONTOLOGY_FRAME_TIMING=1`): real frames of the idle loop in this browser, written next to the screenshots. */
 test('frame timing of the idle loop', { skip: !process.env.PERO_ONTOLOGY_FRAME_TIMING }, async t => {
   const { page } = await open(t);

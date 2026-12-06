@@ -13,7 +13,7 @@ export type Frame = {
   pointer: Vec | null;
   /** The real viewport zoom, as log2, that the dial settles on. */
   zoom: number;
-  /** False while a dialog is open, the page is hidden, or the graph is offscreen. */
+  /** False while a dialog is open, the page is hidden or unfocused, or the graph is offscreen. */
   loopAllowed: boolean;
   /** prefers-reduced-motion: everything takes its end state at once and nothing loops. */
   still: boolean;

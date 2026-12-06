@@ -202,12 +202,15 @@ export function mountLens({cy, section, controls, host, dial, reading}: LensPart
 
   const frameAt = (now: number, dt: number): Frame => ({
     now, dt, lastInteraction, pointer, zoom: Math.log2(cy.zoom()), still: reducedMotion.matches,
-    loopAllowed: visible && !document.hidden && !dialogOpen(),
+    loopAllowed: visible && !document.hidden && document.hasFocus() && !dialogOpen(),
   });
-  /** Frames stop once everything has settled; a timer wakes them when the idle loop is due, or polls while a dialog holds it back. */
+  /**
+   * Frames stop once everything has settled; a timer wakes them when the idle loop is due, or polls while a dialog holds it back.
+   * An unfocused window needs no poll: its `focus` event wakes the frames.
+   */
   const armIdle = (frame: Frame) => {
     clearTimeout(idleTimer);
-    if (frame.still || !visible || document.hidden) return;
+    if (frame.still || !visible || document.hidden || !document.hasFocus()) return;
     const due = idleDelay - (frame.now - frame.lastInteraction);
     idleTimer = window.setTimeout(wake, due > 0 ? due * 1000 + 1 : 1000);
   };
@@ -247,6 +250,7 @@ export function mountLens({cy, section, controls, host, dial, reading}: LensPart
   section.addEventListener('pointerleave', leave);
   for (const type of ['pointerdown', 'keydown', 'wheel'] as const) window.addEventListener(type, touch, {capture: true, passive: true});
   document.addEventListener('visibilitychange', visibility);
+  for (const type of ['focus', 'blur'] as const) window.addEventListener(type, wake);
   reducedMotion.addEventListener('change', wake);
   glass.addEventListener('webglcontextlost', lost);
   cy.on('render', rendered);
@@ -261,6 +265,7 @@ export function mountLens({cy, section, controls, host, dial, reading}: LensPart
     section.removeEventListener('pointerleave', leave);
     for (const type of ['pointerdown', 'keydown', 'wheel'] as const) window.removeEventListener(type, touch, {capture: true});
     document.removeEventListener('visibilitychange', visibility);
+    for (const type of ['focus', 'blur'] as const) window.removeEventListener(type, wake);
     reducedMotion.removeEventListener('change', wake);
     glass.removeEventListener('webglcontextlost', lost);
     cy.off('render', rendered);

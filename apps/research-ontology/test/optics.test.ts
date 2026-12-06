@@ -67,7 +67,7 @@ test('the mode follows the pointer, loops after five idle seconds, and holds sti
     ['pointer on the graph', {now: 2, pointer: {x: 0.2, y: 0}}, 'follow'],
     ['five idle seconds', {now: idle}, 'loop'],
     ['five idle seconds with the pointer resting on the graph', {now: idle, pointer: {x: 0.2, y: 0}}, 'loop'],
-    ['idle under a dialog, a hidden page or offscreen', {now: idle + 10, loopAllowed: false}, 'rest'],
+    ['idle under a dialog, a hidden or unfocused page, or offscreen', {now: idle + 10, loopAllowed: false}, 'rest'],
     ['idle under reduced motion', {now: idle + 10, still: true, pointer: {x: 0.2, y: 0}}, 'rest'],
   ];
   for (const [name, input, mode] of rows) equal(modeOf(frame(input)), mode, name);
@@ -87,6 +87,20 @@ test('the idle loop is seamless, starts from the resting pose and never settles 
   const yielded = run(poses.at(-1)!, 60, 0.8, {pointer: {x: 0.6, y: 0.3}});
   equal(yielded.at(-1)!.mode, 'follow');
   ok(yielded.slice(1).every((pose, index) => distance(pose.light, yielded[index].light) < 0.12), 'yielding to the pointer glides, it does not jump');
+});
+
+test('a loop held back mid-orbit glides to rest and settles, then glides back into the loop when allowed again', () => {
+  const idleSince = {lastInteraction: 1 - idleDelay};
+  const orbit = run(step(initialOptics(0), frame({now: 1 + idleDelay, lastInteraction: 1})), 60, 1.3, idleSince);
+  const midOrbit = orbit.at(-1)!;
+  ok(distance(midOrbit.light, restLight) > 0.3, JSON.stringify(midOrbit.light));
+  const held = run(midOrbit, 60, 1.5, {...idleSince, loopAllowed: false});
+  ok(held.slice(1).every(pose => pose.mode === 'rest'));
+  ok(held.slice(1).every((pose, index) => distance(pose.light, held[index].light) < 0.12), 'stopping the loop glides');
+  ok(settled(held.at(-1)!, frame({...idleSince, loopAllowed: false})), 'held back, the frames may stop');
+  const resumed = run(held.at(-1)!, 60, loopPeriod, idleSince);
+  equal(resumed[1].mode, 'loop');
+  ok(resumed.slice(1).every((pose, index) => distance(pose.light, resumed[index].light) < 0.02), 'resuming re-enters the loop without a snap');
 });
 
 test('the zoom dial marks every fifth tick on a doubling and fades both ends', () => {
