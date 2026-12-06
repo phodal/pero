@@ -54,9 +54,13 @@ export function CandidateCompare({ page, assertions, busy, openEvidence, onAlign
     };
     if (still) step(0);
     else frame = requestAnimationFrame(step);
-    /* The card stays mounted when the page after the held one is unresolved too; that page draws its own ring. */
+    /*
+     * The card stays mounted when the page after the held one is unresolved too; that page draws its own ring.
+     * A card that has left the page keeps its last ring.
+     */
     return () => {
       cancelAnimationFrame(frame);
+      if (!rect.isConnected) return;
       for (const name of ['stroke-dashoffset', 'animation', 'stroke-dasharray', '--identity-solid']) rect.style.removeProperty(name);
       card?.removeAttribute('data-settling');
     };
