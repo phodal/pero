@@ -103,11 +103,8 @@ pub(crate) enum Action {
     RightPanel,
     RunDesktop,
     OpenChat,
-    NewDockChat,
-    FloatChat,
-    FullscreenChat,
-    ExitFullscreenChat,
-    CloseChat,
+    /// New, float, fullscreen and close for the docked conversation, behind one menu.
+    ChatMenu { float: bool, fullscreen: bool },
     Retry,
     App {
         id: String,
@@ -196,16 +193,8 @@ fn main_segment(main: &MainColumn) -> Segment {
     match main.chat {
         ChatControls::None => {}
         ChatControls::Open => actions.push(Action::OpenChat),
-        ChatControls::Docked { overlay } => {
-            actions.push(Action::NewDockChat);
-            if overlay {
-                actions.push(Action::FloatChat);
-            }
-            actions.extend([Action::FullscreenChat, Action::CloseChat]);
-        }
-        ChatControls::Fullscreen => {
-            actions.extend([Action::NewDockChat, Action::ExitFullscreenChat, Action::CloseChat]);
-        }
+        ChatControls::Docked { overlay } => actions.push(Action::ChatMenu { float: overlay, fullscreen: false }),
+        ChatControls::Fullscreen => actions.push(Action::ChatMenu { float: false, fullscreen: true }),
     }
     Segment {
         column: ColumnKind::Main,
@@ -289,13 +278,13 @@ mod tests {
                     None,
                 ),
                 None,
-                vec![Action::NewDockChat, Action::FloatChat, Action::FullscreenChat, Action::CloseChat, Action::RightPanel],
+                vec![Action::ChatMenu { float: true, fullscreen: false }, Action::RightPanel],
             ),
             (
                 "docked chat beside content that covers overlays",
                 columns(MainColumn { chat: ChatControls::Docked { overlay: false }, ..main(MainFocus::Tabs, None) }, None),
                 None,
-                vec![Action::NewDockChat, Action::FullscreenChat, Action::CloseChat],
+                vec![Action::ChatMenu { float: false, fullscreen: false }],
             ),
             (
                 "fullscreen chat beside its resources",
@@ -304,7 +293,7 @@ mod tests {
                     Some(ResourcesColumn { width: 420., primary: ResourcePrimary::Changes }),
                 ),
                 Some(420.),
-                vec![Action::NewDockChat, Action::ExitFullscreenChat, Action::CloseChat],
+                vec![Action::ChatMenu { float: false, fullscreen: true }],
             ),
             (
                 "docked chat beside a run with its own desktop",
@@ -318,14 +307,7 @@ mod tests {
                     None,
                 ),
                 None,
-                vec![
-                    Action::NewDockChat,
-                    Action::FloatChat,
-                    Action::FullscreenChat,
-                    Action::CloseChat,
-                    Action::RunDesktop,
-                    Action::RightPanel,
-                ],
+                vec![Action::ChatMenu { float: true, fullscreen: false }, Action::RunDesktop, Action::RightPanel],
             ),
             (
                 "conversation list can be toggled",

@@ -91,16 +91,26 @@ try {
   await frame.locator('body').evaluate((_body, text) => parent.postMessage({ type: 'pero:app:chat', text }, '*'), appChatDraft);
   await expect.poll(async () => (await state()).appChatOpen).toBe(true);
   await expect.poll(async () => (await state()).composer).toBe(appChatDraft);
+  const clickDock = async key => {
+    await expect.poll(async () => (await state()).chatDockBounds?.[key]?.width ?? 0).toBeGreaterThan(0);
+    const bounds = (await state()).chatDockBounds[key];
+    await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+  };
+  // A compose into an empty conversation opens one composer row; expand it, then dock it beside the App.
+  await expect.poll(async () => (await state()).chatDockView).toBe('SingleRow');
+  await clickDock('float-chat-expand');
   await expect.poll(async () => (await state()).floatingChatExpanded).toBe(true);
-  const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
-  await page.mouse.click(viewport.width - 56, viewport.height - 558);
+  await clickDock('float-chat-dock');
   await expect.poll(async () => (await state()).floatingChat).toBe(false);
   const beforeDockNew = await state();
   const oldDockChat = beforeDockNew.chats[beforeDockNew.activeChat];
   expect(beforeDockNew.scope).toEqual({ app: name, panel: 'main' });
   await expect.poll(async () => (await state()).chatNewButtonBounds?.width ?? 0).toBeGreaterThan(0);
+  // New chat is the first entry of the docked session menu.
   const bounds = (await state()).chatNewButtonBounds;
   await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
   await expect.poll(async () => {
     const current = await state();
     const selected = current.chats[current.activeChat];

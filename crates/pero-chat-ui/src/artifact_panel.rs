@@ -206,22 +206,13 @@ impl ChatPanel {
         cx.notify();
     }
 
-    pub fn titlebar_artifacts(&self, docked: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub fn titlebar_artifacts(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let thread = self.chats.get(self.active_chat?)?.id.clone();
         let active = self.resource_pane_open();
-        let action = self.t(if active {
-            "resources.close_panel"
-        } else if docked {
-            "artifacts.title"
+        let (action, icon) = if active {
+            (self.t("resources.close_panel"), UiIcon::PanelRightClose)
         } else {
-            "resources.open_panel"
-        });
-        let icon = if docked {
-            UiIcon::Box
-        } else if active {
-            UiIcon::PanelRightClose
-        } else {
-            UiIcon::PanelRightOpen
+            (self.t("resources.open_panel"), UiIcon::PanelRightOpen)
         };
         Some(
             pero_theme::ghost_icon_button("titleband-artifacts", pero_theme::Chrome::from_app(cx), cx)
