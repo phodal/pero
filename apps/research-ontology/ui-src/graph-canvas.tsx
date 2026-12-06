@@ -11,6 +11,8 @@ const kindOrder = Object.keys(conceptIcons);
 /** Where a claim's concepts sit when read top to bottom: study, method, data and metrics, result. */
 const claimRank: Record<string, number> = {study: 0, method: 1, research_domain: 2, dataset: 2, metric: 2, result: 3};
 const columnGap = 112, rowGap = 26;
+/** An edge that skips a rank bends around the node in its way only when a short detour clears it. */
+const maxDetour = 40;
 
 /** A node is drawn as an entity tag: glyph and name inside one pill, sized from the measured name. */
 type TagMetrics = { font: number; line: number; padX: number; glyph: number; gap: number; maxText: number; minHeight: number; radius: number };
@@ -137,8 +139,20 @@ function layoutRanks(graph: Core, data: GraphData, ranks: string[][], boxes: Map
   });
   graph.layout({name: 'preset', positions, fit: false}).run();
   graph.edges().forEach(edge => {
-    const source = edge.data('source'), target = edge.data('target');
-    edge.toggleClass('arc', source !== target && rankOf.get(source) === rankOf.get(target));
+    const source: string = edge.data('source'), target: string = edge.data('target');
+    const [from, to] = [rankOf.get(source)!, rankOf.get(target)!].sort((a, b) => a - b);
+    edge.removeData('bow').removeClass('arc');
+    if (source === target || to - from === 1) return;
+    if (from === to) return void edge.data('bow', 54).addClass('arc');
+    const [a, b] = [positions[source], positions[target]];
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    const [nx, ny] = [-(b.y - a.y) / length, (b.x - a.x) / length];
+    const middle = {x: (a.x + b.x) / 2, y: (a.y + b.y) / 2};
+    const clearance = occupied.slice(from + 1, to).flat().map(id => {
+      const side = (positions[id].x - middle.x) * nx + (positions[id].y - middle.y) * ny;
+      return {side, need: Math.abs(nx) * boxes.get(id)!.width / 2 + Math.abs(ny) * boxes.get(id)!.height / 2 + 20 - Math.abs(side)};
+    }).filter(entry => entry.need > 0).sort((x, y) => y.need - x.need)[0];
+    if (clearance && clearance.need <= maxDetour) edge.data('bow', (clearance.side > 0 ? -2 : 2) * clearance.need).addClass('arc');
   });
 }
 
@@ -203,7 +217,7 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
           'text-background-color': page, 'text-background-opacity': 1, 'text-background-padding': '3px', 'text-background-shape': 'roundrectangle',
           'loop-direction': '-30deg', 'loop-sweep': '-50deg', 'control-point-step-size': 28,
         }},
-        {selector: 'edge.arc', style: {'curve-style': 'unbundled-bezier', 'control-point-distances': 54, 'control-point-weights': 0.5}},
+        {selector: 'edge.arc', style: {'curve-style': 'unbundled-bezier', 'control-point-distances': 'data(bow)', 'control-point-weights': 0.5}},
         {selector: 'edge[rejected]', style: {'line-style': 'dashed', 'line-dash-pattern': [5, 4]}},
         {selector: 'edge[labelVisible], edge.hover, edge.neighbor, edge.current', style: {label: 'data(label)'}},
         {selector: 'edge.hover', style: {'line-color': muted, 'target-arrow-color': muted, color: text}},
