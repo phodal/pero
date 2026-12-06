@@ -755,7 +755,11 @@ mod tests {
 
         let saved = ontology.history.len();
         assert_eq!(
-            ontology.align(&[subject("third")], AlignTarget::Existing(id.clone()), act(3)),
+            ontology.align(
+                &[subject("third")],
+                AlignTarget::Existing(id.clone()),
+                act(3)
+            ),
             Err("The object type does not match this reference")
         );
         ontology

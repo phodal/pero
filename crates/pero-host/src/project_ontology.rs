@@ -519,8 +519,7 @@ mod tests {
 
     #[test]
     fn the_view_lists_saved_records_the_fold_cannot_apply() {
-        let home =
-            std::env::temp_dir().join(format!("pero-host-ontology-{}", std::process::id()));
+        let home = std::env::temp_dir().join(format!("pero-host-ontology-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
         let store = ProjectOntologies::new(&home.join("settings.json"));
         let project = project("p", vec![]);

@@ -131,10 +131,9 @@ mod tests {
     fn a_tampered_log_keeps_its_invalid_records_visible_and_a_corrupt_one_is_never_rewritten() {
         let home = std::env::temp_dir().join(format!("pero-ontology-{}", uuid::Uuid::new_v4()));
         let store = ProjectOntologies::new(&home.join("settings.json"));
-        let project = ResearchProject::new("p".into(), "Project".into(), String::new(), None).unwrap();
-        let record = |assertion: &str, kind: &str, reason: &str| {
-            serde_json::json!({"assertionId":assertion,"action":{"kind":kind},"actor":{"kind":"local_profile"},"atMs":1,"reason":reason})
-        };
+        let project =
+            ResearchProject::new("p".into(), "Project".into(), String::new(), None).unwrap();
+        let record = |assertion: &str, kind: &str, reason: &str| serde_json::json!({"assertionId":assertion,"action":{"kind":kind},"actor":{"kind":"local_profile"},"atMs":1,"reason":reason});
         let assertions = serde_json::json!([{
             "id":"a","ontologyVersion":1,"decision":"accepted",
             "triple":{"subject":"Transformer","subjectType":"method","predicate":"applies_to","object":"Measurements","objectType":"dataset"},
