@@ -163,3 +163,27 @@ MCP tool. Paper resolves the Project's linked revision and returns the exact
 saved PDF page and line range. Each assertion includes the original quote and
 the PDF identity for reopening the evidence. The Project records acceptance
 or rejection. Paper remains the owner of the original document and reader.
+
+### Object identity and review log
+
+An assertion names its concepts by label. A label identifies nothing: two
+Datasets called "Measurements" stay two things until a person aligns them.
+An ontology object has a Host-generated `obj-` ID, a display name and an
+optional owner `ProjectResourceRef`. The owner's App, kind and ID give the
+stable identity. Its revision is the version frozen at alignment, so a newer
+Data version never changes an object. An end of an assertion is verified when
+a review record links it to an object. Otherwise the page reports a same-name
+candidate or an unaligned name, and it offers "merge into existing" or
+"create new". Nothing merges by name.
+
+Review decisions and identity links form one append-only log per Project.
+Each record holds the action, the local profile, the time and a required
+reason. One fold derives the current decision and links: an assertion is
+accepted or rejected once, a revert appends a record, and an unlink precedes
+a new link. Assertions are never rewritten. A v1 file keeps its `decision`
+field as the seed of that fold, and its labels read as unaligned names.
+
+The object page reads owner attributes from the owner App only while the
+Project links that owner. Another Project's object is reported the same as a
+missing one. Only the Research Ontology App origin can review or align; the
+Project Agent still only proposes assertions.

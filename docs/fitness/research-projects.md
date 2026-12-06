@@ -806,3 +806,24 @@ reviews of two PDF line ranges, review filtering, navigation to the pinned
 PDF page, the class graph and table, and project isolation. Inspected light
 and narrow dark screenshots. The screenshots and `graph-desktop-receipt.json`
 are under `/Volumes/P7/tmp/pero-ontology-graph-qa.ch0ayC`.
+
+### Object page and review log (2026-12-06)
+
+The Research Ontology App opens an object page from a graph neighbor or a
+linked Data dataset in Materials. The page shows identity and review status,
+the owner's frozen Dataset version and digest, relations grouped by
+predicate, evidence, referencing assertions and the review history. Review,
+alignment and unlink each require a reason and append a record.
+
+Contract tests cover same-name Datasets as separate objects, explicit
+merge-or-create alignment, refusal to re-decide or to align an aligned end,
+reverts and unlinks that keep history, and the same response for a missing
+object and another Project's object. A runtime test loads a saved v1 file,
+reviews and aligns it, and leaves another Project's file unchanged. Host tests
+cover owner attributes for the frozen version only while the Project links the
+owner, and refusal of a new object whose owner is not linked. App tests cover
+graph node identity by object rather than by name.
+
+Electron and Native desktop acceptance of the page has not been run. The
+Data catalog does not expose a record count, so the page does not show one.
+The Native shell was not compiled here: it needs the patched GPUI Kit.
