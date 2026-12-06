@@ -49,7 +49,8 @@ void main() {
 /** How far past the lens edge the scene is captured: the bevel and the lean sample up to this far out. */
 const margin = 16;
 const readingHeight = 18;
-const openDialog = 'dialog[open], [role=dialog]:not([hidden])';
+/** A dialog counts as open only while it renders: an ARIA dialog kept in the DOM but hidden by CSS does not hold the loop. */
+const dialogOpen = () => [...document.querySelectorAll('dialog[open], [role=dialog]')].some(node => node.checkVisibility({visibilityProperty: true}));
 
 function compile(gl: WebGL2RenderingContext) {
   const program = gl.createProgram();
@@ -201,7 +202,7 @@ export function mountLens({cy, section, controls, host, dial, reading}: LensPart
 
   const frameAt = (now: number, dt: number): Frame => ({
     now, dt, lastInteraction, pointer, zoom: Math.log2(cy.zoom()), still: reducedMotion.matches,
-    loopAllowed: visible && !document.hidden && !document.querySelector(openDialog),
+    loopAllowed: visible && !document.hidden && !dialogOpen(),
   });
   /** Frames stop once everything has settled; a timer wakes them when the idle loop is due, or polls while a dialog holds it back. */
   const armIdle = (frame: Frame) => {

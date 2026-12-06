@@ -544,6 +544,15 @@ test('the lens loops after five idle seconds, yields to the pointer, and holds s
   const { page } = await open(t, { clock: true });
   const controls = page.locator('.ontology-view-controls');
   await expect(controls).toHaveAttribute('data-optics', 'glass');
+  /* Dialog-role elements kept in the DOM but hidden by CSS are closed: they must not hold the loop. */
+  await page.evaluate(() => {
+    const style = document.createElement('style');
+    style.textContent = '.closed-sheet { display: none }';
+    document.head.append(style);
+    const sheet = Object.assign(document.createElement('div'), { className: 'closed-sheet' }), ghost = document.createElement('div');
+    ghost.style.visibility = 'hidden';
+    for (const node of [sheet, ghost]) { node.setAttribute('role', 'dialog'); document.body.append(node); }
+  });
   const graph = await page.locator('.ontology-graph').boundingBox();
   await page.mouse.move(graph.x + 24, graph.y + 24);
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 50));
