@@ -49,7 +49,7 @@ function OntologyWorkspace({ location }: { location: Location }) {
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<string | null>(null);
   const [objectKey, setObjectKey] = useState<ObjectKey | null>(null);
-  const [revision, setRevision] = useState(0);
+  const [refreshes, setRefreshes] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -63,7 +63,7 @@ function OntologyWorkspace({ location }: { location: Location }) {
       .catch(reason => { if (current) setError(reason instanceof Error ? reason.message : String(reason)); })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
-  }, [active, projectId, revision]);
+  }, [active, projectId, refreshes]);
 
   const datasetObject = location.dataset && knowledge?.objects.find(object => object.owner?.app === 'data' && object.owner.id === location.dataset);
   useEffect(() => {
@@ -110,7 +110,7 @@ function OntologyWorkspace({ location }: { location: Location }) {
   const openEvidence = (source: PaperSource) => openSource('pero-app-location://paper-agent/main/paper/' + source.paperId
     + '/pdf/' + source.documentId + '/' + source.fileDigest + '/page/' + source.page);
   const loadObject = (key: ObjectKey) => projectRequest<ObjectPage>({ operation: 'object', projectId, key });
-  const refresh = () => setRevision(value => value + 1);
+  const refresh = () => setRefreshes(value => value + 1);
   return <section className="ontology-app" aria-label={t('ontology')}>
     <Tabs className="ontology-tabs" value={view ?? (knowledge?.assertions.length ? 'graph' : 'schema')} onValueChange={setView}>
       <header className="ontology-header">
@@ -132,7 +132,7 @@ function OntologyWorkspace({ location }: { location: Location }) {
       </TabsContent>
       <TabsContent value="object" className="ontology-pane">
         {knowledge && (objectKey
-          ? <ObjectWorkspace load={loadObject} objectKey={objectKey} revision={knowledge.revision} objects={knowledge.objects}
+          ? <ObjectWorkspace load={loadObject} objectKey={objectKey} revision={knowledge.revision} reload={refreshes} objects={knowledge.objects}
             busy={busy} review={review} align={align} unlink={unlink} openObject={openObject} openEvidence={openEvidence}
             openSource={openSource} t={t} locale={locale}/>
           : <EmptyState description={t(location.dataset && !datasetObject ? 'datasetUnaligned' : 'chooseObject')}/>)}

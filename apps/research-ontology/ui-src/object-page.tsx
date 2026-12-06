@@ -24,8 +24,9 @@ export type ObjectActions = {
 const identityTone = {verified: 'success', candidate: 'warning', unaligned: 'neutral'} as const;
 const short = (value: string) => value.slice(0, 12);
 
-export function ObjectWorkspace({ load, objectKey, revision, objects, ...actions }: ObjectActions & {
-  load: (key: ObjectKey) => Promise<ObjectPage>; objectKey: ObjectKey; revision: number; objects: OntologyObject[];
+/** `reload` counts explicit refreshes: owner facts and link changes outside the log leave `revision` unchanged. */
+export function ObjectWorkspace({ load, objectKey, revision, reload, objects, ...actions }: ObjectActions & {
+  load: (key: ObjectKey) => Promise<ObjectPage>; objectKey: ObjectKey; revision: number; reload: number; objects: OntologyObject[];
 }) {
   const { t } = actions;
   const [page, setPage] = useState<ObjectPage | null>(null);
@@ -38,7 +39,7 @@ export function ObjectWorkspace({ load, objectKey, revision, objects, ...actions
       .then(result => { if (current) setPage(result); })
       .catch(reason => { if (current) { setPage(null); setError(reason instanceof Error ? reason.message : String(reason)); } });
     return () => { current = false; };
-  }, [id, revision]);
+  }, [id, revision, reload]);
   if (error) return <section className="ontology-object"><EmptyState description={error}/></section>;
   if (!page || keyId(page.key) !== id) return <p className="ontology-loading" role="status">{t('objectLoading')}</p>;
   return <ObjectView page={page} objects={objects} {...actions}/>;
