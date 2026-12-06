@@ -34,9 +34,9 @@ const server = createServer(async (request, response) => {
     const path = resolve(dist, `.${new URL(request.url, 'http://localhost').pathname === '/' ? '/index.html' : new URL(request.url, 'http://localhost').pathname}`);
     if (!path.startsWith(dist + sep)) throw Error('Invalid fixture path');
     const data = await readFile(path);
-    // Match the production App frame's sandbox flags, including no allow-forms.
+    // Match the production App frame's sandbox flags, including allow-forms.
     // CSP applies the same browser restrictions without replacing the SDK seam.
-    const sandbox = extname(path) === '.html' ? { 'Content-Security-Policy': 'sandbox allow-scripts allow-same-origin allow-downloads allow-popups' } : {};
+    const sandbox = extname(path) === '.html' ? { 'Content-Security-Policy': 'sandbox allow-scripts allow-same-origin allow-downloads allow-popups allow-forms' } : {};
     response.writeHead(200, { ...sandbox, 'Content-Type': ({ '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm' })[extname(path)] || 'application/octet-stream' }); response.end(data);
   } catch (error) { response.writeHead(404); response.end(String(error)); }
 });

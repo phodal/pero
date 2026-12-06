@@ -15,7 +15,7 @@ for (const fails of [false, true]) test(`Lab startup uses its existing readiness
   let ready = false;
   const iframe = { name: 'iframe', async getAttribute(name) {
     assert.equal(name, 'sandbox'); calls.push('sandbox value');
-    return 'allow-scripts allow-same-origin allow-downloads allow-popups';
+    return 'allow-scripts allow-same-origin allow-downloads allow-popups allow-forms';
   } };
   const page = {
     frameLocator(selector) {
@@ -33,9 +33,9 @@ for (const fails of [false, true]) test(`Lab startup uses its existing readiness
     },
     async toBeVisible() { assert.ok(ready, 'No premature five-second assertion before startup readiness'); calls.push(`${target.name} visible`); },
     async toHaveAttribute(name, pattern) { assert.ok(ready); assert.equal(name, 'sandbox'); assert.ok(pattern.test('allow-scripts')); calls.push('sandbox scripts'); },
-    not: { toContain(value) { assert.equal(value, 'allow-forms'); assert.ok(!target.includes(value)); calls.push('sandbox forms excluded'); } },
+    toContain(value) { assert.equal(value, 'allow-forms'); assert.ok(target.includes(value)); calls.push('sandbox forms included'); },
   });
   const result = runInNewContext(`(async () => { let frame; ${block}\n})()`, { page, expect });
   if (fails) { await assert.rejects(result, /fixture startup failed/); assert.deepEqual(calls, ['startup ready']); }
-  else { await result; assert.deepEqual(calls, ['startup ready', 'iframe visible', 'Experiment goal visible', 'sandbox scripts', 'sandbox value', 'sandbox forms excluded']); }
+  else { await result; assert.deepEqual(calls, ['startup ready', 'iframe visible', 'Experiment goal visible', 'sandbox scripts', 'sandbox value', 'sandbox forms included']); }
 });
