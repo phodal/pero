@@ -7,6 +7,8 @@ use std::collections::HashMap;
 pub const ASSERTION_UNAVAILABLE: &str =
     "This assertion belongs to a different Project or is unavailable";
 pub const OBJECT_UNAVAILABLE: &str = "This object belongs to a different Project or is unavailable";
+pub const DUPLICATE_ASSERTION: &str =
+    "Several saved assertions share this ID. Fix the Project ontology file before acting on it.";
 const MAX_ALIGNED_ENDS: usize = 32;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
@@ -206,15 +208,12 @@ impl ProjectOntology {
                 .collect(),
             invalid: Vec::new(),
         };
-        let assertions: HashMap<&str, &Assertion> = self
-            .assertions
-            .iter()
-            .map(|item| (item.id.as_str(), item))
-            .collect();
+        let assertions = self.assertion_index();
         for (index, record) in self.history.iter().enumerate() {
             let id = record.assertion_id.as_str();
             let next = match (assertions.get(id), folded.states.get(id)) {
-                (Some(assertion), Some(state)) => self.step(assertion, state, &record.action),
+                (Some(Ok(assertion)), Some(state)) => self.step(assertion, state, &record.action),
+                (Some(Err(error)), _) => Err(*error),
                 _ => Err("The record names an assertion this Project does not have"),
             };
             match next {
@@ -249,11 +248,24 @@ impl ProjectOntology {
         state.next(action)
     }
 
+    /// The one assertion lookup for replay and writes. Writes never save two assertions with one
+    /// ID, so a repeated ID comes from a file edited outside Pero. It resolves to an error rather
+    /// than either copy: the fold reports its records as invalid and every write refuses it.
+    fn assertion_index(&self) -> HashMap<&str, Result<&Assertion, &'static str>> {
+        let mut index = HashMap::new();
+        for item in &self.assertions {
+            index
+                .entry(item.id.as_str())
+                .and_modify(|found| *found = Err(DUPLICATE_ASSERTION))
+                .or_insert(Ok(item));
+        }
+        index
+    }
+
     fn assertion(&self, id: &str) -> Result<&Assertion, &'static str> {
-        self.assertions
-            .iter()
-            .find(|item| item.id == id)
-            .ok_or(ASSERTION_UNAVAILABLE)
+        self.assertion_index()
+            .remove(id)
+            .unwrap_or(Err(ASSERTION_UNAVAILABLE))
     }
 
     /// Repeating the current decision, as a double click or a retry does, appends nothing and
@@ -773,6 +785,59 @@ mod tests {
             .unwrap();
         assert_eq!(ontology.history.len(), saved + 2);
         assert_eq!(ontology.fold().invalid, expected);
+    }
+
+    #[test]
+    fn a_repeated_assertion_id_is_refused_by_writes_and_replay_alike() {
+        let mut ontology = ontology();
+        let id = ontology
+            .align(
+                &[object_end("first")],
+                new_object('a', "Measurements", None),
+                act(1),
+            )
+            .unwrap()
+            .id
+            .clone();
+        ontology
+            .review("second", ReviewChoice::Accept, act(2))
+            .unwrap();
+        let mut copy = ontology.assertions[1].clone();
+        copy.triple.object_type = super::super::ConceptType::Method;
+        ontology.assertions.push(copy);
+        let saved = ontology.clone();
+        let second = || object_end("second");
+        assert_eq!(
+            ontology.review("second", ReviewChoice::Revert, act(3)),
+            Err(DUPLICATE_ASSERTION)
+        );
+        assert_eq!(
+            ontology
+                .align(&[second()], AlignTarget::Existing(id.clone()), act(3))
+                .map(|_| ()),
+            Err(DUPLICATE_ASSERTION)
+        );
+        assert_eq!(
+            ontology.unlink(&second(), act(3)).map(|_| ()),
+            Err(DUPLICATE_ASSERTION)
+        );
+        assert_eq!(
+            (&ontology.objects, &ontology.history),
+            (&saved.objects, &saved.history)
+        );
+        assert_eq!(
+            ontology.fold().invalid,
+            [InvalidRecord {
+                index: 1,
+                assertion_id: "second".into(),
+                error: DUPLICATE_ASSERTION,
+            }]
+        );
+        ontology
+            .review("third", ReviewChoice::Accept, act(4))
+            .unwrap();
+        ontology.unlink(&object_end("first"), act(5)).unwrap();
+        assert_eq!(ontology.fold().invalid.len(), 1);
     }
 
     #[test]
