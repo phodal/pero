@@ -417,8 +417,13 @@ impl Render for Workbench {
             layout.chat_width = WorkspaceLayout::dock_width(width - layout.sidebar_width, layout.narrow, &self.preferences.layout);
             layout.content_visible = !layout.narrow;
         }
-        let compact = layout.chat == ChatPlacement::Overlay && layout.dock.composer_only();
-        self.chat.update(cx, |chat, cx| if chat.compact != compact { chat.compact = compact; cx.notify(); });
+        let floating = layout.chat == ChatPlacement::Overlay;
+        let compact = floating && layout.dock.composer_only();
+        self.chat.update(cx, |chat, cx| if (chat.compact, chat.floating) != (compact, floating) {
+            chat.compact = compact;
+            chat.floating = floating;
+            cx.notify();
+        });
         if layout.chat != ChatPlacement::Overlay && slot.is_none() {
             Self::publish_app_chat_overlay(None);
         }

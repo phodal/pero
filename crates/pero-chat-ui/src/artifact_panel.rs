@@ -458,7 +458,7 @@ impl ChatPanel {
             }
         }
         let state = self.artifacts.conversations.get(&thread);
-        let open = state.is_some_and(|state| state.open);
+        let open = !self.floating && state.is_some_and(|state| state.open);
         let view = state.map_or(ResourceView::Contents, |state| state.resource_view);
         let desktop = view == ResourceView::Desktop;
         let terminal = view == ResourceView::Terminal;

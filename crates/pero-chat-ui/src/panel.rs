@@ -113,6 +113,8 @@ pub struct ChatPanel {
     pub can_open_documents: bool,
     /// Render only the composer and required attention controls in compact shells.
     pub compact: bool,
+    /// A floating dock shows only the conversation; open resources wait for fullscreen.
+    pub floating: bool,
     /// The workbench titleband is drawing the side resources header.
     pub host_titleband: bool,
     /// The workbench titleband draws the side resources column once this chat reports it.
@@ -216,6 +218,7 @@ impl ChatPanel {
             show_return_to_review: false,
             can_open_documents: false,
             compact: false,
+            floating: false,
             host_titleband: false,
             titleband_resources: false,
             external_resource_navigation: false,
