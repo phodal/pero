@@ -70,6 +70,7 @@ export const messages = {
   fit: { en: 'Fit graph', zh: '适应画布' },
   zoomIn: { en: 'Zoom in', zh: '放大' },
   zoomOut: { en: 'Zoom out', zh: '缩小' },
+  zoomReading: { en: 'Zoom {percent}%', zh: '缩放 {percent}%' },
   needs_review: { en: 'Needs review', zh: '待审核' },
   accepted: { en: 'Accepted', zh: '已接受' },
   rejected: { en: 'Rejected', zh: '已拒绝' },

@@ -4,11 +4,12 @@ import { useAppContext } from '@pero/app-sdk';
 import { subscribeTheme } from '@pero/app-sdk/themes';
 import { Icon, IconButton } from '@pero/app-sdk/ui';
 import { claimRanks, layeredLayout, schemaColumns, segmentPlacement, type Box } from './graph-layout';
+import { mountLens } from './lens';
 import type { Translate } from './ontology';
 import { tagLabels, type GraphData } from './relation-graph';
 import { conceptIcons, TypeGlyph } from './status';
 
-const maxFitZoom = 1.2;
+const maxFitZoom = 1.2, minZoom = 0.125, maxZoom = 3;
 const kindOrder = Object.keys(conceptIcons);
 
 /** A node is drawn as an entity tag: glyph and name inside one pill, sized from the measured name. */
@@ -58,18 +59,26 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
   onSelectEdge: (id: string) => void; onSelectNode: (id: string) => void; t: Translate;
 }) {
   const { active } = useAppContext();
+  const section = useRef<HTMLElement>(null);
   const element = useRef<HTMLDivElement>(null);
   const glyphs = useRef<HTMLDivElement>(null);
+  const controls = useRef<HTMLDivElement>(null);
+  const lensHost = useRef<HTMLDivElement>(null);
+  const dial = useRef<HTMLDivElement>(null);
   const graph = useRef<Core | null>(null);
+  const translate = useRef(t);
+  translate.current = t;
   const metrics = tagMetrics[mode === 'schema' ? 'schema' : 'claims'];
 
   useEffect(() => {
     if (!active || !element.current) return;
     const container = element.current;
     const cy = cytoscape({
-      container, minZoom: 0.12, maxZoom: 3, boxSelectionEnabled: false,
+      container, minZoom, maxZoom, boxSelectionEnabled: false,
       autounselectify: true, layout: {name: 'preset'},
     });
+    const lens = mountLens({cy, section: section.current!, controls: controls.current!, host: lensHost.current!, dial: dial.current!,
+      reading: percent => translate.current('zoomReading', {percent})});
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
     const themeSheet = () => {
       const style = getComputedStyle(container);
@@ -141,6 +150,7 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
     /** A glyph swapped in while its SVG is still decoding can stay blank, so a theme change decodes first. */
     const applyTheme = () => {
       const {sheet, images} = themeSheet();
+      lens.restyle();
       void Promise.allSettled(images.map(src => Object.assign(new Image(), {src}).decode()))
         .then(() => { if (!cy.destroyed()) cy.style(sheet); });
     };
@@ -173,6 +183,7 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
       stopTheme();
       reducedMotion.removeEventListener('change', applyTheme);
       size.disconnect();
+      lens.destroy();
       cy.destroy();
       graph.current = null;
     };
@@ -248,11 +259,16 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
   const zoom = (factor: number) => {
     const cy = graph.current;
     if (!cy) return;
-    cy.zoom({level: cy.zoom() * factor, renderedPosition: {x: cy.width() / 2, y: cy.height() / 2}});
+    const target = {level: Math.min(maxZoom, Math.max(minZoom, cy.zoom() * factor)), renderedPosition: {x: cy.width() / 2, y: cy.height() / 2}};
+    cy.stop(true);
+    /* The viewport settles on a spring with a slight overshoot; a reduced-motion reader gets the new zoom at once. */
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) cy.zoom(target);
+    /* cytoscape parses `spring(tension, friction)`; its typings list only the bare easing names. */
+    else cy.animate({zoom: target, duration: 420, easing: 'spring(400, 29)' as cytoscape.Css.TransitionTimingFunction});
   };
   const kinds = kindOrder.filter(kind => data.nodes.some(node => node.kind === kind));
 
-  return <section className="ontology-graph" aria-label={t(mode === 'schema' ? 'schemaCanvas' : 'canvas')}>
+  return <section ref={section} className="ontology-graph" aria-label={t(mode === 'schema' ? 'schemaCanvas' : 'canvas')}>
     <div ref={element} className="ontology-canvas" data-graph aria-hidden="true"/>
     <div ref={glyphs} hidden>{kindOrder.map(kind => <span key={kind} data-glyph={kind}><Icon name={conceptIcons[kind]} size={metrics.glyph}/></span>)}</div>
     {mode !== 'schema' && <div className="ontology-legend" role="group" aria-label={t('legend')}>
@@ -266,8 +282,10 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
         <li><span className="ontology-legend-edge" data-rejected/>{t('rejected')}</li>
       </ul>
     </div>}
-    <div className="ontology-view-controls">
+    <div ref={controls} className="ontology-view-controls">
+      <div ref={lensHost} className="ontology-lens" aria-hidden="true"/>
       <IconButton label={t('zoomIn')} onClick={() => zoom(1.2)}><Icon name="plus"/></IconButton>
+      <div ref={dial} className="ontology-lens-dial" role="img"/>
       <IconButton label={t('zoomOut')} onClick={() => zoom(1 / 1.2)}><Icon name="minus"/></IconButton>
       <IconButton label={t('fit')} onClick={() => { if (graph.current) fit(graph.current); }}><Icon name="maximize"/></IconButton>
     </div>

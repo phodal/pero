@@ -25,6 +25,10 @@
   --ontology-glass-edge: rgb(255 255 255 / 0.9);
   --ontology-halo: rgb(255 255 255 / 0.92);
   --ontology-backdrop: rgb(248 249 251 / 0.66);
+  /* The lens shader's material: how much stage veils the refracted graph, how bright the lit rim is, how deep the far rim shades. */
+  --ontology-lens-veil: 0.22;
+  --ontology-lens-glint: 0.9;
+  --ontology-lens-shade: 0.1;
   /* The canvas cannot read CSS, so cytoscape takes these resolved colours: edges, the plain ring, glyph ink and the hover ring. */
   --ontology-edge: #B6B9BF;
   --ontology-ring: #8C9098;
@@ -106,6 +110,9 @@
   --ontology-glass-edge: rgb(255 255 255 / 0.07);
   --ontology-halo: rgb(5 6 8 / 0.9);
   --ontology-backdrop: rgb(5 6 8 / 0.72);
+  --ontology-lens-veil: 0.3;
+  --ontology-lens-glint: 0.34;
+  --ontology-lens-shade: 0.5;
   --ontology-edge: #4E5259;
   --ontology-ring: #6B7079;
   --ontology-glyph-ink: #CCCED1;
@@ -138,6 +145,10 @@
   --ontology-glass-edge: var(--pero-hc-white);
   --ontology-halo: var(--pero-hc-black);
   --ontology-backdrop: rgb(0 0 0 / 0.8);
+  /* Mostly stage under high contrast: the buttons and the reading must stay legible whatever passes beneath. */
+  --ontology-lens-veil: 0.82;
+  --ontology-lens-glint: 1;
+  --ontology-lens-shade: 0;
   --ontology-edge: var(--pero-hc-gray);
   --ontology-ring: var(--pero-hc-gray);
   --ontology-glyph-ink: var(--pero-hc-white);
@@ -342,7 +353,10 @@
 .ontology-legend-node[data-identity=unaligned] { border: 2px dotted var(--pero-text-muted); }
 .ontology-legend-edge { width: 20px; border-block-start: 1.25px solid var(--ontology-line); }
 .ontology-legend-edge[data-rejected] { border-block-start-style: dashed; }
-/* The only glass on the stage: a translucent sheet that bends what passes beneath, with a lit rim rather than a frosted fill. */
+/*
+ * The only glass on the stage. Where WebGL2 runs, the lens draws it: real refraction of the graph beneath, a slight
+ * dispersion at the bevel, and the zoom dial with its reading. Elsewhere this translucent sheet with a lit rim stands in.
+ */
 .ontology-view-controls {
   position: absolute;
   inset: auto var(--pero-spacing-3) var(--pero-spacing-3) auto;
@@ -354,6 +368,13 @@
   backdrop-filter: blur(10px) saturate(1.25) contrast(1.04);
   box-shadow: var(--ontology-glass-rim), var(--ontology-elevation);
 }
+.ontology-view-controls[data-optics=glass] { padding: 4px; border-radius: 12px; background: none; backdrop-filter: none; box-shadow: var(--ontology-elevation); }
+.ontology-view-controls > .pero-ui-icon-button { position: relative; }
+.ontology-lens, .ontology-lens-dial { display: none; }
+.ontology-view-controls[data-optics=glass] :is(.ontology-lens, .ontology-lens-dial) { display: block; }
+.ontology-lens { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
+.ontology-lens > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ontology-lens-dial { height: 84px; }
 .ontology-empty { display: grid; place-items: center; min-height: 230px; text-align: center; }
 .ontology-empty > * { max-width: 350px; }
 .ontology-evidence { padding: var(--pero-spacing-5) var(--pero-spacing-4); overflow-wrap: anywhere; }
