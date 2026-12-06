@@ -4,13 +4,16 @@ import {
   AppBar, Button, EmptyIllustration, EmptyState, Feedback, Icon, IconButton, LoadingSkeleton, Popover, SkeletonBlock, SkeletonText,
   Tabs, TabsContent, TabsList, TabsTrigger,
 } from '@pero/app-sdk/ui';
-import { GraphWorkspace } from './instance-graph';
+import type { MeasureTag } from './graph-canvas';
+import { GraphWorkspace, type OpenedTag } from './instance-graph';
 import { ObjectWorkspace } from './object-page';
 import {
   alignedObjectKey, alignmentVerified, keyId, messages, newerKnowledge, objectPageKey, type AlignTarget, type End, type Knowledge, type ObjectKey,
   type ObjectPage, type PaperSource, type ReviewChoice, type VerifiedAlignment,
 } from './ontology';
 import { SchemaWorkspace } from './schema';
+import { mountSharedElement } from './shared-element';
+import type { Target } from './shared-motion';
 import './styles.css';
 
 async function projectRequest<T>(request: object): Promise<T> {
@@ -19,6 +22,21 @@ async function projectRequest<T>(request: object): Promise<T> {
   });
   if (!response.ok) throw new Error(await response.text());
   return response.json() as Promise<T>;
+}
+
+/** The object page's title, when the page on show is `label`'s (any page's when `label` is omitted). */
+function pageTitle(label?: string) {
+  const title = document.querySelector<HTMLElement>('#ontology-object .pero-inspector-title');
+  return title && (label === undefined || title.textContent === label) ? title : null;
+}
+/** The title's text box, with the App as its stage. */
+function titlePlace(title: HTMLElement | null, stage: HTMLElement | null): Target {
+  if (!title || !stage) return undefined;
+  const range = document.createRange();
+  range.selectNodeContents(title);
+  const box = range.getBoundingClientRect(), area = stage.getBoundingClientRect();
+  return {shape: {x: box.left, y: box.top, width: box.width, height: box.height, font: parseFloat(getComputedStyle(title).fontSize), chrome: 0},
+    stage: {x: area.left, y: area.top, width: area.width, height: area.height}};
 }
 
 /** `project/<id>` opens the ontology; `/dataset/<id>` also opens that dataset's object page. */
@@ -57,6 +75,21 @@ function OntologyWorkspace({ location }: { location: Location }) {
   /* The last verified alignment, and the last one the graph has settled; the compare card tracks its own. */
   const [aligned, setAligned] = useState<VerifiedAlignment | null>(null);
   const [graphSettled, setGraphSettled] = useState(0);
+  /*
+   * The graph's focused tag outlives the Graph tab, so Back lands on it. Opening a page asks its heading to take the
+   * keyboard focus, and Back asks the graph to; each request is taken once by the surface that mounts.
+   */
+  const [graphFocus, setGraphFocus] = useState('');
+  const titleFocus = useRef(false), graphTakesFocus = useRef(false);
+  const takeTitleFocus = () => { const pending = titleFocus.current; titleFocus.current = false; return pending; };
+  const takeGraphFocus = () => { const pending = graphTakesFocus.current; graphTakesFocus.current = false; return pending; };
+  const measureTag = useRef<MeasureTag | null>(null);
+  const app = useRef<HTMLElement>(null), layer = useRef<HTMLDivElement>(null);
+  const shared = useRef<ReturnType<typeof mountSharedElement> | null>(null);
+  useEffect(() => {
+    const controller = shared.current = mountSharedElement(layer.current!);
+    return () => { controller.cancel(); shared.current = null; };
+  }, []);
   /* Continuous CSS motion pauses with the lens's idle loop when the window loses focus. */
   const [windowFocused, setWindowFocused] = useState(() => document.hasFocus());
   useEffect(() => {
@@ -110,16 +143,37 @@ function OntologyWorkspace({ location }: { location: Location }) {
     const started = locationSequence.current;
     const result = await mutate({ operation: 'align', ends, target, reason });
     const key = alignedObjectKey(target, before, 'knowledge' in result ? result.knowledge : null, started, locationSequence.current);
-    if (key) setObjectKey(key);
+    if (key) {
+      setObjectKey(key);
+      titleFocus.current = true;
+    }
     if (key && source && 'knowledge' in result && alignmentVerified(result.knowledge, ends, key)) {
       setAligned(prior => ({from: keyId(source.key), into: keyId(key), identity: source.status, sequence: (prior?.sequence ?? 0) + 1}));
     }
     return failure(result);
   }
 
-  function openObject(key: ObjectKey) {
+  /* A page opened from a tag grows out of it into the title; any other open lands at once. */
+  function openObject(key: ObjectKey, from?: OpenedTag) {
     setObjectKey(key);
     setView('object');
+    titleFocus.current = true;
+    if (from) shared.current?.fly({id: keyId(key), label: from.label, direction: 'open', from: from.shape,
+      to: () => titlePlace(pageTitle(from.label), app.current), destination: () => pageTitle(from.label)});
+    else shared.current?.cancel();
+  }
+
+  /*
+   * Back collapses the title into the object's tag where the graph draws it now; with no such tag in view the ghost
+   * fades. The Back button moves the keyboard focus to the graph, a tab switch leaves it on the tab.
+   */
+  function back(moveFocus: boolean) {
+    const id = shownKey ? keyId(shownKey) : '', title = pageTitle();
+    setGraphFocus(id);
+    setView('graph');
+    graphTakesFocus.current = moveFocus;
+    shared.current?.fly({id, label: title?.textContent ?? '', direction: 'back', from: titlePlace(title, app.current)?.shape ?? null,
+      to: () => measureTag.current ? measureTag.current(id) : undefined});
   }
 
   function openSource(href: string) {
@@ -135,8 +189,12 @@ function OntologyWorkspace({ location }: { location: Location }) {
     setPageReloads(value => value + 1);
   };
   const invalidRecords = knowledge?.invalidRecords.length ?? 0;
-  return <section className="ontology-app" aria-label={t('ontology')} data-window={windowFocused ? undefined : 'blurred'}>
-    <Tabs className="ontology-tabs" value={view ?? (knowledge?.assertions.length ? 'graph' : 'schema')} onValueChange={setView}>
+  const tab = view ?? (knowledge?.assertions.length ? 'graph' : 'schema');
+  return <section ref={app} className="ontology-app" aria-label={t('ontology')} data-window={windowFocused ? undefined : 'blurred'}>
+    <Tabs className="ontology-tabs" value={tab} onValueChange={value => {
+      if (tab === 'object' && value === 'graph') back(false);
+      else { shared.current?.cancel(); setView(value); }
+    }}>
       <header className="ontology-header">
         <div className="ontology-title"><h1 title={knowledge?.project.title}>{knowledge?.project.title ?? t('ontology')}</h1></div>
         <AppBar scope={<TabsList>
@@ -171,17 +229,19 @@ function OntologyWorkspace({ location }: { location: Location }) {
       </TabsContent>
       <TabsContent value="graph" className="ontology-pane">
         {knowledge && <GraphWorkspace knowledge={knowledge} reviewing={busy} review={review} openEvidence={openEvidence} openObject={openObject}
-          settling={aligned && aligned.sequence > graphSettled ? aligned : undefined} onSettled={() => setGraphSettled(aligned?.sequence ?? 0)} t={t}/>}
+          settling={aligned && aligned.sequence > graphSettled ? aligned : undefined} onSettled={() => setGraphSettled(aligned?.sequence ?? 0)}
+          focusedId={graphFocus} setFocusedId={setGraphFocus} measureRef={measureTag} takeFocus={takeGraphFocus} t={t}/>}
       </TabsContent>
       <TabsContent value="object" className="ontology-pane">
         {knowledge && (shownKey
           ? <ObjectWorkspace load={loadObject} objectKey={shownKey} revision={knowledge.revision} reload={pageReloads} objects={knowledge.objects} assertions={knowledge.assertions}
             aligned={aligned} busy={busy} review={review} align={align} unlink={unlink} openObject={openObject} openEvidence={openEvidence}
-            openSource={openSource} t={t} locale={locale}/>
+            openSource={openSource} back={() => back(true)} takeTitleFocus={takeTitleFocus} t={t} locale={locale}/>
           : <section className="ontology-pane-state"><EmptyState icon={<EmptyIllustration kind="search"/>} heading={t('noObjectOpen')}
             description={t(location.dataset ? 'datasetUnaligned' : 'chooseObject')}
             actions={<Button onClick={() => setView('graph')}><Icon name="network"/>{t('openGraph')}</Button>}/></section>)}
       </TabsContent>
     </Tabs>
+    <div ref={layer} className="ontology-shared-layer" aria-hidden="true"/>
   </section>;
 }

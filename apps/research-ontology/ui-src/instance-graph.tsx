@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { Button, EmptyIllustration, EmptyState, Icon, IconButton, SearchField, Select } from '@pero/app-sdk/ui';
-import { GraphCanvas } from './graph-canvas';
-import { reviewStatus, type Knowledge, type ObjectKey, type PaperSource, type Translate, type VerifiedAlignment } from './ontology';
+import { GraphCanvas, type MeasureTag } from './graph-canvas';
+import { keyId, reviewStatus, type Knowledge, type ObjectKey, type PaperSource, type Translate, type VerifiedAlignment } from './ontology';
 import { instanceGraph, type EntityNode, type RelationGroup } from './relation-graph';
 import { ReviewActions, type Review } from './review';
+import { onStage, type Shape } from './shared-motion';
 import { IdentityBadge, ReviewMark, ReviewStatusText, TypeGlyph } from './status';
 
 const reviewStates = ['needs_review', 'accepted', 'rejected'];
@@ -15,13 +16,17 @@ type EvidenceActions = {
   t: Translate;
 };
 
-export function GraphWorkspace({ knowledge, reviewing, review, openEvidence, openObject, settling, onSettled, t }: EvidenceActions & {
-  knowledge: Knowledge; openObject: (key: ObjectKey) => void; settling?: VerifiedAlignment; onSettled: () => void;
+/** A tag opened from the graph, with where it is drawn, so the page title can grow out of it. */
+export type OpenedTag = { shape: Shape; label: string };
+
+/** The focused tag lives with the workspace's owner: the Graph tab unmounts while an object page is open, and Back returns to it. */
+export function GraphWorkspace({ knowledge, reviewing, review, openEvidence, openObject, settling, onSettled, focusedId, setFocusedId, measureRef, takeFocus, t }: EvidenceActions & {
+  knowledge: Knowledge; openObject: (key: ObjectKey, from?: OpenedTag) => void; settling?: VerifiedAlignment; onSettled: () => void;
+  focusedId: string; setFocusedId: (id: string) => void; measureRef: React.MutableRefObject<MeasureTag | null>; takeFocus: () => boolean;
 }) {
   const [query, setQuery] = useState('');
   const [type, setType] = useState('');
   const [status, setStatus] = useState('');
-  const [focusedId, setFocusedId] = useState('');
   const [selectedId, setSelectedId] = useState('');
   const data = useMemo(() => {
     const search = query.trim().toLocaleLowerCase();
@@ -36,6 +41,11 @@ export function GraphWorkspace({ knowledge, reviewing, review, openEvidence, ope
   const focused = data.nodes.find(node => node.id === focusedId);
   const edges = focused ? data.edges.filter(edge => edge.source === focused.id || edge.target === focused.id) : data.edges;
   const selected = edges.find(edge => edge.id === selectedId) ?? (focused ? undefined : edges[0]);
+  /* Opening from the graph starts the page title from the tag when the tag is in view. */
+  function open(key: ObjectKey) {
+    const id = keyId(key), node = data.nodes.find(item => item.id === id), place = measureRef.current?.(id);
+    openObject(key, node && place && onStage(place.shape, place.stage) ? {shape: place.shape, label: node.label} : undefined);
+  }
   function focusNode(id: string) {
     setFocusedId(id);
     setSelectedId('');
@@ -88,15 +98,16 @@ export function GraphWorkspace({ knowledge, reviewing, review, openEvidence, ope
       </div>
     </aside>
     {data.edges.length ? <GraphCanvas data={data} selected={selected?.id} focused={focused?.id} onSelectEdge={selectEdge} onSelectNode={focusNode}
-      settling={settling} onSettled={onSettled} onOpenNode={id => { const node = data.nodes.find(item => item.id === id); if (node) openObject(node.key); }} t={t}/> :
+      settling={settling} onSettled={onSettled} measureRef={measureRef} takeFocus={takeFocus}
+      onOpenNode={id => { const node = data.nodes.find(item => item.id === id); if (node) open(node.key); }} t={t}/> :
       <section className="ontology-graph ontology-empty" aria-label={t('canvas')}>
         {knowledge.assertions.length ? <EmptyState icon={<EmptyIllustration kind="search"/>} heading={t('filterEmpty')} description={t('filterEmptyHint')}
           actions={filtered && <Button onClick={clearFilters}><Icon name="x"/>{t('clearFilters')}</Button>}/>
           : <EmptyState icon={<EmptyIllustration kind="connections"/>} heading={t('emptyHeading')} description={t('empty')}/>}
       </section>}
     {selected ? <EvidenceInspector key={selected.id} group={selected} reviewing={reviewing} review={review} openEvidence={openEvidence} focusNode={focusNode}
-      openObject={openObject} t={t}/> :
-      focused && <NeighborInspector node={focused} edges={edges} focusNode={focusNode} openObject={openObject} t={t}/>}
+      openObject={open} t={t}/> :
+      focused && <NeighborInspector node={focused} edges={edges} focusNode={focusNode} openObject={open} t={t}/>}
   </div>;
 }
 

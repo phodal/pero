@@ -74,6 +74,7 @@ export const messages = {
   focusReading: { en: '{name}: relationships {relations}, evidence items {evidence}', zh: '{name}：{relations} 条关系，{evidence} 条证据' },
   relationsReading: { en: 'relationships', zh: '关系' },
   evidenceReading: { en: 'evidence', zh: '证据' },
+  backToGraph: { en: 'Back to graph', zh: '返回关系图' },
   needs_review: { en: 'Needs review', zh: '待审核' },
   accepted: { en: 'Accepted', zh: '已接受' },
   rejected: { en: 'Rejected', zh: '已拒绝' },

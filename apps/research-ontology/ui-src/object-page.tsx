@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  Badge, Button, ContentPane, ContentSection, Disclosure, EmptyState, Feedback, Icon, InspectorHeader,
+  Badge, Button, ContentPane, ContentSection, Disclosure, EmptyState, Feedback, Icon, IconButton, InspectorHeader,
   LoadingSkeleton, MetadataList, SkeletonBlock, SkeletonText, type MetadataItem,
 } from '@pero/app-sdk/ui';
 import { AlignDialog, CandidateCompare, type AlignStart } from './align';
@@ -22,6 +22,10 @@ export type ObjectActions = {
   openObject: (key: ObjectKey) => void;
   openEvidence: (source: PaperSource) => void;
   openSource: (href: string) => void;
+  /** Returns to the graph, collapsing the title into the object's tag. */
+  back: () => void;
+  /** Whether a page that has just opened takes the keyboard focus on its heading; asking consumes the request. */
+  takeTitleFocus: () => boolean;
   t: Translate;
   locale: string;
 };
@@ -73,16 +77,21 @@ export function ObjectWorkspace({ load, objectKey, revision, reload, objects, as
     </Feedback> : null}/>;
 }
 
-function ObjectView({ page, refreshError, objects, assertions, settle, busy, review, align, unlink, openObject, openEvidence, openSource, t, locale }: ObjectActions & {
+function ObjectView({ page, refreshError, objects, assertions, settle, busy, review, align, unlink, openObject, openEvidence, openSource, back, takeTitleFocus, t, locale }: ObjectActions & {
   page: ObjectPage; refreshError: React.ReactNode; objects: OntologyObject[]; assertions: Assertion[]; settle?: () => void;
 }) {
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (takeTitleFocus()) title.current?.focus({preventScroll: true}); }, [keyId(page.key)]);
   const [aligning, setAligning] = useState<AlignStart | null>(null);
   const [unlinking, setUnlinking] = useState<{ assertionId: string; end: End } | null>(null);
   const ends = referenceEnds(page.references, page.key);
   const owner = page.owner;
   return <ContentPane id="ontology-object" label={t('objectPage')} surface="reading" inset="regular" header={<>
-    <InspectorHeader title={page.label}
-      identity={<span className="ontology-object-type"><TypeGlyph kind={page.conceptType} size="md"/>{t(page.conceptType)}</span>}
+    <InspectorHeader title={page.label} titleRef={title}
+      identity={<>
+        <IconButton label={t('backToGraph')} onClick={back}><Icon name="arrow-left"/></IconButton>
+        <span className="ontology-object-type"><TypeGlyph kind={page.conceptType} size="md"/>{t(page.conceptType)}</span>
+      </>}
       status={<ObjectStatus page={page} t={t}/>}
       actions={<>
         {owner?.location && <Button onClick={() => openSource(owner.location!)}><Icon name="external-link"/>{t('openInData')}</Button>}

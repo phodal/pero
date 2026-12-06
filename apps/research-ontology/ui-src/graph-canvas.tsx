@@ -9,6 +9,7 @@ import { mountLens, type Motion } from './lens';
 import type { Translate, VerifiedAlignment } from './ontology';
 import { maxStep, type Frame, type Spring } from './optics';
 import { nodeReadings, tagLabels, type GraphData } from './relation-graph';
+import type { Target } from './shared-motion';
 import { conceptIcons, TypeGlyph } from './status';
 
 const maxFitZoom = 1.2, minZoom = 0.125, maxZoom = 3;
@@ -77,8 +78,12 @@ const focusSteps: Record<string, (at: number, count: number) => number> = {
  * The Graph tab's canvas reads one entity at a time: the focused node, chosen with the pointer or with the arrow keys
  * on the focused canvas, carries the loupe and its readings. Schema draws classes and has no loupe.
  */
-export function GraphCanvas({ data, selected, focused, mode, settling, onSettled, onSelectEdge, onSelectNode, onOpenNode, t }: {
+/** Where a tag is drawn now, in viewport pixels on the graph's stage: undefined until it is laid out, null when there is no such tag. */
+export type MeasureTag = (id: string) => Target;
+
+export function GraphCanvas({ data, selected, focused, mode, settling, onSettled, measureRef, takeFocus, onSelectEdge, onSelectNode, onOpenNode, t }: {
   data: GraphData; selected?: string; focused?: string; mode?: 'schema';
+  measureRef?: React.MutableRefObject<MeasureTag | null>; takeFocus?: () => boolean;
   /** A verified alignment whose node has yet to settle from its old dashes into the solid ring. */
   settling?: VerifiedAlignment; onSettled?: () => void;
   onSelectEdge: (id: string) => void; onSelectNode: (id: string) => void; onOpenNode?: (id: string) => void; t: Translate;
@@ -259,7 +264,19 @@ export function GraphCanvas({ data, selected, focused, mode, settling, onSettled
     });
     size.observe(container);
     graph.current = cy;
+    if (measureRef) measureRef.current = id => {
+      if (cy.destroyed() || !container.clientWidth || cy.elements().empty()) return undefined;
+      const node = cy.getElementById(id);
+      if (!node.isNode()) return null;
+      const stage = container.getBoundingClientRect(), box = node.renderedBoundingBox(
+        /* The focus outline is not the tag; cytoscape takes `includeOutlines`, its typings omit it. */
+        {includeLabels: false, includeOverlays: false, includeOutlines: false} as cytoscape.BoundingBoxOptions);
+      return {shape: {x: stage.left + box.x1, y: stage.top + box.y1, width: box.w, height: box.h, font: metrics.font * cy.zoom(), chrome: 1},
+        stage: {x: stage.left, y: stage.top, width: stage.width, height: stage.height}};
+    };
+    if (takeFocus?.()) section.current?.focus({preventScroll: true});
     return () => {
+      if (measureRef) measureRef.current = null;
       window.removeEventListener('pero:app:context-changed', applyTheme);
       stopTheme();
       reducedMotion.removeEventListener('change', motionChanged);

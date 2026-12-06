@@ -428,6 +428,33 @@
 .ontology-loupe-reading::before { content: ''; position: absolute; inset: 50% auto auto -10px; width: 6px; border-block-start: 1px solid var(--ontology-ink-muted); }
 .ontology-loupe[data-side=start] .ontology-loupe-reading::before { inset: 50% -10px auto auto; }
 .ontology-loupe-reading > .ontology-reading { color: var(--ontology-ink); font-size: inherit; font-weight: 600; }
+/*
+ * The shared-element ghost: the tag's pill and name, flown between the graph and the object page title in viewport
+ * pixels. The pill fades as it nears the bare title (`--shared-chrome`); the ghost never takes a pointer.
+ */
+.ontology-shared-layer { position: fixed; inset: 0; z-index: 20; overflow: hidden; pointer-events: none; }
+.ontology-shared {
+  position: absolute;
+  inset: 0 auto auto 0;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  color: var(--ontology-ink);
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  will-change: transform, width, height, opacity;
+}
+.ontology-shared-chrome {
+  position: absolute;
+  inset: 0;
+  border: 1.5px solid var(--ontology-ring);
+  border-radius: 999px;
+  background: var(--ontology-stage);
+  box-shadow: var(--ontology-elevation);
+  opacity: var(--shared-chrome, 1);
+}
+.ontology-shared-label { position: relative; max-width: 100%; overflow: hidden; }
 .ontology-empty { display: grid; place-items: center; min-height: 230px; text-align: center; }
 .ontology-empty > * { max-width: 350px; }
 .ontology-evidence { padding: var(--pero-spacing-5) var(--pero-spacing-4); overflow-wrap: anywhere; }
