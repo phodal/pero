@@ -78,6 +78,10 @@ function contractOf(schema) {
   const metrics = props(defs.Metrics);
   const navigation = props(defs.NavigationStyle);
   const modal = props(defs.ModalStyle);
+  const motion = props(defs.MotionStyle);
+  if (!(motion.springDamping > 0 && motion.springDamping < 1) || !(motion.surfaceMs > 0)) {
+    throw new Error("MotionStyle needs a positive duration and an underdamped spring");
+  }
   if (!(modal.backdropOpacity > 0 && modal.backdropOpacity < 1)) {
     throw new Error("ModalStyle.backdropOpacity must be between zero and one");
   }
@@ -110,7 +114,7 @@ function contractOf(schema) {
   }
   const chatProse = props(defs.ChatProse);
   if (!chatProse || Object.keys(chatProse).length === 0) throw new Error('Design contract is missing ChatProse');
-  return { space, typePx, typeWeight, radii, metrics, navigation, modal, colors, chatProse };
+  return { space, typePx, typeWeight, radii, metrics, navigation, modal, motion, colors, chatProse };
 }
 
 function proseRatio(value, name) {
@@ -140,8 +144,17 @@ function proseTokens(prose) {
 
 const px = value => `${value}px`;
 
+/** Unit step response of a damped spring that settles by the end of the surface duration. */
+function spring(t, damping) {
+  if (t >= 1) return 1;
+  const omega = 6.2 / damping;
+  const damped = omega * Math.sqrt(1 - damping * damping);
+  const decay = Math.exp(-damping * omega * t);
+  return 1 - decay * (Math.cos(damped * t) + (damping * omega / damped) * Math.sin(damped * t));
+}
+
 function cssOf(contract) {
-  const { space, typePx, radii, metrics, navigation, modal, colors, chatProse } = contract;
+  const { space, typePx, radii, metrics, navigation, modal, motion, colors, chatProse } = contract;
   const decl = (name, value) => `  --${name}: ${value};`;
   const lines = [
     decl('pero-spacing-1', px(space.space4)),
@@ -161,6 +174,8 @@ function cssOf(contract) {
     decl('pero-radius-bubble', px(radii.bubble)),
     decl('pero-radius-panel', px(radii.panel)),
     decl('pero-modal-backdrop', `rgb(0 0 0 / ${modal.backdropOpacity})`),
+    decl('pero-motion-surface', `${motion.surfaceMs}ms`),
+    decl('pero-motion-spring', `linear(${Array.from({ length: 17 }, (_, index) => spring(index / 16, motion.springDamping).toFixed(3)).join(', ')})`),
     decl('pero-navigation-selected', `color-mix(in srgb,var(--pero-text) ${navigation.selectedOpacity * 100}%,transparent)`),
     decl('pero-radius-selection', px(radii.selection)),
     decl('pero-radius-button', px(radii.button)),
@@ -209,11 +224,11 @@ function cssOf(contract) {
 
 function tsOf(contract) {
   const body = JSON.stringify(contract, null, 2);
-  return `/** ${banner} */\nexport const designContract = ${body} as const;\nexport const { space, typePx, typeWeight, radii, metrics, navigation, modal, colors: colorRoles, chatProse } = designContract;\n`;
+  return `/** ${banner} */\nexport const designContract = ${body} as const;\nexport const { space, typePx, typeWeight, radii, metrics, navigation, modal, motion, colors: colorRoles, chatProse } = designContract;\n`;
 }
 
 function rustOf(contract) {
-  const { space, typePx, typeWeight, radii, metrics, navigation, modal, colors, chatProse } = contract;
+  const { space, typePx, typeWeight, radii, metrics, navigation, modal, motion, colors, chatProse } = contract;
   const num = (name, value) => `pub const ${name}: f32 = ${Number.isInteger(value) ? `${value}.` : value};`;
   const text = (name, value) => `pub const ${name}: &str = ${JSON.stringify(value)};`;
   const lines = [
@@ -237,6 +252,8 @@ function rustOf(contract) {
     text('WEIGHT_BODY', typeWeight.body),
     num('RADIUS_BUBBLE', radii.bubble),
     num('MODAL_BACKDROP_OPACITY', modal.backdropOpacity),
+    num('MOTION_SURFACE_MS', motion.surfaceMs),
+    num('MOTION_SPRING_DAMPING', motion.springDamping),
     num('NAVIGATION_SELECTED_OPACITY', navigation.selectedOpacity),
     num('RADIUS_PANEL', radii.panel),
     num('RADIUS_SELECTION', radii.selection),

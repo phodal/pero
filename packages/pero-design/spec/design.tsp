@@ -98,6 +98,9 @@ model NavigationStyle { selectedOpacity: 0.1; }
 /** Dims the background of a modal in both the App and its workspace. */
 model ModalStyle { backdropOpacity: 0.33; }
 
+/** A surface that changes form settles on a damped spring with a slight overshoot. Reduced motion skips it. */
+model MotionStyle { surfaceMs: 360; springDamping: 0.75; }
+
 model Metrics {
   /** Window controls and content tabs share one bar, without a repeated page title. */
   windowTitlebar: 42;

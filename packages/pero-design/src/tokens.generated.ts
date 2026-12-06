@@ -63,6 +63,10 @@ export const designContract = {
   "modal": {
     "backdropOpacity": 0.33
   },
+  "motion": {
+    "surfaceMs": 360,
+    "springDamping": 0.75
+  },
   "colors": {
     "page": {
       "light": "#F7F9FC",
@@ -149,4 +153,4 @@ export const designContract = {
     "h6Gap": "1/1"
   }
 } as const;
-export const { space, typePx, typeWeight, radii, metrics, navigation, modal, colors: colorRoles, chatProse } = designContract;
+export const { space, typePx, typeWeight, radii, metrics, navigation, modal, motion, colors: colorRoles, chatProse } = designContract;

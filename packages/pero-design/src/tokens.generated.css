@@ -17,6 +17,8 @@
   --pero-radius-bubble: 20px;
   --pero-radius-panel: 12px;
   --pero-modal-backdrop: rgb(0 0 0 / 0.33);
+  --pero-motion-surface: 360ms;
+  --pero-motion-spring: linear(0.000, 0.103, 0.313, 0.535, 0.721, 0.858, 0.947, 0.997, 1.021, 1.028, 1.026, 1.021, 1.014, 1.009, 1.005, 1.002, 1.000);
   --pero-navigation-selected: color-mix(in srgb,var(--pero-text) 10%,transparent);
   --pero-radius-selection: 8px;
   --pero-radius-button: 6px;

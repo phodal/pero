@@ -2,6 +2,10 @@
 pub use pero_contracts::appearance::{AccentColor, ResolvedTypography, TextRole};
 mod design_tokens;
 pub use design_tokens::*;
+mod motion;
+pub use motion::{spring, surface_motion};
+#[cfg(any(target_family = "wasm", feature = "native"))]
+pub use motion::floating_shadow;
 #[cfg(any(test, target_family = "wasm", feature = "native"))]
 mod palette;
 #[cfg(any(target_family = "wasm", feature = "native"))]
