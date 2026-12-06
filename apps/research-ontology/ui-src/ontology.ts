@@ -92,6 +92,7 @@ export const messages = {
   chooseObject: { en: 'Choose an entity in Graph to open its object page.', zh: '在关系图中选择实体以打开对象页。' },
   datasetUnaligned: { en: 'No ontology object is aligned with this dataset yet.', zh: '还没有本体对象与此数据集对齐。' },
   objectLoading: { en: 'Loading object…', zh: '正在加载对象…' },
+  objectRefreshFailed: { en: 'Refresh failed. Showing the last loaded object. {error}', zh: '刷新失败，仍显示上次加载的对象。{error}' },
   objectLoadFailed: { en: 'Could not load this object', zh: '无法加载此对象' },
   verified: { en: 'Verified identity', zh: '已核实身份' },
   candidate: { en: 'Same-name candidate', zh: '同名候选' },

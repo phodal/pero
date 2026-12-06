@@ -44,23 +44,28 @@ export function ObjectWorkspace({ load, objectKey, revision, reload, objects, as
     setError('');
     void load(objectKey)
       .then(result => { if (current) setPage(result); })
-      .catch(reason => { if (current) { setPage(null); setError(reason instanceof Error ? reason.message : String(reason)); } });
+      .catch(reason => { if (current) setError(reason instanceof Error ? reason.message : String(reason)); });
     return () => { current = false; };
   }, [id, revision, reload, attempt]);
-  if (error) return <section className="ontology-pane-state" aria-label={t('objectPage')}>
+  /** A failed reload keeps the page mounted: its open dialogs and entries survive; only a first load or another object shows the failure alone. */
+  const shown = page && keyId(page.key) === id ? page : null;
+  if (!shown && error) return <section className="ontology-pane-state" aria-label={t('objectPage')}>
     <EmptyState role="alert" icon={<Icon name="alert-circle" size={28}/>} heading={t('objectLoadFailed')} description={error}
       actions={<Button onClick={() => setAttempt(value => value + 1)}>{t('retry')}</Button>}/>
   </section>;
-  if (!page || keyId(page.key) !== id) return <LoadingSkeleton label={t('objectLoading')} className="ontology-object-loading">
+  if (!shown) return <LoadingSkeleton label={t('objectLoading')} className="ontology-object-loading">
     <div className="ontology-skeleton-header"><SkeletonBlock shape="icon" width="28px"/><SkeletonBlock shape="title" width="34%"/></div>
     <SkeletonBlock width="58%"/>
     <div className="ontology-skeleton-columns"><SkeletonText/><div><SkeletonBlock shape="surface"/><SkeletonText/></div></div>
   </LoadingSkeleton>;
-  return <ObjectView page={page} objects={objects} assertions={assertions} {...actions}/>;
+  return <ObjectView page={shown} objects={objects} assertions={assertions} {...actions} refreshError={error
+    ? <Feedback kind="error" variant="block" className="ontology-error">
+      <span>{t('objectRefreshFailed', {error})}</span><Button variant="ghost" onClick={() => setAttempt(value => value + 1)}>{t('retry')}</Button>
+    </Feedback> : null}/>;
 }
 
-function ObjectView({ page, objects, assertions, busy, review, align, unlink, openObject, openEvidence, openSource, t, locale }: ObjectActions & {
-  page: ObjectPage; objects: OntologyObject[]; assertions: Assertion[];
+function ObjectView({ page, refreshError, objects, assertions, busy, review, align, unlink, openObject, openEvidence, openSource, t, locale }: ObjectActions & {
+  page: ObjectPage; refreshError: React.ReactNode; objects: OntologyObject[]; assertions: Assertion[];
 }) {
   const [aligning, setAligning] = useState<AlignStart | null>(null);
   const [unlinking, setUnlinking] = useState<{ assertionId: string; end: End } | null>(null);
@@ -75,6 +80,7 @@ function ObjectView({ page, objects, assertions, busy, review, align, unlink, op
       </>}/>
     <KeyProperties page={page} t={t}/>
   </>}>
+    {refreshError}
     {page.identity !== 'verified' && <CandidateCompare page={page} assertions={assertions} busy={busy} openEvidence={openEvidence}
       onAlign={setAligning} t={t}/>}
     <div className="ontology-object-layout">

@@ -181,6 +181,30 @@ test('the first load shows a skeleton, a failed load offers retry, and a failed 
   await expect(page.getByRole('complementary', { name: '关系' }).getByRole('button')).not.toHaveCount(0);
 });
 
+test('a failed object reload keeps the loaded page and its open reason dialog, and Retry recovers', async t => {
+  const { page, host } = await open(t, { location: datasetPage });
+  const pane = page.getByRole('region', { name: '对象页' });
+  await expect(pane.getByRole('heading', { level: 2, name: 'Measurements' })).toBeVisible();
+  await pane.getByRole('list', { name: '证据与引用' }).getByRole('listitem').filter({ hasText: 'Unlike QM9' }).getByRole('button', { name: '接受' }).click();
+  const dialog = page.getByRole('dialog', { name: '接受断言' });
+  await dialog.getByRole('textbox', { name: '理由' }).fill('尚未提交的理由');
+
+  host.fail('object', 'Research Project storage is unavailable');
+  // The open dialog covers the toolbar, so dispatch the Refresh click the keyboard or a pointer outside would send.
+  await page.getByRole('button', { name: '刷新项目本体' }).dispatchEvent('click');
+  await expect(page.getByText('刷新失败，仍显示上次加载的对象。Research Project storage is unavailable')).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: '无法加载此对象' })).toHaveCount(0);
+  await expect(pane.getByRole('heading', { level: 2, name: 'Measurements' })).toBeVisible();
+  await expect(pane.getByRole('list', { name: '证据与引用' }).getByRole('listitem')).toHaveCount(3);
+  await expect(dialog.getByRole('textbox', { name: '理由' })).toHaveValue('尚未提交的理由');
+
+  await dialog.getByRole('button', { name: '取消' }).click();
+  await expect(dialog).toHaveCount(0);
+  await pane.getByRole('button', { name: '重试' }).click();
+  await expect(page.getByText('刷新失败，仍显示上次加载的对象。')).toHaveCount(0);
+  await expect(pane.getByRole('heading', { level: 2, name: 'Measurements' })).toBeVisible();
+});
+
 test('an unextracted Project explains each empty pane and offers the next step', async t => {
   const { page, shot } = await open(t, { host: ontologyHost({ empty: true }) });
   await expect(page.getByRole('heading', { level: 1, name: '图神经网络分子性质预测综述' })).toBeVisible();
