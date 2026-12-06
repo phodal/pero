@@ -266,7 +266,7 @@ impl Workbench {
             }, cx);
             entries.insert(0, Some(self.new_chat_entry()));
             if !self.layout.narrow {
-                entries.push(Some((self.t("chat.dock").into(), UiIcon::PanelRightOpen, |this, _, cx| {
+                entries.push(Some((self.t("chat.dock").into(), UiIcon::SidebarRight, |this, _, cx| {
                     this.apply_chat_dock(ChatDockEvent::ShowSidePanel, cx);
                 })));
             }
@@ -286,7 +286,7 @@ impl Workbench {
             }, cx);
             controls.push(self.floating_pill([expand], cx).into_any_element());
         } else if !self.layout.narrow {
-            let side_panel = self.dock_button("float-chat-dock", UiIcon::PanelRightOpen, "chat.dock", |this, _, cx| {
+            let side_panel = self.dock_button("float-chat-dock", UiIcon::SidebarRight, "chat.dock", |this, _, cx| {
                 this.apply_chat_dock(ChatDockEvent::ShowSidePanel, cx);
             }, cx);
             controls.push(self.floating_pill([side_panel], cx).into_any_element());

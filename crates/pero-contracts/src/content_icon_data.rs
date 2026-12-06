@@ -61,6 +61,7 @@ pub fn canonical(name: &str) -> Option<&'static str> {
         "panel-left-open" => Some("panel-left-open"),
         "panel-left-close" => Some("panel-left-close"),
         "sidebar-left" => Some("sidebar-left"),
+        "sidebar-right" => Some("sidebar-right"),
         "minus" => Some("minus"),
         "maximize" => Some("maximize"),
         "fit" => Some("maximize"),

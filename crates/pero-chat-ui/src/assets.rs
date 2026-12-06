@@ -111,6 +111,7 @@ pub enum UiIcon {
     PanelLeftOpen,
     PanelLeftClose,
     SidebarLeft,
+    SidebarRight,
     Minus,
     Maximize,
     Minimize,
@@ -209,6 +210,7 @@ impl UiIcon {
             "panel-left-open" => Some(Self::PanelLeftOpen),
             "panel-left-close" => Some(Self::PanelLeftClose),
             "sidebar-left" => Some(Self::SidebarLeft),
+            "sidebar-right" => Some(Self::SidebarRight),
             "minus" => Some(Self::Minus),
             "maximize" | "fit" => Some(Self::Maximize),
             "minimize" => Some(Self::Minimize),
@@ -304,6 +306,7 @@ impl UiIcon {
             Self::PanelLeftOpen => "panel-left-open",
             Self::PanelLeftClose => "panel-left-close",
             Self::SidebarLeft => "sidebar-left",
+            Self::SidebarRight => "sidebar-right",
             Self::Minus => "minus",
             Self::Maximize => "maximize",
             Self::Minimize => "minimize",
@@ -430,6 +433,7 @@ impl UiIcon {
             Self::PanelLeftOpen => "icons/panel-left-open.svg",
             Self::PanelLeftClose => "icons/panel-left-close.svg",
             Self::SidebarLeft => "icons/sidebar-left.svg",
+            Self::SidebarRight => "icons/sidebar-right.svg",
             Self::Minus => "icons/minus.svg",
             Self::Maximize => "icons/maximize.svg",
             Self::Minimize => "icons/minimize.svg",
@@ -627,6 +631,9 @@ impl AssetSource for UiAssets {
             Some(UiIcon::SidebarLeft) => Some(Cow::Borrowed(include_bytes!(
                 "../../../clients/web/public/icons/sidebar-left.svg"
             ))),
+            Some(UiIcon::SidebarRight) => Some(Cow::Borrowed(include_bytes!(
+                "../../../clients/web/public/icons/sidebar-right.svg"
+            ))),
             Some(UiIcon::Minus) => SelectedKitIcons.load("icons/minus.svg")?,
             Some(UiIcon::Maximize) => SelectedKitIcons.load("icons/maximize.svg")?,
             Some(UiIcon::Minimize) => SelectedKitIcons.load("icons/minimize.svg")?,
@@ -724,6 +731,7 @@ impl AssetSource for UiAssets {
             UiIcon::PanelLeftOpen,
             UiIcon::PanelLeftClose,
             UiIcon::SidebarLeft,
+            UiIcon::SidebarRight,
             UiIcon::Minus,
             UiIcon::Maximize,
             UiIcon::Minimize,

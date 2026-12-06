@@ -675,7 +675,7 @@ impl Workbench {
         let mut entries: Vec<Option<crate::chat_dock_view::ChatMenuEntry>> = vec![];
         if fullscreen {
             if !self.layout.narrow {
-                entries.push(Some((self.t("chat.dock").into(), UiIcon::PanelRightOpen, |this, _, cx| {
+                entries.push(Some((self.t("chat.dock").into(), UiIcon::SidebarRight, |this, _, cx| {
                     this.apply_chat_dock(ChatDockEvent::ShowSidePanel, cx);
                 })));
             }
