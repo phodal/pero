@@ -112,6 +112,7 @@ pub enum UiIcon {
     PanelLeftClose,
     SidebarLeft,
     SidebarRight,
+    PanelRight,
     Minus,
     Maximize,
     Minimize,
@@ -211,6 +212,7 @@ impl UiIcon {
             "panel-left-close" => Some(Self::PanelLeftClose),
             "sidebar-left" => Some(Self::SidebarLeft),
             "sidebar-right" => Some(Self::SidebarRight),
+            "panel-right" => Some(Self::PanelRight),
             "minus" => Some(Self::Minus),
             "maximize" | "fit" => Some(Self::Maximize),
             "minimize" => Some(Self::Minimize),
@@ -307,6 +309,7 @@ impl UiIcon {
             Self::PanelLeftClose => "panel-left-close",
             Self::SidebarLeft => "sidebar-left",
             Self::SidebarRight => "sidebar-right",
+            Self::PanelRight => "panel-right",
             Self::Minus => "minus",
             Self::Maximize => "maximize",
             Self::Minimize => "minimize",
@@ -434,6 +437,7 @@ impl UiIcon {
             Self::PanelLeftClose => "icons/panel-left-close.svg",
             Self::SidebarLeft => "icons/sidebar-left.svg",
             Self::SidebarRight => "icons/sidebar-right.svg",
+            Self::PanelRight => "icons/panel-right.svg",
             Self::Minus => "icons/minus.svg",
             Self::Maximize => "icons/maximize.svg",
             Self::Minimize => "icons/minimize.svg",
@@ -634,6 +638,9 @@ impl AssetSource for UiAssets {
             Some(UiIcon::SidebarRight) => Some(Cow::Borrowed(include_bytes!(
                 "../../../clients/web/public/icons/sidebar-right.svg"
             ))),
+            Some(UiIcon::PanelRight) => Some(Cow::Borrowed(include_bytes!(
+                "../../../clients/web/public/icons/panel-right.svg"
+            ))),
             Some(UiIcon::Minus) => SelectedKitIcons.load("icons/minus.svg")?,
             Some(UiIcon::Maximize) => SelectedKitIcons.load("icons/maximize.svg")?,
             Some(UiIcon::Minimize) => SelectedKitIcons.load("icons/minimize.svg")?,
@@ -732,6 +739,7 @@ impl AssetSource for UiAssets {
             UiIcon::PanelLeftClose,
             UiIcon::SidebarLeft,
             UiIcon::SidebarRight,
+            UiIcon::PanelRight,
             UiIcon::Minus,
             UiIcon::Maximize,
             UiIcon::Minimize,

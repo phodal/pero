@@ -179,6 +179,8 @@ const artwork = {
   "sidebar-left": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M9 3v18" /></> },
   // clients/web/public/icons/sidebar-right.svg (Lucide, LICENSE-LUCIDE)
   "sidebar-right": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><rect width="18" height="18" x="3" y="3" rx="2" /> <rect width="5" height="16" x="16" y="4" fill="currentColor" stroke="none" /></> },
+  // clients/web/public/icons/panel-right.svg (Lucide, LICENSE-LUCIDE)
+  "panel-right": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M15 3v18" /></> },
   // gpui-kit/assets/icons/minus.svg (Lucide, LICENSE-LUCIDE)
   "minus": { props: {"viewBox":"0 0 24 24","fill":"none","stroke":"currentColor","strokeWidth":"2","strokeLinecap":"round","strokeLinejoin":"round"}, children: <><path d="M5 12h14" /></> },
   // gpui-kit/assets/icons/maximize.svg (Lucide, LICENSE-LUCIDE)

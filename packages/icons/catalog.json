@@ -53,6 +53,7 @@
   "panel-left-close": { "kit": "PanelLeftClose" },
   "sidebar-left": { "license": "lucide" },
   "sidebar-right": { "license": "lucide" },
+  "panel-right": { "license": "lucide" },
   "minus": { "kit": "Minus" },
   "maximize": { "kit": "Maximize", "aliases": ["fit"] },
   "minimize": { "kit": "Minimize" },
