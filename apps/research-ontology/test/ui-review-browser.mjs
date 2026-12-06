@@ -34,10 +34,10 @@ after(async () => { await browser?.close(); if (directory) await rm(directory, {
  * Opens the App as the Desktop does: an appearance context, then a Project (and optionally dataset) location.
  * `clock` installs Playwright's fake timers (frames included) instead of only fixing the date; `init` runs before the App.
  */
-async function open(t, { location = 'project/' + PROJECT_ID, locale = 'zh-CN', dark = false, host = ontologyHost(), waitForData = true, clock = false, init, scale = 1 } = {}) {
+async function open(t, { location = 'project/' + PROJECT_ID, locale = 'zh-CN', dark = false, host = ontologyHost(), waitForData = true, clock = false, init, scale = 1, touch = false } = {}) {
   const errors = [], consoleErrors = [];
   const server = await serveOntology({ bundle, css, host });
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: scale, locale, timezoneId: 'Asia/Shanghai' });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: scale, locale, timezoneId: 'Asia/Shanghai', hasTouch: touch });
   const page = await context.newPage();
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()); });
@@ -494,7 +494,6 @@ test('the zoom controls are one WebGL2 lens over the graph, and return to the CS
   await controls.getByRole('button', { name: '放大' }).click();
   const zoomed = Math.round(await graphZoom(page) * 100);
   await expect(dial).toHaveAttribute('aria-label', `缩放 ${zoomed}%`);
-
   await page.mouse.move(640, 10);
   await panUnderLens(page, 'QM9（同名）');
   const box = await controls.boundingBox();
@@ -585,6 +584,100 @@ test('a fit wins over a zoom spring still in flight, from the Fit button and fro
   const resized = await viewport(page);
   assert.notDeepEqual(resized, fit);
   assert.deepEqual(resized, await fitted());
+});
+
+/** A fake clock paused after the load settles, a zoom-in spring's settled viewport, and a way to start that spring again from a fit. */
+async function zoomSpring(page) {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const controls = page.locator('.ontology-view-controls');
+  await expect(controls).toHaveAttribute('data-optics', 'glass');
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 50));
+  await page.clock.runFor(1000);
+  const start = async () => {
+    await controls.getByRole('button', { name: '适应画布' }).click();
+    await page.clock.runFor(100);
+    await controls.getByRole('button', { name: '放大' }).click();
+  };
+  await start();
+  await page.clock.runFor(1000);
+  const target = await viewport(page);
+  assert.equal(target.animated, false);
+  /** Starts the spring and leaves it 120 ms into its 420 ms, short of its target. */
+  const inFlight = async () => {
+    await start();
+    await page.clock.runFor(120);
+    const mid = await viewport(page);
+    assert.equal(mid.animated, true, 'the 420 ms zoom spring is still running');
+    assert.notEqual(mid.zoom, target.zoom);
+    return mid;
+  };
+  return { target, inFlight };
+}
+
+test('turning on reduced motion lands a zoom spring in flight on its target, and a theme change leaves the spring running', async t => {
+  const { page, appearance } = await open(t, { clock: true });
+  const { target, inFlight } = await zoomSpring(page);
+
+  await inFlight();
+  await appearance('zh-CN', true);
+  await page.clock.runFor(20);
+  assert.equal((await viewport(page)).animated, true, 'a theme change does not touch the viewport animation');
+  await page.clock.runFor(1000);
+  assert.deepEqual(await viewport(page), target);
+
+  await inFlight();
+  /* Registered after the App's own listener, so it settles once the App has handled the change. */
+  await page.evaluate(() => {
+    window.__reduced = new Promise(done => matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', done, { once: true }));
+  });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.evaluate(() => window.__reduced);
+  await page.clock.runFor(20);
+  assert.deepEqual(await viewport(page), target);
+});
+
+test('the reader’s own wheel zoom, drag pan and pinch take over from a zoom spring in flight', async t => {
+  const { page } = await open(t, { clock: true, touch: true });
+  const { inFlight } = await zoomSpring(page);
+  /** A point of bare stage, clear of every tag and relation and of the panes laid over the graph. */
+  const bare = () => page.locator('[data-graph]').evaluate(container => {
+    const cy = container._cyreg.cy, stage = container.getBoundingClientRect();
+    const boxes = cy.elements().map(item => item.renderedBoundingBox());
+    for (let y = 40; y < stage.height - 40; y += 20) {
+      for (let x = 40; x < stage.width - 40; x += 20) {
+        const clear = boxes.every(box => x < box.x1 - 30 || x > box.x2 + 30 || y < box.y1 - 30 || y > box.y2 + 30);
+        if (clear && document.elementFromPoint(stage.left + x, stage.top + y)?.closest('[data-graph]')) return { x: stage.left + x, y: stage.top + y };
+      }
+    }
+    throw new Error('No bare stage to start a gesture on');
+  });
+  const cdp = await page.context().newCDPSession(page);
+  const gestures = {
+    wheel: async at => { await page.mouse.move(at.x, at.y); await page.mouse.wheel(0, 120); },
+    drag: async at => {
+      await page.mouse.move(at.x, at.y);
+      await page.mouse.down();
+      await page.mouse.move(at.x + 60, at.y + 30, { steps: 6 });
+      await page.mouse.up();
+    },
+    /* Cytoscape reads fingers that land under 200 px apart as a context tap, so this pinch starts wider and closes in. */
+    pinch: async () => {
+      const stage = await page.locator('[data-graph]').boundingBox(), at = { x: stage.x + stage.width / 2, y: stage.y + stage.height / 2 };
+      const fingers = spread => [{ x: at.x - spread, y: at.y, id: 0 }, { x: at.x + spread, y: at.y, id: 1 }];
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: fingers(120) });
+      for (const spread of [110, 100, 90]) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: fingers(spread) });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    },
+  };
+  for (const [name, gesture] of Object.entries(gestures)) {
+    const mid = await inFlight();
+    await gesture(await bare());
+    const taken = await viewport(page);
+    assert.notDeepEqual({ ...taken, animated: true }, mid, `${name} moved the viewport`);
+    assert.equal(taken.animated, false, `${name} stopped the zoom spring`);
+    await page.clock.runFor(1000);
+    assert.deepEqual(await viewport(page), taken, `${name} keeps the viewport it chose`);
+  }
 });
 
 test('the lens loops after five idle seconds, yields to the pointer, and holds still under a dialog, a hidden page or reduced motion', async t => {

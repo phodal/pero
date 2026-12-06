@@ -159,7 +159,14 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
     /* The Host context carries light/dark and its palette; an SDK theme switch (high contrast) and the motion preference arrive on their own. */
     window.addEventListener('pero:app:context-changed', applyTheme);
     const stopTheme = subscribeTheme(applyTheme);
-    reducedMotion.addEventListener('change', applyTheme);
+    /* Turning reduced motion on lands a zoom spring still in flight on its target at the next frame. */
+    const motionChanged = () => {
+      if (reducedMotion.matches) cy.stop(true, true);
+      applyTheme();
+    };
+    reducedMotion.addEventListener('change', motionChanged);
+    /* Cytoscape emits these only for the reader's own pan, wheel zoom and pinch; a spring left running would pull the viewport back. */
+    cy.on('dragpan scrollzoom pinchzoom', () => { if (cy.animated()) cy.stop(true); });
     cy.on('mouseover', 'node, edge', event => {
       event.target.addClass('hover');
       if (event.target.isNode()) event.target.connectedEdges().addClass('hover');
@@ -183,7 +190,7 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
     return () => {
       window.removeEventListener('pero:app:context-changed', applyTheme);
       stopTheme();
-      reducedMotion.removeEventListener('change', applyTheme);
+      reducedMotion.removeEventListener('change', motionChanged);
       size.disconnect();
       lens.destroy();
       cy.destroy();
