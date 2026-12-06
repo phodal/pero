@@ -1,18 +1,14 @@
 import React, { useEffect, useRef } from 'react';
-import cytoscape, { type Core, type ElementDefinition, type Position } from 'cytoscape';
+import cytoscape, { type Core, type ElementDefinition } from 'cytoscape';
 import { useAppContext } from '@pero/app-sdk';
 import { Icon, IconButton } from '@pero/app-sdk/ui';
+import { claimRanks, layeredLayout, schemaColumns, segmentPlacement, type Box } from './graph-layout';
 import type { Translate } from './ontology';
 import type { GraphData } from './relation-graph';
 import { conceptIcons, TypeGlyph } from './status';
 
 const maxFitZoom = 1.2;
 const kindOrder = Object.keys(conceptIcons);
-/** Where a claim's concepts sit when read top to bottom: study, method, data and metrics, result. */
-const claimRank: Record<string, number> = {study: 0, method: 1, research_domain: 2, dataset: 2, metric: 2, result: 3};
-const columnGap = 112, rowGap = 26;
-/** An edge that skips a rank bends around the node in its way only when a short detour clears it. */
-const maxDetour = 40;
 
 /** A node is drawn as an entity tag: glyph and name inside one pill, sized from the measured name. */
 type TagMetrics = { font: number; line: number; padX: number; glyph: number; gap: number; maxText: number; minHeight: number; radius: number };
@@ -20,7 +16,6 @@ const tagMetrics: Record<'claims' | 'schema', TagMetrics> = {
   claims: {font: 12, line: 15, padX: 11, glyph: 14, gap: 6, maxText: 150, minHeight: 30, radius: 15},
   schema: {font: 13, line: 16, padX: 14, glyph: 15, gap: 7, maxText: 160, minHeight: 36, radius: 10},
 };
-type Box = { width: number; height: number };
 
 let measureCanvas: HTMLCanvasElement | null = null;
 const context2d = () => (measureCanvas ??= document.createElement('canvas')).getContext('2d')!;
@@ -60,100 +55,6 @@ function fit(graph: Core) {
   if (graph.zoom() > maxFitZoom) {
     graph.zoom({level: maxFitZoom, renderedPosition: {x: graph.width() / 2, y: graph.height() / 2}});
   }
-}
-
-/** Schema columns by role: classes that only send, classes that send and receive, classes that only receive. */
-function schemaColumns(data: GraphData) {
-  const sources = new Set<string>(), targets = new Set<string>();
-  for (const {source, target} of data.edges) {
-    if (source === target) continue;
-    sources.add(source);
-    targets.add(target);
-  }
-  const columns: string[][] = [[], [], []];
-  for (const {id} of data.nodes) {
-    const sends = sources.has(id), receives = targets.has(id);
-    columns[sends === receives ? 1 : sends ? 0 : 2].push(id);
-  }
-  return columns;
-}
-
-function claimRanks(data: GraphData) {
-  const ranks: string[][] = [[], [], [], []];
-  const sorted = [...data.nodes].sort((a, b) => kindOrder.indexOf(a.kind) - kindOrder.indexOf(b.kind) || a.label.localeCompare(b.label));
-  for (const node of sorted) ranks[claimRank[node.kind] ?? 2].push(node.id);
-  return ranks;
-}
-
-/**
- * Places ranks in reading order (columns left to right for Schema, rows top to bottom for claims) and
- * orders each rank by the mean position of its neighbours in the ranks already placed, in two
- * barycentre sweeps, so most edges run forward without crossing.
- */
-function layoutRanks(graph: Core, data: GraphData, ranks: string[][], boxes: Map<string, Box>, direction: 'columns' | 'rows') {
-  const occupied = ranks.filter(rank => rank.length > 0);
-  const along = (id: string) => direction === 'columns' ? boxes.get(id)!.height : boxes.get(id)!.width;
-  const across = (id: string) => direction === 'columns' ? boxes.get(id)!.width : boxes.get(id)!.height;
-  const [alongGap, acrossGap] = direction === 'columns' ? [rowGap, columnGap] : [columnGap / 4, columnGap * 0.7];
-  const neighbors = new Map<string, string[]>();
-  for (const {source, target} of data.edges) {
-    if (source === target) continue;
-    neighbors.set(source, [...neighbors.get(source) ?? [], target]);
-    neighbors.set(target, [...neighbors.get(target) ?? [], source]);
-  }
-  const offset = new Map<string, number>();
-  const stack = (rank: string[]) => {
-    let start = -(rank.reduce((sum, id) => sum + along(id), 0) + alongGap * (rank.length - 1)) / 2;
-    for (const id of rank) {
-      offset.set(id, start + along(id) / 2);
-      start += along(id) + alongGap;
-    }
-  };
-  occupied.forEach(stack);
-  const reorder = (index: number, from: number[]) => {
-    const placed = new Set(from.flatMap(at => occupied[at]));
-    const centre = (id: string) => {
-      const known = (neighbors.get(id) ?? []).filter(other => placed.has(other)).map(other => offset.get(other)!);
-      return known.length ? known.reduce((sum, value) => sum + value, 0) / known.length : offset.get(id)!;
-    };
-    const keyed = occupied[index].map((id, at) => ({id, at, key: centre(id)}));
-    occupied[index] = keyed.sort((a, b) => a.key - b.key || a.at - b.at).map(entry => entry.id);
-    stack(occupied[index]);
-  };
-  const range = (from: number, to: number) => Array.from({length: Math.max(0, to - from)}, (_, at) => from + at);
-  for (let sweep = 0; sweep < 2; sweep++) {
-    for (let index = 1; index < occupied.length; index++) reorder(index, range(0, index));
-    for (let index = occupied.length - 2; index >= 0; index--) reorder(index, range(index + 1, occupied.length));
-  }
-  const positions: Record<string, Position> = {};
-  const rankOf = new Map<string, number>();
-  let line = 0;
-  occupied.forEach((ids, index) => {
-    const size = Math.max(...ids.map(across));
-    if (index > 0) line += size / 2;
-    for (const id of ids) {
-      positions[id] = direction === 'columns' ? {x: line, y: offset.get(id)!} : {x: offset.get(id)!, y: line};
-      rankOf.set(id, index);
-    }
-    line += size / 2 + acrossGap;
-  });
-  graph.layout({name: 'preset', positions, fit: false}).run();
-  graph.edges().forEach(edge => {
-    const source: string = edge.data('source'), target: string = edge.data('target');
-    const [from, to] = [rankOf.get(source)!, rankOf.get(target)!].sort((a, b) => a - b);
-    edge.removeData('bow').removeClass('arc');
-    if (source === target || to - from === 1) return;
-    if (from === to) return void edge.data('bow', 54).addClass('arc');
-    const [a, b] = [positions[source], positions[target]];
-    const length = Math.hypot(b.x - a.x, b.y - a.y);
-    const [nx, ny] = [-(b.y - a.y) / length, (b.x - a.x) / length];
-    const middle = {x: (a.x + b.x) / 2, y: (a.y + b.y) / 2};
-    const clearance = occupied.slice(from + 1, to).flat().map(id => {
-      const side = (positions[id].x - middle.x) * nx + (positions[id].y - middle.y) * ny;
-      return {side, need: Math.abs(nx) * boxes.get(id)!.width / 2 + Math.abs(ny) * boxes.get(id)!.height / 2 + 20 - Math.abs(side)};
-    }).filter(entry => entry.need > 0).sort((x, y) => y.need - x.need)[0];
-    if (clearance && clearance.need <= maxDetour) edge.data('bow', (clearance.side > 0 ? -2 : 2) * clearance.need).addClass('arc');
-  });
 }
 
 export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSelectNode, t }: {
@@ -215,9 +116,13 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
           'arrow-scale': 0.8, 'source-distance-from-node': 2, 'target-distance-from-node': 2,
           'font-family': style.fontFamily, 'font-size': 11, 'font-weight': 500, color: muted, 'min-zoomed-font-size': 8,
           'text-background-color': page, 'text-background-opacity': 1, 'text-background-padding': '3px', 'text-background-shape': 'roundrectangle',
-          'loop-direction': '-30deg', 'loop-sweep': '-50deg', 'control-point-step-size': 28,
+          'control-point-step-size': 28,
         }},
-        {selector: 'edge.arc', style: {'curve-style': 'unbundled-bezier', 'control-point-distances': 'data(bow)', 'control-point-weights': 0.5}},
+        {selector: 'edge[weights]', style: {
+          'curve-style': 'round-segments', 'edge-distances': 'node-position', 'segment-weights': 'data(weights)',
+          'segment-distances': 'data(distances)', 'segment-radii': 14,
+        }},
+        {selector: 'edge:loop', style: {'loop-direction': '0deg', 'loop-sweep': '-64deg', 'control-point-step-size': 56}},
         {selector: 'edge[rejected]', style: {'line-style': 'dashed', 'line-dash-pattern': [5, 4]}},
         {selector: 'edge[labelVisible], edge.hover, edge.neighbor, edge.current', style: {label: 'data(label)'}},
         {selector: 'edge.hover', style: {'line-color': muted, 'target-arrow-color': muted, color: text}},
@@ -297,8 +202,14 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
       }
     });
     if (topologyChanged) {
-      if (mode === 'schema') layoutRanks(cy, data, schemaColumns(data), boxes, 'columns');
-      else layoutRanks(cy, data, claimRanks(data), boxes, 'rows');
+      const {positions, routes} = mode === 'schema'
+        ? layeredLayout(data, schemaColumns(data), boxes, 'columns') : layeredLayout(data, claimRanks(data, kindOrder), boxes, 'rows');
+      cy.layout({name: 'preset', positions, fit: false}).run();
+      cy.edges().forEach(edge => {
+        const route = routes[edge.id()];
+        edge.removeData('weights distances');
+        if (route) edge.data(segmentPlacement(positions[edge.data('source')], positions[edge.data('target')], route));
+      });
       fit(cy);
     }
   }, [active, data, mode, t]);
