@@ -50,6 +50,7 @@ function OntologyWorkspace({ location }: { location: Location }) {
   const [view, setView] = useState<string | null>(null);
   const [objectKey, setObjectKey] = useState<ObjectKey | null>(null);
   const [refreshes, setRefreshes] = useState(0);
+  const [pageReloads, setPageReloads] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -78,6 +79,7 @@ function OntologyWorkspace({ location }: { location: Location }) {
     try {
       const result = await projectRequest<Knowledge>({ ...request, projectId });
       setKnowledge(prior => newerKnowledge(prior, result));
+      setPageReloads(value => value + 1);
       return result;
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
@@ -110,7 +112,10 @@ function OntologyWorkspace({ location }: { location: Location }) {
   const openEvidence = (source: PaperSource) => openSource('pero-app-location://paper-agent/main/paper/' + source.paperId
     + '/pdf/' + source.documentId + '/' + source.fileDigest + '/page/' + source.page);
   const loadObject = (key: ObjectKey) => projectRequest<ObjectPage>({ operation: 'object', projectId, key });
-  const refresh = () => setRefreshes(value => value + 1);
+  const refresh = () => {
+    setRefreshes(value => value + 1);
+    setPageReloads(value => value + 1);
+  };
   return <section className="ontology-app" aria-label={t('ontology')}>
     <Tabs className="ontology-tabs" value={view ?? (knowledge?.assertions.length ? 'graph' : 'schema')} onValueChange={setView}>
       <header className="ontology-header">
@@ -132,7 +137,7 @@ function OntologyWorkspace({ location }: { location: Location }) {
       </TabsContent>
       <TabsContent value="object" className="ontology-pane">
         {knowledge && (objectKey
-          ? <ObjectWorkspace load={loadObject} objectKey={objectKey} revision={knowledge.revision} reload={refreshes} objects={knowledge.objects}
+          ? <ObjectWorkspace load={loadObject} objectKey={objectKey} revision={knowledge.revision} reload={pageReloads} objects={knowledge.objects}
             busy={busy} review={review} align={align} unlink={unlink} openObject={openObject} openEvidence={openEvidence}
             openSource={openSource} t={t} locale={locale}/>
           : <EmptyState description={t(location.dataset && !datasetObject ? 'datasetUnaligned' : 'chooseObject')}/>)}

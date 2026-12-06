@@ -180,7 +180,8 @@ Review decisions and identity links form one append-only log per Project.
 Each record holds the action, the local profile, the time and a required
 reason. One fold derives the current decision and links: an assertion is
 accepted or rejected once, a revert appends a record, and an unlink precedes
-a new link. Assertions are never rewritten. A v1 file keeps its `decision`
+a new link. Repeating the current decision, as a double click or a retry
+does, succeeds and appends nothing; a different decision needs a revert. Assertions are never rewritten. A v1 file keeps its `decision`
 field as the seed of that fold, and its labels read as unaligned names.
 
 The object page reads owner attributes from the owner App only while the

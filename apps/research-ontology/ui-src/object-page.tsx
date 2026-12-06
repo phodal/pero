@@ -24,7 +24,7 @@ export type ObjectActions = {
 const identityTone = {verified: 'success', candidate: 'warning', unaligned: 'neutral'} as const;
 const short = (value: string) => value.slice(0, 12);
 
-/** `reload` counts explicit refreshes: owner facts and link changes outside the log leave `revision` unchanged. */
+/** `reload` counts refreshes and completed actions: owner facts, Project links and a repeated decision leave `revision` unchanged. */
 export function ObjectWorkspace({ load, objectKey, revision, reload, objects, ...actions }: ObjectActions & {
   load: (key: ObjectKey) => Promise<ObjectPage>; objectKey: ObjectKey; revision: number; reload: number; objects: OntologyObject[];
 }) {

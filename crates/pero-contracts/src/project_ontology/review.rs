@@ -204,18 +204,25 @@ impl ProjectOntology {
             .ok_or(ASSERTION_UNAVAILABLE)
     }
 
+    /// Repeating the current decision, as a double click or a retry does, appends nothing and
+    /// returns `None`. A different decision still needs a revert first.
     pub fn review(
         &mut self,
         assertion_id: &str,
         choice: ReviewChoice,
         act: Act,
-    ) -> Result<&ReviewRecord, &'static str> {
-        let action = match choice {
-            ReviewChoice::Accept => ReviewAction::Accept,
-            ReviewChoice::Reject => ReviewAction::Reject,
-            ReviewChoice::Revert => ReviewAction::Revert,
+    ) -> Result<Option<&ReviewRecord>, &'static str> {
+        self.assertion(assertion_id)?;
+        let (action, decision) = match choice {
+            ReviewChoice::Accept => (ReviewAction::Accept, Some(Decision::Accepted)),
+            ReviewChoice::Reject => (ReviewAction::Reject, Some(Decision::Rejected)),
+            ReviewChoice::Revert => (ReviewAction::Revert, None),
         };
+        if decision.is_some() && self.states()[assertion_id].decision == decision {
+            return Ok(None);
+        }
         self.append(vec![(assertion_id.into(), action)], act)
+            .map(Some)
     }
 
     pub fn unlink(&mut self, end: &AssertionEnd, act: Act) -> Result<&ReviewRecord, &'static str> {
@@ -434,23 +441,33 @@ mod tests {
         let mut ontology = ontology();
         let redecide =
             "This assertion already has a review decision. Revert it before deciding again.";
+        let (appended, repeated) = (Ok(true), Ok(false));
         for (id, choice, expected) in [
-            ("first", ReviewChoice::Reject, Some(redecide)),
+            ("first", ReviewChoice::Reject, Err(redecide)),
+            ("first", ReviewChoice::Accept, repeated),
             (
                 "second",
                 ReviewChoice::Revert,
-                Some("This assertion has no review decision to revert"),
+                Err("This assertion has no review decision to revert"),
             ),
-            ("second", ReviewChoice::Accept, None),
-            ("second", ReviewChoice::Accept, Some(redecide)),
-            ("second", ReviewChoice::Revert, None),
-            ("second", ReviewChoice::Reject, None),
-            ("first", ReviewChoice::Revert, None),
-            ("missing", ReviewChoice::Accept, Some(ASSERTION_UNAVAILABLE)),
+            ("second", ReviewChoice::Accept, appended),
+            ("second", ReviewChoice::Accept, repeated),
+            ("second", ReviewChoice::Reject, Err(redecide)),
+            ("second", ReviewChoice::Revert, appended),
+            ("second", ReviewChoice::Reject, appended),
+            ("second", ReviewChoice::Reject, repeated),
+            ("second", ReviewChoice::Accept, Err(redecide)),
+            ("first", ReviewChoice::Revert, appended),
+            ("missing", ReviewChoice::Accept, Err(ASSERTION_UNAVAILABLE)),
         ] {
+            let before = ontology.history.len();
+            let result = ontology
+                .review(id, choice, act(10))
+                .map(|record| record.is_some());
+            assert_eq!(result, expected, "{id} {choice:?}");
             assert_eq!(
-                ontology.review(id, choice, act(10)).err(),
-                expected,
+                ontology.history.len() - before,
+                usize::from(result == appended),
                 "{id} {choice:?}"
             );
         }
