@@ -29,13 +29,14 @@ export function CandidateCompare({ page, assertions, busy, openEvidence, onAlign
   const settled = useRef(settle);
   settled.current = settle;
   const pattern = page.identity === 'unaligned' ? unalignedPattern : candidatePattern;
+  const settling = Boolean(settle);
   /*
    * The verified alignment closes the source card's dashes into a solid ring on the dial's spring, from wherever the
    * flow has carried them; the candidate cards keep their own frames throughout. Reduced motion lands it at once.
    */
   useEffect(() => {
     const rect = outline.current, done = () => settled.current?.();
-    if (!settle) return;
+    if (!settling) return;
     if (!rect) { done(); return; }
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     rect.style.strokeDashoffset = getComputedStyle(rect).strokeDashoffset;
@@ -54,7 +55,7 @@ export function CandidateCompare({ page, assertions, busy, openEvidence, onAlign
     if (still) step(0);
     else frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
-  }, [Boolean(settle)]);
+  }, [settling, pattern]);
   const ends = referenceEnds(page.references, page.key);
   const owners = new Map(page.ownerChoices.map(item => [item.reference.id, item.name]));
   const first = page.references[0];
