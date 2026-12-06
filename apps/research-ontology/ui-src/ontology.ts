@@ -212,6 +212,17 @@ export function objectPageKey(chosen: ObjectKey | null, objects: OntologyObject[
   return object ? {kind: 'object', id: object.id} : null;
 }
 
+/**
+ * The object page to open after an alignment. A failed alignment (`null`) opens nothing, so the
+ * dialog, the selected references and the entered reason stay where the person left them.
+ */
+export function alignedObjectKey(target: AlignTarget, before: OntologyObject[], result: Knowledge | null): ObjectKey | null {
+  if (!result) return null;
+  const known = new Set(before.map(object => object.id));
+  const id = target.kind === 'existing' ? target.objectId : result.objects.find(object => !known.has(object.id))?.id;
+  return id ? {kind: 'object', id} : null;
+}
+
 /** The Host only appends, so a smaller revision is an older snapshot. */
 export function newerKnowledge(previous: Knowledge | null, loaded: Knowledge): Knowledge {
   return previous?.project.id === loaded.project.id && previous.revision > loaded.revision ? previous : loaded;

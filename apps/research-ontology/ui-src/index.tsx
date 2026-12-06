@@ -7,7 +7,7 @@ import {
 import { GraphWorkspace } from './instance-graph';
 import { ObjectWorkspace } from './object-page';
 import {
-  messages, newerKnowledge, objectPageKey, type AlignTarget, type End, type Knowledge, type ObjectKey, type ObjectPage,
+  alignedObjectKey, messages, newerKnowledge, objectPageKey, type AlignTarget, type End, type Knowledge, type ObjectKey, type ObjectPage,
   type PaperSource, type ReviewChoice,
 } from './ontology';
 import { SchemaWorkspace } from './schema';
@@ -92,10 +92,10 @@ function OntologyWorkspace({ location }: { location: Location }) {
   const unlink = async (assertionId: string, end: End, reason: string) =>
     Boolean(await mutate({ operation: 'unlink', assertionId, end, reason }));
   async function align(ends: { assertionId: string; end: End }[], target: AlignTarget, reason: string) {
-    const before = new Set(knowledge?.objects.map(object => object.id));
+    const before = knowledge?.objects ?? [];
     const result = await mutate({ operation: 'align', ends, target, reason });
-    const id = target.kind === 'existing' ? target.objectId : result?.objects.find(object => !before.has(object.id))?.id;
-    if (id) setObjectKey({kind: 'object', id});
+    const key = alignedObjectKey(target, before, result);
+    if (key) setObjectKey(key);
     return Boolean(result);
   }
 
