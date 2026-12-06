@@ -1,8 +1,8 @@
 import { deepStrictEqual, strictEqual } from 'node:assert';
 import { test } from 'node:test';
 import {
-  alignedObjectKey, messages, objectPageKey, referenceEnds, referenceEndText, unlinkEndLabel,
-  type Assertion, type Endpoint, type Knowledge, type ObjectKey, type OntologyObject, type Translate,
+  alignedObjectKey, historyKind, messages, objectPageKey, referenceEnds, referenceEndText, relativeTime, unlinkEndLabel,
+  type Assertion, type Endpoint, type HistoryEntry, type Knowledge, type ObjectKey, type OntologyObject, type Translate,
 } from '../ui-src/ontology.ts';
 
 const dataset = 'ds-' + '1'.repeat(32);
@@ -45,6 +45,33 @@ test('each end of a self-relation has its own align and unlink label', () => {
     ['Measurements compares with Measurements · as subject', 'Measurements compares with Measurements · as object']);
   deepStrictEqual(referenceEnds([row], end.key).map(item => unlinkEndLabel(row, item.end, t)),
     ['Unlink subject: Measurements compares with Measurements', 'Unlink object: Measurements compares with Measurements']);
+});
+
+test('each saved record has one timeline kind, and a record the fold refused is marked as not applied', () => {
+  const entry = (action: HistoryEntry['action'], invalid?: string): HistoryEntry =>
+    ({assertionId: 'a', action, actor: {kind: 'local_profile'}, atMs: 0, reason: 'why', ...(invalid ? {invalid} : {})});
+  const rows: [HistoryEntry, string][] = [
+    [entry({kind: 'accept'}), 'accept'],
+    [entry({kind: 'reject'}), 'reject'],
+    [entry({kind: 'revert'}), 'revert'],
+    [entry({kind: 'link', end: 'object', objectId: 'obj-a', created: true}), 'create'],
+    [entry({kind: 'link', end: 'subject', objectId: 'obj-a', created: false}), 'merge'],
+    [entry({kind: 'unlink', end: 'object', objectId: 'obj-a'}), 'unlink'],
+    [entry({kind: 'revert'}, 'This assertion has no review decision to revert'), 'invalid'],
+  ];
+  deepStrictEqual(rows.map(([item]) => historyKind(item)), rows.map(([, kind]) => kind));
+});
+
+test('a record time reads in the largest whole unit before now', () => {
+  const now = Date.UTC(2026, 11, 6, 8, 0);
+  const rows: [number, string, string][] = [
+    [now - 30_000, 'en', 'now'],
+    [now - 6 * 3_600_000 - 40 * 60_000, 'en', '6 hours ago'],
+    [now - 3 * 86_400_000, 'en', '3 days ago'],
+    [now - 8 * 86_400_000, 'en', 'last week'],
+    [now - 6 * 3_600_000, 'zh-CN', '6小时前'],
+  ];
+  deepStrictEqual(rows.map(([at, locale]) => relativeTime(at, now, locale)), rows.map(([, , text]) => text));
 });
 
 test('a page the person chose wins over the dataset location', () => {

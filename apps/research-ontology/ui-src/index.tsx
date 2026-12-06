@@ -140,7 +140,7 @@ function OntologyWorkspace({ location }: { location: Location }) {
       </TabsContent>
       <TabsContent value="object" className="ontology-pane">
         {knowledge && (shownKey
-          ? <ObjectWorkspace load={loadObject} objectKey={shownKey} revision={knowledge.revision} reload={pageReloads} objects={knowledge.objects}
+          ? <ObjectWorkspace load={loadObject} objectKey={shownKey} revision={knowledge.revision} reload={pageReloads} objects={knowledge.objects} assertions={knowledge.assertions}
             busy={busy} review={review} align={align} unlink={unlink} openObject={openObject} openEvidence={openEvidence}
             openSource={openSource} t={t} locale={locale}/>
           : <EmptyState description={t(location.dataset ? 'datasetUnaligned' : 'chooseObject')}/>)}

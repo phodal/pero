@@ -69,13 +69,20 @@ export const messages = {
   chooseObject: { en: 'Choose an entity in Graph to open its object page.', zh: '在关系图中选择实体以打开对象页。' },
   datasetUnaligned: { en: 'No ontology object is aligned with this dataset yet.', zh: '还没有本体对象与此数据集对齐。' },
   objectLoading: { en: 'Loading object…', zh: '正在加载对象…' },
+  objectLoadFailed: { en: 'Could not load this object', zh: '无法加载此对象' },
   verified: { en: 'Verified identity', zh: '已核实身份' },
   candidate: { en: 'Same-name candidate', zh: '同名候选' },
   unaligned: { en: 'Unaligned', zh: '未对齐' },
   candidateNotice: { en: '{count} existing objects share this name. Merge into one or create a new object.', zh: '已有 {count} 个同名对象。请合并到其中一个，或另建对象。' },
   unalignedNotice: { en: 'This name has no stable object yet.', zh: '此名称还没有稳定对象。' },
-  reviewSummary: { en: '{accepted} accepted · {rejected} rejected · {pending} to review', zh: '已接受 {accepted} · 已拒绝 {rejected} · 待审核 {pending}' },
   attributes: { en: 'Attributes', zh: '属性' },
+  ownerAttributes: { en: 'Owner attributes', zh: '来源属性' },
+  keyProperties: { en: 'Key properties', zh: '关键属性' },
+  referenceCount: { en: 'Assertions: {count}', zh: '{count} 条断言' },
+  paperCount: { en: 'Papers: {count}', zh: '{count} 篇论文' },
+  references: { en: 'References', zh: '引用' },
+  noReferences: { en: 'No references', zh: '暂无引用' },
+  reviewCount: { en: '{status}: {count}', zh: '{status}：{count}' },
   objectId: { en: 'Object ID', zh: '对象 ID' },
   identity: { en: 'Identity', zh: '身份' },
   unresolvedLabel: { en: 'Unresolved name from v1 assertions', zh: '来自 v1 断言的未解析名称' },
@@ -93,23 +100,30 @@ export const messages = {
   archivedDataset: { en: 'Archived', zh: '已归档' },
   openInData: { en: 'Open in Data', zh: '在数据中打开' },
   datasetVersion: { en: 'Dataset version {version}', zh: '数据集版本 {version}' },
-  referencedBy: { en: 'Referenced by', zh: '引用此对象' },
+  evidenceAndReferences: { en: 'Evidence and references', zh: '证据与引用' },
+  evidenceEmpty: { en: 'No assertion references this object any more.', zh: '目前没有断言引用此对象。' },
   reviewHistory: { en: 'Review history', zh: '审核历史' },
-  historyEmpty: { en: 'No review actions yet', zh: '暂无审核记录' },
-  noRelations: { en: 'No relationships', zh: '暂无关系' },
+  historyList: { en: 'Review history, newest first', zh: '审核历史，最新在前' },
+  historyEmpty: { en: 'No review actions yet. Accepting, rejecting or aligning a reference records who acted, when and why.', zh: '暂无审核记录。接受、拒绝或对齐引用后，这里会记录操作人、时间与理由。' },
+  outgoingEmpty: { en: 'No outgoing relationships', zh: '暂无出向关系' },
+  incomingEmpty: { en: 'No incoming relationships', zh: '暂无入向关系' },
   actorLocalProfile: { en: 'You (this profile)', zh: '你（本机资料）' },
-  historyAccept: { en: 'accepted', zh: '接受了' },
-  historyReject: { en: 'rejected', zh: '拒绝了' },
-  historyRevert: { en: 'reverted the decision on', zh: '撤回了对此断言的决定' },
-  historyCreate: { en: 'created this object for the {end} of', zh: '为以下断言的{end}新建了对象' },
-  historyMerge: { en: 'merged the {end} into an object for', zh: '将以下断言的{end}合并到对象' },
-  historyUnlink: { en: 'unlinked the {end} of', zh: '解除了以下断言{end}的对齐' },
+  eventAccept: { en: 'Accepted', zh: '接受' },
+  eventReject: { en: 'Rejected', zh: '拒绝' },
+  eventRevert: { en: 'Reverted the decision', zh: '撤回决定' },
+  eventCreate: { en: 'Created this object from the {end} end', zh: '以{end}新建此对象' },
+  eventMerge: { en: 'Merged the {end} end into this object', zh: '将{end}合并到此对象' },
+  eventCreateName: { en: 'Created an object from the {end} end', zh: '以{end}新建对象' },
+  eventMergeName: { en: 'Merged the {end} end into an object', zh: '将{end}合并到已有对象' },
+  eventUnlink: { en: 'Unlinked the {end} end', zh: '解除{end}的对齐' },
+  eventLegacy: { en: 'Earlier decision: {decision}', zh: '早期决定：{decision}' },
+  legacyUnrecorded: { en: 'Made before review records were kept; actor, time and reason were not recorded', zh: '在保留审核记录之前做出，未记录操作人、时间与理由' },
+  notApplied: { en: 'Not applied', zh: '未生效' },
   historyInvalid: { en: 'Not applied: {error}', zh: '未生效：{error}' },
   invalidRecords: {
     en: '{count} saved review records do not fit this Project’s log and were not applied. The file may have been edited outside Pero.',
     zh: '有 {count} 条已保存的审核记录与此项目的记录不符，未生效。该文件可能在 Pero 之外被修改。',
   },
-  historyLegacy: { en: '{decision} before review records were kept; actor, time and reason were not recorded', zh: '{decision}（在保留审核记录之前，未记录操作人、时间与理由）' },
   subject: { en: 'subject', zh: '主语' },
   objectEnd: { en: 'object', zh: '宾语' },
   otherAssertion: { en: 'assertion {id}', zh: '断言 {id}' },
@@ -231,6 +245,27 @@ export function alignedObjectKey(target: AlignTarget, before: OntologyObject[], 
   const known = new Set(before.map(object => object.id));
   const id = target.kind === 'existing' ? target.objectId : result.objects.find(object => !known.has(object.id))?.id;
   return id ? {kind: 'object', id} : null;
+}
+
+export type HistoryKind = 'accept' | 'reject' | 'revert' | 'create' | 'merge' | 'unlink' | 'invalid';
+
+/** How the timeline marks a saved record. A record the fold did not apply is marked as such, whatever it tried. */
+export function historyKind(entry: HistoryEntry): HistoryKind {
+  if (entry.invalid) return 'invalid';
+  const action = entry.action;
+  return action.kind === 'link' ? (action.created ? 'create' : 'merge') : action.kind;
+}
+
+const timeUnits: [Intl.RelativeTimeFormatUnit, number][] = [
+  ['year', 365 * 86_400_000], ['month', 30 * 86_400_000], ['week', 7 * 86_400_000], ['day', 86_400_000], ['hour', 3_600_000], ['minute', 60_000],
+];
+
+/** `atMs` relative to `nowMs` in the largest whole unit, e.g. "3 days ago"; under a minute reads as now. */
+export function relativeTime(atMs: number, nowMs: number, locale: string): string {
+  const format = new Intl.RelativeTimeFormat(locale, {numeric: 'auto'});
+  const difference = atMs - nowMs;
+  const unit = timeUnits.find(([, size]) => Math.abs(difference) >= size);
+  return unit ? format.format(Math.trunc(difference / unit[1]), unit[0]) : format.format(0, 'second');
 }
 
 /** The Host only appends, so a smaller revision is an older snapshot. */
