@@ -2,9 +2,9 @@ import type { ComponentProps } from 'react';
 import { Button } from '@pero/app-sdk/ui';
 
 /**
- * Desktop embeds Apps in a sandbox without `allow-forms`, so native form
- * submission (and its `submit` event) never happens there. Validate natively,
- * then deliver a cancelable submit event to the existing onSubmit owner.
+ * Validate natively, then deliver a cancelable submit event to the existing
+ * onSubmit owner. Keeping this explicit gives pointer, footer and Enter one
+ * validated path that also works in frames without `allow-forms`.
  */
 export function SubmitButton(props: Omit<ComponentProps<typeof Button>, 'type' | 'onClick'>) {
   return <Button {...props} data-submit type="button" onClick={event => {
@@ -13,11 +13,11 @@ export function SubmitButton(props: Omit<ComponentProps<typeof Button>, 'type' |
   }} />;
 }
 
-/** Route implicit submission through the same validated button path. */
+/** Route implicit submission, modified or not, through the same validated button path. */
 export function DataForm(props: Omit<ComponentProps<'form'>, 'onKeyDown'>) {
   return <form {...props} onKeyDown={event => {
     if (event.defaultPrevented || event.key !== 'Enter' || event.nativeEvent.isComposing
-      || event.nativeEvent.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      || event.nativeEvent.keyCode === 229) return;
     const input = event.target;
     if (!(input instanceof HTMLInputElement) || input.form !== event.currentTarget
       || !['text', 'search', 'email', 'tel', 'url', 'password', 'number'].includes(input.type)) return;

@@ -116,8 +116,8 @@ export function EnvironmentManager({ locale = 'en', fetchFn = globalThis.fetch, 
   const status = (item: LocalEnvironment) => <Badge tone={item.state === 'ready' ? 'success' : item.state === 'failed' ? 'error' : item.state === 'preparing' ? 'info' : 'neutral'}>{t[item.state]}</Badge>;
   const back = () => { setCreating(false); setSelected(''); setConfirming(false); setError(''); setCreateError(''); };
   const startCreating = () => { setCreating(true); setSelected(''); };
-  // App frames disallow native form navigation. Keep validation and dispatch
-  // explicit so pointer and Enter work in both the sandbox and Native WebView.
+  // Keep validation and dispatch explicit so pointer and Enter share one path
+  // in the Web App frame and the Native WebView.
   const createEnvironment = (form: HTMLFormElement) => {
     if (!busy && form.reportValidity()) void request({ operation: 'create', label, target });
   };

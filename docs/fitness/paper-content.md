@@ -186,8 +186,9 @@ citation jumps. It fixes the current zoom before resizing the reading area.
 Selection actions expose highlighting and question context; right-click or
 Shift+F10 exposes secondary PDF tools. The narrow conversation overlays the
 reader, makes its background inert and contains keyboard focus. Closing returns
-focus to Ask. Importing/searching/submitting uses explicit API actions because
-the App iframe does not grant native form submission.
+focus to Ask. Discovery search uses a native form submit, which the handler
+intercepts before calling the API; importing and other submissions are explicit
+API actions.
 
 Validation on macOS development Desktop:
 

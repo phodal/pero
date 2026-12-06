@@ -71,7 +71,7 @@ try {
   expect(await frame.locator('body').evaluate(() => ({ product: typeof window.product, pero: typeof window.pero })))
     .toEqual({ product: 'undefined', pero: 'undefined' });
   await expect(page.locator('iframe')).toHaveCount(1);
-  expect((await page.locator('iframe[title="data"]').getAttribute('sandbox')).split(/\s+/)).not.toContain('allow-forms');
+  expect((await page.locator('iframe[title="data"]').getAttribute('sandbox')).split(/\s+/)).toContain('allow-forms');
   await expect(page.locator('#product-chat-toggle')).toBeHidden();
   await expect(frame.getByText('No data yet', { exact: true })).toBeVisible();
   checks.push('production Data entry opens directly in standalone shell without chat or App preload access');
@@ -114,7 +114,7 @@ try {
   await expect(splitter).toBeHidden();
   await expect.poll(() => frame.locator('html').evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
   await page.screenshot({ path: join(output, 'standalone-data-dark-narrow.png') });
-  checks.push('single-line Enter imports once without allow-forms; standalone light, dark and narrow screenshots');
+  checks.push('single-line Enter imports once; standalone light, dark and narrow screenshots');
   await close();
   await launch();
   const reopened = await state();

@@ -74,7 +74,7 @@ async function close() {
 try {
   await launch();
   expect((await catalog()).assets).toEqual([]);
-  expect((await page.locator('iframe[title="data"]').getAttribute('sandbox')).split(/\s+/)).not.toContain('allow-forms');
+  expect((await page.locator('iframe[title="data"]').getAttribute('sandbox')).split(/\s+/)).toContain('allow-forms');
   await expect(frame.getByText('No data yet', { exact: true })).toBeVisible();
   await expect(frame.getByRole('button', { name: 'servo-response.csv', exact: true })).toHaveCount(0);
   await frame.getByRole('button', { name: 'Add data', exact: true }).click();

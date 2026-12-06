@@ -17,7 +17,7 @@ export function ClusterDialog({ cluster, busy, error, onClose, onSave }: {
     <form className="compute-fields" ref={form} onSubmit={event => { event.preventDefault(); save(); }} onKeyDown={event => {
       if (event.key !== 'Enter' || !(event.target instanceof HTMLInputElement) || event.defaultPrevented
         || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      // Apps are embedded without allow-forms; use the same explicit save path.
+      // Enter uses the same explicit save path as the footer button.
       event.preventDefault(); if (!event.repeat) save();
     }}>
       {(['name', 'host', 'account', 'partition', 'workdir'] as const).filter(name => draft.scheduler !== 'ssh' || (name !== 'account' && name !== 'partition')).map(name => <Field key={name} label={t(name)} description={name === 'account' || name === 'partition' || name === 'workdir' ? t('optional') : undefined}>

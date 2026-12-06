@@ -240,7 +240,11 @@ export function Workspace(props: Props) {
               </tr>)}</tbody>
             </Table>
           {!inspected.rows.length ? <EmptyState icon={<EmptyIllustration kind="search" size="compact" />} heading="No matching records" description="Change the filter or open another version." /> : null}
-          <DataForm className="data-filter" onSubmit={event => { event.preventDefault(); props.onSave(String(new FormData(event.currentTarget).get('viewName'))); }}>
+          <DataForm className="data-filter" onSubmit={event => {
+            event.preventDefault();
+            if (busy || loading || stale || dataset.archived) return;
+            props.onSave(String(new FormData(event.currentTarget).get('viewName')));
+          }}>
             <Input aria-label="View name" name="viewName" placeholder="View name" required maxLength={120} disabled={busy} />
             <SubmitButton disabled={busy || loading || stale || dataset.archived}>Save view</SubmitButton>
           </DataForm>

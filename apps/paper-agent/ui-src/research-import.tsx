@@ -127,8 +127,8 @@ export function ResearchImport({ api, active, onSaved }: { api: Api; active: boo
   const selectedAssets = draft?.resources.flatMap(resource => resource.assets).filter(asset => downloadIds.includes(asset.id)) ?? [];
   return <div className="pa-research-import">
     <div className="pa-research-url" role="group" aria-label="Inspect research URL" onKeyDown={event => {
-      // App frames deliberately disallow native form submission. Keep both
-      // keyboard and pointer actions on the same authenticated API path.
+      // This is a group, not a form: keep keyboard and pointer actions on the
+      // same authenticated API path.
       if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.target instanceof HTMLInputElement) {
         event.preventDefault(); if (!draft && !busy && !saving) void inspect();
       }

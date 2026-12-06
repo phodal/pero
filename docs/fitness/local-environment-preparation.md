@@ -101,7 +101,7 @@ The real iframe check found and fixed blocked native form submission; see the
 [incident](../issues/2026-11-06-environment-form-submission.md). The older report's
 form-submit evidence predates the shared selector/native form migration and does
 not establish that broken revision. Creation now validates and dispatches through
-explicit pointer/Enter handling without enabling frame navigation.
+explicit pointer/Enter handling rather than relying on native submission.
 
 
 ## 2026-11-06 HTML design integrated into the real App

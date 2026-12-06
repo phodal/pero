@@ -176,9 +176,8 @@ Final evidence is isolated under `test-results/paper-search/` to avoid collision
 with other Paper Agent acceptance runs: `result.json`, `local-search.png`,
 `local-search-dark-narrow.png`, `local-search-pdf.png` and
 `pdf-answer-citation.png`. These screenshots were visually inspected for
-wrapping, source/page identity, contrast, controls and overflow. The App's iframe
-blocks native form submission, so search handles its button and Enter explicitly
-without changing iframe permissions.
+wrapping, source/page identity, contrast, controls and overflow. Search handles
+its button and Enter explicitly rather than relying on native form submission.
 
 This is lexical retrieval over saved sources. It does not certify cross-language
 recall, answer faithfulness, OCR, semantic search, scientific correctness or a

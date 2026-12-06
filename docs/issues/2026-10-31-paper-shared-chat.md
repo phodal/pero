@@ -56,4 +56,5 @@ publication PDF, signed package or scientific acceptance is claimed here.
 Opening a remembered closed App conversation now creates an editable scoped
 draft in shared Chat; old history is retained. This is necessary for explicit
 continuation after restart and is verified by the study journey. Search Enter
-submission also avoids the App sandbox's blocked native form submission path.
+submission also avoided the App sandbox's then-blocked native form submission
+path; App iframes now include `allow-forms`.
