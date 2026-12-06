@@ -163,3 +163,43 @@ MCP tool. Paper resolves the Project's linked revision and returns the exact
 saved PDF page and line range. Each assertion includes the original quote and
 the PDF identity for reopening the evidence. The Project records acceptance
 or rejection. Paper remains the owner of the original document and reader.
+
+### Object identity and review log
+
+An assertion names its concepts by label. A label identifies nothing: two
+Datasets called "Measurements" stay two things until a person aligns them.
+An ontology object has a Host-generated `obj-` ID, a display name and an
+optional owner `ProjectResourceRef`. The owner's App, kind and ID give the
+stable identity. Its revision is the version frozen at alignment, so a newer
+Data version never changes an object. An end of an assertion is verified when
+a review record links it to an object. Otherwise the page reports a same-name
+candidate or an unaligned name, and it offers "merge into existing" or
+"create new". Nothing merges by name. An unaligned name is its concept type
+and its label exactly as saved. One rule uses that key both to group
+references on one page and graph node and to mark an object as a same-name
+candidate, so "MEASUREMENTS" or "Measurements " is a different name from
+"Measurements". The merge choice still lists every object of the type.
+
+Review decisions and identity links form one append-only log per Project.
+Each record holds the action, the local profile, the time and a required
+reason. One fold derives the current decision and links: an assertion is
+accepted or rejected once, a revert appends a record, and an unlink precedes
+a new link. Repeating the current decision, as a double click or a retry
+does, succeeds and appends nothing; a different decision needs a revert.
+Every write passes the fold's own transition step, so Pero never saves a
+record the fold cannot apply. A record in an edited or damaged file that
+names an unknown assertion or object, links an object of another concept
+type, or makes an impossible transition changes no state. The fold reports
+it by log position. The view lists these records, the App shows a warning
+and the object page marks each one in its history. Saving keeps them in the
+file. A file that does not parse is reported as an error and is never
+rewritten. Assertions are never rewritten. An object's page history keeps
+every record of each assertion the fold ever linked to it, so an unlink does
+not hide the decisions made while the assertion was linked. A link or unlink
+appears only on the page of the object or name it changed. A v1 file keeps its `decision`
+field as the seed of that fold, and its labels read as unaligned names.
+
+The object page reads owner attributes from the owner App only while the
+Project links that owner. Another Project's object is reported the same as a
+missing one. Only the Research Ontology App origin can review or align; the
+Project Agent still only proposes assertions.

@@ -26,9 +26,7 @@ impl ProjectResources {
     }
 
     pub(crate) fn read(self) -> Result<ProjectResourceCatalog, String> {
-        let client = reqwest::blocking::Client::builder().no_proxy()
-            .redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(8))
-            .build().map_err(|_| "App resource client is unavailable")?;
+        let client = client()?;
         let resources = match self.app.as_str() {
             "paper-agent" => get::<PaperLibrary>(&client, &self.backend, "/api/library")?.resources()?,
             "control-lab" => get::<ControlCatalog>(&client, &self.backend, "/api/experiments")?.resources()?,
@@ -39,6 +37,20 @@ impl ProjectResources {
         };
         Ok(ProjectResourceCatalog { app: self.app, resources, error: None })
     }
+
+    /// Every saved Data version, so a caller can describe a pinned older version.
+    pub(crate) fn read_data(self) -> Result<Vec<DataDataset>, String> {
+        if self.app != "data" {
+            return Err("Only Data lists dataset versions".into());
+        }
+        get(&client()?, &self.backend, DATA_VERSIONS_PATH)
+    }
+}
+
+fn client() -> Result<reqwest::blocking::Client, String> {
+    reqwest::blocking::Client::builder().no_proxy()
+        .redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(8))
+        .build().map_err(|_| "App resource client is unavailable".into())
 }
 
 fn get<T: DeserializeOwned>(client: &reqwest::blocking::Client, backend: &BackendAccess, path: &str) -> Result<T, String> {
@@ -72,13 +84,13 @@ fn resource(app: &str, kind: &str, id: String, revision: String, title: String, 
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct DataDataset { dataset_id: String, name: String, archived: bool, versions: Vec<DataVersion> }
+pub(crate) struct DataDataset { pub dataset_id: String, pub name: String, pub archived: bool, pub versions: Vec<DataVersion> }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct DataVersion { version_id: String, sha256: String, availability: DataAvailability }
-#[derive(Deserialize)]
+pub(crate) struct DataVersion { pub version_id: String, pub sha256: String, pub availability: DataAvailability }
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
-enum DataAvailability { Present, Missing, Changed }
+pub(crate) enum DataAvailability { Present, Missing, Changed }
 
 impl DataDataset {
     fn latest_resource(self) -> Result<ProjectResourceSummary, String> {

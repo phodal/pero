@@ -2,7 +2,7 @@ export type AppPresentation =
   | { kind: 'page'; page: 'conversation' | 'document' | 'web' | 'projects' | 'agents' | 'tasks' | 'workers' | 'apps' | 'insights' | 'connections' }
   | { kind: 'app'; name: string; panel: string }
   | { kind: 'session'; sessionId: string }
-  | { kind: 'project-pdf-source'; app: 'paper-agent'; href: string }
+  | { kind: 'project-source'; app: 'paper-agent' | 'data'; href: string }
   | { kind: 'research-source'; app: 'paper-agent' | 'control-lab'; href: string }
   | { kind: 'skill'; source: string; message: string }
   | { kind: 'notify'; message: string; tone: 'info' | 'success' | 'error' }
@@ -16,7 +16,9 @@ export function appPresentation(operation: unknown, input: unknown): AppPresenta
     const href = value.href;
     if (href !== href.trim()) throw new Error('Invalid research source location');
     if (/^pero-app-location:\/\/paper-agent\/main\/paper\/[a-f0-9]{64}\/pdf\/[a-f0-9]{64}\/[a-f0-9]{64}\/page\/[1-9][0-9]{0,8}$/.test(href))
-      return { kind: 'project-pdf-source', app: 'paper-agent', href };
+      return { kind: 'project-source', app: 'paper-agent', href };
+    if (/^pero-app-location:\/\/data\/main\/dataset\/ds-[a-f0-9]{32}\/version\/[a-f0-9]{32}$/.test(href))
+      return { kind: 'project-source', app: 'data', href };
     if (/^pero-app-location:\/\/paper-agent\/main\/report\/[a-f0-9]{64}\/(?:citation\/[0-9]{1,9}|passage\/[a-f0-9]{64})$/.test(href))
       return { kind: 'research-source', app: 'paper-agent', href };
     if (/^pero-app-location:\/\/paper-agent\/main\/fisher\/[a-f0-9]{64}\/attempt\/[a-f0-9]{32}\/receipt\/[a-f0-9]{64}$/.test(href))

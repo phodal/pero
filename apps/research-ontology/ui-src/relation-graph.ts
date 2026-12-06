@@ -1,19 +1,23 @@
-import { reviewStatus, type Assertion, type Ontology, type ReviewStatus, type Translate } from './ontology.ts';
+import { keyId, reviewStatus, type Assertion, type Endpoint, type IdentityStatus, type ObjectKey, type Ontology, type ReviewStatus, type Translate } from './ontology.ts';
 
-export type GraphNode = { id: string; label: string; kind: string };
+export type GraphNode = { id: string; label: string; kind: string; identity?: IdentityStatus };
+export type EntityNode = GraphNode & { key: ObjectKey; identity: IdentityStatus };
 export type GraphEdge = { id: string; source: string; target: string; predicate: string; evidenceCount?: number; rejected?: boolean };
 export type GraphData = { nodes: GraphNode[]; edges: GraphEdge[] };
-export type RelationGroup = GraphEdge & { subject: GraphNode; object: GraphNode; assertions: Assertion[]; status: ReviewStatus | 'mixed' };
+export type RelationGroup = GraphEdge & { subject: EntityNode; object: EntityNode; assertions: Assertion[]; status: ReviewStatus | 'mixed' };
 
-export function instanceGraph(assertions: Assertion[]): { nodes: GraphNode[]; edges: RelationGroup[] } {
-  const nodes = new Map<string, GraphNode>();
+export function instanceGraph(assertions: Assertion[]): { nodes: EntityNode[]; edges: RelationGroup[] } {
+  const nodes = new Map<string, EntityNode>();
   const edges = new Map<string, RelationGroup>();
+  const node = (end: Endpoint) => {
+    const id = keyId(end.key);
+    if (!nodes.has(id)) nodes.set(id, {id, label: end.label, kind: end.conceptType, key: end.key, identity: end.status});
+    return id;
+  };
   for (const assertion of assertions) {
-    const { subject, subjectType, predicate, object, objectType } = assertion.triple;
-    const source = JSON.stringify([subjectType, subject]);
-    const target = JSON.stringify([objectType, object]);
-    if (!nodes.has(source)) nodes.set(source, {id: source, label: subject, kind: subjectType});
-    if (!nodes.has(target)) nodes.set(target, {id: target, label: object, kind: objectType});
+    const source = node(assertion.subject);
+    const target = node(assertion.object);
+    const predicate = assertion.triple.predicate;
     const id = JSON.stringify([source, predicate, target]);
     const group = edges.get(id);
     const status = reviewStatus(assertion);
@@ -28,6 +32,18 @@ export function instanceGraph(assertions: Assertion[]): { nodes: GraphNode[]; ed
     }
   }
   return {nodes: [...nodes.values()], edges: [...edges.values()]};
+}
+
+/**
+ * The name each tag shows. A same-name candidate always says so; an unaligned name says so when
+ * another tag shows the same name, so it never reads as the object beside it. A verified object
+ * shows its bare name; its ring carries the rest.
+ */
+export function tagLabels(nodes: GraphNode[], t: Translate): Map<string, string> {
+  const shown = new Map<string, number>();
+  for (const node of nodes) shown.set(node.label, (shown.get(node.label) ?? 0) + 1);
+  return new Map(nodes.map(node => [node.id, node.identity === 'candidate' || node.identity === 'unaligned' && shown.get(node.label)! > 1
+    ? t(node.identity + 'Tag', {name: node.label}) : node.label]));
 }
 
 export function schemaGraph(ontology: Ontology, t: Translate, activeClass?: string, activeProperty?: string): GraphData {

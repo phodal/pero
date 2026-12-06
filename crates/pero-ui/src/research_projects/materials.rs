@@ -344,6 +344,16 @@ impl Workbench {
         let chrome = Chrome::from_app(cx);
         let workbench = cx.weak_entity();
         let unlink_label = self.t("research.unlink");
+        let object_page = self
+            .saved_research_project()
+            .filter(|_| reference.is_data_dataset())
+            .map(|project| {
+                format!(
+                    "pero-app-location://research-ontology/main/project/{}/dataset/{}",
+                    project.id, reference.id
+                )
+            });
+        let object_label = self.t("research.object_page");
         div()
             .id(("linked-material", index))
             .flex()
@@ -411,6 +421,19 @@ impl Workbench {
                             )
                             .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
                                 let (workbench, remove) = (workbench.clone(), remove.clone());
+                                let menu = match object_page.clone() {
+                                    Some(href) => {
+                                        let workbench = workbench.clone();
+                                        menu.item(PopupMenuItem::new(object_label).on_click(
+                                            move |_, window, cx| {
+                                                let _ = workbench.update(cx, |this, cx| {
+                                                    this.open_workspace_link(&href, window, cx)
+                                                });
+                                            },
+                                        ))
+                                    }
+                                    None => menu,
+                                };
                                 menu.item(PopupMenuItem::new(unlink_label).on_click(
                                     move |_, _, cx| {
                                         let _ = workbench.update(cx, |this, cx| {

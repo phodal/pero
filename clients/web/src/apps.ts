@@ -400,9 +400,9 @@ export function mountAppSurfaces(command: (value: object) => Promise<unknown>, o
           return mcpSettings(input);
         }
         const value = appPresentation(operation,input);
-        if (value.kind === 'project-pdf-source') {
+        if (value.kind === 'project-source') {
           if (frame.name !== 'research-ontology' || frame.panel !== 'main') throw new Error('Research Ontology App required');
-          return command({action:'project_pdf_source',app:value.app,href:value.href});
+          return command({action:'project_source',app:value.app,href:value.href});
         }
         if (value.kind === 'research-source') {
           if (frame.name !== 'notebook' || frame.panel !== 'main') throw new Error('This App cannot open Notebook evidence');

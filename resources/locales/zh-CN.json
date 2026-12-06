@@ -1398,6 +1398,7 @@
   "research.changed": "原记录已变化，当前显示最新内容；关联版本尚未更新。",
   "research.update_reference": "更新关联版本",
   "research.ontology": "本体",
+  "research.object_page": "打开对象页",
   "research.paper": "论文",
   "research.study": "研究记录",
   "research.experiment": "实验",

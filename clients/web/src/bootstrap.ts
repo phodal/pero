@@ -126,7 +126,7 @@ try {
         now: () => performance.now(),
       });
     }
-    if ('action' in value && (value.action === 'notebook_research_source' || value.action === 'project_pdf_source') && 'app' in value) {
+    if ('action' in value && (value.action === 'notebook_research_source' || value.action === 'project_source') && 'app' in value) {
       const catalog = JSON.parse(snapshot()).apps as { name: string; enabled: boolean; panels: { id: string }[] }[] | undefined;
       if (!catalog?.some(app => app.name === value.app && app.enabled && app.panels.some(panel => panel.id === 'main')))
         throw new Error('Research source App is unavailable');

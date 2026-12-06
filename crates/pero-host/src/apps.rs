@@ -149,6 +149,18 @@ impl Apps {
         Ok((settings, &self.ontology_store))
     }
 
+    pub(crate) fn data_research_versions(
+        &self,
+    ) -> Result<Vec<crate::project_resources::DataDataset>, String> {
+        let resources = {
+            let mut guard = self.store.try_lock().map_err(|_| APP_PREPARING)?;
+            let store = guard.as_mut().map_err(|e| e.clone())?;
+            let name = AppName::try_from("data".to_owned())?;
+            crate::project_resources::ProjectResources::resolve(store, &name, &mut |_| {})?
+        };
+        resources.read_data()
+    }
+
     pub(crate) fn paper_research_access(&self) -> Result<(pero_runtime::apps::BackendAccess, pero_runtime::apps::AppSummary), String> {
         let mut guard = self.store.try_lock().map_err(|_| APP_PREPARING)?;
         let store = guard.as_mut().map_err(|e| e.clone())?;

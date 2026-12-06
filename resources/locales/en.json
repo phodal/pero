@@ -1398,6 +1398,7 @@
   "research.changed": "The original record changed. Showing its latest content; the linked revision is unchanged.",
   "research.update_reference": "Update linked revision",
   "research.ontology": "Ontology",
+  "research.object_page": "Open object page",
   "research.paper": "Paper",
   "research.study": "Research record",
   "research.experiment": "Experiment",

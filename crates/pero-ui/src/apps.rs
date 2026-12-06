@@ -329,8 +329,8 @@ mod surface {
                 "app_sdk_page" => {
                     if let Ok(page) = serde_json::from_value(event.data["page"].clone()) { self.navigate(page, cx); }
                 }
-                "project_pdf_source" => {
-                    if let Some(address) = event.data["href"].as_str().and_then(pero_contracts::app_chat::AppLocation::project_pdf_source) {
+                "project_source" => {
+                    if let Some(address) = event.data["href"].as_str().and_then(pero_contracts::app_chat::AppLocation::project_source) {
                         self.open_app_location(address, cx);
                     }
                 }

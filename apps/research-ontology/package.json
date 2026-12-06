@@ -6,6 +6,7 @@
   "scripts": {
     "build": "node ../../scripts/build/apps.mjs --app research-ontology",
     "test": "node --test test/*.test.ts",
+    "test:browser": "node --test test/*-browser.mjs",
     "typecheck": "../../node_modules/.bin/tsc -p tsconfig.json"
   },
   "dependencies": {

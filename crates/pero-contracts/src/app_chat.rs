@@ -46,18 +46,34 @@ impl AppLocation {
         })
     }
 
-    /// Project evidence opens a particular Paper PDF revision and page.
-    pub fn project_pdf_source(href: &str) -> Option<Self> {
+    /// Project ontology opens a frozen Paper PDF page or Data dataset version in its owner.
+    pub fn project_source(href: &str) -> Option<Self> {
         let address = Self::parse(href)?;
-        if address.scope.app != "paper-agent" || address.scope.panel != "main" {
+        if address.scope.panel != "main" {
             return None;
         }
         let parts: Vec<_> = address.location.split('/').collect();
-        let ["paper", paper, "pdf", document, digest, "page", page] = parts.as_slice() else { return None; };
-        let hex = |value: &str| value.len() == 64 && value.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
-        (hex(paper) && hex(document) && hex(digest)
-            && page.len() <= 9 && page.bytes().all(|b| b.is_ascii_digit()) && page.parse::<u32>().is_ok_and(|n| n > 0))
-            .then_some(address)
+        let hex = |value: &str, length| {
+            value.len() == length
+                && value
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        };
+        let valid = match (address.scope.app.as_str(), parts.as_slice()) {
+            ("paper-agent", ["paper", paper, "pdf", document, digest, "page", page]) => {
+                hex(paper, 64)
+                    && hex(document, 64)
+                    && hex(digest, 64)
+                    && page.len() <= 9
+                    && page.bytes().all(|b| b.is_ascii_digit())
+                    && page.parse::<u32>().is_ok_and(|n| n > 0)
+            }
+            ("data", ["dataset", dataset, "version", version]) => {
+                dataset.strip_prefix("ds-").is_some_and(|id| hex(id, 32)) && hex(version, 32)
+            }
+            _ => false,
+        };
+        valid.then_some(address)
     }
 
     /// Notebook may reopen saved citations and run receipts in their owner.
@@ -123,6 +139,24 @@ mod location_tests {
             (format!("pero-app-location://data/main/report/{digest}/citation/0"), false),
         ] {
             assert_eq!(AppLocation::notebook_source(&href).is_some(), allowed, "{href}");
+        }
+    }
+
+    #[test]
+    fn project_ontology_opens_only_frozen_paper_pages_and_dataset_versions() {
+        let digest = "a".repeat(64);
+        let id = "b".repeat(32);
+        for (href, allowed) in [
+            (format!("pero-app-location://paper-agent/main/paper/{digest}/pdf/{digest}/{digest}/page/3"), true),
+            (format!("pero-app-location://paper-agent/main/paper/{digest}/pdf/{digest}/{digest}/page/0"), false),
+            (format!("pero-app-location://data/main/dataset/ds-{id}/version/{id}"), true),
+            (format!("pero-app-location://data/main/dataset/{id}/version/{id}"), false),
+            (format!("pero-app-location://data/main/dataset/ds-{id}/version/latest"), false),
+            (format!("pero-app-location://data/main/dataset/ds-{id}"), false),
+            (format!("pero-app-location://data/other/dataset/ds-{id}/version/{id}"), false),
+            (format!("pero-app-location://notebook/main/entry/{id}/revision/3"), false),
+        ] {
+            assert_eq!(AppLocation::project_source(&href).is_some(), allowed, "{href}");
         }
     }
 }

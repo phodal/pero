@@ -1,13 +1,23 @@
-use crate::apps::Apps;
+use crate::{
+    apps::Apps,
+    project_resources::{DataAvailability, DataDataset},
+};
 use pero_contracts::{
-    project_ontology::{self, AgentRequest, Assertion, BrowseRequest, Evidence, EvidenceSource},
+    project_ontology::{
+        self, AgentRequest, AlignRequest, Assertion, BrowseRequest, Evidence, EvidenceSource,
+        review::{Act, Actor, AlignTarget, AssertionEnd},
+    },
     research_project::{ProjectResourceRef, ResearchProject},
 };
 use pero_runtime::{project_ontology::ProjectOntologies, settings::load_research_projects};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::{io::Read, path::Path, time::Duration};
+use std::{
+    io::Read,
+    path::Path,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -53,35 +63,221 @@ fn view(
     recent: Option<usize>,
 ) -> Result<Value, String> {
     let ontology = store.read(project).map_err(|error| error.to_string())?;
-    let count = ontology.assertions.len();
+    let assertions = ontology.views();
+    let count = assertions.len();
     let start = recent.map_or(0, |limit| count.saturating_sub(limit));
     Ok(json!({
         "project": {"id":project.id, "title":project.title},
         "ontology":project_ontology::schema(),
-        "assertions":&ontology.assertions[start..],
+        "assertions":&assertions[start..],
         "assertionCount":count,
+        "objects":&ontology.objects,
+        "invalidRecords":ontology.fold().invalid,
+        "revision":ontology.revision(),
         "papers":project.resources.iter().filter(|source|source.app=="paper-agent" && source.kind=="paper").collect::<Vec<_>>(),
     }))
 }
 
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+
+/// Owner facts for one App object, read only while the Project still links it.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct OwnerView {
+    /// Stable owner identity with the revision this view describes.
+    reference: ProjectResourceRef,
+    linked_revision: Option<String>,
+    location: Option<String>,
+    name: Option<String>,
+    sha256: Option<String>,
+    availability: Option<DataAvailability>,
+    archived: bool,
+    error: Option<String>,
+}
+
+fn owner_view(
+    project: &ResearchProject,
+    reference: &ProjectResourceRef,
+    catalog: &Result<Vec<DataDataset>, String>,
+) -> OwnerView {
+    let linked =
+        project_ontology::linked_resource(project, &reference.app, &reference.kind, &reference.id);
+    let mut view = OwnerView {
+        reference: reference.clone(),
+        linked_revision: linked.map(|item| item.revision.clone()),
+        location: None,
+        name: None,
+        sha256: None,
+        availability: None,
+        archived: false,
+        error: None,
+    };
+    if linked.is_none() {
+        return view;
+    }
+    view.location = reference.data_version_location();
+    let dataset = catalog.as_ref().map_err(Clone::clone).and_then(|datasets| {
+        datasets
+            .iter()
+            .find(|item| item.dataset_id == reference.id)
+            .ok_or("Data no longer lists this dataset".into())
+    });
+    match dataset {
+        Err(error) => view.error = Some(error),
+        Ok(dataset) => {
+            view.name = Some(dataset.name.clone());
+            view.archived = dataset.archived;
+            match dataset
+                .versions
+                .iter()
+                .find(|version| version.version_id == reference.revision)
+            {
+                Some(version) => {
+                    view.sha256 = Some(version.sha256.clone());
+                    view.availability = Some(version.availability);
+                }
+                None => view.error = Some("Data no longer lists this dataset version".into()),
+            }
+        }
+    }
+    view
+}
+
+/// The new object's owner must be linked to this Project; its revision comes from that link.
+fn align_target(
+    project: &ResearchProject,
+    request: AlignRequest,
+    new_id: String,
+) -> Result<AlignTarget, &'static str> {
+    Ok(match request {
+        AlignRequest::Existing { object_id } => AlignTarget::Existing(object_id),
+        AlignRequest::New { label, owner } => AlignTarget::New {
+            id: new_id,
+            label,
+            owner: owner
+                .map(|choice| {
+                    project_ontology::linked_resource(
+                        project,
+                        &choice.app,
+                        &choice.kind,
+                        &choice.id,
+                    )
+                    .cloned()
+                    .ok_or("Link this App object to the Project before aligning to it")
+                })
+                .transpose()?,
+        },
+    })
+}
+
+fn new_object_id(project: &str) -> String {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let digest = Sha256::digest(format!("{project}:{}:{nanos}", std::process::id()));
+    format!("obj-{}", &format!("{digest:x}")[..32])
+}
+
 pub(crate) fn browse(apps: &Apps, request: BrowseRequest) -> Result<Value, String> {
     let (settings, lock) = apps.ontology_context()?;
-    let _guard = lock.lock().map_err(|error| error.to_string())?;
+    let guard = lock.lock().map_err(|error| error.to_string())?;
     let store = ProjectOntologies::new(settings);
+    let act = |reason| Act {
+        actor: Actor::LocalProfile,
+        at_ms: now_ms(),
+        reason,
+    };
+    let failed = |error: std::io::Error| error.to_string();
     match request {
         BrowseRequest::View { project_id } => {
             view(&store, &saved_project(settings, &project_id)?, None)
         }
+        BrowseRequest::Object { project_id, key } => {
+            let project = saved_project(settings, &project_id)?;
+            let ontology = store.read(&project).map_err(|error| error.to_string())?;
+            let page = ontology.page(&key)?;
+            let owner = page.object.and_then(|object| object.owner.clone());
+            let choices: Vec<ProjectResourceRef> =
+                match (page.object, page.concept_type.owner_kind()) {
+                    (None, Some((app, kind))) => project
+                        .resources
+                        .iter()
+                        .filter(|item| item.app == app && item.kind == kind)
+                        .cloned()
+                        .collect(),
+                    _ => Vec::new(),
+                };
+            let mut value = json!(page);
+            drop(guard);
+            let linked = owner.as_ref().is_some_and(|item| {
+                project_ontology::linked_resource(&project, &item.app, &item.kind, &item.id)
+                    .is_some()
+            });
+            let catalog = if linked || !choices.is_empty() {
+                apps.data_research_versions()
+            } else {
+                Ok(Vec::new())
+            };
+            value["owner"] = json!(owner.map(|item| owner_view(&project, &item, &catalog)));
+            value["ownerChoices"] = json!(
+                choices
+                    .iter()
+                    .map(|item| owner_view(&project, item, &catalog))
+                    .collect::<Vec<_>>()
+            );
+            Ok(value)
+        }
         BrowseRequest::Review {
             project_id,
             assertion_id,
-            decision,
+            choice,
+            reason,
         } => {
             let project = saved_project(settings, &project_id)?;
-            let assertion = store
-                .review(&project, &assertion_id, decision)
-                .map_err(|error| error.to_string())?;
-            Ok(json!(assertion))
+            store
+                .update(&project, |ontology| {
+                    ontology
+                        .review(&assertion_id, choice, act(reason))
+                        .map(|_| ())
+                })
+                .map_err(failed)?;
+            view(&store, &project, None)
+        }
+        BrowseRequest::Unlink {
+            project_id,
+            assertion_id,
+            end,
+            reason,
+        } => {
+            let project = saved_project(settings, &project_id)?;
+            let end = AssertionEnd { assertion_id, end };
+            store
+                .update(&project, |ontology| {
+                    ontology.unlink(&end, act(reason)).map(|_| ())
+                })
+                .map_err(failed)?;
+            view(&store, &project, None)
+        }
+        BrowseRequest::Align {
+            project_id,
+            ends,
+            target,
+            reason,
+        } => {
+            let project = saved_project(settings, &project_id)?;
+            let target = align_target(&project, target, new_object_id(&project.id))?;
+            store
+                .update(&project, |ontology| {
+                    ontology.align(&ends, target, act(reason)).map(|_| ())
+                })
+                .map_err(failed)?;
+            view(&store, &project, None)
         }
     }
 }
@@ -130,7 +326,7 @@ pub(crate) fn agent(apps: &Apps, project_id: &str, request: AgentRequest) -> Res
                 ontology_version: version,
                 triple,
                 evidence,
-                decision: None,
+                legacy_decision: None,
             };
             let _guard = lock.lock().map_err(|error| error.to_string())?;
             let current = saved_project(settings, project_id)?;
@@ -139,7 +335,7 @@ pub(crate) fn agent(apps: &Apps, project_id: &str, request: AgentRequest) -> Res
             }
             Ok(json!(
                 store
-                    .propose(&current, assertion)
+                    .update(&current, |ontology| ontology.propose(assertion).cloned())
                     .map_err(|error| error.to_string())?
             ))
         }
@@ -212,4 +408,166 @@ fn read_paper(apps: &Apps, input: &PaperRange<'_>) -> Result<PaperPage, String> 
         return Err("Paper did not return the requested source revision and range".into());
     }
     Ok(page)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::project_resources::DataVersion;
+    use pero_contracts::project_ontology::OwnerChoice;
+
+    fn dataset(id: char, version: char) -> ProjectResourceRef {
+        ProjectResourceRef::new(
+            "data".into(),
+            "dataset".into(),
+            format!("ds-{}", id.to_string().repeat(32)),
+            version.to_string().repeat(32),
+        )
+        .unwrap()
+    }
+
+    fn project(id: &str, resources: Vec<ProjectResourceRef>) -> ResearchProject {
+        ResearchProject {
+            resources,
+            ..ResearchProject::new(id.into(), "Project".into(), String::new(), None).unwrap()
+        }
+    }
+
+    fn catalog() -> Result<Vec<DataDataset>, String> {
+        Ok(vec![DataDataset {
+            dataset_id: dataset('1', 'a').id,
+            name: "Measurements".into(),
+            archived: false,
+            versions: [
+                ('a', DataAvailability::Present),
+                ('b', DataAvailability::Changed),
+            ]
+            .map(|(version, availability)| DataVersion {
+                version_id: version.to_string().repeat(32),
+                sha256: version.to_string().repeat(64),
+                availability,
+            })
+            .into(),
+        }])
+    }
+
+    #[test]
+    fn owner_attributes_follow_the_frozen_version_and_the_projects_link() {
+        let linked = project("p", vec![dataset('1', 'b'), dataset('2', 'a')]);
+        let elsewhere = project("other", vec![]);
+        let measurements = Some("Measurements");
+        for (project, reference, catalog, name, sha256, linked_revision, error) in [
+            (
+                &linked,
+                dataset('1', 'a'),
+                catalog(),
+                measurements,
+                Some("a".repeat(64)),
+                Some("b".repeat(32)),
+                None,
+            ),
+            (
+                &elsewhere,
+                dataset('1', 'a'),
+                catalog(),
+                None,
+                None,
+                None,
+                None,
+            ),
+            (
+                &linked,
+                dataset('1', 'c'),
+                catalog(),
+                measurements,
+                None,
+                Some("b".repeat(32)),
+                Some("Data no longer lists this dataset version"),
+            ),
+            (
+                &linked,
+                dataset('2', 'a'),
+                catalog(),
+                None,
+                None,
+                Some("a".repeat(32)),
+                Some("Data no longer lists this dataset"),
+            ),
+            (
+                &linked,
+                dataset('1', 'a'),
+                Err("Data is disabled".into()),
+                None,
+                None,
+                Some("b".repeat(32)),
+                Some("Data is disabled"),
+            ),
+        ] {
+            let view = owner_view(project, &reference, &catalog);
+            assert_eq!(
+                (
+                    view.name.as_deref(),
+                    view.sha256,
+                    view.linked_revision,
+                    view.error.as_deref()
+                ),
+                (name, sha256, linked_revision, error)
+            );
+            assert_eq!(view.location.is_some(), project.id == "p");
+        }
+    }
+
+    #[test]
+    fn the_view_lists_saved_records_the_fold_cannot_apply() {
+        let home = std::env::temp_dir().join(format!("pero-host-ontology-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let store = ProjectOntologies::new(&home.join("settings.json"));
+        let project = project("p", vec![]);
+        store
+            .update(&project, |ontology| {
+                ontology.history.push(
+                    serde_json::from_value(json!({
+                        "assertionId":"gone","action":{"kind":"accept"},
+                        "actor":{"kind":"local_profile"},"atMs":1,"reason":"Edited"
+                    }))
+                    .unwrap(),
+                );
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(
+            view(&store, &project, None).unwrap()["invalidRecords"],
+            json!([{
+                "index":0,"assertionId":"gone",
+                "error":"The record names an assertion this Project does not have"
+            }])
+        );
+        std::fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn a_new_object_owner_must_be_linked_to_this_project() {
+        let first = project("first", vec![dataset('1', 'b')]);
+        let second = project("second", vec![dataset('2', 'a')]);
+        let choice = |id: char| AlignRequest::New {
+            label: "Measurements".into(),
+            owner: Some(OwnerChoice {
+                app: "data".into(),
+                kind: "dataset".into(),
+                id: format!("ds-{}", id.to_string().repeat(32)),
+            }),
+        };
+        let AlignTarget::New { owner, .. } =
+            align_target(&first, choice('1'), "obj-new".into()).unwrap()
+        else {
+            panic!("Expected a new object")
+        };
+        assert_eq!(owner, Some(dataset('1', 'b')));
+        for (project, id) in [(&first, '2'), (&second, '1'), (&first, '9')] {
+            assert_eq!(
+                align_target(project, choice(id), "obj-new".into()).err(),
+                Some("Link this App object to the Project before aligning to it")
+            );
+        }
+    }
 }
