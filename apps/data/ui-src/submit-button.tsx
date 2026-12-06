@@ -13,11 +13,11 @@ export function SubmitButton(props: Omit<ComponentProps<typeof Button>, 'type' |
   }} />;
 }
 
-/** Route implicit submission through the same validated button path. */
+/** Route implicit submission, modified or not, through the same validated button path. */
 export function DataForm(props: Omit<ComponentProps<'form'>, 'onKeyDown'>) {
   return <form {...props} onKeyDown={event => {
     if (event.defaultPrevented || event.key !== 'Enter' || event.nativeEvent.isComposing
-      || event.nativeEvent.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      || event.nativeEvent.keyCode === 229) return;
     const input = event.target;
     if (!(input instanceof HTMLInputElement) || input.form !== event.currentTarget
       || !['text', 'search', 'email', 'tel', 'url', 'password', 'number'].includes(input.type)) return;
