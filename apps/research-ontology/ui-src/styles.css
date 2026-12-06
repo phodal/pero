@@ -243,7 +243,6 @@
   text-align: start;
 }
 .ontology-neighbors > .pero-ui-button { margin-block-start: var(--pero-spacing-3); }
-.ontology-muted { color: var(--pero-text-muted); font-size: var(--pero-font-caption); }
 .ontology-neighbors > .ontology-inspector-title { margin-block: var(--pero-spacing-2) var(--pero-spacing-1); }
 .ontology-neighbor .ontology-badge { margin-inline-start: auto; }
 .ontology-neighbor > svg { flex: none; }

@@ -105,8 +105,6 @@ export const messages = {
   identifiers: { en: 'Identifiers', zh: '标识符' },
   datasetId: { en: 'Dataset ID', zh: '数据集 ID' },
   referenceCount: { en: 'Assertions: {count}', zh: '{count} 条断言' },
-  paperCount: { en: 'Papers: {count}', zh: '{count} 篇论文' },
-  references: { en: 'References', zh: '引用' },
   noReferences: { en: 'No references', zh: '暂无引用' },
   reviewCount: { en: '{status}: {count}', zh: '{status}：{count}' },
   objectId: { en: 'Object ID', zh: '对象 ID' },

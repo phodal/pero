@@ -38,7 +38,6 @@
 .ontology-tag[data-size=lg] { gap: 8px; padding: 8px 18px 8px 14px; font-size: var(--pero-font-heading); }
 
 .ontology-app .ontology-badge { gap: 4px; white-space: nowrap; }
-.ontology-badge-count { margin-inline-start: 2px; font-variant-numeric: tabular-nums; }
 .ontology-badges { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--pero-spacing-1); }
 .ontology-review-counts { display: inline-flex; align-items: center; gap: var(--pero-spacing-2); }
 .ontology-review-counts[data-labelled] { gap: var(--pero-spacing-4); }
