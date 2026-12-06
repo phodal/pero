@@ -18,26 +18,39 @@ void main() { uv = vec2(position.x * 0.5 + 0.5, 0.5 - position.y * 0.5); gl_Posi
 const fragmentSource = `#version 300 es
 precision highp float;
 uniform sampler2D scene;
-uniform vec2 size, shape;
-uniform float margin, radius, veil, glint, shade, magnify;
+uniform vec2 size, shape, hole;
+uniform float margin, radius, holeRadius, veil, glint, shade, magnify;
 uniform vec2 light;
 uniform vec3 veilColor;
 in vec2 uv;
 out vec4 color;
-float box(vec2 p) {
-  vec2 q = abs(p) - shape * 0.5 + radius;
-  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
+float box(vec2 p, vec2 extent, float corner) {
+  vec2 q = abs(p) - extent * 0.5 + corner;
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - corner;
 }
+float sheet(vec2 p) { return box(p, shape, radius); }
+float well(vec2 p) { return box(p, hole, holeRadius); }
 vec3 seen(vec2 p) { return texture(scene, (p + margin) / (size + 2.0 * margin)).rgb; }
 void main() {
   vec2 p = uv * size, c = p - size * 0.5;
-  float d = box(c), coverage = clamp(0.5 - d, 0.0, 1.0);
+  float d = sheet(c), coverage = clamp(0.5 - d, 0.0, 1.0);
+  /*
+   * A sheet with a hole is a ring around the focused tag: the tag shows through untouched, and the ring magnifies
+   * outward from the hole's edge, so nothing of the tag is copied into the glass. A sheet without one magnifies from its centre.
+   */
+  vec2 grow = c * magnify;
+  if (hole.x > 0.0) {
+    float inside = well(c);
+    coverage *= clamp(inside + 0.5, 0.0, 1.0);
+    vec2 outward = vec2(well(c + vec2(0.5, 0.0)) - well(c - vec2(0.5, 0.0)), well(c + vec2(0.0, 0.5)) - well(c - vec2(0.0, 0.5)));
+    grow = (length(outward) > 1e-4 ? normalize(outward) : vec2(0.0)) * max(inside, 0.0) * magnify;
+  }
   if (coverage <= 0.0) { color = vec4(0.0); return; }
-  vec2 n = vec2(box(c + vec2(0.5, 0.0)) - box(c - vec2(0.5, 0.0)), box(c + vec2(0.0, 0.5)) - box(c - vec2(0.0, 0.5)));
+  vec2 n = vec2(sheet(c + vec2(0.5, 0.0)) - sheet(c - vec2(0.5, 0.0)), sheet(c + vec2(0.0, 0.5)) - sheet(c - vec2(0.0, 0.5)));
   n = length(n) > 1e-4 ? normalize(n) : vec2(0.0);
   float rim = clamp(1.0 + d / 10.0, 0.0, 1.0), bend = rim * rim * rim;
   /* The bevel pulls in what lies just past the edge, the body magnifies, and the whole sheet leans with the light. */
-  vec2 shift = n * bend * 10.0 - c * magnify + light * 2.5;
+  vec2 shift = n * bend * 10.0 - grow + light * 2.5;
   float spread = 0.1 * bend + 0.012;
   vec3 through = vec3(seen(p + shift * (1.0 + spread)).r, seen(p + shift).g, seen(p + shift * (1.0 - spread)).b);
   vec2 toward = length(light) > 1e-4 ? normalize(light) : vec2(0.0, -1.0);
@@ -55,8 +68,8 @@ const margin = 16;
 const readingHeight = 18;
 /** The loupe's canvas: room for the largest loupe and its bevel. The pill drawn in it is the loupe's current size. */
 const loupeFrame = {width: 340, height: 140};
-/** How far the loupe reaches past the focused tag, in screen pixels, and how much its body magnifies (about 1.16×). */
-const loupePad = 12, loupeMagnify = 0.14;
+/** How far the loupe reaches past the focused tag's focus outline, in screen pixels, and how much its ring magnifies (about 1.3×). */
+const loupePad = 14, loupeMagnify = 0.25;
 /** A dialog counts as open only while it renders: an ARIA dialog kept in the DOM but hidden by CSS does not hold the loop. */
 const dialogOpen = () => [...document.querySelectorAll('dialog[open], [role=dialog]')].some(node => node.checkVisibility({visibilityProperty: true}));
 
@@ -80,7 +93,7 @@ type Sheet = {
   buffer: WebGLBuffer | null; vertices: WebGLVertexArrayObject | null; uniform: Record<string, WebGLUniformLocation | null>;
   staging: HTMLCanvasElement; capture: CanvasRenderingContext2D; width: number; height: number;
 };
-type Material = { shape: readonly [number, number]; radius: number; veil: number; magnify: number };
+type Material = { shape: readonly [number, number]; radius: number; veil: number; magnify: number; hole?: readonly [number, number]; holeRadius?: number };
 
 function glassSheet(): Sheet | null {
   const canvas = document.createElement('canvas');
@@ -97,7 +110,7 @@ function glassSheet(): Sheet | null {
   for (const [name, value] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) {
     gl.texParameteri(gl.TEXTURE_2D, name, value);
   }
-  const uniform = Object.fromEntries(['size', 'shape', 'margin', 'radius', 'veil', 'glint', 'shade', 'magnify', 'light', 'veilColor']
+  const uniform = Object.fromEntries(['size', 'shape', 'hole', 'margin', 'radius', 'holeRadius', 'veil', 'glint', 'shade', 'magnify', 'light', 'veilColor']
     .map(name => [name, gl.getUniformLocation(program, name)]));
   const staging = document.createElement('canvas');
   return {canvas, gl, program, texture, buffer, vertices, uniform, staging, capture: staging.getContext('2d')!, width: 0, height: 0};
@@ -223,8 +236,10 @@ export function mountLens({cy, section, controls, host, dial, loupe, reading, on
     gl.bindTexture(gl.TEXTURE_2D, sheet.texture);
     gl.uniform2f(uniform.size, sheet.width, sheet.height);
     gl.uniform2f(uniform.shape, material.shape[0], material.shape[1]);
+    gl.uniform2f(uniform.hole, material.hole?.[0] ?? 0, material.hole?.[1] ?? 0);
     gl.uniform1f(uniform.margin, margin);
     gl.uniform1f(uniform.radius, material.radius);
+    gl.uniform1f(uniform.holeRadius, material.holeRadius ?? 0);
     gl.uniform1f(uniform.veil, material.veil);
     gl.uniform1f(uniform.glint, theme.glint);
     gl.uniform1f(uniform.shade, theme.shade);
@@ -266,12 +281,30 @@ export function mountLens({cy, section, controls, host, dial, loupe, reading, on
     if (name !== shownName) dial.setAttribute('aria-label', shownName = name);
   };
 
+  /* The focused tag's focus outline reach and corner, in graph units, kept while the loupe leaves a tag that is gone. */
+  let reach = 0, corner = 0;
   const aim = (): Box | null => {
     if (!loupe || !focus) return null;
     const node = cy.getElementById(focus);
     if (!node.isNode()) return null;
     const {x, y} = node.position();
+    reach = (parseFloat(node.style('outline-width')) || 0) + (parseFloat(node.style('outline-offset')) || 0) + 0.5;
+    corner = parseFloat(node.style('corner-radius')) || 0;
     return {x, y, width: node.outerWidth(), height: node.outerHeight()};
+  };
+  /**
+   * The readings hang on whichever side of the loupe keeps them clear of the stage edge and of every tag still in
+   * view; with neither side clear, the side that covers fewer tags.
+   */
+  const rulerSide = (x: number, y: number, half: number) => {
+    const ruler = loupe!.element.querySelector<HTMLElement>('.ontology-loupe-ruler');
+    if (!ruler) return 'end';
+    const gap = 6, w = ruler.offsetWidth, h = ruler.offsetHeight, top = y - h / 2, bottom = y + h / 2;
+    const tags = cy.nodes().not('.dimmed').filter(node => node.id() !== focus)
+      .map(node => node.renderedBoundingBox({includeLabels: false, includeOverlays: false}));
+    const cost = (left: number) => (left < 0 || left + w > container.clientWidth ? 100 : 0)
+      + tags.filter(box => box.x1 < left + w && box.x2 > left && box.y1 < bottom && box.y2 > top).length;
+    return cost(x - half - gap - w) < cost(x + half + gap) ? 'start' : 'end';
   };
   /** Places the loupe over its node at the current pan and zoom; returns the pill drawn on screen, or null while there is none. */
   const placeLoupe = () => {
@@ -280,16 +313,19 @@ export function mountLens({cy, section, controls, host, dial, loupe, reading, on
     if (!shown) { delete element.dataset.shown; return null; }
     const zoom = cy.zoom(), pan = cy.pan(), presence = Math.min(Math.max(shown.presence.value, 0), 1);
     const scale = 0.85 + 0.15 * shown.presence.value, x = shown.x * zoom + pan.x, y = shown.y * zoom + pan.y;
-    const pill = (size: number, room: number) => Math.min(room - 8, Math.max(0, size * zoom + 2 * loupePad)) * scale;
+    const pill = (size: number, room: number) => Math.min(room - 8, Math.max(0, (size + 2 * reach) * zoom + 2 * loupePad)) * scale;
     const pillWidth = pill(shown.width.value, loupeFrame.width), pillHeight = pill(shown.height.value, loupeFrame.height);
+    const hole = (size: number) => Math.max(0, (size + 2 * reach) * zoom * scale);
+    const side = rulerSide(x, y, pillWidth / 2);
     element.dataset.shown = '';
-    /* The readings hang on the side with room for them. */
-    element.dataset.side = x + pillWidth / 2 + 132 > container.clientWidth ? 'start' : 'end';
+    element.dataset.side = side;
     element.style.transform = `translate(${x}px, ${y}px)`;
     element.style.setProperty('--loupe-width', pillWidth + 'px');
     element.style.setProperty('--loupe-height', pillHeight + 'px');
     element.style.setProperty('--loupe-presence', String(presence));
-    return {width: pillWidth, height: pillHeight, presence};
+    const holeHeight = hole(shown.height.value);
+    return {width: pillWidth, height: pillHeight, presence, hole: [hole(shown.width.value), holeHeight] as const,
+      holeRadius: Math.min((corner + reach) * zoom * scale, holeHeight / 2)};
   };
 
   const draw = () => {
@@ -305,6 +341,7 @@ export function mountLens({cy, section, controls, host, dial, loupe, reading, on
     drawMarks();
     if (glass.loupe && pill) render(glass.loupe, {
       shape: [pill.width, pill.height], radius: pill.height / 2, veil: theme.loupeVeil, magnify: loupeMagnify * pill.presence,
+      hole: pill.hole, holeRadius: pill.holeRadius,
     });
   };
 

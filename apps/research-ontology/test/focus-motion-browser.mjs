@@ -52,6 +52,14 @@ test('the focus loupe follows keyboard and pointer focus over the one focused ta
     return { numerals: style.fontVariantNumeric, halo: style.webkitTextStrokeWidth, size: parseFloat(style.fontSize), mono: /mono|menlo|courier/i.test(style.fontFamily) };
   });
   assert.deepEqual({ ...reading, numerals: reading.numerals.includes('tabular-nums') }, { numerals: true, halo: '3px', size: 12, mono: true });
+  const covered = await page.locator('[data-graph]').evaluate(container => {
+    const cy = container._cyreg.cy, stage = container.getBoundingClientRect(), ruler = document.querySelector('.ontology-loupe-ruler').getBoundingClientRect();
+    return cy.nodes().not('.dimmed').not('.focused').filter(node => {
+      const box = node.renderedBoundingBox({ includeLabels: false, includeOverlays: false });
+      return box.x1 + stage.left < ruler.right && box.x2 + stage.left > ruler.left && box.y1 + stage.top < ruler.bottom && box.y2 + stage.top > ruler.top;
+    }).map(node => node.data('label'));
+  });
+  assert.deepEqual(covered, [], 'the readings hang clear of the neighbouring tags');
   await shot('focus-lens-zh.png');
 
   /* The loupe rides a pan and a zoom exactly; only the readings' wording, not a new announcement, follows the viewport. */
