@@ -188,7 +188,7 @@ export type AlignTarget = { kind: 'existing'; objectId: string } | { kind: 'new'
 
 export const reviewStatus = (row: Assertion): ReviewStatus => row.decision ?? 'needs_review';
 
-/** One stable node ID per aligned object or unresolved v1 name. */
+/** One stable node ID per aligned object or unresolved v1 name. A name is the Host key's exact type and label, never a normalized form. */
 export const keyId = (key: ObjectKey) => key.kind === 'object' ? 'object:' + key.id : 'label:' + JSON.stringify([key.conceptType, key.label]);
 
 /** The Host accepts at most this many references in one alignment. */

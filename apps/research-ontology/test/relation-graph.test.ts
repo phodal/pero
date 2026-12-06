@@ -45,6 +45,15 @@ test('same-name datasets aligned to different objects stay separate nodes', () =
   strictEqual(edges.length, 3);
 });
 
+test('unaligned names group by the Host key exactly, so case or spacing variants stay apart', () => {
+  const uses = {...triple, object: 'Measurements', objectType: 'dataset'};
+  const rows = [assertion('first', uses), assertion('again', uses),
+    assertion('upper', {...uses, object: 'MEASUREMENTS'}), assertion('spaced', {...uses, object: 'Measurements  '})];
+  const {nodes} = instanceGraph(rows);
+  deepStrictEqual(nodes.filter(node => node.kind === 'dataset').map(node => node.label), ['Measurements', 'MEASUREMENTS', 'Measurements  ']);
+  deepStrictEqual(referenceEnds(rows, {kind: 'label', conceptType: 'dataset', label: 'Measurements'}).map(end => end.assertionId), ['first', 'again']);
+});
+
 test('an end resolves to an object page key on either side', () => {
   const loop = assertion('loop', triple, null, {subject: aligned('obj-1', 'A', 'method'), object: aligned('obj-1', 'A', 'method')});
   deepStrictEqual(referenceEnds([loop, assertion('other', triple)], {kind: 'object', id: 'obj-1'}),

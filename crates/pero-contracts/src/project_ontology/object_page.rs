@@ -1,7 +1,7 @@
 //! The fixed object page: identity, relations, references and review history of one entity.
 use super::review::{AssertionState, End, OBJECT_UNAVAILABLE, ReviewAction, ReviewRecord};
 use super::{
-    ConceptType, Decision, Evidence, OntologyObject, Predicate, ProjectOntology, Triple, same_name,
+    ConceptType, Decision, Evidence, OntologyObject, Predicate, ProjectOntology, Triple,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -24,12 +24,23 @@ pub enum ObjectKey {
     },
 }
 
+impl ObjectKey {
+    /// The one name rule for unaligned v1 strings: a name is its concept type and its label
+    /// exactly as saved. References group on one page by this key, and an object is a same-name
+    /// candidate only for the same key. Case or spacing variants are different names; the align
+    /// dialog still lists every object of the type. A name never merges anything by itself.
+    fn shares_name(&self, object: &OntologyObject) -> bool {
+        matches!(self, Self::Label { concept_type, label }
+            if *concept_type == object.concept_type && *label == object.label)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum IdentityStatus {
     /// A person aligned this reference to a stable object.
     Verified,
-    /// Unaligned, and an object with the same type and name exists.
+    /// Unaligned, and an object shares its exact name key (see `ObjectKey::shares_name`).
     Candidate,
     Unaligned,
 }
@@ -135,15 +146,13 @@ impl ProjectOntology {
                 status: IdentityStatus::Verified,
             };
         }
-        let candidate = self
-            .objects
-            .iter()
-            .any(|object| object.concept_type == concept_type && same_name(&object.label, label));
+        let key = ObjectKey::Label {
+            concept_type,
+            label: label.into(),
+        };
+        let candidate = self.objects.iter().any(|object| key.shares_name(object));
         Endpoint {
-            key: ObjectKey::Label {
-                concept_type,
-                label: label.into(),
-            },
+            key,
             label: label.into(),
             concept_type,
             status: if candidate {
@@ -203,7 +212,7 @@ impl ProjectOntology {
                     .filter(|item| item.concept_type == concept_type)
                     .map(|item| Candidate {
                         object: item,
-                        same_name: same_name(&item.label, &label),
+                        same_name: key.shares_name(item),
                     })
                     .collect()
             })
@@ -355,6 +364,69 @@ mod tests {
             ontology.page(&label(Dataset, "Measurements")).unwrap_err(),
             OBJECT_UNAVAILABLE
         );
+    }
+
+    #[test]
+    fn one_exact_name_rule_groups_references_and_finds_candidates() {
+        let mut ontology = ontology();
+        for (id, name) in [("upper", "MEASUREMENTS"), ("spaced", "Measurements  ")] {
+            let mut variant = ontology.assertions[1].clone();
+            variant.id = id.into();
+            variant.triple.object = name.into();
+            ontology.assertions.push(variant);
+        }
+        let id = ontology
+            .align(
+                &[object_end("first")],
+                new_object('a', "Measurements", None),
+                act(1),
+            )
+            .unwrap()
+            .id
+            .clone();
+        for (name, reference, identity) in [
+            ("Measurements", "second", IdentityStatus::Candidate),
+            ("MEASUREMENTS", "upper", IdentityStatus::Unaligned),
+            ("Measurements  ", "spaced", IdentityStatus::Unaligned),
+        ] {
+            let key = label(Dataset, name);
+            let page = ontology.page(&key).unwrap();
+            assert_eq!(
+                page.references
+                    .iter()
+                    .map(|view| view.id)
+                    .collect::<Vec<_>>(),
+                [reference],
+                "{name:?}"
+            );
+            assert_eq!(page.identity, identity, "{name:?}");
+            assert_eq!(
+                page.candidates
+                    .iter()
+                    .map(|item| (item.object.id.as_str(), item.same_name))
+                    .collect::<Vec<_>>(),
+                [(id.as_str(), identity == IdentityStatus::Candidate)],
+                "{name:?}"
+            );
+            let view = &page.references[0].object;
+            assert_eq!((&view.key, view.status), (&key, identity), "{name:?}");
+        }
+        ontology
+            .align(
+                &[object_end("second")],
+                new_object('b', "Measurements", None),
+                act(2),
+            )
+            .unwrap();
+        let views = ontology.views();
+        assert_ne!(views[0].object.key, views[1].object.key);
+        assert_eq!(
+            ontology.page(&label(Dataset, "Measurements")).unwrap_err(),
+            OBJECT_UNAVAILABLE
+        );
+        let page = ontology.page(&label(Dataset, "MEASUREMENTS")).unwrap();
+        assert_eq!(page.candidates.len(), 2);
+        assert!(page.candidates.iter().all(|item| !item.same_name));
     }
 
     #[test]

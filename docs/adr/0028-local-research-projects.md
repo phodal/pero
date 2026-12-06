@@ -174,7 +174,11 @@ stable identity. Its revision is the version frozen at alignment, so a newer
 Data version never changes an object. An end of an assertion is verified when
 a review record links it to an object. Otherwise the page reports a same-name
 candidate or an unaligned name, and it offers "merge into existing" or
-"create new". Nothing merges by name.
+"create new". Nothing merges by name. An unaligned name is its concept type
+and its label exactly as saved. One rule uses that key both to group
+references on one page and graph node and to mark an object as a same-name
+candidate, so "MEASUREMENTS" or "Measurements " is a different name from
+"Measurements". The merge choice still lists every object of the type.
 
 Review decisions and identity links form one append-only log per Project.
 Each record holds the action, the local profile, the time and a required

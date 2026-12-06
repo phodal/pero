@@ -815,7 +815,9 @@ the owner's frozen Dataset version and digest, relations grouped by
 predicate, evidence, referencing assertions and the review history. Review,
 alignment and unlink each require a reason and append a record.
 
-Contract tests cover same-name Datasets as separate objects, explicit
+Contract tests cover same-name Datasets as separate objects, one exact name
+rule for grouping and same-name candidates (case and spacing variants stay
+separate names and two same-name objects stay separate), explicit
 merge-or-create alignment, refusal to re-decide or to align an aligned end,
 reverts and unlinks that keep history, and the same response for a missing
 object and another Project's object. A repeated identical decision succeeds
@@ -828,7 +830,8 @@ test loads a saved v1 file,
 reviews and aligns it, and leaves another Project's file unchanged. Host tests
 cover owner attributes for the frozen version only while the Project links the
 owner, and refusal of a new object whose owner is not linked. App tests cover
-graph node identity by object rather than by name.
+graph node identity by object rather than by name, and unaligned names keyed
+exactly as the Host keys them.
 
 Electron and Native desktop acceptance of the page has not been run. The
 Data catalog does not expose a record count, so the page does not show one.

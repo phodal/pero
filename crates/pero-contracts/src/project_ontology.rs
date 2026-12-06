@@ -111,18 +111,6 @@ fn valid_label(value: &str) -> bool {
     !value.trim().is_empty() && value.chars().count() <= 300 && !value.chars().any(char::is_control)
 }
 
-/// Display names compare without case or repeated whitespace. A name is never an identity.
-pub fn same_name(left: &str, right: &str) -> bool {
-    let normal = |value: &str| {
-        value
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ")
-            .to_lowercase()
-    };
-    normal(left) == normal(right)
-}
-
 impl Triple {
     pub fn validate(&self) -> Result<(), &'static str> {
         if ![&self.subject, &self.object]
