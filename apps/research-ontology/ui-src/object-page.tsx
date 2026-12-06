@@ -4,7 +4,7 @@ import {
   MetadataList, RadioGroup, RadioGroupItem, Select, Checkbox, type MetadataItem,
 } from '@pero/app-sdk/ui';
 import {
-  keyId, MAX_ALIGNED_ENDS, referenceEnds, reviewStatus, type AlignTarget, type Assertion, type End, type IdentityStatus, type ObjectKey,
+  assertionText, endName, keyId, MAX_ALIGNED_ENDS, referenceEndText, referenceEnds, reviewStatus, unlinkEndLabel, type AlignTarget, type End, type IdentityStatus, type ObjectKey,
   type ObjectPage, type OntologyObject, type PaperSource, type PredicateGroup, type ReviewRecord, type Translate,
 } from './ontology';
 import { ReasonDialog, ReviewActions, ReviewMark, type Review } from './review';
@@ -91,10 +91,11 @@ function ObjectView({ page, objects, busy, review, align, unlink, openObject, op
     <ContentSection id="ontology-object-references" title={t('referencedBy')}>
       <ul className="ontology-object-list">
         {page.references.map(row => <li key={row.id} className="ontology-object-reference">
-          <span className="ontology-object-triple"><ReviewMark status={reviewStatus(row)} t={t}/>{summary(row, t)}</span>
+          <span className="ontology-object-triple"><ReviewMark status={reviewStatus(row)} t={t}/>{assertionText(row, t)}</span>
           <span className="ontology-object-actions">
             {page.identity === 'verified' && ends.filter(end => end.assertionId === row.id).map(end =>
-              <Button key={end.end} variant="ghost" disabled={busy} onClick={() => setUnlinking(end)}>{t('unlink')}</Button>)}
+              <Button key={end.end} variant="ghost" disabled={busy} aria-label={unlinkEndLabel(row, end.end, t)}
+                onClick={() => setUnlinking(end)}>{t('unlinkEnd', {end: endName(end.end, t)})}</Button>)}
             <ReviewActions assertionId={row.id} status={reviewStatus(row)} busy={busy} review={review} t={t}/>
           </span>
         </li>)}
@@ -108,10 +109,6 @@ function ObjectView({ page, objects, busy, review, align, unlink, openObject, op
     {unlinking && <ReasonDialog title={t('unlinkTitle')} busy={busy} t={t} onClose={() => setUnlinking(null)}
       onConfirm={reason => void unlink(unlinking.assertionId, unlinking.end, reason).then(done => { if (done) setUnlinking(null); })}/>}
   </ContentPane>;
-}
-
-function summary(row: Assertion, t: Translate) {
-  return `${row.subject.label} ${t(row.triple.predicate)} ${row.object.label}`;
 }
 
 function attributes(page: ObjectPage, openSource: (href: string) => void, t: Translate): MetadataItem[] {
@@ -159,12 +156,12 @@ function History({ page, t, locale }: { page: ObjectPage; t: Translate; locale: 
   const time = new Intl.DateTimeFormat(locale, {dateStyle: 'medium', timeStyle: 'short'});
   const subject = (record: ReviewRecord) => {
     const row = page.references.find(item => item.id === record.assertionId);
-    return row ? summary(row, t) : t('otherAssertion', {id: record.assertionId.slice(0, 8)});
+    return row ? assertionText(row, t) : t('otherAssertion', {id: record.assertionId.slice(0, 8)});
   };
   const verb = (record: ReviewRecord) => {
     const action = record.action;
-    if (action.kind === 'link') return t(action.created ? 'historyCreate' : 'historyMerge', {end: t(action.end === 'subject' ? 'subject' : 'objectEnd')});
-    if (action.kind === 'unlink') return t('historyUnlink', {end: t(action.end === 'subject' ? 'subject' : 'objectEnd')});
+    if (action.kind === 'link') return t(action.created ? 'historyCreate' : 'historyMerge', {end: endName(action.end, t)});
+    if (action.kind === 'unlink') return t('historyUnlink', {end: endName(action.end, t)});
     return t('history' + action.kind[0].toUpperCase() + action.kind.slice(1));
   };
   const legacy = page.references.filter(row => row.legacyDecision);
@@ -177,7 +174,7 @@ function History({ page, t, locale }: { page: ObjectPage; t: Translate; locale: 
       {record.invalid && <Feedback kind="warning" className="ontology-history-invalid">{t('historyInvalid', {error: record.invalid})}</Feedback>}
     </li>)}
     {legacy.map(row => <li key={'legacy:' + row.id}>
-      <span><em>{summary(row, t)}</em></span>
+      <span><em>{assertionText(row, t)}</em></span>
       <p className="ontology-muted">{t('historyLegacy', {decision: t(row.legacyDecision!)})}</p>
     </li>)}
   </ol>;
@@ -210,7 +207,7 @@ function AlignDialog({ page, objects, busy, onClose, onAlign, t }: {
           const next = new Set(prior);
           if (checked === true) next.add(id); else next.delete(id);
           return next;
-        })}/>{summary(row, t)} · {row.evidence.title}</label>;
+        })}/>{referenceEndText(row, end.end, t)} · {row.evidence.title}</label>;
       })}
     </fieldset>
     <RadioGroup value={mode} onValueChange={value => setMode(value as 'existing' | 'new')} aria-label={t('align')}>

@@ -1,6 +1,9 @@
 import { deepStrictEqual, strictEqual } from 'node:assert';
 import { test } from 'node:test';
-import { alignedObjectKey, objectPageKey, type Knowledge, type ObjectKey, type OntologyObject } from '../ui-src/ontology.ts';
+import {
+  alignedObjectKey, messages, objectPageKey, referenceEnds, referenceEndText, unlinkEndLabel,
+  type Assertion, type Endpoint, type Knowledge, type ObjectKey, type OntologyObject, type Translate,
+} from '../ui-src/ontology.ts';
 
 const dataset = 'ds-' + '1'.repeat(32);
 const owned = (id: string, app: string, kind: string, ownerId: string): OntologyObject =>
@@ -27,6 +30,21 @@ test('only a completed alignment opens its object page', () => {
   strictEqual(alignedObjectKey(fresh, [prior], null), null);
   deepStrictEqual(alignedObjectKey(existing, [prior], knowledge([prior])), {kind: 'object', id: 'obj-prior'});
   deepStrictEqual(alignedObjectKey(fresh, [prior], knowledge([prior, created])), {kind: 'object', id: 'obj-created'});
+});
+
+test('each end of a self-relation has its own align and unlink label', () => {
+  const t: Translate = (key, values = {}) => Object.entries(values)
+    .reduce((text, [name, value]) => text.replaceAll('{' + name + '}', String(value)), messages[key as keyof typeof messages].en);
+  const end: Endpoint = {key: {kind: 'object', id: 'obj-a'}, label: 'Measurements', conceptType: 'dataset', status: 'verified'};
+  const row: Assertion = {
+    id: 'loop', subject: end, object: end,
+    triple: {subject: 'Measurements', subjectType: 'dataset', predicate: 'compares_with', object: 'Measurements', objectType: 'dataset'},
+    evidence: {title: 'Paper', quote: 'Quote', source: {paperId: 'p', paperRevision: 'r', documentId: 'd', fileDigest: 'f', page: 1, startLine: 1, endLine: 1}},
+  };
+  deepStrictEqual(referenceEnds([row], end.key).map(item => referenceEndText(row, item.end, t)),
+    ['Measurements compares with Measurements · as subject', 'Measurements compares with Measurements · as object']);
+  deepStrictEqual(referenceEnds([row], end.key).map(item => unlinkEndLabel(row, item.end, t)),
+    ['Unlink subject: Measurements compares with Measurements', 'Unlink object: Measurements compares with Measurements']);
 });
 
 test('a page the person chose wins over the dataset location', () => {

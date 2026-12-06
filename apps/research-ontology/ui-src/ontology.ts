@@ -122,7 +122,9 @@ export const messages = {
   acceptTitle: { en: 'Accept assertion', zh: '接受断言' },
   rejectTitle: { en: 'Reject assertion', zh: '拒绝断言' },
   revertTitle: { en: 'Revert review decision', zh: '撤回审核决定' },
-  unlink: { en: 'Unlink', zh: '解除对齐' },
+  unlinkEnd: { en: 'Unlink {end}', zh: '解除{end}对齐' },
+  unlinkEndLabel: { en: 'Unlink {end}: {assertion}', zh: '解除{end}对齐：{assertion}' },
+  referenceEnd: { en: '{assertion} · as {end}', zh: '{assertion} · 作为{end}' },
   unlinkTitle: { en: 'Unlink from this object', zh: '解除与此对象的对齐' },
   align: { en: 'Align identity', zh: '对齐身份' },
   alignReferences: { en: 'References to align', zh: '要对齐的引用' },
@@ -190,6 +192,14 @@ export const reviewStatus = (row: Assertion): ReviewStatus => row.decision ?? 'n
 
 /** One stable node ID per aligned object or unresolved v1 name. A name is the Host key's exact type and label, never a normalized form. */
 export const keyId = (key: ObjectKey) => key.kind === 'object' ? 'object:' + key.id : 'label:' + JSON.stringify([key.conceptType, key.label]);
+
+export const assertionText = (row: Assertion, t: Translate) => `${row.subject.label} ${t(row.triple.predicate)} ${row.object.label}`;
+export const endName = (end: End, t: Translate) => t(end === 'subject' ? 'subject' : 'objectEnd');
+/** Names one end of one assertion, so both ends of a self-relation stay distinguishable. */
+export const referenceEndText = (row: Assertion, end: End, t: Translate) =>
+  t('referenceEnd', {assertion: assertionText(row, t), end: endName(end, t)});
+export const unlinkEndLabel = (row: Assertion, end: End, t: Translate) =>
+  t('unlinkEndLabel', {assertion: assertionText(row, t), end: endName(end, t)});
 
 /** The Host accepts at most this many references in one alignment. */
 export const MAX_ALIGNED_ENDS = 32;
