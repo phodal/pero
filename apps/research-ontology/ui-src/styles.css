@@ -253,7 +253,7 @@
 .ontology-nav h3 { margin: var(--pero-spacing-2); }
 .ontology-nav h3:not(:first-child) { margin-block-start: var(--pero-spacing-4); }
 .ontology-app .ontology-nav .ontology-nav-row[data-variant=ghost] { justify-content: flex-start; gap: var(--pero-spacing-2); text-align: start; }
-.ontology-schema-body { grid-column: 2 / -1; display: flex; flex-direction: column; }
+.ontology-schema-body { display: flex; flex-direction: column; }
 .ontology-schema-body .ontology-graph { flex: 1; }
 .ontology-schema-toolbar {
   display: flex;
@@ -263,6 +263,15 @@
   border-block-end: var(--pero-hairline);
 }
 .ontology-schema-toolbar .pero-ui-toggle-item { gap: var(--pero-spacing-1); }
+.ontology-schema-summary { margin-inline-start: auto; color: var(--pero-text-muted); font-size: var(--pero-font-caption); }
+.ontology-schema-details { display: grid; align-content: start; justify-items: start; gap: var(--pero-spacing-2); padding: var(--pero-spacing-4); overflow-wrap: anywhere; }
+.ontology-schema-facts { display: grid; gap: var(--pero-spacing-3); justify-self: stretch; margin: var(--pero-spacing-2) 0 0; padding-block-start: var(--pero-spacing-3); border-block-start: var(--pero-hairline); }
+.ontology-schema-facts > div { display: grid; gap: var(--pero-spacing-1); }
+.ontology-schema-facts dt { color: var(--pero-text-muted); font-size: var(--pero-font-caption); }
+.ontology-schema-facts dd { margin: 0; }
+.ontology-schema-facts code { font-size: var(--pero-font-caption); }
+.ontology-schema-rules { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.ontology-app .ontology-schema-rules .pero-ui-button[data-variant=link] { gap: var(--pero-spacing-1); height: auto; padding: 0; }
 .ontology-class-tags { display: flex; align-items: flex-start; flex-wrap: wrap; gap: var(--pero-spacing-1); }
 .ontology-rules { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .ontology-rules :is(th, td) { padding: var(--pero-spacing-3) var(--pero-spacing-4); border-block-end: var(--pero-hairline); text-align: start; }
