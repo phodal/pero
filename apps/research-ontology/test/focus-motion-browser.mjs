@@ -498,11 +498,26 @@ test('Back fades the ghost where the title was when its tag is gone, or panned o
   await expect(heading(page, 'Graph Transformer')).toBeFocused();
   await expect(page.locator('.ontology-shared')).toHaveCount(0);
   await watchGhost(page);
+  /* The tag is panned away in the very frame the ghost is first seen flying to it, so the flight has its far end and cannot land first. */
+  await page.evaluate(() => {
+    window.__panned = null;
+    let frames = 0;
+    const step = () => {
+      const ghost = document.querySelector('.ontology-shared');
+      if (ghost?.dataset.direction === 'back' && ghost.dataset.landing === 'fly') {
+        const box = ghost.getBoundingClientRect();
+        document.querySelector('[data-graph]')._cyreg.cy.panBy({ x: 4000, y: 0 });
+        window.__panned = { x: box.left, y: box.top, after: window.__ghost.length };
+      } else if ((frames += 1) < 300) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
   await page.getByRole('button', { name: '返回关系图' }).click();
-  await page.waitForFunction(() => document.querySelector('[data-graph]')?._cyreg?.cy.nodes().length > 0);
-  await page.locator('[data-graph]').evaluate(container => container._cyreg.cy.panBy({ x: 4000, y: 0 }));
-  const panned = await ghostFrames(page);
-  const fade = panned.findIndex(frame => frame.landing === 'fade');
-  assert.ok(fade >= 0 && panned.at(-1).opacity < 0.2, JSON.stringify(panned.map(frame => frame.landing)));
+  const panned = await ghostFrames(page), flying = await page.evaluate(() => window.__panned);
+  assert.ok(flying, 'the ghost was in the air toward the tag: ' + JSON.stringify(panned.map(frame => frame.landing)));
+  const later = panned.slice(flying.after), fade = later.findIndex(frame => frame.landing === 'fade');
+  assert.ok(fade >= 0 && later.slice(fade).every(frame => frame.landing === 'fade'), JSON.stringify(later.map(frame => frame.landing)));
+  assert.ok(Math.hypot(later[fade].x - flying.x, later[fade].y - flying.y) < 30, 'it fades from where it was flying: ' + JSON.stringify({ flying, fade: later[fade] }));
+  assert.ok(later.at(-1).opacity < 0.2);
   await expect(page.locator('.ontology-shared')).toHaveCount(0);
 });
