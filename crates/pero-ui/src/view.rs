@@ -933,9 +933,9 @@ impl Render for Workbench {
                                 )
                             })
                             .when(!expanded_mcp && dock, |el| {
-                                el.child(self.chat_dock(dock_span, narrow, window, cx))
+                                { let still = cx.reduce_motion(); let panel = self.chat_dock(dock_span, narrow, window, cx); el.child(self.entering("chat-dock-side-panel", true, still, panel)) }
                             })
-                            .when(!expanded_mcp && layout.chat == ChatPlacement::Fullscreen, |el| el.child(self.fullscreen_chat(cx)))
+                            .when(!expanded_mcp && layout.chat == ChatPlacement::Fullscreen, |el| { let still = cx.reduce_motion(); let page = self.fullscreen_chat(cx); el.child(self.entering("chat-dock-fullscreen", false, still, page)) })
                             .when(!expanded_mcp && layout.chat == ChatPlacement::Overlay, |el| {
                                 el.child(Self::above_embedded(&layout, self.chat_overlay(width - sidebar_width, window, cx)))
                             })

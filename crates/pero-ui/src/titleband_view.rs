@@ -452,7 +452,7 @@ impl Workbench {
             let label = self.t(if open { "sessions.hide_list" } else { "sessions.show_list" });
             keep_click(div()).flex_shrink_0().ml(px(pero_theme::SPACE_4)).child(
                 pero_theme::ghost_icon_button("sessions-list-toggle", pero_theme::Chrome::from_app(cx), cx)
-                    .icon(Icon::default().path("icons/message-circle.svg"))
+                    .icon(Icon::default().path("icons/layout-list.svg"))
                     .toggled(open)
                     .tooltip(label)
                     .accessibility_label(label)
@@ -633,7 +633,7 @@ impl Workbench {
                         }))
                         .into_any_element(),
                 ),
-                Action::ChatMenu { float, fullscreen } => painted.push(self.titleband_chat_menu(*float, *fullscreen, cx)),
+                Action::ChatMenu { float, fullscreen } => painted.push(self.titleband_chat_actions(*float, *fullscreen, cx)),
                 Action::App { id, label, icon } => {
                     let element_id = SharedString::from(format!("titleband-app-{id}"));
                     let id_owned = id.clone();
@@ -668,27 +668,36 @@ impl Workbench {
         painted
     }
 
-    fn titleband_chat_menu(&self, float: bool, fullscreen: bool, cx: &mut Context<Self>) -> AnyElement {
-        use crate::chat_dock::ChatDockEvent;
-        let mut entries = vec![Some(self.new_chat_entry())];
-        if float {
-            entries.push(Some((self.t("chat.float").into(), UiIcon::PanelBottom, |this, _, cx| {
-                this.apply_chat_dock(ChatDockEvent::ToggleSidePanel, cx);
-            })));
+    /// New chat and the session menu in one pill, then the buttons that move
+    /// the dock to its other forms.
+    fn titleband_chat_actions(&self, float: bool, fullscreen: bool, cx: &mut Context<Self>) -> AnyElement {
+        let mut entries = vec![];
+        if self.chat_started(cx) {
+            entries.push(Some(self.full_page_entry()));
+            entries.push(None);
         }
-        let (label, icon) = if fullscreen {
-            ("chat.exit_fullscreen", UiIcon::Minimize)
-        } else {
-            ("chat.fullscreen", UiIcon::Maximize)
-        };
-        entries.push(Some((self.t(label).into(), icon, |this, _, cx| {
-            this.apply_chat_dock(ChatDockEvent::ToggleFullscreen, cx);
-        })));
-        entries.push(None);
         entries.push(Some((self.t("chat.close_panel").into(), UiIcon::PanelRightClose, |this, _, cx| {
             this.set_chat_dock(false, cx);
         })));
-        self.chat_menu("titleband-chat-menu", entries, cx)
+        let mut group = vec![self.chat_actions("titleband-chat-new", "titleband-chat-menu", entries, cx)];
+        if float {
+            group.push(self.popup_button("titleband-chat-float", cx));
+        }
+        if fullscreen && !self.layout.narrow {
+            group.push(self.side_panel_button("titleband-chat-dock", cx));
+        }
+        group.push(self.fullscreen_button("titleband-chat-fullscreen", fullscreen, cx));
+        let frame = div().flex().items_center().gap(px(pero_theme::SPACE_4)).children(group);
+        if cx.reduce_motion() {
+            return frame.into_any_element();
+        }
+        frame
+            .with_animation(
+                if fullscreen { "titleband-chat-fullscreen-form" } else { "titleband-chat-docked-form" },
+                Animation::new(pero_theme::surface_motion()).with_easing(pero_theme::spring),
+                |frame, delta| frame.opacity(delta.clamp(0., 1.)),
+            )
+            .into_any_element()
     }
 
     fn retry_focused_app(&mut self, cx: &mut Context<Self>) {

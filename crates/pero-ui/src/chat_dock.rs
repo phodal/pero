@@ -46,7 +46,10 @@ pub(crate) enum ChatDockEvent {
     /// A sent prompt, a larger draft, a picker, an attention request, or the expand control.
     Expand,
     Shrink { started: bool },
-    ToggleSidePanel,
+    /// Dock beside the workbench from any open form, fullscreen included.
+    ShowSidePanel,
+    /// Float as the popup from any open form, fullscreen included.
+    ShowPopup,
     ToggleFullscreen,
     /// The selected conversation's resources opened or closed.
     Resources { open: bool },
@@ -120,13 +123,15 @@ impl ChatDock {
             ChatDockEvent::Shrink { started } if view == Popup => {
                 self.base = if started { TwoRow } else { SingleRow };
             }
-            ChatDockEvent::ToggleSidePanel if view == SidePanel => {
-                self.base = Popup;
-                self.preference = DockPreference::Overlay;
-            }
-            ChatDockEvent::ToggleSidePanel if view.overlay() => {
+            ChatDockEvent::ShowSidePanel if view.is_open() => {
                 self.base = SidePanel;
                 self.preference = DockPreference::Docked;
+                self.fullscreen = None;
+            }
+            ChatDockEvent::ShowPopup if view.is_open() => {
+                self.base = Popup;
+                self.preference = DockPreference::Overlay;
+                self.fullscreen = None;
             }
             ChatDockEvent::ToggleFullscreen if self.fullscreen.is_some() => self.fullscreen = None,
             ChatDockEvent::ToggleFullscreen if view.is_open() => {
@@ -175,11 +180,14 @@ mod tests {
             ("two rows expand back to the popup", Overlay, &[Open { started: true }, Shrink { started: true }, Expand], Popup),
             ("only a popup shrinks", Docked, &[Open { started: true }, Shrink { started: true }], SidePanel),
             ("expanding a popup changes nothing", Overlay, &[Open { started: true }, Expand], Popup),
-            ("a popup docks to the side", Overlay, &[Open { started: true }, ToggleSidePanel], SidePanel),
-            ("a composer docks to the side", Overlay, &[Open { started: false }, ToggleSidePanel], SidePanel),
-            ("the side panel floats again", Docked, &[Open { started: true }, ToggleSidePanel], Popup),
-            ("minimizing a side panel reopens it", Overlay, &[Open { started: true }, ToggleSidePanel, Minimize, Open { started: false }], SidePanel),
-            ("minimizing a popup reopens a popup", Docked, &[Open { started: true }, ToggleSidePanel, Minimize, Open { started: true }], Popup),
+            ("a popup docks to the side", Overlay, &[Open { started: true }, ShowSidePanel], SidePanel),
+            ("a composer docks to the side", Overlay, &[Open { started: false }, ShowSidePanel], SidePanel),
+            ("the side panel floats again", Docked, &[Open { started: true }, ShowPopup], Popup),
+            ("fullscreen docks to the side", Overlay, &[Open { started: true }, ToggleFullscreen, ShowSidePanel], SidePanel),
+            ("fullscreen floats as the popup", Docked, &[Open { started: true }, ToggleFullscreen, ShowPopup], Popup),
+            ("a minimized dock stays minimized", Overlay, &[ShowSidePanel, ShowPopup], Minimized),
+            ("minimizing a side panel reopens it", Overlay, &[Open { started: true }, ShowSidePanel, Minimize, Open { started: false }], SidePanel),
+            ("minimizing a popup reopens a popup", Docked, &[Open { started: true }, ShowPopup, Minimize, Open { started: true }], Popup),
             ("a popup enters fullscreen", Overlay, &[Open { started: true }, ToggleFullscreen], Fullscreen),
             ("fullscreen returns to the popup", Overlay, &[Open { started: true }, ToggleFullscreen, ToggleFullscreen], Popup),
             ("fullscreen returns to the side panel", Docked, &[Open { started: true }, ToggleFullscreen, Escape], SidePanel),

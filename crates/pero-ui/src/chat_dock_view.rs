@@ -119,7 +119,7 @@ impl Workbench {
         }
     }
 
-    fn dock_button(
+    pub(crate) fn dock_button(
         &self,
         id: &'static str,
         icon: UiIcon,
@@ -132,6 +132,7 @@ impl Workbench {
             .relative()
             .child(self.view_bounds.chat_dock.probe(id.into()))
             .when(id == "float-chat-close", |button| button.child(self.view_bounds.chat_close.probe(id.into())))
+            .when(id == "titleband-chat-new", |button| button.child(self.view_bounds.chat_new.probe("dock".into())))
             .icon(Icon::default().path(icon.path()))
             .tooltip(label)
             .accessibility_label(label)
@@ -146,7 +147,6 @@ impl Workbench {
         pero_theme::ghost_icon_button(id, pero_theme::Chrome::from_app(cx), cx)
             .relative()
             .child(self.view_bounds.chat_dock.probe(id.into()))
-            .when(id == "titleband-chat-menu", |button| button.child(self.view_bounds.chat_new.probe("dock".into())))
             .icon(Icon::default().path(UiIcon::Dots.path()))
             .tooltip(label)
             .accessibility_label(label)
@@ -166,6 +166,13 @@ impl Workbench {
             .into_any_element()
     }
 
+    pub(crate) fn full_page_entry(&self) -> ChatMenuEntry {
+        (self.t("chat.open_full_page").into(), UiIcon::ExternalLink, |this, _, cx| {
+            let index = this.chat.read(cx).active_chat;
+            this.focus_chat(index, ConversationTab::Chat, cx);
+        })
+    }
+
     pub(crate) fn new_chat_entry(&self) -> ChatMenuEntry {
         (self.t("chat.new").into(), UiIcon::Plus, |this, window, cx| {
             let composer = this.chat.read(cx).composer.clone();
@@ -174,28 +181,77 @@ impl Workbench {
         })
     }
 
+    /// New chat beside the session menu, grouped as one pill. Without menu
+    /// entries only the new chat button shows.
+    pub(crate) fn chat_actions(
+        &self,
+        new_id: &'static str,
+        menu_id: &'static str,
+        entries: Vec<Option<ChatMenuEntry>>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let (_, _, new_chat) = self.new_chat_entry();
+        let new = self.dock_button(new_id, UiIcon::Plus, "chat.new", move |this, window, cx| new_chat(this, window, cx), cx);
+        if entries.is_empty() {
+            return new;
+        }
+        let ui = pero_theme::UiAppearance::global(cx);
+        div()
+            .flex()
+            .items_center()
+            .flex_shrink_0()
+            .rounded(px(pero_theme::RADIUS_PANEL))
+            .border_1()
+            .border_color(ui.palette.border)
+            .child(new)
+            .child(self.chat_menu(menu_id, entries, cx))
+            .into_any_element()
+    }
+
+    pub(crate) fn side_panel_button(&self, id: &'static str, cx: &mut Context<Self>) -> AnyElement {
+        self.dock_button(id, UiIcon::PanelRightOpen, "chat.dock", |this, _, cx| {
+            this.apply_chat_dock(ChatDockEvent::ShowSidePanel, cx);
+        }, cx)
+    }
+
+    pub(crate) fn popup_button(&self, id: &'static str, cx: &mut Context<Self>) -> AnyElement {
+        self.dock_button(id, UiIcon::PanelBottom, "chat.float", |this, _, cx| {
+            this.apply_chat_dock(ChatDockEvent::ShowPopup, cx);
+        }, cx)
+    }
+
+    pub(crate) fn fullscreen_button(&self, id: &'static str, exit: bool, cx: &mut Context<Self>) -> AnyElement {
+        let (icon, label) = if exit { (UiIcon::Minimize, "chat.exit_fullscreen") } else { (UiIcon::Maximize, "chat.fullscreen") };
+        self.dock_button(id, icon, label, |this, _, cx| {
+            this.apply_chat_dock(ChatDockEvent::ToggleFullscreen, cx);
+        }, cx)
+    }
+
+    /// Fade and slide a form in when it appears. Reduced motion shows it at once.
+    pub(crate) fn entering(&self, key: &'static str, side: bool, reduce_motion: bool, element: impl IntoElement) -> AnyElement {
+        let frame = div().flex().when(side, |el| el.h_full().flex_shrink_0()).when(!side, |el| el.flex_1().min_w_0().min_h_0().h_full()).relative().child(element);
+        if reduce_motion {
+            return frame.into_any_element();
+        }
+        frame
+            .with_animation(
+                key,
+                Animation::new(pero_theme::surface_motion()).with_easing(pero_theme::spring),
+                move |frame, delta| {
+                    let frame = frame.opacity(delta.clamp(0., 1.));
+                    if side { frame.left(px((1. - delta) * 24.)) } else { frame.top(px((1. - delta) * 12.)) }
+                },
+            )
+            .into_any_element()
+    }
+
     fn dock_controls(&self, dock: ChatDockView, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let started = self.chat_started(cx);
-        let mut entries = vec![Some(self.new_chat_entry())];
-        if self.chat.read(cx).active_chat.is_some() {
-            entries.push(Some((self.t("artifacts.title").into(), UiIcon::Columns2, |this, _, cx| {
-                this.chat.update(cx, |chat, cx| chat.open_resources(cx));
-            })));
-        }
-        if !self.layout.narrow {
-            entries.push(Some((self.t("chat.dock").into(), UiIcon::PanelRightOpen, |this, _, cx| {
-                this.apply_chat_dock(ChatDockEvent::ToggleSidePanel, cx);
-            })));
-        }
-        entries.push(Some((self.t("chat.fullscreen").into(), UiIcon::Maximize, |this, _, cx| {
-            this.apply_chat_dock(ChatDockEvent::ToggleFullscreen, cx);
-        })));
-        if started {
-            entries.push(Some((self.t("chat.open_full_page").into(), UiIcon::ExternalLink, |this, _, cx| {
-                let index = this.chat.read(cx).active_chat;
-                this.focus_chat(index, ConversationTab::Chat, cx);
-            })));
-        }
+        let has_chat = self.chat.read(cx).active_chat.is_some();
+        let full_page = self.full_page_entry();
+        let artifacts: ChatMenuEntry = (self.t("artifacts.title").into(), UiIcon::Columns2, |this, _, cx| {
+            this.chat.update(cx, |chat, cx| chat.open_resources(cx));
+        });
         let toggle = if dock == ChatDockView::Popup {
             self.dock_button("float-chat-expand", UiIcon::ChevronDown, "chat.hide_messages", move |this, _, cx| {
                 this.apply_chat_dock(ChatDockEvent::Shrink { started }, cx);
@@ -205,21 +261,46 @@ impl Workbench {
                 this.apply_chat_dock(ChatDockEvent::Expand, cx);
             }, cx)
         };
-        // One composer row only has room for two controls, so minimize joins the menu.
+        // One composer row only has room for two controls, so the rest join the menu.
         if dock == ChatDockView::SingleRow {
+            let mut entries = vec![Some(self.new_chat_entry())];
+            if has_chat {
+                entries.push(Some(artifacts));
+            }
+            if !self.layout.narrow {
+                entries.push(Some((self.t("chat.dock").into(), UiIcon::PanelRightOpen, |this, _, cx| {
+                    this.apply_chat_dock(ChatDockEvent::ShowSidePanel, cx);
+                })));
+            }
+            entries.push(Some((self.t("chat.fullscreen").into(), UiIcon::Maximize, |this, _, cx| {
+                this.apply_chat_dock(ChatDockEvent::ToggleFullscreen, cx);
+            })));
+            if started {
+                entries.push(Some(full_page));
+            }
             entries.push(None);
             entries.push(Some((self.t("chat.close_panel").into(), UiIcon::Minus, |this, _, cx| {
                 this.apply_chat_dock(ChatDockEvent::Minimize, cx);
             })));
             return vec![toggle, self.chat_menu("chat-dock-menu", entries, cx)];
         }
-        vec![
-            self.chat_menu("chat-dock-menu", entries, cx),
-            toggle,
-            self.dock_button("float-chat-close", UiIcon::Minus, "chat.close_panel", |this, _, cx| {
-                this.apply_chat_dock(ChatDockEvent::Minimize, cx);
-            }, cx),
-        ]
+        let mut entries = vec![];
+        if has_chat {
+            entries.push(Some(artifacts));
+        }
+        if started {
+            entries.push(Some(full_page));
+        }
+        let mut controls = vec![self.chat_actions("float-chat-new", "chat-dock-menu", entries, cx)];
+        if !self.layout.narrow {
+            controls.push(self.side_panel_button("float-chat-dock", cx));
+        }
+        controls.push(self.fullscreen_button("float-chat-fullscreen", false, cx));
+        controls.push(toggle);
+        controls.push(self.dock_button("float-chat-close", UiIcon::Minus, "chat.close_panel", |this, _, cx| {
+            this.apply_chat_dock(ChatDockEvent::Minimize, cx);
+        }, cx));
+        controls
     }
 
     fn dock_header(&self, dock: ChatDockView, cx: &mut Context<Self>) -> impl IntoElement {

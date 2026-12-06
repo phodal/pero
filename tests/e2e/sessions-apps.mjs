@@ -100,20 +100,14 @@ try {
   await expect.poll(async () => (await state()).chatDockView).toBe('SingleRow');
   await clickDock('float-chat-expand');
   await expect.poll(async () => (await state()).floatingChatExpanded).toBe(true);
-  // The popup menu lists new chat, artifacts, then the side panel.
-  await clickDock('chat-dock-menu');
-  for (let step = 0; step < 3; step++) await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Enter');
+  await clickDock('float-chat-dock');
   await expect.poll(async () => (await state()).floatingChat).toBe(false);
   const beforeDockNew = await state();
   const oldDockChat = beforeDockNew.chats[beforeDockNew.activeChat];
   expect(beforeDockNew.scope).toEqual({ app: name, panel: 'main' });
   await expect.poll(async () => (await state()).chatNewButtonBounds?.width ?? 0).toBeGreaterThan(0);
-  // New chat is the first entry of the docked session menu.
   const bounds = (await state()).chatNewButtonBounds;
   await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Enter');
   await expect.poll(async () => {
     const current = await state();
     const selected = current.chats[current.activeChat];
