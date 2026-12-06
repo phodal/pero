@@ -47,7 +47,9 @@ function hex(value: string) {
   return context.fillStyle;
 }
 
+/** A viewport animation still in flight would overwrite the fit on its next frame, so the fit stops it first. */
 function fit(graph: Core) {
+  graph.stop(true);
   graph.fit(graph.elements().not('.dimmed'), Math.min(48, graph.width() * 0.07, graph.height() * 0.08));
   if (graph.zoom() > maxFitZoom) {
     graph.zoom({level: maxFitZoom, renderedPosition: {x: graph.width() / 2, y: graph.height() / 2}});

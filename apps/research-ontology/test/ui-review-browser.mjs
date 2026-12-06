@@ -540,6 +540,53 @@ test('without WebGL2 the zoom controls keep the CSS glass and still zoom', async
   assert.deepEqual(consoleErrors.filter(text => !/favicon|Failed to load resource/.test(text)), []);
 });
 
+const viewport = page => page.locator('[data-graph]').evaluate(node => {
+  const cy = node._cyreg.cy, { x, y } = cy.pan();
+  return { zoom: +cy.zoom().toFixed(6), pan: { x: +x.toFixed(3), y: +y.toFixed(3) }, animated: cy.animated() };
+});
+
+test('a fit wins over a zoom spring still in flight, from the Fit button and from a resize', async t => {
+  const { page } = await open(t, { clock: true });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const controls = page.locator('.ontology-view-controls'), fitButton = controls.getByRole('button', { name: '适应画布' });
+  await expect(controls).toHaveAttribute('data-optics', 'glass');
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 50));
+  const zoomInFlight = async () => {
+    await controls.getByRole('button', { name: '放大' }).click();
+    await page.clock.runFor(120);
+    assert.equal((await viewport(page)).animated, true, 'the 420 ms zoom spring is still running');
+  };
+  const fitted = async () => { await fitButton.click(); await page.clock.runFor(100); return viewport(page); };
+  /* The load's style transitions shift the bounding box by about a pixel, so the reference fit waits for them. */
+  await page.clock.runFor(1000);
+  const fit = await fitted();
+  assert.equal(fit.animated, false);
+
+  await zoomInFlight();
+  await fitButton.click();
+  await page.clock.runFor(1000);
+  assert.deepEqual(await viewport(page), fit);
+
+  await zoomInFlight();
+  /* Resize observers run in creation order, so this one reads the canvas right after the App's resize fit. */
+  await page.locator('[data-graph]').evaluate(node => {
+    window.__afterResizeFit = new Promise(done => {
+      const width = node.clientWidth, observer = new ResizeObserver(() => {
+        if (node.clientWidth === width) return;
+        observer.disconnect();
+        done(node._cyreg.cy.animated());
+      });
+      observer.observe(node);
+    });
+  });
+  await page.setViewportSize({ width: 1180, height: 740 });
+  assert.equal(await page.evaluate(() => window.__afterResizeFit), false, 'the resize fit stopped the zoom spring');
+  await page.clock.runFor(1000);
+  const resized = await viewport(page);
+  assert.notDeepEqual(resized, fit);
+  assert.deepEqual(resized, await fitted());
+});
+
 test('the lens loops after five idle seconds, yields to the pointer, and holds still under a dialog, a hidden page or reduced motion', async t => {
   const { page } = await open(t, { clock: true });
   const controls = page.locator('.ontology-view-controls');
