@@ -126,3 +126,38 @@ an empty focused composer, and Artifacts opened its resource picker and
 tab. Collapsing and reopening the dock restored the selected Artifacts
 tab while the Paper view stayed open. Dark theme, narrow windows, Electron
 runtime, and screen-reader navigation were outside this check.
+
+## ChatDock forms (2026-12-06)
+
+The Workbench ChatDock follows the AiWorkforce six-form model. A workbench
+starts from the bottom button, which opens one composer row. The row expands
+into the popup, and the popup shrinks back to two rows with a title and
+status header. The side panel and fullscreen are chosen from one session
+menu, which the floating forms and the title bar share. Fullscreen entered
+for an artifact returns to the earlier form when the artifact closes; Esc
+leaves fullscreen. Open full page navigates to the session page. Every form
+paints the same `ChatPanel`, so the draft and conversation are retained.
+`ChatDock::apply` owns the transitions, and `ChatDock::effective` chooses the
+painted form for the viewport. The side panel falls back to the popup at
+narrow widths. Surfaces enter with spring motion and a two-layer floating
+shadow and keep the DESIGN tokens.
+
+The title bar keeps one session menu and the panel toggle. The tab switcher
+appears only when tabs overflow. GPUI Fast composites native web views
+between the Workbench's base surface and its deferred overlays. While a native
+App or Web page shows, the floating forms and the bottom button are deferred
+onto the overlay surface, so they stay below dialogs, menus and tooltips.
+
+At `ff34ffaef`, the macOS debug build passed 101 `pero-ui` library tests,
+the Wasm compile check, and `npm run check`. In the light-theme Native
+preview over the Data App, the bottom button, the 100px single row, the
+popup with its tooltip, and the popup's session menu painted above the
+native page and took input. Earlier in the same preview, the title bar menu
+listed new chat, float, fullscreen, and close. The tab switcher was absent
+while tabs fit. `tests/e2e/workbench-floating.mjs` and
+`tests/e2e/sessions-apps.mjs` drive the forms through the session menu. The
+floating run stops where the virtual-cell App needs its Python environment,
+so the Electron runtime has no end-to-end acceptance yet. Pero has no
+report-workbench concept, so two rows appear only after shrinking the popup.
+Dark theme, Electron Web frames, Linux composition, and screen-reader
+navigation were outside this check.
