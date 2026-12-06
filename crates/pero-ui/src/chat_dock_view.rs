@@ -20,7 +20,7 @@ use pero_chat_ui::session_state::SessionState;
 pub(crate) type ChatMenuEntry = (String, UiIcon, fn(&mut Workbench, &mut Window, &mut Context<Workbench>));
 
 /// Height of the composer row in a floating form before draft growth.
-const COMPOSER_ROW: f32 = 100.;
+const COMPOSER_ROW: f32 = 56.;
 const DOCK_HEADER: f32 = 36.;
 const POPUP_MAX_HEIGHT: f32 = 560.;
 const FLOAT_MAX_WIDTH: f32 = 600.;
@@ -177,6 +177,11 @@ impl Workbench {
     fn dock_controls(&self, dock: ChatDockView, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let started = self.chat_started(cx);
         let mut entries = vec![Some(self.new_chat_entry())];
+        if self.chat.read(cx).active_chat.is_some() {
+            entries.push(Some((self.t("artifacts.title").into(), UiIcon::Columns2, |this, _, cx| {
+                this.chat.update(cx, |chat, cx| chat.open_resources(cx));
+            })));
+        }
         if !self.layout.narrow {
             entries.push(Some((self.t("chat.dock").into(), UiIcon::PanelRightOpen, |this, _, cx| {
                 this.apply_chat_dock(ChatDockEvent::ToggleSidePanel, cx);
@@ -280,7 +285,8 @@ impl Workbench {
             _ => composer,
         }
         .min(f32::from(window.viewport_size().height) - 100.)
-        .max(composer.min(100.));
+        .max(composer.min(COMPOSER_ROW));
+        let pill = dock == ChatDockView::SingleRow && height <= COMPOSER_ROW;
         let covered_note = cfg!(target_family = "wasm")
             && dock == ChatDockView::Popup
             && matches!(self.navigation.current(), Some(WorkspaceItem::App { .. }));
@@ -295,7 +301,7 @@ impl Workbench {
             .bg(surface)
             .border_1()
             .border_color(border)
-            .rounded(px(pero_theme::RADIUS_PANEL))
+            .rounded(px(if pill { height / 2. } else { pero_theme::RADIUS_PANEL }))
             .shadow(pero_theme::floating_shadow(focus, dark))
             .overflow_hidden()
             .map(|el| {
@@ -305,10 +311,10 @@ impl Workbench {
                         .child(
                             div()
                                 .flex()
-                                .flex_col()
-                                .justify_center()
+                                .items_center()
+                                .flex_shrink_0()
                                 .gap(px(pero_theme::SPACE_4))
-                                .px(px(pero_theme::SPACE_4))
+                                .pr(px(pero_theme::SPACE_8))
                                 .children(self.dock_controls(dock, cx)),
                         )
                 } else {

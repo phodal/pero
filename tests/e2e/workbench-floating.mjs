@@ -203,7 +203,7 @@ try {
   await expect.poll(() => page.locator('iframe[title="virtual-cell"]').getAttribute('data-pero-chat-covered')).toBe('true');
   await screenshot('floating-popup');
   // Fullscreen replaces the App; Esc returns to the popup.
-  await chooseDockMenu(3);
+  await chooseDockMenu(4);
   await expect.poll(async () => (await state()).chatPlacement).toBe('Fullscreen');
   await screenshot('floating-fullscreen');
   await clickComposer();

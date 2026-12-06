@@ -271,7 +271,7 @@ impl ChatPanel {
             })
             .font_weight(FontWeight::NORMAL)
             .pt(px(pero_theme::SPACE_4))
-            .pb(px(pero_theme::SPACE_8))
+            .pb(px(if self.compact { pero_theme::SPACE_4 } else { pero_theme::SPACE_8 }))
             .capture_action(cx.listener(|this, action: &Enter, window, cx| {
                 if action.shift || !this.composer_action("enter", window, cx) {
                     cx.propagate();
@@ -395,6 +395,8 @@ impl ChatPanel {
             .children(compact_attachments)
             .child(
                 W::composer_field(inline, focused, cx)
+                    // The floating dock surface is the compact composer's frame.
+                    .when(self.compact, |el| el.border_color(gpui_kit::transparent_black()))
                     .when(inline, |el| {
                         el.flex().items_center().gap(px(pero_theme::SPACE_8))
                     })

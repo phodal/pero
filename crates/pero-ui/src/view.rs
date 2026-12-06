@@ -452,8 +452,9 @@ impl Render for Workbench {
         }
         #[cfg(not(target_family = "wasm"))]
         let app_window_modal = self.native_window_modal(cx);
-        let external_resource_navigation =
-            self.project_agent_active() || self.conversation_resources_in_titleband();
+        let external_resource_navigation = self.project_agent_active()
+            || self.conversation_resources_in_titleband()
+            || layout.chat == ChatPlacement::Overlay;
         self.chat.update(cx,|chat,cx| {
             #[cfg(not(target_family = "wasm"))]
             let covered = covered || app_window_modal.is_some();

@@ -226,14 +226,25 @@ impl ChatPanel {
             .on_click(cx.listener(move |this, _, _, cx| {
                 if active {
                     this.close_resource_pane(cx);
-                } else if this.tabbed_resources() {
-                    this.open_panel_launcher(&thread, cx);
                 } else {
-                    this.open_resource_tab(ResourceTab::Artifacts, cx);
+                    this.open_resources(cx);
                 }
             }))
             .into_any_element(),
         )
+    }
+
+    /// Open the selected conversation's resources: the launcher when resources
+    /// are tabbed, otherwise its artifacts.
+    pub fn open_resources(&mut self, cx: &mut Context<Self>) {
+        let Some(thread) = self.active_chat.and_then(|index| self.chats.get(index)).map(|chat| chat.id.clone()) else {
+            return;
+        };
+        if self.tabbed_resources() {
+            self.open_panel_launcher(&thread, cx);
+        } else {
+            self.open_resource_tab(ResourceTab::Artifacts, cx);
+        }
     }
 
     pub fn resource_column_toolbar(&self, width: f32, cx: &mut Context<Self>) -> AnyElement {
