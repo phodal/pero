@@ -159,9 +159,9 @@
 .ontology-legend ul { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pero-spacing-1) var(--pero-spacing-3); margin: 0; padding: 0; list-style: none; }
 .ontology-legend li { display: inline-flex; align-items: center; gap: 6px; }
 .ontology-legend .ontology-glyph { width: 16px; height: 16px; }
-.ontology-legend-node { width: 18px; height: 10px; border: 1.5px solid var(--pero-text-muted); border-radius: 999px; }
+.ontology-legend-node { width: 20px; height: 12px; border: 2px solid color-mix(in oklab, var(--pero-text-muted) 60%, var(--pero-text)); border-radius: 999px; }
 .ontology-legend-node[data-identity=candidate] { border: 2px dashed var(--pero-warning); }
-.ontology-legend-node[data-identity=unaligned] { border-style: dotted; }
+.ontology-legend-node[data-identity=unaligned] { border: 2px dotted var(--pero-text-muted); }
 .ontology-legend-edge { width: 20px; border-block-start: 1.5px solid var(--pero-text-muted); }
 .ontology-legend-edge[data-rejected] { border-block-start-style: dashed; }
 .ontology-view-controls {

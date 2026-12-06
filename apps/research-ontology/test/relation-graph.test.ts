@@ -1,7 +1,9 @@
 import { deepStrictEqual, strictEqual } from 'node:assert';
 import { test } from 'node:test';
-import { newerKnowledge, referenceEnds, type Assertion, type Endpoint, type Knowledge, type Triple } from '../ui-src/ontology.ts';
-import { instanceGraph, schemaGraph } from '../ui-src/relation-graph.ts';
+import {
+  messages, newerKnowledge, referenceEnds, type Assertion, type Endpoint, type Knowledge, type Translate, type Triple,
+} from '../ui-src/ontology.ts';
+import { instanceGraph, schemaGraph, tagLabels } from '../ui-src/relation-graph.ts';
 
 const triple: Triple = {subject: 'A', subjectType: 'method', predicate: 'uses', object: 'B', objectType: 'method'};
 const unresolved = (label: string, conceptType: string): Endpoint =>
@@ -73,6 +75,25 @@ test('an older snapshot cannot erase a completed review', () => {
   strictEqual(newerKnowledge(previous, reverted), reverted);
   const other = {...stale, project: {id: 'other', title: 'Other Project'}};
   strictEqual(newerKnowledge(previous, other), other);
+});
+
+test('a tag qualifies its name only when it could be taken for another object', () => {
+  const translate = (locale: 'en' | 'zh'): Translate => (key, values = {}) => Object.entries(values)
+    .reduce((text, [name, value]) => text.replaceAll('{' + name + '}', String(value)), messages[key as keyof typeof messages][locale]);
+  const nodes = [
+    {id: 'verified', label: 'Measurements', kind: 'dataset', identity: 'verified'},
+    {id: 'candidate', label: 'Measurements', kind: 'dataset', identity: 'candidate'},
+    {id: 'lone candidate', label: 'QM9', kind: 'dataset', identity: 'candidate'},
+    {id: 'shared', label: 'MAE', kind: 'metric', identity: 'unaligned'},
+    {id: 'shared too', label: 'MAE', kind: 'result', identity: 'unaligned'},
+    {id: 'lone', label: 'Random Forest', kind: 'method', identity: 'unaligned'},
+    {id: 'class', label: 'Method', kind: 'method'},
+  ] as const;
+  const rows: ['en' | 'zh', string[]][] = [
+    ['en', ['Measurements', 'Measurements (same name)', 'QM9 (same name)', 'MAE (unaligned)', 'MAE (unaligned)', 'Random Forest', 'Method']],
+    ['zh', ['Measurements', 'Measurements（同名）', 'QM9（同名）', 'MAE（未对齐）', 'MAE（未对齐）', 'Random Forest', 'Method']],
+  ];
+  for (const [locale, labels] of rows) deepStrictEqual([...tagLabels([...nodes], translate(locale)).values()], labels, locale);
 });
 
 test('same-type schema relations only connect each class to itself', () => {

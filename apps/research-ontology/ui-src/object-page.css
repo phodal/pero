@@ -33,8 +33,9 @@
 }
 .ontology-tag > svg { flex: none; color: color-mix(in oklab, var(--ontology-kind) 85%, var(--pero-text)); }
 .ontology-tag > span { min-width: 0; overflow-wrap: anywhere; }
-.ontology-tag[data-identity=candidate] { border-style: dashed; border-color: var(--pero-warning); }
-.ontology-tag[data-identity=unaligned] { border-style: dotted; }
+.ontology-tag[data-identity=verified] { border-width: 2px; border-color: color-mix(in oklab, var(--ontology-kind) 70%, var(--pero-text)); }
+.ontology-tag[data-identity=candidate] { border-width: 2px; border-style: dashed; border-color: var(--pero-warning); }
+.ontology-tag[data-identity=unaligned] { border-width: 2px; border-style: dotted; }
 .ontology-tag[data-size=lg] { gap: 8px; padding: 8px 18px 8px 14px; font-size: var(--pero-font-heading); }
 
 .ontology-app .ontology-badge { gap: 4px; white-space: nowrap; }

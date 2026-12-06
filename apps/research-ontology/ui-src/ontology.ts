@@ -97,6 +97,8 @@ export const messages = {
   verified: { en: 'Verified identity', zh: '已核实身份' },
   candidate: { en: 'Same-name candidate', zh: '同名候选' },
   unaligned: { en: 'Unaligned', zh: '未对齐' },
+  candidateTag: { en: '{name} (same name)', zh: '{name}（同名）' },
+  unalignedTag: { en: '{name} (unaligned)', zh: '{name}（未对齐）' },
   keyProperties: { en: 'Key properties', zh: '关键属性' },
   assertions: { en: 'Assertions', zh: '断言' },
   papers: { en: 'Papers', zh: '论文' },

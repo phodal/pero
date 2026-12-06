@@ -4,7 +4,7 @@ import { useAppContext } from '@pero/app-sdk';
 import { Icon, IconButton } from '@pero/app-sdk/ui';
 import { claimRanks, layeredLayout, schemaColumns, segmentPlacement, type Box } from './graph-layout';
 import type { Translate } from './ontology';
-import type { GraphData } from './relation-graph';
+import { tagLabels, type GraphData } from './relation-graph';
 import { conceptIcons, TypeGlyph } from './status';
 
 const maxFitZoom = 1.2;
@@ -101,16 +101,19 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
           'background-position-x': metrics.padX, 'background-position-y': '50%',
           'outline-width': 0, 'outline-offset': 3, 'outline-color': accent,
         }},
-        ...kindOrder.map((kind, index) => {
+        ...kindOrder.flatMap((kind, index) => {
           const hue = color('--ontology-' + kind);
-          return {selector: "node[kind='" + kind + "']", style: {
-            'background-color': mix(hue, surface, dark ? 0.24 : 0.12), 'border-color': hue, 'background-image': images[index],
-          }};
+          return [
+            {selector: "node[kind='" + kind + "']", style: {
+              'background-color': mix(hue, surface, dark ? 0.24 : 0.12), 'border-color': hue, 'background-image': images[index],
+            }},
+            {selector: "node[kind='" + kind + "'][identity='verified']", style: {'border-color': mix(hue, text, dark ? 0.8 : 0.68)}},
+          ];
         }),
-        ...(mode === 'schema' ? [] : [
-          {selector: "node[identity='candidate']", style: {'border-style': 'dashed', 'border-dash-pattern': [5, 3], 'border-color': warning, 'border-width': 2}},
-          {selector: "node[identity='unaligned']", style: {'border-style': 'dashed', 'border-dash-pattern': [1.5, 2.5]}},
-        ]),
+        /* Identity is the ring: solid and strong once verified, amber dashes for a same-name candidate, round dots for an unaligned name. */
+        {selector: "node[identity='verified']", style: {'border-width': 2.5}},
+        {selector: "node[identity='candidate']", style: {'border-style': 'dashed', 'border-dash-pattern': [6, 3.5], 'border-color': warning, 'border-width': 2.5}},
+        {selector: "node[identity='unaligned']", style: {'border-style': 'dashed', 'border-dash-pattern': [0.01, 4.5], 'border-cap': 'round', 'border-width': 2.25}},
         {selector: 'edge', style: {
           width: 1.25, 'curve-style': 'bezier', 'line-color': line, 'target-arrow-shape': 'triangle', 'target-arrow-color': line,
           'arrow-scale': 0.8, 'source-distance-from-node': 2, 'target-distance-from-node': 2,
@@ -177,12 +180,13 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
     const cy = graph.current;
     if (!cy || !element.current) return;
     const family = getComputedStyle(element.current).fontFamily;
-    const boxes = new Map(data.nodes.map(node => [node.id, tagBox(node.label, family, metrics)]));
+    const labels = tagLabels(data.nodes, t);
+    const boxes = new Map(data.nodes.map(node => [node.id, tagBox(labels.get(node.id)!, family, metrics)]));
     const showEdgeLabels = mode === 'schema'
       ? new Set(data.edges.map(edge => edge.predicate)).size > 1 && data.edges.length <= 12
       : data.edges.length <= 8;
     const elements: ElementDefinition[] = [
-      ...data.nodes.map(node => ({data: {...node, ...boxes.get(node.id)}})),
+      ...data.nodes.map(node => ({data: {...node, label: labels.get(node.id), ...boxes.get(node.id)}})),
       ...data.edges.map(({id, source, target, predicate, evidenceCount, rejected}) => ({data: {
         id, source, target, label: evidenceCount && evidenceCount > 1 ? t('graphEdgeLabel', {predicate: t(predicate), count: evidenceCount}) : t(predicate),
         ...(rejected ? {rejected: true} : {}), ...(showEdgeLabels ? {labelVisible: true} : {}),

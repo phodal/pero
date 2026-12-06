@@ -1,6 +1,6 @@
 import { keyId, reviewStatus, type Assertion, type Endpoint, type IdentityStatus, type ObjectKey, type Ontology, type ReviewStatus, type Translate } from './ontology.ts';
 
-export type GraphNode = { id: string; label: string; kind: string };
+export type GraphNode = { id: string; label: string; kind: string; identity?: IdentityStatus };
 export type EntityNode = GraphNode & { key: ObjectKey; identity: IdentityStatus };
 export type GraphEdge = { id: string; source: string; target: string; predicate: string; evidenceCount?: number; rejected?: boolean };
 export type GraphData = { nodes: GraphNode[]; edges: GraphEdge[] };
@@ -32,6 +32,18 @@ export function instanceGraph(assertions: Assertion[]): { nodes: EntityNode[]; e
     }
   }
   return {nodes: [...nodes.values()], edges: [...edges.values()]};
+}
+
+/**
+ * The name each tag shows. A same-name candidate always says so; an unaligned name says so when
+ * another tag shows the same name, so it never reads as the object beside it. A verified object
+ * shows its bare name; its ring carries the rest.
+ */
+export function tagLabels(nodes: GraphNode[], t: Translate): Map<string, string> {
+  const shown = new Map<string, number>();
+  for (const node of nodes) shown.set(node.label, (shown.get(node.label) ?? 0) + 1);
+  return new Map(nodes.map(node => [node.id, node.identity === 'candidate' || node.identity === 'unaligned' && shown.get(node.label)! > 1
+    ? t(node.identity + 'Tag', {name: node.label}) : node.label]));
 }
 
 export function schemaGraph(ontology: Ontology, t: Translate, activeClass?: string, activeProperty?: string): GraphData {
