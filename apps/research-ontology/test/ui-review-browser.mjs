@@ -1,7 +1,7 @@
 /** Real Research Ontology + SDK DOM; the fake is only the `/host/project-ontology` seam and the parent's messages. */
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { build } from 'esbuild';
@@ -30,16 +30,22 @@ before(async () => {
 });
 after(async () => { await browser?.close(); if (directory) await rm(directory, { recursive: true, force: true }); });
 
-/** Opens the App as the Desktop does: an appearance context, then a Project (and optionally dataset) location. */
-async function open(t, { location = 'project/' + PROJECT_ID, locale = 'zh-CN', dark = false, host = ontologyHost(), waitForData = true } = {}) {
-  const errors = [];
+/**
+ * Opens the App as the Desktop does: an appearance context, then a Project (and optionally dataset) location.
+ * `clock` installs Playwright's fake timers (frames included) instead of only fixing the date; `init` runs before the App.
+ */
+async function open(t, { location = 'project/' + PROJECT_ID, locale = 'zh-CN', dark = false, host = ontologyHost(), waitForData = true, clock = false, init, scale = 1, touch = false } = {}) {
+  const errors = [], consoleErrors = [];
   const server = await serveOntology({ bundle, css, host });
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale, timezoneId: 'Asia/Shanghai' });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: scale, locale, timezoneId: 'Asia/Shanghai', hasTouch: touch });
   const page = await context.newPage();
   page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()); });
   t.after(async () => { await context.close(); await server.close(); assert.deepEqual(errors, []); });
-  await page.clock.setFixedTime(NOW);
+  if (clock) await page.clock.install({ time: NOW });
+  else await page.clock.setFixedTime(NOW);
   await page.addInitScript({ content: themes });
+  if (init) await page.addInitScript({ content: init });
   await page.goto(server.url);
   await expect(page.locator('.ontology-app')).toBeVisible();
   const post = message => page.evaluate(message => window.postMessage(message, '*'), message);
@@ -57,7 +63,7 @@ async function open(t, { location = 'project/' + PROJECT_ID, locale = 'zh-CN', d
    * Cytoscape paints on animation frames, so a capture waits until every canvas has taken the current stage colour
    * (a theme change restyles it asynchronously) and its style transitions have finished, then two frames.
    */
-  const shot = async name => {
+  const shot = async (name, options = {}) => {
     await page.waitForFunction(() => [...document.querySelectorAll('[data-graph]')].every(node => {
       const cy = node._cyreg?.cy;
       if (!cy) throw new Error('No cytoscape instance on a mounted [data-graph]; the capture cannot wait for the canvas');
@@ -67,9 +73,9 @@ async function open(t, { location = 'project/' + PROJECT_ID, locale = 'zh-CN', d
       return cy.nodes().every(item => normal(item.style('background-color')) === stage) && !cy.elements().some(item => item.animated());
     }));
     await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-    await page.screenshot({ path: resolve(screenshots, name), animations: 'disabled' });
+    await page.screenshot({ path: resolve(screenshots, name), animations: 'disabled', ...options });
   };
-  return { page, host, post, appearance, theme, shot };
+  return { page, host, post, appearance, theme, shot, consoleErrors };
 }
 
 /** The App's stage, the colour behind every pane, as the browser resolved it. */
@@ -457,4 +463,444 @@ test('a candidate is chosen with the keyboard and the align dialog returns focus
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(merge).toBeFocused();
+});
+
+/** What the zoom controls are drawn with: the WebGL2 lens (`glass`) or the CSS sheet, and what the lens motion is doing. */
+const lensState = page => page.locator('.ontology-view-controls').evaluate(node => ({
+  optics: node.dataset.optics ?? null, motion: node.dataset.motion ?? null, backdrop: getComputedStyle(node).backdropFilter,
+  canvases: node.querySelectorAll('.ontology-lens canvas').length, dial: getComputedStyle(node.querySelector('.ontology-lens-dial')).display,
+}));
+const graphZoom = page => page.locator('[data-graph]').evaluate(node => new Promise(done => {
+  const cy = node._cyreg.cy, settle = () => cy.animated() ? requestAnimationFrame(settle) : done(cy.zoom());
+  settle();
+}));
+/** Pans the graph so a tag runs under the lens from its left bevel, where refraction and dispersion are strongest. */
+const panUnderLens = (page, label) => page.locator('[data-graph]').evaluate((container, label) => {
+  const cy = container._cyreg.cy, lens = document.querySelector('.ontology-view-controls').getBoundingClientRect(), stage = container.getBoundingClientRect();
+  const at = cy.nodes().filter(node => node.data('label') === label).renderedPosition();
+  cy.panBy({ x: lens.left - stage.left + 6 - at.x, y: lens.top - stage.top + 58 - at.y });
+}, label);
+const noWebGL2 = `{ const getContext = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (type, ...rest) { return type === 'webgl2' ? null : getContext.call(this, type, ...rest); }; }`;
+
+test('the zoom controls are one WebGL2 lens over the graph, and return to the CSS glass when the context is lost', async t => {
+  const { page, appearance, theme, shot, consoleErrors } = await open(t, { scale: 2 });
+  const controls = page.locator('.ontology-view-controls');
+  await expect(controls).toHaveAttribute('data-optics', 'glass');
+  assert.deepEqual({ ...await lensState(page), motion: null }, { optics: 'glass', motion: null, backdrop: 'none', canvases: 2, dial: 'block' });
+  assert.equal(await controls.locator('.ontology-lens').evaluate(node => getComputedStyle(node).pointerEvents), 'none');
+  const dial = controls.getByRole('img', { name: /^缩放 \d+%$/ });
+  await expect(dial).toHaveAttribute('aria-label', `缩放 ${Math.round(await graphZoom(page) * 100)}%`);
+  await controls.getByRole('button', { name: '放大' }).click();
+  const zoomed = Math.round(await graphZoom(page) * 100);
+  await expect(dial).toHaveAttribute('aria-label', `缩放 ${zoomed}%`);
+  /* The dial's name follows the language even when the zoom, and so its figure, stays the same. */
+  const dialName = controls.locator('.ontology-lens-dial');
+  await appearance('en', false);
+  await expect(dialName).toHaveAttribute('aria-label', `Zoom ${zoomed}%`);
+  await appearance('zh-CN', false);
+  await expect(dialName).toHaveAttribute('aria-label', `缩放 ${zoomed}%`);
+  assert.equal(Math.round(await graphZoom(page) * 100), zoomed);
+
+  await page.mouse.move(640, 10);
+  await panUnderLens(page, 'QM9（同名）');
+  const box = await controls.boundingBox();
+  const detail = { clip: { x: box.x - 150, y: box.y - 24, width: box.width + 162, height: box.height + 36 } };
+  await shot('graph-lens-zh-light.png');
+  await shot('graph-lens-zh-light-detail.png', detail);
+  await appearance('zh-CN', true);
+  await shot('graph-lens-zh-dark.png');
+  await shot('graph-lens-zh-dark-detail.png', detail);
+  await theme('pero-high-contrast');
+  /* The dial's one accent is the App's high-contrast cyan, never the theme's yellow, which means "same-name candidate". */
+  const accents = await controls.evaluate(node => {
+    const style = getComputedStyle(node);
+    return { accent: style.getPropertyValue('--ontology-accent-ice').trim(), warning: style.getPropertyValue('--pero-warning').trim() };
+  });
+  assert.notEqual(accents.accent, accents.warning, JSON.stringify(accents));
+  await shot('graph-lens-zh-hc.png');
+  await shot('graph-lens-zh-hc-detail.png', detail);
+
+  await appearance('zh-CN', false);
+  await controls.locator('.ontology-lens canvas').first().evaluate(canvas => canvas.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
+  await expect(controls).not.toHaveAttribute('data-optics');
+  const lost = await lensState(page);
+  assert.deepEqual({ ...lost, backdrop: /blur/.test(lost.backdrop) }, { optics: null, motion: null, backdrop: true, canvases: 0, dial: 'none' });
+  await controls.getByRole('button', { name: '缩小' }).click();
+  assert.ok(Math.round(await graphZoom(page) * 100) < zoomed);
+  await shot('graph-lens-zh-context-lost-detail.png', detail);
+  assert.deepEqual(consoleErrors.filter(text => !/favicon|Failed to load resource/.test(text)), []);
+});
+
+test('without WebGL2 the zoom controls keep the CSS glass and still zoom', async t => {
+  const { page, shot, consoleErrors } = await open(t, { init: noWebGL2 });
+  const controls = page.locator('.ontology-view-controls');
+  await expect(page.locator('[data-graph] canvas')).not.toHaveCount(0);
+  const fallback = await lensState(page);
+  assert.deepEqual({ ...fallback, backdrop: /blur/.test(fallback.backdrop) }, { optics: null, motion: null, backdrop: true, canvases: 0, dial: 'none' });
+  await expect(controls.getByRole('img')).toHaveCount(0);
+  const before = await graphZoom(page);
+  await controls.getByRole('button', { name: '放大' }).click();
+  assert.ok(await graphZoom(page) > before);
+  await page.mouse.move(640, 10);
+  await shot('graph-lens-fallback-zh.png');
+  assert.deepEqual(consoleErrors.filter(text => !/favicon|Failed to load resource/.test(text)), []);
+});
+
+const viewport = page => page.locator('[data-graph]').evaluate(node => {
+  const cy = node._cyreg.cy, { x, y } = cy.pan();
+  return { zoom: +cy.zoom().toFixed(6), pan: { x: +x.toFixed(3), y: +y.toFixed(3) }, animated: cy.animated() };
+});
+
+test('a fit wins over a zoom spring still in flight, from the Fit button and from a resize', async t => {
+  const { page } = await open(t, { clock: true });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const controls = page.locator('.ontology-view-controls'), fitButton = controls.getByRole('button', { name: '适应画布' });
+  await expect(controls).toHaveAttribute('data-optics', 'glass');
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 50));
+  const zoomInFlight = async () => {
+    await controls.getByRole('button', { name: '放大' }).click();
+    await page.clock.runFor(120);
+    assert.equal((await viewport(page)).animated, true, 'the 420 ms zoom spring is still running');
+  };
+  const fitted = async () => { await fitButton.click(); await page.clock.runFor(100); return viewport(page); };
+  /* The load's style transitions shift the bounding box by about a pixel, so the reference fit waits for them. */
+  await page.clock.runFor(1000);
+  const fit = await fitted();
+  assert.equal(fit.animated, false);
+
+  await zoomInFlight();
+  await fitButton.click();
+  await page.clock.runFor(1000);
+  assert.deepEqual(await viewport(page), fit);
+
+  await zoomInFlight();
+  /* Resize observers run in creation order, so this one reads the canvas right after the App's resize fit. */
+  await page.locator('[data-graph]').evaluate(node => {
+    window.__afterResizeFit = new Promise(done => {
+      const width = node.clientWidth, observer = new ResizeObserver(() => {
+        if (node.clientWidth === width) return;
+        observer.disconnect();
+        done(node._cyreg.cy.animated());
+      });
+      observer.observe(node);
+    });
+  });
+  await page.setViewportSize({ width: 1180, height: 740 });
+  assert.equal(await page.evaluate(() => window.__afterResizeFit), false, 'the resize fit stopped the zoom spring');
+  await page.clock.runFor(1000);
+  const resized = await viewport(page);
+  assert.notDeepEqual(resized, fit);
+  assert.deepEqual(resized, await fitted());
+});
+
+/** A fake clock paused after the load settles, a zoom-in spring's settled viewport, and a way to start that spring again from a fit. */
+async function zoomSpring(page) {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const controls = page.locator('.ontology-view-controls');
+  await expect(controls).toHaveAttribute('data-optics', 'glass');
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 50));
+  await page.clock.runFor(1000);
+  const start = async () => {
+    await controls.getByRole('button', { name: '适应画布' }).click();
+    await page.clock.runFor(100);
+    await controls.getByRole('button', { name: '放大' }).click();
+  };
+  await start();
+  await page.clock.runFor(1000);
+  const target = await viewport(page);
+  assert.equal(target.animated, false);
+  /** Starts the spring and leaves it 120 ms into its 420 ms, short of its target. */
+  const inFlight = async () => {
+    await start();
+    await page.clock.runFor(120);
+    const mid = await viewport(page);
+    assert.equal(mid.animated, true, 'the 420 ms zoom spring is still running');
+    assert.notEqual(mid.zoom, target.zoom);
+    return mid;
+  };
+  return { target, inFlight };
+}
+
+test('turning on reduced motion lands a zoom spring in flight on its target, and a theme change leaves the spring running', async t => {
+  const { page, appearance } = await open(t, { clock: true });
+  const { target, inFlight } = await zoomSpring(page);
+
+  await inFlight();
+  await appearance('zh-CN', true);
+  await page.clock.runFor(20);
+  assert.equal((await viewport(page)).animated, true, 'a theme change does not touch the viewport animation');
+  await page.clock.runFor(1000);
+  assert.deepEqual(await viewport(page), target);
+
+  await inFlight();
+  /* Registered after the App's own listener, so it settles once the App has handled the change. */
+  await page.evaluate(() => {
+    window.__reduced = new Promise(done => matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', done, { once: true }));
+  });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.evaluate(() => window.__reduced);
+  await page.clock.runFor(20);
+  assert.deepEqual(await viewport(page), target);
+});
+
+test('the reader’s own wheel zoom, drag pan and pinch take over from a zoom spring in flight', async t => {
+  const { page } = await open(t, { clock: true, touch: true });
+  const { inFlight } = await zoomSpring(page);
+  /** A point of bare stage, clear of every tag and relation and of the panes laid over the graph. */
+  const bare = () => page.locator('[data-graph]').evaluate(container => {
+    const cy = container._cyreg.cy, stage = container.getBoundingClientRect();
+    const boxes = cy.elements().map(item => item.renderedBoundingBox());
+    for (let y = 40; y < stage.height - 40; y += 20) {
+      for (let x = 40; x < stage.width - 40; x += 20) {
+        const clear = boxes.every(box => x < box.x1 - 30 || x > box.x2 + 30 || y < box.y1 - 30 || y > box.y2 + 30);
+        if (clear && document.elementFromPoint(stage.left + x, stage.top + y)?.closest('[data-graph]')) return { x: stage.left + x, y: stage.top + y };
+      }
+    }
+    throw new Error('No bare stage to start a gesture on');
+  });
+  const cdp = await page.context().newCDPSession(page);
+  const gestures = {
+    wheel: async at => { await page.mouse.move(at.x, at.y); await page.mouse.wheel(0, 120); },
+    drag: async at => {
+      await page.mouse.move(at.x, at.y);
+      await page.mouse.down();
+      await page.mouse.move(at.x + 60, at.y + 30, { steps: 6 });
+      await page.mouse.up();
+    },
+    /* Cytoscape reads fingers that land under 200 px apart as a context tap, so this pinch starts wider and closes in. */
+    pinch: async () => {
+      const stage = await page.locator('[data-graph]').boundingBox(), at = { x: stage.x + stage.width / 2, y: stage.y + stage.height / 2 };
+      const fingers = spread => [{ x: at.x - spread, y: at.y, id: 0 }, { x: at.x + spread, y: at.y, id: 1 }];
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: fingers(120) });
+      for (const spread of [110, 100, 90]) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: fingers(spread) });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    },
+  };
+  for (const [name, gesture] of Object.entries(gestures)) {
+    const mid = await inFlight();
+    await gesture(await bare());
+    const taken = await viewport(page);
+    assert.notDeepEqual({ ...taken, animated: true }, mid, `${name} moved the viewport`);
+    assert.equal(taken.animated, false, `${name} stopped the zoom spring`);
+    await page.clock.runFor(1000);
+    assert.deepEqual(await viewport(page), taken, `${name} keeps the viewport it chose`);
+  }
+});
+
+test('zoom presses that land while a spring is still running add up to full steps', async t => {
+  const { page } = await open(t, { clock: true });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const controls = page.locator('.ontology-view-controls');
+  await expect(controls).toHaveAttribute('data-optics', 'glass');
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 50));
+  await page.clock.runFor(1000);
+  const limits = await page.locator('[data-graph]').evaluate(node => ({ min: node._cyreg.cy.minZoom(), max: node._cyreg.cy.maxZoom() }));
+  const zoomIn = controls.getByRole('button', { name: '放大' }), zoomOut = controls.getByRole('button', { name: '缩小' });
+  const fitted = async () => {
+    await controls.getByRole('button', { name: '适应画布' }).click();
+    await page.clock.runFor(100);
+    return (await viewport(page)).zoom;
+  };
+  const settled = async () => { await page.clock.runFor(1000); return (await viewport(page)).zoom; };
+  const clamp = zoom => Math.min(limits.max, Math.max(limits.min, zoom));
+  const assertZoom = (actual, expected, message) => assert.ok(Math.abs(actual - expected) < 1e-5, `${message}: ${actual} is not ${expected}`);
+
+  let start = await fitted();
+  await zoomIn.click();
+  await page.clock.runFor(120);
+  const mid = await viewport(page);
+  assert.equal(mid.animated, true, 'the first spring is still running');
+  assert.ok(mid.zoom > start && mid.zoom < start * 1.2, 'the first spring is short of its target');
+  await zoomIn.click();
+  assertZoom(await settled(), clamp(start * 1.2 * 1.2), 'a second press mid-spring');
+
+  start = await fitted();
+  await zoomIn.click();
+  await zoomIn.click();
+  assert.equal((await viewport(page)).zoom, start, 'no frame has run between the two presses');
+  assertZoom(await settled(), clamp(start * 1.2 * 1.2), 'two presses in the same frame');
+
+  /* A pending target does not outlive its spring: the next press starts from where the viewport settled, in either direction. */
+  await zoomOut.click();
+  assertZoom(await settled(), clamp(start * 1.2), 'a press after the spring settled');
+
+  /* The clamp applies to the pending target, so presses past the limit stop at it. */
+  await fitted();
+  for (let press = 0; press < 12; press++) await zoomIn.click();
+  assertZoom(await settled(), limits.max, 'presses past the zoom limit');
+
+  /* A fit drops the pending target. */
+  start = await fitted();
+  await zoomIn.click();
+  await page.clock.runFor(120);
+  await controls.getByRole('button', { name: '适应画布' }).click();
+  await page.clock.runFor(100);
+  await zoomIn.click();
+  assertZoom(await settled(), clamp(start * 1.2), 'a press after a fit');
+});
+
+test('the lens loops after five idle seconds, yields to the pointer, and holds still under a dialog, a hidden page or reduced motion', async t => {
+  const { page } = await open(t, { clock: true });
+  const controls = page.locator('.ontology-view-controls');
+  await expect(controls).toHaveAttribute('data-optics', 'glass');
+  /* Dialog-role elements kept in the DOM but hidden by CSS are closed: they must not hold the loop. */
+  await page.evaluate(() => {
+    const style = document.createElement('style');
+    style.textContent = '.closed-sheet { display: none }';
+    document.head.append(style);
+    const sheet = Object.assign(document.createElement('div'), { className: 'closed-sheet' }), ghost = document.createElement('div');
+    ghost.style.visibility = 'hidden';
+    for (const node of [sheet, ghost]) { node.setAttribute('role', 'dialog'); document.body.append(node); }
+  });
+  const graph = await page.locator('.ontology-graph').boundingBox();
+  await page.mouse.move(graph.x + 24, graph.y + 24);
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 50));
+  await page.clock.runFor(200);
+  await expect(controls).toHaveAttribute('data-motion', 'follow');
+  await page.clock.runFor(4500);
+  await expect(controls).toHaveAttribute('data-motion', 'follow');
+  await page.clock.runFor(500);
+  await expect(controls).toHaveAttribute('data-motion', 'loop');
+
+  /* The lens never takes a click: a tag picked through the running loop focuses it, and the loop yields. */
+  const tag = await page.locator('[data-graph]').evaluate(container => {
+    const at = container._cyreg.cy.nodes().filter(node => node.data('label') === 'Random Forest').renderedPosition(), box = container.getBoundingClientRect();
+    return { x: box.left + at.x, y: box.top + at.y };
+  });
+  await page.mouse.click(tag.x, tag.y);
+  await page.clock.runFor(100);
+  await expect(controls).toHaveAttribute('data-motion', 'follow');
+  await expect(page.getByRole('complementary', { name: '相邻实体' }).getByRole('heading', { name: 'Random Forest' })).toBeVisible();
+  await page.mouse.move(graph.x + 24, 10);
+  await page.clock.runFor(1000);
+  await expect(controls).toHaveAttribute('data-motion', 'rest');
+  await page.clock.runFor(4200);
+  await expect(controls).toHaveAttribute('data-motion', 'loop');
+
+  /* A dialog opened without a pointer or key (so only the dialog can stop the loop) holds it at rest until it closes. */
+  const invalid = page.getByRole('button', { name: '1 条记录未生效' });
+  await invalid.dispatchEvent('click');
+  await expect(page.getByRole('dialog', { name: '1 条记录未生效' })).toBeVisible();
+  await page.clock.runFor(100);
+  await expect(controls).toHaveAttribute('data-motion', 'rest');
+  await page.clock.runFor(6000);
+  await expect(controls).toHaveAttribute('data-motion', 'rest');
+  await invalid.dispatchEvent('click');
+  await expect(page.getByRole('dialog', { name: '1 条记录未生效' })).toHaveCount(0);
+  await page.clock.runFor(1100);
+  await expect(controls).toHaveAttribute('data-motion', 'loop');
+
+  const hide = hidden => page.evaluate(hidden => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+  await hide(true);
+  await expect(controls).toHaveAttribute('data-motion', 'paused');
+  await page.clock.runFor(6000);
+  await expect(controls).toHaveAttribute('data-motion', 'paused');
+  await hide(false);
+  await page.clock.runFor(100);
+  await expect(controls).toHaveAttribute('data-motion', 'loop');
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.clock.runFor(100);
+  await expect(controls).toHaveAttribute('data-motion', 'rest');
+  await page.clock.runFor(6000);
+  await expect(controls).toHaveAttribute('data-motion', 'rest');
+});
+
+/** Counts the lens's WebGL2 draws (it is the App's only WebGL2 user) and keeps its contexts, to see frames stop and GL being released. */
+const watchGL = `{ window.__lens = { draws: 0, contexts: [], refuseUpload: null };
+  const getContext = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+    const context = getContext.call(this, type, ...rest);
+    if (type === 'webgl2' && context) window.__lens.contexts.push(context);
+    return context;
+  };
+  const drawArrays = WebGL2RenderingContext.prototype.drawArrays, upload = WebGL2RenderingContext.prototype.texImage2D;
+  WebGL2RenderingContext.prototype.drawArrays = function (...args) { window.__lens.draws += 1; return drawArrays.apply(this, args); };
+  WebGL2RenderingContext.prototype.texImage2D = function (...args) {
+    if (window.__lens.refuseUpload === 'throw') throw new DOMException("Failed to execute 'texImage2D': the canvas has been tainted by cross-origin data.", 'SecurityError');
+    /* An RGBA texture from RGB data is an invalid combination: WebGL records INVALID_OPERATION and returns without throwing. */
+    if (window.__lens.refuseUpload === 'error') return upload.call(this, args[0], args[1], this.RGBA, this.RGB, ...args.slice(4));
+    return upload.apply(this, args);
+  }; }`;
+const lensDraws = page => page.evaluate(() => window.__lens.draws);
+
+test('the idle loop rests in an unfocused window and draws nothing there, then glides back into the loop on focus', async t => {
+  const { page } = await open(t, { clock: true, init: watchGL });
+  const controls = page.locator('.ontology-view-controls');
+  await expect(controls).toHaveAttribute('data-optics', 'glass');
+  await page.mouse.move(10, 10);
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 50));
+  await page.clock.runFor(5300);
+  await expect(controls).toHaveAttribute('data-motion', 'loop');
+
+  const focus = focused => page.evaluate(focused => {
+    Object.defineProperty(document, 'hasFocus', { configurable: true, value: () => focused });
+    window.dispatchEvent(new Event(focused ? 'focus' : 'blur'));
+  }, focused);
+  await focus(false);
+  await page.clock.runFor(100);
+  await expect(controls).toHaveAttribute('data-motion', 'rest');
+  await page.clock.runFor(1500);
+  const settled = await lensDraws(page);
+  await page.clock.runFor(6000);
+  await expect(controls).toHaveAttribute('data-motion', 'rest');
+  assert.equal(await lensDraws(page), settled, 'no lens frames while the window is unfocused');
+
+  await focus(true);
+  await page.clock.runFor(100);
+  await expect(controls).toHaveAttribute('data-motion', 'loop');
+  assert.ok(await lensDraws(page) > settled);
+});
+
+for (const [refusal, cause] of [['throw', 'a tainted canvas throws'], ['error', 'a GL error without a throw']]) test(`a refused scene upload (${cause}) returns the zoom controls to the CSS glass and releases the GL context`, async t => {
+  const { page, consoleErrors } = await open(t, { init: watchGL });
+  const controls = page.locator('.ontology-view-controls');
+  await expect(controls).toHaveAttribute('data-optics', 'glass');
+  await page.evaluate(refusal => { window.__lens.refuseUpload = refusal; }, refusal);
+  await page.locator('[data-graph]').evaluate(container => container._cyreg.cy.panBy({ x: 30, y: 0 }));
+  await expect(controls).not.toHaveAttribute('data-optics');
+  const fallback = await lensState(page);
+  assert.deepEqual({ ...fallback, backdrop: /blur/.test(fallback.backdrop) }, { optics: null, motion: null, backdrop: true, canvases: 0, dial: 'none' });
+  const lost = await page.evaluate(() => window.__lens.contexts.map(context => context.isContextLost()));
+  assert.ok(lost.length && lost.every(Boolean), JSON.stringify(lost));
+  const before = await graphZoom(page);
+  await controls.getByRole('button', { name: '放大' }).click();
+  assert.ok(await graphZoom(page) > before);
+  assert.deepEqual(consoleErrors.filter(text => !/favicon|Failed to load resource/.test(text)), []);
+});
+
+/** Opt-in (`PERO_ONTOLOGY_FRAME_TIMING=1`): real frames of the idle loop in this browser, written next to the screenshots. */
+test('frame timing of the idle loop', { skip: !process.env.PERO_ONTOLOGY_FRAME_TIMING }, async t => {
+  const { page } = await open(t);
+  const controls = page.locator('.ontology-view-controls');
+  await expect(controls).toHaveAttribute('data-optics', 'glass');
+  await page.mouse.move(10, 10);
+  await expect(controls).toHaveAttribute('data-motion', 'loop', { timeout: 10_000 });
+  const timing = await page.evaluate(() => new Promise(done => {
+    const intervals = [];
+    let last = 0;
+    const end = performance.now() + 4000;
+    const frame = now => {
+      if (last) intervals.push(now - last);
+      last = now;
+      if (now < end) requestAnimationFrame(frame);
+      else {
+        const sorted = [...intervals].sort((a, b) => a - b);
+        done({ frames: intervals.length, averageMs: intervals.reduce((a, b) => a + b, 0) / intervals.length,
+          p95Ms: sorted[Math.floor(sorted.length * 0.95)], maxMs: sorted.at(-1), over20Ms: intervals.filter(value => value > 20).length });
+      }
+    };
+    requestAnimationFrame(frame);
+  }));
+  await expect(controls).toHaveAttribute('data-motion', 'loop');
+  const renderer = await page.evaluate(() => {
+    const gl = document.createElement('canvas').getContext('webgl2'), info = gl.getExtension('WEBGL_debug_renderer_info');
+    return gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+  });
+  await writeFile(resolve(screenshots, 'frame-timing.json'), JSON.stringify({ ...timing, renderer, browser: browser.version() }, null, 2));
+  t.diagnostic(JSON.stringify({ ...timing, renderer }));
 });
