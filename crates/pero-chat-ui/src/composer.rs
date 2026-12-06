@@ -63,7 +63,8 @@ impl ChatPanel {
         let agent_workbench = cx.entity().downgrade();
         let agent_menu = agent_workbench.clone();
         let paste_workbench = cx.entity().downgrade();
-        let model_picker = chat.filter(|chat| !chat.models.is_empty()).map(|chat| {
+        // The single row keeps only attach, the draft and send; the popup keeps the pickers.
+        let model_picker = chat.filter(|chat| !self.compact && !chat.models.is_empty()).map(|chat| {
             let models = chat.models.clone();
             let selected = chat.model.clone();
             let label = models
@@ -76,7 +77,7 @@ impl ChatPanel {
             let open_workbench = workbench.clone();
             W::composer_control(Button::new("model-picker").ghost(), cx)
                 .relative().child(self.composer_bounds.model.probe())
-                .tooltip(label.clone()).label(label).max_w(px(if self.compact { 100. } else { 180. })).dropdown_caret(true)
+                .tooltip(label.clone()).label(label).max_w(px(180.)).dropdown_caret(true)
                 .loading(model_pending).loading_icon(Icon::default().path("icons/clock.svg"))
                 .disabled(busy || model_pending || chat.state != SessionState::Idle)
                 .dropdown_menu_with_anchor(Anchor::BottomLeft, move |menu, _, _| {
@@ -105,10 +106,8 @@ impl ChatPanel {
             .icon(Icon::default().path("icons/terminal.svg"))
             .relative()
             .child(self.composer_bounds.agent.probe())
-            .max_w(px(if self.compact { 100. } else { 240. }))
-            .label(if self.compact {
-                agent.clone()
-            } else {
+            .max_w(px(240.))
+            .label({
                 let name = self
                     .agents
                     .iter()
@@ -140,11 +139,6 @@ impl ChatPanel {
             .on_open_change(move |open, _, cx| {
                 let _ = agent_menu.update(cx, |this, _| this.dock_menu = *open);
             });
-        let (compact_agent, normal_agent) = if self.compact {
-            (Some(agent_picker), None)
-        } else {
-            (None, Some(agent_picker))
-        };
         let context_button = W::composer_control(Button::new("attach-context").ghost(), cx)
             .disabled(starting)
             .relative()
@@ -402,7 +396,6 @@ impl ChatPanel {
                     })
                     .children(normal_attachments)
                     .children(compact_context)
-                    .when(self.compact, |el| el.child(self.output_controls(cx)))
                     .child(
                         div()
                             .relative()
@@ -455,7 +448,6 @@ impl ChatPanel {
                                     .justify_end()
                                     .gap(px(pero_theme::SPACE_8))
                                     .when(!self.compact, |el| el.flex_wrap())
-                                    .children(compact_agent)
                                     .children(model_picker)
                                     .when(
                                         chat.is_some_and(|c| {
@@ -533,7 +525,7 @@ impl ChatPanel {
                         .gap(px(pero_theme::SPACE_8))
                         .mt(px(pero_theme::SPACE_4))
                         .text_color(p.text_muted)
-                        .children(normal_agent)
+                        .child(agent_picker)
                         .children(self.session_extra_controls(cx))
                         .children(self.team_button(cx))
                         .child(self.output_controls(cx))
