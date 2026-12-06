@@ -10,6 +10,7 @@ node_runtime_bin(name = "protocol_node")
 go_library(
     name = "httpapi",
     srcs = [
+        "campaign_notebook.go",
         "campaign_review.go",
         "campaigns.go",
         "deliveries.go",
@@ -60,6 +61,7 @@ go_library(
         "//server/internal/toolapproval",
         "//server/internal/runconversation",
         "//server/internal/runlifecycle",
+        "//server/internal/runref",
         "//server/internal/runtimeauth",
         "//server/internal/runtimechannel",
         "//server/internal/environments/model",
