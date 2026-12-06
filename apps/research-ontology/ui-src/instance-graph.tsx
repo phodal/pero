@@ -1,19 +1,22 @@
 import React, { useMemo, useState } from 'react';
 import { Button, EmptyState, Icon, IconButton, SearchField, Select } from '@pero/app-sdk/ui';
 import { GraphCanvas } from './graph-canvas';
-import { reviewStatus, type Decision, type Knowledge, type PaperSource, type Translate } from './ontology';
-import { instanceGraph, type GraphNode, type RelationGroup } from './relation-graph';
+import { reviewStatus, type Knowledge, type ObjectKey, type PaperSource, type Translate } from './ontology';
+import { instanceGraph, type EntityNode, type RelationGroup } from './relation-graph';
+import { ReviewActions, ReviewMark, type Review } from './review';
 
 const reviewStates = ['needs_review', 'accepted', 'rejected'];
 
 type EvidenceActions = {
   reviewing: boolean;
-  review: (id: string, decision: Decision) => Promise<void>;
+  review: Review;
   openEvidence: (source: PaperSource) => void;
   t: Translate;
 };
 
-export function GraphWorkspace({ knowledge, reviewing, review, openEvidence, t }: EvidenceActions & { knowledge: Knowledge }) {
+export function GraphWorkspace({ knowledge, reviewing, review, openEvidence, openObject, t }: EvidenceActions & {
+  knowledge: Knowledge; openObject: (key: ObjectKey) => void;
+}) {
   const [query, setQuery] = useState('');
   const [type, setType] = useState('');
   const [status, setStatus] = useState('');
@@ -25,7 +28,8 @@ export function GraphWorkspace({ knowledge, reviewing, review, openEvidence, t }
       const { subject, subjectType, predicate, object, objectType } = row.triple;
       return (!type || type === subjectType || type === objectType)
         && (!status || status === reviewStatus(row))
-        && (!search || [subject, object, predicate, t(predicate), row.evidence.title].some(value => value.toLocaleLowerCase().includes(search)));
+        && (!search || [subject, object, row.subject.label, row.object.label, predicate, t(predicate), row.evidence.title]
+          .some(value => value.toLocaleLowerCase().includes(search)));
     }));
   }, [knowledge.assertions, query, status, t, type]);
   const focused = data.nodes.find(node => node.id === focusedId);
@@ -78,28 +82,21 @@ export function GraphWorkspace({ knowledge, reviewing, review, openEvidence, t }
         <EmptyState description={t(knowledge.assertions.length ? 'filterEmpty' : 'empty')}/>
       </section>}
     {selected ? <EvidenceInspector key={selected.id} group={selected} reviewing={reviewing} review={review} openEvidence={openEvidence} focusNode={focusNode} t={t}/> :
-      focused && <NeighborInspector node={focused} edges={edges} focusNode={focusNode} t={t}/>}
+      focused && <NeighborInspector node={focused} edges={edges} focusNode={focusNode} openObject={openObject} t={t}/>}
   </div>;
 }
 
-function ReviewMark({ status, t }: { status: RelationGroup['status']; t: Translate }) {
-  const icon = {accepted:'circle-check', rejected:'circle-x', needs_review:'clock', mixed:'circle-alert'} as const;
-  return <span className="ontology-review-mark" data-status={status} role="img" aria-label={t(status)} title={t(status)}>
-    <Icon name={icon[status]}/>
-  </span>;
-}
-
-function NeighborInspector({ node, edges, focusNode, t }: {
-  node: GraphNode; edges: RelationGroup[]; focusNode: (id: string) => void; t: Translate;
+function NeighborInspector({ node, edges, focusNode, openObject, t }: {
+  node: EntityNode; edges: RelationGroup[]; focusNode: (id: string) => void; openObject: (key: ObjectKey) => void; t: Translate;
 }) {
-  const incoming = new Map<string, GraphNode>();
-  const outgoing = new Map<string, GraphNode>();
+  const incoming = new Map<string, EntityNode>();
+  const outgoing = new Map<string, EntityNode>();
   for (const edge of edges) {
     if (edge.source === edge.target) continue;
     if (edge.target === node.id) incoming.set(edge.source, edge.subject);
     if (edge.source === node.id) outgoing.set(edge.target, edge.object);
   }
-  const group = (label: string, neighbors: Map<string, GraphNode>, icon: 'arrow-left' | 'arrow-right') =>
+  const group = (label: string, neighbors: Map<string, EntityNode>, icon: 'arrow-left' | 'arrow-right') =>
     neighbors.size > 0 && <section className="ontology-neighbors-group" aria-label={label}>
       <h3>{label}</h3>
       {[...neighbors.values()].map(neighbor => <Button key={neighbor.id} variant="ghost" className="ontology-neighbor"
@@ -110,6 +107,8 @@ function NeighborInspector({ node, edges, focusNode, t }: {
   return <aside className="ontology-inspector" aria-label={t('neighbors')}>
     <div className="ontology-neighbors">
       <strong>{node.label}</strong>
+      <span className="ontology-identity" data-identity={node.identity}>{t(node.identity)}</span>
+      <Button variant="secondary" onClick={() => openObject(node.key)}><Icon name="panel-right-open"/>{t('openObject')}</Button>
       {group(t('outgoing'), outgoing, 'arrow-right')}
       {group(t('incoming'), incoming, 'arrow-left')}
       {!incoming.size && !outgoing.size && <p>{t('selfRelations')}</p>}
@@ -144,10 +143,7 @@ function EvidenceInspector({ group, reviewing, review, openEvidence, focusNode, 
         {group.assertions.length > 1 && <ReviewMark status={status} t={t}/>}
       </div>
       <blockquote>{row.evidence.quote.replaceAll('\ufffe', '\u00ad')}</blockquote>
-      {status === 'needs_review' && <div className="ontology-review">
-        <Button variant="ghost" disabled={reviewing} onClick={() => void review(row.id, 'rejected')}>{t('reject')}</Button>
-        <Button variant="primary" disabled={reviewing} onClick={() => void review(row.id, 'accepted')}>{t('accept')}</Button>
-      </div>}
+      <ReviewActions key={row.id} assertionId={row.id} status={status} busy={reviewing} review={review} t={t}/>
     </div>
   </aside>;
 }

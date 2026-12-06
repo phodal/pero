@@ -190,6 +190,58 @@
   white-space: normal;
   text-align: start;
 }
+.ontology-neighbors > .pero-ui-button { margin-block-start: var(--pero-spacing-3); }
+.ontology-muted { color: var(--pero-text-muted); font-size: var(--pero-font-caption); }
+.ontology-identity {
+  display: inline-block;
+  margin-inline-start: var(--pero-spacing-2);
+  color: var(--pero-text-muted);
+  font-size: var(--pero-font-caption);
+}
+.ontology-identity[data-identity=candidate] { color: var(--pero-warning); }
+.ontology-identity[data-identity=verified] { color: var(--pero-success); }
+
+.ontology-object { display: grid; place-items: center; height: 100%; }
+.ontology-object-type { display: inline-flex; align-items: center; gap: var(--pero-spacing-2); }
+.ontology-object-relations { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--pero-spacing-4); }
+.ontology-object-relations .ontology-neighbors-group { margin: 0; }
+.ontology-app .ontology-neighbors-group h4 { margin: 0 0 var(--pero-spacing-1); color: var(--pero-text-muted); font-size: var(--pero-font-caption); }
+.ontology-object-predicate { display: grid; gap: var(--pero-spacing-1); margin-block-end: var(--pero-spacing-2); }
+.ontology-app .ontology-object-predicate .ontology-neighbor[data-variant=ghost] {
+  justify-content: flex-start;
+  gap: var(--pero-spacing-2);
+  width: 100%;
+  height: auto;
+  white-space: normal;
+  text-align: start;
+}
+.ontology-object-predicate .ontology-neighbor > span:last-child { margin-inline-start: auto; }
+.ontology-object-list { display: grid; gap: var(--pero-spacing-3); margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+.ontology-object-list blockquote {
+  margin: var(--pero-spacing-1) 0 0;
+  padding: var(--pero-spacing-2) var(--pero-spacing-3);
+  border-inline-start: 2px solid var(--pero-accent-text);
+  background: var(--pero-surface-muted);
+  line-height: 1.55;
+}
+.ontology-app .ontology-object-list .ontology-source[data-variant=link] {
+  align-items: start;
+  padding: 0;
+  height: auto;
+  text-align: start;
+  white-space: normal;
+}
+.ontology-object-reference { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--pero-spacing-2); }
+.ontology-object-triple { display: inline-flex; align-items: baseline; gap: var(--pero-spacing-2); min-width: 0; }
+.ontology-object-actions { display: inline-flex; align-items: center; gap: var(--pero-spacing-1); }
+.ontology-object-actions .ontology-review { margin: 0; }
+.ontology-history li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--pero-spacing-3); }
+.ontology-history time { color: var(--pero-text-muted); font-size: var(--pero-font-caption); }
+.ontology-history p { grid-column: 1 / -1; margin: var(--pero-spacing-1) 0 0; }
+.ontology-align-references { display: grid; gap: var(--pero-spacing-2); margin: 0 0 var(--pero-spacing-3); padding: 0; border: 0; }
+.ontology-align-references legend { margin-block-end: var(--pero-spacing-2); font-weight: 650; }
+.ontology-align-references label, .pero-ui-dialog-body [role=radiogroup] label { display: flex; align-items: center; gap: var(--pero-spacing-2); }
+.pero-ui-dialog-body [role=radiogroup] { display: grid; gap: var(--pero-spacing-2); margin-block-end: var(--pero-spacing-3); }
 
 .ontology-nav { display: grid; padding: var(--pero-spacing-2); }
 .ontology-nav h3 { margin: var(--pero-spacing-2); }
@@ -232,4 +284,5 @@
   .ontology-nav { display: flex; flex-wrap: wrap; align-items: center; }
   .ontology-nav h3 { width: 100%; margin-block-start: var(--pero-spacing-1); }
   .ontology-rules :is(th, td) { padding: var(--pero-spacing-1) var(--pero-spacing-2); }
+  .ontology-object-relations { grid-template-columns: minmax(0, 1fr); }
 }

@@ -63,30 +63,137 @@ export const messages = {
   evaluates: { en: 'evaluates', zh: '评估' },
   compares_with: { en: 'compares with', zh: '比较' },
   reports: { en: 'reports', zh: '报告' },
+  object: { en: 'Object', zh: '对象' },
+  objectPage: { en: 'Object page', zh: '对象页' },
+  openObject: { en: 'Open object page', zh: '打开对象页' },
+  chooseObject: { en: 'Choose an entity in Graph to open its object page.', zh: '在关系图中选择实体以打开对象页。' },
+  datasetUnaligned: { en: 'No ontology object is aligned with this dataset yet.', zh: '还没有本体对象与此数据集对齐。' },
+  objectLoading: { en: 'Loading object…', zh: '正在加载对象…' },
+  verified: { en: 'Verified identity', zh: '已核实身份' },
+  candidate: { en: 'Same-name candidate', zh: '同名候选' },
+  unaligned: { en: 'Unaligned', zh: '未对齐' },
+  candidateNotice: { en: '{count} existing objects share this name. Merge into one or create a new object.', zh: '已有 {count} 个同名对象。请合并到其中一个，或另建对象。' },
+  unalignedNotice: { en: 'This name has no stable object yet.', zh: '此名称还没有稳定对象。' },
+  reviewSummary: { en: '{accepted} accepted · {rejected} rejected · {pending} to review', zh: '已接受 {accepted} · 已拒绝 {rejected} · 待审核 {pending}' },
+  attributes: { en: 'Attributes', zh: '属性' },
+  objectId: { en: 'Object ID', zh: '对象 ID' },
+  identity: { en: 'Identity', zh: '身份' },
+  unresolvedLabel: { en: 'Unresolved name from v1 assertions', zh: '来自 v1 断言的未解析名称' },
+  owner: { en: 'Owner', zh: '来源 App' },
+  noOwner: { en: 'Project concept', zh: '项目概念' },
+  ownerUnlinked: { en: 'No longer linked to this Project', zh: '已不再关联到此项目' },
+  datasetName: { en: 'Dataset', zh: '数据集' },
+  alignedVersion: { en: 'Aligned version', zh: '对齐版本' },
+  linkedVersion: { en: 'Project now links', zh: '项目当前关联' },
+  sha256: { en: 'SHA-256', zh: 'SHA-256' },
+  availability: { en: 'File', zh: '文件' },
+  present: { en: 'Stored', zh: '已保存' },
+  missing: { en: 'Missing', zh: '缺失' },
+  changed: { en: 'Changed on disk', zh: '磁盘上已变化' },
+  archivedDataset: { en: 'Archived', zh: '已归档' },
+  openInData: { en: 'Open in Data', zh: '在数据中打开' },
+  datasetVersion: { en: 'Dataset version {version}', zh: '数据集版本 {version}' },
+  referencedBy: { en: 'Referenced by', zh: '引用此对象' },
+  reviewHistory: { en: 'Review history', zh: '审核历史' },
+  historyEmpty: { en: 'No review actions yet', zh: '暂无审核记录' },
+  noRelations: { en: 'No relationships', zh: '暂无关系' },
+  actorLocalProfile: { en: 'You (this profile)', zh: '你（本机资料）' },
+  historyAccept: { en: 'accepted', zh: '接受了' },
+  historyReject: { en: 'rejected', zh: '拒绝了' },
+  historyRevert: { en: 'reverted the decision on', zh: '撤回了对此断言的决定' },
+  historyCreate: { en: 'created this object for the {end} of', zh: '为以下断言的{end}新建了对象' },
+  historyMerge: { en: 'merged the {end} into an object for', zh: '将以下断言的{end}合并到对象' },
+  historyUnlink: { en: 'unlinked the {end} of', zh: '解除了以下断言{end}的对齐' },
+  historyLegacy: { en: '{decision} before review records were kept; actor, time and reason were not recorded', zh: '{decision}（在保留审核记录之前，未记录操作人、时间与理由）' },
+  subject: { en: 'subject', zh: '主语' },
+  objectEnd: { en: 'object', zh: '宾语' },
+  otherAssertion: { en: 'assertion {id}', zh: '断言 {id}' },
+  revert: { en: 'Revert', zh: '撤回' },
+  reason: { en: 'Reason', zh: '理由' },
+  reasonHint: { en: 'Why are you making this decision?', zh: '为什么做出这个决定？' },
+  confirm: { en: 'Confirm', zh: '确认' },
+  cancel: { en: 'Cancel', zh: '取消' },
+  close: { en: 'Close', zh: '关闭' },
+  acceptTitle: { en: 'Accept assertion', zh: '接受断言' },
+  rejectTitle: { en: 'Reject assertion', zh: '拒绝断言' },
+  revertTitle: { en: 'Revert review decision', zh: '撤回审核决定' },
+  unlink: { en: 'Unlink', zh: '解除对齐' },
+  unlinkTitle: { en: 'Unlink from this object', zh: '解除与此对象的对齐' },
+  align: { en: 'Align identity', zh: '对齐身份' },
+  alignReferences: { en: 'References to align', zh: '要对齐的引用' },
+  mergeExisting: { en: 'Merge into an existing object', zh: '合并到已有对象' },
+  createNew: { en: 'Create a new object', zh: '另建对象' },
+  targetObject: { en: 'Object', zh: '对象' },
+  sameName: { en: 'Same name', zh: '同名' },
+  objectName: { en: 'Name', zh: '名称' },
+  ownerChoice: { en: 'Linked dataset', zh: '关联的数据集' },
+  noOwnerChoice: { en: 'No App owner', zh: '不关联 App 对象' },
+  ownerTaken: { en: 'Already an object', zh: '已有对象' },
 };
 
 export type Translate = (key: string, values?: Record<string, string | number>) => string;
 export type Decision = 'accepted' | 'rejected';
 export type ReviewStatus = 'needs_review' | Decision;
+export type ReviewChoice = 'accept' | 'reject' | 'revert';
+export type End = 'subject' | 'object';
 export type Triple = { subject: string; subjectType: string; predicate: string; object: string; objectType: string };
 export type PaperSource = { paperId: string; paperRevision: string; documentId: string; fileDigest: string; page: number; startLine: number; endLine: number };
+export type ObjectKey = { kind: 'object'; id: string } | { kind: 'label'; conceptType: string; label: string };
+export type IdentityStatus = 'verified' | 'candidate' | 'unaligned';
+export type Endpoint = { key: ObjectKey; label: string; conceptType: string; status: IdentityStatus };
 export type Assertion = {
   id: string;
   triple: Triple;
   evidence: { source: PaperSource; title: string; quote: string };
   decision?: Decision | null;
+  legacyDecision?: Decision | null;
+  subject: Endpoint;
+  object: Endpoint;
 };
+export type OwnerRef = { app: string; kind: string; id: string; revision: string };
+export type OntologyObject = { id: string; conceptType: string; label: string; owner?: OwnerRef };
 export type Relation = { predicate: string; domain: string[]; range: string[]; sameType: boolean };
 export type Ontology = { version: number; classes: string[]; relations: Relation[] };
-export type Knowledge = { project: { id: string; title: string }; assertions: Assertion[]; ontology: Ontology };
+export type Knowledge = {
+  project: { id: string; title: string }; assertions: Assertion[]; ontology: Ontology;
+  objects: OntologyObject[]; revision: number;
+};
+export type ReviewSummary = { needsReview: number; accepted: number; rejected: number };
+export type Neighbor = { endpoint: Endpoint; evidenceCount: number; review: ReviewSummary };
+export type PredicateGroup = { predicate: string; neighbors: Neighbor[] };
+export type ReviewAction =
+  | { kind: 'accept' | 'reject' | 'revert' }
+  | { kind: 'link'; end: End; objectId: string; created: boolean }
+  | { kind: 'unlink'; end: End; objectId: string };
+export type ReviewRecord = { assertionId: string; action: ReviewAction; actor: { kind: 'local_profile' }; atMs: number; reason: string };
+export type OwnerView = {
+  reference: OwnerRef; linkedRevision: string | null; location: string | null; name: string | null;
+  sha256: string | null; availability: 'present' | 'missing' | 'changed' | null; archived: boolean; error: string | null;
+};
+export type ObjectPage = {
+  key: ObjectKey; label: string; conceptType: string; identity: IdentityStatus; object: OntologyObject | null;
+  review: ReviewSummary; candidates: { object: OntologyObject; sameName: boolean }[];
+  outgoing: PredicateGroup[]; incoming: PredicateGroup[]; references: Assertion[]; history: ReviewRecord[];
+  owner: OwnerView | null; ownerChoices: OwnerView[];
+};
+export type AlignTarget = { kind: 'existing'; objectId: string } | { kind: 'new'; label: string; owner: { app: string; kind: string; id: string } | null };
 
 export const reviewStatus = (row: Assertion): ReviewStatus => row.decision ?? 'needs_review';
 
-export function retainDecisions(previous: Knowledge | null, loaded: Knowledge): Knowledge {
-  if (previous?.project.id !== loaded.project.id) return loaded;
-  const decisions = new Map(previous.assertions.map(row => [row.id, row.decision]));
-  return { ...loaded, assertions: loaded.assertions.map(row => {
-    const decision = decisions.get(row.id);
-    return !row.decision && decision ? { ...row, decision } : row;
-  })};
+/** One stable node ID per aligned object or unresolved v1 name. */
+export const keyId = (key: ObjectKey) => key.kind === 'object' ? 'object:' + key.id : 'label:' + JSON.stringify([key.conceptType, key.label]);
+
+/** The Host accepts at most this many references in one alignment. */
+export const MAX_ALIGNED_ENDS = 32;
+
+/** The ends of each assertion that currently resolve to `key`. */
+export function referenceEnds(references: Assertion[], key: ObjectKey): { assertionId: string; end: End }[] {
+  const id = keyId(key);
+  return references.flatMap(row => (['subject', 'object'] as const)
+    .filter(end => keyId(row[end].key) === id).map(end => ({ assertionId: row.id, end })));
+}
+
+/** The Host only appends, so a smaller revision is an older snapshot. */
+export function newerKnowledge(previous: Knowledge | null, loaded: Knowledge): Knowledge {
+  return previous?.project.id === loaded.project.id && previous.revision > loaded.revision ? previous : loaded;
 }
