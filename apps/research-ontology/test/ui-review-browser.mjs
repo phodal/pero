@@ -1,0 +1,302 @@
+/** Real Research Ontology + SDK DOM; the fake is only the `/host/project-ontology` seam and the parent's messages. */
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { resolve } from 'node:path';
+import { build } from 'esbuild';
+import { chromium, expect } from '@playwright/test';
+import { appSdkAliases } from '../../../scripts/build/app-sdk.mjs';
+import { DATASET_ID, MEASUREMENTS, NOW, PROJECT_ID, ontologyHost, serveOntology } from './fixtures/ontology-host.mjs';
+
+const root = resolve(import.meta.dirname, '../../..'), appRoot = resolve(root, 'apps/research-ontology');
+const screenshots = process.env.PERO_ONTOLOGY_SCREENSHOTS ?? resolve(root, 'test-results/research-ontology');
+let browser, directory, bundle, css;
+
+before(async () => {
+  await mkdir(screenshots, { recursive: true });
+  directory = await mkdtemp(resolve(tmpdir(), 'pero-research-ontology-'));
+  await build({ entryPoints: [resolve(appRoot, 'ui-src/frame.tsx')], outfile: resolve(directory, 'app.js'),
+    bundle: true, platform: 'browser', format: 'esm', jsx: 'automatic', alias: appSdkAliases(root),
+    nodePaths: [resolve(appRoot, 'node_modules')], loader: { '.woff2': 'dataurl', '.woff': 'dataurl', '.ttf': 'dataurl', '.svg': 'dataurl' },
+    plugins: [{ name: 'app-react-runtime', setup(builder) {
+      builder.onResolve({ filter: /^(react|react-dom)(\/|$)/ }, args => args.resolveDir === appRoot ? undefined : builder.resolve(args.path, { kind: args.kind, resolveDir: appRoot }));
+    } }] });
+  [bundle, css] = await Promise.all(['app.js', 'app.css'].map(name => readFile(resolve(directory, name))));
+  browser = await chromium.launch({ ...(process.env.PERO_CHROMIUM_EXECUTABLE ? { executablePath: process.env.PERO_CHROMIUM_EXECUTABLE } : {}), headless: true });
+});
+after(async () => { await browser?.close(); if (directory) await rm(directory, { recursive: true, force: true }); });
+
+/** Opens the App as the Desktop does: an appearance context, then a Project (and optionally dataset) location. */
+async function open(t, { location = 'project/' + PROJECT_ID, locale = 'zh-CN', dark = false, host = ontologyHost(), waitForData = true } = {}) {
+  const errors = [];
+  const server = await serveOntology({ bundle, css, host });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale, timezoneId: 'Asia/Shanghai' });
+  const page = await context.newPage();
+  page.on('pageerror', error => errors.push(error.message));
+  t.after(async () => { await context.close(); await server.close(); assert.deepEqual(errors, []); });
+  await page.clock.setFixedTime(NOW);
+  await page.goto(server.url);
+  await expect(page.locator('.ontology-app')).toBeVisible();
+  const post = message => page.evaluate(message => window.postMessage(message, '*'), message);
+  const appearance = async (locale, dark) => {
+    await post({ type: 'pero:app:context', context: { locale, dark, active: true } });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', dark ? 'pero-dark' : 'pero-light');
+    await expect(page.locator('html')).toHaveAttribute('lang', locale);
+  };
+  await appearance(locale, dark);
+  await post({ type: 'pero:app:location', location });
+  if (waitForData) await expect(page.getByRole('tab', { name: locale === 'en' ? 'Graph' : '关系图' })).toBeVisible();
+  const shot = name => page.screenshot({ path: resolve(screenshots, name) });
+  return { page, host, post, appearance, shot };
+}
+
+const datasetPage = 'project/' + PROJECT_ID + '/dataset/' + DATASET_ID;
+
+test('an aligned dataset object shows its identity, owner facts, relations, evidence and newest-first history', async t => {
+  const { page, appearance, shot } = await open(t, { location: datasetPage });
+  const pane = page.getByRole('region', { name: '对象页' });
+  const header = pane.locator('.pero-content-header');
+  await expect(header.getByRole('heading', { level: 2, name: 'Measurements' })).toBeVisible();
+  await expect(header.locator('.pero-inspector-status')).toHaveText(/已核实身份\s*已接受\s*2\s*待审核\s*1/);
+  const facts = header.getByRole('definition');
+  await expect(header.getByLabel('关键属性')).toContainText('7f3e7f3e7f3e');
+  await expect(header.getByLabel('关键属性')).toContainText('已保存');
+  await expect(facts).toHaveCount(5);
+  await expect(header.getByRole('button', { name: '在数据中打开' })).toBeVisible();
+  await expect(header.getByRole('button', { name: '对齐身份' })).toHaveCount(0);
+
+  const outgoing = pane.getByRole('region', { name: /出向关系/ });
+  await expect(outgoing.getByRole('list', { name: '出向关系 · 比较' }).getByRole('button')).toHaveText(/QM9\s*同名候选\s*待审核\s*1\s*1 条证据/);
+  const incoming = pane.getByRole('region', { name: /入向关系/ });
+  await expect(incoming.getByRole('list')).toHaveCount(2);
+  await expect(pane.getByRole('list', { name: '证据与引用' }).getByRole('listitem')).toHaveCount(3);
+  await shot('object-page-zh-light.png');
+
+  const history = pane.getByRole('list', { name: '审核历史，最新在前' });
+  await expect(history.locator('.ontology-event-title strong')).toHaveText([
+    '将主语合并到此对象', '将宾语合并到此对象', '撤回决定', '解除宾语的对齐', '撤回决定', '拒绝', '接受', '将宾语合并到此对象', '以宾语新建此对象', '早期决定：已接受',
+  ]);
+  const events = history.getByRole('listitem');
+  await expect(events.first().locator('time')).toHaveText('6小时前');
+  await expect(events.first().locator('time')).toHaveAttribute('datetime', '2026-12-06T01:20:00.000Z');
+  await expect(events.first().locator('q')).toHaveText('比较对象是同一份 Measurements');
+  await expect(events.nth(2)).toHaveAttribute('data-kind', 'invalid');
+  await expect(events.nth(2)).toContainText('未生效：This assertion has no review decision to revert');
+  await expect(events.last()).toContainText('未记录操作人、时间与理由');
+  await pane.locator('#ontology-object-history').evaluate(node => node.scrollIntoView({ block: 'start' }));
+  await shot('review-timeline-zh.png');
+
+  await pane.locator('#ontology-object-history').evaluate(node => node.closest('.pero-content-body').scrollTo(0, 0));
+  await appearance('zh-CN', true);
+  await shot('object-page-zh-dark.png');
+  await appearance('en', false);
+  await expect(page.getByRole('region', { name: 'Object page' }).locator('.pero-inspector-status')).toHaveText(/Verified identity\s*Accepted\s*2\s*Needs review\s*1/);
+  await shot('object-page-en.png');
+});
+
+/** From Graph: select a relationship, focus its object end, then open that entity's page. */
+async function openFromGraph(page, relation, name) {
+  await page.getByRole('tab', { name: '关系图' }).click();
+  await page.getByRole('complementary', { name: '关系' }).getByRole('button', { name: relation }).click();
+  await page.getByRole('complementary', { name: '原文证据' }).getByRole('button', { name: '聚焦 ' + name }).click();
+  await page.getByRole('complementary', { name: '相邻实体' }).getByRole('button', { name: '打开对象页' }).click();
+}
+
+test('an unresolved same-name dataset is compared with each existing object and merges only after a reason', async t => {
+  const { page, host, shot } = await open(t);
+  await openFromGraph(page, /Message Passing Neural Network\s*使用 Measurements/, 'Measurements');
+  const pane = page.getByRole('region', { name: '对象页' });
+  await expect(pane.getByRole('heading', { level: 2, name: 'Measurements' })).toBeVisible();
+  await expect(pane.locator('.pero-inspector-status')).toHaveText(/同名候选\s*待审核\s*2\s*已拒绝\s*1/);
+  const review = pane.getByRole('region', { name: '身份对齐' });
+  await expect(review.getByRole('status')).toContainText('已有 1 个同名对象');
+  await expect(review.getByRole('status')).toContainText('同名不会自动合并');
+  const source = review.getByRole('article', { name: 'Measurements' });
+  await expect(source).toContainText('数据集 · 未解析名称');
+  await expect(source).toContainText('3 条断言');
+  await expect(source.locator('blockquote')).toHaveText(/Message passing baseline uses the Measurements set/i);
+  await expect(source.getByRole('button', { name: /Benchmarking Message Passing Networks.*第 3 页/ })).toBeVisible();
+  const candidates = review.getByRole('radiogroup', { name: /同类型的已有对象/ }).getByRole('radio');
+  await expect(candidates).toHaveCount(2);
+  await expect(candidates.first()).toContainText(/Measurements\s*同名/);
+  await expect(candidates.first()).toContainText('Measurements · 版本 7f3e7f3e7f3e');
+  await expect(candidates.first()).toContainText(/3 条断言\s*已接受\s*2\s*待审核\s*1/);
+  await expect(candidates.nth(1)).toContainText('QM9');
+  await expect(candidates.nth(1)).not.toContainText('同名');
+  await expect(candidates.first()).toHaveAttribute('aria-checked', 'false');
+  const merge = review.getByRole('button', { name: '合并到所选对象' });
+  await expect(merge).toBeDisabled();
+  await shot('candidate-compare-zh.png');
+
+  await candidates.first().click();
+  await expect(merge).toBeEnabled();
+  await merge.click();
+  const dialog = page.getByRole('dialog', { name: '对齐身份' });
+  await expect(dialog.getByRole('checkbox', { name: /Message Passing Neural Network 使用 Measurements · 作为宾语/ })).toBeChecked();
+  await expect(dialog.getByRole('checkbox')).toHaveCount(3);
+  await expect(dialog.getByRole('radio', { name: '合并到已有对象' })).toBeChecked();
+  await expect(dialog.getByRole('button', { name: '确认' })).toBeDisabled();
+  await dialog.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(merge).toBeFocused();
+  assert.equal(host.requests.filter(request => request.operation === 'align').length, 0);
+
+  await merge.click();
+  host.fail('align', 'This object belongs to a different Project or is unavailable');
+  await dialog.getByRole('textbox', { name: '理由' }).fill('三处引用都指向校准后的同一数据集');
+  await dialog.getByRole('button', { name: '确认' }).click();
+  await expect(dialog.getByText('This object belongs to a different Project or is unavailable')).toBeVisible();
+  await expect(dialog.getByRole('textbox', { name: '理由' })).toHaveValue('三处引用都指向校准后的同一数据集');
+  await dialog.getByRole('button', { name: '确认' }).click();
+  await expect(dialog).toHaveCount(0);
+  const aligns = host.requests.filter(request => request.operation === 'align');
+  assert.equal(aligns.length, 2);
+  assert.deepEqual(aligns[1].target, { kind: 'existing', objectId: MEASUREMENTS });
+  assert.deepEqual(aligns[1].ends.map(end => end.assertionId + ':' + end.end), ['as-04:object', 'as-08:object', 'as-09:object']);
+  assert.equal(aligns[1].reason, '三处引用都指向校准后的同一数据集');
+  await expect(pane.locator('.pero-inspector-status')).toHaveText(/已核实身份/);
+  await expect(pane.getByRole('list', { name: '审核历史，最新在前' }).locator('.ontology-event-title strong').first()).toHaveText('将宾语合并到此对象');
+});
+
+test('the first load shows a skeleton, a failed load offers retry, and a failed refresh keeps the loaded ontology', async t => {
+  const host = ontologyHost();
+  const release = host.hold('view');
+  const { page, shot } = await open(t, { host });
+  await expect(page.getByRole('status').filter({ hasText: '正在加载本体…' })).toBeVisible();
+  await expect(page.locator('.ontology-workspace-skeleton [aria-hidden=true]')).toBeVisible();
+  await shot('loading-state-zh.png');
+  host.fail('view', 'Research Project storage is unavailable');
+  release();
+  const failed = page.getByRole('alert');
+  await expect(failed).toContainText('无法加载项目本体');
+  await expect(failed).toContainText('Research Project storage is unavailable');
+  await failed.getByRole('button', { name: '重试' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: '图神经网络分子性质预测综述' })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+
+  host.fail('view', 'Research Project storage is unavailable');
+  await page.getByRole('button', { name: '刷新项目本体' }).click();
+  await expect(page.getByText('刷新失败，仍显示上次加载的本体。Research Project storage is unavailable')).toBeVisible();
+  await expect(page.getByRole('complementary', { name: '关系' }).getByRole('button')).not.toHaveCount(0);
+});
+
+test('an unextracted Project explains each empty pane and offers the next step', async t => {
+  const { page, shot } = await open(t, { host: ontologyHost({ empty: true }) });
+  await expect(page.getByRole('heading', { level: 1, name: '图神经网络分子性质预测综述' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: '本体结构' })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('tab', { name: '关系图' }).click();
+  const canvas = page.getByRole('region', { name: '关系图画布' });
+  await expect(canvas).toContainText('还没有关系');
+  await expect(canvas).toContainText('让项目 Agent 从关联论文抽取关系，然后刷新。');
+  await expect(page.getByRole('complementary', { name: '关系' })).not.toContainText('没有匹配的关系');
+  await shot('empty-state-zh.png');
+  await page.getByRole('tab', { name: '对象' }).click();
+  await expect(page.getByText('未打开对象')).toBeVisible();
+  await page.getByRole('button', { name: '打开关系图' }).click();
+  await expect(page.getByRole('tab', { name: '关系图' })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('a filter that matches nothing can be cleared from the empty canvas', async t => {
+  const { page } = await open(t);
+  await page.getByRole('tab', { name: '关系图' }).click();
+  await page.getByRole('searchbox', { name: '搜索关系' }).fill('不存在的实体');
+  const canvas = page.getByRole('region', { name: '关系图画布' });
+  await expect(canvas).toContainText('调整搜索或筛选条件以查看更多关系。');
+  await canvas.getByRole('button', { name: '清除筛选' }).click();
+  await expect(page.getByRole('searchbox', { name: '搜索关系' })).toHaveValue('');
+  await expect(page.getByRole('complementary', { name: '关系' }).getByRole('button')).not.toHaveCount(0);
+});
+
+test('Graph explains its marks and opens either end of a selected relationship as an object page', async t => {
+  const { page, shot } = await open(t);
+  await expect(page.getByRole('tab', { name: '关系图' })).toHaveAttribute('aria-selected', 'true');
+  const legend = page.getByRole('group', { name: '图例' });
+  await expect(legend.getByRole('list', { name: '实体身份' })).toHaveText(/已核实身份\s*同名候选\s*未对齐/);
+  await expect(legend.getByRole('list', { name: '关系审核' })).toHaveText(/已接受或待审核\s*已拒绝/);
+  const relations = page.getByRole('complementary', { name: '关系' });
+  await expect(relations.getByRole('heading', { name: /关系\s*13/ })).toBeVisible();
+  const row = relations.getByRole('button', { name: /Message Passing Neural Network\s*使用 Measurements/ });
+  await row.click();
+  await expect(row).toHaveAttribute('aria-pressed', 'true');
+  const inspector = page.getByRole('complementary', { name: '原文证据' });
+  await expect(inspector.getByRole('heading', { name: '使用' })).toBeVisible();
+  await expect(inspector.locator('.ontology-edge-head')).toContainText('待审核');
+  const ends = inspector.getByRole('list', { name: '关系两端' }).getByRole('listitem');
+  await expect(ends).toHaveCount(2);
+  await expect(ends.first()).toContainText(/Message Passing Neural Network\s*主语 · 方法\s*未对齐/);
+  await expect(ends.nth(1)).toContainText(/Measurements\s*宾语 · 数据集\s*同名候选/);
+  await expect(inspector.locator('blockquote')).toContainText('message passing baseline');
+  await shot('graph-zh.png');
+  await ends.nth(1).getByRole('button', { name: '打开 Measurements 的对象页' }).click();
+  await expect(page.getByRole('tab', { name: '对象' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('region', { name: '身份对齐' })).toBeVisible();
+});
+
+test('Schema summarises the ontology and defines the selected relation type or class', async t => {
+  const { page, shot } = await open(t);
+  await page.getByRole('tab', { name: '本体结构' }).click();
+  const body = page.locator('.ontology-schema-toolbar');
+  await expect(body).toContainText('6 个概念类 · 5 种关系');
+  await expect(body).toContainText('本体 v1');
+  const nav = page.getByRole('navigation', { name: '概念类' });
+  await expect(nav.getByRole('button', { name: '使用' })).toHaveAttribute('aria-pressed', 'true');
+  const details = page.getByRole('complementary', { name: '定义' });
+  await expect(details.getByRole('heading', { name: '使用' })).toBeVisible();
+  await expect(details).toContainText('uses');
+  await expect(details.locator('dd').nth(1)).toHaveText(/研究\s*方法/);
+  await expect(details.locator('dd').nth(2)).toHaveText(/方法\s*数据集\s*指标/);
+  await expect(details).toContainText('项目中 5 条断言');
+  await shot('schema-zh.png');
+  await nav.getByRole('button', { name: '数据集' }).click();
+  await expect(details.getByRole('heading', { name: '数据集' })).toBeVisible();
+  await expect(details).toContainText('项目中 4 个实体');
+  await expect(details.getByRole('button', { name: '比较' })).toHaveCount(2);
+  await details.getByRole('button', { name: '比较' }).first().click();
+  await expect(nav.getByRole('button', { name: '比较' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(details).toContainText('两端类型须相同');
+});
+
+test('accepting a pending reference records it at the top of the timeline and updates the counts', async t => {
+  const { page, host } = await open(t, { location: datasetPage });
+  const pane = page.getByRole('region', { name: '对象页' });
+  await expect(pane.locator('.pero-inspector-status')).toHaveText(/已接受\s*2\s*待审核\s*1/);
+  const pending = pane.getByRole('list', { name: '证据与引用' }).getByRole('listitem').filter({ hasText: 'Unlike QM9' });
+  const accept = pending.getByRole('button', { name: '接受' });
+  await accept.click();
+  const dialog = page.getByRole('dialog', { name: '接受断言' });
+  await dialog.getByRole('textbox', { name: '理由' }).fill('原文明确对比了两个数据集');
+  await dialog.getByRole('button', { name: '确认' }).click();
+  await expect(dialog).toHaveCount(0);
+  assert.deepEqual(host.requests.filter(request => request.operation === 'review').map(({ assertionId, choice, reason }) => ({ assertionId, choice, reason })),
+    [{ assertionId: 'as-11', choice: 'accept', reason: '原文明确对比了两个数据集' }]);
+  await expect(pane.locator('.pero-inspector-status')).toHaveText(/已接受\s*3/);
+  const first = pane.getByRole('list', { name: '审核历史，最新在前' }).getByRole('listitem').first();
+  await expect(first.locator('.ontology-event-title strong')).toHaveText('接受');
+  await expect(first.locator('q')).toHaveText('原文明确对比了两个数据集');
+  await expect(first.locator('time').first()).toHaveText('现在');
+});
+
+test('a candidate is chosen with the keyboard and the align dialog returns focus on Escape', async t => {
+  const { page } = await open(t);
+  await openFromGraph(page, /Message Passing Neural Network\s*使用 Measurements/, 'Measurements');
+  const review = page.getByRole('region', { name: '身份对齐' });
+  const candidates = review.getByRole('radio');
+  await candidates.first().focus();
+  await expect(candidates.first()).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(candidates.first()).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('ArrowDown');
+  await expect(candidates.nth(1)).toBeFocused();
+  await expect(candidates.nth(1)).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('Tab');
+  const merge = review.getByRole('button', { name: '合并到所选对象' });
+  await expect(merge).toBeFocused();
+  await expect(merge).toHaveCSS('outline-style', /solid|auto/);
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: '对齐身份' });
+  await expect(dialog.getByRole('button', { name: '对象', exact: true })).toHaveText('QM9');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(merge).toBeFocused();
+});
