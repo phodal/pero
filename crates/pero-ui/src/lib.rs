@@ -151,6 +151,9 @@ mod workspace;
 mod workspace_view;
 
 #[cfg_attr(not(any(target_family = "wasm", feature = "native")), allow(dead_code))]
+mod chat_dock;
+
+#[cfg_attr(not(any(target_family = "wasm", feature = "native")), allow(dead_code))]
 mod layout;
 
 #[cfg(any(target_family="wasm",feature="native"))]
