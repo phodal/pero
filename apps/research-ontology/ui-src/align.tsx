@@ -38,10 +38,10 @@ export function CandidateCompare({ page, assertions, busy, openEvidence, onAlign
     const rect = outline.current, done = () => settled.current?.();
     if (!settling) return;
     if (!rect) { done(); return; }
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches, card = rect.closest('[data-identity]');
     rect.style.strokeDashoffset = getComputedStyle(rect).strokeDashoffset;
     rect.style.animation = 'none';
-    rect.closest('[data-identity]')?.setAttribute('data-settling', '');
+    card?.setAttribute('data-settling', '');
     let progress = {value: 0, velocity: 0}, last = 0, frame = 0;
     const step = (now: number) => {
       progress = stepSettle(progress, last ? (now - last) / 1000 : 0, still);
@@ -54,7 +54,12 @@ export function CandidateCompare({ page, assertions, busy, openEvidence, onAlign
     };
     if (still) step(0);
     else frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
+    /* The card stays mounted when the page after the held one is unresolved too; that page draws its own ring. */
+    return () => {
+      cancelAnimationFrame(frame);
+      for (const name of ['stroke-dashoffset', 'animation', 'stroke-dasharray', '--identity-solid']) rect.style.removeProperty(name);
+      card?.removeAttribute('data-settling');
+    };
   }, [settling, pattern]);
   const ends = referenceEnds(page.references, page.key);
   const owners = new Map(page.ownerChoices.map(item => [item.reference.id, item.name]));

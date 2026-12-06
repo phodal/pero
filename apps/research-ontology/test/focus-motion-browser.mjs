@@ -288,6 +288,36 @@ test('under reduced motion a verified merge lands solid at once, on the card and
   assert.ok((await page.evaluate(() => window.__node)).every(frame => frame.style === 'solid'));
 });
 
+/** Records the label of every object page whose JSON the App has read, as the App reads it. */
+const recordPageLoads = `{ const fetch = window.fetch; window.__pages = [];
+  window.fetch = async (input, init) => {
+    const response = await fetch(input, init), json = response.json.bind(response);
+    if (JSON.parse(init?.body ?? '{}').operation === 'object') response.json = async () => { const page = await json(); window.__pages.push(page.label); return page; };
+    return response;
+  }; }`;
+
+test('a compare card kept for the next unresolved page drops the settle\'s ring and draws that page\'s own', async t => {
+  const { page } = await open(t, { clock: true, init: recordPageLoads });
+  await openFromGraph(page, /Message Passing Neural Network\s*使用 Measurements/, 'Measurements');
+  await pauseClock(page);
+  await merge(page);
+  const card = page.locator('.ontology-compare-source');
+  await expect(card).toHaveAttribute('data-settling', '');
+  await card.evaluate(node => { window.__card = node; });
+  /* The neighbour's page loads while the merged page is still held settling, so the same card shows it next. */
+  await page.getByRole('region', { name: '对象页' }).getByRole('button', { name: /Message Passing Neural Network/ }).click();
+  await expect.poll(() => page.evaluate(() => window.__pages.includes('Message Passing Neural Network'))).toBe(true);
+  await expect(card).toHaveAttribute('data-settling', '');
+  await page.clock.runFor(3000);
+  const next = page.getByRole('article', { name: 'Message Passing Neural Network' });
+  await expect(next).toHaveAttribute('data-identity', 'unaligned');
+  assert.equal(await next.evaluate(node => node === window.__card), true, 'the card was kept, not mounted afresh');
+  await expect(next).not.toHaveAttribute('data-settling');
+  const ring = await outline(page);
+  assert.deepEqual({ dashes: ring.dashes, cap: ring.cap }, { dashes: '0.01px, 4.5px', cap: 'round' });
+  assert.equal(await next.locator('rect').evaluate(rect => rect.style.cssText), '', 'no settle style is left on the ring');
+});
+
 /** The focused tag's drawn box in viewport pixels, without its focus outline, once its style transitions have run out. */
 const focusedBox = page => page.locator('[data-graph]').evaluate(container => new Promise(done => {
   const cy = container._cyreg.cy, measure = () => {
