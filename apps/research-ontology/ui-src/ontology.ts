@@ -299,6 +299,21 @@ export function alignedObjectKey(
   return id ? {kind: 'object', id} : null;
 }
 
+/** An alignment the Host has verified: the key it moved names `from`, which had `identity`, into the object `into`. */
+export type VerifiedAlignment = { from: string; into: string; identity: IdentityStatus; sequence: number };
+
+/**
+ * Whether the Host's snapshot after an alignment shows every aligned end resolving to `key` as a verified identity.
+ * Only then does a ring settle from dashed to solid: the motion follows the domain, not the request returning.
+ */
+export function alignmentVerified(result: Knowledge, ends: { assertionId: string; end: End }[], key: ObjectKey): boolean {
+  const id = keyId(key);
+  return ends.length > 0 && ends.every(({assertionId, end}) => {
+    const endpoint = result.assertions.find(row => row.id === assertionId)?.[end];
+    return endpoint?.status === 'verified' && keyId(endpoint.key) === id;
+  });
+}
+
 /** Decisions on the assertions that resolve to `key` at either end. */
 export function keyReview(assertions: Assertion[], key: ObjectKey): ReviewSummary {
   const id = keyId(key);

@@ -1,7 +1,7 @@
 import { deepStrictEqual, strictEqual } from 'node:assert';
 import { test } from 'node:test';
 import {
-  alignedObjectKey, historyKind, invalidReason, keyReview, messages, objectPageKey, referenceEnds, referenceEndText, relativeTime, unlinkEndLabel,
+  alignedObjectKey, alignmentVerified, historyKind, invalidReason, keyReview, messages, objectPageKey, referenceEnds, referenceEndText, relativeTime, unlinkEndLabel,
   type Assertion, type Endpoint, type HistoryEntry, type Knowledge, type ObjectKey, type OntologyObject, type Translate,
 } from '../ui-src/ontology.ts';
 
@@ -32,6 +32,29 @@ test('only a completed alignment at the same location opens its object page', ()
   deepStrictEqual(alignedObjectKey(fresh, [prior], knowledge([prior, created]), 1, 1), {kind: 'object', id: 'obj-created'});
   strictEqual(alignedObjectKey(existing, [prior], knowledge([prior]), 1, 2), null);
   strictEqual(alignedObjectKey(fresh, [prior], knowledge([prior, created]), 1, 2), null);
+});
+
+test('a ring settles only when the snapshot shows every aligned end verified as the chosen object', () => {
+  const label: Endpoint = {key: {kind: 'label', conceptType: 'dataset', label: 'Measurements'}, label: 'Measurements', conceptType: 'dataset', status: 'candidate'};
+  const linked = (id: string): Endpoint => ({...label, key: {kind: 'object', id}, status: 'verified'});
+  const row = (id: string, subject: Endpoint, object: Endpoint): Assertion => ({
+    id, subject, object, triple: {subject: 'A', subjectType: 'method', predicate: 'uses', object: 'Measurements', objectType: 'dataset'},
+    evidence: {title: 'Paper', quote: id, source: {paperId: 'p', paperRevision: 'r', documentId: 'd', fileDigest: 'f', page: 1, startLine: 1, endLine: 1}},
+  });
+  const method: Endpoint = {...label, key: {kind: 'label', conceptType: 'method', label: 'A'}, label: 'A', conceptType: 'method', status: 'unaligned'};
+  const snapshot = (...assertions: Assertion[]): Knowledge => ({
+    project: {id: 'p', title: 'Project'}, ontology: {version: 1, classes: [], relations: []}, assertions, objects: [], invalidRecords: [], revision: 1,
+  });
+  const key: ObjectKey = {kind: 'object', id: 'obj-m'};
+  const both = [{assertionId: 'one', end: 'object'}, {assertionId: 'two', end: 'object'}] as const;
+  const rows: [string, Knowledge, readonly { assertionId: string; end: 'subject' | 'object' }[], boolean][] = [
+    ['both ends verified as the object', snapshot(row('one', method, linked('obj-m')), row('two', method, linked('obj-m'))), both, true],
+    ['one end still a candidate', snapshot(row('one', method, linked('obj-m')), row('two', method, label)), both, false],
+    ['verified as another object', snapshot(row('one', method, linked('obj-other')), row('two', method, linked('obj-m'))), both, false],
+    ['an assertion the snapshot lacks', snapshot(row('one', method, linked('obj-m'))), both, false],
+    ['no ends', snapshot(row('one', method, linked('obj-m'))), [], false],
+  ];
+  for (const [name, knowledge, ends, verified] of rows) strictEqual(alignmentVerified(knowledge, [...ends], key), verified, name);
 });
 
 test('each end of a self-relation has its own align and unlink label', () => {
