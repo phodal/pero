@@ -51,6 +51,7 @@
 
 /* Object page: the name, its identity and the few facts that matter, then relations, evidence beside history. */
 #ontology-object > .pero-content-header { padding-block: var(--pero-spacing-5) var(--pero-spacing-4); }
+.ontology-object-head { display: contents; }
 #ontology-object .pero-inspector-main { gap: 6px; }
 #ontology-object .pero-inspector-title { font-size: var(--pero-font-title); font-weight: 650; line-height: 1.25; }
 .ontology-object-type { display: inline-flex; align-items: center; gap: var(--pero-spacing-2); color: var(--pero-text-muted); font-size: var(--pero-font-caption); letter-spacing: 0.04em; }

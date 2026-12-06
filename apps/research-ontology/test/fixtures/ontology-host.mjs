@@ -162,13 +162,13 @@ function relations(references, key, near, far) {
     ({endpoint, evidenceCount: rows.length, review: summary(rows)}))}));
 }
 
-function page(state, key) {
+function page(state, key, titles) {
   const folded = fold(state);
   const id = keyId(key);
   const references = views(state, folded).filter(row => keyId(row.subject.key) === id || keyId(row.object.key) === id);
   const object = key.kind === 'object' ? state.objects.find(item => item.id === key.id) : null;
   if (key.kind === 'object' ? !object : !references.length) throw new Error(UNAVAILABLE);
-  const label = object?.label ?? key.label, conceptType = object?.conceptType ?? key.conceptType;
+  const label = object ? titles[object.id] ?? object.label : key.label, conceptType = object?.conceptType ?? key.conceptType;
   const candidates = object ? [] : state.objects.filter(item => item.conceptType === conceptType)
     .map(item => ({object: item, sameName: item.label === key.label})).sort((a, b) => Number(b.sameName) - Number(a.sameName));
   const invalid = new Map(folded.invalid.map(item => [item.index, item.error]));
@@ -196,9 +196,10 @@ function act(state, assertionId, action, reason, now) {
 /**
  * One Project's ontology. `fail(operation, message)` makes the next such request fail with the
  * Host's text; `hold(operation)` keeps the next such request pending until `release()`.
- * `empty` is a Project whose linked papers have not been extracted yet.
+ * `empty` is a Project whose linked papers have not been extracted yet. `titles` gives objects' pages a name of
+ * their own (by object id), as a canonical name differs from the name a paper used and the graph shows.
  */
-export function ontologyHost({ empty = false, repeat = [] } = {}) {
+export function ontologyHost({ empty = false, repeat = [], titles = {} } = {}) {
   const state = empty ? {assertions: [], history: [], objects: [], created: 0} : initialState();
   /* `repeat` restates assertions with a second quote a page later, so one relation carries more than one evidence item. */
   for (const id of repeat) {
@@ -213,7 +214,7 @@ export function ontologyHost({ empty = false, repeat = [] } = {}) {
     const folded = () => fold(state).states.get(request.assertionId);
     switch (request.operation) {
       case 'view': return view(state);
-      case 'object': return page(state, request.key);
+      case 'object': return page(state, request.key, titles);
       case 'review': {
         if (!folded()) throw new Error('The record names an assertion this Project does not have');
         if (request.choice === 'revert' && !folded().decision) throw new Error(NO_DECISION);

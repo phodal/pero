@@ -87,15 +87,18 @@ function ObjectView({ page, refreshError, objects, assertions, settle, busy, rev
   const ends = referenceEnds(page.references, page.key);
   const owner = page.owner;
   return <ContentPane id="ontology-object" label={t('objectPage')} surface="reading" inset="regular" header={<>
-    <InspectorHeader title={page.label} titleRef={title}
-      identity={<>
-        <IconButton label={t('backToGraph')} onClick={back}><Icon name="arrow-left"/></IconButton>
-        <span className="ontology-object-type"><TypeGlyph kind={page.conceptType} size="md"/>{t(page.conceptType)}</span>
-      </>}
-      status={<ObjectStatus page={page} t={t}/>}
-      actions={<>
-        {owner?.location && <Button onClick={() => openSource(owner.location!)}><Icon name="external-link"/>{t('openInData')}</Button>}
-      </>}/>
+    {/* The header names the object on show, so a tag flying into its title finds it whatever either is called. */}
+    <div className="ontology-object-head" data-object={keyId(page.key)}>
+      <InspectorHeader title={page.label} titleRef={title}
+        identity={<>
+          <IconButton label={t('backToGraph')} onClick={back}><Icon name="arrow-left"/></IconButton>
+          <span className="ontology-object-type"><TypeGlyph kind={page.conceptType} size="md"/>{t(page.conceptType)}</span>
+        </>}
+        status={<ObjectStatus page={page} t={t}/>}
+        actions={<>
+          {owner?.location && <Button onClick={() => openSource(owner.location!)}><Icon name="external-link"/>{t('openInData')}</Button>}
+        </>}/>
+    </div>
     <KeyProperties page={page} t={t}/>
   </>}>
     {refreshError}

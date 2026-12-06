@@ -378,6 +378,28 @@ test('opening a tag grows it into the page title, and Back collapses the title i
   await shot('shared-back-zh.png');
 });
 
+/* The flight finds the page by the object it shows, not by its name: a tag and its title can read differently. */
+for (const row of [
+  { name: 'a same-name candidate tag', id: 'label:' + JSON.stringify(['dataset', 'Measurements']), tag: 'Measurements（同名）', title: 'Measurements' },
+  { name: 'an object whose page carries another name', id: 'object:' + QM9, tag: 'QM9', title: 'QM9（13.4 万分子）', titles: { [QM9]: 'QM9（13.4 万分子）' } },
+]) test(`${row.name} still grows into its page title, though the two read differently`, async t => {
+  const { page } = await open(t, { host: ontologyHost({ titles: row.titles }) });
+  await page.getByRole('tab', { name: '关系图' }).click();
+  await focusId(page, row.id);
+  assert.deepEqual(await focusedTags(page), [row.tag]);
+  const tag = await focusedBox(page);
+  await watchGhost(page);
+  await page.locator('section.ontology-graph').press('Enter');
+  const title = heading(page, row.title);
+  await expect(title).toBeFocused();
+  const opening = await ghostFrames(page);
+  assert.ok(opening.length > 5 && opening.every(frame => frame.direction === 'open' && frame.landing !== 'fade'), JSON.stringify(opening.map(frame => frame.landing)));
+  assert.ok(opening.some(frame => frame.landing === 'fly' && frame.titleHidden), 'the title waits under the ghost');
+  near(opening[0], tag, 2, 'it starts as the tag');
+  near(opening.at(-1), await textBox(title), 2, 'and lands on the title');
+  await expect(title).toHaveCSS('opacity', '1');
+});
+
 test('a Back during the open turns the ghost around, and opening another tag during the Back settles on the new page', async t => {
   const { page } = await open(t);
   await page.getByRole('tab', { name: '关系图' }).click();

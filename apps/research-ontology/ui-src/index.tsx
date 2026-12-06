@@ -24,10 +24,10 @@ async function projectRequest<T>(request: object): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-/** The object page's title, when the page on show is `label`'s (any page's when `label` is omitted). */
-function pageTitle(label?: string) {
-  const title = document.querySelector<HTMLElement>('#ontology-object .pero-inspector-title');
-  return title && (label === undefined || title.textContent === label) ? title : null;
+/** The object page's title, when the page on show is the object `id` names (any page's when `id` is omitted). */
+function pageTitle(id?: string) {
+  const head = document.querySelector<HTMLElement>('#ontology-object [data-object]');
+  return head && (id === undefined || head.dataset.object === id) ? head.querySelector<HTMLElement>('.pero-inspector-title') : null;
 }
 /** The title's text box, with the App as its stage. */
 function titlePlace(title: HTMLElement | null, stage: HTMLElement | null): Target {
@@ -158,8 +158,9 @@ function OntologyWorkspace({ location }: { location: Location }) {
     setObjectKey(key);
     setView('object');
     titleFocus.current = true;
-    if (from) shared.current?.fly({id: keyId(key), label: from.label, direction: 'open', from: from.shape,
-      to: () => titlePlace(pageTitle(from.label), app.current), destination: () => pageTitle(from.label)});
+    const id = keyId(key);
+    if (from) shared.current?.fly({id, label: from.label, direction: 'open', from: from.shape,
+      to: () => titlePlace(pageTitle(id), app.current), destination: () => pageTitle(id)});
     else shared.current?.cancel();
   }
 
