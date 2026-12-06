@@ -191,7 +191,7 @@ export function mountLens({cy, section, controls, host, dial, loupe, reading, on
   let optics = initialOptics(Math.log2(cy.zoom()));
   let focus = '', shown: Loupe | null = null;
   let pointer: Vec | null = null, lastInteraction = performance.now() / 1000, last = 0;
-  let frameId = 0, idleTimer = 0, visible = true, shownName = '', released = false, wasMoving = false, wasGliding = false, framing = false;
+  let frameId = 0, idleTimer = 0, visible = true, shownName = '', released = false, wasMoving = false, framing = false;
   let width = 0, height = 0, ratio = 1;
   /* Which sheet's captured scene no longer matches the graph beneath it. */
   const stale = {zoom: true, loupe: true};
@@ -409,16 +409,19 @@ export function mountLens({cy, section, controls, host, dial, loupe, reading, on
       moving = !settled(optics, frame);
     }
     const target = aim();
+    /*
+     * A loupe off its target moves this frame, gliding or, under reduced motion, landing at once. It is drawn and captures
+     * the graph at its new place even if cytoscape does not draw in this frame. The light's lean and the dial change no capture.
+     */
+    const moves = !loupeSettled(shown, target);
     shown = stepLoupe(shown, target, frame.dt, frame.still);
     const gliding = !loupeSettled(shown, target);
-    /* A moving loupe captures the graph at its new place; the light's lean and the dial change no capture. */
-    if (gliding || wasGliding) stale.loupe = true;
+    if (moves) stale.loupe = true;
     framing = true;
     const other = onFrame?.(frame) ?? 'still';
     framing = false;
     if (moving || gliding || wasMoving || stale.zoom || stale.loupe) draw();
     wasMoving = moving || gliding;
-    wasGliding = gliding;
     if (released) return;
     if (wasMoving || other === 'moving') frameId = requestAnimationFrame(tick);
     else { last = 0; armIdle(frame, other === 'waiting'); }

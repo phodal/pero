@@ -125,6 +125,19 @@ test('the focus loupe follows keyboard and pointer focus over the one focused ta
   await expect(page.locator('.ontology-loupe')).not.toHaveAttribute('data-shown');
 });
 
+test('under reduced motion the loupe lands on each newly focused tag at once, and leaves with the focus', async t => {
+  const { page } = await open(t, { host: restated() });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.getByRole('tab', { name: '关系图' }).click();
+  for (const label of ['Graph Transformer', 'MAE']) {
+    await focusTag(page, label);
+    await expect(page.locator('.ontology-loupe')).toHaveAttribute('data-shown', '');
+    await expect.poll(() => loupeGap(page), { message: label }).toBeLessThan(1);
+  }
+  await page.locator('section.ontology-graph').press('Escape');
+  await expect(page.locator('.ontology-loupe')).not.toHaveAttribute('data-shown');
+});
+
 test('the readings stay inside the top and bottom of the graph when the focused tag nears either edge', async t => {
   const { page } = await open(t, { host: restated() });
   await page.getByRole('tab', { name: '关系图' }).click();
