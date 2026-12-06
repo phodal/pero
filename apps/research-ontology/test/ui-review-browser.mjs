@@ -100,6 +100,9 @@ test('an aligned dataset object shows its identity, owner facts, relations, evid
   const refused = events.nth(2).getByRole('status');
   await expect(refused).toHaveText('此断言没有可撤回的审核决定');
   await expect(refused).toHaveAttribute('title', 'This assertion has no review decision to revert');
+  const shown = await events.nth(2).evaluate(node => node.innerText);
+  assert.ok(shown.includes('此断言没有可撤回的审核决定'), shown);
+  assert.ok(!shown.includes('This assertion has no review decision to revert'), shown);
   await expect(events.last()).toContainText('未记录操作人、时间与理由');
   await pane.locator('#ontology-object-history').evaluate(node => node.scrollIntoView({ block: 'start' }));
   await shot('review-timeline-zh.png');
