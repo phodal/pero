@@ -751,7 +751,7 @@ test('the lens loops after five idle seconds, yields to the pointer, and holds s
 });
 
 /** Counts the lens's WebGL2 draws (it is the App's only WebGL2 user) and keeps its contexts, to see frames stop and GL being released. */
-const watchGL = `{ window.__lens = { draws: 0, contexts: [], refuseUpload: false };
+const watchGL = `{ window.__lens = { draws: 0, contexts: [], refuseUpload: null };
   const getContext = HTMLCanvasElement.prototype.getContext;
   HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
     const context = getContext.call(this, type, ...rest);
@@ -761,7 +761,9 @@ const watchGL = `{ window.__lens = { draws: 0, contexts: [], refuseUpload: false
   const drawArrays = WebGL2RenderingContext.prototype.drawArrays, upload = WebGL2RenderingContext.prototype.texImage2D;
   WebGL2RenderingContext.prototype.drawArrays = function (...args) { window.__lens.draws += 1; return drawArrays.apply(this, args); };
   WebGL2RenderingContext.prototype.texImage2D = function (...args) {
-    if (window.__lens.refuseUpload) throw new DOMException("Failed to execute 'texImage2D': the canvas has been tainted by cross-origin data.", 'SecurityError');
+    if (window.__lens.refuseUpload === 'throw') throw new DOMException("Failed to execute 'texImage2D': the canvas has been tainted by cross-origin data.", 'SecurityError');
+    /* An RGBA texture from RGB data is an invalid combination: WebGL records INVALID_OPERATION and returns without throwing. */
+    if (window.__lens.refuseUpload === 'error') return upload.call(this, args[0], args[1], this.RGBA, this.RGB, ...args.slice(4));
     return upload.apply(this, args);
   }; }`;
 const lensDraws = page => page.evaluate(() => window.__lens.draws);
@@ -794,11 +796,11 @@ test('the idle loop rests in an unfocused window and draws nothing there, then g
   assert.ok(await lensDraws(page) > settled);
 });
 
-test('a refused scene upload (a tainted canvas) returns the zoom controls to the CSS glass and releases the GL context', async t => {
+for (const [refusal, cause] of [['throw', 'a tainted canvas throws'], ['error', 'a GL error without a throw']]) test(`a refused scene upload (${cause}) returns the zoom controls to the CSS glass and releases the GL context`, async t => {
   const { page, consoleErrors } = await open(t, { init: watchGL });
   const controls = page.locator('.ontology-view-controls');
   await expect(controls).toHaveAttribute('data-optics', 'glass');
-  await page.evaluate(() => { window.__lens.refuseUpload = true; });
+  await page.evaluate(refusal => { window.__lens.refuseUpload = refusal; }, refusal);
   await page.locator('[data-graph]').evaluate(container => container._cyreg.cy.panBy({ x: 30, y: 0 }));
   await expect(controls).not.toHaveAttribute('data-optics');
   const fallback = await lensState(page);

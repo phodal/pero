@@ -135,8 +135,9 @@ export function mountLens({cy, section, controls, host, dial, reading}: LensPart
 
   /**
    * Copies the graph under the lens, and a margin around it, from cytoscape's layer canvases in their stacking order.
-   * The upload throws if a layer was tainted (a cross-origin image in the graph) or the browser refuses it; the lens
-   * then gives way to the CSS glass for good, and reports false so the frame draws nothing more.
+   * The upload throws if a layer was tainted (a cross-origin image in the graph), and reports a GL error without
+   * throwing if the browser refuses it (out of memory); either way the lens gives way to the CSS glass for good,
+   * and reports false so the frame draws nothing more.
    */
   const captureScene = () => {
     const lens = controls.getBoundingClientRect(), stage = container.getBoundingClientRect();
@@ -152,11 +153,10 @@ export function mountLens({cy, section, controls, host, dial, reading}: LensPart
     gl.bindTexture(gl.TEXTURE_2D, texture);
     try {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, staging);
-      return true;
-    } catch {
-      destroy();
-      return false;
-    }
+      if (gl.getError() === gl.NO_ERROR) return true;
+    } catch {}
+    destroy();
+    return false;
   };
 
   const drawMarks = () => {
