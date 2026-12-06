@@ -298,20 +298,22 @@ export function mountLens({cy, section, controls, host, dial, loupe, reading, on
     return {x, y, width: node.outerWidth(), height: node.outerHeight()};
   };
   /**
-   * The readings hang on whichever side of the loupe keeps them clear of the stage edge and of every tag still in
-   * view; with neither side clear, the side that covers fewer tags. The tags are measured again only after the graph
-   * has changed (see `graphChanged`) or the focus has moved.
+   * The readings hang beside the loupe, level with its centre but kept within the stage's top and bottom, on whichever
+   * side keeps them clear of the stage edge and of every tag still in view; with neither side clear, the side that
+   * covers fewer tags. `shift` is how far they sit below the loupe's centre. The tags are measured again only after
+   * the graph has changed (see `graphChanged`) or the focus has moved.
    */
   let clearOf: BoundingBox12[] | null = null;
-  const rulerSide = (x: number, y: number, half: number) => {
+  const placeRuler = (x: number, y: number, half: number) => {
     const ruler = loupe!.element.querySelector<HTMLElement>('.ontology-loupe-ruler');
-    if (!ruler) return 'end';
-    const gap = 6, w = ruler.offsetWidth, h = ruler.offsetHeight, top = y - h / 2, bottom = y + h / 2;
+    if (!ruler) return {side: 'end', shift: 0};
+    const gap = 6, w = ruler.offsetWidth, h = ruler.offsetHeight;
+    const top = Math.max(gap, Math.min(y - h / 2, container.clientHeight - gap - h)), bottom = top + h;
     const tags = clearOf ??= cy.nodes().not('.dimmed').filter(node => node.id() !== focus)
       .map(node => node.renderedBoundingBox({includeLabels: false, includeOverlays: false}));
     const cost = (left: number) => (left < 0 || left + w > container.clientWidth ? 100 : 0)
       + tags.filter(box => box.x1 < left + w && box.x2 > left && box.y1 < bottom && box.y2 > top).length;
-    return cost(x - half - gap - w) < cost(x + half + gap) ? 'start' : 'end';
+    return {side: cost(x - half - gap - w) < cost(x + half + gap) ? 'start' : 'end', shift: top + h / 2 - y};
   };
   /** Places the loupe over its node at the current pan and zoom; returns the pill drawn on screen, or null while there is none. */
   const placeLoupe = () => {
@@ -323,10 +325,11 @@ export function mountLens({cy, section, controls, host, dial, loupe, reading, on
     const pill = (size: number, room: number) => Math.min(room - 8, Math.max(0, (size + 2 * reach) * zoom + 2 * loupePad)) * scale;
     const pillWidth = pill(shown.width.value, loupeFrame.width), pillHeight = pill(shown.height.value, loupeFrame.height);
     const hole = (size: number) => Math.max(0, (size + 2 * reach) * zoom * scale);
-    const side = rulerSide(x, y, pillWidth / 2);
+    const ruler = placeRuler(x, y, pillWidth / 2);
     element.dataset.shown = '';
-    element.dataset.side = side;
+    element.dataset.side = ruler.side;
     element.style.transform = `translate(${x}px, ${y}px)`;
+    element.style.setProperty('--loupe-ruler-shift', ruler.shift + 'px');
     element.style.setProperty('--loupe-width', pillWidth + 'px');
     element.style.setProperty('--loupe-height', pillHeight + 'px');
     element.style.setProperty('--loupe-presence', String(presence));

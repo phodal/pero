@@ -119,6 +119,24 @@ test('the focus loupe follows keyboard and pointer focus over the one focused ta
   await expect(page.locator('.ontology-loupe')).not.toHaveAttribute('data-shown');
 });
 
+test('the readings stay inside the top and bottom of the graph when the focused tag nears either edge', async t => {
+  const { page } = await open(t, { host: restated() });
+  await page.getByRole('tab', { name: '关系图' }).click();
+  await focusTag(page, 'Graph Transformer');
+  for (const edge of ['top', 'bottom']) {
+    await page.locator('[data-graph]').evaluate((container, edge) => {
+      const cy = container._cyreg.cy, at = cy.nodes('.focused').renderedPosition();
+      cy.panBy({ x: container.clientWidth / 2 - at.x, y: (edge === 'top' ? 8 : container.clientHeight - 8) - at.y });
+    }, edge);
+    await expect.poll(() => loupeGap(page)).toBeLessThan(1);
+    const place = () => page.locator('[data-graph]').evaluate(container => {
+      const stage = container.getBoundingClientRect(), ruler = document.querySelector('.ontology-loupe-ruler').getBoundingClientRect();
+      return ruler.top >= stage.top && ruler.bottom <= stage.bottom;
+    });
+    await expect.poll(place, { message: `${edge}: every reading shows` }).toBe(true);
+  }
+});
+
 test('without WebGL2, and after a lost context, the loupe still rings the focused tag and shows its readings, unrefracted', async t => {
   const { page } = await open(t, { host: restated(), init: noWebGL2 });
   await page.getByRole('tab', { name: '关系图' }).click();
