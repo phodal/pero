@@ -386,7 +386,12 @@
 .ontology-loupe-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .ontology-loupe { position: absolute; inset: 0 auto auto 0; width: 0; height: 0; opacity: var(--loupe-presence, 1); }
 .ontology-loupe:not([data-shown]) { display: none; }
-.ontology-loupe-glass { position: absolute; inset: -70px auto auto -170px; width: 340px; height: 140px; }
+.ontology-loupe-glass {
+  position: absolute;
+  inset: calc(var(--loupe-frame-height) / -2) auto auto calc(var(--loupe-frame-width) / -2);
+  width: var(--loupe-frame-width);
+  height: var(--loupe-frame-height);
+}
 .ontology-loupe-glass > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .ontology-loupe-ring {
   position: absolute;
@@ -395,7 +400,7 @@
   width: var(--loupe-width);
   height: var(--loupe-height);
   padding: 1.5px;
-  border-radius: 999px;
+  border-radius: var(--loupe-radius);
   background: linear-gradient(135deg, var(--ontology-accent-ice), var(--ontology-accent));
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   mask-composite: exclude;

@@ -198,9 +198,11 @@ function act(state, assertionId, action, reason, now) {
  * Host's text; `hold(operation)` keeps the next such request pending until `release()`.
  * `empty` is a Project whose linked papers have not been extracted yet. `titles` gives objects' pages a name of
  * their own (by object id), as a canonical name differs from the name a paper used and the graph shows.
+ * `names` renames an entity wherever the papers name it, so a tag can carry a longer name.
  */
-export function ontologyHost({ empty = false, repeat = [], titles = {} } = {}) {
+export function ontologyHost({ empty = false, repeat = [], titles = {}, names = {} } = {}) {
   const state = empty ? {assertions: [], history: [], objects: [], created: 0} : initialState();
+  for (const {triple} of state.assertions) for (const end of ['subject', 'object']) triple[end] = names[triple[end]] ?? triple[end];
   /* `repeat` restates assertions with a second quote a page later, so one relation carries more than one evidence item. */
   for (const id of repeat) {
     const {legacyDecision, ...row} = state.assertions.find(item => item.id === id);

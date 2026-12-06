@@ -66,7 +66,7 @@ void main() {
 /** How far past a sheet's edge the scene is captured: the bevel and the lean sample up to this far out. */
 const margin = 16;
 const readingHeight = 18;
-/** The loupe's canvas: room for the largest loupe and its bevel. The pill drawn in it is the loupe's current size. */
+/** The loupe's smallest canvas. It grows to hold a larger pill and its bevel; the pill drawn in it is the loupe's current size. */
 const loupeFrame = {width: 340, height: 140};
 /** How far the loupe reaches past the focused tag's focus outline, in screen pixels, and how much its ring magnifies (about 1.3×). */
 const loupePad = 14, loupeMagnify = 0.25;
@@ -200,6 +200,14 @@ export function mountLens({cy, section, controls, host, dial, loupe, reading, on
    * loupe rings the tag where the stage shows it, not where the next draw will put it.
    */
   let drawn = {zoom: cy.zoom(), pan: {...cy.pan()}};
+  const loupeLimit: number = glass?.loupe ? glass.loupe.gl.getParameter(glass.loupe.gl.MAX_TEXTURE_SIZE) : 0;
+  /** Sizes the loupe's glass, and the host it sits in, to a frame of `frameWidth` by `frameHeight`; its scene is then captured again. */
+  const sizeLoupe = (sheet: Sheet, frameWidth: number, frameHeight: number) => {
+    sizeSheet(sheet, frameWidth, frameHeight, ratio);
+    loupe!.element.style.setProperty('--loupe-frame-width', frameWidth + 'px');
+    loupe!.element.style.setProperty('--loupe-frame-height', frameHeight + 'px');
+    stale.loupe = true;
+  };
 
   const resize = () => {
     width = controls.clientWidth;
@@ -208,7 +216,7 @@ export function mountLens({cy, section, controls, host, dial, loupe, reading, on
     marks.width = Math.round(width * ratio);
     marks.height = Math.round(height * ratio);
     if (glass) sizeSheet(glass.zoom, width, height, ratio);
-    if (glass?.loupe) sizeSheet(glass.loupe, loupeFrame.width, loupeFrame.height, ratio);
+    if (glass?.loupe) sizeLoupe(glass.loupe, glass.loupe.width || loupeFrame.width, glass.loupe.height || loupeFrame.height);
     stale.zoom = stale.loupe = true;
   };
 
@@ -327,9 +335,11 @@ export function mountLens({cy, section, controls, host, dial, loupe, reading, on
     if (!shown) { delete element.dataset.shown; return null; }
     const {zoom, pan} = drawn, presence = Math.min(Math.max(shown.presence.value, 0), 1);
     const scale = 0.85 + 0.15 * shown.presence.value, x = shown.x * zoom + pan.x, y = shown.y * zoom + pan.y;
-    const pill = (size: number, room: number) => Math.min(room - 8, Math.max(0, (size + 2 * reach) * zoom + 2 * loupePad)) * scale;
-    const pillWidth = pill(shown.width.value, loupeFrame.width), pillHeight = pill(shown.height.value, loupeFrame.height);
-    const hole = (size: number) => Math.max(0, (size + 2 * reach) * zoom * scale);
+    /* The pill is the tag's focus outline grown by the pad on every side, corners included, so the ring never crosses the tag. */
+    const hole = (size: number) => Math.max(0, (size + 2 * reach) * zoom * scale), pad = loupePad * scale;
+    const holeWidth = hole(shown.width.value), holeHeight = hole(shown.height.value);
+    const holeRadius = Math.min((corner + reach) * zoom * scale, holeHeight / 2);
+    const pillWidth = holeWidth + 2 * pad, pillHeight = holeHeight + 2 * pad, radius = holeRadius + pad;
     const ruler = placeRuler(x, y, pillWidth / 2);
     element.dataset.shown = '';
     element.dataset.side = ruler.side;
@@ -337,10 +347,20 @@ export function mountLens({cy, section, controls, host, dial, loupe, reading, on
     element.style.setProperty('--loupe-ruler-shift', ruler.shift + 'px');
     element.style.setProperty('--loupe-width', pillWidth + 'px');
     element.style.setProperty('--loupe-height', pillHeight + 'px');
+    element.style.setProperty('--loupe-radius', radius + 'px');
     element.style.setProperty('--loupe-presence', String(presence));
-    const holeHeight = hole(shown.height.value);
-    return {width: pillWidth, height: pillHeight, presence, hole: [hole(shown.width.value), holeHeight] as const,
-      holeRadius: Math.min((corner + reach) * zoom * scale, holeHeight / 2)};
+    return {width: pillWidth, height: pillHeight, radius, presence, hole: [holeWidth, holeHeight] as const, holeRadius};
+  };
+  /**
+   * Gives the loupe's glass a canvas that holds the pill and its bevel, grown or shrunk in 32 px steps from the
+   * smallest frame. Returns false for a pill too large for the GPU to take as one texture: the ring then shows without glass.
+   */
+  const frameLoupe = (sheet: Sheet, pill: { width: number; height: number }) => {
+    const step = (length: number, least: number) => Math.max(least, Math.ceil((length + 8) / 32) * 32);
+    const frameWidth = step(pill.width, loupeFrame.width), frameHeight = step(pill.height, loupeFrame.height);
+    if ((Math.max(frameWidth, frameHeight) + 2 * margin) * ratio > loupeLimit) return false;
+    if (frameWidth !== sheet.width || frameHeight !== sheet.height) sizeLoupe(sheet, frameWidth, frameHeight);
+    return true;
   };
 
   const draw = () => {
@@ -352,12 +372,14 @@ export function mountLens({cy, section, controls, host, dial, loupe, reading, on
       stale.zoom = false;
     }
     /* A loupe that is not shown has nothing to capture; when it appears it glides, and that marks it stale. */
-    if (stale.loupe && glass.loupe && pill && !captureScene(glass.loupe, loupe!.host.getBoundingClientRect())) return;
+    const lens = glass.loupe && pill && frameLoupe(glass.loupe, pill) ? glass.loupe : null;
+    if (glass.loupe) glass.loupe.canvas.hidden = !lens;
+    if (stale.loupe && lens && !captureScene(lens, loupe!.host.getBoundingClientRect())) return;
     stale.loupe = false;
     render(glass.zoom, {shape: [width, height], radius: theme.radius, veil: theme.veil, magnify: 0.04});
     drawMarks();
-    if (glass.loupe && pill) render(glass.loupe, {
-      shape: [pill.width, pill.height], radius: pill.height / 2, veil: theme.loupeVeil, magnify: loupeMagnify * pill.presence,
+    if (lens && pill) render(lens, {
+      shape: [pill.width, pill.height], radius: pill.radius, veil: theme.loupeVeil, magnify: loupeMagnify * pill.presence,
       hole: pill.hole, holeRadius: pill.holeRadius,
     });
   };

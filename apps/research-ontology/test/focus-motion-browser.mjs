@@ -143,6 +143,65 @@ test('the readings stay inside the top and bottom of the graph when the focused 
   }
 });
 
+/*
+ * A name wraps at whitespace within the tag's 150 px text measure, so a long name makes a tall tag; a name with no
+ * whitespace (a hyphenated term, CJK) does not wrap, so its tag runs wider than the measure.
+ */
+for (const row of [
+  { name: 'a long name wrapped into four lines', label: 'Equivariant Graph Transformers Rotary Positional Attention Virtual Global Nodes', least: { width: 160, height: 70 }, shot: 'loupe-zoom-3-wrapped.png' },
+  { name: 'a name with no break, wider than the text measure', label: 'Equivariant-Graph-Transformer-with-Rotary-Attention', least: { width: 192, height: 30 }, shot: 'loupe-zoom-3-unbroken.png' },
+]) test(`at the largest zoom the loupe rings ${row.name} clear of its outline, under its own glass`, async t => {
+  const { page, shot } = await open(t, { host: ontologyHost({ names: { 'Graph Transformer': row.label } }) });
+  await page.getByRole('tab', { name: '关系图' }).click();
+  await focusTag(page, row.label);
+  const size = await page.locator('[data-graph]').evaluate(container => {
+    const cy = container._cyreg.cy, node = cy.nodes('.focused');
+    cy.zoom(cy.maxZoom());
+    cy.center(node);
+    return { zoom: cy.zoom(), width: node.outerWidth(), height: node.outerHeight() };
+  });
+  assert.ok(size.zoom === 3 && size.width >= row.least.width && size.height >= row.least.height, JSON.stringify(size));
+  await expect.poll(() => loupeGap(page)).toBeLessThan(1);
+  /* The tag's focus outline, sampled round its corners, lies inside the ring's inner edge everywhere. */
+  const fit = () => page.locator('[data-graph]').evaluate(container => {
+    const cy = container._cyreg.cy, node = cy.nodes('.focused'), zoom = cy.zoom(), stage = container.getBoundingClientRect();
+    const ringElement = document.querySelector('.ontology-loupe-ring'), ring = ringElement.getBoundingClientRect();
+    const inner = { x: ring.left + ring.width / 2, y: ring.top + ring.height / 2, hw: ring.width / 2 - 1.5, hh: ring.height / 2 - 1.5,
+      r: parseFloat(getComputedStyle(ringElement).borderTopLeftRadius) - 1.5 };
+    const reach = parseFloat(node.style('outline-width')) + parseFloat(node.style('outline-offset'));
+    const at = node.renderedPosition(), r = (parseFloat(node.style('corner-radius')) + reach) * zoom;
+    const hw = (node.outerWidth() / 2 + reach) * zoom, hh = (node.outerHeight() / 2 + reach) * zoom;
+    const outside = [];
+    for (const [sx, sy] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) for (let step = 0; step <= 16; step += 1) {
+      const angle = Math.PI / 2 * step / 16;
+      const x = stage.left + at.x + sx * (hw - r + r * Math.cos(angle)) - inner.x, y = stage.top + at.y + sy * (hh - r + r * Math.sin(angle)) - inner.y;
+      const qx = Math.abs(x) - inner.hw + inner.r, qy = Math.abs(y) - inner.hh + inner.r;
+      const d = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - inner.r;
+      if (d > 0) outside.push({ x: Math.round(x), y: Math.round(y), by: d.toFixed(1) });
+    }
+    const glass = document.querySelector('.ontology-loupe-glass canvas');
+    const pane = glass && !glass.hidden ? glass.getBoundingClientRect() : null;
+    return { outside, ring: { width: Math.round(ring.width), height: Math.round(ring.height) },
+      glassHoldsRing: Boolean(pane) && pane.left <= ring.left && pane.right >= ring.right && pane.top <= ring.top && pane.bottom >= ring.bottom };
+  });
+  /* The ring grows to the tag on a spring; it is measured once its box has held still for ten frames. */
+  await page.evaluate(() => new Promise(done => {
+    let last = '', same = 0;
+    const step = () => {
+      const box = JSON.stringify(document.querySelector('.ontology-loupe-ring').getBoundingClientRect());
+      same = box === last ? same + 1 : 0;
+      last = box;
+      if (same >= 10) done(); else requestAnimationFrame(step);
+    };
+    step();
+  }));
+  const result = await fit();
+  assert.deepEqual(result.outside, [], `the ring crosses the tag: ${JSON.stringify(result)}`);
+  assert.ok(result.glassHoldsRing, `the loupe's glass covers its whole ring: ${JSON.stringify(result)}`);
+  await shot(row.shot);
+  await expect(page.locator('.ontology-view-controls')).toHaveAttribute('data-optics', 'glass');
+});
+
 test('without WebGL2, and after a lost context, the loupe still rings the focused tag and shows its readings, unrefracted', async t => {
   const { page } = await open(t, { host: restated(), init: noWebGL2 });
   await page.getByRole('tab', { name: '关系图' }).click();
