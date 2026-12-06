@@ -1,4 +1,4 @@
-/** Real DOM submission behavior, with and without Desktop's form restriction. */
+/** Real DOM submission behavior in a fixture frame with and without a form-restricted sandbox. */
 import { after, before, test } from 'node:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

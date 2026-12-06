@@ -17,8 +17,8 @@ admission, permissions, persistence, scheduling and execution. A queued receipt
 is not success; completion is not scientific validation. No global fetch hook,
 connector capability, credentials or arbitrary code execution is introduced.
 
-The editor has no native forms: Enter cannot navigate an iframe lacking
-`allow-forms`; Ctrl/Cmd+Enter explicitly saves.
+The editor has no native forms: Enter cannot submit or navigate the frame;
+Ctrl/Cmd+Enter explicitly saves.
 
 ```sh
 npm ci --prefix apps/automations --ignore-scripts

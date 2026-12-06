@@ -54,12 +54,12 @@ const inspect = async url => { await urlInput().fill(url); await urlInput().pres
 const capture = name => page.screenshot({ path: resolve(out, `${name}.png`), fullPage: true });
 try {
   await page.goto(origin); await openImport();
-  // Negative control: native submission must really be blocked in this fixture.
+  // Positive control: this fixture grants allow-forms like the production App frame.
   expect(await page.evaluate(() => {
     const form = document.createElement('form'); let submitted = false;
     form.addEventListener('submit', event => { event.preventDefault(); submitted = true; });
     document.body.append(form); form.requestSubmit(); form.remove(); return submitted;
-  })).toBe(false);
+  })).toBe(true);
   await page.getByRole('tab', { name: 'Research URL', exact: true }).focus();
   await page.keyboard.press('Home'); await expect(page.getByRole('tab', { name: 'Search', exact: true })).toBeFocused();
   await page.keyboard.press('End'); await expect(page.getByRole('tab', { name: 'Research URL', exact: true })).toBeFocused();
@@ -189,7 +189,7 @@ try {
   await expect(review()).toBeVisible(); await expect(urlInput()).toHaveValue('https://example.org/new');
   await page.reload(); await openImport(); await page.getByText(/^Resume an inspection/).click();
   await page.getByRole('button', { name: 'https://example.org/new', exact: true }).click(); await expect(review()).toBeVisible();
-  checks.push('No-forms App sandbox with pointer/Enter inspection, no duplicate pending starts; error/retry/cancel, stale response rejection and persisted draft resume');
+  checks.push('App sandbox with allow-forms and pointer/Enter inspection, no duplicate pending starts; error/retry/cancel, stale response rejection and persisted draft resume');
   fixture.groupedVersions = true;
   await page.getByRole('button', { name: 'New URL', exact: true }).click();
   await inspect('https://example.org/grouped'); await expect(review()).toBeVisible();

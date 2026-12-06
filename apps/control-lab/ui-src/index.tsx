@@ -295,8 +295,8 @@ export default function ControlLab() {
     downloadFile(`control-lab-${id}.json`, evidence, "application/json");
   }
   function freezeSpecification(form: HTMLFormElement | null) {
-    // App frames intentionally do not grant allow-forms. Validate locally,
-    // then use the authenticated App API rather than native form submission.
+    // Validate locally, then use the authenticated App API directly so click
+    // and Enter share one guarded path.
     if (loading || busy || generating || pending.current || !form?.reportValidity()) return;
     void create().catch(onError);
   }

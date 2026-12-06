@@ -1,6 +1,6 @@
 ---
 kind: issue
-status: active
+status: resolved
 date: 2026-11-02
 github_issue: 79
 github_state: open
@@ -18,16 +18,16 @@ Its `paper-source-study/fixture/failure.png` shows the editor still mounted;
 `failure-view.json` confirms the reading screen and active App.
 
 The record editor depended on native form submission to call its API save.
-Production App frames intentionally omit `allow-forms` (`clients/web/src/apps.ts`), so
-Chromium blocks that submission before React's submit handler. The previous
+Production App frames then omitted `allow-forms` (`clients/web/src/apps.ts`), so
+Chromium blocked that submission before React's submit handler. The previous
 component smoke ran as an unrestricted top-level file page and missed this
 boundary. There is no evidence here of a slow backend or a remount race.
 
-Keep the sandbox unchanged. Save now explicitly validates the form with
+The original fix kept the sandbox unchanged. Save now explicitly validates the form with
 `reportValidity()` and calls the existing guarded action. Enter in the question
 input uses the same path; textarea Enter remains a newline, and IME composition
 must not save. The existing in-flight guard still prevents duplicate writes.
-The component smoke now runs inside the production-equivalent iframe sandbox,
+The component smoke ran inside the production-equivalent iframe sandbox,
 checks required evidence validation before a write, saves by clicking, and
 revises with Enter. The Desktop feedback assertion and timeout are unchanged.
 
@@ -39,9 +39,7 @@ revises with Enter. The Desktop feedback assertion and timeout are unchanged.
 - App TypeScript check passed using a temporary symlink to the existing
   `pero-library-source-unification` App dependencies after byte-comparing the
   App lockfiles. The temporary link was removed; shared dependencies unchanged.
-- No local GUI was launched: executor GUI permission remains blocked. The
-  sandboxed browser regression and real Desktop journey require the authorized
-  CI rerun. This record remains active until that evidence is established.
+- No local GUI was launched: executor GUI permission was blocked at the time.
 
 ## Next Desktop run: revision field selector
 
@@ -58,3 +56,16 @@ while traversing its label. Both journeys now use exact textbox role/name
 selectors and assert the saved Scope value before editing it. No product label,
 assertion timeout, save feedback assertion, or sandbox permission was changed.
 The sandboxed component and complete Desktop journeys still need a passing run.
+
+## Superseded: App iframes now allow forms
+
+Workbench App host iframes (`clients/web/src/apps.ts`) now include `allow-forms`
+alongside `allow-scripts`, `allow-same-origin`, `allow-downloads` and
+`allow-popups`, an explicit product choice so Apps using native
+`<form onSubmit>` (for example Research Ontology's ReasonDialog) can persist on
+Desktop. The omit-`allow-forms` rule that kept this record active no longer
+applies, so the local record is closed as superseded; the explicit
+validation/save path above is retained and still guards against duplicate
+writes. Other iframe surfaces (charts, chat, reader, Linux desktop, non-App
+hosts) were not changed; the MCP sandbox already had its own `allow-forms`.
+GitHub issue metadata above is unchanged and no GitHub issue is closed here.

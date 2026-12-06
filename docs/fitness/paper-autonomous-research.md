@@ -351,7 +351,7 @@ explicitly pending, with no external model requests in this publication pass.
 
 ## PR review verification — 2026-11-07
 
-The production browser UI passes in an iframe without `allow-forms`, including
+The production browser UI passes in an App-sandboxed iframe, including
 plan save, transient polling recovery and cancellation retry. Reader state is
 cleared when entering Programs; citation choice remains available there.
 The Host's serialized research worker keeps backend startup, tools and periodic

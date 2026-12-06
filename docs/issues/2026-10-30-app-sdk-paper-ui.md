@@ -30,8 +30,10 @@ PageHeader, using Pero's theme variables and compact control spacing.
 Paper Agent uses Search/PDF/Import text tabs and translated file selection.
 The library header and import body share gutters and a bounded width. Removed
 App-local base palette and UI font overrides; search result titles and metadata
-also inherit the selected UI size. Search continues to use an event handler:
-the managed App sandbox does not permit native form submission.
+also inherit the selected UI size. Search continues to use an event handler.
+At the time, the managed App sandbox did not permit native form submission;
+App iframes now include `allow-forms` (see
+[App sandbox allow-forms](2026-11-02-paper-record-sandbox-save.md)).
 
 ## Verification — 2026-10-30
 
