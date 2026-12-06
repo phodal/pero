@@ -185,6 +185,33 @@ test('a candidate ring flowing beneath the zoom glass flows in its refraction to
   assert.ok(!first.equals(await page.screenshot({ clip })), 'the glass shows the dashes where they are now');
 });
 
+/** Counts the glass's scene uploads and its draws. */
+const countGlass = `{ window.__glass = { uploads: 0, draws: 0 };
+  const gl = WebGL2RenderingContext.prototype, upload = gl.texImage2D, draw = gl.drawArrays;
+  gl.texImage2D = function (...args) { window.__glass.uploads += 1; return upload.apply(this, args); };
+  gl.drawArrays = function (...args) { window.__glass.draws += 1; return draw.apply(this, args); }; }`;
+
+/* The idle loop only moves the light, a uniform: it redraws the glass on every frame and re-captures nothing beneath it. */
+for (const row of [
+  { name: 'Schema, under the zoom glass alone', sheets: 1, show: async page => page.getByRole('tab', { name: '本体结构' }).click() },
+  { name: 'the Graph, with the loupe on a focused tag and no ring flowing', sheets: 2, show: async page => {
+    await page.getByRole('tab', { name: '关系图' }).click();
+    await page.getByRole('searchbox', { name: '搜索关系' }).fill('MAE');
+    await focusTag(page, 'Graph Transformer');
+    await expect(page.locator('.ontology-loupe')).toHaveAttribute('data-shown', '');
+  } },
+]) test(`in ${row.name}, the idle loop redraws the glass without uploading the graph again`, async t => {
+  const { page } = await open(t, { clock: true, init: countGlass });
+  await row.show(page);
+  await page.clock.runFor(7000);
+  await expect(page.locator('.ontology-view-controls')).toHaveAttribute('data-motion', 'loop');
+  const before = await page.evaluate(() => ({ ...window.__glass }));
+  await page.clock.runFor(2000);
+  const after = await page.evaluate(() => ({ ...window.__glass }));
+  assert.ok(after.draws - before.draws >= row.sheets * 100, `the glass is drawn each frame: ${JSON.stringify({ before, after })}`);
+  assert.equal(after.uploads - before.uploads, 0, 'and nothing is uploaded');
+});
+
 async function openFromGraph(page, relation, name) {
   await page.getByRole('tab', { name: '关系图' }).click();
   await page.getByRole('complementary', { name: '关系' }).getByRole('button', { name: relation }).click();
