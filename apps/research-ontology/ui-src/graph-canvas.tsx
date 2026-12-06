@@ -78,7 +78,7 @@ const focusSteps: Record<string, (at: number, count: number) => number> = {
  * The Graph tab's canvas reads one entity at a time: the focused node, chosen with the pointer or with the arrow keys
  * on the focused canvas, carries the loupe and its readings. Schema draws classes and has no loupe.
  */
-/** Where a tag is drawn now, in viewport pixels on the graph's stage: undefined until it is laid out, null when there is no such tag. */
+/** Where a tag is drawn now, in viewport pixels on the graph's stage: undefined while the stage is not laid out, null when there is no such tag. */
 export type MeasureTag = (id: string) => Target;
 
 export function GraphCanvas({ data, selected, focused, mode, settling, onSettled, measureRef, takeFocus, onSelectEdge, onSelectNode, onOpenNode, t }: {
@@ -265,7 +265,9 @@ export function GraphCanvas({ data, selected, focused, mode, settling, onSettled
     size.observe(container);
     graph.current = cy;
     if (measureRef) measureRef.current = id => {
-      if (cy.destroyed() || !container.clientWidth || cy.elements().empty()) return undefined;
+      if (cy.destroyed()) return null;
+      if (!container.clientWidth) return undefined;
+      /* The tags are laid out in the same commit that mounts the graph, so a graph without this one does not have it. */
       const node = cy.getElementById(id);
       if (!node.isNode()) return null;
       const stage = container.getBoundingClientRect(), box = node.renderedBoundingBox(

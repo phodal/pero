@@ -55,12 +55,16 @@ test('a flight lands on its far end where it is now, and fades in place when the
   strictEqual(stepFlight(launch(title), undefined, maxWait + 0.1).landing, 'fade', 'one stalled frame longer than maxWait has waited it out');
   strictEqual(stepFlight(launch(title), undefined, maxWait - 0.1).landing, 'pending');
 
-  const lost = fly(launch(tag), time => time < 0.15 ? at(title) : null, 60, 2);
-  const turn = lost.findIndex(pose => pose.landing === 'fade');
-  ok(turn > 1, 'it was flying');
-  const before = flightFrame(lost[turn - 1]).shape, after = flightFrame(lost[turn]).shape;
-  ok(Math.abs(before.x - after.x) < 25 && after.x !== tag.x, 'the fade starts from where the ghost had got to, not from the tag');
-  ok(flightDone(lost.at(-1)!));
+  const gone: [string, Target][] = [['gone', null], ['panned out of view', at(offstage)], ['no longer rendered (its graph unmounted)', undefined]];
+  for (const [name, after] of gone) {
+    const lost = fly(launch(tag), time => time < 0.15 ? at(title) : after, 60, 2);
+    const turn = lost.findIndex(pose => pose.landing === 'fade');
+    ok(turn > 1 && lost.slice(1, turn).every(pose => pose.landing === 'fly'), `${name}: it was flying`);
+    const before = flightFrame(lost[turn - 1]).shape, faded = flightFrame(lost[turn]).shape;
+    ok(Math.abs(before.x - faded.x) < 25 && faded.x !== tag.x, `${name}: the fade starts from where the ghost had got to, not from the tag`);
+    ok(lost.slice(turn).every(pose => pose.landing === 'fade' && flightFrame(pose).shape === faded), `${name}: and stays there`);
+    ok(flightDone(lost.at(-1)!) && flightFrame(lost.at(-1)!).opacity < 0.01, name);
+  }
 });
 
 test('stage, clip and blend keep a ghost inside sensible bounds', () => {

@@ -7,7 +7,10 @@ import { maxStep, spring, type Spring } from './optics.ts';
 export type Rect = { x: number; y: number; width: number; height: number };
 /** A rect with the text size drawn in it and how much of the tag's pill (`chrome`, 0 bare text to 1 full tag) shows. */
 export type Shape = Rect & { font: number; chrome: number };
-/** The far end as measured this frame: a shape on its stage, `null` once it is known to be gone, `undefined` while it has not rendered yet. */
+/**
+ * The far end as measured this frame: a shape on its stage, `null` once it is known to be gone, `undefined` while it
+ * is not rendered. Before a flight has reached it, `undefined` means not yet and is waited for; after, it means no longer.
+ */
 export type Target = { shape: Shape; stage: Rect } | null | undefined;
 /** `pending` holds at the start until the far end renders; `fly` travels to it; `fade` dissolves in place. */
 export type Landing = 'pending' | 'fly' | 'fade';
@@ -44,7 +47,7 @@ export function launch(from: Shape): Flight {
 /**
  * The next pose. A pending flight lands once the far end is on its stage, and fades when that end is gone, off its
  * stage, or has not rendered within `maxWait` of real time, however few frames that took. In the air it follows the
- * far end's current place; if that end goes mid-flight, it fades from where it is.
+ * far end's current place; once that end is gone, off its stage or no longer rendered, it fades from where it is.
  */
 export function stepFlight(flight: Flight, target: Target, dt: number): Flight {
   const elapsed = Math.max(dt, 0), time = Math.min(elapsed, maxStep);
@@ -55,8 +58,7 @@ export function stepFlight(flight: Flight, target: Target, dt: number): Flight {
     else if (landable === false || landable === null || flight.waited + elapsed >= maxWait) next = {...flight, landing: 'fade'};
     else return {...flight, waited: flight.waited + elapsed};
   } else if (flight.landing === 'fly') {
-    if (landable) next = {...flight, to: target!.shape};
-    else if (landable === false || landable === null) next = {...launch(flightFrame(flight).shape), landing: 'fade'};
+    next = landable ? {...flight, to: target!.shape} : {...launch(flightFrame(flight).shape), landing: 'fade'};
   }
   return {...next, progress: spring(next.progress, 1, time)};
 }
