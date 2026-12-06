@@ -195,6 +195,11 @@ export function mountLens({cy, section, controls, host, dial, loupe, reading, on
   let width = 0, height = 0, ratio = 1;
   /* Which sheet's captured scene no longer matches the graph beneath it. */
   const stale = {zoom: true, loupe: true};
+  /*
+   * The viewport cytoscape last drew. Through an animation it steps the viewport on frames it does not draw, so the
+   * loupe rings the tag where the stage shows it, not where the next draw will put it.
+   */
+  let drawn = {zoom: cy.zoom(), pan: {...cy.pan()}};
 
   const resize = () => {
     width = controls.clientWidth;
@@ -320,7 +325,7 @@ export function mountLens({cy, section, controls, host, dial, loupe, reading, on
     if (!loupe) return null;
     const element = loupe.element;
     if (!shown) { delete element.dataset.shown; return null; }
-    const zoom = cy.zoom(), pan = cy.pan(), presence = Math.min(Math.max(shown.presence.value, 0), 1);
+    const {zoom, pan} = drawn, presence = Math.min(Math.max(shown.presence.value, 0), 1);
     const scale = 0.85 + 0.15 * shown.presence.value, x = shown.x * zoom + pan.x, y = shown.y * zoom + pan.y;
     const pill = (size: number, room: number) => Math.min(room - 8, Math.max(0, (size + 2 * reach) * zoom + 2 * loupePad)) * scale;
     const pillWidth = pill(shown.width.value, loupeFrame.width), pillHeight = pill(shown.height.value, loupeFrame.height);
@@ -442,6 +447,7 @@ export function mountLens({cy, section, controls, host, dial, loupe, reading, on
    * A render can also move the focused node (a new layout), so the loupe gets a frame to glide after it.
    */
   const rendered = () => {
+    drawn = {zoom: cy.zoom(), pan: {...cy.pan()}};
     if (elsewhere || !repainted.length) stale.zoom = stale.loupe = true;
     else if (glass) {
       stale.zoom ||= under(glass.zoom, controls.getBoundingClientRect());

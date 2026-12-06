@@ -67,14 +67,20 @@ test('the focus loupe follows keyboard and pointer focus over the one focused ta
   await page.locator('[data-graph]').evaluate(container => container._cyreg.cy.panBy({ x: 60, y: -20 }));
   await expect.poll(() => loupeGap(page)).toBeLessThan(1);
   await expect.poll(() => covered(page)).toEqual([]);
-  /* Every painted frame of the zoom spring, sampled after the frame's callbacks have all run, keeps the ring on the tag. */
+  /*
+   * Every painted frame of the zoom spring keeps the ring on the tag as the stage shows it: sampled once the frame's
+   * callbacks have all run, against the viewport cytoscape last drew (it steps the zoom on frames it does not draw).
+   */
   const start = await page.locator('[data-graph]').evaluate(container => {
     const cy = container._cyreg.cy, channel = new MessageChannel();
+    let drawn = { zoom: cy.zoom(), pan: { ...cy.pan() } };
+    cy.on('render', () => { drawn = { zoom: cy.zoom(), pan: { ...cy.pan() } }; });
     window.__zoomed = [];
     channel.port1.onmessage = () => {
       const node = cy.nodes('.focused'), ring = document.querySelector('.ontology-loupe-ring').getBoundingClientRect();
-      const stage = container.getBoundingClientRect(), at = node.renderedPosition();
-      window.__zoomed.push({ zoom: cy.zoom(), gap: Math.hypot(ring.left + ring.width / 2 - stage.left - at.x, ring.top + ring.height / 2 - stage.top - at.y) });
+      const stage = container.getBoundingClientRect(), { x, y } = node.position();
+      const at = { x: x * drawn.zoom + drawn.pan.x, y: y * drawn.zoom + drawn.pan.y };
+      window.__zoomed.push({ zoom: drawn.zoom, gap: Math.hypot(ring.left + ring.width / 2 - stage.left - at.x, ring.top + ring.height / 2 - stage.top - at.y) });
       if (window.__zoomed.length < 90) requestAnimationFrame(() => channel.port2.postMessage(0));
     };
     requestAnimationFrame(() => channel.port2.postMessage(0));
