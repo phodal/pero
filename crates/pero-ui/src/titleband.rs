@@ -28,7 +28,9 @@ pub(crate) struct MainColumn {
 pub(crate) enum ChatControls {
     None,
     Open,
-    Docked,
+    /// `overlay` when the conversation can float above this content.
+    Docked { overlay: bool },
+    Fullscreen,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -102,6 +104,9 @@ pub(crate) enum Action {
     RunDesktop,
     OpenChat,
     NewDockChat,
+    FloatChat,
+    FullscreenChat,
+    ExitFullscreenChat,
     CloseChat,
     Retry,
     App {
@@ -157,7 +162,7 @@ pub(crate) fn project(columns: &WorkbenchColumns) -> Titleband {
             rightmost.actions.push(Action::RunDesktop);
         }
         if columns.main.resource_launcher
-            && (!columns.main.run_desktop || columns.main.chat == ChatControls::Docked)
+            && (!columns.main.run_desktop || matches!(columns.main.chat, ChatControls::Docked { .. }))
         {
             rightmost.actions.push(Action::RightPanel);
         }
@@ -191,7 +196,16 @@ fn main_segment(main: &MainColumn) -> Segment {
     match main.chat {
         ChatControls::None => {}
         ChatControls::Open => actions.push(Action::OpenChat),
-        ChatControls::Docked => actions.extend([Action::NewDockChat, Action::CloseChat]),
+        ChatControls::Docked { overlay } => {
+            actions.push(Action::NewDockChat);
+            if overlay {
+                actions.push(Action::FloatChat);
+            }
+            actions.extend([Action::FullscreenChat, Action::CloseChat]);
+        }
+        ChatControls::Fullscreen => {
+            actions.extend([Action::NewDockChat, Action::ExitFullscreenChat, Action::CloseChat]);
+        }
     }
     Segment {
         column: ColumnKind::Main,
@@ -268,20 +282,35 @@ mod tests {
                 "docked chat beside an app",
                 columns(
                     MainColumn {
-                        chat: ChatControls::Docked,
+                        chat: ChatControls::Docked { overlay: true },
                         resource_launcher: true,
                         ..main(MainFocus::Tabs, None)
                     },
                     None,
                 ),
                 None,
-                vec![Action::NewDockChat, Action::CloseChat, Action::RightPanel],
+                vec![Action::NewDockChat, Action::FloatChat, Action::FullscreenChat, Action::CloseChat, Action::RightPanel],
+            ),
+            (
+                "docked chat beside content that covers overlays",
+                columns(MainColumn { chat: ChatControls::Docked { overlay: false }, ..main(MainFocus::Tabs, None) }, None),
+                None,
+                vec![Action::NewDockChat, Action::FullscreenChat, Action::CloseChat],
+            ),
+            (
+                "fullscreen chat beside its resources",
+                columns(
+                    MainColumn { chat: ChatControls::Fullscreen, resource_launcher: true, ..main(MainFocus::Tabs, None) },
+                    Some(ResourcesColumn { width: 420., primary: ResourcePrimary::Changes }),
+                ),
+                Some(420.),
+                vec![Action::NewDockChat, Action::ExitFullscreenChat, Action::CloseChat],
             ),
             (
                 "docked chat beside a run with its own desktop",
                 columns(
                     MainColumn {
-                        chat: ChatControls::Docked,
+                        chat: ChatControls::Docked { overlay: true },
                         resource_launcher: true,
                         run_desktop: true,
                         ..main(MainFocus::Tabs, None)
@@ -291,6 +320,8 @@ mod tests {
                 None,
                 vec![
                     Action::NewDockChat,
+                    Action::FloatChat,
+                    Action::FullscreenChat,
                     Action::CloseChat,
                     Action::RunDesktop,
                     Action::RightPanel,

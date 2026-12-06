@@ -51,7 +51,7 @@ impl Workbench {
 
     pub(crate) fn conversation_resources_in_titleband(&self) -> bool {
         !self.project_agent_active()
-            && (matches!(self.layout.chat, ChatPlacement::Main | ChatPlacement::Dock)
+            && (matches!(self.layout.chat, ChatPlacement::Main | ChatPlacement::Dock | ChatPlacement::Fullscreen)
                 || (self.tab == ConversationTab::Chat
                     && matches!(self.focused_item(), Some(WorkspaceItem::Conversation(_)))))
     }
@@ -69,7 +69,7 @@ impl Workbench {
         {
             return false;
         }
-        matches!(self.layout.chat, ChatPlacement::Main | ChatPlacement::Dock)
+        matches!(self.layout.chat, ChatPlacement::Main | ChatPlacement::Dock | ChatPlacement::Fullscreen)
             && self.chat.read(cx).resource_column.is_some()
     }
 
@@ -97,7 +97,7 @@ impl Workbench {
         let closed = if pull_request {
             !self.layout.narrow && !self.chat_dock_visible()
         } else {
-            !self.preferences.layout.chat_open
+            !self.chat_dock.view().is_open() && self.layout.chat != ChatPlacement::Minimized
         };
         closed
             && self
@@ -117,8 +117,15 @@ impl Workbench {
     }
 
     fn titleband_chat_controls(&self, cx: &App) -> ChatControls {
-        if self.layout.chat == ChatPlacement::Dock && !self.chat.read(cx).has_expanded_mcp() {
-            ChatControls::Docked
+        if self.chat.read(cx).has_expanded_mcp() {
+            ChatControls::None
+        } else if self.layout.chat == ChatPlacement::Fullscreen {
+            ChatControls::Fullscreen
+        } else if self.layout.chat == ChatPlacement::Dock {
+            let web = matches!(self.navigation.current(), Some(WorkspaceItem::Web(_)));
+            ChatControls::Docked {
+                overlay: crate::layout::WorkspaceLayout::paints_above(web, crate::layout::SurfaceStacking::CURRENT),
+            }
         } else if self.titleband_open_chat() {
             ChatControls::Open
         } else {
@@ -576,7 +583,7 @@ impl Workbench {
         for action in actions {
             match action {
                 Action::RightPanel => {
-                    let docked = self.layout.chat == ChatPlacement::Dock;
+                    let docked = matches!(self.layout.chat, ChatPlacement::Dock | ChatPlacement::Fullscreen);
                     painted.extend(self.chat.update(cx, |chat, cx| chat.titlebar_artifacts(docked, cx)));
                 }
                 Action::RunDesktop => {
@@ -645,6 +652,33 @@ impl Workbench {
                         }))
                         .into_any_element(),
                 ),
+                Action::FloatChat => painted.push(
+                    pero_theme::ghost_icon_button("titleband-chat-float", pero_theme::Chrome::from_app(cx), cx)
+                        .icon(Icon::default().path(UiIcon::PanelBottom.path()))
+                        .tooltip(self.t("chat.float"))
+                        .accessibility_label(self.t("chat.float"))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.apply_chat_dock(crate::chat_dock::ChatDockEvent::ToggleSidePanel, cx);
+                        }))
+                        .into_any_element(),
+                ),
+                Action::FullscreenChat | Action::ExitFullscreenChat => {
+                    let (id, icon, label) = if *action == Action::FullscreenChat {
+                        ("titleband-chat-fullscreen", UiIcon::Maximize, "chat.fullscreen")
+                    } else {
+                        ("titleband-chat-exit-fullscreen", UiIcon::Minimize, "chat.exit_fullscreen")
+                    };
+                    painted.push(
+                        pero_theme::ghost_icon_button(id, pero_theme::Chrome::from_app(cx), cx)
+                            .icon(Icon::default().path(icon.path()))
+                            .tooltip(self.t(label))
+                            .accessibility_label(self.t(label))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.apply_chat_dock(crate::chat_dock::ChatDockEvent::ToggleFullscreen, cx);
+                            }))
+                            .into_any_element(),
+                    );
+                }
                 Action::App { id, label, icon } => {
                     let element_id = SharedString::from(format!("titleband-app-{id}"));
                     let id_owned = id.clone();
