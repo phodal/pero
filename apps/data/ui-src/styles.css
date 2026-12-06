@@ -71,10 +71,8 @@ table.data-facts td { overflow-wrap: anywhere; }
 .data-format { margin-inline-start: auto; color: var(--pero-text-muted); font-size: var(--pero-font-caption); }
 .data-preview > .data-content, .data-workspace, .data-content { display: flex; flex: 1; min-width: 0; min-height: 0; }
 .data-workspace { flex-direction: column; overflow: hidden; }
-.data-object-split { min-width: 0; min-height: 0; }
-.data-object-split > .pero-ui-split-pane { display: flex; flex-direction: column; overflow: hidden; min-height: 0; }
-.data-object-split .pero-ui-tabs { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
-.data-object-split .pero-content-pane { flex: 1; min-height: 0; height: auto; overflow: hidden; }
+.data-workspace .pero-ui-tabs { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+.data-workspace .pero-content-pane { flex: 1; min-height: 0; height: auto; overflow: hidden; }
 .data-page .pero-ui-tabs-list { flex-wrap: wrap; }
 .data-page .data-controls, .data-page .data-field-controls { flex: none; flex-wrap: wrap; gap: 8px 12px; padding: 8px 0; }
 .data-filter-controls, .data-sort-controls, .data-pagination, .data-counts, .data-statusbar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
@@ -125,3 +123,4 @@ table.data-facts td { overflow-wrap: anywhere; }
 .data-chart-records ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--pero-spacing-1); max-height: 10rem; overflow: auto; }
 .data-chart-records button { white-space: normal; overflow-wrap: anywhere; }
 .data-chart-source pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.data-workspace .pero-content-header { padding: var(--pero-spacing-3) var(--pero-spacing-4); }

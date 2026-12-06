@@ -362,7 +362,7 @@ export default function Data() {
               onOpen={(saved: SavedView) => { home.current = false; setPinnedVersion(undefined); setFocus({ selection: { datasetId: saved.datasetId, assetId: saved.assetId }, view: saved.view, offset: 0, parserVersion: saved.report.parserVersion }); setNotice('Opened the saved version and view. Current bytes are checked again.'); }}
               onExport={saved => { const source = state.assets.find(item => item.id === saved.assetId)!; downloadFile(`${saved.name.replace(/[^a-z0-9_-]+/gi, '-') || 'dataset'}-reference.json`, JSON.stringify({ schemaVersion: 1, type: 'pero-dataset-view', ...saved, source: { name: source.name, kind: source.kind, size: source.size, source: source.source, revision: source.revision, license: source.license, sha256: source.sha256, bundleId: source.bundleId, sourceId: source.sourceId } }, null, 2), 'application/json'); }}
               onRecord={row => void perform(() => loadSource(row))}
-              objectActions={objectActions} onOpenNotebook={openNotebook} onDismiss={clearSelection} />
+              objectActions={objectActions} onOpenNotebook={openNotebook} />
               : visible.length ? <EmptyState heading={t('noSelection')} description={t('selectionHelp')} /> : null}
           </SplitPane>
           <SplitPane id="data-conversation" min={280} size={360} resizeLabel={t('resizeChat')} className="data-chat" hidden={!showChat}>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { useAppI18n, useNavigate } from '@pero/app-sdk';
+import { useAppI18n } from '@pero/app-sdk';
 import type { ReactNode } from 'react';
-import { Badge, Button, Checkbox, ContentPane, ContentSection, EmptyState, EmptyIllustration, Feedback, Icon, Input, InspectorHeader, ListRow, MetadataList, Select, Split, SplitPane, Table, Tabs, TabsContent, TabsList, TabsTrigger, Toolbar, contentLayout, type MetadataItem } from '@pero/app-sdk/ui';
+import { Badge, Button, Checkbox, ContentPane, ContentSection, EmptyState, EmptyIllustration, Feedback, Input, InspectorHeader, ListRow, MetadataList, Select, Table, Tabs, TabsContent, TabsList, TabsTrigger, Toolbar, type MetadataItem } from '@pero/app-sdk/ui';
 import { InterpretationPreview } from './interpretation';
 import { SemanticPanel } from './semantic-panel';
 import { ChartPanel } from './chart-panel';
@@ -24,7 +24,6 @@ type Props = {
   onRecord(row: number): void;
   objectActions?: ReactNode;
   onOpenNotebook(): void;
-  onDismiss(): void;
 };
 
 export function Workspace(props: Props) {
@@ -35,7 +34,6 @@ export function Workspace(props: Props) {
     { value: 'gte', label: t('opAtLeast') }, { value: 'lte', label: t('opAtMost') },
     { value: 'missing', label: t('opMissing') }, { value: 'null', label: t('opNull') },
   ];
-  const navigate = useNavigate();
   const bridge = (window as Window & { ipc?: { postMessage?: unknown } }).ipc;
   const hostPresent = window.parent !== window || typeof bridge?.postMessage === 'function';
   const [typeDraft, setTypeDraft] = useState<{ field: string; numeric: boolean } | null>(null);
@@ -105,7 +103,7 @@ export function Workspace(props: Props) {
     { id: 'size', label: t('metaSize'), value: formatBytes(asset.size) },
     { id: 'version', label: t('metaVersion'), value: asset.revision || `v${versionIndex + 1}` },
     { id: 'sha256', label: 'SHA-256', value: asset.sha256, format: 'code', action: <CopyDigest label="SHA-256" value={asset.sha256} /> },
-    ...otherChecksums.map(item => ({ id: `${item.algorithm}:${item.value}`, label: item.algorithm.toUpperCase(), value: item.value, format: 'code' as const, action: <CopyDigest label={item.algorithm.toUpperCase()} value={item.value} /> })),
+    { id: 'status', label: t('statusTitle'), value: present ? `${availability} · ${t('filePresent')}` : availability },
     { id: 'added', label: t('metaAdded'), value: asset.createdAt || t('unknownLicense') },
     { id: 'updated', label: t('metaUpdated'), value: updated || t('unknownLicense') },
     { id: 'license', label: t('license'), value: asset.license || t('unknownLicense') },
@@ -123,10 +121,20 @@ export function Workspace(props: Props) {
   ];
   return <>
     {editing ? <DatasetDetails dataset={dataset} busy={busy} error={props.error} onSave={props.onEdit} onClose={() => { returnMore.current = true; setEditing(false); }} /> : null}
-    <Split storageKey="pero.data.object-panes" className="data-object-split">
-      <SplitPane id="data-main-preview" min={contentLayout.mainMin}>
-        <Tabs value={tab} onValueChange={props.onTab}>
-          <ContentPane id={`data-preview-${dataset.id}`} label={t('preview')} as="div" surface="workspace" inset="none" scroll="pane"
+    <Tabs value={tab} onValueChange={props.onTab}>
+          <ContentPane id={`data-preview-${dataset.id}`} label={dataset.name} as="div" surface="workspace" inset="none" scroll="pane"
+            header={<InspectorHeader
+              title={dataset.name}
+              identity={<div className="data-badges">{badges.map((badge, index) => <Badge key={badge} tone={index === 0 ? 'blue' : 'neutral'}>{badge}</Badge>)}</div>}
+              subtitle={fields ? description : undefined}
+              actions={<>
+                {versions.length > 1 ? <Select label={t('metaVersion')} value={asset.id} onChange={props.onVersion} disabled={busy}
+                  options={versions.map((version, index) => ({ value: version.id, label: versionLabel(version, index) }))} /> : null}
+                <Button variant="ghost" disabled={busy || !props.canAsk} onClick={props.onAsk}>{t('askAgent')}</Button>
+                <Button disabled={busy || !hostPresent} onClick={props.onOpenNotebook}>{t('openNotebook')}</Button>
+                {props.objectActions}
+              </>}
+            />}
             toolbar={<TabsList aria-label={t('datasetViews')}>
         <TabsTrigger value="overview">{t('overview')}</TabsTrigger>
         <TabsTrigger value="versions">{t('versions')} ({versions.length})</TabsTrigger>
@@ -136,6 +144,11 @@ export function Workspace(props: Props) {
         <TabsTrigger value="chart">{t('viewChart')}</TabsTrigger><TabsTrigger value="queries">{t('viewQueries')}</TabsTrigger><TabsTrigger value="checks">{t('viewChecks')}</TabsTrigger></> : null}
             </TabsList>}
             feedback={<>
+              {confirmArchive ? <div className="data-actions">
+                <p>{t('archivePrompt')}</p>
+                <Button disabled={busy} onClick={() => { props.onEdit({ ...metadata, archived: true }); setConfirmArchive(false); }}>{t('confirmArchive')}</Button>
+                <Button onClick={() => setConfirmArchive(false)}>{t('cancel')}</Button>
+              </div> : null}
               {stale ? <p className="data-retained" role="status">{loading ? 'Updating.' : 'Update failed.'} Showing the last successful result: {displayedView.filter ? `${displayedView.filter.field} ${displayedView.filter.operator} ${displayedView.filter.value}` : 'all records'}{displayedView.sort ? `, ${displayedView.sort.field} ${displayedView.sort.descending ? 'descending' : 'ascending'}` : ''}{displayedView.issue ? `, ${displayedView.issue.kind} issues` : ''}{displayedView.selection.length ? `, ${displayedView.selection.length} selected` : ''}.</p> : null}
               {needsAttention ? <p className="data-note" role="status">{custodyText(custodyDetail(asset, result, false), formatBytes(asset.size), t)}</p> : null}
               {failure ? <div className="data-actions">
@@ -163,6 +176,11 @@ export function Workspace(props: Props) {
       <TabsContent value="queries" forceMount><SemanticPanel key={asset.id} datasetId={dataset.id} assetId={asset.id} fields={fields?.columns ?? []} /></TabsContent>
       <TabsContent value="overview">
         <div className="data-overview data-overview-grid">
+          <div className="data-panel data-overview-span">
+            <ContentSection id={`data-properties-${dataset.id}`} title={t('basicInfo')}>
+              <MetadataList items={metadataItems} />
+            </ContentSection>
+          </div>
           {fields ? <div className="data-panel data-overview-span">
             <ContentSection id="data-columns" title={t('columns')} actions={<Button disabled={busy} onClick={() => props.onTab('fields')}>{t('openFields')}</Button>}>
             <p className="data-note">{t('columnsNote')}</p>
@@ -191,7 +209,6 @@ export function Workspace(props: Props) {
             <p className="data-note">v{dataset.versions.indexOf(saved.assetId) + 1} / {saved.report.parserVersion} / {saved.report.rowCount} records / {saved.report.duplicateRows} duplicate rows</p>
             <p className="data-note">Saved report, not a claim about current file availability.</p>
           </section>)}</ContentSection></div> : null}
-          <p className="data-note data-overview-span">{t('projectReferenceNote')}</p>
         </div>
       </TabsContent>
       {analysis ? <><TabsContent value="table">
@@ -319,7 +336,8 @@ export function Workspace(props: Props) {
               <tr><th scope="row">{t('metaFormat')}</th><td>{format}</td></tr>
               <tr><th scope="row">{t('metaSize')}</th><td>{formatBytes(asset.size)}</td></tr>
               <tr><th scope="row">{t('availability')}</th><td>{availabilityText(availabilityLabel(asset, result), t)}</td></tr>
-              <tr><th scope="row">SHA-256</th><td><DigestValue label="SHA-256" value={asset.sha256} /></td></tr>
+              <tr><th scope="row">SHA-256</th><td><DigestValue label="SHA-256" value={asset.sha256} />{recordedSha?.provenance ? <p className="data-note">{recordedSha.provenance}</p> : null}</td></tr>
+              {otherChecksums.map(item => <tr key={`${item.algorithm}:${item.value}`}><th scope="row">{item.algorithm.toUpperCase()}</th><td><DigestValue label={item.algorithm.toUpperCase()} value={item.value} /></td></tr>)}
             </tbody>
           </table>
         </ContentSection>
@@ -328,52 +346,7 @@ export function Workspace(props: Props) {
         <EmptyState icon={<EmptyIllustration kind="search" size="compact" />} heading={t('citations')} description={t('noCitations')} />
       </TabsContent>
           </ContentPane>
-        </Tabs>
-      </SplitPane>
-      <SplitPane id="data-inspector" as="aside" aria-label={dataset.name} size={contentLayout.inspectorWidth} min={contentLayout.inspectorMin}>
-        <ContentPane id={`data-inspector-${dataset.id}`} label={dataset.name} as="div" surface="reading" inset="compact" scroll="pane"
-          header={<InspectorHeader
-            title={dataset.name}
-            identity={<div className="data-badges">{badges.map((badge, index) => <Badge key={badge} tone={index === 0 ? 'blue' : 'neutral'}>{badge}</Badge>)}</div>}
-            subtitle={description}
-            status={<span>{availability}</span>}
-            actions={<>
-              {props.objectActions}
-              <Button variant="ghost" disabled={busy || !hostPresent} onClick={props.onOpenNotebook}>{t('openNotebook')}</Button>
-            </>}
-            dismiss={{ label: t('close'), onDismiss: props.onDismiss }}
-          />}
-          footer={<Button variant="ghost" disabled={busy || !props.canAsk} onClick={props.onAsk}>{t('askAgent')}</Button>}
-        >
-          <ContentSection id={`data-properties-${dataset.id}`} title={t('basicInfo')}>
-            <MetadataList items={metadataItems} />
-          </ContentSection>
-          <ContentSection id={`data-status-${dataset.id}`} title={t('statusTitle')}>
-            <ul className="data-status-list">
-              <li data-ok={present || undefined}><Icon name={present ? 'check' : 'info'} size={14} />{availability}</li>
-              <li data-ok={present || undefined}><Icon name={present ? 'check' : 'info'} size={14} />{present ? t('filePresent') : custodyText(custodyDetail(asset, result, false), formatBytes(asset.size), t)}</li>
-              <li data-ok={analysis || undefined}><Icon name={analysis ? 'check' : 'info'} size={14} />{analysis ? t('tableReady') : t('notIndexed')}</li>
-              {recordedSha?.provenance ? <li><Icon name="info" size={14} />{recordedSha.provenance}</li>
-                : <li><Icon name="info" size={14} />{t('digestRecorded')}</li>}
-            </ul>
-          </ContentSection>
-          <ContentSection id={`data-relations-${dataset.id}`} title={t('quickActions')}>
-            {versions.length > 1 ? <Select label={t('metaVersion')} value={asset.id} onChange={props.onVersion} disabled={busy}
-              options={versions.map((version, index) => ({ value: version.id, label: versionLabel(version, index) }))} /> : null}
-            {confirmArchive ? <div className="data-actions">
-              <p>{t('archivePrompt')}</p>
-              <Button disabled={busy} onClick={() => { props.onEdit({ ...metadata, archived: true }); setConfirmArchive(false); }}>{t('confirmArchive')}</Button>
-              <Button onClick={() => setConfirmArchive(false)}>{t('cancel')}</Button>
-            </div> : null}
-            <div className="data-quick-actions">
-              <ListRow title={t('analyzeNotebook')} onOpen={busy || !hostPresent ? undefined : () => void navigate('/apps/notebook/main')} />
-              <ListRow title={t('useControlLab')} onOpen={busy || !hostPresent ? undefined : () => void navigate('/apps/control-lab/main')} />
-              <ListRow title={t('openCompute')} onOpen={busy || !hostPresent ? undefined : () => void navigate('/apps/compute/main')} />
-            </div>
-          </ContentSection>
-        </ContentPane>
-      </SplitPane>
-    </Split>
+    </Tabs>
   </>;
 }
 
