@@ -4,7 +4,7 @@ import { electron } from './electron.mjs';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-import { clickAppOpen, setAppearance } from './sidebar-controls.mjs';
+import { clickAppOpen, clickAppShortcut, pressNewChat, setAppearance } from './sidebar-controls.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
 const out = resolve(root, 'test-results/workspace');
@@ -32,6 +32,14 @@ const viewport = () => page.evaluate(() => ({ width: innerWidth, height: innerHe
 const screenshot = name => page.screenshot({ path: resolve(out, `${name}.png`) });
 const appItem = { kind: 'app', value: { name: 'virtual-cell', panel: 'main' } };
 const appStatus = () => page.evaluate(() => window.peroAppUse({ scope: { app: 'virtual-cell', panel: 'main' }, request: { action: 'status' } }));
+const clickBounds = async read => {
+  await expect.poll(async () => (await read(await state()))?.width ?? 0).toBeGreaterThan(0);
+  const bounds = read(await state());
+  await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+};
+const clickComposer = () => clickBounds(snapshot => snapshot.composerBounds?.input);
+const openChat = () => clickBounds(snapshot => snapshot.chatDockBounds?.['titleband-chat-open']);
+const minimizeChat = () => clickBounds(snapshot => snapshot.chatDockBounds?.['float-chat-close']);
 const turns = async () => {
   try { return (await readFile(capture, 'utf8')).trim().split('\n').filter(Boolean).map(JSON.parse); }
   catch (error) { if (error.code === 'ENOENT') return []; throw error; }
@@ -77,7 +85,7 @@ try {
   app = await launch();
   await ready();
   await setAppearance(page, 'light');
-  await page.mouse.click(100, 28);
+  await pressNewChat(page);
   await expect.poll(async () => (await state()).navigation).toBe(0);
   await expect.poll(async () => (await state()).chats.length).toBe(1);
   await paint();
@@ -96,7 +104,7 @@ try {
   await expect.poll(async () => (await state()).contentTabs).toEqual([conversationItem]);
   await screenshot('conversation-light');
 
-  await page.mouse.click(80, (await viewport()).height - 60);
+  await clickAppShortcut(page, 'apps');
   await expect.poll(async () => (await state()).navigation).toBe(7);
   let frame = await openAppFromCatalog();
   await expect.poll(async () => (await state()).contentTabs).toEqual([conversationItem, appItem]);
@@ -116,7 +124,7 @@ try {
   await expect.poll(() => page.locator('iframe[title="virtual-cell"]').getAttribute('data-pero-chat-covered')).toBe('true');
   await screenshot('floating-light');
   // A soft-wrapped draft needs more room even when it has no newline.
-  await page.mouse.click(width - 250, height - 55);
+  await clickComposer();
   await expect.poll(async () => (await state()).composerFocused).toBe(true);
   const longDraft = 'Review the selected reaction parameters and explain how each input changes the simulated concentration curves over time.';
   await page.keyboard.press(`${modifier}+a`);
@@ -126,21 +134,21 @@ try {
   await page.keyboard.press(`${modifier}+a`);
   await page.keyboard.press('Backspace');
   await expect.poll(async () => (await state()).composer).toBe('');
-  await page.mouse.click(width - 34, height - 558);
+  await minimizeChat();
   await expect.poll(async () => (await state()).appChatOpen).toBe(false);
-  await page.mouse.click(width - 65, 14);
+  await openChat();
   await expect.poll(async () => (await state()).floatingChat && !(await state()).floatingChatExpanded).toBe(true);
   // The context menu needs space; opening it must retain the menu as Chat expands.
-  await page.mouse.click(width - 465, height - 67);
+  await clickBounds(snapshot => snapshot.composerBounds?.context);
   await expect.poll(async () => (await state()).floatingChatExpanded).toBe(true);
   await screenshot('floating-context-menu');
   await page.keyboard.press('Escape');
-  await page.mouse.click(width - 34, height - 558);
+  await minimizeChat();
   await expect.poll(async () => (await state()).appChatOpen).toBe(false);
-  await page.mouse.click(width - 65, 14);
+  await openChat();
   await expect.poll(async () => (await state()).floatingChat && !(await state()).floatingChatExpanded).toBe(true);
   // A draft that fits at full width must also expand if a window resize wraps it.
-  await page.mouse.click(width - 250, height - 55);
+  await clickComposer();
   await expect.poll(async () => (await state()).composerFocused).toBe(true);
   const resizeDraft = 'Review this reaction and explain the simulation';
   await page.keyboard.insertText(resizeDraft);
@@ -161,13 +169,13 @@ try {
   await page.keyboard.press(`${modifier}+a`);
   await page.keyboard.press('Backspace');
   await expect.poll(async () => (await state()).composer).toBe('');
-  await page.mouse.click(width - 34, height - 558);
+  await minimizeChat();
   await expect.poll(async () => (await state()).appChatOpen).toBe(false);
-  await page.mouse.click(width - 65, 14);
+  await openChat();
   await expect.poll(async () => (await state()).floatingChat && !(await state()).floatingChatExpanded).toBe(true);
   await expect.poll(async () => (await appStatus()).value?.capturable).toBe(false);
   checks.push('App compose opens the compact floating chat and fills a scoped draft without sending a prompt');
-  await page.mouse.click(width - 250, height - 55);
+  await clickComposer();
   await expect.poll(async () => (await state()).composerFocused).toBe(true);
   await page.keyboard.press(`${modifier}+a`);
   await page.keyboard.insertText('Floating fixture question');
@@ -177,16 +185,25 @@ try {
   await expect.poll(async () => (await turns()).length).toBe(2);
   await expect.poll(async () => (await state()).chats.find(chat => chat.scope?.app === 'virtual-cell')?.state).toBe('idle');
   await screenshot('floating-sent');
-  // Minimize the expanded float and open it through the persistent App toolbar.
-  await page.mouse.click(width - 34, height - 558);
+  // Minimize the popup and reopen it through the persistent App toolbar; a started conversation returns as the popup.
+  await minimizeChat();
   await expect.poll(async () => (await state()).appChatOpen).toBe(false);
   await expect.poll(() => page.locator('iframe[title="virtual-cell"]').getAttribute('data-pero-chat-covered')).toBe('false');
   await expect.poll(async () => (await appStatus()).value?.capturable).toBe(true);
   await expect.poll(async () => (await appStatus()).value?.operable).toBe(true);
-  await page.mouse.click(width - 65, 14);
-  await expect.poll(async () => (await state()).floatingChat).toBe(true);
-  await expect.poll(async () => (await state()).floatingChatExpanded).toBe(false);
+  await openChat();
+  await expect.poll(async () => (await state()).chatDockView).toBe('Popup');
+  await expect.poll(async () => (await state()).floatingChatExpanded).toBe(true);
   await expect.poll(() => page.locator('iframe[title="virtual-cell"]').getAttribute('data-pero-chat-covered')).toBe('true');
+  await screenshot('floating-popup');
+  // Fullscreen replaces the App; Esc returns to the popup.
+  await clickBounds(snapshot => snapshot.chatDockBounds?.['chat-dock-fullscreen']);
+  await expect.poll(async () => (await state()).chatPlacement).toBe('Fullscreen');
+  await screenshot('floating-fullscreen');
+  await clickComposer();
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => (await state()).chatDockView).toBe('Popup');
+  await expect.poll(async () => (await state()).chatPlacement).toBe('Overlay');
   await setAppearance(page, 'dark');
   await expect.poll(async () => (await state()).dark).toBe(true);
   await screenshot('floating-dark');
@@ -210,7 +227,7 @@ try {
     await expect.poll(() => page.locator('iframe[title="virtual-cell"]').getAttribute('data-pero-chat-covered')).toBe('true');
     checks.push('visible native App capture temporarily clears and restores floating Chat');
   }
-  checks.push('floating composer input', 'submit and soft-wrapped draft expand transcript', 'resizing a draft expands the transcript', 'context menu survives expansion', 'minimize restores App Use visibility and reopens compact', 'light/dark and narrow retain App');
+  checks.push('floating composer input', 'submit and soft-wrapped draft expand transcript', 'resizing a draft expands the transcript', 'context menu survives expansion', 'minimize restores App Use visibility and reopens compact', 'a started conversation reopens as the popup and leaves fullscreen with Esc', 'light/dark and narrow retain App');
   expect(errors).toEqual([]);
   console.log(JSON.stringify({checks, errors}));
 } catch (error) { await page?.screenshot({path:resolve(out,'floating-failure.png')}); throw error; }

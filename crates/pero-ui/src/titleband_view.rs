@@ -618,6 +618,8 @@ impl Workbench {
                 }
                 Action::OpenChat => painted.push(
                     pero_theme::ghost_icon_button("titleband-chat-open", pero_theme::Chrome::from_app(cx), cx)
+                        .relative()
+                        .child(self.view_bounds.chat_dock.probe("titleband-chat-open".into()))
                         .icon(Icon::default().path(UiIcon::PanelRightOpen.path()))
                         .tooltip(self.t("chat.open_panel"))
                         .accessibility_label(self.t("chat.open_panel"))
