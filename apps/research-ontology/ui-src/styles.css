@@ -413,7 +413,7 @@
   gap: 2px;
   padding-inline-start: 10px;
   border-inline-start: 1px solid var(--ontology-ink-muted);
-  transform: translateY(calc(-50% + var(--loupe-ruler-shift, 0px)));
+  transform: translate(var(--loupe-ruler-nudge, 0px), calc(-50% + var(--loupe-ruler-shift, 0px)));
   color: var(--ontology-ink-muted);
   font-family: var(--ontology-mono);
   font-size: var(--pero-font-caption);

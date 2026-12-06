@@ -163,7 +163,7 @@ test('the readings stay inside the top and bottom of the graph when the focused 
 for (const row of [
   { name: 'a long name wrapped into four lines', label: 'Equivariant Graph Transformers Rotary Positional Attention Virtual Global Nodes', least: { width: 160, height: 70 }, shot: 'loupe-zoom-3-wrapped.png' },
   { name: 'a name with no break, wider than the text measure', label: 'Equivariant-Graph-Transformer-with-Rotary-Attention', least: { width: 192, height: 30 }, shot: 'loupe-zoom-3-unbroken.png' },
-]) test(`at the largest zoom the loupe rings ${row.name} clear of its outline, under its own glass`, async t => {
+]) test(`at the largest zoom the loupe rings ${row.name} clear of its outline, under its own glass, its readings inside the graph`, async t => {
   const { page, shot } = await open(t, { host: ontologyHost({ names: { 'Graph Transformer': row.label } }) });
   await page.getByRole('tab', { name: '关系图' }).click();
   await focusTag(page, row.label);
@@ -211,6 +211,12 @@ for (const row of [
   const result = await fit();
   assert.deepEqual(result.outside, [], `the ring crosses the tag: ${JSON.stringify(result)}`);
   assert.ok(result.glassHoldsRing, `the loupe's glass covers its whole ring: ${JSON.stringify(result)}`);
+  const place = await page.locator('[data-graph]').evaluate(container => {
+    const stage = container.getBoundingClientRect(), ruler = document.querySelector('.ontology-loupe-ruler').getBoundingClientRect();
+    return { stage: [stage.left, stage.right], ruler: [ruler.left, ruler.right],
+      inside: ruler.left >= stage.left && ruler.right <= stage.right && ruler.top >= stage.top && ruler.bottom <= stage.bottom };
+  });
+  assert.ok(place.inside, `every reading shows: ${JSON.stringify(place)}`);
   await shot(row.shot);
   await expect(page.locator('.ontology-view-controls')).toHaveAttribute('data-optics', 'glass');
 });

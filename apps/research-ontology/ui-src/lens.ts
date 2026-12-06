@@ -313,20 +313,23 @@ export function mountLens({cy, section, controls, host, dial, loupe, reading, on
   /**
    * The readings hang beside the loupe, level with its centre but kept within the stage's top and bottom, on whichever
    * side keeps them clear of the stage edge and of every tag still in view; with neither side clear, the side that
-   * covers fewer tags. `shift` is how far they sit below the loupe's centre. The tags are measured again only after
+   * covers fewer tags. A ring wider than the stage leaves neither side inside, so the readings slide inward over it,
+   * by `nudge`. `shift` is how far they sit below the loupe's centre. The tags are measured again only after
    * the graph has changed (see `graphChanged`) or the focus has moved.
    */
   let clearOf: BoundingBox12[] | null = null;
   const placeRuler = (x: number, y: number, half: number) => {
     const ruler = loupe!.element.querySelector<HTMLElement>('.ontology-loupe-ruler');
-    if (!ruler) return {side: 'end', shift: 0};
+    if (!ruler) return {side: 'end', shift: 0, nudge: 0};
     const gap = 6, w = ruler.offsetWidth, h = ruler.offsetHeight;
     const top = Math.max(gap, Math.min(y - h / 2, container.clientHeight - gap - h)), bottom = top + h;
     const tags = clearOf ??= cy.nodes().not('.dimmed').filter(node => node.id() !== focus)
       .map(node => node.renderedBoundingBox({includeLabels: false, includeOverlays: false}));
     const cost = (left: number) => (left < 0 || left + w > container.clientWidth ? 100 : 0)
       + tags.filter(box => box.x1 < left + w && box.x2 > left && box.y1 < bottom && box.y2 > top).length;
-    return {side: cost(x - half - gap - w) < cost(x + half + gap) ? 'start' : 'end', shift: top + h / 2 - y};
+    const start = x - half - gap - w, end = x + half + gap, side = cost(start) < cost(end) ? 'start' : 'end';
+    const left = side === 'start' ? start : end;
+    return {side, shift: top + h / 2 - y, nudge: Math.max(gap, Math.min(left, container.clientWidth - gap - w)) - left};
   };
   /** Places the loupe over its node at the current pan and zoom; returns the pill drawn on screen, or null while there is none. */
   const placeLoupe = () => {
@@ -345,6 +348,7 @@ export function mountLens({cy, section, controls, host, dial, loupe, reading, on
     element.dataset.side = ruler.side;
     element.style.transform = `translate(${x}px, ${y}px)`;
     element.style.setProperty('--loupe-ruler-shift', ruler.shift + 'px');
+    element.style.setProperty('--loupe-ruler-nudge', ruler.nudge + 'px');
     element.style.setProperty('--loupe-width', pillWidth + 'px');
     element.style.setProperty('--loupe-height', pillHeight + 'px');
     element.style.setProperty('--loupe-radius', radius + 'px');
