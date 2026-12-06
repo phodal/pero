@@ -72,6 +72,16 @@ test('the focus loupe follows keyboard and pointer focus over the one focused ta
   await expect.poll(() => covered(page)).toEqual([]);
   await expect(status).toHaveText('Graph Transformer：6 条关系，7 条证据');
 
+  /* A search narrows the tag's relations with the focus kept: the ruler reads the new counts, the status is not spoken again. */
+  const search = page.getByRole('searchbox', { name: '搜索关系' });
+  await search.fill('MAE');
+  await expect.poll(() => readings(page)).toEqual({ relations: '2', evidence: '3' });
+  assert.deepEqual(await focusedTags(page), ['Graph Transformer']);
+  await expect(status).toHaveText('Graph Transformer：6 条关系，7 条证据');
+  await search.fill('');
+  await expect.poll(() => readings(page)).toEqual({ relations: '6', evidence: '7' });
+  await expect(status).toHaveText('Graph Transformer：6 条关系，7 条证据');
+
   /* A tap lands on the graph through the loupe; the accent and the readings move to the tapped tag alone. */
   const mae = await page.locator('[data-graph]').evaluate(container => {
     const cy = container._cyreg.cy, stage = container.getBoundingClientRect(), at = cy.nodes().filter(node => node.data('label') === 'MAE').renderedPosition();

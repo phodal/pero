@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import cytoscape, { type Core, type ElementDefinition } from 'cytoscape';
 import { useAppContext } from '@pero/app-sdk';
 import { subscribeTheme } from '@pero/app-sdk/themes';
@@ -384,6 +384,11 @@ export function GraphCanvas({ data, selected, focused, mode, settling, onSettled
   };
   const focusedNode = reads ? data.nodes.find(node => node.id === focused) : undefined;
   const readings = focusedNode && nodeReadings(data, focusedNode.id);
+  /* The status announces a tag once, as the focus lands on it; the ruler keeps reading its counts as a filter changes them. */
+  const [announced, setAnnounced] = useState({id: '', text: ''});
+  if (announced.id !== (focusedNode?.id ?? '')) {
+    setAnnounced({id: focusedNode?.id ?? '', text: focusedNode && readings ? t('focusReading', {name: focusedNode.label, ...readings}) : ''});
+  }
 
   const zoom = (factor: number) => {
     const cy = graph.current;
@@ -420,9 +425,7 @@ export function GraphCanvas({ data, selected, focused, mode, settling, onSettled
         </span>}
       </div>
     </div>}
-    {reads && <p className="pero-visually-hidden" role="status">
-      {focusedNode && readings ? t('focusReading', {name: focusedNode.label, ...readings}) : ''}
-    </p>}
+    {reads && <p className="pero-visually-hidden" role="status">{announced.text}</p>}
     <div ref={glyphs} hidden>{kindOrder.map(kind => <span key={kind} data-glyph={kind}><Icon name={conceptIcons[kind]} size={metrics.glyph}/></span>)}</div>
     {mode !== 'schema' && <div className="ontology-legend" role="group" aria-label={t('legend')}>
       <ul aria-label={t('type')}>{kinds.map(kind => <li key={kind}><TypeGlyph kind={kind}/>{t(kind)}</li>)}</ul>
