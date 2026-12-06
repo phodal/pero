@@ -156,6 +156,25 @@ test('same-name candidate rings flow slowly while the loop may run, wait in an u
   assert.deepEqual(await rings(page), still);
 });
 
+test('a candidate ring flowing beneath the zoom glass flows in its refraction too', async t => {
+  const { page } = await open(t, { clock: true });
+  await page.getByRole('tab', { name: '关系图' }).click();
+  await page.clock.runFor(400);
+  await expect(page.locator('.ontology-view-controls')).toHaveAttribute('data-optics', 'glass');
+  await page.locator('[data-graph]').evaluate(container => {
+    const cy = container._cyreg.cy, stage = container.getBoundingClientRect(), glass = document.querySelector('.ontology-lens').getBoundingClientRect();
+    const at = cy.nodes("[identity='candidate']").first().renderedPosition();
+    cy.panBy({ x: glass.left + glass.width / 2 - stage.left - at.x, y: glass.top + glass.height / 2 - stage.top - at.y });
+  });
+  await page.clock.runFor(400);
+  /* A band inside the glass, clear of its rounded ends and its edge, where every pixel is the refracted capture. */
+  const box = await page.locator('.ontology-lens').boundingBox();
+  const clip = { x: box.x + 5, y: box.y + box.height / 2 - 20, width: box.width - 10, height: 40 };
+  const first = await page.screenshot({ clip });
+  await page.clock.runFor(800);
+  assert.ok(!first.equals(await page.screenshot({ clip })), 'the glass shows the dashes where they are now');
+});
+
 async function openFromGraph(page, relation, name) {
   await page.getByRole('tab', { name: '关系图' }).click();
   await page.getByRole('complementary', { name: '关系' }).getByRole('button', { name: relation }).click();

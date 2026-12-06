@@ -1,4 +1,4 @@
-import type { BoundingBox12, Core, EventObject } from 'cytoscape';
+import type { BoundingBox12, Core, EventObject, SingularElementArgument } from 'cytoscape';
 import {
   idleDelay, initialOptics, lean, loupeSettled, rulerTicks, settled, step, stepLoupe, type Box, type Frame, type Loupe, type Vec,
 } from './optics';
@@ -191,8 +191,10 @@ export function mountLens({cy, section, controls, host, dial, loupe, reading, on
   let optics = initialOptics(Math.log2(cy.zoom()));
   let focus = '', shown: Loupe | null = null;
   let pointer: Vec | null = null, lastInteraction = performance.now() / 1000, last = 0;
-  let frameId = 0, idleTimer = 0, visible = true, sceneDirty = true, shownName = '', released = false, wasMoving = false, framing = false;
+  let frameId = 0, idleTimer = 0, visible = true, shownName = '', released = false, wasMoving = false, wasGliding = false, framing = false;
   let width = 0, height = 0, ratio = 1;
+  /* Which sheet's captured scene no longer matches the graph beneath it. */
+  const stale = {zoom: true, loupe: true};
 
   const resize = () => {
     width = controls.clientWidth;
@@ -202,7 +204,7 @@ export function mountLens({cy, section, controls, host, dial, loupe, reading, on
     marks.height = Math.round(height * ratio);
     if (glass) sizeSheet(glass.zoom, width, height, ratio);
     if (glass?.loupe) sizeSheet(glass.loupe, loupeFrame.width, loupeFrame.height, ratio);
-    sceneDirty = true;
+    stale.zoom = stale.loupe = true;
   };
 
   /**
@@ -337,11 +339,13 @@ export function mountLens({cy, section, controls, host, dial, loupe, reading, on
     if (released) return;
     const pill = placeLoupe();
     if (!glass || !width || !height || glass.zoom.gl.isContextLost() || glass.loupe?.gl.isContextLost()) return;
-    if (sceneDirty) {
+    if (stale.zoom) {
       if (!captureScene(glass.zoom, controls.getBoundingClientRect())) return;
-      if (glass.loupe && pill && !captureScene(glass.loupe, loupe!.host.getBoundingClientRect())) return;
-      sceneDirty = false;
+      stale.zoom = false;
     }
+    /* A loupe that is not shown has nothing to capture; when it appears it glides, and that marks it stale. */
+    if (stale.loupe && glass.loupe && pill && !captureScene(glass.loupe, loupe!.host.getBoundingClientRect())) return;
+    stale.loupe = false;
     render(glass.zoom, {shape: [width, height], radius: theme.radius, veil: theme.veil, magnify: 0.04});
     drawMarks();
     if (glass.loupe && pill) render(glass.loupe, {
@@ -377,12 +381,14 @@ export function mountLens({cy, section, controls, host, dial, loupe, reading, on
     const target = aim();
     shown = stepLoupe(shown, target, frame.dt, frame.still);
     const gliding = !loupeSettled(shown, target);
-    if (gliding || wasMoving) sceneDirty = true;
+    /* A moving loupe captures the graph at its new place; the light's lean and the dial change no capture. */
+    if (gliding || wasGliding) stale.loupe = true;
     framing = true;
     const other = onFrame?.(frame) ?? 'still';
     framing = false;
-    if (moving || gliding || wasMoving || sceneDirty) draw();
+    if (moving || gliding || wasMoving || stale.zoom || stale.loupe) draw();
     wasMoving = moving || gliding;
+    wasGliding = gliding;
     if (released) return;
     if (wasMoving || other === 'moving') frameId = requestAnimationFrame(tick);
     else { last = 0; armIdle(frame, other === 'waiting'); }
@@ -406,14 +412,43 @@ export function mountLens({cy, section, controls, host, dial, loupe, reading, on
     touch();
   };
   const leave = () => { pointer = null; touch(); };
-  /* A render can move the focused node (a new layout), so the loupe gets a frame to glide after it. */
-  const rendered = () => { sceneDirty = true; if (!frameId) { draw(); if (focus) wake(); } };
-  const visibility = () => { if (document.hidden) sleep(); else wake(); };
-  const restyle = () => { theme = readTheme(); sceneDirty = true; draw(); wake(); };
-  const setFocus = (id: string) => { if (id !== focus) { focus = id; clearOf = null; wake(); } };
-  /* Every change cytoscape reports, except the style `onFrame` sets, which keeps every element's bounds. */
+  /*
+   * What changed since cytoscape last drew: the elements `onFrame` restyled, and whether anything else changed.
+   * `onFrame`'s style keeps every element's bounds, so it leaves the measured tags as they are.
+   */
   const changeEvents = 'add remove position data class style viewport resize';
-  const graphChanged = (event: EventObject) => { if (!framing || event.type !== 'style') clearOf = null; };
+  let repainted: SingularElementArgument[] = [], elsewhere = false;
+  const graphChanged = (event: EventObject) => {
+    if (framing && event.type === 'style') repainted.push(event.target);
+    else { elsewhere = true; clearOf = null; }
+  };
+  /** Whether a repainted element, as drawn now, reaches into what `sheet` captures over `area`. */
+  const under = (sheet: Sheet, area: DOMRect) => {
+    const stage = container.getBoundingClientRect(), left = area.left - stage.left - margin, top = area.top - stage.top - margin;
+    const right = left + sheet.width + 2 * margin, bottom = top + sheet.height + 2 * margin;
+    return repainted.some(element => {
+      const box = element.renderedBoundingBox();
+      return box.x1 < right && box.x2 > left && box.y1 < bottom && box.y2 > top;
+    });
+  };
+  /*
+   * A draw made only of `onFrame`'s repaints changes a sheet's capture only where a repainted element lies under it.
+   * Anything else, and a draw no event explains (cytoscape refining its textures, an image decoding), re-captures both.
+   * A render can also move the focused node (a new layout), so the loupe gets a frame to glide after it.
+   */
+  const rendered = () => {
+    if (elsewhere || !repainted.length) stale.zoom = stale.loupe = true;
+    else if (glass) {
+      stale.zoom ||= under(glass.zoom, controls.getBoundingClientRect());
+      if (glass.loupe) stale.loupe ||= under(glass.loupe, loupe!.host.getBoundingClientRect());
+    }
+    repainted = [];
+    elsewhere = false;
+    if (!frameId && (stale.zoom || stale.loupe)) { draw(); if (focus) wake(); }
+  };
+  const visibility = () => { if (document.hidden) sleep(); else wake(); };
+  const restyle = () => { theme = readTheme(); stale.zoom = stale.loupe = true; draw(); wake(); };
+  const setFocus = (id: string) => { if (id !== focus) { focus = id; clearOf = null; wake(); } };
 
   resize();
   const sizes = new ResizeObserver(() => { resize(); draw(); });
