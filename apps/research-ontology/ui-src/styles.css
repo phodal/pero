@@ -29,6 +29,8 @@
   --ontology-lens-veil: 0.22;
   --ontology-lens-glint: 0.9;
   --ontology-lens-shade: 0.1;
+  /* The focus loupe is for reading through, so it veils far less than the controls. */
+  --ontology-loupe-veil: 0.05;
   /* The canvas cannot read CSS, so cytoscape takes these resolved colours: edges, the plain ring, glyph ink and the hover ring. */
   --ontology-edge: #B6B9BF;
   --ontology-ring: #8C9098;
@@ -113,6 +115,7 @@
   --ontology-lens-veil: 0.3;
   --ontology-lens-glint: 0.34;
   --ontology-lens-shade: 0.5;
+  --ontology-loupe-veil: 0.1;
   --ontology-edge: #4E5259;
   --ontology-ring: #6B7079;
   --ontology-glyph-ink: #CCCED1;
@@ -149,6 +152,7 @@
   --ontology-lens-veil: 0.82;
   --ontology-lens-glint: 1;
   --ontology-lens-shade: 0;
+  --ontology-loupe-veil: 0.5;
   --ontology-edge: var(--pero-hc-gray);
   --ontology-ring: var(--pero-hc-gray);
   --ontology-glyph-ink: var(--pero-hc-white);
@@ -161,11 +165,10 @@
   --pero-error-bg: #200000;
   --pero-on-error: var(--pero-hc-black);
 }
-/* Layered depth: a neutral ambient shadow and a faint cold transmitted one; glass gets a lit top edge and a split ice/cobalt rim. */
+/* Layered depth: a neutral ambient shadow and a faint cold transmitted one; glass gets a lit top edge and a hairline rim. */
 .ontology-app {
   --ontology-elevation: 0 18px 44px -18px var(--ontology-shadow-ambient), 0 6px 20px -8px var(--ontology-shadow-cold);
-  --ontology-glass-rim: inset 0 1px 0 var(--ontology-glass-edge), inset 1px 0 0 color-mix(in oklab, var(--ontology-accent-ice) 28%, transparent),
-    inset -1px 0 0 color-mix(in oklab, var(--ontology-accent) 14%, transparent), inset 0 0 0 1px var(--ontology-hairline-color);
+  --ontology-glass-rim: inset 0 1px 0 var(--ontology-glass-edge), inset 0 0 0 1px var(--ontology-hairline-color);
   /* SDK buttons settle colour with the damp curve and press with the spring; secondaries take the firmer line. */
   --pero-button-transition: background-color var(--ontology-motion) var(--ontology-damp), color var(--ontology-motion) var(--ontology-damp),
     border-color var(--ontology-motion) var(--ontology-damp), box-shadow var(--ontology-motion) var(--ontology-damp),
@@ -326,6 +329,7 @@
 }
 
 .ontology-graph { min-width: 0; min-height: 0; position: relative; background: var(--ontology-stage-muted); }
+.ontology-graph:focus-visible { outline: 2px solid var(--pero-focus); outline-offset: -2px; }
 .ontology-workbench:not(:has(.ontology-inspector)) .ontology-graph { grid-column: 2 / -1; }
 .ontology-canvas { position: absolute; inset: 0; background: var(--ontology-stage-muted); }
 /*
@@ -375,6 +379,87 @@
 .ontology-lens { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
 .ontology-lens > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .ontology-lens-dial { height: 84px; }
+/*
+ * The focus loupe: glass over the one focused node, its ring the stage's single ice-to-cobalt mark, and a short ruler hung
+ * off its side with the node's readings. The lens places it; without WebGL2 the ring and the readings still show, unrefracted.
+ */
+.ontology-loupe-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.ontology-loupe { position: absolute; inset: 0 auto auto 0; width: 0; height: 0; opacity: var(--loupe-presence, 1); }
+.ontology-loupe:not([data-shown]) { display: none; }
+.ontology-loupe-glass {
+  position: absolute;
+  inset: calc(var(--loupe-frame-height) / -2) auto auto calc(var(--loupe-frame-width) / -2);
+  width: var(--loupe-frame-width);
+  height: var(--loupe-frame-height);
+}
+.ontology-loupe-glass > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ontology-loupe-ring {
+  position: absolute;
+  inset: calc(var(--loupe-height) / -2) auto auto calc(var(--loupe-width) / -2);
+  box-sizing: border-box;
+  width: var(--loupe-width);
+  height: var(--loupe-height);
+  padding: 1.5px;
+  border-radius: var(--loupe-radius);
+  background: linear-gradient(135deg, var(--ontology-accent-ice), var(--ontology-accent));
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+/* The readings sit like the zoom dial's: mono tabular figures with a halo, on ticks off one ruler line. */
+.ontology-loupe-ruler {
+  position: absolute;
+  inset: 0 auto auto calc(var(--loupe-width) / 2 + 6px);
+  display: grid;
+  gap: 2px;
+  padding-inline-start: 10px;
+  border-inline-start: 1px solid var(--ontology-ink-muted);
+  transform: translate(var(--loupe-ruler-nudge, 0px), calc(-50% + var(--loupe-ruler-shift, 0px)));
+  color: var(--ontology-ink-muted);
+  font-family: var(--ontology-mono);
+  font-size: var(--pero-font-caption);
+  font-variant-numeric: tabular-nums slashed-zero;
+  white-space: nowrap;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 3px var(--ontology-halo);
+}
+.ontology-loupe[data-side=start] .ontology-loupe-ruler {
+  inset: 0 calc(var(--loupe-width) / 2 + 6px) auto auto;
+  justify-items: end;
+  padding-inline: 0 10px;
+  border-inline-start: 0;
+  border-inline-end: 1px solid var(--ontology-ink-muted);
+}
+.ontology-loupe-reading { position: relative; display: flex; align-items: baseline; gap: 5px; line-height: 1.4; }
+.ontology-loupe-reading::before { content: ''; position: absolute; inset: 50% auto auto -10px; width: 6px; border-block-start: 1px solid var(--ontology-ink-muted); }
+.ontology-loupe[data-side=start] .ontology-loupe-reading::before { inset: 50% -10px auto auto; }
+.ontology-loupe-reading > .ontology-reading { color: var(--ontology-ink); font-size: inherit; font-weight: 600; }
+/*
+ * The shared-element ghost: the tag's pill and name, flown between the graph and the object page title in viewport
+ * pixels. The pill fades as it nears the bare title (`--shared-chrome`); the ghost never takes a pointer.
+ */
+.ontology-shared-layer { position: fixed; inset: 0; z-index: 20; overflow: hidden; pointer-events: none; }
+.ontology-shared {
+  position: absolute;
+  inset: 0 auto auto 0;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  color: var(--ontology-ink);
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  will-change: transform, width, height, opacity;
+}
+.ontology-shared-chrome {
+  position: absolute;
+  inset: 0;
+  border: 1.5px solid var(--ontology-ring);
+  border-radius: 999px;
+  background: var(--ontology-stage);
+  box-shadow: var(--ontology-elevation);
+  opacity: var(--shared-chrome, 1);
+}
+.ontology-shared-label { position: relative; max-width: 100%; overflow: hidden; }
 .ontology-empty { display: grid; place-items: center; min-height: 230px; text-align: center; }
 .ontology-empty > * { max-width: 350px; }
 .ontology-evidence { padding: var(--pero-spacing-5) var(--pero-spacing-4); overflow-wrap: anywhere; }

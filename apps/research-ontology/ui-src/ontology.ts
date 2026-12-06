@@ -71,6 +71,10 @@ export const messages = {
   zoomIn: { en: 'Zoom in', zh: '放大' },
   zoomOut: { en: 'Zoom out', zh: '缩小' },
   zoomReading: { en: 'Zoom {percent}%', zh: '缩放 {percent}%' },
+  focusReading: { en: '{name}: relationships {relations}, evidence items {evidence}', zh: '{name}：{relations} 条关系，{evidence} 条证据' },
+  relationsReading: { en: 'relationships', zh: '关系' },
+  evidenceReading: { en: 'evidence', zh: '证据' },
+  backToGraph: { en: 'Back to graph', zh: '返回关系图' },
   needs_review: { en: 'Needs review', zh: '待审核' },
   accepted: { en: 'Accepted', zh: '已接受' },
   rejected: { en: 'Rejected', zh: '已拒绝' },
@@ -294,6 +298,21 @@ export function alignedObjectKey(
   const known = new Set(before.map(object => object.id));
   const id = target.kind === 'existing' ? target.objectId : result.objects.find(object => !known.has(object.id))?.id;
   return id ? {kind: 'object', id} : null;
+}
+
+/** An alignment the Host has verified: the key it moved names `from`, which had `identity`, into the object `into`. */
+export type VerifiedAlignment = { from: string; into: string; identity: IdentityStatus; sequence: number };
+
+/**
+ * Whether the Host's snapshot after an alignment shows every aligned end resolving to `key` as a verified identity.
+ * Only then does a ring settle from dashed to solid: the motion follows the domain, not the request returning.
+ */
+export function alignmentVerified(result: Knowledge, ends: { assertionId: string; end: End }[], key: ObjectKey): boolean {
+  const id = keyId(key);
+  return ends.length > 0 && ends.every(({assertionId, end}) => {
+    const endpoint = result.assertions.find(row => row.id === assertionId)?.[end];
+    return endpoint?.status === 'verified' && keyId(endpoint.key) === id;
+  });
 }
 
 /** Decisions on the assertions that resolve to `key` at either end. */

@@ -1,12 +1,15 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import cytoscape, { type Core, type ElementDefinition } from 'cytoscape';
 import { useAppContext } from '@pero/app-sdk';
 import { subscribeTheme } from '@pero/app-sdk/themes';
 import { Icon, IconButton } from '@pero/app-sdk/ui';
 import { claimRanks, layeredLayout, schemaColumns, segmentPlacement, type Box } from './graph-layout';
-import { mountLens } from './lens';
-import type { Translate } from './ontology';
-import { tagLabels, type GraphData } from './relation-graph';
+import { candidatePattern, dashOffset, mixHex, settleDone, settleRing, stepSettle, unalignedPattern } from './identity-motion';
+import { mountLens, type Motion } from './lens';
+import type { Translate, VerifiedAlignment } from './ontology';
+import { maxStep, type Frame, type Spring } from './optics';
+import { nodeReadings, tagLabels, type GraphData } from './relation-graph';
+import type { Target } from './shared-motion';
 import { conceptIcons, TypeGlyph } from './status';
 
 const maxFitZoom = 1.2, minZoom = 0.125, maxZoom = 3;
@@ -65,9 +68,25 @@ function fit(graph: Core) {
   }
 }
 
-export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSelectNode, t }: {
+/** Keys that move the focus through the tags in reading order, row by row; `at` is -1 while nothing is focused. */
+const forward = (at: number, count: number) => (at + 1) % count, backward = (at: number, count: number) => at <= 0 ? count - 1 : at - 1;
+const focusSteps: Record<string, (at: number, count: number) => number> = {
+  ArrowRight: forward, ArrowDown: forward, ArrowLeft: backward, ArrowUp: backward, Home: () => 0, End: (_, count) => count - 1,
+};
+
+/**
+ * The Graph tab's canvas reads one entity at a time: the focused node, chosen with the pointer or with the arrow keys
+ * on the focused canvas, carries the loupe and its readings. Schema draws classes and has no loupe.
+ */
+/** Where a tag is drawn now, in viewport pixels on the graph's stage: undefined while the stage is not laid out, null when there is no such tag. */
+export type MeasureTag = (id: string) => Target;
+
+export function GraphCanvas({ data, selected, focused, mode, settling, onSettled, measureRef, takeFocus, onSelectEdge, onSelectNode, onOpenNode, t }: {
   data: GraphData; selected?: string; focused?: string; mode?: 'schema';
-  onSelectEdge: (id: string) => void; onSelectNode: (id: string) => void; t: Translate;
+  measureRef?: React.MutableRefObject<MeasureTag | null>; takeFocus?: () => boolean;
+  /** A verified alignment whose node has yet to settle from its old dashes into the solid ring. */
+  settling?: VerifiedAlignment; onSettled?: () => void;
+  onSelectEdge: (id: string) => void; onSelectNode: (id: string) => void; onOpenNode?: (id: string) => void; t: Translate;
 }) {
   const { active } = useAppContext();
   const section = useRef<HTMLElement>(null);
@@ -76,10 +95,17 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
   const controls = useRef<HTMLDivElement>(null);
   const lensHost = useRef<HTMLDivElement>(null);
   const dial = useRef<HTMLDivElement>(null);
+  const loupe = useRef<HTMLDivElement>(null);
+  const loupeHost = useRef<HTMLDivElement>(null);
+  const reads = mode !== 'schema';
   const graph = useRef<Core | null>(null);
   const lens = useRef<ReturnType<typeof mountLens> | null>(null);
   const translate = useRef(t);
   translate.current = t;
+  const palette = useRef({candidate: '#000000', unaligned: '#000000', verified: '#000000'});
+  const settle = useRef<{ alignment: VerifiedAlignment; progress: Spring } | null>(null);
+  const settled = useRef(onSettled);
+  settled.current = onSettled;
   const metrics = tagMetrics[mode === 'schema' ? 'schema' : 'claims'];
 
   useEffect(() => {
@@ -89,15 +115,53 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
       container, minZoom, maxZoom, boxSelectionEnabled: false,
       autounselectify: true, layout: {name: 'preset'},
     });
-    const glass = lens.current = mountLens({cy, section: section.current!, controls: controls.current!, host: lensHost.current!, dial: dial.current!,
-      reading: percent => translate.current('zoomReading', {percent})});
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    /*
+     * Identity motion rides the lens's frames and gates. A same-name candidate's dashes flow slowly while the loop may
+     * run, and wait without a frame while it may not; reduced motion keeps them still. A verified alignment's node closes
+     * its old dashes into the solid ring on one spring, then hands back to the stylesheet.
+     */
+    let flowed = 0, offset: number | null = null;
+    function identityFrame(frame: Frame): Motion {
+      const candidates = cy.nodes("[identity='candidate']");
+      let motion: Motion = 'still';
+      if (frame.still || candidates.empty()) {
+        if (offset !== null) { cy.nodes().removeStyle('border-dash-offset'); offset = null; }
+      } else if (!frame.loopAllowed) motion = 'waiting';
+      else {
+        flowed += Math.min(frame.dt, maxStep);
+        const next = Math.round(dashOffset(flowed) * 2) / 2;
+        if (next !== offset) candidates.style('border-dash-offset', offset = next);
+        motion = 'moving';
+      }
+      const current = settle.current;
+      if (!current) return motion;
+      const node = cy.getElementById(current.alignment.into);
+      current.progress = stepSettle(current.progress, frame.dt, frame.still);
+      if (settleDone(current.progress) || !node.isNode()) {
+        node.removeStyle('border-style border-dash-pattern border-dash-offset border-color border-cap');
+        settle.current = null;
+        settled.current?.();
+        return motion;
+      }
+      const from = current.alignment.identity === 'unaligned' ? 'unaligned' : 'candidate';
+      const ring = settleRing(current.progress.value, from === 'unaligned' ? unalignedPattern : candidatePattern);
+      node.style({
+        'border-style': 'dashed', 'border-dash-pattern': [ring.dash, ring.gap], 'border-dash-offset': offset ?? 0,
+        'border-cap': from === 'unaligned' ? 'round' : 'butt', 'border-color': mixHex(palette.current[from], palette.current.verified, ring.solid),
+      });
+      return 'moving';
+    }
+    const glass = lens.current = mountLens({cy, section: section.current!, controls: controls.current!, host: lensHost.current!, dial: dial.current!,
+      loupe: loupe.current && loupeHost.current ? {element: loupe.current, host: loupeHost.current} : undefined,
+      reading: percent => translate.current('zoomReading', {percent}), onFrame: identityFrame});
     const themeSheet = () => {
       const style = getComputedStyle(container);
       const color = (name: string) => hex(style.getPropertyValue(name).trim());
       const text = color('--pero-text'), muted = color('--pero-text-muted'), surface = color('--ontology-stage');
       const page = color('--ontology-stage-muted'), accent = color('--ontology-accent'), warning = color('--pero-warning');
       const line = color('--ontology-edge'), ring = color('--ontology-ring'), ink = color('--ontology-glyph-ink');
+      palette.current = {candidate: warning, unaligned: muted, verified: ink};
       /* Hover and focus settle with a damped curve instead of jumping; a reduced-motion reader gets the end state at once. */
       const still = reducedMotion.matches;
       const motion = (properties: string) => still ? {} : {
@@ -200,7 +264,21 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
     });
     size.observe(container);
     graph.current = cy;
+    if (measureRef) measureRef.current = id => {
+      if (cy.destroyed()) return null;
+      if (!container.clientWidth) return undefined;
+      /* The tags are laid out in the same commit that mounts the graph, so a graph without this one does not have it. */
+      const node = cy.getElementById(id);
+      if (!node.isNode()) return null;
+      const stage = container.getBoundingClientRect(), box = node.renderedBoundingBox(
+        /* The focus outline is not the tag; cytoscape takes `includeOutlines`, its typings omit it. */
+        {includeLabels: false, includeOverlays: false, includeOutlines: false} as cytoscape.BoundingBoxOptions);
+      return {shape: {x: stage.left + box.x1, y: stage.top + box.y1, width: box.w, height: box.h, font: metrics.font * cy.zoom(), chrome: 1},
+        stage: {x: stage.left, y: stage.top, width: stage.width, height: stage.height}};
+    };
+    if (takeFocus?.()) section.current?.focus({preventScroll: true});
     return () => {
+      if (measureRef) measureRef.current = null;
       window.removeEventListener('pero:app:context-changed', applyTheme);
       stopTheme();
       reducedMotion.removeEventListener('change', motionChanged);
@@ -280,6 +358,38 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
     return () => { cy.off('tap', 'node, edge', tap); };
   }, [active, data, focused, mode, onSelectEdge, onSelectNode, selected]);
 
+  useEffect(() => { lens.current?.focus(reads ? focused ?? '' : ''); }, [active, focused, mode]);
+
+  /* The settle starts once its node is laid out as verified; with no such node in view there is nothing to settle. */
+  useEffect(() => {
+    const cy = graph.current;
+    if (!cy || !settling || settle.current?.alignment.sequence === settling.sequence) return;
+    if (cy.getElementById(settling.into).data('identity') !== 'verified') { onSettled?.(); return; }
+    settle.current = {alignment: settling, progress: {value: 0, velocity: 0}};
+    lens.current?.wake();
+  }, [active, data, settling]);
+
+  const keyDown = (event: React.KeyboardEvent) => {
+    const cy = graph.current;
+    if (!cy || event.target !== event.currentTarget) return;
+    if (event.key === 'Enter' && focused && onOpenNode) onOpenNode(focused);
+    else if (event.key === 'Escape' && focused) onSelectNode('');
+    else {
+      const move = focusSteps[event.key], order = cy.nodes().toArray()
+        .sort((a, b) => a.position('y') - b.position('y') || a.position('x') - b.position('x')).map(node => node.id());
+      if (!move || !order.length) return;
+      onSelectNode(order[move(order.indexOf(focused ?? ''), order.length)]);
+    }
+    event.preventDefault();
+  };
+  const focusedNode = reads ? data.nodes.find(node => node.id === focused) : undefined;
+  const readings = focusedNode && nodeReadings(data, focusedNode.id);
+  /* The status announces a tag once, as the focus lands on it; the ruler keeps reading its counts as a filter changes them. */
+  const [announced, setAnnounced] = useState({id: '', text: ''});
+  if (announced.id !== (focusedNode?.id ?? '')) {
+    setAnnounced({id: focusedNode?.id ?? '', text: focusedNode && readings ? t('focusReading', {name: focusedNode.label, ...readings}) : ''});
+  }
+
   const zoom = (factor: number) => {
     const cy = graph.current;
     if (!cy) return;
@@ -301,8 +411,21 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
   };
   const kinds = kindOrder.filter(kind => data.nodes.some(node => node.kind === kind));
 
-  return <section ref={section} className="ontology-graph" aria-label={t(mode === 'schema' ? 'schemaCanvas' : 'canvas')}>
+  return <section ref={section} className="ontology-graph" aria-label={t(mode === 'schema' ? 'schemaCanvas' : 'canvas')}
+    tabIndex={reads ? 0 : undefined} aria-keyshortcuts={reads ? 'ArrowLeft ArrowRight ArrowUp ArrowDown Home End Enter Escape' : undefined}
+    onKeyDown={reads ? keyDown : undefined}>
     <div ref={element} className="ontology-canvas" data-graph aria-hidden="true"/>
+    {reads && <div className="ontology-loupe-layer" aria-hidden="true">
+      <div ref={loupe} className="ontology-loupe">
+        <div ref={loupeHost} className="ontology-loupe-glass"/>
+        <span className="ontology-loupe-ring"/>
+        {readings && <span className="ontology-loupe-ruler">
+          <span className="ontology-loupe-reading" data-reading="relations"><span className="ontology-reading">{readings.relations}</span>{t('relationsReading')}</span>
+          <span className="ontology-loupe-reading" data-reading="evidence"><span className="ontology-reading">{readings.evidence}</span>{t('evidenceReading')}</span>
+        </span>}
+      </div>
+    </div>}
+    {reads && <p className="pero-visually-hidden" role="status">{announced.text}</p>}
     <div ref={glyphs} hidden>{kindOrder.map(kind => <span key={kind} data-glyph={kind}><Icon name={conceptIcons[kind]} size={metrics.glyph}/></span>)}</div>
     {mode !== 'schema' && <div className="ontology-legend" role="group" aria-label={t('legend')}>
       <ul aria-label={t('type')}>{kinds.map(kind => <li key={kind}><TypeGlyph kind={kind}/>{t(kind)}</li>)}</ul>
