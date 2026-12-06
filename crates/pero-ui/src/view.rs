@@ -392,7 +392,7 @@ impl Render for Workbench {
             self.chat_dock,
             covered,
             self.navigation.pane_layout().filter(|_| pane_tree),
-            SurfaceStacking::CURRENT,
+            crate::layout::OverlayReach::CURRENT,
         );
         if self.run_desktop_active() {
             layout.chat = ChatPlacement::Hidden;

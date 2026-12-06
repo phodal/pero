@@ -122,9 +122,12 @@ impl Workbench {
         } else if self.layout.chat == ChatPlacement::Fullscreen {
             ChatControls::Fullscreen
         } else if self.layout.chat == ChatPlacement::Dock {
-            let web = matches!(self.navigation.current(), Some(WorkspaceItem::Web(_)));
+            let current = self.navigation.current();
             ChatControls::Docked {
-                overlay: crate::layout::WorkspaceLayout::paints_above(web, crate::layout::SurfaceStacking::CURRENT),
+                overlay: crate::layout::OverlayReach::CURRENT.paints_above(
+                    matches!(current, Some(WorkspaceItem::App { .. })),
+                    matches!(current, Some(WorkspaceItem::Web(_))),
+                ),
             }
         } else if self.titleband_open_chat() {
             ChatControls::Open
