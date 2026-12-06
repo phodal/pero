@@ -1,7 +1,7 @@
 import React from 'react';
 import { Button } from '@pero/app-sdk/ui';
 import { keyId, type ObjectKey, type ObjectPage, type PredicateGroup, type Translate } from './ontology';
-import { EntityTag, IdentityBadge, ReviewCounts, TypeGlyph } from './status';
+import { EntityTag, IdentityBadge, TypeGlyph } from './status';
 
 type Direction = 'incoming' | 'outgoing';
 
@@ -23,7 +23,6 @@ export function Relations({ page, openObject, t }: { page: ObjectPage; openObjec
             <span className="ontology-ego-name"><TypeGlyph kind={item.endpoint.conceptType}/><span>{item.endpoint.label}</span></span>
             {direction === 'incoming' && <span className="ontology-ego-predicate">{t(predicate)}</span>}
             {item.endpoint.status !== 'verified' && <IdentityBadge status={item.endpoint.status} t={t}/>}
-            <ReviewCounts summary={item.review} t={t}/>
           </Button>
         </li>)}
       </ul>}

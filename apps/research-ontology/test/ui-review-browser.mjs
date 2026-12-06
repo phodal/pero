@@ -74,7 +74,7 @@ test('an aligned dataset object shows its identity, owner facts, relations, evid
   await expect(pane.getByText('来源属性')).toHaveCount(0);
 
   const outgoing = pane.getByRole('region', { name: /出向关系/ });
-  await expect(outgoing.getByRole('button')).toHaveText(/比较\s*QM9\s*同名候选\s*待审核\s*1/);
+  await expect(outgoing.getByRole('button')).toHaveText(/^比较\s*QM9\s*同名候选$/);
   const incoming = pane.getByRole('region', { name: /入向关系/ });
   await expect(incoming.getByRole('button')).toHaveText([/Graph Transformer\s*使用/, /GNN 基准研究 2025\s*应用于/]);
   await expect(pane.getByRole('list', { name: '证据与引用' }).getByRole('listitem')).toHaveCount(3);

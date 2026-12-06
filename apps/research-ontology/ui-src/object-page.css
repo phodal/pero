@@ -144,12 +144,9 @@
   white-space: normal;
 }
 .ontology-ego-side[data-direction=incoming] .ontology-ego-row { justify-content: flex-end; }
-.ontology-ego-side[data-direction=incoming] .ontology-ego-row > .ontology-badge { order: -2; }
-.ontology-ego-side[data-direction=incoming] .ontology-ego-row > .ontology-review-counts { order: -1; margin-inline-end: var(--pero-spacing-1); }
-.ontology-ego-side[data-direction=outgoing] .ontology-ego-row > .ontology-review-counts { margin-inline-start: var(--pero-spacing-1); }
+.ontology-ego-side[data-direction=incoming] .ontology-ego-row > .ontology-badge { order: -1; }
 .ontology-ego-name { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
 .ontology-ego-predicate { color: var(--pero-text-muted); }
-.ontology-ego-row .ontology-review-counts { font-size: var(--pero-font-caption); }
 .ontology-ego-empty { align-self: center; padding-inline: calc(var(--ego-link) + var(--pero-spacing-2)); }
 .ontology-ego-side[data-direction=incoming] .ontology-ego-empty { text-align: end; }
 
