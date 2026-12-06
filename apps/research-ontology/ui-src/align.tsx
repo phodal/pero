@@ -102,7 +102,7 @@ export function AlignDialog({ page, objects, start, busy, onClose, onAlign, t }:
           const next = new Set(prior);
           if (checked === true) next.add(id); else next.delete(id);
           return next;
-        })}/>{referenceEndText(row, end.end, t)} · {row.evidence.title}</label>;
+        })}/><span className="ontology-align-reference"><span>{referenceEndText(row, end.end, t)}</span><small>{row.evidence.title}</small></span></label>;
       })}
     </fieldset>
     <RadioGroup value={mode} onValueChange={value => setMode(value as 'existing' | 'new')} aria-label={t('align')}>
@@ -110,16 +110,18 @@ export function AlignDialog({ page, objects, start, busy, onClose, onAlign, t }:
       <label><RadioGroupItem value="new"/>{t('createNew')}</label>
     </RadioGroup>
     {mode === 'existing' ? <Field label={t('targetObject')}>{control => <Select {...control} label={t('targetObject')} value={objectId}
-      onChange={setObjectId} showHint options={page.candidates.map(({object, sameName}) => ({
-        value: object.id, label: object.label,
-        hint: [sameName ? t('sameName') : '', object.owner ? object.owner.id : t('noOwner'), short(object.id)].filter(Boolean).join(' · '),
-      }))}/>}</Field> : <>
+      onChange={setObjectId} showHint options={page.candidates.map(({object, sameName}) => {
+        const owner = object.owner ? t('candidateOwner', {
+          name: page.ownerChoices.find(item => item.reference.id === object.owner!.id)?.name ?? object.owner.id, version: short(object.owner.revision),
+        }) : t('noOwner');
+        return {value: object.id, label: object.label, hint: t(sameName ? 'targetHintSameName' : 'targetHint', {owner, id: short(object.id)})};
+      })}/>}</Field> : <>
       <Field label={t('objectName')}>{control => <Input {...control} required maxLength={300} value={label} onChange={event => setLabel(event.target.value)}/>}</Field>
       {page.ownerChoices.length > 0 && <Field label={t('ownerChoice')}>{control => <Select {...control} label={t('ownerChoice')} value={owner}
         onChange={setOwner} showHint options={[{value: '', label: t('noOwnerChoice')}, ...page.ownerChoices.map(item => {
           const taken = owned.has(item.reference.app + '/' + item.reference.kind + '/' + item.reference.id);
           return {value: item.reference.id, label: item.name ?? item.reference.id, disabled: taken,
-            hint: [t('datasetVersion', {version: short(item.reference.revision)}), taken ? t('ownerTaken') : ''].filter(Boolean).join(' · ')};
+            hint: t(taken ? 'datasetVersionTaken' : 'datasetVersion', {version: short(item.reference.revision)})};
         })]}/>}</Field>}
     </>}
   </ReasonDialog>;

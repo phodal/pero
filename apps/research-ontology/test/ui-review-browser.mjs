@@ -149,10 +149,11 @@ test('an unresolved same-name dataset is compared with each existing object and 
   await expect(merge).toBeEnabled();
   await merge.click();
   const dialog = page.getByRole('dialog', { name: '对齐身份' });
-  await expect(dialog.getByRole('checkbox', { name: /Message Passing Neural Network 使用 Measurements · 作为宾语/ })).toBeChecked();
+  await expect(dialog.getByRole('checkbox', { name: /^Message Passing Neural Network 使用 Measurements（作为宾语）\s*Benchmarking Message Passing Networks/ })).toBeChecked();
   await expect(dialog.getByRole('checkbox')).toHaveCount(3);
   await expect(dialog.getByRole('radio', { name: '合并到已有对象' })).toBeChecked();
   await expect(dialog.getByRole('button', { name: '确认' })).toBeDisabled();
+  await shot('align-dialog-zh.png');
   await dialog.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(merge).toBeFocused();

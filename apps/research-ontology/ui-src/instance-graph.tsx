@@ -158,7 +158,7 @@ function EvidenceInspector({ group, reviewing, review, openEvidence, focusNode, 
       {group.assertions.length > 1 && <Select className="ontology-evidence-select" label={t('chooseEvidence')} value={row.id}
         onChange={setEvidenceId} triggerLabel={t('evidenceIndex', {index: group.assertions.indexOf(row) + 1, count: group.assertions.length})}
         showHint options={group.assertions.map(item => ({
-          value: item.id, label: item.evidence.title, hint: sourceLabel(item.evidence.source) + ' · ' + t(reviewStatus(item)),
+          value: item.id, label: item.evidence.title, hint: t('evidenceHint', {status: t(reviewStatus(item)), source: sourceLabel(item.evidence.source)}),
         }))}/>}
       <div className="ontology-evidence-source">
         <Button variant="link" className="ontology-source" onClick={() => openEvidence(row.evidence.source)}>

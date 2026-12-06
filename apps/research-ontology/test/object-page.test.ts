@@ -44,7 +44,7 @@ test('each end of a self-relation has its own align and unlink label', () => {
     evidence: {title: 'Paper', quote: 'Quote', source: {paperId: 'p', paperRevision: 'r', documentId: 'd', fileDigest: 'f', page: 1, startLine: 1, endLine: 1}},
   };
   deepStrictEqual(referenceEnds([row], end.key).map(item => referenceEndText(row, item.end, t)),
-    ['Measurements compares with Measurements · as subject', 'Measurements compares with Measurements · as object']);
+    ['Measurements compares with Measurements (as subject)', 'Measurements compares with Measurements (as object)']);
   deepStrictEqual(referenceEnds([row], end.key).map(item => unlinkEndLabel(row, item.end, t)),
     ['Unlink subject: Measurements compares with Measurements', 'Unlink object: Measurements compares with Measurements']);
 });

@@ -66,6 +66,7 @@ export const messages = {
   evidenceCount: { en: 'Evidence items: {count}', zh: '{count} 条证据' },
   chooseEvidence: { en: 'Choose evidence', zh: '选择证据' },
   evidenceIndex: { en: 'Evidence {index}/{count}', zh: '证据 {index}/{count}' },
+  evidenceHint: { en: '{status}: {source}', zh: '{status}：{source}' },
   fit: { en: 'Fit graph', zh: '适应画布' },
   zoomIn: { en: 'Zoom in', zh: '放大' },
   zoomOut: { en: 'Zoom out', zh: '缩小' },
@@ -163,7 +164,7 @@ export const messages = {
   revertTitle: { en: 'Revert review decision', zh: '撤回审核决定' },
   unlinkEnd: { en: 'Unlink {end}', zh: '解除{end}对齐' },
   unlinkEndLabel: { en: 'Unlink {end}: {assertion}', zh: '解除{end}对齐：{assertion}' },
-  referenceEnd: { en: '{assertion} · as {end}', zh: '{assertion} · 作为{end}' },
+  referenceEnd: { en: '{assertion} (as {end})', zh: '{assertion}（作为{end}）' },
   unlinkTitle: { en: 'Unlink from this object', zh: '解除与此对象的对齐' },
   align: { en: 'Align identity', zh: '对齐身份' },
   identityReview: { en: 'Identity review', zh: '身份对齐' },
@@ -182,7 +183,9 @@ export const messages = {
   objectName: { en: 'Name', zh: '名称' },
   ownerChoice: { en: 'Linked dataset', zh: '关联的数据集' },
   noOwnerChoice: { en: 'No App owner', zh: '不关联 App 对象' },
-  ownerTaken: { en: 'Already an object', zh: '已有对象' },
+  datasetVersionTaken: { en: 'Dataset version {version}, already an object', zh: '数据集版本 {version}，已有对象' },
+  targetHint: { en: '{owner}, object ID {id}', zh: '{owner}，对象 ID {id}' },
+  targetHintSameName: { en: 'Same name. {owner}, object ID {id}', zh: '同名。{owner}，对象 ID {id}' },
 };
 
 export type Translate = (key: string, values?: Record<string, string | number>) => string;
