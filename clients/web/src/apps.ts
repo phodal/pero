@@ -550,7 +550,7 @@ export function mountAppSurfaces(command: (value: object) => Promise<unknown>, o
           const element = document.createElement('iframe');
           element.title = value.name;
           element.allow = 'clipboard-read; clipboard-write';
-          element.sandbox.add('allow-scripts', 'allow-same-origin', 'allow-downloads', 'allow-popups');
+          element.sandbox.add('allow-scripts', 'allow-same-origin', 'allow-downloads', 'allow-popups', 'allow-forms');
           const frame: Frame = { documents:new AppDocuments(value.name,value.panel),element, name: value.name, panel: value.panel, ready: false, failed: false, dispose: () => {}, timer: setTimeout(() => {
             frame.failed = true;
             renderStatus(slot);

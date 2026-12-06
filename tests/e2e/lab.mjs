@@ -68,7 +68,7 @@ async function launch() {
   await expect(page.locator('iframe[title="lab"]')).toBeVisible();
   await expect(frame.getByRole('heading', { name: 'Experiment goal', exact: true })).toBeVisible();
   await expect(page.locator('iframe[title="lab"]')).toHaveAttribute('sandbox', /allow-scripts/);
-  expect(await page.locator('iframe[title="lab"]').getAttribute('sandbox')).not.toContain('allow-forms');
+  expect((await page.locator('iframe[title="lab"]').getAttribute('sandbox')).split(/\s+/)).toContain('allow-forms');
 }
 const readExperiment = id => frame.locator('body').evaluate(async (_body, id) => {
   const response = await fetch(`/api/experiments/${id}`); if (!response.ok) throw Error(await response.text()); return response.json();

@@ -21,7 +21,7 @@ export function ImportDialog({ state, target, busy, error, onClose, onImport, on
     onKeyDown={event => { if (busy && event.key === 'Escape') event.preventDefault(); }} onCancel={event => { if (busy) event.preventDefault(); }}>
     {target ? <p>{t('versionHelp', { name: target.name })}</p> : <p>{t('separateDataset')}</p>}
     <DataForm id={formId} onSubmit={event => {
-      event.preventDefault(); if (!file || fileError) return;
+      event.preventDefault(); if (busy || !file || fileError) return;
       const values = new FormData(event.currentTarget);
       onImport(file, { kind: target?.kind ?? (values.get('kind') === 'model' ? 'model' : 'dataset'),
         source: String(values.get('source') || 'Local files'), license: String(values.get('license') || 'Unknown'),

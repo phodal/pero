@@ -15,7 +15,7 @@ await writeFile(resolve(out,'index.html'),'<html><head><meta name="viewport" con
 // Match Desktop's App sandbox: a bare file URL missed blocked native submits.
 const server=createServer(async(request,response)=>{
   const name=new URL(request.url,'http://localhost').pathname.slice(1);
-  if(!name){response.writeHead(200,{'Content-Type':'text/html'}).end('<!doctype html><style>body{margin:0}iframe{width:100vw;height:100vh;border:0}</style><iframe name="paper-agent" title="paper-agent" sandbox="allow-scripts allow-same-origin allow-downloads allow-popups" src="/index.html"></iframe>');return;}
+  if(!name){response.writeHead(200,{'Content-Type':'text/html'}).end('<!doctype html><style>body{margin:0}iframe{width:100vw;height:100vh;border:0}</style><iframe name="paper-agent" title="paper-agent" sandbox="allow-scripts allow-same-origin allow-downloads allow-popups allow-forms" src="/index.html"></iframe>');return;}
   if(!['index.html','ui.js','ui.css'].includes(name)){response.writeHead(404).end();return;}
   response.writeHead(200,{'Content-Type':name.endsWith('.html')?'text/html':name.endsWith('.js')?'text/javascript':'text/css'});
   response.end(await readFile(resolve(out,name)));
@@ -42,5 +42,5 @@ await frame.getByRole('textbox',{name:'Scope',exact:true}).fill('Revised scope')
 assert.equal(await frame.locator('.pa-manual-history li').count(),2);const calls=await frame.evaluate(()=>window.calls);assert.equal(calls.filter(c=>c.operation==='create').length,2);assert.equal(calls.filter(c=>c.operation==='select').length,1);assert.ok(calls.filter(c=>c.operation==='create')[1].parentId);
 await page.screenshot({path:resolve(out,'narrow-light.png'),fullPage:true});
 await frame.addStyleTag({content:':root{--pero-text:#eee;--pero-surface:#222;--pero-border:#666;--pero-input-border:#aaa;--pero-focus:#ddd;--pero-text-muted:#bbb}body{background:#222}.pero-ui-input{color:#eee;background:#222}'});await page.screenshot({path:resolve(out,'narrow-dark.png'),fullPage:true});
-assert.equal(await frame.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);assert.deepEqual(errors,[]);console.log(JSON.stringify({checks:['production sandbox without allow-forms','required evidence validation','click save and Enter revision','create','impact unknown','explicit reread selection and source navigation','revision retains predecessor','narrow layout','light/dark screenshots','no browser errors'],scope:'Synthetic component API fixture, not Desktop or scientific acceptance'},null,2));
+assert.equal(await frame.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);assert.deepEqual(errors,[]);console.log(JSON.stringify({checks:['production sandbox with allow-forms','required evidence validation','click save and Enter revision','create','impact unknown','explicit reread selection and source navigation','revision retains predecessor','narrow layout','light/dark screenshots','no browser errors'],scope:'Synthetic component API fixture, not Desktop or scientific acceptance'},null,2));
 }finally{try{await browser?.close();}finally{await new Promise(resolve=>server.close(resolve));}}

@@ -94,7 +94,7 @@ export function ManualRecords({ api, library, paper, onRead, onAttempt, onCite }
     setRecords(items => [result, ...items.filter(item => item.id !== result.id)]); setEditing(false); await open(result); setMessage('Revision saved. Earlier records are unchanged.');
   }
   function submit() {
-    // App frames deliberately omit allow-forms; validate without native submission.
+    // Validate and save explicitly so click and Enter share one guarded path.
     if (valid && form.current?.reportValidity()) void act(save);
   }
   async function exportHandoff(record: RecordRevision, attempt: ResearchAttempt) {
