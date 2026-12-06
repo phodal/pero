@@ -5,13 +5,6 @@ import type { ReviewChoice, ReviewStatus, Translate } from './ontology';
 /** Resolves to the Host's error, or null once the action is recorded. */
 export type Review = (assertionId: string, choice: ReviewChoice, reason: string) => Promise<string | null>;
 
-export function ReviewMark({ status, t }: { status: ReviewStatus | 'mixed'; t: Translate }) {
-  const icon = {accepted:'circle-check', rejected:'circle-x', needs_review:'clock', mixed:'circle-alert'} as const;
-  return <span className="ontology-review-mark" data-status={status} role="img" aria-label={t(status)} title={t(status)}>
-    <Icon name={icon[status]}/>
-  </span>;
-}
-
 /**
  * Every review or identity action asks why before it is recorded. A rejected action keeps the
  * dialog and the entered reason, and shows the Host's error next to the reason.

@@ -38,6 +38,13 @@ export function ReviewBadge({ status, count, t }: { status: ReviewStatus | 'mixe
   </Badge>;
 }
 
+/** Icon-only review status for dense rows; the status name is its accessible name and tooltip. */
+export function ReviewMark({ status, t }: { status: ReviewStatus | 'mixed'; t: Translate }) {
+  return <span className="ontology-review-mark" data-status={status} role="img" aria-label={t(status)} title={t(status)}>
+    <Icon name={review[status].icon}/>
+  </span>;
+}
+
 /** Non-zero decision counts of a group of assertions, each with its icon, name and number. */
 export function ReviewCounts({ summary, t }: { summary: ReviewSummary; t: Translate }) {
   const counts = [['accepted', summary.accepted], ['needs_review', summary.needsReview], ['rejected', summary.rejected]] as const;

@@ -78,6 +78,10 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
           'text-valign': 'center', 'text-margin-y': 0, 'text-background-opacity': 0, 'font-size': 13,
           'text-max-width': '124px',
         }} as cytoscape.StylesheetJsonBlock] : []),
+        ...(mode === 'schema' ? [] : [
+          {selector: "node[identity='verified']", style: {'border-color': text, 'border-width': 2.5}},
+          {selector: "node[identity='candidate']", style: {'border-style': 'dashed', 'border-color': color('--pero-warning'), 'border-width': 2.5}},
+        ] as cytoscape.StylesheetJsonBlock[]),
         {selector: 'edge', style: {
           width: 1.1, opacity: 0.64, 'line-color': muted, 'curve-style': 'bezier',
           'target-arrow-shape': 'triangle', 'target-arrow-color': muted, 'arrow-scale': 0.8,
@@ -182,8 +186,16 @@ export function GraphCanvas({ data, selected, focused, mode, onSelectEdge, onSel
   const kinds = [...new Set(data.nodes.map(node => node.kind))];
 
   return <section className="ontology-graph" aria-label={t(mode === 'schema' ? 'schemaCanvas' : 'canvas')}>
-    {mode !== 'schema' && <div className="ontology-legend" aria-label={t('legend')}>
-      {kinds.map(kind => <span className="ontology-type" key={kind}><span className="ontology-dot" data-kind={kind}/>{t(kind)}</span>)}
+    {mode !== 'schema' && <div className="ontology-legend" role="group" aria-label={t('legend')}>
+      <ul aria-label={t('type')}>{kinds.map(kind => <li className="ontology-type" key={kind}><span className="ontology-dot" data-kind={kind}/>{t(kind)}</li>)}</ul>
+      <ul aria-label={t('legendNodes')}>
+        {(['verified', 'candidate', 'unaligned'] as const).map(identity =>
+          <li key={identity}><span className="ontology-legend-node" data-identity={identity}/>{t(identity)}</li>)}
+      </ul>
+      <ul aria-label={t('legendEdges')}>
+        <li><span className="ontology-legend-edge"/>{t('legendReviewed')}</li>
+        <li><span className="ontology-legend-edge" data-rejected/>{t('rejected')}</li>
+      </ul>
     </div>}
     <div ref={element} className="ontology-canvas" data-graph aria-hidden="true"/>
     <div className="ontology-view-controls">

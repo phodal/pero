@@ -3,7 +3,8 @@ import { Button, EmptyIllustration, EmptyState, Icon, IconButton, SearchField, S
 import { GraphCanvas } from './graph-canvas';
 import { reviewStatus, type Knowledge, type ObjectKey, type PaperSource, type Translate } from './ontology';
 import { instanceGraph, type EntityNode, type RelationGroup } from './relation-graph';
-import { ReviewActions, ReviewMark, type Review } from './review';
+import { ReviewActions, type Review } from './review';
+import { IdentityBadge, ReviewBadge, ReviewMark, TypeGlyph } from './status';
 
 const reviewStates = ['needs_review', 'accepted', 'rejected'];
 
@@ -69,11 +70,12 @@ export function GraphWorkspace({ knowledge, reviewing, review, openEvidence, ope
         <span className="ontology-dot" data-kind={focused.kind}/><strong title={focused.label}>{focused.label}</strong>
         <IconButton label={t('clearFocus')} onClick={() => focusNode('')}><Icon name="x"/></IconButton>
       </div>}
+      <h3 className="ontology-list-title">{t('relationships')}<span className="ontology-subheading-count">{edges.length}</span></h3>
       <div className="ontology-relationship-list">
         {edges.map(edge => <Button key={edge.id} className="ontology-relationship" variant="ghost" aria-pressed={selected?.id === edge.id}
           onClick={() => selectEdge(edge.id)}>
           <span className="ontology-relation-content">
-            <span className="ontology-relation-subject"><span className="ontology-dot" data-kind={edge.subject.kind}/><strong>{edge.subject.label}</strong></span>
+            <span className="ontology-relation-subject"><span className="ontology-dot" data-kind={edge.subject.kind} data-identity={edge.subject.identity}/><strong>{edge.subject.label}</strong></span>
             <span className="ontology-relation-object"><span>{t(edge.predicate)}</span> {edge.object.label}</span>
           </span>
           <span className="ontology-relation-meta">
@@ -91,7 +93,8 @@ export function GraphWorkspace({ knowledge, reviewing, review, openEvidence, ope
           actions={filtered && <Button onClick={clearFilters}><Icon name="x"/>{t('clearFilters')}</Button>}/>
           : <EmptyState icon={<EmptyIllustration kind="connections"/>} heading={t('emptyHeading')} description={t('empty')}/>}
       </section>}
-    {selected ? <EvidenceInspector key={selected.id} group={selected} reviewing={reviewing} review={review} openEvidence={openEvidence} focusNode={focusNode} t={t}/> :
+    {selected ? <EvidenceInspector key={selected.id} group={selected} reviewing={reviewing} review={review} openEvidence={openEvidence} focusNode={focusNode}
+      openObject={openObject} t={t}/> :
       focused && <NeighborInspector node={focused} edges={edges} focusNode={focusNode} openObject={openObject} t={t}/>}
   </div>;
 }
@@ -111,13 +114,15 @@ function NeighborInspector({ node, edges, focusNode, openObject, t }: {
       <h3>{label}</h3>
       {[...neighbors.values()].map(neighbor => <Button key={neighbor.id} variant="ghost" className="ontology-neighbor"
         onClick={() => focusNode(neighbor.id)}>
-        <Icon name={icon}/><span className="ontology-dot" data-kind={neighbor.kind}/><span>{neighbor.label}</span>
+        <Icon name={icon}/><TypeGlyph kind={neighbor.kind}/><span>{neighbor.label}</span>
+        {neighbor.identity !== 'verified' && <IdentityBadge status={neighbor.identity} t={t}/>}
       </Button>)}
     </section>;
   return <aside className="ontology-inspector" aria-label={t('neighbors')}>
     <div className="ontology-neighbors">
-      <strong>{node.label}</strong>
-      <span className="ontology-identity" data-identity={node.identity}>{t(node.identity)}</span>
+      <span className="ontology-object-type"><TypeGlyph kind={node.kind} size="md"/>{t(node.kind)}</span>
+      <h3 className="ontology-inspector-title">{node.label}</h3>
+      <span className="ontology-badges"><IdentityBadge status={node.identity} t={t}/></span>
       <Button variant="secondary" onClick={() => openObject(node.key)}><Icon name="panel-right-open"/>{t('openObject')}</Button>
       {group(t('outgoing'), outgoing, 'arrow-right')}
       {group(t('incoming'), incoming, 'arrow-left')}
@@ -126,8 +131,8 @@ function NeighborInspector({ node, edges, focusNode, openObject, t }: {
   </aside>;
 }
 
-function EvidenceInspector({ group, reviewing, review, openEvidence, focusNode, t }: EvidenceActions & {
-  group: RelationGroup; focusNode: (id: string) => void;
+function EvidenceInspector({ group, reviewing, review, openEvidence, focusNode, openObject, t }: EvidenceActions & {
+  group: RelationGroup; focusNode: (id: string) => void; openObject: (key: ObjectKey) => void;
 }) {
   const [evidenceId, setEvidenceId] = useState('');
   const row = group.assertions.find(assertion => assertion.id === evidenceId) ?? group.assertions[0];
@@ -135,11 +140,21 @@ function EvidenceInspector({ group, reviewing, review, openEvidence, focusNode, 
   const sourceLabel = ({page, startLine, endLine}: PaperSource) => t('source', {page, start:startLine, end:endLine});
   return <aside className="ontology-inspector" aria-label={t('evidence')}>
     <div className="ontology-evidence">
-      <div className="ontology-edge-ends">
-        <IconButton label={t('focusEntity', {name: group.subject.label})} onClick={() => focusNode(group.source)}><Icon name="arrow-left"/></IconButton>
-        <span>{t(group.predicate)}</span>
-        <IconButton label={t('focusEntity', {name: group.object.label})} onClick={() => focusNode(group.target)}><Icon name="arrow-right"/></IconButton>
+      <div className="ontology-edge-head">
+        <h3 className="ontology-inspector-title"><Icon name="arrow-right"/>{t(group.predicate)}</h3>
+        <ReviewBadge status={group.status} t={t}/>
       </div>
+      <ul className="ontology-edge-ends" aria-label={t('relationEnds')}>
+        {([['subject', group.subject, group.source], ['objectEnd', group.object, group.target]] as const).map(([end, node, id]) =>
+          <li key={end} className="ontology-edge-end">
+            <TypeGlyph kind={node.kind} size="md"/>
+            <span className="ontology-edge-end-name"><strong>{node.label}</strong>
+              <small>{t(end)} · {t(node.kind)}</small>
+              {node.identity !== 'verified' && <IdentityBadge status={node.identity} t={t}/>}</span>
+            <IconButton label={t('focusEntity', {name: node.label})} onClick={() => focusNode(id)}><Icon name="target"/></IconButton>
+            <IconButton label={t('openObjectOf', {name: node.label})} onClick={() => openObject(node.key)}><Icon name="panel-right-open"/></IconButton>
+          </li>)}
+      </ul>
       {group.assertions.length > 1 && <Select className="ontology-evidence-select" label={t('chooseEvidence')} value={row.id}
         onChange={setEvidenceId} triggerLabel={t('evidenceIndex', {index: group.assertions.indexOf(row) + 1, count: group.assertions.length})}
         showHint options={group.assertions.map(item => ({
