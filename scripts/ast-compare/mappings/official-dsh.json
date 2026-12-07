@@ -239,7 +239,7 @@
         "path": "agent/harness/go/acp/prompt.go",
         "language": "go",
         "symbol": "Server.prompt",
-        "sha256": "0f1646f209cba0a2df0330e44b0baa93450a8d9c8603ca73f33e0bd7f5de1789"
+        "sha256": "c29ea8673f9037f6ebc3b23bea85dc6a5d64d5bf73e1204a0be414705acf8c23"
       },
       "notes": "AbortController/Go context are analogous cancellation mechanisms. Preserve admission ownership and request slot until settlement. ACP may explicitly enable bounded output-limit follow-up turns. Each uses a plugin source and the same prompt lifetime; default zero retains the single-prompt contract. The core sticky max-token outcome is unchanged. Recovery, exhausted budgets and cancellation are pinned by native tests. PR #225 adds explicit /review handling and optional bounded post-turn review under the same promptCtx/inflight admission. Manual review reads retained evidence instead of submitting another ordinary model prompt. ACP admission, review cancellation and output-limit regression tests cover this intentional local composition; the refreshed receipt does not assert cross-language equivalence. The opt-in native /goal command also owns this slot through all bounded rounds; each round uses a context-bound guarded follow-up. It does not alter default admission. Negotiated Host enrichment is ignored for explicit Goal input, while user-selected context and attachments remain rejected. The optional Team projection reports the first durable model request before releasing the prompt slot. Neither default admission nor cancellation ownership changes. A foreground human text turn, only when opted into an already acknowledged Goal, is handed to the existing owner at an automatic-round boundary.",
       "landmarks": [
@@ -307,7 +307,7 @@
         "path": "agent/harness/go/acp/prompt.go",
         "language": "go",
         "symbol": "Server.prompt",
-        "sha256": "0f1646f209cba0a2df0330e44b0baa93450a8d9c8603ca73f33e0bd7f5de1789"
+        "sha256": "c29ea8673f9037f6ebc3b23bea85dc6a5d64d5bf73e1204a0be414705acf8c23"
       },
       "notes": "Go waits for the active Agent to become idle before releasing its ACP slot after cancellation; official also drains descendants/output updates. PR #225 settles optional bounded review within the admitted prompt lifetime before the existing WhenIdle and inflight-slot release. Manual /review uses the same cancellable prompt slot without starting the ordinary parent turn. Review and prompt-termination regressions cover the local paths; extraction remains a cross-language review, not semantic equivalence. Opt-in Goal cancellation joins its exact follow-up owner before returning from the same prompt slot. Session reopen does not rearm the goal; the explicit resume regression exercises that distinction. Opt-in native continuations keep ACP open through child settlement and a fresh root idle/sequence check, tested with real ACP loopback.",
       "landmarks": [
