@@ -117,6 +117,8 @@ func ObserveDiagnostic(name string, arguments json.RawMessage, content []model.C
 	}
 	lower := strings.ToLower(text)
 	switch {
+	case strings.HasPrefix(text, "APP_SESSION_INACTIVE:"):
+		d.Category, d.Hint = "app-session-inactive", "Keep any draft in this conversation and stop making App Use calls for this turn. Ask the user to reopen this conversation and continue."
 	case strings.Contains(lower, "rosetta") || strings.Contains(lower, "exec format error") || strings.Contains(lower, "function not implemented"):
 		d.Category, d.Hint = "platform", "Check architecture and supported system calls against the actual runtime; repeated code edits may not resolve this environment diagnostic."
 	case strings.Contains(lower, "permission denied") || strings.Contains(lower, "operation not permitted"):

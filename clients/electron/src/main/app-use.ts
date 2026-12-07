@@ -325,7 +325,7 @@ export class AppUse {
     }
     const session = this.requireRunningSession(thread);
     if (requiresSelection && selected !== thread)
-      fail('APP_SESSION_INACTIVE', 'App Use belongs to the running conversation selected in Chat.');
+      fail('APP_SESSION_INACTIVE', 'This conversation is no longer selected in Chat. Keep the draft and stop App Use for this turn. Ask the user to reopen this conversation and continue.');
     return session;
   }
   private async page(
