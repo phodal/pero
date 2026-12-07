@@ -7,7 +7,7 @@ use crate::{
 };
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use pero_agent_ui::{PromptBubble, PromptBubbleStyle};
-use pero_contracts::session_artifact::ArtifactPreviewTarget;
+use pero_contracts::{pull_request::PullRequestRef, session_artifact::ArtifactPreviewTarget};
 use gpui_kit::{
     component::{button::*, *},
     prelude::*,
@@ -31,6 +31,10 @@ impl ChatPanel {
         let message = &conversation.messages[index];
         let p = &pero_theme::UiAppearance::global(cx).palette.clone();
         let user = message.role == "user";
+        let standalone_link = message.text.trim();
+        let pull_request = (!standalone_link.contains(char::is_whitespace))
+            .then(|| PullRequestRef::try_from(standalone_link.to_owned()).ok())
+            .flatten();
         let readable = conversation.reply_presentation(index)
             .filter(|_| message.view.read(cx).source_reveal().is_none());
         let body = if let Some(readable) = readable {
@@ -141,10 +145,7 @@ impl ChatPanel {
                     .get(&format!("{}/message:{index}", conversation.id))
                     .cloned(),
             )
-            .when(
-                !pero_contracts::pull_request::mentions(&message.text).is_empty(),
-                |el| el.child(self.pull_request_chips(&message.text, cx)),
-            )
+            .children(pull_request.map(|reference| self.pull_request_chip(reference, cx)))
             .child(body)
             .when(!message.attached_files.is_empty(), |el| {
                 el.child(
@@ -248,83 +249,78 @@ impl ChatPanel {
         column.into_any_element()
     }
 
-    fn pull_request_chips(&self, text: &str, cx: &mut Context<Self>) -> AnyElement {
-        use pero_contracts::pull_request::{PullRequestStatus, mentions};
+    fn pull_request_chip(&self, reference: PullRequestRef, cx: &mut Context<Self>) -> AnyElement {
+        use pero_contracts::pull_request::PullRequestStatus;
         let palette = pero_theme::UiAppearance::global(cx).palette.clone();
-        let mut chips = div().flex().flex_wrap().gap(px(8.));
-        for (index, reference) in mentions(text).into_iter().enumerate() {
-            let summary = self
-                .pull_request_notes
-                .iter()
-                .find(|item| item.reference == reference)
-                .cloned();
-            let label = summary
-                .as_ref()
-                .map(|item| item.label())
-                .unwrap_or_else(|| format!("#{}", reference.number()));
-            let tooltip = if let Some(summary) = &summary {
-                let mut lines = vec![
-                    summary.title.clone(),
-                    summary.label(),
-                    self.t(summary.status.key()).to_owned(),
-                    summary.author.clone(),
-                ];
-                if let Some(opened) = self.opened_phrase(&summary.opened_at) {
-                    lines.push(opened);
-                }
-                if let Some(key) = summary.review.key() {
-                    lines.push(self.t(key).to_owned());
-                }
-                if summary.blocked {
-                    lines.push(self.t("pr.blocked").to_owned());
-                }
-                lines.join("\n")
-            } else {
-                label.clone()
-            };
-            let color = summary.as_ref().map(|summary| match summary.status {
-                PullRequestStatus::Merged => palette.info,
-                PullRequestStatus::Open => palette.success,
-                PullRequestStatus::Closed => palette.error,
-                PullRequestStatus::Draft => palette.text_muted,
-            });
-            let author = summary.as_ref().map(|item| item.author.clone()).unwrap_or_default();
-            let href = reference.url().to_owned();
-            let href_middle = href.clone();
-            chips = chips.child(
-                Button::new(("pr-mention", index))
-                    .ghost()
-                    .small()
-                    .tooltip(tooltip)
-                    .on_click(cx.listener(move |_, event: &ClickEvent, _, cx| {
-                        cx.emit(crate::panel::ChatAction::FollowLink {
-                            href: href.clone(),
-                            middle: false,
-                            primary_modifier: event.modifiers().platform,
-                        });
-                    }))
-                    .on_mouse_down(
-                        MouseButton::Middle,
-                        cx.listener(move |_, _, _, cx| {
-                            cx.emit(crate::panel::ChatAction::FollowLink {
-                                href: href_middle.clone(),
-                                middle: true,
-                                primary_modifier: false,
-                            });
-                        }),
-                    )
-                    .child(self.icon("brand-github").size(px(13.)))
-                    .children(author_face(&author))
-                    .child(
-                        div()
-                            .size(px(8.))
-                            .rounded_full()
-                            .bg(color.unwrap_or(palette.text_muted)),
-                    )
-                    .child(label),
-            );
-        }
-        chips.into_any_element()
+        let summary = self
+            .pull_request_notes
+            .iter()
+            .find(|item| item.reference == reference)
+            .cloned();
+        let label = summary
+            .as_ref()
+            .map(|item| item.label())
+            .unwrap_or_else(|| format!("#{}", reference.number()));
+        let tooltip = if let Some(summary) = &summary {
+            let mut lines = vec![
+                summary.title.clone(),
+                summary.label(),
+                self.t(summary.status.key()).to_owned(),
+                summary.author.clone(),
+            ];
+            if let Some(opened) = self.opened_phrase(&summary.opened_at) {
+                lines.push(opened);
+            }
+            if let Some(key) = summary.review.key() {
+                lines.push(self.t(key).to_owned());
+            }
+            if summary.blocked {
+                lines.push(self.t("pr.blocked").to_owned());
+            }
+            lines.join("\n")
+        } else {
+            label.clone()
+        };
+        let color = summary.as_ref().map(|summary| match summary.status {
+            PullRequestStatus::Merged => palette.info,
+            PullRequestStatus::Open => palette.success,
+            PullRequestStatus::Closed => palette.error,
+            PullRequestStatus::Draft => palette.text_muted,
+        });
+        let author = summary.as_ref().map(|item| item.author.clone()).unwrap_or_default();
+        let href = reference.url().to_owned();
+        let href_middle = href.clone();
+        Button::new("pr-mention")
+            .ghost()
+            .small()
+            .tooltip(tooltip)
+            .on_click(cx.listener(move |_, event: &ClickEvent, _, cx| {
+                cx.emit(crate::panel::ChatAction::FollowLink {
+                    href: href.clone(),
+                    middle: false,
+                    primary_modifier: event.modifiers().platform,
+                });
+            }))
+            .on_mouse_down(
+                MouseButton::Middle,
+                cx.listener(move |_, _, _, cx| {
+                    cx.emit(crate::panel::ChatAction::FollowLink {
+                        href: href_middle.clone(),
+                        middle: true,
+                        primary_modifier: false,
+                    });
+                }),
+            )
+            .child(self.icon("brand-github").size(px(13.)))
+            .children(author_face(&author))
+            .child(
+                div()
+                    .size(px(8.))
+                    .rounded_full()
+                    .bg(color.unwrap_or(palette.text_muted)),
+            )
+            .child(label)
+            .into_any_element()
     }
 
     fn opened_phrase(&self, opened_at: &str) -> Option<String> {
