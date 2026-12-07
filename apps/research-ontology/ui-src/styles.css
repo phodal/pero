@@ -505,6 +505,7 @@
   border-inline-start: 2px solid var(--pero-border);
   line-height: 1.6;
 }
+.ontology-evidence blockquote[data-source=material] { max-block-size: 16rem; overflow: auto; }
 .ontology-app .ontology-evidence .ontology-source[data-variant=link] {
   align-items: start;
   padding: 0;
@@ -517,6 +518,8 @@
 .ontology-source > svg { color: var(--pero-text-muted); }
 .ontology-source > span { min-width: 0; }
 .ontology-source small { display: block; color: var(--pero-text-muted); font-size: var(--pero-font-caption); }
+.ontology-source[data-source=material] { display: flex; align-items: start; gap: var(--pero-spacing-2); min-width: 0; overflow-wrap: anywhere; }
+.ontology-source[data-source=material] > svg { flex: 0 0 auto; }
 .ontology-review { display: flex; justify-content: flex-end; gap: var(--pero-spacing-2); margin-block-start: var(--pero-spacing-3); }
 .ontology-neighbors { display: grid; align-content: start; justify-items: start; gap: var(--pero-spacing-2); padding: var(--pero-spacing-4); overflow-wrap: anywhere; }
 .ontology-neighbors > .ontology-neighbors-group { justify-self: stretch; }

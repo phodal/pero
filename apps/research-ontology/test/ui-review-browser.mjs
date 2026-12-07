@@ -258,6 +258,30 @@ test('a filter that matches nothing can be cleared from the empty canvas', async
   await expect(page.getByRole('complementary', { name: '关系' }).getByRole('button')).not.toHaveCount(0);
 });
 
+test('shows a material-backed pending assertion and its frozen quotation', async t => {
+  const proofPath = process.env.PERO_MATERIAL_ANALYSIS_PROOF;
+  const proof = proofPath ? JSON.parse(await readFile(proofPath, 'utf8')) : undefined;
+  const assertion = proof?.assertions[0] ?? {
+    id: 'material-assertion',
+    triple: { subject: 'Simulation', subjectType: 'method', predicate: 'uses', object: 'DFN', objectType: 'method' },
+    evidence: { title: 'Saved material', quote: 'The simulation uses the DFN model.',
+      source: { kind: 'material', id: 'material-id', sha256: '1'.repeat(64), url: 'https://example.org/tutorial', startByte: 0, endByte: 34 } },
+  };
+  const { page, appearance, shot } = await open(t, { host: ontologyHost({
+    assertions: proof?.assertions ?? [assertion], projectTitle: proof?.project?.title ?? 'Battery model sources',
+  }) });
+  const relations = page.getByRole('complementary', { name: '关系' });
+  await relations.getByRole('button').filter({ hasText: assertion.triple.object }).click();
+  const evidence = page.getByRole('complementary', { name: '原文证据' });
+  await expect(evidence.locator('blockquote')).toHaveText(assertion.evidence.quote);
+  await expect(evidence.locator('.ontology-source')).toContainText(assertion.evidence.source.url);
+  await expect(evidence.locator('.ontology-edge-head')).toContainText('待审核');
+  await expect(evidence.getByRole('button', { name: '接受' })).toBeInViewport();
+  await shot('material-evidence-light.png');
+  await appearance('zh-CN', true);
+  await shot('material-evidence-dark.png');
+});
+
 test('Graph explains its marks and opens either end of a selected relationship as an object page', async t => {
   const { page, appearance, theme, shot } = await open(t);
   await expect(page.getByRole('tab', { name: '关系图' })).toHaveAttribute('aria-selected', 'true');

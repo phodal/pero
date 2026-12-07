@@ -127,7 +127,7 @@ function views(state, folded) {
 function view(state) {
   const folded = fold(state);
   const assertions = views(state, folded);
-  return {project: {id: project.id, title: project.title}, ontology: schema, assertions, assertionCount: assertions.length,
+  return {project: {id: project.id, title: state.projectTitle ?? project.title}, ontology: schema, assertions, assertionCount: assertions.length,
     objects: state.objects, invalidRecords: folded.invalid, revision: state.history.length, papers: []};
 }
 
@@ -196,12 +196,14 @@ function act(state, assertionId, action, reason, now) {
 /**
  * One Project's ontology. `fail(operation, message)` makes the next such request fail with the
  * Host's text; `hold(operation)` keeps the next such request pending until `release()`.
- * `empty` is a Project whose linked papers have not been extracted yet. `titles` gives objects' pages a name of
- * their own (by object id), as a canonical name differs from the name a paper used and the graph shows.
+ * `empty` is a Project whose linked papers have not been extracted yet. `assertions` replaces the sample
+ * graph, and `projectTitle` names that Project. `titles` gives objects' pages a name of their own (by object
+ * id), as a canonical name differs from the name a paper used and the graph shows.
  * `names` renames an entity wherever the papers name it, so a tag can carry a longer name.
  */
-export function ontologyHost({ empty = false, repeat = [], titles = {}, names = {} } = {}) {
-  const state = empty ? {assertions: [], history: [], objects: [], created: 0} : initialState();
+export function ontologyHost({ empty = false, repeat = [], titles = {}, names = {}, assertions, projectTitle } = {}) {
+  const state = empty || assertions ? {assertions: assertions ?? [], history: [], objects: [], created: 0} : initialState();
+  state.projectTitle = projectTitle;
   for (const {triple} of state.assertions) for (const end of ['subject', 'object']) triple[end] = names[triple[end]] ?? triple[end];
   /* `repeat` restates assertions with a second quote a page later, so one relation carries more than one evidence item. */
   for (const id of repeat) {

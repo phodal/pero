@@ -207,14 +207,15 @@ export type ReviewStatus = 'needs_review' | Decision;
 export type ReviewChoice = 'accept' | 'reject' | 'revert';
 export type End = 'subject' | 'object';
 export type Triple = { subject: string; subjectType: string; predicate: string; object: string; objectType: string };
-export type PaperSource = { paperId: string; paperRevision: string; documentId: string; fileDigest: string; page: number; startLine: number; endLine: number };
+type PaperSource = { kind?: 'paper'; paperId: string; paperRevision: string; documentId: string; fileDigest: string; page: number; startLine: number; endLine: number };
+export type EvidenceSource = PaperSource | { kind: 'material'; id: string; sha256: string; url: string; startByte: number; endByte: number };
 export type ObjectKey = { kind: 'object'; id: string } | { kind: 'label'; conceptType: string; label: string };
 export type IdentityStatus = 'verified' | 'candidate' | 'unaligned';
 export type Endpoint = { key: ObjectKey; label: string; conceptType: string; status: IdentityStatus };
 export type Assertion = {
   id: string;
   triple: Triple;
-  evidence: { source: PaperSource; title: string; quote: string };
+  evidence: { source: EvidenceSource; title: string; quote: string };
   decision?: Decision | null;
   legacyDecision?: Decision | null;
   subject: Endpoint;

@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { Button, EmptyIllustration, EmptyState, Icon, IconButton, SearchField, Select } from '@pero/app-sdk/ui';
 import { GraphCanvas, type MeasureTag } from './graph-canvas';
-import { keyId, reviewStatus, type Knowledge, type ObjectKey, type PaperSource, type Translate, type VerifiedAlignment } from './ontology';
+import { keyId, reviewStatus, type Knowledge, type ObjectKey, type EvidenceSource, type Translate, type VerifiedAlignment } from './ontology';
+import { EvidenceLocation, sourceLabel } from './evidence-source';
 import { instanceGraph, type EntityNode, type RelationGroup } from './relation-graph';
 import { ReviewActions, type Review } from './review';
 import { onStage, type Shape } from './shared-motion';
@@ -12,7 +13,7 @@ const reviewStates = ['needs_review', 'accepted', 'rejected'];
 type EvidenceActions = {
   reviewing: boolean;
   review: Review;
-  openEvidence: (source: PaperSource) => void;
+  openEvidence: (source: EvidenceSource) => void;
   t: Translate;
 };
 
@@ -149,7 +150,6 @@ function EvidenceInspector({ group, reviewing, review, openEvidence, focusNode, 
   const [evidenceId, setEvidenceId] = useState('');
   const row = group.assertions.find(assertion => assertion.id === evidenceId) ?? group.assertions[0];
   const status = reviewStatus(row);
-  const sourceLabel = ({page, startLine, endLine}: PaperSource) => t('source', {page, start:startLine, end:endLine});
   const end = (role: 'subject' | 'objectEnd', node: EntityNode, id: string) => <div className="ontology-claim-end" role="group" aria-label={t(role)}>
     <TypeGlyph kind={node.kind} size="md"/>
     <span className="ontology-edge-end-name"><strong>{node.label}</strong>
@@ -170,16 +170,14 @@ function EvidenceInspector({ group, reviewing, review, openEvidence, focusNode, 
       {group.assertions.length > 1 && <Select className="ontology-evidence-select" label={t('chooseEvidence')} value={row.id}
         onChange={setEvidenceId} triggerLabel={t('evidenceIndex', {index: group.assertions.indexOf(row) + 1, count: group.assertions.length})}
         showHint options={group.assertions.map(item => ({
-          value: item.id, label: item.evidence.title, hint: t('evidenceHint', {status: t(reviewStatus(item)), source: sourceLabel(item.evidence.source)}),
+          value: item.id, label: item.evidence.title, hint: t('evidenceHint', {status: t(reviewStatus(item)), source: sourceLabel(item.evidence.source, t)}),
         }))}/>}
       <div className="ontology-evidence-source">
-        <Button variant="link" className="ontology-source" onClick={() => openEvidence(row.evidence.source)}>
-          <Icon name="book-open-text"/>
-          <span><strong>{row.evidence.title}</strong><small>{sourceLabel(row.evidence.source)}</small></span>
-        </Button>
+        <EvidenceLocation evidence={row.evidence} open={openEvidence} t={t}/>
         {group.assertions.length > 1 && <ReviewMark status={status} t={t}/>}
       </div>
-      <blockquote>{row.evidence.quote.replaceAll('\ufffe', '\u00ad')}</blockquote>
+      <blockquote data-source={row.evidence.source.kind}
+        tabIndex={row.evidence.source.kind === 'material' ? 0 : undefined}>{row.evidence.quote.replaceAll('\ufffe', '\u00ad')}</blockquote>
       <ReviewActions key={row.id} assertionId={row.id} status={status} busy={reviewing} review={review} t={t}/>
     </div>
   </aside>;

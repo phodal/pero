@@ -6,8 +6,9 @@ import {
 import { AlignDialog, CandidateCompare, type AlignStart } from './align';
 import {
   endName, keyId, referenceEnds, reviewStatus, unlinkEndLabel, type AlignTarget, type Assertion, type End,
-  type ObjectKey, type ObjectPage, type OntologyObject, type PaperSource, type Translate, type VerifiedAlignment,
+  type ObjectKey, type ObjectPage, type OntologyObject, type EvidenceSource, type Translate, type VerifiedAlignment,
 } from './ontology';
+import { EvidenceLocation } from './evidence-source';
 import { History } from './history';
 import { Relations } from './relations';
 import { ReasonDialog, ReviewActions, type Review } from './review';
@@ -20,7 +21,7 @@ export type ObjectActions = {
   align: (ends: { assertionId: string; end: End }[], target: AlignTarget, reason: string) => Promise<string | null>;
   unlink: (assertionId: string, end: End, reason: string) => Promise<string | null>;
   openObject: (key: ObjectKey) => void;
-  openEvidence: (source: PaperSource) => void;
+  openEvidence: (source: EvidenceSource) => void;
   openSource: (href: string) => void;
   /** Returns to the graph, collapsing the title into the object's tag. */
   back: () => void;
@@ -126,10 +127,7 @@ function ObjectView({ page, refreshError, objects, assertions, settle, busy, rev
             </div>
             <div className="ontology-reference-source">
               <ReviewStatusText status={reviewStatus(row)} t={t}/>
-              <Button variant="link" className="ontology-source" onClick={() => openEvidence(row.evidence.source)}>
-                <Icon name="book-open-text"/><span><strong>{row.evidence.title}</strong>
-                  <small>{t('source', {page: row.evidence.source.page, start: row.evidence.source.startLine, end: row.evidence.source.endLine})}</small></span>
-              </Button>
+              <EvidenceLocation evidence={row.evidence} open={openEvidence} t={t}/>
             </div>
             <blockquote>{row.evidence.quote.replaceAll('\ufffe', '\u00ad')}</blockquote>
           </li>)}
@@ -169,7 +167,7 @@ const Handle = ({ value }: { value: string }) => <code title={value}>{value.leng
 /** The few facts a person needs first. Drift, a missing owner and owner errors stay here, in view. */
 function KeyProperties({ page, t }: { page: ObjectPage; t: Translate }) {
   const owner = page.owner;
-  const papers = new Set(page.references.map(row => row.evidence.source.paperId)).size;
+  const papers = new Set(page.references.flatMap(({ evidence }) => evidence.source.kind === 'material' ? [] : [evidence.source.paperId])).size;
   const drifted = owner?.linkedRevision && owner.linkedRevision !== owner.reference.revision ? owner.linkedRevision : null;
   return <dl className="ontology-key-properties" aria-label={t('keyProperties')}>
     {!owner && <div><dt>{t(page.object ? 'owner' : 'identity')}</dt><dd>{t(page.object ? 'noOwner' : 'unresolvedLabel')}</dd></div>}

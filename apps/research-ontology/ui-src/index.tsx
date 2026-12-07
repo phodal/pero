@@ -9,7 +9,7 @@ import { GraphWorkspace, type OpenedTag } from './instance-graph';
 import { ObjectWorkspace } from './object-page';
 import {
   alignedObjectKey, alignmentVerified, keyId, messages, newerKnowledge, objectPageKey, type AlignTarget, type End, type Knowledge, type ObjectKey,
-  type ObjectPage, type PaperSource, type ReviewChoice, type VerifiedAlignment,
+  type ObjectPage, type EvidenceSource, type ReviewChoice, type VerifiedAlignment,
 } from './ontology';
 import { SchemaWorkspace } from './schema';
 import { mountSharedElement } from './shared-element';
@@ -182,8 +182,10 @@ function OntologyWorkspace({ location }: { location: Location }) {
       .catch(reason => setSourceError(reason instanceof Error ? reason.message : String(reason)));
   }
 
-  const openEvidence = (source: PaperSource) => openSource('pero-app-location://paper-agent/main/paper/' + source.paperId
-    + '/pdf/' + source.documentId + '/' + source.fileDigest + '/page/' + source.page);
+  const openEvidence = (source: EvidenceSource) => {
+    if (source.kind !== 'material') openSource('pero-app-location://paper-agent/main/paper/' + source.paperId
+      + '/pdf/' + source.documentId + '/' + source.fileDigest + '/page/' + source.page);
+  };
   const loadObject = (key: ObjectKey) => projectRequest<ObjectPage>({ operation: 'object', projectId, key });
   const refresh = () => {
     setRefreshes(value => value + 1);

@@ -4,8 +4,9 @@ import {
 } from '@pero/app-sdk/ui';
 import {
   keyReview, MAX_ALIGNED_ENDS, referenceEnds, referenceEndText, type AlignTarget, type Assertion, type End, type ObjectPage,
-  type OntologyObject, type PaperSource, type Translate,
+  type OntologyObject, type EvidenceSource, type Translate,
 } from './ontology';
+import { EvidenceLocation } from './evidence-source';
 import { candidatePattern, flowPeriods, settleDone, settleRing, stepSettle, unalignedPattern } from './identity-motion';
 import { loopPeriod } from './optics';
 import { ReasonDialog } from './review';
@@ -21,7 +22,7 @@ const short = (value: string) => value.slice(0, 12);
  * Choosing a card only selects it; merging or creating still goes through the reason dialog.
  */
 export function CandidateCompare({ page, assertions, busy, openEvidence, onAlign, settle, t }: {
-  page: ObjectPage; assertions: Assertion[]; busy: boolean; openEvidence: (source: PaperSource) => void;
+  page: ObjectPage; assertions: Assertion[]; busy: boolean; openEvidence: (source: EvidenceSource) => void;
   onAlign: (start: AlignStart) => void; settle?: () => void; t: Translate;
 }) {
   const [selected, setSelected] = useState('');
@@ -79,10 +80,7 @@ export function CandidateCompare({ page, assertions, busy, openEvidence, onAlign
         <h4 id="ontology-compare-source-name" className="ontology-compare-name">{page.label}</h4>
         {first && <figure className="ontology-compare-quote">
           <blockquote>{first.evidence.quote.replaceAll('\ufffe', '\u00ad')}</blockquote>
-          <figcaption><Button variant="link" className="ontology-source" onClick={() => openEvidence(first.evidence.source)}>
-            <Icon name="book-open-text"/><span><strong>{first.evidence.title}</strong>
-              <small>{t('source', {page: first.evidence.source.page, start: first.evidence.source.startLine, end: first.evidence.source.endLine})}</small></span>
-          </Button></figcaption>
+          <figcaption><EvidenceLocation evidence={first.evidence} open={openEvidence} t={t}/></figcaption>
         </figure>}
         {page.references.length > 1 && <p className="ontology-quiet">{t('moreEvidence', {count: page.references.length - 1})}</p>}
       </article>
