@@ -1,7 +1,7 @@
 //! Where the page meets the window, so a surface rounds only when it sits in that cutout.
 use std::cell::Cell;
 
-use gpui_kit::prelude::*;
+use gpui_kit::{Pixels, Point};
 
 thread_local! {
     static CONTENT_CORNER: Cell<(f32, f32)> = const { Cell::new((f32::NAN, f32::NAN)) };
