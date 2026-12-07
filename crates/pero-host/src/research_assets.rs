@@ -186,7 +186,7 @@ pub(crate) fn watch(paper: &BackendAccess, data: Option<&BackendAccess>, record_
     post(&client(25)?, paper, "/internal/research-watch", &serde_json::json!({"recordId":record_id,"datasets":versions}))
 }
 
-fn client(timeout: u64) -> Result<reqwest::blocking::Client, String> {
+pub(crate) fn client(timeout: u64) -> Result<reqwest::blocking::Client, String> {
     reqwest::blocking::Client::builder().no_proxy().redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(timeout)).build().map_err(|error| error.to_string())
 }
@@ -196,7 +196,7 @@ fn datasets(backend: &BackendAccess) -> Result<Vec<Dataset>, String> {
         .header("X-Pero-App-Token", &backend.token).header("X-Pero-Research-Internal", "1"))
 }
 
-fn post<T: Serialize, R: DeserializeOwned>(
+pub(crate) fn post<T: Serialize, R: DeserializeOwned>(
     client: &reqwest::blocking::Client,
     backend: &BackendAccess,
     path: &str,

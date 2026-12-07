@@ -50,7 +50,7 @@ export type AutomationTrigger =
   AutomationManualTrigger | AutomationEventTrigger | AutomationTimeTrigger | AutomationCalendarTrigger;
 export type AutomationCounter = number;
 export type AutomationInputContract = "process_exact" | "recheck_latest";
-export type AutomationMethod = AutomationAgentMethod | AutomationResearchWatch;
+export type AutomationMethod = AutomationAgentMethod | AutomationResearchWatch | AutomationProjectMaterials;
 export type AutomationTarget = AutomationLocalTarget | AutomationUnsupportedTarget;
 export type AutomationReconciliationDisposition = "not_started" | "completed" | "failed" | "cancelled";
 export type TerminalRequest = OpenTerminal | WriteTerminal | ResizeTerminal | CloseTerminal;
@@ -325,6 +325,7 @@ export type HostEvent =
   | AppsPreparationEvent
   | AppsCatalogEvent
   | ProjectResourcesEvent
+  | ProjectMaterialsSavedEvent
   | AppsErrorEvent
   | AppsOpenedEvent
   | ThreadEvent
@@ -474,6 +475,12 @@ export interface AutomationAgentMethod {
 export interface AutomationResearchWatch {
   kind: "research_watch";
   record_id: string;
+}
+export interface AutomationProjectMaterials {
+  kind: "project_materials";
+  project_id: string;
+  agent_id: string;
+  workspace: string;
 }
 export interface AutomationLocalTarget {
   kind: "local_host";
@@ -4313,7 +4320,7 @@ export interface AutomationCapabilities {
   workspace: string;
   agents: AutomationAgentSummary[];
   supportedTargets: "local_host"[];
-  supportedMethods: ("agent" | "research_watch")[];
+  supportedMethods: ("agent" | "research_watch" | "project_materials")[];
   sourceBindingId: string;
   sourceKind: "local_published_registry";
   maxInputBytes: number;
@@ -4370,6 +4377,12 @@ export interface AutomationObservationEntry {
 export interface AutomationObservation {
   kind: string;
   observedAt: AutomationCounter;
+  materialAnalysis?: AutomationMaterialAnalysisResult;
+}
+export interface AutomationMaterialAnalysisResult {
+  assertionIds?: string[];
+  rejected?: string[];
+  error?: string;
 }
 export interface AutomationAdmissionFailure {
   admissionFailure: string;
@@ -4794,6 +4807,12 @@ export interface ProjectResourcesEvent {
   request_id: string | null;
   text: string;
   data: ProjectResourceCatalog;
+}
+export interface ProjectMaterialsSavedEvent {
+  kind: "project_materials_saved";
+  version: 1;
+  request_id: string | null;
+  text: string;
 }
 export interface AppsErrorEvent {
   kind: "apps_error";

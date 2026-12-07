@@ -19,7 +19,8 @@ model AutomationCalendarTrigger { kind:"calendar"; schedule:CalendarSchedule; su
 union AutomationInputContract { "process_exact","recheck_latest" }
 model AutomationAgentMethod { kind:"agent"; agent_id:string; workspace:string; prompt:string; ...AutomationClosed; }
 model AutomationResearchWatch { kind:"research_watch"; record_id:string; ...AutomationClosed; }
-@oneOf union AutomationMethod { AutomationAgentMethod, AutomationResearchWatch }
+model AutomationProjectMaterials { kind:"project_materials"; project_id:string; agent_id:string; workspace:string; ...AutomationClosed; }
+@oneOf union AutomationMethod { AutomationAgentMethod, AutomationResearchWatch, AutomationProjectMaterials }
 model AutomationLocalTarget { kind:"local_host"; owner:string; ...AutomationClosed; }
 model AutomationUnsupportedTarget { kind:"shared"|"worker"; ...AutomationClosed; }
 @oneOf union AutomationTarget { AutomationLocalTarget,AutomationUnsupportedTarget }
@@ -84,12 +85,13 @@ model AutomationRequest { method:"automation"; id:string; command:AutomationComm
 model AutomationAgentSummary { id:string; name:string; available:boolean; ...AutomationClosed; }
 model AutomationCapabilities {
   owner:string; workspace:string; agents:AutomationAgentSummary[]; supportedTargets:"local_host"[];
-  supportedMethods:("agent"|"research_watch")[]; sourceBindingId:string; sourceKind:"local_published_registry"; maxInputBytes:uint32; available:boolean; unsupported:string[]; ...AutomationClosed;
+  supportedMethods:("agent"|"research_watch"|"project_materials")[]; sourceBindingId:string; sourceKind:"local_published_registry"; maxInputBytes:uint32; available:boolean; unsupported:string[]; ...AutomationClosed;
 }
 model AutomationAttention is Record<string>;
 model AutomationAuthority { agentId:string; workspace:string; configurationDigest:string; `model`:string|null; permissionPolicy:string; appUse:boolean; ...AutomationClosed; }
 model AutomationAdmission { admittedAt:AutomationCounter; authority:AutomationAuthority; candidate:AutomationCandidateRef; ...AutomationClosed; }
-model AutomationObservation { kind:string; observedAt:AutomationCounter; ...AutomationClosed; }
+model AutomationMaterialAnalysisResult { assertionIds?:string[]; rejected?:string[]; error?:string; ...AutomationClosed; }
+model AutomationObservation { kind:string; observedAt:AutomationCounter; materialAnalysis?:AutomationMaterialAnalysisResult; ...AutomationClosed; }
 model AutomationAdmissionFailure { admissionFailure:string; ...AutomationClosed; }
 model AutomationAdmissionEntry { execution_id:string; record:AutomationAdmission; ...AutomationClosed; }
 model AutomationObservationEntry { execution_id:string; record:AutomationObservation|AutomationAdmissionFailure; ...AutomationClosed; }

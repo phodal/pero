@@ -109,6 +109,9 @@ def handler(store, secret, literature=None, now=utc_now, pdf_files=None, thumbna
                     if not self.headers.get("Content-Type", "").startswith("application/json"):
                         raise Invalid("JSON is required", 415)
                     data = mapping(json.loads(body), "request")
+                    if path == '/internal/research-project-materials':
+                        from .project_materials import github_materials
+                        return self.reply(200, github_materials(data))
                     if path in ('/api/programs', '/internal/research-program'):
                         return self.reply(200, program_request(programs, data, now(), internal=path.startswith('/internal/')))
                     if path in ('/api/data-evidence', '/internal/research-data-evidence'):

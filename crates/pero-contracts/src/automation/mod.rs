@@ -48,6 +48,7 @@ pub enum InputContract { ProcessExact, RecheckLatest }
 pub enum Method {
     Agent { agent_id: String, workspace: String, prompt: String },
     ResearchWatch { record_id: String },
+    ProjectMaterials { project_id: String, agent_id: String, workspace: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -530,6 +531,9 @@ pub fn apply(state: &State, command: Command, now: u64, ids: Ids) -> Result<Tran
                 Method::Agent { agent_id, workspace, prompt } if !identifier(agent_id) || workspace.is_empty() || workspace.len() > 4096
                     || workspace.chars().any(char::is_control) || prompt.is_empty() || prompt.len() > 16384 => return Err(Error::Invalid),
                 Method::ResearchWatch { record_id } if record_id.len() != 64 || !record_id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) => return Err(Error::Invalid),
+                Method::ProjectMaterials { project_id, agent_id, workspace } if !identifier(project_id)
+                    || !identifier(agent_id) || workspace.is_empty() || workspace.len() > 4096
+                    || workspace.chars().any(char::is_control) || definition.input != InputContract::ProcessExact => return Err(Error::Invalid),
                 _ => (),
             }
             if let Some(old) = state.definitions.iter().find(|d| d.id == definition.id && d.revision == definition.revision) {

@@ -740,6 +740,31 @@ pending. If an available scope has yet to load, the view points to Refresh.
 The shared-scope transition was reviewed in code. The Electron test used
 local fixture sources.
 
+## GitHub material intake and ontology Automation (2026-12-07)
+
+The opt-in [live contract](../../tests/contracts/project-materials-live.mjs)
+started an isolated Host profile and the Go ACP Harness using GLM-4.7. The
+primary Agent discovered and called `project_materials` through `pero-project`.
+Starting from the public PyBaMM repository root, Paper read the README at
+`702f05d10476b0f00a626bc6e60046539dc7ed42`, the publisher HTML for
+`10.5334/jors.309`, and the documentation. The repository material retained
+both typed relations. The saved article excerpt is marked truncated.
+
+Automation completed and the Research Ontology Host API returned two pending
+assertions. Both came from the saved paper, with a matching material SHA-256
+and byte range. The check compared each recovered range with the stored
+quotation and reopened all three materials, the same Automation request and
+the pending assertions after restarting the Host. It did not automatically
+accept any assertion.
+
+The machine's DNS returned reserved addresses for the publisher and docs.
+The isolated test bootstrapped Paper with an explicit allowlisted live transport
+to read those public sites. The shipping Paper transport's address policy was
+unchanged. The browser check rendered the live-run assertion evidence from a
+captured receipt in the Research Ontology App with light and dark themes, and
+verified the review action stayed visible. The Native Workbench compiled. The
+Native Materials inspector and signed packaging were not run for this slice.
+
 ## Project ontology (2026-12-03)
 
 The PDF prototype's typed graph, schema and evidence inspector moved to

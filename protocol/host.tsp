@@ -501,6 +501,7 @@ model AppsPreparationEvent { kind: "apps_preparation"; ...EventBase; data: Pero.
 model AppsResultEvent { kind: "apps_result"; ...EventBase; data: Pero.Apps.AppResult }
 model AppsCatalogEvent { kind: "apps_catalog"; ...EventBase; data: Pero.Apps.AppRecord[] }
 model ProjectResourcesEvent { kind: "project_resources"; ...EventBase; data: Pero.Apps.ProjectResourceCatalog }
+model ProjectMaterialsSavedEvent { kind: "project_materials_saved"; ...EventBase }
 model AppsErrorEvent { kind: "apps_error"; ...EventBase }
 model AppOpenedData { name: string; panel: string; url: string; ...Closed; }
 model AppsOpenedEvent { kind: "apps_opened"; ...EventBase; data: AppOpenedData }
@@ -701,6 +702,7 @@ union HostEvent {
   AppsPreparationEvent,
   AppsCatalogEvent,
   ProjectResourcesEvent,
+  ProjectMaterialsSavedEvent,
   AppsErrorEvent,
   AppsOpenedEvent,
   ThreadEvent,

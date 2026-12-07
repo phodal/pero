@@ -47,6 +47,7 @@ pub enum AutomationReceiptKind {
 pub struct AutomationReceipt {
     pub execution_id: String,
     pub kind: AutomationReceiptKind,
+    pub material_analysis: Option<String>,
 }
 
 fn receipt(event: &HostEvent) -> Option<AutomationReceipt> {
@@ -68,7 +69,7 @@ fn receipt(event: &HostEvent) -> Option<AutomationReceipt> {
         "session_closed" => AutomationReceiptKind::SessionClosed,
         _ => return None,
     };
-    Some(AutomationReceipt { execution_id: event.thread_id.clone()?, kind })
+    Some(AutomationReceipt { execution_id: event.thread_id.clone()?, kind, material_analysis: None })
 }
 
 impl Manager {
@@ -111,7 +112,7 @@ impl Manager {
     }
 
     /// Caller must durably reserve execution_id and snapshot before invoking this.
-    pub fn automation_start(&mut self, execution_id: String, admission: AutomationAdmission, prompt: String)
+    pub fn automation_start(&mut self, execution_id: String, mut admission: AutomationAdmission, prompt: String, material_analysis: bool)
         -> Result<(), AutomationStartError>
     {
         use AutomationStartError::{NotStarted, Unknown};
@@ -129,6 +130,12 @@ impl Manager {
         if current.snapshot.configuration_digest != admission.snapshot.configuration_digest {
             return Err(NotStarted("Automation configuration changed after admission".into()));
         }
+        if material_analysis {
+            // Source analysis takes a frozen prompt and returns proposals through
+            // Host validation. It needs no configured MCP server.
+            admission.config.mcp_servers.clear();
+            admission.config.managed_mcp = None;
+        }
         let (events_tx, events_rx) = mpsc::channel();
         let handle = acp::start(admission.config, admission.snapshot.workspace.clone(), execution_id.clone(), events_tx);
         let commands = handle.tx.clone();
@@ -138,12 +145,28 @@ impl Manager {
         let observations = self.automation_tx.clone();
         let journal = self.tx.clone();
         std::thread::spawn(move || {
+            let mut analysis = String::new();
             for event in events_rx {
+                if material_analysis && event.kind == "session_update"
+                    && event.data["sessionUpdate"] == "agent_message_chunk"
+                    && let Some(text) = event.data["content"]["text"].as_str()
+                    && analysis.len() <= 32_768
+                {
+                    if analysis.len().saturating_add(text.len()) <= 32_768 {
+                        analysis.push_str(text);
+                    } else {
+                        // Mark an oversized output as invalid without retaining the rest.
+                        analysis = "!".repeat(32_769);
+                    }
+                }
                 if event.kind == "permission" {
                     // Same response owner as interactive Host permissions; None denies.
                     for (_, answer) in permissions.lock().unwrap().drain() { let _ = answer.send(None); }
                 }
-                if let Some(observation) = receipt(&event) {
+                if let Some(mut observation) = receipt(&event) {
+                    if material_analysis && event.kind == "turn_finished" && analysis.len() <= 32_768 {
+                        observation.material_analysis = Some(std::mem::take(&mut analysis));
+                    }
                     if observations.send(observation).is_err() {
                         let _ = commands.send(SessionCommand::Cancel);
                         let _ = commands.send(SessionCommand::Close);
@@ -269,7 +292,7 @@ mod tests {
         assert!(!snapshot.contains("private-test-key"));
         assert!(!snapshot.contains("SECRET"));
         manager.agents[0].model = Some("changed-model".into());
-        assert!(matches!(manager.automation_start("reserved".into(), admission, "frozen input".into()), Err(AutomationStartError::NotStarted(_))));
+        assert!(matches!(manager.automation_start("reserved".into(), admission, "frozen input".into(), false), Err(AutomationStartError::NotStarted(_))));
         assert!(manager.sessions.is_empty());
     }
 
@@ -280,7 +303,7 @@ mod tests {
         manager.automation_restore_execution("reserved".into());
         assert!(manager.automation_reconciliation_admit("reserved").is_ok());
         let admission = manager.automation_admit("fixture", &std::env::temp_dir()).unwrap();
-        assert!(matches!(manager.automation_start("reserved".into(), admission, "frozen input".into()), Err(AutomationStartError::Unknown(_))));
+        assert!(matches!(manager.automation_start("reserved".into(), admission, "frozen input".into(), false), Err(AutomationStartError::Unknown(_))));
         assert!(manager.automation_owns_command(&HostCommand::Permission {
             thread_id: "reserved".into(), request_id: "permission".into(), option_id: Some("allow".into()),
         }));
@@ -306,7 +329,7 @@ mod tests {
         let busy_lease = (prompt == "blocked").then(|| pero_runtime::workspace_lease::WorkspaceLease::acquire(&workspace).unwrap());
         let admission = manager.automation_admit("fixture", &workspace).unwrap();
         let observations = manager.take_automation_events().unwrap();
-        manager.automation_start("reserved-fixture".into(), admission, prompt.into()).unwrap();
+        manager.automation_start("reserved-fixture".into(), admission, prompt.into(), false).unwrap();
         let deadline = Instant::now() + Duration::from_secs(10);
         let mut denied = false;
         let mut finished = false;

@@ -48,7 +48,7 @@ struct PaperPage {
     truncated_line: bool,
 }
 
-fn saved_project(settings: &Path, project_id: &str) -> Result<ResearchProject, String> {
+pub(crate) fn saved_project(settings: &Path, project_id: &str) -> Result<ResearchProject, String> {
     load_research_projects(settings)
         .map_err(|error| error.to_string())?
         .research_projects
@@ -394,7 +394,9 @@ fn read_paper(apps: &Apps, input: &PaperRange<'_>) -> Result<PaperPage, String> 
         page: number,
         start_line,
         end_line,
-    } = &page.evidence.source;
+    } = &page.evidence.source else {
+        return Err("Paper did not return PDF evidence".into());
+    };
     if paper_id != input.paper_id
         || paper_revision != input.paper_revision
         || *number != input.page

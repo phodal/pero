@@ -156,6 +156,15 @@ impl Store {
         Ok(serde_json::json!({"admissions":rows(&self.db,"admissions")?,"observations":rows(&self.db,"observations")?}))
     }
 
+    pub fn material_result(&self, execution_id: &str) -> Result<Option<Value>, String> {
+        let body: Option<String> = self.db.query_row(
+            "SELECT json_extract(body,'$.materialAnalysis') FROM observations
+             WHERE execution_id=?1 AND json_type(body,'$.materialAnalysis')='object' ORDER BY position DESC LIMIT 1",
+            [execution_id], |row| row.get(0),
+        ).optional().map_err(failure)?;
+        body.map(|body| serde_json::from_str(&body).map_err(failure)).transpose()
+    }
+
     pub fn research_updates(&self) -> Result<Vec<Value>, String> {
         let mut query = self.db.prepare("SELECT body FROM observations WHERE json_extract(body,'$.researchRecordId') IS NOT NULL ORDER BY position DESC").map_err(failure)?;
         let mut seen = std::collections::BTreeSet::new();

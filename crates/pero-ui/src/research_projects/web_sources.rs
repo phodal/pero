@@ -10,7 +10,7 @@ use gpui_kit::{
 use pero_contracts::{
     HostEvent,
     project_source::{
-        ProjectSourceId, ProjectWebSource, ProjectWebSourceSummary, SharedWebSourceTarget,
+        MaterialKind, ProjectSourceId, ProjectWebSource, ProjectWebSourceSummary, SharedWebSourceTarget,
     },
 };
 use serde_json::json;
@@ -253,7 +253,11 @@ impl Workbench {
             .url
             .split_once("://")
             .map(|(_, authority)| authority.split(['/', '?', '#']).next().unwrap_or(authority));
-        let label = self.t("research.web_sources");
+        let label = match source.material_kind {
+            Some(MaterialKind::Github) => "GitHub",
+            Some(MaterialKind::Paper) => self.t("research.paper"),
+            _ => self.t("research.web_sources"),
+        };
         let detail = domain.map_or_else(|| label.to_owned(), |host| format!("{label} · {host}"));
         let open_name = format!("{} {}", self.t("project.open"), source.title);
         Button::new(("project-web-source", index))
@@ -323,6 +327,13 @@ impl Workbench {
                             })),
                     ),
             )
+            .children(capture.material.iter().flat_map(|material| material.related.iter()).enumerate().map(|(index, related)| {
+                let id = related.id.clone();
+                Button::new(("related-material", index)).ghost().small().label(related.title.clone())
+                    .tooltip(related.link.clone()).on_click(cx.listener(move |this, _, _, cx| {
+                        this.request_project_web_source(Some(id.clone()), None, cx);
+                    }))
+            }))
             .child(div().whitespace_normal().child(capture.content.clone()))
             .children(
                 sections

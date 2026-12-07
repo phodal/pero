@@ -647,6 +647,12 @@ impl Workbench {
         if self.receive_project_workspace(&event, cx) {
             return;
         }
+        if event.kind == "project_materials_saved" {
+            if self.saved_research_project().is_some_and(|project| project.id == event.text) {
+                self.refresh_project_web_sources(cx);
+            }
+            return;
+        }
         if event.kind=="scientific_paper_open" {
             if self.apps.contains_panel("paper-agent","main") { self.open_app("paper-agent".into(),"main".into(),cx); }
             return;

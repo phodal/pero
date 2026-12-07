@@ -222,6 +222,13 @@ pub enum EvidenceSource {
         start_line: u32,
         end_line: u32,
     },
+    Material {
+        id: crate::project_source::ProjectSourceId,
+        sha256: String,
+        url: String,
+        start_byte: usize,
+        end_byte: usize,
+    },
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]

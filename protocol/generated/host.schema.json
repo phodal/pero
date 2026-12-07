@@ -3949,6 +3949,10 @@
               {
                 "type": "string",
                 "const": "research_watch"
+              },
+              {
+                "type": "string",
+                "const": "project_materials"
               }
             ]
           }
@@ -4629,6 +4633,28 @@
       ],
       "additionalProperties": false
     },
+    "AutomationMaterialAnalysisResult": {
+      "title": "AutomationMaterialAnalysisResult",
+      "type": "object",
+      "properties": {
+        "assertionIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rejected": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "error": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
     "AutomationMethod": {
       "title": "AutomationMethod",
       "oneOf": [
@@ -4637,6 +4663,9 @@
         },
         {
           "$ref": "#/$defs/AutomationResearchWatch"
+        },
+        {
+          "$ref": "#/$defs/AutomationProjectMaterials"
         }
       ]
     },
@@ -4649,6 +4678,9 @@
         },
         "observedAt": {
           "$ref": "#/$defs/AutomationCounter"
+        },
+        "materialAnalysis": {
+          "$ref": "#/$defs/AutomationMaterialAnalysisResult"
         }
       },
       "required": [
@@ -4746,6 +4778,32 @@
         "recorded_at",
         "previous_status",
         "authority"
+      ],
+      "additionalProperties": false
+    },
+    "AutomationProjectMaterials": {
+      "title": "AutomationProjectMaterials",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "project_materials"
+        },
+        "project_id": {
+          "type": "string"
+        },
+        "agent_id": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "project_id",
+        "agent_id",
+        "workspace"
       ],
       "additionalProperties": false
     },
@@ -9502,6 +9560,9 @@
           "$ref": "#/$defs/ProjectResourcesEvent"
         },
         {
+          "$ref": "#/$defs/ProjectMaterialsSavedEvent"
+        },
+        {
           "$ref": "#/$defs/AppsErrorEvent"
         },
         {
@@ -13815,6 +13876,40 @@
       "required": [
         "workspace",
         "project_id"
+      ],
+      "additionalProperties": false
+    },
+    "ProjectMaterialsSavedEvent": {
+      "title": "ProjectMaterialsSavedEvent",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "project_materials_saved"
+        },
+        "version": {
+          "type": "number",
+          "const": 1
+        },
+        "request_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "version",
+        "request_id",
+        "text"
       ],
       "additionalProperties": false
     },

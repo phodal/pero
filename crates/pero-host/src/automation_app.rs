@@ -160,6 +160,9 @@ impl Automation {
         if old.as_ref().is_some_and(|definition| matches!(definition.method, Method::ResearchWatch { .. })) {
             return Ok(reply(403,json!({"error":"Manage this check from its saved Paper record"})));
         }
+        if old.as_ref().is_some_and(|definition| matches!(definition.method, Method::ProjectMaterials { .. })) {
+            return Ok(reply(403,json!({"error":"Submit saved sources from the Project Agent materials tool"})));
+        }
         if request.method=="DELETE" && parts.len()==3 {
             let mut entry=previous.unwrap_or(CatalogEntry{id:id.clone(),name:id.clone(),deleted:false,created_at:now()});entry.deleted=true;
             let committed=self.store.apply_catalog(vec![Command::Control{definition_id:id,paused:true,revoked:true}],now(),None,None,None,Some(&entry),None)?;
@@ -220,7 +223,8 @@ impl Automation {
     }
     fn app_record(&self, definition:&Definition, entry:Option<&CatalogEntry>, state:&domain::State)->Result<Value,String>{
         let prompt = match &definition.method { Method::Agent { prompt, .. } => prompt.as_str(),
-            Method::ResearchWatch { .. } => "Check saved research inputs and official arXiv metadata" };
+            Method::ResearchWatch { .. } => "Check saved research inputs and official arXiv metadata",
+            Method::ProjectMaterials { .. } => "Analyze saved project materials for ontology review" };
         let program=self.store.program(&definition.id)?;
         let control=state.controls.get(&definition.id);
         let enabled=!control.is_some_and(|value|value.paused||value.revoked);
@@ -268,6 +272,7 @@ impl Automation {
             }
             let content = match &definition.method {
                 Method::ResearchWatch { record_id } => record_id.clone(),
+                Method::ProjectMaterials { .. } => continue,
                 Method::Agent { .. } => run_notice(&definition.id,&format!("scheduled for {}",iso(slot)),self.store.program(&definition.id)?.as_ref()),
             };
             let hash = digest(content.as_bytes());

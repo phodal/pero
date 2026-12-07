@@ -11,6 +11,40 @@ pub enum WebCaptureScope {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum MaterialKind {
+    Github,
+    Paper,
+    Web,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum MaterialRelation {
+    Cites,
+    LinksTo,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RelatedMaterial {
+    pub id: ProjectSourceId,
+    pub sha256: String,
+    pub kind: MaterialKind,
+    pub relation: MaterialRelation,
+    pub title: String,
+    pub link: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MaterialProvenance {
+    pub kind: MaterialKind,
+    pub revision: Option<String>,
+    pub related: Vec<RelatedMaterial>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(try_from = "String", into = "String")]
 pub struct ProjectSourceId(String);
 
@@ -58,6 +92,8 @@ pub struct WebSourceInput {
     pub scope: WebCaptureScope,
     pub truncated: bool,
     pub captured_at: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub material: Option<MaterialProvenance>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -130,10 +166,15 @@ impl ReviewedWebSource {
         } else {
             ""
         };
+        let origin = if data.material.is_some() { "Project Agent" } else { "Chrome" };
         let mut text = format!(
-            "# {}\n\n{}\n\nChrome {scope} · {} (Unix ms){truncated}\n\n{}",
+            "# {}\n\n{}\n\n{origin} {scope} · {} (Unix ms){truncated}\n\n{}",
             data.title, data.url, data.captured_at, data.content
         );
+        if let Some(material) = &data.material {
+            text.push_str("\n\n");
+            text.push_str(&serde_json::to_string(material).expect("Typed material provenance"));
+        }
         if !data.reason.is_empty() {
             text.push_str("\n\n## Why collect it?\n");
             text.push_str(&data.reason);
@@ -165,9 +206,38 @@ pub struct ProjectWebSourceSummary {
     pub truncated: bool,
     pub sha256: String,
     pub saved_at: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub material_kind: Option<MaterialKind>,
 }
 
 impl ProjectWebSource {
+    pub fn analysis_passages(&self) -> impl Iterator<Item = (usize, std::ops::Range<usize>)> + '_ {
+        let lines = self.source.capture().content.lines().count();
+        (1..=lines).step_by(4).filter_map(move |start| {
+            self.line_range(start, (start + 7).min(lines)).ok()
+                .or_else(|| self.line_range(start, (start + 3).min(lines)).ok())
+                .map(|range| (start, range))
+        })
+    }
+
+    /// Resolve a one-based inclusive line selection into the original UTF-8 bytes.
+    fn line_range(&self, start: usize, end: usize) -> Result<std::ops::Range<usize>, &'static str> {
+        if start == 0 || end < start || end - start >= 8 {
+            return Err("Choose one to eight consecutive saved material lines");
+        }
+        let text = &self.source.capture().content;
+        let mut lines = text.split_inclusive('\n');
+        let offset: usize = lines.by_ref().take(start - 1).map(str::len).sum();
+        let count = end - start + 1;
+        let selected = text.get(offset..).ok_or("Material line range is unavailable")?;
+        let length = lines.by_ref().take(count - 1).map(str::len).sum::<usize>()
+            + lines.next().ok_or("Material line range is unavailable")?.trim_end_matches(['\n', '\r']).len();
+        if length > 2000 || selected[..length].trim().is_empty() {
+            return Err("Material quotation is empty or too long");
+        }
+        Ok(offset..offset + length)
+    }
+
     pub fn summary(&self) -> ProjectWebSourceSummary {
         let source = self.source.capture();
         ProjectWebSourceSummary {
@@ -178,6 +248,7 @@ impl ProjectWebSource {
             truncated: source.truncated,
             sha256: self.sha256.clone(),
             saved_at: self.saved_at,
+            material_kind: source.material.as_ref().map(|material| material.kind.clone()),
         }
     }
 }
@@ -212,4 +283,33 @@ pub enum SharedWebSourceRequest {
     List { target: SharedWebSourceTarget },
     Read { target: SharedWebSourceTarget, id: ProjectSourceId },
     Save { target: SharedWebSourceTarget, source: ReviewedWebSource },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn material_line_selections_pin_original_utf8_ranges() {
+        let input = WebSourceInput {
+            id: "00000000-0000-0000-0000-000000000001".to_owned().try_into().unwrap(),
+            url: "https://example.org/paper".into(),
+            title: "Methods".into(),
+            content: "来源\r\nDFN 模型\n\nOne hour".into(),
+            reason: String::new(), question: String::new(), scope: WebCaptureScope::Page,
+            truncated: false, captured_at: 1, material: None,
+        };
+        let source = ProjectWebSource {
+            project_id: "project".into(), source: input.try_into().unwrap(),
+            sha256: "digest".into(), saved_at: 1,
+        };
+        let text = &source.source.capture().content;
+        for (start, end, expected) in [
+            (1, 2, Some("来源\r\nDFN 模型")),
+            (2, 4, Some("DFN 模型\n\nOne hour")),
+            (3, 3, None), (0, 1, None), (4, 2, None), (4, 5, None),
+        ] {
+            assert_eq!(source.line_range(start, end).ok().map(|range| &text[range]), expected);
+        }
+    }
 }

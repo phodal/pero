@@ -21,6 +21,7 @@ mod research_assets;
 mod capability_wire_host;
 mod project_resources;
 mod project_sources;
+mod project_materials;
 mod project_ontology;
 mod project_tools;
 mod notebook_projects;
@@ -84,6 +85,7 @@ fn main() -> io::Result<()> {
     emit(computer)?;
     emit(icons.snapshot(None))?;
     let mut automation = automation::Automation::open(settings_path.as_deref(), &mut agents);
+    let material_intakes = project_materials::Intakes::new();
     let (input_tx, input_rx) = std::sync::mpsc::sync_channel(64);
     std::thread::spawn(move || {
         for line in io::stdin().lock().lines() {
@@ -92,7 +94,8 @@ fn main() -> io::Result<()> {
     });
     loop {
         for event in mcp.poll(&mut agents) { emit(event)?; }
-        agents.poll_project_tools();
+        agents.poll_project_tools(&material_intakes, &automation);
+        material_intakes.poll(&mut automation, &agents);
         agents.reconcile_paper_runs();
         if let Ok(owner) = &mut automation {
             if let Some(event) = owner.tick(&mut agents) { emit(event)?; }

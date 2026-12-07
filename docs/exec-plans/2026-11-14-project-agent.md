@@ -9,6 +9,18 @@ The first increment gives a saved ResearchProject one primary Agent conversation
 that can delegate bounded work to ordinary Host-owned ACP conversations. The
 project's existing goal and resource references remain its durable context.
 
+## GitHub material intake
+
+The primary Agent loads the [project materials skill](../../agent/skills/project-materials/SKILL.md)
+and receives the `project_materials` MCP tool. The bound Project accepts a public
+repository root URL. Paper reads the README at an exact GitHub commit and tries
+the cited paper and documentation. Project Sources retains the observations and
+their links, then local Automation starts a separate ACP turn with those exact
+inputs. The model selects a passage by ID. Host resolves its bytes and stores
+the ontology proposal with the original source digest and offsets. Review
+remains in the existing Ontology App. The [integration reference](../../agent/skills/project-materials/references/integration.md)
+records the implemented slice and the remaining intake modes.
+
 ## Project workspace and prompt composition — 2026-11-23
 
 The Workbench sidebar shows saved Projects by their existing catalog identity.

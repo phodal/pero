@@ -59,7 +59,8 @@ impl Manager {
         let _ = self.tx.send(event);
     }
 
-    pub(crate) fn poll_project_tools(&mut self) {
+    pub(crate) fn poll_project_tools(&mut self, intakes: &crate::project_materials::Intakes,
+        automation: &Result<crate::automation::Automation, String>) {
         let calls = self.project_tools.as_ref().map(|tools| tools.drain()).unwrap_or_default();
         for call in calls {
             let primary = (|| {
@@ -73,6 +74,38 @@ impl Manager {
                 Ok(primary) => primary,
                 Err(error) => { let _ = call.reply.send(Err(error)); continue; }
             };
+            match &call.action {
+                crate::project_tools::Action::IngestMaterials { url } => {
+                    match (self.apps.clone(), self.project_home(&primary.binding.project_id)) {
+                        (Some(apps), Ok(home)) => intakes.ingest(apps, primary.binding.project_id, primary.agent_id,
+                            home.join("material-analysis"), url.clone(), call.reply),
+                        (_, Err(error)) => { let _ = call.reply.send(Err(error)); }
+                        (None, _) => { let _ = call.reply.send(Err("Paper services are unavailable".into())); }
+                    }
+                    continue;
+                }
+                crate::project_tools::Action::MaterialRun { id } => {
+                    let result = automation.as_ref().map_err(Clone::clone)
+                        .and_then(|owner| owner.material_status(&primary.binding.project_id, id));
+                    let _ = call.reply.send(result);
+                    continue;
+                }
+                crate::project_tools::Action::ListMaterials {} | crate::project_tools::Action::ReadMaterial { .. } => {
+                    let result = (|| {
+                        let settings = self.settings_path.as_deref().ok_or("Project needs a persistent Host profile")?;
+                        let project = self.saved_project(&primary.binding.project_id)?;
+                        let store = pero_runtime::project_sources::ProjectSources::new(settings);
+                        match &call.action {
+                            crate::project_tools::Action::ReadMaterial { id } =>
+                                store.read(&project, id).map(|source| json!({"source":source})),
+                            _ => store.list(&project).map(|sources| json!({"sources":sources})),
+                        }.map_err(|error| error.to_string())
+                    })();
+                    let _ = call.reply.send(result);
+                    continue;
+                }
+                _ => {}
+            }
             if let crate::project_tools::Action::Ontology { request } = call.action {
                 if let Some(apps) = self.apps.clone() {
                     std::thread::spawn(move || {

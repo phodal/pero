@@ -26,6 +26,10 @@ pub(crate) struct Broker {
 pub(crate) enum Action {
     List {},
     Ontology { request: pero_contracts::project_ontology::AgentRequest },
+    IngestMaterials { url: String },
+    ListMaterials {},
+    ReadMaterial { id: pero_contracts::project_source::ProjectSourceId },
+    MaterialRun { id: String },
     Delegate {#[serde(default)] agent_id: Option<String>, title: String, prompt: String},
     Followup {thread_id: String, prompt: String},
     Cancel {thread_id: String},
@@ -33,7 +37,8 @@ pub(crate) enum Action {
 impl Action {
     pub fn command(self, primary: &str, default_agent: &str) -> Option<ProjectAgentAction> {
         match self {
-            Self::List {} | Self::Ontology { .. } => None,
+            Self::List {} | Self::Ontology { .. } | Self::IngestMaterials { .. } | Self::ListMaterials {}
+            | Self::ReadMaterial { .. } | Self::MaterialRun { .. } => None,
             Self::Delegate {agent_id, title, prompt} => Some(ProjectAgentAction::Delegate {
                 thread_id: primary.into(), agent_id: agent_id.unwrap_or_else(|| default_agent.into()), title, prompt,
             }),
@@ -126,11 +131,40 @@ pub(crate) fn serve(address: &str, token: &str, thread: &str) -> io::Result<()> 
                         "subject":{"type":"string"},"subjectType":{"type":"string"},"predicate":{"type":"string"},"object":{"type":"string"},"objectType":{"type":"string"}
                     }}
                 }}
+            }, {
+                "name":"project_materials",
+                "description":"Use only in the current Project. Ingest a user-selected public GitHub repository and its documented paper and webpage, save and link exact source snapshots, and queue ontology analysis. List or read saved materials, or check the analysis by its Automation request ID.",
+                "inputSchema":{"type":"object","additionalProperties":false,"required":["operation"],"properties":{
+                    "operation":{"enum":["ingest","list","read","status"]},
+                    "url":{"type":"string","description":"A user-selected public https://github.com/OWNER/REPO URL for ingest"},
+                    "id":{"type":"string","description":"A saved material ID for read, or the Automation request ID for status"}
+                }}
             }]})),
-            Some("tools/call") if matches!(input["params"]["name"].as_str(), Some("project_work" | "project_ontology")) => {
+            Some("tools/call") if matches!(input["params"]["name"].as_str(), Some("project_work" | "project_ontology" | "project_materials")) => {
                 let args = input["params"]["arguments"].clone();
-                let args = if input["params"]["name"] == "project_ontology" { json!({"action":"ontology","request":args}) } else { args };
-                let outcome = forward(address, token, thread, args);
+                let outcome = match input["params"]["name"].as_str() {
+                    Some("project_ontology") => forward(address, token, thread, json!({"action":"ontology","request":args})),
+                    Some("project_materials") => {
+                        #[derive(Deserialize)]
+                        #[serde(tag="operation", rename_all="snake_case", deny_unknown_fields)]
+                        enum Materials {
+                            Ingest { url: String }, List {},
+                            Read { id: pero_contracts::project_source::ProjectSourceId },
+                            Status { id: String },
+                        }
+                        match serde_json::from_value(args) {
+                            Ok(Materials::Ingest { url }) => forward(address, token, thread, json!({"action":"ingest_materials","url":url})),
+                            Ok(Materials::List {}) => forward(address, token, thread, json!({"action":"list_materials"})),
+                            Ok(Materials::Read { id }) => forward(address, token, thread, json!({"action":"read_material","id":id})),
+                            Ok(Materials::Status { id }) => {
+                                // The envelope's request_id is transport correlation, not the Automation ID.
+                                forward(address, token, thread, json!({"action":"material_run","id":id}))
+                            }
+                            Err(error) => Err(error.to_string()),
+                        }
+                    }
+                    _ => forward(address, token, thread, args),
+                };
                 Ok(match outcome {
                     Ok(value) => json!({"content":[{"type":"text","text":serde_json::to_string_pretty(&value)?}]}),
                     Err(error) => json!({"isError":true,"content":[{"type":"text","text":error}]}),
