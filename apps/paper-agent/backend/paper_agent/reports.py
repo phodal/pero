@@ -17,7 +17,8 @@ class EvidenceReference:
     @classmethod
     def parse_many(cls, value, cited_ids, papers, passages=()):
         references = []
-        for item in sequence(value, 8, "evidence list (maximum 8 references)"):
+        count = f", received {len(value)}" if isinstance(value, list) and len(value) > 8 else ""
+        for index, item in enumerate(sequence(value, 8, f"evidence list (maximum 8 references{count})"), 1):
             item = mapping(item, "evidence reference")
             quote = item.get("quote")
             if 'startLine' in item or 'endLine' in item:
@@ -37,7 +38,10 @@ class EvidenceReference:
             ref = cls(text(item.get("paperId"), 64, "evidence source"), quote, item.get("passageId"))
             if ref.paper_id not in cited_ids:
                 raise Invalid("Evidence is outside the cited sources")
-            ref.locate(papers, passages)
+            try:
+                ref.locate(papers, passages)
+            except Invalid as error:
+                raise Invalid(f"Evidence {index}: {error}") from error
             references.append(ref)
         return tuple(references)
 
@@ -228,10 +232,13 @@ class ResearchReport:
             raise Invalid("Report does not match the frozen research input")
         allowed = {paper.id for paper in intent.papers}
         sections = []
-        for section in sequence(value.get("sections"), 12, "sections"):
+        for index, section in enumerate(sequence(value.get("sections"), 12, "sections"), 1):
             section = mapping(section, "report section")
-            refs = paper_refs(section.get("paperIds"), allowed)
-            evidence = EvidenceReference.parse_many(section.get("evidence", []), refs, intent.papers, intent.passages)
+            try:
+                refs = paper_refs(section.get("paperIds"), allowed)
+                evidence = EvidenceReference.parse_many(section.get("evidence", []), refs, intent.papers, intent.passages)
+            except Invalid as error:
+                raise Invalid(f"Section {index}: {error}") from error
             if intent.passages and not evidence:
                 raise Invalid('PDF answer sections require source evidence')
             sections.append(ReportSection(text(section.get("heading"), 200, "heading"),

@@ -87,6 +87,12 @@ class ResearchDocuments(unittest.TestCase):
             mutate(value)
             with self.subTest(value=value), self.assertRaises(Invalid):
                 ResearchReport.parse(value, intent)
+        for mutate, diagnostic in [(mutations[3], r'Section 1:.*maximum 8 references, received 9'),
+                                   (mutations[4], r'Section 1: Evidence 1:.*frozen source')]:
+            value = copy.deepcopy(valid)
+            mutate(value)
+            with self.assertRaisesRegex(Invalid, diagnostic):
+                ResearchReport.parse(value, intent)
         legacy = {**valid, "schema": "point.paper-agent-report.v1", "acceptance": "verified"}
         parsed = ResearchReport.from_text("```json\n" + json.dumps(legacy) + "\n```", intent)
         self.assertEqual(parsed.to_dict()["acceptance"], "unverified")

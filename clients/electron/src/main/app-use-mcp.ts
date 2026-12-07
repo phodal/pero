@@ -527,6 +527,12 @@ export class DesktopAppUse {
           );
           const sourceImage = PaperSourceImage.parse(prepared, value.result);
           const selected=JSON.parse(await this.results.select(thread,sourceImage ? { ...value, result: sourceImage.metadata() } : value));
+          if (definition.app === 'paper-agent' && ['import-paper', 'prepare-research'].includes(definition.name)) {
+            const id = (value.result as { id?: unknown } | null)?.id;
+            if (typeof id === 'string' && /^[a-f0-9]{64}$/.test(id)) {
+              selected.receipt = definition.name === 'import-paper' ? { paperId: id } : { intentId: id };
+            }
+          }
           const links=(value.result as {links?:{label:string;location:string}[]}|null)?.links;
           if(Array.isArray(links) && links.length<=64 && links.every(link=>link && typeof link.label==='string' && link.label.length>0 && link.label.length<=200 && typeof link.location==='string' && /^[a-zA-Z0-9/_-]{1,512}$/.test(link.location))) {
             selected.appLinks=links.map(link=>({label:link.label,url:`pero-app-location://${definition.app}/${definition.panel}/${link.location}`}));

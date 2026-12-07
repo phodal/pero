@@ -95,15 +95,32 @@ test('large output is file backed, resumable and bound to its conversation', asy
 
 test('real loopback MCP exposes bounded artifact reads without replaying App operations', async () => {
   const root = await mkdtemp(join(tmpdir(), 'pero-content-mcp-'));
+  const paperId = 'a'.repeat(64), intentId = 'b'.repeat(64);
+  const paperWrites = ['import-paper', 'prepare-research'].map(name => ({
+    name, app: 'paper-agent', panel: 'main', version: '1', path: `/api/${name}`,
+    schema: { type: 'object', additionalProperties: false },
+  }));
+  let writes = 0;
   const service = new DesktopAppUse(
-    () => {
-      throw new Error('No App operation should run');
+    {
+      selectedThread: async () => 'thread-a',
+      page: async () => { throw new Error('No App UI operation should run'); },
+      capture: async () => { throw new Error('No App capture should run'); },
+      presence: () => {},
     },
     () => {},
     root,
+    { describe: async () => paperWrites, apply: async write => {
+      writes++;
+      return write.definition.name === 'import-paper'
+        ? { id: paperId, title: 'Saved source' }
+        : { id: intentId, prompt: 'Long research input. '.repeat(2000) };
+    } },
   );
   try {
     const config = await service.start();
+    service.accept({ kind: 'session_created', thread_id: 'thread-a' });
+    service.accept({ kind: 'turn_started', thread_id: 'thread-a' });
     const reference = JSON.parse(
       await service.results.select('thread-a', {
         rows: Array.from({ length: 10000 }, (_, i) => ({
@@ -143,6 +160,18 @@ test('real loopback MCP exposes bounded artifact reads without replaying App ope
     assert.equal(result.isError, false);
     assert.ok(result.content[0].text.includes('{"id":9999,"value":"result"}'));
     assert.ok(Buffer.byteLength(result.content[0].text) < 1000);
+    const imported = await call('tools/call', { name: 'app__paper-agent__import-paper', arguments: {} });
+    assert.deepEqual(JSON.parse(imported.content[0].text).receipt, { paperId });
+    const prepared = await call('tools/call', { name: 'app__paper-agent__prepare-research', arguments: {} });
+    const research = JSON.parse(prepared.content[0].text);
+    assert.equal(research.type, 'content_reference');
+    assert.deepEqual(research.receipt, { intentId });
+    const wrongPointer = await call('tools/call', {
+      name: 'content_read', arguments: { id: research.artifact.id, pointer: '/result/intentId' },
+    });
+    assert.equal(wrongPointer.isError, true);
+    assert.match(wrongPointer.content[0].text, /under "\/result".*"id".*"prompt"/);
+    assert.equal(writes, 2);
     assert.equal(
       (
         await call(

@@ -43,7 +43,7 @@ export class JsonSource {
             return token.replace(/~1/g, '/').replace(/~0/g, '~');
           })
       : [];
-    for (const token of tokens) {
+    for (const [index, token] of tokens.entries()) {
       let container = this.containers.get(range.start);
       if (!container) {
         container = { entries: new Map(), scan: this.children(range), done: false };
@@ -62,7 +62,15 @@ export class JsonSource {
           container.entries.set(next.value.key, next.value.range);
         if (next.value.key === token) found = container.entries.get(token);
       }
-      if (!found) throw new Error('JSON Pointer does not exist');
+      if (!found) {
+        const parent = pointer.split('/').slice(0, index + 1).join('/');
+        const keys = Array.from(container.entries.keys()).slice(0, 12)
+          .map((key) => JSON.stringify(key.slice(0, 100)));
+        const available = keys.length
+          ? `Available keys or indices: ${keys.join(', ')}${container.entries.size > keys.length ? ', …' : ''}.`
+          : 'This value has no selectable children.';
+        throw new Error(`JSON Pointer ${JSON.stringify(pointer)} does not exist under ${parent ? JSON.stringify(parent) : 'the root'}. ${available}`);
+      }
       range = found;
     }
     return {
