@@ -1,4 +1,4 @@
-//! Reviewed webpage text and its immutable identity in a local Project.
+//! Reviewed webpage sources and their immutable identity in a Project.
 use serde::{Deserialize, Serialize};
 
 pub const MAX_PROJECT_SOURCE_BYTES: usize = 16_384;
@@ -8,6 +8,7 @@ pub const MAX_PROJECT_SOURCE_BYTES: usize = 16_384;
 pub enum WebCaptureScope {
     Page,
     Selection,
+    Bookmark,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -123,8 +124,14 @@ impl TryFrom<WebSourceInput> for ReviewedWebSource {
         {
             return Err("Enter a source title of at most 160 UTF-8 bytes");
         }
-        if data.content.trim().is_empty()
-            || data.captured_at == 0
+        if data.scope == WebCaptureScope::Bookmark {
+            if !data.content.is_empty() || data.truncated {
+                return Err("A bookmark contains a link without captured text");
+            }
+        } else if data.content.trim().is_empty() {
+            return Err("Enter readable source text from a browser capture");
+        }
+        if data.captured_at == 0
             || [&data.content, &data.reason, &data.question]
                 .into_iter()
                 .any(|text| {
@@ -160,6 +167,7 @@ impl ReviewedWebSource {
         let scope = match data.scope {
             WebCaptureScope::Page => "page",
             WebCaptureScope::Selection => "selection",
+            WebCaptureScope::Bookmark => "bookmark",
         };
         let truncated = if data.truncated {
             "\nCapture was truncated."
@@ -168,9 +176,13 @@ impl ReviewedWebSource {
         };
         let origin = if data.material.is_some() { "Project Agent" } else { "Chrome" };
         let mut text = format!(
-            "# {}\n\n{}\n\n{origin} {scope} · {} (Unix ms){truncated}\n\n{}",
-            data.title, data.url, data.captured_at, data.content
+            "# {}\n\n{}\n\n{origin} {scope} · {} (Unix ms){truncated}",
+            data.title, data.url, data.captured_at
         );
+        if !data.content.is_empty() {
+            text.push_str("\n\n");
+            text.push_str(&data.content);
+        }
         if let Some(material) = &data.material {
             text.push_str("\n\n");
             text.push_str(&serde_json::to_string(material).expect("Typed material provenance"));

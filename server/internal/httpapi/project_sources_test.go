@@ -86,4 +86,20 @@ func TestSharedWebSourcesFreezeTheReviewedCaptureWithinItsProject(t *testing.T) 
 	request(t, server, "GET", path+"/"+capture, outsider, nil, "", http.StatusForbidden)
 	source["content"] = "different content"
 	request(t, server, "POST", path, reader, source, "", http.StatusConflict)
+
+	const bookmark = "12345678-1234-1234-1234-123456789abd"
+	source["id"], source["scope"], source["content"] = bookmark, "bookmark", ""
+	bookmarkReceipt := request(t, server, "POST", path, writer, source, "", http.StatusOK)
+	if retry := request(t, server, "POST", path, reader, source, "", http.StatusOK); string(retry) != string(bookmarkReceipt) {
+		t.Fatal("retried bookmark changed its receipt")
+	}
+	linked := parse[struct {
+		Source struct {
+			Source struct{ Scope, URL, Content string }
+		}
+	}](t, request(t, server, "GET", path+"/"+bookmark, reader, nil, "", http.StatusOK))
+	if linked.Source.Source.Scope != "bookmark" || linked.Source.Source.URL != source["url"] || linked.Source.Source.Content != "" {
+		t.Fatal("the shared bookmark lost its URL or acquired source text")
+	}
+	request(t, server, "GET", path+"/"+bookmark, outsider, nil, "", http.StatusForbidden)
 }

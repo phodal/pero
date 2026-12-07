@@ -899,6 +899,26 @@ real Codex adapter. Local screenshots are in `test-results/chrome-sidebar/`.
 
 ## Project sources from Chrome Collector
 
+Extension 0.3.22 uses one native page context-menu item, **收藏到 Pero**.
+The toolbar action opens a small popup with the default Project, save action,
+and access to paired chat. An explicit default is stored in the Chrome profile
+and resolved against the currently available Projects. A bookmark keeps its
+URL and title. A text selection keeps the selected words and their source URL.
+A singular local Project can act as the initial destination. A shared default
+must be chosen in the toolbar. A right-click awaiting a default or pairing can
+be completed from the icon during the same Chrome session.
+
+Headed Chromium opened the actual toolbar popup. The Chrome sidebar fixture
+exercised its controls, opened the chat side panel, saved a link through the
+registered context-menu handler, and saved the current page to the same default.
+The right-click selection staged while disconnected was saved with its original
+text and URL after reconnecting. Right-click actions left the tab and window
+count unchanged. Connected and disconnected toolbar screenshots are in
+`test-results/chrome-sidebar/`. In a separate local macOS Native run against
+loopback PostgreSQL, a shared Project selected as the default received a link
+bookmark. A second Native profile read the same URL and digest in Materials.
+Evidence is in `test-results/native-default-project-bookmarks/`.
+
 Chrome Collector can save reviewed page text or a selection to a local or shared
 Project. Choose the destination in **Save to** before saving. The Project's
 **Materials → Web sources** section opens the excerpt, collection reason and

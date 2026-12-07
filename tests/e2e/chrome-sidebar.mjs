@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { appendFile, cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -96,13 +96,26 @@ const site = createServer((_req, res) => {
 });
 owner.relay.attach(site);
 await new Promise(resolve => site.listen(0, '127.0.0.1', resolve));
-const extension = resolve('target/chrome-extension');
+const extension = resolve(root, 'unpacked-extension');
 const origin = 'chrome-extension://' + EXTENSION_ID;
 let chrome;
 try {
+  await cp(resolve('target/chrome-extension'), extension, { recursive: true });
+  await appendFile(resolve(extension, 'service-worker.js'), '\nglobalThis.testSaveFromMenu = saveFromMenu;\n');
   startHost();
-  chrome = await chromium.launchPersistentContext(root, { executablePath: chromium.executablePath(), headless: false,
-    args: ['--load-extension=' + extension, '--disable-extensions-except=' + extension] });
+  const executable = process.env.PERO_CHROME_EXECUTABLE;
+  chrome = await chromium.launchPersistentContext(root, { executablePath: executable || chromium.executablePath(), headless: false,
+    ignoreDefaultArgs: executable ? ['--disable-extensions'] : undefined,
+    args: executable ? ['--enable-unsafe-extension-debugging']
+      : ['--load-extension=' + extension, '--disable-extensions-except=' + extension] });
+  if (executable) {
+    const devtools = await chrome.browser().newBrowserCDPSession();
+    const { id } = await devtools.send('Extensions.loadUnpacked', { path: extension });
+    assert.equal(id, EXTENSION_ID);
+    const { product } = await devtools.send('Browser.getVersion');
+    console.log(product);
+    await devtools.detach();
+  }
   const target = chrome.pages()[0];
   const url = 'http://127.0.0.1:' + site.address().port + '/';
   await target.goto(url);
@@ -136,6 +149,7 @@ try {
   await expect(panel.getByRole('button', { name: 'Send message' })).toBeDisabled();
   await panel.getByRole('button', { name: 'More' }).click();
   await panel.getByRole('menuitem', { name: 'Collector' }).click();
+  await expect(panel.locator('#collector-capture')).toBeEnabled();
   await target.bringToFront();
   await panel.locator('#collector-capture').evaluate(button => button.click());
   await expect(panel.locator('#collector-content')).toHaveValue('Amber observatory');
@@ -224,7 +238,84 @@ try {
   const { source } = await projectRequest({ kind: 'read', projectId: project.id, id });
   assert.deepEqual(source.source, savedProjectRequest.source);
   assert.equal(source.sha256, receipt.sha256);
-  console.log('Verified Chrome collection, scope, review bytes and original Project receipt recovery after a dropped reply, panel reload, navigation and Host restart.');
+  const earlierDefault = JSON.stringify([project.id, null, null]);
+  const defaultKey = JSON.stringify([otherProject.id, null, null]);
+  const toolbarURL = origin + '/toolbar.html';
+  assert.equal(await worker.evaluate(() => chrome.action.getPopup({})), toolbarURL);
+  await target.bringToFront();
+  const devtools = await chrome.newCDPSession(target);
+  await worker.evaluate(() => chrome.action.openPopup());
+  let popup;
+  await expect.poll(async () => {
+    const { targetInfos } = await devtools.send('Target.getTargets');
+    popup = targetInfos.find(target => target.url === toolbarURL);
+    return !!popup;
+  }).toBe(true);
+  await devtools.send('Target.closeTarget', { targetId: popup.targetId });
+  await devtools.detach();
+
+  // Keep a toolbar document open for disconnect and recovery transitions.
+  const toolbar = await chrome.newPage();
+  await toolbar.addInitScript(sourceId => {
+    if (!location.pathname.endsWith('/toolbar.html')) return;
+    chrome.tabs.query = async () => [await chrome.tabs.get(sourceId)];
+  }, sourceTab);
+  await toolbar.goto(toolbarURL);
+  await toolbar.setViewportSize({ width: 320, height: 190 });
+  const picker = toolbar.getByLabel('Default Project');
+  await expect(toolbar.getByRole('button', { name: 'Save page' })).toBeDisabled();
+  await picker.selectOption(earlierDefault);
+  await picker.selectOption(defaultKey);
+  await toolbar.reload();
+  await expect(picker).toHaveValue(defaultKey);
+  await toolbar.screenshot({ path: resolve(output, 'bookmark-toolbar.png') });
+
+  async function menuClick(fields) {
+    await worker.evaluate(async ({ sourceTab, fields }) => {
+      await chrome.contextMenus.update('save-to-pero', {});
+      const tab = await chrome.tabs.get(sourceTab);
+      await globalThis.testSaveFromMenu({ menuItemId: 'save-to-pero', pageUrl: tab.url, ...fields }, tab);
+    }, { sourceTab, fields });
+  }
+  const linkedUrl = url + 'issue/308#details';
+  const tabsBefore = chrome.pages().length;
+  await menuClick({ linkUrl: linkedUrl });
+  assert.equal(await worker.evaluate(tabId => chrome.action.getBadgeText({ tabId }), sourceTab), '✓');
+  assert.equal(chrome.pages().length, tabsBefore, 'Quick save should leave the browser window undisturbed');
+  const [bookmark] = (await projectRequest({ kind: 'list', projectId: otherProject.id })).sources;
+  assert.equal(bookmark.url, linkedUrl);
+  assert.equal(bookmark.scope, 'bookmark');
+
+  await toolbar.getByRole('button', { name: 'Save page' }).click();
+  await expect(toolbar.getByRole('status')).toHaveText('Saved to Another Project');
+  await expect.poll(async () => (await projectRequest({ kind: 'list', projectId: otherProject.id })).sources.length).toBe(2);
+  owner.relay.revoke(thread);
+  await expect(toolbar.getByRole('alert')).toContainText('Pair Chrome');
+  const tabsOffline = chrome.pages().length;
+  await menuClick({ selectionText: 'Amber observatory 🌱' });
+  assert.equal(chrome.pages().length, tabsOffline);
+  assert.equal(await worker.evaluate(tabId => chrome.action.getBadgeText({ tabId }), sourceTab), '!');
+  assert.equal((await projectRequest({ kind: 'list', projectId: otherProject.id })).sources.length, 2);
+  await toolbar.reload();
+  await expect(toolbar.getByRole('status')).toHaveText('Collector fixture');
+  await toolbar.screenshot({ path: resolve(output, 'bookmark-toolbar-disconnected.png') });
+
+  const reconnected = await chrome.newPage();
+  await reconnected.goto(origin + '/relay.html#' + new URLSearchParams({ pair: await owner.relay.pairing('Reconnected session') }));
+  await expect(reconnected.locator('#status')).toContainText('Connected');
+  await expect(picker).toHaveValue(defaultKey);
+  await toolbar.getByRole('button', { name: 'Save selection' }).click();
+  await expect(toolbar.getByRole('status')).toHaveText('Saved to Another Project');
+  const selection = (await projectRequest({ kind: 'list', projectId: otherProject.id })).sources.find(
+    source => source.scope === 'selection');
+  const savedSelection = await projectRequest({ kind: 'read', projectId: otherProject.id, id: selection.id });
+  assert.equal(savedSelection.source.source.content, 'Amber observatory 🌱');
+  assert.equal(savedSelection.source.source.url, url + '?later');
+  assert.deepEqual(await projectRequest({ kind: 'list', projectId: project.id }), { sources: [receipt] });
+  await toolbar.getByRole('button', { name: 'Open chat' }).click();
+  await expect.poll(() => worker.evaluate(async () =>
+    (await chrome.runtime.getContexts({ contextTypes: ['SIDE_PANEL'] })).length)).toBe(1);
+  console.log('Verified toolbar defaults, direct right-click bookmarks, and selected-text recovery after pairing.');
 } finally {
   owner.relay.close();
   await chrome?.close();
