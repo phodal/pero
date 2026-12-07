@@ -622,7 +622,8 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       const draft: QuickSource | undefined = (await chrome.storage.session.get(key))[key];
       const pending = await pendingSourceSave();
       if (message.type === 'quickState') {
-        const view = { draftScope: draft?.scope, draftTitle: draft?.title, pendingTitle: pending?.request.title };
+        const view = { draftScope: draft?.scope, draftTitle: draft?.title, pendingTitle: pending?.request.title,
+          pendingId: pending?.request.project.captureId };
         try {
           const { projects } = await quickProjects();
           const project = await defaultProject(projects);
@@ -633,11 +634,13 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
           return { ...view, error: (error as Error).message };
         }
       }
-      if (message.type === 'quickDiscard' && pending) {
-        await clearPendingSource(pending);
-        return;
-      }
-      if (message.type === 'quickRecover' && pending) {
+      if (message.type === 'quickRecover' || message.type === 'quickDiscard') {
+        if (!pending || message.key !== pending.request.project.captureId)
+          throw new Error('The pending save changed. Check the current item.');
+        if (message.type === 'quickDiscard') {
+          await clearPendingSource(pending);
+          return;
+        }
         const { connection, sessionId, projects } = await quickProjects();
         if (pending.sessionId !== sessionId) throw new Error('Pair the original conversation to recover this save.');
         const { id, shared } = pending.request.project;

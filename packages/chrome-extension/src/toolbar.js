@@ -50,13 +50,13 @@ destination.onchange = () => void run(async () => {
 save.onclick = () => void run(() => saveAction('quickSave'));
 recover.onclick = () => void run(() => saveAction('quickRecover'));
 discard.onclick = () => void run(async () => {
-  await request({ type: 'quickDiscard', tabId: tab.id });
-  await refresh();
+  try { await request({ type: 'quickDiscard', tabId: tab.id, key: view?.pendingId }); }
+  finally { await refresh().catch(() => {}); }
 });
 async function saveAction(type) {
   status.textContent = 'Saving…';
   try {
-    const receipt = await request({ type, tabId: tab.id });
+    const receipt = await request({ type, tabId: tab.id, key: view?.pendingId });
     await refresh().catch(() => {});
     status.textContent = receipt;
   } catch (failure) {

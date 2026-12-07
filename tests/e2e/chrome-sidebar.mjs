@@ -329,6 +329,31 @@ try {
   assert.equal(savedSelection.source.source.content, 'Amber observatory 🌱');
   assert.equal(savedSelection.source.source.url, url + '?later');
   assert.deepEqual(await projectRequest({ kind: 'list', projectId: project.id }), { sources: [receipt] });
+  // The toolbar may still show A after another extension page has replaced the pending save with B.
+  const pendingSave = title => ({
+    sessionId: thread, quickTabId: sourceTab,
+    request: { kind: 'collect', url, title, content: '', reason: '', question: '',
+      project: { id: otherProject.id, captureId: randomUUID(), scope: 'bookmark', truncated: false, capturedAt: Date.now() } },
+  });
+  const pendingA = pendingSave('Old pending save');
+  const pendingB = pendingSave('New pending save');
+  const replacePending = pending => worker.evaluate(pendingProjectSourceSave =>
+    chrome.storage.session.set({ pendingProjectSourceSave }), pending);
+  for (const button of ['Recover save', 'Discard pending save']) {
+    await replacePending(pendingA);
+    await toolbar.reload();
+    await expect(toolbar.getByRole('status')).toHaveText('Unconfirmed save · Old pending save');
+    await replacePending(pendingB);
+    await toolbar.getByRole('button', { name: button }).click();
+    await expect(toolbar.getByRole('alert')).toContainText('The pending save changed.');
+    await expect(toolbar.getByRole('status')).toHaveText('Unconfirmed save · New pending save');
+    assert.equal(await worker.evaluate(async () =>
+      (await chrome.storage.session.get('pendingProjectSourceSave')).pendingProjectSourceSave.request.project.captureId),
+    pendingB.request.project.captureId);
+  }
+  assert.equal((await projectRequest({ kind: 'list', projectId: otherProject.id })).sources.length, 3);
+  await toolbar.getByRole('button', { name: 'Discard pending save' }).click();
+  await expect(toolbar.getByRole('button', { name: 'Save page' })).toBeEnabled();
   await toolbar.getByRole('button', { name: 'Open chat' }).click();
   await expect.poll(() => worker.evaluate(async () =>
     (await chrome.runtime.getContexts({ contextTypes: ['SIDE_PANEL'] })).length)).toBe(1);
