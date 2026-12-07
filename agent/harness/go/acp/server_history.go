@@ -140,6 +140,7 @@ func (s *Server) replaySessionHistory(id harness.SessionID) error {
 			return err
 		}
 	}
+	s.publishSessionUsage(id)
 	return nil
 }
 

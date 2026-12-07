@@ -214,6 +214,7 @@ func (s *Server) prompt(ctx context.Context, params PromptParams) (string, error
 	if cancelled {
 		return "cancelled", cancelErr
 	}
+	s.publishContextUsage(record)
 	if promptErr != nil {
 		// The native Session retains the budget failure. ACP represents this
 		// expected execution limit as a stop reason, not a transport failure.

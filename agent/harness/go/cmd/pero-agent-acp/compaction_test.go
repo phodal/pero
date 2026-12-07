@@ -39,6 +39,27 @@ func compactionLaunch(t *testing.T, args ...string) (openai.Config, *harness.Bas
 	return p, cfg
 }
 
+func TestOfficialDeepSeekLaunchDeclaresOneMillionWhenUnset(t *testing.T) {
+	p, err := configuredProvider("https://api.deepseek.com", "deepseek-chat", "synthetic-not-a-credential", providerBudget{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	applyDeclaredContextWindow("https://api.deepseek.com", &p)
+	if p.Models[0].ContextWindow != 1<<20 {
+		t.Fatalf("official window = %d", p.Models[0].ContextWindow)
+	}
+	p.Models[0].ContextWindow = 131072
+	applyDeclaredContextWindow("https://api.deepseek.com/v1", &p)
+	if p.Models[0].ContextWindow != 131072 {
+		t.Fatal("declared window was replaced")
+	}
+	p.Models[0].ContextWindow = 0
+	applyDeclaredContextWindow("https://proxy.example/v1", &p)
+	if p.Models[0].ContextWindow != 0 {
+		t.Fatal("non-official endpoint inherited the DeepSeek window")
+	}
+}
+
 func TestCompactionLaunchDefaultsAndValidation(t *testing.T) {
 	p, c := compactionLaunch(t)
 	if c != nil || p.Models[0].ContextWindow != 0 {

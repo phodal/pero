@@ -149,6 +149,12 @@ pub fn registry(root: &Path) -> Result<Vec<AgentConfig>, String> {
                     .unwrap_or_else(|_| "https://api.deepseek.com".into()),
                 "--model".into(),
                 std::env::var("DEEPSEEK_MODEL").unwrap_or_else(|_| "deepseek-chat".into()),
+                // Current DeepSeek models publish a 1M window (1024-based).
+                // Compaction stays off; the flag only advertises capacity so the
+                // composer can show context occupancy.
+                "--context-window".into(),
+                "1048576".into(),
+                "--disable-compaction".into(),
                 "--api-key-env".into(),
                 "DEEPSEEK_API_KEY".into(),
                 "--session-dir".into(),

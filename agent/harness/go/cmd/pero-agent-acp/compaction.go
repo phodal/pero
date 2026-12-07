@@ -4,6 +4,8 @@ import (
 	"errors"
 	"flag"
 	"math"
+	"net/url"
+	"strings"
 
 	"github.com/phodal/pero/harness/go/harness"
 	"github.com/phodal/pero/harness/go/providers/openai"
@@ -90,4 +92,18 @@ func configuredCompaction(provider *openai.Config, c compactionFlags) (*harness.
 		HeadroomTokens: &summary, MaxTokens: summary,
 		CompactionRetries: &retries, MaxOverflowRetries: &overflow,
 	}, nil
+}
+
+// Current DeepSeek models publish a 1M window. 384K output is 393216, so the
+// published "1M" is 1024-based. Compaction stays off; this only fills a window
+// the operator left unset, and only for the official API host.
+func applyDeclaredContextWindow(endpoint string, provider *openai.Config) {
+	if provider == nil || len(provider.Models) != 1 || provider.Models[0].ContextWindow > 0 {
+		return
+	}
+	parsed, err := url.Parse(strings.TrimSpace(endpoint))
+	if err != nil || !strings.EqualFold(parsed.Hostname(), "api.deepseek.com") {
+		return
+	}
+	provider.Models[0].ContextWindow = 1 << 20
 }

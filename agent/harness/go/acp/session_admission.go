@@ -65,6 +65,7 @@ func (s *Server) newSession(ctx context.Context, params NewSessionParams) (harne
 		s.retireAgent(agent)
 		return "", err
 	}
+	s.publishSessionUsage(id)
 	return id, nil
 }
 
@@ -279,6 +280,7 @@ func (s *Server) resumeSession(ctx context.Context, params ResumeSessionParams) 
 		s.retireAgent(agent)
 		return err
 	}
+	s.publishSessionUsage(id)
 	return nil
 }
 
