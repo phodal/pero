@@ -49,11 +49,23 @@ const STRIPE: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24
 
 const NOTION: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" d="M4.459 4.208c.746.606 1.026.56 2.428.466l13.215-.793c.28 0 .047-.28-.046-.326L17.86 1.968c-.42-.326-.981-.7-2.055-.607L3.01 2.295c-.466.046-.56.28-.374.466zm.793 3.08v13.904c0 .747.373 1.027 1.214.98l14.523-.84c.841-.046.935-.56.935-1.167V6.354c0-.606-.233-.933-.748-.887l-15.177.887c-.56.047-.747.327-.747.933zm14.337.745c.093.42 0 .84-.42.888l-.7.14v10.264c-.608.327-1.168.514-1.635.514-.748 0-.935-.234-1.495-.933l-4.577-7.186v6.952L12.21 19s0 .84-1.168.84l-3.222.186c-.093-.186 0-.653.327-.746l.84-.233V9.854L7.822 9.76c-.094-.42.14-1.026.793-1.073l3.456-.233 4.764 7.279v-6.44l-1.215-.139c-.093-.514.28-.887.747-.933zM1.936 1.035l13.31-.98c1.634-.14 2.055-.047 3.082.7l4.249 2.986c.7.513.934.653.934 1.213v16.378c0 1.026-.373 1.634-1.68 1.726l-15.458.934c-.98.047-1.448-.093-1.962-.747l-3.129-4.06c-.56-.747-.793-1.306-.793-1.96V2.667c0-.839.374-1.54 1.447-1.632z"/></svg>"##;
 
-const SLACK: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#E01E5A" d="M5.04 15.17a2.53 2.53 0 0 1-2.52 2.52A2.53 2.53 0 0 1 0 15.17a2.53 2.53 0 0 1 2.52-2.53h2.52zm1.27 0a2.53 2.53 0 0 1 2.53-2.53 2.53 2.53 0 0 1 2.52 2.53v6.31A2.53 2.53 0 0 1 8.84 24a2.53 2.53 0 0 1-2.53-2.52z"/><path fill="#36C5F0" d="M8.84 5.04a2.53 2.53 0 0 1-2.53-2.52A2.53 2.53 0 0 1 8.84 0a2.53 2.53 0 0 1 2.52 2.52v2.52zm0 1.27a2.53 2.53 0 0 1 2.52 2.53 2.53 2.53 0 0 1-2.52 2.52H2.52A2.53 2.53 0 0 1 0 8.84a2.53 2.53 0 0 1 2.52-2.53z"/><path fill="#2EB67D" d="M18.96 8.84a2.53 2.53 0 0 1 2.52-2.53A2.53 2.53 0 0 1 24 8.84a2.53 2.53 0 0 1-2.52 2.52h-2.52zm-1.27 0a2.53 2.53 0 0 1-2.53 2.52 2.53 2.53 0 0 1-2.52-2.52V2.52A2.53 2.53 0 0 1 15.16 0a2.53 2.53 0 0 1 2.53 2.52z"/><path fill="#ECB22E" d="M15.16 18.96a2.53 2.53 0 0 1 2.53 2.52A2.53 2.53 0 0 1 15.16 24a2.53 2.53 0 0 1-2.52-2.52v-2.52zm0-1.27a2.53 2.53 0 0 1-2.52-2.53 2.53 2.53 0 0 1 2.52-2.52h6.32A2.53 2.53 0 0 1 24 15.16a2.53 2.53 0 0 1-2.52 2.53z"/></svg>"##;
+const PAGE: &str = "M3 1.25h6.6l4.15 4.15V17.5a1.25 1.25 0 0 1-1.25 1.25H3A1.25 1.25 0 0 1 1.75 17.5v-15A1.25 1.25 0 0 1 3 1.25Z";
+const FOLD: &str = "M9.6 1.25v3.2a.95.95 0 0 0 .95.95h3.2Z";
 
-const FIGMA: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 38 57"><path fill="#1ABCFE" d="M19 28.5a9.5 9.5 0 1 1 19 0 9.5 9.5 0 0 1-19 0Z"/><path fill="#0ACF83" d="M0 47.5A9.5 9.5 0 0 1 9.5 38H19v9.5a9.5 9.5 0 1 1-19 0Z"/><path fill="#FF7262" d="M19 0v19h9.5a9.5 9.5 0 1 0 0-19H19Z"/><path fill="#F24E1E" d="M0 9.5A9.5 9.5 0 0 0 9.5 19H19V0H9.5A9.5 9.5 0 0 0 0 9.5Z"/><path fill="#A259FF" d="M0 28.5A9.5 9.5 0 0 0 9.5 38H19V19H9.5A9.5 9.5 0 0 0 0 28.5Z"/></svg>"##;
+const SLACK_PARTS: [(&str, u32); 4] = [
+    ("M5.04 15.17a2.53 2.53 0 0 1-2.52 2.52A2.53 2.53 0 0 1 0 15.17a2.53 2.53 0 0 1 2.52-2.53h2.52zm1.27 0a2.53 2.53 0 0 1 2.53-2.53 2.53 2.53 0 0 1 2.52 2.53v6.31A2.53 2.53 0 0 1 8.84 24a2.53 2.53 0 0 1-2.53-2.52z", 0xe01e5aff),
+    ("M8.84 5.04a2.53 2.53 0 0 1-2.53-2.52A2.53 2.53 0 0 1 8.84 0a2.53 2.53 0 0 1 2.52 2.52v2.52zm0 1.27a2.53 2.53 0 0 1 2.52 2.53 2.53 2.53 0 0 1-2.52 2.52H2.52A2.53 2.53 0 0 1 0 8.84a2.53 2.53 0 0 1 2.52-2.53z", 0x36c5f0ff),
+    ("M18.96 8.84a2.53 2.53 0 0 1 2.52-2.53A2.53 2.53 0 0 1 24 8.84a2.53 2.53 0 0 1-2.52 2.52h-2.52zm-1.27 0a2.53 2.53 0 0 1-2.53 2.52 2.53 2.53 0 0 1-2.52-2.52V2.52A2.53 2.53 0 0 1 15.16 0a2.53 2.53 0 0 1 2.53 2.52z", 0x2eb67dff),
+    ("M15.16 18.96a2.53 2.53 0 0 1 2.53 2.52A2.53 2.53 0 0 1 15.16 24a2.53 2.53 0 0 1-2.52-2.52v-2.52zm0-1.27a2.53 2.53 0 0 1-2.52-2.53 2.53 2.53 0 0 1 2.52-2.52h6.32A2.53 2.53 0 0 1 24 15.16a2.53 2.53 0 0 1-2.52 2.53z", 0xecb22eff),
+];
 
-const DOC: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 20"><path fill="#ffffff" stroke="rgba(0,0,0,0.2)" stroke-width="0.75" d="M3 1.25h6.6l4.15 4.15V17.5a1.25 1.25 0 0 1-1.25 1.25H3A1.25 1.25 0 0 1 1.75 17.5v-15A1.25 1.25 0 0 1 3 1.25Z"/><path fill="#ececef" stroke="rgba(0,0,0,0.2)" stroke-width="0.75" stroke-linejoin="round" d="M9.6 1.25v3.2a.95.95 0 0 0 .95.95h3.2"/></svg>"##;
+const FIGMA_PARTS: [(&str, u32); 5] = [
+    ("M19 28.5a9.5 9.5 0 1 1 19 0 9.5 9.5 0 0 1-19 0Z", 0x1abcfeff),
+    ("M0 47.5A9.5 9.5 0 0 1 9.5 38H19v9.5a9.5 9.5 0 1 1-19 0Z", 0x0acf83ff),
+    ("M19 0v19h9.5a9.5 9.5 0 1 0 0-19H19Z", 0xff7262ff),
+    ("M0 9.5A9.5 9.5 0 0 0 9.5 19H19V0H9.5A9.5 9.5 0 0 0 0 9.5Z", 0xf24e1eff),
+    ("M0 28.5A9.5 9.5 0 0 0 9.5 38H19V19H9.5A9.5 9.5 0 0 0 0 28.5Z", 0xa259ffff),
+];
 
 
 const USER: [bool; 9] = [true; 9];
@@ -173,46 +185,46 @@ pub(crate) fn sheen(ms: u32, width: f32, color: u32, edge: f32) -> AnyElement {
 }
 
 fn draw_github(ink: Hsla, _: Hsla) -> AnyElement {
-    sized(GITHUB, 11., Some(ink))
+    sized(GITHUB, 11., ink)
 }
 fn draw_linear(_: Hsla, _: Hsla) -> AnyElement {
-    sized(LINEAR, 11., None)
+    sized(LINEAR, 11., hue(0x5e6ad2ff))
 }
 fn draw_vercel(_: Hsla, _: Hsla) -> AnyElement {
-    sized(VERCEL, 11., None)
+    sized(VERCEL, 11., hue(0x000000ff))
 }
 fn draw_terminal(_: Hsla, text: Hsla) -> AnyElement {
-    sized(APP_TERMINAL, 12., Some(text))
+    sized(APP_TERMINAL, 12., text)
 }
 fn draw_folder(_: Hsla, text: Hsla) -> AnyElement {
-    sized(APP_FOLDER, 12., Some(text))
+    sized(APP_FOLDER, 12., text)
 }
 fn draw_code(_: Hsla, text: Hsla) -> AnyElement {
-    sized(APP_CODE, 12., Some(text))
+    sized(APP_CODE, 12., text)
 }
 fn draw_test(_: Hsla, text: Hsla) -> AnyElement {
-    sized(APP_TEST, 12., Some(text))
+    sized(APP_TEST, 12., text)
 }
 fn draw_globe(_: Hsla, text: Hsla) -> AnyElement {
-    sized(APP_GLOBE, 12., Some(text))
+    sized(APP_GLOBE, 12., text)
 }
 fn draw_db(_: Hsla, text: Hsla) -> AnyElement {
-    sized(APP_DB, 12., Some(text))
+    sized(APP_DB, 12., text)
 }
 fn draw_stripe(_: Hsla, _: Hsla) -> AnyElement {
-    sized(STRIPE, 11., None)
+    sized(STRIPE, 11., hue(0x635bffff))
 }
 fn draw_slack(_: Hsla, _: Hsla) -> AnyElement {
-    sized(SLACK, 12., None)
+    layers("0 0 24 24", &SLACK_PARTS, 12.)
 }
 fn draw_notion(ink: Hsla, _: Hsla) -> AnyElement {
-    sized(NOTION, 11., Some(ink))
+    sized(NOTION, 11., ink)
 }
 fn draw_figma(_: Hsla, _: Hsla) -> AnyElement {
-    sized(FIGMA, 12., None)
+    layers("0 0 38 57", &FIGMA_PARTS, 12.)
 }
 fn draw_book(_: Hsla, text: Hsla) -> AnyElement {
-    sized(APP_BOOK, 12., Some(text))
+    sized(APP_BOOK, 12., text)
 }
 
 fn tile(child: AnyElement, overlap: bool, ring: bool, card: Hsla) -> AnyElement {
@@ -238,15 +250,27 @@ fn tile(child: AnyElement, overlap: bool, ring: bool, card: Hsla) -> AnyElement 
 }
 
 fn icon(data: &str, color: u32) -> AnyElement {
-    sized(data, 16., Some(hue(color)))
+    sized(data, 16., hue(color))
 }
 
-fn sized(data: &str, size: f32, color: Option<Hsla>) -> AnyElement {
-    let mut el = svg().data(data.as_bytes()).size(px(size)).flex_shrink_0();
-    if let Some(color) = color {
-        el = el.text_color(color);
+fn sized(data: &str, size: f32, color: Hsla) -> AnyElement {
+    svg().data(data.as_bytes()).size(px(size)).flex_shrink_0().text_color(color).into_any_element()
+}
+
+/// GPUI paints an SVG as one tinted mask, so a multi-color mark is one mask per path.
+fn layers(view_box: &str, parts: &[(&str, u32)], size: f32) -> AnyElement {
+    let mut pile = div().relative().size(px(size)).flex_shrink_0();
+    for (path, color) in parts {
+        let data = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="{view_box}"><path fill="currentColor" d="{path}"/></svg>"#
+        );
+        pile = pile.child(
+            div().absolute().top_0().left_0().size(px(size)).child(
+                svg().data(data.as_bytes()).size(px(size)).flex_shrink_0().text_color(hue(*color)),
+            ),
+        );
     }
-    el.into_any_element()
+    pile.into_any_element()
 }
 
 fn tool_svg(label: &str) -> &'static str {
@@ -329,32 +353,48 @@ fn cell_pulse(ms: u32, delay: u32) -> f32 {
 
 fn doc(label: &str) -> AnyElement {
     let (ext, color) = ext_of(label);
-    let size = if ext.chars().count() > 3 { 3.6 } else { 4.4 };
+    let size = if ext.chars().count() > 3 { 3.6 } else { 4.6 };
     div()
         .relative()
         .w(px(16.))
         .h(px(20.))
         .flex_shrink_0()
         .shadow(vec![BoxShadow::new(px(0.), px(0.5), hue(0x0000001a)).blur_radius(px(0.5))])
-        .child(svg().data(DOC.as_bytes()).w(px(16.)).h(px(20.)))
+        .child(page(PAGE, true, 0xffffffff))
+        .child(page(FOLD, true, 0xececefff))
+        .child(page(PAGE, false, 0x00000033))
+        .child(page(FOLD, false, 0x00000033))
         .child(
             div()
                 .absolute()
                 .left_0()
                 .right_0()
-                .top(px(12.2))
-                .h(px(size + 1.))
+                .top(px(11.4))
+                .h(px(6.))
                 .flex()
                 .items_center()
                 .justify_center()
                 .text_size(px(size))
-                .line_height(px(size + 1.))
+                .line_height(px(6.))
                 .text_center()
                 .font_weight(FontWeight::BOLD)
                 .text_color(hue(color))
                 .child(ext),
         )
         .into_any_element()
+}
+
+fn page(path: &str, fill: bool, color: u32) -> AnyElement {
+    let data = if fill {
+        format!(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 20"><path fill="currentColor" d="{path}"/></svg>"#)
+    } else {
+        format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 20" fill="none"><path d="{path}" stroke="currentColor" stroke-width="0.75" stroke-linejoin="round"/></svg>"#
+        )
+    };
+    div().absolute().top_0().left_0().w(px(16.)).h(px(20.)).child(
+        svg().data(data.as_bytes()).w(px(16.)).h(px(20.)).flex_shrink_0().text_color(hue(color)),
+    ).into_any_element()
 }
 
 fn ext_of(label: &str) -> (String, u32) {
