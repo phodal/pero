@@ -320,7 +320,7 @@ export const messages = {
   hideResearch: { zh: '收起研究面板', en: 'Hide research panel' }, showResearch: { zh: '研究', en: 'Research' },
   publicSearch: { zh: '查询会发送到所选公共文献服务。', en: 'Queries are sent to the selected public literature services.' },
   noMatches: { zh: '没有找到结果，可调整关键词或直接读取论文 ID。', en: 'No results. Adjust the query or read a paper ID directly.' },
-  sourcesCount: { zh: '篇论文', en: 'papers' }, dismiss: { zh: '关闭错误提示', en: 'Dismiss error' },
+  dismiss: { zh: '关闭错误提示', en: 'Dismiss error' },
   queryFilter: { zh: '筛选已保存论文', en: 'Filter saved papers' },
   library: { zh: '文库', en: 'Library' },
   yourLibrary: { zh: '你的文库', en: 'Your library' },

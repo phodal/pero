@@ -1,5 +1,5 @@
 import React, { useRef, useState, type ReactNode } from 'react';
-import { AppBar, Button, ContentPane, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, EmptyIllustration, EmptyState, Icon, IconButton, LibraryHeader, LoadingSkeleton, SkeletonBlock, Split, SplitPane } from '@pero/app-sdk/ui';
+import { AppBar, Button, ContentPane, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, EmptyIllustration, EmptyState, Icon, IconButton, LoadingSkeleton, SkeletonBlock, Split, SplitPane } from '@pero/app-sdk/ui';
 import { PaperList } from './library';
 import { LibrarySearch } from './library-search';
 import { PaperInspector } from './paper-inspector';
@@ -45,8 +45,7 @@ export function LibraryPapers({ api, papers, shelf, library, filter, loading, un
     primary={<Button variant="primary" onClick={onImport}><Icon name="plus" size={15}/>{t('add')}</Button>}/>
   <Split storageKey="paper-agent.library-preview" collapseBelow={940} className="pa-library-papers">
     <SplitPane id="paper-library-list" min={360} className="pa-library-list-pane">
-      <ContentPane id="paper-library-catalog" label={t(title)} as="div" surface="list" inset="compact" scroll="pane"
-        header={<LibraryHeader density="compact" className="pa-library-heading" title={t(title)} subtitle={`${rows.length} ${t('sourcesCount')}`}/>}>
+      <ContentPane id="paper-library-catalog" label={t(title)} as="div" surface="list" inset="compact" scroll="pane">
       {loading ? <LoadingSkeleton label={t('loading')}>{[0, 1, 2].map(row => <div className="pa-library-placeholder" key={row}>
         <SkeletonBlock shape="title" width={row === 1 ? '68%' : '84%'}/><SkeletonBlock width="42%"/>
       </div>)}</LoadingSkeleton> : !unavailable && <LibrarySearch api={api} t={t} activeHitId={activeHitId} onOpen={onSearchHit} onQueryChange={setQuery} onFind={onFind}>

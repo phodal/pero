@@ -560,8 +560,6 @@ test('Paper compact navigation reaches results and retains library search after 
   const nav=page.locator('.pa-workspace-switch').getByRole('button');
   await expect(nav).toBeVisible();
   await expect(page.locator('.pa-workspace-nav')).not.toBeVisible();
-  const libraryType=await page.locator('.pa-library-heading h1').evaluate(node=>parseFloat(getComputedStyle(node).fontSize));
-  assert.ok(libraryType>=24,'library heading follows the 24px preference');
   const querySize=await page.locator('.pa-local-search input').first().evaluate(node=>({font:parseFloat(getComputedStyle(node).fontSize),height:node.getBoundingClientRect().height}));
   assert.ok(querySize.font>=20 && querySize.height>=querySize.font*1.4,'search grows with typography');
   await nav.click();await page.getByRole('option',{name:'Research results',exact:true}).click();
