@@ -2,10 +2,10 @@
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { projectAgentProvider } from '../fixtures/project-agent-provider.mjs';
+import { materialSource, projectAgentProvider } from '../fixtures/project-agent-provider.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
 const temp = await realpath(await mkdtemp(join(tmpdir(), 'pero-project-agent-')));
@@ -18,6 +18,16 @@ git(['init', '-q']); git(['add', 'source.txt']);
 git(['-c', 'user.name=Project fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'Seed isolated fixture']);
 const provider = await projectAgentProvider();
 const settings = join(temp, 'settings.json'), agents = join(temp, 'agents.json');
+const builtins = join(temp, 'builtin-apps');
+const notebook = join(builtins, 'notebook');
+await mkdir(join(notebook, 'dist'), { recursive: true });
+await cp(join(root, 'apps/notebook/backend'), join(notebook, 'backend'), {
+  recursive: true, filter: path => !path.endsWith('__pycache__'),
+});
+await writeFile(join(notebook, 'dist/index.html'), '<title>Notebook Host contract</title>');
+const manifest = JSON.parse(await readFile(join(root, 'apps/notebook/app.json'), 'utf8'));
+delete manifest.backend.dependencies; // The note route uses the standard library, without document importers.
+await writeFile(join(notebook, 'app.json'), JSON.stringify(manifest));
 await writeFile(settings, JSON.stringify({ workbench: { research_projects: [{ id: 'fixture-project', title: 'Project coordination fixture',
   goal: 'Delegate a reproducible local evidence check and summarize original session receipts.', workspace, resources: [] }] } }));
 await writeFile(agents, JSON.stringify([{ id: 'project-fixture', name: 'Project / scripted model fixture',
@@ -26,7 +36,8 @@ await writeFile(agents, JSON.stringify([{ id: 'project-fixture', name: 'Project 
     '--workspace', workspace, '--enable-shell', '--approval', 'ask', '--max-requests', '32', '--max-tokens', '1024', '--max-retries', '0'],
   env: { AGENT_PROVIDER_API_KEY: 'loopback-fixture-only' } }]));
 const env = { ...process.env, PERO_SETTINGS_PATH: settings, PERO_HISTORY_PATH: join(temp, 'history.jsonl'),
-  PERO_AGENTS_FILE: agents, PERO_ENV_FILE: join(temp, 'no-env'), PERO_APPS_ROOT: join(temp, 'apps'), PERO_REQUIRED_APPS: '', PERO_BUILTIN_APPS: '' };
+  PERO_AGENTS_FILE: agents, PERO_ENV_FILE: join(temp, 'no-env'), PERO_APPS_ROOT: join(temp, 'apps'),
+  PERO_BUILTIN_APPS_ROOT: builtins, PERO_REQUIRED_APPS: 'notebook', PERO_BUILTIN_APPS: 'notebook' };
 for (const key of ['PERO_CLOUD_URL', 'PERO_CLIENT_TOKEN', 'PERO_OPERATOR_TOKEN']) delete env[key];
 const logs = [], checks = [];
 let host, serial = 0;
@@ -102,6 +113,27 @@ try {
   host.send({ action: 'configure', thread_id: primary, config_id: 'permission', value: 'full-access' });
   await host.next('configuration_changed', event => event.thread_id === primary
     && event.data.options.some(option => option.id === 'permission' && option.current === 'full-access'));
+  const materialTurn = async prompt => {
+    await host.request({ action: 'followup', thread_id: primary, prompt });
+    const event = await host.next(['turn_finished', 'session_error'], event => event.thread_id === primary);
+    assert.equal(event.kind, 'turn_finished', provider.errors.join('\n'));
+  };
+  const references = async () => JSON.parse(await readFile(settings, 'utf8')).workbench.research_projects[0].resources;
+  await materialTurn(materialSource);
+  assert.deepEqual(await references(), []);
+  assert(host.events.some(event => event.thread_id === primary && event.data?.content?.text?.includes('提炼待办')));
+  await materialTurn('PROJECT_MATERIAL_CONFIRM 整理资料并保存');
+  const savedNotes = await references();
+  assert.equal(savedNotes.length, 1);
+  assert.equal(savedNotes[0].revision, '1');
+  await materialTurn('PROJECT_MATERIAL_RETRY 重试同一份资料');
+  assert.deepEqual(await references(), savedNotes);
+  const storedNotes = JSON.parse(execFileSync('sqlite3', [join(temp, 'app-data/notebook/notebook.sqlite3'),
+    'SELECT json_group_array(json(document)) FROM revisions;'], { encoding: 'utf8' }));
+  assert.equal(storedNotes.length, 1);
+  assert.equal(storedNotes[0].content.content.filter(node => node.type === 'codeBlock')
+    .map(node => node.content[0].text).join(''), materialSource);
+  checks.push('Project intake asks before saving ambiguous text, preserves the exact earlier source, pins Notebook revision 1, and retries without duplication');
   await host.request({ action: 'followup', thread_id: primary, prompt: 'PROJECT_DELEGATE' });
   const completed = await until(snapshot, data => data.sessions.some(session => session.binding.label === 'Evidence check' && session.status === 'completed'), 'Delegated shell evidence');
   const child = completed.sessions.find(session => session.binding.label === 'Evidence check');
@@ -155,6 +187,7 @@ try {
   const before = await snapshot();
   assert.equal((await host.stop()).code, 0); host = launch(); await host.next('ready');
   const restored = await snapshot();
+  assert.deepEqual(await references(), savedNotes);
   assert.deepEqual(restored.sessions.map(session => [session.thread_id, session.binding]), before.sessions.map(session => [session.thread_id, session.binding]));
   assert(restored.sessions.every(session => !session.active));
   assert.equal(restored.sessions.find(session => session.thread_id === child.thread_id).status, 'completed');

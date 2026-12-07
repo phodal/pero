@@ -6,6 +6,7 @@ export const projectAgentPrompts = Object.freeze({
   delegate: 'PROJECT_DELEGATE', wait: 'PROJECT_WAIT', fail: 'PROJECT_FAIL',
   summary: 'PROJECT_SUMMARY', followup: 'PROJECT_FOLLOWUP',
 });
+export const materialSource = 'PROJECT_MATERIAL_SOURCE\n\n研究记录：保留原始观察。\nPR 示例 [#247](https://github.com/phodal/pero/pull/247) 与 [#300](https://github.com/phodal/pero/pull/300)。';
 const plain = message => typeof message?.content === 'string' ? message.content
   : (message?.content || []).filter(part => part.type === 'text').map(part => part.text).join('\n');
 function snapshotFromTool(text) {
@@ -27,7 +28,8 @@ export async function projectAgentProvider() {
       let raw = ''; for await (const chunk of request) raw += chunk;
       const body = JSON.parse(raw); calls.push(body);
       const messages = body.messages || [];
-      const userIndex = messages.findLastIndex(message => message.role === 'user');
+      const userIndex = messages.findLastIndex(message => message.role === 'user'
+        && !plain(message).startsWith('The permission mode changed'));
       const prompt = plain(messages[userIndex]);
       const invoked = marker => prompt.startsWith(marker);
       const tools = body.tools || [];
@@ -36,12 +38,32 @@ export async function projectAgentProvider() {
       const callTool = (name, args) => ({ tool_calls: [{ index: 0, id: `project-fixture-${calls.length}`,
         type: 'function', function: { name, arguments: JSON.stringify(args) } }] });
       let delta, finish = 'stop';
-      if (invoked('PROJECT_CHILD_FAIL')) {
+      if (prompt.includes('PROJECT_MATERIAL_SOURCE')) {
+        assert(messages.some(message => plain(message).includes('ask once how they want to use it')),
+          'The live primary prompt must describe ambiguous intake');
+        delta = { content: '要把这份内容整理并存入项目资料、提炼待办，还是用来讨论？' };
+      } else if (/PROJECT_MATERIAL_(CONFIRM|RETRY)/.test(prompt)) {
+        const note = tools.find(tool => /__project_materials_save_note$/.test(tool.function?.name));
+        assert(note, 'The primary must discover the project note write');
+        if (!toolAfterUser.length) {
+          delta = callTool(note.function.name, {
+            request_id: 'material-confirmation', sourceQuote: '保留原始观察',
+            draft: { title: '研究记录', sourceHeading: '原始资料', sections: [
+              { heading: '观察与待办', paragraphs: ['原文列出了两个 PR 示例，状态尚未核对。'] },
+            ] },
+          });
+          finish = 'tool_calls';
+        } else {
+          const receipt = toolAfterUser.map(plain).join('\n');
+          assert.match(receipt, /"status"\s*:\s*"saved"/);
+          assert.match(receipt, /pero-app-location:\/\/notebook\/main\/entry\/[a-f0-9]{32}\/revision\/1/);
+          delta = { content: 'PROJECT_MATERIAL_SAVED' };
+        }
+      } else if (invoked('PROJECT_CHILD_FAIL')) {
         response.writeHead(400, { 'Content-Type': 'application/json' });
         response.end(JSON.stringify({ error: { message: 'PROJECT_FIXTURE_EXPECTED_PROVIDER_FAILURE', type: 'invalid_request_error' } }));
         return;
-      }
-      if (invoked('PROJECT_CHILD_EVIDENCE') || invoked('PROJECT_FOLLOWUP') || invoked('PROJECT_CHILD_WAIT') || invoked('PROJECT_CHILD_READONLY')) {
+      } else if (invoked('PROJECT_CHILD_EVIDENCE') || invoked('PROJECT_FOLLOWUP') || invoked('PROJECT_CHILD_WAIT') || invoked('PROJECT_CHILD_READONLY')) {
         if (!toolAfterUser.length) {
           assert(tools.some(tool => tool.function?.name === 'shell'), 'Child must retain the real shell tool');
           const command = invoked('PROJECT_CHILD_READONLY')

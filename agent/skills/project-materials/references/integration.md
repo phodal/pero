@@ -1,12 +1,18 @@
 # Project material intake
 
+## Pasted text and selected text
+
+The primary Agent asks how to use material when the user provides it without a request. An explicit request to organize or save it calls `project_materials_save_note` with a stable request ID, a short exact quote, and a structured draft. Host finds the original message or selected text in the bound conversation. Notebook stores the draft and verbatim source in revision 1. The Project links that revision and receives its location and source digest.
+
+If the Notebook save succeeds but the association fails, the receipt says `association_pending` and still includes the saved revision link. Retry with the same draft and request ID. Notebook reuses the original revision, and Host retries the association. This path uses the project's existing local storage and Notebook's existing enable and environment settings.
+
 ## GitHub intake available in the Project Agent
 
 The primary Project Agent advertises `project_materials` under the existing `pero-project` MCP server. `ingest` accepts one public GitHub repository URL. `list` and `read` reopen captured materials in the current Project. `status` reads the Automation receipt in that Project. The server derives the Project from the authenticated primary conversation.
 
 Paper's public read transport observes the README at a resolved commit, a cited DOI or arXiv HTML page when available, and a documentation page linked by the repository. Project Materials stores the readable snapshots and the repository's typed links to their saved versions. This path captures the paper's HTML as project evidence. Paper's library and PDF acquisition remain separate actions.
 
-The intake automatically submits an exact-input Automation request after saving. Its Agent selects from passages cut out of the saved material, and the Host resolves the selected passage, stores the source digest and byte range, and proposes the assertion for human review. An invalid candidate stays in the run's rejected list. The same observed revision reuses its receipt. For future ingestion channels and Notebook synthesis, use the interface plan below.
+The intake automatically submits an exact-input Automation request after saving. Its Agent selects from passages cut out of the saved material, and the Host resolves the selected passage, stores the source digest and byte range, and proposes the assertion for human review. An invalid candidate stays in the run's rejected list. The same observed revision reuses its receipt.
 
 ## Interface plan
 
@@ -16,7 +22,6 @@ The Project Agent takes an explicit request such as “整理这个链接，放�
 | --- | --- | --- |
 | `resolve_source` | Read one selected chat input or URL. Return a source observation with exact identity or observed revision, accessible text and scope, an evidence locator, and a status such as metadata only or inaccessible. | Composer already snapshots selected text. Reuse Paper acquisition and reviewed Chrome captures. Add a Project Agent route for authorized GitHub object reads and public webpage captures, and route eligible Paper links to Paper. The GitHub task connector already ingests issues and ROADMAP for its own workflow. |
 | `save_source` and `list/read` | Save or reopen a source under its owner, with a stable reference and receipt carrying project association and exact revision or digest. Accept a Host-resolved observation. | Project Sources already saves and reads reviewed web excerpts. Paper owns its saved papers. Expose those paths through the bound Project, add a typed path for text and GitHub observations, and return the owner navigation link. A Paper that's already available should link to its saved revision. |
-| `save_note` | Optionally save a Notebook entry with citations to observed source revisions, then associate the saved entry and return its version link. Reuse the write receipt on retry. | Notebook creates and reads entries. Host already links a saved Notebook revision and refreshes Materials. Add the narrow Agent create-and-associate path, including source references and a receipt for a saved entry whose association still needs retry. |
 | `link_materials` | Save a source-to-source relation with both versioned endpoints and a supporting locator. Examples include a README that cites a paper or a project tutorial that documents a repository's method. | A project resource link currently associates one resource with a Project. It does not express a relationship between materials. Add this operation only for explicit, source-supported relations. Keep uncertain associations in the analysis or review results. |
 | `project_ontology.propose` | Propose a typed scientific relationship with evidence; return the assertion ID and review state. | The current tool reads linked PDF page ranges and stores reviewable assertions. Saved project materials use a source revision and byte range; the Host resolves and quotes that fragment. Text, issue, and Notebook intake still need their own locators. Keep the existing schema and review owner. |
 

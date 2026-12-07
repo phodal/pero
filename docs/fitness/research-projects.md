@@ -864,3 +864,19 @@ once a later snapshot aligns it while a page the person chose still wins.
 Electron and Native desktop acceptance of the page has not been run. The
 Data catalog does not expose a record count, so the page does not show one.
 The Native shell was not compiled here: it needs the patched GPUI Kit.
+
+### Project Agent text intake (2026-12-07)
+
+An isolated macOS Native Preview used the real DeepSeek provider with a
+Chinese sample brief containing 16 PR links. A bare paste returned a single
+Chinese question and made zero tool calls. A request prefixed with
+“整理资料” ran one `project_materials_save_note` call. Materials displayed
+the resulting Notebook and opened revision 1. A previous confirmed intake
+also reopened after restarting Native. SQL readback matched each saved
+original against its exact submitted chat text.
+
+The long brief retained its 16 underlined links at their positions in the
+message. The inline PR preview continues to use the existing status and
+navigation behavior for a standalone PR link. The inspection used the light
+Native window. The integration contract separately exercised replaying the
+same save request and retained one entry and one project reference.

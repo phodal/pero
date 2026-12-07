@@ -21,6 +21,15 @@ the ontology proposal with the original source digest and offsets. Review
 remains in the existing Ontology App. The [integration reference](../../agent/skills/project-materials/references/integration.md)
 records the implemented slice and the remaining intake modes.
 
+## Organize project text
+
+The primary Agent asks how to use pasted material when no intent is clear. On
+an explicit intake request, its annotated Project MCP write saves a Notebook
+revision with the structured draft and the verbatim conversation source. Host
+pins the revision in Materials and returns its link. Repeating a save request
+reuses the saved revision. Association failures return the Notebook location
+and permit the same request to complete the link after recovery.
+
 ## Project workspace and prompt composition — 2026-11-23
 
 The Workbench sidebar shows saved Projects by their existing catalog identity.
