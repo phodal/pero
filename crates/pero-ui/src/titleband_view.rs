@@ -452,7 +452,7 @@ impl Workbench {
             let label = self.t(if open { "sessions.hide_list" } else { "sessions.show_list" });
             keep_click(div()).flex_shrink_0().ml(px(pero_theme::SPACE_4)).child(
                 pero_theme::ghost_icon_button("sessions-list-toggle", pero_theme::Chrome::from_app(cx), cx)
-                    .icon(Icon::default().path("icons/layout-list.svg"))
+                    .icon(Icon::default().path("icons/message-circle.svg"))
                     .toggled(open)
                     .tooltip(label)
                     .accessibility_label(label)
