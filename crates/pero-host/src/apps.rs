@@ -170,6 +170,14 @@ impl Apps {
         let backend = store.resolve_with_progress(&name, &mut |_| {})?.backend.ok_or("Paper backend is unavailable")?;
         Ok((backend, record))
     }
+
+    pub(crate) fn notebook_project_access(&self) -> Result<pero_runtime::apps::BackendAccess, String> {
+        let mut guard = self.store.try_lock().map_err(|_| APP_PREPARING)?;
+        let store = guard.as_mut().map_err(|error| error.clone())?;
+        let name = AppName::try_from("notebook".to_owned())?;
+        store.require_grant(&name, "agent")?;
+        store.resolve_with_progress(&name, &mut |_| {})?.backend.ok_or("Notebook backend is unavailable".into())
+    }
     pub(crate) fn check_research(&self, record_id: &str) -> Result<serde_json::Value, String> {
         let (paper, data) = {
             let mut guard = self.store.lock().map_err(|error| error.to_string())?;

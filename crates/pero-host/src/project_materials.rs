@@ -1,4 +1,6 @@
-//! GitHub intake for a bound Project. Paper reads public sources; the profile saves them.
+//! Material intake for a bound Project. Each App owns the content it saves.
+pub(crate) mod note;
+
 use crate::{apps::Apps, project_ontology::saved_project, research_assets};
 use pero_contracts::{
     project_ontology::{self, Assertion, Evidence, EvidenceSource, Triple},
@@ -57,7 +59,12 @@ pub(crate) struct Intakes {
     receiver: Receiver<Completed>,
 }
 
-struct Completed {
+enum Completed {
+    Sources(CollectedSources),
+    Note(Result<note::SavedNote, String>, SyncSender<Result<serde_json::Value, String>>),
+}
+
+struct CollectedSources {
     project: String,
     agent: String,
     workspace: PathBuf,
@@ -83,13 +90,20 @@ impl Intakes {
         let sender = self.sender.clone();
         std::thread::spawn(move || {
             let result = collect(&apps, &project, &url);
-            let _ = sender.send(Completed {
+            let _ = sender.send(Completed::Sources(CollectedSources {
                 project,
                 agent,
                 workspace,
                 result,
                 reply,
-            });
+            }));
+        });
+    }
+
+    pub fn save_note(&self, apps: Apps, request: note::SaveNote, reply: SyncSender<Result<serde_json::Value, String>>) {
+        let sender = self.sender.clone();
+        std::thread::spawn(move || {
+            let _ = sender.send(Completed::Note(request.save(&apps), reply));
         });
     }
 
@@ -99,6 +113,13 @@ impl Intakes {
         agents: &crate::agents::Manager,
     ) {
         while let Ok(completed) = self.receiver.try_recv() {
+            let completed = match completed {
+                Completed::Sources(collected) => collected,
+                Completed::Note(saved, reply) => {
+                    let _ = reply.send(saved.map(note::SavedNote::associate));
+                    continue;
+                }
+            };
             let result = completed.result.map(|(materials, gaps)| {
                 let input = MaterialInput(
                     materials

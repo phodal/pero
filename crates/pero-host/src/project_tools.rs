@@ -29,6 +29,7 @@ pub(crate) enum Action {
     IngestMaterials { url: String },
     ListMaterials {},
     ReadMaterial { id: pero_contracts::project_source::ProjectSourceId },
+    SaveNote { #[serde(rename = "sourceQuote")] source_quote: String, draft: crate::project_materials::note::NoteDraft },
     MaterialRun { id: String },
     Delegate {#[serde(default)] agent_id: Option<String>, title: String, prompt: String},
     Followup {thread_id: String, prompt: String},
@@ -38,7 +39,7 @@ impl Action {
     pub fn command(self, primary: &str, default_agent: &str) -> Option<ProjectAgentAction> {
         match self {
             Self::List {} | Self::Ontology { .. } | Self::IngestMaterials { .. } | Self::ListMaterials {}
-            | Self::ReadMaterial { .. } | Self::MaterialRun { .. } => None,
+            | Self::ReadMaterial { .. } | Self::MaterialRun { .. } | Self::SaveNote { .. } => None,
             Self::Delegate {agent_id, title, prompt} => Some(ProjectAgentAction::Delegate {
                 thread_id: primary.into(), agent_id: agent_id.unwrap_or_else(|| default_agent.into()), title, prompt,
             }),
@@ -112,7 +113,27 @@ pub(crate) fn serve(address: &str, token: &str, thread: &str) -> io::Result<()> 
             Some("initialize") => Ok(json!({"protocolVersion": input["params"]["protocolVersion"].as_str().unwrap_or("2024-11-05"),
                 "capabilities":{"tools":{}},"serverInfo":{"name":"pero-project","version":"1"}})),
             Some("ping") => Ok(json!({})),
-            Some("tools/list") => Ok(json!({"tools":[{
+            Some("tools/list") => {
+                let save_note = json!({
+                "name":"project_materials_save_note",
+                "description":"Organize pasted text or selected text attachments into a Notebook in the current Project Materials. Use after the user asks to organize or save the material. Host retains the matched original verbatim. Return the pinned Notebook link and report whether the Project association succeeded. If association_pending, reuse the same request_id and draft to retry the link.",
+                "annotations":{"readOnlyHint":false,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false},
+                "inputSchema":{"type":"object","additionalProperties":false,"required":["request_id","sourceQuote","draft"],"properties":{
+                    "request_id":{"type":"string","minLength":1,"maxLength":128,"description":"Stable request identity for this draft. Retry it with the same parameters."},
+                    "sourceQuote":{"type":"string","minLength":1,"maxLength":200,"description":"A distinctive exact phrase from the user message or selected text attachment to preserve. Can match an earlier message when the user confirms."},
+                    "draft":{"type":"object","additionalProperties":false,"required":["title","sections","sourceHeading"],"properties":{
+                        "title":{"type":"string","minLength":1,"maxLength":200},
+                        "sourceHeading":{"type":"string","minLength":1,"maxLength":200,"description":"Heading for the verbatim original, in the user's language."},
+                        "sections":{"type":"array","minItems":1,"maxItems":24,"items":{
+                            "type":"object","additionalProperties":false,"required":["heading","paragraphs"],"properties":{
+                                "heading":{"type":"string","minLength":1,"maxLength":200},
+                                "paragraphs":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","minLength":1,"maxLength":32768}}
+                            }
+                        }}
+                    }}
+                }}
+                });
+                Ok(json!({"tools":[{
                 "name":"project_work",
                 "description":"Delegate bounded work to a separate Agent conversation in this Project; list original session states and evidence, append instructions to a child, or request cancellation. Only the Project's primary Agent has this tool. Delegated work runs asynchronously in a retained isolated workspace. A completed turn is execution evidence, not verification. Use list to inspect results and cite the exact thread_id in your summary. Do not repeatedly poll or claim success before terminal evidence. Child changes remain in their workspace; no automatic merge.",
                 "inputSchema":{"type":"object","additionalProperties":false,"required":["action"],"properties":{
@@ -139,11 +160,19 @@ pub(crate) fn serve(address: &str, token: &str, thread: &str) -> io::Result<()> 
                     "url":{"type":"string","description":"A user-selected public https://github.com/OWNER/REPO URL for ingest"},
                     "id":{"type":"string","description":"A saved material ID for read, or the Automation request ID for status"}
                 }}
-            }]})),
-            Some("tools/call") if matches!(input["params"]["name"].as_str(), Some("project_work" | "project_ontology" | "project_materials")) => {
-                let args = input["params"]["arguments"].clone();
+            }, save_note]}))
+            },
+            Some("tools/call") if matches!(input["params"]["name"].as_str(), Some("project_work" | "project_ontology" | "project_materials" | "project_materials_save_note")) => {
+                let mut args = input["params"]["arguments"].clone();
                 let outcome = match input["params"]["name"].as_str() {
                     Some("project_ontology") => forward(address, token, thread, json!({"action":"ontology","request":args})),
+                    Some("project_materials_save_note") => match args.as_object_mut() {
+                        Some(fields) if fields.get("request_id").is_some_and(Value::is_string) => {
+                            fields.insert("action".into(), json!("save_note"));
+                            forward(address, token, thread, args)
+                        }
+                        _ => Err("A stable request_id is required to save the project note".into()),
+                    },
                     Some("project_materials") => {
                         #[derive(Deserialize)]
                         #[serde(tag="operation", rename_all="snake_case", deny_unknown_fields)]

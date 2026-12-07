@@ -74,6 +74,23 @@ impl Manager {
                 Ok(primary) => primary,
                 Err(error) => { let _ = call.reply.send(Err(error)); continue; }
             };
+            if let crate::project_tools::Action::SaveNote { source_quote, draft } = call.action {
+                use crate::project_materials::note;
+                let request = (|| {
+                    let apps = self.apps.clone().ok_or("Notebook services are unavailable")?;
+                    let settings = self.settings_path.clone().ok_or("Project needs a persistent Host profile")?;
+                    let source = note::source(self.history.lock().unwrap().events(), &call.thread_id, &source_quote)?;
+                    Ok::<_, String>((apps, note::SaveNote {
+                        settings, project: primary.binding.project_id, thread: call.thread_id,
+                        request_id: call.request_id, source, draft,
+                    }))
+                })();
+                match request {
+                    Ok((apps, request)) => intakes.save_note(apps, request, call.reply),
+                    Err(error) => { let _ = call.reply.send(Err(error)); }
+                }
+                continue;
+            }
             match &call.action {
                 crate::project_tools::Action::IngestMaterials { url } => {
                     match (self.apps.clone(), self.project_home(&primary.binding.project_id)) {
@@ -98,7 +115,13 @@ impl Manager {
                         match &call.action {
                             crate::project_tools::Action::ReadMaterial { id } =>
                                 store.read(&project, id).map(|source| json!({"source":source})),
-                            _ => store.list(&project).map(|sources| json!({"sources":sources})),
+                            _ => store.list(&project).map(|sources| {
+                                let notebooks = project.resources.iter().filter_map(|reference| {
+                                    let location = reference.notebook_revision_location()?;
+                                    Some(json!({"entryId":reference.id,"revision":reference.revision,"location":location}))
+                                }).collect::<Vec<_>>();
+                                json!({"sources":sources,"notebooks":notebooks})
+                            }),
                         }.map_err(|error| error.to_string())
                     })();
                     let _ = call.reply.send(result);

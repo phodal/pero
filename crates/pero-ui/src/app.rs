@@ -649,7 +649,11 @@ impl Workbench {
         }
         if event.kind == "project_materials_saved" {
             if self.saved_research_project().is_some_and(|project| project.id == event.text) {
-                self.refresh_project_web_sources(cx);
+                if event.data["app"] == "notebook" {
+                    self.refresh_project_resources(cx);
+                } else {
+                    self.refresh_project_web_sources(cx);
+                }
             }
             return;
         }
