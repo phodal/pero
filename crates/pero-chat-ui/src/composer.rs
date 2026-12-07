@@ -182,6 +182,7 @@ impl ChatPanel {
                             | ContextKind::Directory
                             | ContextKind::Selection
                     );
+                    let label = file.label.clone();
                     div()
                         .min_w_0()
                         .max_w_full()
@@ -196,7 +197,8 @@ impl ChatPanel {
                                 .min_w_0()
                                 .disabled(starting && !can_open)
                                 .icon(Icon::default().path(Self::context_kind_icon(file.kind)))
-                                .label(file.label.clone())
+                                .label(crate::conversation::context_chip_label(&label))
+                                .accessibility_label(label)
                                 .tooltip(if can_open {
                                     format!("{}\n{}", file.label, file.source)
                                 } else {

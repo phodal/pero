@@ -189,7 +189,7 @@ impl ComposerDraft {
 
     pub(crate) fn reference_token(reference: &pero_contracts::context::ContextReference) -> gpui_kit::component::input::InlineToken {
         gpui_kit::component::input::InlineToken::new(reference.id.clone(), format!("@{}", reference.label.replace(['\n', '\r', '\t'], " ")))
-            .with_label(reference.label.clone())
+            .with_label(context_chip_label(&reference.label))
     }
     pub(crate) fn admit_contexts(
         &self,
@@ -263,6 +263,30 @@ impl ComposerDraft {
         self.references.extend(tail.references);
         self
     }
+}
+
+/// Columns of a context chip. A paper title is often a sentence; past this the
+/// visible name is cut. The reference and the `@` text keep the full name.
+const CONTEXT_CHIP_COLUMNS: usize = 32;
+
+/// The label the chip is measured with. Short names stay intact. Whitespace
+/// becomes one line so a title cannot wrap the composer open.
+pub(crate) fn context_chip_label(label: &str) -> String {
+    let flat = label.split_whitespace().collect::<Vec<_>>().join(" ");
+    if flat.is_empty() {
+        return label.to_string();
+    }
+    let mut columns = 0usize;
+    for (index, ch) in flat.char_indices() {
+        let width = if ch.is_ascii() { 1 } else { 2 };
+        if columns + width > CONTEXT_CHIP_COLUMNS {
+            let mut shown = flat[..index].trim_end().to_string();
+            shown.push('…');
+            return shown;
+        }
+        columns += width;
+    }
+    flat
 }
 
 #[derive(Clone, Serialize)]
@@ -776,6 +800,20 @@ mod composer_draft_tests {
             id: id.into(), kind: ContextKind::File, label: id.into(), source: id.into(),
             content: ContextContent::Text { text: "x".repeat(size) },
         }
+    }
+
+    #[test]
+    fn a_paper_title_is_shortened_before_the_chip_is_measured() {
+        let title = "Language Models Need Sleep: Learning to Self-Modify and Consolidate Memories";
+        let reference = ContextReference { label: title.into(), ..file("paper", 1) };
+        let token = ComposerDraft::reference_token(&reference);
+        assert_eq!(token.text().as_ref(), format!("@{title}"));
+        assert_eq!(token.label().as_ref(), "Language Models Need Sleep: Lear…");
+        assert_eq!(super::context_chip_label("main.rs"), "main.rs");
+        assert_eq!(super::context_chip_label("论文\n标题"), "论文 标题");
+        let wide = "汉语标题".repeat(20);
+        let shown = super::context_chip_label(&wide);
+        assert_eq!(shown, format!("{}…", "汉语标题".repeat(4)));
     }
 
     #[test]
