@@ -105,6 +105,8 @@ pub(crate) enum Action {
     OpenChat,
     /// New, float, fullscreen and close for the docked conversation, behind one menu.
     ChatMenu { float: bool, fullscreen: bool },
+    /// Collapse the dock from the resources column. The App page covers the main band.
+    CloseChat,
     Retry,
     App {
         id: String,
@@ -162,6 +164,11 @@ pub(crate) fn project(columns: &WorkbenchColumns) -> Titleband {
             && (!columns.main.run_desktop || matches!(columns.main.chat, ChatControls::Docked { .. }))
         {
             rightmost.actions.push(Action::RightPanel);
+        }
+        // The resources column is the visible chrome once an App page covers the
+        // main band. The dock's close stays reachable there.
+        if columns.resources.is_some() && matches!(columns.main.chat, ChatControls::Docked { .. }) {
+            rightmost.actions.push(Action::CloseChat);
         }
     }
     Titleband { segments }
@@ -387,6 +394,21 @@ mod tests {
         assert_eq!(
             web.segment(ColumnKind::Main).unwrap().primary,
             Primary::Address
+        );
+        let docked_resources = project(&columns(
+            MainColumn {
+                chat: ChatControls::Docked { overlay: true },
+                resource_launcher: true,
+                ..main(MainFocus::Tabs, None)
+            },
+            Some(ResourcesColumn { width: 420., primary: ResourcePrimary::Launcher }),
+        ));
+        assert!(docked_resources.segment(ColumnKind::Main).unwrap().actions.contains(
+            &Action::ChatMenu { float: true, fullscreen: false },
+        ));
+        assert_eq!(
+            docked_resources.segment(ColumnKind::Resources).unwrap().actions,
+            vec![Action::ResourceToolbar, Action::RightPanel, Action::CloseChat],
         );
     }
 }

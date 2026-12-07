@@ -634,6 +634,13 @@ impl Workbench {
                         .into_any_element(),
                 ),
                 Action::ChatMenu { float, fullscreen } => painted.push(self.titleband_chat_actions(*float, *fullscreen, cx)),
+                Action::CloseChat => painted.push(self.dock_button(
+                    "resources-chat-close",
+                    UiIcon::X,
+                    "chat.close_panel",
+                    |this, _, cx| this.set_chat_dock(false, cx),
+                    cx,
+                )),
                 Action::App { id, label, icon } => {
                     let element_id = SharedString::from(format!("titleband-app-{id}"));
                     let id_owned = id.clone();
