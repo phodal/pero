@@ -14,6 +14,8 @@ import type { DriverOperation, TabAction } from '../../../clients/electron/src/m
 import type { SidebarRequest } from '../../../clients/electron/src/main/browser-use/chrome-sidebar.ts';
 
 import { readVisiblePage } from './collector-capture.js';
+import { defaultProject, projectDestinationKey, quickDraftKey, quickFeedback, quickMenu, quickSource,
+  registerQuickMenu, setDefaultProject, type ProjectDestination, type QuickSource } from './project-bookmark-menu.ts';
 
 type ChromeTab = { id?: number; windowId?: number; active?: boolean; incognito?: boolean; url?: string; pendingUrl?: string; title?: string };
 type TabHandle = { id: string; tabId: number; revision: number; attachment?: Promise<void>; accessibility?: ChromiumAccessibility;
@@ -23,6 +25,7 @@ type Command = { kind: 'inspect' | 'inspectCloud' } | { kind: 'run'; tab: string
   { kind: 'manage'; tab: string; action: TabAction };
 type Peer = { socket: WebSocket; state: 'connecting' | 'paired'; label: string; timer?: number;
   lastPong: number; lastId: number; running: Set<string | number>; tabs: Map<number, TabHandle>;
+  sidebarHandoff: boolean; completePair?: (error?: string) => void;
   handedOff: Set<number>;
   sidebar: Map<string, (reply: {value?: unknown; error?: string}) => void>;
   capture?: { key: string; tabId: number; url: string; revision: number;
@@ -34,17 +37,23 @@ function invalidateCdp(handle?: TabHandle) {
   handle?.cdpChildren?.invalidate();
 }
 
-void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
-chrome.runtime.onInstalled.addListener(() => {
-  chrome.contextMenus.create({ id: 'add-to-pero', title: '添加到 Pero', contexts: ['page', 'selection'],
-    documentUrlPatterns: ['http://*/*', 'https://*/*'] });
-});
-chrome.contextMenus.onClicked.addListener((info, tab) => {
-  if (info.menuItemId !== 'add-to-pero' || !tab?.id || !webTab(tab)) return;
-  const scope = info.selectionText ? 'selection' : 'page';
-  const path = `collector.html#tab=${tab.id}&scope=${scope}`;
-  void chrome.windows.create({ url: chrome.runtime.getURL(path), type: 'popup', width: 540, height: 780 });
-});
+void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false });
+chrome.runtime.onInstalled.addListener(() => void registerQuickMenu().catch(console.warn));
+chrome.contextMenus.onClicked.addListener((info, tab) => void saveFromMenu(info, tab));
+
+async function saveFromMenu(info: chrome.contextMenus.OnClickData, tab?: chrome.tabs.Tab) {
+  if (info.menuItemId !== quickMenu || tab?.id === undefined) return;
+  const tabId = tab.id;
+  try {
+    await runCollectorRequest(async () => {
+      const source = quickSource(tab, info);
+      await chrome.storage.session.set({ [quickDraftKey(tabId)]: source });
+      await saveQuickSource(tabId, source);
+    });
+  } catch (error) {
+    await quickFeedback(tabId, `${(error as Error).message} Open Pero to continue.`, false);
+  }
+}
 
 let peer: Peer | undefined;
 let failure: string | undefined;
@@ -53,6 +62,7 @@ const pendingKey = 'pendingProjectSourceSave';
 type CollectRequest = Extract<SidebarRequest, { kind: 'collect' }>;
 type PendingProjectSourceSave = {
   sessionId: string;
+  quickTabId?: number;
   request: CollectRequest & { project: NonNullable<CollectRequest['project']> };
 };
 
@@ -93,15 +103,78 @@ function sidebarReply(connection: Peer, sessionId: string | undefined, request: 
   });
 }
 
-async function release(connection: Peer, reason?: string) {
+async function quickProjects() {
+  const connection = peer;
+  if (connection?.state !== 'paired')
+    throw new Error('Pair Chrome in Pero Settings → Browser Use to save.');
+  const { sessionId, projectCollector } = await sidebarReply(connection, undefined, { kind: 'snapshot' }) as
+    { sessionId: string; projectCollector?: boolean };
+  if (!projectCollector) throw new Error('Project collection is unavailable for this Pero connection.');
+  const { projects } = await sidebarReply(connection, sessionId, { kind: 'collectorTargets' }) as
+    { projects: ProjectDestination[] };
+  return { connection, sessionId, projects };
+}
+
+async function submitProjectSource(connection: Peer, sessionId: string, request: PendingProjectSourceSave['request'], quickTabId?: number) {
+  if (!sessionId) throw new Error('Pair the conversation before saving to a Project.');
+  if (await pendingSourceSave()) throw new Error('Resolve the pending Project save first.');
+  await chrome.storage.session.set({ [pendingKey]: { sessionId, request, quickTabId } });
+  return sidebarReply(connection, sessionId, request);
+}
+
+async function clearPendingSource(pending: Pick<PendingProjectSourceSave, 'request' | 'quickTabId'>) {
+  const keys = [pendingKey];
+  if (pending.quickTabId !== undefined) {
+    const key = quickDraftKey(pending.quickTabId);
+    const draft: QuickSource | undefined = (await chrome.storage.session.get(key))[key];
+    if (draft?.key === pending.request.project.captureId) keys.push(key);
+  }
+  await chrome.storage.session.remove(keys);
+}
+
+async function confirmQuickSource(tabId: number, pending: Pick<PendingProjectSourceSave, 'request' | 'quickTabId'>,
+  reply: unknown, title: string) {
+  const { captureId, id: projectId } = pending.request.project;
+  const receipt = reply as { projectId?: string; sourceReceipt?: { id?: string } } | undefined;
+  if (receipt?.projectId !== projectId || receipt.sourceReceipt?.id !== captureId)
+    throw new Error('Pero did not confirm this Project save.');
+  await clearPendingSource(pending);
+  const message = `Saved to ${title}`;
+  await quickFeedback(tabId, message, true);
+  return message;
+}
+
+async function saveQuickSource(tabId: number, source: QuickSource) {
+  const { connection, sessionId, projects } = await quickProjects();
+  const project = await defaultProject(projects);
+  if (!project) throw new Error('Choose a default Project.');
+  const { key, url, title, content, scope, truncated, capturedAt } = source;
+  const shared = project.target && { origin: project.target.origin, accountId: project.target.accountId };
+  const request = { kind: 'collect' as const, url, title, content, reason: '', question: '',
+    project: { id: project.id, captureId: key, scope, truncated, capturedAt, shared } };
+  const reply = await submitProjectSource(connection, sessionId, request, tabId);
+  const message = await confirmQuickSource(tabId, { request, quickTabId: tabId }, reply, project.title);
+  await setDefaultProject(project).catch(console.warn);
+  return message;
+}
+
+async function runCollectorRequest<T>(run: () => Promise<T>) {
+  if (collectorBusy) throw new Error('Collector is processing another request.');
+  collectorBusy = true;
+  try { return await run(); }
+  finally { collectorBusy = false; }
+}
+
+async function release(connection: Peer, reason?: string, announce = true) {
   if (peer !== connection) return;
   peer = undefined;
+  connection.completePair?.(reason || 'The Pero Relay disconnected.');
   for (const finish of connection.sidebar.values()) finish({ error: 'The paired conversation disconnected.' });
   connection.sidebar.clear();
   failure = reason;
   clearInterval(connection.timer);
   connection.socket.close();
-  publish();
+  if (announce) publish();
   for (const handle of connection.tabs.values()) invalidateCdp(handle);
   await Promise.allSettled([...connection.tabs.values()].flatMap(({ tabId, attachment }) =>
     attachment ? [attachment.then(() => chrome.debugger.detach({ tabId }))] : []));
@@ -386,12 +459,12 @@ async function run(connection: Peer, command: Command) {
   throw new Error('This action is unavailable in the Pero Chrome extension.');
 }
 
-function connect(code: string) {
+function connect(code: string, completePair?: Peer['completePair']) {
   if (peer) throw new Error('Disconnect the current Pero session first.');
   const pairing = parseRelayPairing(code.trim());
   const socket = new WebSocket(pairing.baseUrl.replace('http:', 'ws:') + RELAY_PATH);
   const connection: Peer = { socket, state: 'connecting', label: pairing.label, lastPong: Date.now(), lastId: 0, running: new Set(),
-    tabs: new Map(), handedOff: new Set(), sidebar: new Map() };
+    tabs: new Map(), handedOff: new Set(), sidebar: new Map(), sidebarHandoff: pairing.sidebarHandoff === true, completePair };
   peer = connection;
   failure = undefined;
   publish();
@@ -399,7 +472,8 @@ function connect(code: string) {
     ...(pairing.parallel === true && { parallel: true }), ...(pairing.cdpNetwork === true && { cdpNetwork: true }),
     ...(pairing.cdpTargets === true && { cdpTargets: true }), ...(pairing.cdpTargetTree === true && { cdpTargetTree: true }),
     ...(pairing.cdpTargetNetwork === true && { cdpTargetNetwork: true }),
-    ...(pairing.cdpTargetEvents === true && { cdpTargetEvents: true }) });
+    ...(pairing.cdpTargetEvents === true && { cdpTargetEvents: true }),
+    ...(connection.sidebarHandoff && { sidebarHandoff: true }) });
   socket.onclose = event => void release(connection, event.reason || 'The Pero Relay disconnected.');
   socket.onerror = () => void release(connection, 'Could not connect to Pero. Check the pairing code.');
   connection.timer = setInterval(() => {
@@ -417,7 +491,21 @@ function connect(code: string) {
         throw new Error('Invalid Pero Relay frame.');
       const message = JSON.parse(event.data);
       if (message.type === 'sidebarReply') {
-        connection.sidebar.get(message.id)?.(message);
+        const finish = connection.sidebar.get(message.id);
+        if (!finish) return;
+        if (!message.handoff) {
+          finish(message);
+          return;
+        }
+        connection.sidebar.delete(message.id);
+        await release(connection, undefined, false);
+        try {
+          connect(message.handoff, error => finish(error ? { error } : message));
+        } catch (error) {
+          failure = (error as Error).message;
+          publish();
+          finish({ error: failure });
+        }
         return;
       }
       if (message.type === 'pong') { connection.lastPong = Date.now(); return; }
@@ -434,6 +522,8 @@ function connect(code: string) {
         connection.state = 'paired';
         connection.label = message.label;
         connection.lastPong = Date.now();
+        connection.completePair?.();
+        connection.completePair = undefined;
         publish();
         return;
       }
@@ -479,6 +569,7 @@ chrome.tabs.onUpdated.addListener((tabId: number, change: { url?: string }) => {
   if (change.url) invalidateDocument(tabId);
 });
 chrome.tabs.onRemoved.addListener((tabId: number) => {
+  void chrome.storage.session.remove(quickDraftKey(tabId)).catch(console.warn);
   invalidateCdp(peer?.tabs.get(tabId));
   peer?.tabs.delete(tabId);
   peer?.handedOff.delete(tabId);
@@ -520,24 +611,94 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   const source = sender.url?.split('#', 1)[0];
   if (sender.id !== chrome.runtime.id) return false;
   const panel = source === chrome.runtime.getURL('sidepanel.html'), collector = source === chrome.runtime.getURL('collector.html');
-  if (!panel && !collector && source !== chrome.runtime.getURL('relay.html')) return false;
+  const toolbar = source === chrome.runtime.getURL('toolbar.html');
+  const relayPage = source === chrome.runtime.getURL('relay.html');
+  if (!panel && !collector && !toolbar && !relayPage) return false;
   const handle = async () => {
+    if (toolbar) {
+      const tabId = message.tabId;
+      if (!Number.isInteger(tabId)) throw new Error('Select a Chrome tab.');
+      const key = quickDraftKey(tabId);
+      const draft: QuickSource | undefined = (await chrome.storage.session.get(key))[key];
+      const pending = await pendingSourceSave();
+      if (message.type === 'quickState') {
+        const view = { draftScope: draft?.scope, draftTitle: draft?.title, pendingTitle: pending?.request.title,
+          pendingId: pending?.request.project.captureId };
+        try {
+          const { projects } = await quickProjects();
+          const project = await defaultProject(projects);
+          return { ...view, projects: projects.map(project => ({ key: projectDestinationKey(project),
+            label: project.target ? `Shared · ${project.title}` : project.title })),
+            defaultProject: project && projectDestinationKey(project) };
+        } catch (error) {
+          return { ...view, error: (error as Error).message };
+        }
+      }
+      if (message.type === 'quickRecover' || message.type === 'quickDiscard') {
+        if (!pending || message.key !== pending.request.project.captureId)
+          throw new Error('The pending save changed. Check the current item.');
+        if (message.type === 'quickDiscard') {
+          await clearPendingSource(pending);
+          return;
+        }
+        const { connection, sessionId, projects } = await quickProjects();
+        if (pending.sessionId !== sessionId) throw new Error('Pair the original conversation to recover this save.');
+        const { id, shared } = pending.request.project;
+        const key = projectDestinationKey({ id, target: shared });
+        const title = projects.find(project => projectDestinationKey(project) === key)?.title ?? id;
+        return confirmQuickSource(tabId, pending, await sidebarReply(connection, sessionId, pending.request), title);
+      }
+      if (message.type === 'quickDefault') {
+        const { projects } = await quickProjects();
+        const project = projects.find(project => projectDestinationKey(project) === message.project);
+        if (!project) throw new Error('That Project is unavailable.');
+        await setDefaultProject(project);
+        return;
+      }
+      if (message.type === 'quickSave') {
+        const source = draft ?? quickSource(await chrome.tabs.get(tabId));
+        return saveQuickSource(tabId, source);
+      }
+      throw new Error('Unknown Pero toolbar action.');
+    }
     if (message.type === 'status') return status();
+    if ((panel || relayPage) && message.type === 'pair') {
+      const tabId = relayPage && message.closeOnConnect === true ? sender.tab?.id : undefined;
+      connect(message.code, tabId === undefined ? undefined : error => {
+        if (error) return;
+        void chrome.tabs.get(tabId).then(tab => {
+          if (tab.url === source && (!tab.pendingUrl || tab.pendingUrl === source)) return chrome.tabs.remove(tabId);
+        }).catch(console.warn);
+      });
+      return status();
+    }
+    if ((panel || relayPage) && message.type === 'stop') {
+      if (peer) {
+        const connection = peer;
+        try { if (connection.socket.readyState === WebSocket.OPEN) send(connection, { type: 'revoke' }); }
+        finally { await release(connection); }
+      }
+      return status();
+    }
     if (collector && ['collectorPending', 'collectorForget'].includes(message.type)) {
       const pending = await pendingSourceSave();
       if (!pending) return null;
       const { captureId: id, id: projectId, shared } = pending.request.project;
       if (message.type === 'collectorForget') {
         if (id !== message.key) throw new Error('The pending save changed. Reopen Collector.');
-        await chrome.storage.session.remove(pendingKey);
+        await clearPendingSource(pending);
         return null;
       }
       return { id, projectId, shared: !!shared, title: pending.request.title };
     }
     if (panel || collector) {
       const connection = peer;
-      if (connection?.state !== 'paired') throw new Error('Write a draft here. To send it, pair from Pero → Settings → Browser Use.');
+      if (connection?.state !== 'paired') throw new Error(collector
+        ? 'Pair Chrome from Pero → Settings → Browser Use before collecting a source.'
+        : 'Write a draft here. To send it, pair from Pero → Settings → Browser Use.');
       let request = message.request;
+      if (panel && ['create', 'select'].includes(request?.kind) && !connection.sidebarHandoff)
+        throw new Error('Update Pero Desktop to switch conversations in the Chrome sidebar.');
       if (collector && message.type === 'collectorRecover') {
         const pending = await pendingSourceSave();
         if (!pending || pending.request.project.captureId !== message.key)
@@ -589,36 +750,17 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
           id: projectId, captureId: captured.key, scope: captured.scope,
           truncated: captured.truncated, capturedAt: captured.capturedAt, shared: sharedProject,
         } : undefined };
-        if (request.project) {
-          if (typeof message.sessionId !== 'string' || !message.sessionId)
-            throw new Error('Pair the conversation before saving to a Project.');
-          const pending: PendingProjectSourceSave = { sessionId: message.sessionId, request };
-          await chrome.storage.session.set({ [pendingKey]: pending });
-        }
+        if (request.project) return submitProjectSource(connection, message.sessionId, request);
       } else if (collector ? !['snapshot', 'collectorTargets'].includes(request?.kind)
           : ['collect', 'collectorTargets'].includes(request?.kind)) throw new Error('Unsupported sidebar operation.');
       return sidebarReply(connection, message.sessionId, request);
     }
-    if (message.type === 'pair') { connect(message.code); return status(); }
-    if (message.type === 'stop') {
-      if (peer) {
-        const connection = peer;
-        try { if (connection.socket.readyState === WebSocket.OPEN) send(connection, { type: 'revoke' }); }
-        finally { await release(connection); }
-      }
-      return status();
-    }
     throw new Error('Unknown Pero Relay action.');
   };
-  const collect = collector && (['capture', 'collectorRecover', 'collectorForget'].includes(message.type) ||
-    message.type === 'sidebar' && message.request?.kind === 'collect');
-  const runRequest = async () => {
-    if (!collect) return handle();
-    if (collectorBusy) throw new Error('Collector is processing another request.');
-    collectorBusy = true;
-    try { return await handle(); }
-    finally { collectorBusy = false; }
-  };
-  void runRequest().then(value => respond({ ok: true, value }), error => respond({ ok: false, error: error.message }));
+  const collect = (toolbar && message.type !== 'quickState') || collector &&
+    (['capture', 'collectorRecover', 'collectorForget'].includes(message.type) ||
+      message.type === 'sidebar' && message.request?.kind === 'collect');
+  void (collect ? runCollectorRequest(handle) : handle()).then(value => respond({ ok: true, value }),
+    error => respond({ ok: false, error: error.message }));
   return true;
 });

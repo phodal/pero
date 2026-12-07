@@ -18,10 +18,12 @@ export const sidebarRequest = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('model'), id: z.string().min(1) }),
   z.strictObject({ kind: z.literal('submit'), text: z.string().max(64000), contexts: z.array(image).max(4) }),
   z.strictObject({ kind: z.literal('collect'), url: z.string().max(4096), title: z.string().trim().min(1).max(512),
-    content: z.string().trim().min(1).max(200000), reason: z.string().max(2048), question: z.string().max(2048),
+    content: z.string().trim().max(200000), reason: z.string().max(2048), question: z.string().max(2048),
     project: z.strictObject({ id: z.string().min(1).max(128), captureId: z.uuid(),
-      scope: z.enum(['page', 'selection']), truncated: z.boolean(), capturedAt: z.number().int().positive().safe(),
+      scope: z.enum(['page', 'selection', 'bookmark']), truncated: z.boolean(), capturedAt: z.number().int().positive().safe(),
       shared: z.strictObject({ origin: z.string().max(2048), accountId: z.string().min(1).max(128) }).optional() }).optional(),
+  }).refine(request => request.content.length > 0 || request.project?.scope === 'bookmark', {
+    message: 'Enter source text or save a bookmark to a Project.',
   }),
 ]);
 export type SidebarRequest = z.infer<typeof sidebarRequest>;

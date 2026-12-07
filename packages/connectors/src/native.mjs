@@ -204,7 +204,7 @@ input.on('line', line => {
           .then(() => ({ ok: true, folder: join(homedir(), '.pero', 'chrome-extension') }),
             error => ({ ok: false, message: error.message }))
       : relay && request?.operation === 'chrome-relay-pair'
-        ? relay.pairing(request.label, request.thread).then(code => ({ ok: true, code, url: `chrome-extension://${EXTENSION_ID}/relay.html#${new URLSearchParams({ pair: code })}` }),
+        ? relay.pairing(request.label, request.thread).then(code => ({ ok: true, code, url: `chrome-extension://${EXTENSION_ID}/relay.html#${new URLSearchParams({ pair: code, close: '1' })}` }),
           error => ({ ok: false, message: error.message }))
       : relay && request?.operation === 'chrome-relay-status'
         ? appUse.authority.selectedOrdinaryConversation().then(thread => thread && thread === request.thread

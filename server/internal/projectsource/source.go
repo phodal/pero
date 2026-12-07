@@ -1,4 +1,4 @@
-// Package projectsource owns the reviewed text and identity shared by project members.
+// Package projectsource owns reviewed web sources and their shared identity.
 package projectsource
 
 import (
@@ -25,16 +25,24 @@ func ParseCaptureID(value string) (CaptureID, bool) {
 
 func ValidProjectID(value string) bool { return projectID.MatchString(value) }
 
+type CaptureScope string
+
+const (
+	Page      CaptureScope = "page"
+	Selection CaptureScope = "selection"
+	Bookmark  CaptureScope = "bookmark"
+)
+
 type Draft struct {
-	ID         string `json:"id"`
-	URL        string `json:"url"`
-	Title      string `json:"title"`
-	Content    string `json:"content"`
-	Reason     string `json:"reason"`
-	Question   string `json:"question"`
-	Scope      string `json:"scope"`
-	Truncated  bool   `json:"truncated"`
-	CapturedAt uint64 `json:"capturedAt"`
+	ID         string       `json:"id"`
+	URL        string       `json:"url"`
+	Title      string       `json:"title"`
+	Content    string       `json:"content"`
+	Reason     string       `json:"reason"`
+	Question   string       `json:"question"`
+	Scope      CaptureScope `json:"scope"`
+	Truncated  bool         `json:"truncated"`
+	CapturedAt uint64       `json:"capturedAt"`
 }
 
 type ReviewedWebSource struct {
@@ -44,7 +52,7 @@ type ReviewedWebSource struct {
 
 func Review(d Draft) (ReviewedWebSource, error) {
 	if _, ok := ParseCaptureID(d.ID); !ok || d.CapturedAt == 0 || d.CapturedAt > 1<<53-1 ||
-		d.Scope != "page" && d.Scope != "selection" {
+		d.Scope != Page && d.Scope != Selection && d.Scope != Bookmark {
 		return ReviewedWebSource{}, fmt.Errorf("invalid browser capture identity")
 	}
 	u, err := url.Parse(d.URL)
@@ -56,7 +64,11 @@ func Review(d Draft) (ReviewedWebSource, error) {
 	if strings.TrimSpace(d.Title) == "" || len(d.Title) > 160 || strings.ContainsFunc(d.Title, unicode.IsControl) {
 		return ReviewedWebSource{}, fmt.Errorf("enter a source title of at most 160 UTF-8 bytes")
 	}
-	if strings.TrimSpace(d.Content) == "" {
+	if d.Scope == Bookmark {
+		if d.Content != "" || d.Truncated {
+			return ReviewedWebSource{}, fmt.Errorf("a bookmark contains a link without captured text")
+		}
+	} else if strings.TrimSpace(d.Content) == "" {
 		return ReviewedWebSource{}, fmt.Errorf("enter readable source text")
 	}
 	for _, value := range []string{d.Content, d.Reason, d.Question} {
@@ -72,11 +84,14 @@ func Review(d Draft) (ReviewedWebSource, error) {
 }
 
 func (d Draft) markdown() string {
-	capture := "Chrome " + d.Scope + " · " + strconv.FormatUint(d.CapturedAt, 10) + " (Unix ms)"
+	capture := "Chrome " + string(d.Scope) + " · " + strconv.FormatUint(d.CapturedAt, 10) + " (Unix ms)"
 	if d.Truncated {
 		capture += "\nCapture was truncated."
 	}
-	sections := []string{"# " + d.Title, d.URL, capture, d.Content}
+	sections := []string{"# " + d.Title, d.URL, capture}
+	if d.Content != "" {
+		sections = append(sections, d.Content)
+	}
 	if d.Reason != "" {
 		sections = append(sections, "## Why collect it?\n"+d.Reason)
 	}
@@ -97,13 +112,13 @@ type Snapshot struct {
 }
 
 type Summary struct {
-	ID        string `json:"id"`
-	Title     string `json:"title"`
-	URL       string `json:"url"`
-	Scope     string `json:"scope"`
-	Truncated bool   `json:"truncated"`
-	SHA256    string `json:"sha256"`
-	SavedAt   uint64 `json:"savedAt"`
+	ID        string       `json:"id"`
+	Title     string       `json:"title"`
+	URL       string       `json:"url"`
+	Scope     CaptureScope `json:"scope"`
+	Truncated bool         `json:"truncated"`
+	SHA256    string       `json:"sha256"`
+	SavedAt   uint64       `json:"savedAt"`
 }
 
 func (s Snapshot) Summary() Summary {

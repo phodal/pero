@@ -6,18 +6,22 @@ unpacked**, and choose `~/.pero/chrome-extension`. Pin **Pero Browser Use** so
 you can open it from the toolbar. Upgrade the Workbench and extension together
 for Relay protocol 3.
 
-1. Select an ordinary conversation in Pero. Open **Settings → Browser
-   Use → Pair in Chrome**. Chrome opens the extension and pairs automatically.
-2. In Electron, use **Workbench → Copy Chrome pairing code**. In the extension,
-   expand **Enter a pairing code manually**, paste the code and select **Pair
-   with Pero**. Each code expires after two minutes and can be used once.
-3. The paired conversation can list regular HTTP(S) tabs in this Chrome
-   profile using `browser_use`. Select or activate a tab and approve the site
-   in Pero before the conversation reads or acts on its page. Chrome attaches
-   its debugger on the first approved page operation that needs it.
-4. Select **Stop and take over** in Chrome or **Disconnect Chrome** in Pero
-   to end access to all tabs. Chrome's debugger Cancel control also ends
-   the connection. Tabs stay open.
+1. Select an ordinary conversation in Pero. In Native, choose **Settings →
+   Browser Use → Pair in Chrome**. Chrome closes the temporary pairing tab
+   after the connection succeeds.
+2. To pair in the sidebar, copy a code from **Settings → Browser Use → More
+   actions → Copy Chrome pairing code** in Native or **Workbench → Copy Chrome
+   pairing code** in Electron. In Chrome, choose **Pero → Open chat**. Open
+   **More → Browser connection** if the connection controls are collapsed,
+   paste the code, and select **Pair with Pero**. Codes expire after two
+   minutes and can be used once.
+3. The paired conversation can list regular HTTP(S) tabs with `browser_use`.
+   Select or activate a tab and approve the site in Pero before a conversation
+   reads or acts on the page. Chrome attaches its debugger on the first
+   approved operation that needs it.
+4. Select **Disconnect Chrome** in the sidebar connection section or in Pero
+   Settings to end access. Chrome’s debugger Cancel control also ends the
+   connection. The webpage tabs stay open.
 
 The site prompt offers one-turn approval, persistent approval, decline for
 the current turn, and persistent block. Saved decisions apply to the exact
@@ -114,22 +118,32 @@ the Browser Use receipts.
 
 ## Native chat and Collector
 
-Click the pinned Pero icon to open the conversation in the Chrome side panel.
-The message history, attachments, stop action and approvals use the paired
-Native chat. Open **More → Open in Pero** to review an Agent approval. History
-and New chat select a Native conversation in the current workspace.
+Click the pinned **Pero** icon to set a default Project or save the current page.
+The only local Project is used automatically until you choose a default.
+Shared Projects become the default when you select them. Use **Open chat**
+in the same popup to open the paired conversation in the Chrome side panel.
 
-Right-click an HTTP(S) page or text selection and choose **添加到 Pero** to open
-Collector with that page or selection ready for review. Choose the local or
-shared Project under **Save to**, then save the reviewed source. The action
-opens a separate Collector window and does not save before confirmation.
+On an HTTP(S) page, link, or text selection, right-click and choose
+**收藏到 Pero**. Chrome saves the page or link URL, or the selected text and its
+source URL, to the default Project. The toolbar icon shows a checkmark after
+Pero confirms the save. An exclamation mark directs you back to the icon if
+a default or connection is needed. The last right-click item from that tab
+stays in the Chrome session so you can save it after pairing.
+
+Saved items appear under **Materials → Web sources**. Use **Open chat** to
+reach Collector when you want to review and edit page text before saving.
+The message history, attachments, stop action and approvals use the paired
+Native chat. **New chat** and **History** switch the paired conversation
+within the sidebar. The old conversation’s temporary browser access ends
+with the switch. Open **More → Open in Pero** to review an Agent approval.
+
 You can also use **More → Collector** on an active Chrome web page. Choose page
 text or selected text, read and edit the preview, and optionally add a reason and a
 question. Choose the conversation to save the reviewed Markdown to Artifacts,
 or choose a local or shared Project to make it available in Materials.
-If a Project save loses its confirmation, reopen Collector and pair the
-original conversation, then choose **Recover save**. It resends the reviewed
-excerpt under the same capture ID and Project. **Discard pending save** clears
+If a Project save loses its confirmation, pair the original conversation.
+Use **Recover save** from the Pero icon or Collector. It resends the reviewed
+source under the same capture ID and Project. **Discard pending save** clears
 the draft from the Chrome session while preserving any saved source. Pending
 drafts live in Chrome's extension session storage until its browser session
 ends. The chat and Collector surfaces

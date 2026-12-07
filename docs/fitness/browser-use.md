@@ -897,7 +897,53 @@ Chrome. Disconnecting in Native returned the sidebar to the pairing prompt.
 This run used the installed app with ephemeral Native secret storage and the
 real Codex adapter. Local screenshots are in `test-results/chrome-sidebar/`.
 
+## Chrome sidebar connection and chat handoff
+
+Extension 0.3.23 places pairing codes and **Disconnect Chrome** in the
+**Browser connection** section of the existing sidebar. Native settings
+offers both **Pair in Chrome** and **Copy Chrome pairing code**. The deep
+link closes the temporary tab when the extension reports successful pairing.
+Failed pairing leaves the page available to read its error.
+
+Chrome's **New chat** and **History** use the existing authenticated Relay to
+receive a one-time ticket for the selected conversation. The extension
+reconnects in the background, and the Relay releases the old conversation's
+temporary access. Workbench and extension negotiate sidebar handoff support.
+
+`tests/e2e/chrome-sidebar.mjs` ran with Google Chrome 158.0.8127.108 in an
+isolated profile. It checked temporary-tab closure, new chat and history
+switches, inline disconnect and manual pairing, and verified unchanged tab
+and window counts across the sidebar actions. The project-source and bookmark
+regression checks also passed. Sidebar screenshots are in
+`test-results/chrome-sidebar/`. A separate Google Chrome run with a local
+macOS Native development build drove the actual side panel. It checked
+the same tab and window counts after creating a conversation and switching
+back, restored the original draft, disconnected in the sidebar, and verified
+that the shared Project capture still reached a second Native profile on
+loopback PostgreSQL. Its screenshot is in
+`test-results/native-sidebar-connection/`.
+
 ## Project sources from Chrome Collector
+
+Extension 0.3.22 uses one native page context-menu item, **收藏到 Pero**.
+The toolbar action opens a small popup with the default Project, save action,
+and access to paired chat. An explicit default is stored in the Chrome profile
+and resolved against the currently available Projects. A bookmark keeps its
+URL and title. A text selection keeps the selected words and their source URL.
+A singular local Project can act as the initial destination. A shared default
+must be chosen in the toolbar. A right-click awaiting a default or pairing can
+be completed from the icon during the same Chrome session.
+
+Headed Chromium opened the actual toolbar popup. The Chrome sidebar fixture
+exercised its controls, opened the chat side panel, saved a link through the
+registered context-menu handler, and saved the current page to the same default.
+The right-click selection staged while disconnected was saved with its original
+text and URL after reconnecting. Right-click actions left the tab and window
+count unchanged. Connected and disconnected toolbar screenshots are in
+`test-results/chrome-sidebar/`. In a separate local macOS Native run against
+loopback PostgreSQL, a shared Project selected as the default received a link
+bookmark. A second Native profile read the same URL and digest in Materials.
+Evidence is in `test-results/native-default-project-bookmarks/`.
 
 Chrome Collector can save reviewed page text or a selection to a local or shared
 Project. Choose the destination in **Save to** before saving. The Project's

@@ -19,6 +19,7 @@ let snapshot,
   draftError = '',
   unavailable = '',
   timer;
+let relay = { state: 'connecting' }, relayBusy = false, connectionChosen = false;
 const rpc = (kind, fields = {}) =>
   request({ type: 'sidebar', sessionId: snapshot?.sessionId, request: { kind, ...fields } });
 function appendAttachment(container, attachment, removableIndex) {
@@ -83,6 +84,45 @@ function setMoreMenu(open) {
     nodes['more-menu'].querySelector('[role="menuitem"]:not(:disabled)')?.focus();
   }
 }
+function showConnection(open) {
+  nodes['connection-panel'].hidden = !open;
+  nodes['open-relay'].setAttribute('aria-expanded', String(open));
+}
+
+function renderConnection() {
+  const { state, label, error } = relay;
+  const disconnected = state === 'disconnected';
+  nodes['relay-status'].textContent = disconnected ? 'Disconnected' : state === 'connecting'
+    ? 'Connecting to Pero…' : label ? `Connected · ${label}` : 'Connected to Pero';
+  nodes['pair-form'].hidden = !disconnected;
+  nodes['pair-submit'].disabled = relayBusy || !disconnected;
+  nodes['disconnect-relay'].hidden = disconnected;
+  nodes['disconnect-relay'].disabled = relayBusy;
+  nodes['relay-error'].textContent = error ?? '';
+  nodes['relay-error'].hidden = !error;
+}
+
+function updateConnection(next) {
+  relay = next;
+  if (!connectionChosen && next.state !== 'connecting') showConnection(next.state === 'disconnected');
+  if (next.state === 'paired') nodes['pair-code'].value = '';
+  renderConnection();
+}
+
+async function connectionAction(type) {
+  if (relayBusy) return;
+  relayBusy = true;
+  renderConnection();
+  try {
+    updateConnection(await request(type === 'pair' ? { type, code: nodes['pair-code'].value } : { type }));
+  } catch (error) {
+    updateConnection({ ...relay, error: error.message });
+  } finally {
+    relayBusy = false;
+    renderConnection();
+  }
+}
+
 function setSessionMenu(open) {
   const trigger = nodes['session-trigger'],
     menu = nodes['session-menu'];
@@ -210,7 +250,7 @@ function render() {
   const ready = !!snapshot,
     running = snapshot?.running;
   nodes.status.textContent = busy ? 'Sending…' : running ? 'Responding…' : snapshot?.composer?.sessionReady === false ? 'Resume in Pero' : ready ? 'Ready' : 'Pair to send';
-  nodes.connection.textContent = ready ? 'Connected to Pero' : 'Disconnected';
+  nodes.connection.textContent = ready ? 'Connected to Pero' : relay.state === 'connecting' ? 'Connecting to Pero…' : 'Disconnected';
   nodes['connection-dot'].dataset.state = ready ? 'ready' : 'error';
   nodes['more-trigger'].dataset.state = ready ? '' : 'offline';
   nodes['session-label'].textContent = snapshot?.title || 'Pero Chat';
@@ -252,7 +292,8 @@ function render() {
     if (atEnd) nodes.messages.scrollTop = nodes.messages.scrollHeight;
   }
   nodes.attention.textContent =
-    unavailable || snapshot?.composer?.error || snapshot?.error || (snapshot?.attention ? 'Review the request in Pero.' : '');
+    (relay.state === 'paired' ? unavailable : '') || snapshot?.composer?.error || snapshot?.error ||
+    (snapshot?.attention ? 'Review the request in Pero.' : '');
   nodes.attention.hidden = !nodes.attention.textContent;
   nodes['attachment-error'].textContent = draftError;
   nodes['attachment-error'].hidden = !draftError;
@@ -267,26 +308,38 @@ function render() {
   nodes.send.disabled =
     !ready || busy || !!running || snapshot?.composer?.sessionReady === false || (!nodes.prompt.value.trim() && !draftAttachments.length);
 }
+function acceptSession(next) {
+  if (next.sessionId !== draftSession) {
+    const unpaired = !draftSession && nodes.prompt.value;
+    draftSession = next.sessionId;
+    nodes.prompt.value = unpaired || localStorage.getItem(draftKey()) || '';
+    if (unpaired) {
+      storeDraft();
+      localStorage.removeItem(draftPrefix + 'unpaired');
+    }
+    dirty = !!nodes.prompt.value && !next.composer?.text;
+    resizeComposer();
+    draftAttachments = [];
+    draftError = '';
+  }
+  accept(next);
+}
+
+async function switchConversation(kind, fields) {
+  await enqueue(async () => {
+    await syncDraft();
+    acceptSession(await rpc(kind, fields));
+  });
+  await refresh();
+}
+
 async function refresh() {
   clearTimeout(timer);
   try {
     await enqueue(async () => {
       await syncDraft();
       const next = await rpc('snapshot');
-      if (next.sessionId !== draftSession) {
-        const unpaired = !draftSession && nodes.prompt.value;
-        draftSession = next.sessionId;
-        nodes.prompt.value = unpaired || localStorage.getItem(draftKey()) || '';
-        if (unpaired) {
-          storeDraft();
-          localStorage.removeItem(draftPrefix + 'unpaired');
-        }
-        dirty = !!nodes.prompt.value && !next.composer?.text;
-        resizeComposer();
-        draftAttachments = [];
-        draftError = '';
-      }
-      accept(next);
+      acceptSession(next);
       await syncDraft();
       unavailable = '';
     });
@@ -417,8 +470,28 @@ nodes.stop.onclick = () =>
     await refresh();
   });
 nodes['open-point'].onclick = () => perform(() => rpc('open'));
-nodes['new-chat'].onclick = () => perform(() => rpc('create'));
-nodes['session-select'].onchange = () => perform(() => rpc('select', { id: nodes['session-select'].value }));
-nodes['open-relay'].onclick = () =>
-  chrome.windows.create({ url: chrome.runtime.getURL('relay.html'), type: 'popup', width: 460, height: 440 });
+nodes['new-chat'].onclick = () => perform(() => switchConversation('create'));
+nodes['session-select'].onchange = () => perform(() => switchConversation('select', { id: nodes['session-select'].value }));
+nodes['open-relay'].onclick = () => {
+  connectionChosen = true;
+  const open = nodes['connection-panel'].hidden;
+  showConnection(open);
+  if (open) nodes[relay.state === 'disconnected' ? 'pair-code' : 'disconnect-relay'].focus();
+};
+nodes['close-connection'].onclick = () => {
+  connectionChosen = true;
+  showConnection(false);
+  nodes['more-trigger'].focus();
+};
+nodes['pair-form'].onsubmit = event => {
+  event.preventDefault();
+  void connectionAction('pair');
+};
+nodes['disconnect-relay'].onclick = () => void connectionAction('stop');
+chrome.runtime.onMessage.addListener(message => {
+  if (message.type !== 'pero.relay.changed') return;
+  updateConnection(message);
+  if (message.state === 'paired') void refresh();
+});
+void request({ type: 'status' }).then(updateConnection, error => updateConnection({ state: 'disconnected', error: error.message }));
 void refresh();

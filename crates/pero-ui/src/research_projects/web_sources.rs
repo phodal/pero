@@ -290,6 +290,7 @@ impl Workbench {
     ) -> impl IntoElement {
         let palette = pero_theme::Chrome::from_app(cx).palette;
         let capture = source.source.capture();
+        let url = capture.url.clone();
         let sections: [(&str, &str); 2] = [
             ("research.web_sources_reason", capture.reason.as_str()),
             ("research.web_sources_question", capture.question.as_str()),
@@ -334,7 +335,17 @@ impl Workbench {
                         this.request_project_web_source(Some(id.clone()), None, cx);
                     }))
             }))
-            .child(div().whitespace_normal().child(capture.content.clone()))
+            .child(
+                Button::new("project-web-source-open")
+                    .ghost()
+                    .small()
+                    .label(self.t("research.web_sources_open"))
+                    .tooltip(url.clone())
+                    .on_click(move |_, _, cx| cx.open_url(&url)),
+            )
+            .when(!capture.content.is_empty(), |preview| {
+                preview.child(div().whitespace_normal().child(capture.content.clone()))
+            })
             .children(
                 sections
                     .into_iter()
