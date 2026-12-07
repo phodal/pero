@@ -16,23 +16,10 @@ use gpui_kit::{
     prelude::*,
     *,
 };
-use std::cell::Cell;
 use std::rc::Rc;
 
-thread_local! {
-    static CONTENT_CORNER: Cell<(f32, f32)> = const { Cell::new((f32::NAN, f32::NAN)) };
-}
-
-pub(crate) fn note_content_corner(origin: Point<Pixels>) {
-    CONTENT_CORNER.with(|corner| corner.set((origin.x.into(), origin.y.into())));
-}
-
-pub(crate) fn at_content_corner(origin: Point<Pixels>) -> bool {
-    CONTENT_CORNER.with(|corner| {
-        let (x, y) = corner.get();
-        (x - f32::from(origin.x)).abs() < 1. && (y - f32::from(origin.y)).abs() < 1.
-    })
-}
+mod content_corner;
+pub(crate) use content_corner::{at_content_corner, clear_content_corner, note_content_corner};
 
 
 impl Workbench {
@@ -127,8 +114,14 @@ impl Workbench {
         let p = &pero_theme::UiAppearance::global(cx).palette.clone();
         let seam = Hsla { l: (p.border.l - 0.06).max(0.), ..p.border };
         let edge = p.border;
-        let below_band = pero_theme::Chrome::from_app(cx).control(pero_theme::WINDOW_TITLEBAR)
-            + px(pero_theme::RADIUS_PANEL + 4.);
+        let titlebar = pero_theme::Chrome::from_app(cx).control(pero_theme::WINDOW_TITLEBAR);
+        // The collapsed rail keeps the rounded content cutout clear of this seam.
+        // An open sidebar meets the page on a square edge, so the seam starts at the band.
+        let below_band = if self.sidebar_collapsed {
+            titlebar + px(pero_theme::RADIUS_PANEL + 4.)
+        } else {
+            titlebar
+        };
         div()
             .id("sidebar-resize")
             .group("sidebar-resize")
@@ -479,6 +472,9 @@ impl Render for Workbench {
         let narrow = layout.narrow;
         let project_split = self.project_inspector_width(width, cx).is_some();
         let resources_width = self.claimed_resources_width(width, cx);
+        // An open sidebar already frames the page. The rounded cutout is only
+        // for the collapsed rail, where the page meets the window chrome.
+        let content_rounded = self.sidebar_collapsed;
         let dock_span = if dock {
             (chat_width - resources_width).max(0.)
         } else {
@@ -809,7 +805,7 @@ impl Render for Workbench {
                                                             .relative()
                                                             .flex()
                                                             .flex_col()
-                                                            .when(!project_split, |el| el.child(pero_theme::edge_shadow_plate(p.border)))
+                                                            .when(!project_split && content_rounded, |el| el.child(pero_theme::edge_shadow_plate(p.border)))
                                                             .child(
                                                         div()
                                                             .flex_1()
@@ -818,14 +814,20 @@ impl Render for Workbench {
                                                             .overflow_hidden()
                                                             .flex()
                                                             .flex_col()
-                                                            .rounded_tl(px(pero_theme::RADIUS_PANEL))
+                                                            .when(content_rounded, |el| el.rounded_tl(px(pero_theme::RADIUS_PANEL)))
                                                             .when(project_split, |el| el.border_t(px(0.5)).border_color(p.border))
                                                             // Reading surface owns the cutout. Opaque children
                                                             // must not repaint a square fill over this corner.
                                                             .bg(p.surface)
                                                             .child(
                                                                 canvas(
-                                                                    |bounds, _, _| note_content_corner(bounds.origin),
+                                                                    move |bounds, _, _| {
+                                                                        if content_rounded {
+                                                                            note_content_corner(bounds.origin);
+                                                                        } else {
+                                                                            clear_content_corner();
+                                                                        }
+                                                                    },
                                                                     |_, _, _, _| {},
                                                                 )
                                                                 .absolute()
