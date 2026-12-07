@@ -68,6 +68,7 @@ impl ChromeMode {
 #[derive(Clone)]
 enum ChromeAction {
     Pair(String),
+    CopyPairingCode(String),
     Stop,
     PrepareFolder,
     SiteRules,
@@ -379,7 +380,7 @@ impl Workbench {
             chrome,
             cx,
         )
-        .disabled(thread.is_none() || !available)
+        .disabled(thread.is_none() || !available || matches!(state, Some(ChromeRelayState::Connected | ChromeRelayState::Pairing)))
         .on_click(cx.listener(|this, _, window, cx| {
             if let Some(thread) = this.browser_thread(cx) {
                 this.native_chrome_relay(ChromeAction::Pair(thread), window, cx);
@@ -388,17 +389,19 @@ impl Workbench {
         use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
         let owner = cx.entity().downgrade();
         let locale = self.locale.clone();
+        let copy_pairing = thread.filter(|_| !matches!(state, Some(ChromeRelayState::Connected | ChromeRelayState::Pairing)));
         let more = Button::new("settings-chrome-more").outline().small()
             .label(self.t("settings.more_actions")).dropdown_caret(true).disabled(!available)
             .dropdown_menu_with_anchor(Anchor::BottomRight, move |menu, _, _| {
                 let owner = owner.clone();
-                [
+                copy_pairing.clone().map(|thread| ("browser_use.chrome_pair", ChromeAction::CopyPairingCode(thread)))
+                    .into_iter().chain([
                     ("browser_use.extension_folder", ChromeAction::PrepareFolder),
                     ("browser_use.chrome_stop", ChromeAction::Stop),
                     ("browser_use.site_settings", ChromeAction::SiteRules),
                     ("browser_use.developer_mode", ChromeAction::Mode(ChromeMode::Developer, None)),
                     ("browser_use.site_tools", ChromeAction::Mode(ChromeMode::SiteTools, None)),
-                ].into_iter().fold(menu, |menu, (key, action)| {
+                ]).fold(menu, |menu, (key, action)| {
                     let owner = owner.clone();
                     menu.item(PopupMenuItem::new(pero_contracts::i18n::text(&locale, key))
                         .on_click(move |_, window, cx| {
@@ -426,10 +429,6 @@ impl Workbench {
         pero_theme::settings_panel(connection.into_any_element(), chrome).into_any_element()
     }
 
-    pub(super) fn pair_sidebar_conversation(&mut self, thread: String, window: &mut Window, cx: &mut Context<Self>) {
-        self.native_chrome_relay(ChromeAction::Pair(thread), window, cx)
-    }
-
     fn native_chrome_relay(
         &mut self,
         action: ChromeAction,
@@ -440,7 +439,7 @@ impl Workbench {
             return;
         };
         let request = match &action {
-            ChromeAction::Pair(thread) => {
+            ChromeAction::Pair(thread) | ChromeAction::CopyPairingCode(thread) => {
                 let label = self
                     .chat
                     .read(cx)
@@ -518,8 +517,14 @@ impl Workbench {
                                 }).detach();
                                 return;
                             }
-                            ChromeAction::Pair(thread) => {
+                            ChromeAction::Pair(thread) | ChromeAction::CopyPairingCode(thread) => {
                                 if this.browser_thread(cx).as_ref() != Some(thread) {
+                                    return;
+                                }
+                                if matches!(&action, ChromeAction::CopyPairingCode(_)) {
+                                    if let Some(code) = value["code"].as_str() {
+                                        cx.write_to_clipboard(ClipboardItem::new_string(code.to_owned()));
+                                    }
                                     return;
                                 }
                                 open.args(["-b", "com.google.Chrome"]);

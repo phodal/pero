@@ -27,6 +27,7 @@ const pair = z.strictObject({
   cdpTargetTree: z.literal(true).optional(),
   cdpTargetNetwork: z.literal(true).optional(),
   cdpTargetEvents: z.literal(true).optional(),
+  sidebarHandoff: z.literal(true).optional(),
 });
 const tabIdentity = z.uuid();
 const snapshot = z.strictObject({
@@ -45,7 +46,7 @@ type Pending = { settle(error?: Error, value?: unknown): void };
 type Connection = {
   id: string; socket: WebSocket; thread: string; timer: NodeJS.Timeout; lastSeen: number; next: number;
   parallel: boolean; cdpNetwork: boolean; cdpTargets: boolean; cdpTargetTree: boolean; cdpTargetNetwork: boolean;
-  cdpTargetEvents: boolean;
+  cdpTargetEvents: boolean; sidebarHandoff: boolean;
   pending: Map<number, Pending>;
   ended: AbortController;
 };
@@ -103,9 +104,13 @@ class ChromeRelay {
     if (!thread || (expectedThread && expectedThread !== thread) || !address || typeof address === 'string')
       throw new Error('Select an ordinary conversation in Pero before pairing Chrome.');
     this.revoke();
-    const pairing: Pairing = { protocol: RELAY_PROTOCOL, baseUrl: `http://127.0.0.1:${address.port}`, parallel: true,
+    return this.issueTicket(address.port, thread, label);
+  }
+
+  private issueTicket(port: number, thread: string, label: string) {
+    const pairing: Pairing = { protocol: RELAY_PROTOCOL, baseUrl: `http://127.0.0.1:${port}`, parallel: true,
       cdpNetwork: true, cdpTargets: true, cdpTargetTree: true, cdpTargetNetwork: true,
-      cdpTargetEvents: true,
+      cdpTargetEvents: true, sidebarHandoff: true,
       ticket: randomBytes(32).toString('base64url'), expiresAt: Date.now() + PAIR_LIFETIME_MS,
       label: label.slice(0, 160) || 'Selected Pero conversation' };
     this.ticket = { ...pairing, thread };
@@ -248,7 +253,7 @@ class ChromeRelay {
           connection = this.connection = { id: randomUUID(), socket, thread: ticket.thread, timer, lastSeen: pairedAt, next: 0,
             parallel: message.parallel === true, cdpNetwork: message.cdpNetwork === true, cdpTargets: message.cdpTargets === true,
             cdpTargetTree: message.cdpTargetTree === true, cdpTargetNetwork: message.cdpTargetNetwork === true,
-            cdpTargetEvents: message.cdpTargetEvents === true,
+            cdpTargetEvents: message.cdpTargetEvents === true, sidebarHandoff: message.sidebarHandoff === true,
             pending: new Map(), ended: new AbortController() };
           clearTimeout(deadline);
           this.send(socket, { type: 'paired', label: ticket.label });
@@ -274,7 +279,25 @@ class ChromeRelay {
             if (!this.sidebar || await this.selected() !== current.thread ||
                 (request.kind !== 'snapshot' && message.sessionId !== current.thread))
               throw new Error('Pair this conversation in Pero.');
-            result = { value: await this.sidebar(current.thread, request, check) };
+            const changingChat = request.kind === 'create' || request.kind === 'select';
+            if (changingChat && !current.sidebarHandoff)
+              throw new Error('Reload the updated Pero Chrome extension to switch conversations.');
+            const value = await this.sidebar(current.thread, request, check);
+            result = { value };
+            if (changingChat) {
+              const previous = current.thread;
+              const next = z.object({ sessionId: z.string(), title: z.string() }).parse(value);
+              if (next.sessionId !== previous) {
+                const address = this.server?.address();
+                if (!address || typeof address === 'string' || await this.selected() !== next.sessionId)
+                  throw new Error('The selected Pero conversation changed.');
+                check();
+                const handoff = this.issueTicket(address.port, next.sessionId, next.title);
+                this.send(current.socket, { type: 'sidebarReply', id: message.id, value, handoff });
+                this.disconnect(current, 'Switching Pero conversation.');
+                return;
+              }
+            }
           } catch (error) {
             result = { error: error instanceof Error ? error.message : String(error) };
           }

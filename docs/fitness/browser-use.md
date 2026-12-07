@@ -897,6 +897,32 @@ Chrome. Disconnecting in Native returned the sidebar to the pairing prompt.
 This run used the installed app with ephemeral Native secret storage and the
 real Codex adapter. Local screenshots are in `test-results/chrome-sidebar/`.
 
+## Chrome sidebar connection and chat handoff
+
+Extension 0.3.23 places pairing codes and **Disconnect Chrome** in the
+**Browser connection** section of the existing sidebar. Native settings
+offers both **Pair in Chrome** and **Copy Chrome pairing code**. The deep
+link closes the temporary tab when the extension reports successful pairing.
+Failed pairing leaves the page available to read its error.
+
+Chrome's **New chat** and **History** use the existing authenticated Relay to
+receive a one-time ticket for the selected conversation. The extension
+reconnects in the background, and the Relay releases the old conversation's
+temporary access. Workbench and extension negotiate sidebar handoff support.
+
+`tests/e2e/chrome-sidebar.mjs` ran with Google Chrome 158.0.8127.108 in an
+isolated profile. It checked temporary-tab closure, new chat and history
+switches, inline disconnect and manual pairing, and verified unchanged tab
+and window counts across the sidebar actions. The project-source and bookmark
+regression checks also passed. Sidebar screenshots are in
+`test-results/chrome-sidebar/`. A separate Google Chrome run with a local
+macOS Native development build drove the actual side panel. It checked
+the same tab and window counts after creating a conversation and switching
+back, restored the original draft, disconnected in the sidebar, and verified
+that the shared Project capture still reached a second Native profile on
+loopback PostgreSQL. Its screenshot is in
+`test-results/native-sidebar-connection/`.
+
 ## Project sources from Chrome Collector
 
 Extension 0.3.22 uses one native page context-menu item, **收藏到 Pero**.

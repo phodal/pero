@@ -25,6 +25,7 @@ type Command = { kind: 'inspect' | 'inspectCloud' } | { kind: 'run'; tab: string
   { kind: 'manage'; tab: string; action: TabAction };
 type Peer = { socket: WebSocket; state: 'connecting' | 'paired'; label: string; timer?: number;
   lastPong: number; lastId: number; running: Set<string | number>; tabs: Map<number, TabHandle>;
+  sidebarHandoff: boolean; completePair?: (error?: string) => void;
   handedOff: Set<number>;
   sidebar: Map<string, (reply: {value?: unknown; error?: string}) => void>;
   capture?: { key: string; tabId: number; url: string; revision: number;
@@ -164,15 +165,16 @@ async function runCollectorRequest<T>(run: () => Promise<T>) {
   finally { collectorBusy = false; }
 }
 
-async function release(connection: Peer, reason?: string) {
+async function release(connection: Peer, reason?: string, announce = true) {
   if (peer !== connection) return;
   peer = undefined;
+  connection.completePair?.(reason || 'The Pero Relay disconnected.');
   for (const finish of connection.sidebar.values()) finish({ error: 'The paired conversation disconnected.' });
   connection.sidebar.clear();
   failure = reason;
   clearInterval(connection.timer);
   connection.socket.close();
-  publish();
+  if (announce) publish();
   for (const handle of connection.tabs.values()) invalidateCdp(handle);
   await Promise.allSettled([...connection.tabs.values()].flatMap(({ tabId, attachment }) =>
     attachment ? [attachment.then(() => chrome.debugger.detach({ tabId }))] : []));
@@ -457,12 +459,12 @@ async function run(connection: Peer, command: Command) {
   throw new Error('This action is unavailable in the Pero Chrome extension.');
 }
 
-function connect(code: string) {
+function connect(code: string, completePair?: Peer['completePair']) {
   if (peer) throw new Error('Disconnect the current Pero session first.');
   const pairing = parseRelayPairing(code.trim());
   const socket = new WebSocket(pairing.baseUrl.replace('http:', 'ws:') + RELAY_PATH);
   const connection: Peer = { socket, state: 'connecting', label: pairing.label, lastPong: Date.now(), lastId: 0, running: new Set(),
-    tabs: new Map(), handedOff: new Set(), sidebar: new Map() };
+    tabs: new Map(), handedOff: new Set(), sidebar: new Map(), sidebarHandoff: pairing.sidebarHandoff === true, completePair };
   peer = connection;
   failure = undefined;
   publish();
@@ -470,7 +472,8 @@ function connect(code: string) {
     ...(pairing.parallel === true && { parallel: true }), ...(pairing.cdpNetwork === true && { cdpNetwork: true }),
     ...(pairing.cdpTargets === true && { cdpTargets: true }), ...(pairing.cdpTargetTree === true && { cdpTargetTree: true }),
     ...(pairing.cdpTargetNetwork === true && { cdpTargetNetwork: true }),
-    ...(pairing.cdpTargetEvents === true && { cdpTargetEvents: true }) });
+    ...(pairing.cdpTargetEvents === true && { cdpTargetEvents: true }),
+    ...(connection.sidebarHandoff && { sidebarHandoff: true }) });
   socket.onclose = event => void release(connection, event.reason || 'The Pero Relay disconnected.');
   socket.onerror = () => void release(connection, 'Could not connect to Pero. Check the pairing code.');
   connection.timer = setInterval(() => {
@@ -488,7 +491,21 @@ function connect(code: string) {
         throw new Error('Invalid Pero Relay frame.');
       const message = JSON.parse(event.data);
       if (message.type === 'sidebarReply') {
-        connection.sidebar.get(message.id)?.(message);
+        const finish = connection.sidebar.get(message.id);
+        if (!finish) return;
+        if (!message.handoff) {
+          finish(message);
+          return;
+        }
+        connection.sidebar.delete(message.id);
+        await release(connection, undefined, false);
+        try {
+          connect(message.handoff, error => finish(error ? { error } : message));
+        } catch (error) {
+          failure = (error as Error).message;
+          publish();
+          finish({ error: failure });
+        }
         return;
       }
       if (message.type === 'pong') { connection.lastPong = Date.now(); return; }
@@ -505,6 +522,8 @@ function connect(code: string) {
         connection.state = 'paired';
         connection.label = message.label;
         connection.lastPong = Date.now();
+        connection.completePair?.();
+        connection.completePair = undefined;
         publish();
         return;
       }
@@ -593,7 +612,8 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.id !== chrome.runtime.id) return false;
   const panel = source === chrome.runtime.getURL('sidepanel.html'), collector = source === chrome.runtime.getURL('collector.html');
   const toolbar = source === chrome.runtime.getURL('toolbar.html');
-  if (!panel && !collector && !toolbar && source !== chrome.runtime.getURL('relay.html')) return false;
+  const relayPage = source === chrome.runtime.getURL('relay.html');
+  if (!panel && !collector && !toolbar && !relayPage) return false;
   const handle = async () => {
     if (toolbar) {
       const tabId = message.tabId;
@@ -639,6 +659,24 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       throw new Error('Unknown Pero toolbar action.');
     }
     if (message.type === 'status') return status();
+    if ((panel || relayPage) && message.type === 'pair') {
+      const tabId = relayPage && message.closeOnConnect === true ? sender.tab?.id : undefined;
+      connect(message.code, tabId === undefined ? undefined : error => {
+        if (error) return;
+        void chrome.tabs.get(tabId).then(tab => {
+          if (tab.url === source && (!tab.pendingUrl || tab.pendingUrl === source)) return chrome.tabs.remove(tabId);
+        }).catch(console.warn);
+      });
+      return status();
+    }
+    if ((panel || relayPage) && message.type === 'stop') {
+      if (peer) {
+        const connection = peer;
+        try { if (connection.socket.readyState === WebSocket.OPEN) send(connection, { type: 'revoke' }); }
+        finally { await release(connection); }
+      }
+      return status();
+    }
     if (collector && ['collectorPending', 'collectorForget'].includes(message.type)) {
       const pending = await pendingSourceSave();
       if (!pending) return null;
@@ -656,6 +694,8 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
         ? 'Pair Chrome from Pero → Settings → Browser Use before collecting a source.'
         : 'Write a draft here. To send it, pair from Pero → Settings → Browser Use.');
       let request = message.request;
+      if (panel && ['create', 'select'].includes(request?.kind) && !connection.sidebarHandoff)
+        throw new Error('Update Pero Desktop to switch conversations in the Chrome sidebar.');
       if (collector && message.type === 'collectorRecover') {
         const pending = await pendingSourceSave();
         if (!pending || pending.request.project.captureId !== message.key)
@@ -711,15 +751,6 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       } else if (collector ? !['snapshot', 'collectorTargets'].includes(request?.kind)
           : ['collect', 'collectorTargets'].includes(request?.kind)) throw new Error('Unsupported sidebar operation.');
       return sidebarReply(connection, message.sessionId, request);
-    }
-    if (message.type === 'pair') { connect(message.code); return status(); }
-    if (message.type === 'stop') {
-      if (peer) {
-        const connection = peer;
-        try { if (connection.socket.readyState === WebSocket.OPEN) send(connection, { type: 'revoke' }); }
-        finally { await release(connection); }
-      }
-      return status();
     }
     throw new Error('Unknown Pero Relay action.');
   };

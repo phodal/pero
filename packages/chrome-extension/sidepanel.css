@@ -309,3 +309,6 @@ textarea:focus-visible { outline: none; }
 #native-picker button:hover, #native-picker button[aria-selected=true] { background: var(--surface-container); }
 #native-model { max-width: 34%; border: 0; background: var(--surface-raised); color: var(--text); }
 #native-references:not(:empty) { padding: 4px 12px; font-size: 12px; color: var(--muted); }
+
+.connection-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.connection-pair button { margin-top: var(--space-2); }

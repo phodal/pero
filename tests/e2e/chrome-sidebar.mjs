@@ -57,11 +57,12 @@ const output = resolve('test-results/chrome-sidebar');
 await mkdir(output, { recursive: true });
 const thread = 'acceptance';
 let selectedThread = thread;
+const chats = new Map([[thread, 'Browser acceptance'], ['second-chat', 'Second chat']]);
 const messages = [];
 const composer = { text: '', model: 'one', models: [['one','One'],['two','Two']], references: [], items: [] };
 let saved, savedProjectRequest, loseProjectReply = true;
 const owner = new WorkbenchBrowserUse({ tool: { description: '' } }, async () => selectedThread, root,
-  async (sessionId, request, check) => {
+  async (_sessionId, request, check) => {
     const source = projectSourceCommand(request);
     if (source) {
       check();
@@ -72,6 +73,14 @@ const owner = new WorkbenchBrowserUse({ tool: { description: '' } }, async () =>
         owner.relay.revoke(thread);
       }
       return value;
+    }
+    if (request.kind === 'create') {
+      selectedThread = 'new-chat';
+      chats.set(selectedThread, 'New chat');
+    }
+    if (request.kind === 'select') {
+      assert(chats.has(request.id));
+      selectedThread = request.id;
     }
     if (request.kind === 'edit') {
       assert.equal(composer.text, request.before);
@@ -88,7 +97,8 @@ const owner = new WorkbenchBrowserUse({ tool: { description: '' } }, async () =>
       saved = request;
       return { artifactReceipt: { id: 'reviewed-source' } };
     }
-    return { sessionId, title: 'Browser acceptance', workspace: root, projectCollector: true, messages, composer, sessions: [] };
+    return { sessionId: selectedThread, title: chats.get(selectedThread) ?? 'Browser acceptance', workspace: root, projectCollector: true, messages, composer,
+      sessions: [...chats].map(([id, title]) => ({ id, title })) };
   });
 const site = createServer((_req, res) => {
   res.setHeader('Content-Type', 'text/html');
@@ -125,14 +135,21 @@ try {
   await expect(panel.getByRole('button', { name: 'Send message' })).toBeDisabled();
   await panel.reload();
   await expect(panel.getByRole('textbox', { name: 'Message Pero' })).toHaveValue('Chrome sidebar message');
+  const tabsBeforePairing = chrome.pages().length;
+  const rejectedPairing = await chrome.newPage();
+  await rejectedPairing.goto(origin + '/relay.html#' + new URLSearchParams({ pair: '{invalid', close: '1' }));
+  await expect(rejectedPairing.getByRole('alert')).toBeVisible();
+  await expect(rejectedPairing.getByRole('button', { name: 'Open Pero sidebar' })).toBeVisible();
+  await expect(rejectedPairing.getByRole('button', { name: 'Pair with Pero' })).toBeHidden();
+  assert.equal(chrome.pages().length, tabsBeforePairing + 1, 'A failed pairing should leave its error visible');
+  await rejectedPairing.close();
   const review = await chrome.newPage();
   const pairing = await owner.relay.pairing('Browser acceptance');
-  await review.goto(origin + '/relay.html#' + new URLSearchParams({ pair: pairing }));
-  await expect(review.locator('#status')).toContainText('Connected');
-  assert.equal(await review.evaluate(async () => {
-    const tab = await chrome.tabs.getCurrent();
-    return (await chrome.windows.get(tab.windowId)).type;
-  }), 'normal', 'Pairing should stay in the existing Chrome window.');
+  const handedOff = review.waitForEvent('close');
+  await review.goto(origin + '/relay.html#' + new URLSearchParams({ pair: pairing, close: '1' }), { waitUntil: 'commit' });
+  await handedOff;
+  assert.equal(chrome.pages().length, tabsBeforePairing, 'The Native pairing tab should close after connection');
+  assert.equal(owner.relay.status(thread).state, 'connected');
   const worker = chrome.serviceWorkers()[0] ?? await chrome.waitForEvent('serviceworker');
   await expect(panel.getByRole('textbox', { name: 'Message Pero' })).toHaveValue('Chrome sidebar message');
   await panel.getByLabel('Model', {exact:true}).selectOption('two');
@@ -315,7 +332,42 @@ try {
   await toolbar.getByRole('button', { name: 'Open chat' }).click();
   await expect.poll(() => worker.evaluate(async () =>
     (await chrome.runtime.getContexts({ contextTypes: ['SIDE_PANEL'] })).length)).toBe(1);
-  console.log('Verified toolbar defaults, direct right-click bookmarks, and selected-text recovery after pairing.');
+  const browserTabs = () => worker.evaluate(async () => (await chrome.tabs.query({})).length);
+  const browserWindows = () => worker.evaluate(async () => (await chrome.windows.getAll()).length);
+  const chat = await chrome.newPage();
+  await chat.goto(origin + '/sidepanel.html');
+  const tabsBeforeSwitch = await browserTabs();
+  const windowsBeforeSwitch = await browserWindows();
+  await expect(chat.locator('#session-label')).toHaveText('Browser acceptance');
+  await chat.getByRole('button', { name: 'Start a new chat' }).click();
+  await expect(chat.locator('#session-label')).toHaveText('New chat');
+  await expect.poll(() => owner.relay.status('new-chat').state).toBe('connected');
+  assert.equal(owner.relay.paired(thread), false);
+  await chat.getByRole('button', { name: 'Conversation history' }).click();
+  await chat.getByRole('option', { name: 'Second chat' }).click();
+  await expect(chat.locator('#session-label')).toHaveText('Second chat');
+  await expect.poll(() => owner.relay.status('second-chat').state).toBe('connected');
+  assert.equal(owner.relay.paired('new-chat'), false);
+  assert.equal(await browserTabs(), tabsBeforeSwitch);
+  assert.equal(await browserWindows(), windowsBeforeSwitch);
+
+  await chat.setViewportSize({ width: 345, height: 670 });
+  await chat.getByRole('button', { name: 'More' }).click();
+  await chat.getByRole('menuitem', { name: 'Browser connection' }).click();
+  await expect(chat.locator('#relay-status')).toContainText('Connected');
+  await chat.getByRole('button', { name: 'Disconnect Chrome' }).click();
+  await expect(chat.locator('#relay-status')).toHaveText('Disconnected');
+  await expect.poll(() => owner.relay.status('second-chat').state).toBe('disconnected');
+  await chat.screenshot({ path: resolve(output, 'sidebar-pairing.png') });
+  const manualCode = await owner.relay.pairing('Second chat');
+  await chat.getByLabel('Pairing code').fill(manualCode);
+  await chat.getByRole('button', { name: 'Pair with Pero' }).click();
+  await expect(chat.locator('#relay-status')).toContainText('Connected · Second chat');
+  await expect(chat.locator('#session-label')).toHaveText('Second chat');
+  await chat.screenshot({ path: resolve(output, 'sidebar-connection.png') });
+  assert.equal(await browserTabs(), tabsBeforeSwitch);
+  assert.equal(await browserWindows(), windowsBeforeSwitch);
+  console.log('Verified sidebar chat handoffs, pairing and disconnect without extra tabs, plus Native pairing tab closure and project bookmark recovery.');
 } finally {
   owner.relay.close();
   await chrome?.close();

@@ -16,13 +16,10 @@
         <h1 id="session-label" class="session-title">New session</h1>
         <select id="session-select" class="session-native" tabindex="-1" aria-hidden="true"><option value="">New session</option></select>
         <div class="header-actions" role="group" aria-label="Conversation actions">
-          <button id="reconnect" class="round-button" type="button" aria-label="Pero Desktop isn’t running. Retry" title="Pero Desktop isn’t running · Retry" hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0V8zM12 17v4"/></svg>
-          </button>
-          <button id="session-trigger" class="round-button" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="session-menu" aria-label="Conversation history" title="History">
+          <button id="session-trigger" class="round-button" type="button" disabled aria-haspopup="listbox" aria-expanded="false" aria-controls="session-menu" aria-label="Conversation history" title="History">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"/></svg>
           </button>
-          <button id="new-chat" class="round-button" type="button" aria-label="Start a new chat" title="New chat">
+          <button id="new-chat" class="round-button" type="button" disabled aria-label="Start a new chat" title="New chat">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
           </button>
           <button id="more-trigger" class="round-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="more-menu" aria-label="More" title="More">
@@ -36,7 +33,7 @@
         </div>
         <div id="more-menu" class="header-menu more-menu" role="menu" hidden>
           <a id="open-collector" class="menu-item" role="menuitem" href="collector.html">Collector</a>
-          <button id="open-relay" class="menu-item" role="menuitem" type="button">Browser connection</button>
+          <button id="open-relay" class="menu-item" role="menuitem" type="button" aria-controls="connection-panel" aria-expanded="false">Browser connection</button>
           <button id="open-point" class="menu-item" type="button" role="menuitem" disabled>Open in Pero</button>
           <div role="status" class="menu-item">
             <span id="connection-dot" class="connection-dot" data-state="connecting" aria-hidden="true"></span>
@@ -45,7 +42,25 @@
         </div>
       </header>
 
-      <div></div>
+      <div class="connection-panels">
+        <section id="connection-panel" class="relay-panel" aria-labelledby="connection-heading" hidden>
+          <div class="connection-heading">
+            <h2 id="connection-heading">Browser connection</h2>
+            <button id="close-connection" type="button" class="round-button" aria-label="Close connection settings">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+            </button>
+          </div>
+          <p id="relay-status" role="status" aria-live="polite"></p>
+          <form id="pair-form" class="connection-pair">
+            <p>Copy a Chrome pairing code in Pero Settings → Browser Use → More actions.</p>
+            <label for="pair-code">Pairing code</label>
+            <textarea id="pair-code" rows="2" spellcheck="false" autocomplete="off" required></textarea>
+            <button id="pair-submit" class="text-button" type="submit">Pair with Pero</button>
+          </form>
+          <p id="relay-error" class="field-error" role="alert" hidden></p>
+          <button id="disconnect-relay" class="text-button" type="button" hidden>Disconnect Chrome</button>
+        </section>
+      </div>
       <section id="messages" class="messages" aria-label="Conversation" aria-live="polite">
         <div id="empty" class="empty-state">
           <h1>Continue your work here</h1>

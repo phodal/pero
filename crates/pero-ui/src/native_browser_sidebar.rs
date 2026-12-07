@@ -1,5 +1,5 @@
 //! Chrome projects the selected ordinary conversation through its existing ChatPanel.
-use crate::app::Workbench;
+use crate::{app::Workbench, workspace::ConversationTab};
 use gpui_kit::{prelude::*, *};
 use pero_contracts::context::ContextReference;
 use serde::Deserialize;
@@ -115,40 +115,25 @@ impl Workbench {
                 cx.activate(true);
                 window.activate_window();
             }
-            SidebarAction::Create | SidebarAction::Select { .. } => {
-                self.chat.update(cx, |panel, cx| -> anyhow::Result<()> {
-                    match action {
-                        SidebarAction::Select { id } => {
-                            let i = panel
-                                .chats
-                                .iter()
-                                .position(|c| {
-                                    c.id == id
-                                        && c.scope.is_none()
-                                        && c.workspace == panel.workspace
-                                })
-                                .ok_or_else(|| {
-                                    anyhow::anyhow!(
-                                        "Conversation is unavailable in this workspace."
-                                    )
-                                })?;
-                            panel.focus_chat(Some(i), cx);
-                        }
-                        _ => panel.new_chat(cx),
-                    }
-                    Ok(())
-                })?;
-                if let Some(next) = self.browser_thread(cx).filter(|id| id != thread) {
-                    self.pair_sidebar_conversation(next, window, cx);
-                    return Ok(Value::Null);
-                }
+            SidebarAction::Create => self.new_chat(cx),
+            SidebarAction::Select { id } => {
+                let panel = self.chat.read(cx);
+                let index = panel
+                    .chats
+                    .iter()
+                    .position(|chat| {
+                        chat.id == id && chat.scope.is_none() && chat.workspace == panel.workspace
+                    })
+                    .ok_or_else(|| anyhow::anyhow!("Conversation is unavailable in this workspace."))?;
+                self.focus_chat(Some(index), ConversationTab::Chat, cx);
             }
             SidebarAction::Snapshot => {}
         }
         self.chat
             .update(cx, |panel, cx| panel.apply_composer_context(window, cx));
         let panel = self.chat.read(cx);
-        let chat = &panel.chats[panel.active_chat.expect("paired conversation")];
+        let chat = panel.active_chat.and_then(|index| panel.chats.get(index))
+            .ok_or_else(|| anyhow::anyhow!("The selected conversation is unavailable."))?;
         Ok(json!({
             "sessionId":chat.id, "title":chat.title.display(), "workspace":panel.workspace,
             "composer":{"text":panel.composer.read(cx).value().to_string(), "model":chat.model, "models":chat.models,
