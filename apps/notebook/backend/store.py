@@ -114,9 +114,18 @@ class EntryStore:
                            (identity, revision, updated_at, document.title, document.serialized()))
         return Entry(identity, revision, updated_at, document)
 
-    def create(self, document):
+    def create(self, document, *, identity=None):
         with closing(self._connect()) as connection, connection:
-            return self._insert(connection, uuid4().hex, 1, document)
+            if identity is None:
+                return self._insert(connection, uuid4().hex, 1, document)
+            connection.execute('BEGIN IMMEDIATE')
+            try:
+                entry = self._read(connection, identity, 1)
+            except MissingEntry:
+                return self._insert(connection, identity, 1, document)
+            if entry.document.serialized() != document.serialized():
+                raise ValueError('This project note request already saved a different draft')
+            return entry
 
     def delete(self, identity):
         """Remove one entry and its local satellites. Missing IDs stay MissingEntry."""

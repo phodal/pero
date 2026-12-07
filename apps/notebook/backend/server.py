@@ -15,6 +15,7 @@ from drafts import Draft, DraftStore, StoredDraftError
 from agent_read import AgentRead
 from document import MAX_DOCUMENT_BYTES, NotebookDocument, fields, integer
 from operations import apply_operations, parse_operations
+from project_note import ProjectNote
 from shared_finding import SharedFinding
 from store import EntryStore, MissingEntry, RevisionConflict, StoredDocumentError
 from templates import TemplateStore, TemplateDefinition, MissingTemplate
@@ -181,6 +182,13 @@ def handler(store, secret):
             return self.reply(200, store.read(match[1]).wire())
 
         def post(self):
+            if self.path == '/internal/project-note':
+                if self.headers.get('X-Pero-Research-Internal') != '1':
+                    return self.error(403, 'forbidden', 'A project owner binding is required')
+                data = fields(self.body(), {'id', 'draft', 'source'})
+                identity = entry_id(data['id'])
+                note = ProjectNote.parse(data['draft'], data['source'])
+                return self.reply(200, store.create(note.document(), identity=identity).wire(summary=True))
             if self.path == '/internal/research-notebook-finding':
                 if self.headers.get('X-Pero-Research-Internal') != '1':
                     return self.error(403, 'forbidden', 'A project owner binding is required')
