@@ -210,13 +210,6 @@
   font-size: var(--pero-font-caption);
   line-height: 1.45;
 }
-/* PaperResearchContext renders a shared ContentSection right after the overview block;
-   give it the same top divider the other overview sections use. */
-.pa-inspector-overview + .pero-content-section {
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: .5px solid var(--pero-border);
-}
 .pa-inspector-ask {
   display: grid;
   gap: 8px;

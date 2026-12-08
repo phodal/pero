@@ -23,6 +23,7 @@ export const messages = {
   overview: { zh: '概览', en: 'Overview' },
   notesTab: { zh: '笔记', en: 'Notes' },
   relatedTab: { zh: '关联', en: 'Related' },
+  workspaceTab: { zh: '工作区', en: 'Workspace' },
   expandAbstract: { zh: '展开摘要', en: 'Expand' },
   collapseAbstract: { zh: '收起摘要', en: 'Collapse' },
   abstractOpenReader: { zh: '在阅读器中查看全文', en: 'Open in reader' },

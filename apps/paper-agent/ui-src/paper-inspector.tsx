@@ -10,7 +10,7 @@ import type { Api, Intent, Library, Paper, PdfAnnotation, PdfReading } from './t
 import type { Translator } from './i18n';
 import './paper-inspector.css';
 
-type InspectorTab = 'overview' | 'notes' | 'related';
+type InspectorTab = 'overview' | 'notes' | 'related' | 'workspace';
 type AbstractState = { status: 'loading' | 'ready' | 'empty' | 'error'; text: string; error?: string };
 type NotesState = { status: 'loading' | 'ready' | 'empty' | 'error' | 'no-pdf'; items: PdfAnnotation[]; error?: string };
 
@@ -261,14 +261,15 @@ export const PaperInspector = React.forwardRef<HTMLElement, {
           <TabsTrigger value="overview">{t('overview')}</TabsTrigger>
           <TabsTrigger value="notes">{t('notesTab')}</TabsTrigger>
           <TabsTrigger value="related">{t('relatedTab')}</TabsTrigger>
+          <TabsTrigger value="workspace">{t('workspaceTab')}</TabsTrigger>
         </TabsList>}>
         <TabsContent value="overview" forceMount hidden={tab !== 'overview'}>
           <PaperOverview api={api} paper={paper} t={t} onRead={onRead}/>
-          <PaperResearchContext paper={paper} status={status} studyCount={studyCount} t={t} onStatus={onStatus}/>
           <PaperAskAgent paper={paper} locked={locked} t={t} onAsk={onAsk}/>
         </TabsContent>
         <TabsContent value="notes" forceMount hidden={tab !== 'notes'}><PaperNotes api={api} paper={paper} t={t} onRead={onRead} onRecords={onRecords}/></TabsContent>
         <TabsContent value="related" forceMount hidden={tab !== 'related'}><PaperRelated paper={paper} library={library} t={t} onDiscover={onDiscover} onRead={onRead}/></TabsContent>
+        <TabsContent value="workspace" forceMount hidden={tab !== 'workspace'}><PaperResearchContext paper={paper} status={status} studyCount={studyCount} t={t} onStatus={onStatus}/></TabsContent>
       </ContentPane>
     </Tabs>
   </section>;

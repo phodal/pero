@@ -49,6 +49,7 @@ test('Paper inspector shows overview hierarchy and honest brief unavailable stat
   assert.match(root.textContent, /Overview/);
   assert.match(root.textContent, /Notes/);
   assert.match(root.textContent, /Related/);
+  assert.match(root.textContent, /Workspace/);
   assert.match(root.textContent, /AI Research Brief/);
   assert.match(root.textContent, /Unavailable/);
   assert.match(root.textContent, /Ask Paper/);
@@ -113,10 +114,27 @@ test('Paper inspector notes tab reports missing PDF honestly', async t => {
   });
   await f.click([...document.querySelectorAll('button')].find(node => node.textContent === 'Notes'));
   assert.match(document.querySelector('.pa-inspector-notes').textContent, /saved PDF/i);
-  // The workspace status and ask-agent blocks belong to the overview panel only, so they
-  // do not repeat under the notes/related panels (see pa-inspector-tabs structure).
+  // The ask-agent block belongs to the overview panel; the research-workspace status
+  // fields live in their own Workspace tab, so neither repeats under notes/related.
   const overviewPanelId = document.querySelector('.pero-ui-tabs-trigger[aria-controls*="overview"]')?.getAttribute('aria-controls');
+  const workspacePanelId = document.querySelector('.pero-ui-tabs-trigger[aria-controls*="workspace"]')?.getAttribute('aria-controls');
   assert.ok(overviewPanelId);
+  assert.ok(workspacePanelId);
   assert.equal(document.querySelector('.pa-inspector-ask')?.closest(`#${overviewPanelId}`) != null, true);
-  assert.equal(document.querySelector('[id^="paper-context-"]')?.closest(`#${overviewPanelId}`) != null, true);
+  assert.equal(document.querySelector('[id^="paper-context-"]')?.closest(`#${workspacePanelId}`) != null, true);
+});
+
+test('Paper inspector workspace tab shows reading status and linked project', async t => {
+  const f = await fixture(t);
+  await f.mount(paper, {
+    get: async path => {
+      if (path.startsWith('/api/papers/')) return paper;
+      if (path.startsWith('/api/pdf')) return { document: null, annotations: [] };
+      throw new Error(`unexpected ${path}`);
+    },
+    post() {},
+  });
+  await f.click([...document.querySelectorAll('button')].find(node => node.textContent === 'Workspace'));
+  const panel = document.querySelector('[id^="paper-context-"]');
+  assert.match(panel?.textContent ?? '', /Reading status|Linked project/i);
 });
