@@ -82,9 +82,7 @@
 .pa-inspector-overview,
 .pa-inspector-notes,
 .pa-inspector-related { display: grid; gap: 12px; min-inline-size: 0; }
-.pa-inspector-abstract h3,
-.pa-inspector-brief-head h3,
-.pa-inspector-context-head h3 {
+.pa-inspector-brief-head h3 {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -212,44 +210,12 @@
   font-size: var(--pero-font-caption);
   line-height: 1.45;
 }
-.pa-inspector-context {
-  display: grid;
-  gap: 8px;
+/* PaperResearchContext renders a shared ContentSection right after the overview block;
+   give it the same top divider the other overview sections use. */
+.pa-inspector-overview + .pero-content-section {
+  margin-top: 16px;
   padding-top: 12px;
   border-top: .5px solid var(--pero-border);
-}
-.pa-inspector-context-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.pa-inspector-context-rows {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-}
-.pa-inspector-context-rows > div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-inline-size: 0;
-}
-.pa-inspector-context-rows dt {
-  color: var(--pero-text-muted);
-  font-size: var(--pero-font-caption);
-}
-.pa-inspector-context-rows dd { margin: 0; font-size: var(--pero-font-caption); }
-.pa-inspector-context-rows .pero-select { width: auto; max-inline-size: 100%; }
-.pa-inspector-context-rows .pero-select-trigger {
-  width: auto;
-  min-height: var(--pero-control-height);
-  padding: 2px 6px;
-  border: 1px solid var(--pero-input-border);
-  border-radius: 4px;
-  background: var(--pero-surface);
-  font: inherit;
 }
 .pa-inspector-ask {
   display: grid;
