@@ -113,4 +113,10 @@ test('Paper inspector notes tab reports missing PDF honestly', async t => {
   });
   await f.click([...document.querySelectorAll('button')].find(node => node.textContent === 'Notes'));
   assert.match(document.querySelector('.pa-inspector-notes').textContent, /saved PDF/i);
+  // The workspace status and ask-agent blocks belong to the overview panel only, so they
+  // do not repeat under the notes/related panels (see pa-inspector-tabs structure).
+  const overviewPanelId = document.querySelector('.pero-ui-tabs-trigger[aria-controls*="overview"]')?.getAttribute('aria-controls');
+  assert.ok(overviewPanelId);
+  assert.equal(document.querySelector('.pa-inspector-ask')?.closest(`#${overviewPanelId}`) != null, true);
+  assert.equal(document.querySelector('[id^="paper-context-"]')?.closest(`#${overviewPanelId}`) != null, true);
 });

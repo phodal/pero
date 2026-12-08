@@ -262,11 +262,13 @@ export const PaperInspector = React.forwardRef<HTMLElement, {
           <TabsTrigger value="notes">{t('notesTab')}</TabsTrigger>
           <TabsTrigger value="related">{t('relatedTab')}</TabsTrigger>
         </TabsList>}>
-        <TabsContent value="overview" forceMount hidden={tab !== 'overview'}><PaperOverview api={api} paper={paper} t={t} onRead={onRead}/></TabsContent>
+        <TabsContent value="overview" forceMount hidden={tab !== 'overview'}>
+          <PaperOverview api={api} paper={paper} t={t} onRead={onRead}/>
+          <PaperResearchContext paper={paper} status={status} studyCount={studyCount} t={t} onStatus={onStatus}/>
+          <PaperAskAgent paper={paper} locked={locked} t={t} onAsk={onAsk}/>
+        </TabsContent>
         <TabsContent value="notes" forceMount hidden={tab !== 'notes'}><PaperNotes api={api} paper={paper} t={t} onRead={onRead} onRecords={onRecords}/></TabsContent>
         <TabsContent value="related" forceMount hidden={tab !== 'related'}><PaperRelated paper={paper} library={library} t={t} onDiscover={onDiscover} onRead={onRead}/></TabsContent>
-        <PaperResearchContext paper={paper} status={status} studyCount={studyCount} t={t} onStatus={onStatus}/>
-        <PaperAskAgent paper={paper} locked={locked} t={t} onAsk={onAsk}/>
       </ContentPane>
     </Tabs>
   </section>;
