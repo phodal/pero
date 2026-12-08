@@ -95,11 +95,47 @@
 }
 .pa-inspector-abstract-body {
   margin: 8px 0 0;
+  min-inline-size: 0;
   color: var(--pero-text-muted);
   font-size: var(--pero-font-caption);
   line-height: 1.6;
   overflow-wrap: anywhere;
-  white-space: pre-wrap;
+}
+.pa-inspector-abstract-body.is-clamped {
+  max-height: calc(1.6em * 14);
+  overflow: hidden;
+}
+.pa-inspector-abstract-body .pa-scientific {
+  font-size: inherit;
+  line-height: inherit;
+}
+.pa-inspector-abstract-body .pa-scientific > * {
+  margin-block: 0.55em !important;
+}
+.pa-inspector-abstract-body .pa-scientific > :first-child {
+  margin-top: 0 !important;
+}
+.pa-inspector-abstract-body .pa-scientific :is(h1, h2, h3) {
+  margin-top: 0.85em !important;
+  color: var(--pero-text);
+  font-size: var(--pero-font-body);
+  font-weight: 600;
+  line-height: 1.4;
+}
+.pa-inspector-abstract-body .pa-scientific :is(h4, h5, h6) {
+  margin-top: 0.75em !important;
+  color: var(--pero-text);
+  font-size: inherit;
+  font-weight: 600;
+}
+.pa-inspector-abstract-body .pa-scientific :is(ul, ol) {
+  padding-inline-start: 1.25em;
+}
+.pa-inspector-abstract-body .pa-scientific .pa-table-scroll {
+  margin-block: 0.55em;
+}
+.pa-inspector-abstract-body .pa-table-scroll :is(th, td) {
+  min-width: 0;
 }
 .pa-inspector-abstract-actions,
 .pa-inspector-note-actions {

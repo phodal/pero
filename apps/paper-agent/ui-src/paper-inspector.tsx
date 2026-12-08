@@ -4,6 +4,7 @@ import {
   EmptyState, Feedback, Icon, IconButton, Input, InspectorHeader, MetadataList, OutlineBadge, Select, Tabs, TabsContent, TabsList, TabsTrigger,
 } from '@pero/app-sdk/ui';
 import { addedText, contentKind, paperSource } from './library';
+import { ScientificContent } from './scientific-content';
 import { isShelfStatus, statusOf, type Shelf, type ShelfStatus } from './shelf';
 import type { Api, Intent, Library, Paper, PdfAnnotation, PdfReading } from './types';
 import type { Translator } from './i18n';
@@ -30,6 +31,14 @@ function byline(paper: Paper, t: Translator) {
 
 function notePreview(item: PdfAnnotation) {
   return (item.note || item.quote || '').replace(/\s+/g, ' ').trim();
+}
+
+/** Drop a leading Markdown title that repeats the inspector heading. */
+function abstractSource(title: string, text: string) {
+  const heading = /^#\s+([^\r\n]+)(?:\r?\n|$)/.exec(text);
+  if (!heading || heading[1].trim() !== title) return text;
+  const rest = text.slice(heading[0].length).trim();
+  return rest || text;
 }
 
 export function PaperInspectorHeader({ paper, status, savingId, locked, t, onStatus, onDownload, onRead }: {
@@ -101,16 +110,19 @@ export function PaperOverview({ api, paper, t, onRead }: {
     });
     return () => { alive = false; };
   }, [api, paper.id, paper.content, retry]);
-  const preview = abstract.text.length > 420 && !expanded ? `${abstract.text.slice(0, 420).trim()}…` : abstract.text;
+  const source = abstractSource(paper.title, abstract.text);
+  const long = source.length > 420;
   return <div className="pa-inspector-overview">
     <ContentSection id={`paper-abstract-${paper.id}`} title={t('abstract')}>
       {abstract.status === 'loading' && <p role="status" className="pa-inspector-muted">{t('loading')}</p>}
       {abstract.status === 'error' && <Feedback kind="error">{abstract.error}<Button onClick={() => setRetry(value => value + 1)}>{t('retry')}</Button></Feedback>}
       {abstract.status === 'empty' && <EmptyState description={t('noAbstractPreview')} actions={<Button variant="ghost" onClick={() => onRead(paper)}>{t('openReader')}</Button>}/>}
       {abstract.status === 'ready' && <>
-        <p className="pa-inspector-abstract-body">{preview}</p>
+        <div className={long && !expanded ? 'pa-inspector-abstract-body is-clamped' : 'pa-inspector-abstract-body'}>
+          <ScientificContent content={source}/>
+        </div>
         <div className="pa-inspector-abstract-actions">
-          {abstract.text.length > 420 && <Button variant="ghost" onClick={() => setExpanded(value => !value)}>{t(expanded ? 'collapseAbstract' : 'expandAbstract')}</Button>}
+          {long && <Button variant="ghost" onClick={() => setExpanded(value => !value)}>{t(expanded ? 'collapseAbstract' : 'expandAbstract')}</Button>}
           <Button variant="ghost" onClick={() => onRead(paper)}>{t('abstractOpenReader')}</Button>
         </div>
       </>}

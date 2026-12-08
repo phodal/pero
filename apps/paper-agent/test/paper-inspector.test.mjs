@@ -63,6 +63,44 @@ test('Paper inspector shows overview hierarchy and honest brief unavailable stat
   assert.deepEqual(asks, [{ id: 'p1', message: 'What is the method?' }]);
 });
 
+test('Paper inspector renders abstract Markdown and clamps a long preview', async t => {
+  const f = await fixture(t);
+  const body = [
+    '## Core judgment',
+    '',
+    'Pero finished the first stage of the research platform.',
+    '',
+    '- latest release: v0.1.3',
+    '- open issues: 10',
+    '',
+    '| Change | Status |',
+    '| --- | --- |',
+    '| Reader | shipped |',
+    '',
+    'Later section that stays in the document when expanded.',
+  ].join('\n');
+  const markdown = { ...paper, title: 'Weekly brief', content: `# Weekly brief\n\n${body}${' Extra detail.'.repeat(40)}` };
+  await f.mount(markdown, {
+    get: async path => {
+      if (path.startsWith('/api/papers/')) return markdown;
+      if (path.startsWith('/api/pdf')) return { document: null, annotations: [] };
+      throw new Error(`unexpected ${path}`);
+    },
+    post() {},
+  });
+  const preview = document.querySelector('.pa-inspector-abstract-body');
+  assert.ok(preview?.classList.contains('is-clamped'));
+  assert.equal(preview.querySelector('h1'), null);
+  assert.equal(preview.querySelector('h2')?.textContent, 'Core judgment');
+  assert.match(preview.querySelector('li')?.textContent ?? '', /v0\.1\.3/);
+  assert.equal(preview.querySelector('td')?.textContent, 'Reader');
+  assert.doesNotMatch(preview.textContent, /# Weekly brief/);
+  assert.doesNotMatch(preview.textContent, /## Core/);
+  await f.click([...document.querySelectorAll('button')].find(node => node.textContent === 'Expand'));
+  assert.equal(document.querySelector('.pa-inspector-abstract-body')?.classList.contains('is-clamped'), false);
+  assert.match(document.querySelector('.pa-inspector-abstract-body')?.textContent ?? '', /Later section/);
+});
+
 test('Paper inspector notes tab reports missing PDF honestly', async t => {
   const f = await fixture(t);
   await f.mount(paper, {
