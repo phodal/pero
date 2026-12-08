@@ -50,9 +50,15 @@ test('Paper inspector shows overview hierarchy and honest brief unavailable stat
   assert.match(root.textContent, /Notes/);
   assert.match(root.textContent, /Related/);
   assert.match(root.textContent, /Workspace/);
-  assert.match(root.textContent, /AI Research Brief/);
-  assert.match(root.textContent, /Unavailable/);
   assert.match(root.textContent, /Ask Paper/);
+  const overviewPanelId = document.querySelector('.pero-ui-tabs-trigger[aria-controls*="overview"]')?.getAttribute('aria-controls');
+  const workspacePanelId = document.querySelector('.pero-ui-tabs-trigger[aria-controls*="workspace"]')?.getAttribute('aria-controls');
+  assert.ok(overviewPanelId);
+  assert.ok(workspacePanelId);
+  assert.equal(document.querySelector('.pa-inspector-brief')?.closest(`#${overviewPanelId}`) != null, false);
+  assert.equal(document.querySelector('.pa-inspector-brief')?.closest(`#${workspacePanelId}`) != null, true);
+  assert.match(document.querySelector('.pa-inspector-brief')?.textContent ?? '', /AI Research Brief/);
+  assert.match(document.querySelector('.pa-inspector-brief')?.textContent ?? '', /Unavailable/);
   assert.equal(document.querySelectorAll('dl.pa-paper-inspector').length, 0);
   const ask = document.querySelector('.pa-inspector-ask-form input');
   assert.ok(ask);
@@ -114,13 +120,13 @@ test('Paper inspector notes tab reports missing PDF honestly', async t => {
   });
   await f.click([...document.querySelectorAll('button')].find(node => node.textContent === 'Notes'));
   assert.match(document.querySelector('.pa-inspector-notes').textContent, /saved PDF/i);
-  // The ask-agent block belongs to the overview panel; the research-workspace status
-  // fields live in their own Workspace tab, so neither repeats under notes/related.
+  // Ask stays on Overview. The research brief and workspace status share the Workspace tab.
   const overviewPanelId = document.querySelector('.pero-ui-tabs-trigger[aria-controls*="overview"]')?.getAttribute('aria-controls');
   const workspacePanelId = document.querySelector('.pero-ui-tabs-trigger[aria-controls*="workspace"]')?.getAttribute('aria-controls');
   assert.ok(overviewPanelId);
   assert.ok(workspacePanelId);
   assert.equal(document.querySelector('.pa-inspector-ask')?.closest(`#${overviewPanelId}`) != null, true);
+  assert.equal(document.querySelector('.pa-inspector-brief')?.closest(`#${workspacePanelId}`) != null, true);
   assert.equal(document.querySelector('[id^="paper-context-"]')?.closest(`#${workspacePanelId}`) != null, true);
 });
 
@@ -134,7 +140,12 @@ test('Paper inspector workspace tab shows reading status and linked project', as
     },
     post() {},
   });
-  await f.click([...document.querySelectorAll('button')].find(node => node.textContent === 'Workspace'));
-  const panel = document.querySelector('[id^="paper-context-"]');
+  const workspaceButton = [...document.querySelectorAll('button')].find(node => node.textContent === 'Workspace');
+  // Radix selects a tab on mousedown, not click.
+  await f.React.act(async () => workspaceButton?.dispatchEvent(new f.dom.window.MouseEvent('mousedown', { bubbles: true, button: 0 })));
+  assert.equal(workspaceButton?.getAttribute('data-state'), 'active');
+  const panel = document.querySelector('.pa-inspector-workspace');
+  assert.match(panel?.textContent ?? '', /AI Research Brief/);
   assert.match(panel?.textContent ?? '', /Reading status|Linked project/i);
+  assert.equal(Boolean(panel?.closest('[hidden]')), false);
 });

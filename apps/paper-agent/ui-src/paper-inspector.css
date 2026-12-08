@@ -81,7 +81,8 @@
 }
 .pa-inspector-overview,
 .pa-inspector-notes,
-.pa-inspector-related { display: grid; gap: 12px; min-inline-size: 0; }
+.pa-inspector-related,
+.pa-inspector-workspace { display: grid; gap: 12px; min-inline-size: 0; }
 .pa-inspector-brief-head h3 {
   display: inline-flex;
   align-items: center;
@@ -156,8 +157,6 @@
 .pa-inspector-brief {
   display: grid;
   gap: 6px;
-  padding: 10px 0 0;
-  border-top: .5px solid var(--pero-border);
 }
 .pa-inspector-brief-head {
   display: flex;
