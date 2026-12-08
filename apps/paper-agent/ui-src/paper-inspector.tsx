@@ -127,7 +127,6 @@ export function PaperOverview({ api, paper, t, onRead }: {
         </div>
       </>}
     </ContentSection>
-    <PaperResearchBrief t={t}/>
   </div>;
 }
 
@@ -269,7 +268,12 @@ export const PaperInspector = React.forwardRef<HTMLElement, {
         </TabsContent>
         <TabsContent value="notes" forceMount hidden={tab !== 'notes'}><PaperNotes api={api} paper={paper} t={t} onRead={onRead} onRecords={onRecords}/></TabsContent>
         <TabsContent value="related" forceMount hidden={tab !== 'related'}><PaperRelated paper={paper} library={library} t={t} onDiscover={onDiscover} onRead={onRead}/></TabsContent>
-        <TabsContent value="workspace" forceMount hidden={tab !== 'workspace'}><PaperResearchContext paper={paper} status={status} studyCount={studyCount} t={t} onStatus={onStatus}/></TabsContent>
+        <TabsContent value="workspace" forceMount hidden={tab !== 'workspace'}>
+          <div className="pa-inspector-workspace">
+            <PaperResearchBrief t={t}/>
+            <PaperResearchContext paper={paper} status={status} studyCount={studyCount} t={t} onStatus={onStatus}/>
+          </div>
+        </TabsContent>
       </ContentPane>
     </Tabs>
   </section>;
