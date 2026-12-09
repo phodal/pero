@@ -76,4 +76,8 @@ Warm 表面不进 TabSet。壳按 `ViewId` 记 Terminal 坞绑定和 Desktop 表
 - 回归覆盖来源去重、预览替换、Background、固定页签、Changes scope
   和 Host 检查点读回。macOS 独立预览实际验证了打开 Terminal 页签不启动 shell，
   显式创建 shell 1 后关闭资源页签，再从启动器打开仍是 shell 1。
-- Electron GUI、真实远程 Desktop 的重连和跨会话表面保留尚未实跑。
+- Mac Studio 上的独立 Electron Chat 与真实 Host 回归：打开本地文件后刷新 Chat
+  iframe，资源列不自动打开，不提前读取；重新打开资源列后恢复同一个文件 ViewId
+  和源版本。固定文件上选中文字、按 Cmd-W 切走后保留阅读选区，且不产生关闭历史。
+- Native Desktop 页面停放时立即隐藏 WebView 而不释放连接。真实远程 Worker 的跨会话
+  切换和连接保留仍未做端到端验证。
