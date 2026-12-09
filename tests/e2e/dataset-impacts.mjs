@@ -1,0 +1,51 @@
+// Run via the DatasetArrival PostgreSQL integration test.
+// Electron reads the same authorized control plane, not a simulated impact response.
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { expect } from '@playwright/test';
+import { electron } from './electron.mjs';
+
+const origin = new URL(process.env.PERO_DATASET_IMPACT_TEST_ORIGIN);
+const token = process.env.PERO_DATASET_IMPACT_TEST_READER;
+const expected = JSON.parse(process.env.PERO_DATASET_IMPACT_TEST_NOTICE);
+assert.equal(origin.hostname, '127.0.0.1');
+assert.equal(origin.protocol, 'http:');
+assert.ok(token && expected.affected_run.run_id);
+const root = resolve(import.meta.dirname, '../..');
+const profile = await mkdtemp(join(tmpdir(), 'pero-dataset-impact-ui-'));
+const output = resolve(root, 'test-results/dataset-impacts');
+let app;
+try {
+  app = await electron.launch({
+    args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve(root, 'clients/electron')],
+    cwd: root, env: { ...process.env, PERO_DESKTOP_DATA_DIR: profile, PERO_SETTINGS_PATH: join(profile, 'settings.json'),
+      PERO_HISTORY_PATH: join(profile, 'history.jsonl'), PERO_ENV_FILE: '/dev/null',
+      PERO_CLOUD_URL: origin.origin, PERO_CLIENT_TOKEN: token, PERO_LOCALE: 'en' },
+  });
+  const page = await app.firstWindow();
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 990));
+  const snapshot = () => page.evaluate(() => window.peroDiagnostics && JSON.parse(window.peroDiagnostics.snapshot()));
+  await page.waitForFunction(() => window.peroDiagnostics && !document.getElementById('loading'), undefined, {timeout: 90000});
+  const click = async key => {
+    let hit;
+    await expect.poll(async () => {
+      hit = (await snapshot())?.projectControls?.[key];
+      return hit?.width > 0 && hit?.height > 0;
+    }, {timeout: 30000, message: key}).toBe(true);
+    await page.mouse.click(hit.x + hit.width / 2, hit.y + hit.height / 2);
+  };
+  await click('sidebar:open:shared:lab');
+  await expect.poll(async () => (await snapshot())?.projectDatasetImpact?.page?.notices?.length, {timeout: 30000}).toBe(1);
+  await click('dataset-impact:original:0');
+  await expect.poll(async () => (await snapshot()).projectDatasetImpact.selected).toEqual([expected.dataset, expected.to.version]);
+  expect((await snapshot()).projectDatasetImpact.page.notices[0]).toMatchObject({
+    dataset: expected.dataset, from: expected.from, to: expected.to, affected_run: expected.affected_run,
+  });
+  await mkdir(output, { recursive: true });
+  await page.screenshot({path: join(output, 'original-run.png')});
+} finally {
+  await app?.close();
+  await rm(profile, { recursive: true, force: true });
+}
