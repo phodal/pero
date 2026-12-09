@@ -230,6 +230,7 @@ pub fn panel_launcher(
     available: &[ResourcePrimary],
     locale: &str,
     choose: impl Fn(ResourcePrimary, &mut App) + 'static,
+    probe: impl Fn(ResourcePrimary) -> Option<AnyElement>,
     cx: &App,
 ) -> AnyElement {
     let appearance = pero_theme::UiAppearance::global(cx);
@@ -284,6 +285,8 @@ pub fn panel_launcher(
                             let id = pane.label();
                             div().flex_1().min_w_0().child(
                                 Button::new(SharedString::from(format!("launch-right-pane-{id}")))
+                                    .relative()
+                                    .children(probe(pane))
                                     .ghost()
                                     .w_full()
                                     .h(px(70.))

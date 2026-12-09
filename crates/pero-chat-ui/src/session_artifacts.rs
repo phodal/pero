@@ -808,6 +808,7 @@ impl ChatPanel {
             "changes-layout",
             "changes-list",
             "toggle",
+            "files.title",
             "add-file",
             "path",
             "path-add",

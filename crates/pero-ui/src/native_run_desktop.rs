@@ -251,7 +251,14 @@ impl Workbench {
                 let attachment = panel.attached.take().unwrap();
                 let view = panel.view.take();
                 if let Some(view) = &view {
-                    view.update(cx, |view, cx| { view.covered = true; cx.notify(); });
+                    view.update(cx, |desktop, cx| {
+                        desktop.covered = true;
+                        // Parked entities are not rendered. Hide the native surface
+                        // now, but keep the WebView and its connection alive.
+                        if let Some(view) = &desktop.view {
+                            view.update(cx, |view, _| view.hide());
+                        }
+                    });
                 }
                 panel.parked.push((attachment, view));
                 self.command(json!({"action":"remote_watch_desktop","task_id":null}), cx);
@@ -597,6 +604,7 @@ impl Render for RunDesktop {
                     let _ = target.update(cx, |desktop, cx| desktop.select(pane, cx));
                     let _ = owner.update(cx, |_, cx| cx.notify());
                 },
+                |_| None,
                 cx,
             );
         }

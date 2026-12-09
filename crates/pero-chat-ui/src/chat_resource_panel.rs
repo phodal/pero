@@ -249,6 +249,8 @@ impl ChatPanel {
     }
 
     pub(crate) fn close_focused_resource_tab(&mut self, thread: &str, cx: &mut Context<Self>) {
+        // A pinned active tab can move focus without closing a slot.
+        self.capture_resource_reading(thread, cx);
         let Some(state) = self.artifacts.conversations.get_mut(thread) else {
             return;
         };
@@ -308,13 +310,14 @@ impl ChatPanel {
             available.push(ResourcePrimary::Desktop);
         }
         let owner = cx.entity().downgrade();
-        let thread = thread.to_owned();
+        let selection_thread = thread.to_owned();
         panel_launcher(
             &available,
             &self.locale,
             move |pane, cx| {
-                let _ = owner.update(cx, |this, cx| this.select_panel_view(&thread, pane, cx));
+                let _ = owner.update(cx, |this, cx| this.select_panel_view(&selection_thread, pane, cx));
             },
+            |pane| self.artifact_probe(thread, pane.label()),
             cx,
         )
     }

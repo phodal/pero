@@ -34,7 +34,7 @@ impl ChatPanel {
     const BOTTOM_PANE_DEFAULT: f32 = 320.;
     const BOTTOM_CHAT_RESERVE: f32 = 160.;
 
-    fn artifact_probe(&self, thread: &str, action: &str) -> Option<AnyElement> {
+    pub(crate) fn artifact_probe(&self, thread: &str, action: &str) -> Option<AnyElement> {
         self.artifacts
             .bounds
             .get(&format!("{thread}/{action}"))
