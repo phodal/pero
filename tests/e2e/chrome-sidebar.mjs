@@ -257,35 +257,33 @@ try {
   assert.equal(source.sha256, receipt.sha256);
   const earlierDefault = JSON.stringify([project.id, null, null]);
   const defaultKey = JSON.stringify([otherProject.id, null, null]);
-  const toolbarURL = origin + '/toolbar.html';
-  assert.equal(await worker.evaluate(() => chrome.action.getPopup({})), toolbarURL);
-  await target.bringToFront();
-  const devtools = await chrome.newCDPSession(target);
-  await worker.evaluate(() => chrome.action.openPopup());
-  let popup;
-  await expect.poll(async () => {
-    const { targetInfos } = await devtools.send('Target.getTargets');
-    popup = targetInfos.find(target => target.url === toolbarURL);
-    return !!popup;
-  }).toBe(true);
-  await devtools.send('Target.closeTarget', { targetId: popup.targetId });
-  await devtools.detach();
+  assert.equal(await worker.evaluate(() => chrome.action.getPopup({})), '');
+  assert.equal((await worker.evaluate(() => chrome.sidePanel.getPanelBehavior())).openPanelOnActionClick, true);
 
-  // Keep a toolbar document open for disconnect and recovery transitions.
-  const toolbar = await chrome.newPage();
-  await toolbar.addInitScript(sourceId => {
-    if (!location.pathname.endsWith('/toolbar.html')) return;
+  // The icon opens the side panel. Exercise save controls there, with the fixture tab as the active page.
+  const savePage = await chrome.newPage();
+  await savePage.addInitScript(sourceId => {
+    if (!location.pathname.endsWith('/sidepanel.html')) return;
     chrome.tabs.query = async () => [await chrome.tabs.get(sourceId)];
   }, sourceTab);
-  await toolbar.goto(toolbarURL);
-  await toolbar.setViewportSize({ width: 320, height: 190 });
-  const picker = toolbar.getByLabel('Default Project');
-  await expect(toolbar.getByRole('button', { name: 'Save page' })).toBeDisabled();
+  await savePage.goto(origin + '/sidepanel.html');
+  await savePage.setViewportSize({ width: 380, height: 720 });
+  const save = savePage.locator('#save-panel');
+  async function openSave() {
+    if (await save.isVisible()) return;
+    await savePage.getByRole('button', { name: 'More' }).click();
+    await savePage.getByRole('menuitem', { name: 'Save page' }).click();
+    await expect(save).toBeVisible();
+  }
+  await openSave();
+  const picker = save.getByLabel('Default Project');
+  await expect(save.getByRole('button', { name: 'Save page' })).toBeDisabled();
   await picker.selectOption(earlierDefault);
   await picker.selectOption(defaultKey);
-  await toolbar.reload();
+  await savePage.reload();
+  await openSave();
   await expect(picker).toHaveValue(defaultKey);
-  await toolbar.screenshot({ path: resolve(output, 'bookmark-toolbar.png') });
+  await savePage.screenshot({ path: resolve(output, 'bookmark-toolbar.png') });
 
   async function menuClick(fields) {
     await worker.evaluate(async ({ sourceTab, fields }) => {
@@ -303,33 +301,35 @@ try {
   assert.equal(bookmark.url, linkedUrl);
   assert.equal(bookmark.scope, 'bookmark');
 
-  await toolbar.getByRole('button', { name: 'Save page' }).click();
-  await expect(toolbar.getByRole('status')).toHaveText('Saved to Another Project');
+  await save.getByRole('button', { name: 'Save page' }).click();
+  await expect(save.getByRole('status')).toHaveText('Saved to Another Project');
   await expect.poll(async () => (await projectRequest({ kind: 'list', projectId: otherProject.id })).sources.length).toBe(2);
   owner.relay.revoke(thread);
-  await expect(toolbar.getByRole('alert')).toContainText('Pair Chrome');
+  await expect(save.getByRole('alert')).toContainText('Pair Chrome');
   const tabsOffline = chrome.pages().length;
   await menuClick({ selectionText: 'Amber observatory 🌱' });
   assert.equal(chrome.pages().length, tabsOffline);
   assert.equal(await worker.evaluate(tabId => chrome.action.getBadgeText({ tabId }), sourceTab), '!');
   assert.equal((await projectRequest({ kind: 'list', projectId: otherProject.id })).sources.length, 2);
-  await toolbar.reload();
-  await expect(toolbar.getByRole('status')).toHaveText('Collector fixture');
-  await toolbar.screenshot({ path: resolve(output, 'bookmark-toolbar-disconnected.png') });
+  await savePage.reload();
+  await openSave();
+  await expect(save.getByRole('status')).toHaveText('Collector fixture');
+  await save.scrollIntoViewIfNeeded();
+  await savePage.screenshot({ path: resolve(output, 'bookmark-toolbar-disconnected.png') });
 
   const reconnected = await chrome.newPage();
   await reconnected.goto(origin + '/relay.html#' + new URLSearchParams({ pair: await owner.relay.pairing('Reconnected session') }));
   await expect(reconnected.locator('#status')).toContainText('Connected');
   await expect(picker).toHaveValue(defaultKey);
-  await toolbar.getByRole('button', { name: 'Save selection' }).click();
-  await expect(toolbar.getByRole('status')).toHaveText('Saved to Another Project');
+  await save.getByRole('button', { name: 'Save selection' }).click();
+  await expect(save.getByRole('status')).toHaveText('Saved to Another Project');
   const selection = (await projectRequest({ kind: 'list', projectId: otherProject.id })).sources.find(
     source => source.scope === 'selection');
   const savedSelection = await projectRequest({ kind: 'read', projectId: otherProject.id, id: selection.id });
   assert.equal(savedSelection.source.source.content, 'Amber observatory 🌱');
   assert.equal(savedSelection.source.source.url, url + '?later');
   assert.deepEqual(await projectRequest({ kind: 'list', projectId: project.id }), { sources: [receipt] });
-  // The toolbar may still show A after another extension page has replaced the pending save with B.
+  // Save page may still show A after another extension page has replaced the pending save with B.
   const pendingSave = title => ({
     sessionId: thread, quickTabId: sourceTab,
     request: { kind: 'collect', url, title, content: '', reason: '', question: '',
@@ -341,22 +341,20 @@ try {
     chrome.storage.session.set({ pendingProjectSourceSave }), pending);
   for (const button of ['Recover save', 'Discard pending save']) {
     await replacePending(pendingA);
-    await toolbar.reload();
-    await expect(toolbar.getByRole('status')).toHaveText('Unconfirmed save · Old pending save');
+    await savePage.reload();
+    await openSave();
+    await expect(save.getByRole('status')).toHaveText('Unconfirmed save · Old pending save');
     await replacePending(pendingB);
-    await toolbar.getByRole('button', { name: button }).click();
-    await expect(toolbar.getByRole('alert')).toContainText('The pending save changed.');
-    await expect(toolbar.getByRole('status')).toHaveText('Unconfirmed save · New pending save');
+    await save.getByRole('button', { name: button }).click();
+    await expect(save.getByRole('alert')).toContainText('The pending save changed.');
+    await expect(save.getByRole('status')).toHaveText('Unconfirmed save · New pending save');
     assert.equal(await worker.evaluate(async () =>
       (await chrome.storage.session.get('pendingProjectSourceSave')).pendingProjectSourceSave.request.project.captureId),
     pendingB.request.project.captureId);
   }
   assert.equal((await projectRequest({ kind: 'list', projectId: otherProject.id })).sources.length, 3);
-  await toolbar.getByRole('button', { name: 'Discard pending save' }).click();
-  await expect(toolbar.getByRole('button', { name: 'Save page' })).toBeEnabled();
-  await toolbar.getByRole('button', { name: 'Open chat' }).click();
-  await expect.poll(() => worker.evaluate(async () =>
-    (await chrome.runtime.getContexts({ contextTypes: ['SIDE_PANEL'] })).length)).toBe(1);
+  await save.getByRole('button', { name: 'Discard pending save' }).click();
+  await expect(save.getByRole('button', { name: 'Save page' })).toBeEnabled();
   const browserTabs = () => worker.evaluate(async () => (await chrome.tabs.query({})).length);
   const browserWindows = () => worker.evaluate(async () => (await chrome.windows.getAll()).length);
   const chat = await chrome.newPage();

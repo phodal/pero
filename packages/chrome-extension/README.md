@@ -11,8 +11,8 @@ for Relay protocol 3.
    after the connection succeeds.
 2. To pair in the sidebar, copy a code from **Settings → Browser Use → More
    actions → Copy Chrome pairing code** in Native or **Workbench → Copy Chrome
-   pairing code** in Electron. In Chrome, choose **Pero → Open chat**. Open
-   **More → Browser connection** if the connection controls are collapsed,
+   pairing code** in Electron. In Chrome, click the **Pero** icon to open the
+   side panel. Open **More → Browser connection** if the connection controls are collapsed,
    paste the code, and select **Pair with Pero**. Codes expire after two
    minutes and can be used once.
 3. The paired conversation can list regular HTTP(S) tabs with `browser_use`.
@@ -118,20 +118,20 @@ the Browser Use receipts.
 
 ## Native chat and Collector
 
-Click the pinned **Pero** icon to set a default Project or save the current page.
+Click the pinned **Pero** icon to open the side panel.
 The only local Project is used automatically until you choose a default.
-Shared Projects become the default when you select them. Use **Open chat**
-in the same popup to open the paired conversation in the Chrome side panel.
+Shared Projects become the default when you select them in **More → Save page**.
 
 On an HTTP(S) page, link, or text selection, right-click and choose
 **收藏到 Pero**. Chrome saves the page or link URL, or the selected text and its
 source URL, to the default Project. The toolbar icon shows a checkmark after
-Pero confirms the save. An exclamation mark directs you back to the icon if
-a default or connection is needed. The last right-click item from that tab
-stays in the Chrome session so you can save it after pairing.
+Pero confirms the save. An exclamation mark means a default or connection is
+still needed. Open the side panel and use **More → Save page** to finish it.
+The last right-click item from that tab stays in the Chrome session so you can
+save it after pairing.
 
-Saved items appear under **Materials → Web sources**. Use **Open chat** to
-reach Collector when you want to review and edit page text before saving.
+Saved items appear under **Materials → Web sources**. Use **More → Collector**
+when you want to review and edit page text before saving.
 The message history, attachments, stop action and approvals use the paired
 Native chat. **New chat** and **History** switch the paired conversation
 within the sidebar. The old conversation’s temporary browser access ends
@@ -142,7 +142,7 @@ text or selected text, read and edit the preview, and optionally add a reason an
 question. Choose the conversation to save the reviewed Markdown to Artifacts,
 or choose a local or shared Project to make it available in Materials.
 If a Project save loses its confirmation, pair the original conversation.
-Use **Recover save** from the Pero icon or Collector. It resends the reviewed
+Use **Recover save** from **More → Save page** or Collector. It resends the reviewed
 source under the same capture ID and Project. **Discard pending save** clears
 the draft from the Chrome session while preserving any saved source. Pending
 drafts live in Chrome's extension session storage until its browser session

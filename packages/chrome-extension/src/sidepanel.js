@@ -88,6 +88,61 @@ function showConnection(open) {
   nodes['connection-panel'].hidden = !open;
   nodes['open-relay'].setAttribute('aria-expanded', String(open));
 }
+let quickBusy = false;
+let quickView;
+function showSave(open) {
+  nodes['save-panel'].hidden = !open;
+  nodes['open-save'].setAttribute('aria-expanded', String(open));
+}
+async function activeQuickTab() {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab?.id) throw new Error('Select a Chrome tab.');
+  return tab;
+}
+async function refreshQuickSave() {
+  const tab = await activeQuickTab();
+  quickView = await request({ type: 'quickState', tabId: tab.id });
+  const { projects, defaultProject, draftScope, draftTitle, pendingTitle } = quickView;
+  nodes['pending-actions'].hidden = !pendingTitle;
+  nodes['project-field'].hidden = !!pendingTitle || !projects?.length;
+  const destination = nodes['default-project'];
+  destination.replaceChildren(new Option('Choose a Project', ''),
+    ...(projects ?? []).map(project => new Option(project.label, project.key)));
+  destination.options[0].disabled = true;
+  destination.value = defaultProject ?? '';
+  nodes['save-source'].textContent = draftScope === 'selection' ? 'Save selection' : draftScope ? 'Save link' : 'Save page';
+  nodes['save-status'].textContent = pendingTitle ? `Unconfirmed save · ${pendingTitle}` :
+    projects?.length === 0 ? 'Create a Project in Pero to collect here.' : draftTitle ?? '';
+  if (quickView.error) throw new Error(quickView.error);
+}
+async function runQuick(action) {
+  if (quickBusy) return;
+  quickBusy = true;
+  nodes['default-project'].disabled = nodes['save-source'].disabled = nodes['recover-source'].disabled = nodes['discard-source'].disabled = true;
+  nodes['save-error'].hidden = true;
+  try { await action(); }
+  catch (failure) {
+    nodes['save-error'].textContent = failure.message;
+    nodes['save-error'].hidden = false;
+  } finally {
+    quickBusy = false;
+    nodes['default-project'].disabled = nodes['discard-source'].disabled = false;
+    nodes['recover-source'].disabled = !!quickView?.error;
+    nodes['save-source'].disabled = !quickView?.defaultProject || !!quickView.pendingTitle;
+  }
+}
+async function saveQuick(type) {
+  const tab = await activeQuickTab();
+  nodes['save-status'].textContent = 'Saving…';
+  try {
+    const receipt = await request({ type, tabId: tab.id, key: quickView?.pendingId });
+    await refreshQuickSave().catch(() => {});
+    nodes['save-status'].textContent = receipt ?? '';
+  } catch (failure) {
+    await refreshQuickSave().catch(() => {});
+    throw failure;
+  }
+}
 
 function renderConnection() {
   const { state, label, error } = relay;
@@ -472,6 +527,31 @@ nodes.stop.onclick = () =>
 nodes['open-point'].onclick = () => perform(() => rpc('open'));
 nodes['new-chat'].onclick = () => perform(() => switchConversation('create'));
 nodes['session-select'].onchange = () => perform(() => switchConversation('select', { id: nodes['session-select'].value }));
+nodes['open-save'].onclick = () => {
+  const open = nodes['save-panel'].hidden;
+  showSave(open);
+  if (!open) return;
+  void runQuick(refreshQuickSave).then(() => {
+    if (nodes['save-panel'].hidden) return;
+    (nodes['project-field'].hidden ? nodes['close-save'] : nodes['default-project']).focus();
+  });
+};
+nodes['close-save'].onclick = () => {
+  showSave(false);
+  nodes['more-trigger'].focus();
+};
+nodes['default-project'].onchange = () => void runQuick(async () => {
+  const tab = await activeQuickTab();
+  try { await request({ type: 'quickDefault', tabId: tab.id, project: nodes['default-project'].value }); }
+  finally { await refreshQuickSave(); }
+});
+nodes['save-source'].onclick = () => void runQuick(() => saveQuick('quickSave'));
+nodes['recover-source'].onclick = () => void runQuick(() => saveQuick('quickRecover'));
+nodes['discard-source'].onclick = () => void runQuick(async () => {
+  const tab = await activeQuickTab();
+  try { await request({ type: 'quickDiscard', tabId: tab.id, key: quickView?.pendingId }); }
+  finally { await refreshQuickSave().catch(() => {}); }
+});
 nodes['open-relay'].onclick = () => {
   connectionChosen = true;
   const open = nodes['connection-panel'].hidden;
@@ -492,6 +572,11 @@ chrome.runtime.onMessage.addListener(message => {
   if (message.type !== 'pero.relay.changed') return;
   updateConnection(message);
   if (message.state === 'paired') void refresh();
+  void runQuick(refreshQuickSave);
 });
 void request({ type: 'status' }).then(updateConnection, error => updateConnection({ state: 'disconnected', error: error.message }));
 void refresh();
+void runQuick(async () => {
+  nodes['save-status'].textContent = 'Connecting…';
+  await refreshQuickSave();
+});

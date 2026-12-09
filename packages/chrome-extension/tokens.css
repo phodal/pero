@@ -1,4 +1,4 @@
-/* Shared by popup, side panel and Collector. Palette = Remote Control / desktop
+/* Shared by the side panel, relay page and Collector. Palette = Remote Control / desktop
    workbench; scale = the workbench's compact controls (28–32px, 8px radius). */
 :root, :root body {
   color-scheme: var(--point-color-scheme, light dark);

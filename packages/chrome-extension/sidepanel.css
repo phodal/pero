@@ -312,3 +312,6 @@ textarea:focus-visible { outline: none; }
 
 .connection-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .connection-pair button { margin-top: var(--space-2); }
+#save-panel select { box-sizing: border-box; width: 100%; min-height: 32px; margin-top: var(--space-2); background: var(--background); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-card); }
+#save-source { margin-top: var(--space-2); }
+#save-status:empty { display: none; }

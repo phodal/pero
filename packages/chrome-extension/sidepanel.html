@@ -33,6 +33,7 @@
         </div>
         <div id="more-menu" class="header-menu more-menu" role="menu" hidden>
           <a id="open-collector" class="menu-item" role="menuitem" href="collector.html">Collector</a>
+          <button id="open-save" class="menu-item" role="menuitem" type="button" aria-controls="save-panel" aria-expanded="false">Save page</button>
           <button id="open-relay" class="menu-item" role="menuitem" type="button" aria-controls="connection-panel" aria-expanded="false">Browser connection</button>
           <button id="open-point" class="menu-item" type="button" role="menuitem" disabled>Open in Pero</button>
           <div role="status" class="menu-item">
@@ -43,6 +44,25 @@
       </header>
 
       <div class="connection-panels">
+        <section id="save-panel" class="relay-panel" aria-labelledby="save-heading" hidden>
+          <div class="connection-heading">
+            <h2 id="save-heading">Save page</h2>
+            <button id="close-save" type="button" class="round-button" aria-label="Close save">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+            </button>
+          </div>
+          <div id="project-field" hidden>
+            <label for="default-project">Default Project</label>
+            <select id="default-project"></select>
+            <button id="save-source" class="text-button" type="button" disabled>Save page</button>
+          </div>
+          <p id="save-status" role="status" aria-live="polite"></p>
+          <p id="save-error" class="field-error" role="alert" hidden></p>
+          <div id="pending-actions" class="relay-actions" hidden>
+            <button id="recover-source" class="text-button" type="button">Recover save</button>
+            <button id="discard-source" class="text-button" type="button">Discard pending save</button>
+          </div>
+        </section>
         <section id="connection-panel" class="relay-panel" aria-labelledby="connection-heading" hidden>
           <div class="connection-heading">
             <h2 id="connection-heading">Browser connection</h2>

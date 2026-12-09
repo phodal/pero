@@ -37,7 +37,8 @@ function invalidateCdp(handle?: TabHandle) {
   handle?.cdpChildren?.invalidate();
 }
 
-void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false });
+void chrome.action.setPopup({ popup: '' }).then(() =>
+  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true })).catch(console.warn);
 chrome.runtime.onInstalled.addListener(() => void registerQuickMenu().catch(console.warn));
 chrome.contextMenus.onClicked.addListener((info, tab) => void saveFromMenu(info, tab));
 
@@ -611,11 +612,11 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   const source = sender.url?.split('#', 1)[0];
   if (sender.id !== chrome.runtime.id) return false;
   const panel = source === chrome.runtime.getURL('sidepanel.html'), collector = source === chrome.runtime.getURL('collector.html');
-  const toolbar = source === chrome.runtime.getURL('toolbar.html');
   const relayPage = source === chrome.runtime.getURL('relay.html');
-  if (!panel && !collector && !toolbar && !relayPage) return false;
+  const quick = panel && ['quickState', 'quickRecover', 'quickDiscard', 'quickDefault', 'quickSave'].includes(message.type);
+  if (!panel && !collector && !relayPage) return false;
   const handle = async () => {
-    if (toolbar) {
+    if (quick) {
       const tabId = message.tabId;
       if (!Number.isInteger(tabId)) throw new Error('Select a Chrome tab.');
       const key = quickDraftKey(tabId);
@@ -659,7 +660,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
         const source = draft ?? quickSource(await chrome.tabs.get(tabId));
         return saveQuickSource(tabId, source);
       }
-      throw new Error('Unknown Pero toolbar action.');
+      throw new Error('Unknown Pero save action.');
     }
     if (message.type === 'status') return status();
     if ((panel || relayPage) && message.type === 'pair') {
@@ -757,7 +758,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     }
     throw new Error('Unknown Pero Relay action.');
   };
-  const collect = (toolbar && message.type !== 'quickState') || collector &&
+  const collect = (quick && message.type !== 'quickState') || collector &&
     (['capture', 'collectorRecover', 'collectorForget'].includes(message.type) ||
       message.type === 'sidebar' && message.request?.kind === 'collect');
   void (collect ? runCollectorRequest(handle) : handle()).then(value => respond({ ok: true, value }),
