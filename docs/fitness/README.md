@@ -45,6 +45,9 @@ usage: [Research quality gate](paper-research-quality.md).
 Original Fisher Table III data, frozen numerical reanalysis and an independent
 exact-arithmetic checker: [Real-source result reproduction](paper-fisher-reproduction.md).
 
+Shared method cards, clean-directory packages, and the project method desk:
+[Scientific method package](scientific-method-package.md).
+
 Frozen Data semantic definitions, read-only SQL receipts and independent recomputation:
 [Data semantic light path](data-semantics.md).
 
