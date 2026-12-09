@@ -1,7 +1,13 @@
 """Fisher uses the shared card and does not offer an original-experiment rerun."""
+import json
+import os
+from pathlib import Path
+import platform
+import subprocess
+import sys
 import unittest
 
-from paper_agent.fisher_method import card, preflight_table
+from paper_agent.fisher_method import card, describe, preflight_table
 from paper_agent.fisher_result import DATA_SHA256
 
 
@@ -24,6 +30,29 @@ class FisherMethodTests(unittest.TestCase):
         self.assertIn('unsupported_action', [gap['code'] for gap in rerun['gaps']])
         self.assertFalse(missing['execute'])
         self.assertIn('environment_missing', [gap['code'] for gap in missing['gaps']])
+        hidden, missing_pdf = describe(False)
+        self.assertEqual(missing_pdf, ['evidence/paper.pdf'])
+        self.assertIn({'path': 'evidence/paper.pdf', 'role': 'reference_only'}, hidden)
+        present, none_missing = describe(True)
+        self.assertEqual(none_missing, [])
+        self.assertIn({'path': 'evidence/paper.pdf', 'role': 'included'}, present)
+        cli = Path(__file__).resolve().parents[3] / 'scripts/science/research-method/cli.py'
+        env = os.environ.copy()
+        env.pop('PERO_FISHER_ATTEMPT', None)
+        shown = subprocess.run([sys.executable, str(cli), 'preview', '--method', sealed['id']],
+                               capture_output=True, text=True, check=False, env=env)
+        preview = json.loads(shown.stdout)
+        self.assertFalse(preview['execute'])
+        self.assertEqual(preview['export'], 'FAIL')
+        self.assertEqual(preview['reference_only'], ['evidence/paper.pdf'])
+        self.assertEqual(preview['missing'], ['evidence/paper.pdf'])
+        ran = subprocess.run([sys.executable, str(cli), 'run', '--method', sealed['id'],
+                              '--action', 'reanalyse', '--input', 'table', '--python', sys.executable],
+                             capture_output=True, text=True, check=False, env=env)
+        value = json.loads(ran.stdout)
+        self.assertFalse(value['execute'])
+        if platform.python_version().startswith('3.12'):
+            self.assertIn('paper.pdf', json.dumps(value['gaps']))
 
 
 if __name__ == '__main__':

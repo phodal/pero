@@ -62,6 +62,22 @@ def preflight_table(table_sha256, python_version, action='reanalyse'):
     })
 
 
+def describe(include_pdf):
+    """File roles for one attempt. The PDF bytes are not read."""
+    files = [{'path': 'evidence/' + name, 'role': 'included'} for name in EVIDENCE]
+    if include_pdf:
+        files.append({'path': 'evidence/paper.pdf', 'role': 'included'})
+        missing = []
+    else:
+        files.append({'path': 'evidence/paper.pdf', 'role': 'reference_only'})
+        missing = ['evidence/paper.pdf']
+    files.extend([
+        {'path': 'verify.py', 'role': 'included'},
+        {'path': 'method.json', 'role': 'included'},
+    ])
+    return files, missing
+
+
 def export_package(root, attempt, include_pdf):
     """Copy one saved attempt. The PDF is included only when the caller already has it."""
     attempt = Path(attempt)

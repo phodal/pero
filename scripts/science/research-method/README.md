@@ -54,6 +54,12 @@ this repository. The Fisher PDF is included only when the caller already has
 those bytes; otherwise the package names it as reference-only and a check
 without the file fails.
 
-`cli.py` serves the project method desk. `preflight` does not solve. `run`
-calls the existing owner only after `admit` allows it. Saved history in
-`history.json` is a receipt: opening it does not start a model or a solver.
+`cli.py` serves the project method desk. `preflight` and `preview` do not solve.
+`preview` lists included files, reference files, reference-only assets, and gaps.
+`run` calls the existing owner only after `admit` allows it. Fisher `run`
+exports the attempt in `PERO_FISHER_ATTEMPT` and runs `python -I -S verify.py reanalyse`.
+Without that attempt, the run reports `paper.pdf` missing and does not claim a
+scientific pass. A JSON object that parses to the same value as a reference
+line is `reused_output`, including a change of whitespace or key order.
+Saved history in `history.json` is a receipt: opening it does not start a model
+or a solver.

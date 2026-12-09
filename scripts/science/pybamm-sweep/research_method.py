@@ -13,6 +13,10 @@ from bundle import load_identity
 from research_reanalyse import report
 
 EXPERIMENTS = ('c05-t298', 'c05-t308', 'c10-t298', 'c10-t308', 'c20-t298', 'c20-t308')
+PACKAGE_SOURCES = (
+    'manifest.json', 'requirements.lock', 'contract.py', 'bundle.py', 'run.py', 'check.py',
+    'research_reanalyse.py', 'research_rerun.py',
+)
 
 
 def _digest(path):
@@ -126,6 +130,20 @@ def lines_for(path, experiments):
     return b''.join(selected)
 
 
+def describe():
+    """File roles a package would contain. This reads no result and solves nothing."""
+    files = [{'path': name, 'role': 'included'} for name in PACKAGE_SOURCES]
+    files.extend([
+        {'path': 'results.jsonl', 'role': 'included'},
+        {'path': 'reference.jsonl', 'role': 'reference'},
+        {'path': 'comparison.json', 'role': 'included'},
+        {'path': 'check-receipt.json', 'role': 'included'},
+        {'path': 'verify.py', 'role': 'included'},
+        {'path': 'method.json', 'role': 'included'},
+    ])
+    return files
+
+
 def export_package(root, results, reference, experiments, primary):
     """Write a package for fresh results. results and reference are JSONL paths."""
     sealed = card()
@@ -162,9 +180,7 @@ def export_package(root, results, reference, experiments, primary):
                   'receipt_sha256': shared.sha256(receipt_bytes)},
         'entrypoints': sealed['entrypoints'],
     }
-    names = ('manifest.json', 'requirements.lock', 'contract.py', 'bundle.py', 'run.py', 'check.py',
-             'research_reanalyse.py', 'research_rerun.py')
-    blobs = {name: ('included', (ROOT / name).read_bytes()) for name in names}
+    blobs = {name: ('included', (ROOT / name).read_bytes()) for name in PACKAGE_SOURCES}
     blobs['results.jsonl'] = ('included', fresh)
     blobs['reference.jsonl'] = ('reference', archived)
     blobs['comparison.json'] = ('included', shared.canonical(comparison))

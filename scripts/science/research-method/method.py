@@ -258,6 +258,29 @@ def _line_hashes(data):
     return [sha256(line) for line in data.splitlines() if line.strip()]
 
 
+def _content_hashes(data):
+    """Bytes, lines, and JSON values. Key order and whitespace do not make a new result."""
+    found = set(_line_hashes(data))
+    found.add(sha256(data))
+    pieces = [line.strip() for line in data.splitlines() if line.strip()]
+    whole = data.strip()
+    if isinstance(whole, bytes):
+        whole = whole.decode('utf-8', 'replace')
+    decoded = []
+    for piece in pieces:
+        decoded.append(piece.decode('utf-8', 'replace') if isinstance(piece, bytes) else piece)
+    if whole and whole not in decoded:
+        decoded.append(whole)
+    for piece in decoded:
+        try:
+            value = json.loads(piece)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(value, (dict, list)):
+            found.add(sha256(canonical(value)))
+    return found
+
+
 def seal_package(method, package):
     method = _sealed_method(method)
     package = json.loads(canonical(package))
@@ -426,8 +449,7 @@ def _integrity(root):
         if b'-----BEGIN ' in data:
             reasons.append('secret')
         if item['role'] == 'reference':
-            fresh_hashes.extend(_line_hashes(data))
-            fresh_hashes.append(sha256(data))
+            fresh_hashes.extend(_content_hashes(data))
     prior = set(package['prior_output_sha256']) | set(fresh_hashes)
     for item in package['outputs']:
         if not item['fresh']:
@@ -437,8 +459,7 @@ def _integrity(root):
         except Reject:
             reasons.append('missing_file')
             continue
-        produced = set(_line_hashes(data)) | {sha256(data)}
-        if produced & prior:
+        if _content_hashes(data) & prior:
             reasons.append('reused_output')
     export_reasons = []
     if package['license'] == 'unknown':
@@ -463,8 +484,7 @@ def _prior_hashes(root, package):
             data = _read_exact(root, item['path'])
         except Reject:
             continue
-        priors.add(sha256(data))
-        priors.update(_line_hashes(data))
+        priors.update(_content_hashes(data))
     return priors
 
 
@@ -490,7 +510,7 @@ def _rerun_product(root, argv):
         return None
     if not data.strip():
         return None
-    return set(_line_hashes(data)) | {sha256(data)}
+    return _content_hashes(data)
 
 
 def _run_owner(root, argv):

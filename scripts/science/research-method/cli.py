@@ -1,6 +1,7 @@
-"""Read-only preflight and an admitted run. History is not handled here."""
+"""Read-only preflight, package preview, and an admitted run. History is not handled here."""
 import argparse
 import json
+import os
 from pathlib import Path
 import platform
 import shutil
@@ -13,8 +14,11 @@ sys.path.insert(0, str(REPO / 'scripts/science/pybamm-sweep'))
 sys.path.insert(0, str(REPO / 'apps/paper-agent/backend'))
 sys.path.insert(0, str(Path(__file__).parent))
 
+import method
 import research_method
 from paper_agent.fisher_method import card as fisher_card
+from paper_agent.fisher_method import describe as fisher_describe
+from paper_agent.fisher_method import export_package
 from paper_agent.fisher_method import preflight_table
 from paper_agent.fisher_result import DATA_SHA256
 
@@ -85,7 +89,89 @@ def run(args):
     report = preflight_table(table, python, args.action)
     if not report['execute']:
         return emit(report, 2)
-    return emit({'execute': False, 'ready': False, 'gaps': [{'code': 'missing_file', 'name': 'paper.pdf'}]}, 2)
+    return reanalyse_fisher(args)
+
+
+def fisher_attempt():
+    raw = os.environ.get('PERO_FISHER_ATTEMPT', '').strip()
+    if not raw:
+        return None
+    path = Path(raw)
+    if path.is_symlink() or not path.is_dir():
+        return None
+    return path
+
+
+def quoted(text, key):
+    marker = f'"{key}":'
+    for line in text.splitlines():
+        if marker not in line:
+            continue
+        piece = line.split(marker, 1)[1].strip().rstrip(',')
+        try:
+            return json.loads(piece)
+        except json.JSONDecodeError:
+            continue
+    return None
+
+
+def reanalyse_fisher(args):
+    """Export the saved attempt and run its checker. No attempt means the PDF is missing."""
+    attempt = fisher_attempt()
+    if attempt is None:
+        return emit({'execute': False, 'ready': False, 'gaps': [{'code': 'missing_file', 'name': 'paper.pdf'}]}, 2)
+    pdf = attempt / 'paper.pdf'
+    include_pdf = pdf.is_file() and not pdf.is_symlink()
+    directory = Path(tempfile.mkdtemp(prefix='pero-fisher-'))
+    try:
+        package = directory / 'package'
+        try:
+            export_package(package, attempt, include_pdf)
+        except method.Reject as error:
+            return emit({'execute': False, 'ready': False, 'gaps': [{'code': str(error), 'name': 'paper.pdf'}]}, 2)
+        completed = subprocess.run(
+            [args.python, '-I', '-S', 'verify.py', 'reanalyse'],
+            cwd=package, capture_output=True, text=True, check=False)
+        try:
+            value, _ = json.JSONDecoder().raw_decode(completed.stdout)
+        except json.JSONDecodeError:
+            return emit({'execute': False, 'ready': False, 'gaps': [{'code': 'owner_failed', 'name': 'fisher_verify'}]}, 2)
+        actual = quoted(completed.stdout, 'actual')
+        if value.get('scientific') != 'PASS' or isinstance(actual, bool) or not isinstance(actual, (int, float)):
+            return emit({'execute': False, 'ready': False, 'gaps': [{'code': 'owner_failed', 'name': 'fisher_verify'}]}, 2)
+        return emit({
+            'execute': True, 'experiment': 'table', 'actual': actual, 'unit': 'cm^2',
+            'result_verdict': quoted(completed.stdout, 'result_verdict'),
+            'paper_verdict': quoted(completed.stdout, 'paper_verdict'),
+            'export': value.get('export'), 'license': value.get('license'),
+        })
+    finally:
+        shutil.rmtree(directory, ignore_errors=True)
+
+
+def preview_document(files, missing):
+    return {
+        'license': 'unknown', 'export': 'FAIL',
+        'reasons': ['license_unknown', 'unauthorized_export'],
+        'files': files,
+        'reference': [item['path'] for item in files if item['role'] == 'reference'],
+        'reference_only': [item['path'] for item in files if item['role'] == 'reference_only'],
+        'missing': missing,
+        'included': sum(item['role'] == 'included' for item in files),
+        'execute': False,
+    }
+
+
+def preview(args):
+    if args.method == PYBAMM:
+        return emit(preview_document(research_method.describe(), []))
+    if args.method == fisher_card()['id']:
+        attempt = fisher_attempt()
+        pdf = attempt / 'paper.pdf' if attempt is not None else None
+        include_pdf = pdf is not None and pdf.is_file() and not pdf.is_symlink()
+        files, missing = fisher_describe(include_pdf)
+        return emit(preview_document(files, missing))
+    return emit({'execute': False, 'ready': False, 'gaps': [{'code': 'input_rejected', 'name': 'method'}]}, 2)
 
 
 def catalog():
@@ -97,7 +183,9 @@ def main(argv=None):
     commands = parser.add_subparsers(dest='command', required=True)
     check = commands.add_parser('preflight')
     execute = commands.add_parser('run')
+    shown = commands.add_parser('preview')
     commands.add_parser('catalog')
+    shown.add_argument('--method', required=True)
     for item in (check, execute):
         item.add_argument('--method', required=True)
         item.add_argument('--action', default='new_input')
@@ -106,6 +194,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.command == 'catalog':
         return catalog()
+    if args.command == 'preview':
+        return preview(args)
     if args.command == 'preflight':
         return preflight(args)
     return run(args)

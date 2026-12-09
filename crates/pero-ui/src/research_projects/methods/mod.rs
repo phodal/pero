@@ -1,5 +1,5 @@
-//! Project method desk. Preflight and approval call the shared Python gate.
-//! Opening a saved package is a pure read.
+//! Project method desk. Preflight, preview, and approval call the shared Python
+//! gate off the UI thread. Opening a saved package is a pure read.
 use crate::app::Workbench;
 use gpui_kit::{component::Disableable, prelude::*, *};
 use pero_theme::{
@@ -64,6 +64,15 @@ fn gap_labels(value: &Value) -> Vec<String> {
 }
 
 fn receipt_text(value: &Value) -> String {
+    if let Some(actual) = value.get("actual").filter(|item| item.is_number()) {
+        return format!(
+            "{actual} {} {} {} {}",
+            field(value, "unit"),
+            field(value, "result_verdict"),
+            field(value, "paper_verdict"),
+            field(value, "export"),
+        );
+    }
     let experiment = field(value, "experiment");
     let unit = field(value, "unit");
     match value.get("voltage_end_v") {
@@ -73,6 +82,53 @@ fn receipt_text(value: &Value) -> String {
         ),
         None => field(value, "experiment").to_string(),
     }
+}
+
+fn preview_rows(value: &Value) -> Vec<(String, String)> {
+    let mut rows = vec![
+        ("method.export".into(), field(value, "export").to_string()),
+        (
+            "method.files".into(),
+            value["included"].as_u64().unwrap_or(0).to_string(),
+        ),
+    ];
+    for path in string_list(value, "reference") {
+        rows.push(("method.reference".into(), path));
+    }
+    for path in string_list(value, "reference_only") {
+        rows.push(("method.restricted".into(), path));
+    }
+    for path in string_list(value, "missing") {
+        rows.push(("method.blocked".into(), path));
+    }
+    rows
+}
+
+fn string_list(value: &Value, key: &str) -> Vec<String> {
+    value[key]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|item| item.as_str().map(str::to_string))
+        .collect()
+}
+
+fn spawn_method(
+    cx: &mut Context<Workbench>,
+    args: Vec<String>,
+    apply: impl FnOnce(&mut Workbench, Result<Value, String>) + Send + 'static,
+) {
+    cx.spawn(async move |this, cx| {
+        let report = cx
+            .background_executor()
+            .spawn(async move { invoke(&args) })
+            .await;
+        let _ = this.update(cx, |this, cx| {
+            apply(this, report);
+            cx.notify();
+        });
+    })
+    .detach();
 }
 
 #[cfg(not(target_family = "wasm"))]
@@ -168,8 +224,10 @@ impl Workbench {
 
     fn method_preflight_button(&self, desk: &MethodDesk, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
-        let enabled =
-            desk.selected.is_some() && !desk.proposal.is_empty() && desk.history.is_none();
+        let enabled = desk.selected.is_some()
+            && !desk.proposal.is_empty()
+            && desk.history.is_none()
+            && !desk.pending;
         action_button(
             "method-preflight",
             self.t("method.preflight"),
@@ -181,7 +239,7 @@ impl Workbench {
         .relative()
         .child(self.view_bounds.projects.probe("method-preflight".into()))
         .on_click(cx.listener(|this, _, _, cx| {
-            if this.research.methods.history.is_some() {
+            if this.research.methods.history.is_some() || this.research.methods.pending {
                 return;
             }
             let Some(id) = this.research.methods.selected.clone() else {
@@ -192,25 +250,35 @@ impl Workbench {
                 return;
             }
             let action = methods_action(&id);
-            let report = invoke(&[
-                "preflight".into(),
-                "--method".into(),
-                id,
-                "--action".into(),
-                action,
-                "--input".into(),
-                input,
-            ]);
-            match report {
-                Ok(value) => this.research.methods.apply_preflight(
-                    value["ready"].as_bool().unwrap_or(false),
-                    gap_labels(&value),
-                ),
-                Err(_) => this
-                    .research
-                    .methods
-                    .apply_preflight(false, vec!["unavailable".into()]),
-            }
+            let token = this.research.methods.begin_run();
+            spawn_method(
+                cx,
+                vec![
+                    "preflight".into(),
+                    "--method".into(),
+                    id,
+                    "--action".into(),
+                    action,
+                    "--input".into(),
+                    input,
+                ],
+                move |this, report| match report {
+                    Ok(value) => {
+                        this.research.methods.accept_preflight(
+                            token,
+                            value["ready"].as_bool().unwrap_or(false),
+                            gap_labels(&value),
+                        );
+                    }
+                    Err(_) => {
+                        this.research.methods.accept_preflight(
+                            token,
+                            false,
+                            vec!["unavailable".into()],
+                        );
+                    }
+                },
+            );
             cx.notify();
         }))
         .into_any_element()
@@ -236,28 +304,38 @@ impl Workbench {
             };
             let input = this.research.methods.proposal.clone();
             let action = methods_action(&id);
-            let report = invoke(&[
-                "run".into(),
-                "--method".into(),
-                id,
-                "--action".into(),
-                action,
-                "--input".into(),
-                input,
-            ]);
-            match report {
-                Ok(value) if value["execute"].as_bool() == Some(true) => {
-                    this.research.methods.note_execution(receipt_text(&value));
-                }
-                Ok(value) => this
-                    .research
-                    .methods
-                    .apply_preflight(false, gap_labels(&value)),
-                Err(_) => this
-                    .research
-                    .methods
-                    .apply_preflight(false, vec!["unavailable".into()]),
-            }
+            let token = this.research.methods.begin_run();
+            spawn_method(
+                cx,
+                vec![
+                    "run".into(),
+                    "--method".into(),
+                    id,
+                    "--action".into(),
+                    action,
+                    "--input".into(),
+                    input,
+                ],
+                move |this, report| match report {
+                    Ok(value) if value["execute"].as_bool() == Some(true) => {
+                        this.research
+                            .methods
+                            .accept_run(token, receipt_text(&value));
+                    }
+                    Ok(value) => {
+                        this.research
+                            .methods
+                            .accept_preflight(token, false, gap_labels(&value));
+                    }
+                    Err(_) => {
+                        this.research.methods.accept_preflight(
+                            token,
+                            false,
+                            vec!["unavailable".into()],
+                        );
+                    }
+                },
+            );
             cx.notify();
         }))
         .into_any_element()
@@ -279,6 +357,19 @@ impl Workbench {
             )
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.research.methods.select(id);
+                let token = this.research.methods.begin_preview();
+                let method_id = id.to_string();
+                spawn_method(
+                    cx,
+                    vec!["preview".into(), "--method".into(), method_id],
+                    move |this, report| {
+                        if let Ok(value) = report {
+                            this.research
+                                .methods
+                                .accept_preview(token, preview_rows(&value));
+                        }
+                    },
+                );
                 cx.notify();
             }));
             if index == 0 {
@@ -320,6 +411,11 @@ impl Workbench {
             settings_status(self.t("method.action"), declared_action(card), chrome)
                 .into_any_element(),
         ];
+        if desk.history.is_none() {
+            for (key, value) in &desk.preview {
+                facts.push(settings_status(self.t(key), value.clone(), chrome).into_any_element());
+            }
+        }
         for item in card["applicability"]
             .as_array()
             .into_iter()
