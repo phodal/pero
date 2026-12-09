@@ -74,9 +74,10 @@ func TestDatasetArrivalStartsSharedAnalysis(t *testing.T) {
 	first := version("v1", "name,score\nA,2\nB,3\n", "name,score\nA,2\nB,3\n")
 	second := version("v2", "name,score\nC,5\n", "name,score\nC,5\n")
 	corrupt := version("v3", "name,score\nD,8\n", "name,score\nD,9\n")
+	next := version("v4", "name,score\nE,1\n", "name,score\nE,1\n")
 	quota := 1
-	placements := make([]store.DatasetPlacement, 0, 3)
-	for _, arrival := range []store.DatasetVersionArrival{first, second, corrupt} {
+	placements := make([]store.DatasetPlacement, 0, 4)
+	for _, arrival := range []store.DatasetVersionArrival{first, second, corrupt, next} {
 		placements = append(placements, store.DatasetPlacement{
 			Version: arrival.Version, SHA256: arrival.SHA256, WorkerID: resident.Worker.ID, WorkspaceKey: binding.WorkspaceKey,
 		})
@@ -227,14 +228,17 @@ func TestDatasetArrivalStartsSharedAnalysis(t *testing.T) {
 	}
 	binding.Enabled = false
 	configure(publisher, "public", binding, 204)
-	if got := impacts(); len(got.Notices) != 0 {
-		t.Fatalf("revoked binding remained visible: %+v", got)
+	publish(publisher, "public", next, 409)
+	if got := impacts(); len(got.Notices) != 1 || got.Notices[0].AffectedRun != view.Notices[0].AffectedRun || got.Notices[0].PublishedAt != view.Notices[0].PublishedAt {
+		t.Fatalf("pausing dispatch hid or rewrote history: %+v", got)
 	}
+	request(t, server, "GET", "/api/client/v1/projects/lab/dataset-impacts", outsider, nil, "", 404)
 	binding.Enabled = true
 	configure(publisher, "public", binding, 204)
 	if got := impacts(); len(got.Notices) != 1 || got.Notices[0].AffectedRun != view.Notices[0].AffectedRun || got.Notices[0].PublishedAt != view.Notices[0].PublishedAt {
 		t.Fatalf("re-enabled binding lost or rewrote history: %+v", got)
 	}
+	publish(publisher, "public", next, 200)
 }
 
 func startDatasetWorker(t *testing.T, binary, origin, token, workspace string) {

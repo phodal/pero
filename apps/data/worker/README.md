@@ -60,13 +60,14 @@ opens **Data version impact** in Project Overview. The notice displays the
 exact previous analysis Run and marks it for review, without changing its
 outcome or dispatching a rerun. The only new analysis is the existing, explicitly
 enabled arrival method. The first view covers direct analysis Runs, not
-Notebook findings, transitive paths or decisions. Disabling the binding also
-hides its impact notices without deleting receipts.
+Notebook findings, transitive paths or decisions. Disabling the binding pauses
+future starts. Authorized Project members can still read existing impact
+notices; the dispatch switch does not change read access.
 
 ## Acceptance
 
 Run the PostgreSQL integration with a real Rust Worker executable and Python
-3.12 on PATH. The test creates three small CSV versions on the temporary Worker
+3.12 on PATH. The test creates small CSV versions on the temporary Worker
 and starts the Worker against an isolated loopback control plane.
 
 ```sh

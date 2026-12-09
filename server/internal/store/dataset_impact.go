@@ -72,6 +72,7 @@ func recordDatasetVersion(ctx context.Context, tx pgx.Tx, project, dataset strin
 
 // DatasetImpacts lists evidence-backed direct dependencies only. It does not
 // declare coverage of Notebook or external results, or mutate any Run verdict.
+// Pausing analysis affects future dispatch, not historical reads by project members.
 func (s *Store) DatasetImpacts(ctx context.Context, client *Client, project string) (DatasetImpacts, error) {
 	if !slices.Contains(client.Projects, project) {
 		return DatasetImpacts{}, ErrNotFound
@@ -81,9 +82,8 @@ func (s *Store) DatasetImpacts(ctx context.Context, client *Client, project stri
 	rows, err := s.pool.Query(ctx, `SELECT a.dataset_id,p.version,p.sha256,a.version,a.sha256,r.task_id,r.id,r.generation,r.status,a.published_at
 		FROM dataset_version_arrivals a JOIN dataset_version_arrivals p
 		ON (p.project_id,p.dataset_id,p.version)=(a.project_id,a.dataset_id,a.previous_version)
-		JOIN dataset_analysis_bindings b ON (b.project_id,b.dataset_id)=(a.project_id,a.dataset_id)
 		JOIN runs r ON r.id=p.run_id
-		WHERE a.project_id=$1 AND b.enabled
+		WHERE a.project_id=$1
 		ORDER BY a.published_at DESC,a.dataset_id,a.version LIMIT $2`, project, limit+1)
 	if err != nil {
 		return DatasetImpacts{}, err
