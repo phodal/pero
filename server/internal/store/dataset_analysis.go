@@ -32,9 +32,15 @@ type DatasetAnalysisBinding struct {
 	WorkspaceKey string                `json:"workspace_key"`
 }
 
-type DatasetVersionArrival struct {
+type DatasetVersionPin struct {
 	Version DatasetVersion `json:"version"`
 	SHA256  string         `json:"sha256"`
+}
+
+type DatasetVersionArrival struct {
+	Version    DatasetVersion     `json:"version"`
+	SHA256     string             `json:"sha256"`
+	Supersedes *DatasetVersionPin `json:"supersedes,omitempty"`
 }
 
 type DatasetAnalysisReceipt struct {
@@ -49,7 +55,8 @@ func (b DatasetAnalysisBinding) valid() bool {
 }
 
 func (a DatasetVersionArrival) valid() bool {
-	return a.Version.valid() && validDatasetSHA256(a.SHA256)
+	return a.Version.valid() && validDatasetSHA256(a.SHA256) && (a.Supersedes == nil ||
+		(a.Supersedes.Version != a.Version && a.Supersedes.Version.valid() && validDatasetSHA256(a.Supersedes.SHA256)))
 }
 
 func (spec Spec) validDatasetAnalysisTask() bool {
@@ -62,7 +69,9 @@ func (spec Spec) validDatasetAnalysisTask() bool {
 }
 
 func (b DatasetAnalysisBinding) trial(project, dataset string, arrival DatasetVersionArrival) TrialInput {
-	payload, _ := json.Marshal(arrival)
+	// Supersession describes impact, not the inputs of this independently
+	// authorized analysis. Keep the existing Worker payload stable.
+	payload, _ := json.Marshal(DatasetVersionPin{Version: arrival.Version, SHA256: arrival.SHA256})
 	return TrialInput{WorkerID: b.WorkerID, Task: Spec{
 		Title:      "Inspect dataset " + dataset,
 		Prompt:     datasetCSVPrefix + string(payload),
@@ -125,14 +134,23 @@ func (s *Store) DatasetArrived(ctx context.Context, client *Client, project, dat
 	if !binding.Enabled {
 		return receipt, ErrDatasetAnalysisDisabled
 	}
-	trial, created, err := ensureTrialRunTx(ctx, tx, op, binding.trial(project, dataset, arrival))
+	if err := checkDatasetPredecessor(ctx, tx, project, dataset, arrival.Supersedes); err != nil {
+		return receipt, err
+	}
+	trial, _, err := ensureTrialRunTx(ctx, tx, op, binding.trial(project, dataset, arrival))
 	if err != nil {
 		return receipt, err
 	}
-	if created {
-		if err := tx.Commit(ctx); err != nil {
-			return receipt, err
-		}
+	if trial.Run == nil {
+		return receipt, ErrConflict
+	}
+	original, err := recordDatasetVersion(ctx, tx, project, dataset, arrival, *trial.Run)
+	if err != nil {
+		return receipt, err
+	}
+	arrival.Supersedes = original
+	if err := tx.Commit(ctx); err != nil {
+		return receipt, err
 	}
 	return DatasetAnalysisReceipt{Dataset: dataset, Method: binding.Method, DatasetVersionArrival: arrival, TrialReceipt: trial}, nil
 }

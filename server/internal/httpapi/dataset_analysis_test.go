@@ -96,6 +96,9 @@ func TestDatasetArrivalStartsSharedAnalysis(t *testing.T) {
 	misplaced.WorkerID = remote.Worker.ID
 	configure(publisher, "misplaced", misplaced, 204)
 	publish(publisher, "misplaced", first, 409)
+	edge := second
+	edge.Supersedes = &store.DatasetVersionPin{Version: first.Version, SHA256: first.SHA256}
+	publish(publisher, "public", edge, 409) // predecessor is not recorded yet
 
 	firstReceipt := parse[store.DatasetAnalysisReceipt](t, publish(publisher, "public", first, 200))
 	if firstReceipt.Run == nil || firstReceipt.DatasetVersionArrival != first ||
@@ -110,9 +113,40 @@ func TestDatasetArrivalStartsSharedAnalysis(t *testing.T) {
 		t.Fatalf("version delivery changed the original Run: %+v", recovered)
 	}
 	publish(publisher, "public", store.DatasetVersionArrival{Version: first.Version, SHA256: second.SHA256}, 409)
-	secondReceipt := parse[store.DatasetAnalysisReceipt](t, publish(publisher, "public", second, 200))
+	configure(publisher, "same-version-label", binding, 204)
+	publish(publisher, "same-version-label", edge, 409) // same project, different dataset
+	impacts := func() store.DatasetImpacts {
+		t.Helper()
+		return parse[store.DatasetImpacts](t, request(t, server, "GET", "/api/client/v1/projects/lab/dataset-impacts", reader, nil, "", 200))
+	}
+	if got := impacts(); len(got.Notices) != 0 || got.ProjectID != "lab" {
+		t.Fatalf("root publication invented an impact: %+v", got)
+	}
+	wrong := edge
+	wrong.Supersedes = &store.DatasetVersionPin{Version: first.Version, SHA256: second.SHA256}
+	publish(publisher, "public", wrong, 409)
+	secondReceipt := parse[store.DatasetAnalysisReceipt](t, publish(publisher, "public", edge, 200))
 	if secondReceipt.Run == nil || *secondReceipt.Run == *firstReceipt.Run {
 		t.Fatalf("new version did not receive its own Run: %+v", secondReceipt)
+	}
+	// Replay from a legacy publisher omitting supersedes cannot lose or duplicate the edge.
+	server.Close()
+	replayServer, _ := startAPI()
+	server = replayServer
+	duplicate := parse[store.DatasetAnalysisReceipt](t, publish(publisher, "public", second, 200))
+	if duplicate.Run == nil || *duplicate.Run != *secondReceipt.Run || duplicate.Supersedes == nil || *duplicate.Supersedes != *edge.Supersedes {
+		t.Fatalf("replay did not preserve the original Run and edge: %+v", duplicate)
+	}
+	view := impacts()
+	if len(view.Notices) != 1 || view.Notices[0].Dataset != "public" ||
+		view.Notices[0].From != *edge.Supersedes || view.Notices[0].To.Version != second.Version ||
+		view.Notices[0].To.SHA256 != second.SHA256 || view.Notices[0].AffectedRun != *firstReceipt.Run {
+		t.Fatalf("publication did not retain its exact old Run: %+v", view)
+	}
+	request(t, server, "GET", "/api/client/v1/projects/lab/dataset-impacts", outsider, nil, "", 404)
+	unrelated := parse[store.DatasetImpacts](t, request(t, server, "GET", "/api/client/v1/projects/other/dataset-impacts", outsider, nil, "", 200))
+	if len(unrelated.Notices) != 0 {
+		t.Fatalf("unrelated project saw an impact: %+v", unrelated)
 	}
 	failedReceipt := parse[store.DatasetAnalysisReceipt](t, publish(publisher, "public", corrupt, 200))
 	request(t, server, "GET", "/api/client/v1/tasks/"+firstReceipt.Run.TaskID, outsider, nil, "", 404)
@@ -168,6 +202,28 @@ func TestDatasetArrivalStartsSharedAnalysis(t *testing.T) {
 		if repeated.Run == nil || *repeated.Run != *failedReceipt.Run {
 			t.Fatalf("failed Run was retried on duplicate event: %+v", repeated)
 		}
+	}
+	if os.Getenv("PERO_TEST_DATASET_IMPACT_DESKTOP") == "1" {
+		notice, err := json.Marshal(view.Notices[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("node", "../../../tests/e2e/dataset-impacts.mjs")
+		cmd.Env = append(os.Environ(), "PERO_DATASET_IMPACT_TEST_ORIGIN="+server.URL,
+			"PERO_DATASET_IMPACT_TEST_READER="+reader, "PERO_DATASET_IMPACT_TEST_NOTICE="+string(notice))
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("Desktop impact acceptance: %v\n%s", err, out)
+		}
+	}
+	binding.Enabled = false
+	configure(publisher, "public", binding, 204)
+	if got := impacts(); len(got.Notices) != 0 {
+		t.Fatalf("revoked binding remained visible: %+v", got)
+	}
+	binding.Enabled = true
+	configure(publisher, "public", binding, 204)
+	if got := impacts(); len(got.Notices) != 1 || got.Notices[0].AffectedRun != view.Notices[0].AffectedRun || got.Notices[0].PublishedAt != view.Notices[0].PublishedAt {
+		t.Fatalf("re-enabled binding lost or rewrote history: %+v", got)
 	}
 }
 

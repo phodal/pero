@@ -37,6 +37,32 @@ the exact Run using the existing Project API and read its result in the Task's
 retained execution events. A device-local Data import uses its own inspection
 setting and remains local until the authorized publisher posts a version.
 
+## Record and review a supersession
+
+Use the same arrival endpoint and include the exact previous pin. The previous
+version must already have an arrival receipt for the **same** dataset and
+project (replay the old arrival first for older installs). The version labels
+are not sorted or matched across datasets.
+
+```json
+{
+  "version": "v2",
+  "sha256": "<v2 SHA-256>",
+  "supersedes": {"version": "v1", "sha256": "<v1 SHA-256>"}
+}
+```
+
+An unknown predecessor or a digest mismatch returns 409 without creating a
+Run or an impact notice; retry after publishing the correct predecessor. An
+authorized duplicate retains the original Run and supersession. A shared
+Project client reads `GET /api/client/v1/projects/{project}/dataset-impacts`, or
+opens **Data version impact** in Project Overview. The notice displays the
+exact previous analysis Run and marks it for review, without changing its
+outcome or dispatching a rerun. The only new analysis is the existing, explicitly
+enabled arrival method. The first view covers direct analysis Runs, not
+Notebook findings, transitive paths or decisions. Disabling the binding also
+hides its impact notices without deleting receipts.
+
 ## Acceptance
 
 Run the PostgreSQL integration with a real Rust Worker executable and Python
@@ -48,3 +74,7 @@ PERO_TEST_DATABASE_URL='<disposable PostgreSQL URL>' \
 PERO_TEST_DATASET_WORKER='<absolute path to the built Worker>' \
 go -C server test -race ./internal/httpapi -run '^TestDatasetArrivalStartsSharedAnalysis$' -count=1 -v
 ```
+
+With the Electron Workbench built, set `PERO_TEST_DATASET_IMPACT_DESKTOP=1`
+for the same test to open the shared Project under the existing reader token
+and inspect the original Run pin in Desktop.
