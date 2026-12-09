@@ -1671,5 +1671,15 @@
   "pr.discussion_published_refresh": "Published to GitHub. Refresh to load the discussion.",
   "pr.fix_agent": "Fix with Agent",
   "pr.fix_workspace": "Open a local workspace for this repository to prepare an Agent fix.",
-  "pr.fix_prompt": "Fix the attached PR discussion. Check the repository, branch and HEAD before editing, assess the finding, and run relevant checks. Report the verified result."
+  "pr.fix_prompt": "Fix the attached PR discussion. Check the repository, branch and HEAD before editing, assess the finding, and run relevant checks. Report the verified result.",
+  "research.impact.loading": "Checking data version impact…",
+  "research.impact.reason": "This Run used {version}. Its outcome is unchanged.",
+  "research.impact.copy": "Copy exact references",
+  "research.impact.title": "Data version impact",
+  "research.impact.scope": "Only directly linked analysis Runs are shown. Notebook and other evidence are not indexed yet.",
+  "research.impact.empty": "No direct Run impacts are recorded. Notebook and other evidence have not been checked.",
+  "research.impact.unavailable": "Impact is unknown. Refresh to try again.",
+  "research.impact.review": "Needs review",
+  "research.impact.original": "Original Run",
+  "research.impact.truncated": "Showing the latest 50 impact notices."
 }

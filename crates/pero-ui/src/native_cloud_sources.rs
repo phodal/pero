@@ -31,6 +31,20 @@ impl CloudSession {
         event
     }
 
+    pub(crate) fn shared_dataset_impacts(&self, command: &Value) -> HostEvent {
+        let request_id = command["request_id"].as_str().map(str::to_owned);
+        let mut event = HostEvent::new("project_dataset_impacts_result", request_id, String::new());
+        let response = serde_json::from_value::<SharedWebSourceTarget>(command["request"].clone())
+            .map_err(|_| "Invalid shared Project identity".to_owned())
+            .and_then(|target| self.shared_project_route(&target))
+            .and_then(|route| self.get(&format!("{route}/dataset-impacts")));
+        event.data = match response {
+            Ok(value) => json!({"ok":true,"value":value}),
+            Err(error) => json!({"ok":false,"error":error}),
+        };
+        event
+    }
+
     fn shared_web_source_request(&self, request: SharedWebSourceRequest) -> Result<Value, String> {
         let account = self.identity["id"].as_str().filter(|id| !id.is_empty());
         let signed_in = self.configured()

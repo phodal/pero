@@ -258,6 +258,10 @@ export class RemoteAdapter {
     const path = await this.sharedProjectRoute(request.target) + '/web-sources';
     return this.request(request.kind === 'read' ? `${path}/${request.id}` : path);
   }
+  async sharedDatasetImpacts(input: unknown): Promise<unknown> {
+    const target = sourceTarget.parse(input);
+    return this.request(await this.sharedProjectRoute(target) + '/dataset-impacts');
+  }
   async sharedCampaign(input: unknown): Promise<unknown> {
     const request = campaignRequest.parse(input);
     const path = await this.sharedProjectRoute(request.target) + '/campaigns';
