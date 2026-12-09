@@ -50,7 +50,7 @@ def card():
                           'argv': ['research_reanalyse.py', 'reference.jsonl', 'results.jsonl'],
                           'digest': _digest(ROOT / 'research_reanalyse.py')},
             'rerun': {'supported': True, 'owner': 'scripts/science/pybamm-sweep/run.py',
-                      'argv': ['run.py'], 'digest': _digest(ROOT / 'run.py')},
+                      'argv': ['research_rerun.py'], 'digest': _digest(ROOT / 'research_rerun.py')},
         },
         'outputs': [
             {'name': 'terminal_voltage', 'unit': 'V', 'rule': 'abs(a-b) <= max(1e-5 V, 1e-6*max(abs(a),abs(b)))'},
@@ -132,7 +132,8 @@ def export_package(root, results, reference, experiments, primary):
     fresh = Path(results).read_bytes()
     archived = lines_for(reference, experiments)
     checked = report(reference, results)
-    passed = bool(checked['rows']) and all(row['consistent'] for row in checked['rows'])
+    got = {row['experiment'] for row in checked['rows']}
+    passed = got == set(experiments) and all(row['consistent'] for row in checked['rows'])
     receipt = {
         'experiments': list(experiments), 'primary': primary, 'rows': checked['rows'],
         'fresh_sha256': shared.sha256(fresh), 'reference_sha256': shared.sha256(archived),
@@ -161,7 +162,8 @@ def export_package(root, results, reference, experiments, primary):
                   'receipt_sha256': shared.sha256(receipt_bytes)},
         'entrypoints': sealed['entrypoints'],
     }
-    names = ('manifest.json', 'requirements.lock', 'contract.py', 'bundle.py', 'run.py', 'check.py', 'research_reanalyse.py')
+    names = ('manifest.json', 'requirements.lock', 'contract.py', 'bundle.py', 'run.py', 'check.py',
+             'research_reanalyse.py', 'research_rerun.py')
     blobs = {name: ('included', (ROOT / name).read_bytes()) for name in names}
     blobs['results.jsonl'] = ('included', fresh)
     blobs['reference.jsonl'] = ('reference', archived)

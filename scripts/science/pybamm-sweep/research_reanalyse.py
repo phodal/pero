@@ -34,7 +34,10 @@ def main(argv):
         print(json.dumps({'consistent': False, 'reason': str(error), 'scientific_acceptance': 'not_assessed'}))
         return 2
     print(json.dumps(value))
-    return 0 if value['rows'] and all(row['consistent'] for row in value['rows']) else 1
+    produced = {row['experiment'] for row in value['rows']}
+    complete = produced == set(read_results(Path(argv[1]))) and value['rows'] and all(
+        row['consistent'] for row in value['rows'])
+    return 0 if complete else 1
 
 
 if __name__ == '__main__':

@@ -3,6 +3,7 @@ import argparse
 import json
 from pathlib import Path
 import platform
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -44,22 +45,39 @@ def preflight(args):
     return emit(report, 0 if report['ready'] else 2)
 
 
+def fresh_result():
+    """A path run.py can create exclusively. The file must not exist yet."""
+    directory = Path(tempfile.mkdtemp(prefix='pero-method-'))
+    return directory, directory / 'results.jsonl'
+
+
 def run(args):
     if args.method == PYBAMM:
         observed = research_method.observe(args.python)
         report = research_method.preflight_input(args.input, observed, args.action)
         if not report['execute']:
             return emit(report, 2)
-        with tempfile.NamedTemporaryFile(prefix='pero-method-', suffix='.jsonl', delete=False) as handle:
-            output = handle.name
-        completed = subprocess.run([args.python, str(REPO / 'scripts/science/pybamm-sweep/run.py'), args.input, output],
-                                   capture_output=True, text=True, check=False)
-        if completed.returncode != 0:
-            return emit({'execute': False, 'ready': False, 'gaps': [{'code': 'owner_failed', 'name': 'run.py'}]}, 2)
-        line = completed.stdout.strip().splitlines()[-1]
-        value = json.loads(line)
-        return emit({'execute': True, 'experiment': value['experiment'], 'termination': value['termination'],
-                     'voltage_end_v': value['voltage_end_v'], 'unit': 'V'})
+        directory, output = fresh_result()
+        try:
+            completed = subprocess.run(
+                [args.python, str(REPO / 'scripts/science/pybamm-sweep/run.py'), args.input, str(output)],
+                capture_output=True, text=True, check=False)
+            if completed.returncode != 0:
+                return emit({'execute': False, 'ready': False, 'gaps': [{'code': 'owner_failed', 'name': 'run.py'}]}, 2)
+            from research_reanalyse import report as check_report
+            checked = check_report(REPO / 'scripts/science/pybamm-sweep/reference.jsonl', output)
+            rows = checked['rows']
+            if len(rows) != 1 or rows[0]['experiment'] != args.input or not rows[0]['consistent']:
+                return emit({'execute': False, 'ready': False, 'gaps': [{'code': 'owner_failed', 'name': 'check.py'}]}, 2)
+            termination = 'checked'
+            try:
+                termination = json.loads(completed.stdout.strip().splitlines()[-1])['termination']
+            except (json.JSONDecodeError, IndexError, KeyError):
+                pass
+            return emit({'execute': True, 'experiment': rows[0]['experiment'], 'termination': termination,
+                         'voltage_end_v': rows[0]['voltage_end_v'], 'unit': 'V'})
+        finally:
+            shutil.rmtree(directory, ignore_errors=True)
     version = subprocess.run([args.python, '-c', 'import platform; print(platform.python_version())'],
                              capture_output=True, text=True, check=False)
     python = version.stdout.strip() if version.returncode == 0 else None

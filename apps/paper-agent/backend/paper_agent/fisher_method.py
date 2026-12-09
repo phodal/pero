@@ -69,12 +69,12 @@ def export_package(root, attempt, include_pdf):
     evidence = {}
     for name in EVIDENCE:
         source = attempt / name
-        if name == 'verify.py':
-            evidence['evidence/verify.py'] = ('included', CHECKER.read_bytes())
-            continue
         if not source.is_file():
             raise shared.Reject('missing_file')
-        evidence['evidence/' + name] = ('included', source.read_bytes())
+        data = source.read_bytes()
+        if name == 'verify.py' and shared.sha256(data) != shared.sha256(CHECKER.read_bytes()):
+            raise shared.Reject('checker')
+        evidence['evidence/' + name] = ('included', data)
     pdf = attempt / 'paper.pdf'
     if include_pdf:
         if not pdf.is_file():

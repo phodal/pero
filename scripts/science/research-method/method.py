@@ -468,14 +468,17 @@ def _prior_hashes(root, package):
     return priors
 
 
-def _rerun_argv(package, entry):
+def _rerun_argv(method, package, entry):
     argv = list(entry['argv'])
-    if len(argv) == 1:
-        experiment = package.get('parameters', {}).get('experiment')
-        _text(experiment, 'input')
-        _rel_path(experiment)
-        return [argv[0], experiment, 'rerun-output.jsonl']
-    return argv
+    if len(argv) != 1:
+        return argv
+    experiment = package.get('parameters', {}).get('experiment')
+    _text(experiment, 'input')
+    _rel_path(experiment)
+    allowed = {value for item in method['inputs'] if item.get('kind') == 'enum' for value in item.get('values') or []}
+    recorded = {item.get('value') for item in package['inputs']}
+    _require(experiment in allowed and experiment in recorded, 'input')
+    return [argv[0], experiment, 'rerun-output.jsonl']
 
 
 def _rerun_product(root, argv):
@@ -517,7 +520,7 @@ def verify_directory(root, command='verify'):
             scientific = 'FAIL'
         else:
             try:
-                argv = _rerun_argv(package, entry) if command == 'rerun' else entry['argv']
+                argv = _rerun_argv(report['method'], package, entry) if command == 'rerun' else entry['argv']
                 code, output = _run_owner(root, argv)
             except Reject as error:
                 scientific = 'FAIL'

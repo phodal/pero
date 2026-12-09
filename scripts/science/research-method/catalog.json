@@ -32,15 +32,15 @@
             "reference.jsonl",
             "results.jsonl"
           ],
-          "digest": "sha256:93a7e56fb0d18832d914e301885b07c25bcbd3a49a971c08a0ad5caeededaf1e",
+          "digest": "sha256:17244c3565bff9546747765ec5d8ee301f92c10d6ae63ad829b0bcd6c461415f",
           "owner": "scripts/science/pybamm-sweep/check.py",
           "supported": true
         },
         "rerun": {
           "argv": [
-            "run.py"
+            "research_rerun.py"
           ],
-          "digest": "sha256:c92518bb4127254a8e6776c1445b372b4b7512d9c7d05f491e1ab00c68776545",
+          "digest": "sha256:05a958183fee6253b1e613b43c2f0bd4e403d77c65e80fc9afc616197c958a4d",
           "owner": "scripts/science/pybamm-sweep/run.py",
           "supported": true
         },
@@ -48,7 +48,7 @@
           "argv": [
             "verify.py"
           ],
-          "digest": "sha256:8f6a2e245ca1a6268b5676f48e12302fda845c7e299094d0f9b16e4966b0c2a9",
+          "digest": "sha256:5f5ba653bbb8189d861f0a9d60bafff871c354b0c3077e44d5723f1de0444239",
           "owner": "scripts/science/research-method/method.py",
           "supported": true
         }
@@ -99,7 +99,7 @@
       },
       "schema": "pero.scientific-method.v1",
       "version": "25.10.2",
-      "digest": "sha256:389ebf03c348037b19b189f7aceb1ba3821469f96904382fbc912df6029920a5"
+      "digest": "sha256:9ee8be1e91089837442124863f2593d066f2d6ef9d5b187eb08979221fa8c030"
     },
     {
       "applicability": [
@@ -146,7 +146,7 @@
           "argv": [
             "verify.py"
           ],
-          "digest": "sha256:8f6a2e245ca1a6268b5676f48e12302fda845c7e299094d0f9b16e4966b0c2a9",
+          "digest": "sha256:5f5ba653bbb8189d861f0a9d60bafff871c354b0c3077e44d5723f1de0444239",
           "owner": "scripts/science/research-method/method.py",
           "supported": true
         }
@@ -180,7 +180,7 @@
       },
       "schema": "pero.scientific-method.v1",
       "version": "1",
-      "digest": "sha256:6f7f483023a34751c86e1bddad5254882fb92b9cbf3f00154405214f5c0fea7c"
+      "digest": "sha256:c97974964a5a62e57498944f533f2f12e23f21fe85c073ae722a0c03b96fb0c8"
     }
   ]
 }
