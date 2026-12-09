@@ -57,6 +57,7 @@ pub enum ChatAction {
     CompactNeedsSpace,
     /// The side resources column the titleband hosts changed after layout.
     ResourceColumnChanged,
+    ResourceTabsChanged,
     Activated,
     OpenDesktop,
     OpenCompute,

@@ -3,7 +3,7 @@ use crate::{
     resource_panel::{ResourcePrimary, resource_menu},
     assets::UiIcon,
     panel::{ChatAction, ChatPanel},
-    session_artifacts::{ArtifactCollection, ResourceView},
+    session_artifacts::{ArtifactCollection},
 };
 use gpui_kit::{
     base::Selectable,
@@ -22,6 +22,7 @@ use pero_contracts::{
         ArtifactImageType, ArtifactMedia, ArtifactRelationRole, ArtifactSource, SessionArtifact,
         SessionArtifactVersion,
     },
+    resource_tabs::ResourceSubject,
     workbench::{ArtifactView, ResourceTab},
 };
 
@@ -37,11 +38,11 @@ impl ChatPanel {
     ) -> AnyElement {
         let p = pero_theme::UiAppearance::global(cx).palette.clone();
         let narrow_band = titleband_width.is_some_and(|width| width < Self::RESOURCE_TOOLBAR_MIN);
-        let contents = state.resource_view == ResourceView::Contents;
-        let desktop = state.resource_view == ResourceView::Desktop;
-        let terminal = state.resource_view == ResourceView::Terminal;
-        let files = self.files.selection.tab == ResourceTab::Files && contents;
-        let artifacts = self.files.selection.tab == ResourceTab::Artifacts && contents;
+        let selected = state.primary();
+        let desktop = selected == ResourcePrimary::Desktop;
+        let terminal = selected == ResourcePrimary::Terminal;
+        let files = selected == ResourcePrimary::Files;
+        let artifacts = selected == ResourcePrimary::Artifacts;
         let picker_thread = thread.to_owned();
         let menu_owner = cx.entity().downgrade();
         let file_label = self.t("artifacts.add_file").to_owned();
@@ -69,14 +70,6 @@ impl ChatPanel {
                     .tooltip(label),
                 None => button.label(label.to_owned()),
             }
-        };
-        let selected = match state.resource_view {
-            ResourceView::Launcher => ResourcePrimary::Launcher,
-            ResourceView::Changes => ResourcePrimary::Changes,
-            ResourceView::Terminal => ResourcePrimary::Terminal,
-            ResourceView::Desktop => ResourcePrimary::Desktop,
-            ResourceView::Contents if files => ResourcePrimary::Files,
-            ResourceView::Contents => ResourcePrimary::Artifacts,
         };
         let panel_menu = |show_current, cx: &Context<Self>| {
             let available = [
@@ -140,7 +133,7 @@ impl ChatPanel {
                     destination(
                         "outputs-changes",
                         "changes.title",
-                        state.resource_view == ResourceView::Changes,
+                        selected == ResourcePrimary::Changes,
                         "changes-tab",
                         Some("git-branch"),
                     )
@@ -525,7 +518,8 @@ impl ChatPanel {
             .conversations
             .entry(thread.to_owned())
             .or_default()
-            .show_pane(ResourceView::Changes);
+            .show_pane(ResourceSubject::Changes);
+        cx.emit(ChatAction::ResourceTabsChanged);
         cx.notify();
     }
 
@@ -535,8 +529,7 @@ impl ChatPanel {
         state: &ArtifactCollection,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        if state.resource_view != ResourceView::Contents
-            || self.files.selection.tab != ResourceTab::Artifacts
+        if state.primary() != ResourcePrimary::Artifacts
             || (self.artifacts.view != ArtifactView::Gallery && state.chart.is_none())
         {
             return None;

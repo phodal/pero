@@ -16,6 +16,7 @@ declare module '*chat-wasm/pero_chat_web' {
   export function run(theme_json: string, dark: boolean, locale: string): void;
   export function receive_host_event(json: string): void;
   export function snapshot(): string;
+  export function checkpoint_chat_resource_tabs(): void;
   export function paste_image(data: string, mime_type: string): void;
   export function set_system_theme(dark: boolean): void;
   export function set_appearance(json: string): void;

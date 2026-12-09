@@ -339,6 +339,69 @@ try {
   await expect(domainFrame.getByLabel('Notes')).toHaveValue('Retained App state');
   await page.screenshot({ path: join(output, 'narrow.png') });
   checks.push('retained iframe/draft, dark theme, live locale, narrow Chat');
+
+  // A real Host file preview survives a new standalone Chat Wasm instance.
+  await writeFile(join(temp, 'resource-sample.txt'), 'Persistent resource sample\n');
+  const tap = async ({x, y, width, height}) => chat.locator('canvas:not([role="textbox"])').click({
+    position: {x: x + width / 2, y: y + height / 2},
+  });
+  const openResources = async () => {
+    await expect.poll(async () => (await state()).artifacts?.bounds?.toggle?.width || 0).toBeGreaterThan(0);
+    await tap((await state()).artifacts.bounds.toggle);
+  };
+  expect((await active()).id).toBe(primaryThread);
+  await openResources();
+  await expect.poll(async () => (await state()).artifacts?.bounds?.['files.title']?.width || 0).toBeGreaterThan(0);
+  await tap((await state()).artifacts.bounds['files.title']);
+  await expect.poll(async () => (await state()).files?.browser?.bounds?.['row:resource-sample.txt']?.width || 0).toBeGreaterThan(0);
+  await tap((await state()).files.browser.bounds['row:resource-sample.txt']);
+  await expect.poll(async () => (await state()).files?.browser?.reader).toBeTruthy();
+  const saved = () => chat.evaluate(id => JSON.parse(localStorage.getItem('pero.chat.resource-tabs.v1') || '{}')[id], primaryThread);
+  const original = await saved();
+  expect(original.items.map(item => item.subject)).toEqual(['files', {file: 'resource-sample.txt'}]);
+
+  await chat.goto(chat.url());
+  await chat.waitForFunction(() => window.peroChatDiagnostics && JSON.parse(window.peroChatDiagnostics.snapshot()).replayed,
+    undefined, {timeout: 60000});
+  await expect.poll(async () => (await active())?.id).toBe(primaryThread);
+  expect((await state()).artifacts?.open || false).toBe(false);
+  expect((await state()).files?.browser?.reader || null).toBeNull();
+  await openResources();
+  await expect.poll(async () => (await state()).files?.browser?.reader).toBeTruthy();
+  expect((await state()).files.browser.previewPath).toBe('resource-sample.txt');
+  const restored = await saved();
+  expect(restored.active).toBe(original.active);
+  expect(restored.items.map(({id, subject}) => ({id, subject}))).toEqual(original.items.map(({id, subject}) => ({id, subject})));
+  expect(restored.items.find(item => item.id === restored.active).reading.source_revision).toBe(1);
+  checks.push('standalone Chat refresh restores the same file view after reveal, without eager reading');
+  if (process.platform === 'darwin') {
+    // Seed a pinned file via the profile checkpoint: exercise real keyboard dispatch and reader.
+    await chat.evaluate(({id,tabSet}) => {
+      const key = 'pero.chat.resource-tabs.v1';
+      const all = JSON.parse(localStorage.getItem(key));
+      tabSet.items.reverse();
+      tabSet.pinned_count = 1;
+      tabSet.preview = null;
+      all[id] = tabSet;
+      window.peroSaveChatResourceTabs = () => {}; // leave this setup in place through pagehide
+      localStorage.setItem(key, JSON.stringify(all));
+    }, {id:primaryThread,tabSet:restored});
+    await chat.goto(chat.url());
+    await chat.waitForFunction(() => window.peroChatDiagnostics && JSON.parse(window.peroChatDiagnostics.snapshot()).replayed, undefined,{timeout:60000});
+    await openResources();
+    await expect.poll(async () => (await state()).files?.browser?.reader?.bounds?.height || 0).toBeGreaterThan(1);
+    const box = (await state()).files.browser.reader.bounds;
+    await chat.locator('canvas:not([role="textbox"])').click({position:{x:box.x+34,y:box.y+60}});
+    await page.keyboard.press('Meta+A');
+    await expect.poll(async () => (await state()).files?.browser?.reader?.selection?.end || 0).toBe(Buffer.byteLength('Persistent resource sample\n'));
+    await page.keyboard.press('Meta+W');
+    const selectedTab = async () => { const tabs=await saved(); return tabs.items.find(x=>x.id===tabs.active).subject; };
+    await expect.poll(selectedTab).toBe('files');
+    const after = await saved();
+    expect(after.items[0].reading.selection).toEqual({start: 0, end: Buffer.byteLength('Persistent resource sample\n')});
+    expect(after.closed).toHaveLength(0);
+    checks.push('Cmd+W switches away from a pinned file, saving its new selection and leaving closed history empty');
+  }
   expect(errors).toEqual([]);
   await writeFile(join(output, 'result.json'), JSON.stringify({ checks, errors, state: await state() }, null, 2));
 } catch (error) {

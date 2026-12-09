@@ -27,13 +27,10 @@ impl ChatPanel {
         self.artifacts.surface_covered
     }
     pub fn artifact_preview_target(&self) -> Option<ArtifactPreviewTarget> {
-        if self.files.selection.tab == pero_contracts::workbench::ResourceTab::Files {
-            return None;
-        }
         let chat = self.chats.get(self.active_chat?)?;
         let thread = &chat.id;
         let state = self.artifacts.conversations.get(thread)?;
-        if (!state.open && !state.inline_open) || state.resource_view != crate::session_artifacts::ResourceView::Contents {
+        if (!state.open && !state.inline_open) || (!state.inline_open && state.primary() != crate::resource_panel::ResourcePrimary::Artifacts) {
             return None;
         }
         let (id, version) = state.selected.as_ref()?;
@@ -78,8 +75,7 @@ impl ChatPanel {
         let chat = self.chats.get(self.active_chat?)?;
         let thread = &chat.id;
         let state = self.artifacts.conversations.get(thread)?;
-        if self.files.selection.tab == pero_contracts::workbench::ResourceTab::Files
-            || state.resource_view != crate::session_artifacts::ResourceView::Contents
+        if (!state.inline_open && state.primary() != crate::resource_panel::ResourcePrimary::Artifacts)
             || (!state.open && !state.inline_open)
             || (!state.inline_open && state.chart.is_some() && !state.chart_source_open)
         {

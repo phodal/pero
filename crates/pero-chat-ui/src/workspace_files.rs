@@ -3,11 +3,13 @@ use crate::{
     content_reader::{ContentReader, ReaderAction},
     file_tree::FileTree,
     panel::{ChatAction, ChatPanel},
-    session_artifacts::ResourceView,
+
 };
 use gpui_kit::{prelude::*, *};
 use pero_contracts::{
     HostEvent,
+    pane_tabs::OpenIntent,
+    resource_tabs::ResourceSubject,
     content_document::{ContentDocument, DocumentHeader},
     workspace_files::*,
 };
@@ -61,6 +63,7 @@ impl ChatPanel {
         tab: pero_contracts::workbench::ResourceTab,
         cx: &mut Context<Self>,
     ) {
+        self.capture_resource_reading(thread, cx);
         self.files.selection.choose(tab);
         cx.notify();
         let state = self
@@ -68,7 +71,12 @@ impl ChatPanel {
             .conversations
             .entry(thread.into())
             .or_default();
-        state.show_pane(ResourceView::Contents);
+        state.show_pane(match tab {
+            pero_contracts::workbench::ResourceTab::Files => ResourceSubject::Files,
+            pero_contracts::workbench::ResourceTab::Artifacts => ResourceSubject::Artifacts,
+        });
+        self.sync_resource_projection(thread, cx);
+        cx.emit(ChatAction::ResourceTabsChanged);
         cx.emit(ChatAction::ResourceTab { tab });
         if tab == pero_contracts::workbench::ResourceTab::Files {
             self.ensure_files(thread, cx);
@@ -169,8 +177,6 @@ impl ChatPanel {
             if browser.tree.toggle(path) {
                 self.list_files(thread, path, cx);
             }
-        } else if browser.preview_path.as_deref() == Some(path) && browser.reader.is_some() {
-            browser.preview_open = true;
         } else {
             self.read_workspace_file(thread, path, cx);
         }
@@ -178,6 +184,15 @@ impl ChatPanel {
     }
 
     pub(crate) fn read_workspace_file(&mut self, thread: &str, path: &str, cx: &mut Context<Self>) {
+        let Some(subject @ ResourceSubject::File(_)) = ResourceSubject::file(path) else { return; };
+        self.capture_resource_reading(thread, cx);
+        self.artifacts.conversations.entry(thread.into()).or_default().open_subject(subject, OpenIntent::Preview);
+        self.sync_resource_projection(thread, cx);
+        cx.emit(ChatAction::ResourceTabsChanged);
+    }
+
+    pub(crate) fn load_resource_file(&mut self, thread: &str, path: &str, cx: &mut Context<Self>) {
+        self.init_files(thread, cx);
         let request = self.files_request(thread, path, FilesAction::Read);
         let Some(browser) = self.files.conversations.get_mut(thread) else {
             return;
@@ -277,8 +292,14 @@ impl ChatPanel {
             let origin = document.origin.clone();
             let workspace = browser.tree.workspace.clone();
             let link_thread = thread.to_owned();
-            let reader =
-                cx.new(|cx| ContentReader::new(document, locale, window, cx).workspace(window, cx));
+            let state = self.artifacts.conversations.get(thread)
+                .and_then(|collection| collection.tabs.active())
+                .and_then(|item| item.reading.clone());
+            let reader = cx.new(|cx| {
+                let mut reader = ContentReader::new(document, locale, window, cx).workspace(window, cx);
+                if let Some(state) = state { reader.restore_reading_state(state, window, cx); }
+                reader
+            });
             browser.reader_subscription = Some(cx.subscribe_in(
                 &reader,
                 window,

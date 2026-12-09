@@ -1,7 +1,8 @@
 //! Composer review controls and snapshot comparison pane, independent of document delivery.
 use crate::{
     panel::{ChatAction, ChatPanel},
-    session_artifacts::{ArtifactCollection, ResourceView},
+    session_artifacts::ArtifactCollection,
+    resource_panel::ResourcePrimary,
 };
 use gpui_kit::{
     base::Selectable,
@@ -63,7 +64,12 @@ impl ChatPanel {
                 match serde_json::from_value::<Receipt>(event.data.clone()) {
                     Ok(receipt) => {
                         let current = receipt.changes.scope == ChangeScope::Worktree
-                            && event.request_id.is_some();
+                            && event.request_id.as_ref().is_some_and(|request| {
+                                chat.changes.pending.as_ref() == Some(request)
+                            })
+                            && self.artifacts.conversations.get(&chat.id).is_some_and(|state| {
+                                state.open && state.primary() == ResourcePrimary::Changes
+                            });
                         let selected =
                             current.then(|| (chat.id.clone(), receipt.changes.id.clone()));
                         chat.changes.record(receipt.changes);
@@ -74,7 +80,9 @@ impl ChatPanel {
                     }
                     Err(error) => chat.changes.error = Some(error.to_string()),
                 }
-                if event.request_id.is_some() {
+                if event.request_id.as_ref().is_some_and(|request| {
+                    chat.changes.pending.as_ref() == Some(request)
+                }) {
                     chat.changes.pending = None;
                 }
             }
@@ -160,6 +168,21 @@ impl ChatPanel {
         cx.emit(ChatAction::Changes(request));
         cx.notify();
     }
+    pub(crate) fn restore_changes_scope(&mut self, thread: &str, cx: &mut Context<Self>) {
+        let scope = self.artifacts.conversations.get(thread)
+            .and_then(|state| state.tabs.active()).and_then(|item| item.scope.clone());
+        let Some(scope) = scope else { return; };
+        let Some(chat) = self.chats.iter().find(|chat| chat.id == thread) else { return; };
+        if chat.changes.selected.as_ref().is_some_and(|(id, _)| {
+            chat.changes.records.iter().any(|record| record.id == *id && record.scope == scope)
+        }) { return; }
+        if let Some(id) = chat.changes.records.iter().rev().find(|record| record.scope == scope).map(|record| record.id.clone()) {
+            self.read_changes(thread, &id, 0, cx);
+        } else {
+            self.request_changes(thread, scope == ChangeScope::Worktree, cx);
+        }
+    }
+
     pub fn reveal_change(
         &mut self,
         thread: &str,
@@ -200,12 +223,15 @@ impl ChatPanel {
         index: usize,
         cx: &mut Context<Self>,
     ) {
-        let empty = self
-            .chats
-            .iter()
-            .find(|chat| chat.id == thread)
-            .and_then(|chat| chat.changes.records.iter().find(|record| record.id == id))
-            .is_some_and(|record| record.files.is_empty());
+        self.capture_resource_reading(thread, cx);
+        let record = self.chats.iter().find(|chat| chat.id == thread)
+            .and_then(|chat| chat.changes.records.iter().find(|record| record.id == id));
+        let scope = record.map(|record| record.scope.clone());
+        let empty = record.is_some_and(|record| record.files.is_empty());
+        let state = self.artifacts.conversations.entry(thread.into()).or_default();
+        state.show_pane(pero_contracts::resource_tabs::ResourceSubject::Changes);
+        if let Some(scope) = scope { state.tabs.change_scope(scope); }
+        cx.emit(ChatAction::ResourceTabsChanged);
         if empty {
             if let Some(chat) = self.chats.iter_mut().find(|chat| chat.id == thread) {
                 chat.changes.selected = Some((id.into(), 0));
@@ -213,12 +239,6 @@ impl ChatPanel {
                 chat.changes.pending = None;
                 chat.changes.error = None;
             }
-            let state = self
-                .artifacts
-                .conversations
-                .entry(thread.into())
-                .or_default();
-            state.show_pane(ResourceView::Changes);
             cx.notify();
             return;
         }
@@ -230,12 +250,6 @@ impl ChatPanel {
             chat.changes.pending = Some(request_id.clone());
             chat.changes.error = None;
         }
-        let state = self
-            .artifacts
-            .conversations
-            .entry(thread.into())
-            .or_default();
-        state.show_pane(ResourceView::Changes);
         cx.emit(ChatAction::Changes(ChangesRequest::Read {
             method: ChangesMethod::WorkspaceChanges,
             request_id,
@@ -279,7 +293,7 @@ impl ChatPanel {
                             .get(&format!("{thread}/changes-toggle"))
                             .map(|bounds| bounds.probe()),
                     )
-                    .selected(open && state.is_some_and(|state| state.resource_view == ResourceView::Changes))
+                    .selected(open && state.is_some_and(|state| state.primary() == ResourcePrimary::Changes))
                     .accessibility_label(self.t("changes.review"))
                     .tooltip(self.t("changes.review_hint"))
                     .label(self.t("changes.review"))
@@ -304,13 +318,13 @@ impl ChatPanel {
                             .conversations
                             .entry(thread.clone())
                             .or_default();
-                        if state.open && state.resource_view == ResourceView::Changes {
+                        if state.open && state.primary() == ResourcePrimary::Changes {
                             state.open = false;
                             state.inline_open = false;
                             cx.notify();
                             return;
                         }
-                        state.show_pane(ResourceView::Changes);
+                        state.show_pane(pero_contracts::resource_tabs::ResourceSubject::Changes);
                         this.read_changes(&thread, &selected, 0, cx);
                         if this.compact {
                             cx.emit(ChatAction::CompactNeedsSpace);
@@ -342,8 +356,11 @@ impl ChatPanel {
                             .conversations
                             .entry(docs_thread.clone())
                             .or_default();
-                        state.open = !(state.open && state.resource_view == ResourceView::Contents);
-                        state.resource_view = ResourceView::Contents;
+                        if state.open && state.primary() == ResourcePrimary::Artifacts {
+                            state.return_to_chat(true);
+                        } else {
+                            state.show_pane(pero_contracts::resource_tabs::ResourceSubject::Artifacts);
+                        }
                         cx.notify();
                     })),
                 )
@@ -478,6 +495,7 @@ impl ChatPanel {
                             )
                             .disabled(review.pending.is_some() || chat.busy())
                             .on_click(cx.listener(move |this, _, _, cx| {
+                                this.open_changes_pane(&current_thread, cx);
                                 this.request_changes(&current_thread, true, cx)
                             })),
                     ),

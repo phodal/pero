@@ -118,7 +118,7 @@ app.whenReady().then(async () => {
   protocol.handle('pero', async request => {
     const url = new URL(request.url);
     if (url.host === 'reader' || product.chat && url.host === 'chat') {
-      const directory = resolve(root, 'clients/web', url.host);
+      const directory = resolve(root, 'web', url.host);
       const file = resolve(directory, '.' + decodeURIComponent(url.pathname));
       if (!file.startsWith(directory + sep)) return new Response('Not found', { status: 404 });
       const response = await net.fetch(pathToFileURL(file).href);
@@ -182,7 +182,7 @@ app.whenReady().then(async () => {
       locale = message.text === 'zh-CN' ? 'zh-CN' : 'en'; menus();
       send('product:context', context());
     }
-    if (product.chat && ['ready', 'session_history_status', 'agents', 'workspace', 'replay', 'thread_history', 'thread_history_error', 'mcp_runtime', 'mcp_app_view', 'mcp_error', 'workbench_settings', 'context_files', 'context_candidates', 'context_resolved', 'context_error', 'artifact_catalog', 'artifact_registered', 'artifact_presented', 'artifact_document', 'artifact_context', 'artifact_error', 'session_created', 'agent_info', 'session_authenticated', 'session_auth_required', 'session_auth_error', 'user_message', 'session_connecting', 'session_ready', 'session_update', 'model_changed', 'configuration_changed', 'turn_started', 'turn_finished', 'session_usage', 'permission', 'user_questions', 'user_questions_resolved', 'user_questions_error', 'session_error', 'session_closed', 'session_deleted', 'command_rejected', 'error'].includes(message.kind)) {
+    if (product.chat && ['ready', 'session_history_status', 'agents', 'workspace', 'replay', 'thread_history', 'thread_history_error', 'mcp_runtime', 'mcp_app_view', 'mcp_error', 'workbench_settings', 'context_files', 'context_candidates', 'context_resolved', 'context_error', 'artifact_catalog', 'artifact_registered', 'artifact_presented', 'artifact_document', 'artifact_context', 'artifact_error', 'workspace_files_list', 'workspace_files_document', 'workspace_files_error', 'workspace_changes', 'workspace_changes_catalog', 'workspace_change_diff', 'workspace_changes_error', 'session_created', 'agent_info', 'session_authenticated', 'session_auth_required', 'session_auth_error', 'user_message', 'session_connecting', 'session_ready', 'session_update', 'model_changed', 'configuration_changed', 'turn_started', 'turn_finished', 'session_usage', 'permission', 'user_questions', 'user_questions_resolved', 'user_questions_error', 'session_error', 'session_closed', 'session_deleted', 'command_rejected', 'error'].includes(message.kind)) {
       send('product:event', message);
     }
   });

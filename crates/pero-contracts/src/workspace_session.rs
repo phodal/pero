@@ -350,11 +350,14 @@ pub struct WorkspaceSession {
     pub web: Vec<SavedWeb>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pull_requests: Vec<crate::pull_request::PullRequestReading>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub conversation_resources: std::collections::BTreeMap<String, crate::resource_tabs::ResourceTabSet>,
 }
 impl WorkspaceSession {
     pub fn valid(&self) -> bool {
         self.version == 1
             && self.navigation.valid()
+            && self.conversation_resources.iter().all(|(thread, tabs)| !thread.is_empty() && tabs.valid())
             && self.navigation.items.iter().all(|item| match item {
                 WorkspaceItem::Document { .. } => self
                     .documents
@@ -643,6 +646,7 @@ mod tests {
             documents: vec![],
             web: vec![],
             pull_requests: vec![],
+            conversation_resources: Default::default(),
         };
         assert!(session.valid());
         let encoded = serde_json::to_value(&session).unwrap();

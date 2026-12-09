@@ -270,8 +270,8 @@ impl ChatPanel {
                         .tooltip(self.t("files.back"))
                         .accessibility_label(self.t("files.back"))
                         .on_click(cx.listener(move |this, _, window, cx| {
+                            this.choose_resource_tab(&back_thread, pero_contracts::workbench::ResourceTab::Files, cx);
                             if let Some(browser) = this.files.conversations.get_mut(&back_thread) {
-                                browser.preview_open = false;
                                 browser.focus.focus(window, cx);
                             }
                             cx.notify();
@@ -302,7 +302,7 @@ impl ChatPanel {
                     .tooltip(self.t("files.reload"))
                     .accessibility_label(self.t("files.reload"))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.read_workspace_file(&reload_thread, &reload_path, cx)
+                        this.load_resource_file(&reload_thread, &reload_path, cx)
                     })),
             );
         div()
