@@ -2,6 +2,7 @@
 mod editor;
 mod materials;
 mod campaigns;
+mod methods;
 mod web_sources;
 #[cfg(all(feature = "native-probe", target_os = "macos"))]
 pub(crate) use web_sources::shared_probe;
@@ -39,6 +40,7 @@ pub(crate) struct ResearchProjectsView {
     loading: BTreeSet<String>,
     web_sources: web_sources::WebSourcesView,
     campaigns: campaigns::CampaignsView,
+    methods: methods::MethodDesk,
     pending: Option<(ResearchProject, Option<String>, bool)>,
     resolving_workspace: Option<(ResearchProject, Option<String>)>,
     error: Option<String>,
@@ -469,7 +471,8 @@ impl Workbench {
             return page.child(div().flex_shrink_0().flex().flex_col().gap(chrome.geo(pero_theme::SPACE_8))
                 .child(section_header("project-goal-heading", self.t("research.goal"), [edit.into_any_element()], chrome))
                 .children(goal))
-                .child(self.project_insights_panel(cx)).into_any_element();
+                .child(self.project_insights_panel(cx))
+                .child(self.research_methods(cx)).into_any_element();
         }
 
         let workspace = project.and_then(|project| project.workspace.as_ref());
@@ -491,7 +494,7 @@ impl Workbench {
                 .child(pero_theme::settings_actions([tasks.into_any_element()].into_iter().chain(research), chrome))
                 .into_any_element(),
             chrome,
-        )).into_any_element()
+        )).child(self.research_methods(cx)).into_any_element()
     }
 
     fn research_resource_picker(&self, cx: &Context<Self>) -> AnyElement {
