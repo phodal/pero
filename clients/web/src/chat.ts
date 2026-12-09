@@ -1,6 +1,6 @@
 import {mountMcpSurfaces} from './mcp-surfaces';
 import {installContentAnalysis} from './content-analysis';
-import init, { run, receive_host_event, snapshot, paste_image, set_system_theme, set_appearance, compose } from './chat-wasm/pero_chat_web';
+import init, { run, receive_host_event, snapshot, paste_image, set_system_theme, set_appearance, compose, checkpoint_chat_resource_tabs } from './chat-wasm/pero_chat_web';
 import themes from './theme.generated.json';
 import { normalizeLocale, translate } from '../../../resources/locales';
 import type { HostEvent } from './bootstrap';
@@ -11,12 +11,19 @@ import { mountArtifactPreview, type ArtifactSurface } from './artifact-preview';
 
 declare global {
   interface Window {
+    peroLoadChatResourceTabs(): string;
+    peroSaveChatResourceTabs(json: string): void;
     peroChatDiagnostics: { snapshot: typeof snapshot };
   }
 }
 const parentOrigin = 'pero://workbench';
 let context: ChatSurfaceContext = { dark: false, locale: 'en', active: true };
 let initialized = false;
+// Only the standalone Chat origin can access this profile-local view state.
+const resourceTabsKey = 'pero.chat.resource-tabs.v1';
+window.peroLoadChatResourceTabs = () => localStorage.getItem(resourceTabsKey) ?? '{}';
+window.peroSaveChatResourceTabs = json => localStorage.setItem(resourceTabsKey, json);
+window.addEventListener('pagehide', () => { if (initialized) checkpoint_chat_resource_tabs(); });
 let initialContext: (context: ChatSurfaceContext) => void;
 const readyContext = new Promise<ChatSurfaceContext>(resolve => { initialContext = resolve; });
 const queued: HostEvent[] = [];

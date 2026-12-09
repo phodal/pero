@@ -8,9 +8,9 @@ use gpui_kit::{
     *,
 };
 use pero_chat_ui::{ChatAction, ChatPanel, assets::UiAssets, theme::Palettes};
-use pero_contracts::HostEvent;
+use pero_contracts::{HostEvent, resource_tabs::ResourceTabSet};
 use serde_json::json;
-use std::{cell::RefCell, rc::Rc, sync::Arc};
+use std::{cell::RefCell, collections::BTreeMap, rc::Rc, sync::Arc};
 use wasm_bindgen::prelude::*;
 
 thread_local! {
@@ -22,6 +22,10 @@ thread_local! {
 extern "C" {
     #[wasm_bindgen(js_namespace = window, js_name = peroSessionCommand, catch)]
     fn command(json: &str) -> Result<(), JsValue>;
+    #[wasm_bindgen(js_namespace = window, js_name = peroLoadChatResourceTabs, catch)]
+    fn load_resource_tabs() -> Result<String, JsValue>;
+    #[wasm_bindgen(js_namespace = window, js_name = peroSaveChatResourceTabs, catch)]
+    fn save_resource_tabs(json: &str) -> Result<(), JsValue>;
 }
 
 struct ChatWindow {
@@ -29,6 +33,7 @@ struct ChatWindow {
     palettes: Palettes,
     preferences: pero_contracts::workbench::WorkbenchPreferences,
     system_dark: bool,
+    resources_replayed: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -74,7 +79,10 @@ impl ChatWindow {
                     ChatAction::CompactNeedsSpace => json!({"action":"chat_expand"}),
                     ChatAction::Content(intent) => serde_json::to_value(intent).expect("content intent"),
                     ChatAction::WorkspaceFiles(request) => serde_json::to_value(request).expect("workspace file request"),
-                    ChatAction::ResourceTabsChanged => return,
+                    ChatAction::ResourceTabsChanged => {
+                        this.checkpoint_resource_tabs(cx);
+                        return;
+                    }
                     ChatAction::ResourceTab { tab } => {this.preferences.layout.resource_tab=*tab;json!({"method":"settings.workbench","preferences":this.preferences})},
                     ChatAction::Changes(request) => serde_json::to_value(request).expect("changes request"),
                     ChatAction::Artifacts(request) => serde_json::to_value(request).expect("artifact request"),
@@ -126,7 +134,16 @@ impl ChatWindow {
             palettes,
             preferences: Default::default(),
             system_dark: dark,
+            resources_replayed: false,
             _subscriptions: subscriptions,
+        }
+    }
+    fn checkpoint_resource_tabs(&mut self, cx: &mut Context<Self>) {
+        if self.resources_replayed {
+            let tabs = self.panel.update(cx, |panel, cx| panel.resource_tabs_checkpoint(cx));
+            if let Ok(json) = serde_json::to_string(&tabs) {
+                let _ = save_resource_tabs(&json);
+            }
         }
     }
 }
@@ -280,9 +297,25 @@ pub fn receive_host_event(json: &str) -> Result<(), JsValue> {
         }
         ui.panel.update(cx, |panel, cx| {
             panel.receive(&event, cx);
+            if event.kind == "replay" && !ui.resources_replayed {
+                // The Host catalog admits the sessions first. Restoration doesn't
+                // reveal a column, read a source, or attach a warm surface.
+                if let Ok(json) = load_resource_tabs()
+                    && let Ok(mut tabs) = serde_json::from_str::<BTreeMap<String, ResourceTabSet>>(&json)
+                {
+                    tabs.retain(|_, tabs| tabs.valid());
+                    panel.restore_resource_tabs(&tabs, cx);
+                }
+                ui.resources_replayed = true;
+            }
         })
     });
     Ok(())
+}
+
+#[wasm_bindgen]
+pub fn checkpoint_chat_resource_tabs() {
+    update(|ui, cx| ui.checkpoint_resource_tabs(cx));
 }
 
 #[wasm_bindgen]
