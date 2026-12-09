@@ -442,6 +442,7 @@ impl Render for Workbench {
             layout.embedded_surface_visible = true;
             self.layout = layout;
         }
+        self.sync_dataset_impact_poll(cx);
         if project_chat_was_hidden != self.project_context_in_place(cx) {
             let workbench = cx.entity().downgrade();
             cx.defer(move |cx| {

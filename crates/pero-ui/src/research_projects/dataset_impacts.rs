@@ -1,16 +1,18 @@
 //! Read-only impact from the shared control plane. The project never marks
 //! an old result as failed or starts a new attempt simply by opening this view.
-use crate::app::Workbench;
+use crate::{app::Workbench, projects::ProjectTab, workspace::WorkbenchPage};
 use gpui_kit::{component::Disableable, prelude::*, *};
 use pero_contracts::{HostEvent, project_source::SharedWebSourceTarget};
 use pero_theme::{ActionKind, Chrome, action_button, section_header};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use std::time::Duration;
 
 #[derive(Default)]
 pub(super) struct DatasetImpactView {
     target: Option<SharedWebSourceTarget>,
     pending: Option<String>,
+    poll: Option<Task<()>>,
     page: Option<ImpactPage>,
     selected: Option<(String, String)>,
     unavailable: bool,
@@ -46,6 +48,49 @@ struct RunRef {
 }
 
 impl Workbench {
+    // The same Workbench powers Electron and Native. Keep one outstanding read
+    // and only arm a new one while the scoped Overview can actually be shown.
+    pub(crate) fn sync_dataset_impact_poll(&mut self, cx: &mut Context<Self>) {
+        let current = self.shared_web_source_target(cx);
+        let visible = self.project_tab == ProjectTab::Overview
+            && self.active_research_editor().is_none()
+            && self.layout.content_visible
+            && if self.project_agent_active() {
+                self.project_inspector_visible(cx)
+            } else {
+                self.navigation.page() == WorkbenchPage::Tasks
+            };
+        let view = &mut self.research.dataset_impacts;
+        if view.target != current {
+            *view = DatasetImpactView {
+                target: current.clone(),
+                ..Default::default()
+            };
+        }
+        if !visible || current.is_none() {
+            view.poll = None;
+            return;
+        }
+        if view.poll.is_some() || view.pending.is_some() {
+            return;
+        }
+        let interval = if view.page.is_none() && !view.unavailable {
+            Duration::ZERO
+        } else {
+            Duration::from_secs(5)
+        };
+        let timer = cx.background_executor().timer(interval);
+        view.poll = Some(cx.spawn(async move |this, cx| {
+            timer.await;
+            let _ = this.update(cx, |this, cx| {
+                this.research.dataset_impacts.poll = None;
+                if this.shared_web_source_target(cx) == current {
+                    this.refresh_dataset_impacts(cx);
+                }
+            });
+        }));
+    }
+
     pub(crate) fn refresh_dataset_impacts(&mut self, cx: &mut Context<Self>) {
         let Some(target) = self.shared_web_source_target(cx) else {
             self.research.dataset_impacts = Default::default();
@@ -61,6 +106,7 @@ impl Workbench {
         if view.pending.is_some() {
             return;
         }
+        view.poll = None;
         let id = uuid::Uuid::new_v4().to_string();
         view.pending = Some(id.clone());
         self.command(

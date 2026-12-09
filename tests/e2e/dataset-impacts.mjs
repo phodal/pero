@@ -1,7 +1,7 @@
 // Run via the DatasetArrival PostgreSQL integration test.
 // Electron reads the same authorized control plane, not a simulated impact response.
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect } from '@playwright/test';
@@ -9,10 +9,10 @@ import { electron } from './electron.mjs';
 
 const origin = new URL(process.env.PERO_DATASET_IMPACT_TEST_ORIGIN);
 const token = process.env.PERO_DATASET_IMPACT_TEST_READER;
-const expected = JSON.parse(process.env.PERO_DATASET_IMPACT_TEST_NOTICE);
 assert.equal(origin.hostname, '127.0.0.1');
 assert.equal(origin.protocol, 'http:');
-assert.ok(token && expected.affected_run.run_id);
+const ready = process.env.PERO_DATASET_IMPACT_TEST_READY;
+assert.ok(token && ready);
 const root = resolve(import.meta.dirname, '../..');
 const profile = await mkdtemp(join(tmpdir(), 'pero-dataset-impact-ui-'));
 const output = resolve(root, 'test-results/dataset-impacts');
@@ -37,7 +37,16 @@ try {
     await page.mouse.click(hit.x + hit.width / 2, hit.y + hit.height / 2);
   };
   await click('sidebar:open:shared:lab');
-  await expect.poll(async () => (await snapshot())?.projectDatasetImpact?.page?.notices?.length, {timeout: 30000}).toBe(1);
+  const notices = async () => (await snapshot())?.projectDatasetImpact?.page?.notices;
+  await expect.poll(async () => (await notices())?.length, {timeout: 30000}).toBe(0);
+  await writeFile(ready, '');
+  let receipt = '';
+  for await (const chunk of process.stdin) receipt += chunk;
+  const expected = JSON.parse(receipt);
+  assert.ok(expected.affected_run.run_id);
+  // Do not click Refresh or re-open the tab: only live refresh may reveal v2.
+
+  await expect.poll(async () => (await notices())?.length, {timeout: 30000}).toBe(1);
   await click('dataset-impact:original:0');
   await expect.poll(async () => (await snapshot()).projectDatasetImpact.selected).toEqual([expected.dataset, expected.to.version]);
   expect((await snapshot()).projectDatasetImpact.page.notices[0]).toMatchObject({
