@@ -115,6 +115,16 @@ func TestDatasetArrivalStartsSharedAnalysis(t *testing.T) {
 	publish(publisher, "public", store.DatasetVersionArrival{Version: first.Version, SHA256: second.SHA256}, 409)
 	configure(publisher, "same-version-label", binding, 204)
 	publish(publisher, "same-version-label", edge, 409) // same project, different dataset
+	configure(publisher, "cancelled-version", binding, 204)
+	key, _ := json.Marshal([2]string{"cancelled-version", string(first.Version)})
+	cancelledOp := fmt.Sprintf("dataset-arrival-%x", sha256.Sum256(key))
+	request(t, server, "POST", "/api/client/v1/projects/lab/trial-submissions/"+cancelledOp+"/cancel", publisher, struct{}{}, "", 200)
+	cancelled := parse[store.DatasetAnalysisReceipt](t, publish(publisher, "cancelled-version", first, 200))
+	if cancelled.Status != store.TrialCancelledBeforeDispatch || cancelled.Run != nil {
+		t.Fatalf("publish replaced cancelled receipt: %+v", cancelled)
+	}
+	publish(publisher, "cancelled-version", edge, 409) // no prior evidence was recorded
+
 	impacts := func() store.DatasetImpacts {
 		t.Helper()
 		return parse[store.DatasetImpacts](t, request(t, server, "GET", "/api/client/v1/projects/lab/dataset-impacts", reader, nil, "", 200))

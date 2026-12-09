@@ -142,7 +142,9 @@ func (s *Store) DatasetArrived(ctx context.Context, client *Client, project, dat
 		return receipt, err
 	}
 	if trial.Run == nil {
-		return receipt, ErrConflict
+		// An already-cancelled trial still returns its original receipt, but
+		// does not create a publication or evidence for an analysis that never ran.
+		return DatasetAnalysisReceipt{Dataset: dataset, Method: binding.Method, DatasetVersionArrival: arrival, TrialReceipt: trial}, nil
 	}
 	original, err := recordDatasetVersion(ctx, tx, project, dataset, arrival, *trial.Run)
 	if err != nil {
