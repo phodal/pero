@@ -1,0 +1,22 @@
+{
+  "items": [
+    {
+      "id": "pybamm-c05-c10",
+      "method": "Frozen PyBaMM DFN Chen2020",
+      "action": "new_input",
+      "scientific": "PASS",
+      "export": "FAIL",
+      "license": "unknown",
+      "detail": "c05-t298 2.5 A, 3.994882074759403 V; c10-t298 5 A, 3.82371717328527 V"
+    },
+    {
+      "id": "fisher-table3",
+      "method": "Fisher 1936 Table III sepal-length sum of squares",
+      "action": "reanalyse",
+      "scientific": "PASS",
+      "export": "FAIL",
+      "license": "unknown",
+      "detail": "19.1434 cm^2, REPRODUCED, paper NOT_ASSESSED"
+    }
+  ]
+}

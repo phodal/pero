@@ -1,0 +1,186 @@
+{
+  "methods": [
+    {
+      "applicability": [
+        "Isothermal DFN, Chen2020, 5 Ah, SOC 1, IDAKLU, 0-600 s",
+        "Six frozen currents and temperatures only",
+        "Numerical agreement is not battery accuracy"
+      ],
+      "checker": {
+        "digest": "sha256:c52388e8edbf6c4f6cf9d6653b43d13aea84a2d50df4a37ae4c69b91e4bba330",
+        "id": "pybamm-sweep-check",
+        "path": "check.py",
+        "threshold": "voltage atol 1e-5 V and rtol 1e-6",
+        "version": "1"
+      },
+      "code_commit": null,
+      "domain": {
+        "bundle_digest": "sha256:52953a5a8bdd44f39ff29c3a721998d2a4cccebfcbe550c8115cea86155e64a1",
+        "dependency_licenses": [
+          "BSD-3-Clause"
+        ],
+        "model": "DFN",
+        "parameter_set": "Chen2020",
+        "reanalyse": "Archived output checked again. Not a new solve.",
+        "scientific_acceptance": "not_assessed",
+        "solver": "IDAKLU"
+      },
+      "entrypoints": {
+        "reanalyse": {
+          "argv": [
+            "research_reanalyse.py",
+            "reference.jsonl",
+            "results.jsonl"
+          ],
+          "digest": "sha256:17244c3565bff9546747765ec5d8ee301f92c10d6ae63ad829b0bcd6c461415f",
+          "owner": "scripts/science/pybamm-sweep/check.py",
+          "supported": true
+        },
+        "rerun": {
+          "argv": [
+            "research_rerun.py"
+          ],
+          "digest": "sha256:05a958183fee6253b1e613b43c2f0bd4e403d77c65e80fc9afc616197c958a4d",
+          "owner": "scripts/science/pybamm-sweep/run.py",
+          "supported": true
+        },
+        "verify": {
+          "argv": [
+            "verify.py"
+          ],
+          "digest": "sha256:5f5ba653bbb8189d861f0a9d60bafff871c354b0c3077e44d5723f1de0444239",
+          "owner": "scripts/science/research-method/method.py",
+          "supported": true
+        }
+      },
+      "environment": {
+        "image_digest": null,
+        "lock_digest": "sha256:8abaa0710ae4bc5281ca1854d3fbc737d21920221d08594ce5a46eeea02d22be",
+        "python": "3.12.11",
+        "required": true
+      },
+      "id": "pybamm-dfn-chen2020-v1",
+      "inputs": [
+        {
+          "kind": "enum",
+          "name": "experiment",
+          "unit": "1",
+          "values": [
+            "c05-t298",
+            "c05-t308",
+            "c10-t298",
+            "c10-t308",
+            "c20-t298",
+            "c20-t308"
+          ]
+        }
+      ],
+      "license": "unknown",
+      "name": "Frozen PyBaMM DFN Chen2020",
+      "outputs": [
+        {
+          "name": "terminal_voltage",
+          "rule": "abs(a-b) <= max(1e-5 V, 1e-6*max(abs(a),abs(b)))",
+          "unit": "V"
+        },
+        {
+          "name": "current",
+          "rule": "constant current within 1e-9 A",
+          "unit": "A"
+        },
+        {
+          "name": "discharge_capacity",
+          "rule": "I*t/3600 within 1e-7 Ah",
+          "unit": "Ah"
+        }
+      ],
+      "resources": {
+        "budget": "one CPU thread, one 0-600 s discharge per input"
+      },
+      "schema": "pero.scientific-method.v1",
+      "version": "25.10.2",
+      "digest": "sha256:9ee8be1e91089837442124863f2593d066f2d6ef9d5b187eb08979221fa8c030"
+    },
+    {
+      "applicability": [
+        "One Table III value from the fixed Table I transcription",
+        "Not a rerun of the original experiment",
+        "Not a whole-paper reproduction"
+      ],
+      "checker": {
+        "digest": "sha256:894ff90730b3ce1a181b3a472452370c543f974a7ab5e6e694a6480f5b60861d",
+        "id": "fisher-verify",
+        "path": "evidence/verify.py",
+        "threshold": "0.00005 cm^2",
+        "version": "1"
+      },
+      "code_commit": null,
+      "domain": {
+        "paper_verdict": "NOT_ASSESSED",
+        "pdf_sha256": "sha256:d3a49aaa4f2d283931544f58cb12b1174f537642b83def7ae9119a1d8717b740",
+        "pipeline_digest": "84b1a6f0974ad8961446f72fce2eeb00b2b73d8ff77e6a15c88ee960d89b15c8",
+        "reanalyse": "Exact raw-moment recomputation from the archived table",
+        "reported": 19.1434,
+        "unit": "cm^2"
+      },
+      "entrypoints": {
+        "reanalyse": {
+          "argv": [
+            "-I",
+            "-S",
+            "evidence/verify.py",
+            "--bundle",
+            "evidence"
+          ],
+          "digest": "sha256:894ff90730b3ce1a181b3a472452370c543f974a7ab5e6e694a6480f5b60861d",
+          "owner": "paper_agent.fisher_verify",
+          "supported": true
+        },
+        "rerun": {
+          "argv": [],
+          "digest": null,
+          "owner": "paper_agent.fisher_reproduction",
+          "supported": false
+        },
+        "verify": {
+          "argv": [
+            "verify.py"
+          ],
+          "digest": "sha256:5f5ba653bbb8189d861f0a9d60bafff871c354b0c3077e44d5723f1de0444239",
+          "owner": "scripts/science/research-method/method.py",
+          "supported": true
+        }
+      },
+      "environment": {
+        "image_digest": null,
+        "lock_digest": null,
+        "python": "3.12",
+        "required": true
+      },
+      "id": "fisher-1936-table3-sepal-length-v1",
+      "inputs": [
+        {
+          "kind": "sha256",
+          "name": "table",
+          "sha256": "sha256:63bc335cdbbecc311a3dced4a28b210a94bc2ccc71b0df5535b72c30091623fc",
+          "unit": "cm"
+        }
+      ],
+      "license": "unknown",
+      "name": "Fisher 1936 Table III sepal-length sum of squares",
+      "outputs": [
+        {
+          "name": "within_species_sum_squares",
+          "rule": "absolute tolerance 0.00005 cm^2",
+          "unit": "cm^2"
+        }
+      ],
+      "resources": {
+        "budget": "one standard-library recomputation of 100 values"
+      },
+      "schema": "pero.scientific-method.v1",
+      "version": "1",
+      "digest": "sha256:c97974964a5a62e57498944f533f2f12e23f21fe85c073ae722a0c03b96fb0c8"
+    }
+  ]
+}
