@@ -442,6 +442,7 @@ impl Workbench {
             documents,
             web,
             pull_requests,
+            conversation_resources: Default::default(),
         };
         if !force
             && sources.is_empty()

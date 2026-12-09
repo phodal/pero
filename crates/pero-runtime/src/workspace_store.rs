@@ -373,6 +373,31 @@ mod tests {
         workspace_session::{SavedDocument, WorkspaceRoute, WorkspaceSnapshot},
     };
     #[test]
+    fn conversation_resources_round_trip_without_a_workspace_content_tab() {
+        use pero_contracts::{pane_tabs::OpenIntent, resource_tabs::{ResourceSubject, ResourceTabSet}};
+        let directory = std::env::temp_dir().join(format!("pero-workspace-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let settings = directory.join("settings.json");
+        let mut tabs = ResourceTabSet::default();
+        let file = tabs.open(ResourceSubject::file("notes.md").unwrap(), OpenIntent::Permanent).unwrap();
+        tabs.observe(file, Some(ReaderState { selection: 2..5, ..Default::default() }));
+        let terminal = tabs.open(ResourceSubject::Terminal, OpenIntent::Background).unwrap();
+        let session = WorkspaceSession {
+            version: 1, workspace: directory.to_string_lossy().into(),
+            navigation: WorkspaceSnapshot::default(), documents: vec![], web: vec![], pull_requests: vec![],
+            conversation_resources: [("session-1".into(), tabs)].into(),
+        };
+        WorkspaceStore::new(&settings).save(session.clone(), vec![]).unwrap();
+        let recovered = WorkspaceStore::new(&settings).load().unwrap().session.unwrap();
+        assert!(recovered.navigation.items.is_empty());
+        assert_eq!(recovered, session);
+        let tabs = &recovered.conversation_resources["session-1"];
+        assert_eq!(tabs.active().unwrap().id, file);
+        assert_eq!(tabs.item(terminal).unwrap().subject, ResourceSubject::Terminal);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
     fn checkpoint_reopens_sources_and_drafts_without_rewriting_source_blobs() {
         let directory =
             std::env::temp_dir().join(format!("pero-workspace-{}", uuid::Uuid::new_v4()));
@@ -404,6 +429,7 @@ mod tests {
             documents: vec![document],
             web: vec![],
             pull_requests: vec![],
+            conversation_resources: Default::default(),
         };
         assert!(session.valid());
         let settings = directory.join("settings.json");
@@ -466,6 +492,7 @@ mod tests {
             documents: vec![],
             web: vec![],
             pull_requests: vec![],
+            conversation_resources: Default::default(),
         };
         store.save(empty, vec![]).unwrap();
         assert_eq!(
@@ -511,6 +538,7 @@ mod tests {
             documents: vec![],
             web: vec![],
             pull_requests: vec![],
+            conversation_resources: Default::default(),
         };
         let mut store = WorkspaceStore::new(&settings);
         store.save(session.clone(), vec![]).unwrap();
@@ -563,6 +591,7 @@ mod tests {
             documents: vec![],
             web: vec![],
             pull_requests: vec![],
+            conversation_resources: Default::default(),
         };
         let mut store = WorkspaceStore::new(&settings);
         store.save(session.clone(), vec![]).unwrap();
