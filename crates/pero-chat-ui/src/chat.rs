@@ -135,6 +135,9 @@ impl ChatPanel {
         self.expanded_tools
             .retain(|key| !key.starts_with(&format!("{id}/")));
         self.chats.remove(index);
+        self.artifacts.conversations.remove(&id);
+        self.files.conversations.remove(&id);
+        cx.emit(crate::ChatAction::ResourceTabsChanged);
         self.active_chat = match self.active_chat {
             Some(current) if current == index => None,
             Some(current) if current > index => Some(current - 1),

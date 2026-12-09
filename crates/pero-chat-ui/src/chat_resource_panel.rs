@@ -1,36 +1,14 @@
 use crate::{
     panel::{ChatAction, ChatPanel},
-    resource_panel::{PanelTabAction, ResourcePrimary, panel_launcher, panel_tab_strip},
-    session_artifacts::{ArtifactCollection, ResourceView},
+    resource_panel::{ResourcePrimary, ResourceTabAction, panel_launcher, resource_tab_strip},
+    session_artifacts::ArtifactCollection,
 };
 use gpui_kit::*;
-use pero_contracts::workbench::ResourceTab;
+use pero_contracts::{
+    pane_tabs::OpenIntent, resource_tabs::ResourceSubject, workbench::ResourceTab,
+};
 
 impl ChatPanel {
-    pub(crate) fn tabbed_resources(&self) -> bool {
-        #[cfg(all(feature = "native", target_os = "macos"))]
-        {
-            self.native_desktop_pane.is_some()
-        }
-        #[cfg(not(all(feature = "native", target_os = "macos")))]
-        {
-            false
-        }
-    }
-
-    pub(crate) fn resource_primary(&self, view: ResourceView) -> ResourcePrimary {
-        match view {
-            ResourceView::Launcher => ResourcePrimary::Launcher,
-            ResourceView::Changes => ResourcePrimary::Changes,
-            ResourceView::Terminal => ResourcePrimary::Terminal,
-            ResourceView::Desktop => ResourcePrimary::Desktop,
-            ResourceView::Contents if self.files.selection.tab == ResourceTab::Files => {
-                ResourcePrimary::Files
-            }
-            ResourceView::Contents => ResourcePrimary::Artifacts,
-        }
-    }
-
     /// Show the injected terminal pane. The dock keeps owning shells and PTYs;
     /// this only selects the resource that presents them.
     pub fn open_terminal_pane(&mut self, cx: &mut Context<Self>) {
@@ -44,11 +22,13 @@ impl ChatPanel {
         else {
             return;
         };
+        self.capture_resource_reading(&thread, cx);
         self.artifacts
             .conversations
             .entry(thread)
             .or_default()
-            .show_pane(ResourceView::Terminal);
+            .show_pane(ResourceSubject::Terminal);
+        cx.emit(ChatAction::ResourceTabsChanged);
         if self.compact {
             cx.emit(ChatAction::CompactNeedsSpace);
         }
@@ -60,10 +40,10 @@ impl ChatPanel {
         self.active_chat
             .and_then(|index| self.chats.get(index))
             .and_then(|chat| self.artifacts.conversations.get(&chat.id))
-            .is_some_and(|state| state.open && state.resource_view == ResourceView::Terminal)
+            .is_some_and(|state| state.open && state.primary() == ResourcePrimary::Terminal)
     }
 
-    /// Collapse the terminal resource without touching its shells or PTYs.
+    /// Close the terminal projection without touching the dock’s shells or PTYs.
     pub fn close_terminal_pane(&mut self, cx: &mut Context<Self>) {
         let Some(thread) = self
             .active_chat
@@ -72,24 +52,212 @@ impl ChatPanel {
         else {
             return;
         };
-        let Some(view) = self
+        let id = self
             .artifacts
             .conversations
             .get(&thread)
-            .map(|state| state.resource_view)
-        else {
-            cx.notify();
+            .and_then(|state| state.tabs.find(&ResourceSubject::Terminal));
+        if let Some(id) = id {
+            self.apply_resource_tab(&thread, ResourceTabAction::Close(id), cx);
+        }
+    }
+
+    pub(crate) fn reveal_resource_column(&mut self, thread: &str, cx: &mut Context<Self>) {
+        self.artifacts
+            .conversations
+            .entry(thread.into())
+            .or_default()
+            .open = true;
+        self.sync_resource_projection(thread, cx);
+        if self.compact {
+            cx.emit(ChatAction::CompactNeedsSpace);
+        }
+        cx.notify();
+    }
+
+    pub fn resource_tabs_checkpoint(
+        &mut self,
+        cx: &App,
+    ) -> std::collections::BTreeMap<String, pero_contracts::resource_tabs::ResourceTabSet> {
+        let threads = self
+            .chats
+            .iter()
+            .map(|chat| chat.id.clone())
+            .collect::<Vec<_>>();
+        for thread in &threads {
+            self.capture_resource_reading(thread, cx);
+        }
+        threads
+            .into_iter()
+            .filter_map(|thread| {
+                let state = self.artifacts.conversations.get(&thread)?;
+                (!state.tabs.items().is_empty() || !state.tabs.closed().is_empty())
+                    .then(|| (thread, state.tabs.clone()))
+            })
+            .collect()
+    }
+
+    pub fn restore_resource_tabs(
+        &mut self,
+        saved: &std::collections::BTreeMap<String, pero_contracts::resource_tabs::ResourceTabSet>,
+        cx: &mut Context<Self>,
+    ) {
+        for (thread, tabs) in saved {
+            if !self.chats.iter().any(|chat| chat.id == *thread) {
+                continue;
+            }
+            let state = self
+                .artifacts
+                .conversations
+                .entry(thread.clone())
+                .or_default();
+            if state.tabs.items().is_empty() && state.tabs.closed().is_empty() && !state.open {
+                // Restore identities and reader state, not the warm renderer.
+                state.tabs = tabs.clone();
+            }
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn capture_resource_reading(&mut self, thread: &str, cx: &App) {
+        let Some(state) = self.artifacts.conversations.get_mut(thread) else {
             return;
         };
-        let active = self.resource_primary(view);
-        let next = self
+        let Some(item) = state.tabs.active() else {
+            return;
+        };
+        let ResourceSubject::File(path) = &item.subject else {
+            return;
+        };
+        if let Some(reader) = self
+            .files
+            .conversations
+            .get(thread)
+            .filter(|browser| browser.preview_path.as_ref() == Some(path))
+            .and_then(|browser| browser.reader.as_ref())
+        {
+            let reading = reader.read(cx).reading_state(cx);
+            state.tabs.observe(item.id, Some(reading));
+        }
+    }
+
+    pub(crate) fn sync_resource_projection(&mut self, thread: &str, cx: &mut Context<Self>) {
+        let Some(state) = self.artifacts.conversations.get_mut(thread) else {
+            return;
+        };
+        let subject = state.tabs.active().map(|item| item.subject.clone());
+        match subject {
+            Some(ResourceSubject::File(path)) => {
+                if !self.files.conversations.get(thread).is_some_and(|browser| {
+                    browser.preview_open && browser.preview_path.as_ref() == Some(&path)
+                }) {
+                    self.load_resource_file(thread, &path, cx);
+                }
+            }
+            Some(ResourceSubject::Files) => {
+                if let Some(browser) = self.files.conversations.get_mut(thread) {
+                    browser.preview_open = false;
+                }
+                self.ensure_files(thread, cx);
+            }
+            Some(ResourceSubject::Artifact { id, generation }) => {
+                if state.selected.as_ref() != Some(&(id.clone(), generation)) {
+                    self.select_artifact_source(thread, &id, generation, false, cx);
+                }
+            }
+            Some(ResourceSubject::Changes) => {
+                self.restore_changes_scope(thread, cx);
+            }
+            Some(ResourceSubject::Artifacts) => {
+                state.selected = None;
+                state.chart = None;
+                state.pending = None;
+            }
+            _ => {}
+        }
+    }
+
+    fn apply_resource_tab(
+        &mut self,
+        thread: &str,
+        action: ResourceTabAction,
+        cx: &mut Context<Self>,
+    ) {
+        self.capture_resource_reading(thread, cx);
+        let Some(state) = self.artifacts.conversations.get_mut(thread) else {
+            return;
+        };
+        match action {
+            ResourceTabAction::Select(id) => {
+                if !state.tabs.activate(id) {
+                    return;
+                }
+                state.launcher = false;
+            }
+            ResourceTabAction::Close(id) => {
+                if state.tabs.close(id).is_none() {
+                    return;
+                }
+            }
+            ResourceTabAction::Pin(id, pinned) => {
+                state.tabs.pin(id, pinned);
+            }
+            ResourceTabAction::Keep(id) => {
+                if let Some(item) = state.tabs.item(id) {
+                    state.tabs.open(item.subject.clone(), OpenIntent::Permanent);
+                }
+            }
+            ResourceTabAction::Reopen => {
+                if state.tabs.reopen().is_none() {
+                    return;
+                }
+                state.launcher = false;
+            }
+            ResourceTabAction::Launcher => {
+                self.open_panel_launcher(thread, cx);
+                return;
+            }
+        }
+        self.sync_resource_projection(thread, cx);
+        cx.emit(ChatAction::ResourceTabsChanged);
+        cx.notify();
+    }
+
+    pub fn close_resource_tab_at_focus(&mut self, window: &Window, cx: &mut Context<Self>) -> bool {
+        let Some(thread) = self
+            .active_chat
+            .and_then(|index| self.chats.get(index))
+            .map(|chat| chat.id.clone())
+        else {
+            return false;
+        };
+        let focused = self
             .artifacts
             .conversations
-            .get_mut(&thread)
-            .map(|state| state.panel_tabs.closed(ResourcePrimary::Terminal, active));
-        match next {
-            Some(next) => self.select_panel_view(&thread, next, cx),
-            None => cx.notify(),
+            .get(&thread)
+            .is_some_and(|state| {
+                state.open
+                    && state
+                        .resource_focus
+                        .as_ref()
+                        .is_some_and(|focus| focus.contains_focused(window, cx))
+            });
+        if focused {
+            self.close_focused_resource_tab(&thread, cx);
+        }
+        focused
+    }
+
+    pub(crate) fn close_focused_resource_tab(&mut self, thread: &str, cx: &mut Context<Self>) {
+        let Some(state) = self.artifacts.conversations.get_mut(thread) else {
+            return;
+        };
+        if let Some(id) = state.tabs.keyboard_close_target() {
+            self.apply_resource_tab(thread, ResourceTabAction::Close(id), cx);
+        } else {
+            self.sync_resource_projection(thread, cx);
+            cx.emit(ChatAction::ResourceTabsChanged);
+            cx.notify();
         }
     }
 
@@ -99,7 +267,9 @@ impl ChatPanel {
             .conversations
             .entry(thread.into())
             .or_default();
-        state.show_pane(ResourceView::Launcher);
+        state.open = true;
+        state.launcher = true;
+        state.inline_open = false;
         if self.compact {
             cx.emit(ChatAction::CompactNeedsSpace);
         }
@@ -112,6 +282,7 @@ impl ChatPanel {
         pane: ResourcePrimary,
         cx: &mut Context<Self>,
     ) {
+        self.capture_resource_reading(thread, cx);
         match pane {
             ResourcePrimary::Launcher => self.open_panel_launcher(thread, cx),
             ResourcePrimary::Files => self.choose_resource_tab(thread, ResourceTab::Files, cx),
@@ -154,32 +325,22 @@ impl ChatPanel {
         state: &ArtifactCollection,
         cx: &Context<Self>,
     ) -> AnyElement {
-        let active = self.resource_primary(state.resource_view);
         let owner = cx.entity().downgrade();
         let thread = thread.to_owned();
-        panel_tab_strip(
-            &state.panel_tabs,
-            active,
+        resource_tab_strip(
+            &state.tabs,
+            state.launcher,
+            |subject| match subject {
+                ResourceSubject::Artifact { id, generation } => state
+                    .items
+                    .iter()
+                    .find(|item| &item.id == id)
+                    .map(|item| format!("{} · v{generation}", item.title)),
+                _ => None,
+            },
             &self.locale,
             move |action, cx| {
-                let _ = owner.update(cx, |this, cx| match action {
-                    PanelTabAction::Select(pane) => this.select_panel_view(&thread, pane, cx),
-                    PanelTabAction::Close(pane) => {
-                        let Some(state) = this.artifacts.conversations.get_mut(&thread) else {
-                            return;
-                        };
-                        if pane == ResourcePrimary::Launcher && state.panel_tabs.is_empty() {
-                            this.close_resource_pane(cx);
-                        } else {
-                            let next = state.panel_tabs.closed(pane, active);
-                            if next != active {
-                                this.select_panel_view(&thread, next, cx);
-                            } else {
-                                cx.notify();
-                            }
-                        }
-                    }
-                });
+                let _ = owner.update(cx, |this, cx| this.apply_resource_tab(&thread, action, cx));
             },
             cx,
         )

@@ -2,8 +2,8 @@
 use crate::{
     assets::UiIcon,
     panel::{ChatAction, ChatPanel},
-    resource_panel::ResourceColumn,
-    session_artifacts::{ArtifactCollection, ArtifactPaneResize, ResourceView},
+    resource_panel::{ResourceColumn, ResourcePrimary},
+    session_artifacts::{ArtifactCollection, ArtifactPaneResize},
 };
 use gpui_kit::{
     base::Selectable,
@@ -12,6 +12,7 @@ use gpui_kit::{
     *,
 };
 use pero_contracts::{
+    resource_tabs::ResourceSubject,
     session_artifact::{ArtifactSource, SessionArtifact},
     workbench::{LayoutPreferences, ResourceTab},
 };
@@ -86,21 +87,26 @@ impl ChatPanel {
     }
 
     pub(crate) fn desktop_pane_available(&self) -> bool {
-        (self.desktop_available || self.tabbed_resources()) && self.scope.is_none()
+        let available = self.desktop_available;
+        #[cfg(all(feature = "native", target_os = "macos"))]
+        let available = available || self.native_desktop_pane.is_some();
+        available && self.scope.is_none()
     }
 
     pub fn open_desktop_pane(&mut self, cx: &mut Context<Self>) {
         if !self.desktop_pane_available() {
             return;
         }
-        let Some(chat) = self.active_chat.and_then(|index| self.chats.get(index)) else {
+        let Some(thread) = self.active_chat.and_then(|index| self.chats.get(index)).map(|chat| chat.id.clone()) else {
             return;
         };
+        self.capture_resource_reading(&thread, cx);
         self.artifacts
             .conversations
-            .entry(chat.id.clone())
+            .entry(thread)
             .or_default()
-            .show_pane(ResourceView::Desktop);
+            .show_pane(ResourceSubject::Desktop);
+        cx.emit(ChatAction::ResourceTabsChanged);
         if self.compact {
             cx.emit(ChatAction::CompactNeedsSpace);
         }
@@ -108,10 +114,19 @@ impl ChatPanel {
     }
 
     #[cfg(all(feature = "native", target_os = "macos"))]
-    pub fn desktop_pane_thread(&self) -> Option<&str> {
+    pub fn desktop_pane_key(&self) -> Option<(&str, pero_contracts::pane_tabs::ViewId)> {
         let chat = self.chats.get(self.active_chat?)?;
         let state = self.artifacts.conversations.get(&chat.id)?;
-        (state.open && state.resource_view == ResourceView::Desktop).then_some(chat.id.as_str())
+        let active = state.tabs.active()?;
+        (state.open && state.primary() == ResourcePrimary::Desktop)
+            .then_some((chat.id.as_str(), active.id))
+    }
+
+    #[cfg(all(feature = "native", target_os = "macos"))]
+    pub fn has_desktop_pane(&self, thread: &str, id: pero_contracts::pane_tabs::ViewId) -> bool {
+        self.artifacts.conversations.get(thread)
+            .and_then(|state| state.tabs.item(id))
+            .is_some_and(|item| item.subject == ResourceSubject::Desktop)
     }
 
     #[cfg(target_family = "wasm")]
@@ -161,16 +176,26 @@ impl ChatPanel {
         inset: f32,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        match state.resource_view {
-            ResourceView::Launcher => self.conversation_panel_launcher(thread, cx),
-            ResourceView::Desktop => self.desktop_pane(thread, inset),
-            ResourceView::Terminal => self.terminal_pane_body(),
-            ResourceView::Changes => self.changes_panel(thread, state, cx),
-            ResourceView::Contents if self.files.selection.tab == ResourceTab::Files => {
+        let body = match state.primary() {
+            ResourcePrimary::Launcher => self.conversation_panel_launcher(thread, cx),
+            ResourcePrimary::Desktop => self.desktop_pane(thread, inset),
+            ResourcePrimary::Terminal => self.terminal_pane_body(),
+            ResourcePrimary::Changes => self.changes_panel(thread, state, cx),
+            ResourcePrimary::Files => {
                 self.file_panel(thread, cx)
             }
-            ResourceView::Contents => self.artifact_panel(thread, state, cx),
-        }
+            ResourcePrimary::Artifacts => self.artifact_panel(thread, state, cx),
+        };
+        let owner = thread.to_owned();
+        div().id("conversation-resource-body").size_full().child(body)
+            .when_some(state.resource_focus.as_ref(), |el, focus| el.track_focus(focus))
+            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
+                if event.keystroke.modifiers.platform && event.keystroke.key == "w"
+                    && !event.keystroke.modifiers.shift && !event.keystroke.modifiers.alt {
+                    cx.stop_propagation();
+                    this.close_focused_resource_tab(&owner, cx);
+                }
+            })).into_any_element()
     }
 
     /// The host injects the whole terminal presentation, so the column only
@@ -231,20 +256,15 @@ impl ChatPanel {
         )
     }
 
-    /// Open the selected conversation's resources: the launcher when resources
-    /// are tabbed, otherwise its artifacts.
+    /// Reveal retained resources, or the launcher when the set is empty.
     pub fn open_resources(&mut self, cx: &mut Context<Self>) {
         let Some(thread) = self.active_chat.and_then(|index| self.chats.get(index)).map(|chat| chat.id.clone()) else {
             return;
         };
-        if self.tabbed_resources() {
-            self.open_panel_launcher(&thread, cx);
-        } else {
-            self.open_resource_tab(ResourceTab::Artifacts, cx);
-        }
+        self.reveal_resource_column(&thread, cx);
     }
 
-    pub fn resource_column_toolbar(&self, width: f32, cx: &mut Context<Self>) -> AnyElement {
+    pub fn resource_column_toolbar(&self, _width: f32, cx: &mut Context<Self>) -> AnyElement {
         let Some(thread) = self
             .active_chat
             .and_then(|index| self.chats.get(index))
@@ -255,11 +275,7 @@ impl ChatPanel {
         let Some(state) = self.artifacts.conversations.get(&thread) else {
             return div().into_any_element();
         };
-        if self.tabbed_resources() {
-            self.conversation_panel_tabs(&thread, state, cx)
-        } else {
-            self.pane_toolbar(&thread, state, false, Some(width), false, cx)
-        }
+        self.conversation_panel_tabs(&thread, state, cx)
     }
 
     /// Files, artifacts, or changes for the workbench resources column.
@@ -281,8 +297,7 @@ impl ChatPanel {
             .map(|column| column.width)
             .unwrap_or_else(|| self.artifact_pane_width());
         let limit = self.artifacts.side_limit.max(shown);
-        let tabbed = self.tabbed_resources();
-        let actions = (tabbed && matches!(state.resource_view, ResourceView::Contents | ResourceView::Changes))
+        let actions = state.primary().has_toolbar()
             .then(|| self.pane_toolbar(&thread, state, false, Some(toolbar_width), true, cx));
         let identity = (toolbar_width < Self::RESOURCE_TOOLBAR_MIN)
             .then(|| self.pane_resource_identity(&thread, state, cx)).flatten();
@@ -430,13 +445,12 @@ impl ChatPanel {
         if !thread.is_empty() {
             self.init_files(&thread, cx);
         }
-        if self.files.selection.tab == pero_contracts::workbench::ResourceTab::Files
-            && !thread.is_empty()
+        if !thread.is_empty()
             && self
                 .artifacts
                 .conversations
                 .get(&thread)
-                .is_some_and(|state| state.open && state.resource_view == ResourceView::Contents)
+                .is_some_and(|state| state.open && state.primary() == ResourcePrimary::Files)
         {
             self.prepare_file_reader(&thread, window, cx);
         }
@@ -445,40 +459,30 @@ impl ChatPanel {
         self.artifacts.side_limit = available;
         self.artifacts.narrow = available
             < Self::CHAT_COLUMN_MIN + f32::from(LayoutPreferences::MIN_ARTIFACT_PANE_WIDTH);
-        if let Some(view) = self.artifacts.conversations.get(&thread)
-            .filter(|state| state.open).map(|state| state.resource_view)
-        {
-            let pane = self.resource_primary(view);
-            if let Some(state) = self.artifacts.conversations.get_mut(&thread) {
-                state.panel_tabs.opened(pane);
-            }
-        }
         let state = self.artifacts.conversations.get(&thread);
         let open = !self.floating && state.is_some_and(|state| state.open);
-        let view = state.map_or(ResourceView::Contents, |state| state.resource_view);
-        let desktop = view == ResourceView::Desktop;
-        let terminal = view == ResourceView::Terminal;
-        let tabbed = self.tabbed_resources();
-        let show_actions = tabbed && matches!(view, ResourceView::Contents | ResourceView::Changes);
+        let view = state.map_or(ResourcePrimary::Launcher, ArtifactCollection::primary);
+        let desktop = view == ResourcePrimary::Desktop;
+        let terminal = view == ResourcePrimary::Terminal;
+        let show_actions = view.has_toolbar();
         // The terminal is a single full-height surface, never a bottom stack.
         let bottom = !(desktop || terminal) && state.is_some_and(|state| state.bottom);
-        let maximized = view == ResourceView::Contents
-            && self.files.selection.tab == ResourceTab::Artifacts
+        let maximized = view == ResourcePrimary::Artifacts
             && state.is_some_and(|state| state.maximized);
         let split = open && !self.artifacts.narrow && !maximized;
-        let resource_primary = self.resource_primary(view);
+        let resource_primary = view;
         let mut side_width = None;
         let count = state.map_or(0, |state| state.items.len());
         let toggle_thread = thread.clone();
         let title = self.t(
-            if self.files.selection.tab == pero_contracts::workbench::ResourceTab::Files {
+            if view == ResourcePrimary::Files {
                 "files.title"
             } else {
                 "artifacts.title"
             },
         );
         let label = if count == 0
-            || self.files.selection.tab == pero_contracts::workbench::ResourceTab::Files
+            || view == ResourcePrimary::Files
         {
             title.to_owned()
         } else {
@@ -499,26 +503,13 @@ impl ChatPanel {
                         self.artifact_button(&thread, "session-artifacts-toggle", "toggle", &label)
                             .icon(Icon::default().path(UiIcon::Columns2.path()))
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                if this.tabbed_resources() {
-                                    this.open_panel_launcher(&toggle_thread, cx);
-                                } else {
-                                    this.artifacts.conversations.entry(toggle_thread.clone()).or_default()
-                                        .show_pane(ResourceView::Contents);
-                                    if this.compact {
-                                        cx.emit(ChatAction::CompactNeedsSpace);
-                                    }
-                                    cx.notify();
-                                }
+                                this.reveal_resource_column(&toggle_thread, cx);
                             })),
                     )
                 })
                 .when(open, |el| {
                     let state = state.expect("open artifact catalog");
-                    let toolbar = if tabbed {
-                        self.conversation_panel_tabs(&thread, state, cx)
-                    } else {
-                        self.pane_toolbar(&thread, state, false, desktop.then_some(size.width.into()), false, cx)
-                    };
+                    let toolbar = self.conversation_panel_tabs(&thread, state, cx);
                     el.child(div().min_w_0().flex_1().child(toolbar))
                 })
                 .into_any_element()
@@ -565,17 +556,6 @@ impl ChatPanel {
                     side_width = Some(self.artifact_column_width(available));
                     side_width.expect("side column width")
                 };
-                let compact_toolbar = !tabbed && !desktop && !bottom && shown < Self::RESOURCE_TOOLBAR_MIN;
-                let has_identity = view == ResourceView::Contents
-                    && self.files.selection.tab == pero_contracts::workbench::ResourceTab::Artifacts
-                    && collection.selected.is_some()
-                    && (self.artifacts.view == pero_contracts::workbench::ArtifactView::Gallery
-                        || collection.chart.is_some());
-                let pane_header_height = if compact_toolbar {
-                    header_height + if has_identity { 60. } else { 30. }
-                } else {
-                    header_height
-                };
                 let bottom_thread = thread.clone();
                 let border = pero_theme::UiAppearance::global(cx).palette.border;
                 div()
@@ -620,17 +600,15 @@ impl ChatPanel {
                             .when(bottom || !self.host_titleband, |column| {
                                 column.child(
                                     div()
-                                        .h(px(pane_header_height))
-                                        .min_h(px(pane_header_height))
+                                        .h(px(header_height))
+                                        .min_h(px(header_height))
                                         .flex()
                                         .items_center()
                                         .min_w_0()
                                         .child(
-                                            div().flex_1().min_w_0().child(if tabbed {
-                                                self.conversation_panel_tabs(&thread, collection, cx)
-                                            } else {
-                                                self.pane_toolbar(&thread, collection, compact_toolbar, desktop.then_some(shown), false, cx)
-                                            }),
+                                            div().flex_1().min_w_0().child(
+                                                self.conversation_panel_tabs(&thread, collection, cx),
+                                            ),
                                         ),
                                 )
                             })
@@ -731,6 +709,14 @@ impl ChatPanel {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let p = pero_theme::UiAppearance::global(cx).palette.clone();
+        if let Some(item) = state.tabs.active()
+            && let ResourceSubject::Artifact { id, generation } = &item.subject
+            && !state.loading
+            && !state.items.iter().any(|item| item.id == *id && item.versions.iter().any(|v| v.version == *generation))
+        {
+            return div().p(px(20.)).text_color(p.text_muted)
+                .child(self.t("artifacts.file_unavailable")).into_any_element();
+        }
         let selected = state.selected.as_ref().and_then(|(id, version)| {
             state
                 .items

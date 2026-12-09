@@ -58,22 +58,10 @@ pub(crate) fn install(workbench: &Entity<Workbench>, cx: &mut App) {
 }
 
 impl Render for TerminalPane {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(owner) = self.owner.upgrade() else {
             return div().id("terminal-pane");
         };
-        // The dock owns every shell, so showing this resource with none yet
-        // starts the first one. Any entry point lands on a running terminal.
-        if owner.read(cx).terminal.tabs.is_empty() {
-            let owner = owner.clone();
-            window.defer(cx, move |window, cx| {
-                let _ = owner.update(cx, |this, cx| {
-                    if this.terminal.tabs.is_empty() {
-                        this.open_terminal(window, cx);
-                    }
-                });
-            });
-        }
         let terminal = owner.read(cx).terminal_pane_content(self.owner.clone(), cx);
         div()
             .id("terminal-pane-host")
@@ -113,7 +101,7 @@ impl Workbench {
     pub(crate) fn toggle_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.chat.read(cx).terminal_pane_shown() {
             self.chat
-                .update(cx, |chat, cx| chat.close_terminal_pane(cx));
+                .update(cx, |chat, cx| chat.close_resource_pane(cx));
             self.workspace_focus.focus(window, cx);
             cx.notify();
             return;
@@ -121,9 +109,6 @@ impl Workbench {
         self.open_terminal(window, cx);
     }
     pub(crate) fn open_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.terminal.tabs.is_empty() {
-            self.new_terminal(window, cx);
-        }
         self.chat
             .update(cx, |chat, cx| chat.open_terminal_pane(cx));
         if let Some(view) = self.terminal.tabs.get(self.terminal.active) {
@@ -155,9 +140,6 @@ impl Workbench {
         if let Some(view) = self.terminal.tabs.get(self.terminal.active) {
             view.read(cx).focus.clone().focus(window, cx);
         } else {
-            // The last shell is gone, so the terminal resource has nothing left to show.
-            self.chat
-                .update(cx, |chat, cx| chat.close_terminal_pane(cx));
             self.workspace_focus.focus(window, cx);
         }
         cx.notify();
@@ -385,7 +367,7 @@ impl Workbench {
                             .on_click(move |_, window, cx| {
                                 let _ = hide.update(cx, |this, cx| {
                                     this.chat
-                                        .update(cx, |chat, cx| chat.close_terminal_pane(cx));
+                                        .update(cx, |chat, cx| chat.close_resource_pane(cx));
                                     this.workspace_focus.focus(window, cx);
                                     cx.notify();
                                 });

@@ -11,7 +11,7 @@ use gpui_kit::{
 };
 use gpui_webview::WebView;
 use pero_chat_ui::{PanelTabAction, PanelTabs, ResourcePrimary, panel_launcher, panel_tab_strip};
-use pero_contracts::i18n::text;
+use pero_contracts::{i18n::text, pane_tabs::ViewId};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -68,10 +68,12 @@ pub(crate) struct RunDesktopPanel {
     pub(crate) view: Option<Entity<RunDesktop>>,
     dismissed_handoff: Option<String>,
     pub(crate) attached: Option<ConversationDesktop>,
+    parked: Vec<(ConversationDesktop, Option<Entity<RunDesktop>>)>,
 }
 
 pub(crate) struct ConversationDesktop {
     thread: String,
+    slot: ViewId,
     pub(crate) target: RunDesktopTarget,
 }
 
@@ -209,11 +211,16 @@ impl Workbench {
         target: RunDesktopTarget,
         cx: &mut Context<Self>,
     ) {
-        let Some(thread) = self.chat.read(cx).desktop_pane_thread().map(str::to_owned) else {
+        let Some((thread, slot)) = self.chat.read(cx).desktop_pane_key()
+            .map(|(thread, slot)| (thread.to_owned(), slot)) else {
             return;
         };
+        self.close_conversation_desktop(cx);
+        if let Some(view) = self.remote.run_desktop.view.take() {
+            view.update(cx, |view, _| view.release());
+        }
         let task = target.task_id.clone();
-        self.remote.run_desktop.attached = Some(ConversationDesktop { thread, target });
+        self.remote.run_desktop.attached = Some(ConversationDesktop { thread, slot, target });
         self.command(json!({"action":"remote_watch_desktop","task_id":task}), cx);
         cx.notify();
     }
@@ -229,34 +236,70 @@ impl Workbench {
     }
 
     pub(crate) fn sync_run_desktop(&mut self, covered: bool, cx: &mut Context<Self>) {
+        let active = (self.navigation.page() == WorkbenchPage::Conversation && self.remote.configured())
+            .then(|| self.chat.read(cx).desktop_pane_key()).flatten()
+            .map(|(thread, slot)| (thread.to_owned(), slot));
+        // A hidden column and a different active conversation are not closes.
+        // Keep the surface; only watch metadata for the currently visible slot.
         if let Some(attached) = &self.remote.run_desktop.attached {
-            if self.navigation.page() == WorkbenchPage::Conversation
-                && self.remote.configured()
-                && self.chat.read(cx).desktop_pane_thread() == Some(attached.thread.as_str())
-            {
-                let selected = attached
-                    .watch(&self.remote)
-                    .and_then(|watch| {
-                        DesktopRun::from_detail(
-                            &self.remote,
-                            &watch["detail"],
-                            &attached.target.task_id,
-                        )
-                    })
-                    .filter(|run| run.live && run.id == attached.target.run_id);
-                if let Some(run) = selected {
-                    if let Some(view) = &self.remote.run_desktop.view {
-                        view.update(cx, |view, cx| view.sync(&run, &self.locale, covered, cx));
-                    } else {
-                        self.mount_run_desktop(run, covered, true, cx);
+            if !self.chat.read(cx).has_desktop_pane(&attached.thread, attached.slot) {
+                self.close_conversation_desktop(cx);
+            } else if active.as_ref().is_none_or(|(thread, slot)| {
+                *thread != attached.thread || *slot != attached.slot
+            }) {
+                let panel = &mut self.remote.run_desktop;
+                let attachment = panel.attached.take().unwrap();
+                let view = panel.view.take();
+                if let Some(view) = &view {
+                    view.update(cx, |view, cx| { view.covered = true; cx.notify(); });
+                }
+                panel.parked.push((attachment, view));
+                self.command(json!({"action":"remote_watch_desktop","task_id":null}), cx);
+            }
+        }
+        self.remote.run_desktop.parked.retain(|(attached, view)| {
+            let keep = self.chat.read(cx).has_desktop_pane(&attached.thread, attached.slot);
+            if !keep {
+                if let Some(view) = view { view.update(cx, |view, _| view.release()); }
+            }
+            keep
+        });
+        if self.remote.run_desktop.attached.is_none() {
+            if let Some((thread, slot)) = active {
+                if let Some(index) = self.remote.run_desktop.parked.iter().position(|(attached, _)| {
+                    attached.thread == thread && attached.slot == slot
+                }) {
+                    let (attached, view) = self.remote.run_desktop.parked.remove(index);
+                    if let Some(standalone) = self.remote.run_desktop.view.take() {
+                        standalone.update(cx, |view, _| view.release());
                     }
-                } else if let Some(view) = self.remote.run_desktop.view.take() {
+                    let task = attached.target.task_id.clone();
+                    self.remote.run_desktop.attached = Some(attached);
+                    self.remote.run_desktop.view = view;
+                    self.command(json!({"action":"remote_watch_desktop","task_id":task}), cx);
+                } else {
+                    return;
+                }
+            }
+        }
+        if let Some(attached) = &self.remote.run_desktop.attached {
+            let watch = attached.watch(&self.remote);
+            let selected = watch.and_then(|watch| {
+                DesktopRun::from_detail(&self.remote, &watch["detail"], &attached.target.task_id)
+            }).filter(|run| run.live && run.id == attached.target.run_id);
+            if let Some(run) = selected {
+                if let Some(view) = &self.remote.run_desktop.view {
+                    view.update(cx, |view, cx| view.sync(&run, &self.locale, covered, cx));
+                } else {
+                    self.mount_run_desktop(run, covered, true, cx);
+                }
+            } else if watch.is_some() {
+                if let Some(view) = self.remote.run_desktop.view.take() {
                     view.update(cx, |view, _| view.release());
                     cx.notify();
                 }
-                return;
             }
-            self.close_conversation_desktop(cx);
+            return;
         }
         let selected = self.selected_desktop_run();
         if let Some(view) = self.remote.run_desktop.view.clone() {
@@ -318,6 +361,11 @@ impl Workbench {
     ) {
         if let Some(view) = &self.remote.run_desktop.view {
             view.update(cx, |view, cx| view.accept(event, window, cx));
+        }
+        for (_, view) in &self.remote.run_desktop.parked {
+            if let Some(view) = view {
+                view.update(cx, |view, cx| view.accept(event, window, cx));
+            }
         }
     }
 }

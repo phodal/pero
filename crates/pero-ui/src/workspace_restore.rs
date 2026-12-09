@@ -243,6 +243,7 @@ impl Workbench {
             })
             .collect();
         self.restored_pull_requests = session.pull_requests.clone();
+        self.chat.update(cx, |chat, cx| chat.restore_resource_tabs(&session.conversation_resources, cx));
         self.navigation.restore(session.navigation.clone());
         for source in restored.sources {
             let conflict = restored.conflicts.contains(&source.header.source.id);
@@ -442,7 +443,7 @@ impl Workbench {
             documents,
             web,
             pull_requests,
-            conversation_resources: Default::default(),
+            conversation_resources: self.chat.update(cx, |chat, cx| chat.resource_tabs_checkpoint(cx)),
         };
         if !force
             && sources.is_empty()

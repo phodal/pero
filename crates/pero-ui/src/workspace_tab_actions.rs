@@ -71,6 +71,10 @@ impl Workbench {
         cx.notify();
     }
     pub(crate) fn close_keyboard_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.chat.update(cx, |chat, cx| chat.close_resource_tab_at_focus(window, cx)) {
+            cx.stop_propagation();
+            return;
+        }
         if let Some(item @ (WorkspaceItem::Project(_) | WorkspaceItem::Task(_))) = self.navigation.current().cloned() {
             self.close_content(&item, window, cx);
             cx.stop_propagation();

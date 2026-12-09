@@ -3,6 +3,8 @@ use crate::panel::{ChatAction, ChatPanel, ComposerInsertion};
 use gpui_kit::{component::input::InputState, *};
 use pero_contracts::{
     HostEvent,
+    pane_tabs::OpenIntent,
+    resource_tabs::ResourceSubject,
     content_document::{ContentFormat, DocumentHeader},
     context::ContextReference,
     session_artifact::{
@@ -31,8 +33,9 @@ pub(crate) struct ArtifactCollection {
     pub bottom: bool,
     pub bottom_height: Option<f32>,
     pub maximized: bool,
-    pub resource_view: ResourceView,
-    pub panel_tabs: crate::resource_panel::PanelTabs,
+    pub tabs: pero_contracts::resource_tabs::ResourceTabSet,
+    pub launcher: bool,
+    pub resource_focus: Option<FocusHandle>,
     pub selected: Option<(String, u64)>,
     pub preview_request: Option<u64>,
     pub chart: Option<crate::chart_view::ChartView>,
@@ -46,22 +49,23 @@ pub(crate) struct ArtifactCollection {
     pub path_input: Option<Entity<InputState>>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum ResourceView {
-    #[default]
-    Contents,
-    Launcher,
-    Changes,
-    Terminal,
-    Desktop,
-}
-
 impl ArtifactCollection {
-    /// The pane replaces an inline reader. Closing the pane does not put it back.
-    pub fn show_pane(&mut self, view: ResourceView) {
-        self.resource_view = view;
-        self.open = true;
-        self.inline_open = false;
+    pub fn primary(&self) -> crate::resource_panel::ResourcePrimary {
+        use crate::resource_panel::ResourcePrimary;
+        if self.launcher { return ResourcePrimary::Launcher; }
+        self.tabs.active().map_or(ResourcePrimary::Launcher, |item| ResourcePrimary::of(&item.subject))
+    }
+
+    pub fn show_pane(&mut self, subject: ResourceSubject) {
+        self.open_subject(subject, OpenIntent::Permanent);
+    }
+
+    pub fn open_subject(&mut self, subject: ResourceSubject, intent: OpenIntent) {
+        if self.tabs.open(subject, intent).is_some() && intent != OpenIntent::Background {
+            self.launcher = false;
+            self.open = true;
+            self.inline_open = false;
+        }
     }
 
     pub fn return_to_chat(&mut self, narrow: bool) {
@@ -107,8 +111,10 @@ pub(crate) enum InlineArtifactAction {
 
 impl ChatPanel {
     pub(crate) fn open_inline_artifact(&mut self, thread: &str, id: &str, version: u64, cx: &mut Context<Self>) {
-        self.open_delivered_artifact(thread, id, version, cx);
+        self.next_request += 1;
+        self.select_artifact_source(thread, id, version, false, cx);
         let state = self.artifacts.conversations.get_mut(thread).expect("selected artifact");
+        state.preview_request = Some(self.next_request);
         state.open = false;
         state.inline_open = true;
         state.inline_at_tail = false;
@@ -154,7 +160,6 @@ impl ChatPanel {
             .entry(thread.into())
             .or_default();
         state.preview_request = Some(self.next_request);
-        state.resource_view = ResourceView::Contents;
         self.read_artifact(thread, id, version, false, cx);
         if self.compact {
             cx.emit(ChatAction::CompactNeedsSpace);
@@ -250,20 +255,16 @@ impl ChatPanel {
         compose: bool,
         cx: &mut Context<Self>,
     ) {
-        if self.files.selection.tab != pero_contracts::workbench::ResourceTab::Artifacts {
-            self.choose_resource_tab(
-                thread,
-                pero_contracts::workbench::ResourceTab::Artifacts,
-                cx,
-            );
-        }
+        self.capture_resource_reading(thread, cx);
+        self.artifacts.conversations.entry(thread.into()).or_default()
+            .open_subject(ResourceSubject::Artifact { id: id.into(), generation: version }, OpenIntent::Preview);
+        cx.emit(ChatAction::ResourceTabsChanged);
+        self.select_artifact_source(thread, id, version, compose, cx);
+    }
+
+    pub(crate) fn select_artifact_source(&mut self, thread: &str, id: &str, version: u64, compose: bool, cx: &mut Context<Self>) {
         let request_id = self.artifact_request_id("read");
-        let state = self
-            .artifacts
-            .conversations
-            .entry(thread.into())
-            .or_default();
-        state.show_pane(ResourceView::Contents);
+        let state = self.artifacts.conversations.entry(thread.into()).or_default();
         state.selected = Some((id.into(), version));
         state.chart = None;
         state.chart_source_open = false;
@@ -339,7 +340,7 @@ impl ChatPanel {
             .conversations
             .entry(thread.into())
             .or_default();
-        state.show_pane(ResourceView::Contents);
+        state.show_pane(ResourceSubject::Artifacts);
         state.mutation = Some(request_id.clone());
         state.error = None;
         cx.emit(ChatAction::Artifacts(ArtifactRequest::RegisterText {
@@ -395,7 +396,7 @@ impl ChatPanel {
             .conversations
             .entry(thread.into())
             .or_default();
-        state.show_pane(ResourceView::Contents);
+        state.show_pane(ResourceSubject::Artifacts);
         state.error = None;
         state.mutation = Some(request_id.clone());
         cx.emit(ChatAction::Artifacts(ArtifactRequest::RegisterText {
@@ -646,7 +647,8 @@ impl ChatPanel {
                         state.path_open = false;
                         state.error = None;
                         if manual {
-                            self.read_artifact(thread, &id, version, false, cx);
+                            // Import updates the directory selection; it does not open a new view.
+                            self.select_artifact_source(thread, &id, version, false, cx);
                         } else if let Some(presentation) = presentation.filter(|_| can_present) {
                             self.present_artifact(thread, &id, version, presentation, false, cx);
                         }
@@ -834,6 +836,9 @@ impl ChatPanel {
             }
         }
         let state = self.artifacts.conversations.entry(thread).or_default();
+        if state.resource_focus.is_none() {
+            state.resource_focus = Some(cx.focus_handle());
+        }
         if state.path_input.is_none() {
             state.path_input = Some(cx.new(|cx| {
                 InputState::new(window, cx)

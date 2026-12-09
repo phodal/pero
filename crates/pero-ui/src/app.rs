@@ -232,6 +232,7 @@ impl Workbench {
                 ChatAction::StartProjectAgent { project_id, agent_id } => this.start_project_agent(project_id, agent_id, cx),
                 ChatAction::Content(intent) => this.command(serde_json::to_value(intent).expect("content intent"), cx),
                 ChatAction::WorkspaceFiles(request) => this.command(serde_json::to_value(request).expect("workspace file request"), cx),
+                ChatAction::ResourceTabsChanged => this.queue_workspace_checkpoint(cx),
                 ChatAction::ResourceTab { tab } => {let mut preferences=this.preferences.clone();preferences.layout.resource_tab=*tab;this.save_preferences(preferences,cx);},
                 ChatAction::Changes(request) => this.command(serde_json::to_value(request).expect("changes request"),cx),
                 ChatAction::Artifacts(request) => this.command(serde_json::to_value(request).expect("artifact request"), cx),
