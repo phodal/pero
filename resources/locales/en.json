@@ -1713,5 +1713,5 @@
   "research.impact.hide_history": "Hide details",
   "research.impact.hide_findings": "Hide Findings",
   "research.impact.write_unconfirmed": "Submission not confirmed. Retry safely.",
-  "research.impact.truncated": "Showing the latest 50 impact notices."
+  "research.impact.truncated": "Some older impact notices are not shown."
 }

@@ -365,7 +365,7 @@ func TestDatasetArrivalStartsSharedAnalysis(t *testing.T) {
 	// result. Repeat the same bytes to prove the traversal uses version IDs.
 	var extension []store.DatasetVersionArrival
 	last := next
-	for i := 5; i <= 11; i++ {
+	for i := 5; i <= 19; i++ {
 		arrival := store.DatasetVersionArrival{
 			Version: store.DatasetVersion(fmt.Sprintf("v%d", i)), SHA256: next.SHA256,
 			Supersedes: &store.DatasetVersionPin{Version: last.Version, SHA256: last.SHA256},
@@ -381,9 +381,24 @@ func TestDatasetArrivalStartsSharedAnalysis(t *testing.T) {
 	for _, arrival := range extension {
 		publish(publisher, "public", arrival, 200)
 	}
-	bounded := parse[store.DatasetImpacts](t, request(t, server, "GET", lineageRoute, reader, nil, "", 200)).Notices
-	forLatest := slices.DeleteFunc(bounded, func(path store.DatasetImpact) bool { return path.To.Version != last.Version })
-	if len(forLatest) != 8 || forLatest[7].From.Version != second.Version || !forLatest[7].LineageLimited {
+	direct := impacts().Notices
+	combined := parse[store.DatasetImpacts](t, request(t, server, "GET", lineageRoute, reader, nil, "", 200))
+	var directWithLineage []store.DatasetVersion
+	for _, notice := range combined.Notices {
+		if len(notice.Lineage) == 0 {
+			directWithLineage = append(directWithLineage, notice.To.Version)
+		}
+	}
+	if len(direct) != 17 || !slices.EqualFunc(directWithLineage, direct,
+		func(version store.DatasetVersion, notice store.DatasetImpact) bool {
+			return version == notice.To.Version
+		}) ||
+		len(combined.Notices)-len(direct) != 50 || !combined.Truncated {
+		t.Fatalf("Ancestor expansion crowded direct notices or exceeded its budget: direct=%v combined=%d truncated=%v",
+			directWithLineage, len(combined.Notices), combined.Truncated)
+	}
+	forLatest := slices.DeleteFunc(combined.Notices, func(path store.DatasetImpact) bool { return path.To.Version != last.Version })
+	if len(forLatest) != 8 || forLatest[7].From.Version != "v11" || !forLatest[7].LineageLimited {
 		t.Fatalf("bounded history should stop and report the limit: %+v", forLatest)
 	}
 	request(t, server, "POST", findingRoute, reader,

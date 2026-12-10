@@ -159,20 +159,28 @@ func (s *Store) DatasetImpacts(ctx context.Context, client *Client, project stri
 	}
 	rows, err := s.pool.Query(ctx, walkDatasetImpact+`
 		ORDER BY published_at DESC,dataset_id,version LIMIT $3`+expandDatasetImpact+`
-		ORDER BY l.published_at DESC,l.dataset_id,l.changed,l.depth LIMIT $3`, project, depth, limit+1)
+		ORDER BY l.published_at DESC,l.dataset_id,l.changed,l.depth`, project, depth, limit+1)
 	if err != nil {
 		return DatasetImpacts{}, err
 	}
 	defer rows.Close()
+	// The 51 most recent publications each contribute at most eight rows.
+	// Give ancestor rows their own budget without reordering retained notices.
+	directCount, ancestorCount := 0, 0
 	for rows.Next() {
-		if len(view.Notices) == limit {
-			view.Truncated = true
-			break
-		}
 		notice, err := scanDatasetImpact(rows)
 		if err != nil {
 			return DatasetImpacts{}, err
 		}
+		count := &directCount
+		if len(notice.Lineage) != 0 {
+			count = &ancestorCount
+		}
+		if *count == limit {
+			view.Truncated = true
+			continue
+		}
+		(*count)++
 		view.Notices = append(view.Notices, notice)
 	}
 	return view, rows.Err()

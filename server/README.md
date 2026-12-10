@@ -201,8 +201,9 @@ readers after the Run ends.
 For an explicitly superseding dataset publication, Project Overview requests
 `GET /api/client/v1/projects/{project}/dataset-impacts?lineage=1`. The control
 plane follows up to eight recorded predecessor links within the same project and
-dataset and returns up to 50 affected Run references. A transitive notice includes
-the intermediate version IDs in `lineage`. A path that reaches the depth limit
+dataset and returns up to 50 direct Run references plus up to 50 ancestor Run
+references. Ancestors never consume a direct notice's slot. A transitive notice
+includes the intermediate version IDs in `lineage`. A path that reaches the depth limit
 with an older predecessor sets `lineage_limited`; missing links are not inferred.
 Without the query parameter only the immediate predecessor is reported.
 
