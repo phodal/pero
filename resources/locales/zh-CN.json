@@ -1674,5 +1674,18 @@
   "pr.discussion_published_refresh": "已发布到 GitHub，请刷新以读取讨论。",
   "pr.fix_agent": "交给 Agent 修复",
   "pr.fix_workspace": "请先打开此仓库的本地工作区，再交给 Agent 修复。",
-  "pr.fix_prompt": "请修复所附 PR 讨论中的问题。修改前检查仓库、分支和 HEAD，核实问题并运行相关检查，报告已验证的结果。"
+  "pr.fix_prompt": "请修复所附 PR 讨论中的问题。修改前检查仓库、分支和 HEAD，核实问题并运行相关检查，报告已验证的结果。",
+  "research.impact.loading": "正在检查数据版本影响…",
+  "research.impact.reason": "此 Run 使用了 {version}，原结果不变。",
+  "research.impact.copy": "复制完整引用",
+  "research.impact.title": "数据版本影响",
+  "research.impact.direct_only": "直接关联",
+  "research.impact.stale": "上次结果",
+  "research.impact.empty": "没有已记录的直接 Run 影响；Notebook 和其他证据尚未检查。",
+  "research.impact.unavailable": "影响未知，请刷新重试。",
+  "research.impact.review": "待复核",
+  "research.impact.original": "原始 Run",
+  "research.impact.run_loading": "正在打开原始运行…",
+  "research.impact.run_unavailable": "无法读取原始运行详情。",
+  "research.impact.truncated": "仅显示最近 50 条影响通知。"
 }

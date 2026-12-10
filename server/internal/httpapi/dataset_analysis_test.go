@@ -1,11 +1,13 @@
 package httpapi_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
@@ -21,12 +23,30 @@ import (
 func TestDatasetArrivalStartsSharedAnalysis(t *testing.T) {
 	const operator = "test-operator"
 	dsn := testAPIDatabase(t)
+	var refreshFault string
+	if os.Getenv("PERO_TEST_DATASET_IMPACT_DESKTOP") == "1" {
+		refreshFault = filepath.Join(t.TempDir(), "impact-refresh-status")
+	}
 	startAPI := func() (*httptest.Server, *store.Store) {
 		db, err := store.Open(context.Background(), dsn, time.Minute)
 		if err != nil {
 			t.Fatal(err)
 		}
-		server := httptest.NewServer(httpapi.Handler(db, operator))
+		api := httpapi.Handler(db, operator)
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if refreshFault != "" && r.Method == http.MethodGet && r.URL.Path == "/api/client/v1/projects/lab/dataset-impacts" {
+				status, _ := os.ReadFile(refreshFault)
+				switch string(status) {
+				case "503":
+					http.Error(w, "test refresh outage", http.StatusServiceUnavailable)
+					return
+				case "403":
+					http.Error(w, "test access loss", http.StatusForbidden)
+					return
+				}
+			}
+			api.ServeHTTP(w, r)
+		}))
 		t.Cleanup(func() { server.Close(); db.Close() })
 		return server, db
 	}
@@ -74,9 +94,10 @@ func TestDatasetArrivalStartsSharedAnalysis(t *testing.T) {
 	first := version("v1", "name,score\nA,2\nB,3\n", "name,score\nA,2\nB,3\n")
 	second := version("v2", "name,score\nC,5\n", "name,score\nC,5\n")
 	corrupt := version("v3", "name,score\nD,8\n", "name,score\nD,9\n")
+	next := version("v4", "name,score\nE,1\n", "name,score\nE,1\n")
 	quota := 1
-	placements := make([]store.DatasetPlacement, 0, 3)
-	for _, arrival := range []store.DatasetVersionArrival{first, second, corrupt} {
+	placements := make([]store.DatasetPlacement, 0, 4)
+	for _, arrival := range []store.DatasetVersionArrival{first, second, corrupt, next} {
 		placements = append(placements, store.DatasetPlacement{
 			Version: arrival.Version, SHA256: arrival.SHA256, WorkerID: resident.Worker.ID, WorkspaceKey: binding.WorkspaceKey,
 		})
@@ -96,6 +117,9 @@ func TestDatasetArrivalStartsSharedAnalysis(t *testing.T) {
 	misplaced.WorkerID = remote.Worker.ID
 	configure(publisher, "misplaced", misplaced, 204)
 	publish(publisher, "misplaced", first, 409)
+	edge := second
+	edge.Supersedes = &store.DatasetVersionPin{Version: first.Version, SHA256: first.SHA256}
+	publish(publisher, "public", edge, 409) // predecessor is not recorded yet
 
 	firstReceipt := parse[store.DatasetAnalysisReceipt](t, publish(publisher, "public", first, 200))
 	if firstReceipt.Run == nil || firstReceipt.DatasetVersionArrival != first ||
@@ -104,18 +128,61 @@ func TestDatasetArrivalStartsSharedAnalysis(t *testing.T) {
 	}
 	server.Close()
 	db.Close()
-	server, _ = startAPI()
+	server, db = startAPI()
 	recovered := parse[store.DatasetAnalysisReceipt](t, publish(publisher, "public", first, 200))
 	if recovered.Run == nil || *recovered.Run != *firstReceipt.Run {
 		t.Fatalf("version delivery changed the original Run: %+v", recovered)
 	}
 	publish(publisher, "public", store.DatasetVersionArrival{Version: first.Version, SHA256: second.SHA256}, 409)
-	secondReceipt := parse[store.DatasetAnalysisReceipt](t, publish(publisher, "public", second, 200))
+	configure(publisher, "same-version-label", binding, 204)
+	publish(publisher, "same-version-label", edge, 409) // same project, different dataset
+	configure(publisher, "cancelled-version", binding, 204)
+	key, _ := json.Marshal([2]string{"cancelled-version", string(first.Version)})
+	cancelledOp := fmt.Sprintf("dataset-arrival-%x", sha256.Sum256(key))
+	request(t, server, "POST", "/api/client/v1/projects/lab/trial-submissions/"+cancelledOp+"/cancel", publisher, struct{}{}, "", 200)
+	cancelled := parse[store.DatasetAnalysisReceipt](t, publish(publisher, "cancelled-version", first, 200))
+	if cancelled.Status != store.TrialCancelledBeforeDispatch || cancelled.Run != nil {
+		t.Fatalf("publish replaced cancelled receipt: %+v", cancelled)
+	}
+	publish(publisher, "cancelled-version", edge, 409) // no prior evidence was recorded
+
+	impacts := func() store.DatasetImpacts {
+		t.Helper()
+		return parse[store.DatasetImpacts](t, request(t, server, "GET", "/api/client/v1/projects/lab/dataset-impacts", reader, nil, "", 200))
+	}
+	if got := impacts(); len(got.Notices) != 0 || got.ProjectID != "lab" {
+		t.Fatalf("root publication invented an impact: %+v", got)
+	}
+	wrong := edge
+	wrong.Supersedes = &store.DatasetVersionPin{Version: first.Version, SHA256: second.SHA256}
+	publish(publisher, "public", wrong, 409)
+	var verifyDesktop func(store.DatasetImpact)
+	if os.Getenv("PERO_TEST_DATASET_IMPACT_DESKTOP") == "1" {
+		if os.Getenv("PERO_TEST_DATASET_WORKER") == "" {
+			t.Fatal("Desktop historical Run acceptance requires PERO_TEST_DATASET_WORKER")
+		}
+		verifyDesktop = openDatasetImpactDesktop(t, server.URL, reader, refreshFault)
+	}
+	secondReceipt := parse[store.DatasetAnalysisReceipt](t, publish(publisher, "public", edge, 200))
 	if secondReceipt.Run == nil || *secondReceipt.Run == *firstReceipt.Run {
 		t.Fatalf("new version did not receive its own Run: %+v", secondReceipt)
 	}
+	view := impacts()
+	if len(view.Notices) != 1 || view.Notices[0].Dataset != "public" ||
+		view.Notices[0].From != *edge.Supersedes || view.Notices[0].To.Version != second.Version ||
+		view.Notices[0].To.SHA256 != second.SHA256 || view.Notices[0].AffectedRun != *firstReceipt.Run {
+		t.Fatalf("publication did not retain its exact old Run: %+v", view)
+	}
+	request(t, server, "GET", "/api/client/v1/projects/lab/dataset-impacts", outsider, nil, "", 404)
+	unrelated := parse[store.DatasetImpacts](t, request(t, server, "GET", "/api/client/v1/projects/other/dataset-impacts", outsider, nil, "", 200))
+	if len(unrelated.Notices) != 0 {
+		t.Fatalf("unrelated project saw an impact: %+v", unrelated)
+	}
 	failedReceipt := parse[store.DatasetAnalysisReceipt](t, publish(publisher, "public", corrupt, 200))
 	request(t, server, "GET", "/api/client/v1/tasks/"+firstReceipt.Run.TaskID, outsider, nil, "", 404)
+	exact := fmt.Sprintf("/api/client/v1/tasks/%s/runs/%s?generation=", firstReceipt.Run.TaskID, firstReceipt.Run.RunID)
+	request(t, server, "GET", exact+fmt.Sprint(firstReceipt.Run.Generation+1), reader, nil, "", 404)
+	request(t, server, "GET", exact+fmt.Sprint(firstReceipt.Run.Generation), outsider, nil, "", 404)
 	if binary := os.Getenv("PERO_TEST_DATASET_WORKER"); binary != "" {
 		startDatasetWorker(t, binary, server.URL, resident.Token, workspace)
 		for _, expected := range []struct {
@@ -167,6 +234,97 @@ func TestDatasetArrivalStartsSharedAnalysis(t *testing.T) {
 		repeated := parse[store.DatasetAnalysisReceipt](t, publish(publisher, "public", corrupt, 200))
 		if repeated.Run == nil || *repeated.Run != *failedReceipt.Run {
 			t.Fatalf("failed Run was retried on duplicate event: %+v", repeated)
+		}
+	}
+	if verifyDesktop != nil {
+		// A legitimate retried generation must already exist before the Desktop
+		// opens the notice. Reused Task IDs must never select Task-current.
+		retry, err := db.Dispatch(context.Background(), firstReceipt.Run.TaskID, resident.Worker.ID, "dataset-impact-retry")
+		if err != nil || retry.ID == firstReceipt.Run.RunID || retry.Generation != firstReceipt.Run.Generation+1 {
+			t.Fatalf("did not dispatch a new generation of the same Task: %+v %v", retry, err)
+		}
+		verifyDesktop(store.DatasetImpact{
+			Dataset: "public", From: *edge.Supersedes,
+			To:          store.DatasetVersionPin{Version: second.Version, SHA256: second.SHA256},
+			AffectedRun: *firstReceipt.Run,
+			RunStatus:   "succeeded",
+		})
+	}
+	// Replay from a legacy publisher omitting supersedes cannot lose or duplicate the edge.
+	server.Close()
+	replayServer, _ := startAPI()
+	server = replayServer
+	duplicate := parse[store.DatasetAnalysisReceipt](t, publish(publisher, "public", second, 200))
+	if duplicate.Run == nil || *duplicate.Run != *secondReceipt.Run || duplicate.Supersedes == nil || *duplicate.Supersedes != *edge.Supersedes {
+		t.Fatalf("replay did not preserve the original Run and edge: %+v", duplicate)
+	}
+	binding.Enabled = false
+	configure(publisher, "public", binding, 204)
+	publish(publisher, "public", next, 409)
+	if got := impacts(); len(got.Notices) != 1 || got.Notices[0].AffectedRun != view.Notices[0].AffectedRun || got.Notices[0].PublishedAt != view.Notices[0].PublishedAt {
+		t.Fatalf("pausing dispatch hid or rewrote history: %+v", got)
+	}
+	request(t, server, "GET", "/api/client/v1/projects/lab/dataset-impacts", outsider, nil, "", 404)
+	binding.Enabled = true
+	configure(publisher, "public", binding, 204)
+	if got := impacts(); len(got.Notices) != 1 || got.Notices[0].AffectedRun != view.Notices[0].AffectedRun || got.Notices[0].PublishedAt != view.Notices[0].PublishedAt {
+		t.Fatalf("re-enabled binding lost or rewrote history: %+v", got)
+	}
+	publish(publisher, "public", next, 200)
+}
+
+// Open Electron against the same running API before publishing the successor.
+func openDatasetImpactDesktop(t *testing.T, origin, reader, refreshFault string) func(store.DatasetImpact) {
+	t.Helper()
+	ready := filepath.Join(t.TempDir(), "overview-ready")
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	t.Cleanup(cancel)
+	cmd := exec.CommandContext(ctx, "node", "../../../tests/e2e/dataset-impacts.mjs")
+	cmd.Env = append(os.Environ(), "PERO_DATASET_IMPACT_TEST_ORIGIN="+origin,
+		"PERO_DATASET_IMPACT_TEST_READER="+reader, "PERO_DATASET_IMPACT_TEST_READY="+ready,
+		"PERO_DATASET_IMPACT_TEST_REFRESH_FAULT="+refreshFault)
+	var log bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &log, &log
+	input, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	var waitErr error
+	go func() {
+		waitErr = cmd.Wait()
+		close(done)
+	}()
+	t.Cleanup(func() { cancel(); <-done })
+	tick := time.NewTicker(100 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		if _, err := os.Stat(ready); err == nil {
+			break
+		} else if !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		select {
+		case <-tick.C:
+		case <-done:
+			t.Fatalf("Electron exited before opening Overview: %v\n%s", waitErr, &log)
+		case <-ctx.Done():
+			<-done
+			t.Fatalf("Electron did not open Overview: %v\n%s", ctx.Err(), &log)
+		}
+	}
+	return func(expected store.DatasetImpact) {
+		t.Helper()
+		if err := json.NewEncoder(input).Encode(expected); err != nil {
+			t.Fatal(err)
+		}
+		input.Close()
+		<-done
+		if waitErr != nil {
+			t.Fatalf("Electron impact acceptance: %v\n%s", waitErr, &log)
 		}
 	}
 }

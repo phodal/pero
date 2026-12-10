@@ -12,7 +12,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { resolve, sep, delimiter, dirname, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { normalizeLocale, translate, type Locale, type MessageKey } from '../../../../resources/locales';
-import { RemoteAdapter, type StoredRemoteConnection } from './remote';
+import { RemoteAdapter, RemoteRequestError, type StoredRemoteConnection } from './remote';
 import { DesktopApps } from './apps';
 import { confirmDoclingSetup } from './docling-runtime-dialog.ts';
 import { confirmReproduction } from './reproduction-approval.ts';
@@ -703,6 +703,21 @@ app.whenReady().then(async () => {
         preferenceWrites.set(id,{resolve:resolveWrite,reject:rejectWrite,timer});
         host.stdin.write(JSON.stringify(command)+'\n',error=>{if(error){clearTimeout(timer);preferenceWrites.delete(id);rejectWrite(error);}});
       });return;
+    }
+    if (method === 'shared_project_dataset_impacts') {
+      const { request_id, request } = command as { request_id?: unknown; request?: unknown };
+      if (typeof request_id !== 'string' || !request_id || request_id.length > 128 || JSON.stringify(command).length > 4096)
+        throw new Error('Invalid shared Project dataset impact request');
+      const data = await remote.sharedDatasetImpacts(request, (command as { run?: unknown }).run)
+        .then(value => ({ ok: true, value }), (error: unknown) => {
+          const status = error instanceof RemoteRequestError ? error.status ?? 0 : 0;
+          const failure = status === 401 || status === 403 ? 'denied'
+            : (error instanceof RemoteRequestError && error.kind === 'network') ||
+              status === 408 || status === 429 || status >= 500 ? 'retryable' : 'invalid';
+          return { ok: false, failure };
+        });
+      send({ version: 1, kind: 'project_dataset_impacts_result', request_id, data, text: '' });
+      return;
     }
     if (method === 'shared_project_sources' || method === 'shared_project_campaigns') {
       const { request_id, request } = command as { request_id?: unknown; request?: { kind?: unknown } };

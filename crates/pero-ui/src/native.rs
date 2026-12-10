@@ -79,6 +79,7 @@ pub(crate) fn session_command(json: &str) -> Result<(), String> {
         }
     }
     let controller = value["method"] == "shared_project_sources" || value["method"] == "shared_project_campaigns"
+        || value["method"] == "shared_project_dataset_impacts"
         || action.starts_with("remote_")
         || action.starts_with("local_worker_")
         || action.starts_with("choose_")
@@ -403,6 +404,10 @@ pub fn run() -> anyhow::Result<()> {
                 if let Some(event) = browser.command(&cloud, cloud_browser_owner.as_deref(), action, &value) {
                     let _ = events.send_blocking(event);
                 }
+                continue;
+            }
+            if value["method"] == "shared_project_dataset_impacts" {
+                let _ = events.send_blocking(cloud.shared_dataset_impacts(&value));
                 continue;
             }
             if value["method"] == "shared_project_campaigns" {

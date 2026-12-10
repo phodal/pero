@@ -163,6 +163,7 @@ impl Workbench {
         // Leaving the Project lets the one-shot poll expire. Reopening restores
         // this tab without a click, so start the read again.
         match self.project_tab {
+            ProjectTab::Overview => self.refresh_dataset_impacts(cx),
             ProjectTab::Campaigns => self.refresh_campaigns(cx),
             ProjectTab::Deliveries => self.load_project_deliveries(cx),
             _ => {}
@@ -222,6 +223,9 @@ impl Workbench {
         }
         self.project_tab = tab;
         self.ensure_project_insights(cx);
+        if tab == ProjectTab::Overview {
+            self.refresh_dataset_impacts(cx);
+        }
         if tab == ProjectTab::ResearchResources {
             self.refresh_project_web_sources(cx);
         }

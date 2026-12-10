@@ -1,4 +1,4 @@
-use super::CloudSession;
+use super::{CloudReadFailure, CloudReadKind, CloudSession};
 use pero_contracts::{
     HostEvent,
     project_source::{SharedWebSourceRequest, SharedWebSourceTarget},
@@ -27,6 +27,32 @@ impl CloudSession {
         event.data = match response {
             Ok(value) => json!({"ok":true,"value":value}),
             Err(error) => json!({"ok":false,"error":error}),
+        };
+        event
+    }
+
+    pub(crate) fn shared_dataset_impacts(&self, command: &Value) -> HostEvent {
+        let request_id = command["request_id"].as_str().map(str::to_owned);
+        let mut event = HostEvent::new("project_dataset_impacts_result", request_id, String::new());
+        let invalid = |message: String| CloudReadFailure::new(CloudReadKind::Invalid, message);
+        let response = (|| {
+            let target = serde_json::from_value::<SharedWebSourceTarget>(command["request"].clone())
+                .map_err(|_| invalid("Invalid shared Project identity".to_owned()))?;
+            let route = self.shared_project_route(&target).map_err(invalid)?;
+            let path = match command.get("run") {
+                None => format!("{route}/dataset-impacts"),
+                Some(pin) => serde_json::from_value::<crate::research_projects::DatasetRunRef>(pin.clone())
+                    .ok()
+                    .and_then(|pin| pin.path())
+                    .ok_or_else(|| invalid("Invalid historical Run reference".to_owned()))?,
+            };
+            let url = reqwest::Url::parse(&format!("{}{path}", self.base))
+                .map_err(|_| invalid("Invalid API route".to_owned()))?;
+            self.read_classified(self.http.get(url).bearer_auth(&self.token))
+        })();
+        event.data = match response {
+            Ok(value) => json!({"ok":true,"value":value}),
+            Err(error) => json!({"ok":false,"failure":error.kind.tag()}),
         };
         event
     }

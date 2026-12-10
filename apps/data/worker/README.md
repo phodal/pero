@@ -37,10 +37,42 @@ the exact Run using the existing Project API and read its result in the Task's
 retained execution events. A device-local Data import uses its own inspection
 setting and remains local until the authorized publisher posts a version.
 
+## Record and review a supersession
+
+Use the same arrival endpoint and include the exact previous pin. The previous
+version must already have an arrival receipt for the **same** dataset and
+project (replay the old arrival first for older installs). The version labels
+are not sorted or matched across datasets.
+
+```json
+{
+  "version": "v2",
+  "sha256": "<v2 SHA-256>",
+  "supersedes": {"version": "v1", "sha256": "<v1 SHA-256>"}
+}
+```
+
+An unknown predecessor or a digest mismatch returns 409 without creating a
+Run or an impact notice; retry after publishing the correct predecessor. An
+authorized duplicate retains the original Run and supersession. A shared
+Project client reads `GET /api/client/v1/projects/{project}/dataset-impacts`, or
+opens **Data version impact** in Project Overview, which refreshes while the
+panel is visible. **Original Run** opens the persisted title, status and
+summary for the exact prior attempt, even after the same Task is rerun. If
+that attempt cannot be read, the panel reports it unavailable, never opening
+a newer Run instead. A temporary refresh failure keeps visible results
+marked as last known; access denial clears them. A notice marks the previous
+attempt for review, without changing its
+outcome or dispatching a rerun. The only new analysis is the existing, explicitly
+enabled arrival method. The first view covers direct analysis Runs, not
+Notebook findings, transitive paths or decisions. Disabling the binding pauses
+future starts. Authorized Project members can still read existing impact
+notices; the dispatch switch does not change read access.
+
 ## Acceptance
 
 Run the PostgreSQL integration with a real Rust Worker executable and Python
-3.12 on PATH. The test creates three small CSV versions on the temporary Worker
+3.12 on PATH. The test creates small CSV versions on the temporary Worker
 and starts the Worker against an isolated loopback control plane.
 
 ```sh
@@ -48,3 +80,11 @@ PERO_TEST_DATABASE_URL='<disposable PostgreSQL URL>' \
 PERO_TEST_DATASET_WORKER='<absolute path to the built Worker>' \
 go -C server test -race ./internal/httpapi -run '^TestDatasetArrivalStartsSharedAnalysis$' -count=1 -v
 ```
+
+With the Electron Workbench built, set `PERO_TEST_DATASET_IMPACT_DESKTOP=1`
+for the same test to open the shared Project as a reader before publishing
+v2. The notice must appear without re-opening the view or clicking Refresh,
+and Original Run must load the completed v1 attempt and both exact version
+pins after a newer generation of the same Task has been dispatched. The test
+also checks that a 503 keeps the open Run marked stale, a subsequent successful
+refresh clears that warning, and a 403 clears the previously visible content.

@@ -37,6 +37,7 @@ go_library(
         "036_run_conversations.sql",
         "037_paper_display_name.sql",
         "038_dataset_analysis.sql",
+        "039_dataset_version_arrivals.sql",
     ],
     importpath = "github.com/phodal/pero/server/migrations",
     visibility = ["//server:__subpackages__"],

@@ -258,6 +258,17 @@ export class RemoteAdapter {
     const path = await this.sharedProjectRoute(request.target) + '/web-sources';
     return this.request(request.kind === 'read' ? `${path}/${request.id}` : path);
   }
+  async sharedDatasetImpacts(input: unknown, run?: unknown): Promise<unknown> {
+    const target = sourceTarget.parse(input);
+    const project = await this.sharedProjectRoute(target);
+    if (run === undefined) return this.request(project + '/dataset-impacts');
+    const pin = z.strictObject({
+      task_id: z.string(), run_id: z.string(), generation: z.number().int().positive(),
+    }).parse(run);
+    const value = await this.request(`/api/client/v1/tasks/${id(pin.task_id)}/runs/${id(pin.run_id)}?generation=${pin.generation}`);
+    await this.sharedProjectRoute(target);
+    return value;
+  }
   async sharedCampaign(input: unknown): Promise<unknown> {
     const request = campaignRequest.parse(input);
     const path = await this.sharedProjectRoute(request.target) + '/campaigns';
