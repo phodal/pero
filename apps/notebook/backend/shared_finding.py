@@ -5,7 +5,7 @@ import json
 import re
 from uuid import UUID
 
-from dataset_findings import KIND as DATASET_RUN, index_finding, source_key
+from dataset_findings import KIND as DATASET_RUN, DatasetRunSource, index_finding
 from document import fields, integer, string
 from operations import AddEvidence, AddExperiment, AddFinding, apply_operations
 from scientific_block import accept_reference
@@ -32,6 +32,7 @@ class SharedFinding:
     finding: AddFinding
     evidence: dict
     experiment: dict | None = None
+    dataset_source: DatasetRunSource | None = None
 
     @classmethod
     def parse(cls, data):
@@ -52,10 +53,11 @@ class SharedFinding:
             experiment = accept_reference('experiment')({'blockId': experiment_id}, body['label'], body['source'])
             _pinned(experiment['source'], {'campaign-attempt'})
             cited = [experiment_id, evidence_id]
-        limit = 4000 if evidence['source']['kind'] == DATASET_RUN else 32768
+        dataset = DatasetRunSource.from_validated_wire(evidence['source']) if evidence['source']['kind'] == DATASET_RUN else None
+        limit = 4000 if dataset else 32768
         finding = AddFinding('finding-' + key[32:], string(data['claim'], 'claim', limit, required=True),
                              string(data['limitations'], 'limitations', limit), cited)
-        return cls(integer(data['baseRevision'], 'base revision'), evidence_id, finding, evidence, experiment)
+        return cls(integer(data['baseRevision'], 'base revision'), evidence_id, finding, evidence, experiment, dataset)
 
     def apply(self, document):
         operations = []
@@ -66,10 +68,9 @@ class SharedFinding:
 
     def save(self, store, entry_id):
         try:
-            source = self.evidence['source']
-            if source['kind'] == DATASET_RUN:
+            if self.dataset_source is not None:
                 def record(connection, entry):
-                    index_finding(connection, entry, source, self.finding.identity, self.evidence_id)
+                    index_finding(connection, entry, self.dataset_source, self.finding.identity, self.evidence_id)
 
                 entry, _ = store.commit(entry_id, self.base_revision, self.apply, record=record)
             else:
@@ -83,7 +84,7 @@ class SharedFinding:
             evidence = entry.document.block(self.evidence_id)
             finding = entry.document.block(self.finding.identity)
             experiment_ok = self.experiment is None or _same(entry, 'experiment', self.experiment)
-            if not experiment_ok or not _same_block(evidence, 'evidence', self.evidence) or not finding or finding.get('type') != 'finding' or finding.get('attrs') != {
+            if not experiment_ok or not _same_block(evidence, 'evidence', self.evidence, self.dataset_source) or not finding or finding.get('type') != 'finding' or finding.get('attrs') != {
                 'blockId': self.finding.identity, 'claim': self.finding.claim,
                 'limitations': self.finding.limitations, 'evidenceIds': self.finding.evidence,
             }:
@@ -96,13 +97,12 @@ def _same(entry, kind, attrs):
     return _same_block(entry.document.block(attrs['blockId']), kind, attrs)
 
 
-def _same_block(block, kind, attrs):
+def _same_block(block, kind, attrs, dataset_source=None):
     if not block or block.get('type') != kind:
         return False
     prior = block['attrs']
-    source = attrs.get('source', {})
-    if source.get('kind') != DATASET_RUN:
+    if dataset_source is None:
         return prior == attrs
-    previous = prior.get('source', {})
-    return previous.get('kind') == DATASET_RUN and source_key(previous) == source_key(source) \
-        and {**prior, 'source': source} == attrs
+    previous = prior.get('source') or {}
+    return previous.get('kind') == DATASET_RUN and DatasetRunSource.parse(previous) == dataset_source \
+        and {**prior, 'source': attrs['source']} == attrs

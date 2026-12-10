@@ -7,6 +7,7 @@ from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 import json
 from pathlib import Path
+from urllib.parse import urlencode
 import sys
 import sqlite3
 import tempfile
@@ -110,6 +111,26 @@ class NotebookTest(unittest.TestCase):
             with closing(sqlite3.connect(reopened.path)) as connection:
                 for table in ('notebook_dataset_findings', 'notebook_dataset_impact_reviews'):
                     self.assertEqual(connection.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0], 0)
+
+    def test_dataset_source_round_trips_maximum_percent_encoded_identity(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = EntryStore(directory)
+            dataset_findings.register(store)
+            entry = store.create(NotebookDocument.parse(document()))
+            digest = 'a' * 64
+            pins = dict.fromkeys(('project', 'dataset', 'version'), '&' * 128)
+            pins['sha256'] = digest
+            locator = 'https://pero.example/api/client/v1/tasks/' + 't' * 128 + '/runs/' + 'r' * 128
+            locator += '?generation=1#' + urlencode(pins)
+            self.assertGreater(len(locator), 1024)
+            source = {'app':'control-plane','kind':'dataset-analysis-run',
+                      'id':'r' * 128 + '/1','version':digest,'locator':locator}
+            saved = SharedFinding.parse({'entryId':entry.identity,'baseRevision':1,'actor':'publisher',
+                'requestId':'1368e902-e332-4846-a865-afe8eeab440c','claim':'Long link','limitations':'',
+                'label':'Dataset analysis','source':source}).save(store, entry.identity)
+            scope = {'entryId':entry.identity,'source':source,'change':'b' * 64}
+            finding, = dataset_findings.inspect(store, entry.identity, scope)['findings']
+            self.assertEqual((finding['id'], finding['source']['locator']), (saved['findingId'], locator))
 
     def test_checked_attempt_pins_experiment_and_replays_without_a_second_finding(self):
         with tempfile.TemporaryDirectory() as directory:
