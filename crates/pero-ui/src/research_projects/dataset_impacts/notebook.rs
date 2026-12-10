@@ -87,6 +87,10 @@ pub(super) struct NotebookImpact {
 }
 
 impl NotebookImpact {
+    pub(super) fn write_unresolved(&self) -> bool {
+        self.retry.is_some()
+    }
+
     pub(super) fn matches(&self, item: &Impact) -> bool {
         self.key.0 == item.dataset && self.key.1 == item.to.version
     }
@@ -113,8 +117,29 @@ impl Workbench {
             }
             return;
         }
+        if view
+            .notebook
+            .as_ref()
+            .is_some_and(NotebookImpact::write_unresolved)
+        {
+            return;
+        }
         view.notebook_visible = true;
         view.clear_selection();
+        if let Some(mut prior) = view.notebook.take() {
+            // Reads may be superseded; writes are fenced above until their receipt.
+            prior.pending = None;
+            view.parked_notebooks.push(prior);
+        }
+        if let Some(index) = view
+            .parked_notebooks
+            .iter()
+            .position(|draft| draft.key == key)
+        {
+            view.notebook = Some(view.parked_notebooks.swap_remove(index));
+            self.load_impact_findings(cx);
+            return;
+        }
         view.notebook = Some(NotebookImpact {
             key,
             page: None,
@@ -166,6 +191,11 @@ impl Workbench {
 
     pub(super) fn refresh_open_impact_findings(&mut self, cx: &mut Context<Self>) {
         let view = &mut self.research.dataset_impacts;
+        view.parked_notebooks.retain(|draft| {
+            view.page
+                .as_ref()
+                .is_some_and(|page| page.notices.iter().any(|item| draft.matches(item)))
+        });
         if !view.notebook_visible {
             return;
         }
@@ -227,6 +257,7 @@ impl Workbench {
                     draft.reviewing = None;
                     draft.retry = None;
                     draft.failed = true;
+                    view.parked_notebooks.clear();
                 }
             }
             cx.notify();
@@ -272,7 +303,7 @@ impl Workbench {
     pub(super) fn impact_notebook_snapshot(&self) -> Value {
         let view = &self.research.dataset_impacts;
         view.notebook.as_ref().filter(|_| view.notebook_visible)
-            .map(|draft| json!({"page":draft.page,"failed":draft.failed,"pending":draft.pending.is_some(),"details":draft.details}))
+            .map(|draft| json!({"page":draft.page,"failed":draft.failed,"pending":draft.pending.is_some(),"details":draft.details,"writeRetry":draft.retry.is_some()}))
             .unwrap_or(Value::Null)
     }
 
@@ -292,9 +323,18 @@ impl Workbench {
             .as_ref()
             .is_some_and(|(_, action)| *action != Action::List || draft.page.is_none());
         let mut el = div().flex().flex_col().gap(px(8.)).min_w_0();
-        if draft.failed {
+        let recovery = draft.retry.is_some()
+            && !draft
+                .pending
+                .as_ref()
+                .is_some_and(|(_, action)| action.writes());
+        if draft.failed || recovery {
             el = el
-                .child(self.t("research.impact.notebook_unavailable"))
+                .child(self.t(if recovery {
+                    "research.impact.write_unconfirmed"
+                } else {
+                    "research.impact.notebook_unavailable"
+                }))
                 .child(
                     action_button(
                         "impact-notebook-retry",
@@ -304,6 +344,12 @@ impl Workbench {
                         cx,
                     )
                     .disabled(busy)
+                    .relative()
+                    .child(
+                        self.view_bounds
+                            .projects
+                            .probe("dataset-finding:retry".into()),
+                    )
                     .on_click(cx.listener(|this, _, _, cx| {
                         if let Some((op, payload)) = this
                             .research

@@ -23,6 +23,7 @@ pub(super) struct DatasetImpactView {
     run: Option<HistoricalRun>,
     notebook: Option<notebook::NotebookImpact>,
     notebook_visible: bool,
+    parked_notebooks: Vec<notebook::NotebookImpact>,
 }
 
 impl DatasetImpactView {
@@ -33,6 +34,7 @@ impl DatasetImpactView {
         self.clear_selection();
         self.notebook = None;
         self.notebook_visible = false;
+        self.parked_notebooks.clear();
     }
 
     fn clear_selection(&mut self) {
@@ -376,6 +378,10 @@ impl Workbench {
                 let expanded = view.selected.as_ref() == Some(&key);
                 let pin = item.affected_run.clone();
                 let notebook_key = key.clone();
+                let switching_blocked = view
+                    .notebook
+                    .as_ref()
+                    .is_some_and(|draft| !draft.matches(item) && draft.write_unresolved());
                 let notebook_open = view.notebook_visible
                     && view
                         .notebook
@@ -412,6 +418,7 @@ impl Workbench {
                     chrome,
                     cx,
                 )
+                .disabled(switching_blocked)
                 .relative()
                 .child(
                     self.view_bounds

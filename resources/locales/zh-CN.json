@@ -1703,5 +1703,6 @@
   "research.impact.evidence_history": "证据与历史",
   "research.impact.hide_history": "收起详情",
   "research.impact.hide_findings": "收起结论",
+  "research.impact.write_unconfirmed": "尚未确认保存结果，可安全重试。",
   "research.impact.truncated": "仅显示最近 50 条影响通知。"
 }

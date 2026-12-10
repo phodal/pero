@@ -99,7 +99,15 @@ try {
     await page.keyboard.type('Another observation from the frozen analysis.');
     await click('dataset-finding:limitations');
     await page.keyboard.type('A claim, not a verification verdict.');
+    await setRefresh('notebook-write-503');
     await click('dataset-finding:save');
+    await expect.poll(async () => (await snapshot()).projectDatasetImpact.notebook, {timeout: 30000})
+      .toMatchObject({failed: true, writeRetry: true});
+    await setRefresh('');
+    // A successful background read must not hide recovery of the failed write.
+    await expect.poll(async () => (await snapshot()).projectDatasetImpact.notebook, {timeout: 30000})
+      .toMatchObject({failed: false, writeRetry: true});
+    await click('dataset-finding:retry');
     await expect.poll(async () => (await findings())?.findings?.[1], {timeout: 30000}).toMatchObject({
       revision: 4, claim: 'Another observation from the frozen analysis.',
       limitations: 'A claim, not a verification verdict.', reviews: [],

@@ -62,6 +62,13 @@ func TestDatasetArrivalStartsSharedAnalysis(t *testing.T) {
 					return
 				}
 			}
+			if refreshFault != "" && r.Method == http.MethodPost && r.URL.Path == "/api/client/v1/projects/lab/app-resources/notebook/findings" {
+				status, _ := os.ReadFile(refreshFault)
+				if string(status) == "notebook-write-503" {
+					http.Error(w, "test Notebook write outage", http.StatusServiceUnavailable)
+					return
+				}
+			}
 			api.ServeHTTP(w, r)
 		}))
 		t.Cleanup(func() { server.Close(); db.Close() })
