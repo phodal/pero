@@ -52,7 +52,7 @@ impl CloudSession {
                 return self.read_classified(request.bearer_auth(&self.token));
             }
             let path = match command.get("run") {
-                None => format!("{route}/dataset-impacts"),
+                None => format!("{route}/dataset-impacts?lineage=1"),
                 Some(pin) => serde_json::from_value::<crate::research_projects::DatasetRunRef>(pin.clone())
                     .ok()
                     .and_then(|pin| pin.path())
