@@ -1681,5 +1681,7 @@
   "research.impact.unavailable": "影响未知，请刷新重试。",
   "research.impact.review": "待复核",
   "research.impact.original": "原始 Run",
+  "research.impact.run_loading": "正在打开原始运行…",
+  "research.impact.run_unavailable": "无法读取原始运行详情。",
   "research.impact.truncated": "仅显示最近 50 条影响通知。"
 }

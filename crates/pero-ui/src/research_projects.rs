@@ -3,6 +3,8 @@ mod editor;
 mod materials;
 mod campaigns;
 mod dataset_impacts;
+#[cfg(feature = "native")]
+pub(crate) use dataset_impacts::DatasetRunRef;
 mod methods;
 mod web_sources;
 #[cfg(all(feature = "native-probe", target_os = "macos"))]

@@ -37,7 +37,16 @@ impl CloudSession {
         let response = serde_json::from_value::<SharedWebSourceTarget>(command["request"].clone())
             .map_err(|_| "Invalid shared Project identity".to_owned())
             .and_then(|target| self.shared_project_route(&target))
-            .and_then(|route| self.get(&format!("{route}/dataset-impacts")));
+            .and_then(|route| {
+                let path = match command.get("run") {
+                    None => format!("{route}/dataset-impacts"),
+                    Some(pin) => serde_json::from_value::<crate::research_projects::DatasetRunRef>(pin.clone())
+                        .ok()
+                        .and_then(|pin| pin.path())
+                        .ok_or_else(|| "Invalid historical Run reference".to_owned())?,
+                };
+                self.get(&path)
+            });
         event.data = match response {
             Ok(value) => json!({"ok":true,"value":value}),
             Err(error) => json!({"ok":false,"error":error}),

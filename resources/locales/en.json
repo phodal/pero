@@ -1681,5 +1681,7 @@
   "research.impact.unavailable": "Impact is unknown. Refresh to try again.",
   "research.impact.review": "Needs review",
   "research.impact.original": "Original Run",
+  "research.impact.run_loading": "Opening the original Run…",
+  "research.impact.run_unavailable": "The original Run details are unavailable.",
   "research.impact.truncated": "Showing the latest 50 impact notices."
 }

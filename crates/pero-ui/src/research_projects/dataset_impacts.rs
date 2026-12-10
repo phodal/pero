@@ -16,6 +16,8 @@ pub(super) struct DatasetImpactView {
     page: Option<ImpactPage>,
     selected: Option<(String, String)>,
     unavailable: bool,
+    run_request: Option<(String, DatasetRunRef)>,
+    run: Option<HistoricalRun>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -30,7 +32,7 @@ struct Impact {
     dataset: String,
     from: Version,
     to: Version,
-    affected_run: RunRef,
+    affected_run: DatasetRunRef,
     run_status: String,
 }
 
@@ -40,14 +42,81 @@ struct Version {
     sha256: String,
 }
 
-#[derive(Deserialize, Serialize)]
-struct RunRef {
+#[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
+pub(crate) struct DatasetRunRef {
     task_id: String,
     run_id: String,
     generation: u64,
 }
 
+impl DatasetRunRef {
+    #[cfg(feature = "native")]
+    pub(crate) fn path(&self) -> Option<String> {
+        let valid = |id: &str| {
+            !id.is_empty()
+                && id.len() <= 128
+                && id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
+        };
+        (valid(&self.task_id)
+            && valid(&self.run_id)
+            && (1..=i64::MAX as u64).contains(&self.generation))
+        .then(|| {
+            format!(
+                "/api/client/v1/tasks/{}/runs/{}?generation={}",
+                self.task_id, self.run_id, self.generation
+            )
+        })
+    }
+}
+
+#[derive(Deserialize, Serialize)]
+struct HistoricalRun {
+    id: String,
+    task_id: String,
+    generation: u64,
+    status: String,
+    summary: String,
+    spec: HistoricalRunSpec,
+}
+
+#[derive(Deserialize, Serialize)]
+struct HistoricalRunSpec {
+    project_id: String,
+    title: String,
+}
+
 impl Workbench {
+    fn toggle_dataset_run(
+        &mut self,
+        key: &(String, String),
+        pin: &DatasetRunRef,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(target) = self.shared_web_source_target(cx) else {
+            return;
+        };
+        let view = &mut self.research.dataset_impacts;
+        if view.target.as_ref() != Some(&target) {
+            return;
+        }
+        view.run = None;
+        view.run_request = None;
+        if view.selected.as_ref() == Some(key) {
+            view.selected = None;
+        } else {
+            view.selected = Some(key.clone());
+            let id = uuid::Uuid::new_v4().to_string();
+            view.run_request = Some((id.clone(), pin.clone()));
+            self.command(
+                json!({"method":"shared_project_dataset_impacts","request_id":id,"request":target,"run":pin}),
+                cx,
+            );
+        }
+        cx.notify();
+    }
+
     // The same Workbench powers Electron and Native. Keep one outstanding read
     // and only arm a new one while the scoped Overview can actually be shown.
     pub(crate) fn sync_dataset_impact_poll(&mut self, cx: &mut Context<Self>) {
@@ -126,6 +195,26 @@ impl Workbench {
         }
         let current = self.shared_web_source_target(cx);
         let view = &mut self.research.dataset_impacts;
+        if view
+            .run_request
+            .as_ref()
+            .is_some_and(|(id, _)| event.request_id.as_ref() == Some(id))
+        {
+            let (_, pin) = view.run_request.take().expect("matching request");
+            view.run = (event.data["ok"] == true && view.target == current && view.page.is_some())
+                .then(|| serde_json::from_value::<HistoricalRun>(event.data["value"].clone()).ok())
+                .flatten()
+                .filter(|run| {
+                    run.id == pin.run_id
+                        && run.task_id == pin.task_id
+                        && run.generation == pin.generation
+                        && current
+                            .as_ref()
+                            .is_some_and(|target| target.project_id == run.spec.project_id)
+                });
+            cx.notify();
+            return true;
+        }
         if view.pending.is_none() || view.pending != event.request_id {
             return true;
         }
@@ -144,6 +233,11 @@ impl Workbench {
             });
         // Drop the previous snapshot when access or verification is unavailable.
         view.unavailable = view.page.is_none();
+        if view.unavailable {
+            view.run_request = None;
+            view.run = None;
+            view.selected = None;
+        }
         cx.notify();
         true
     }
@@ -155,7 +249,7 @@ impl Workbench {
         if target.is_none() || view.target != target {
             return serde_json::Value::Null;
         }
-        json!({"page":view.page,"selected":view.selected,"unavailable":view.unavailable,"pending":view.pending.is_some()})
+        json!({"page":view.page,"selected":view.selected,"unavailable":view.unavailable,"pending":view.pending.is_some(),"run":view.run,"runPending":view.run_request.is_some()})
     }
 
     pub(super) fn project_dataset_impacts(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -219,6 +313,7 @@ impl Workbench {
             .children(page.notices.iter().enumerate().map(|(index, item)| {
                 let key = (item.dataset.clone(), item.to.version.clone());
                 let expanded = view.selected.as_ref() == Some(&key);
+                let pin = item.affected_run.clone();
                 let inspect = action_button(
                     ("dataset-original-run", index),
                     self.t("research.impact.original"),
@@ -233,9 +328,7 @@ impl Workbench {
                         .probe(format!("dataset-impact:original:{index}")),
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    let selected = &mut this.research.dataset_impacts.selected;
-                    *selected = (selected.as_ref() != Some(&key)).then(|| key.clone());
-                    cx.notify();
+                    this.toggle_dataset_run(&key, &pin, cx);
                 }));
                 div()
                     .flex()
@@ -266,11 +359,31 @@ impl Workbench {
                             .strip_prefix("run_")
                             .unwrap_or(&item.affected_run.run_id);
                         let brief: String = id.chars().take(12).collect();
+                        let detail = if let Some(run) = &view.run {
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(4.))
+                                .child(div().text_sm().child(run.spec.title.clone()))
+                                .child(div().text_sm().child(format!(
+                                    "{} · #{} · {}",
+                                    brief, run.generation, run.status
+                                )))
+                                .when(!run.summary.is_empty(), |el| {
+                                    let summary: String = run.summary.chars().take(500).collect();
+                                    el.child(div().text_sm().child(summary))
+                                })
+                        } else {
+                            div().text_sm().text_color(muted).child(self.t(
+                                if view.run_request.is_some() {
+                                    "research.impact.run_loading"
+                                } else {
+                                    "research.impact.run_unavailable"
+                                },
+                            ))
+                        };
                         el.child(div().text_sm().text_color(muted).child(reason))
-                            .child(div().text_sm().child(format!(
-                                "{} · #{} · {}",
-                                brief, item.affected_run.generation, item.run_status
-                            )))
+                            .child(detail)
                             .child(
                                 action_button(
                                     ("dataset-impact-copy", index),

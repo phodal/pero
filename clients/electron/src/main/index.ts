@@ -708,7 +708,7 @@ app.whenReady().then(async () => {
       const { request_id, request } = command as { request_id?: unknown; request?: unknown };
       if (typeof request_id !== 'string' || !request_id || request_id.length > 128 || JSON.stringify(command).length > 4096)
         throw new Error('Invalid shared Project dataset impact request');
-      const data = await remote.sharedDatasetImpacts(request)
+      const data = await remote.sharedDatasetImpacts(request, (command as { run?: unknown }).run)
         .then(value => ({ ok: true, value }), error => ({ ok: false, error: error instanceof Error ? error.message : 'Shared Project request failed' }));
       send({ version: 1, kind: 'project_dataset_impacts_result', request_id, data, text: '' });
       return;
