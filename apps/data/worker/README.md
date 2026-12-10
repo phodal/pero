@@ -82,7 +82,10 @@ revision check; it does not treat an execution success as scientific validation.
 Finding revision and this old→new version pair. Later Notebook edits, replays
 and another successor do not overwrite or inherit the earlier decision. These
 actions never launch an analysis. No Notebook binding or unreadable evidence
-is not a verified empty result. This path does not scan arbitrary local entries,
+is not a verified empty result. Overview refresh checks the open Notebook
+binding again; a missing binding clears the old claim without hiding Run
+history. Changing the public URL does not change research identity or rewrite
+the original Notebook citation. This path does not scan arbitrary local entries,
 import existing unrelated Findings, infer transitive effects, or expose a
 separate shared Notebook editing surface.
 

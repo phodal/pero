@@ -55,6 +55,13 @@ func TestDatasetArrivalStartsSharedAnalysis(t *testing.T) {
 					return
 				}
 			}
+			if refreshFault != "" && r.Method == http.MethodPost && r.URL.Path == "/api/client/v1/projects/lab/dataset-finding-impact" {
+				status, _ := os.ReadFile(refreshFault)
+				if string(status) == "notebook-404" {
+					http.Error(w, "test Notebook binding removal", http.StatusNotFound)
+					return
+				}
+			}
 			api.ServeHTTP(w, r)
 		}))
 		t.Cleanup(func() { server.Close(); db.Close() })
@@ -270,6 +277,9 @@ func TestDatasetArrivalStartsSharedAnalysis(t *testing.T) {
 	}
 	// Replay from a legacy publisher omitting supersedes cannot lose or duplicate the edge.
 	server.Close()
+	if notebook != nil {
+		notebook.rebind(t, "https://new.example.test")
+	}
 	replayServer, _ := startAPI()
 	server = replayServer
 	duplicate := parse[store.DatasetAnalysisReceipt](t, publish(publisher, "public", second, 200))
@@ -298,7 +308,7 @@ func TestDatasetArrivalStartsSharedAnalysis(t *testing.T) {
 				map[string]any{"dataset": "public", "version": version}, "", 200)
 		}
 		if old := string(scope(second.Version)); !strings.Contains(old, "Checked the original version and exact digest.") {
-			t.Fatalf("lost historical decision after control plane restart: %s", old)
+			t.Fatalf("lost historical decision after changing public origin: %s", old)
 		}
 		if latest := string(scope(next.Version)); !strings.Contains(latest, finding.Finding) ||
 			!strings.Contains(latest, `"reviews":[]`) {

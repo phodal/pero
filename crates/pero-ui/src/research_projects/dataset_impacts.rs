@@ -281,6 +281,7 @@ impl Workbench {
             view.page = Some(page);
             view.stale = false;
             view.unavailable = false;
+            self.refresh_open_impact_findings(cx);
         } else {
             view.clear_evidence();
         }

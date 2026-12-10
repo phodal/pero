@@ -64,6 +64,11 @@ try {
   });
   await mkdir(output, { recursive: true });
   await page.screenshot({path: join(output, 'original-run.png')});
+  const setRefresh = async status => {
+    const temp = refreshFault + '.next';
+    await writeFile(temp, status);
+    await rename(temp, refreshFault);
+  };
   if (expected.Finding) {
     const findings = async () => (await snapshot()).projectDatasetImpact?.notebook?.page;
     await click('dataset-impact:notebook:0');
@@ -100,15 +105,20 @@ try {
       limitations: 'A claim, not a verification verdict.', reviews: [],
     });
     expect((await findings()).findings[0].reviews).toHaveLength(2);
+    // Remove the Notebook binding without changing Project access. Regular
+    // Overview refresh must stop showing that Notebook while the panel stays open.
+    await setRefresh('notebook-404');
+    await expect.poll(async () => (await snapshot()).projectDatasetImpact?.notebook, {timeout: 30000})
+      .toMatchObject({page: null, failed: true});
+    expect((await snapshot()).projectDatasetImpact.page.notices).toHaveLength(1);
+    await setRefresh('');
+    await click('dataset-impact:refresh');
+    await expect.poll(async () => (await findings())?.findings?.[0]?.id, {timeout: 30000})
+      .toBe(expected.Finding.findingId);
     await click('dataset-impact:original:0');
     await expect.poll(async () => (await snapshot()).projectDatasetImpact.run?.id).toBe(expected.affected_run.run_id);
     expect((await snapshot()).projectDatasetImpact.notebook).toBeNull();
   }
-  const setRefresh = async status => {
-    const temp = refreshFault + '.next';
-    await writeFile(temp, status);
-    await rename(temp, refreshFault);
-  };
   const impact = async () => (await snapshot())?.projectDatasetImpact;
   const selected = [expected.dataset, expected.to.version];
   await setRefresh('503');

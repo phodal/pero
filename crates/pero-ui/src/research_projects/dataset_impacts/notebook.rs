@@ -142,12 +142,17 @@ impl Workbench {
         let Some(draft) = view.notebook.as_mut() else {
             return;
         };
-        if draft.pending.is_some() {
-            return;
+        if let Some((_, pending)) = &draft.pending {
+            // An explicit action may supersede a periodic read, never a write.
+            if *pending != Action::List || op == Action::List || draft.page.is_none() {
+                return;
+            }
         }
         let id = uuid::Uuid::new_v4().to_string();
         draft.pending = Some((id.clone(), op));
-        draft.failed = false;
+        if op != Action::List || draft.page.is_none() {
+            draft.failed = false;
+        }
         if op.writes() {
             draft.retry = Some((op, data.clone()));
         }
@@ -157,6 +162,24 @@ impl Workbench {
             cx,
         );
         cx.notify();
+    }
+
+    pub(super) fn refresh_open_impact_findings(&mut self, cx: &mut Context<Self>) {
+        let view = &mut self.research.dataset_impacts;
+        if !view.notebook_visible {
+            return;
+        }
+        let still_present = view.notebook.as_ref().is_some_and(|draft| {
+            view.page
+                .as_ref()
+                .is_some_and(|page| page.notices.iter().any(|item| draft.matches(item)))
+        });
+        if still_present {
+            self.load_impact_findings(cx);
+        } else {
+            view.notebook = None;
+            view.notebook_visible = false;
+        }
     }
 
     fn load_impact_findings(&mut self, cx: &mut Context<Self>) {
@@ -212,8 +235,16 @@ impl Workbench {
         let value = &event.data["value"];
         match op {
             Action::List => {
-                draft.page = serde_json::from_value(value.clone()).ok();
-                draft.failed = draft.page.is_none();
+                let page = serde_json::from_value::<FindingPage>(value.clone()).ok();
+                let prior_entry = draft.page.as_ref().map(|prior| prior.entry_id.as_str());
+                if page.as_ref().map(|page| page.entry_id.as_str()) != prior_entry {
+                    draft.book = None;
+                    draft.reviewing = None;
+                    draft.details = None;
+                    draft.retry = None;
+                }
+                draft.failed = page.is_none();
+                draft.page = page;
             }
             Action::Entry => {
                 draft.book = serde_json::from_value::<Book>(value.clone())
@@ -256,7 +287,10 @@ impl Workbench {
             return div().into_any_element();
         };
         let chrome = Chrome::from_app(cx);
-        let busy = draft.pending.is_some();
+        let busy = draft
+            .pending
+            .as_ref()
+            .is_some_and(|(_, action)| *action != Action::List || draft.page.is_none());
         let mut el = div().flex().flex_col().gap(px(8.)).min_w_0();
         if draft.failed {
             el = el
