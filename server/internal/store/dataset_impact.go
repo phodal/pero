@@ -70,6 +70,47 @@ func recordDatasetVersion(ctx context.Context, tx pgx.Tx, project, dataset strin
 	return original, nil
 }
 
+// DatasetFindingSource is issued only for a successfully completed, registered analysis.
+func (s *Store) DatasetFindingSource(ctx context.Context, client *Client, project, dataset string, version DatasetVersion, run RunRef) (DatasetVersionPin, error) {
+	if !slices.Contains(client.Projects, project) {
+		return DatasetVersionPin{}, ErrNotFound
+	}
+	var pin DatasetVersionPin
+	err := s.pool.QueryRow(ctx, `SELECT a.version,a.sha256 FROM dataset_version_arrivals a JOIN runs r ON r.id=a.run_id
+		WHERE a.project_id=$1 AND a.dataset_id=$2 AND a.version=$3 AND r.task_id=$4 AND r.id=$5
+		AND r.generation=$6 AND r.status='succeeded' AND r.spec->>'project_id'=$1`,
+		project, dataset, version, run.TaskID, run.RunID, run.Generation).Scan(&pin.Version, &pin.SHA256)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return DatasetVersionPin{}, ErrNotFound
+	}
+	return pin, err
+}
+
+const selectDatasetImpact = `SELECT a.dataset_id,p.version,p.sha256,a.version,a.sha256,r.task_id,r.id,r.generation,r.status,a.published_at
+	FROM dataset_version_arrivals a JOIN dataset_version_arrivals p
+	ON (p.project_id,p.dataset_id,p.version)=(a.project_id,a.dataset_id,a.previous_version)
+	JOIN runs r ON r.id=p.run_id
+	WHERE a.project_id=$1`
+
+func scanDatasetImpact(row pgx.Row) (DatasetImpact, error) {
+	var notice DatasetImpact
+	err := row.Scan(&notice.Dataset, &notice.From.Version, &notice.From.SHA256, &notice.To.Version, &notice.To.SHA256,
+		&notice.AffectedRun.TaskID, &notice.AffectedRun.RunID, &notice.AffectedRun.Generation, &notice.RunStatus, &notice.PublishedAt)
+	return notice, err
+}
+
+// DatasetImpact resolves one immutable notice even after it leaves the recent list.
+func (s *Store) DatasetImpact(ctx context.Context, client *Client, project, dataset string, version DatasetVersion) (DatasetImpact, error) {
+	if !slices.Contains(client.Projects, project) {
+		return DatasetImpact{}, ErrNotFound
+	}
+	notice, err := scanDatasetImpact(s.pool.QueryRow(ctx, selectDatasetImpact+" AND a.dataset_id=$2 AND a.version=$3", project, dataset, version))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return DatasetImpact{}, ErrNotFound
+	}
+	return notice, err
+}
+
 // DatasetImpacts lists evidence-backed direct dependencies only. It does not
 // declare coverage of Notebook or external results, or mutate any Run verdict.
 // Pausing analysis affects future dispatch, not historical reads by project members.
@@ -79,12 +120,7 @@ func (s *Store) DatasetImpacts(ctx context.Context, client *Client, project stri
 	}
 	view := DatasetImpacts{ProjectID: project, Notices: []DatasetImpact{}}
 	const limit = 50
-	rows, err := s.pool.Query(ctx, `SELECT a.dataset_id,p.version,p.sha256,a.version,a.sha256,r.task_id,r.id,r.generation,r.status,a.published_at
-		FROM dataset_version_arrivals a JOIN dataset_version_arrivals p
-		ON (p.project_id,p.dataset_id,p.version)=(a.project_id,a.dataset_id,a.previous_version)
-		JOIN runs r ON r.id=p.run_id
-		WHERE a.project_id=$1
-		ORDER BY a.published_at DESC,a.dataset_id,a.version LIMIT $2`, project, limit+1)
+	rows, err := s.pool.Query(ctx, selectDatasetImpact+` ORDER BY a.published_at DESC,a.dataset_id,a.version LIMIT $2`, project, limit+1)
 	if err != nil {
 		return DatasetImpacts{}, err
 	}
@@ -94,9 +130,8 @@ func (s *Store) DatasetImpacts(ctx context.Context, client *Client, project stri
 			view.Truncated = true
 			break
 		}
-		var notice DatasetImpact
-		if err := rows.Scan(&notice.Dataset, &notice.From.Version, &notice.From.SHA256, &notice.To.Version, &notice.To.SHA256,
-			&notice.AffectedRun.TaskID, &notice.AffectedRun.RunID, &notice.AffectedRun.Generation, &notice.RunStatus, &notice.PublishedAt); err != nil {
+		notice, err := scanDatasetImpact(rows)
+		if err != nil {
 			return DatasetImpacts{}, err
 		}
 		view.Notices = append(view.Notices, notice)

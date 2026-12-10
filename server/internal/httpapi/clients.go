@@ -23,6 +23,7 @@ func (a *API) registerClients(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/client/v1/projects/{project}/datasets/{dataset}/analysis", a.configureDatasetAnalysis)
 	mux.HandleFunc("POST /api/client/v1/projects/{project}/datasets/{dataset}/version-arrivals", a.datasetArrived)
 	mux.HandleFunc("GET /api/client/v1/projects/{project}/dataset-impacts", a.datasetImpacts)
+	mux.HandleFunc("POST /api/client/v1/projects/{project}/dataset-finding-impact", a.datasetFindingImpact)
 	mux.HandleFunc("GET /api/client/v1/projects/{project}/web-sources", a.listProjectWebSources)
 	mux.HandleFunc("POST /api/client/v1/projects/{project}/web-sources", a.saveProjectWebSource)
 	mux.HandleFunc("GET /api/client/v1/projects/{project}/web-sources/{capture}", a.readProjectWebSource)
