@@ -23,7 +23,7 @@ try {
     args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve(root, 'clients/electron')],
     cwd: root, env: { ...process.env, PERO_DESKTOP_DATA_DIR: profile, PERO_SETTINGS_PATH: join(profile, 'settings.json'),
       PERO_HISTORY_PATH: join(profile, 'history.jsonl'), PERO_ENV_FILE: '/dev/null',
-      PERO_CLOUD_URL: origin.origin, PERO_CLIENT_TOKEN: token, PERO_LOCALE: 'en' },
+      PERO_CLOUD_URL: origin.origin, PERO_CLIENT_TOKEN: token, PERO_LOCALE: process.env.PERO_TEST_DATASET_LOCALE || 'en' },
   });
   const page = await app.firstWindow();
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 990));
@@ -48,6 +48,8 @@ try {
   // Do not click Refresh or re-open the tab: only live refresh may reveal v2.
 
   await expect.poll(async () => (await notices())?.length, {timeout: 30000}).toBe(1);
+  await mkdir(output, { recursive: true });
+  await page.screenshot({path: join(output, 'impact-card.png')});
   await click('dataset-impact:original:0');
   await expect.poll(async () => (await snapshot()).projectDatasetImpact.selected).toEqual([expected.dataset, expected.to.version]);
   expect((await snapshot()).projectDatasetImpact.page.notices[0]).toMatchObject({
@@ -69,6 +71,14 @@ try {
       id: expected.Finding.findingId, revision: expected.Finding.revision, claim: expected.Finding.claim,
       title: 'Original notebook',
     });
+    expect((await snapshot()).projectDatasetImpact.run).toBeNull();
+    expect((await snapshot()).projectDatasetImpact.notebook.details).toBeNull();
+    await page.screenshot({path: join(output, 'notebook-finding-card.png')});
+    await click('dataset-finding:details:0');
+    await expect.poll(async () => (await snapshot()).projectDatasetImpact.notebook.details)
+      .toEqual([expected.Finding.findingId, expected.Finding.revision]);
+    await click('dataset-finding:details:0');
+    await expect.poll(async () => (await snapshot()).projectDatasetImpact.notebook.details).toBeNull();
     await click('dataset-finding:review:0');
     await click('dataset-finding:reason');
     await page.keyboard.type('Desktop readback of the original Finding.');
@@ -90,7 +100,9 @@ try {
       limitations: 'A claim, not a verification verdict.', reviews: [],
     });
     expect((await findings()).findings[0].reviews).toHaveLength(2);
-    await click('dataset-impact:notebook:0');
+    await click('dataset-impact:original:0');
+    await expect.poll(async () => (await snapshot()).projectDatasetImpact.run?.id).toBe(expected.affected_run.run_id);
+    expect((await snapshot()).projectDatasetImpact.notebook).toBeNull();
   }
   const setRefresh = async status => {
     const temp = refreshFault + '.next';

@@ -1700,5 +1700,8 @@
   "research.impact.save_finding": "保存固定结论",
   "research.impact.add_finding": "基于此 Run 新建结论",
   "research.impact.copy_finding": "复制结论引用",
+  "research.impact.evidence_history": "证据与历史",
+  "research.impact.hide_history": "收起详情",
+  "research.impact.hide_findings": "收起结论",
   "research.impact.truncated": "仅显示最近 50 条影响通知。"
 }

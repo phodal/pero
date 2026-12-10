@@ -1700,5 +1700,8 @@
   "research.impact.save_finding": "Save pinned Finding",
   "research.impact.add_finding": "Add Finding from this Run",
   "research.impact.copy_finding": "Copy Finding reference",
+  "research.impact.evidence_history": "Evidence & history",
+  "research.impact.hide_history": "Hide details",
+  "research.impact.hide_findings": "Hide Findings",
   "research.impact.truncated": "Showing the latest 50 impact notices."
 }

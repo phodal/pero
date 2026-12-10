@@ -80,9 +80,16 @@ pub(super) struct NotebookImpact {
     limitations: Entity<InputState>,
     reason: Entity<InputState>,
     reviewing: Option<(String, u64)>,
+    details: Option<(String, u64)>,
     pending: Option<(String, Action)>,
     retry: Option<(Action, Value)>,
     failed: bool,
+}
+
+impl NotebookImpact {
+    pub(super) fn matches(&self, item: &Impact) -> bool {
+        self.key.0 == item.dataset && self.key.1 == item.to.version
+    }
 }
 
 impl Workbench {
@@ -97,10 +104,17 @@ impl Workbench {
         let reason_label = self.t("research.impact.review_reason");
         let view = &mut self.research.dataset_impacts;
         if view.notebook.as_ref().is_some_and(|draft| draft.key == key) {
-            view.notebook = None;
-            cx.notify();
+            view.notebook_visible = !view.notebook_visible;
+            if view.notebook_visible {
+                view.clear_selection();
+                self.load_impact_findings(cx);
+            } else {
+                cx.notify();
+            }
             return;
         }
+        view.notebook_visible = true;
+        view.clear_selection();
         view.notebook = Some(NotebookImpact {
             key,
             page: None,
@@ -109,6 +123,7 @@ impl Workbench {
             limitations: cx.new(|cx| InputState::new(window, cx).placeholder(limitations_label)),
             reason: cx.new(|cx| InputState::new(window, cx).placeholder(reason_label)),
             reviewing: None,
+            details: None,
             pending: None,
             retry: None,
             failed: false,
@@ -224,8 +239,9 @@ impl Workbench {
 
     #[cfg(target_family = "wasm")]
     pub(super) fn impact_notebook_snapshot(&self) -> Value {
-        self.research.dataset_impacts.notebook.as_ref()
-            .map(|draft| json!({"page":draft.page,"failed":draft.failed,"pending":draft.pending.is_some()}))
+        let view = &self.research.dataset_impacts;
+        view.notebook.as_ref().filter(|_| view.notebook_visible)
+            .map(|draft| json!({"page":draft.page,"failed":draft.failed,"pending":draft.pending.is_some(),"details":draft.details}))
             .unwrap_or(Value::Null)
     }
 
@@ -286,84 +302,173 @@ impl Workbench {
                 .as_ref()
                 .is_some_and(|(id, rev)| id == &item.id && rev == &item.revision);
             let identity = (item.id.clone(), item.revision);
+            let details_open = draft.details.as_ref() == Some(&identity);
+            let details_key = identity.clone();
+            let preview: String = if item.claim.chars().count() > 140 && !details_open {
+                format!("{}…", item.claim.chars().take(140).collect::<String>())
+            } else {
+                item.claim.clone()
+            };
+            let status = item
+                .reviews
+                .first()
+                .map_or("research.impact.review", |review| {
+                    if review.decision == "dismissed" {
+                        "research.impact.dismissed"
+                    } else {
+                        "research.impact.reviewed"
+                    }
+                });
             let reference = json!({"entryId":page.entry_id,"revision":item.revision,"findingId":item.id,"source":item.source,"reviews":item.reviews}).to_string();
+            let details = action_button(
+                ("dataset-finding-details", index),
+                self.t(if details_open {
+                    "research.impact.hide_history"
+                } else {
+                    "research.impact.evidence_history"
+                }),
+                ActionKind::Ghost,
+                chrome,
+                cx,
+            )
+            .relative()
+            .child(
+                self.view_bounds
+                    .projects
+                    .probe(format!("dataset-finding:details:{index}")),
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if let Some(draft) = this.research.dataset_impacts.notebook.as_mut() {
+                    draft.details =
+                        (draft.details.as_ref() != Some(&details_key)).then(|| details_key.clone());
+                    cx.notify();
+                }
+            }));
+            let review = action_button(
+                ("dataset-finding-review", index),
+                self.t("research.impact.review_finding"),
+                if selected {
+                    ActionKind::Ghost
+                } else {
+                    ActionKind::Primary
+                },
+                chrome,
+                cx,
+            )
+            .disabled(busy || draft.retry.is_some())
+            .relative()
+            .child(
+                self.view_bounds
+                    .projects
+                    .probe(format!("dataset-finding:review:{index}")),
+            )
+            .on_click(cx.listener(move |this, _, window, cx| {
+                if let Some(draft) = this.research.dataset_impacts.notebook.as_mut() {
+                    if draft.reviewing.as_ref() == Some(&identity) {
+                        draft.reviewing = None;
+                    } else {
+                        draft.reviewing = Some(identity.clone());
+                        draft
+                            .reason
+                            .update(cx, |field, cx| field.set_value("", window, cx));
+                    }
+                    cx.notify();
+                }
+            }));
             el = el.child(
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(4.))
-                    .child(format!("{} · r{}", item.title, item.revision))
-                    .child(div().text_sm().child(item.claim.clone()))
-                    .when(!item.limitations.is_empty(), |el| {
-                        el.child(div().text_sm().child(item.limitations.clone()))
-                    })
-                    .children(item.reviews.iter().map(|review| {
-                        let label = self.t(if review.decision == "dismissed" {
-                            "research.impact.dismissed"
-                        } else {
-                            "research.impact.reviewed"
-                        });
-                        let actor = review
-                            .actor
-                            .strip_prefix("client_")
-                            .unwrap_or(&review.actor);
-                        let actor: String = actor.chars().take(8).collect();
-                        let date = review.created_at.get(..10).unwrap_or(&review.created_at);
+                    .gap(px(8.))
+                    .min_w_0()
+                    .p(px(8.))
+                    .bg(chrome.palette.surface_muted)
+                    .rounded_md()
+                    .child(
                         div()
                             .flex()
-                            .flex_col()
-                            .gap(px(2.))
-                            .text_sm()
+                            .flex_wrap()
+                            .items_center()
+                            .gap(px(4.))
+                            .justify_between()
                             .child(
                                 div()
+                                    .text_sm()
                                     .text_color(chrome.palette.text_muted)
-                                    .child(format!("{label} · {actor} · {date}")),
+                                    .child(format!("{} · r{}", item.title, item.revision)),
                             )
-                            .child(review.reason.clone())
-                    }))
-                    .child(
-                        action_button(
-                            ("dataset-finding-copy", index),
-                            self.t("research.impact.copy_finding"),
-                            ActionKind::Ghost,
-                            chrome,
-                            cx,
-                        )
-                        .on_click(move |_, _, cx| {
-                            cx.write_to_clipboard(ClipboardItem::new_string(reference.clone()))
-                        }),
+                            .child(pero_theme::badge(self.t(status), chrome)),
                     )
-                    .when(item.reviews_truncated, |el| {
-                        el.child(self.t("research.impact.review_truncated"))
+                    .child(div().font_weight(FontWeight::MEDIUM).child(preview))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap(px(4.))
+                            .child(review)
+                            .child(details),
+                    )
+                    .when(details_open, |el| {
+                        let history = item.reviews.iter().map(|review| {
+                            let label = self.t(if review.decision == "dismissed" {
+                                "research.impact.dismissed"
+                            } else {
+                                "research.impact.reviewed"
+                            });
+                            let actor = review
+                                .actor
+                                .strip_prefix("client_")
+                                .unwrap_or(&review.actor);
+                            let actor: String = actor.chars().take(8).collect();
+                            let date = review.created_at.get(..10).unwrap_or(&review.created_at);
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(2.))
+                                .text_sm()
+                                .child(
+                                    div()
+                                        .text_color(chrome.palette.text_muted)
+                                        .child(format!("{label} · {actor} · {date}")),
+                                )
+                                .child(review.reason.clone())
+                        });
+                        el.child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(6.))
+                                .border_t_1()
+                                .border_color(chrome.palette.border)
+                                .pt(px(6.))
+                                .when(!item.limitations.is_empty(), |el| {
+                                    el.child(div().text_sm().child(item.limitations.clone()))
+                                })
+                                .children(history)
+                                .when(item.reviews_truncated, |el| {
+                                    el.child(self.t("research.impact.review_truncated"))
+                                })
+                                .child(
+                                    div().flex().child(
+                                        action_button(
+                                            ("dataset-finding-copy", index),
+                                            self.t("research.impact.copy_finding"),
+                                            ActionKind::Ghost,
+                                            chrome,
+                                            cx,
+                                        )
+                                        .on_click(
+                                            move |_, _, cx| {
+                                                cx.write_to_clipboard(ClipboardItem::new_string(
+                                                    reference.clone(),
+                                                ))
+                                            },
+                                        ),
+                                    ),
+                                ),
+                        )
                     })
-                    .child(
-                        action_button(
-                            ("dataset-finding-review", index),
-                            self.t("research.impact.review_finding"),
-                            ActionKind::Ghost,
-                            chrome,
-                            cx,
-                        )
-                        .disabled(busy || draft.retry.is_some())
-                        .relative()
-                        .child(
-                            self.view_bounds
-                                .projects
-                                .probe(format!("dataset-finding:review:{index}")),
-                        )
-                        .on_click(cx.listener(
-                            move |this, _, window, cx| {
-                                if let Some(draft) = this.research.dataset_impacts.notebook.as_mut()
-                                {
-                                    draft.reviewing = Some(identity.clone());
-                                    draft
-                                        .reason
-                                        .update(cx, |field, cx| field.set_value("", window, cx));
-                                    cx.notify();
-                                }
-                            },
-                        )),
-                    )
                     .when(selected, |el| {
                         let controls = [
                             ("reviewed", "research.impact.record_review"),
@@ -374,7 +479,11 @@ impl Workbench {
                             action_button(
                                 format!("impact-review-{decision}"),
                                 self.t(label),
-                                ActionKind::Ghost,
+                                if decision == "reviewed" {
+                                    ActionKind::Primary
+                                } else {
+                                    ActionKind::Ghost
+                                },
                                 chrome,
                                 cx,
                             )
@@ -463,23 +572,25 @@ impl Workbench {
                 );
         } else if item.run_status == "succeeded" && !draft.failed {
             el = el.child(
-                action_button(
-                    "impact-prepare-finding",
-                    self.t("research.impact.add_finding"),
-                    ActionKind::Ghost,
-                    chrome,
-                    cx,
-                )
-                .disabled(busy || draft.retry.is_some())
-                .relative()
-                .child(
-                    self.view_bounds
-                        .projects
-                        .probe("dataset-finding:add".into()),
-                )
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.request_impact_notebook(Action::Entry, json!({}), cx)
-                })),
+                div().flex().child(
+                    action_button(
+                        "impact-prepare-finding",
+                        self.t("research.impact.add_finding"),
+                        ActionKind::Ghost,
+                        chrome,
+                        cx,
+                    )
+                    .disabled(busy || draft.retry.is_some())
+                    .relative()
+                    .child(
+                        self.view_bounds
+                            .projects
+                            .probe("dataset-finding:add".into()),
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.request_impact_notebook(Action::Entry, json!({}), cx)
+                    })),
+                ),
             );
         }
         el.into_any_element()
