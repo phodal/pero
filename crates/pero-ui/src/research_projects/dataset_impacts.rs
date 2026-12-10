@@ -1,5 +1,7 @@
 //! Read-only impact from the shared control plane. The project never marks
 //! an old result as failed or starts a new attempt simply by opening this view.
+mod notebook;
+
 use crate::{app::Workbench, projects::ProjectTab, workspace::WorkbenchPage};
 use gpui_kit::{component::Disableable, prelude::*, *};
 use pero_contracts::{HostEvent, project_source::SharedWebSourceTarget};
@@ -19,6 +21,9 @@ pub(super) struct DatasetImpactView {
     stale: bool,
     run_request: Option<(String, DatasetRunRef)>,
     run: Option<HistoricalRun>,
+    notebook: Option<notebook::NotebookImpact>,
+    notebook_visible: bool,
+    parked_notebooks: Vec<notebook::NotebookImpact>,
 }
 
 impl DatasetImpactView {
@@ -27,6 +32,9 @@ impl DatasetImpactView {
         self.unavailable = true;
         self.stale = false;
         self.clear_selection();
+        self.notebook = None;
+        self.notebook_visible = false;
+        self.parked_notebooks.clear();
     }
 
     fn clear_selection(&mut self) {
@@ -117,6 +125,7 @@ impl Workbench {
         if view.target.as_ref() != Some(&target) {
             return;
         }
+        view.notebook_visible = false;
         view.run = None;
         view.run_request = None;
         if view.selected.as_ref() == Some(key) {
@@ -209,6 +218,9 @@ impl Workbench {
         if event.kind != "project_dataset_impacts_result" {
             return false;
         }
+        if self.receive_impact_notebook(event, cx) {
+            return true;
+        }
         let current = self.shared_web_source_target(cx);
         let view = &mut self.research.dataset_impacts;
         if view
@@ -271,6 +283,7 @@ impl Workbench {
             view.page = Some(page);
             view.stale = false;
             view.unavailable = false;
+            self.refresh_open_impact_findings(cx);
         } else {
             view.clear_evidence();
         }
@@ -285,7 +298,7 @@ impl Workbench {
         if target.is_none() || view.target != target {
             return serde_json::Value::Null;
         }
-        json!({"page":view.page,"selected":view.selected,"unavailable":view.unavailable,"stale":view.stale,"pending":view.pending.is_some(),"run":view.run,"runPending":view.run_request.is_some()})
+        json!({"page":view.page,"selected":view.selected,"unavailable":view.unavailable,"stale":view.stale,"pending":view.pending.is_some(),"run":view.run,"runPending":view.run_request.is_some(),"notebook":self.impact_notebook_snapshot()})
     }
 
     pub(super) fn project_dataset_impacts(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -364,6 +377,16 @@ impl Workbench {
                 let key = (item.dataset.clone(), item.to.version.clone());
                 let expanded = view.selected.as_ref() == Some(&key);
                 let pin = item.affected_run.clone();
+                let notebook_key = key.clone();
+                let switching_blocked = view
+                    .notebook
+                    .as_ref()
+                    .is_some_and(|draft| !draft.matches(item) && draft.write_unresolved());
+                let notebook_open = view.notebook_visible
+                    && view
+                        .notebook
+                        .as_ref()
+                        .is_some_and(|draft| draft.matches(item));
                 let inspect = action_button(
                     ("dataset-original-run", index),
                     self.t("research.impact.original"),
@@ -380,23 +403,91 @@ impl Workbench {
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.toggle_dataset_run(&key, &pin, cx);
                 }));
+                let findings = action_button(
+                    ("dataset-impact-notebook", index),
+                    self.t(if notebook_open {
+                        "research.impact.hide_findings"
+                    } else {
+                        "research.impact.notebook"
+                    }),
+                    if notebook_open {
+                        ActionKind::Ghost
+                    } else {
+                        ActionKind::Primary
+                    },
+                    chrome,
+                    cx,
+                )
+                .disabled(switching_blocked)
+                .relative()
+                .child(
+                    self.view_bounds
+                        .projects
+                        .probe(format!("dataset-impact:notebook:{index}")),
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.toggle_impact_notebook(notebook_key.clone(), window, cx);
+                }));
                 div()
+                    .min_w_0()
                     .flex()
                     .flex_col()
-                    .gap(px(4.))
+                    .gap(px(8.))
+                    .p(px(10.))
+                    .border_1()
+                    .border_color(chrome.palette.border)
+                    .rounded_md()
+                    .bg(chrome.palette.surface)
                     .child(
                         div()
                             .flex()
-                            .flex_wrap()
                             .items_center()
-                            .gap(px(8.))
-                            .child(format!(
-                                "{} · {} → {}",
-                                item.dataset, item.from.version, item.to.version
-                            ))
-                            .child(pero_theme::badge(self.t("research.impact.review"), chrome))
+                            .flex_wrap()
+                            .gap(px(6.))
+                            .justify_between()
+                            .child(
+                                div()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .child(item.dataset.clone()),
+                            )
+                            .child(pero_theme::badge(self.t("research.impact.review"), chrome)),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .flex_wrap()
+                            .gap(px(6.))
+                            .child(pero_theme::badge(item.from.version.clone(), chrome))
+                            .child(div().text_color(muted).child("→"))
+                            .child(
+                                div()
+                                    .rounded_md()
+                                    .px(px(6.))
+                                    .text_sm()
+                                    .bg(chrome.palette.accent_soft)
+                                    .text_color(chrome.palette.accent_text)
+                                    .child(item.to.version.clone()),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .flex_wrap()
+                            .gap(px(4.))
+                            .child(findings)
                             .child(inspect),
                     )
+                    .when(notebook_open, |el| {
+                        el.child(
+                            div()
+                                .border_t_1()
+                                .border_color(chrome.palette.border)
+                                .pt(px(8.))
+                                .child(self.impact_notebook_panel(item, cx)),
+                        )
+                    })
                     .when(expanded, |el| {
                         let receipt =
                             serde_json::to_string_pretty(item).expect("serializable impact");
@@ -432,22 +523,33 @@ impl Workbench {
                                 },
                             ))
                         };
-                        el.child(div().text_sm().text_color(muted).child(reason))
-                            .child(detail)
-                            .child(
-                                action_button(
-                                    ("dataset-impact-copy", index),
-                                    self.t("research.impact.copy"),
-                                    ActionKind::Ghost,
-                                    chrome,
-                                    cx,
-                                )
-                                .on_click(move |_, _, cx| {
-                                    cx.write_to_clipboard(ClipboardItem::new_string(
-                                        receipt.clone(),
-                                    ))
-                                }),
-                            )
+                        el.child(
+                            div()
+                                .border_t_1()
+                                .border_color(chrome.palette.border)
+                                .pt(px(8.))
+                                .flex()
+                                .flex_col()
+                                .gap(px(4.))
+                                .child(div().text_sm().text_color(muted).child(reason))
+                                .child(detail)
+                                .child(
+                                    action_button(
+                                        ("dataset-impact-copy", index),
+                                        self.t("research.impact.copy"),
+                                        ActionKind::Ghost,
+                                        chrome,
+                                        cx,
+                                    )
+                                    .on_click(
+                                        move |_, _, cx| {
+                                            cx.write_to_clipboard(ClipboardItem::new_string(
+                                                receipt.clone(),
+                                            ))
+                                        },
+                                    ),
+                                ),
+                        )
                     })
             }))
             .into_any_element()

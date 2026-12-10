@@ -27,12 +27,22 @@ func TestDatasetArrivalStartsSharedAnalysis(t *testing.T) {
 	if os.Getenv("PERO_TEST_DATASET_IMPACT_DESKTOP") == "1" {
 		refreshFault = filepath.Join(t.TempDir(), "impact-refresh-status")
 	}
+	var notebook *notebookFixture
+	if os.Getenv("PERO_TEST_DATASET_NOTEBOOK") == "1" {
+		if os.Getenv("PERO_TEST_DATASET_WORKER") == "" {
+			t.Fatal("Notebook Finding acceptance requires PERO_TEST_DATASET_WORKER")
+		}
+		notebook = startNotebookFixture(t)
+	}
 	startAPI := func() (*httptest.Server, *store.Store) {
 		db, err := store.Open(context.Background(), dsn, time.Minute)
 		if err != nil {
 			t.Fatal(err)
 		}
 		api := httpapi.Handler(db, operator)
+		if notebook != nil {
+			api = httpapi.ServerHandler(db, operator, httpapi.ServerOptions{Notebooks: notebook.bindings})
+		}
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if refreshFault != "" && r.Method == http.MethodGet && r.URL.Path == "/api/client/v1/projects/lab/dataset-impacts" {
 				status, _ := os.ReadFile(refreshFault)
@@ -42,6 +52,20 @@ func TestDatasetArrivalStartsSharedAnalysis(t *testing.T) {
 					return
 				case "403":
 					http.Error(w, "test access loss", http.StatusForbidden)
+					return
+				}
+			}
+			if refreshFault != "" && r.Method == http.MethodPost && r.URL.Path == "/api/client/v1/projects/lab/dataset-finding-impact" {
+				status, _ := os.ReadFile(refreshFault)
+				if string(status) == "notebook-404" {
+					http.Error(w, "test Notebook binding removal", http.StatusNotFound)
+					return
+				}
+			}
+			if refreshFault != "" && r.Method == http.MethodPost && r.URL.Path == "/api/client/v1/projects/lab/app-resources/notebook/findings" {
+				status, _ := os.ReadFile(refreshFault)
+				if string(status) == "notebook-write-503" {
+					http.Error(w, "test Notebook write outage", http.StatusServiceUnavailable)
 					return
 				}
 			}
@@ -156,7 +180,7 @@ func TestDatasetArrivalStartsSharedAnalysis(t *testing.T) {
 	wrong := edge
 	wrong.Supersedes = &store.DatasetVersionPin{Version: first.Version, SHA256: second.SHA256}
 	publish(publisher, "public", wrong, 409)
-	var verifyDesktop func(store.DatasetImpact)
+	var verifyDesktop func(any)
 	if os.Getenv("PERO_TEST_DATASET_IMPACT_DESKTOP") == "1" {
 		if os.Getenv("PERO_TEST_DATASET_WORKER") == "" {
 			t.Fatal("Desktop historical Run acceptance requires PERO_TEST_DATASET_WORKER")
@@ -236,6 +260,11 @@ func TestDatasetArrivalStartsSharedAnalysis(t *testing.T) {
 			t.Fatalf("failed Run was retried on duplicate event: %+v", repeated)
 		}
 	}
+	var finding *notebookImpactFixture
+	if notebook != nil {
+		pin := exerciseDatasetFinding(t, notebook, server, publisher, reader, outsider, *firstReceipt.Run, *secondReceipt.Run, second.Version)
+		finding = &pin
+	}
 	if verifyDesktop != nil {
 		// A legitimate retried generation must already exist before the Desktop
 		// opens the notice. Reused Task IDs must never select Task-current.
@@ -243,15 +272,21 @@ func TestDatasetArrivalStartsSharedAnalysis(t *testing.T) {
 		if err != nil || retry.ID == firstReceipt.Run.RunID || retry.Generation != firstReceipt.Run.Generation+1 {
 			t.Fatalf("did not dispatch a new generation of the same Task: %+v %v", retry, err)
 		}
-		verifyDesktop(store.DatasetImpact{
+		verifyDesktop(struct {
+			store.DatasetImpact
+			Finding *notebookImpactFixture
+		}{store.DatasetImpact{
 			Dataset: "public", From: *edge.Supersedes,
 			To:          store.DatasetVersionPin{Version: second.Version, SHA256: second.SHA256},
 			AffectedRun: *firstReceipt.Run,
 			RunStatus:   "succeeded",
-		})
+		}, finding})
 	}
 	// Replay from a legacy publisher omitting supersedes cannot lose or duplicate the edge.
 	server.Close()
+	if notebook != nil {
+		notebook.rebind(t, "https://new.example.test")
+	}
 	replayServer, _ := startAPI()
 	server = replayServer
 	duplicate := parse[store.DatasetAnalysisReceipt](t, publish(publisher, "public", second, 200))
@@ -270,11 +305,27 @@ func TestDatasetArrivalStartsSharedAnalysis(t *testing.T) {
 	if got := impacts(); len(got.Notices) != 1 || got.Notices[0].AffectedRun != view.Notices[0].AffectedRun || got.Notices[0].PublishedAt != view.Notices[0].PublishedAt {
 		t.Fatalf("re-enabled binding lost or rewrote history: %+v", got)
 	}
+	if finding != nil {
+		next.Supersedes = edge.Supersedes
+	}
 	publish(publisher, "public", next, 200)
+	if finding != nil {
+		scope := func(version store.DatasetVersion) []byte {
+			return request(t, server, "POST", "/api/client/v1/projects/lab/dataset-finding-impact", reader,
+				map[string]any{"dataset": "public", "version": version}, "", 200)
+		}
+		if old := string(scope(second.Version)); !strings.Contains(old, "Checked the original version and exact digest.") {
+			t.Fatalf("lost historical decision after changing public origin: %s", old)
+		}
+		if latest := string(scope(next.Version)); !strings.Contains(latest, finding.Finding) ||
+			!strings.Contains(latest, `"reviews":[]`) {
+			t.Fatalf("separate supersession inherited a previous decision: %s", latest)
+		}
+	}
 }
 
 // Open Electron against the same running API before publishing the successor.
-func openDatasetImpactDesktop(t *testing.T, origin, reader, refreshFault string) func(store.DatasetImpact) {
+func openDatasetImpactDesktop(t *testing.T, origin, reader, refreshFault string) func(any) {
 	t.Helper()
 	ready := filepath.Join(t.TempDir(), "overview-ready")
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
@@ -316,7 +367,7 @@ func openDatasetImpactDesktop(t *testing.T, origin, reader, refreshFault string)
 			t.Fatalf("Electron did not open Overview: %v\n%s", ctx.Err(), &log)
 		}
 	}
-	return func(expected store.DatasetImpact) {
+	return func(expected any) {
 		t.Helper()
 		if err := json.NewEncoder(input).Encode(expected); err != nil {
 			t.Fatal(err)

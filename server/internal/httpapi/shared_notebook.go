@@ -127,12 +127,13 @@ func (a *API) sharedNotebook(w http.ResponseWriter, r *http.Request) {
 	payload := map[string]any{"entryId": entry.id}
 	if r.Method == http.MethodPost {
 		var input struct {
-			ExpectedEntry string          `json:"expectedEntry"`
-			BaseRevision  int             `json:"baseRevision"`
-			RequestID     string          `json:"requestId"`
-			Claim         string          `json:"claim"`
-			Limitations   string          `json:"limitations"`
-			File          notebookFilePin `json:"file"`
+			ExpectedEntry string              `json:"expectedEntry"`
+			BaseRevision  int                 `json:"baseRevision"`
+			RequestID     string              `json:"requestId"`
+			Claim         string              `json:"claim"`
+			Limitations   string              `json:"limitations"`
+			File          *notebookFilePin    `json:"file,omitempty"`
+			DatasetRun    *notebookDatasetRun `json:"datasetRun,omitempty"`
 		}
 		if !decode(w, r, &input) {
 			return
@@ -141,19 +142,37 @@ func (a *API) sharedNotebook(w http.ResponseWriter, r *http.Request) {
 			respond(w, 409, map[string]string{"code": "entry_changed", "error": "The bound Notebook entry changed. Review the destination again."})
 			return
 		}
-		if _, err := a.db.ClientProjectRun(r.Context(), client, project, input.File.RunID); err != nil {
-			failure(w, err)
+		if (input.File == nil) == (input.DatasetRun == nil) {
+			invalid(w)
 			return
 		}
-		views, err := a.publishedArtifacts(r, true, input.File.RunID)
-		if err != nil {
-			failure(w, err)
-			return
-		}
-		ref, label, ok := input.File.source(project, a.notebooks.publicOrigin, views)
-		if !ok {
-			respond(w, 409, map[string]string{"code": "artifact_changed", "error": "The published artifact no longer matches this reference."})
-			return
+		var ref notebookSource
+		var label string
+		if input.DatasetRun != nil {
+			run := input.DatasetRun
+			pin, err := a.db.DatasetFindingSource(r.Context(), client, project, run.Dataset, run.Version, run.Run)
+			if err != nil {
+				failure(w, err)
+				return
+			}
+			ref = datasetNotebookSource(a.notebooks.publicOrigin, project, run.Dataset, pin, run.Run)
+			label = "Dataset analysis"
+		} else {
+			if _, err := a.db.ClientProjectRun(r.Context(), client, project, input.File.RunID); err != nil {
+				failure(w, err)
+				return
+			}
+			views, err := a.publishedArtifacts(r, true, input.File.RunID)
+			if err != nil {
+				failure(w, err)
+				return
+			}
+			var ok bool
+			ref, label, ok = input.File.source(project, a.notebooks.publicOrigin, views)
+			if !ok {
+				respond(w, 409, map[string]string{"code": "artifact_changed", "error": "The published artifact no longer matches this reference."})
+				return
+			}
 		}
 		payload = map[string]any{"entryId": entry.id, "baseRevision": input.BaseRevision, "requestId": input.RequestID, "actor": client.ID, "claim": input.Claim, "limitations": input.Limitations, "label": label, "source": ref}
 	}

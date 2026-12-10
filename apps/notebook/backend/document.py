@@ -221,6 +221,14 @@ def _digests(snapshot, names):
             raise ValueError(f'Invalid imported {name} digest')
 
 
+DATASET_RUN_SOURCE = 'dataset-analysis-run'
+
+
+def reference_field_limit(source, key):
+    # Three admitted identifiers can each expand 3x in the navigable URL.
+    return 4096 if key == 'locator' and source.get('kind') == DATASET_RUN_SOURCE else 1024
+
+
 def _paper_snapshot(snapshot, source):
     fields(snapshot, {'kind', 'reportId', 'intentId', 'exportSha256', 'citationIndex',
                       'paperId', 'paperContentDigest', 'passageId', 'documentId',
@@ -439,7 +447,7 @@ def _attributes(kind, value, identities):
         if source is not None:
             fields(source, {'app', 'kind', 'id', 'version', 'locator'})
             for key in ('app', 'kind', 'id', 'version', 'locator'):
-                string(source[key], f'reference {key}', 1024, required=key in {'app', 'kind', 'id'})
+                string(source[key], f'reference {key}', reference_field_limit(source, key), required=key in {'app', 'kind', 'id'})
         _snapshot(kind, value.get('snapshot'), source)
     elif kind == 'finding':
         string(value['claim'], 'claim')

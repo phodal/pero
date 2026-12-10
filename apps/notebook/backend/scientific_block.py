@@ -10,14 +10,14 @@ import json
 import re
 
 from block_registry import BlockDefinition, block, document_block, reference_capability, register_definition, register_historical_catalog, register_operation
-from document import NotebookDocument, _snapshot, block_id, fields, integer, string
+from document import NotebookDocument, _snapshot, block_id, fields, integer, reference_field_limit, string
 from store import RevisionConflict
 
 
 def _source(value):
     source = fields(value, {'app', 'kind', 'id', 'version', 'locator'})
     for key in ('app', 'kind', 'id', 'version', 'locator'):
-        string(source[key], f'reference {key}', 1024, required=key in {'app', 'kind', 'id', 'version'})
+        string(source[key], f'reference {key}', reference_field_limit(source, key), required=key in {'app', 'kind', 'id', 'version'})
         if re.search(r'[\x00-\x1f\x7f]', source[key]):
             raise ValueError('Invalid reference identity')
     return {key: source[key] for key in ('app', 'kind', 'id', 'version', 'locator')}

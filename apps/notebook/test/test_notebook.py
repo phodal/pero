@@ -7,6 +7,7 @@ from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 import json
 from pathlib import Path
+from urllib.parse import urlencode
 import sys
 import sqlite3
 import tempfile
@@ -14,6 +15,7 @@ import threading
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'backend'))
+import dataset_findings
 from agent_read import AgentRead
 from document import NotebookDocument
 from operations import apply_operations, parse_operations
@@ -60,6 +62,75 @@ class NotebookTest(unittest.TestCase):
                 with self.subTest(changes=changes), self.assertRaises(RevisionConflict):
                     SharedFinding.parse({**data, **changes}).save(store, entry.identity)
             self.assertEqual(store.read(entry.identity).revision, 3)
+
+    def test_dataset_finding_uses_the_saved_revision_and_changes_do_not_share_reviews(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = EntryStore(directory)
+            dataset_findings.register(store)
+            entry = store.create(NotebookDocument.parse(document('Original')))
+            source = {'app': 'control-plane', 'kind': 'dataset-analysis-run',
+                      'id': 'run_1/1', 'version': 'a' * 64,
+                      'locator': 'https://pero.example/api/client/v1/tasks/task_1/runs/run_1?generation=1#project=lab&dataset=csv&version=v1&sha256=' + 'a' * 64}
+            data = {'entryId': entry.identity, 'baseRevision': 1, 'actor': 'publisher',
+                    'requestId': '1368e902-e332-4846-a865-afe8eeab440c', 'claim': 'Original claim',
+                    'limitations': 'Not independently reproduced', 'label': 'Dataset analysis', 'source': source}
+            submitted = SharedFinding.parse(data)
+            saved = submitted.save(store, entry.identity)
+            scope = {'entryId': entry.identity, 'source': source, 'change': 'b' * 64}
+            decision = {'id': saved['findingId'], 'revision': 2, 'actor': 'reviewer',
+                        'requestId': 'af280f11-c1bf-4816-b8f8-e44ea3ca0432', 'decision': 'reviewed',
+                        'reason': 'Checked the input digest'}
+            receipt = dataset_findings.review(store, entry.identity, {**scope, 'review': decision})
+            # Simulate the original index on disk without rewriting immutable revisions.
+            legacy_key = sha256(json.dumps(source, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+            with closing(sqlite3.connect(store.path)) as connection, connection:
+                for table in ('notebook_dataset_findings', 'notebook_dataset_impact_reviews'):
+                    connection.execute(f'UPDATE {table} SET source_key=?', (legacy_key,))
+                connection.execute('DELETE FROM notebook_dataset_index_version')
+            store.commit(entry.identity, 2, lambda _: NotebookDocument.parse(document('Current')))
+            moved = {**source, 'locator': source['locator'].replace('https://pero.example', 'https://new.example')}
+            scope['source'] = moved
+            reopened = EntryStore(directory)
+            dataset_findings.register(reopened)
+            self.assertEqual(SharedFinding.parse({**data, 'source': moved}).save(reopened, entry.identity), saved)
+            self.assertEqual(dataset_findings.review(reopened, entry.identity, {**scope, 'review': decision}), receipt)
+            item, = dataset_findings.inspect(reopened, entry.identity, scope)['findings']
+            self.assertEqual((item['revision'], item['title'], item['claim'], item['reviews']),
+                             (2, 'Original', 'Original claim', [receipt]))
+            self.assertEqual(item['source']['locator'], source['locator'])
+            for before, after in [('project=lab','project=other'), ('dataset=csv','dataset=other'), ('version=v1','version=v2'), ('task_1','task_2')]:
+                wrong = {**moved, 'locator': moved['locator'].replace(before, after)}
+                self.assertEqual(dataset_findings.inspect(reopened, entry.identity, {**scope, 'source': wrong})['findings'], [])
+            separate, = dataset_findings.inspect(reopened, entry.identity, {**scope, 'change': 'c' * 64})['findings']
+            self.assertEqual(separate['reviews'], [])
+            other = reopened.create(NotebookDocument.parse(document('Other')))
+            self.assertEqual(dataset_findings.inspect(reopened, other.identity, {**scope, 'entryId': other.identity})['findings'], [])
+            with self.assertRaises(ValueError):
+                dataset_findings.review(reopened, entry.identity, {**scope, 'review': {**decision, 'revision': 3}})
+            reopened.delete(entry.identity)
+            with closing(sqlite3.connect(reopened.path)) as connection:
+                for table in ('notebook_dataset_findings', 'notebook_dataset_impact_reviews'):
+                    self.assertEqual(connection.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0], 0)
+
+    def test_dataset_source_round_trips_maximum_percent_encoded_identity(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = EntryStore(directory)
+            dataset_findings.register(store)
+            entry = store.create(NotebookDocument.parse(document()))
+            digest = 'a' * 64
+            pins = dict.fromkeys(('project', 'dataset', 'version'), '&' * 128)
+            pins['sha256'] = digest
+            locator = 'https://pero.example/api/client/v1/tasks/' + 't' * 128 + '/runs/' + 'r' * 128
+            locator += '?generation=1#' + urlencode(pins)
+            self.assertGreater(len(locator), 1024)
+            source = {'app':'control-plane','kind':'dataset-analysis-run',
+                      'id':'r' * 128 + '/1','version':digest,'locator':locator}
+            saved = SharedFinding.parse({'entryId':entry.identity,'baseRevision':1,'actor':'publisher',
+                'requestId':'1368e902-e332-4846-a865-afe8eeab440c','claim':'Long link','limitations':'',
+                'label':'Dataset analysis','source':source}).save(store, entry.identity)
+            scope = {'entryId':entry.identity,'source':source,'change':'b' * 64}
+            finding, = dataset_findings.inspect(store, entry.identity, scope)['findings']
+            self.assertEqual((finding['id'], finding['source']['locator']), (saved['findingId'], locator))
 
     def test_checked_attempt_pins_experiment_and_replays_without_a_second_finding(self):
         with tempfile.TemporaryDirectory() as directory:

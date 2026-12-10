@@ -39,6 +39,18 @@ impl CloudSession {
             let target = serde_json::from_value::<SharedWebSourceTarget>(command["request"].clone())
                 .map_err(|_| invalid("Invalid shared Project identity".to_owned()))?;
             let route = self.shared_project_route(&target).map_err(invalid)?;
+            if let Some(notebook) = command.get("notebook") {
+                let (path, write) = match notebook["op"].as_str() {
+                    Some("entry") => ("/app-resources/notebook", false),
+                    Some("save") => ("/app-resources/notebook/findings", true),
+                    Some("list" | "review") => ("/dataset-finding-impact", true),
+                    _ => return Err(invalid("Invalid Notebook impact operation".to_owned())),
+                };
+                let url = reqwest::Url::parse(&format!("{}{route}{path}", self.base))
+                    .map_err(|_| invalid("Invalid API route".to_owned()))?;
+                let request = if write { self.http.post(url).json(&notebook["payload"]) } else { self.http.get(url) };
+                return self.read_classified(request.bearer_auth(&self.token));
+            }
             let path = match command.get("run") {
                 None => format!("{route}/dataset-impacts"),
                 Some(pin) => serde_json::from_value::<crate::research_projects::DatasetRunRef>(pin.clone())

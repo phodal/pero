@@ -258,9 +258,21 @@ export class RemoteAdapter {
     const path = await this.sharedProjectRoute(request.target) + '/web-sources';
     return this.request(request.kind === 'read' ? `${path}/${request.id}` : path);
   }
-  async sharedDatasetImpacts(input: unknown, run?: unknown): Promise<unknown> {
+  async sharedDatasetImpacts(input: unknown, run?: unknown, notebook?: unknown): Promise<unknown> {
     const target = sourceTarget.parse(input);
     const project = await this.sharedProjectRoute(target);
+    if (notebook !== undefined) {
+      const item = z.strictObject({
+        op: z.enum(['list', 'entry', 'save', 'review']),
+        payload: z.record(z.string(), z.unknown()).optional(),
+      }).parse(notebook);
+      const value = item.op === 'entry'
+        ? await this.request(project + '/app-resources/notebook')
+        : await this.request(project + (item.op === 'save'
+          ? '/app-resources/notebook/findings' : '/dataset-finding-impact'), 'POST', item.payload);
+      await this.sharedProjectRoute(target);
+      return value;
+    }
     if (run === undefined) return this.request(project + '/dataset-impacts');
     const pin = z.strictObject({
       task_id: z.string(), run_id: z.string(), generation: z.number().int().positive(),

@@ -23,7 +23,7 @@ try {
     args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve(root, 'clients/electron')],
     cwd: root, env: { ...process.env, PERO_DESKTOP_DATA_DIR: profile, PERO_SETTINGS_PATH: join(profile, 'settings.json'),
       PERO_HISTORY_PATH: join(profile, 'history.jsonl'), PERO_ENV_FILE: '/dev/null',
-      PERO_CLOUD_URL: origin.origin, PERO_CLIENT_TOKEN: token, PERO_LOCALE: 'en' },
+      PERO_CLOUD_URL: origin.origin, PERO_CLIENT_TOKEN: token, PERO_LOCALE: process.env.PERO_TEST_DATASET_LOCALE || 'en' },
   });
   const page = await app.firstWindow();
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 990));
@@ -48,6 +48,8 @@ try {
   // Do not click Refresh or re-open the tab: only live refresh may reveal v2.
 
   await expect.poll(async () => (await notices())?.length, {timeout: 30000}).toBe(1);
+  await mkdir(output, { recursive: true });
+  await page.screenshot({path: join(output, 'impact-card.png')});
   await click('dataset-impact:original:0');
   await expect.poll(async () => (await snapshot()).projectDatasetImpact.selected).toEqual([expected.dataset, expected.to.version]);
   expect((await snapshot()).projectDatasetImpact.page.notices[0]).toMatchObject({
@@ -67,6 +69,64 @@ try {
     await writeFile(temp, status);
     await rename(temp, refreshFault);
   };
+  if (expected.Finding) {
+    const findings = async () => (await snapshot()).projectDatasetImpact?.notebook?.page;
+    await click('dataset-impact:notebook:0');
+    await expect.poll(async () => (await findings())?.findings?.[0], {timeout: 30000}).toMatchObject({
+      id: expected.Finding.findingId, revision: expected.Finding.revision, claim: expected.Finding.claim,
+      title: 'Original notebook',
+    });
+    expect((await snapshot()).projectDatasetImpact.run).toBeNull();
+    expect((await snapshot()).projectDatasetImpact.notebook.details).toBeNull();
+    await page.screenshot({path: join(output, 'notebook-finding-card.png')});
+    await click('dataset-finding:details:0');
+    await expect.poll(async () => (await snapshot()).projectDatasetImpact.notebook.details)
+      .toEqual([expected.Finding.findingId, expected.Finding.revision]);
+    await click('dataset-finding:details:0');
+    await expect.poll(async () => (await snapshot()).projectDatasetImpact.notebook.details).toBeNull();
+    await click('dataset-finding:review:0');
+    await click('dataset-finding:reason');
+    await page.keyboard.type('Desktop readback of the original Finding.');
+    await click('dataset-finding:reviewed');
+    await expect.poll(async () => (await findings())?.findings?.[0]?.reviews?.[0], {timeout: 30000})
+      .toMatchObject({decision: 'reviewed', reason: 'Desktop readback of the original Finding.'});
+    await click('dataset-impact:notebook:0');
+    await click('dataset-impact:notebook:0');
+    await expect.poll(async () => (await findings())?.findings?.[0]?.reviews?.length, {timeout: 30000}).toBe(2);
+    await page.screenshot({path: join(output, 'notebook-review.png')});
+    await click('dataset-finding:add');
+    await click('dataset-finding:claim');
+    await page.keyboard.type('Another observation from the frozen analysis.');
+    await click('dataset-finding:limitations');
+    await page.keyboard.type('A claim, not a verification verdict.');
+    await setRefresh('notebook-write-503');
+    await click('dataset-finding:save');
+    await expect.poll(async () => (await snapshot()).projectDatasetImpact.notebook, {timeout: 30000})
+      .toMatchObject({failed: true, writeRetry: true});
+    await setRefresh('');
+    // A successful background read must not hide recovery of the failed write.
+    await expect.poll(async () => (await snapshot()).projectDatasetImpact.notebook, {timeout: 30000})
+      .toMatchObject({failed: false, writeRetry: true});
+    await click('dataset-finding:retry');
+    await expect.poll(async () => (await findings())?.findings?.[1], {timeout: 30000}).toMatchObject({
+      revision: 4, claim: 'Another observation from the frozen analysis.',
+      limitations: 'A claim, not a verification verdict.', reviews: [],
+    });
+    expect((await findings()).findings[0].reviews).toHaveLength(2);
+    // Remove the Notebook binding without changing Project access. Regular
+    // Overview refresh must stop showing that Notebook while the panel stays open.
+    await setRefresh('notebook-404');
+    await expect.poll(async () => (await snapshot()).projectDatasetImpact?.notebook, {timeout: 30000})
+      .toMatchObject({page: null, failed: true});
+    expect((await snapshot()).projectDatasetImpact.page.notices).toHaveLength(1);
+    await setRefresh('');
+    await click('dataset-impact:refresh');
+    await expect.poll(async () => (await findings())?.findings?.[0]?.id, {timeout: 30000})
+      .toBe(expected.Finding.findingId);
+    await click('dataset-impact:original:0');
+    await expect.poll(async () => (await snapshot()).projectDatasetImpact.run?.id).toBe(expected.affected_run.run_id);
+    expect((await snapshot()).projectDatasetImpact.notebook).toBeNull();
+  }
   const impact = async () => (await snapshot())?.projectDatasetImpact;
   const selected = [expected.dataset, expected.to.version];
   await setRefresh('503');
