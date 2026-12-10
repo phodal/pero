@@ -7,7 +7,7 @@ publish.workspace = true
 [features]
 default = ["gallery"]
 native = ["dep:gpui-kit"]
-gallery = ["native", "dep:anyhow", "gpui-kit/gpui-fast"]
+gallery = ["native", "dep:anyhow"]
 
 [[bin]]
 name = "pero-agent-gallery"

@@ -1,3 +1,6 @@
+
+#[cfg(any(target_family = "wasm", feature = "native"))]
+extern crate gpui_kit as gpui;
 mod titleband;
 #[cfg(any(target_family = "wasm", feature = "native"))]
 mod titleband_view;

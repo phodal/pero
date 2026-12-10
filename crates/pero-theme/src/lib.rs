@@ -1,4 +1,7 @@
 //! Shared appearance definitions; application roots own installation.
+
+#[cfg(any(target_family = "wasm", feature = "native"))]
+extern crate gpui_kit as gpui;
 pub use pero_contracts::appearance::{AccentColor, ResolvedTypography, TextRole};
 mod design_tokens;
 pub use design_tokens::*;

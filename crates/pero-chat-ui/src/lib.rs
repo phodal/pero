@@ -1,4 +1,7 @@
 //! GPUI conversation components shared by the Workbench and standalone chat.
+
+#[cfg(any(target_family = "wasm", feature = "native"))]
+extern crate gpui_kit as gpui;
 mod reply_evidence;
 pub mod app_links;
 pub mod clock;
