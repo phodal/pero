@@ -59,7 +59,10 @@ without the file fails.
 `run` calls the existing owner only after `admit` allows it. Fisher `run`
 exports the attempt in `PERO_FISHER_ATTEMPT` and runs `python -I -S verify.py reanalyse`.
 Without that attempt, the run reports `paper.pdf` missing and does not claim a
-scientific pass. A JSON object that parses to the same value as a reference
-line is `reused_output`, including a change of whitespace or key order.
+scientific pass. Package verification checks declared fresh outputs; package
+`rerun` also checks the new product. Either flags `reused_output` for matching
+reference bytes, lines, or JSON objects/arrays (ignoring formatting and equivalent
+numeric spellings). This does not cover archived non-fresh outputs or the desk
+CLI's separate `run` path.
 Saved history in `history.json` is a receipt: opening it does not start a model
 or a solver.

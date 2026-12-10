@@ -1437,6 +1437,8 @@
   "method.scientific": "Check",
   "method.export": "Export",
   "method.files": "Files",
+  "method.included": "Included",
+  "method.preview_retry": "Preview unavailable. Select the method again to retry.",
   "method.reference": "Reference",
   "method.restricted": "Restricted",
   "method.table": "Table I",

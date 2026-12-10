@@ -78,6 +78,12 @@ def describe(include_pdf):
     return files, missing
 
 
+class AttemptExportError(shared.Reject):
+    def __init__(self, code, artifact):
+        super().__init__(code)
+        self.artifact = artifact
+
+
 def export_package(root, attempt, include_pdf):
     """Copy one saved attempt. The PDF is included only when the caller already has it."""
     attempt = Path(attempt)
@@ -86,15 +92,15 @@ def export_package(root, attempt, include_pdf):
     for name in EVIDENCE:
         source = attempt / name
         if not source.is_file():
-            raise shared.Reject('missing_file')
+            raise AttemptExportError('missing_file', name)
         data = source.read_bytes()
         if name == 'verify.py' and shared.sha256(data) != shared.sha256(CHECKER.read_bytes()):
-            raise shared.Reject('checker')
+            raise AttemptExportError('checker', name)
         evidence['evidence/' + name] = ('included', data)
     pdf = attempt / 'paper.pdf'
     if include_pdf:
         if not pdf.is_file():
-            raise shared.Reject('missing_file')
+            raise AttemptExportError('missing_file', 'paper.pdf')
         evidence['evidence/paper.pdf'] = ('included', pdf.read_bytes())
         missing = []
     else:

@@ -141,6 +141,18 @@ class MethodPackageTests(unittest.TestCase):
                 self.assertNotEqual(report['verdict'], 'PASS', name)
                 self.assertNotIn(report['scientific'], ('PASS',) if name != 'digest' else ())
 
+    def test_json_reuse_hashes_exact_numbers_and_handles_invalid_input(self):
+        equivalents = [b'{"a":[1, -0.0, 1e400]}', b'{"a":[1.00, 0, 10e399]}']
+        self.assertTrue(method._content_hashes(equivalents[0]) & method._content_hashes(equivalents[1]))
+        for left, right in [
+            (b'{"x":9007199254740992}', b'{"x":9007199254740993.0}'),
+            (b'{"x":0.123456789012345678901}', b'{"x":0.123456789012345678902}'),
+            (b'{"x":1}', b'{"x":"1"}'),
+        ]:
+            self.assertFalse(method._content_hashes(left) & method._content_hashes(right))
+        invalid = b'{"x":NaN}'
+        self.assertEqual(method._content_hashes(invalid), {method.sha256(invalid)})
+
     def test_reserialized_json_is_reused_output(self):
         reference = b'{"b": 1, "a": 2}\n'
         rewritten = b'{\n  "a": 2,\n  "b": 1\n}\n'

@@ -5,6 +5,7 @@ attempt. Solvers and domain checkers stay with their owners; this module only
 decides whether a card, a preflight or a package may be treated as ready or PASS.
 The same file is copied into an exported package as verify.py.
 """
+from decimal import Decimal, InvalidOperation
 import hashlib
 import json
 from pathlib import Path
@@ -258,6 +259,26 @@ def _line_hashes(data):
     return [sha256(line) for line in data.splitlines() if line.strip()]
 
 
+def _json_identity(value):
+    """Tag JSON types and normalize numbers exactly, without Decimal context rounding."""
+    if isinstance(value, Decimal):
+        if not value.is_finite():
+            raise ValueError('non-finite JSON number')
+        if not value:
+            return ['number', 0, 0, '0']
+        sign, digits, exponent = value.as_tuple()
+        end = len(digits)
+        while digits[end - 1] == 0:
+            end -= 1
+        return ['number', sign, exponent + len(digits) - end,
+                ''.join(map(str, digits[:end]))]
+    if isinstance(value, list):
+        return ['array', [_json_identity(item) for item in value]]
+    if isinstance(value, dict):
+        return ['object', {key: _json_identity(item) for key, item in value.items()}]
+    return ['literal', value]
+
+
 def _content_hashes(data):
     """Bytes, lines, and JSON values. Key order and whitespace do not make a new result."""
     found = set(_line_hashes(data))
@@ -273,11 +294,12 @@ def _content_hashes(data):
         decoded.append(whole)
     for piece in decoded:
         try:
-            value = json.loads(piece)
-        except json.JSONDecodeError:
+            value = json.loads(piece, parse_int=Decimal, parse_float=Decimal, parse_constant=Decimal)
+            if isinstance(value, (dict, list)):
+                found.add(sha256(canonical(_json_identity(value))))
+        except (ValueError, InvalidOperation, RecursionError):
+            # Preserve byte/line matching for malformed or unsupported JSON.
             continue
-        if isinstance(value, (dict, list)):
-            found.add(sha256(canonical(value)))
     return found
 
 

@@ -1437,6 +1437,8 @@
   "method.scientific": "科学检查",
   "method.export": "导出",
   "method.files": "文件",
+  "method.included": "已包含",
+  "method.preview_retry": "预览不可用。重新选择该方法以重试。",
   "method.reference": "参考",
   "method.restricted": "受限",
   "method.table": "表 I",

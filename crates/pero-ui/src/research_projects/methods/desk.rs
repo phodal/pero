@@ -16,13 +16,20 @@ pub(crate) struct MethodDesk {
     pub receipt: Option<String>,
     pub pending: bool,
     pub preview: Vec<(String, String)>,
+    pub preview_failed: bool,
+    inflight: Option<(u32, String, String)>,
+    completed: Option<(String, String, String)>,
     run_generation: u32,
     preview_generation: u32,
 }
 
 impl MethodDesk {
     pub(crate) fn select(&mut self, id: &str) {
-        if self.selected.as_deref() != Some(id) {
+        let changed = self.selected.as_deref() != Some(id);
+        if !changed && self.history.is_none() {
+            return;
+        }
+        if changed {
             self.proposal.clear();
             self.ready = false;
             self.gaps.clear();
@@ -31,8 +38,10 @@ impl MethodDesk {
         self.selected = Some(id.to_string());
         self.history = None;
         self.preview.clear();
+        self.preview_failed = false;
         self.preview_generation = self.preview_generation.wrapping_add(1);
         self.invalidate_run();
+        self.restore_completed();
     }
 
     pub(crate) fn set_proposal(&mut self, value: &str) {
@@ -42,6 +51,17 @@ impl MethodDesk {
         self.history = None;
         self.receipt = None;
         self.invalidate_run();
+        self.restore_completed();
+    }
+
+    fn restore_completed(&mut self) {
+        self.receipt = self
+            .completed
+            .as_ref()
+            .filter(|(method, proposal, _)| {
+                self.selected.as_deref() == Some(method) && self.proposal == *proposal
+            })
+            .map(|(_, _, receipt)| receipt.clone());
     }
 
     pub(crate) fn apply_preflight(&mut self, ready: bool, gaps: Vec<String>) {
@@ -54,13 +74,21 @@ impl MethodDesk {
     pub(crate) fn open_history(&mut self, id: &str) -> MethodEffect {
         self.history = Some(id.to_string());
         self.ready = false;
+        self.receipt = None;
         self.invalidate_run();
         MethodEffect::ReadOnly
     }
 
     pub(crate) fn begin_preview(&mut self) -> u32 {
+        self.preview_failed = false;
         self.preview_generation = self.preview_generation.wrapping_add(1);
         self.preview_generation
+    }
+
+    pub(crate) fn fail_preview(&mut self, token: u32) {
+        if token != 0 && token == self.preview_generation {
+            self.preview_failed = true;
+        }
     }
 
     pub(crate) fn accept_preview(&mut self, token: u32, rows: Vec<(String, String)>) -> bool {
@@ -74,37 +102,55 @@ impl MethodDesk {
     pub(crate) fn begin_run(&mut self) -> u32 {
         self.pending = true;
         self.run_generation = self.run_generation.wrapping_add(1);
+        self.inflight = Some((
+            self.run_generation,
+            self.selected.clone().unwrap_or_default(),
+            self.proposal.clone(),
+        ));
         self.run_generation
     }
 
     pub(crate) fn accept_preflight(&mut self, token: u32, ready: bool, gaps: Vec<String>) -> bool {
-        if !self.current_run(token) {
+        if self.finish(token).is_none() || !self.current_run(token) {
             return false;
         }
-        self.pending = false;
         self.ready = ready;
         self.gaps = gaps;
         true
     }
 
     pub(crate) fn accept_run(&mut self, token: u32, receipt: String) -> bool {
+        let Some((method, proposal)) = self.finish(token) else {
+            return false;
+        };
+        self.completed = Some((method, proposal, receipt.clone()));
         if !self.current_run(token) {
+            if self.history.is_none() {
+                self.restore_completed();
+            }
             return false;
         }
-        self.pending = false;
         self.executions += 1;
         self.receipt = Some(receipt);
         self.ready = false;
         true
     }
 
-    fn invalidate_run(&mut self) {
+    fn finish(&mut self, token: u32) -> Option<(String, String)> {
+        if self.inflight.as_ref().is_none_or(|(id, _, _)| *id != token) {
+            return None;
+        }
+        let (_, method, proposal) = self.inflight.take()?;
         self.pending = false;
+        Some((method, proposal))
+    }
+
+    fn invalidate_run(&mut self) {
         self.run_generation = self.run_generation.wrapping_add(1);
     }
 
     fn current_run(&self, token: u32) -> bool {
-        self.pending && token != 0 && token == self.run_generation && self.history.is_none()
+        token != 0 && token == self.run_generation && self.history.is_none()
     }
 
     pub(crate) fn approve(&self) -> bool {
@@ -194,9 +240,27 @@ mod tests {
         assert!(desk.pending);
         assert!(!desk.approve());
         assert_eq!(desk.open_history("pybamm-c05-c10"), MethodEffect::ReadOnly);
+        assert!(desk.pending);
         assert!(!desk.accept_run(token, "3.8 V".into()));
+        assert!(!desk.pending);
         assert_eq!(desk.executions, 0);
         assert!(desk.receipt.is_none());
+        desk.select("pybamm-dfn-chen2020-v1");
+        assert_eq!(desk.receipt.as_deref(), Some("3.8 V"));
+    }
+
+    #[test]
+    fn reselecting_does_not_unlock_or_discard_an_active_run() {
+        let mut desk = MethodDesk::default();
+        desk.select("pybamm-dfn-chen2020-v1");
+        desk.set_proposal("c10-t298");
+        desk.apply_preflight(true, Vec::new());
+        let token = desk.begin_run();
+        desk.select("pybamm-dfn-chen2020-v1");
+        assert!(desk.pending && !desk.approve());
+        assert!(desk.accept_run(token, "3.8 V".into()));
+        assert_eq!(desk.executions, 1);
+        assert_eq!(desk.receipt.as_deref(), Some("3.8 V"));
     }
 
     #[test]
@@ -205,6 +269,8 @@ mod tests {
         desk.select("pybamm-dfn-chen2020-v1");
         let first = desk.begin_preview();
         desk.select("fisher-1936-table3-sepal-length-v1");
+        desk.fail_preview(first);
+        assert!(!desk.preview_failed);
         assert!(!desk.accept_preview(first, vec![("method.license".into(), "unknown".into())]));
         assert!(desk.preview.is_empty());
         let second = desk.begin_preview();

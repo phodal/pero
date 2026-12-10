@@ -14,6 +14,7 @@
         "version": "1"
       },
       "code_commit": null,
+      "digest": "sha256:41ea3885f03b5521d1b0d84b8e24fca4f07846933810c79b0feb9ac2968017cc",
       "domain": {
         "bundle_digest": "sha256:52953a5a8bdd44f39ff29c3a721998d2a4cccebfcbe550c8115cea86155e64a1",
         "dependency_licenses": [
@@ -48,7 +49,7 @@
           "argv": [
             "verify.py"
           ],
-          "digest": "sha256:5f5ba653bbb8189d861f0a9d60bafff871c354b0c3077e44d5723f1de0444239",
+          "digest": "sha256:c412543093cf61d88ce28ba96e84c8e7ece2e05eda6f3a8649f92a9274fbc365",
           "owner": "scripts/science/research-method/method.py",
           "supported": true
         }
@@ -98,8 +99,7 @@
         "budget": "one CPU thread, one 0-600 s discharge per input"
       },
       "schema": "pero.scientific-method.v1",
-      "version": "25.10.2",
-      "digest": "sha256:9ee8be1e91089837442124863f2593d066f2d6ef9d5b187eb08979221fa8c030"
+      "version": "25.10.2"
     },
     {
       "applicability": [
@@ -115,6 +115,7 @@
         "version": "1"
       },
       "code_commit": null,
+      "digest": "sha256:e65d857638a188c9b00198dc3f2a0133b6c5bb8124aadf4da9797a4206c03066",
       "domain": {
         "paper_verdict": "NOT_ASSESSED",
         "pdf_sha256": "sha256:d3a49aaa4f2d283931544f58cb12b1174f537642b83def7ae9119a1d8717b740",
@@ -146,7 +147,7 @@
           "argv": [
             "verify.py"
           ],
-          "digest": "sha256:5f5ba653bbb8189d861f0a9d60bafff871c354b0c3077e44d5723f1de0444239",
+          "digest": "sha256:c412543093cf61d88ce28ba96e84c8e7ece2e05eda6f3a8649f92a9274fbc365",
           "owner": "scripts/science/research-method/method.py",
           "supported": true
         }
@@ -179,8 +180,7 @@
         "budget": "one standard-library recomputation of 100 values"
       },
       "schema": "pero.scientific-method.v1",
-      "version": "1",
-      "digest": "sha256:c97974964a5a62e57498944f533f2f12e23f21fe85c073ae722a0c03b96fb0c8"
+      "version": "1"
     }
   ]
 }

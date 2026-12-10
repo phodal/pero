@@ -92,6 +92,11 @@ fn preview_rows(value: &Value) -> Vec<(String, String)> {
             value["included"].as_u64().unwrap_or(0).to_string(),
         ),
     ];
+    for item in value["files"].as_array().into_iter().flatten() {
+        if field(item, "role") == "included" {
+            rows.push(("method.included".into(), field(item, "path").into()));
+        }
+    }
     for path in string_list(value, "reference") {
         rows.push(("method.reference".into(), path));
     }
@@ -155,13 +160,12 @@ fn method_cli() -> Option<std::path::PathBuf> {
 fn invoke(args: &[String]) -> Result<Value, String> {
     let root = method_cli().ok_or_else(|| "unavailable".to_string())?;
     let python = std::env::var("PERO_RESEARCH_METHOD_PYTHON").unwrap_or_else(|_| "python3".into());
-    let output = std::process::Command::new(&python)
-        .arg(root.join("cli.py"))
-        .args(args)
-        .arg("--python")
-        .arg(&python)
-        .output()
-        .map_err(|_| "unavailable".to_string())?;
+    let mut command = std::process::Command::new(&python);
+    command.arg(root.join("cli.py")).args(args);
+    if matches!(args.first().map(String::as_str), Some("run" | "preflight")) {
+        command.arg("--python").arg(&python);
+    }
+    let output = command.output().map_err(|_| "unavailable".to_string())?;
     serde_json::from_slice(&output.stdout).map_err(|_| "unavailable".to_string())
 }
 
@@ -362,12 +366,13 @@ impl Workbench {
                 spawn_method(
                     cx,
                     vec!["preview".into(), "--method".into(), method_id],
-                    move |this, report| {
-                        if let Ok(value) = report {
+                    move |this, report| match report {
+                        Ok(value) if value["files"].is_array() => {
                             this.research
                                 .methods
                                 .accept_preview(token, preview_rows(&value));
                         }
+                        _ => this.research.methods.fail_preview(token),
                     },
                 );
                 cx.notify();
@@ -412,6 +417,16 @@ impl Workbench {
                 .into_any_element(),
         ];
         if desk.history.is_none() {
+            if desk.preview_failed {
+                facts.push(
+                    settings_status(
+                        self.t("method.files"),
+                        self.t("method.preview_retry"),
+                        chrome,
+                    )
+                    .into_any_element(),
+                );
+            }
             for (key, value) in &desk.preview {
                 facts.push(settings_status(self.t(key), value.clone(), chrome).into_any_element());
             }
@@ -581,4 +596,28 @@ fn methods_action(id: &str) -> String {
         .map(declared_action)
         .unwrap_or("new_input")
         .to_string()
+}
+
+#[cfg(all(test, not(target_family = "wasm")))]
+mod preview_integration {
+    use super::*;
+
+    #[test]
+    fn desktop_preview_invokes_both_methods_and_lists_exact_package_paths() {
+        for (method, file) in [
+            ("pybamm-dfn-chen2020-v1", "run.py"),
+            (
+                "fisher-1936-table3-sepal-length-v1",
+                "evidence/comparison.json",
+            ),
+        ] {
+            let value = invoke(&["preview".into(), "--method".into(), method.into()])
+                .expect("desktop interpreter must produce a preview document");
+            assert_eq!(value["execute"], false);
+            assert!(
+                preview_rows(&value).contains(&("method.included".into(), file.into())),
+                "{value}"
+            );
+        }
+    }
 }

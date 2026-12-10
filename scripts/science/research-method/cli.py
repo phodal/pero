@@ -128,7 +128,7 @@ def reanalyse_fisher(args):
         try:
             export_package(package, attempt, include_pdf)
         except method.Reject as error:
-            return emit({'execute': False, 'ready': False, 'gaps': [{'code': str(error), 'name': 'paper.pdf'}]}, 2)
+            return emit({'execute': False, 'ready': False, 'gaps': [{'code': str(error), 'name': getattr(error, 'artifact', 'package export')}]}, 2)
         completed = subprocess.run(
             [args.python, '-I', '-S', 'verify.py', 'reanalyse'],
             cwd=package, capture_output=True, text=True, check=False)
