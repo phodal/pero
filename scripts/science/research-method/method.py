@@ -5,6 +5,7 @@ attempt. Solvers and domain checkers stay with their owners; this module only
 decides whether a card, a preflight or a package may be treated as ready or PASS.
 The same file is copied into an exported package as verify.py.
 """
+from decimal import Decimal, InvalidOperation
 import hashlib
 import json
 from pathlib import Path
@@ -258,6 +259,50 @@ def _line_hashes(data):
     return [sha256(line) for line in data.splitlines() if line.strip()]
 
 
+def _json_identity(value):
+    """Tag JSON types and normalize numbers exactly, without Decimal context rounding."""
+    if isinstance(value, Decimal):
+        if not value.is_finite():
+            raise ValueError('non-finite JSON number')
+        if not value:
+            return ['number', 0, 0, '0']
+        sign, digits, exponent = value.as_tuple()
+        end = len(digits)
+        while digits[end - 1] == 0:
+            end -= 1
+        return ['number', sign, exponent + len(digits) - end,
+                ''.join(map(str, digits[:end]))]
+    if isinstance(value, list):
+        return ['array', [_json_identity(item) for item in value]]
+    if isinstance(value, dict):
+        return ['object', {key: _json_identity(item) for key, item in value.items()}]
+    return ['literal', value]
+
+
+def _content_hashes(data):
+    """Bytes, lines, and JSON values. Key order and whitespace do not make a new result."""
+    found = set(_line_hashes(data))
+    found.add(sha256(data))
+    pieces = [line.strip() for line in data.splitlines() if line.strip()]
+    whole = data.strip()
+    if isinstance(whole, bytes):
+        whole = whole.decode('utf-8', 'replace')
+    decoded = []
+    for piece in pieces:
+        decoded.append(piece.decode('utf-8', 'replace') if isinstance(piece, bytes) else piece)
+    if whole and whole not in decoded:
+        decoded.append(whole)
+    for piece in decoded:
+        try:
+            value = json.loads(piece, parse_int=Decimal, parse_float=Decimal, parse_constant=Decimal)
+            if isinstance(value, (dict, list)):
+                found.add('json:' + sha256(canonical(_json_identity(value))))
+        except (ValueError, InvalidOperation, RecursionError):
+            # Preserve byte/line matching for malformed or unsupported JSON.
+            continue
+    return found
+
+
 def seal_package(method, package):
     method = _sealed_method(method)
     package = json.loads(canonical(package))
@@ -426,8 +471,7 @@ def _integrity(root):
         if b'-----BEGIN ' in data:
             reasons.append('secret')
         if item['role'] == 'reference':
-            fresh_hashes.extend(_line_hashes(data))
-            fresh_hashes.append(sha256(data))
+            fresh_hashes.extend(_content_hashes(data))
     prior = set(package['prior_output_sha256']) | set(fresh_hashes)
     for item in package['outputs']:
         if not item['fresh']:
@@ -437,8 +481,7 @@ def _integrity(root):
         except Reject:
             reasons.append('missing_file')
             continue
-        produced = set(_line_hashes(data)) | {sha256(data)}
-        if produced & prior:
+        if _content_hashes(data) & prior:
             reasons.append('reused_output')
     export_reasons = []
     if package['license'] == 'unknown':
@@ -463,8 +506,7 @@ def _prior_hashes(root, package):
             data = _read_exact(root, item['path'])
         except Reject:
             continue
-        priors.add(sha256(data))
-        priors.update(_line_hashes(data))
+        priors.update(_content_hashes(data))
     return priors
 
 
@@ -490,7 +532,7 @@ def _rerun_product(root, argv):
         return None
     if not data.strip():
         return None
-    return set(_line_hashes(data)) | {sha256(data)}
+    return _content_hashes(data)
 
 
 def _run_owner(root, argv):

@@ -141,6 +141,58 @@ class MethodPackageTests(unittest.TestCase):
                 self.assertNotEqual(report['verdict'], 'PASS', name)
                 self.assertNotIn(report['scientific'], ('PASS',) if name != 'digest' else ())
 
+    def test_json_reuse_hashes_exact_numbers_and_handles_invalid_input(self):
+        equivalents = [b'{"a":[1, -0.0, 1e400]}', b'{"a":[1.00, 0, 10e399]}']
+        self.assertTrue(method._content_hashes(equivalents[0]) & method._content_hashes(equivalents[1]))
+        for left, right in [
+            (b'{"x":9007199254740992}', b'{"x":9007199254740993.0}'),
+            (b'{"x":0.123456789012345678901}', b'{"x":0.123456789012345678902}'),
+            (b'{"x":1}', b'{"x":"1"}'),
+            (b'{"x":1}', b'["object",{"x":["number",0,0,"1"]}]'),
+        ]:
+            self.assertFalse(method._content_hashes(left) & method._content_hashes(right))
+        invalid = b'{"x":NaN}'
+        self.assertEqual(method._content_hashes(invalid), {method.sha256(invalid)})
+
+    def test_reserialized_json_is_reused_output(self):
+        reference = b'{"b": 1, "a": 2}\n'
+        rewritten = b'{\n  "a": 2,\n  "b": 1\n}\n'
+        changed = b'{"a": 3, "b": 1}\n'
+        sealed = card()
+        with tempfile.TemporaryDirectory() as tmp:
+            same = Path(tmp) / 'same'
+            body, blobs = package_body(sealed)
+            body['outputs'][0]['sha256'] = method.sha256(rewritten)
+            blobs['result.txt'] = ('included', rewritten)
+            blobs['reference.txt'] = ('reference', reference)
+            method.build_package(same, sealed, body, blobs)
+            report = method.verify_directory(same)
+            self.assertIn('reused_output', report['reasons'])
+            self.assertNotEqual(report['verdict'], 'PASS')
+
+            other = Path(tmp) / 'other'
+            body, blobs = package_body(sealed)
+            body['outputs'][0]['sha256'] = method.sha256(changed)
+            blobs['result.txt'] = ('included', changed)
+            blobs['reference.txt'] = ('reference', reference)
+            method.build_package(other, sealed, body, blobs)
+            self.assertEqual(method.verify_directory(other)['verdict'], 'PASS')
+
+            rewrite = (
+                'import json, pathlib, sys\n'
+                'value = json.loads(pathlib.Path("reference.txt").read_text())\n'
+                'pathlib.Path(sys.argv[1]).write_text(json.dumps(value, indent=2) + "\\n")\n'
+            ).encode()
+            rerun_root = Path(tmp) / 'rerun'
+            rerun_card = card(rewrite)
+            body, blobs = package_body(rerun_card)
+            blobs['reference.txt'] = ('reference', reference)
+            blobs['rerun.py'] = ('included', rewrite)
+            method.build_package(rerun_root, rerun_card, body, blobs)
+            rerun = method.verify_directory(rerun_root, 'rerun')
+            self.assertIn('reused_output', rerun['reasons'])
+            self.assertNotEqual(rerun['verdict'], 'PASS')
+
     def test_rerun_that_copies_reference_bytes_is_not_pass(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / 'pkg'

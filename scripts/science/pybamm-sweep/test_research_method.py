@@ -31,6 +31,10 @@ class PyBaMMMethodTests(unittest.TestCase):
         self.assertFalse(missing['execute'])
         self.assertIn('environment_missing', [gap['code'] for gap in missing['gaps']])
         self.assertFalse(Path('/tmp/pero-316-not-created.jsonl').exists())
+        roles = {item['path']: item['role'] for item in research_method.describe()}
+        self.assertEqual(roles['reference.jsonl'], 'reference')
+        self.assertEqual(roles['results.jsonl'], 'included')
+        self.assertNotIn('reference_only', roles.values())
 
     def test_copied_reference_is_not_a_fresh_pass(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -45,6 +49,21 @@ class PyBaMMMethodTests(unittest.TestCase):
             self.assertEqual(report['license'], 'unknown')
             self.assertNotEqual(report['export'], 'PASS')
 
+    def test_reserialized_reference_line_is_not_fresh(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            original = (ROOT / 'reference.jsonl').read_bytes().splitlines()[0]
+            source = json.loads(original)
+            rewritten = json.dumps(source, sort_keys=True, separators=(', ', ': ')).encode() + b'\n'
+            self.assertNotEqual(rewritten, original if original.endswith(b'\n') else original + b'\n')
+            copied = Path(tmp) / 'copied.jsonl'
+            copied.write_bytes(rewritten)
+            experiment = source['experiment']['id']
+            root = Path(tmp) / 'pkg'
+            research_method.export_package(root, copied, ROOT / 'reference.jsonl', [experiment], experiment)
+            report = research_method.shared.verify_directory(root)
+            self.assertIn('reused_output', report['reasons'])
+            self.assertNotEqual(report['verdict'], 'PASS')
+
     def test_cli_preflight_does_not_execute(self):
         cli = ROOT.parent / 'research-method' / 'cli.py'
         completed = subprocess.run([sys.executable, str(cli), 'preflight', '--method', 'pybamm-dfn-chen2020-v1',
@@ -54,6 +73,15 @@ class PyBaMMMethodTests(unittest.TestCase):
         self.assertFalse(value['execute'])
         self.assertFalse(value['ready'])
         self.assertNotEqual(completed.returncode, 0)
+        shown = subprocess.run([sys.executable, str(cli), 'preview', '--method', 'pybamm-dfn-chen2020-v1'],
+                               capture_output=True, text=True, check=False)
+        preview = json.loads(shown.stdout)
+        self.assertFalse(preview['execute'])
+        self.assertEqual(preview['license'], 'unknown')
+        self.assertEqual(preview['export'], 'FAIL')
+        self.assertEqual(preview['reference'], ['reference.jsonl'])
+        self.assertEqual(preview['reference_only'], [])
+        self.assertEqual(shown.returncode, 0)
 
     def test_a_missing_experiment_is_not_a_passing_check(self):
         with tempfile.TemporaryDirectory() as tmp:
