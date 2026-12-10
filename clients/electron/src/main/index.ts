@@ -705,10 +705,10 @@ app.whenReady().then(async () => {
       });return;
     }
     if (method === 'shared_project_dataset_impacts') {
-      const { request_id, request } = command as { request_id?: unknown; request?: unknown };
-      if (typeof request_id !== 'string' || !request_id || request_id.length > 128 || JSON.stringify(command).length > 4096)
+      const { request_id, request, run, notebook } = command as { request_id?: unknown; request?: unknown; run?: unknown; notebook?: unknown };
+      if (typeof request_id !== 'string' || !request_id || request_id.length > 128 || JSON.stringify(command).length > 65536)
         throw new Error('Invalid shared Project dataset impact request');
-      const data = await remote.sharedDatasetImpacts(request, (command as { run?: unknown }).run)
+      const data = await remote.sharedDatasetImpacts(request, run, notebook)
         .then(value => ({ ok: true, value }), (error: unknown) => {
           const status = error instanceof RemoteRequestError ? error.status ?? 0 : 0;
           const failure = status === 401 || status === 403 ? 'denied'

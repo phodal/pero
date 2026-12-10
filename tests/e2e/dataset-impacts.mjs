@@ -62,6 +62,36 @@ try {
   });
   await mkdir(output, { recursive: true });
   await page.screenshot({path: join(output, 'original-run.png')});
+  if (expected.Finding) {
+    const findings = async () => (await snapshot()).projectDatasetImpact?.notebook?.page;
+    await click('dataset-impact:notebook:0');
+    await expect.poll(async () => (await findings())?.findings?.[0], {timeout: 30000}).toMatchObject({
+      id: expected.Finding.findingId, revision: expected.Finding.revision, claim: expected.Finding.claim,
+      title: 'Original notebook',
+    });
+    await click('dataset-finding:review:0');
+    await click('dataset-finding:reason');
+    await page.keyboard.type('Desktop readback of the original Finding.');
+    await click('dataset-finding:reviewed');
+    await expect.poll(async () => (await findings())?.findings?.[0]?.reviews?.[0], {timeout: 30000})
+      .toMatchObject({decision: 'reviewed', reason: 'Desktop readback of the original Finding.'});
+    await click('dataset-impact:notebook:0');
+    await click('dataset-impact:notebook:0');
+    await expect.poll(async () => (await findings())?.findings?.[0]?.reviews?.length, {timeout: 30000}).toBe(2);
+    await page.screenshot({path: join(output, 'notebook-review.png')});
+    await click('dataset-finding:add');
+    await click('dataset-finding:claim');
+    await page.keyboard.type('Another observation from the frozen analysis.');
+    await click('dataset-finding:limitations');
+    await page.keyboard.type('A claim, not a verification verdict.');
+    await click('dataset-finding:save');
+    await expect.poll(async () => (await findings())?.findings?.[1], {timeout: 30000}).toMatchObject({
+      revision: 4, claim: 'Another observation from the frozen analysis.',
+      limitations: 'A claim, not a verification verdict.', reviews: [],
+    });
+    expect((await findings()).findings[0].reviews).toHaveLength(2);
+    await click('dataset-impact:notebook:0');
+  }
   const setRefresh = async status => {
     const temp = refreshFault + '.next';
     await writeFile(temp, status);

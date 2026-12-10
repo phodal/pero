@@ -69,6 +69,31 @@ Notebook findings, transitive paths or decisions. Disabling the binding pauses
 future starts. Authorized Project members can still read existing impact
 notices; the dispatch switch does not change read access.
 
+## Pinned Notebook Finding and impact review
+
+If the control plane has an existing shared Notebook binding for the Project,
+open **Notebook Findings** on the version-impact row. It shows original saved
+claims and revision numbers for Findings explicitly saved from that registered
+analysis Run. Opening the panel never creates a Finding. **Add Finding from
+this Run** requires an explicit claim and uses the existing Notebook owner's
+revision check; it does not treat an execution success as scientific validation.
+
+**Review Finding** records a human decision and reason scoped to the pinned
+Finding revision and this old→new version pair. Later Notebook edits, replays
+and another successor do not overwrite or inherit the earlier decision. These
+actions never launch an analysis. No Notebook binding or unreadable evidence
+is not a verified empty result. This path does not scan arbitrary local entries,
+import existing unrelated Findings, infer transitive effects, or expose a
+separate shared Notebook editing surface.
+
+The Project API accepts a `datasetRun` citation (dataset, version and exact Run
+tuple) through the existing Notebook Findings save endpoint. The control plane
+derives and checks the original Run and dataset digest before the Notebook owner
+can save it. `POST /api/client/v1/projects/{project}/dataset-finding-impact`
+lists one notice's pinned Findings using `dataset` and the successor `version`.
+An optional review includes the expected entry, Finding ID/revision, request
+ID, decision and reason. Authentication supplies the reviewer identity.
+
 ## Acceptance
 
 Run the PostgreSQL integration with a real Rust Worker executable and Python
@@ -85,6 +110,9 @@ With the Electron Workbench built, set `PERO_TEST_DATASET_IMPACT_DESKTOP=1`
 for the same test to open the shared Project as a reader before publishing
 v2. The notice must appear without re-opening the view or clicking Refresh,
 and Original Run must load the completed v1 attempt and both exact version
-pins after a newer generation of the same Task has been dispatched. The test
+pins after a newer generation of the same Task has been dispatched. Set
+`PERO_TEST_DATASET_NOTEBOOK=1` to start the real local Notebook owner with
+temporary SQLite, save a Finding, replace the current revision, and check that
+Desktop still opens and reviews the historical claim. The test
 also checks that a 503 keeps the open Run marked stale, a subsequent successful
 refresh clears that warning, and a 403 clears the previously visible content.

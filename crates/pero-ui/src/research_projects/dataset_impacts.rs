@@ -1,5 +1,7 @@
 //! Read-only impact from the shared control plane. The project never marks
 //! an old result as failed or starts a new attempt simply by opening this view.
+mod notebook;
+
 use crate::{app::Workbench, projects::ProjectTab, workspace::WorkbenchPage};
 use gpui_kit::{component::Disableable, prelude::*, *};
 use pero_contracts::{HostEvent, project_source::SharedWebSourceTarget};
@@ -19,6 +21,7 @@ pub(super) struct DatasetImpactView {
     stale: bool,
     run_request: Option<(String, DatasetRunRef)>,
     run: Option<HistoricalRun>,
+    notebook: Option<notebook::NotebookImpact>,
 }
 
 impl DatasetImpactView {
@@ -27,6 +30,7 @@ impl DatasetImpactView {
         self.unavailable = true;
         self.stale = false;
         self.clear_selection();
+        self.notebook = None;
     }
 
     fn clear_selection(&mut self) {
@@ -209,6 +213,9 @@ impl Workbench {
         if event.kind != "project_dataset_impacts_result" {
             return false;
         }
+        if self.receive_impact_notebook(event, cx) {
+            return true;
+        }
         let current = self.shared_web_source_target(cx);
         let view = &mut self.research.dataset_impacts;
         if view
@@ -285,7 +292,7 @@ impl Workbench {
         if target.is_none() || view.target != target {
             return serde_json::Value::Null;
         }
-        json!({"page":view.page,"selected":view.selected,"unavailable":view.unavailable,"stale":view.stale,"pending":view.pending.is_some(),"run":view.run,"runPending":view.run_request.is_some()})
+        json!({"page":view.page,"selected":view.selected,"unavailable":view.unavailable,"stale":view.stale,"pending":view.pending.is_some(),"run":view.run,"runPending":view.run_request.is_some(),"notebook":self.impact_notebook_snapshot()})
     }
 
     pub(super) fn project_dataset_impacts(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -364,6 +371,7 @@ impl Workbench {
                 let key = (item.dataset.clone(), item.to.version.clone());
                 let expanded = view.selected.as_ref() == Some(&key);
                 let pin = item.affected_run.clone();
+                let notebook_key = key.clone();
                 let inspect = action_button(
                     ("dataset-original-run", index),
                     self.t("research.impact.original"),
@@ -395,8 +403,33 @@ impl Workbench {
                                 item.dataset, item.from.version, item.to.version
                             ))
                             .child(pero_theme::badge(self.t("research.impact.review"), chrome))
-                            .child(inspect),
+                            .child(inspect)
+                            .child(
+                                action_button(
+                                    ("dataset-impact-notebook", index),
+                                    self.t("research.impact.notebook"),
+                                    ActionKind::Ghost,
+                                    chrome,
+                                    cx,
+                                )
+                                .relative()
+                                .child(
+                                    self.view_bounds
+                                        .projects
+                                        .probe(format!("dataset-impact:notebook:{index}")),
+                                )
+                                .on_click(cx.listener(
+                                    move |this, _, window, cx| {
+                                        this.toggle_impact_notebook(
+                                            notebook_key.clone(),
+                                            window,
+                                            cx,
+                                        );
+                                    },
+                                )),
+                            ),
                     )
+                    .child(self.impact_notebook_panel(item, cx))
                     .when(expanded, |el| {
                         let receipt =
                             serde_json::to_string_pretty(item).expect("serializable impact");
