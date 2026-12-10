@@ -751,3 +751,172 @@ impl Render for RunDesktop {
             .into_any_element()
     }
 }
+
+#[cfg(feature = "native-probe")]
+pub(crate) fn probe_resource_desktops(
+    root: &Entity<Workbench>,
+    origin: &str,
+    window: &mut Window,
+    cx: &mut App,
+) -> anyhow::Result<()> {
+    use anyhow::{Context as _, ensure};
+    let invitation = reqwest::Url::parse(origin)?;
+    ensure!(
+        invitation.scheme() == "http" && invitation.host_str() == Some("127.0.0.1"),
+        "Desktop resource probe requires a loopback fixture"
+    );
+    let fixture = |suffix: &str| {
+        let task = format!("task-{suffix}");
+        let run = format!("run-{suffix}");
+        json!({"task_id":task,"detail":{
+            "task":{"id":task,"current_run_id":run},
+            "run":{"id":run,"status":"running","desktop_profile":"blender"}}})
+    };
+    crate::native_desktop_chooser::install(root, cx);
+    root.update(cx, |root, cx| {
+        root.navigate(WorkbenchPage::Conversation, cx);
+        let chat = root.chat.clone();
+        let first = chat.read(cx).chats.len();
+        chat.update(cx, |chat, cx| {
+            for id in ["desktop-probe-a", "desktop-probe-b"] {
+                chat.chats.push(pero_chat_ui::Conversation::new(
+                    id.into(),
+                    "fixture".into(),
+                    id.into(),
+                ));
+            }
+            chat.focus_chat(Some(first), cx);
+            chat.open_desktop_pane(cx);
+        });
+        root.remote.data = json!({"configured":true,"identity":{"role":"operator"}});
+        let connect = |root: &mut Workbench,
+                       suffix: &str,
+                       window: &mut Window,
+                       cx: &mut Context<Workbench>| {
+            root.remote.data["watched_desktop"] = fixture(suffix);
+            root.open_run_desktop_target(
+                RunDesktopTarget {
+                    task_id: format!("task-{suffix}"),
+                    run_id: format!("run-{suffix}"),
+                },
+                cx,
+            );
+            root.sync_run_desktop(false, cx);
+            let run = root
+                .remote
+                .run_desktop
+                .view
+                .clone()
+                .context("Desktop did not mount")?;
+            let request = format!("request-{suffix}");
+            run.update(cx, |run, _| run.request = Some(request.clone()));
+            root.accept_run_desktop(
+                &json!({
+                    "run_id":format!("run-{suffix}"),"request_id":request,
+                    "action":"remote_desktop_open","mode":"watch",
+                    "result":{"invitation":format!("{}#{suffix}",invitation)}
+                }),
+                window,
+                cx,
+            );
+            let page = run
+                .read(cx)
+                .view
+                .clone()
+                .context("No native Desktop WebView")?;
+            // The hidden probe window does not paint, so expose the native child
+            // explicitly before exercising real hide and retention transitions.
+            page.update(cx, |page, _| page.show());
+            Ok::<_, anyhow::Error>((run.downgrade(), page.downgrade()))
+        };
+        let (run_a, page_a) = connect(root, "a", window, cx)?;
+        chat.update(cx, |chat, cx| {
+            chat.focus_chat(Some(first + 1), cx);
+            chat.open_desktop_pane(cx);
+        });
+        root.sync_run_desktop(false, cx);
+        ensure!(
+            root.remote.run_desktop.attached.is_none(),
+            "The second conversation inherited the first attachment"
+        );
+        ensure!(
+            !page_a
+                .upgrade()
+                .context("Switch released A")?
+                .read(cx)
+                .visible(),
+            "Inactive A is still visible"
+        );
+        let (run_b, page_b) = connect(root, "b", window, cx)?;
+        ensure!(
+            run_a != run_b && page_a != page_b,
+            "Conversations shared their native Desktop"
+        );
+
+        chat.update(cx, |chat, cx| chat.focus_chat(Some(first), cx));
+        root.remote.data["watched_desktop"] = fixture("a");
+        root.sync_run_desktop(false, cx);
+        let active = root
+            .remote
+            .run_desktop
+            .view
+            .as_ref()
+            .context("A did not resume")?;
+        ensure!(
+            active.downgrade() == run_a
+                && active
+                    .read(cx)
+                    .view
+                    .as_ref()
+                    .is_some_and(|page| page.downgrade() == page_a),
+            "Returning to A replaced its native WebView"
+        );
+        ensure!(
+            !page_b
+                .upgrade()
+                .context("Switch released B")?
+                .read(cx)
+                .visible(),
+            "Inactive B is still visible"
+        );
+
+        page_a
+            .upgrade()
+            .context("Returning to A released its WebView")?
+            .update(cx, |page, _| page.show());
+        chat.update(cx, |chat, cx| chat.close_resource_pane(cx));
+        root.sync_run_desktop(false, cx);
+        ensure!(
+            !page_a
+                .upgrade()
+                .context("Collapse released A")?
+                .read(cx)
+                .visible()
+                && root.remote.run_desktop.attached.is_none(),
+            "Collapsed A remained visible"
+        );
+        chat.update(cx, |chat, cx| chat.delete_chat(first + 1, cx));
+        root.sync_run_desktop(false, cx);
+        // GPUI defers handle destruction to the end of its update. Check
+        // ownership and the release of the WebView, not weak-handle collection.
+        ensure!(
+            root.remote.run_desktop.parked.len() == 1
+                && run_b
+                    .upgrade()
+                    .is_none_or(|run| run.read(cx).view.is_none()),
+            "Deleted B kept its native surface"
+        );
+        ensure!(page_a.upgrade().is_some(), "Deleting B released A");
+
+        chat.update(cx, |chat, cx| chat.delete_chat(first, cx));
+        root.sync_run_desktop(false, cx);
+        ensure!(
+            root.remote.run_desktop.parked.is_empty()
+                && run_a
+                    .upgrade()
+                    .is_none_or(|run| run.read(cx).view.is_none()),
+            "Deleted A kept its native surface"
+        );
+        Ok(())
+    })
+}

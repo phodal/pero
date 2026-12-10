@@ -282,6 +282,16 @@ impl Probe {
                         .any(|source| source.view.read(cx).visible(cx))
                         .then(|| "Covered native Web view remained visible".into())
                 });
+                #[cfg(target_os = "macos")]
+                let error = error.or_else(|| {
+                    reqwest::Url::parse(&self.uri)
+                        .map_err(anyhow::Error::from)
+                        .and_then(|uri| {
+                            let origin = format!("{}/", uri.origin().ascii_serialization());
+                            crate::native_run_desktop::probe_resource_desktops(&self.root, &origin, window, cx)
+                        })
+                        .err().map(|error| error.to_string())
+                });
                 self.finish(error, window, cx);
             }
             _ => {}
@@ -308,7 +318,8 @@ impl Probe {
             && self.root.read(cx).web_documents.is_empty();
         let success = error.is_none() && !active && released;
         self.passed.set(success);
-        let receipt = serde_json::json!({"passed":success,"error":error,"window_active":active,"released":released,"checks":["actual Wry page DOM","no Host bridge","retained native page and form","native back and forward","inactive and covered native views hidden","source and native handle teardown"],"visual_acceptance":false});
+        let receipt = serde_json::json!({"passed":success,"error":error,"window_active":active,"released":released,"checks":["actual Wry page DOM","no Host bridge","retained native page and form","native back and forward","inactive and covered native views hidden","source and native handle teardown"],"visual_acceptance":false,
+            "conversation_desktop_loopback": cfg!(target_os = "macos").then_some(success)});
         let _ = std::fs::write(&self.receipt, serde_json::to_vec_pretty(&receipt).unwrap());
         cx.quit();
     }

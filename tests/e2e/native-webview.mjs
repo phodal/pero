@@ -30,5 +30,6 @@ try {
   await writeFile(resolve(out,'result.json'),JSON.stringify(value,null,2));
   assert.equal(exit.code,0,'Native process failed during teardown');
   assert.equal(value.passed,true,JSON.stringify(value));assert.equal(value.window_active,false);assert.equal(value.released,true);
+  if (process.platform === 'darwin') assert.equal(value.conversation_desktop_loopback, true, 'Mac Desktop resources did not pass the loopback lifecycle checks');
   console.log('Native Wry passed: page DOM, authority, retention, history and teardown in a hidden GPUI workspace.');
 } finally {clearTimeout(timer);child.kill();await new Promise(done=>server.close(done));}
