@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -185,7 +186,7 @@ func TestDatasetArrivalStartsSharedAnalysis(t *testing.T) {
 		if os.Getenv("PERO_TEST_DATASET_WORKER") == "" {
 			t.Fatal("Desktop historical Run acceptance requires PERO_TEST_DATASET_WORKER")
 		}
-		verifyDesktop = openDatasetImpactDesktop(t, server.URL, reader, refreshFault)
+		verifyDesktop = openDatasetImpactDesktop(t, server.URL, reader, refreshFault, 0)
 	}
 	secondReceipt := parse[store.DatasetAnalysisReceipt](t, publish(publisher, "public", edge, 200))
 	if secondReceipt.Run == nil || *secondReceipt.Run == *firstReceipt.Run {
@@ -305,27 +306,92 @@ func TestDatasetArrivalStartsSharedAnalysis(t *testing.T) {
 	if got := impacts(); len(got.Notices) != 1 || got.Notices[0].AffectedRun != view.Notices[0].AffectedRun || got.Notices[0].PublishedAt != view.Notices[0].PublishedAt {
 		t.Fatalf("re-enabled binding lost or rewrote history: %+v", got)
 	}
-	if finding != nil {
-		next.Supersedes = edge.Supersedes
-	}
+	next.Supersedes = &store.DatasetVersionPin{Version: second.Version, SHA256: second.SHA256}
 	publish(publisher, "public", next, 200)
-	if finding != nil {
-		scope := func(version store.DatasetVersion) []byte {
-			return request(t, server, "POST", "/api/client/v1/projects/lab/dataset-finding-impact", reader,
-				map[string]any{"dataset": "public", "version": version}, "", 200)
+	publish(publisher, "public", next, 200)
+	cycle := first
+	cycle.Supersedes = &store.DatasetVersionPin{Version: next.Version, SHA256: next.SHA256}
+	publish(publisher, "public", cycle, 409) // The oldest publication cannot be rewritten.
+	const lineageRoute = "/api/client/v1/projects/lab/dataset-impacts?lineage=1"
+	request(t, server, "GET", lineageRoute, outsider, nil, "", 404)
+	paths := parse[store.DatasetImpacts](t, request(t, server, "GET", lineageRoute, reader, nil, "", 200)).Notices
+	if len(paths) != 3 || len(impacts().Notices) != 2 {
+		t.Fatalf("Expected two direct edges and exactly one extra ancestor edge: %+v", paths)
+	}
+	var ancestor store.DatasetImpact
+	for _, path := range paths {
+		if path.To.Version == next.Version && path.From.Version == first.Version {
+			ancestor = path
 		}
-		if old := string(scope(second.Version)); !strings.Contains(old, "Checked the original version and exact digest.") {
+	}
+	if ancestor.From != *edge.Supersedes || ancestor.To.SHA256 != next.SHA256 ||
+		ancestor.AffectedRun != *firstReceipt.Run || !slices.Equal(ancestor.Lineage, []string{string(second.Version)}) ||
+		ancestor.LineageLimited {
+		t.Fatalf("Transitive notice did not preserve the original Run or its exact version path: %+v", ancestor)
+	}
+	const findingRoute = "/api/client/v1/projects/lab/dataset-finding-impact"
+	// v3 has similar data, but is not a member of the v1 → v2 → v4 lineage.
+	request(t, server, "POST", findingRoute, reader,
+		map[string]any{"dataset": "public", "version": next.Version, "sourceVersion": corrupt.Version}, "", 404)
+	if finding != nil {
+		scope := func(version, source store.DatasetVersion) map[string]any {
+			result := map[string]any{"dataset": "public", "version": version}
+			if source != "" {
+				result["sourceVersion"] = source
+			}
+			return result
+		}
+		read := func(input map[string]any) string {
+			return string(request(t, server, "POST", findingRoute, reader, input, "", 200))
+		}
+		if old := read(scope(second.Version, "")); !strings.Contains(old, "Checked the original version and exact digest.") {
 			t.Fatalf("lost historical decision after changing public origin: %s", old)
 		}
-		if latest := string(scope(next.Version)); !strings.Contains(latest, finding.Finding) ||
+		if direct := read(scope(next.Version, "")); strings.Contains(direct, finding.Finding) {
+			t.Fatalf("direct version inherited an unrelated source: %s", direct)
+		}
+		if latest := read(scope(next.Version, first.Version)); !strings.Contains(latest, finding.Finding) ||
 			!strings.Contains(latest, `"reviews":[]`) {
-			t.Fatalf("separate supersession inherited a previous decision: %s", latest)
+			t.Fatalf("ancestor Finding was lost or inherited a previous decision: %s", latest)
+		}
+		if verifyDesktop != nil {
+			openDatasetImpactDesktop(t, server.URL, reader, refreshFault, len(paths))(struct {
+				store.DatasetImpact
+				Finding *notebookImpactFixture
+			}{ancestor, finding})
 		}
 	}
+	// A long path is explicitly incomplete, not a guessed match to an older
+	// result. Repeat the same bytes to prove the traversal uses version IDs.
+	var extension []store.DatasetVersionArrival
+	last := next
+	for i := 5; i <= 11; i++ {
+		arrival := store.DatasetVersionArrival{
+			Version: store.DatasetVersion(fmt.Sprintf("v%d", i)), SHA256: next.SHA256,
+			Supersedes: &store.DatasetVersionPin{Version: last.Version, SHA256: last.SHA256},
+		}
+		placements = append(placements, store.DatasetPlacement{
+			Version: arrival.Version, SHA256: arrival.SHA256, WorkerID: resident.Worker.ID, WorkspaceKey: binding.WorkspaceKey,
+		})
+		extension = append(extension, arrival)
+		last = arrival
+	}
+	request(t, server, "PUT", "/api/v1/projects/lab/compute-policy", operator,
+		store.ProjectComputePolicy{Quota: &quota, Datasets: placements}, "", 204)
+	for _, arrival := range extension {
+		publish(publisher, "public", arrival, 200)
+	}
+	bounded := parse[store.DatasetImpacts](t, request(t, server, "GET", lineageRoute, reader, nil, "", 200)).Notices
+	forLatest := slices.DeleteFunc(bounded, func(path store.DatasetImpact) bool { return path.To.Version != last.Version })
+	if len(forLatest) != 8 || forLatest[7].From.Version != second.Version || !forLatest[7].LineageLimited {
+		t.Fatalf("bounded history should stop and report the limit: %+v", forLatest)
+	}
+	request(t, server, "POST", findingRoute, reader,
+		map[string]any{"dataset": "public", "version": last.Version, "sourceVersion": first.Version}, "", 404)
 }
 
 // Open Electron against the same running API before publishing the successor.
-func openDatasetImpactDesktop(t *testing.T, origin, reader, refreshFault string) func(any) {
+func openDatasetImpactDesktop(t *testing.T, origin, reader, refreshFault string, initialNotices int) func(any) {
 	t.Helper()
 	ready := filepath.Join(t.TempDir(), "overview-ready")
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
@@ -333,7 +399,8 @@ func openDatasetImpactDesktop(t *testing.T, origin, reader, refreshFault string)
 	cmd := exec.CommandContext(ctx, "node", "../../../tests/e2e/dataset-impacts.mjs")
 	cmd.Env = append(os.Environ(), "PERO_DATASET_IMPACT_TEST_ORIGIN="+origin,
 		"PERO_DATASET_IMPACT_TEST_READER="+reader, "PERO_DATASET_IMPACT_TEST_READY="+ready,
-		"PERO_DATASET_IMPACT_TEST_REFRESH_FAULT="+refreshFault)
+		"PERO_DATASET_IMPACT_TEST_REFRESH_FAULT="+refreshFault,
+		fmt.Sprintf("PERO_DATASET_IMPACT_TEST_INITIAL_NOTICES=%d", initialNotices))
 	var log bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &log, &log
 	input, err := cmd.StdinPipe()

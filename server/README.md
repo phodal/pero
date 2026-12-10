@@ -198,6 +198,21 @@ quota, number already active and dataset version if applicable. Changes to the
 policy affect new claims; the stored admission remains available to Project
 readers after the Run ends.
 
+For an explicitly superseding dataset publication, Project Overview requests
+`GET /api/client/v1/projects/{project}/dataset-impacts?lineage=1`. The control
+plane follows up to eight recorded predecessor links within the same project and
+dataset and returns up to 50 affected Run references. A transitive notice includes
+the intermediate version IDs in `lineage`. A path that reaches the depth limit
+with an older predecessor sets `lineage_limited`; missing links are not inferred.
+Without the query parameter only the immediate predecessor is reported.
+
+The Notebook impact endpoint accepts an optional `sourceVersion` for the exact
+ancestor. The control plane re-resolves this path before forwarding the original
+Run pin to Notebook. Reviews apply to the specific changed version and pinned
+Finding, not to all descendants. This read path neither edits prior results nor
+dispatches new analyses. It is not a general dependency graph or an index of
+unlinked Notebook or paper claims.
+
 Exact Run routes resolve `task_id`, `run_id`, and positive `generation` together.
 Observation requires project access. Cancellation accepts `{}` and requires the
 existing Task claim. The response describes that Run even if the Task has moved
