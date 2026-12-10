@@ -16,6 +16,7 @@ from agent_read import AgentRead
 from document import MAX_DOCUMENT_BYTES, NotebookDocument, fields, integer
 from operations import apply_operations, parse_operations
 from project_note import ProjectNote
+import dataset_findings
 from shared_finding import SharedFinding
 from store import EntryStore, MissingEntry, RevisionConflict, StoredDocumentError
 from templates import TemplateStore, TemplateDefinition, MissingTemplate
@@ -54,6 +55,7 @@ def invalid_constant(_value):
 
 
 def handler(store, secret):
+    dataset_findings.register(store)
     token = secret.encode()
     templates, saved_searches = TemplateStore(store), SavedSearchStore(store)
     reviews = ReviewStore(store)
@@ -189,6 +191,14 @@ def handler(store, secret):
                 identity = entry_id(data['id'])
                 note = ProjectNote.parse(data['draft'], data['source'])
                 return self.reply(200, store.create(note.document(), identity=identity).wire(summary=True))
+            if self.path == '/internal/research-dataset-impact-findings':
+                if self.headers.get('X-Pero-Research-Internal') != '1':
+                    return self.error(403, 'forbidden', 'A project owner binding is required')
+                data = self.body()
+                identity = entry_id(data.get('entryId') if isinstance(data, dict) else None)
+                if 'review' in data:
+                    return self.reply(200, dataset_findings.review(store, identity, data))
+                return self.reply(200, dataset_findings.inspect(store, identity, data))
             if self.path == '/internal/research-notebook-finding':
                 if self.headers.get('X-Pero-Research-Internal') != '1':
                     return self.error(403, 'forbidden', 'A project owner binding is required')

@@ -5,13 +5,14 @@ import json
 import re
 from uuid import UUID
 
+from dataset_findings import KIND as DATASET_RUN, index_finding
 from document import fields, integer, string
 from operations import AddEvidence, AddExperiment, AddFinding, apply_operations
 from scientific_block import accept_reference
 from store import RevisionConflict
 
 PINNED = re.compile('[a-f0-9]{64}')
-EVIDENCE_KINDS = {'run-artifact-file', 'campaign-evidence'}
+EVIDENCE_KINDS = {'run-artifact-file', 'campaign-evidence', DATASET_RUN}
 
 
 def _key(actor, request, salt=''):
@@ -51,8 +52,9 @@ class SharedFinding:
             experiment = accept_reference('experiment')({'blockId': experiment_id}, body['label'], body['source'])
             _pinned(experiment['source'], {'campaign-attempt'})
             cited = [experiment_id, evidence_id]
-        finding = AddFinding('finding-' + key[32:], string(data['claim'], 'claim', required=True),
-                             string(data['limitations'], 'limitations'), cited)
+        limit = 4000 if evidence['source']['kind'] == DATASET_RUN else 32768
+        finding = AddFinding('finding-' + key[32:], string(data['claim'], 'claim', limit, required=True),
+                             string(data['limitations'], 'limitations', limit), cited)
         return cls(integer(data['baseRevision'], 'base revision'), evidence_id, finding, evidence, experiment)
 
     def apply(self, document):
@@ -64,7 +66,14 @@ class SharedFinding:
 
     def save(self, store, entry_id):
         try:
-            entry = store.commit(entry_id, self.base_revision, self.apply)
+            source = self.evidence['source']
+            if source['kind'] == DATASET_RUN:
+                def record(connection, entry):
+                    index_finding(connection, entry, source, self.finding.identity, self.evidence_id)
+
+                entry, _ = store.commit(entry_id, self.base_revision, self.apply, record=record)
+            else:
+                entry = store.commit(entry_id, self.base_revision, self.apply)
         except RevisionConflict as conflict:
             if conflict.current_revision <= self.base_revision:
                 raise

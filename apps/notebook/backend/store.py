@@ -139,7 +139,7 @@ class EntryStore:
                 'ai_proposal_workspace', 'ai_proposal_archive', 'notebook_comment_threads', 'notebook_local_tasks',
                 'notebook_review_records', 'notebook_review_activity', 'notebook_review_requests',
                 'notebook_workflow_configs', 'notebook_workflow_runs', 'notebook_review_batches',
-                'notebook_publication_builds',
+                'notebook_publication_builds', 'notebook_dataset_findings', 'notebook_dataset_impact_reviews',
             ):
                 if connection.execute(
                     "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)
