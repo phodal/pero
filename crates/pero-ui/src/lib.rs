@@ -125,6 +125,8 @@ mod native_browser_sidebar;
 mod native_browser_probe;
 #[cfg(all(feature="native-probe",not(target_family="wasm")))]
 mod native_web_probe;
+#[cfg(all(feature = "native-probe", target_os = "macos"))]
+mod native_web_composition_probe;
 #[cfg(all(feature = "native", not(target_family = "wasm")))]
 mod native_cloud;
 #[cfg(all(feature = "native", target_os = "macos"))]
