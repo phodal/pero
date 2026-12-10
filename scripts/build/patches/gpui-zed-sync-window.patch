@@ -1,0 +1,12 @@
+diff --git a/crates/gpui/src/app.rs b/crates/gpui/src/app.rs
+index c662bc9..1c81d7b 100644
+--- a/crates/gpui/src/app.rs
++++ b/crates/gpui/src/app.rs
+@@ -1786,4 +1786,6 @@ impl App {
+-    pub(crate) fn open_window_sync<V: 'static + Render>(
++    /// Opens a window during the synchronous startup callback.
++    #[doc(hidden)]
++    pub fn open_window_sync<V: 'static + Render>(
+         &mut self,
+         options: crate::WindowOptions,
+         build_root_view: impl FnOnce(&mut Window, &mut App) -> Entity<V>,

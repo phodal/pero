@@ -1,0 +1,92 @@
+// Build the official engine on a pinned, disposable checkout. Keep the source
+// repository immutable and make the browser/native paths use the same GPUI.
+import { createHash } from 'node:crypto';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, resolve } from 'node:path';
+import { root } from './paths.mjs';
+import { run } from './run.mjs';
+
+export const zedRevision = 'a55e0b3cd20187632ed5da6f0bcc558eb2245e45';
+const patchRoot = resolve(root, 'scripts/build/patches');
+const patches = ['gpui-zed-sync-window.patch', 'gpui-pre-web-0.3.14-ime.patch'];
+const kitPatch = 'gpui-kit-0.11.0-zed-adapter.patch';
+const conduit = ['rs', 'js'].map(ext => `gpui-pre-web-input-conduit.${ext}`);
+const patchText = name => readFileSync(resolve(patchRoot, name), 'utf8').replaceAll('\r\n', '\n');
+const digest = createHash('sha256');
+digest.update(zedRevision);
+for (const name of [...patches, ...conduit, kitPatch]) digest.update(patchText(name));
+const deps = resolve(root, process.env.CARGO_TARGET_DIR || 'target', 'patched-dependencies');
+export const zed = resolve(deps, `gpui-zed-${digest.digest('hex').slice(0, 16)}`);
+
+export async function prepareZed() {
+  if (existsSync(resolve(zed, '.pero-engine-ready'))) return;
+  mkdirSync(deps, { recursive: true });
+  const staging = `${zed}.staging-${process.pid}`;
+  try {
+    await run('bash', [resolve(root, 'scripts/ci/checkout-public-pin.sh'), staging,
+      'https://github.com/zed-industries/gpui.git', zedRevision]);
+    const apply = async (name, contents, args = []) => {
+      const patch = resolve(staging, name);
+      writeFileSync(patch, contents);
+      await run('git', ['-C', staging, 'apply', ...args, patch]);
+      rmSync(patch);
+    };
+    await apply(patches[0], patchText(patches[0]));
+    await apply(patches[1], patchText(patches[1]).replaceAll('src/gpui_web.rs', 'src/gpui_platform_web.rs'),
+      ['--directory=crates/gpui_platform_web']);
+    for (const name of conduit) {
+      copyFileSync(resolve(patchRoot, name), resolve(staging, 'crates/gpui_platform_web/src',
+        name.replace('gpui-pre-web-', '').replace('input-conduit', 'input_conduit')));
+    }
+    writeFileSync(resolve(staging, '.pero-engine-ready'), zedRevision);
+    try {
+      renameSync(staging, zed);
+    } catch (error) {
+      // Concurrent builders can both prepare the same content-addressed copy.
+      if (!existsSync(resolve(zed, '.pero-engine-ready'))) throw error;
+    }
+  } finally {
+    if (existsSync(staging)) rmSync(staging, { recursive: true, force: true });
+  }
+}
+
+
+// Only dependencies at the engine boundary change. Kit's existing editor,
+// components, macros and WebView stay linked against a single set of GPUI types.
+export function officialKitPath(patchedKit) {
+  return resolve(deps, `${basename(patchedKit)}-${basename(zed)}`);
+}
+
+export async function prepareOfficialKit(patchedKit) {
+  const output = officialKitPath(patchedKit);
+  if (existsSync(resolve(output, '.pero-engine-ready'))) return;
+  const staging = `${output}.staging-${process.pid}`;
+  try {
+    cpSync(patchedKit, staging, { recursive: true, verbatimSymlinks: true });
+    const manifest = resolve(staging, 'Cargo.toml');
+    let text = readFileSync(manifest, 'utf8');
+    for (const [alias, name, directory] of [
+      ['gpui', 'gpui', 'gpui'],
+      ['gpui_macros', 'gpui-macros', 'gpui_macros'],
+      ['gpui_platform', 'gpui_platform', 'gpui_platform'],
+      ['gpui_web', 'gpui_platform_web', 'gpui_platform_web'],
+    ]) {
+      const previous = new RegExp(`^${alias} = \{ package = "gpui-pre[^"]*", version = "=0\\.3\\.14"`, 'm');
+      if (!previous.test(text)) throw new Error(`Expected GPUI Kit 0.11.0 dependency ${alias}`);
+      text = text.replace(previous, `${alias} = { package = "${name}", path = ${JSON.stringify(resolve(zed, 'crates', directory))}`);
+    }
+    writeFileSync(manifest, text);
+    const patch = resolve(staging, kitPatch);
+    writeFileSync(patch, patchText(kitPatch));
+    await run('git', ['apply', patch], { cwd: staging, env: { ...process.env, GIT_CEILING_DIRECTORIES: realpathSync(deps) } });
+    rmSync(patch);
+    writeFileSync(resolve(staging, '.pero-engine-ready'), zedRevision);
+    try {
+      renameSync(staging, output);
+    } catch (error) {
+      if (!existsSync(resolve(output, '.pero-engine-ready'))) throw error;
+    }
+  } finally {
+    if (existsSync(staging)) rmSync(staging, { recursive: true, force: true });
+  }
+}

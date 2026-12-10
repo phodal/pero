@@ -1,6 +1,9 @@
 //! Agent UI components shared by the Gallery and product surfaces.
 
 #[cfg(any(target_family = "wasm", feature = "native"))]
+extern crate gpui_kit as gpui;
+
+#[cfg(any(target_family = "wasm", feature = "native"))]
 #[path = "components/activity_count.rs"]
 mod activity_count;
 
