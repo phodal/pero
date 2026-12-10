@@ -256,7 +256,7 @@ impl Workbench {
                         // Parked entities are not rendered. Hide the native surface
                         // now, but keep the WebView and its connection alive.
                         if let Some(view) = &desktop.view {
-                            view.update(cx, |view, _| view.hide());
+                            view.update(cx, |view, cx| { if view.visible() { view.hide(); cx.notify(); } });
                         }
                     });
                 }
@@ -685,11 +685,10 @@ impl Render for RunDesktop {
                 );
             }
         } else if let Some(view) = self.view.clone() {
-            view.update(cx, |view, _| {
-                if self.covered {
-                    view.hide();
-                } else if !view.visible() {
-                    view.show();
+            view.update(cx, |view, cx| {
+                if view.visible() == self.covered {
+                    let _ = view.set_visible(!self.covered);
+                    cx.notify();
                 }
             });
             if !self.covered {
@@ -824,8 +823,8 @@ pub(crate) fn probe_resource_desktops(
                 .view
                 .clone()
                 .context("No native Desktop WebView")?;
-            // The hidden probe window does not paint, so expose the native child
-            // explicitly before exercising real hide and retention transitions.
+            // The hidden probe window does not paint. Mark this page visible
+            // logically to exercise the hide and retention transitions.
             page.update(cx, |page, _| page.show());
             Ok::<_, anyhow::Error>((run.downgrade(), page.downgrade()))
         };

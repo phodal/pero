@@ -361,7 +361,7 @@ impl NativeWebPage {
     #[cfg(feature = "native-probe")]
     pub fn show_for_probe(&self, cx: &mut App) {
         if let Some(view) = &self.view {
-            view.update(cx, |view, _| view.show());
+            view.update(cx, |view, cx| { view.show(); cx.notify(); });
         }
     }
     #[cfg(any(target_os = "macos", feature = "native-probe"))]
@@ -394,7 +394,7 @@ impl NativeWebPage {
         self.focused = false;
         if let Some(view) = &self.view {
             if view.read(cx).visible() {
-                view.update(cx, |view, _| view.hide());
+                view.update(cx, |view, cx| { view.hide(); cx.notify(); });
             }
         }
     }
@@ -555,12 +555,13 @@ pub(crate) fn edit_macos(view: &wry::WebView, command: &str) -> bool {
 impl Render for NativeWebPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if let Some(view) = &self.view {
-            view.update(cx, |view, _| {
+            view.update(cx, |view, cx| {
                 if !view.visible() {
                     view.show();
+                    cx.notify();
                 }
                 if self.active && !self.focused && window.is_window_active() {
-                    let _ = view.raw().focus();
+                    view.focus_page(window, cx);
                 }
             });
             self.focused = self.active;

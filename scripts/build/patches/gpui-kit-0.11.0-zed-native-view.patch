@@ -1,0 +1,136 @@
+diff --git a/crates/webview/src/lib.rs b/crates/webview/src/lib.rs
+index 1ff9101..e541e2d 100644
+--- a/crates/webview/src/lib.rs
++++ b/crates/webview/src/lib.rs
+@@ -64,6 +64,8 @@ impl WebViewHandle {
+ /// [experimental]
+ pub struct WebView {
+     focus_handle: FocusHandle,
++    #[cfg(target_os = "macos")]
++    native_view: Option<gpui::NativeView>,
+     webview: Rc<wry::WebView>,
+     visible: Cell<bool>,
+     bounds: Bounds<Pixels>,
+@@ -117,6 +119,8 @@ impl WebView {
+
+         Self {
+             focus_handle: cx.focus_handle(),
++            #[cfg(target_os = "macos")]
++            native_view: None,
+             visible: Cell::new(true),
+             bounds: Bounds::default(),
+             zoom: Cell::new(1.0),
+@@ -167,12 +171,28 @@ impl WebView {
+         #[cfg(not(target_os = "linux"))]
+         let webview = builder.build_as_child(&*window)?;
+
+-        Ok(Self::new(webview, window, cx))
++        let this = Self::new(webview, window, cx);
++        #[cfg(target_os = "macos")]
++        let this = {
++            let mut this = this;
++            let native = macos::attach(&this.webview, window, cx)
++                .map_err(|error| wry::Error::Io(std::io::Error::other(error)))?;
++            this.focus_handle = native.focus_handle(cx);
++            this.native_view = Some(native);
++            this
++        };
++        Ok(this)
+     }
+
+     /// Set window-relative bounds, including offscreen loading bounds.
+     /// With window composition, position the managed container and its child together.
+     pub fn set_bounds(&self, bounds: Rect) -> wry::Result<()> {
++        #[cfg(target_os = "macos")]
++        if self.native_view.is_some() {
++            return Err(wry::Error::Io(std::io::Error::other(
++                "GPUI controls the bounds of the composed WebView",
++            )));
++        }
+         #[cfg(all(feature = "gpui-fast", any(target_os = "macos", target_os = "linux")))]
+         if let Some(surface) = &self.composition {
+             return surface
+@@ -195,6 +215,10 @@ impl WebView {
+         document: Bounds<Pixels>,
+         clip: Bounds<Pixels>,
+     ) -> anyhow::Result<()> {
++        #[cfg(target_os = "macos")]
++        if self.native_view.is_some() {
++            anyhow::bail!("GPUI controls the geometry of the composed WebView");
++        }
+         let visible = document.intersect(&clip);
+         if visible.is_empty() || !self.visible.get() {
+             self.set_native_visible(false)?;
+@@ -255,6 +279,12 @@ impl WebView {
+
+     /// Set visibility and report native errors without discarding the loaded page.
+     pub fn set_visible(&self, visible: bool) -> wry::Result<()> {
++        // A composed WebView is shown by painting it, not by changing NSView.
++        #[cfg(target_os = "macos")]
++        if self.native_view.is_some() {
++            self.visible.set(visible);
++            return Ok(());
++        }
+         let release_focus = !visible && self.visible.get();
+         #[cfg(target_os = "macos")]
+         let release_focus = release_focus && macos::owns_focus(&self.webview);
+@@ -279,6 +309,17 @@ impl WebView {
+         let _ = self.set_visible(false);
+     }
+
++    /// Give the visible page input focus through its platform owner.
++    pub fn focus_page(&self, window: &mut Window, cx: &mut App) {
++        #[cfg(target_os = "macos")]
++        if self.native_view.is_some() {
++            self.focus_handle.focus(window, cx);
++            return;
++        }
++        let _ = (window, cx);
++        let _ = self.webview.focus();
++    }
++
+     /// Get whether the webview is visible.
+     pub fn visible(&self) -> bool {
+         self.visible.get()
+@@ -373,6 +414,11 @@ impl Render for WebView {
+         window: &mut gpui::Window,
+         cx: &mut gpui::Context<Self>,
+     ) -> impl IntoElement {
++        #[cfg(target_os = "macos")]
++        if let Some(native) = &self.native_view {
++            let host = div().size_full();
++            return if self.visible.get() { host.child(native.clone()) } else { host };
++        }
+         let view = cx.entity();
+
+         div()
+diff --git a/crates/webview/src/macos.rs b/crates/webview/src/macos.rs
+index b1f7aa8..6c76c1a 100644
+--- a/crates/webview/src/macos.rs
++++ b/crates/webview/src/macos.rs
+@@ -12,6 +12,25 @@ pub(crate) fn owns_focus(webview: &wry::WebView) -> bool {
+         .is_some_and(|responder| responder.isDescendantOf(&view))
+ }
+
++/// Wry creates the page, delegates and IPC in a live window. Move only its
++/// view before the first frame, then let GPUI own placement and visibility.
++pub(crate) fn attach(
++    webview: &wry::WebView,
++    window: &mut gpui::Window,
++    cx: &mut gpui::App,
++) -> anyhow::Result<gpui::NativeView> {
++    use std::{ffi::c_void, ptr::NonNull};
++    use wry::WebViewExtMacOS as _;
++
++    let view = webview.webview();
++    view.setHidden(false);
++    view.removeFromSuperview();
++    let pointer = NonNull::from(&*view).cast::<c_void>();
++    // SAFETY: WKWebView is a live NSView with no superview. We hold it until
++    // GPUI has retained and attached it, with no subsequent Wry placement.
++    unsafe { gpui::NativeView::new(pointer, window, cx) }
++}
++
+ /// Give the page an appearance of its own; `None` inherits the window's again.
+ pub(crate) fn set_theme(webview: &wry::WebView, theme: wry::Theme) {
+     use objc2_app_kit::{

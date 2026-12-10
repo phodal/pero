@@ -9,12 +9,15 @@ import { run } from './run.mjs';
 export const zedRevision = 'a55e0b3cd20187632ed5da6f0bcc558eb2245e45';
 const patchRoot = resolve(root, 'scripts/build/patches');
 const patches = ['gpui-zed-sync-window.patch', 'gpui-pre-web-0.3.14-ime.patch'];
-const kitPatch = 'gpui-kit-0.11.0-zed-adapter.patch';
+const kitPatches = ['gpui-kit-0.11.0-zed-adapter.patch', 'gpui-kit-0.11.0-zed-native-view.patch'];
 const conduit = ['rs', 'js'].map(ext => `gpui-pre-web-input-conduit.${ext}`);
 const patchText = name => readFileSync(resolve(patchRoot, name), 'utf8').replaceAll('\r\n', '\n');
 const digest = createHash('sha256');
 digest.update(zedRevision);
-for (const name of [...patches, ...conduit, kitPatch]) digest.update(patchText(name));
+for (const name of [...patches, ...conduit]) digest.update(patchText(name));
+const kitDigest = createHash('sha256');
+for (const name of kitPatches) kitDigest.update(patchText(name));
+const kitSuffix = kitDigest.digest('hex').slice(0, 12);
 const deps = resolve(root, process.env.CARGO_TARGET_DIR || 'target', 'patched-dependencies');
 export const zed = resolve(deps, `gpui-zed-${digest.digest('hex').slice(0, 16)}`);
 
@@ -54,7 +57,7 @@ export async function prepareZed() {
 // Only dependencies at the engine boundary change. Kit's existing editor,
 // components, macros and WebView stay linked against a single set of GPUI types.
 export function officialKitPath(patchedKit) {
-  return resolve(deps, `${basename(patchedKit)}-${basename(zed)}`);
+  return resolve(deps, `${basename(patchedKit)}-${basename(zed)}-${kitSuffix}`);
 }
 
 export async function prepareOfficialKit(patchedKit) {
@@ -76,10 +79,12 @@ export async function prepareOfficialKit(patchedKit) {
       text = text.replace(previous, `${alias} = { package = "${name}", path = ${JSON.stringify(resolve(zed, 'crates', directory))}`);
     }
     writeFileSync(manifest, text);
-    const patch = resolve(staging, kitPatch);
-    writeFileSync(patch, patchText(kitPatch));
-    await run('git', ['apply', patch], { cwd: staging, env: { ...process.env, GIT_CEILING_DIRECTORIES: realpathSync(deps) } });
-    rmSync(patch);
+    for (const name of kitPatches) {
+      const patch = resolve(staging, name);
+      writeFileSync(patch, patchText(name));
+      await run('git', ['apply', patch], { cwd: staging, env: { ...process.env, GIT_CEILING_DIRECTORIES: realpathSync(deps) } });
+      rmSync(patch);
+    }
     writeFileSync(resolve(staging, '.pero-engine-ready'), zedRevision);
     try {
       renameSync(staging, output);

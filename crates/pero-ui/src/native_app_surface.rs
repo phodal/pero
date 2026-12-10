@@ -193,7 +193,7 @@ impl NativeAppPage {
                 if !this.ready && this.error.is_none() {
                     this.error = Some("The App did not finish loading. Retry opening it.".into());
                     if let Some(view) = &this.view {
-                        view.update(cx, |view, _| view.hide());
+                        view.update(cx, |view, cx| { if view.visible() { view.hide(); cx.notify(); } });
                     }
                     cx.notify();
                 }
@@ -255,9 +255,9 @@ impl NativeAppPage {
         if self.ready {self.send(json!({"type":"pero:app:location","location":location}),cx);}
         else {self.location=Some(location);}
     }
-    pub(crate) fn focus(&self, cx: &App) {
+    pub(crate) fn focus(&self, window: &mut Window, cx: &mut App) {
         if let Some(view) = &self.view {
-            let _ = view.read(cx).raw().focus();
+            view.update(cx, |view, cx| view.focus_page(window, cx));
         }
     }
     pub fn insert_text(&self, text: &str, cx: &App) -> bool {
@@ -300,7 +300,7 @@ impl NativeAppPage {
         context["hostColumnHeader"]=json!(true);
         if !context["active"].as_bool().unwrap_or(false) || self.error.is_some() {
             if let Some(view) = &self.view {
-                view.update(cx, |view, _| view.hide());
+                view.update(cx, |view, cx| { if view.visible() { view.hide(); cx.notify(); } });
             }
         }
         if self.context != context {
@@ -356,13 +356,10 @@ impl Render for NativeAppPage {
         let active = self.error.is_none() && self.context["active"] != false;
         let reveal = active && self.opening == Opening::Open;
         if let Some(view) = &self.view {
-            view.update(cx, |view, _| {
-                if reveal {
-                    if !view.visible() {
-                        view.show();
-                    }
-                } else if view.visible() {
-                    view.hide();
+            view.update(cx, |view, cx| {
+                if view.visible() != reveal {
+                    let _ = view.set_visible(reveal);
+                    cx.notify();
                 }
             });
         }
@@ -523,7 +520,7 @@ impl Workbench {
                         view.update(cx, |page, cx| {
                             page.window_modal = open;
                             if open && window.is_window_active() {
-                                page.focus(cx);
+                                page.focus(window, cx);
                             }
                         });
                         cx.notify();
