@@ -600,7 +600,7 @@ fn methods_action(id: &str) -> String {
 
 #[cfg(all(test, not(target_family = "wasm")))]
 mod preview_integration {
-    use super::*;
+    use super::{invoke, preview_rows};
 
     #[test]
     fn desktop_preview_invokes_both_methods_and_lists_exact_package_paths() {
