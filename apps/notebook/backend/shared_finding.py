@@ -5,7 +5,7 @@ import json
 import re
 from uuid import UUID
 
-from dataset_findings import KIND as DATASET_RUN, index_finding
+from dataset_findings import KIND as DATASET_RUN, index_finding, source_key
 from document import fields, integer, string
 from operations import AddEvidence, AddExperiment, AddFinding, apply_operations
 from scientific_block import accept_reference
@@ -97,4 +97,12 @@ def _same(entry, kind, attrs):
 
 
 def _same_block(block, kind, attrs):
-    return bool(block) and block.get('type') == kind and block.get('attrs') == attrs
+    if not block or block.get('type') != kind:
+        return False
+    prior = block['attrs']
+    source = attrs.get('source', {})
+    if source.get('kind') != DATASET_RUN:
+        return prior == attrs
+    previous = prior.get('source', {})
+    return previous.get('kind') == DATASET_RUN and source_key(previous) == source_key(source) \
+        and {**prior, 'source': source} == attrs

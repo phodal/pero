@@ -19,10 +19,11 @@ import (
 )
 
 type notebookFixture struct {
-	origin   string
-	id       string
-	bindings *httpapi.SharedNotebooks
-	client   *http.Client
+	configPath string
+	origin     string
+	id         string
+	bindings   *httpapi.SharedNotebooks
+	client     *http.Client
 }
 
 func startNotebookFixture(t *testing.T) *notebookFixture {
@@ -68,11 +69,18 @@ func startNotebookFixture(t *testing.T) *notebookFixture {
 	if err := os.WriteFile(configPath, config, 0600); err != nil {
 		t.Fatal(err)
 	}
-	fixture.bindings, err = httpapi.LoadSharedNotebooks(configPath, "https://example.test")
+	fixture.configPath = configPath
+	fixture.rebind(t, "https://example.test")
+	return fixture
+}
+
+func (f *notebookFixture) rebind(t *testing.T, origin string) {
+	t.Helper()
+	bindings, err := httpapi.LoadSharedNotebooks(f.configPath, origin)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return fixture
+	f.bindings = bindings
 }
 
 func notebookDocument(title string) map[string]any {

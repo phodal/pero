@@ -1,9 +1,11 @@
 """Exact Notebook Finding references and append-only decisions for one dataset change."""
 
+from contextlib import closing
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
 import re
+from urllib.parse import parse_qsl, urlsplit
 from uuid import UUID
 
 from document import block_id, fields, integer, string
@@ -13,11 +15,27 @@ KIND = 'dataset-analysis-run'
 DIGEST = re.compile(r'[a-f0-9]{64}')
 
 
+def _digest(value):
+    return sha256(json.dumps(value, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+
 def source_key(value):
     source = _source(value)
     if source['app'] != 'control-plane' or source['kind'] != KIND or not DIGEST.fullmatch(source['version']):
         raise ValueError('Expected an exact dataset analysis Run')
-    return sha256(json.dumps(source, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+    # The owner never follows this URL. Its authority is navigation metadata;
+    # only the pinned Run, project, dataset, version and byte digest are identity.
+    location = urlsplit(source['locator'])
+    run = re.fullmatch(r'/api/client/v1/tasks/([A-Za-z0-9_-]{1,128})/runs/([A-Za-z0-9_-]{1,128})', location.path)
+    generation = re.fullmatch(r'generation=([1-9][0-9]{0,18})', location.query)
+    fields_in_locator = parse_qsl(location.fragment, strict_parsing=True, max_num_fields=4)
+    pins = dict(fields_in_locator)
+    if not run or not generation or source['id'] != f'{run[2]}/{generation[1]}' \
+            or len(pins) != len(fields_in_locator) or set(pins) != {'project', 'dataset', 'version', 'sha256'} \
+            or not all(pins.values()) or pins['sha256'] != source['version']:
+        raise ValueError('Invalid dataset analysis Run identity')
+    return _digest([KIND, pins['project'], pins['dataset'], pins['version'],
+                    run[1], run[2], generation[1], pins['sha256']])
 
 
 def register(store):
@@ -33,7 +51,32 @@ def register(store):
             PRIMARY KEY (entry_id, actor, request_id))''',
         '''CREATE INDEX IF NOT EXISTS notebook_dataset_impact_review_scope
             ON notebook_dataset_impact_reviews(entry_id, source_key, change_key, finding_id, revision)''',
+        'CREATE TABLE IF NOT EXISTS notebook_dataset_index_version (version INTEGER PRIMARY KEY)',
     ])
+    # Upgrade the initial locator-keyed index without editing saved Notebook
+    # revisions or replacing idempotency keys in prior review receipts.
+    with closing(store._connect()) as connection, connection:
+        connection.execute('BEGIN IMMEDIATE')
+        if connection.execute('SELECT 1 FROM notebook_dataset_index_version WHERE version=2').fetchone():
+            return
+        rows = connection.execute('SELECT * FROM notebook_dataset_findings').fetchall()
+        keys = {}
+        for row in rows:
+            entry = store._read(connection, row['entry_id'], row['revision'])
+            evidence = entry.document.block(row['evidence_id'])
+            source = evidence['attrs']['source']
+            old = row['source_key']
+            stable = source_key(source)
+            if old not in (stable, _digest(source)):
+                raise ValueError('Stored dataset index does not match its original evidence')
+            keys[row['entry_id'], old] = stable
+        for (entry, old), stable in keys.items():
+            if old == stable:
+                continue
+            for table in ('notebook_dataset_findings', 'notebook_dataset_impact_reviews'):
+                connection.execute(f'UPDATE {table} SET source_key=? WHERE entry_id=? AND source_key=?',
+                                   (stable, entry, old))
+        connection.execute('INSERT INTO notebook_dataset_index_version VALUES (2)')
 
 
 def index_finding(connection, entry, source, finding_id, evidence_id):
@@ -54,7 +97,7 @@ def _finding(store, connection, identity, row, source):
     finding = entry.document.block(row['finding_id'])
     evidence = entry.document.block(row['evidence_id'])
     if not finding or finding['type'] != 'finding' or not evidence or evidence['type'] != 'evidence' \
-            or evidence['attrs'].get('source') != source \
+            or source_key(evidence['attrs'].get('source')) != source \
             or row['evidence_id'] not in finding['attrs']['evidenceIds']:
         raise ValueError('The indexed Finding and evidence no longer match their pinned revision')
     attrs = finding['attrs']
@@ -70,7 +113,7 @@ def inspect(store, identity, payload):
             WHERE entry_id=? AND source_key=? ORDER BY revision, finding_id LIMIT 21''', (identity, key)).fetchall()
         items = []
         for row in rows[:20]:
-            finding = _finding(store, connection, identity, row, payload['source'])
+            finding = _finding(store, connection, identity, row, key)
             scope = identity, key, change, finding['id'], finding['revision']
             reviews = connection.execute('''SELECT actor, decision, reason, created_at AS createdAt
                 FROM notebook_dataset_impact_reviews
@@ -101,7 +144,7 @@ def review(store, identity, payload):
                                  (identity, key, finding_id, revision)).fetchone()
         if row is None:
             raise ValueError('Finding is not pinned to this change')
-        _finding(store, connection, identity, row, payload['source'])
+        _finding(store, connection, identity, row, key)
         intent = key, change, finding_id, revision, decision, reason
         prior = connection.execute('''SELECT source_key, change_key, finding_id, revision, decision, reason, created_at
             FROM notebook_dataset_impact_reviews WHERE entry_id=? AND actor=? AND request_id=?''',
