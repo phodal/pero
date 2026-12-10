@@ -52,12 +52,14 @@ The maintainer checkout detects `../../test/gpui-kit` automatically. The Cargo
 wrapper copies Kit into the content-addressed `target/patched-dependencies`
 cache before applying the tracked source patches. The root Cargo workspace
 excludes `target`, preserving Kit's inherited workspace dependencies. The original
-Kit checkout remains unchanged. The wrapper also prepares `gpui-pre-web =0.3.14` with the
-tracked [IME patch](../../scripts/build/patches/gpui-pre-web-0.3.14-ime.patch) under
-`target/patched-dependencies`. It verifies the original crate's crates.io
-checksum before applying the patch; the Cargo registry cache stays unchanged.
-Other matching `gpui-pre-* =0.3.14` snapshots come from the registry.
-`/Users/phodal/test/zed` remains a source reference, not a second GPUI dependency.
+Kit checkout remains unchanged. The wrapper also fetches the pinned
+[official GPUI](https://github.com/zed-industries/gpui) commit and rebinds
+Kit's rendering dependencies to that checkout. Native and Web use that same
+GPUI core, and the tracked [IME patch](../../scripts/build/patches/gpui-pre-web-0.3.14-ime.patch)
+still applies to the Web backend. Use the repository Cargo wrapper for
+`--locked` builds so the lock resolves those prepared sources. See the
+[migration plan](../../docs/exec-plans/2026-12-10-official-gpui.md) for compatibility
+notes and the remaining platform gates.
 
 After `npm run build:wasm && npm run build:web`, run `npm run test:ime` for
 the actual Electron/Wasm keyboard and composition regression. It covers the
