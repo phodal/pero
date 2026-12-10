@@ -18,6 +18,44 @@ use crate::desktop_login::{self, Attempt, CALLBACK_ERROR, DEFAULT_ORIGIN};
 use pero_contracts::HostEvent;
 use serde_json::{Value, json};
 use std::time::{Duration, SystemTime};
+
+#[derive(Clone, Copy)]
+enum CloudReadKind {
+    Retryable,
+    Denied,
+    Invalid,
+}
+
+impl CloudReadKind {
+    fn status(status: reqwest::StatusCode) -> Self {
+        match status.as_u16() {
+            401 | 403 => Self::Denied,
+            408 | 429 => Self::Retryable,
+            _ if status.is_server_error() => Self::Retryable,
+            _ => Self::Invalid,
+        }
+    }
+
+    fn tag(self) -> &'static str {
+        match self {
+            Self::Retryable => "retryable",
+            Self::Denied => "denied",
+            Self::Invalid => "invalid",
+        }
+    }
+}
+
+struct CloudReadFailure {
+    kind: CloudReadKind,
+    message: String,
+}
+
+impl CloudReadFailure {
+    fn new(kind: CloudReadKind, message: impl Into<String>) -> Self {
+        Self { kind, message: message.into() }
+    }
+}
+
 pub(crate) use storage::{CloudAccount, EnrollmentFailure};
 
 const EXCHANGE_ERROR: &str = "GitHub sign-in could not complete. Start GitHub sign-in again.";
@@ -747,20 +785,27 @@ impl CloudSession {
     }
 
     fn read(&self, request: reqwest::blocking::RequestBuilder) -> Result<Value, String> {
-        let response = request
-            .send()
-            .map_err(|_| "Cloud connection failed".to_string())?;
+        self.read_classified(request).map_err(|error| error.message)
+    }
+
+    fn read_classified(&self, request: reqwest::blocking::RequestBuilder) -> Result<Value, CloudReadFailure> {
+        let response = request.send().map_err(|_| {
+            CloudReadFailure::new(CloudReadKind::Retryable, "Cloud connection failed")
+        })?;
         let status = response.status();
-        let bytes = read_body(response, 2_000_000)?;
-        let value: Value =
-            serde_json::from_slice(&bytes).map_err(|_| "Cloud connection failed".to_string())?;
+        let kind = CloudReadKind::status(status);
+        let bytes = read_body_classified(response, 2_000_000).map_err(|error| {
+            if status.is_success() { error } else { CloudReadFailure::new(kind, error.message) }
+        })?;
+        let value: Value = serde_json::from_slice(&bytes)
+            .map_err(|_| CloudReadFailure::new(kind, "Cloud connection failed"))?;
         if !status.is_success() {
             let message = value["error"].as_str().unwrap_or("request failed");
-            return Err(self.redact(&format!(
+            return Err(CloudReadFailure::new(kind, self.redact(&format!(
                 "Remote {}: {}",
                 status.as_u16(),
                 message.chars().take(300).collect::<String>()
-            )));
+            ))));
         }
         Ok(value)
     }
@@ -878,19 +923,23 @@ fn token_char(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'
 }
 
-fn read_body(mut response: reqwest::blocking::Response, max: usize) -> Result<Vec<u8>, String> {
+fn read_body(response: reqwest::blocking::Response, max: usize) -> Result<Vec<u8>, String> {
+    read_body_classified(response, max).map_err(|error| error.message)
+}
+
+fn read_body_classified(mut response: reqwest::blocking::Response, max: usize) -> Result<Vec<u8>, CloudReadFailure> {
     use std::io::Read;
     let mut body = Vec::new();
     let mut chunk = [0u8; 8192];
     loop {
         let read = response
             .read(&mut chunk)
-            .map_err(|_| "Cloud connection failed".to_string())?;
+            .map_err(|_| CloudReadFailure::new(CloudReadKind::Retryable, "Cloud connection failed"))?;
         if read == 0 {
             break;
         }
         if body.len() + read > max {
-            return Err("Remote response is too large".into());
+            return Err(CloudReadFailure::new(CloudReadKind::Invalid, "Remote response is too large"));
         }
         body.extend_from_slice(&chunk[..read]);
     }

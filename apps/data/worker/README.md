@@ -60,7 +60,9 @@ opens **Data version impact** in Project Overview, which refreshes while the
 panel is visible. **Original Run** opens the persisted title, status and
 summary for the exact prior attempt, even after the same Task is rerun. If
 that attempt cannot be read, the panel reports it unavailable, never opening
-a newer Run instead. A notice marks the previous attempt for review, without changing its
+a newer Run instead. A temporary refresh failure keeps visible results
+marked as last known; access denial clears them. A notice marks the previous
+attempt for review, without changing its
 outcome or dispatching a rerun. The only new analysis is the existing, explicitly
 enabled arrival method. The first view covers direct analysis Runs, not
 Notebook findings, transitive paths or decisions. Disabling the binding pauses
@@ -83,4 +85,6 @@ With the Electron Workbench built, set `PERO_TEST_DATASET_IMPACT_DESKTOP=1`
 for the same test to open the shared Project as a reader before publishing
 v2. The notice must appear without re-opening the view or clicking Refresh,
 and Original Run must load the completed v1 attempt and both exact version
-pins after a newer generation of the same Task has been dispatched.
+pins after a newer generation of the same Task has been dispatched. The test
+also checks that a 503 keeps the open Run marked stale, a subsequent successful
+refresh clears that warning, and a 403 clears the previously visible content.

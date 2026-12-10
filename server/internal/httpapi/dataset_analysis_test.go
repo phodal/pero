@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
@@ -22,12 +23,30 @@ import (
 func TestDatasetArrivalStartsSharedAnalysis(t *testing.T) {
 	const operator = "test-operator"
 	dsn := testAPIDatabase(t)
+	var refreshFault string
+	if os.Getenv("PERO_TEST_DATASET_IMPACT_DESKTOP") == "1" {
+		refreshFault = filepath.Join(t.TempDir(), "impact-refresh-status")
+	}
 	startAPI := func() (*httptest.Server, *store.Store) {
 		db, err := store.Open(context.Background(), dsn, time.Minute)
 		if err != nil {
 			t.Fatal(err)
 		}
-		server := httptest.NewServer(httpapi.Handler(db, operator))
+		api := httpapi.Handler(db, operator)
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if refreshFault != "" && r.Method == http.MethodGet && r.URL.Path == "/api/client/v1/projects/lab/dataset-impacts" {
+				status, _ := os.ReadFile(refreshFault)
+				switch string(status) {
+				case "503":
+					http.Error(w, "test refresh outage", http.StatusServiceUnavailable)
+					return
+				case "403":
+					http.Error(w, "test access loss", http.StatusForbidden)
+					return
+				}
+			}
+			api.ServeHTTP(w, r)
+		}))
 		t.Cleanup(func() { server.Close(); db.Close() })
 		return server, db
 	}
@@ -142,7 +161,7 @@ func TestDatasetArrivalStartsSharedAnalysis(t *testing.T) {
 		if os.Getenv("PERO_TEST_DATASET_WORKER") == "" {
 			t.Fatal("Desktop historical Run acceptance requires PERO_TEST_DATASET_WORKER")
 		}
-		verifyDesktop = openDatasetImpactDesktop(t, server.URL, reader)
+		verifyDesktop = openDatasetImpactDesktop(t, server.URL, reader, refreshFault)
 	}
 	secondReceipt := parse[store.DatasetAnalysisReceipt](t, publish(publisher, "public", edge, 200))
 	if secondReceipt.Run == nil || *secondReceipt.Run == *firstReceipt.Run {
@@ -255,14 +274,15 @@ func TestDatasetArrivalStartsSharedAnalysis(t *testing.T) {
 }
 
 // Open Electron against the same running API before publishing the successor.
-func openDatasetImpactDesktop(t *testing.T, origin, reader string) func(store.DatasetImpact) {
+func openDatasetImpactDesktop(t *testing.T, origin, reader, refreshFault string) func(store.DatasetImpact) {
 	t.Helper()
 	ready := filepath.Join(t.TempDir(), "overview-ready")
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	t.Cleanup(cancel)
 	cmd := exec.CommandContext(ctx, "node", "../../../tests/e2e/dataset-impacts.mjs")
 	cmd.Env = append(os.Environ(), "PERO_DATASET_IMPACT_TEST_ORIGIN="+origin,
-		"PERO_DATASET_IMPACT_TEST_READER="+reader, "PERO_DATASET_IMPACT_TEST_READY="+ready)
+		"PERO_DATASET_IMPACT_TEST_READER="+reader, "PERO_DATASET_IMPACT_TEST_READY="+ready,
+		"PERO_DATASET_IMPACT_TEST_REFRESH_FAULT="+refreshFault)
 	var log bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &log, &log
 	input, err := cmd.StdinPipe()

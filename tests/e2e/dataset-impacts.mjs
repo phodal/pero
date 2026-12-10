@@ -1,7 +1,7 @@
 // Run via the DatasetArrival PostgreSQL integration test.
 // Electron reads the same authorized control plane, not a simulated impact response.
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, rename, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect } from '@playwright/test';
@@ -12,7 +12,8 @@ const token = process.env.PERO_DATASET_IMPACT_TEST_READER;
 assert.equal(origin.hostname, '127.0.0.1');
 assert.equal(origin.protocol, 'http:');
 const ready = process.env.PERO_DATASET_IMPACT_TEST_READY;
-assert.ok(token && ready);
+const refreshFault = process.env.PERO_DATASET_IMPACT_TEST_REFRESH_FAULT;
+assert.ok(token && ready && refreshFault);
 const root = resolve(import.meta.dirname, '../..');
 const profile = await mkdtemp(join(tmpdir(), 'pero-dataset-impact-ui-'));
 const output = resolve(root, 'test-results/dataset-impacts');
@@ -61,7 +62,25 @@ try {
   });
   await mkdir(output, { recursive: true });
   await page.screenshot({path: join(output, 'original-run.png')});
+  const setRefresh = async status => {
+    const temp = refreshFault + '.next';
+    await writeFile(temp, status);
+    await rename(temp, refreshFault);
+  };
+  const impact = async () => (await snapshot())?.projectDatasetImpact;
+  const selected = [expected.dataset, expected.to.version];
+  await setRefresh('503');
+  await expect.poll(async () => (await impact())?.stale, { timeout: 30000 }).toBe(true);
+  expect(await impact()).toMatchObject({ selected, unavailable: false, run: { id: expected.affected_run.run_id } });
+  await page.screenshot({path: join(output, 'stale-original-run.png')});
+  await setRefresh('');
+  await expect.poll(async () => (await impact())?.stale, { timeout: 30000 }).toBe(false);
+  expect(await impact()).toMatchObject({ selected, run: { id: expected.affected_run.run_id } });
+  await setRefresh('403');
+  await expect.poll(async () => (await impact())?.unavailable, { timeout: 30000 }).toBe(true);
+  expect(await impact()).toMatchObject({ page: null, selected: null, run: null, stale: false });
 } finally {
+  await rm(refreshFault, { force: true });
   await app?.close();
   await rm(profile, { recursive: true, force: true });
 }

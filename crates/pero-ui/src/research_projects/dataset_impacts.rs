@@ -16,8 +16,24 @@ pub(super) struct DatasetImpactView {
     page: Option<ImpactPage>,
     selected: Option<(String, String)>,
     unavailable: bool,
+    stale: bool,
     run_request: Option<(String, DatasetRunRef)>,
     run: Option<HistoricalRun>,
+}
+
+impl DatasetImpactView {
+    fn clear_evidence(&mut self) {
+        self.page = None;
+        self.unavailable = true;
+        self.stale = false;
+        self.clear_selection();
+    }
+
+    fn clear_selection(&mut self) {
+        self.selected = None;
+        self.run = None;
+        self.run_request = None;
+    }
 }
 
 #[derive(Deserialize, Serialize)]
@@ -200,6 +216,12 @@ impl Workbench {
             .as_ref()
             .is_some_and(|(id, _)| event.request_id.as_ref() == Some(id))
         {
+            if event.data["failure"] == "denied" {
+                view.pending = None; // Ignore an earlier refresh reply after losing access.
+                view.clear_evidence();
+                cx.notify();
+                return true;
+            }
             let (_, pin) = view.run_request.take().expect("matching request");
             view.run = (event.data["ok"] == true && view.target == current && view.page.is_some())
                 .then(|| serde_json::from_value::<HistoricalRun>(event.data["value"].clone()).ok())
@@ -223,7 +245,12 @@ impl Workbench {
             *view = Default::default();
             return true;
         }
-        view.page = (event.data["ok"] == true)
+        if event.data["failure"] == "retryable" && view.page.is_some() {
+            view.stale = true;
+            cx.notify();
+            return true;
+        }
+        let page = (event.data["ok"] == true)
             .then(|| serde_json::from_value::<ImpactPage>(event.data["value"].clone()).ok())
             .flatten()
             .filter(|page| {
@@ -231,12 +258,21 @@ impl Workbench {
                     .as_ref()
                     .is_some_and(|target| target.project_id == page.project_id)
             });
-        // Drop the previous snapshot when access or verification is unavailable.
-        view.unavailable = view.page.is_none();
-        if view.unavailable {
-            view.run_request = None;
-            view.run = None;
-            view.selected = None;
+        if let Some(page) = page {
+            if let Some((dataset, version)) = &view.selected {
+                if !page
+                    .notices
+                    .iter()
+                    .any(|item| item.dataset == *dataset && item.to.version == *version)
+                {
+                    view.clear_selection();
+                }
+            }
+            view.page = Some(page);
+            view.stale = false;
+            view.unavailable = false;
+        } else {
+            view.clear_evidence();
         }
         cx.notify();
         true
@@ -249,7 +285,7 @@ impl Workbench {
         if target.is_none() || view.target != target {
             return serde_json::Value::Null;
         }
-        json!({"page":view.page,"selected":view.selected,"unavailable":view.unavailable,"pending":view.pending.is_some(),"run":view.run,"runPending":view.run_request.is_some()})
+        json!({"page":view.page,"selected":view.selected,"unavailable":view.unavailable,"stale":view.stale,"pending":view.pending.is_some(),"run":view.run,"runPending":view.run_request.is_some()})
     }
 
     pub(super) fn project_dataset_impacts(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -282,31 +318,41 @@ impl Workbench {
             .child(section_header(
                 "dataset-impact-heading",
                 self.t("research.impact.title"),
-                [refresh.into_any_element()],
+                [
+                    pero_theme::badge(
+                        self.t(if loaded && view.stale {
+                            "research.impact.stale"
+                        } else {
+                            "research.impact.direct_only"
+                        }),
+                        chrome,
+                    )
+                    .into_any_element(),
+                    refresh.into_any_element(),
+                ],
                 chrome,
             ));
         let Some(page) = view.page.as_ref().filter(|_| loaded) else {
-            let label = if loaded && view.pending.is_some() {
-                "research.impact.loading"
-            } else if loaded && view.unavailable {
+            let label = if loaded && view.unavailable {
                 "research.impact.unavailable"
             } else {
-                "research.impact.scope"
+                "research.impact.loading"
             };
-            return section.child(self.t(label)).into_any_element();
+            return section
+                .child(div().p(px(8.)).child(self.t(label)))
+                .into_any_element();
         };
         let muted = pero_theme::UiAppearance::global(cx).palette.text_muted;
         section
-            .child(
-                div()
-                    .text_sm()
-                    .text_color(muted)
-                    .child(self.t(if page.notices.is_empty() {
-                        "research.impact.empty"
-                    } else {
-                        "research.impact.scope"
-                    })),
-            )
+            .when(page.notices.is_empty(), |el| {
+                el.child(
+                    div()
+                        .p(px(8.))
+                        .text_sm()
+                        .text_color(muted)
+                        .child(self.t("research.impact.empty")),
+                )
+            })
             .when(page.truncated, |el| {
                 el.child(self.t("research.impact.truncated"))
             })
