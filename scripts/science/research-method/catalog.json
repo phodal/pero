@@ -14,7 +14,7 @@
         "version": "1"
       },
       "code_commit": null,
-      "digest": "sha256:41ea3885f03b5521d1b0d84b8e24fca4f07846933810c79b0feb9ac2968017cc",
+      "digest": "sha256:900214f1c48a15476b939317a47aadec5cd44fce0963c57f005135eb24334aa5",
       "domain": {
         "bundle_digest": "sha256:52953a5a8bdd44f39ff29c3a721998d2a4cccebfcbe550c8115cea86155e64a1",
         "dependency_licenses": [
@@ -49,7 +49,7 @@
           "argv": [
             "verify.py"
           ],
-          "digest": "sha256:c412543093cf61d88ce28ba96e84c8e7ece2e05eda6f3a8649f92a9274fbc365",
+          "digest": "sha256:cc187bd8d9877e321dcbeb1415997eeb856f9fd9c174fb015a05a5520abab070",
           "owner": "scripts/science/research-method/method.py",
           "supported": true
         }
@@ -115,7 +115,7 @@
         "version": "1"
       },
       "code_commit": null,
-      "digest": "sha256:e65d857638a188c9b00198dc3f2a0133b6c5bb8124aadf4da9797a4206c03066",
+      "digest": "sha256:98e77a76b12ea755b9375b6edaeed55f5ca5d12203f6ab7420affd1a89971370",
       "domain": {
         "paper_verdict": "NOT_ASSESSED",
         "pdf_sha256": "sha256:d3a49aaa4f2d283931544f58cb12b1174f537642b83def7ae9119a1d8717b740",
@@ -147,7 +147,7 @@
           "argv": [
             "verify.py"
           ],
-          "digest": "sha256:c412543093cf61d88ce28ba96e84c8e7ece2e05eda6f3a8649f92a9274fbc365",
+          "digest": "sha256:cc187bd8d9877e321dcbeb1415997eeb856f9fd9c174fb015a05a5520abab070",
           "owner": "scripts/science/research-method/method.py",
           "supported": true
         }

@@ -148,6 +148,7 @@ class MethodPackageTests(unittest.TestCase):
             (b'{"x":9007199254740992}', b'{"x":9007199254740993.0}'),
             (b'{"x":0.123456789012345678901}', b'{"x":0.123456789012345678902}'),
             (b'{"x":1}', b'{"x":"1"}'),
+            (b'{"x":1}', b'["object",{"x":["number",0,0,"1"]}]'),
         ]:
             self.assertFalse(method._content_hashes(left) & method._content_hashes(right))
         invalid = b'{"x":NaN}'

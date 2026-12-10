@@ -11,6 +11,7 @@ use std::sync::OnceLock;
 
 mod desk;
 pub(crate) use desk::MethodDesk;
+use desk::PendingStage;
 
 fn cards() -> &'static Value {
     static CARDS: OnceLock<Value> = OnceLock::new();
@@ -231,7 +232,7 @@ impl Workbench {
         let enabled = desk.selected.is_some()
             && !desk.proposal.is_empty()
             && desk.history.is_none()
-            && !desk.pending;
+            && desk.pending.is_none();
         action_button(
             "method-preflight",
             self.t("method.preflight"),
@@ -243,7 +244,7 @@ impl Workbench {
         .relative()
         .child(self.view_bounds.projects.probe("method-preflight".into()))
         .on_click(cx.listener(|this, _, _, cx| {
-            if this.research.methods.history.is_some() || this.research.methods.pending {
+            if this.research.methods.history.is_some() || this.research.methods.pending.is_some() {
                 return;
             }
             let Some(id) = this.research.methods.selected.clone() else {
@@ -254,7 +255,7 @@ impl Workbench {
                 return;
             }
             let action = methods_action(&id);
-            let token = this.research.methods.begin_run();
+            let token = this.research.methods.begin_run(PendingStage::Preflight);
             spawn_method(
                 cx,
                 vec![
@@ -308,7 +309,7 @@ impl Workbench {
             };
             let input = this.research.methods.proposal.clone();
             let action = methods_action(&id);
-            let token = this.research.methods.begin_run();
+            let token = this.research.methods.begin_run(PendingStage::Execution);
             spawn_method(
                 cx,
                 vec![
@@ -441,7 +442,12 @@ impl Workbench {
                 settings_status(self.t("method.applicability"), item, chrome).into_any_element(),
             );
         }
-        if desk.ready {
+        if let Some(stage) = desk.pending {
+            facts.push(
+                settings_status(self.t("method.activity"), self.t(stage.label()), chrome)
+                    .into_any_element(),
+            );
+        } else if desk.ready {
             facts.push(
                 settings_status(self.t("method.preflight"), self.t("method.ready"), chrome)
                     .into_any_element(),

@@ -5,6 +5,21 @@ pub(crate) enum MethodEffect {
     ReadOnly,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PendingStage {
+    Preflight,
+    Execution,
+}
+
+impl PendingStage {
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Preflight => "method.checking",
+            Self::Execution => "method.running",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct MethodDesk {
     pub selected: Option<String>,
@@ -14,7 +29,7 @@ pub(crate) struct MethodDesk {
     pub history: Option<String>,
     pub executions: u32,
     pub receipt: Option<String>,
-    pub pending: bool,
+    pub pending: Option<PendingStage>,
     pub preview: Vec<(String, String)>,
     pub preview_failed: bool,
     inflight: Option<(u32, String, String)>,
@@ -45,6 +60,9 @@ impl MethodDesk {
     }
 
     pub(crate) fn set_proposal(&mut self, value: &str) {
+        if self.proposal == value && self.history.is_none() {
+            return;
+        }
         self.proposal = value.to_string();
         self.ready = false;
         self.gaps.clear();
@@ -99,8 +117,8 @@ impl MethodDesk {
         true
     }
 
-    pub(crate) fn begin_run(&mut self) -> u32 {
-        self.pending = true;
+    pub(crate) fn begin_run(&mut self, stage: PendingStage) -> u32 {
+        self.pending = Some(stage);
         self.run_generation = self.run_generation.wrapping_add(1);
         self.inflight = Some((
             self.run_generation,
@@ -123,13 +141,10 @@ impl MethodDesk {
         let Some((method, proposal)) = self.finish(token) else {
             return false;
         };
-        self.completed = Some((method, proposal, receipt.clone()));
         if !self.current_run(token) {
-            if self.history.is_none() {
-                self.restore_completed();
-            }
             return false;
         }
+        self.completed = Some((method, proposal, receipt.clone()));
         self.executions += 1;
         self.receipt = Some(receipt);
         self.ready = false;
@@ -141,7 +156,7 @@ impl MethodDesk {
             return None;
         }
         let (_, method, proposal) = self.inflight.take()?;
-        self.pending = false;
+        self.pending = None;
         Some((method, proposal))
     }
 
@@ -155,7 +170,7 @@ impl MethodDesk {
 
     pub(crate) fn approve(&self) -> bool {
         self.history.is_none()
-            && !self.pending
+            && self.pending.is_none()
             && self.ready
             && self.selected.is_some()
             && !self.proposal.is_empty()
@@ -236,17 +251,17 @@ mod tests {
         desk.select("pybamm-dfn-chen2020-v1");
         desk.set_proposal("c10-t298");
         desk.apply_preflight(true, Vec::new());
-        let token = desk.begin_run();
-        assert!(desk.pending);
+        let token = desk.begin_run(PendingStage::Execution);
+        assert_eq!(desk.pending, Some(PendingStage::Execution));
         assert!(!desk.approve());
         assert_eq!(desk.open_history("pybamm-c05-c10"), MethodEffect::ReadOnly);
-        assert!(desk.pending);
+        assert_eq!(desk.pending, Some(PendingStage::Execution));
         assert!(!desk.accept_run(token, "3.8 V".into()));
-        assert!(!desk.pending);
+        assert!(desk.pending.is_none());
         assert_eq!(desk.executions, 0);
         assert!(desk.receipt.is_none());
         desk.select("pybamm-dfn-chen2020-v1");
-        assert_eq!(desk.receipt.as_deref(), Some("3.8 V"));
+        assert!(desk.receipt.is_none());
     }
 
     #[test]
@@ -255,12 +270,34 @@ mod tests {
         desk.select("pybamm-dfn-chen2020-v1");
         desk.set_proposal("c10-t298");
         desk.apply_preflight(true, Vec::new());
-        let token = desk.begin_run();
+        let token = desk.begin_run(PendingStage::Execution);
         desk.select("pybamm-dfn-chen2020-v1");
-        assert!(desk.pending && !desk.approve());
+        assert!(desk.pending.is_some() && !desk.approve());
         assert!(desk.accept_run(token, "3.8 V".into()));
         assert_eq!(desk.executions, 1);
         assert_eq!(desk.receipt.as_deref(), Some("3.8 V"));
+    }
+
+    #[test]
+    fn choosing_the_same_proposal_preserves_preflight_and_completed_receipt() {
+        let mut desk = MethodDesk::default();
+        desk.select("pybamm-dfn-chen2020-v1");
+        desk.set_proposal("c10-t298");
+        let token = desk.begin_run(PendingStage::Preflight);
+        desk.set_proposal("c10-t298");
+        assert_eq!(desk.pending, Some(PendingStage::Preflight));
+        assert!(desk.accept_preflight(token, true, Vec::new()));
+        assert!(desk.approve());
+
+        let token = desk.begin_run(PendingStage::Execution);
+        assert!(desk.accept_run(token, "first accepted receipt".into()));
+        desk.apply_preflight(true, Vec::new());
+        let token = desk.begin_run(PendingStage::Execution);
+        desk.open_history("pybamm-c05-c10");
+        desk.select("pybamm-dfn-chen2020-v1");
+        assert!(!desk.accept_run(token, "stale receipt".into()));
+        assert_eq!(desk.receipt.as_deref(), Some("first accepted receipt"));
+        assert_eq!(desk.executions, 1);
     }
 
     #[test]

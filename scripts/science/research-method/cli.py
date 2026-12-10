@@ -82,6 +82,8 @@ def run(args):
                          'voltage_end_v': rows[0]['voltage_end_v'], 'unit': 'V'})
         finally:
             shutil.rmtree(directory, ignore_errors=True)
+    if args.method != fisher_card()['id']:
+        return emit({'ready': False, 'execute': False, 'gaps': [{'code': 'input_rejected', 'name': 'method'}]}, 2)
     version = subprocess.run([args.python, '-c', 'import platform; print(platform.python_version())'],
                              capture_output=True, text=True, check=False)
     python = version.stdout.strip() if version.returncode == 0 else None

@@ -296,7 +296,7 @@ def _content_hashes(data):
         try:
             value = json.loads(piece, parse_int=Decimal, parse_float=Decimal, parse_constant=Decimal)
             if isinstance(value, (dict, list)):
-                found.add(sha256(canonical(_json_identity(value))))
+                found.add('json:' + sha256(canonical(_json_identity(value))))
         except (ValueError, InvalidOperation, RecursionError):
             # Preserve byte/line matching for malformed or unsupported JSON.
             continue

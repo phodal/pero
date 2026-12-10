@@ -56,6 +56,17 @@ class FisherMethodTests(unittest.TestCase):
             self.assertIn('paper.pdf', json.dumps(value['gaps']))
 
 
+    def test_run_rejects_unknown_method_before_invoking_python(self):
+        cli = Path(__file__).resolve().parents[3] / 'scripts/science/research-method/cli.py'
+        with tempfile.TemporaryDirectory() as raw:
+            nonexistent = Path(raw) / 'not-an-interpreter'
+            result = subprocess.run([sys.executable, str(cli), 'run', '--method', 'not-a-method',
+                                     '--action', 'reanalyse', '--input', 'table', '--python', str(nonexistent)],
+                                    capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(json.loads(result.stdout), {
+            'ready': False, 'execute': False, 'gaps': [{'code': 'input_rejected', 'name': 'method'}]})
+
     @unittest.skipUnless(platform.python_version().startswith('3.12'), 'Fisher requires Python 3.12')
     def test_run_reports_the_specific_missing_attempt_artifact(self):
         cli = Path(__file__).resolve().parents[3] / 'scripts/science/research-method/cli.py'
