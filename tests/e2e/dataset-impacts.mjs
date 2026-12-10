@@ -52,6 +52,13 @@ try {
   expect((await snapshot()).projectDatasetImpact.page.notices[0]).toMatchObject({
     dataset: expected.dataset, from: expected.from, to: expected.to, affected_run: expected.affected_run,
   });
+  await expect.poll(async () => (await snapshot()).projectDatasetImpact.run, { timeout: 30000 }).toMatchObject({
+    id: expected.affected_run.run_id,
+    task_id: expected.affected_run.task_id,
+    generation: expected.affected_run.generation,
+    status: expected.run_status,
+    spec: { project_id: 'lab', title: 'Inspect dataset public' },
+  });
   await mkdir(output, { recursive: true });
   await page.screenshot({path: join(output, 'original-run.png')});
 } finally {

@@ -109,7 +109,7 @@ func TestDatasetArrivalStartsSharedAnalysis(t *testing.T) {
 	}
 	server.Close()
 	db.Close()
-	server, _ = startAPI()
+	server, db = startAPI()
 	recovered := parse[store.DatasetAnalysisReceipt](t, publish(publisher, "public", first, 200))
 	if recovered.Run == nil || *recovered.Run != *firstReceipt.Run {
 		t.Fatalf("version delivery changed the original Run: %+v", recovered)
@@ -139,26 +139,14 @@ func TestDatasetArrivalStartsSharedAnalysis(t *testing.T) {
 	publish(publisher, "public", wrong, 409)
 	var verifyDesktop func(store.DatasetImpact)
 	if os.Getenv("PERO_TEST_DATASET_IMPACT_DESKTOP") == "1" {
+		if os.Getenv("PERO_TEST_DATASET_WORKER") == "" {
+			t.Fatal("Desktop historical Run acceptance requires PERO_TEST_DATASET_WORKER")
+		}
 		verifyDesktop = openDatasetImpactDesktop(t, server.URL, reader)
 	}
 	secondReceipt := parse[store.DatasetAnalysisReceipt](t, publish(publisher, "public", edge, 200))
 	if secondReceipt.Run == nil || *secondReceipt.Run == *firstReceipt.Run {
 		t.Fatalf("new version did not receive its own Run: %+v", secondReceipt)
-	}
-	if verifyDesktop != nil {
-		verifyDesktop(store.DatasetImpact{
-			Dataset: "public", From: *edge.Supersedes,
-			To:          store.DatasetVersionPin{Version: second.Version, SHA256: second.SHA256},
-			AffectedRun: *firstReceipt.Run,
-		})
-	}
-	// Replay from a legacy publisher omitting supersedes cannot lose or duplicate the edge.
-	server.Close()
-	replayServer, _ := startAPI()
-	server = replayServer
-	duplicate := parse[store.DatasetAnalysisReceipt](t, publish(publisher, "public", second, 200))
-	if duplicate.Run == nil || *duplicate.Run != *secondReceipt.Run || duplicate.Supersedes == nil || *duplicate.Supersedes != *edge.Supersedes {
-		t.Fatalf("replay did not preserve the original Run and edge: %+v", duplicate)
 	}
 	view := impacts()
 	if len(view.Notices) != 1 || view.Notices[0].Dataset != "public" ||
@@ -173,6 +161,9 @@ func TestDatasetArrivalStartsSharedAnalysis(t *testing.T) {
 	}
 	failedReceipt := parse[store.DatasetAnalysisReceipt](t, publish(publisher, "public", corrupt, 200))
 	request(t, server, "GET", "/api/client/v1/tasks/"+firstReceipt.Run.TaskID, outsider, nil, "", 404)
+	exact := fmt.Sprintf("/api/client/v1/tasks/%s/runs/%s?generation=", firstReceipt.Run.TaskID, firstReceipt.Run.RunID)
+	request(t, server, "GET", exact+fmt.Sprint(firstReceipt.Run.Generation+1), reader, nil, "", 404)
+	request(t, server, "GET", exact+fmt.Sprint(firstReceipt.Run.Generation), outsider, nil, "", 404)
 	if binary := os.Getenv("PERO_TEST_DATASET_WORKER"); binary != "" {
 		startDatasetWorker(t, binary, server.URL, resident.Token, workspace)
 		for _, expected := range []struct {
@@ -225,6 +216,28 @@ func TestDatasetArrivalStartsSharedAnalysis(t *testing.T) {
 		if repeated.Run == nil || *repeated.Run != *failedReceipt.Run {
 			t.Fatalf("failed Run was retried on duplicate event: %+v", repeated)
 		}
+	}
+	if verifyDesktop != nil {
+		// A legitimate retried generation must already exist before the Desktop
+		// opens the notice. Reused Task IDs must never select Task-current.
+		retry, err := db.Dispatch(context.Background(), firstReceipt.Run.TaskID, resident.Worker.ID, "dataset-impact-retry")
+		if err != nil || retry.ID == firstReceipt.Run.RunID || retry.Generation != firstReceipt.Run.Generation+1 {
+			t.Fatalf("did not dispatch a new generation of the same Task: %+v %v", retry, err)
+		}
+		verifyDesktop(store.DatasetImpact{
+			Dataset: "public", From: *edge.Supersedes,
+			To:          store.DatasetVersionPin{Version: second.Version, SHA256: second.SHA256},
+			AffectedRun: *firstReceipt.Run,
+			RunStatus:   "succeeded",
+		})
+	}
+	// Replay from a legacy publisher omitting supersedes cannot lose or duplicate the edge.
+	server.Close()
+	replayServer, _ := startAPI()
+	server = replayServer
+	duplicate := parse[store.DatasetAnalysisReceipt](t, publish(publisher, "public", second, 200))
+	if duplicate.Run == nil || *duplicate.Run != *secondReceipt.Run || duplicate.Supersedes == nil || *duplicate.Supersedes != *edge.Supersedes {
+		t.Fatalf("replay did not preserve the original Run and edge: %+v", duplicate)
 	}
 	binding.Enabled = false
 	configure(publisher, "public", binding, 204)

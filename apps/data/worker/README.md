@@ -57,8 +57,10 @@ Run or an impact notice; retry after publishing the correct predecessor. An
 authorized duplicate retains the original Run and supersession. A shared
 Project client reads `GET /api/client/v1/projects/{project}/dataset-impacts`, or
 opens **Data version impact** in Project Overview, which refreshes while the
-panel is visible. The notice displays the
-exact previous analysis Run and marks it for review, without changing its
+panel is visible. **Original Run** opens the persisted title, status and
+summary for the exact prior attempt, even after the same Task is rerun. If
+that attempt cannot be read, the panel reports it unavailable, never opening
+a newer Run instead. A notice marks the previous attempt for review, without changing its
 outcome or dispatching a rerun. The only new analysis is the existing, explicitly
 enabled arrival method. The first view covers direct analysis Runs, not
 Notebook findings, transitive paths or decisions. Disabling the binding pauses
@@ -80,4 +82,5 @@ go -C server test -race ./internal/httpapi -run '^TestDatasetArrivalStartsShared
 With the Electron Workbench built, set `PERO_TEST_DATASET_IMPACT_DESKTOP=1`
 for the same test to open the shared Project as a reader before publishing
 v2. The notice must appear without re-opening the view or clicking Refresh,
-and Original Run must retain the v1 reference and both exact version pins.
+and Original Run must load the completed v1 attempt and both exact version
+pins after a newer generation of the same Task has been dispatched.
