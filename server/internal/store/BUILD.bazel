@@ -11,6 +11,7 @@ go_library(
         "metal_evidence.go",
         "project_compute.go",
         "dataset_analysis.go",
+        "dataset_impact.go",
         "project_sources.go",
         "artifacts.go",
         "artifact_objects.go",

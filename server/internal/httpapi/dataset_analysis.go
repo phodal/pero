@@ -30,3 +30,12 @@ func (a *API) datasetArrived(w http.ResponseWriter, r *http.Request) {
 	}
 	respond(w, http.StatusOK, receipt)
 }
+
+func (a *API) datasetImpacts(w http.ResponseWriter, r *http.Request) {
+	view, err := a.db.DatasetImpacts(r.Context(), clientIdentity(r), r.PathValue("project"))
+	if err != nil {
+		failure(w, err)
+		return
+	}
+	respond(w, http.StatusOK, view)
+}
