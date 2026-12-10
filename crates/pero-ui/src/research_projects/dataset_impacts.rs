@@ -297,7 +297,11 @@ impl Workbench {
         let chrome = Chrome::from_app(cx);
         let refresh = action_button(
             "dataset-impact-refresh",
-            self.t("apps.refresh"),
+            self.t(if loaded && view.stale {
+                "research.retry"
+            } else {
+                "apps.refresh"
+            }),
             ActionKind::Ghost,
             chrome,
             cx,

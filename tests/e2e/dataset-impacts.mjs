@@ -72,6 +72,9 @@ try {
   await setRefresh('503');
   await expect.poll(async () => (await impact())?.stale, { timeout: 30000 }).toBe(true);
   expect(await impact()).toMatchObject({ selected, unavailable: false, run: { id: expected.affected_run.run_id } });
+  const controls = (await snapshot()).projectControls;
+  assert.ok(controls['dataset-impact:original:0'].y - controls['dataset-impact:refresh'].y < 120,
+    'a stale badge must not collapse the section heading and push the notice down');
   await page.screenshot({path: join(output, 'stale-original-run.png')});
   await setRefresh('');
   await expect.poll(async () => (await impact())?.stale, { timeout: 30000 }).toBe(false);
