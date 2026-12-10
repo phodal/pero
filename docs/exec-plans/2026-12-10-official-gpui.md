@@ -40,3 +40,14 @@ Run these from the repository root with the pinned GPUI Kit checkout configured:
   WKWebView lifecycle/authority, not visual stacking.
 - Before the default branch switches, validate visible native layering,
   keyboard focus and actual OS IME, and build/run on Windows and Linux.
+
+### Mac Studio candidate result (Dec 10)
+
+- Locked Native and Wasm dependency trees use the official engine. The Native
+  probe built and passed using macOS WKWebView, including retention, focus on
+  inactive/covered surfaces, and final teardown.
+- All four Wasm artifacts built, were processed by wasm-bindgen, and the Web
+  and Electron builds completed. The real Electron/Chromium IME regression
+  passed, including boundary keys, successive Pinyin commits, editing,
+  shortcuts, and composition confirmation/cancellation. This is not physical
+  keyboard/OS IME acceptance.

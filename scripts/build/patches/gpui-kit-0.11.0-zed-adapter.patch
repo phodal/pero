@@ -13,8 +13,7 @@ diff --git a/crates/kit/src/lib.rs b/crates/kit/src/lib.rs
 diff --git a/crates/component-macros/src/crate_path.rs b/crates/component-macros/src/crate_path.rs
 --- a/crates/component-macros/src/crate_path.rs
 +++ b/crates/component-macros/src/crate_path.rs
-@@ -4,7 +4,7 @@ use quote::quote;
- 
+@@ -5,6 +5,6 @@ use quote::quote;
  /// Resolve the consumer's GPUI API, preferring the Kit facade over a direct engine.
  pub(crate) fn gpui() -> syn::Result<TokenStream> {
 -    for package in ["gpui-kit", "gpui-pre", "gpui-fast"] {
