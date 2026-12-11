@@ -52,7 +52,9 @@ The maintainer checkout detects `../../test/gpui-kit` automatically. The Cargo
 wrapper copies Kit into the content-addressed `target/patched-dependencies`
 cache before applying the tracked source patches. The root Cargo workspace
 excludes `target`, preserving Kit's inherited workspace dependencies. The original
-Kit checkout remains unchanged. The wrapper also fetches the pinned
+Kit checkout remains unchanged. In `.pero-build/patched-dependencies`, outside
+Cargo's artifact cache and excluded from its workspace, the wrapper prepares
+the official-engine Kit and fetches the pinned
 [official GPUI](https://github.com/zed-industries/gpui) commit and rebinds
 Kit's rendering dependencies to that checkout. Native and Web use that same
 GPUI core, and the tracked [IME patch](../../scripts/build/patches/gpui-pre-web-0.3.14-ime.patch)

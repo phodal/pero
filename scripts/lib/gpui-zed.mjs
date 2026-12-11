@@ -18,7 +18,10 @@ for (const name of [...patches, ...conduit]) digest.update(patchText(name));
 const kitDigest = createHash('sha256');
 for (const name of kitPatches) kitDigest.update(patchText(name));
 const kitSuffix = kitDigest.digest('hex').slice(0, 12);
-const deps = resolve(root, process.env.CARGO_TARGET_DIR || 'target', 'patched-dependencies');
+// Rust Cache prunes non-Cargo trees under target, leaving directory shells
+// without their contents or readiness markers. Keep these atomic publications
+// outside the artifact cache so a restored target cannot poison them.
+const deps = resolve(root, '.pero-build', 'patched-dependencies');
 export const zed = resolve(deps, `gpui-zed-${digest.digest('hex').slice(0, 16)}`);
 
 export async function prepareZed() {
