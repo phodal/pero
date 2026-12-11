@@ -1,0 +1,31 @@
+diff --git a/crates/gpui_platform_linux/src/linux/x11/window.rs b/crates/gpui_platform_linux/src/linux/x11/window.rs
+--- a/crates/gpui_platform_linux/src/linux/x11/window.rs
++++ b/crates/gpui_platform_linux/src/linux/x11/window.rs
+@@ -284,6 +284,7 @@
+     maximized_vertical: bool,
+     maximized_horizontal: bool,
+     hidden: bool,
++    map_on_open: bool,
+     active: bool,
+     /// Owned by the client's `WindowRef`, which combines the mapped state with
+     /// `VisibilityNotify`; this is the last value it reported.
+@@ -848,6 +849,7 @@
+                 renderer: Some(renderer),
+                 atoms: *atoms,
+                 input_handler: None,
++                map_on_open: params.show,
+                 active: false,
+                 // The window is not mapped until the client sees `MapNotify`.
+                 visibility: WindowVisibility::Hidden,
+@@ -1650,6 +1652,11 @@
+     }
+
+     fn map_window(&mut self) -> anyhow::Result<()> {
++        // GPUI calls this for every new window, including offscreen hosts.
++        // Mapping a hidden top-level window lets the X11 WM show and focus it.
++        if !self.0.state.borrow().map_on_open {
++            return Ok(());
++        }
+         check_reply(
+             || "X11 MapWindow failed.",
+             self.0.xcb.map_window(self.0.x_window),

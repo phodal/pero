@@ -16,7 +16,8 @@ test('prepared GPUI and Kit survive a restore of pruned Cargo target directories
     write(`scripts/lib/${name}.mjs`, readFileSync(new URL(`../lib/${name}.mjs`, import.meta.url)));
   }
   for (const name of [
-    'gpui-zed-sync-window.patch', 'gpui-pre-web-0.3.14-ime.patch',
+    'gpui-zed-sync-window.patch', 'gpui-zed-x11-hidden-window.patch',
+    'gpui-pre-web-0.3.14-ime.patch',
     'gpui-kit-0.11.0-zed-adapter.patch', 'gpui-kit-0.11.0-zed-native-view.patch',
     'gpui-pre-web-input-conduit.rs', 'gpui-pre-web-input-conduit.js',
   ]) write(`scripts/build/patches/${name}`, 'fixture\n');
