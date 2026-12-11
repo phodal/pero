@@ -177,7 +177,7 @@ impl NativeWebPage {
             }
             #[cfg(target_os = "linux")]
             {
-                use webkit2gtk::prelude::WebViewExt;
+                use webkit2gtk::WebViewExt;
                 use wry::WebViewExtUnix;
                 let native = view.read(cx).raw().webview();
                 self.document.observation.can_back = native.can_go_back();
