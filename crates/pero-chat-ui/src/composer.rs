@@ -39,14 +39,22 @@ impl ChatPanel {
         let workspace_path = chat
             .map(|chat| chat.workspace.as_str())
             .filter(|path| !path.is_empty())
-            .unwrap_or_else(|| project_scope.map(|scope| scope.workspace.as_deref().unwrap_or_default())
-                .unwrap_or(&self.workspace));
+            .unwrap_or_else(|| {
+                project_scope
+                    .map(|scope| scope.workspace.as_deref().unwrap_or_default())
+                    .unwrap_or(&self.workspace)
+            });
         let workspace = crate::composer_workspace::label(workspace_path).to_string();
-        let project_retry = chat.filter(|chat| chat.can_retry_project_start()).and_then(|chat| {
-            chat.project_agent.as_ref().map(|binding| (binding.project_id.clone(), chat.agent.clone()))
-        });
+        let project_retry = chat
+            .filter(|chat| chat.can_retry_project_start())
+            .and_then(|chat| {
+                chat.project_agent
+                    .as_ref()
+                    .map(|binding| (binding.project_id.clone(), chat.agent.clone()))
+            });
         let can_reconnect = chat.is_some_and(|chat| chat.can_reconnect());
-        let can_retry = can_reconnect || project_retry.is_some() || chat.is_some_and(|chat| chat.can_retry());
+        let can_retry =
+            can_reconnect || project_retry.is_some() || chat.is_some_and(|chat| chat.can_retry());
         let can_send = self.connected
             && self
                 .agents
@@ -64,44 +72,66 @@ impl ChatPanel {
         let agent_menu = agent_workbench.clone();
         let paste_workbench = cx.entity().downgrade();
         // The single row keeps only attach, the draft and send; the popup keeps the pickers.
-        let model_picker = chat.filter(|chat| !self.compact && !chat.models.is_empty()).map(|chat| {
-            let models = chat.models.clone();
-            let selected = chat.model.clone();
-            let label = models
-                .iter()
-                .find(|(id, _)| id == &selected)
-                .map(|(_, name)| name.clone())
-                .unwrap_or_else(|| if selected.is_empty() { self.t("chat.select_model").to_string() } else { selected.clone() });
-            let thread = id.clone();
-            let workbench = cx.entity().downgrade();
-            let open_workbench = workbench.clone();
-            W::composer_control(Button::new("model-picker").ghost(), cx)
-                .relative().child(self.composer_bounds.model.probe())
-                .tooltip(label.clone()).label(label).max_w(px(180.)).dropdown_caret(true)
-                .loading(model_pending).loading_icon(Icon::default().path("icons/clock.svg"))
-                .disabled(busy || model_pending || chat.state != SessionState::Idle)
-                .dropdown_menu_with_anchor(Anchor::BottomLeft, move |menu, _, _| {
-                    models.iter().fold(menu.min_w(px(W::MENU_WIDTH)).max_w(px(340.)).max_h(px(280.))
-                        .scrollable(true).check_side(Side::Right), |menu, (model, label)| {
-                        let model = model.clone();
-                        let selected = selected.clone();
-                        let thread = thread.clone();
-                        let workbench = workbench.clone();
-                        menu.item(PopupMenuItem::new(label.clone()).checked(model == selected)
-                            .on_click(move |_, _, cx| {
-                                let _ = workbench.update(cx, |this, cx| {
-                                    this.select_chat_model(&thread, &model, cx);
-                                });
-                            }))
-                    })
-                })
-                .on_open_change(move |open, _, cx| {
-                    let _ = open_workbench.update(cx, |this, _| {
-                        this.model_menu = *open;
-                        this.dock_menu = *open;
+        let model_picker = chat
+            .filter(|chat| !self.compact && !chat.models.is_empty())
+            .map(|chat| {
+                let models = chat.models.clone();
+                let selected = chat.model.clone();
+                let label = models
+                    .iter()
+                    .find(|(id, _)| id == &selected)
+                    .map(|(_, name)| name.clone())
+                    .unwrap_or_else(|| {
+                        if selected.is_empty() {
+                            self.t("chat.select_model").to_string()
+                        } else {
+                            selected.clone()
+                        }
                     });
-                })
-        });
+                let thread = id.clone();
+                let workbench = cx.entity().downgrade();
+                let open_workbench = workbench.clone();
+                W::composer_control(Button::new("model-picker").ghost(), cx)
+                    .relative()
+                    .child(self.composer_bounds.model.probe())
+                    .tooltip(label.clone())
+                    .label(label)
+                    .max_w(px(180.))
+                    .dropdown_caret(true)
+                    .loading(model_pending)
+                    .loading_icon(Icon::default().path("icons/clock.svg"))
+                    .disabled(busy || model_pending || chat.state != SessionState::Idle)
+                    .dropdown_menu_with_anchor(Anchor::BottomLeft, move |menu, _, _| {
+                        models.iter().fold(
+                            menu.min_w(px(W::MENU_WIDTH))
+                                .max_w(px(340.))
+                                .max_h(px(280.))
+                                .scrollable(true)
+                                .check_side(Side::Right),
+                            |menu, (model, label)| {
+                                let model = model.clone();
+                                let selected = selected.clone();
+                                let thread = thread.clone();
+                                let workbench = workbench.clone();
+                                menu.item(
+                                    PopupMenuItem::new(label.clone())
+                                        .checked(model == selected)
+                                        .on_click(move |_, _, cx| {
+                                            let _ = workbench.update(cx, |this, cx| {
+                                                this.select_chat_model(&thread, &model, cx);
+                                            });
+                                        }),
+                                )
+                            },
+                        )
+                    })
+                    .on_open_change(move |open, _, cx| {
+                        let _ = open_workbench.update(cx, |this, _| {
+                            this.model_menu = *open;
+                            this.dock_menu = *open;
+                        });
+                    })
+            });
         let agent_picker = W::composer_control(Button::new("agent-picker").ghost(), cx)
             .icon(Icon::default().path("icons/terminal.svg"))
             .relative()
@@ -255,6 +285,21 @@ impl ChatPanel {
         } else {
             (None, attachments)
         };
+        let chip_mentions = {
+            let content = editor.content();
+            let attached = self
+                .attachments
+                .iter()
+                .map(|reference| reference.id.as_str())
+                .collect::<std::collections::HashSet<_>>();
+            let ranges = content
+                .tokens()
+                .iter()
+                .filter(|span| attached.contains(span.token().id().as_ref()))
+                .map(|span| span.range())
+                .collect::<Vec<_>>();
+            crate::message_attachments::trailing_context_tokens(content.text().as_ref(), &ranges)
+        };
         let composer = div()
             .id("chat-composer")
             .relative()
@@ -267,7 +312,11 @@ impl ChatPanel {
             })
             .font_weight(FontWeight::NORMAL)
             .pt(px(pero_theme::SPACE_4))
-            .pb(px(if self.compact { pero_theme::SPACE_4 } else { pero_theme::SPACE_8 }))
+            .pb(px(if self.compact {
+                pero_theme::SPACE_4
+            } else {
+                pero_theme::SPACE_8
+            }))
             .capture_action(cx.listener(|this, action: &Enter, window, cx| {
                 if action.shift || !this.composer_action("enter", window, cx) {
                     cx.propagate();
@@ -310,15 +359,22 @@ impl ChatPanel {
                     (false, true) => "chat.history_unsaved",
                     (true, true) => "chat.history_incomplete_unsaved",
                 };
-                el.child(div().id("session-history-status").role(Role::Status)
-                    .mb(px(pero_theme::SPACE_8))
-                    .px(px(pero_theme::SPACE_8))
-                    .py(px(pero_theme::SPACE_4))
-                    .bg(p.warning_bg)
-                    .text_color(p.warning)
-                    .text_size(pero_theme::UiAppearance::global(cx).text(pero_theme::TextRole::Caption))
-                    .whitespace_normal()
-                    .child(self.t(key)))
+                el.child(
+                    div()
+                        .id("session-history-status")
+                        .role(Role::Status)
+                        .mb(px(pero_theme::SPACE_8))
+                        .px(px(pero_theme::SPACE_8))
+                        .py(px(pero_theme::SPACE_4))
+                        .bg(p.warning_bg)
+                        .text_color(p.warning)
+                        .text_size(
+                            pero_theme::UiAppearance::global(cx)
+                                .text(pero_theme::TextRole::Caption),
+                        )
+                        .whitespace_normal()
+                        .child(self.t(key)),
+                )
             })
             .when(self.error.is_some(), |el| {
                 el.child(
@@ -367,7 +423,10 @@ impl ChatPanel {
                                 .child(self.composer_bounds.reconnect.probe())
                                 .icon(Icon::default().path(crate::assets::UiIcon::RotateCcw.path()))
                                 .label(
-                                    if project_retry.is_none() && chat.is_some_and(|chat| chat.state == SessionState::Closed) {
+                                    if project_retry.is_none()
+                                        && chat
+                                            .is_some_and(|chat| chat.state == SessionState::Closed)
+                                    {
                                         self.t("chat.reconnect")
                                     } else {
                                         self.t("chat.retry")
@@ -377,7 +436,8 @@ impl ChatPanel {
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     if let Some((project_id, agent_id)) = &project_retry {
                                         cx.emit(crate::ChatAction::StartProjectAgent {
-                                            project_id: project_id.clone(), agent_id: agent_id.clone(),
+                                            project_id: project_id.clone(),
+                                            agent_id: agent_id.clone(),
                                         });
                                     } else if can_reconnect {
                                         this.reconnect_chat(cx);
@@ -392,7 +452,9 @@ impl ChatPanel {
             .child(
                 W::composer_field(inline, focused, cx)
                     // The floating dock surface is the compact composer's frame.
-                    .when(self.compact, |el| el.border_color(gpui_kit::transparent_black()))
+                    .when(self.compact, |el| {
+                        el.border_color(gpui_kit::transparent_black())
+                    })
                     .when(inline, |el| {
                         el.flex().items_center().gap(px(pero_theme::SPACE_8))
                     })
@@ -406,6 +468,21 @@ impl ChatPanel {
                             .child(self.composer_bounds.input.probe())
                             .child(
                                 Textarea::new(&self.composer)
+                                    // A mention parked after the typed words is already the
+                                    // chip above the field. Painting it again reads as if
+                                    // the name were part of the sentence.
+                                    .token({
+                                        let mentions = chip_mentions.clone();
+                                        move |token, _, _| {
+                                            if mentions.iter().any(|range| range == &token.range())
+                                            {
+                                                div().w(px(0.)).h(px(0.)).into_any_element()
+                                            } else {
+                                                gpui_kit::component::input::InputToken::new(token)
+                                                    .into_any_element()
+                                            }
+                                        }
+                                    })
                                     // The compound frame owns spacing; Kit's XSmall
                                     // removes its extra vertical padding, not the body font.
                                     .xsmall()
@@ -549,7 +626,10 @@ impl ChatPanel {
                                     workspace_path
                                 ))
                                 .max_w(px(280.))
-                                .disabled(project_scope.is_some() || chat.is_some_and(|chat| !chat.can_retarget()))
+                                .disabled(
+                                    project_scope.is_some()
+                                        || chat.is_some_and(|chat| !chat.can_retarget()),
+                                )
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.command(json!({"action":"choose_workspace"}), cx)
                                 })),
