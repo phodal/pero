@@ -25,6 +25,7 @@ Cargo.lock
 !/agent/use/computer/Cargo.lock
 !/agent/use/connectors/worker/Cargo.lock
 target/
+/.pero-build/
 /crates/pero-agent-ui/convert/out/
 /clients/electron/dist/
 /clients/web/dist/

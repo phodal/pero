@@ -25,10 +25,9 @@ pub(crate) enum SurfaceStacking {
 }
 
 impl SurfaceStacking {
-    pub(crate) const CURRENT: Self = if cfg!(all(
-        not(target_family = "wasm"),
-        any(target_os = "macos", target_os = "linux")
-    )) {
+    // Only the macOS adapter embeds its Wry child in GPUI NativeView.
+    // Linux's X11 WebView is a separate child and must yield to overlapping UI.
+    pub(crate) const CURRENT: Self = if cfg!(target_os = "macos") {
         Self::Composited
     } else {
         Self::AboveWorkbench
@@ -404,6 +403,24 @@ mod tests {
             assert_eq!(
                 WorkspaceLayout::embedded_surface_covered(overlay, menu, chat_menu, resizing, stacking),
                 covered,
+            );
+        }
+    }
+
+    #[test]
+    fn platform_embedded_surface_yields_when_it_cannot_composite() {
+        let should_yield = !cfg!(target_os = "macos");
+        for (global_popover, dock_menu, resizing, expected) in [
+            (true, false, false, should_yield),
+            (true, true, false, false),
+            (false, false, true, should_yield),
+            (false, false, false, false),
+        ] {
+            assert_eq!(
+                WorkspaceLayout::embedded_surface_covered(
+                    false, global_popover, dock_menu, resizing, SurfaceStacking::CURRENT,
+                ),
+                expected,
             );
         }
     }

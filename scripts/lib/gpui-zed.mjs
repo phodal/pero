@@ -8,14 +8,21 @@ import { run } from './run.mjs';
 
 export const zedRevision = 'a55e0b3cd20187632ed5da6f0bcc558eb2245e45';
 const patchRoot = resolve(root, 'scripts/build/patches');
-const patches = ['gpui-zed-sync-window.patch', 'gpui-pre-web-0.3.14-ime.patch'];
-const kitPatch = 'gpui-kit-0.11.0-zed-adapter.patch';
+const nativePatches = ['gpui-zed-sync-window.patch', 'gpui-zed-x11-hidden-window.patch'];
+const webPatch = 'gpui-pre-web-0.3.14-ime.patch';
+const kitPatches = ['gpui-kit-0.11.0-zed-adapter.patch', 'gpui-kit-0.11.0-zed-native-view.patch'];
 const conduit = ['rs', 'js'].map(ext => `gpui-pre-web-input-conduit.${ext}`);
 const patchText = name => readFileSync(resolve(patchRoot, name), 'utf8').replaceAll('\r\n', '\n');
 const digest = createHash('sha256');
 digest.update(zedRevision);
-for (const name of [...patches, ...conduit, kitPatch]) digest.update(patchText(name));
-const deps = resolve(root, process.env.CARGO_TARGET_DIR || 'target', 'patched-dependencies');
+for (const name of [...nativePatches, webPatch, ...conduit]) digest.update(patchText(name));
+const kitDigest = createHash('sha256');
+for (const name of kitPatches) kitDigest.update(patchText(name));
+const kitSuffix = kitDigest.digest('hex').slice(0, 12);
+// Rust Cache prunes non-Cargo trees under target, leaving directory shells
+// without their contents or readiness markers. Keep these atomic publications
+// outside the artifact cache so a restored target cannot poison them.
+const deps = resolve(root, '.pero-build', 'patched-dependencies');
 export const zed = resolve(deps, `gpui-zed-${digest.digest('hex').slice(0, 16)}`);
 
 export async function prepareZed() {
@@ -31,8 +38,8 @@ export async function prepareZed() {
       await run('git', ['-C', staging, 'apply', ...args, patch]);
       rmSync(patch);
     };
-    await apply(patches[0], patchText(patches[0]));
-    await apply(patches[1], patchText(patches[1]).replaceAll('src/gpui_web.rs', 'src/gpui_platform_web.rs'),
+    for (const name of nativePatches) await apply(name, patchText(name));
+    await apply(webPatch, patchText(webPatch).replaceAll('src/gpui_web.rs', 'src/gpui_platform_web.rs'),
       ['--directory=crates/gpui_platform_web']);
     for (const name of conduit) {
       copyFileSync(resolve(patchRoot, name), resolve(staging, 'crates/gpui_platform_web/src',
@@ -54,7 +61,7 @@ export async function prepareZed() {
 // Only dependencies at the engine boundary change. Kit's existing editor,
 // components, macros and WebView stay linked against a single set of GPUI types.
 export function officialKitPath(patchedKit) {
-  return resolve(deps, `${basename(patchedKit)}-${basename(zed)}`);
+  return resolve(deps, `${basename(patchedKit)}-${basename(zed)}-${kitSuffix}`);
 }
 
 export async function prepareOfficialKit(patchedKit) {
@@ -76,10 +83,12 @@ export async function prepareOfficialKit(patchedKit) {
       text = text.replace(previous, `${alias} = { package = "${name}", path = ${JSON.stringify(resolve(zed, 'crates', directory))}`);
     }
     writeFileSync(manifest, text);
-    const patch = resolve(staging, kitPatch);
-    writeFileSync(patch, patchText(kitPatch));
-    await run('git', ['apply', patch], { cwd: staging, env: { ...process.env, GIT_CEILING_DIRECTORIES: realpathSync(deps) } });
-    rmSync(patch);
+    for (const name of kitPatches) {
+      const patch = resolve(staging, name);
+      writeFileSync(patch, patchText(name));
+      await run('git', ['apply', patch], { cwd: staging, env: { ...process.env, GIT_CEILING_DIRECTORIES: realpathSync(deps) } });
+      rmSync(patch);
+    }
     writeFileSync(resolve(staging, '.pero-engine-ready'), zedRevision);
     try {
       renameSync(staging, output);

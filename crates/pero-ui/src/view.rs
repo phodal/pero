@@ -983,11 +983,12 @@ impl Render for Workbench {
                 a: pero_theme::MODAL_BACKDROP_OPACITY,
             }).on_any_mouse_down(move |_, window, cx| {
                 let page = page.clone();
-                window.defer(cx, move |_, cx| {
-                    let page = page.read(cx);
-                    if page.window_modal {
-                        page.focus(cx);
-                    }
+                window.defer(cx, move |window, cx| {
+                    page.update(cx, |page, cx| {
+                        if page.window_modal {
+                            page.focus(window, cx);
+                        }
+                    });
                 });
             }))
         });

@@ -148,6 +148,10 @@ pub fn run() -> anyhow::Result<()> {
     unsafe {
         std::env::set_var("GPUI_DISABLE_DIRECT_COMPOSITION", "true");
     }
+    #[cfg(all(feature = "native-probe", target_os = "macos"))]
+    if std::env::args().nth(1).as_deref() == Some("--verify-webview-composition") {
+        return crate::native_web_composition_probe::run();
+    }
     if std::env::args().nth(1).as_deref() == Some("--verify-webview") {
         #[cfg(feature = "native-probe")]
         {

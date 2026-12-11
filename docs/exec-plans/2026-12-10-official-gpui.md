@@ -51,3 +51,27 @@ Run these from the repository root with the pinned GPUI Kit checkout configured:
   passed, including boundary keys, successive Pinyin commits, editing,
   shortcuts, and composition confirmation/cancellation. This is not physical
   keyboard/OS IME acceptance.
+
+### Follow-up: macOS WebView composition after #340
+
+The macOS Kit adapter attaches the **same** Wry-owned WKWebView to official
+GPUI NativeView after Wry configures its delegates, navigation and IPC. GPUI alone
+owns the attached view's layout, ordering and focus. Hidden or parked panels
+stop painting the view instead of resizing or destroying the page. This
+changes the renderer edge for Native App surfaces, web documents and Run
+Desktop; it does not change their origins, bridge authority or retention.
+
+Build the opt-in binary using the command above, then run
+`node tests/e2e/native-webview-composition.mjs` on an active macOS desktop.
+This is a visible Wry/GPUI integration fixture with a loopback server, not a
+screenshot-only assertion. On the Mac Studio, the AppKit child retained its
+500-point frame and the WebKit viewport stayed 500 CSS pixels inside a
+300-point clip. The live page received the control click, never saw the
+out-of-bounds or menu click, and accepted another keystroke in the original
+input after the menu closed. The hidden Workbench lifecycle probe remains
+separate; the visible fixture does not connect to a remote Worker or exercise
+a physical IME.
+
+The official NativeView API is macOS-only at this pin. Linux X11/XWayland
+still lacks the previous layered WebView composition and Windows behavior
+is unchanged by this adapter; neither is considered GUI-verified here.
