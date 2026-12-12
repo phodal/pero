@@ -576,6 +576,7 @@ fn drill_in_joins_new_element_ids_onto_the_same_snapshot() {
             ComputerRequest::Screenshot {
                 target,
                 recognize_text: false,
+                annotated: false,
             },
         )
         .unwrap()
@@ -634,6 +635,7 @@ fn application_authority_applies_to_existing_window_references() {
         ComputerRequest::Screenshot {
             target: target.clone(),
             recognize_text: true,
+            annotated: false,
         },
     ] {
         assert_eq!(

@@ -167,3 +167,81 @@ CFDataRef pero_capture_window(uint32_t windowID, uint32_t maxPixels, uint32_t *w
             return CFBridgingRetain(result);
         }
 }
+
+#import <AppKit/AppKit.h>
+typedef struct {
+    double x, y, width, height;
+    uint64_t identifier;
+} PeroBadge;
+
+// Work on a private bitmap, never on the application's windows or the OCR input.
+CFDataRef pero_numbered_jpeg(const uint8_t *bytes, size_t length, const PeroBadge *marks, size_t count) {
+    @autoreleasepool {
+        NSBitmapImageRep *source = [NSBitmapImageRep imageRepWithData:[NSData dataWithBytes:bytes length:length]];
+        if (!source) return NULL;
+        NSInteger w = source.pixelsWide, h = source.pixelsHigh;
+        NSBitmapImageRep *bitmap = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+            pixelsWide:w pixelsHigh:h bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES
+            isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
+        NSGraphicsContext *context = [NSGraphicsContext graphicsContextWithBitmapImageRep:bitmap];
+        if (!context) return NULL;
+        [NSGraphicsContext saveGraphicsState];
+        NSGraphicsContext.currentContext = context;
+        NSRect canvas = NSMakeRect(0, 0, w, h);
+        CGContextDrawImage(context.CGContext, canvas, source.CGImage);
+        NSColor *blue = [NSColor colorWithSRGBRed:0.02 green:0.29 blue:0.82 alpha:1];
+        NSDictionary *style = @{
+            NSFontAttributeName: [NSFont monospacedDigitSystemFontOfSize:12 weight:NSFontWeightBold],
+            NSForegroundColorAttributeName: NSColor.whiteColor
+        };
+        NSMutableArray<NSValue *> *occupied = [NSMutableArray array];
+        for (size_t i = 0; i < count; i++) {
+            PeroBadge mark = marks[i];
+            NSRect box = NSMakeRect(mark.x, h - mark.y - mark.height, mark.width, mark.height);
+            NSString *label = [NSString stringWithFormat:@"%llu", mark.identifier];
+            NSSize text = [label sizeWithAttributes:style];
+            CGFloat width = ceil(text.width) + 10, height = 18;
+            CGFloat left = NSMinX(box), right = NSMaxX(box) - width;
+            CGFloat top = NSMaxY(box), bottom = NSMinY(box);
+            CGFloat center = NSMidX(box) - width/2;
+            // Large cells have space inside. Thin rows keep their title visible
+            // by using the right edge. Compact toolbar controls use the margin.
+            BOOL roomy = mark.height >= 48 && mark.width >= width + 12;
+            BOOL row = mark.width >= 2.5 * width;
+            BOOL wide = row && mark.width > 120 && (mark.height < 15 || mark.height > 27);
+            NSRect choices[] = {
+                NSMakeRect(roomy ? left + 4 : wide ? right : row ? right - 2 : center,
+                    roomy ? top - height - 4 : wide ? bottom - height : row ? NSMidY(box) - height/2 : top, width, height),
+                NSMakeRect(center, bottom - height, width, height),
+                NSMakeRect(right, top, width, height),
+                NSMakeRect(left, bottom - height, width, height)
+            };
+            NSRect badge = NSZeroRect;
+            for (int j = 0; j < 4; j++) {
+                NSRect r = NSIntegralRect(choices[j]);
+                if (!NSContainsRect(canvas, r) || !NSIntersectsRect(NSInsetRect(box, -1, -1), r)) continue;
+                BOOL overlaps = NO;
+                for (NSValue *other in occupied) {
+                    if (NSIntersectsRect(NSInsetRect(r, -1, -1), other.rectValue)) { overlaps = YES; break; }
+                }
+                if (!overlaps) { badge = r; break; }
+            }
+            if (NSIsEmptyRect(badge)) continue;
+            [occupied addObject:[NSValue valueWithRect:badge]];
+            NSBezierPath *edge = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(box, 1, 1) xRadius:4 yRadius:4];
+            [[blue colorWithAlphaComponent:0.65] setStroke];
+            edge.lineWidth = 1.25;
+            [edge stroke];
+            NSBezierPath *pill = [NSBezierPath bezierPathWithRoundedRect:badge xRadius:5 yRadius:5];
+            [blue setFill];
+            [pill fill];
+            [NSColor.whiteColor setStroke];
+            [pill stroke];
+            [label drawAtPoint:NSMakePoint(NSMidX(badge) - text.width/2, NSMidY(badge) - text.height/2)
+                withAttributes:style];
+        }
+        [NSGraphicsContext restoreGraphicsState];
+        return CFBridgingRetain([bitmap representationUsingType:NSBitmapImageFileTypeJPEG
+            properties:@{NSImageCompressionFactor:@0.94}]);
+    }
+}

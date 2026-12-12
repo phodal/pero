@@ -190,6 +190,7 @@ impl<D: DesktopDriver> ComputerRuntime<D> {
             .take(6000)
             .collect();
         Ok(ComputerAppshotResponse::Appshot {
+            surface: self.driver.pick_surface(&observation.source),
             id: reference(),
             title: if window.title.is_empty() {
                 window.name
@@ -273,10 +274,11 @@ impl<D: DesktopDriver> ComputerRuntime<D> {
             ComputerRequest::Screenshot {
                 target,
                 recognize_text,
+                annotated,
             } => self.observe(
                 thread,
                 target,
-                ComputerObserveOptions::default(),
+                ComputerObserveOptions { annotated, ..Default::default() },
                 ObservationMode::Screenshot { recognize_text },
                 access,
             ),
@@ -387,7 +389,7 @@ impl<D: DesktopDriver> ComputerRuntime<D> {
             image,
             truncated,
         } = self.driver.observe(&app, &options, basis)?;
-        let screenshot_only = matches!(mode, ObservationMode::Screenshot { .. });
+        let screenshot_only = !options.annotated && matches!(mode, ObservationMode::Screenshot { .. });
         let recognize_text = !matches!(
             mode,
             ObservationMode::Screenshot {
@@ -424,6 +426,11 @@ impl<D: DesktopDriver> ComputerRuntime<D> {
         } else {
             (ComputerOcrStatus::NoImage, None)
         };
+        // OCR and input coordinates always use the unmarked capture.
+        let mut image = image;
+        if options.annotated && let Some(frame) = image.as_mut() {
+            frame.bytes = self.driver.annotate(&source, &elements, &frame.bytes)?;
+        }
         let image = image.map(|image| ComputerImageContent {
             media_type: image.media_type,
             data: STANDARD.encode(image.bytes),
@@ -494,7 +501,7 @@ impl<D: DesktopDriver> ComputerRuntime<D> {
             let delta = self
                 .last_windows
                 .get(&thread)
-                .filter(|_| !options.disable_diffing)
+                .filter(|_| !options.disable_diffing && !options.annotated)
                 .and_then(|previous| {
                     let base = options
                         .since_observation_id

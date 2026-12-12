@@ -55,6 +55,26 @@ struct AxScan {
     secure: bool,
 }
 impl AxScan {
+    fn inspect_role(&mut self, role: &str, subrole: Result<Option<String>, ffi::AxReadError>) -> Option<bool> {
+        // Calendar advertises AXSubrole but returns kAXErrorFailure on some
+        // buttons and groups. Neither role is a text field. Still visit every
+        // descendant, including any secure field nested in a group.
+        if role.is_empty() {
+            self.incomplete = true;
+            return None;
+        }
+        let secure = role.contains("Secure") || match subrole {
+            Ok(value) => value.as_deref() == Some("AXSecureTextField"),
+            Err(ffi::AxReadError::Native(-25200)) if matches!(role, "AXButton" | "AXGroup") => false,
+            Err(_) => {
+                self.incomplete = true;
+                return None;
+            }
+        };
+        self.secure |= secure;
+        Some(secure)
+    }
+
     fn add_children(
         &mut self,
         read: Result<Option<ffi::AxElementList>, ffi::AxReadError>,
@@ -322,16 +342,11 @@ pub fn observe(
         ffi::ax_set_messaging_timeout(&element);
         let role = ffi::ax_optional_string(&element, "AXRole");
         let subrole = ffi::ax_optional_string(&element, "AXSubrole");
-        let (Ok(Some(role)), Ok(subrole)) = (role, subrole) else {
+        let Ok(Some(role)) = role else {
             scan.incomplete = true;
             continue;
         };
-        if role.is_empty() {
-            scan.incomplete = true;
-            continue;
-        }
-        let secure = role.contains("Secure") || subrole.as_deref() == Some("AXSecureTextField");
-        scan.secure |= secure;
+        let Some(secure) = scan.inspect_role(&role, subrole) else { continue };
         let control_id = previous.get(&identity).copied().unwrap_or_else(|| {
             ids.next += 1;
             ControlId(ids.next)
@@ -492,6 +507,24 @@ pub fn observe(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn capture_requires_readable_input_roles() {
+        use ComputerCaptureStatus::{IncompleteScan, SecureContent};
+        for (role, code, expected) in [
+            ("AXGroup", -25200, None),
+            ("AXButton", -25200, None),
+            ("AXButton", ffi::AX_ERR_CANNOT_COMPLETE, Some(IncompleteScan)),
+            ("AXTextField", -25200, Some(IncompleteScan)),
+            ("AXSecureTextField", -25200, Some(SecureContent)),
+        ] {
+            let mut scan = AxScan::default();
+            scan.inspect_role(role, Err(ffi::AxReadError::Native(code)));
+            assert_eq!(scan.capture_block(), expected);
+            scan.inspect_role("AXTextField", Ok(Some("AXSecureTextField".into())));
+            assert_eq!(scan.capture_block(), Some(SecureContent));
+        }
+    }
 
     #[test]
     fn screenshot_admission_distinguishes_empty_children_from_incomplete_reads() {

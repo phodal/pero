@@ -23,6 +23,26 @@ impl Desktop {
 }
 impl DesktopDriver for Desktop {
     type Snapshot = crate::observation::Snapshot;
+    fn pick_surface(&self, snapshot: &Self::Snapshot) -> Option<PickSurface> {
+        let w = snapshot.bounds.as_ref()?;
+        let regions = snapshot.controls.iter().filter_map(|control| {
+            let f = control.frame.as_ref()?;
+            let label = if control.public.label.is_empty() {
+                control.public.value.as_deref().unwrap_or_default()
+            } else {
+                &control.public.label
+            };
+            (f.w > 0. && f.h > 0. && !label.is_empty()).then(|| PickRegion {
+                rect: [f.x - w.x, f.y - w.y, f.w, f.h],
+                label: label.chars().take(160).collect(),
+            })
+        }).collect();
+        Some(PickSurface {
+            window: [w.x, w.y, w.w, w.h],
+            content: [snapshot.content_x, snapshot.content_y, snapshot.content_width, snapshot.content_height],
+            regions,
+        })
+    }
     fn environment(&self) -> ComputerEnvironment {
         profile::environment()
     }
@@ -126,6 +146,15 @@ impl DesktopDriver for Desktop {
         basis: Option<&Self::Snapshot>,
     ) -> Result<WindowObservation<Self::Snapshot>, ComputerError> {
         crate::observation::observe(app, options, basis, &mut self.ids.borrow_mut())
+    }
+    fn annotate(
+        &self,
+        snapshot: &Self::Snapshot,
+        elements: &[ComputerElement],
+        bytes: &[u8],
+    ) -> Result<Vec<u8>, ComputerError> {
+        crate::capture::numbered(snapshot, elements, bytes)
+            .ok_or_else(|| error(ComputerErrorCode::Failed, "Unable to draw accessibility IDs"))
     }
     fn text_recognizer(&self) -> Option<computer_runtime::TextRecognizer> {
         Some(crate::capture::recognize_text)
