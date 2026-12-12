@@ -2068,6 +2068,7 @@
   "paper.report.json": "Export JSON",
   "paper.report.markdown": "Export Markdown",
   "paper.report.unverified": "Unverified",
+  "paper.report.all": "All findings",
   "paper.retry": "Retry",
   "paper.study.continue": "Continue research",
   "paper.study.findings": "Findings",

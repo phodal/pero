@@ -103,4 +103,21 @@ impl PaperWorkspace {
                 .into_any_element(),
         )
     }
+
+    pub(super) fn finding_filter(&self, headings: &[String], chosen: Option<usize>, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let mut buttons = vec![action_button("paper-report-all", self.t("paper.report.all"), if chosen.is_none() { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.choose_finding(None, cx))).into_any_element()];
+        for (index, heading) in headings.iter().enumerate() {
+            let kind = if chosen == Some(index) { ActionKind::Primary } else { ActionKind::Ghost };
+            buttons.push(action_button(("paper-report-finding", index), heading.clone(), kind, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.choose_finding(Some(index), cx))).into_any_element());
+        }
+        div().flex().flex_wrap().gap(chrome.geo(SPACE_8)).children(buttons).into_any_element()
+    }
+
+    pub(super) fn choose_finding(&mut self, index: Option<usize>, cx: &mut Context<Self>) {
+        if let Some(record) = self.record.as_mut() {
+            record.finding = index;
+        }
+        cx.notify();
+    }
 }

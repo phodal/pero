@@ -17,6 +17,14 @@ pub(crate) struct CitationRow {
     pub exact: bool,
 }
 
+/// `None` shows every section. A pages report with two or more sections can name one.
+pub(crate) fn visible_section(pages: bool, count: usize, chosen: Option<usize>) -> Option<usize> {
+    if !pages || count < 2 {
+        return None;
+    }
+    chosen.filter(|index| *index < count)
+}
+
 /// One row per quote for each listed paper. The number follows the intent's paper order.
 pub(crate) fn citation_rows(paper_ids: &[String], evidence: &[ReportCitation], order: &[String], titles: &[(String, String)], pages: &[(String, u32)]) -> Vec<CitationRow> {
     let sole = if order.is_empty() { paper_ids.len() == 1 } else { order.len() == 1 };
@@ -244,6 +252,11 @@ mod tests {
         assert_eq!(rows[2].number, "1.2");
         assert!(!rows[2].exact);
         assert!(!rows[0].sole);
+        assert_eq!(visible_section(false, 3, Some(1)), None);
+        assert_eq!(visible_section(true, 1, Some(0)), None);
+        assert_eq!(visible_section(true, 3, None), None);
+        assert_eq!(visible_section(true, 3, Some(1)), Some(1));
+        assert_eq!(visible_section(true, 3, Some(3)), None);
         assert!(report_pieces("").is_empty());
     }
 }

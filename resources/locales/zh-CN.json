@@ -2068,6 +2068,7 @@
   "paper.report.json": "导出 JSON",
   "paper.report.markdown": "导出 Markdown",
   "paper.report.unverified": "未验证",
+  "paper.report.all": "全部发现",
   "paper.retry": "重试",
   "paper.study.continue": "继续研究",
   "paper.study.findings": "发现",

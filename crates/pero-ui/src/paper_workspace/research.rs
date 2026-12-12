@@ -37,6 +37,7 @@ pub(super) struct OpenRecord {
     pub revisions: Vec<ReportRevision>,
     pub edit: Option<ReportCellEdit>,
     pub passages: Vec<ObservedPassage>,
+    pub finding: Option<usize>,
 }
 
 #[derive(Clone)]
@@ -255,7 +256,7 @@ impl PaperWorkspace {
         let generation = self.record_generation;
         self.matrix_busy = false;
         self.matrix_note = None;
-        self.record = Some(OpenRecord { title, generation, error: None, report: None, study: None, question: None, export_note: None, corrected: None, revisions: Vec::new(), edit: None, passages: Vec::new() });
+        self.record = Some(OpenRecord { title, generation, error: None, report: None, study: None, question: None, export_note: None, corrected: None, revisions: Vec::new(), edit: None, passages: Vec::new(), finding: None });
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx
@@ -352,7 +353,7 @@ impl PaperWorkspace {
         self.reading = None;
         self.record_generation += 1;
         let title = question.question.clone();
-        self.record = Some(OpenRecord { title, generation: self.record_generation, error: None, report: None, study: None, question: Some(question), export_note: None, corrected: None, revisions: Vec::new(), edit: None, passages: Vec::new() });
+        self.record = Some(OpenRecord { title, generation: self.record_generation, error: None, report: None, study: None, question: Some(question), export_note: None, corrected: None, revisions: Vec::new(), edit: None, passages: Vec::new(), finding: None });
         cx.notify();
     }
 
@@ -386,7 +387,7 @@ impl PaperWorkspace {
                 let question = this.record.as_ref().and_then(|record| record.question.clone());
                 this.open_saved_paper(id.clone(), cx);
                 if let Some(question) = question {
-                    this.record = Some(OpenRecord { title: question.question.clone(), generation: this.record_generation, error: None, report: None, study: None, question: Some(question), export_note: None, corrected: None, revisions: Vec::new(), edit: None, passages: Vec::new() });
+                    this.record = Some(OpenRecord { title: question.question.clone(), generation: this.record_generation, error: None, report: None, study: None, question: Some(question), export_note: None, corrected: None, revisions: Vec::new(), edit: None, passages: Vec::new(), finding: None });
                 }
             }))
             .into_any_element()
@@ -496,7 +497,10 @@ impl PaperWorkspace {
         let report_id = report.id.clone();
         let intent_id = report.intent_id.clone();
         let matrix = self.record.as_ref().and_then(|record| record.corrected.clone()).or_else(|| report.matrix.clone()).map(|matrix| self.report_matrix(&report_id, &intent_id, &matrix, &revisions, cx));
-        let sections: Vec<AnyElement> = report.sections.iter().enumerate().map(|(index, section)| self.section_block(index, section.heading.clone(), section.content.clone(), &section.quotes, &section.paper_ids, &intent_id, cx)).collect();
+        let chosen = super::super::report_text::visible_section(report.pages, report.sections.len(), self.record.as_ref().and_then(|record| record.finding));
+        let headings: Vec<String> = report.sections.iter().map(|section| section.heading.clone()).collect();
+        let filter = (report.pages && report.sections.len() > 1).then(|| self.finding_filter(&headings, chosen, cx));
+        let sections: Vec<AnyElement> = report.sections.iter().enumerate().filter(|(index, _)| chosen.is_none_or(|kept| kept == *index)).map(|(index, section)| self.section_block(index, section.heading.clone(), section.content.clone(), &section.quotes, &section.paper_ids, &intent_id, cx)).collect();
         let experiments: Vec<AnyElement> = report.experiments.iter().enumerate().map(|(index, experiment)| self.experiment_block(index, experiment, &intent_id, cx)).collect();
         let limitations = (!report.limitations.is_empty()).then(|| self.section_block(report.sections.len(), self.t("paper.report.limitations").to_string(), report.limitations.clone(), &[], &[], "", cx));
         let chrome = Chrome::from_app(cx);
@@ -517,6 +521,7 @@ impl PaperWorkspace {
             .when_some(note, |el, note| el.child(div().text_color(chrome.palette.text_muted).child(note)))
             .when_some(self.matrix_note.clone(), |el, note| el.child(div().text_color(chrome.palette.text_muted).child(note)))
             .when_some(matrix, |el, matrix| el.child(matrix))
+            .when_some(filter, |el, filter| el.child(filter))
             .children(sections)
             .when(!experiments.is_empty(), |el| el.child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.report.experiments"))).children(experiments))
             .when_some(limitations, |el, limitations| el.child(limitations))

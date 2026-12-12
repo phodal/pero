@@ -1267,6 +1267,7 @@ pub(crate) struct ReportView {
     pub matrix: Option<ReportMatrix>,
     pub experiments: Vec<ReportExperiment>,
     pub intent_id: String,
+    pub pages: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1486,6 +1487,7 @@ fn report_from_value(value: &Value) -> Option<ReportView> {
         matrix: value.get("matrix").and_then(report_matrix),
         experiments: value.get("experiments").and_then(Value::as_array).map(|items| items.iter().filter_map(report_experiment).take(12).collect()).unwrap_or_default(),
         intent_id: value.get("intentId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string(),
+        pages: value.get("presentation").and_then(Value::as_str) == Some("pages"),
     })
 }
 
@@ -4951,6 +4953,11 @@ mod tests {
         assert_eq!(report.sections[0].quotes[0].passage_id, id);
         assert_eq!(report.sections[0].paper_ids, vec![id.clone()]);
         assert_eq!(report.experiments[0].paper_ids, vec![id.clone()]);
+        assert!(!report.pages);
+        let paged = parse_report(json!({"id": id, "title": "Notes", "presentation": "pages", "sections": [{"heading": "Method", "content": ""}]}).to_string().as_bytes()).unwrap();
+        assert!(paged.pages);
+        let plain = parse_report(json!({"id": id, "title": "Notes", "presentation": "html", "sections": [{"heading": "Method", "content": ""}]}).to_string().as_bytes()).unwrap();
+        assert!(!plain.pages);
         assert_eq!(report.intent_id, id);
         assert_eq!(report.experiments.len(), 1);
         assert_eq!(report.experiments[0].title, "Rerun");
