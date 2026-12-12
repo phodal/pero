@@ -6,7 +6,7 @@ use super::super::model::{
 use super::PaperWorkspace;
 use gpui_kit::{component::{input::{Input, InputState}, *}, prelude::*, SharedString, *};
 use pero_theme::{
-    ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, TYPE_CAPTION, action_button, empty_state, feedback, list_row, list_surface, search_field,
+    ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, TYPE_CAPTION, action_button, empty_state, feedback, feedback_actions, list_row, list_surface, search_field,
 };
 
 enum LinkChoice {
@@ -29,6 +29,7 @@ pub(super) struct LinkDesk {
     files: Vec<String>,
     saved: Vec<SavedInspection>,
     listing: bool,
+    list_error: Option<String>,
     confirmed: bool,
     pub(super) details: Vec<String>,
 }
@@ -49,6 +50,7 @@ impl LinkDesk {
             files: Vec::new(),
             saved: Vec::new(),
             listing: false,
+            list_error: None,
             confirmed: false,
             details: Vec::new(),
         }
@@ -82,6 +84,7 @@ impl PaperWorkspace {
             .child(self.link_bar(&url, draft.is_some(), cx))
             .when(open, |el| el.child(self.link_reset(cx)))
             .when_some(error, |el, error| el.child(self.link_error(error, cx)))
+            .when_some(self.link.list_error.clone(), |el, error| el.child(self.link_list_error(error, cx)))
             .when_some(draft, |el, draft| el.child(self.link_draft(draft, cx)))
             .when(self.link.draft.is_none(), |el| el.child(self.saved_links(cx)))
             .into_any_element()
@@ -121,6 +124,16 @@ impl PaperWorkspace {
                 .on_click(cx.listener(|this, _, _, cx| this.reset_link(cx))),
         )
         .into_any_element()
+    }
+
+    fn link_list_error(&self, error: String, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        div().px(chrome.geo(SPACE_16)).child(
+            feedback("paper-link-reviews", error, "", pero_theme::FeedbackKind::Error, chrome).child(feedback_actions(
+                [action_button("paper-link-reviews-retry", self.t("paper.import.reviews_retry"), ActionKind::Primary, chrome, cx).disabled(self.link.listing).on_click(cx.listener(|this, _, _, cx| this.load_saved_links(cx))).into_any_element()],
+                chrome,
+            )),
+        ).into_any_element()
     }
 
     fn link_error(&self, error: String, cx: &mut Context<Self>) -> AnyElement {
@@ -347,12 +360,14 @@ impl PaperWorkspace {
         if let Some(id) = inspecting {
             if let Some(body) = research_draft_request(&id, true) {
                 let apps = crate::native::apps();
-                cx.spawn(async move |_, cx| {
-                    cx.background_executor()
-                        .spawn(async move {
-                            let _ = apps.app_api("paper-agent", "POST", "/api/research/inspect", body);
-                        })
-                        .await;
+                cx.spawn(async move |this, cx| {
+                    let failed = cx.background_executor().spawn(async move { apps.app_api("paper-agent", "POST", "/api/research/inspect", body).err().map(|error| error.to_string()) }).await;
+                    let _ = this.update(cx, |this, cx| {
+                        if let Some(error) = failed {
+                            this.link.list_error = Some(this.t("paper.import.cancel_left").replace("{error}", &error));
+                        }
+                        cx.notify();
+                    });
                 })
                 .detach();
             }
@@ -705,8 +720,12 @@ impl PaperWorkspace {
             }).await;
             let _ = this.update(cx, |this, cx| {
                 this.link.listing = false;
-                if let Ok(saved) = loaded {
-                    this.link.saved = saved;
+                match loaded {
+                    Ok(saved) => {
+                        this.link.saved = saved;
+                        this.link.list_error = None;
+                    }
+                    Err(error) => this.link.list_error = Some(error),
                 }
                 cx.notify();
             });

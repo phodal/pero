@@ -1717,6 +1717,8 @@
   "paper.import.link_progress": "Inspecting sources…",
   "paper.import.link_retry": "Inspect again",
   "paper.import.link_resume": "Resume an inspection",
+  "paper.import.reviews_retry": "Retry saved reviews",
+  "paper.import.cancel_left": "Previous inspection could not be cancelled: {error}",
   "paper.import.link_review": "Review resources",
   "paper.import.link_again": "Inspect again",
   "paper.import.link_save": "Save references only",
