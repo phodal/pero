@@ -34,12 +34,14 @@ mod numeric;
 mod download;
 #[path = "library_list.rs"]
 mod library_list;
+#[path = "search_hits.rs"]
+mod search_hits;
 #[path = "results.rs"] mod results; #[path = "records.rs"] mod records; #[path = "watch.rs"] mod watch; #[path = "data_links.rs"] mod data_links; #[path = "figure_place.rs"] mod figure_place; #[path = "report_cite.rs"] mod report_cite; #[path = "program_budget.rs"] mod program_budget; #[path = "program_claim.rs"] mod program_claim; #[path = "program_usage.rs"] mod program_usage; #[path = "original_page.rs"] mod original_page; #[path = "reading_view.rs"] mod reading_view;
 #[derive(Clone, Copy)]
 enum RecordKind { Keep, Report, Study }
 use super::model::{
-    author_line, content_kind_key, cycle_status, open_paper, paper_api_path,
-    paper_rows, parse_library, parse_location, parse_paper, parse_search, source_name, status_key, status_of,
+    author_line, content_kind_key, cycle_status, library_retained, open_paper, paper_api_path,
+    paper_rows, parse_library, parse_location, parse_paper, parse_search, search_retained, source_name, status_key, status_of,
     AppPlace, ContentKind, LibrarySnapshot, NamedRecord, PaperRecord, PaperSort, PassageHit,
     SavedSearch, Shelf, ShelfFilter, ShelfStatus, SourceName, WorkspaceTab,
 };
@@ -52,8 +54,8 @@ use gpui_kit::{
     *,
 };
 use pero_theme::{
-    ActionKind, Chrome, READER_MAX_WIDTH, SPACE_12, SPACE_16, SPACE_24, SPACE_4, SPACE_8, TYPE_BODY,
-    TYPE_CAPTION, TYPE_HEADING, action_button, empty_state, feedback, feedback_actions, inspector_page,
+    ActionKind, Chrome, READER_MAX_WIDTH, SPACE_12, SPACE_16, SPACE_24, SPACE_8, TYPE_BODY,
+    TYPE_HEADING, action_button, empty_state, feedback, feedback_actions, inspector_page,
     library_header, list_row, list_surface, search_field, segmented_option, segmented_track,
 };
 struct OpenPaper {
@@ -74,6 +76,7 @@ pub(crate) struct PaperWorkspace {
     locale: String,
     loading: bool,
     error: Option<String>,
+    library_loaded: bool,
     library: LibrarySnapshot,
     shelf: Shelf,
     filter: ShelfFilter,
@@ -93,6 +96,7 @@ pub(crate) struct PaperWorkspace {
     query: Entity<InputState>,
     hits: Option<SavedSearch>,
     search_error: Option<String>,
+    search_detail: Option<String>,
     searching: bool,
     search_generation: u64,
     import_open: bool,
@@ -145,6 +149,7 @@ impl PaperWorkspace {
                         if this.hits.as_ref().is_some_and(|hits| hits.query != current) {
                             this.hits = None;
                             this.search_error = None;
+                            this.search_detail = None;
                         }
                         cx.notify();
                     }
@@ -185,6 +190,7 @@ impl PaperWorkspace {
             locale: "en".into(),
             loading: false,
             error: None,
+            library_loaded: false,
             library: LibrarySnapshot::default(),
             shelf: pdf_text::stored_shelf(),
             filter: ShelfFilter::All,
@@ -204,6 +210,7 @@ impl PaperWorkspace {
             query,
             hits: None,
             search_error: None,
+            search_detail: None,
             searching: false,
             search_generation: 0,
             import_open: false,
@@ -280,6 +287,7 @@ impl PaperWorkspace {
                 match loaded {
                     Ok(library) => {
                         this.library = library;
+                        this.library_loaded = true;
                         this.object_revision = this.object_revision.saturating_add(1).max(1);
                         this.error = None;
                     }
@@ -323,6 +331,7 @@ impl PaperWorkspace {
                         if current == hits.query {
                             this.hits = Some(hits);
                             this.search_error = None;
+                            this.search_detail = None;
                         }
                     }
                     Err(error) => this.search_error = Some(error),
@@ -593,6 +602,7 @@ impl PaperWorkspace {
         let chrome = Chrome::from_app(cx);
         div().px(chrome.geo(SPACE_16)).child(
             feedback("paper-load-error", self.t("paper.load_failed"), error, pero_theme::FeedbackKind::Error, chrome)
+                .when_some(library_retained(self.library_loaded), |note, key| note.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(self.t(key))))
                 .child(feedback_actions(
                     [action_button("paper-retry", self.t("paper.retry"), ActionKind::Primary, chrome, cx)
                         .disabled(self.loading)
@@ -650,96 +660,48 @@ impl PaperWorkspace {
     fn search_bar(&self, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
         let query = self.query.read(cx).value().to_string();
+        let retained = search_retained(self.hits.is_some());
         div()
             .flex_shrink_0()
             .flex()
-            .items_center()
+            .flex_col()
             .gap(chrome.geo(SPACE_8))
             .px(chrome.geo(SPACE_16))
             .pb(chrome.geo(SPACE_8))
             .child(
-                div().flex_1().min_w_0().child(
-                    search_field(Input::new(&self.query).small().cleanable(true), chrome).w_full(),
-                ),
-            )
-            .child(
-                action_button("paper-search", self.t(if self.searching { "paper.search.loading" } else { "paper.search.action" }), ActionKind::Primary, chrome, cx)
-                    .disabled(self.searching || query.trim().is_empty())
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        let query = this.query.read(cx).value().to_string();
-                        this.search_saved(query, cx);
-                    })),
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(chrome.geo(SPACE_8))
+                    .child(
+                        div().flex_1().min_w_0().child(
+                            search_field(Input::new(&self.query).small().cleanable(true), chrome).w_full(),
+                        ),
+                    )
+                    .child(
+                        action_button("paper-search", self.t(if self.searching { "paper.search.loading" } else { "paper.search.action" }), ActionKind::Primary, chrome, cx)
+                            .disabled(self.searching || query.trim().is_empty())
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let query = this.query.read(cx).value().to_string();
+                                this.search_saved(query, cx);
+                            })),
+                    ),
             )
             .when_some(self.search_error.clone(), |el, error| {
-                el.child(feedback("paper-search-error", self.t("paper.search.failed"), error, pero_theme::FeedbackKind::Error, chrome))
-            })
-            .into_any_element()
-    }
-
-    fn hit_list(&self, cx: &mut Context<Self>) -> AnyElement {
-        let chrome = Chrome::from_app(cx);
-        let hits = self.hits.clone().unwrap_or(SavedSearch { query: String::new(), items: Vec::new(), total_matches: 0, returned: 0, truncated: false, query_truncated: false, query_terms: Vec::new() });
-        div()
-            .id("paper-hits")
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .px(chrome.geo(SPACE_12))
-            .pb(chrome.geo(SPACE_16))
-            .gap(chrome.geo(SPACE_8))
-            .child(
-                div()
-                    .px(chrome.geo(SPACE_4))
-                    .text_size(chrome.text(TYPE_CAPTION))
-                    .text_color(chrome.palette.text_muted)
-                    .child({
-                        let mut papers: Vec<&str> = hits.items.iter().map(|hit| hit.paper_id.as_str()).collect();
-                        papers.sort_unstable(); papers.dedup();
-                        let mut caption = format!("{} {} · {} {}", papers.len(), self.t("paper.search.papers"), hits.returned, self.t("paper.search.passages"));
-                        if hits.truncated {
-                            caption.push_str(&format!(" · {}", self.t("paper.search.best")));
-                        }
-                        caption
-                    }),
-            )
-            .when(hits.query_truncated, |el| {
-                el.child(feedback("paper-search-truncated", self.t("paper.search.terms"), self.t("paper.search.truncated"), pero_theme::FeedbackKind::Warning, chrome))
-            })
-            .when(hits.items.is_empty(), |el| el.child(empty_state(self.t("paper.search.empty"), None, chrome)))
-            .when(!hits.items.is_empty(), |el| {
-                el.child(list_surface(chrome).children(hits.items.iter().enumerate().map(|(index, hit)| {
-                    let passage = hit.clone();
-                    let trailing = self.hit_label(hit);
-                    let excerpt = hit.content.chars().take(280).collect::<String>();
-                    div()
-                        .child(
-                            list_row(
-                                ("paper-hit", index),
-                                hit.title.clone(),
-                                (!trailing.is_empty()).then(|| SharedString::from(trailing)),
-                                None,
-                                false,
-                                None,
-                                chrome,
-                            )
-                            .cursor_pointer()
-                            .on_click(cx.listener(move |this, _, _, cx| this.open_passage(passage.clone(), cx))),
-                        )
-                        .when(!excerpt.is_empty(), |row| {
-                            row.child(
-                                div()
-                                    .px(chrome.geo(SPACE_12))
-                                    .pb(chrome.geo(SPACE_8))
-                                    .text_size(chrome.text(TYPE_CAPTION))
-                                    .text_color(chrome.palette.text_muted)
-                                    .whitespace_normal()
-                                    .flex().flex_wrap()
-                                    .children(self.marked_excerpt(&excerpt, &hits.query_terms, chrome)),
-                            )
-                        })
-                })))
+                el.child(
+                    feedback("paper-search-error", self.t("paper.search.failed"), error, pero_theme::FeedbackKind::Error, chrome)
+                        .when_some(retained, |note, key| note.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(self.t(key))))
+                        .child(feedback_actions(
+                            [action_button("paper-search-retry", self.t("paper.retry"), ActionKind::Primary, chrome, cx)
+                                .disabled(self.searching || query.trim().is_empty())
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let query = this.query.read(cx).value().to_string();
+                                    this.search_saved(query, cx);
+                                }))
+                                .into_any_element()],
+                            chrome,
+                        )),
+                )
             })
             .into_any_element()
     }

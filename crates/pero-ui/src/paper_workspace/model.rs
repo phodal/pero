@@ -2463,8 +2463,18 @@ pub(crate) struct PassageHit {
     pub page: Option<u32>,
     pub content_kind: String,
     pub fetched_at: String,
+    pub url: String,
+    pub digest: String,
     pub start: Option<usize>,
     pub end: Option<usize>,
+}
+
+pub(crate) fn library_retained(loaded: bool) -> Option<&'static str> {
+    loaded.then_some("paper.library.retained")
+}
+
+pub(crate) fn search_retained(has_hits: bool) -> Option<&'static str> {
+    has_hits.then_some("paper.search.retained")
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -3273,6 +3283,12 @@ fn passage_from_value(value: &Value) -> Option<PassageHit> {
     let source = value.get("source")?;
     let paper_id = source.get("paperId").and_then(Value::as_str).filter(|id| is_identity(id))?;
     let title = source.get("title").and_then(Value::as_str).filter(|title| !title.is_empty())?;
+    let digest = source
+        .get("fileDigest")
+        .and_then(Value::as_str)
+        .filter(|digest| is_identity(digest))
+        .or_else(|| source.get("contentDigest").and_then(Value::as_str).filter(|digest| is_identity(digest)))
+        .unwrap_or("");
     Some(PassageHit {
         id: id.to_string(),
         paper_id: paper_id.to_string(),
@@ -3282,6 +3298,8 @@ fn passage_from_value(value: &Value) -> Option<PassageHit> {
         page: value.get("page").and_then(Value::as_u64).and_then(|page| u32::try_from(page).ok()),
         content_kind: source.get("contentKind").and_then(Value::as_str).unwrap_or("").to_string(),
         fetched_at: source.get("fetchedAt").and_then(Value::as_str).unwrap_or("").to_string(),
+        url: https_url(source.get("url")),
+        digest: digest.to_string(),
         start: value.get("start").and_then(Value::as_u64).and_then(|start| usize::try_from(start).ok()),
         end: value.get("end").and_then(Value::as_u64).and_then(|end| usize::try_from(end).ok()),
     })
@@ -4671,6 +4689,7 @@ mod tests {
     #[test]
     fn saved_search_keeps_addressable_passages() {
         let paper = "cd".repeat(32);
+        let file = "ab".repeat(32);
         let payload = json!({
             "query": "attention",
             "totalMatches": 3,
@@ -4679,9 +4698,9 @@ mod tests {
             "queryTruncated": true,
             "items": [
                 {"id": "hit-1", "content": "Attention is all you need", "heading": "Abstract", "page": null, "start": 0, "end": 9,
-                 "source": {"paperId": paper, "title": "Attention", "contentKind": "abstract", "fetchedAt": "2026-03-01T00:00:00Z"}},
+                 "source": {"paperId": paper, "title": "Attention", "contentKind": "abstract", "fetchedAt": "2026-03-01T00:00:00Z", "url": "https://example.invalid/a", "fileDigest": "not-a-digest", "contentDigest": paper}},
                 {"id": "hit-2", "content": "page line", "heading": "", "page": 2,
-                 "source": {"paperId": paper, "title": "Attention"}},
+                 "source": {"paperId": paper, "title": "Attention", "url": "http://example.invalid/pdf", "fileDigest": file, "contentDigest": paper}},
                 {"id": "", "content": "dropped", "source": {"paperId": paper, "title": "Attention"}}
             ]
         });
@@ -4696,6 +4715,14 @@ mod tests {
         let page = hit_caption(&found.items[1]);
         assert_eq!(page.kind_key, Some("paper.search.pdf"));
         assert_eq!(page.page, Some(2));
+        assert_eq!(found.items[0].url, "https://example.invalid/a");
+        assert_eq!(found.items[0].digest, paper);
+        assert!(found.items[1].url.is_empty());
+        assert_eq!(found.items[1].digest, file);
+        assert_eq!(library_retained(true), Some("paper.library.retained"));
+        assert_eq!(library_retained(false), None);
+        assert_eq!(search_retained(true), Some("paper.search.retained"));
+        assert_eq!(search_retained(false), None);
         assert_eq!(found.items[0].start, Some(0));
         assert_eq!(found.items[0].end, Some(9));
         let focused = focus_saved_text("Attention is all you need", 0, 9).unwrap();
