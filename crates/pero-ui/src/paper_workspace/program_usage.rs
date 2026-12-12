@@ -2,7 +2,7 @@
 use gpui::{prelude::*, *};
 use pero_theme::{action_button, feedback, feedback_actions, ActionKind, Chrome, SPACE_8};
 
-use super::super::model::{agent_lookup_operation, parse_agent_lookup, parse_program, plan_allowance, plan_amount, program_read_request, program_watch_wait, recorded_execution, run_active, PlanCount, ProgramDetail};
+use super::super::model::{agent_cancel_operation, agent_lookup_operation, parse_agent_lookup, parse_agent_run, parse_program, plan_allowance, plan_amount, program_read_request, program_watch_wait, recorded_execution, run_active, stopped_run_should_end, AgentRunView, PlanCount, ProgramDetail};
 use super::PaperWorkspace;
 
 impl PaperWorkspace {
@@ -131,6 +131,66 @@ impl PaperWorkspace {
         )
     }
 
+    pub(super) fn accept_lookup(&mut self, run: Option<AgentRunView>, cx: &mut Context<Self>) {
+        let recorded = self.programs.open.as_ref().is_some_and(recorded_execution);
+        self.programs.run_confirmed = run.is_some() || !recorded;
+        if self.finish_stopped_run(run.clone(), cx) {
+            return;
+        }
+        self.store_run(run);
+        self.programs.capability_error = None;
+        self.programs.action_error = None;
+        self.watch_program(0, cx);
+    }
+
+    fn finish_stopped_run(&mut self, run: Option<AgentRunView>, cx: &mut Context<Self>) -> bool {
+        let Some(run) = run else {
+            return false;
+        };
+        let stop = self.programs.open.as_ref().map(|open| open.stop_reason.clone()).unwrap_or_default();
+        if !stopped_run_should_end(&stop, &run.status) {
+            return false;
+        }
+        let Some(workspace) = self.programs.workspace.clone() else {
+            return false;
+        };
+        self.programs.watch = self.programs.watch.wrapping_add(1);
+        let ticket = self.programs.watch;
+        let generation = self.programs.open_generation;
+        let kept = run.clone();
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let cancelled = cx
+                .background_executor()
+                .spawn(async move {
+                    let value = apps.app_agent("paper-agent", agent_cancel_operation(&workspace, &run.id)).map_err(|error| error.to_string())?;
+                    parse_agent_run(&value).ok_or_else(|| "Invalid research run".to_string())
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if this.programs.watch != ticket || this.programs.open_generation != generation {
+                    return;
+                }
+                match cancelled {
+                    Ok(run) => {
+                        this.store_run(Some(run));
+                        this.programs.capability_error = None;
+                        this.programs.action_error = None;
+                        this.watch_program(0, cx);
+                    }
+                    Err(error) => {
+                        this.store_run(Some(kept));
+                        this.programs.capability_error = Some(error);
+                        this.watch_program(1, cx);
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        true
+    }
+
     pub(super) fn watch_program(&mut self, failures: u32, cx: &mut Context<Self>) {
         if self.programs.starting || self.programs.draft || !self.programs.run_status.as_deref().is_some_and(run_active) {
             return;
@@ -193,6 +253,7 @@ impl PaperWorkspace {
                     return;
                 }
                 let mut again = failures.saturating_add(1);
+                let mut follow = true;
                 match loaded {
                     Ok((detail, looked)) => {
                         if this.programs.open.as_ref().is_some_and(|open| open.id == detail.id) {
@@ -201,11 +262,8 @@ impl PaperWorkspace {
                         }
                         match looked {
                             Some(Ok(run)) => {
-                                let recorded = this.programs.open.as_ref().is_some_and(recorded_execution);
-                                this.programs.run_confirmed = run.is_some() || !recorded;
-                                this.store_run(run);
-                                this.programs.capability_error = None;
-                                again = 0;
+                                this.accept_lookup(run, cx);
+                                follow = false;
                             }
                             Some(Err(error)) => this.programs.capability_error = Some(error),
                             None => again = 0,
@@ -213,7 +271,9 @@ impl PaperWorkspace {
                     }
                     Err(error) => this.programs.read_error = Some(error),
                 }
-                this.watch_program(again, cx);
+                if follow {
+                    this.watch_program(again, cx);
+                }
                 cx.notify();
             });
         })

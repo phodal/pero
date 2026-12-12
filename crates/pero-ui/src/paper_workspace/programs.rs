@@ -287,13 +287,7 @@ impl PaperWorkspace {
                     return;
                 }
                 match looked {
-                    Ok(run) => {
-                        let recorded = this.programs.open.as_ref().is_some_and(super::super::model::recorded_execution);
-                        this.programs.run_confirmed = run.is_some() || !recorded;
-                        this.store_run(run);
-                        this.programs.capability_error = None;
-                        this.programs.action_error = None; this.watch_program(0, cx);
-                    }
+                    Ok(run) => this.accept_lookup(run, cx),
                     Err(error) => { this.programs.capability_error = Some(error); this.watch_program(0, cx); }
                 }
                 cx.notify();
