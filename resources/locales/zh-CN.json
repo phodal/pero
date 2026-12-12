@@ -1356,6 +1356,8 @@
   "paper.asset.note": "下载失败时，引用仍然保留。本地文件由 Data 管理。",
   "paper.asset.retry": "重试下载",
   "paper.asset.running": "正在下载",
+  "paper.asset.progress": "正在下载：{received} / {total}",
+  "paper.asset.size_unknown": "大小未知",
   "paper.asset.start": "开始下载",
   "paper.asset.title": "下载",
   "paper.asset.receipt": "下载回执",

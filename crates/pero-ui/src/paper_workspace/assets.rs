@@ -10,6 +10,9 @@ impl PaperWorkspace {
     }
 
     pub(super) fn operate_asset(&mut self, operation: &'static str, asset_id: String, cx: &mut Context<Self>) {
+        if operation == "start" && self.bundle.as_ref().is_some_and(|open| open.assets_error.is_some()) {
+            return;
+        }
         self.note_asset_queue(operation, &asset_id);
         self.finish_assets(vec![(operation, asset_id)], true, cx);
     }
@@ -121,8 +124,14 @@ impl PaperWorkspace {
     fn asset_row(&self, index: usize, asset_id: &str, filename: &str, license: &str, size: u64, download: Option<AssetDownload>, busy: bool, running: bool, cx: &mut Context<Self>) -> AnyElement {
         let facts = download.as_ref().filter(|item| !item.job_id.is_empty()).map(|item| self.asset_receipt(index, item, cx));
         let chrome = Chrome::from_app(cx);
+        let unknown = self.bundle.as_ref().is_some_and(|open| open.assets_error.is_some());
         let status = download.as_ref().map(asset_status_key).unwrap_or("paper.asset.checking");
-        let mut trailing = self.t(status).to_string();
+        let mut trailing = if let Some(item) = download.as_ref().filter(|item| item.status == AssetJobStatus::Running) {
+            let total = item.total.map(asset_size).unwrap_or_else(|| self.t("paper.asset.size_unknown").to_string());
+            self.t("paper.asset.progress").replace("{received}", &asset_size(item.received)).replace("{total}", &total)
+        } else {
+            self.t(status).to_string()
+        };
         if size > 0 {
             trailing.push_str(" · ");
             trailing.push_str(&asset_size(size));
@@ -130,11 +139,6 @@ impl PaperWorkspace {
         if !license.is_empty() {
             trailing.push_str(" · ");
             trailing.push_str(license);
-        }
-        if let Some(download) = download.as_ref().filter(|download| download.status == AssetJobStatus::Running) {
-            if let Some(total) = download.total {
-                trailing.push_str(&format!(" · {}/{}", download.received, total));
-            }
         }
         let action = download.as_ref().and_then(asset_action);
         let asset_id = action.as_ref().map(|_| asset_id.to_string());
@@ -148,7 +152,7 @@ impl PaperWorkspace {
                 let operation = if action == PdfAction::Cancel { "cancel" } else { "start" };
                 el.child(
                     action_button(("paper-asset-action", index), self.t(asset_action_key(action)), pero_theme::ActionKind::Ghost, chrome, cx)
-                        .disabled(busy || id.is_empty() || (operation == "start" && running))
+                        .disabled(busy || id.is_empty() || (operation == "start" && (running || unknown)))
                         .on_click(cx.listener(move |this, _, _, cx| this.operate_asset(operation, id.clone(), cx))),
                 )
             })

@@ -1356,6 +1356,8 @@
   "paper.asset.note": "References stay saved if a download fails. Data manages local files.",
   "paper.asset.retry": "Retry download",
   "paper.asset.running": "Downloading",
+  "paper.asset.progress": "Downloading: {received} of {total}",
+  "paper.asset.size_unknown": "Size unknown",
   "paper.asset.start": "Start download",
   "paper.asset.title": "Downloads",
   "paper.asset.receipt": "Download receipt",
