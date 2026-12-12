@@ -1761,6 +1761,8 @@
   "paper.record.add_evidence": "添加证据或缺口",
   "paper.record.conditions": "条件和限制",
   "paper.record.evidence_failed": "引用的报告无法加载。已有的引用没有改动。",
+  "paper.record.export": "导出引用",
+  "paper.record.exported": "已保存 {name}",
   "paper.record.watch": "监视更新",
   "paper.record.watch.attempts": "受影响的验证记录",
   "paper.record.watch.changed": "有更新",

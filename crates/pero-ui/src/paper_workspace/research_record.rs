@@ -474,6 +474,18 @@ pub(crate) struct SourceImpact {
     pub reports: Vec<String>,
 }
 
+pub(crate) fn record_export_request(id: &str) -> Option<Vec<u8>> {
+    is_identity(id).then(|| serde_json::to_vec(&json!({ "operation": "export", "recordId": id })).unwrap_or_default())
+}
+
+pub(crate) fn accept_record_index(bytes: &[u8], record_id: &str) -> Result<Vec<u8>, String> {
+    let value: Value = serde_json::from_slice(bytes).map_err(|_| "Invalid record".to_string())?;
+    if value.get("schema").and_then(Value::as_str) != Some("pero.research-record-index.v1") || value.get("recordId").and_then(Value::as_str) != Some(record_id) {
+        return Err("Invalid record".to_string());
+    }
+    serde_json::to_vec_pretty(&value).map_err(|_| "Invalid record".to_string())
+}
+
 pub(crate) fn record_impact_request(id: &str) -> Option<Vec<u8>> {
     is_identity(id).then(|| serde_json::to_vec(&json!({ "operation": "impact", "recordId": id })).unwrap_or_default())
 }
@@ -770,6 +782,13 @@ mod tests {
         assert_eq!(overview.check.as_ref().unwrap().reports, vec![report.clone()]);
         assert_eq!(overview.check.as_ref().unwrap().attempts[0].page, 3);
         assert!(parse_research_watch(br#"{"status":400,"body":{"error":"Choose Check now, Schedule or Pause"}}"#, &id).is_err());
+        let index = accept_record_index(json!({"schema":"pero.research-record-index.v1","recordId":id,"omitted":["Question and scope","Notes and screening reasons"]}).to_string().as_bytes(), &id).unwrap();
+        let index = String::from_utf8(index).unwrap();
+        assert!(index.contains("\n  \"schema\""));
+        assert!(index.contains("Question and scope"));
+        assert!(accept_record_index(json!({"schema":"pero.research-record-index.v1","recordId":paper}).to_string().as_bytes(), &id).is_err());
+        assert!(record_export_request(&id).is_some());
+        assert!(record_export_request("short").is_none());
         assert!(parse_saved_revision(br#"{"id":"short"}"#).is_err());
     }
 }

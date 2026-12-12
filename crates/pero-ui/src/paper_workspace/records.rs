@@ -23,10 +23,10 @@ struct DraftLink {
 
 pub(super) struct RevisionDesk {
     pub(super) loaded: bool,
-    ticket: u64,
-    busy: bool,
-    error: Option<String>,
-    message: Option<String>,
+    pub(super) ticket: u64,
+    pub(super) busy: bool,
+    pub(super) error: Option<String>,
+    pub(super) message: Option<String>,
     items: Vec<super::super::research_record::ResearchRevision>,
     opened: Option<super::super::research_record::ResearchRevision>,
     editing: bool,
@@ -335,6 +335,7 @@ impl PaperWorkspace {
         let chrome = Chrome::from_app(cx);
         let id = record.id.clone();
         let check_id = id.clone();
+        let export_id = id.clone();
         div()
             .flex()
             .flex_col()
@@ -356,7 +357,8 @@ impl PaperWorkspace {
                     .flex()
                     .gap(chrome.geo(SPACE_8))
                     .child(action_button("paper-record-revise", self.t("paper.record.revise"), ActionKind::Ghost, chrome, cx).disabled(self.revisions.busy || self.revisions.editing).on_click(cx.listener(move |this, _, window, cx| this.begin_revision(Some(id.clone()), window, cx))))
-                    .child(action_button("paper-record-impact", self.t("paper.record.impact.check"), ActionKind::Ghost, chrome, cx).disabled(self.revisions.busy).on_click(cx.listener(move |this, _, _, cx| this.check_impact(check_id.clone(), cx)))),
+                    .child(action_button("paper-record-impact", self.t("paper.record.impact.check"), ActionKind::Ghost, chrome, cx).disabled(self.revisions.busy).on_click(cx.listener(move |this, _, _, cx| this.check_impact(check_id.clone(), cx))))
+                    .child(action_button("paper-record-export", self.t("paper.record.export"), ActionKind::Ghost, chrome, cx).disabled(self.revisions.busy).on_click(cx.listener(move |this, _, _, cx| this.export_references(export_id.clone(), cx)))),
             )
             .when_some(impact, |el, impact| el.child(impact))
             .child(watch)

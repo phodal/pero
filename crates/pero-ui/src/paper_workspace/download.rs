@@ -215,6 +215,59 @@ impl PaperWorkspace {
             });
         }).detach();
     }
+
+    pub(super) fn export_references(&mut self, id: String, cx: &mut Context<Self>) {
+        if self.revisions.busy {
+            return;
+        }
+        let Some(body) = super::super::research_record::record_export_request(&id) else { return };
+        self.revisions.busy = true;
+        self.revisions.error = None;
+        self.revisions.message = None;
+        self.revisions.ticket = self.revisions.ticket.wrapping_add(1);
+        let ticket = self.revisions.ticket;
+        let record_id = id.clone();
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "POST", "/api/research/record", body).map_err(|error| error.to_string())?;
+                super::super::research_record::accept_record_index(&bytes, &id)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.revisions.ticket != ticket {
+                    return;
+                }
+                this.revisions.busy = false;
+                match loaded {
+                    Ok(bytes) => this.write_record_index(record_id, bytes, ticket, cx),
+                    Err(error) => this.revisions.error = Some(error),
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    fn write_record_index(&mut self, id: String, bytes: Vec<u8>, ticket: u64, cx: &mut Context<Self>) {
+        let name = format!("research-record-{}.json", id.chars().take(12).collect::<String>());
+        let directory = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir);
+        let picker = cx.prompt_for_new_path(&directory, Some(&name));
+        let saved_name = name.clone();
+        cx.spawn(async move |this, cx| {
+            let selected = picker.await;
+            let Ok(Ok(Some(path))) = selected else { return };
+            let written = cx.background_executor().spawn(async move { std::fs::write(&path, bytes).map_err(|error| error.to_string()) }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.revisions.ticket != ticket {
+                    return;
+                }
+                match written {
+                    Ok(()) => this.revisions.message = Some(this.t("paper.record.exported").replace("{name}", &saved_name)),
+                    Err(error) => this.revisions.error = Some(error),
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
 }
 
 async fn save_files(path: String, tex: bool, generation: u64, this: &WeakEntity<PaperWorkspace>, cx: &mut AsyncApp) -> Result<SavedCopy, String> {

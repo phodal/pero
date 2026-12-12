@@ -1761,6 +1761,8 @@
   "paper.record.add_evidence": "Add evidence or gap",
   "paper.record.conditions": "Conditions and limitations",
   "paper.record.evidence_failed": "Cited reports could not load. Existing references are unchanged.",
+  "paper.record.export": "Export references",
+  "paper.record.exported": "Saved {name}",
   "paper.record.watch": "Watch for updates",
   "paper.record.watch.attempts": "Affected verification attempts",
   "paper.record.watch.changed": "Update available",
