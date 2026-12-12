@@ -1,6 +1,7 @@
 //! Select the pinned Fisher Table III cell, freeze a comparison, and run that protocol.
 use super::super::fisher::{accept_fisher_archive, fisher_archive_name, fisher_archive_request, fisher_comparison, fisher_freeze_request, fisher_logs_request, fisher_notebook_name, fisher_pdf, fisher_receipt_ready, fisher_receipt_request, fisher_run_request, fisher_select_request, fisher_source_note, fisher_status_request, parse_fisher_freeze, parse_fisher_link, parse_fisher_logs, parse_fisher_notebook, parse_fisher_selection, parse_fisher_status, CheckedFisher, FisherAttempt, FisherMode, FisherStatus};
 use super::super::model::{paper_api_path, pdf_document_path, ReadingView};
+use super::super::research_record::AttemptRef;
 use super::PaperWorkspace;
 use gpui_kit::{component::{input::InputState, *}, prelude::*, *};
 use pero_theme::{ActionKind, Chrome, SPACE_8, TYPE_CAPTION, action_button, empty_state, feedback, list_row, list_surface, segmented_option, segmented_track};
@@ -17,6 +18,7 @@ pub(super) struct FisherDesk {
     pub saved: Option<String>,
     pub pending: Option<PendingRun>,
     pub receipt: Option<CheckedFisher>,
+    pub focus_attempt: bool,
     pub tolerance: Entity<InputState>,
     pub lower: Entity<InputState>,
     pub upper: Entity<InputState>,
@@ -41,7 +43,7 @@ impl FisherDesk {
         let lower = cx.new(|cx| InputState::new(window, cx));
         let upper = cx.new(|cx| InputState::new(window, cx));
         tolerance.update(cx, |state, cx| state.set_value("0.00005", window, cx));
-        Self { mode: FisherMode::Absolute, confirmed: false, editing: true, seen: false, observations: false, item: None, attempt: None, log: None, saved: None, pending: None, receipt: None, tolerance, lower, upper }
+        Self { mode: FisherMode::Absolute, confirmed: false, editing: true, seen: false, observations: false, item: None, attempt: None, log: None, saved: None, pending: None, receipt: None, focus_attempt: false, tolerance, lower, upper }
     }
 }
 
@@ -119,7 +121,63 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
+    pub(super) fn open_attempt_result(&mut self, attempt: AttemptRef, cx: &mut Context<Self>) {
+        if !self.library.papers.iter().any(|paper| paper.id == attempt.paper_id) {
+            self.pin_error = Some(self.t("paper.record.attempt_unavailable").to_string());
+            cx.notify();
+            return;
+        }
+        self.pin_error = None;
+        if super::super::model::is_identity(&attempt.document_id) && attempt.page >= 1 {
+            self.pin_open = Some((attempt.document_id.clone(), attempt.page));
+        }
+        self.open_saved_paper(attempt.paper_id.clone(), cx);
+        self.page_image.notes_open = true;
+        self.fisher.focus_attempt = !attempt.annotation_id.is_empty();
+        if let Some(reading) = self.reading.as_mut() {
+            if attempt.page >= 1 {
+                reading.pdf_page = attempt.page;
+                reading.view = Some(ReadingView::Pdf);
+            }
+        }
+        if attempt.fisher && super::super::model::is_identity(&attempt.annotation_id) {
+            self.fisher.item = Some(attempt.item_id);
+            self.fisher.attempt = Some(attempt.attempt_id);
+            self.fisher_annotation = Some(attempt.annotation_id.clone());
+            self.fisher_status = None;
+            self.load_fisher_status(attempt.annotation_id, cx);
+        } else if super::super::model::is_identity(&attempt.annotation_id) {
+            self.open_saved_pcgym(attempt.annotation_id, attempt.item_id, attempt.attempt_id, cx);
+        }
+        cx.notify();
+    }
+
+    fn focus_saved_attempt(&mut self) {
+        if !self.fisher.focus_attempt {
+            return;
+        }
+        let Some(id) = self.fisher_annotation.clone().or_else(|| self.pcgym.annotation.clone()) else {
+            self.fisher.focus_attempt = false;
+            return;
+        };
+        let found = self.reading.as_ref().and_then(|reading| reading.pdf.as_ref()).and_then(|pdf| pdf.notes.iter().find(|note| note.id == id).map(|note| (note.page, note.rects.clone())));
+        let Some((page, rects)) = found else {
+            if self.reading.as_ref().is_some_and(|reading| reading.pdf_checked) {
+                self.fisher.focus_attempt = false;
+            }
+            return;
+        };
+        if let Some(reading) = self.reading.as_mut() {
+            reading.pdf_page = page;
+            reading.focus_regions = rects;
+            reading.view = Some(ReadingView::Pdf);
+        }
+        self.page_image.notes_open = true;
+        self.fisher.focus_attempt = false;
+    }
+
     pub(super) fn note_fisher(&mut self, cx: &mut Context<Self>) {
+        self.focus_saved_attempt();
         if self.fisher.receipt.is_some() {
             return;
         }
@@ -150,6 +208,7 @@ impl PaperWorkspace {
         self.fisher.saved = None;
         self.fisher.pending = None;
         self.fisher.receipt = None;
+        self.fisher.focus_attempt = false;
     }
 
     pub(super) fn fisher_select_button(&self, document_id: String, cx: &mut Context<Self>) -> AnyElement {

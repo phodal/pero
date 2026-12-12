@@ -2015,6 +2015,8 @@
   "paper.results.none": "No matching research results",
   "paper.results.undated": "Date unavailable",
   "paper.record.attempts": "Execution history",
+  "paper.record.open_attempt": "Open result in PDF",
+  "paper.record.attempt_unavailable": "The attempt referenced by this research revision is unavailable.",
   "paper.record.add_evidence": "Add evidence or gap",
   "paper.record.conditions": "Conditions and limitations",
   "paper.record.evidence_failed": "Cited reports could not load. Existing references are unchanged.",

@@ -87,6 +87,19 @@ impl PaperWorkspace {
         self.pcgym.range = PcgymRange::Absolute;
     }
 
+    pub(super) fn open_saved_pcgym(&mut self, annotation_id: String, item_id: String, attempt_id: String, cx: &mut Context<Self>) {
+        self.clear_pcgym_launch();
+        self.pcgym.annotation = Some(annotation_id.clone());
+        self.pcgym.policy = None;
+        self.pcgym.item = Some(item_id);
+        self.pcgym.attempt = Some(attempt_id);
+        self.pcgym.evidence = None;
+        self.pcgym.result = None;
+        self.pcgym.log = None;
+        self.pcgym.log_attempt = None;
+        self.load_pcgym(annotation_id, cx);
+    }
+
     pub(super) fn open_pcgym(&mut self, annotation_id: String, quote: String, cx: &mut Context<Self>) {
         if self.pcgym.annotation.as_deref() == Some(annotation_id.as_str()) {
             self.reset_pcgym();

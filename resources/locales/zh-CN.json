@@ -2015,6 +2015,8 @@
   "paper.results.none": "没有匹配的研究结果",
   "paper.results.undated": "日期未知",
   "paper.record.attempts": "执行记录",
+  "paper.record.open_attempt": "在 PDF 中打开结果",
+  "paper.record.attempt_unavailable": "此研究修订引用的执行记录已不可用。",
   "paper.record.add_evidence": "添加证据或缺口",
   "paper.record.conditions": "条件和限制",
   "paper.record.evidence_failed": "引用的报告无法加载。已有的引用没有改动。",

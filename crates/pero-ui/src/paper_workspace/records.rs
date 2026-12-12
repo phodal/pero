@@ -387,20 +387,12 @@ impl PaperWorkspace {
 
     fn revision_attempt(&self, record_id: &str, index: usize, attempt: &AttemptRef, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
-        let row = list_row(("paper-record-attempt", index), attempt.label.clone(), None, None, false, None, chrome);
-        if !attempt.handoff {
-            return row.into_any_element();
-        }
-        let record_id = record_id.to_string();
+        let saved = record_id.to_string();
         let item_id = attempt.item_id.clone();
         let attempt_id = attempt.attempt_id.clone();
-        div()
-            .flex()
-            .flex_col()
-            .gap(chrome.geo(SPACE_8))
-            .child(row)
-            .child(action_button(("paper-record-handoff", index), self.t("paper.record.handoff"), ActionKind::Ghost, chrome, cx).disabled(self.revisions.busy || !self.revisions.handoff_notes).on_click(cx.listener(move |this, _, _, cx| this.export_handoff(record_id.clone(), item_id.clone(), attempt_id.clone(), cx))))
-            .into_any_element()
+        let handoff = attempt.handoff;
+        let open = attempt.clone();
+        div().flex().flex_col().gap(chrome.geo(SPACE_8)).child(list_row(("paper-record-attempt", index), attempt.label.clone(), None, None, false, None, chrome)).child(action_button(("paper-record-open-attempt", index), self.t("paper.record.open_attempt"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.open_attempt_result(open.clone(), cx)))).when(handoff, |el| el.child(action_button(("paper-record-handoff", index), self.t("paper.record.handoff"), ActionKind::Ghost, chrome, cx).disabled(self.revisions.busy || !self.revisions.handoff_notes).on_click(cx.listener(move |this, _, _, cx| this.export_handoff(saved.clone(), item_id.clone(), attempt_id.clone(), cx))))).into_any_element()
     }
 
     fn handoff_confirm(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -824,11 +816,8 @@ impl PaperWorkspace {
 
     pub(super) fn impact_attempt(&self, index: usize, attempt: &AttemptRef, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
-        let paper_id = attempt.paper_id.clone();
-        let page = attempt.page;
-        action_button(("paper-record-impact-attempt", index), attempt.label.clone(), ActionKind::Ghost, chrome, cx)
-            .on_click(cx.listener(move |this, _, _, cx| this.open_attempt_paper(paper_id.clone(), page, cx)))
-            .into_any_element()
+        let open = attempt.clone();
+        action_button(("paper-record-impact-attempt", index), attempt.label.clone(), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.open_attempt_result(open.clone(), cx))).into_any_element()
     }
 
     fn toggle_reread(&mut self, id: String, cx: &mut Context<Self>) {
@@ -912,15 +901,6 @@ impl PaperWorkspace {
                 cx.notify();
             });
         }).detach();
-    }
-
-    pub(super) fn open_attempt_paper(&mut self, paper_id: String, page: u32, cx: &mut Context<Self>) {
-        self.open_saved_paper(paper_id, cx);
-        if page >= 1 {
-            if let Some(reading) = self.reading.as_mut() {
-                reading.pdf_page = page;
-            }
-        }
     }
 
     fn dataset_rows(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {

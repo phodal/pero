@@ -140,10 +140,13 @@ pub(crate) struct EvidenceLink {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct AttemptRef {
     pub paper_id: String,
+    pub document_id: String,
+    pub annotation_id: String,
     pub item_id: String,
     pub attempt_id: String,
     pub page: u32,
     pub label: String,
+    pub fisher: bool,
     pub handoff: bool,
 }
 
@@ -424,6 +427,8 @@ fn attempt(value: &Value) -> Option<AttemptRef> {
     let status = clip(value.get("status"), 40);
     let started = clip(value.get("startedAt"), 40);
     let fisher = value.get("recipe").and_then(Value::as_str).is_some();
+    let document_id = value.get("documentId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
+    let annotation_id = value.get("annotationId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
     let label = if fisher {
         format!("Fisher Table III / {status} / {started}")
     } else {
@@ -433,7 +438,7 @@ fn attempt(value: &Value) -> Option<AttemptRef> {
         format!("{profile} / {policy}, seed {seed} / {status} / {started}")
     };
     let page = value.get("page").and_then(Value::as_u64).and_then(|page| u32::try_from(page).ok()).filter(|page| *page >= 1).unwrap_or(0);
-    Some(AttemptRef { paper_id: paper_id.to_string(), item_id: item_id.to_string(), attempt_id: attempt_id.to_string(), page, label, handoff: !fisher && status == "completed" })
+    Some(AttemptRef { paper_id: paper_id.to_string(), document_id, annotation_id, item_id: item_id.to_string(), attempt_id: attempt_id.to_string(), page, label, fisher, handoff: !fisher && status == "completed" })
 }
 
 pub(crate) fn record_handoff_request(record_id: &str, item_id: &str, attempt_id: &str) -> Option<Vec<u8>> {
@@ -729,6 +734,8 @@ mod tests {
         assert_eq!(listed[0].question, "Which conditions?");
         assert_eq!(listed[0].decisions[0].decision, Screening::Include);
         assert!(listed[0].attempts[0].label.starts_with("Fisher Table III"));
+        assert!(listed[0].attempts[0].fisher);
+        assert!(listed[0].attempts[0].document_id.is_empty());
         let opened = parse_saved_revision(json!({"id": id, "question": "Which conditions?", "scope": "Table III", "inclusion": "Measured", "exclusion": "Unlabeled", "parentId": id, "review": {"decision": "accepted", "note": "Checked by me"}, "selections": [{"id": selection, "createdAt": "2026-12-03T00:00:00Z", "paperIds": [paper]}], "decisions": [{"paperId": paper, "decision": "pending", "reason": "Need the units"}], "evidence": [{"paperId": paper, "stance": "gap", "note": "No report yet"}]}).to_string().as_bytes()).unwrap();
         assert_eq!(opened.parent_id, id);
         assert!(revision_includes(&opened, None));
@@ -756,10 +763,13 @@ mod tests {
         let cited = cited_report(json!({"id": report, "title": "Table III", "sections": [{"heading": "Results", "evidence": [{"paperId": paper, "quote": ""}]}], "matrix": {"cells": [{"paperId": id, "evidence": [{"paperId": paper}]}]}}).to_string().as_bytes()).unwrap();
         assert_eq!(cited.papers, vec![paper.clone()]);
         assert!(cited_report(json!({"id": report, "title": "No evidence", "paperIds": [paper]}).to_string().as_bytes()).unwrap().papers.is_empty());
-        let found = parse_attempt_list(json!({"attempts": [{"paperId": paper, "itemId": item, "attemptId": attempt_id, "profile": "plant", "policy": "hold", "seed": 1, "status": "completed", "startedAt": "2026-12-01T00:00:00Z"}, {"paperId": "short", "itemId": item, "attemptId": attempt_id}]}).to_string().as_bytes()).unwrap();
+        let found = parse_attempt_list(json!({"attempts": [{"paperId": paper, "documentId": paper, "annotationId": report, "itemId": item, "attemptId": attempt_id, "profile": "plant", "policy": "hold", "seed": 1, "status": "completed", "startedAt": "2026-12-01T00:00:00Z"}, {"paperId": "short", "itemId": item, "attemptId": attempt_id}]}).to_string().as_bytes()).unwrap();
         assert_eq!(found.len(), 1);
         assert!(found[0].label.contains("plant / hold, seed 1"));
         assert!(found[0].handoff);
+        assert!(!found[0].fisher);
+        assert_eq!(found[0].document_id, paper);
+        assert_eq!(found[0].annotation_id, report);
         assert!(!listed[0].attempts[0].handoff);
         assert!(record_attempts_request(&[paper.clone()]).is_ok());
         assert!(record_attempts_request(&[]).is_err());
