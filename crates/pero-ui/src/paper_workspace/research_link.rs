@@ -413,7 +413,15 @@ impl PaperWorkspace {
 
     fn link_group(&self, index: usize, resources: &[ImportResource], group: &ImportGroup, saving: bool, cx: &mut Context<Self>) -> AnyElement {
         let open = self.link.details.iter().any(|id| id == &group.primary_id);
-        let details = resources.iter().find(|resource| resource.id == group.primary_id).filter(|_| open).map(|resource| self.resource_facts(index, &resource.fact, cx));
+        let members: Vec<_> = group.member_ids.iter().filter_map(|id| resources.iter().find(|resource| &resource.id == id)).collect();
+        let details = open.then(|| {
+            let several = members.len() > 1;
+            members.iter().enumerate().map(|(slot, resource)| {
+                let kind = if resource.kind_key.is_empty() { resource.kind.clone() } else { self.t(resource.kind_key).to_string() };
+                let heading = several.then(|| (resource.title.clone(), kind));
+                self.resource_facts(index * 16 + slot, &resource.fact, heading, cx)
+            }).collect::<Vec<_>>()
+        });
         let chrome = Chrome::from_app(cx);
         let detail_id = group.primary_id.clone();
         let Some(primary) = resources.iter().find(|resource| resource.id == group.primary_id) else {
@@ -497,7 +505,7 @@ impl PaperWorkspace {
                         this.toggle_resource_details(detail_id.clone(), false, cx);
                     })),
             )
-            .when_some(details, |row, details| row.child(details))
+            .when_some(details, |row, details| row.children(details))
             .into_any_element()
     }
 

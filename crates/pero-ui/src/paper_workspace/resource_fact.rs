@@ -18,7 +18,7 @@ impl PaperWorkspace {
         cx.notify();
     }
 
-    pub(super) fn resource_facts(&self, slot: usize, fact: &ResourceFact, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn resource_facts(&self, slot: usize, fact: &ResourceFact, heading: Option<(String, String)>, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
         let license = if fact.license.is_empty() { self.t("paper.resource.license").to_string() } else { fact.license.clone() };
         let size = fact.size.map(asset_size).unwrap_or_else(|| self.t("paper.resource.size").to_string());
@@ -46,6 +46,7 @@ impl PaperWorkspace {
             .gap(chrome.geo(SPACE_8))
             .px(chrome.geo(SPACE_12))
             .pb(chrome.geo(SPACE_8))
+            .when_some(heading, |el, (title, kind)| el.child(list_row(("paper-resource-member", slot), title, Some(kind.into()), None, false, None, chrome)))
             .when(!fact.identity.is_empty(), |el| el.child(list_row(("paper-resource-identity", slot), self.t("paper.resource.identity"), Some(fact.identity.clone().into()), None, false, None, chrome)))
             .when(!fact.original_url.is_empty(), |el| {
                 let url = fact.original_url.clone();

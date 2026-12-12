@@ -216,7 +216,7 @@ impl PaperWorkspace {
 
     fn bundle_resource(&self, index: usize, resource: &BundleResource, cx: &mut Context<Self>) -> AnyElement {
         let open = self.bundle.as_ref().is_some_and(|bundle| bundle.details.iter().any(|id| id == &resource.id));
-        let details = open.then(|| self.resource_facts(index, &resource.fact, cx));
+        let details = open.then(|| self.resource_facts(index, &resource.fact, None, cx));
         let chrome = Chrome::from_app(cx);
         let paper_id = resource.paper_id.clone();
         let resource_id = resource.id.clone();
