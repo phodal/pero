@@ -17,6 +17,28 @@ pub(crate) fn page_excerpt(text: &str) -> String {
     text.chars().take(PAGE_EXCERPT).collect()
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum QueuedDownload {
+    Ask,
+    Start(String),
+    Hold,
+}
+
+/// A question asked while another paper is still downloading waits, then starts this paper.
+pub(crate) fn queued_download(queued: bool, reading_id: Option<&str>, finished_id: &str, failed: bool) -> QueuedDownload {
+    if !queued {
+        return QueuedDownload::Hold;
+    }
+    let Some(reading_id) = reading_id.filter(|id| is_identity(id)) else {
+        return QueuedDownload::Hold;
+    };
+    if reading_id == finished_id {
+        if failed { QueuedDownload::Hold } else { QueuedDownload::Ask }
+    } else {
+        QueuedDownload::Start(reading_id.to_string())
+    }
+}
+
 pub(crate) fn reader_ask_selection(paper_id: &str, full_text: bool, context_id: Option<&str>) -> Option<Value> {
     if !is_identity(paper_id) {
         return None;
@@ -69,6 +91,12 @@ mod tests {
         assert!(reader_full_text("local-pdf", false));
         assert!(reader_full_text("openalex", true));
         assert!(!reader_full_text("openalex", false));
+        let other = "cd".repeat(32);
+        assert_eq!(queued_download(true, Some(&id), &id, false), QueuedDownload::Ask);
+        assert_eq!(queued_download(true, Some(&id), &id, true), QueuedDownload::Hold);
+        assert_eq!(queued_download(true, Some(&id), &other, true), QueuedDownload::Start(id.clone()));
+        assert_eq!(queued_download(false, Some(&id), &other, false), QueuedDownload::Hold);
+        assert_eq!(queued_download(true, Some("short"), &other, false), QueuedDownload::Hold);
         assert!(ask_uses_pdf("local-pdf", false, false, false));
         assert!(ask_uses_pdf("openalex", true, false, false));
         assert!(!ask_uses_pdf("openalex", false, false, false));

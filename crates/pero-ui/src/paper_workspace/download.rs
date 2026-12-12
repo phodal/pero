@@ -1,6 +1,7 @@
 //! Download a library paper's PDF, and its TeX when the review can pair one.
 use super::super::library_files::{acquire_body, files_confirm_body, files_export_body, files_path, files_prepare_body, parse_acquire_job, parse_file_choice, parse_file_review, parse_saved_copy, poll_limit, AcquireJob, FileChoice, FileReview, SavedCopy};
 use super::super::model::{accept_pdf, pdf_file_path, research_draft_request};
+use super::super::paper_ask::{queued_download, QueuedDownload};
 use super::PaperWorkspace;
 use gpui::{prelude::*, *};
 use gpui_kit::component::Disableable;
@@ -56,14 +57,15 @@ impl PaperWorkspace {
                 this.files.busy = false;
                 this.files.cancel_draft = None;
                 this.files.cancel_job = None;
+                let failed = outcome.is_err();
+                let reading_id = this.reading.as_ref().map(|reading| reading.id.clone());
+                let finished = this.files.paper_id.clone();
                 match outcome {
                     Ok(saved) => {
                         this.files.saved = saved.pdf;
                         this.files.tex_path = saved.tex;
                         this.files.stage = "paper.files.done";
                         this.refresh(cx);
-                        let queued = this.queued_ask && this.reading.as_ref().is_some_and(|reading| reading.id == this.files.paper_id);
-                        if queued { this.ask_reader(true, cx); }
                     }
                     Err(error) => {
                         this.files.error = Some(match error.as_str() {
@@ -76,6 +78,11 @@ impl PaperWorkspace {
                             this.refresh(cx);
                         }
                     }
+                }
+                match queued_download(this.queued_ask, reading_id.as_deref(), &finished, failed) {
+                    QueuedDownload::Ask => this.ask_reader(true, cx),
+                    QueuedDownload::Start(id) => this.start_files(id, false, cx),
+                    QueuedDownload::Hold => {}
                 }
                 cx.notify();
             });
