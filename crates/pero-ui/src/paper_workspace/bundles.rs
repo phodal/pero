@@ -24,7 +24,7 @@ pub(super) struct OpenBundle {
     preview: Option<Vec<u8>>,
     comparison: Option<SourceComparison>,
     files_error: Option<String>,
-    files_busy: bool,
+    pub(super) files_busy: bool,
 }
 
 impl PaperWorkspace {
@@ -137,6 +137,7 @@ impl PaperWorkspace {
                 if ready {
                     this.load_pdf_status(cx);
                     this.load_asset_status(cx);
+                    this.load_source_reports(cx);
                 } else {
                     cx.notify();
                 }
@@ -189,6 +190,7 @@ impl PaperWorkspace {
             .when_some(sources, |el, sources| el.child(sources))
             .when_some(files, |el, files| el.child(files))
             .when_some(assets, |el, assets| el.child(assets))
+            .when(open.is_some_and(|open| open.detail.is_some()), |el| el.child(self.source_report_panel(cx)))
             .into_any_element()
     }
 
@@ -680,6 +682,22 @@ impl PaperWorkspace {
             });
         }).detach();
         cx.notify();
+    }
+
+    pub(super) fn open_recorded_member(&mut self, resource_id: String, member_id: String, start_line: Option<u32>, cx: &mut Context<Self>) {
+        let Some(open) = self.bundle.as_mut() else { return };
+        if open.open_files.as_deref() != Some(resource_id.as_str()) {
+            open.open_files = Some(resource_id);
+            open.files.clear();
+            open.file_page = None;
+            open.preview = None;
+            open.comparison = None;
+        }
+        if let Some(line) = start_line {
+            self.read_source_file(member_id, line, cx);
+        } else {
+            self.read_source_image(member_id, cx);
+        }
     }
 
     pub(super) fn show_source_line(&mut self, member_id: String, line: u32, cx: &mut Context<Self>) {

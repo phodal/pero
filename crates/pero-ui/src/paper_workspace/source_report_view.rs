@@ -1,0 +1,268 @@
+//! Recorded source evidence for the open research bundle.
+use gpui::{prelude::*, *};
+use gpui_kit::component::{input::{Input, InputEvent, InputState}, Disableable, Sizable};
+use pero_theme::{action_button, empty_state, feedback, feedback_actions, list_row, list_surface, ActionKind, Chrome, SPACE_8, SPACE_12, TYPE_CAPTION};
+
+use super::super::source_report::{parse_opened_source_report, parse_source_observations, parse_source_report_list, source_report_body, source_report_create_body, source_report_read_body, ObservationKind, OpenedSourceReport, SourceObservationView};
+use super::PaperWorkspace;
+
+pub(super) struct SourceReportDesk {
+    pub(super) title: Entity<InputState>,
+    pub(super) note: Entity<InputState>,
+    #[allow(dead_code)]
+    subscriptions: Vec<Subscription>,
+    bundle_id: String,
+    ticket: u64,
+    busy: bool,
+    loaded: bool,
+    error: Option<String>,
+    observations: Vec<SourceObservationView>,
+    reports: Vec<super::super::source_report::SourceReportSummary>,
+    selected: Vec<String>,
+    opened: Option<OpenedSourceReport>,
+}
+
+impl SourceReportDesk {
+    pub(super) fn open(window: &mut Window, cx: &mut Context<PaperWorkspace>) -> Self {
+        let title = cx.new(|cx| InputState::new(window, cx));
+        let note = cx.new(|cx| InputState::new(window, cx));
+        let subscriptions = vec![
+            cx.subscribe(&title, |_, _, _: &InputEvent, cx| cx.notify()),
+            cx.subscribe(&note, |_, _, _: &InputEvent, cx| cx.notify()),
+        ];
+        Self { title, note, subscriptions, bundle_id: String::new(), ticket: 0, busy: false, loaded: false, error: None, observations: Vec::new(), reports: Vec::new(), selected: Vec::new(), opened: None }
+    }
+}
+
+impl PaperWorkspace {
+    pub(super) fn load_source_reports(&mut self, cx: &mut Context<Self>) {
+        self.fetch_source_reports(true, cx);
+    }
+
+    fn fetch_source_reports(&mut self, reset: bool, cx: &mut Context<Self>) {
+        let Some(bundle_id) = self.bundle.as_ref().and_then(|open| open.detail.as_ref().map(|detail| detail.id.clone())) else { return };
+        let Some(observations) = source_report_body("observations", &bundle_id) else { return };
+        let Some(list) = source_report_body("list", &bundle_id) else { return };
+        self.source_reports.ticket += 1;
+        let ticket = self.source_reports.ticket;
+        self.source_reports.bundle_id = bundle_id.clone();
+        self.source_reports.busy = true;
+        self.source_reports.error = None;
+        if reset {
+            self.source_reports.loaded = false;
+            self.source_reports.selected.clear();
+            self.source_reports.opened = None;
+        }
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let observations = apps.app_api("paper-agent", "POST", "/api/research/source-report", observations).map_err(|error| error.to_string())?;
+                let reports = apps.app_api("paper-agent", "POST", "/api/research/source-report", list).map_err(|error| error.to_string())?;
+                Ok::<_, String>((parse_source_observations(&observations)?, parse_source_report_list(&reports)?))
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.source_reports.ticket != ticket || this.source_reports.bundle_id != bundle_id { return; }
+                this.source_reports.busy = false;
+                this.source_reports.loaded = true;
+                match loaded {
+                    Ok((observations, reports)) => {
+                        this.source_reports.observations = observations;
+                        this.source_reports.reports = reports;
+                        this.source_reports.error = None;
+                    }
+                    Err(error) => this.source_reports.error = Some(error),
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    pub(super) fn source_report_panel(&self, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let desk = &self.source_reports;
+        let busy = desk.busy || self.bundle.as_ref().is_some_and(|open| open.files_busy);
+        div()
+            .id("paper-source-reports")
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .pt(chrome.geo(SPACE_12))
+            .child(list_row("paper-source-report-title", self.t("paper.source_report.title"), None, None, false, None, chrome))
+            .when(desk.busy && !desk.loaded, |el| el.child(self.t("paper.source_report.loading")))
+            .when_some(desk.error.clone(), |el, error| {
+                el.child(feedback("paper-source-report-error", self.t("paper.source_report.failed"), error, pero_theme::FeedbackKind::Error, chrome).child(feedback_actions(
+                    [action_button("paper-source-report-retry", self.t("paper.source_report.retry"), ActionKind::Primary, chrome, cx).disabled(busy).on_click(cx.listener(|this, _, _, cx| this.load_source_reports(cx))).into_any_element()],
+                    chrome,
+                )))
+            })
+            .when(desk.loaded && desk.observations.is_empty() && desk.error.is_none(), |el| el.child(empty_state(self.t("paper.source_report.empty"), None, chrome)))
+            .when(desk.loaded && !desk.observations.is_empty(), |el| el.child(self.source_report_form(busy, cx)))
+            .when(!desk.reports.is_empty(), |el| el.child(self.source_report_list(busy, cx)))
+            .when_some(desk.opened.clone(), |el, opened| el.child(self.opened_source_report(&opened, busy, cx)))
+            .into_any_element()
+    }
+
+    fn source_report_form(&self, busy: bool, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let selected = self.source_reports.selected.len();
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(self.t("paper.source_report.include").replace("{count}", &selected.to_string())))
+            .child(list_surface(chrome).children(self.source_reports.observations.iter().enumerate().map(|(index, item)| {
+                let id = item.id.clone();
+                let chosen = self.source_reports.selected.iter().any(|saved| saved == &item.id);
+                let full = selected >= 64 && !chosen;
+                list_row(("paper-source-observation", index), self.observation_label(item), None, None, chosen, None, chrome)
+                    .when(!busy && !full, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| {
+                        if let Some(index) = this.source_reports.selected.iter().position(|saved| saved == &id) {
+                            this.source_reports.selected.remove(index);
+                        } else if this.source_reports.selected.len() < 64 {
+                            this.source_reports.selected.push(id.clone());
+                        }
+                        cx.notify();
+                    })))
+            })))
+            .child(Input::new(&self.source_reports.title).small())
+            .child(Input::new(&self.source_reports.note).small())
+            .child(action_button("paper-source-report-save", self.t("paper.source_report.save"), ActionKind::Primary, chrome, cx).disabled(busy || selected == 0).on_click(cx.listener(|this, _, _, cx| this.save_source_report(cx))))
+            .into_any_element()
+    }
+
+    fn source_report_list(&self, busy: bool, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        list_surface(chrome).children(self.source_reports.reports.iter().enumerate().map(|(index, report)| {
+            let id = report.id.clone();
+            let open = self.source_reports.opened.as_ref().is_some_and(|opened| opened.id == report.id);
+            list_row(("paper-source-report", index), report.title.clone(), Some(SharedString::from(self.t("paper.source_report.observations").replace("{count}", &report.count.to_string()))), None, open, None, chrome)
+                .when(!busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.open_source_report(id.clone(), cx))))
+        })).into_any_element()
+    }
+
+    fn opened_source_report(&self, opened: &OpenedSourceReport, busy: bool, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(div().child(opened.title.clone()))
+            .child(div().text_color(chrome.palette.text_muted).child(self.t("paper.source_report.unresolved")))
+            .children(opened.observations.iter().enumerate().map(|(index, item)| self.opened_observation(index, item, busy, cx)))
+            .children(opened.interpretations.iter().enumerate().map(|(index, text)| div().id(("paper-source-note", index)).whitespace_normal().child(text.clone())))
+            .into_any_element()
+    }
+
+    fn opened_observation(&self, index: usize, item: &SourceObservationView, busy: bool, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let unavailable = item.available == Some(false);
+        let resource = item.resource_id.clone();
+        let member = item.member_id.clone();
+        let line = item.start_line;
+        let image = item.kind == ObservationKind::Image;
+        let can_open = !member.is_empty() && !resource.is_empty() && (image || line >= 1);
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(div().whitespace_normal().child(self.observation_label(item)))
+            .when(unavailable, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t(if item.legacy_scope { "paper.source_report.old" } else { "paper.source_report.unavailable" }))))
+            .when(item.visual_unreviewed, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.source_report.visual"))))
+            .when(can_open, |el| {
+                el.child(action_button(("paper-source-open", index), self.t("paper.source_report.open"), ActionKind::Ghost, chrome, cx).disabled(busy || unavailable).on_click(cx.listener(move |this, _, _, cx| {
+                    this.open_recorded_member(resource.clone(), member.clone(), if image { None } else { Some(line) }, cx);
+                })))
+            })
+            .children(item.matches.iter().enumerate().map(|(match_index, found)| {
+                let label = self.t("paper.source_report.match").replace("{start}", &found.start_line.to_string()).replace("{end}", &found.end_line.to_string()).replace("{page}", &found.page.to_string());
+                let path = if found.path.is_empty() { label.clone() } else { format!("{} · {label}", found.path) };
+                let resource = item.resource_id.clone();
+                let member = found.member_id.clone();
+                let line = found.start_line;
+                div()
+                    .whitespace_normal()
+                    .child(path)
+                    .when(!member.is_empty() && line >= 1 && !resource.is_empty(), |row| {
+                        row.child(action_button(("paper-source-match", index * 8 + match_index), self.t("paper.source_report.open"), ActionKind::Ghost, chrome, cx).disabled(busy || unavailable).on_click(cx.listener(move |this, _, _, cx| {
+                            this.open_recorded_member(resource.clone(), member.clone(), Some(line), cx);
+                        })))
+                    })
+            }))
+            .into_any_element()
+    }
+
+    fn observation_label(&self, item: &SourceObservationView) -> String {
+        match item.kind {
+            ObservationKind::Text => self.t("paper.source_report.text").replace("{path}", &item.path).replace("{start_line}", &item.start_line.to_string()).replace("{end_line}", &item.end_line.to_string()).replace("{start}", &item.start.to_string()).replace("{end}", &item.end.to_string()),
+            ObservationKind::Image => self.t("paper.source_report.image").replace("{path}", &item.path),
+            ObservationKind::Document => item.scopes.iter().map(|scope| {
+                let key = if scope.unit == "original-html" { "paper.source_report.html" } else { "paper.source_report.structured" };
+                self.t(key).replace("{unit}", &scope.unit).replace("{block}", &scope.block_id).replace("{start}", &scope.start.to_string()).replace("{end}", &scope.end.to_string())
+            }).collect::<Vec<_>>().join("; "),
+            ObservationKind::Comparison => self.t(if item.matched { "paper.source_report.matches" } else { "paper.source_report.no_match" }).replace("{count}", &item.matches.len().to_string()),
+        }
+    }
+
+    fn save_source_report(&mut self, cx: &mut Context<Self>) {
+        if self.source_reports.busy { return; }
+        let Some(bundle_id) = self.bundle.as_ref().and_then(|open| open.detail.as_ref().map(|detail| detail.id.clone())) else { return };
+        let typed = self.source_reports.title.read(cx).value().to_string();
+        let title = if typed.trim().is_empty() { self.t("paper.source_report.default_title").to_string() } else { typed };
+        let note = self.source_reports.note.read(cx).value().to_string();
+        let Some(body) = source_report_create_body(&bundle_id, &title, &self.source_reports.selected, &note) else {
+            self.source_reports.error = Some(self.t("paper.source_report.failed").to_string());
+            cx.notify();
+            return;
+        };
+        self.source_reports.ticket += 1;
+        let ticket = self.source_reports.ticket;
+        self.source_reports.busy = true;
+        self.source_reports.error = None;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let saved = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "POST", "/api/research/source-report", body).map_err(|error| error.to_string())?;
+                parse_opened_source_report(&bytes)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.source_reports.ticket != ticket || this.source_reports.bundle_id != bundle_id { return; }
+                this.source_reports.busy = false;
+                match saved {
+                    Ok(opened) => {
+                        this.source_reports.opened = Some(opened);
+                        this.source_reports.selected.clear();
+                        this.fetch_source_reports(false, cx);
+                    }
+                    Err(error) => this.source_reports.error = Some(error),
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    fn open_source_report(&mut self, report_id: String, cx: &mut Context<Self>) {
+        if self.source_reports.busy { return; }
+        let Some(bundle_id) = self.bundle.as_ref().and_then(|open| open.detail.as_ref().map(|detail| detail.id.clone())) else { return };
+        let Some(body) = source_report_read_body(&bundle_id, &report_id) else { return };
+        self.source_reports.ticket += 1;
+        let ticket = self.source_reports.ticket;
+        self.source_reports.busy = true;
+        self.source_reports.error = None;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let opened = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "POST", "/api/research/source-report", body).map_err(|error| error.to_string())?;
+                parse_opened_source_report(&bytes)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.source_reports.ticket != ticket || this.source_reports.bundle_id != bundle_id { return; }
+                this.source_reports.busy = false;
+                match opened {
+                    Ok(report) => this.source_reports.opened = Some(report),
+                    Err(error) => this.source_reports.error = Some(error),
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+}

@@ -1,0 +1,269 @@
+//! Source evidence reports. A report may only name observations the read tool already recorded.
+use super::model::is_identity;
+use serde_json::{json, Value};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ObservationKind {
+    Text,
+    Image,
+    Document,
+    Comparison,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct DocumentScope {
+    pub unit: String,
+    pub block_id: String,
+    pub start: u32,
+    pub end: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct EvidenceMatch {
+    pub path: String,
+    pub member_id: String,
+    pub start_line: u32,
+    pub end_line: u32,
+    pub page: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SourceObservationView {
+    pub id: String,
+    pub kind: ObservationKind,
+    pub resource_id: String,
+    pub member_id: String,
+    pub path: String,
+    pub start_line: u32,
+    pub end_line: u32,
+    pub start: u32,
+    pub end: u32,
+    pub scopes: Vec<DocumentScope>,
+    pub matches: Vec<EvidenceMatch>,
+    pub matched: bool,
+    pub visual_unreviewed: bool,
+    pub available: Option<bool>,
+    pub legacy_scope: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SourceReportSummary {
+    pub id: String,
+    pub title: String,
+    pub count: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct OpenedSourceReport {
+    pub id: String,
+    pub title: String,
+    pub observations: Vec<SourceObservationView>,
+    pub interpretations: Vec<String>,
+}
+
+pub(crate) fn source_report_body(operation: &str, bundle_id: &str) -> Option<Vec<u8>> {
+    if (operation != "observations" && operation != "list") || !is_identity(bundle_id) {
+        return None;
+    }
+    serde_json::to_vec(&json!({ "operation": operation, "bundleId": bundle_id })).ok()
+}
+
+pub(crate) fn source_report_read_body(bundle_id: &str, report_id: &str) -> Option<Vec<u8>> {
+    (is_identity(bundle_id) && is_identity(report_id)).then(|| serde_json::to_vec(&json!({ "operation": "read", "bundleId": bundle_id, "reportId": report_id })).ok()).flatten()
+}
+
+pub(crate) fn source_report_create_body(bundle_id: &str, title: &str, observation_ids: &[String], interpretation: &str) -> Option<Vec<u8>> {
+    let title = title.trim();
+    let note = interpretation.trim();
+    if !is_identity(bundle_id) || title.is_empty() || title.chars().count() > 200 || title.chars().any(char::is_control) || note.chars().count() > 1000 || note.chars().any(char::is_control) {
+        return None;
+    }
+    if observation_ids.is_empty() || observation_ids.len() > 64 || observation_ids.iter().any(|id| !is_identity(id)) {
+        return None;
+    }
+    let mut unique = Vec::new();
+    for id in observation_ids {
+        if unique.iter().any(|saved: &String| saved == id) {
+            return None;
+        }
+        unique.push(id.clone());
+    }
+    let interpretations = if note.is_empty() { Vec::new() } else { vec![note.to_string()] };
+    serde_json::to_vec(&json!({ "operation": "create", "bundleId": bundle_id, "title": title, "observationIds": unique, "interpretations": interpretations })).ok()
+}
+
+pub(crate) fn parse_source_observations(bytes: &[u8]) -> Result<Vec<SourceObservationView>, String> {
+    let value: Value = serde_json::from_slice(bytes).map_err(|_| "Invalid source report".to_string())?;
+    let items = value.get("observations").and_then(Value::as_array).ok_or_else(|| "Invalid source report".to_string())?;
+    Ok(items.iter().filter_map(|item| observation(item, None)).take(64).collect())
+}
+
+pub(crate) fn parse_source_report_list(bytes: &[u8]) -> Result<Vec<SourceReportSummary>, String> {
+    let value: Value = serde_json::from_slice(bytes).map_err(|_| "Invalid source report".to_string())?;
+    let items = value.get("reports").and_then(Value::as_array).ok_or_else(|| "Invalid source report".to_string())?;
+    let mut reports = Vec::new();
+    for item in items.iter().take(64) {
+        let Some(id) = item.get("id").and_then(Value::as_str).filter(|id| is_identity(id)) else { continue };
+        let Some(title) = clip(item.get("title"), 200) else { continue };
+        if reports.iter().any(|saved: &SourceReportSummary| saved.id == id) {
+            continue;
+        }
+        let count = item.get("observationIds").and_then(Value::as_array).map(|ids| ids.len().min(64)).unwrap_or(0);
+        reports.push(SourceReportSummary { id: id.to_string(), title, count });
+    }
+    Ok(reports)
+}
+
+pub(crate) fn parse_opened_source_report(bytes: &[u8]) -> Result<OpenedSourceReport, String> {
+    let value: Value = serde_json::from_slice(bytes).map_err(|_| "Invalid source report".to_string())?;
+    let id = value.get("id").and_then(Value::as_str).filter(|id| is_identity(id)).ok_or_else(|| "Invalid source report".to_string())?;
+    let title = clip(value.get("title"), 200).ok_or_else(|| "Invalid source report".to_string())?;
+    let availability = value.get("currentAvailability").and_then(Value::as_array);
+    let observations = value
+        .get("observations")
+        .and_then(Value::as_array)
+        .map(|items| items.iter().filter_map(|item| observation(item, availability)).take(64).collect())
+        .unwrap_or_default();
+    let mut interpretations = Vec::new();
+    for item in value.get("interpretations").and_then(Value::as_array).into_iter().flatten().take(16) {
+        let Some(text) = clip(item.get("text"), 1000) else { continue };
+        if item.get("status").and_then(Value::as_str) != Some("unresolved") {
+            continue;
+        }
+        interpretations.push(text);
+    }
+    Ok(OpenedSourceReport { id: id.to_string(), title, observations, interpretations })
+}
+
+fn observation(value: &Value, availability: Option<&Vec<Value>>) -> Option<SourceObservationView> {
+    let id = value.get("id").and_then(Value::as_str).filter(|id| is_identity(id))?;
+    let kind = match value.get("kind").and_then(Value::as_str) {
+        Some("source_text") => ObservationKind::Text,
+        Some("source_image") => ObservationKind::Image,
+        Some("scientific_document") => ObservationKind::Document,
+        Some("source_pdf_comparison") => ObservationKind::Comparison,
+        _ => return None,
+    };
+    let anchor = value.get("anchor")?;
+    let resource_id = value.get("resourceId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
+    let member_id = anchor.get("memberId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
+    let path = clip(anchor.get("memberPath"), 500).unwrap_or_default();
+    let (available, legacy_scope) = availability_of(id, availability);
+    Some(SourceObservationView {
+        id: id.to_string(),
+        kind,
+        resource_id,
+        member_id,
+        path,
+        start_line: number(anchor.get("startLine")),
+        end_line: number(anchor.get("endLine")),
+        start: number(anchor.get("start")),
+        end: number(anchor.get("end")),
+        scopes: scopes(anchor.get("documentScopes")),
+        matches: matches(anchor.get("matches")),
+        matched: anchor.get("status").and_then(Value::as_str) == Some("matched"),
+        visual_unreviewed: anchor.get("visualReview").and_then(Value::as_str) == Some("not_reviewed"),
+        available,
+        legacy_scope,
+    })
+}
+
+fn availability_of(id: &str, availability: Option<&Vec<Value>>) -> (Option<bool>, bool) {
+    let Some(items) = availability else { return (None, false) };
+    let Some(item) = items.iter().find(|item| item.get("observationId").and_then(Value::as_str) == Some(id)) else { return (None, false) };
+    let available = item.get("available").and_then(Value::as_bool);
+    let legacy = item.get("reason").and_then(Value::as_str) == Some("comparison_scope_unrecorded");
+    (available, legacy)
+}
+
+fn scopes(value: Option<&Value>) -> Vec<DocumentScope> {
+    let Some(items) = value.and_then(Value::as_array) else { return Vec::new() };
+    items
+        .iter()
+        .filter_map(|item| {
+            let unit = clip(item.get("unit"), 40)?;
+            let block_id = clip(item.get("blockId"), 80).unwrap_or_default();
+            Some(DocumentScope { unit, block_id, start: number(item.get("start")), end: number(item.get("end")) })
+        })
+        .take(8)
+        .collect()
+}
+
+fn matches(value: Option<&Value>) -> Vec<EvidenceMatch> {
+    let Some(items) = value.and_then(Value::as_array) else { return Vec::new() };
+    items
+        .iter()
+        .filter_map(|item| {
+            let source = item.get("source")?;
+            let pdf = item.get("pdf")?;
+            let path = clip(source.get("memberPath"), 500).unwrap_or_default();
+            let member_id = source.get("memberId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
+            let page = number(pdf.get("page"));
+            if page == 0 {
+                return None;
+            }
+            Some(EvidenceMatch { path, member_id, start_line: number(source.get("startLine")), end_line: number(source.get("endLine")), page })
+        })
+        .take(8)
+        .collect()
+}
+
+fn clip(value: Option<&Value>, limit: usize) -> Option<String> {
+    value.and_then(Value::as_str).map(str::trim).filter(|text| !text.is_empty() && text.chars().count() <= limit && !text.chars().any(char::is_control)).map(str::to_string)
+}
+
+fn number(value: Option<&Value>) -> u32 {
+    value.and_then(Value::as_u64).and_then(|number| u32::try_from(number).ok()).unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn source_report_keeps_recorded_evidence_and_one_interpretation() {
+        let text_id = "ab".repeat(32);
+        let image_id = "cd".repeat(32);
+        let document_id = "ef".repeat(32);
+        let comparison_id = "12".repeat(32);
+        let resource = "34".repeat(32);
+        let member = "56".repeat(32);
+        let report = "78".repeat(32);
+        let observations = parse_source_observations(json!({"observations": [
+            {"id": text_id, "kind": "source_text", "resourceId": resource, "anchor": {"memberId": member, "memberPath": "main.tex", "startLine": 1, "endLine": 3, "start": 0, "end": 12}},
+            {"id": image_id, "kind": "source_image", "resourceId": resource, "anchor": {"memberId": member, "memberPath": "fig.png", "visualReview": "not_reviewed"}},
+            {"id": "short", "kind": "source_text", "anchor": {}},
+            {"id": document_id, "kind": "scientific_document", "anchor": {"documentScopes": [{"unit": "original-html", "blockId": "p1", "start": 0, "end": 20}, {"unit": "paragraph", "blockId": "p1", "start": 1, "end": 4}]}},
+            {"id": comparison_id, "kind": "source_pdf_comparison", "resourceId": resource, "anchor": {"status": "matched", "matches": [{"source": {"memberId": member, "memberPath": "main.tex", "startLine": 12, "endLine": 14}, "pdf": {"page": 3}}]}}
+        ]}).to_string().as_bytes()).unwrap();
+        assert_eq!(observations.len(), 4);
+        assert_eq!(observations[0].kind, ObservationKind::Text);
+        assert_eq!((observations[0].start_line, observations[0].end_line, observations[0].member_id.as_str()), (1, 3, member.as_str()));
+        assert!(observations[1].visual_unreviewed);
+        assert_eq!(observations[2].scopes.len(), 2);
+        assert!(observations[3].matched);
+        assert_eq!(observations[3].matches[0].page, 3);
+        let listed = parse_source_report_list(json!({"reports": [{"id": report, "title": "Observed source", "observationIds": [text_id, image_id]}, {"id": "short", "title": "Dropped"}]}).to_string().as_bytes()).unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].count, 2);
+        let opened = parse_opened_source_report(json!({
+            "id": report, "title": "Observed source",
+            "observations": [{"id": text_id, "kind": "source_text", "resourceId": resource, "anchor": {"memberPath": "main.tex", "startLine": 1, "endLine": 3}}],
+            "interpretations": [{"text": "The visual meaning has not been checked.", "status": "unresolved"}, {"text": "Checked", "status": "verified"}],
+            "currentAvailability": [{"observationId": text_id, "available": false, "reason": "comparison_scope_unrecorded"}]
+        }).to_string().as_bytes()).unwrap();
+        assert_eq!(opened.interpretations, vec!["The visual meaning has not been checked.".to_string()]);
+        assert_eq!(opened.observations[0].available, Some(false));
+        assert!(opened.observations[0].legacy_scope);
+        let body = source_report_create_body(&resource, " Observed source ", &[text_id.clone(), image_id.clone()], " Not checked ").unwrap();
+        let body: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(body["title"], "Observed source");
+        assert_eq!(body["interpretations"][0], "Not checked");
+        assert!(source_report_create_body(&resource, " ", &[text_id.clone()], "").is_none());
+        assert!(source_report_create_body(&resource, "Notes", &[text_id.clone(), text_id], "").is_none());
+        assert!(source_report_body("observations", &resource).is_some());
+        assert!(source_report_body("create", &resource).is_none());
+        assert!(source_report_read_body(&resource, &report).is_some());
+    }
+}
