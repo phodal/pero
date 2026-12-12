@@ -67,6 +67,24 @@ pub(crate) fn parse_html_layout(bytes: &[u8], skip: usize) -> Result<HtmlLayout,
     Ok(HtmlLayout { truncated: seen > skip + blocks.len(), blocks, source_url: https_url(value.get("source").and_then(|source| source.get("url"))), partial: document_partial(value.get("warnings")) })
 }
 
+/// A page selection names one block only when every anchor belongs to that same block.
+pub(crate) fn selection_block(blocks: &[HtmlLayoutBlock], anchors: &[String]) -> Option<String> {
+    let mut chosen = None;
+    if anchors.is_empty() {
+        return None;
+    }
+    for anchor in anchors {
+        let AnchorMatch::One(id) = resolve_anchor(blocks, anchor) else {
+            return None;
+        };
+        if chosen.as_ref().is_some_and(|saved| saved != &id) {
+            return None;
+        }
+        chosen = Some(id);
+    }
+    chosen
+}
+
 /// A citation names one block, several blocks, or none of the loaded article.
 pub(crate) fn resolve_anchor(blocks: &[HtmlLayoutBlock], target: &str) -> AnchorMatch {
     if !anchor_token(target) {
@@ -307,6 +325,10 @@ mod tests {
             {"id": "b", "kind": "paragraph", "anchors": ["dup"], "content": [{"text": "Two"}]}
         ]}).to_string().as_bytes(), 0).unwrap();
         assert!(matches!(resolve_anchor(&shared.blocks, "dup"), AnchorMatch::Many(ref ids) if ids == &["a".to_string(), "b".to_string()]));
+        assert_eq!(selection_block(&article.blocks, &["fig1".to_string()]).as_deref(), Some("fig"));
+        assert!(selection_block(&article.blocks, &["fig1".to_string(), "missing".to_string()]).is_none());
+        assert!(selection_block(&shared.blocks, &["dup".to_string()]).is_none());
+        assert!(selection_block(&article.blocks, &[]).is_none());
         assert_eq!(article.blocks[2].kind, "list-item");
         assert_eq!(article.blocks[3].cells.iter().map(|cell| (cell.row, cell.column, cell.row_span, cell.column_span, cell.header, cell.text.as_str())).collect::<Vec<_>>(), vec![
             (0, 0, 1, 2, true, "Score"),

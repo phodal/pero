@@ -1,6 +1,51 @@
 //! Display projection of one saved HTML article. The page can be shown with the
 //! ar5iv stylesheet. It does not keep scripts, event handlers, or remote fetches.
 use super::model::is_identity;
+use serde_json::Value;
+
+/// Host script for the formatted page. It reports the plain selection. The article HTML does not include it.
+pub(crate) const PAGE_SELECTION_SCRIPT: &str = r#"document.addEventListener('selectionchange',reportPaperSelection);document.addEventListener('mouseup',reportPaperSelection);document.addEventListener('keyup',reportPaperSelection);function reportPaperSelection(){var selection=getSelection();var text=selection?selection.toString().trim():'';var anchors=[];if(selection&&selection.rangeCount){for(var node of [selection.anchorNode,selection.focusNode]){var element=node&&node.nodeType===1?node:node&&node.parentElement;var anchor=element&&element.closest&&element.closest('[id]');if(anchor&&anchor.id&&anchors.indexOf(anchor.id)<0)anchors.push(anchor.id);}}if(window.ipc)window.ipc.postMessage(JSON.stringify({kind:'selection',text:text.slice(0,8000),anchors:anchors.slice(0,8)}));}"#;
+
+pub(crate) struct PageSelection {
+    pub text: String,
+    pub anchors: Vec<String>,
+}
+
+pub(crate) enum PageSelectionUpdate {
+    Keep(PageSelection),
+    Clear,
+    Ignore,
+}
+
+pub(crate) fn read_page_selection(bytes: &str) -> PageSelectionUpdate {
+    let Ok(value) = serde_json::from_str::<Value>(bytes) else {
+        return PageSelectionUpdate::Ignore;
+    };
+    if value.get("kind").and_then(Value::as_str) != Some("selection") {
+        return PageSelectionUpdate::Ignore;
+    }
+    let text = value.get("text").and_then(Value::as_str).unwrap_or("").trim();
+    if text.is_empty() {
+        return PageSelectionUpdate::Clear;
+    }
+    if text.chars().any(|ch| ch.is_control() && ch != '\n' && ch != '\r' && ch != '\t') {
+        return PageSelectionUpdate::Ignore;
+    }
+    let mut anchors = Vec::new();
+    if let Some(items) = value.get("anchors").and_then(Value::as_array) {
+        for item in items.iter().take(8) {
+            let Some(anchor) = item.as_str().filter(|anchor| selection_anchor(anchor)) else { continue };
+            if !anchors.iter().any(|saved: &String| saved == anchor) {
+                anchors.push(anchor.to_string());
+            }
+        }
+    }
+    PageSelectionUpdate::Keep(PageSelection { text: text.chars().take(8000).collect(), anchors })
+}
+
+fn selection_anchor(value: &str) -> bool {
+    !value.is_empty() && value.len() <= 200 && !value.chars().any(|ch| ch.is_whitespace() || ch.is_control())
+}
 
 const MAX_HTML: usize = 8 * 1024 * 1024;
 
@@ -633,5 +678,17 @@ mod tests {
         assert!(sanitized_body(&format!("<article>{}</article>", "x".repeat(MAX_HTML)), source, &[]).is_err());
         let id = "ab".repeat(32);
         assert_eq!(html_original_path(&id).as_deref(), Some(format!("/api/paper-documents/{id}/original").as_str()));
+    }
+
+    #[test]
+    fn page_selection_keeps_the_passage_and_its_anchors() {
+        let PageSelectionUpdate::Keep(selection) = read_page_selection(r#"{"kind":"selection","text":"  A contribution  ","anchors":["S1","S1","bad id","S1.p1"]}"#) else { panic!("selection"); };
+        assert_eq!(selection.text, "A contribution");
+        assert_eq!(selection.anchors, vec!["S1".to_string(), "S1.p1".to_string()]);
+        assert!(matches!(read_page_selection(r#"{"kind":"selection","text":"   "}"#), PageSelectionUpdate::Clear));
+        assert!(matches!(read_page_selection(r#"{"kind":"other","text":"A"}"#), PageSelectionUpdate::Ignore));
+        assert!(matches!(read_page_selection("not json"), PageSelectionUpdate::Ignore));
+        assert!(matches!(read_page_selection(r#"{"kind":"selection","text":"line\u0000break"}"#), PageSelectionUpdate::Ignore));
+        assert!(!PAGE_SELECTION_SCRIPT.contains("<script"));
     }
 }
