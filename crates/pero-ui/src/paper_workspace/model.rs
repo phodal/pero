@@ -1572,6 +1572,11 @@ pub(crate) fn tex_source_missing(tex: &TexOverview) -> bool {
     !tex.available && tex.preview.is_some()
 }
 
+/// A downloaded archive can be read from the open paper. The bundle screen is a different place.
+pub(crate) fn tex_can_browse(tex: &TexOverview) -> bool {
+    tex.available && is_identity(&tex.bundle_id) && is_identity(&tex.resource_id)
+}
+
 /// A navigable preview has no compile button of its own. A failed compile still retries that file.
 pub(crate) fn tex_retry(tex: &TexOverview) -> Option<&str> {
     if !tex.engine || tex.preview.is_none() || !tex.source_map {
@@ -6851,6 +6856,8 @@ mod tests {
         assert_eq!(tex_retry(&tex), Some(id.as_str()));
         assert!(tex_retry(&unmapped).is_none());
         assert!(tex_retry(&ready).is_none());
+        assert!(tex_can_browse(&tex));
+        assert!(!tex_can_browse(&kept));
         let located = parse_tex_location(json!({"memberId": id, "memberPath": "main.tex", "line": 12}).to_string().as_bytes()).unwrap();
         assert_eq!(located.path, "main.tex");
         assert_eq!(located.line, 12);
