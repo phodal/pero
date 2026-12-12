@@ -1,9 +1,10 @@
 //! Saved HTML article outline and bounded block text.
+use super::super::html_article::{parse_html_layout, HtmlLayoutBlock, HtmlRun};
 use super::super::html_prepare::{html_prepare_request, parse_html_overview, parse_prepared_document, HtmlSource};
-use super::super::model::{html_document_path, html_image_path, html_images_path, html_list_request, html_outline_request, html_read_request, parse_html_article, parse_html_block, parse_html_image, parse_html_images, parse_html_outline, reading_question, CompareDraft, HtmlArticleBlock, HtmlBlock, HtmlHeading, HtmlImage, HtmlImageMime};
+use super::super::model::{html_document_path, html_image_path, html_images_path, html_list_request, html_outline_request, html_read_request, parse_html_block, parse_html_image, parse_html_images, parse_html_outline, reading_question, CompareDraft, HtmlBlock, HtmlHeading, HtmlImage, HtmlImageMime, PaperLink};
 use super::PaperWorkspace;
 use gpui_kit::{component::Disableable, prelude::*, *};
-use pero_theme::{Chrome, SPACE_8, TYPE_BODY, TYPE_HEADING, action_button, feedback, list_row};
+use pero_theme::{Chrome, SPACE_8, TYPE_BODY, TYPE_CAPTION, TYPE_HEADING, TYPE_TITLE, action_button, feedback, list_row};
 
 pub(super) struct HtmlDesk {
     paper_id: String,
@@ -18,7 +19,7 @@ pub(super) struct HtmlDesk {
     image_generation: u64,
     image_busy: bool,
     image_partial: bool,
-    article: Vec<HtmlArticleBlock>,
+    article: Vec<HtmlLayoutBlock>,
     article_truncated: bool,
     article_busy: bool,
     sources: Vec<HtmlSource>,
@@ -140,7 +141,7 @@ impl PaperWorkspace {
         cx.spawn(async move |this, cx| {
             let loaded = cx.background_executor().spawn(async move {
                 let bytes = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
-                parse_html_article(&bytes, skip)
+                parse_html_layout(&bytes, skip)
             }).await;
             let _ = this.update(cx, |this, cx| {
                 if this.html.generation != generation || this.html.paper_id != paper_id || this.html.document_id != document_id { return; }
@@ -223,6 +224,7 @@ impl PaperWorkspace {
         let rows: Vec<AnyElement> = headings.iter().enumerate().map(|(index, heading)| self.html_heading(index, heading, busy, cx)).collect();
         let block_view = block.as_ref().map(|block| self.html_block(block, busy, cx));
         let prepares: Vec<AnyElement> = document_id.is_empty().then(|| self.html.sources.clone()).into_iter().flatten().enumerate().map(|(index, source)| self.html_prepare_button(index, &source, busy, cx)).collect();
+        let article: Vec<AnyElement> = self.html.article.iter().enumerate().map(|(index, block)| self.html_layout_block(index, block, cx)).collect();
         let chrome = Chrome::from_app(cx);
         Some(div()
             .flex()
@@ -244,22 +246,69 @@ impl PaperWorkspace {
                 let document_id = document_id.clone();
                 el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.html.opening"))).child(action_button("paper-html-continue", self.t("paper.html.continue"), pero_theme::ActionKind::Ghost, chrome, cx).disabled(self.html.article_busy).on_click(cx.listener(move |this, _, _, cx| this.load_html_article(document_id.clone(), skip, cx))))
             })
-            .children(self.html.article.iter().enumerate().map(|(index, block)| {
-                let heading = block.kind == "heading" || block.kind == "title";
-                let figures: Vec<_> = self.html.images.iter().filter(|(_, url, _, _)| !url.is_empty() && block.image_urls.iter().any(|saved| saved == url)).map(|(_, _, bytes, mime)| (bytes.clone(), *mime)).collect();
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(chrome.geo(SPACE_8))
-                    .child(div().whitespace_normal().text_size(chrome.text(if heading { TYPE_HEADING } else { TYPE_BODY })).child(block.text.clone()))
-                    .children(figures.into_iter().enumerate().map(|(figure, (bytes, mime))| img(std::sync::Arc::new(gpui_kit::Image::from_bytes(image_format(mime), bytes))).id(("paper-html-figure", index * 4 + figure)).max_w_full().max_h(px(220.)).object_fit(gpui_kit::ObjectFit::Contain)))
-            }))
+            .children(article)
             .children(rows)
             .when_some(next_start, |el, start| {
                 el.child(action_button("paper-html-more", self.t("paper.html.more"), pero_theme::ActionKind::Ghost, chrome, cx).disabled(busy).on_click(cx.listener(move |this, _, _, cx| this.load_html_outline(document_id.clone(), start, cx))))
             })
             .when_some(block_view, |el, block| el.child(block))
             .into_any_element())
+    }
+
+    fn html_layout_block(&self, index: usize, block: &HtmlLayoutBlock, cx: &mut Context<Self>) -> AnyElement {
+        let figures: Vec<_> = self.html.images.iter().filter(|(_, url, _, _)| !url.is_empty() && block.image_urls.iter().any(|saved| saved == url)).map(|(_, _, bytes, mime)| (bytes.clone(), *mime)).collect();
+        let size = match block.kind.as_str() {
+            "title" => TYPE_TITLE,
+            "heading" => TYPE_HEADING,
+            "footnote" | "reference" => TYPE_CAPTION,
+            _ => TYPE_BODY,
+        };
+        let mono = block.kind == "equation" || block.kind == "code";
+        let runs = (!block.runs.is_empty()).then(|| self.html_runs(index, &block.runs, size, mono, cx));
+        let chrome = Chrome::from_app(cx);
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .when(block.kind == "list-item", |el| el.pl(px(16.)))
+            .children(runs)
+            .children(block.rows.iter().enumerate().map(|(row, cells)| {
+                div().flex().flex_row().flex_wrap().gap(chrome.geo(SPACE_8)).children(cells.iter().enumerate().map(|(column, cell)| {
+                    div().id(("paper-html-cell", index * 80 + row * 12 + column)).whitespace_normal().text_size(chrome.text(TYPE_BODY)).child(cell.clone())
+                }))
+            }))
+            .children(figures.into_iter().enumerate().map(|(figure, (bytes, mime))| img(std::sync::Arc::new(gpui_kit::Image::from_bytes(image_format(mime), bytes))).id(("paper-html-figure", index * 4 + figure)).max_w_full().max_h(px(220.)).object_fit(gpui_kit::ObjectFit::Contain)))
+            .into_any_element()
+    }
+
+    fn html_runs(&self, index: usize, runs: &[HtmlRun], size: f32, mono: bool, cx: &mut Context<Self>) -> AnyElement {
+        let children: Vec<AnyElement> = runs.iter().enumerate().map(|(run_index, run)| self.html_run(index, run_index, run, cx)).collect();
+        let chrome = Chrome::from_app(cx);
+        div()
+            .flex()
+            .flex_row()
+            .flex_wrap()
+            .whitespace_normal()
+            .text_size(chrome.text(size))
+            .when(mono, |el| el.font_family("JetBrains Mono"))
+            .children(children)
+            .into_any_element()
+    }
+
+    fn html_run(&self, index: usize, run_index: usize, run: &HtmlRun, cx: &mut Context<Self>) -> AnyElement {
+        let url = run.url.clone();
+        let math = run.math;
+        let text = run.text.clone();
+        let link_color = Chrome::from_app(cx).palette.accent_text;
+        div()
+            .id(("paper-html-run", index * 40 + run_index))
+            .whitespace_normal()
+            .when(math, |el| el.font_family("JetBrains Mono"))
+            .when(!url.is_empty(), |el| {
+                el.text_color(link_color).cursor_pointer().on_click(cx.listener(move |_, _, _, cx| cx.emit(PaperLink { url: url.clone() })))
+            })
+            .child(text)
+            .into_any_element()
     }
 
     fn html_prepare_button(&self, index: usize, source: &HtmlSource, busy: bool, cx: &mut Context<Self>) -> AnyElement {

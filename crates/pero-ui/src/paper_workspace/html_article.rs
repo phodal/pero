@@ -1,0 +1,193 @@
+//! Structured HTML article. Blocks keep the kinds the arXiv HTML parser
+//! recorded: headings, paragraphs, lists, equations, tables, and figures.
+use serde_json::Value;
+
+const PAGE: usize = 48;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct HtmlRun {
+    pub text: String,
+    pub url: String,
+    pub math: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct HtmlLayoutBlock {
+    pub kind: String,
+    pub level: u8,
+    pub runs: Vec<HtmlRun>,
+    pub rows: Vec<Vec<String>>,
+    pub image_urls: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct HtmlLayout {
+    pub blocks: Vec<HtmlLayoutBlock>,
+    pub truncated: bool,
+}
+
+pub(crate) fn parse_html_layout(bytes: &[u8], skip: usize) -> Result<HtmlLayout, String> {
+    let value: Value = serde_json::from_slice(bytes).map_err(|_| "Invalid document".to_string())?;
+    let items = value.get("blocks").and_then(Value::as_array).ok_or_else(|| "Invalid document".to_string())?;
+    let mut blocks = Vec::new();
+    let mut seen = 0usize;
+    for block in items {
+        let Some(layout) = layout_block(block) else { continue };
+        if seen >= skip && blocks.len() < PAGE {
+            blocks.push(layout);
+        }
+        seen += 1;
+    }
+    if blocks.is_empty() && skip == 0 {
+        return Err("Invalid document".to_string());
+    }
+    Ok(HtmlLayout { truncated: seen > skip + blocks.len(), blocks })
+}
+
+fn layout_block(block: &Value) -> Option<HtmlLayoutBlock> {
+    let runs = runs_of(block.get("content"));
+    let rows = table_rows(block.get("cells"));
+    let image_urls = image_urls(block.get("images"));
+    let visible = runs.iter().any(|run| !run.text.trim().is_empty()) || !rows.is_empty() || !image_urls.is_empty();
+    if !visible {
+        return None;
+    }
+    let kind = block.get("kind").and_then(Value::as_str).unwrap_or("");
+    let kind = match kind {
+        "title" | "heading" | "paragraph" | "equation" | "figure" | "table" | "reference" | "code" | "footnote" | "list-item" => kind,
+        _ => "paragraph",
+    };
+    let level = if kind == "heading" || kind == "title" {
+        block.get("level").and_then(Value::as_u64).and_then(|level| u8::try_from(level).ok()).filter(|level| (1..=6).contains(level)).unwrap_or(1)
+    } else {
+        0
+    };
+    Some(HtmlLayoutBlock { kind: kind.to_string(), level, runs, rows, image_urls })
+}
+
+fn runs_of(value: Option<&Value>) -> Vec<HtmlRun> {
+    let Some(items) = value.and_then(Value::as_array) else { return Vec::new() };
+    let mut runs = Vec::new();
+    for item in items.iter().take(80) {
+        if runs.len() >= 40 {
+            break;
+        }
+        let kind = item.get("kind").and_then(Value::as_str).unwrap_or("text");
+        let text = item.get("text").and_then(Value::as_str).unwrap_or("");
+        let latex = item.get("latex").and_then(Value::as_str).unwrap_or("");
+        if kind == "math" {
+            let label = if latex.is_empty() { text } else { latex };
+            let label = label.trim();
+            if !label.is_empty() {
+                runs.push(HtmlRun { text: bounded(label, 400), url: String::new(), math: true });
+            }
+            continue;
+        }
+        if text.is_empty() {
+            continue;
+        }
+        let url = if kind == "link" { https_url(item.get("url")) } else { String::new() };
+        runs.push(HtmlRun { text: bounded(text, 800), url, math: false });
+    }
+    runs
+}
+
+fn table_rows(value: Option<&Value>) -> Vec<Vec<String>> {
+    let Some(cells) = value.and_then(Value::as_array) else { return Vec::new() };
+    let mut slots = Vec::new();
+    for cell in cells.iter().take(80) {
+        let row = cell.get("row").and_then(Value::as_u64).unwrap_or(0);
+        let column = cell.get("column").and_then(Value::as_u64).unwrap_or(0);
+        if row > 40 || column > 12 {
+            continue;
+        }
+        let text = runs_of(cell.get("content")).into_iter().map(|run| run.text).collect::<String>();
+        let text = text.trim();
+        if text.is_empty() {
+            continue;
+        }
+        slots.push((row, column, bounded(text, 200)));
+    }
+    slots.sort_by_key(|(row, column, _)| (*row, *column));
+    let mut rows: Vec<Vec<String>> = Vec::new();
+    for (row, _, text) in slots {
+        let row = usize::try_from(row).unwrap_or(0);
+        if rows.len() <= row {
+            rows.resize(row + 1, Vec::new());
+        }
+        if rows[row].len() < 12 {
+            rows[row].push(text);
+        }
+    }
+    rows.retain(|row| !row.is_empty());
+    rows
+}
+
+fn image_urls(value: Option<&Value>) -> Vec<String> {
+    let Some(items) = value.and_then(Value::as_array) else { return Vec::new() };
+    let mut urls = Vec::new();
+    for item in items.iter().take(8) {
+        let url = https_url(item.get("url"));
+        if !url.is_empty() && !urls.contains(&url) && urls.len() < 4 {
+            urls.push(url);
+        }
+    }
+    urls
+}
+
+fn https_url(value: Option<&Value>) -> String {
+    value.and_then(Value::as_str).filter(|url| url.starts_with("https://") && url.len() <= 2000 && !url.chars().any(char::is_whitespace)).unwrap_or("").to_string()
+}
+
+fn bounded(text: &str, limit: usize) -> String {
+    text.chars().take(limit).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn html_layout_keeps_links_math_and_table_rows() {
+        let article = parse_html_layout(&json!({"blocks": [
+            {"id": "t", "kind": "title", "level": 1, "content": [{"kind": "text", "text": "Attention"}]},
+            {"id": "p", "kind": "paragraph", "content": [
+                {"kind": "text", "text": "Exact "},
+                {"kind": "link", "text": "paper", "url": "https://arxiv.org/abs/1"},
+                {"kind": "link", "text": "drop", "url": "http://arxiv.org/abs/1"},
+                {"kind": "math", "text": "x", "latex": "E=mc^2"}
+            ]},
+            {"id": "empty", "kind": "paragraph", "content": [{"kind": "text", "text": ""}]},
+            {"id": "item", "kind": "list-item", "content": [{"kind": "text", "text": "First"}]},
+            {"id": "table", "kind": "table", "cells": [
+                {"row": 0, "column": 0, "content": [{"text": "12"}]},
+                {"row": 0, "column": 1, "content": [{"text": "34"}]},
+                {"row": 1, "column": 0, "content": [{"text": "56"}]}
+            ]},
+            {"id": "fig", "kind": "figure", "content": [{"text": "Figure 1"}], "images": [{"url": "https://arxiv.org/html/1/fig.png"}, {"url": "http://arxiv.org/html/1/fig.png"}]}
+        ]}).to_string().as_bytes(), 0).unwrap();
+        assert_eq!(article.blocks.len(), 5);
+        assert_eq!(article.blocks[0].kind, "title");
+        assert_eq!(article.blocks[1].runs.iter().map(|run| (run.text.as_str(), run.url.as_str(), run.math)).collect::<Vec<_>>(), vec![
+            ("Exact ", "", false),
+            ("paper", "https://arxiv.org/abs/1", false),
+            ("drop", "", false),
+            ("E=mc^2", "", true),
+        ]);
+        assert_eq!(article.blocks[2].kind, "list-item");
+        assert_eq!(article.blocks[3].rows, vec![vec!["12".to_string(), "34".to_string()], vec!["56".to_string()]]);
+        assert_eq!(article.blocks[4].image_urls, vec!["https://arxiv.org/html/1/fig.png".to_string()]);
+        assert!(!article.truncated);
+        assert!(parse_html_layout(br#"{"blocks":[]}"#, 0).is_err());
+        let many: Vec<_> = (0..49).map(|index| json!({"kind": "paragraph", "content": [{"text": format!("p{index}")}]})).collect();
+        let many = serde_json::to_vec(&json!({"blocks": many})).unwrap();
+        let first = parse_html_layout(&many, 0).unwrap();
+        assert_eq!(first.blocks.len(), 48);
+        assert!(first.truncated);
+        let rest = parse_html_layout(&many, 48).unwrap();
+        assert_eq!(rest.blocks.len(), 1);
+        assert_eq!(rest.blocks[0].runs[0].text, "p48");
+        assert!(!rest.truncated);
+    }
+}

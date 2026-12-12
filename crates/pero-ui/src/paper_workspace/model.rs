@@ -1665,72 +1665,8 @@ pub(crate) struct HtmlImageSet {
     pub assets: Vec<HtmlImage>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct HtmlArticleBlock {
-    pub kind: String,
-    pub level: u8,
-    pub text: String,
-    pub image_urls: Vec<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct HtmlArticle {
-    pub blocks: Vec<HtmlArticleBlock>,
-    pub truncated: bool,
-}
-
 pub(crate) fn html_document_path(document_id: &str) -> Option<String> {
     is_identity(document_id).then(|| format!("/api/paper-documents/{document_id}"))
-}
-
-pub(crate) fn parse_html_article(bytes: &[u8], skip: usize) -> Result<HtmlArticle, String> {
-    let value: Value = serde_json::from_slice(bytes).map_err(|_| "Invalid document".to_string())?;
-    let items = value.get("blocks").and_then(Value::as_array).ok_or_else(|| "Invalid document".to_string())?;
-    let mut blocks = Vec::new();
-    let mut seen = 0usize;
-    for block in items {
-        let text = article_text(block);
-        let text = text.trim();
-        let image_urls: Vec<String> = block.get("images").and_then(Value::as_array).map(|items| items.iter().filter_map(|item| { let url = https_url(item.get("url")); (!url.is_empty()).then_some(url) }).take(4).collect()).unwrap_or_default();
-        if text.is_empty() && image_urls.is_empty() { continue; }
-        if seen >= skip && blocks.len() < 24 {
-            let kind = block.get("kind").and_then(Value::as_str).filter(|kind| !kind.is_empty() && kind.len() <= 32 && kind.chars().all(|character| character.is_ascii_alphanumeric() || character == '_')).unwrap_or("text");
-            let level = if kind == "heading" || kind == "title" {
-                block.get("level").and_then(Value::as_u64).and_then(|level| u8::try_from(level).ok()).filter(|level| (1..=6).contains(level)).unwrap_or(1)
-            } else {
-                0
-            };
-            blocks.push(HtmlArticleBlock { kind: kind.to_string(), level, text: text.chars().take(1200).collect(), image_urls });
-        }
-        seen += 1;
-    }
-    if blocks.is_empty() && skip == 0 { return Err("Invalid document".to_string()); }
-    let truncated = seen > skip + blocks.len();
-    Ok(HtmlArticle { blocks, truncated })
-}
-
-fn article_text(block: &Value) -> String {
-    let mut text = String::new();
-    append_inlines(&mut text, block.get("content"));
-    if let Some(cells) = block.get("cells").and_then(Value::as_array) {
-        for cell in cells.iter().take(40) {
-            if text.chars().count() >= 1200 { break; }
-            if !text.is_empty() && !text.ends_with('\n') { text.push('\n'); }
-            append_inlines(&mut text, cell.get("content"));
-        }
-    }
-    text
-}
-
-fn append_inlines(text: &mut String, value: Option<&Value>) {
-    let Some(items) = value.and_then(Value::as_array) else { return };
-    for item in items {
-        if text.chars().count() >= 1200 { return; }
-        if let Some(piece) = item.get("text").and_then(Value::as_str) {
-            let room = 1200 - text.chars().count();
-            text.extend(piece.chars().take(room));
-        }
-    }
 }
 
 pub(crate) fn html_images_path(document_id: &str) -> Option<String> {
@@ -4236,29 +4172,6 @@ mod tests {
         assert!(html_read_request(&id, "h1", 0).is_some());
         assert!(html_read_request(&id, "bad id", 0).is_none());
         assert_eq!(html_document_path(&id).as_deref(), Some(format!("/api/paper-documents/{id}").as_str()));
-        let article = parse_html_article(&json!({"blocks": [
-            {"id": "t", "kind": "title", "content": [{"kind": "text", "text": "Attention"}]},
-            {"id": "p", "kind": "paragraph", "content": [{"kind": "text", "text": "Exact "}, {"kind": "text", "text": "line"}]},
-            {"id": "empty", "kind": "paragraph", "content": [{"kind": "text", "text": "  "}]},
-            {"id": "table", "kind": "table", "cells": [{"content": [{"text": "12"}]}]},
-            {"id": "fig", "kind": "figure", "content": [{"text": "Figure 1"}], "images": [{"url": "https://arxiv.org/html/1/fig.png"}, {"url": "http://arxiv.org/html/1/fig.png"}]}
-        ]}).to_string().as_bytes(), 0).unwrap();
-        assert_eq!(article.blocks.len(), 4);
-        assert_eq!(article.blocks[0].text, "Attention");
-        assert_eq!(article.blocks[1].text, "Exact line");
-        assert_eq!(article.blocks[2].text, "12");
-        assert_eq!(article.blocks[3].image_urls, vec!["https://arxiv.org/html/1/fig.png".to_string()]);
-        assert!(!article.truncated);
-        assert!(parse_html_article(br#"{"blocks":[]}"#, 0).is_err());
-        let many: Vec<_> = (0..25).map(|index| json!({"kind": "paragraph", "content": [{"text": format!("p{index}")}]})).collect();
-        let many = serde_json::to_vec(&json!({"blocks": many})).unwrap();
-        let first = parse_html_article(&many, 0).unwrap();
-        assert_eq!(first.blocks.len(), 24);
-        assert!(first.truncated);
-        let rest = parse_html_article(&many, 24).unwrap();
-        assert_eq!(rest.blocks.len(), 1);
-        assert_eq!(rest.blocks[0].text, "p24");
-        assert!(!rest.truncated);
         let images = parse_html_images(json!({"status": "partial", "assets": [{"digest": id, "mime": "image/png", "bytes": 70, "url": "https://arxiv.org/html/1/fig.png"}, {"digest": "short", "mime": "image/png"}, {"digest": id, "mime": "image/svg+xml"}]}).to_string().as_bytes()).unwrap();
         assert!(images.partial);
         assert_eq!(images.assets.len(), 1);
