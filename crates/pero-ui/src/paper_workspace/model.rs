@@ -740,11 +740,12 @@ pub(crate) fn study_path(id: &str) -> Option<String> {
     is_identity(id).then(|| format!("/api/studies/{id}"))
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct QuoteFocus {
     pub page: u32,
     pub start: usize,
     pub end: usize,
+    pub rects: Vec<PdfRegion>,
 }
 
 pub(crate) fn quote_focus(pages: &[PdfPageText], quote: &str) -> Option<QuoteFocus> {
@@ -755,7 +756,7 @@ pub(crate) fn quote_focus(pages: &[PdfPageText], quote: &str) -> Option<QuoteFoc
     pages.iter().find_map(|page| {
         let start = page.text.find(quote)?;
         let start = page.text[..start].chars().count();
-        Some(QuoteFocus { page: page.number, start, end: start + quote.chars().count() })
+        Some(QuoteFocus { page: page.number, start, end: start + quote.chars().count(), rects: Vec::new() })
     })
 }
 
@@ -1411,7 +1412,7 @@ pub(crate) fn evidence_request(intent_id: &str, paper_id: &str, quote: &str, pas
     serde_json::to_vec(&body).ok()
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct EvidenceChoices {
     pub places: Vec<QuoteFocus>,
     pub total: usize,
@@ -1426,13 +1427,13 @@ pub(crate) struct EvidenceContext {
     pub page_only: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct EvidenceLocated {
     pub place: EvidencePlace,
     pub context: EvidenceContext,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum EvidencePlace {
     One(QuoteFocus),
     Choices(EvidenceChoices),
@@ -1457,16 +1458,19 @@ pub(crate) fn parse_evidence_place(bytes: &[u8]) -> Option<EvidenceLocated> {
         }
     }
     let pages = pdf.get("pages").and_then(Value::as_array)?;
-    let focuses = pages.iter().filter_map(|page| page.as_u64().and_then(|page| u32::try_from(page).ok()).filter(|page| *page >= 1).map(|page| QuoteFocus { page, start: 0, end: 0 })).take(64).collect::<Vec<_>>();
+    let focuses = pages.iter().filter_map(|page| page.as_u64().and_then(|page| u32::try_from(page).ok()).filter(|page| *page >= 1).map(|page| QuoteFocus { page, start: 0, end: 0, rects: Vec::new() })).take(64).collect::<Vec<_>>();
     if focuses.len() > 1 {
         let total = focuses.len();
         return Some(EvidenceLocated { place: EvidencePlace::Choices(EvidenceChoices { places: focuses, total }), context });
     }
-    let mut focus = *focuses.first()?;
+    let mut focus = focuses.first()?.clone();
     if let Some(anchor) = pdf.get("anchor") {
         if let Some(located) = evidence_focus(anchor) {
             focus = located;
         }
+    }
+    if focus.rects.is_empty() {
+        focus.rects = evidence_rects(pdf);
     }
     Some(EvidenceLocated { place: EvidencePlace::One(focus), context })
 }
@@ -1475,7 +1479,11 @@ fn evidence_focus(value: &Value) -> Option<QuoteFocus> {
     let page = value.get("page").and_then(Value::as_u64).and_then(|page| u32::try_from(page).ok()).filter(|page| *page >= 1)?;
     let start = value.get("start").and_then(Value::as_u64).and_then(|start| usize::try_from(start).ok()).unwrap_or(0);
     let end = value.get("end").and_then(Value::as_u64).and_then(|end| usize::try_from(end).ok()).unwrap_or(0);
-    Some(QuoteFocus { page, start, end: if end > start { end } else { 0 } })
+    Some(QuoteFocus { page, start, end: if end > start { end } else { 0 }, rects: evidence_rects(value) })
+}
+
+fn evidence_rects(value: &Value) -> Vec<PdfRegion> {
+    value.get("rects").and_then(Value::as_array).map(|items| items.iter().filter_map(pdf_region).take(100).collect()).unwrap_or_default()
 }
 
 fn report_matrix(value: &Value) -> Option<ReportMatrix> {
@@ -4430,17 +4438,19 @@ mod tests {
         assert_eq!(report.experiments[0].files[0].path, "check.py");
         assert!(evidence_request(&id, &id, "Exact sentence", &id).is_some());
         assert!(evidence_request(&id, &id, "  ", "").is_none());
-        let located = parse_evidence_place(json!({"quote": "Exact line", "heading": "Page 3", "before": "See ", "after": " here", "pdf": {"pages": [3], "anchor": {"page": 3, "start": 4, "end": 14}}}).to_string().as_bytes()).unwrap();
-        assert!(matches!(located.place, EvidencePlace::One(focus) if (focus.page, focus.start, focus.end) == (3, 4, 14)));
+        let located = parse_evidence_place(json!({"quote": "Exact line", "heading": "Page 3", "before": "See ", "after": " here", "pdf": {"pages": [3], "rects": [{"x": 2.0, "y": 0.0, "width": 0.1, "height": 0.1}], "anchor": {"page": 3, "start": 4, "end": 14, "rects": [{"x": 0.25, "y": 0.5, "width": 0.25, "height": 0.125}]}}}).to_string().as_bytes()).unwrap();
+        assert!(matches!(located.place, EvidencePlace::One(focus) if (focus.page, focus.start, focus.end) == (3, 4, 14) && focus.rects == vec![PdfRegion { x: 0.25, y: 0.5, width: 0.25, height: 0.125 }]));
         assert_eq!(located.context.quote, "Exact line");
         assert_eq!(located.context.heading, "Page 3");
         assert_eq!(located.context.before, "See ");
         assert!(!located.context.page_only);
         let pages_only = parse_evidence_place(json!({"pdf": {"pages": [2], "verification": "page-text-match"}}).to_string().as_bytes()).unwrap();
-        assert!(matches!(pages_only.place, EvidencePlace::One(focus) if focus.end == 0));
+        assert!(matches!(pages_only.place, EvidencePlace::One(focus) if focus.end == 0 && focus.rects.is_empty()));
+        let marked = parse_evidence_place(json!({"pdf": {"pages": [4], "rects": [{"x": 0.5, "y": 0.25, "width": 0.25, "height": 0.25}]}}).to_string().as_bytes()).unwrap();
+        assert!(matches!(marked.place, EvidencePlace::One(focus) if focus.page == 4 && focus.rects == vec![PdfRegion { x: 0.5, y: 0.25, width: 0.25, height: 0.25 }]));
         assert!(pages_only.context.page_only);
-        let choices = parse_evidence_place(json!({"pdf": {"pages": [2], "candidateCount": 8, "candidates": [{"page": 2, "start": 1, "end": 4}, {"page": 5, "start": 8, "end": 11}]}}).to_string().as_bytes()).unwrap();
-        assert!(matches!(choices.place, EvidencePlace::Choices(items) if items.places.len() == 2 && items.total == 8 && items.places[1].page == 5));
+        let choices = parse_evidence_place(json!({"pdf": {"pages": [2], "candidateCount": 8, "candidates": [{"page": 2, "start": 1, "end": 4, "rects": [{"x": 0.25, "y": 0.25, "width": 0.25, "height": 0.25}]}, {"page": 5, "start": 8, "end": 11}]}}).to_string().as_bytes()).unwrap();
+        assert!(matches!(choices.place, EvidencePlace::Choices(items) if items.places.len() == 2 && items.total == 8 && items.places[1].page == 5 && items.places[0].rects.len() == 1 && items.places[1].rects.is_empty()));
         let matrix = report.matrix.unwrap();
         assert_eq!(matrix.columns.len(), 1);
         assert_eq!(matrix.columns[0].label, "Dose");

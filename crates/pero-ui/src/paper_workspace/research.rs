@@ -637,6 +637,7 @@ impl PaperWorkspace {
                         if let Some(reading) = this.reading.as_mut() {
                             reading.pdf_page = focus.page;
                             reading.focus_span = Some((focus.page, focus.start, focus.end));
+                            reading.focus_regions = focus.rects;
                         }
                         this.evidence_choices.clear();
                         this.evidence_total = 0;
@@ -646,6 +647,7 @@ impl PaperWorkspace {
                         if let Some(reading) = this.reading.as_mut() {
                             reading.focus_span = None;
                             reading.focus_quote = None;
+                            reading.focus_regions.clear();
                         }
                         this.evidence_total = choices.total;
                         this.evidence_choices = choices.places;

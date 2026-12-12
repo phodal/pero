@@ -79,7 +79,7 @@ impl PaperWorkspace {
                 let figure_generation = this.reading.as_mut().map(|reading| {
                     reading.pdf_checked = true;
                     reading.pdf = pdf;
-                    if let Some(found) = found { reading.pdf_page = found.page; reading.focus_span = Some((found.page, found.start, found.end)); }
+                    if let Some(found) = found { reading.pdf_page = found.page; reading.focus_span = Some((found.page, found.start, found.end)); reading.focus_regions.clear(); }
                     reading.figures.clear();
                     reading.figure_generation = reading.figure_generation.wrapping_add(1);
                     reading.figure_generation
@@ -569,7 +569,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
             self.copied_figure = None;
             self.saved_figure = None;
             self.interrupt_values();
-            if let Some(reading) = self.reading.as_mut() { reading.focus_span = None; reading.numeric_id = None; reading.numeric = None; reading.numeric_note = None; reading.numeric_busy = false; reading.numeric_extracting = false; reading.numeric_freezing = false; reading.numeric_reporting = false; reading.numeric_report = None; }
+            if let Some(reading) = self.reading.as_mut() { reading.focus_span = None; reading.focus_regions.clear(); reading.numeric_id = None; reading.numeric = None; reading.numeric_note = None; reading.numeric_busy = false; reading.numeric_extracting = false; reading.numeric_freezing = false; reading.numeric_reporting = false; reading.numeric_report = None; }
             cx.notify();
         }
     }
@@ -828,10 +828,12 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
                         let page = focus.page;
                         let start = focus.start;
                         let end = focus.end;
+                        let rects = focus.rects.clone();
                         action_button(("paper-evidence-choice", index), self.t("paper.evidence.page").replace("{n}", &page.to_string()), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| {
                             if let Some(reading) = this.reading.as_mut() {
                                 reading.pdf_page = page;
                                 reading.focus_span = Some((page, start, end));
+                                reading.focus_regions = rects.clone();
                             }
                             this.evidence_choices.clear();
                             this.evidence_total = 0;

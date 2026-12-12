@@ -160,6 +160,7 @@ impl PaperWorkspace {
                 if let Some(reading) = self.reading.as_mut() {
                     if !reading.tex_preview && reading.pdf_page == page {
                         reading.focus_span = Some((page, start, end));
+                        reading.focus_regions.clear();
                     }
                 }
             }
@@ -191,6 +192,11 @@ impl PaperWorkspace {
             self.reading.as_ref().and_then(|reading| reading.pdf.as_ref()).map(|pdf| saved_page_marks(&pdf.notes, page)).unwrap_or_default()
         };
         let draft = self.page_image.draft.filter(|_| !previewing);
+        let citation = if previewing {
+            Vec::new()
+        } else {
+            self.reading.as_ref().filter(|reading| reading.focus_span.is_some_and(|span| span.0 == page)).map(|reading| reading.focus_regions.clone()).unwrap_or_default()
+        };
         let probe = canvas(
             move |hit, _, _| { *bounds.borrow_mut() = Some(hit); },
             move |hit, _, window, _| {
@@ -203,6 +209,13 @@ impl PaperWorkspace {
                     } else {
                         window.paint_quad(fill(area, hsla(0.13, 0.75, 0.62, 0.32)));
                     }
+                }
+                for region in &citation {
+                    let origin = point(hit.origin.x + hit.size.width * (region.x as f32), hit.origin.y + hit.size.height * (region.y as f32));
+                    let paint_size = size(hit.size.width * (region.width as f32), hit.size.height * (region.height as f32));
+                    let area = Bounds { origin, size: paint_size };
+                    window.paint_quad(fill(area, hsla(0.13, 0.75, 0.62, 0.32)));
+                    window.paint_quad(gpui::outline(area, hsla(0.58, 0.55, 0.42, 0.9), gpui::BorderStyle::default()));
                 }
                 if let Some(region) = draft {
                     let origin = point(hit.origin.x + hit.size.width * (region.x as f32), hit.origin.y + hit.size.height * (region.y as f32));

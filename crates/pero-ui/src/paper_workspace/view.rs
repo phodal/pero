@@ -64,7 +64,7 @@ struct OpenPaper {
     pdf_zoom: u16,
     pdf_checked: bool,
     tex: Option<super::model::TexOverview>,
-    tex_preview: bool, section: Option<usize>, figures: Vec<(String, Vec<u8>)>, figure_generation: u64, focus_quote: Option<String>, focus_span: Option<(u32, usize, usize)>, numeric_id: Option<String>, numeric: Option<super::model::NumericSnapshot>, numeric_note: Option<String>, numeric_busy: bool, numeric_extracting: bool, numeric_freezing: bool, numeric_reporting: bool, numeric_report: Option<super::model::NumericReport>,
+    tex_preview: bool, section: Option<usize>, figures: Vec<(String, Vec<u8>)>, figure_generation: u64, focus_quote: Option<String>, focus_span: Option<(u32, usize, usize)>, focus_regions: Vec<super::model::PdfRegion>, numeric_id: Option<String>, numeric: Option<super::model::NumericSnapshot>, numeric_note: Option<String>, numeric_busy: bool, numeric_extracting: bool, numeric_freezing: bool, numeric_reporting: bool, numeric_report: Option<super::model::NumericReport>,
 }
 
 pub(crate) struct PaperWorkspace {
@@ -357,7 +357,7 @@ impl PaperWorkspace {
         let generation = self.read_generation;
         self.import_open = false;
         self.record = None;
-        self.reading = Some(OpenPaper { id: id.clone(), generation, record: None, error: None, passage: None, pdf: None, pdf_page: 1, pdf_zoom: super::pdf_page::PAGE_FIT, pdf_checked: false, tex: None, tex_preview: false, section: None, figures: Vec::new(), figure_generation: 0, focus_quote: None, focus_span: None, numeric_id: None, numeric: None, numeric_note: None, numeric_busy: false, numeric_extracting: false, numeric_freezing: false, numeric_reporting: false, numeric_report: None });
+        self.reading = Some(OpenPaper { id: id.clone(), generation, record: None, error: None, passage: None, pdf: None, pdf_page: 1, pdf_zoom: super::pdf_page::PAGE_FIT, pdf_checked: false, tex: None, tex_preview: false, section: None, figures: Vec::new(), figure_generation: 0, focus_quote: None, focus_span: None, focus_regions: Vec::new(), numeric_id: None, numeric: None, numeric_note: None, numeric_busy: false, numeric_extracting: false, numeric_freezing: false, numeric_reporting: false, numeric_report: None });
         self.load_pdf(id.clone(), generation, cx);
         self.load_html(id.clone(), generation, cx);
         self.load_tex(id.clone(), generation, cx);
