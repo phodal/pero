@@ -56,7 +56,7 @@ mod reader_session;
 #[derive(Clone, Copy)]
 enum RecordKind { Keep, Report, Study }
 use super::model::{
-    author_line, content_kind_key, cycle_status, library_retained, open_paper, paper_api_path,
+    content_kind_key, cycle_status, library_retained, open_paper, paper_api_path,
     paper_rows, parse_library, parse_location, parse_paper, parse_search, search_retained, shelf_count, shelf_counts, source_name, status_key, status_of,
     AppPlace, ContentKind, LibrarySnapshot, NamedRecord, PaperRecord, PaperSort, PassageHit,
     SavedSearch, Shelf, ShelfFilter, ShelfStatus, SourceName, WorkspaceTab,
@@ -98,6 +98,7 @@ pub(crate) struct PaperWorkspace {
     filter: ShelfFilter,
     sort: PaperSort,
     preview: Option<String>,
+    author_paper: Option<String>,
     summary: Option<inspector::PaperAbstract>,
     summary_generation: u64,
     notes: Option<inspector::PaperNotes>,
@@ -225,6 +226,7 @@ impl PaperWorkspace {
             filter: ShelfFilter::All,
             sort: PaperSort::Recent,
             preview: None,
+            author_paper: None,
             summary: None,
             summary_generation: 0,
             notes: None,
@@ -793,16 +795,15 @@ impl PaperWorkspace {
         let workspace = self.workspace_panel(&paper.id, cx);
         let notes = self.notes_panel(&paper.id, cx);
         let files = self.file_panel(paper, cx);
+        let authors = self.inspector_authors(&paper.id, &paper.authors, cx);
         let chrome = Chrome::from_app(cx);
         let (read_id, status_id, compare_id) = (paper.id.clone(), paper.id.clone(), paper.id.clone());
         let compared = self.selected.iter().any(|id| id == &paper.id);
-        let (authors, added) = (author_line(&paper.authors), self.added_label(&paper.fetched_at));
+        let added = self.added_label(&paper.fetched_at);
         inspector_page("paper-inspector", chrome)
             .when(wide, |el| el.w(px(360.)).flex_shrink_0().border_l_1().border_color(chrome.palette.border))
             .child(div().whitespace_normal().text_size(chrome.text(TYPE_HEADING)).child(paper.title.clone()))
-            .when(!authors.is_empty(), |el| {
-                el.child(div().whitespace_normal().text_size(chrome.text(TYPE_BODY)).text_color(chrome.palette.text_muted).child(authors))
-            })
+            .child(authors)
             .child(list_row(
                 "paper-inspector-source",
                 self.source_label(&paper.source),

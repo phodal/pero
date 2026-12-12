@@ -1,7 +1,7 @@
 //! Library inspector abstract. The list row has no saved text, so the panel
 //! loads the paper when a preview says text was saved.
 use super::super::abstract_text::{abstract_preview, abstract_source};
-use super::super::model::{paper_api_path, parse_paper, parse_pdf, pdf_path, CompareDraft, PdfNote};
+use super::super::model::{paper_api_path, parse_paper, parse_pdf, pdf_path, shown_authors, CompareDraft, PdfNote};
 use super::super::paper_ask::{ask_uses_pdf, paper_question};
 use super::super::paper_notes::{note_line, recent_notes};
 use super::super::related::{related_work, workspace_study_count, RelatedKind};
@@ -31,6 +31,35 @@ pub(super) struct PaperAbstract {
 }
 
 impl PaperWorkspace {
+    pub(super) fn inspector_authors(&self, paper_id: &str, authors: &[String], cx: &mut Context<Self>) -> AnyElement {
+        let expanded = self.author_paper.as_deref() == Some(paper_id);
+        let line = shown_authors(authors, expanded);
+        if line.is_empty() {
+            return div().into_any_element();
+        }
+        let chrome = Chrome::from_app(cx);
+        let id = paper_id.to_string();
+        let toggle = (authors.len() > 2).then(|| {
+            action_button("paper-inspector-authors", self.t(if expanded { "paper.authors.fewer" } else { "paper.authors.more" }), ActionKind::Ghost, chrome, cx)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if this.author_paper.as_deref() == Some(id.as_str()) {
+                        this.author_paper = None;
+                    } else {
+                        this.author_paper = Some(id.clone());
+                    }
+                    cx.notify();
+                }))
+                .into_any_element()
+        });
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(div().whitespace_normal().text_size(chrome.text(TYPE_BODY)).text_color(chrome.palette.text_muted).child(line))
+            .when_some(toggle, |row, button| row.child(button))
+            .into_any_element()
+    }
+
     pub(super) fn ensure_notes(&mut self, cx: &mut Context<Self>) {
         let Some(id) = self.preview.clone() else {
             if self.notes.is_some() {
