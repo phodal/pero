@@ -1,6 +1,6 @@
 //! Ask the host chat to prepare numeric candidates for the open figure.
 use super::super::app_object::{figure_region_object, numeric_prepare_message, numeric_prepare_selection};
-use super::super::model::{extraction_image_path, is_identity, kept_record_index, numeric_check_key, numeric_grade_key, numeric_issue_key, numeric_path, numeric_result_indexes, numeric_status_key, parse_numeric_snapshot, parse_png, CompareDraft, NumericAssessment, NumericSnapshot, NumericValue};
+use super::super::model::{extraction_image_path, is_identity, kept_record_index, numeric_check_key, numeric_grade_key, numeric_issue_key, numeric_method_key, numeric_path, numeric_result_indexes, numeric_source_key, numeric_status_key, parse_numeric_snapshot, parse_png, CompareDraft, NumericAssessment, NumericSnapshot, NumericValue};
 use super::super::numeric_entry::{AxisScale, NumericCorrection, NumericMethod, NumericSource};
 use super::PaperWorkspace;
 use gpui_kit::{component::Disableable, prelude::*, *};
@@ -208,6 +208,17 @@ impl PaperWorkspace {
             reading.numeric_report = None;
         }
         cx.notify();
+    }
+
+    pub(super) fn candidate_origin(&self, value: &NumericValue) -> Option<String> {
+        let source = numeric_source_key(&value.source).map(|key| self.t(key));
+        let method = numeric_method_key(&value.method).map(|key| self.t(key));
+        match (source, method) {
+            (Some(source), Some(method)) => Some(format!("{source} / {method}")),
+            (Some(source), None) => Some(source.to_string()),
+            (None, Some(method)) => Some(method.to_string()),
+            (None, None) => None,
+        }
     }
 
     pub(super) fn chosen_assessment<'a>(&self, snapshot: &'a NumericSnapshot) -> Option<&'a NumericAssessment> {

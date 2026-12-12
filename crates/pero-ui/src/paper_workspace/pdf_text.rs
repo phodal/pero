@@ -619,6 +619,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
             .child(div().whitespace_normal().child(title))
             .when(!value.detail.is_empty(), |el| el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(value.detail.clone())))
             .when(!value.raw_text.is_empty(), |el| el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(value.raw_text.clone())))
+            .when_some(self.candidate_origin(value), |el, origin| el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(origin)))
             .into_any_element()
     }
 

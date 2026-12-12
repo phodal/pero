@@ -898,6 +898,27 @@ pub(crate) struct NumericSnapshot {
     pub assessments: Vec<NumericAssessment>,
 }
 
+pub(crate) fn numeric_source_key(source: &str) -> Option<&'static str> {
+    match source {
+        "figure" => Some("paper.numeric.figure"),
+        "caption" => Some("paper.numeric.caption"),
+        "table" => Some("paper.numeric.table"),
+        "text" => Some("paper.numeric.text_source"),
+        _ => None,
+    }
+}
+
+pub(crate) fn numeric_method_key(method: &str) -> Option<&'static str> {
+    match method {
+        "manual" => Some("paper.numeric.manual"),
+        "native_text" => Some("paper.numeric.native_text"),
+        "ocr" => Some("paper.numeric.ocr_method"),
+        "visual" => Some("paper.numeric.visual"),
+        "pixel_calibration" => Some("paper.numeric.pixel_method"),
+        _ => None,
+    }
+}
+
 pub(crate) fn numeric_status_key(status: &str) -> Option<&'static str> {
     match status {
         "numeric_ready" => Some("paper.numeric.ready"),
@@ -6584,6 +6605,10 @@ mod tests {
         assert_eq!(values.candidates[0].statistic, "mean");
         assert_eq!(values.candidates[0].source, "figure");
         assert_eq!(values.candidates[0].method, "visual");
+        assert_eq!(numeric_source_key(&values.candidates[0].source), Some("paper.numeric.figure"));
+        assert_eq!(numeric_method_key(&values.candidates[0].method), Some("paper.numeric.visual"));
+        assert!(numeric_source_key("scan").is_none());
+        assert!(numeric_method_key("guess").is_none());
         assert_eq!(values.candidates[0].extraction_id, note);
         assert_eq!(values.candidates[0].ticks, "0,0\n100,10");
         assert_eq!(values.candidates[0].scale, "linear");
