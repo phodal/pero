@@ -622,6 +622,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
     fn step_pdf_zoom(&mut self, toward: i8, cx: &mut Context<Self>) {
         let Some(reading) = self.reading.as_mut() else { return };
         reading.pdf_zoom = page_zoom(reading.pdf_zoom, toward);
+        self.focus_generation = self.focus_generation.wrapping_add(1);
         self.remember_place();
         cx.notify();
     }
@@ -629,6 +630,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
     fn fit_pdf_zoom(&mut self, cx: &mut Context<Self>) {
         let Some(reading) = self.reading.as_mut() else { return };
         reading.pdf_zoom = PAGE_FIT;
+        self.focus_generation = self.focus_generation.wrapping_add(1);
         self.remember_place();
         cx.notify();
     }
@@ -650,6 +652,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
                 reading.focus_span = None;
             }
             self.remember_place();
+            self.focus_generation = self.focus_generation.wrapping_add(1);
             self.highlight_note = None;
             self.clear_page_marks();
             self.copied_figure = None;
