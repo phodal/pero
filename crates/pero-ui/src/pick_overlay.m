@@ -1,10 +1,12 @@
 #import <AppKit/AppKit.h>
+#import <dlfcn.h>
 
 // All calls run on the GPUI main thread. The panel owns clicks, never
 // activates the app underneath and never asks for a global event monitor.
 typedef struct { double x, y, endX, endY; int state; bool add; } SelectionPointer;
 static SelectionPointer pointer;
 static pid_t hoverPID;
+static CGWindowID hoverID;
 static NSRect hoveredWindow;
 static NSMutableArray<NSPanel *> *panels;
 static NSBox *highlight;
@@ -43,7 +45,17 @@ static NSPoint screenPoint(NSPoint p) {
         case NSEventTypeScrollWheel:
             // Forward only the user's wheel gesture in the inspected window.
             if (pointer.state == 0 && hoverPID > 0 && NSPointInRect(p, hoveredWindow) && event.CGEvent) {
-                CGEventPostToPid(hoverPID, event.CGEvent);
+                // Match WindowInput::post. A PID-only post keeps the overlay's
+                // window number, so AppKit drops the event at the destination.
+                void (*setLocal)(CGEventRef, CGPoint) = dlsym(RTLD_DEFAULT, "CGEventSetWindowLocation");
+                if (!setLocal) return;
+                CGEventRef wheel = CGEventCreateCopy(event.CGEvent);
+                if (!wheel) return;
+                CGEventSetIntegerValueField(wheel, (CGEventField)51, hoverID);
+                CGEventSetLocation(wheel, p);
+                setLocal(wheel, CGPointMake(p.x - NSMinX(hoveredWindow), p.y - NSMinY(hoveredWindow)));
+                CGEventPostToPid(hoverPID, wheel);
+                CFRelease(wheel);
             }
             return;
         default:
@@ -108,8 +120,9 @@ SelectionPointer pero_pick_pointer(void) {
     }
     return pointer;
 }
-void pero_pick_highlight(pid_t pid, const double *window, const double *rect) {
+void pero_pick_highlight(pid_t pid, CGWindowID windowID, const double *window, const double *rect) {
     hoverPID = pid;
+    hoverID = windowID;
     hoveredWindow = NSMakeRect(window[0],window[1],window[2],window[3]);
     NSPoint point = screenPoint(NSMakePoint(pointer.x, pointer.y));
     for (NSPanel *panel in panels) {

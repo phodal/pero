@@ -23,7 +23,7 @@ struct Pointer {
 unsafe extern "C" {
     fn pero_pick_begin(help: *const c_char);
     fn pero_pick_pointer() -> Pointer;
-    fn pero_pick_highlight(pid: i32, window: *const f64, rect: *const f64);
+    fn pero_pick_highlight(pid: i32, id: u32, window: *const f64, rect: *const f64);
     fn pero_pick_end();
     fn pero_pick_next(count: usize);
 }
@@ -102,7 +102,9 @@ pub(super) async fn choose(
         if let Some(hit) = hit {
             let drag = drag(current, hit.window);
             let rect = drag.or(hit.rect).unwrap_or(hit.window);
-            unsafe { pero_pick_highlight(hit.pid, hit.window.as_ptr(), rect.as_ptr()) };
+            unsafe {
+                pero_pick_highlight(hit.pid, hit.window_id, hit.window.as_ptr(), rect.as_ptr())
+            };
             if current.state == 2 {
                 let selected = Selection { hit, drag };
                 if !current.add {
@@ -134,7 +136,7 @@ pub(super) async fn choose(
                 unsafe { pero_pick_next(pinned.len()) };
             }
         } else {
-            unsafe { pero_pick_highlight(0, [0.; 4].as_ptr(), [0.; 4].as_ptr()) };
+            unsafe { pero_pick_highlight(0, 0, [0.; 4].as_ptr(), [0.; 4].as_ptr()) };
             if current.state == 2 {
                 anyhow::bail!("{}", text(locale, "computer.pick_failed"));
             }
