@@ -1,9 +1,9 @@
 //! Ask the host chat to prepare numeric candidates for the open figure.
 use super::super::app_object::{figure_region_object, numeric_prepare_message, numeric_prepare_selection};
-use super::super::model::{extraction_image_path, parse_png, CompareDraft};
+use super::super::model::{extraction_image_path, numeric_issue_key, numeric_status_key, parse_png, CompareDraft, NumericAssessment, NumericSnapshot};
 use super::PaperWorkspace;
 use gpui_kit::{component::Disableable, prelude::*, *};
-use pero_theme::{action_button, ActionKind, Chrome, SPACE_8};
+use pero_theme::{action_button, list_row, ActionKind, Chrome, SPACE_8};
 
 impl PaperWorkspace {
     pub(super) fn touch_numeric(&mut self) {
@@ -129,6 +129,58 @@ impl PaperWorkspace {
         self.values.numeric_prepared = true;
         cx.emit(CompareDraft { message: numeric_prepare_message().to_string(), revision, selection: Some(selection), object_id });
         cx.notify();
+    }
+}
+
+pub(super) fn assessment_at(items: &[NumericAssessment], index: Option<usize>) -> Option<&NumericAssessment> {
+    if items.is_empty() {
+        return None;
+    }
+    let chosen = index.filter(|index| *index < items.len()).unwrap_or(items.len() - 1);
+    items.get(chosen)
+}
+
+impl PaperWorkspace {
+    pub(super) fn chosen_assessment<'a>(&self, snapshot: &'a NumericSnapshot) -> Option<&'a NumericAssessment> {
+        assessment_at(&snapshot.assessments, self.values.assessment_index)
+    }
+
+    pub(super) fn assessment_rows(&self, snapshot: &NumericSnapshot, cx: &mut Context<Self>) -> AnyElement {
+        let items = &snapshot.assessments;
+        let selected = self.values.assessment_index.filter(|index| *index < items.len()).unwrap_or(items.len().saturating_sub(1));
+        let mut rows = Vec::new();
+        if items.len() > 1 {
+            rows.push(div().text_color(Chrome::from_app(cx).palette.text_muted).child(self.t("paper.numeric.history").to_string()).into_any_element());
+            for (index, item) in items.iter().enumerate() {
+                let status = numeric_status_key(&item.status).map(|key| self.t(key).to_string()).filter(|label| !label.is_empty()).unwrap_or_else(|| item.status.clone());
+                let title = if status.is_empty() { format!("{}", index + 1) } else { format!("{}: {status}", index + 1) };
+                let chrome = Chrome::from_app(cx);
+                rows.push(list_row(("paper-numeric-assessment", index), title, None, None, index == selected, None, chrome).cursor_pointer().on_click(cx.listener(move |this, _, _, cx| {
+                    if this.values.assessment_index == Some(index) { return; }
+                    this.values.assessment_index = Some(index);
+                    if let Some(reading) = this.reading.as_mut() { reading.numeric_report = None; }
+                    cx.notify();
+                })).into_any_element());
+            }
+        }
+        if let Some(item) = items.get(selected) {
+            if let Some(key) = numeric_status_key(&item.status) {
+                rows.push(self.runtime_muted(self.t(key).to_string(), cx));
+            } else if !item.status.is_empty() {
+                rows.push(self.runtime_muted(item.status.clone(), cx));
+            }
+            for issue in &item.issues {
+                if let Some(key) = numeric_issue_key(issue) {
+                    rows.push(div().whitespace_normal().text_color(Chrome::from_app(cx).palette.text_muted).child(self.t(key).to_string()).into_any_element());
+                }
+            }
+            let chrome = Chrome::from_app(cx);
+            for value in &item.candidates {
+                rows.push(self.numeric_row(value, chrome));
+            }
+        }
+        let chrome = Chrome::from_app(cx);
+        div().flex().flex_col().gap(chrome.geo(SPACE_8)).children(rows).into_any_element()
     }
 }
 

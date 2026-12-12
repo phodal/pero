@@ -89,13 +89,11 @@ pub(super) struct ValueDesk {
     pub(super) runtime_action: bool,
     pub(super) runtime_cancelling: bool,
     pub(super) runtime_ticket: u64,
-    pub(super) extraction_index: Option<usize>,
+    pub(super) extraction_index: Option<usize>, pub(super) assessment_index: Option<usize>,
     pub(super) numeric_revision: u64,
     pub(super) numeric_prepared: bool,
-    pub(super) crop: Option<(String, Vec<u8>)>,
-    pub(super) crop_target: String,
-    pub(super) crop_full: bool,
-    pub(super) crop_ticket: u64,
+    pub(super) crop: Option<(String, Vec<u8>)>, pub(super) crop_target: String,
+    pub(super) crop_full: bool, pub(super) crop_ticket: u64,
 }
 
 impl ValueDesk {
@@ -143,13 +141,11 @@ impl ValueDesk {
             runtime_action: false,
             runtime_cancelling: false,
             runtime_ticket: 0,
-            extraction_index: None,
+            extraction_index: None, assessment_index: None,
             numeric_revision: 1,
             numeric_prepared: false,
-            crop: None,
-            crop_target: String::new(),
-            crop_full: false,
-            crop_ticket: 0,
+            crop: None, crop_target: String::new(),
+            crop_full: false, crop_ticket: 0,
         }
     }
 }
@@ -203,11 +199,9 @@ impl PaperWorkspace {
     pub(super) fn interrupt_values(&mut self) {
         self.values.generation = self.values.generation.wrapping_add(1);
         self.values.busy = false;
-        self.values.extraction_index = None;
+        self.values.extraction_index = None; self.values.assessment_index = None;
         self.values.numeric_prepared = false;
-        self.values.crop = None;
-        self.values.crop_target.clear();
-        self.values.crop_full = false;
+        self.values.crop = None; self.values.crop_target.clear(); self.values.crop_full = false;
         self.values.crop_ticket = self.values.crop_ticket.wrapping_add(1);
         self.touch_numeric();
     }
@@ -218,7 +212,8 @@ impl PaperWorkspace {
         let sources = self.value_sources(busy, cx);
         let methods = self.value_methods(busy, cx);
         let axis_form = axis.then(|| self.value_axis(busy, cx));
-        let assessment_id = self.reading.as_ref().and_then(|reading| reading.numeric.as_ref()).map(|snapshot| snapshot.assessment_id.clone()).filter(|id| !id.is_empty());
+        let index = self.values.assessment_index;
+        let assessment_id = self.reading.as_ref().and_then(|reading| reading.numeric.as_ref()).and_then(|snapshot| super::numeric_prepare::assessment_at(&snapshot.assessments, index)).map(|item| item.id.clone()).filter(|id| !id.is_empty());
         let review = assessment_id.as_ref().map(|id| self.value_review(annotation_id, id, busy, cx));
         let chrome = Chrome::from_app(cx);
         let annotation_id = annotation_id.to_string();
@@ -438,7 +433,7 @@ impl PaperWorkspace {
         if reading.numeric_busy || self.values.busy || reading.numeric_id.as_deref() != Some(annotation_id.as_str()) {
             return;
         }
-        if reading.numeric.as_ref().is_none_or(|snapshot| snapshot.assessment_id != assessment_id) {
+        if reading.numeric.as_ref().is_none_or(|snapshot| !snapshot.assessments.iter().any(|item| item.id == assessment_id)) {
             return;
         }
         let Some(path) = numeric_path(&annotation_id) else {
@@ -503,6 +498,7 @@ impl PaperWorkspace {
         }
         if saved {
             self.values.checked = false;
+            self.values.assessment_index = None;
         }
         cx.notify();
     }

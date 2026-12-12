@@ -860,6 +860,14 @@ pub(crate) struct NumericExtraction {
     pub source: Option<ExtractionAnchor>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct NumericAssessment {
+    pub id: String,
+    pub status: String,
+    pub issues: Vec<String>,
+    pub candidates: Vec<NumericValue>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct NumericSnapshot {
     pub status: String,
@@ -872,6 +880,7 @@ pub(crate) struct NumericSnapshot {
     pub candidates: Vec<NumericValue>,
     pub references: Vec<NumericReference>,
     pub extractions: Vec<NumericExtraction>,
+    pub assessments: Vec<NumericAssessment>,
 }
 
 pub(crate) fn numeric_status_key(status: &str) -> Option<&'static str> {
@@ -929,21 +938,12 @@ pub(crate) fn numeric_issue_key(issue: &str) -> Option<&'static str> {
 
 pub(crate) fn parse_numeric_snapshot(bytes: &[u8]) -> Result<NumericSnapshot, String> {
     let value: Value = serde_json::from_slice(bytes).map_err(|_| "Invalid values".to_string())?;
-    let assessments = value.get("assessments").and_then(Value::as_array);
-    let latest = assessments.and_then(|items| items.last());
-    let status = latest.and_then(|row| row.get("assessment")).and_then(|assessment| assessment.get("status")).and_then(Value::as_str).unwrap_or("");
-    let status = numeric_status_key(status).map(|_| status.to_string()).unwrap_or_default();
-    let superseded = latest
-        .and_then(|row| row.get("assessment"))
-        .and_then(|assessment| assessment.get("supersededIds"))
-        .and_then(Value::as_array)
-        .map(|items| items.iter().filter_map(|item| item.as_str().map(str::to_string)).collect::<Vec<_>>())
-        .unwrap_or_default();
-    let candidates = latest
-        .and_then(|row| row.get("evidence"))
-        .and_then(Value::as_array)
-        .map(|items| items.iter().filter(|item| item.get("id").and_then(Value::as_str).is_none_or(|id| !superseded.iter().any(|saved| saved == id))).filter_map(numeric_value).take(16).collect())
-        .unwrap_or_default();
+    let assessments = numeric_assessments(value.get("assessments"));
+    let latest = assessments.last();
+    let status = latest.and_then(|item| numeric_status_key(&item.status).map(|_| item.status.clone())).unwrap_or_default();
+    let issues = latest.map(|item| item.issues.clone()).unwrap_or_default();
+    let candidates = latest.map(|item| item.candidates.clone()).unwrap_or_default();
+    let assessment_id = latest.map(|item| item.id.clone()).unwrap_or_default();
     let references = value
         .get("references")
         .and_then(Value::as_array)
@@ -955,16 +955,35 @@ pub(crate) fn parse_numeric_snapshot(bytes: &[u8]) -> Result<NumericSnapshot, St
     let region_text = extraction.map(|item| item.region_text.clone()).unwrap_or_default();
     let page_text = extraction.map(|item| item.page_text.clone()).unwrap_or_default();
     let ocr_text = extraction.map(|item| item.ocr_text.clone()).unwrap_or_default();
-    let mut issues = Vec::new();
-    if let Some(items) = latest.and_then(|row| row.get("assessment")).and_then(|assessment| assessment.get("issues")).and_then(Value::as_array) {
-        for issue in items.iter().filter_map(Value::as_str) {
-            if numeric_issue_key(issue).is_some() && !issues.iter().any(|saved: &String| saved == issue) && issues.len() < 12 {
-                issues.push(issue.to_string());
+    Ok(NumericSnapshot { status, classification, region_text, page_text, ocr_text, issues, assessment_id, candidates, references, extractions, assessments })
+}
+
+fn numeric_assessments(value: Option<&Value>) -> Vec<NumericAssessment> {
+    let Some(items) = value.and_then(Value::as_array) else { return Vec::new() };
+    items.iter().take(16).map(|row| {
+        let id = row.get("id").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
+        let assessment = row.get("assessment");
+        let status = assessment.and_then(|item| item.get("status")).and_then(Value::as_str).unwrap_or("").trim().chars().take(40).collect::<String>();
+        let superseded = assessment
+            .and_then(|item| item.get("supersededIds"))
+            .and_then(Value::as_array)
+            .map(|items| items.iter().filter_map(|item| item.as_str().map(str::to_string)).collect::<Vec<_>>())
+            .unwrap_or_default();
+        let candidates = row
+            .get("evidence")
+            .and_then(Value::as_array)
+            .map(|items| items.iter().filter(|item| item.get("id").and_then(Value::as_str).is_none_or(|id| !superseded.iter().any(|saved| saved == id))).filter_map(numeric_value).take(16).collect())
+            .unwrap_or_default();
+        let mut issues = Vec::new();
+        if let Some(listed) = assessment.and_then(|item| item.get("issues")).and_then(Value::as_array) {
+            for issue in listed.iter().filter_map(Value::as_str) {
+                if numeric_issue_key(issue).is_some() && !issues.iter().any(|saved: &String| saved == issue) && issues.len() < 12 {
+                    issues.push(issue.to_string());
+                }
             }
         }
-    }
-    let assessment_id = latest.and_then(|row| row.get("id")).and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
-    Ok(NumericSnapshot { status, classification, region_text, page_text, ocr_text, issues, assessment_id, candidates, references, extractions })
+        NumericAssessment { id, status, issues, candidates }
+    }).collect()
 }
 
 fn numeric_extractions(value: Option<&Value>) -> Vec<NumericExtraction> {
@@ -6406,7 +6425,7 @@ mod tests {
         assert_eq!(report.sections, vec![("Checks".to_string(), "No blockers.".to_string())]);
         assert!(parse_numeric_report(br#"{"sections":[]}"#).is_err());
         let values = parse_numeric_snapshot(json!({
-            "assessments": [{"id": figure, "evidence": [
+            "assessments": [{"id": note, "evidence": [{"id": "early", "identity": {"metric": "F1", "unit": "1"}, "value": 0.5, "rawText": "0.50"}], "assessment": {"status": "numeric_ready", "issues": ["unit_missing"]}}, {"id": figure, "evidence": [
                 {"id": "old", "identity": {"metric": "AUC", "condition": "test", "unit": "1"}, "value": 0.8, "rawText": "0.80"},
                 {"id": "kept", "identity": {"metric": "AUC", "condition": "test", "series": "A", "statistic": "mean", "unit": "1"}, "value": 0.91, "rawText": "0.91"}
             ], "assessment": {"status": "needs_review", "supersededIds": ["old"], "issues": ["unit_missing", "not_a_code", "unit_missing"]}}],
@@ -6426,6 +6445,11 @@ mod tests {
         assert_eq!(values.candidates[0].metric, "AUC");
         assert_eq!(values.candidates[0].value, "0.91");
         assert_eq!(values.candidates[0].detail, "test · A · mean");
+        assert_eq!(values.assessments.len(), 2);
+        assert_eq!(values.assessments[0].id, note);
+        assert_eq!(values.assessments[0].status, "numeric_ready");
+        assert_eq!(values.assessments[0].candidates[0].metric, "F1");
+        assert_eq!(values.assessments[1].id, figure);
         assert_eq!(values.references[0].id, figure);
         assert_eq!(values.references[0].value.value, "1");
         assert!(values.references[1].id.is_empty());
