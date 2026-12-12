@@ -1796,6 +1796,7 @@
   "paper.html.images_partial": "有些图片没有保存下来。",
   "paper.html.loading": "正在加载正文…",
   "paper.html.more": "更多标题",
+  "paper.html.partial": "HTML 转换不完整。",
   "paper.html.prepare": "排版阅读",
   "paper.html.reveal": "查看原文",
   "paper.html.preparing": "排版中…",

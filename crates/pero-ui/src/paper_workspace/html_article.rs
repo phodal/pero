@@ -31,6 +31,7 @@ pub(crate) struct HtmlLayoutBlock {
     pub runs: Vec<HtmlRun>,
     pub cells: Vec<HtmlCell>,
     pub image_urls: Vec<String>,
+    pub limitations: Vec<String>,
     pub anchors: Vec<String>,
 }
 
@@ -44,6 +45,8 @@ pub(crate) enum AnchorMatch {
 pub(crate) struct HtmlLayout {
     pub blocks: Vec<HtmlLayoutBlock>,
     pub truncated: bool,
+    pub source_url: String,
+    pub partial: bool,
 }
 
 pub(crate) fn parse_html_layout(bytes: &[u8], skip: usize) -> Result<HtmlLayout, String> {
@@ -61,7 +64,7 @@ pub(crate) fn parse_html_layout(bytes: &[u8], skip: usize) -> Result<HtmlLayout,
     if blocks.is_empty() && skip == 0 {
         return Err("Invalid document".to_string());
     }
-    Ok(HtmlLayout { truncated: seen > skip + blocks.len(), blocks })
+    Ok(HtmlLayout { truncated: seen > skip + blocks.len(), blocks, source_url: https_url(value.get("source").and_then(|source| source.get("url"))), partial: document_partial(value.get("warnings")) })
 }
 
 /// A citation names one block, several blocks, or none of the loaded article.
@@ -123,7 +126,27 @@ fn layout_block(block: &Value) -> Option<HtmlLayoutBlock> {
         0
     };
     let id = block.get("id").and_then(Value::as_str).filter(|id| block_identity(id)).unwrap_or("").to_string();
-    Some(HtmlLayoutBlock { id, kind: kind.to_string(), level, runs, cells, image_urls, anchors: anchors_of(block.get("anchors")) })
+    Some(HtmlLayoutBlock { id, kind: kind.to_string(), level, runs, cells, image_urls, limitations: limitations_of(block.get("limitations")), anchors: anchors_of(block.get("anchors")) })
+}
+
+fn document_partial(value: Option<&Value>) -> bool {
+    value.and_then(Value::as_array).is_some_and(|items| items.iter().take(16).any(|item| item.as_str().is_some_and(|warning| warning != "image-bytes-not-acquired" && limitation_token(warning))))
+}
+
+fn limitations_of(value: Option<&Value>) -> Vec<String> {
+    let Some(items) = value.and_then(Value::as_array) else { return Vec::new() };
+    let mut limits = Vec::new();
+    for item in items.iter().take(12) {
+        let Some(token) = item.as_str().filter(|token| limitation_token(token)) else { continue };
+        if !limits.iter().any(|saved| saved == token) && limits.len() < 6 {
+            limits.push(token.to_string());
+        }
+    }
+    limits
+}
+
+fn limitation_token(value: &str) -> bool {
+    !value.is_empty() && value.len() <= 64 && value.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
 fn runs_of(value: Option<&Value>) -> Vec<HtmlRun> {
@@ -245,7 +268,7 @@ mod tests {
 
     #[test]
     fn html_layout_keeps_links_math_and_table_rows() {
-        let article = parse_html_layout(&json!({"blocks": [
+        let article = parse_html_layout(&json!({"source": {"url": "https://arxiv.org/html/1"}, "warnings": ["image-bytes-not-acquired", "source-conversion-error", "Not a token"], "blocks": [
             {"id": "t", "kind": "title", "level": 1, "content": [{"kind": "text", "text": "Attention"}]},
             {"id": "p", "kind": "paragraph", "content": [
                 {"kind": "text", "text": "Exact "},
@@ -264,7 +287,7 @@ mod tests {
                 {"row": 2, "column": 0, "row_span": 2, "content": [{"text": "56"}]},
                 {"row": 2, "column": 0, "row_span": 0, "content": [{"text": "bad"}]}
             ]},
-            {"id": "fig", "kind": "figure", "anchors": ["fig1", "fig1", "bad id"], "content": [{"text": "Figure 1"}], "images": [{"url": "https://arxiv.org/html/1/fig.png"}, {"url": "http://arxiv.org/html/1/fig.png"}]}
+            {"id": "fig", "kind": "figure", "anchors": ["fig1", "fig1", "bad id"], "limitations": ["source-conversion-error", "source-conversion-error", "has space"], "content": [{"text": "Figure 1"}], "images": [{"url": "https://arxiv.org/html/1/fig.png"}, {"url": "http://arxiv.org/html/1/fig.png"}]}
         ]}).to_string().as_bytes(), 0).unwrap();
         assert_eq!(article.blocks.len(), 5);
         assert_eq!(article.blocks[0].kind, "title");
@@ -292,6 +315,12 @@ mod tests {
             (2, 0, 2, 1, false, "56"),
         ]);
         assert_eq!(article.blocks[4].image_urls, vec!["https://arxiv.org/html/1/fig.png".to_string()]);
+        assert_eq!(article.blocks[4].limitations, vec!["source-conversion-error".to_string()]);
+        assert!(article.partial);
+        assert_eq!(article.source_url, "https://arxiv.org/html/1");
+        let images_only = parse_html_layout(&json!({"warnings": ["image-bytes-not-acquired"], "source": {"url": "http://arxiv.org/html/1"}, "blocks": [{"kind": "paragraph", "content": [{"text": "Body"}]}]}).to_string().as_bytes(), 0).unwrap();
+        assert!(!images_only.partial);
+        assert!(images_only.source_url.is_empty());
         assert!(!article.truncated);
         assert!(parse_html_layout(br#"{"blocks":[]}"#, 0).is_err());
         let many: Vec<_> = (0..49).map(|index| json!({"kind": "paragraph", "content": [{"text": format!("p{index}")}]})).collect();

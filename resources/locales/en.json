@@ -1796,6 +1796,7 @@
   "paper.html.images_partial": "Some images were not saved.",
   "paper.html.loading": "Loading article…",
   "paper.html.more": "More headings",
+  "paper.html.partial": "Partial HTML conversion.",
   "paper.html.prepare": "Prepare Read",
   "paper.html.reveal": "Reveal original",
   "paper.html.preparing": "Formatting…",

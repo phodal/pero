@@ -24,6 +24,8 @@ pub(super) struct HtmlDesk {
     article: Vec<HtmlLayoutBlock>,
     article_truncated: bool,
     article_busy: bool,
+    source_url: String,
+    partial: bool,
     sources: Vec<HtmlSource>,
     withheld: bool,
     preparing: bool,
@@ -42,13 +44,13 @@ pub(super) struct HtmlDesk {
 
 impl HtmlDesk {
     pub(super) fn empty() -> Self {
-        Self { paper_id: String::new(), generation: 0, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: false, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false, sources: Vec::new(), withheld: false, preparing: false, focus: None, candidates: Vec::new(), unresolved: false, original: None, original_block: String::new(), original_busy: false, evidence: Vec::new(), scope: None, pending_original: None, scroll: ScrollHandle::new(), anchors: HashMap::new() }
+        Self { paper_id: String::new(), generation: 0, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: false, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false, source_url: String::new(), partial: false, sources: Vec::new(), withheld: false, preparing: false, focus: None, candidates: Vec::new(), unresolved: false, original: None, original_block: String::new(), original_busy: false, evidence: Vec::new(), scope: None, pending_original: None, scroll: ScrollHandle::new(), anchors: HashMap::new() }
     }
 }
 
 impl PaperWorkspace {
     pub(super) fn load_html(&mut self, paper_id: String, generation: u64, cx: &mut Context<Self>) {
-        self.html = HtmlDesk { paper_id: paper_id.clone(), generation, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: true, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false, sources: Vec::new(), withheld: false, preparing: false, focus: None, candidates: Vec::new(), unresolved: false, original: None, original_block: String::new(), original_busy: false, evidence: Vec::new(), scope: None, pending_original: None, scroll: ScrollHandle::new(), anchors: HashMap::new() };
+        self.html = HtmlDesk { paper_id: paper_id.clone(), generation, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: true, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false, source_url: String::new(), partial: false, sources: Vec::new(), withheld: false, preparing: false, focus: None, candidates: Vec::new(), unresolved: false, original: None, original_block: String::new(), original_busy: false, evidence: Vec::new(), scope: None, pending_original: None, scroll: ScrollHandle::new(), anchors: HashMap::new() };
         let Some(body) = html_list_request(&paper_id) else {
             self.html.busy = false;
             return;
@@ -169,6 +171,8 @@ impl PaperWorkspace {
                         this.html.article.extend(article.blocks);
                     }
                     this.html.article_truncated = article.truncated;
+                    this.html.source_url = article.source_url;
+                    this.html.partial = article.partial;
                     this.remember_anchors();
                 }
                 cx.notify();
@@ -245,6 +249,7 @@ impl PaperWorkspace {
         let scopes = self.html_scope_rows(cx);
         let candidates: Vec<AnyElement> = self.html.candidates.clone().into_iter().enumerate().map(|(index, id)| self.html_candidate(index, &id, cx)).collect();
         let original = self.html.original.clone().map(|window| self.html_original(&window, cx));
+        let partial = self.html_partial_row(cx);
         let chrome = Chrome::from_app(cx);
         Some(div()
             .flex()
@@ -256,6 +261,7 @@ impl PaperWorkspace {
             .when(!self.html.candidates.is_empty(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.html.ambiguous"))))
             .children(candidates)
             .children(original)
+            .children(partial)
             .when(self.html.image_busy, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.html.images"))))
             .when(self.html.image_partial, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.html.images_partial"))))
             .children(self.html.images.iter().enumerate().filter(|(_, (_, url, _, _))| url.is_empty() || !self.html.article.iter().any(|block| block.image_urls.iter().any(|saved| saved == url))).map(|(index, (_, _, bytes, mime))| {
@@ -315,11 +321,26 @@ impl PaperWorkspace {
             .when(focused, |el| el.bg(chrome.palette.accent_soft).px(chrome.geo(SPACE_8)).py(chrome.geo(SPACE_8)))
             .when(block.kind == "list-item", |el| el.pl(px(16.)))
             .children(runs)
+            .when(!block.limitations.is_empty(), |el| el.child(div().text_color(chrome.palette.text_muted).text_size(chrome.text(TYPE_CAPTION)).child(block.limitations.join("; "))))
             .when(!block.cells.is_empty(), |el| el.child(self.html_table(index, &block.cells, chrome)))
             .children(figures.into_iter().enumerate().map(|(figure, (bytes, mime))| img(std::sync::Arc::new(gpui_kit::Image::from_bytes(image_format(mime), bytes))).id(("paper-html-figure", index * 4 + figure)).max_w_full().max_h(px(220.)).object_fit(gpui_kit::ObjectFit::Contain)))
             .children(ask)
             .children(reveal)
             .into_any_element()
+    }
+
+    fn html_partial_row(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !self.html.partial || self.html.source_url.is_empty() {
+            return None;
+        }
+        let chrome = Chrome::from_app(cx);
+        let url = self.html.source_url.clone();
+        Some(
+            list_row("paper-html-partial", self.t("paper.html.partial"), Some(SharedString::from(url.clone())), None, false, None, chrome)
+                .cursor_pointer()
+                .on_click(cx.listener(move |_, _, _, cx| cx.emit(PaperLink { url: url.clone() })))
+                .into_any_element(),
+        )
     }
 
     fn html_table(&self, index: usize, cells: &[HtmlCell], chrome: Chrome) -> AnyElement {
