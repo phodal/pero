@@ -10,6 +10,7 @@ pub(crate) struct HtmlRun {
     pub text: String,
     pub url: String,
     pub math: bool,
+    pub source_formula: bool,
     pub target: String,
 }
 
@@ -184,11 +185,13 @@ fn runs_of(value: Option<&Value>) -> Vec<HtmlRun> {
         let text = item.get("text").and_then(Value::as_str).unwrap_or("");
         let latex = item.get("latex").and_then(Value::as_str).unwrap_or("");
         if kind == "math" {
-            let label = if latex.is_empty() { text } else { latex };
+            let label = if latex.trim().is_empty() { text } else { latex };
             let label = label.trim();
-            if !label.is_empty() {
-                runs.push(HtmlRun { text: bounded(label, 400), url: String::new(), math: true, target: String::new() });
+            let mathml = item.get("mathml").and_then(Value::as_str).is_some_and(|value| !value.trim().is_empty());
+            if label.is_empty() && mathml {
+                continue;
             }
+            runs.push(HtmlRun { text: bounded(label, 400), url: String::new(), math: true, source_formula: !mathml, target: String::new() });
             continue;
         }
         if text.is_empty() {
@@ -196,7 +199,7 @@ fn runs_of(value: Option<&Value>) -> Vec<HtmlRun> {
         }
         let url = if kind == "link" { https_url(item.get("url")) } else { String::new() };
         let target = item.get("target").and_then(Value::as_str).filter(|target| anchor_token(target)).unwrap_or("").to_string();
-        runs.push(HtmlRun { text: bounded(text, 800), url, math: false, target });
+        runs.push(HtmlRun { text: bounded(text, 800), url, math: false, source_formula: false, target });
     }
     runs
 }
@@ -300,7 +303,9 @@ mod tests {
                 {"kind": "link", "text": "paper", "url": "https://arxiv.org/abs/1"},
                 {"kind": "link", "text": "drop", "url": "http://arxiv.org/abs/1"},
                 {"kind": "text", "text": "Fig. 1", "target": "fig1"},
-                {"kind": "math", "text": "x", "latex": "E=mc^2"}
+                {"kind": "math", "text": "x", "latex": "E=mc^2"},
+                {"kind": "math", "text": "", "latex": ""},
+                {"kind": "math", "text": "y", "latex": "y", "mathml": "<math><mi>y</mi></math>"}
             ]},
             {"id": "empty", "kind": "paragraph", "content": [{"kind": "text", "text": ""}]},
             {"id": "item", "kind": "list-item", "content": [{"kind": "text", "text": "First"}]},
@@ -316,12 +321,14 @@ mod tests {
         ]}).to_string().as_bytes(), 0).unwrap();
         assert_eq!(article.blocks.len(), 5);
         assert_eq!(article.blocks[0].kind, "title");
-        assert_eq!(article.blocks[1].runs.iter().map(|run| (run.text.as_str(), run.url.as_str(), run.math)).collect::<Vec<_>>(), vec![
-            ("Exact ", "", false),
-            ("paper", "https://arxiv.org/abs/1", false),
-            ("drop", "", false),
-            ("Fig. 1", "", false),
-            ("E=mc^2", "", true),
+        assert_eq!(article.blocks[1].runs.iter().map(|run| (run.text.as_str(), run.url.as_str(), run.math, run.source_formula)).collect::<Vec<_>>(), vec![
+            ("Exact ", "", false, false),
+            ("paper", "https://arxiv.org/abs/1", false, false),
+            ("drop", "", false, false),
+            ("Fig. 1", "", false, false),
+            ("E=mc^2", "", true, true),
+            ("", "", true, true),
+            ("y", "", true, false),
         ]);
         assert_eq!(article.blocks[1].runs[3].target, "fig1");
         assert_eq!(article.blocks[4].anchors, vec!["fig1".to_string()]);

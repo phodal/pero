@@ -2335,6 +2335,8 @@
   "paper.html.reveal": "Reveal original",
   "paper.html.preparing": "Formatting…",
   "paper.html.format": "Format",
+  "paper.html.formula_missing": "Formula unavailable",
+  "paper.html.formula_source": "original formula only",
   "paper.html.reading_checking": "Checking version…",
   "paper.html.reading_tex": "Include TeX source",
   "paper.html.reading_on": "On",

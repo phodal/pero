@@ -589,7 +589,12 @@ impl PaperWorkspace {
         let cited = !target.is_empty();
         let linked = !cited && !url.is_empty();
         let math = run.math;
-        let text = run.text.clone();
+        let text = if run.source_formula {
+            let body = if run.text.is_empty() { self.t("paper.html.formula_missing").to_string() } else { run.text.clone() };
+            format!("{body} ({})", self.t("paper.html.formula_source"))
+        } else {
+            run.text.clone()
+        };
         let link_color = Chrome::from_app(cx).palette.accent_text;
         div()
             .id(("paper-html-run", index * 40 + run_index))
