@@ -2,6 +2,7 @@
 use super::super::html_article::{block_text, parse_html_layout, resolve_anchor, selection_block, AnchorMatch, HtmlCell, HtmlLayoutBlock, HtmlRun};
 use super::super::html_prepare::{html_prepare_request, parse_html_overview, parse_prepared_document, HtmlSource};
 use super::super::html_page::{html_original_path, read_page_selection, sanitized_page, PageImage, PageSelection, PageSelectionUpdate, PAGE_SELECTION_SCRIPT};
+use super::super::html_place::{chosen_document, chosen_scope, recall_html, remember_html};
 use super::super::html_source::{html_source_request, parse_document_scopes, parse_html_original, HtmlEvidence, HtmlOriginal};
 use super::super::model::{html_document_path, html_image_path, html_images_path, html_list_request, html_outline_request, html_read_request, parse_html_block, parse_html_image, parse_html_images, parse_html_outline, reading_question, CompareDraft, HtmlBlock, HtmlHeading, HtmlImage, HtmlImageMime, PaperLink};
 use super::PaperWorkspace;
@@ -74,18 +75,21 @@ impl PaperWorkspace {
             let loaded = cx.background_executor().spawn(async move {
                 let bytes = apps.app_api("paper-agent", "POST", "/api/paper-document", body).map_err(|error| error.to_string())?;
                 let overview = parse_html_overview(&bytes)?;
-                let evidence = overview.revisions.first().map(|revision| parse_document_scopes(&bytes, &revision.id)).unwrap_or_default();
-                Ok((overview, evidence))
+                Ok((overview, bytes))
             }).await;
             let _ = this.update(cx, |this, cx| {
                 if this.html.generation != generation || this.html.paper_id != paper_id { return; }
                 match loaded {
-                    Ok((overview, evidence)) => {
+                    Ok((overview, bytes)) => {
                         this.html.busy = false;
                         this.html.error = None;
+                        let saved = recall_html(&stored_html_places(), &paper_id);
+                        let document_id = chosen_document(saved.as_ref().map(|place| place.document_id.as_str()), &overview.revisions);
+                        let evidence = document_id.as_deref().map(|id| parse_document_scopes(&bytes, id)).unwrap_or_default();
+                        this.html.scope = saved.as_ref().and_then(|place| chosen_scope(&place.bundle_id, &place.resource_id, &evidence));
                         this.html.evidence = evidence;
-                        if let Some(revision) = overview.revisions.into_iter().next() {
-                            this.load_html_outline(revision.id, 0, cx);
+                        if let Some(document_id) = document_id {
+                            this.load_html_outline(document_id, 0, cx);
                         } else {
                             this.html.sources = overview.sources;
                             this.html.withheld = overview.withheld;
@@ -109,7 +113,12 @@ impl PaperWorkspace {
         let paper_id = self.html.paper_id.clone();
         self.html.busy = true;
         self.html.document_id = document_id.clone();
-        if start == 0 { self.load_html_images(document_id.clone(), cx); self.load_html_article(document_id.clone(), 0, cx); self.load_html_page(document_id.clone(), cx); }
+        if start == 0 {
+            self.keep_html_place();
+            self.load_html_images(document_id.clone(), cx);
+            self.load_html_article(document_id.clone(), 0, cx);
+            self.load_html_page(document_id.clone(), cx);
+        }
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx.background_executor().spawn(async move {
@@ -627,6 +636,7 @@ impl PaperWorkspace {
                     Ok(document_id) => {
                         this.html.sources.clear();
                         this.html.withheld = false;
+                        this.note_prepared_scope(bundle_id.clone(), resource_id.clone());
                         this.load_html_outline(document_id, 0, cx);
                     }
                     Err(error) => {
@@ -780,11 +790,30 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
+    fn note_prepared_scope(&mut self, bundle_id: String, resource_id: String) {
+        if let Some(index) = chosen_scope(&bundle_id, &resource_id, &self.html.evidence) {
+            self.html.scope = Some(index);
+            return;
+        }
+        if self.html.evidence.len() >= 8 {
+            return;
+        }
+        self.html.evidence.push(HtmlEvidence { bundle_id, resource_id });
+        self.html.scope = Some(self.html.evidence.len() - 1);
+    }
+
+    fn keep_html_place(&self) {
+        let (bundle_id, resource_id) = self.html.scope.and_then(|index| self.html.evidence.get(index)).map(|scope| (scope.bundle_id.as_str(), scope.resource_id.as_str())).unwrap_or(("", ""));
+        let Some(bytes) = remember_html(&stored_html_places(), &self.html.paper_id, &self.html.document_id, bundle_id, resource_id) else { return };
+        write_html_places(&bytes);
+    }
+
     fn choose_scope(&mut self, index: usize, cx: &mut Context<Self>) {
         if index >= self.html.evidence.len() {
             return;
         }
         self.html.scope = Some(index);
+        self.keep_html_place();
         let Some((block_id, start)) = self.html.pending_original.clone() else {
             self.html.original = None;
             self.html.original_block.clear();
@@ -878,4 +907,18 @@ fn image_format(mime: HtmlImageMime) -> gpui_kit::ImageFormat {
         HtmlImageMime::Webp => gpui_kit::ImageFormat::Webp,
         HtmlImageMime::Gif => gpui_kit::ImageFormat::Gif,
     }
+}
+
+fn stored_html_places() -> Vec<u8> {
+    let Some(path) = crate::native::native_data_dir().map(|dir| dir.join("paper-agent-html.json")) else {
+        return Vec::new();
+    };
+    std::fs::read(path).unwrap_or_default()
+}
+
+fn write_html_places(bytes: &[u8]) {
+    let Some(path) = crate::native::native_data_dir().map(|dir| dir.join("paper-agent-html.json")) else {
+        return;
+    };
+    let _ = std::fs::write(path, bytes);
 }

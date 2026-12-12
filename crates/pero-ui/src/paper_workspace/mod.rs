@@ -6,6 +6,7 @@ mod related;
 mod paper_notes;
 mod paper_ask;
 mod library_files;
+mod html_place;
 mod html_prepare;
 mod html_reading;
 mod result_index;
