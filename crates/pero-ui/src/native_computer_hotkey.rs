@@ -36,6 +36,7 @@ pub(super) enum Gesture {
     Pick(i32),
     Frozen(i32),
     Setup,
+    FrozenFromPero,
     Composer,
 }
 const APPSHOT: HotKeyId = HotKeyId {
@@ -145,6 +146,7 @@ extern "C" fn tray_pick(context: EventRef, item: i32) {
                 Gesture::Pick(pid)
             }
         }
+        _ if item == 1 => Gesture::FrozenFromPero,
         _ => Gesture::Composer,
     };
     let _ = sender.try_send(gesture);
@@ -292,7 +294,7 @@ pub(super) fn attach(
                     continue;
                 }
                 Gesture::Pick(pid) | Gesture::Frozen(pid) | Gesture::Appshot(pid) => pid,
-                Gesture::Composer => {
+                Gesture::Composer | Gesture::FrozenFromPero => {
                     // Appshot checks the actual foreground window. Wait for macOS
                     // to hand focus back to the previous application.
                     cx.update(|cx| cx.hide());
@@ -328,7 +330,7 @@ pub(super) fn attach(
                     continue;
                 }
             }
-            let live = pick && !matches!(gesture, Gesture::Frozen(_));
+            let live = pick && !matches!(gesture, Gesture::Frozen(_) | Gesture::FrozenFromPero);
             #[cfg(feature = "native-probe")]
             let live = live
                 && (std::env::args().nth(3).as_deref() != Some("appshot")
@@ -382,9 +384,11 @@ pub(super) fn attach(
                 view.update(cx, |root, cx| {
                     let current = active_chat(root.chat.read(cx)).map(|chat| chat.id.as_str());
                     let same_chat = current == selected.as_deref();
+                    if !pick && !same_chat && shot.is_err() {
+                        return;
+                    }
                     if (!pick && same_chat)
-                        || shot.is_err()
-                        || (pick && (!same_chat || root.chat.read(cx).workspace != workspace))
+                        || (pick && (shot.is_err() || !same_chat || root.chat.read(cx).workspace != workspace))
                     {
                         cx.activate(true);
                         window.activate_window();

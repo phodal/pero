@@ -1295,6 +1295,7 @@
   "computer.pick_new": "New conversation",
   "computer.pick_failed": "Unable to select this window.",
   "computer.pick_open": "Open chat",
+  "computer.pick_no_reply": "Turn finished without a text reply.",
   "computer.pick_waiting": "Waiting for reply…",
   "computer.pick_close": "Close",
   "computer.pick_limit": "Select a smaller region or remove an item.",

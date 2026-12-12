@@ -229,6 +229,8 @@ pub(super) fn open(
         pixels,
     }) = FrozenWindow::decode(shot, live)
     else {
+        cx.activate(true);
+        window.activate_window();
         window.push_notification(Notification::error(failure), cx);
         return;
     };
@@ -333,6 +335,10 @@ pub(super) fn open(
         });
         if let Err(e) = &result {
             eprintln!("Screen picker: {e}");
+            let _ = main.update(cx, |_, window, cx| {
+                window.activate_window();
+                window.push_notification(Notification::error(failure), cx);
+            });
         }
         #[cfg(feature = "native-probe")]
         if let Ok((handle, view)) = result
@@ -745,18 +751,20 @@ impl Render for ScreenPicker {
             card = card.left(px(left)).top(px(y)).w(px(cw)).bg(p.surface_muted);
             row = row.child(div().flex_1().min_w_0().truncate().child(dest.to_owned()));
             if let Some(start) = self.sent {
-                let reply = chat
-                    .and_then(|c| {
-                        c.error.as_deref().or_else(|| {
-                            c.messages
-                                .iter()
-                                .skip(start)
-                                .rev()
-                                .find(|m| m.role == "assistant")
-                                .map(|m| m.text.as_str())
-                        })
-                    })
-                    .unwrap_or(t("computer.pick_waiting"));
+                let reply = chat.map_or(t("computer.appshot_conversation_changed"), |c| {
+                    let messages = c.messages.get(start..).unwrap_or_default();
+                    // A subsequent prompt belongs to another turn, including its error.
+                    let end = messages.iter().enumerate().skip(1)
+                        .find(|(_, m)| m.role == "user").map(|(i, _)| i);
+                    let turn = &messages[..end.unwrap_or(messages.len())];
+                    let pending = end.is_none() && (c.busy() || c.queued.is_some());
+                    if end.is_none() && let Some(error) = c.error.as_deref() {
+                        return error;
+                    }
+                    turn.iter().rev().find(|m| m.role == "assistant" && !m.text.is_empty())
+                        .map(|m| m.text.as_str())
+                        .unwrap_or(t(if pending { "computer.pick_waiting" } else { "computer.pick_no_reply" }))
+                });
                 row = row.child(
                     action_button(
                         "open-chat",

@@ -1295,6 +1295,7 @@
   "computer.pick_new": "新会话",
   "computer.pick_failed": "无法选取此窗口。",
   "computer.pick_open": "打开会话",
+  "computer.pick_no_reply": "本轮已结束，没有文字回复。",
   "computer.pick_waiting": "等待回答…",
   "computer.pick_close": "关闭",
   "computer.pick_limit": "请缩小选区或移除一项。",
