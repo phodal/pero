@@ -1,5 +1,5 @@
 //! Saved PDF page text for the reader.
-use super::super::model::{added_when, annotation_image_path, context_request, decode_shelf, discuss_selection, encode_shelf, figure_download_name, figure_request, focus_saved_text, highlight_locate_request, highlight_request, hit_caption, needs_full_text, numeric_classification_key, numeric_extract_request, numeric_freeze_request, numeric_issue_key, numeric_path, numeric_report_path, numeric_status_key, open_link, outline_section, page_context_request, parse_context_id, parse_highlight_regions, parse_numeric_report, parse_numeric_snapshot, parse_paper, parse_pdf, parse_png, passage_marks, pdf_path, quote_focus, reading_question, save_found_request, saved_text_outline, AddedWhen, CompareDraft, NumericReport, NumericSnapshot, PaperLink, PaperRecord, PassageHit, PdfRegion, PdfText, Shelf};
+use super::super::model::{added_when, annotation_image_path, context_request, decode_shelf, discuss_selection, encode_shelf, figure_download_name, figure_request, focus_saved_text, highlight_locate_request, highlight_request, hit_caption, needs_full_text, numeric_classification_key, numeric_extract_request, numeric_freeze_request, numeric_issue_key, numeric_path, numeric_reference_report_path, numeric_report_path, numeric_status_key, open_link, outline_section, page_context_request, parse_context_id, parse_highlight_regions, parse_numeric_report, parse_numeric_snapshot, parse_paper, parse_pdf, parse_png, passage_marks, pdf_path, quote_focus, reading_question, save_found_request, saved_text_outline, AddedWhen, CompareDraft, NumericReport, NumericSnapshot, PaperLink, PaperRecord, PassageHit, PdfRegion, PdfText, Shelf};
 use super::super::pdf_page::{page_zoom, PAGE_FIT};
 use super::{prose, PaperWorkspace};
 use chrono::Datelike;
@@ -428,8 +428,8 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
         }).detach();
     }
 
-    fn load_numeric_report(&mut self, id: String, cx: &mut Context<Self>) {
-        let Some(path) = numeric_report_path(&id) else { return };
+    pub(super) fn load_numeric_report(&mut self, id: String, frozen: bool, cx: &mut Context<Self>) {
+        let Some(path) = (if frozen { numeric_reference_report_path(&id) } else { numeric_report_path(&id) }) else { return };
         let Some(reading) = self.reading.as_mut() else { return };
         if reading.numeric_busy { return; }
         let generation = reading.generation;
@@ -464,7 +464,6 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
         let id = self.reading.as_ref().and_then(|reading| reading.numeric_id.clone());
         let candidate = id.as_ref().map(|id| self.numeric_candidate(id, cx));
         let layout = id.as_ref().map(|id| self.layout_panel(id, cx));
-        let chrome = Chrome::from_app(cx);
         let reading = self.reading.as_ref();
         let assessing = self.values.busy;
         let busy = assessing || reading.is_some_and(|reading| reading.numeric_busy);
@@ -473,7 +472,9 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
         let reporting = reading.is_some_and(|reading| reading.numeric_reporting);
         let note = reading.and_then(|reading| reading.numeric_note.clone());
         let snapshot = reading.and_then(|reading| reading.numeric.clone());
+        let values = snapshot.as_ref().map(|snapshot| self.numeric_values(snapshot, busy, cx));
         let report = reading.and_then(|reading| reading.numeric_report.clone());
+        let chrome = Chrome::from_app(cx);
         let freeze_id = snapshot.as_ref().filter(|item| item.status == "numeric_ready" && !item.assessment_id.is_empty()).map(|item| item.assessment_id.clone());
         let report_id = snapshot.as_ref().filter(|item| !item.assessment_id.is_empty()).map(|item| item.assessment_id.clone());
         let progress = if assessing { "paper.numeric.assessing" } else if extracting { "paper.numeric.extracting" } else if freezing { "paper.numeric.freezing" } else if reporting { "paper.numeric.reporting" } else { "paper.numeric.loading" };
@@ -490,10 +491,10 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
                 el.child(action_button(SharedString::from(format!("paper-numeric-freeze-{assessment_id}")), self.t("paper.numeric.freeze"), ActionKind::Primary, chrome, cx).disabled(busy).on_click(cx.listener(move |this, _, _, cx| this.freeze_numeric(assessment_id.clone(), cx))))
             })
             .when_some(report_id, |el, assessment_id| {
-                el.child(action_button(SharedString::from(format!("paper-numeric-report-{assessment_id}")), self.t("paper.numeric.report"), ActionKind::Ghost, chrome, cx).disabled(busy).on_click(cx.listener(move |this, _, _, cx| this.load_numeric_report(assessment_id.clone(), cx))))
+                el.child(action_button(SharedString::from(format!("paper-numeric-report-{assessment_id}")), self.t("paper.numeric.report"), ActionKind::Ghost, chrome, cx).disabled(busy).on_click(cx.listener(move |this, _, _, cx| this.load_numeric_report(assessment_id.clone(), false, cx))))
             })
             .when_some(note, |el, note| el.child(div().text_color(chrome.palette.text_muted).child(note)))
-            .when_some(snapshot, |el, snapshot| el.child(self.numeric_values(&snapshot, chrome)))
+            .when_some(values, |el, values| el.child(values))
             .when_some(report, |el, report| el.child(self.numeric_report_view(&report, chrome)))
             .when_some(layout, |el, layout| el.child(layout))
             .into_any_element()
@@ -516,10 +517,12 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
             .into_any_element()
     }
 
-    fn numeric_values(&self, snapshot: &NumericSnapshot, chrome: Chrome) -> AnyElement {
+    fn numeric_values(&self, snapshot: &NumericSnapshot, busy: bool, cx: &mut Context<Self>) -> AnyElement {
         let status = numeric_status_key(&snapshot.status).map(|key| self.t(key).to_string());
         let classification = numeric_classification_key(&snapshot.classification).map(|key| self.t(key).to_string());
         let observed = !snapshot.region_text.is_empty() || !snapshot.page_text.is_empty() || !snapshot.ocr_text.is_empty();
+        let references = self.numeric_reference_rows(&snapshot.references, busy, cx);
+        let chrome = Chrome::from_app(cx);
         div()
             .flex()
             .flex_col()
@@ -532,11 +535,11 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
             .when(!snapshot.page_text.is_empty(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.page"))).child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(snapshot.page_text.clone())))
             .when(snapshot.candidates.is_empty() && snapshot.references.is_empty() && !observed, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.empty"))))
             .children(snapshot.candidates.iter().map(|value| self.numeric_row(value, chrome)))
-            .when(!snapshot.references.is_empty(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.reference"))).children(snapshot.references.iter().map(|value| self.numeric_row(value, chrome))))
+            .when(!references.is_empty(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.reference"))).children(references))
             .into_any_element()
     }
 
-    fn numeric_row(&self, value: &super::super::model::NumericValue, chrome: Chrome) -> AnyElement {
+    pub(super) fn numeric_row(&self, value: &super::super::model::NumericValue, chrome: Chrome) -> AnyElement {
         let title = if value.value.is_empty() { value.metric.clone() } else if value.unit.is_empty() { format!("{} {}", value.metric, value.value) } else { format!("{} {} {}", value.metric, value.value, value.unit) };
         div()
             .flex()

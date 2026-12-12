@@ -558,6 +558,10 @@ pub(crate) fn numeric_report_path(id: &str) -> Option<String> {
     is_identity(id).then(|| format!("/api/numeric/assessments/{id}/report"))
 }
 
+pub(crate) fn numeric_reference_report_path(id: &str) -> Option<String> {
+    is_identity(id).then(|| format!("/api/numeric/references/{id}/report"))
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct NumericReport {
     pub title: String,
@@ -594,6 +598,12 @@ pub(crate) struct NumericValue {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct NumericReference {
+    pub id: String,
+    pub value: NumericValue,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct NumericSnapshot {
     pub status: String,
     pub classification: String,
@@ -603,7 +613,7 @@ pub(crate) struct NumericSnapshot {
     pub issues: Vec<String>,
     pub assessment_id: String,
     pub candidates: Vec<NumericValue>,
-    pub references: Vec<NumericValue>,
+    pub references: Vec<NumericReference>,
 }
 
 pub(crate) fn numeric_status_key(status: &str) -> Option<&'static str> {
@@ -679,7 +689,7 @@ pub(crate) fn parse_numeric_snapshot(bytes: &[u8]) -> Result<NumericSnapshot, St
     let references = value
         .get("references")
         .and_then(Value::as_array)
-        .map(|items| items.iter().filter_map(|item| numeric_value(item.get("reference").unwrap_or(item))).take(16).collect())
+        .map(|items| items.iter().filter_map(numeric_reference).take(16).collect())
         .unwrap_or_default();
     let extraction = value.get("extractions").and_then(Value::as_array).and_then(|items| items.last()).and_then(|row| row.get("result"));
     let clip = |key: &str, limit: usize| extraction.and_then(|row| row.get(key)).and_then(Value::as_str).unwrap_or("").trim().chars().take(limit).collect::<String>();
@@ -696,6 +706,12 @@ pub(crate) fn parse_numeric_snapshot(bytes: &[u8]) -> Result<NumericSnapshot, St
     }
     let assessment_id = latest.and_then(|row| row.get("id")).and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
     Ok(NumericSnapshot { status, classification, region_text: clip("nativeRegionText", 4000), page_text: clip("nativePageText", 2000), ocr_text, issues, assessment_id, candidates, references })
+}
+
+fn numeric_reference(item: &Value) -> Option<NumericReference> {
+    let value = numeric_value(item.get("reference").unwrap_or(item))?;
+    let id = item.get("id").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
+    Some(NumericReference { id, value })
 }
 
 fn numeric_value(item: &Value) -> Option<NumericValue> {
@@ -4617,6 +4633,8 @@ mod tests {
         assert_eq!(frozen["assessmentId"], figure);
         assert!(numeric_freeze_request("short").is_none());
         assert_eq!(numeric_report_path(&figure).as_deref(), Some(format!("/api/numeric/assessments/{figure}/report").as_str()));
+        assert_eq!(numeric_reference_report_path(&figure).as_deref(), Some(format!("/api/numeric/references/{figure}/report").as_str()));
+        assert!(numeric_reference_report_path("short").is_none());
         let report = parse_numeric_report(json!({"title": "Numeric reference: Attention", "sections": [{"heading": "Checks", "content": "No blockers."}, {"heading": "  "}]}).to_string().as_bytes()).unwrap();
         assert_eq!(report.title, "Numeric reference: Attention");
         assert_eq!(report.sections, vec![("Checks".to_string(), "No blockers.".to_string())]);
@@ -4630,7 +4648,7 @@ mod tests {
                 {"result": {"classification": "native", "nativeRegionText": "old"}},
                 {"result": {"classification": "image_based", "nativeRegionText": "12 N", "nativePageText": "See 12 N on the page.", "ocr": {"text": "12 N"}}}
             ],
-            "references": [{"reference": {"identity": {"metric": "AUC", "unit": "1"}, "value": 1}}]
+            "references": [{"id": figure, "reference": {"identity": {"metric": "AUC", "unit": "1"}, "value": 1}}, {"id": "short", "reference": {"identity": {"metric": "F1", "unit": "1"}, "value": 2}}]
         }).to_string().as_bytes()).unwrap();
         assert_eq!(values.assessment_id, figure);
         assert_eq!(values.issues, vec!["unit_missing".to_string()]);
@@ -4642,7 +4660,10 @@ mod tests {
         assert_eq!(values.candidates[0].metric, "AUC");
         assert_eq!(values.candidates[0].value, "0.91");
         assert_eq!(values.candidates[0].detail, "test · A · mean");
-        assert_eq!(values.references[0].value, "1");
+        assert_eq!(values.references[0].id, figure);
+        assert_eq!(values.references[0].value.value, "1");
+        assert!(values.references[1].id.is_empty());
+        assert_eq!(values.references[1].value.value, "2");
         assert_eq!(values.classification, "image_based");
         assert_eq!(numeric_classification_key(&values.classification), Some("paper.numeric.image"));
         assert_eq!(values.region_text, "12 N");

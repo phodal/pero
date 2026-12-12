@@ -1,5 +1,5 @@
 //! Enter one numeric candidate and send it for assessment.
-use super::super::model::{numeric_path, parse_numeric_snapshot, NumericSnapshot};
+use super::super::model::{numeric_path, parse_numeric_snapshot, NumericReference, NumericSnapshot};
 use super::super::numeric_entry::{numeric_assess_request, numeric_review_request, AxisScale, NumericCandidate, NumericMethod, NumericSource};
 use super::PaperWorkspace;
 use gpui_kit::{
@@ -624,6 +624,18 @@ impl PaperWorkspace {
                 cx.notify();
             });
         }).detach();
+    }
+
+    pub(super) fn numeric_reference_rows(&self, references: &[NumericReference], busy: bool, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        references.iter().enumerate().map(|(index, item)| {
+            let id = item.id.clone();
+            let report = (!id.is_empty()).then(|| {
+                let chrome = Chrome::from_app(cx);
+                action_button(("paper-numeric-reference", index), self.t("paper.numeric.report"), ActionKind::Ghost, chrome, cx).disabled(busy).on_click(cx.listener(move |this, _, _, cx| this.load_numeric_report(id.clone(), true, cx))).into_any_element()
+            });
+            let chrome = Chrome::from_app(cx);
+            div().flex().flex_col().gap(chrome.geo(SPACE_8)).child(self.numeric_row(&item.value, chrome)).when_some(report, |el, report| el.child(report)).into_any_element()
+        }).collect()
     }
 
     fn layout_error(&self, error: String) -> String {
