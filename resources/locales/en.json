@@ -1888,6 +1888,8 @@
   "paper.program.stop.storage_capacity": "Storage capacity reached",
   "paper.program.saving": "Saving…",
   "paper.program.seeds": "Starting papers",
+  "paper.program.find": "Find saved papers",
+  "paper.program.no_match": "No matching papers",
   "paper.program.exclude": "Exclude",
   "paper.program.failed": "Research plans could not load",
   "paper.program.gaps": "Open questions",

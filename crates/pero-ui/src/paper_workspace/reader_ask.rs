@@ -25,7 +25,7 @@ impl PaperWorkspace {
             super::super::model::WorkspaceTab::Library => (!self.import_open && !self.comparing && self.bundle.is_none()).then(|| self.query.clone()),
             super::super::model::WorkspaceTab::Discover => Some(self.found_query.clone()),
             super::super::model::WorkspaceTab::Results => Some(self.results.query.clone()),
-            super::super::model::WorkspaceTab::Programs => None,
+            super::super::model::WorkspaceTab::Programs => (self.programs.draft && self.library.papers.len() > 5).then(|| self.programs.paper_query.clone()),
         }
     }
 

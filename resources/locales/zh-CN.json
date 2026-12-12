@@ -1888,6 +1888,8 @@
   "paper.program.stop.storage_capacity": "存储容量已满",
   "paper.program.saving": "正在保存…",
   "paper.program.seeds": "起始论文",
+  "paper.program.find": "查找已保存论文",
+  "paper.program.no_match": "没有匹配的论文",
   "paper.program.exclude": "排除标准",
   "paper.program.failed": "无法读取研究计划",
   "paper.program.gaps": "尚待解决的问题",

@@ -4132,6 +4132,10 @@ pub(crate) fn kept_selection(selected: &[String], papers: &[PaperRecord]) -> Vec
 }
 
 /// The new research plan keeps this paper unless five other papers are already chosen.
+pub(crate) fn program_paper_matches(title: &str, query: &str) -> bool {
+    query.is_empty() || title.to_lowercase().contains(&query.to_lowercase())
+}
+
 pub(crate) fn program_seed(seeds: &[String], id: &str) -> Vec<String> {
     if id.is_empty() || seeds.iter().any(|seed| seed == id) || seeds.len() >= 5 {
         return seeds.to_vec();
@@ -6152,6 +6156,10 @@ mod tests {
         assert_eq!(program_seed(&[id.clone()], &id), vec![id.clone()]);
         assert_eq!(program_seed(&["a".into(), "b".into(), "c".into(), "d".into(), "e".into()], &id), vec!["a".to_string(), "b".into(), "c".into(), "d".into(), "e".into()]);
         assert_eq!(program_seed(&["a".into()], ""), vec!["a".to_string()]);
+        assert!(program_paper_matches("Alpha Methods", ""));
+        assert!(program_paper_matches("Alpha Methods", "alpha"));
+        assert!(!program_paper_matches("Alpha Methods", "beta"));
+        assert!(program_paper_matches("表格方法", "方法"));
         let listed = program_list_request(20);
         let listed: serde_json::Value = serde_json::from_slice(&listed).unwrap();
         assert_eq!(listed["offset"], 20);

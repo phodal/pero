@@ -1,9 +1,9 @@
 //! Saved autonomous research plans. Start uses the Host Agent run for this plan.
 use super::super::model::{
-    agent_cancel_operation, agent_lookup_operation, agent_open_operation, agent_retry_operation, agent_start_operation, parse_agent_lookup, parse_agent_run, parse_agent_scope, parse_launch, parse_pero_harness, acquisition_key, parse_program, parse_programs, plan_expired, program_create_request, stop_key, program_launch_request, program_list_request, program_read_request, program_stop_request, run_active, toggle_selection, AgentRunView, PlanBudget, PlanSource, ProgramDetail, ProgramSummary,
+    agent_cancel_operation, agent_lookup_operation, agent_open_operation, agent_retry_operation, agent_start_operation, parse_agent_lookup, parse_agent_run, parse_agent_scope, parse_launch, parse_pero_harness, acquisition_key, parse_program, parse_programs, plan_expired, program_create_request, stop_key, program_launch_request, program_list_request, program_read_request, program_stop_request, run_active, AgentRunView, PlanBudget, PlanSource, ProgramDetail, ProgramSummary,
 };
 use super::PaperWorkspace;
-use gpui_kit::{component::{input::{Textarea, TextareaState}, *}, prelude::*, *};
+use gpui_kit::{component::{input::{InputState, Textarea, TextareaState}, *}, prelude::*, *};
 use pero_theme::{ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, TYPE_BODY, TYPE_HEADING, action_button, empty_state, feedback, feedback_actions, list_row, list_surface, segmented_option, segmented_track};
 
 pub(super) struct ProgramDesk {
@@ -20,6 +20,7 @@ pub(super) struct ProgramDesk {
     pub form_error: Option<String>,
     pub request_id: String,
     pub seeds: Vec<String>,
+    pub paper_query: Entity<InputState>,
     pub source: PlanSource,
     pub budget: PlanBudget,
     pub workspace: Option<String>,
@@ -57,6 +58,7 @@ impl ProgramDesk {
             form_error: None,
             request_id: String::new(),
             seeds: Vec::new(),
+            paper_query: cx.new(|cx| InputState::new(window, cx)),
             source: PlanSource::SavedOnly,
             budget: PlanBudget::standard(),
             workspace: None,
@@ -523,6 +525,7 @@ impl PaperWorkspace {
 
     fn program_form(&self, cx: &mut Context<Self>) -> AnyElement {
         let budget = self.program_budget(cx);
+        let papers = self.program_paper_picker(cx);
         let chrome = Chrome::from_app(cx);
         let sources = [PlanSource::SavedOnly, PlanSource::PublicPdf, PlanSource::PublicFulltext];
         div()
@@ -544,16 +547,7 @@ impl PaperWorkspace {
                 )
             })))
             .child(div().text_size(chrome.text(TYPE_BODY)).child(format!("{} {}/5", self.t("paper.program.seeds"), self.programs.seeds.len())))
-            .child(list_surface(chrome).children(self.library.papers.iter().enumerate().map(|(index, paper)| {
-                let id = paper.id.clone();
-                let selected = self.programs.seeds.iter().any(|seed| seed == &paper.id);
-                list_row(("paper-program-seed", index), paper.title.clone(), None, None, selected, None, chrome)
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.programs.seeds = toggle_selection(&this.programs.seeds, &id);
-                        cx.notify();
-                    }))
-            })))
+            .child(papers)
             .child(budget)
             .when_some(self.programs.form_error.clone(), |el, error| {
                 el.child(feedback("paper-program-form-error", self.t("paper.program.failed"), error, pero_theme::FeedbackKind::Error, chrome))
