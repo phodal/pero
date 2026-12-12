@@ -9,7 +9,7 @@ import { dirname, resolve } from 'node:path';
 import { computerFixture, waitFor } from '../fixtures/computer-app.mjs';
 
 const pick = process.env.PERO_NATIVE_PICK_PROBE;
-if (pick) assert(['send','arrow','attach','composer','cancel'].includes(pick));
+if (pick) assert(['send','arrow','attach','composer','cancel','live'].includes(pick));
 const app = pick ? resolve(import.meta.dirname, '../../target/debug/pero-native') : process.env.PERO_NATIVE_APPSHOT_APP;
 const physical = process.env.PERO_NATIVE_APPSHOT_PHYSICAL === '1';
 assert(process.platform === 'darwin' && app, 'Set PERO_NATIVE_APPSHOT_APP to a signed Native probe app.');
@@ -54,6 +54,10 @@ try {
       if (physical) {
         console.log('With “Pero Computer Fixture” in front, press Control+Shift+Command+7 once.');
       } else {
+        if (pick === 'live') {
+          const { X, Y } = (await fixture.state()).cgFrame;
+          await writeFile(resolve(run, 'appshot.point'), JSON.stringify([X + 76, Y + 85]));
+        }
         await writeFile(resolve(run, 'appshot.capture'), String(fixture.pid));
       }
     }
@@ -69,16 +73,16 @@ try {
     assert.equal(prompts.length, 0);
     assert.equal(result.draft, 'Original Appshot draft');
     assert.equal(result.attachments, 0);
-  } else if (pick === 'send' || pick === 'arrow') {
+  } else if (['send','arrow','live'].includes(pick)) {
     assert.equal(prompts.length, 1);
     const blocks = prompts[0].params.prompt;
-    assert.equal(blocks[0].text, 'what');
+    assert.equal(blocks[0].text, pick === 'live' ? '问' : 'what');
     const selection = blocks[1].resource.text;
     assert.match(selection, /screen-pick:.*\n\nIncrement$/);
     assert.doesNotMatch(selection, /Fixture text|Gesture canvas/);
     const png = Buffer.from(blocks[2].data, 'base64');
     assert(png.readUInt32BE(16) < 300 && png.readUInt32BE(20) < 100);
-    assert.match(result.reply, /what/);
+    assert.match(result.reply, pick === 'live' ? /问/ : /what/);
   } else {
     assert.equal(prompts.length, 0);
     assert.equal(result.draft, 'Original Appshot draft');
