@@ -32,7 +32,7 @@ mod research_link;
 mod numeric;
 #[path = "download.rs"]
 mod download;
-#[path = "results.rs"] mod results; #[path = "records.rs"] mod records; #[path = "watch.rs"] mod watch; #[path = "data_links.rs"] mod data_links; #[path = "figure_place.rs"] mod figure_place; #[path = "report_cite.rs"] mod report_cite; #[path = "program_budget.rs"] mod program_budget; #[path = "program_claim.rs"] mod program_claim; #[path = "program_usage.rs"] mod program_usage; #[path = "original_page.rs"] mod original_page;
+#[path = "results.rs"] mod results; #[path = "records.rs"] mod records; #[path = "watch.rs"] mod watch; #[path = "data_links.rs"] mod data_links; #[path = "figure_place.rs"] mod figure_place; #[path = "report_cite.rs"] mod report_cite; #[path = "program_budget.rs"] mod program_budget; #[path = "program_claim.rs"] mod program_claim; #[path = "program_usage.rs"] mod program_usage; #[path = "original_page.rs"] mod original_page; #[path = "reading_view.rs"] mod reading_view;
 #[derive(Clone, Copy)]
 enum RecordKind { Keep, Report, Study }
 use super::model::{
@@ -65,7 +65,7 @@ struct OpenPaper {
     pdf_zoom: u16,
     pdf_checked: bool,
     tex: Option<super::model::TexOverview>,
-    tex_preview: bool, section: Option<usize>, figures: Vec<(String, Vec<u8>)>, figure_generation: u64, focus_quote: Option<String>, focus_span: Option<(u32, usize, usize)>, focus_regions: Vec<super::model::PdfRegion>, numeric_id: Option<String>, numeric: Option<super::model::NumericSnapshot>, numeric_note: Option<String>, numeric_busy: bool, numeric_extracting: bool, numeric_freezing: bool, numeric_reporting: bool, numeric_report: Option<super::model::NumericReport>,
+    tex_preview: bool, view: Option<super::model::ReadingView>, section: Option<usize>, figures: Vec<(String, Vec<u8>)>, figure_generation: u64, focus_quote: Option<String>, focus_span: Option<(u32, usize, usize)>, focus_regions: Vec<super::model::PdfRegion>, numeric_id: Option<String>, numeric: Option<super::model::NumericSnapshot>, numeric_note: Option<String>, numeric_busy: bool, numeric_extracting: bool, numeric_freezing: bool, numeric_reporting: bool, numeric_report: Option<super::model::NumericReport>,
 }
 
 pub(crate) struct PaperWorkspace {
@@ -355,7 +355,7 @@ impl PaperWorkspace {
         let generation = self.read_generation;
         self.import_open = false;
         self.record = None;
-        self.reading = Some(OpenPaper { id: id.clone(), generation, record: None, error: None, passage: None, pdf: None, pdf_page: 1, pdf_zoom: super::pdf_page::PAGE_FIT, pdf_checked: false, tex: None, tex_preview: false, section: None, figures: Vec::new(), figure_generation: 0, focus_quote: None, focus_span: None, focus_regions: Vec::new(), numeric_id: None, numeric: None, numeric_note: None, numeric_busy: false, numeric_extracting: false, numeric_freezing: false, numeric_reporting: false, numeric_report: None });
+        self.reading = Some(OpenPaper { id: id.clone(), generation, record: None, error: None, passage: None, pdf: None, pdf_page: 1, pdf_zoom: super::pdf_page::PAGE_FIT, pdf_checked: false, tex: None, tex_preview: false, view: None, section: None, figures: Vec::new(), figure_generation: 0, focus_quote: None, focus_span: None, focus_regions: Vec::new(), numeric_id: None, numeric: None, numeric_note: None, numeric_busy: false, numeric_extracting: false, numeric_freezing: false, numeric_reporting: false, numeric_report: None });
         self.load_pdf(id.clone(), generation, cx);
         self.load_html(id.clone(), generation, cx);
         self.load_tex(id.clone(), generation, cx); if !self.revisions.loaded { self.load_revisions(cx); }
@@ -941,15 +941,7 @@ impl PaperWorkspace {
                 ))
                 .into_any_element()
         } else if let Some(paper) = &reading.record {
-            let hit = reading.passage.as_ref().filter(|hit| hit.paper_id == reading.id);
-            let passage = hit.map(|hit| (hit.heading.clone(), hit.content.clone()));
-            let pdf = if reading.tex_preview { reading.tex.as_ref().and_then(|tex| tex.preview.as_ref()) } else { reading.pdf.as_ref() };
-            let focus = if pdf.is_some_and(|pdf| !pdf.pages.is_empty()) && !reading.tex_preview {
-                hit.filter(|hit| hit.page == Some(reading.pdf_page)).and_then(|hit| hit.start.zip(hit.end)).or(reading.focus_span.filter(|span| span.0 == reading.pdf_page && span.2 > span.1).map(|span| (span.1, span.2)))
-            } else {
-                hit.filter(|hit| hit.page.is_none()).and_then(|hit| hit.start.zip(hit.end))
-            };
-            self.paper_text(&reading.id, paper.content.as_deref().unwrap_or(""), passage, focus, pdf, reading.pdf_page, reading.pdf_checked, cx)
+            self.reading_surface(reading, paper, cx)
         } else {
             let chrome = Chrome::from_app(cx);
             div().text_color(chrome.palette.text_muted).child(self.t("paper.loading")).into_any_element()

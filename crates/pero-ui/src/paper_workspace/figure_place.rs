@@ -3,7 +3,7 @@ use gpui_kit::{prelude::*, *};
 use pero_theme::{feedback, feedback_actions, ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, action_button};
 
 use super::super::figure_source::{figure_excerpt_request, figure_failure, figure_reference_path, parse_figure_place, FigurePage, FigurePlace};
-use super::super::model::{parse_source_image, parse_source_page, source_image_request, PdfRegion};
+use super::super::model::{parse_source_image, parse_source_page, source_image_request, PdfRegion, ReadingView};
 use super::PaperWorkspace;
 
 pub(super) struct FigureDesk {
@@ -84,6 +84,7 @@ impl PaperWorkspace {
             if let Some(reading) = self.reading.as_mut() {
                 reading.pdf_page = page.max(1);
                 reading.tex_preview = tex;
+                reading.view = Some(if tex { ReadingView::Tex } else { ReadingView::Pdf });
                 if end > start {
                     reading.focus_span = Some((page, start, end));
                     reading.focus_regions = rects;

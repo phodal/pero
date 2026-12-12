@@ -2313,6 +2313,44 @@ pub(crate) fn original_page(html: &str, arxiv: &str, full_text: &str, metadata: 
     [html, arxiv, full_text, metadata, saved].into_iter().find(|url| !url.is_empty()).filter(|url| open_link(url)).unwrap_or("").to_string()
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ReadingView {
+    Text,
+    Pdf,
+    Tex,
+    Source,
+}
+
+impl ReadingView {
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Self::Text => "paper.read",
+            Self::Pdf => "paper.pdf.title",
+            Self::Tex => "paper.texfile.tex",
+            Self::Source => "paper.source.url",
+        }
+    }
+}
+
+/// The reader shows saved text for a text citation. A chosen view stays.
+/// Otherwise a compiled preview, then a saved PDF, then the saved text.
+pub(crate) fn shown_reading(chosen: Option<ReadingView>, tex_preview: bool, pdf_pages: bool, text_citation: bool) -> ReadingView {
+    if text_citation {
+        return ReadingView::Text;
+    }
+    if let Some(view) = chosen {
+        return view;
+    }
+    if tex_preview {
+        return ReadingView::Tex;
+    }
+    if pdf_pages { ReadingView::Pdf } else { ReadingView::Text }
+}
+
+pub(crate) fn pdf_view_ready(pdf_url: bool, cached: bool, pages: bool) -> bool {
+    pdf_url || cached || pages
+}
+
 fn https_url(value: Option<&Value>) -> String {
     value
         .and_then(Value::as_str)
@@ -4780,6 +4818,17 @@ mod tests {
         assert_eq!(original_page("", "", "", "", true, "", &pdf.source_url, "urn:sha256:ab"), "https://cdn.example/file.pdf");
         assert_eq!(original_page("", "", "", "", false, "", "", "http://example.invalid/p"), "");
         assert_eq!(original_page("http://example.invalid/html", "https://arxiv.org/abs/1", "", "", false, "", "", "https://example.invalid/p"), "");
+        assert_eq!(shown_reading(None, false, false, false), ReadingView::Text);
+        assert_eq!(shown_reading(None, false, true, false), ReadingView::Pdf);
+        assert_eq!(shown_reading(None, true, true, false), ReadingView::Tex);
+        assert_eq!(shown_reading(Some(ReadingView::Text), true, true, false), ReadingView::Text);
+        assert_eq!(shown_reading(Some(ReadingView::Pdf), true, true, true), ReadingView::Text);
+        assert_eq!(shown_reading(Some(ReadingView::Source), false, true, false), ReadingView::Source);
+        assert!(pdf_view_ready(true, false, false));
+        assert!(pdf_view_ready(false, true, false));
+        assert!(pdf_view_ready(false, false, true));
+        assert!(!pdf_view_ready(false, false, false));
+        assert_eq!([ReadingView::Text, ReadingView::Pdf, ReadingView::Tex, ReadingView::Source].map(ReadingView::key), ["paper.read", "paper.pdf.title", "paper.texfile.tex", "paper.source.url"]);
         assert_eq!(pdf.pages.iter().map(|page| page.number).collect::<Vec<_>>(), vec![1, 2]);
         assert_eq!(pdf.file_digest, id);
         assert_eq!(pdf.pages[0].text, "First");

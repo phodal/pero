@@ -1,5 +1,5 @@
 //! Saved TeX source files and an already compiled preview.
-use super::super::model::{highlight_locate_request, is_identity, parse_highlight_regions, parse_tex, parse_tex_job, parse_tex_location, pdf_download_request, saved_pdf_version, tex_compile_request, tex_job_path, tex_locate_path, tex_path, tex_point_request, TexJobStatus, TexOverview};
+use super::super::model::{highlight_locate_request, is_identity, parse_highlight_regions, parse_tex, parse_tex_job, parse_tex_location, pdf_download_request, saved_pdf_version, tex_compile_request, tex_job_path, tex_locate_path, tex_path, tex_point_request, ReadingView, TexJobStatus, TexOverview};
 
 #[derive(Clone)]
 pub(super) struct TexNav {
@@ -94,13 +94,7 @@ impl PaperWorkspace {
             .when(tex.preview.is_some(), |el| {
                 el.child(
                     action_button("paper-tex-preview", self.t(if previewing { "paper.tex.pdf" } else { "paper.tex.preview" }), ActionKind::Ghost, chrome, cx)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            if let Some(reading) = this.reading.as_mut() {
-                                reading.tex_preview = !reading.tex_preview;
-                                reading.pdf_page = 1;
-                            }
-                            cx.notify();
-                        })),
+                        .on_click(cx.listener(move |this, _, _, cx| this.choose_reading(if previewing { ReadingView::Pdf } else { ReadingView::Tex }, cx))),
                 )
             })
             .into_any_element()
@@ -161,6 +155,7 @@ impl PaperWorkspace {
                     tex.preview_entry = job.preview_entry;
                     tex.preview = Some(preview);
                     reading.tex_preview = true;
+                    reading.view = Some(ReadingView::Tex);
                 }
             }
             self.tex_note = None;
@@ -203,6 +198,7 @@ impl PaperWorkspace {
         if let Some(reading) = self.reading.as_mut() {
             reading.pdf_page = page.max(1);
             reading.tex_preview = true;
+            reading.view = Some(ReadingView::Tex);
         }
         cx.notify();
     }

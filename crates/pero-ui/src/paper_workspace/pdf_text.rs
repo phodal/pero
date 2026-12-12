@@ -585,7 +585,6 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
         let previewing = self.reading.as_ref().is_some_and(|reading| reading.id == paper_id && reading.tex_preview);
         let bar = tex.as_ref().filter(|tex| tex.preview.is_some() || !tex.entries.is_empty()).map(|tex| self.tex_bar(tex, previewing, cx));
         let html = self.html_panel(cx);
-        let original = self.original_page_button(cx);
         if let Some(pdf) = pdf.filter(|pdf| !pdf.pages.is_empty()) {
             let page = self.pdf_page(pdf, page, passage, focus, cx);
             let ask = self.ask_control(cx);
@@ -594,7 +593,6 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
                 .flex()
                 .flex_col()
                 .gap(chrome.geo(SPACE_12))
-                .when_some(original, |el, row| el.child(row))
                 .child(ask)
                 .when_some(bar, |el, bar| el.child(bar))
                 .child(page)
@@ -617,7 +615,6 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
         let ask = self.ask_control(cx);
         let chrome = Chrome::from_app(cx);
         div()
-            .when_some(original, |el, row| el.child(row))
             .when_some(bar, |el, bar| el.child(bar))
             .child(ask)
             .flex()
