@@ -1258,12 +1258,13 @@ pub(crate) struct TexJob {
     pub preview_entry: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TexLocation {
     pub member_id: String,
     pub path: String,
     pub line: u32,
     pub page: u32,
+    pub rects: Vec<PdfRegion>,
 }
 
 pub(crate) fn parse_tex(bytes: &[u8]) -> Result<TexOverview, String> {
@@ -1347,8 +1348,10 @@ pub(crate) fn parse_tex_location(bytes: &[u8]) -> Result<TexLocation, String> {
     let member_id = value.get("memberId").and_then(Value::as_str).filter(|id| is_identity(id)).ok_or_else(|| "Invalid TeX location".to_string())?;
     let line = value.get("line").and_then(Value::as_u64).and_then(|line| u32::try_from(line).ok()).filter(|line| *line >= 1).ok_or_else(|| "Invalid TeX location".to_string())?;
     let path = value.get("memberPath").and_then(Value::as_str).unwrap_or("").to_string();
-    let page = value.get("anchor").and_then(|anchor| anchor.get("page")).and_then(Value::as_u64).and_then(|page| u32::try_from(page).ok()).filter(|page| *page >= 1).unwrap_or(0);
-    Ok(TexLocation { member_id: member_id.to_string(), path, line, page })
+    let anchor = value.get("anchor");
+    let page = anchor.and_then(|anchor| anchor.get("page")).and_then(Value::as_u64).and_then(|page| u32::try_from(page).ok()).filter(|page| *page >= 1).unwrap_or(0);
+    let rects = page_regions(anchor.and_then(|anchor| anchor.get("rects")));
+    Ok(TexLocation { member_id: member_id.to_string(), path, line, page, rects })
 }
 
 pub(crate) fn tex_compile_request(bundle_id: &str, resource_id: &str, entry_id: &str) -> Option<Vec<u8>> {
@@ -6416,8 +6419,10 @@ mod tests {
         assert_eq!(located.path, "main.tex");
         assert_eq!(located.line, 12);
         assert_eq!(located.page, 0);
-        let opened = parse_tex_location(json!({"memberId": id, "line": 12, "anchor": {"page": 3}}).to_string().as_bytes()).unwrap();
+        let opened = parse_tex_location(json!({"memberId": id, "line": 12, "anchor": {"page": 3, "rects": [{"x": 0.1, "y": 0.2, "width": 0.3, "height": 0.05}]}}).to_string().as_bytes()).unwrap();
         assert_eq!(opened.page, 3);
+        assert_eq!(opened.rects.len(), 1);
+        assert!(opened.rects[0].x > 0.09 && opened.rects[0].x < 0.11);
         let point: serde_json::Value = serde_json::from_slice(&tex_point_request(2, 0.2, 0.25).unwrap()).unwrap();
         assert_eq!(point["page"], 2);
         assert_eq!(point["x"], 0.2);

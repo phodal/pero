@@ -1,5 +1,5 @@
 //! Saved TeX source files and an already compiled preview.
-use super::super::model::{highlight_locate_request, is_identity, parse_highlight_regions, parse_source_page, parse_tex, parse_tex_job, parse_tex_location, pdf_download_request, saved_pdf_version, source_file_blocked, source_file_kind_key, source_file_readable, source_file_trailing, source_line_marked, source_pixel_size, source_read_request, source_structure_notes, source_window_lines, tex_compile_request, tex_job_path, tex_locate_path, tex_path, tex_point_request, ReadingView, SourceFile, SourceFileKind, SourcePage, SourceStructure, TexJobStatus, TexOverview};
+use super::super::model::{highlight_locate_request, is_identity, parse_highlight_regions, parse_source_page, parse_tex, parse_tex_job, parse_tex_location, pdf_download_request, saved_pdf_version, source_file_blocked, source_file_kind_key, source_file_readable, source_file_trailing, source_line_marked, source_pixel_size, source_read_request, source_structure_notes, source_window_lines, tex_compile_request, tex_job_path, tex_locate_path, tex_path, tex_point_request, PdfRegion, ReadingView, SourceFile, SourceFileKind, SourcePage, SourceStructure, TexJobStatus, TexOverview};
 
 #[derive(Clone)]
 pub(super) struct TexNav {
@@ -8,6 +8,8 @@ pub(super) struct TexNav {
     pub(super) preview_id: String,
     pub(super) source: Option<SourcePage>,
     pub(super) line: u32,
+    pub(super) anchor_page: u32,
+    pub(super) anchor: Vec<PdfRegion>,
 }
 use super::PaperWorkspace;
 use gpui_kit::{component::Disableable, prelude::*, *};
@@ -36,8 +38,8 @@ impl PaperWorkspace {
                 if let Ok(tex) = loaded {
                     let preview_id = tex.preview.as_ref().map(|preview| preview.id.clone()).unwrap_or_default();
                     if tex.navigable && tex_locate_path(&preview_id).is_some() {
-                        let kept = this.tex_nav.as_ref().filter(|nav| nav.preview_id == preview_id).map(|nav| (nav.source.clone(), nav.line));
-                        this.tex_nav = Some(TexNav { paper_id: paper_id.clone(), bundle_id: tex.bundle_id.clone(), preview_id, source: kept.as_ref().and_then(|(source, _)| source.clone()), line: kept.as_ref().map(|(_, line)| *line).unwrap_or(0) });
+                        let kept = this.tex_nav.as_ref().filter(|nav| nav.preview_id == preview_id).map(|nav| (nav.source.clone(), nav.line, nav.anchor_page, nav.anchor.clone()));
+                        this.tex_nav = Some(TexNav { paper_id: paper_id.clone(), bundle_id: tex.bundle_id.clone(), preview_id, source: kept.as_ref().and_then(|(source, _, _, _)| source.clone()), line: kept.as_ref().map(|(_, line, _, _)| *line).unwrap_or(0), anchor_page: kept.as_ref().map(|(_, _, page, _)| *page).unwrap_or(0), anchor: kept.as_ref().map(|(_, _, _, anchor)| anchor.clone()).unwrap_or_default() });
                     } else if this.tex_nav.as_ref().is_some_and(|nav| nav.paper_id == paper_id) {
                         this.tex_nav = None;
                     }
@@ -203,6 +205,8 @@ impl PaperWorkspace {
         if let Some(nav) = self.tex_nav.as_mut() {
             nav.source = None;
             nav.line = 0;
+            nav.anchor_page = 0;
+            nav.anchor.clear();
         }
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
@@ -275,10 +279,15 @@ impl PaperWorkspace {
         }).into_any_element()
     }
 
-    pub(super) fn open_compiled_page(&mut self, paper_id: String, page: u32, cx: &mut Context<Self>) {
+    pub(super) fn open_compiled_page(&mut self, paper_id: String, page: u32, rects: Vec<PdfRegion>, cx: &mut Context<Self>) {
+        let page = page.max(1);
+        if let Some(nav) = self.tex_nav.as_mut() {
+            nav.anchor_page = page;
+            nav.anchor = rects;
+        }
         if self.reading.as_ref().is_some_and(|reading| reading.id == paper_id && reading.record.is_some()) {
             if let Some(reading) = self.reading.as_mut() {
-                reading.pdf_page = page.max(1);
+                reading.pdf_page = page;
                 reading.tex_preview = true;
                 reading.view = Some(ReadingView::Tex);
             }
@@ -289,7 +298,7 @@ impl PaperWorkspace {
         self.open_saved_paper(paper_id, cx);
         self.bundle = bundle;
         if let Some(reading) = self.reading.as_mut() {
-            reading.pdf_page = page.max(1);
+            reading.pdf_page = page;
             reading.tex_preview = true;
             reading.view = Some(ReadingView::Tex);
         }

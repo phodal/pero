@@ -952,7 +952,7 @@ impl PaperWorkspace {
                 this.tex_busy = false;
                 let unmapped = this.t("paper.tex.unmapped").to_string();
                 match located {
-                    Ok(location) if location.page >= 1 => this.open_compiled_page(paper_id, location.page, cx),
+                    Ok(location) if location.page >= 1 => this.open_compiled_page(paper_id, location.page, location.rects, cx),
                     Ok(_) => { if let Some(open) = this.bundle.as_mut() { open.files_error = Some(unmapped.clone()); } this.tex_note = Some(unmapped); cx.notify(); }
                     Err(error) => { if let Some(open) = this.bundle.as_mut() { open.files_error = Some(error.clone()); } this.tex_note = Some(error); cx.notify(); }
                 }

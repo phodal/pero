@@ -99,12 +99,23 @@ impl PaperWorkspace {
     }
 
     pub(super) fn figure_mark(&self, page: u32) -> Vec<PdfRegion> {
-        let Some(reading) = &self.reading else { return Vec::new() };
-        let Some(preview) = self.figure.place.as_ref().and_then(|place| place.preview.as_ref()) else { return Vec::new() };
-        if !reading.tex_preview || reading.id != preview.paper_id || preview.page != page { return Vec::new() }
-        let loaded = reading.tex.as_ref().and_then(|tex| tex.preview.as_ref()).map(|item| item.id.as_str());
-        if loaded.is_some_and(|id| id != preview.preview_id.as_str()) { return Vec::new() }
-        preview.rects.clone()
+        let mut marks = Vec::new();
+        if let Some(reading) = &self.reading {
+            if let Some(preview) = self.figure.place.as_ref().and_then(|place| place.preview.as_ref()) {
+                let loaded = reading.tex.as_ref().and_then(|tex| tex.preview.as_ref()).map(|item| item.id.as_str());
+                if reading.tex_preview && reading.id == preview.paper_id && preview.page == page && loaded.is_none_or(|id| id == preview.preview_id.as_str()) {
+                    marks.extend(preview.rects.clone());
+                }
+            }
+        }
+        if self.reading.as_ref().is_some_and(|reading| reading.tex_preview) {
+            if let Some(nav) = &self.tex_nav {
+                if nav.anchor_page == page {
+                    marks.extend(nav.anchor.clone());
+                }
+            }
+        }
+        marks
     }
 
     pub(super) fn figure_panel(&self, cx: &mut Context<Self>) -> AnyElement {
