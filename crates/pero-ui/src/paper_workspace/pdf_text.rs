@@ -1,5 +1,5 @@
 //! Saved PDF page text for the reader.
-use super::super::model::{added_when, annotation_image_path, context_request, decode_shelf, discuss_selection, encode_shelf, figure_download_name, focus_saved_text, highlight_locate_request, highlight_request, hit_caption, needs_full_text, numeric_classification_key, numeric_extract_request, numeric_freeze_request, numeric_issue_key, numeric_path, numeric_report_path, numeric_status_key, open_link, outline_section, page_context_request, parse_context_id, parse_highlight_regions, parse_numeric_report, parse_numeric_snapshot, parse_paper, parse_pdf, parse_png, passage_marks, pdf_path, quote_focus, reading_question, save_found_request, saved_text_outline, AddedWhen, CompareDraft, NumericReport, NumericSnapshot, PaperLink, PaperRecord, PassageHit, PdfText, Shelf};
+use super::super::model::{added_when, annotation_image_path, context_request, decode_shelf, discuss_selection, encode_shelf, figure_download_name, figure_request, focus_saved_text, highlight_locate_request, highlight_request, hit_caption, needs_full_text, numeric_classification_key, numeric_extract_request, numeric_freeze_request, numeric_issue_key, numeric_path, numeric_report_path, numeric_status_key, open_link, outline_section, page_context_request, parse_context_id, parse_highlight_regions, parse_numeric_report, parse_numeric_snapshot, parse_paper, parse_pdf, parse_png, passage_marks, pdf_path, quote_focus, reading_question, save_found_request, saved_text_outline, AddedWhen, CompareDraft, NumericReport, NumericSnapshot, PaperLink, PaperRecord, PassageHit, PdfRegion, PdfText, Shelf};
 use super::super::pdf_page::{page_zoom, PAGE_FIT};
 use super::{prose, PaperWorkspace};
 use chrono::Datelike;
@@ -246,6 +246,39 @@ impl PaperWorkspace {
                     Ok(()) => {
                         let saved = this.t("paper.pdf.highlight_saved").to_string();
                         this.highlight_note = Some(saved);
+                        this.notes = None;
+                        if this.reading.as_ref().is_some_and(|reading| reading.generation == generation && reading.id == paper_id) {
+                            this.load_pdf(paper_id, generation, cx);
+                        }
+                    }
+                    Err(error) => this.highlight_note = Some(error),
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    pub(super) fn save_captured_figure(&mut self, page: u32, region: PdfRegion, cx: &mut Context<Self>) {
+        if self.highlight_busy { return; }
+        let Some(reading) = self.reading.as_ref() else { return };
+        if reading.tex_preview { return; }
+        let Some(pdf) = reading.pdf.clone() else { return };
+        let Some(body) = figure_request(&pdf.id, &pdf.file_digest, page, &region, "") else { return };
+        let paper_id = reading.id.clone();
+        let generation = reading.generation;
+        self.highlight_busy = true;
+        self.highlight_note = None;
+        self.page_image.capture = false;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let saved = cx.background_executor().spawn(async move {
+                apps.app_api("paper-agent", "POST", "/api/annotations", body).map_err(|error| error.to_string())
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                this.highlight_busy = false;
+                match saved {
+                    Ok(_) => {
+                        this.highlight_note = Some(this.t("paper.pdf.figure_saved").to_string());
                         this.notes = None;
                         if this.reading.as_ref().is_some_and(|reading| reading.generation == generation && reading.id == paper_id) {
                             this.load_pdf(paper_id, generation, cx);
@@ -839,7 +872,11 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
                             .disabled(page_zoom(zoom, 1) == zoom)
                             .on_click(cx.listener(|this, _, _, cx| this.step_pdf_zoom(1, cx))),
                     )
-                    .when(can_discuss_page, |el| el.child(action_button("paper-pdf-discuss-page", self.t("paper.pdf.discuss_page"), ActionKind::Ghost, chrome, cx).disabled(self.highlight_busy).on_click(cx.listener(|this, _, _, cx| this.discuss_page(cx))))),
+                    .when(can_discuss_page, |el| el.child(action_button("paper-pdf-discuss-page", self.t("paper.pdf.discuss_page"), ActionKind::Ghost, chrome, cx).disabled(self.highlight_busy).on_click(cx.listener(|this, _, _, cx| this.discuss_page(cx)))))
+                    .when(!previewing, |el| {
+                        let capturing = self.page_image.capture;
+                        el.child(action_button("paper-pdf-capture", self.t(if capturing { "paper.pdf.capture_cancel" } else { "paper.pdf.capture" }), ActionKind::Ghost, chrome, cx).disabled(self.highlight_busy).on_click(cx.listener(|this, _, _, cx| this.toggle_figure_capture(cx))))
+                    }),
             )
             .when_some(page_image, |el, canvas| el.child(canvas))
             .when_some(self.highlight_note.clone(), |el, note| el.child(div().text_color(chrome.palette.text_muted).child(note)))

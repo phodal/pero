@@ -837,6 +837,13 @@ pub(crate) fn parse_highlight_regions(bytes: &[u8]) -> Result<Vec<PdfRegion>, St
     Ok(regions)
 }
 
+pub(crate) fn figure_request(document_id: &str, file_digest: &str, page: u32, region: &PdfRegion, note: &str) -> Option<Vec<u8>> {
+    if !is_identity(document_id) || !is_identity(file_digest) || page < 1 || note.chars().count() > 4000 || pdf_region(&serde_json::json!({ "x": region.x, "y": region.y, "width": region.width, "height": region.height })).is_none() {
+        return None;
+    }
+    serde_json::to_vec(&serde_json::json!({ "documentId": document_id, "fileDigest": file_digest, "page": page, "kind": "figure", "quote": "", "note": note, "rects": [{ "x": region.x, "y": region.y, "width": region.width, "height": region.height }] })).ok()
+}
+
 pub(crate) fn highlight_request(document_id: &str, file_digest: &str, page: u32, quote: &str, regions: &[PdfRegion], note: &str) -> Option<Vec<u8>> {
     if !is_identity(document_id) || !is_identity(file_digest) || page < 1 || quote.is_empty() || quote.chars().count() > 4000 || note.chars().count() > 4000 || regions.is_empty() || regions.len() > 100 {
         return None;

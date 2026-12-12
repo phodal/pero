@@ -1,7 +1,9 @@
 //! A drag on the rendered page selects the glyphs between its two ends.
-//! Indices are character offsets in the extracted page text.
+//! Indices are character offsets in the extracted page text. A figure drag is one rectangle.
 
 use serde_json::Value;
+
+use super::model::PdfRegion;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct GlyphBox {
@@ -41,6 +43,19 @@ pub(crate) fn parse_page_glyphs(bytes: &[u8]) -> Result<Vec<GlyphBox>, String> {
         seen = true;
     }
     Ok(glyphs)
+}
+
+/// One page rectangle from a drag. A side shorter than one percent of the page is not a region.
+pub(crate) fn figure_region(from: (f64, f64), to: (f64, f64)) -> Option<PdfRegion> {
+    if ![from.0, from.1, to.0, to.1].into_iter().all(f64::is_finite) {
+        return None;
+    }
+    let left = from.0.clamp(0.0, 1.0);
+    let right = to.0.clamp(0.0, 1.0);
+    let top = from.1.clamp(0.0, 1.0);
+    let bottom = to.1.clamp(0.0, 1.0);
+    let region = PdfRegion { x: left.min(right), y: top.min(bottom), width: (left - right).abs(), height: (top - bottom).abs() };
+    (region.width >= 0.01 && region.height >= 0.01 && region.x + region.width <= 1.00001 && region.y + region.height <= 1.00001).then_some(region)
 }
 
 pub(crate) fn selection_range(glyphs: &[GlyphBox], from: (f64, f64), to: (f64, f64)) -> Option<(usize, usize)> {
@@ -114,5 +129,15 @@ mod tests {
         assert!(parse_page_glyphs(br#"{"chars":[{"start":2,"end":1,"x":0.1,"y":0.2,"width":0.05,"height":0.02}]}"#).is_err());
         assert!(parse_page_glyphs(br#"{"chars":[{"start":0,"end":1,"x":0.1,"y":0.2,"width":0,"height":0.02}]}"#).is_err());
         assert!(parse_page_glyphs(br#"{"chars":[{"start":0,"end":2,"x":0.1,"y":0.2,"width":0.05,"height":0.02},{"start":1,"end":3,"x":0.2,"y":0.2,"width":0.05,"height":0.02}]}"#).is_err());
+        let region = figure_region((0.75, 0.75), (0.25, 0.25)).unwrap();
+        assert_eq!(region, PdfRegion { x: 0.25, y: 0.25, width: 0.5, height: 0.5 });
+        assert_eq!(figure_region((-0.25, 1.5), (0.5, 0.25)).unwrap(), PdfRegion { x: 0.0, y: 0.25, width: 0.5, height: 0.75 });
+        assert!(figure_region((0.10, 0.10), (0.105, 0.50)).is_none());
+        let id = "ab".repeat(32);
+        let body: serde_json::Value = serde_json::from_slice(&super::super::model::figure_request(&id, &id, 2, &region, "").unwrap()).unwrap();
+        assert_eq!(body["kind"], "figure");
+        assert_eq!(body["quote"], "");
+        assert_eq!(body["rects"].as_array().map(Vec::len), Some(1));
+        assert!(super::super::model::figure_request("short", &id, 2, &region, "").is_none());
     }
 }
