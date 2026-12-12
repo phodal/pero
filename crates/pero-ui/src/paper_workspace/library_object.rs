@@ -1,5 +1,7 @@
 //! Publish the open paper on the host's research-library object.
-use super::super::app_object::{research_library_object, OpenLibrary};
+use gpui_kit::Context;
+
+use super::super::app_object::{library_invocation, library_observation, library_verification, research_library_object, LibraryCommand, OpenLibrary};
 use super::super::model::{shown_reading, ReadingView};
 use super::PaperWorkspace;
 
@@ -44,5 +46,29 @@ impl PaperWorkspace {
             figure: figure.as_ref(),
         });
         research_library_object(paper_count, report_count, revision, loading, open)
+    }
+
+    pub(crate) fn app_observation(&self) -> serde_json::Value {
+        library_observation(&self.app_object())
+    }
+
+    pub(crate) fn app_verify(&self, target: &str, key: &str, equals: &serde_json::Value) -> Result<serde_json::Value, String> {
+        library_verification(&self.app_object(), target, key, equals)
+    }
+
+    pub(crate) fn app_invoke(&mut self, target: &str, name: &str, params: &serde_json::Value, revision: u64, cx: &mut Context<Self>) -> Result<serde_json::Value, String> {
+        if target != "paper-agent" {
+            return Err(format!("Unknown App object {target}"));
+        }
+        match library_invocation(name, params, revision, self.object_revision)? {
+            LibraryCommand::Refresh => self.refresh(cx),
+            LibraryCommand::Open(id) => {
+                if !self.library.papers.iter().any(|paper| paper.id == id) {
+                    return Err("The paper is not in this library".into());
+                }
+                self.open_saved_paper(id, cx);
+            }
+        }
+        Ok(serde_json::json!({"verdict": "not-run", "result": serde_json::Value::Null}))
     }
 }

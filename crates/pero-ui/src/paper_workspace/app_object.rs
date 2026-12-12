@@ -40,6 +40,7 @@ pub(crate) fn research_library_object(paper_count: usize, report_count: usize, r
         "kind": "research-library",
         "label": object_label(paper.map(|paper| paper.title.as_str())),
         "revision": revision.max(1),
+        "commands": library_commands(),
         "state": {
             "paperCount": paper_count,
             "reportCount": report_count,
@@ -104,6 +105,90 @@ fn reading_location(open: &OpenLibrary<'_>) -> Option<Value> {
     }
 }
 
+pub(crate) enum LibraryCommand {
+    Refresh,
+    Open(String),
+}
+
+pub(crate) fn library_commands() -> Value {
+    json!([
+        {
+            "name": "open_paper",
+            "description": "Read an existing source snapshot from the library",
+            "parameters": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"], "additionalProperties": false}
+        },
+        {
+            "name": "refresh",
+            "description": "Refresh the persisted source library",
+            "parameters": {"type": "object", "properties": {}, "additionalProperties": false}
+        }
+    ])
+}
+
+pub(crate) fn library_invocation(name: &str, params: &Value, revision: u64, current: u64) -> Result<LibraryCommand, String> {
+    if revision != current {
+        return Err("The App object changed; observe it again before invoking an action".into());
+    }
+    match name {
+        "refresh" => {
+            object_params(params, &[])?;
+            Ok(LibraryCommand::Refresh)
+        }
+        "open_paper" => Ok(LibraryCommand::Open(string_param(params, "id")?)),
+        _ => Err(format!("Unknown App action paper-agent.{name}")),
+    }
+}
+
+pub(crate) fn library_observation(object: &Value) -> Value {
+    let revision = object.get("revision").and_then(Value::as_u64).unwrap_or(1);
+    let id = object.get("id").and_then(Value::as_str).unwrap_or("paper-agent");
+    json!({
+        "revision": revision,
+        "objects": [object],
+        "dom": [],
+        "text": "",
+        "domTruncated": false,
+        "textTruncated": false,
+        "revisions": {"semantic": revision, "objects": {id: revision}, "snapshot": revision},
+    })
+}
+
+pub(crate) fn library_verification(object: &Value, target: &str, key: &str, equals: &Value) -> Result<Value, String> {
+    if object.get("id").and_then(Value::as_str) != Some(target) {
+        return Err(format!("Unknown App object {target}"));
+    }
+    let state = object.get("state").and_then(Value::as_object);
+    let found = state.is_some_and(|state| state.contains_key(key));
+    let actual = state.and_then(|state| state.get(key)).cloned().unwrap_or(Value::Null);
+    Ok(json!({"verdict": if found && &actual == equals { "pass" } else { "fail" }, "actual": actual, "found": found}))
+}
+
+fn object_params(params: &Value, allowed: &[&str]) -> Result<(), String> {
+    let Some(object) = params.as_object() else {
+        return Err("params must be an object".into());
+    };
+    for key in object.keys() {
+        if !allowed.contains(&key.as_str()) {
+            return Err(format!("params.{key} is not declared"));
+        }
+    }
+    Ok(())
+}
+
+fn string_param(params: &Value, key: &str) -> Result<String, String> {
+    object_params(params, &[key])?;
+    let Some(value) = params.get(key) else {
+        return Err(format!("params.{key} is required"));
+    };
+    let Some(text) = value.as_str() else {
+        return Err(format!("params.{key} must be a string of 0–65536 characters"));
+    };
+    if text.chars().count() > 65536 {
+        return Err(format!("params.{key} must be a string of 0–65536 characters"));
+    }
+    Ok(text.to_string())
+}
+
 fn located_figure(open: &OpenLibrary<'_>) -> Option<Value> {
     let figure = open.figure?;
     let page = reading_location(open)?;
@@ -153,6 +238,8 @@ mod tests {
         assert_eq!(object["state"]["selected"], json!([]));
         assert_eq!(object["state"]["figure"], Value::Null);
         assert_eq!(object["state"]["acceptance"], "unverified");
+        assert_eq!(object["commands"][0]["name"], "open_paper");
+        assert_eq!(object["commands"][1]["name"], "refresh");
         assert_eq!(object["state"]["research"]["prepare"], "prepare-research");
         assert!(object["state"]["research"]["guidance"].as_str().unwrap().contains("prepare-research"));
     }
@@ -211,5 +298,18 @@ mod tests {
         assert_eq!(hidden["state"]["readingLocation"]["representation"], "pdf");
         assert_eq!(hidden["state"]["figure"], Value::Null);
         assert!(hidden["state"]["readingLocation"].get("texPreviewId").is_none());
+        assert!(library_invocation("open_paper", &json!({"id": "a".repeat(64)}), 3, 4).is_err());
+        let opened = library_invocation("open_paper", &json!({"id": "a".repeat(64)}), 4, 4).unwrap();
+        assert!(matches!(opened, LibraryCommand::Open(id) if id == "a".repeat(64)));
+        assert!(library_invocation("open_paper", &json!({"id": 1}), 4, 4).is_err());
+        assert!(library_invocation("refresh", &json!({}), 4, 4).is_ok());
+        assert!(library_invocation("refresh", &json!({"id": "a"}), 4, 4).is_err());
+        assert!(library_invocation("other", &json!({}), 4, 4).is_err());
+        let observed = library_observation(&object);
+        assert_eq!(observed["revisions"]["objects"]["paper-agent"], 4);
+        let check = library_verification(&object, "paper-agent", "readingId", &Value::String(paper.id.clone())).unwrap();
+        assert_eq!(check["verdict"], "pass");
+        let missing = library_verification(&object, "paper-agent", "absent", &Value::Null).unwrap();
+        assert_eq!(missing["found"], false);
     }
 }

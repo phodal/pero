@@ -527,6 +527,33 @@ impl Workbench {
                             view.view.update(cx,|view,cx|{view.pending.insert(id.clone());view.send(json!({"type":"pero:app-use:request","id":id,"request":input["request"]}),cx);});
                             Ok(None)
                         }
+                        Some("observe" | "verify" | "invoke") if view.view.read(cx).paper_entity().is_some() => {
+                            anyhow::ensure!(input["request"]["instance"]==format!("{:?}",view.view.entity_id()),"App instance changed");
+                            let paper = view.view.read(cx).paper_entity().expect("paper");
+                            let request = &input["request"];
+                            match request["action"].as_str() {
+                                Some("observe") => Ok(Some(paper.read(cx).app_observation())),
+                                Some("verify") => {
+                                    let target = request["target"].as_str().unwrap_or("");
+                                    let key = request["key"].as_str().unwrap_or("");
+                                    if target.is_empty() || key.is_empty() || key.len() > 128 {
+                                        anyhow::bail!("Verification needs a target and state key");
+                                    }
+                                    paper.read(cx).app_verify(target, key, &request["equals"]).map_err(anyhow::Error::msg).map(Some)
+                                }
+                                Some("invoke") => {
+                                    let target = request["target"].as_str().unwrap_or("");
+                                    let name = request["name"].as_str().unwrap_or("");
+                                    let params = request.get("params").cloned().unwrap_or_else(|| json!({}));
+                                    let revision = request.get("revision").and_then(Value::as_u64).or_else(|| request["expectedRevisions"]["objects"].get(target).and_then(Value::as_u64));
+                                    if target.is_empty() || name.is_empty() || !params.is_object() || revision.is_none() {
+                                        anyhow::bail!("Invocation needs an object, action, parameters and observed revision");
+                                    }
+                                    paper.update(cx, |paper, cx| paper.app_invoke(target, name, &params, revision.unwrap_or(0), cx)).map_err(anyhow::Error::msg).map(Some)
+                                }
+                                _ => anyhow::bail!("Native App UI operation is unavailable"),
+                            }
+                        }
                         _=>anyhow::bail!("Native App UI operation is unavailable"),
                     }
                 }
