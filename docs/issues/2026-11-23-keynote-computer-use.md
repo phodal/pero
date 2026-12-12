@@ -279,3 +279,11 @@ received one prompt with the question, the selected label and the cropped
 PNG. The response appeared beside the selection. The arrow regression checks
 the control hit area independently of the Enter shortcut. A real keyboard
 and IME session still needs acceptance.
+
+### 2026-12-12 · Large lists and unreadable descendants
+
+Notes exposed 605 rows. The 512-child read and per-node action queries exhausted
+the scan before the full window could be checked. Reminders reported one child
+of an AXUnknown row view but failed both AXChildren and the ranged read. Neither
+failure is evidence of denied screen recording. Preserve secure-field checks
+even when only a small visible subset can be made actionable.

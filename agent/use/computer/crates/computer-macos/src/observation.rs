@@ -6,7 +6,7 @@ use pero_contracts::{computer_runtime::ComputerCaptureStatus, computer_use::*};
 use point_computer_core::types::Frame;
 use point_computer_macos::ffi::{self, CfRef};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     hash::{Hash, Hasher},
     num::NonZeroU32,
     time::{Duration, Instant},
@@ -47,6 +47,7 @@ impl ElementIds {
 }
 
 const NATIVE_MAX_NODES: usize = 4096;
+const SCAN_MAX_NODES: usize = 16_384;
 const NATIVE_MAX_DEPTH: u16 = 64;
 
 #[derive(Default)]
@@ -55,7 +56,11 @@ struct AxScan {
     secure: bool,
 }
 impl AxScan {
-    fn inspect_role(&mut self, role: &str, subrole: Result<Option<String>, ffi::AxReadError>) -> Option<bool> {
+    fn inspect_role(
+        &mut self,
+        role: &str,
+        subrole: Result<Option<String>, ffi::AxReadError>,
+    ) -> Option<bool> {
         // Calendar advertises AXSubrole but returns kAXErrorFailure on some
         // buttons and groups. Neither role is a text field. Still visit every
         // descendant, including any secure field nested in a group.
@@ -63,14 +68,17 @@ impl AxScan {
             self.incomplete = true;
             return None;
         }
-        let secure = role.contains("Secure") || match subrole {
-            Ok(value) => value.as_deref() == Some("AXSecureTextField"),
-            Err(ffi::AxReadError::Native(-25200)) if matches!(role, "AXButton" | "AXGroup") => false,
-            Err(_) => {
-                self.incomplete = true;
-                return None;
-            }
-        };
+        let secure = role.contains("Secure")
+            || match subrole {
+                Ok(value) => value.as_deref() == Some("AXSecureTextField"),
+                Err(ffi::AxReadError::Native(-25200)) if matches!(role, "AXButton" | "AXGroup") => {
+                    false
+                }
+                Err(_) => {
+                    self.incomplete = true;
+                    return None;
+                }
+            };
         self.secure |= secure;
         Some(secure)
     }
@@ -88,6 +96,48 @@ impl AxScan {
             Ok(None) => {}
             Err(_) => self.incomplete = true,
         }
+    }
+
+    // Large tables can have thousands of non-visible controls. They must
+    // still be checked for secure input but do not need actions or text.
+    fn branch(&mut self, node: &CfRef) -> Option<Vec<CfRef>> {
+        use std::ffi::{CStr, c_void};
+        unsafe extern "C" {
+            fn pero_ax_branch(
+                node: *const c_void,
+                role: *mut i8,
+                subrole: *mut i8,
+                children: *mut *mut c_void,
+                capacity: usize,
+                count: *mut usize,
+            ) -> bool;
+        }
+        let mut role = [0; 128];
+        let mut subrole = [0; 128];
+        let mut items = [std::ptr::null_mut(); 64];
+        let mut count = 0;
+        // The bridge returns a bounded list of retained AX references on success.
+        if !unsafe {
+            pero_ax_branch(
+                node.as_ptr(),
+                role.as_mut_ptr(),
+                subrole.as_mut_ptr(),
+                items.as_mut_ptr(),
+                items.len(),
+                &mut count,
+            )
+        } {
+            return None;
+        }
+        let role = unsafe { CStr::from_ptr(role.as_ptr()) }.to_string_lossy();
+        let subrole = unsafe { CStr::from_ptr(subrole.as_ptr()) }.to_string_lossy();
+        self.inspect_role(&role, Ok(Some(subrole.into_owned())));
+        Some(
+            items[..count]
+                .iter()
+                .map(|ptr| unsafe { CfRef::from_created(*ptr).expect("checked AX child") })
+                .collect(),
+        )
     }
 
     fn capture_block(&self) -> Option<ComputerCaptureStatus> {
@@ -321,7 +371,10 @@ pub fn observe(
         text_remaining -= clipped.chars().count();
         clipped
     };
-    let mut stack = vec![(root, 0u16)];
+    let mut stack = vec![(root, 0u16, false)];
+    let mut deferred = Vec::new();
+    let mut checked = HashSet::new();
+    let mut unprojected = HashSet::new();
     let previous = ids
         .windows
         .entry((window.pid, window.window_id))
@@ -330,23 +383,37 @@ pub fn observe(
     let mut controls: Vec<Control> = Vec::new();
     let mut scan = AxScan::default();
     let start = Instant::now();
-    while let Some((element, depth)) = stack.pop() {
+    while let Some((element, depth, hidden)) = stack.pop().or_else(|| deferred.pop()) {
         let identity = ElementIdentity(element.retain());
-        if seen.contains_key(&identity) {
+        if seen.contains_key(&identity) || checked.contains(&identity) {
             continue;
         }
-        if controls.len() >= NATIVE_MAX_NODES || start.elapsed() > Duration::from_secs(10) {
+        if controls.len() >= NATIVE_MAX_NODES
+            || checked.len() >= SCAN_MAX_NODES
+            || start.elapsed() > Duration::from_secs(10)
+        {
             scan.incomplete = true;
             break;
         }
         ffi::ax_set_messaging_timeout(&element);
+        if hidden && let Some(children) = scan.branch(&element) {
+            checked.insert(identity);
+            if depth >= NATIVE_MAX_DEPTH && !children.is_empty() {
+                scan.incomplete = true;
+            } else {
+                stack.extend(children.into_iter().map(|child| (child, depth + 1, true)));
+            }
+            continue;
+        }
         let role = ffi::ax_optional_string(&element, "AXRole");
         let subrole = ffi::ax_optional_string(&element, "AXSubrole");
         let Ok(Some(role)) = role else {
             scan.incomplete = true;
             continue;
         };
-        let Some(secure) = scan.inspect_role(&role, subrole) else { continue };
+        let Some(secure) = scan.inspect_role(&role, subrole) else {
+            continue;
+        };
         let control_id = previous.get(&identity).copied().unwrap_or_else(|| {
             ids.next += 1;
             ControlId(ids.next)
@@ -426,13 +493,45 @@ pub fn observe(
         } else {
             &["AXChildren", "AXVisibleChildren", "AXRows"]
         };
+        let table = matches!(role.as_str(), "AXTable" | "AXOutline");
         for attr in attrs {
-            scan.add_children(ffi::ax_element_list(&element, attr, 512), &mut children);
+            let read = ffi::ax_element_list(
+                &element,
+                attr,
+                if table || role == "AXColumn" {
+                    NATIVE_MAX_NODES
+                } else {
+                    512
+                },
+            );
+            if *attr == "AXRows"
+                && table
+                && let Ok(Some(rows)) = &read
+                && rows.elements.len() > 128
+                && let Ok(Some(visible)) =
+                    ffi::ax_element_list(&element, "AXVisibleRows", NATIVE_MAX_NODES)
+                && visible.complete
+                && !visible.elements.is_empty()
+            {
+                unprojected.extend(rows.elements.iter().map(|r| ElementIdentity(r.retain())));
+                for row in visible.elements {
+                    unprojected.remove(&ElementIdentity(row));
+                }
+            }
+            scan.add_children(read, &mut children);
         }
         if depth >= NATIVE_MAX_DEPTH && !children.is_empty() {
             scan.incomplete = true;
         } else {
-            stack.extend(children.into_iter().rev().map(|child| (child, depth + 1)));
+            for child in children.into_iter().rev() {
+                if (role == "AXColumn" && !unprojected.is_empty())
+                    || unprojected.contains(&ElementIdentity(child.retain()))
+                {
+                    deferred.push((child, depth + 1, true));
+                } else {
+                    stack.push((child, depth + 1, hidden));
+                }
+            }
         }
         controls.push(Control {
             handle: element,
@@ -499,7 +598,7 @@ pub fn observe(
         elements,
         bounds: bounds.map(bridge::bounds),
         image,
-        truncated: scan.incomplete || projection_truncated,
+        truncated: scan.incomplete || !checked.is_empty() || projection_truncated,
         source: snapshot,
     })
 }
@@ -514,7 +613,11 @@ mod tests {
         for (role, code, expected) in [
             ("AXGroup", -25200, None),
             ("AXButton", -25200, None),
-            ("AXButton", ffi::AX_ERR_CANNOT_COMPLETE, Some(IncompleteScan)),
+            (
+                "AXButton",
+                ffi::AX_ERR_CANNOT_COMPLETE,
+                Some(IncompleteScan),
+            ),
             ("AXTextField", -25200, Some(IncompleteScan)),
             ("AXSecureTextField", -25200, Some(SecureContent)),
         ] {

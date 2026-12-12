@@ -2,6 +2,7 @@ use std::{env, path::PathBuf, process::Command};
 
 fn main() {
     println!("cargo:rerun-if-changed=capture.m");
+    println!("cargo:rerun-if-changed=scan.m");
     println!("cargo:rerun-if-changed=applications.m");
     println!("cargo:rerun-if-changed=pasteboard.m");
     println!("cargo:rerun-if-changed=cursor.m");
@@ -14,7 +15,7 @@ fn main() {
         "x86_64" => "x86_64",
         _ => panic!("Unsupported macOS architecture"),
     };
-    for name in ["capture", "applications", "pasteboard", "cursor"] {
+    for name in ["scan", "capture", "applications", "pasteboard", "cursor"] {
         assert!(
             Command::new("xcrun")
                 .args([
@@ -41,6 +42,7 @@ fn main() {
             .arg("crs")
             .arg(output.join("libpero_capture.a"))
             .arg(output.join("capture.o"))
+            .arg(output.join("scan.o"))
             .arg(output.join("applications.o"))
             .arg(output.join("pasteboard.o"))
             .arg(output.join("cursor.o"))
