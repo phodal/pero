@@ -936,7 +936,7 @@ impl PaperWorkspace {
     pub(super) fn locate_compiled_line(&mut self, member_id: String, line: u32, cx: &mut Context<Self>) {
         if self.tex_busy { return; }
         let Some(nav) = self.tex_nav.clone() else { return; };
-        if self.bundle.as_ref().is_none_or(|bundle| bundle.id != nav.bundle_id) { return; }
+        if self.bundle.as_ref().is_some_and(|bundle| bundle.id != nav.bundle_id) { return; }
         let Some(path) = tex_locate_path(&nav.preview_id) else { return; };
         let Some(body) = tex_line_request(&member_id, line) else { return; };
         self.tex_busy = true;
@@ -953,8 +953,8 @@ impl PaperWorkspace {
                 let unmapped = this.t("paper.tex.unmapped").to_string();
                 match located {
                     Ok(location) if location.page >= 1 => this.open_compiled_page(paper_id, location.page, cx),
-                    Ok(_) => { if let Some(open) = this.bundle.as_mut() { open.files_error = Some(unmapped); } cx.notify(); }
-                    Err(error) => { if let Some(open) = this.bundle.as_mut() { open.files_error = Some(error); } cx.notify(); }
+                    Ok(_) => { if let Some(open) = this.bundle.as_mut() { open.files_error = Some(unmapped.clone()); } this.tex_note = Some(unmapped); cx.notify(); }
+                    Err(error) => { if let Some(open) = this.bundle.as_mut() { open.files_error = Some(error.clone()); } this.tex_note = Some(error); cx.notify(); }
                 }
             });
         }).detach();

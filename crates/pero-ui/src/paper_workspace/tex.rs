@@ -1,11 +1,13 @@
 //! Saved TeX source files and an already compiled preview.
-use super::super::model::{highlight_locate_request, is_identity, parse_highlight_regions, parse_tex, parse_tex_job, parse_tex_location, pdf_download_request, saved_pdf_version, source_file_blocked, source_file_kind_key, source_file_readable, source_file_trailing, source_line_marked, source_pixel_size, source_structure_notes, source_window_lines, tex_compile_request, tex_job_path, tex_locate_path, tex_path, tex_point_request, ReadingView, SourceFile, SourceFileKind, SourcePage, SourceStructure, TexJobStatus, TexOverview};
+use super::super::model::{highlight_locate_request, is_identity, parse_highlight_regions, parse_source_page, parse_tex, parse_tex_job, parse_tex_location, pdf_download_request, saved_pdf_version, source_file_blocked, source_file_kind_key, source_file_readable, source_file_trailing, source_line_marked, source_pixel_size, source_read_request, source_structure_notes, source_window_lines, tex_compile_request, tex_job_path, tex_locate_path, tex_path, tex_point_request, ReadingView, SourceFile, SourceFileKind, SourcePage, SourceStructure, TexJobStatus, TexOverview};
 
 #[derive(Clone)]
 pub(super) struct TexNav {
     pub(super) paper_id: String,
     pub(super) bundle_id: String,
     pub(super) preview_id: String,
+    pub(super) source: Option<SourcePage>,
+    pub(super) line: u32,
 }
 use super::PaperWorkspace;
 use gpui_kit::{component::Disableable, prelude::*, *};
@@ -34,7 +36,8 @@ impl PaperWorkspace {
                 if let Ok(tex) = loaded {
                     let preview_id = tex.preview.as_ref().map(|preview| preview.id.clone()).unwrap_or_default();
                     if tex.navigable && tex_locate_path(&preview_id).is_some() {
-                        this.tex_nav = Some(TexNav { paper_id: paper_id.clone(), bundle_id: tex.bundle_id.clone(), preview_id });
+                        let kept = this.tex_nav.as_ref().filter(|nav| nav.preview_id == preview_id).map(|nav| (nav.source.clone(), nav.line));
+                        this.tex_nav = Some(TexNav { paper_id: paper_id.clone(), bundle_id: tex.bundle_id.clone(), preview_id, source: kept.as_ref().and_then(|(source, _)| source.clone()), line: kept.as_ref().map(|(_, line)| *line).unwrap_or(0) });
                     } else if this.tex_nav.as_ref().is_some_and(|nav| nav.paper_id == paper_id) {
                         this.tex_nav = None;
                     }
@@ -51,6 +54,7 @@ impl PaperWorkspace {
     }
 
     pub(super) fn tex_bar(&self, tex: &TexOverview, previewing: bool, cx: &mut Context<Self>) -> AnyElement {
+        let located = self.tex_nav.as_ref().and_then(|nav| nav.source.clone()).map(|page| self.preview_source(&page, cx));
         let chrome = Chrome::from_app(cx);
         let files = tex.entries.iter().map(|entry| entry.path.as_str()).filter(|path| !path.is_empty()).collect::<Vec<_>>().join(", ");
         let choices: Vec<(String, String)> = tex.entries.iter().filter(|entry| !entry.id.is_empty()).map(|entry| (entry.id.clone(), entry.path.clone())).collect();
@@ -97,6 +101,7 @@ impl PaperWorkspace {
             .when_some(self.tex_note.clone(), |el, note| el.child(div().text_color(chrome.palette.text_muted).child(note)))
             .when(self.tex_failed && tex.preview.is_some(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.tex.retained"))))
             .when_some(self.tex_log.clone(), |el, log| el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(log)))
+            .when_some(located, |el, source| el.child(source))
             .when(previewing && tex.navigable, |el| {
                 let preview_id = tex.preview.as_ref().map(|preview| preview.id.clone()).unwrap_or_default();
                 let page = self.reading.as_ref().map(|reading| reading.pdf_page).unwrap_or(1);
@@ -195,6 +200,10 @@ impl PaperWorkspace {
         self.tex_note = None;
         self.tex_log = None;
         self.tex_failed = false;
+        if let Some(nav) = self.tex_nav.as_mut() {
+            nav.source = None;
+            nav.line = 0;
+        }
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let located = cx.background_executor().spawn(async move {
@@ -207,7 +216,8 @@ impl PaperWorkspace {
                     Ok(location) => {
                         this.tex_note = Some(if location.path.is_empty() { location.line.to_string() } else { format!("{}:{}", location.path, location.line) });
                         let same_bundle = this.tex_nav.as_ref().is_some_and(|nav| this.bundle.as_ref().is_some_and(|bundle| bundle.id == nav.bundle_id));
-                        if same_bundle { this.show_source_line(location.member_id, location.line, cx); }
+                        if same_bundle { this.show_source_line(location.member_id.clone(), location.line, cx); }
+                        this.load_preview_source(location.member_id, location.line, cx);
                     }
                     Err(error) => this.tex_note = Some(error),
                 }
@@ -216,7 +226,65 @@ impl PaperWorkspace {
         }).detach();
     }
 
+    fn load_preview_source(&mut self, member_id: String, line: u32, cx: &mut Context<Self>) {
+        let Some(preview_id) = self.tex_nav.as_ref().map(|nav| nav.preview_id.clone()) else { return };
+        let Some(tex) = self.reading.as_ref().and_then(|reading| reading.tex.clone()) else { return };
+        let Some(body) = source_read_request(&tex.bundle_id, &tex.resource_id, &member_id, line) else { return };
+        self.tex_busy = true;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "POST", "/api/research/source-read", body).map_err(|error| error.to_string())?;
+                parse_source_page(&bytes)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                this.tex_busy = false;
+                if this.tex_nav.as_ref().is_none_or(|nav| nav.preview_id != preview_id) {
+                    cx.notify();
+                    return;
+                }
+                match loaded {
+                    Ok(page) => {
+                        if let Some(nav) = this.tex_nav.as_mut() {
+                            nav.line = line;
+                            nav.source = Some(page);
+                        }
+                    }
+                    Err(error) => this.tex_note = Some(error),
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    fn preview_source(&self, page: &SourcePage, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let mark = self.tex_nav.as_ref().filter(|nav| nav.line >= 1).map(|nav| (page.member_id.as_str(), nav.line));
+        let mut rows = Vec::new();
+        for (number, text) in source_window_lines(&page.content, page.start_line) {
+            let member_id = page.member_id.clone();
+            let marked = source_line_marked(&page.member_id, number, mark);
+            let label = self.t("paper.texfile.preview_line").replace("{line}", &number.to_string());
+            rows.push(div().flex().gap(chrome.geo(SPACE_8)).child(action_button(("paper-tex-preview-line", number as usize), number.to_string(), ActionKind::Ghost, chrome, cx).tooltip(label).disabled(self.tex_busy).on_click(cx.listener(move |this, _, _, cx| this.locate_compiled_line(member_id.clone(), number, cx)))).child(div().whitespace_normal().when(marked, |line| line.bg(chrome.palette.accent_soft).px(chrome.geo(SPACE_8))).child(text)).into_any_element());
+        }
+        let member_id = page.member_id.clone();
+        let next = page.next_line;
+        div().flex().flex_col().gap(chrome.geo(SPACE_8)).child(div().child(page.path.clone())).children(rows).child(action_button("paper-tex-preview-start", self.t("paper.texfile.start"), ActionKind::Ghost, chrome, cx).disabled(self.tex_busy || page.start_line <= 1).on_click(cx.listener(move |this, _, _, cx| this.load_preview_source(member_id.clone(), 1, cx)))).when_some(next, |el, next| {
+            let member_id = page.member_id.clone();
+            el.child(action_button("paper-tex-preview-next", self.t("paper.texfile.next"), ActionKind::Ghost, chrome, cx).disabled(self.tex_busy).on_click(cx.listener(move |this, _, _, cx| this.load_preview_source(member_id.clone(), next, cx))))
+        }).into_any_element()
+    }
+
     pub(super) fn open_compiled_page(&mut self, paper_id: String, page: u32, cx: &mut Context<Self>) {
+        if self.reading.as_ref().is_some_and(|reading| reading.id == paper_id && reading.record.is_some()) {
+            if let Some(reading) = self.reading.as_mut() {
+                reading.pdf_page = page.max(1);
+                reading.tex_preview = true;
+                reading.view = Some(ReadingView::Tex);
+            }
+            cx.notify();
+            return;
+        }
         let bundle = self.bundle.clone();
         self.open_saved_paper(paper_id, cx);
         self.bundle = bundle;
