@@ -1889,6 +1889,8 @@
   "paper.numeric.unknown": "Unknown",
   "paper.numeric.saved": "Saved candidates",
   "paper.numeric.reload": "Reload records",
+  "paper.numeric.review_note": "Check the value, metric, condition, series, statistic and unit against the source. Review cannot bypass missing units or unconfirmed scale.",
+  "paper.numeric.frozen_note": "A reference is a reviewed local observation, not scientific acceptance. Earlier revisions are retained.",
   "paper.numeric.mixed": "Text and image",
   "paper.numeric.native": "Native text",
   "paper.numeric.ocr": "OCR text",

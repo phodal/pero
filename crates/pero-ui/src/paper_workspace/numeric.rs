@@ -327,6 +327,7 @@ impl PaperWorkspace {
             .flex_col()
             .gap(chrome.geo(SPACE_8))
             .child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(self.t("paper.numeric.confirm")))
+            .child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.review_note").to_string()))
             .child(segmented_option("paper-numeric-trend", self.t("paper.numeric.trend_review"), trend, chrome, cx).disabled(busy).on_click(cx.listener(
                 |this, _, _, cx| {
                     this.values.trend = !this.values.trend;

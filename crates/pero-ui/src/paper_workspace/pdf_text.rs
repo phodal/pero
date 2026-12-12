@@ -561,6 +561,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
                 el.child(action_button(SharedString::from(format!("paper-numeric-extract-{id}")), self.t("paper.numeric.extract"), ActionKind::Ghost, chrome, cx).disabled(busy).on_click(cx.listener(move |this, _, _, cx| this.extract_numeric(id.clone(), cx))))
             })
             .when_some(candidate, |el, candidate| el.child(candidate))
+            .when(report_id.is_some(), |el| el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.frozen_note").to_string())))
             .when_some(freeze_id, |el, assessment_id| {
                 el.child(action_button(SharedString::from(format!("paper-numeric-freeze-{assessment_id}")), self.t("paper.numeric.freeze"), ActionKind::Primary, chrome, cx).disabled(busy).on_click(cx.listener(move |this, _, _, cx| this.freeze_numeric(assessment_id.clone(), cx))))
             })
