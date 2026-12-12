@@ -4,6 +4,8 @@ mod literature;
 mod inspector;
 #[path = "research.rs"]
 mod research;
+#[path = "report_answers.rs"]
+mod report_answers;
 #[path = "pdf_text.rs"]
 mod pdf_text;
 #[path = "pdf_canvas.rs"]

@@ -41,6 +41,17 @@ pub(super) struct OpenRecord {
     pub gaps: Vec<String>,
     pub discussed: Option<DiscussedContext>,
     pub open_details: Vec<String>,
+    pub answers: Vec<SavedAnswer>,
+    pub answers_pending: bool,
+    pub answers_error: Option<String>,
+    pub answer_findings: Vec<(String, usize)>,
+    pub edit_report: Option<String>,
+}
+
+#[derive(Clone)]
+pub(super) struct SavedAnswer {
+    pub report: ReportView,
+    pub revisions: Vec<ReportRevision>,
 }
 
 #[derive(Clone)]
@@ -259,7 +270,7 @@ impl PaperWorkspace {
         let generation = self.record_generation;
         self.matrix_busy = false;
         self.matrix_note = None;
-        self.record = Some(OpenRecord { title, generation, error: None, report: None, study: None, question: None, export_note: None, corrected: None, revisions: Vec::new(), edit: None, passages: Vec::new(), finding: None, gaps: Vec::new(), discussed: None, open_details: Vec::new() });
+        self.record = Some(OpenRecord { title, generation, error: None, report: None, study: None, question: None, export_note: None, corrected: None, revisions: Vec::new(), edit: None, passages: Vec::new(), finding: None, gaps: Vec::new(), discussed: None, open_details: Vec::new(), answers: Vec::new(), answers_pending: false, answers_error: None, answer_findings: Vec::new(), edit_report: None });
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx
@@ -276,6 +287,7 @@ impl PaperWorkspace {
             let _ = this.update(cx, |this, cx| {
                 let mut matrix_id = None;
                 let mut intent_id = None;
+                let mut answer_ids = None;
                 {
                     let Some(record) = this.record.as_mut() else { return };
                     if record.generation != generation { return; }
@@ -283,6 +295,7 @@ impl PaperWorkspace {
                         Ok((report, study)) => {
                             matrix_id = report.as_ref().filter(|report| report.matrix.is_some()).map(|report| report.id.clone());
                             intent_id = report.as_ref().map(|report| report.intent_id.clone()).filter(|id| intent_path(id).is_some());
+                            answer_ids = report.as_ref().map(|report| (report.intent_id.clone(), report.id.clone()));
                             record.report = report;
                             record.study = study;
                             record.error = None;
@@ -292,6 +305,7 @@ impl PaperWorkspace {
                 }
                 if let Some(id) = matrix_id { this.load_report_matrix(id, generation, cx); }
                 if let Some(id) = intent_id { this.load_report_passages(id, generation, cx); }
+                if let Some((intent, id)) = answer_ids { this.load_answers(intent, id, generation, cx); }
                 cx.notify();
             });
         })
@@ -357,7 +371,7 @@ impl PaperWorkspace {
         self.record_generation += 1;
         let title = question.question.clone();
         let intent_id = question.id.clone();
-        self.record = Some(OpenRecord { title, generation: self.record_generation, error: None, report: None, study: None, question: Some(question), export_note: None, corrected: None, revisions: Vec::new(), edit: None, passages: Vec::new(), finding: None, gaps: Vec::new(), discussed: None, open_details: Vec::new() });
+        self.record = Some(OpenRecord { title, generation: self.record_generation, error: None, report: None, study: None, question: Some(question), export_note: None, corrected: None, revisions: Vec::new(), edit: None, passages: Vec::new(), finding: None, gaps: Vec::new(), discussed: None, open_details: Vec::new(), answers: Vec::new(), answers_pending: false, answers_error: None, answer_findings: Vec::new(), edit_report: None });
         self.load_report_passages(intent_id, self.record_generation, cx);
         cx.notify();
     }
@@ -434,7 +448,7 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
-    fn experiment_block(&self, index: usize, experiment: &ReportExperiment, intent_id: &str, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn experiment_block(&self, index: usize, experiment: &ReportExperiment, intent_id: &str, cx: &mut Context<Self>) -> AnyElement {
         let cites = self.citation_bar(index, &experiment.paper_ids, &experiment.quotes, intent_id, cx);
         let commands = (!experiment.commands.is_empty()).then(|| self.experiment_detail(index * 16, format!("experiment-{index}-commands"), self.t("paper.report.commands").to_string(), experiment.commands.join("\n"), cx));
         let files: Vec<AnyElement> = experiment.files.iter().enumerate().map(|(file_index, file)| self.experiment_detail(index * 16 + 1 + file_index, format!("experiment-{index}-file-{file_index}"), file.path.clone(), file.content.clone(), cx)).collect();
@@ -519,7 +533,7 @@ impl PaperWorkspace {
         let revisions = self.record.as_ref().map(|record| record.revisions.clone()).unwrap_or_default();
         let report_id = report.id.clone();
         let intent_id = report.intent_id.clone();
-        let matrix = self.record.as_ref().and_then(|record| record.corrected.clone()).or_else(|| report.matrix.clone()).map(|matrix| self.report_matrix(&report_id, &intent_id, &matrix, &revisions, cx));
+        let matrix = self.record.as_ref().and_then(|record| record.corrected.clone()).or_else(|| report.matrix.clone()).map(|matrix| self.report_matrix(&report_id, &intent_id, &matrix, &revisions, 0, cx));
         let chosen = super::super::report_text::visible_section(report.pages, report.sections.len(), self.record.as_ref().and_then(|record| record.finding));
         let headings: Vec<String> = report.sections.iter().map(|section| section.heading.clone()).collect();
         let filter = (report.pages && report.sections.len() > 1).then(|| self.finding_filter(&headings, chosen, cx));
@@ -529,18 +543,13 @@ impl PaperWorkspace {
         let gaps = self.record.as_ref().filter(|record| record.study.is_none()).map(|record| record.gaps.clone()).unwrap_or_default();
         let discussed = self.record.as_ref().filter(|record| record.question.is_none()).and_then(|_| self.discussed_button(cx));
         let saved_question = self.record.as_ref().filter(|record| record.study.is_none()).and_then(|_| self.library.questions.iter().find(|question| question.id == report.intent_id).cloned());
-        let siblings = saved_question.as_ref().map(|_| super::super::model::reports_for_intent(&self.library.reports, &report.intent_id, &report.id)).unwrap_or_default();
+        let answers = self.sibling_answers(cx);
         let chrome = Chrome::from_app(cx);
         div()
             .flex()
             .flex_col()
             .gap(chrome.geo(SPACE_16))
             .when_some(saved_question, |el, question| el.child(div().text_size(chrome.text(TYPE_HEADING)).whitespace_normal().child(question.question)).child(action_button("paper-report-continue", self.t("paper.question.continue"), ActionKind::Primary, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.continue_question(cx)))))
-            .when(!siblings.is_empty(), |el| el.child(div().flex().flex_wrap().gap(chrome.geo(SPACE_8)).children(siblings.into_iter().enumerate().map(|(index, sibling)| {
-                let id = sibling.id.clone();
-                let title = sibling.title.clone();
-                action_button(("paper-report-sibling", index), title.clone(), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.open_report(id.clone(), title.clone(), cx)))
-            }))))
             .child(div().text_size(chrome.text(TYPE_HEADING)).whitespace_normal().child(report.title.clone()))
             .child(div().text_color(chrome.palette.text_muted).child(self.t("paper.report.unverified")))
             .when_some(discussed, |el, discussed| el.child(discussed))
@@ -561,6 +570,7 @@ impl PaperWorkspace {
             .when_some(limitations, |el, limitations| el.child(limitations))
             .when(!gaps.is_empty(), |el| el.child(self.text_block(self.t("paper.study.gaps"), &gaps.join("\n"), chrome)))
             .when(report.sections.is_empty() && report.matrix.is_none() && report.experiments.is_empty(), |el| el.child(empty_state(self.t("paper.report.empty"), None, chrome)))
+            .children(answers)
             .into_any_element()
     }
 
@@ -605,7 +615,7 @@ impl PaperWorkspace {
         }).detach();
     }
 
-    fn edit_report_cell(&mut self, paper_id: String, column_id: String, value: String, quotes: Vec<String>, passages: Vec<String>, status: ReportCellStatus, window: &mut Window, cx: &mut Context<Self>) {
+    fn edit_report_cell(&mut self, report_id: String, paper_id: String, column_id: String, value: String, quotes: Vec<String>, passages: Vec<String>, status: ReportCellStatus, window: &mut Window, cx: &mut Context<Self>) {
         let first = quotes.first().cloned().unwrap_or_default();
         let second = quotes.get(1).cloned().unwrap_or_default();
         self.matrix_value.update(cx, |state, cx| state.set_value(value, window, cx));
@@ -615,6 +625,7 @@ impl PaperWorkspace {
         let mut chosen = [String::new(), String::new()];
         for (index, id) in passages.into_iter().take(2).enumerate() { chosen[index] = id; }
         if let Some(record) = self.record.as_mut() {
+            record.edit_report = Some(report_id);
             record.edit = Some(ReportCellEdit { paper_id, column_id, status, passages: chosen });
         }
         self.matrix_note = None;
@@ -729,7 +740,16 @@ impl PaperWorkspace {
                                 record.corrected = state.matrix;
                                 record.revisions = state.revisions;
                                 record.edit = None;
+                                record.edit_report = None;
                                 applied = true;
+                            } else if record.generation == generation {
+                                if let Some(answer) = record.answers.iter_mut().find(|answer| answer.report.id == report_id) {
+                                    answer.report.matrix = state.matrix;
+                                    answer.revisions = state.revisions;
+                                    record.edit = None;
+                                    record.edit_report = None;
+                                    applied = true;
+                                }
                             }
                         }
                         if applied { this.matrix_note = Some(saved); }
@@ -741,9 +761,10 @@ impl PaperWorkspace {
         }).detach();
     }
 
-    fn report_matrix(&self, report_id: &str, intent_id: &str, matrix: &ReportMatrix, revisions: &[ReportRevision], cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn report_matrix(&self, report_id: &str, intent_id: &str, matrix: &ReportMatrix, revisions: &[ReportRevision], stamp: usize, cx: &mut Context<Self>) -> AnyElement {
         let edit = self.record.as_ref().and_then(|record| record.edit.clone());
-        let editor = edit.as_ref().map(|edit| self.report_cell_editor(report_id, matrix, edit, cx));
+        let editing = self.record.as_ref().and_then(|record| record.edit_report.clone());
+        let editor = edit.as_ref().filter(|_| editing.as_deref() == Some(report_id)).map(|edit| self.report_cell_editor(report_id, matrix, edit, stamp, cx));
         let chrome = Chrome::from_app(cx);
         let mut papers = Vec::new();
         for cell in &matrix.cells {
@@ -762,7 +783,7 @@ impl PaperWorkspace {
             .child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.report.matrix")))
             .child(
                 div()
-                    .id("paper-report-matrix")
+                    .id(SharedString::from(format!("paper-report-matrix-{stamp}")))
                     .flex()
                     .flex_col()
                     .min_w_0()
@@ -789,7 +810,7 @@ impl PaperWorkspace {
                             .border_color(chrome.palette.border)
                             .child(
                                 div()
-                                    .id(SharedString::from(format!("paper-report-paper-{paper_id}")))
+                                    .id(SharedString::from(format!("paper-report-paper-{stamp}-{paper_id}")))
                                     .w(px(220.))
                                     .flex_shrink_0()
                                     .px(chrome.geo(SPACE_8))
@@ -808,9 +829,10 @@ impl PaperWorkspace {
                                 let active = edit.as_ref().is_some_and(|edit| edit.paper_id == *paper_id && edit.column_id == column.id);
                                 let cell_paper = paper_id.clone();
                                 let cell_column = column.id.clone();
+                                let report_for_edit = report_id.to_string();
                                 let label = if value.is_empty() { self.t(report_status_key(status)).to_string() } else { value.clone() };
                                 div().w(px(220.)).flex_shrink_0().flex().flex_col().gap(chrome.geo(SPACE_8)).px(chrome.geo(SPACE_8)).py(chrome.geo(SPACE_8)).child(
-                                    action_button(SharedString::from(format!("paper-report-cell-{cell_column}-{cell_paper}")), label, if active { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx)
+                                    action_button(SharedString::from(format!("paper-report-cell-{stamp}-{cell_column}-{cell_paper}")), label, if active { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx)
                                         .self_start()
                                         .disabled(self.matrix_busy)
                                         .on_click({
@@ -819,7 +841,7 @@ impl PaperWorkspace {
                                             let value = value.clone();
                                             let paper_id = cell_paper.clone();
                                             let column_id = cell_column.clone();
-                                            cx.listener(move |this, _, window, cx| this.edit_report_cell(paper_id.clone(), column_id.clone(), value.clone(), quotes.clone(), passage_ids.clone(), status, window, cx))
+                                            cx.listener(move |this, _, window, cx| this.edit_report_cell(report_for_edit.clone(), paper_id.clone(), column_id.clone(), value.clone(), quotes.clone(), passage_ids.clone(), status, window, cx))
                                         }),
                                 ).children(quotes.iter().enumerate().map(|(index, quote)| {
                                     let cited = cell_paper.clone();
@@ -827,7 +849,7 @@ impl PaperWorkspace {
                                     let quote_intent = intent.clone();
                                     let column_id = cell_column.clone();
                                     div()
-                                        .id(SharedString::from(format!("paper-report-quote-{column_id}-{cited}-{index}")))
+                                        .id(SharedString::from(format!("paper-report-quote-{stamp}-{column_id}-{cited}-{index}")))
                                         .whitespace_normal()
                                         .text_size(chrome.text(TYPE_CAPTION))
                                         .text_color(chrome.palette.text_muted)
@@ -846,12 +868,12 @@ impl PaperWorkspace {
             .children(revisions.iter().map(|revision| {
                 let status = self.t(report_status_key(revision.status));
                 let title = if revision.value.is_empty() { status.to_string() } else { revision.value.clone() };
-                div().flex().flex_col().gap(chrome.geo(SPACE_8)).child(list_row(SharedString::from(format!("paper-report-revision-{}", revision.version)), title, Some(SharedString::from(revision.version.to_string())), None, false, None, chrome)).when(!revision.reason.is_empty(), |el| el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(revision.reason.clone()))).into_any_element()
+                div().flex().flex_col().gap(chrome.geo(SPACE_8)).child(list_row(SharedString::from(format!("paper-report-revision-{stamp}-{}", revision.version)), title, Some(SharedString::from(revision.version.to_string())), None, false, None, chrome)).when(!revision.reason.is_empty(), |el| el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(revision.reason.clone()))).into_any_element()
             }))
             .into_any_element()
     }
 
-    fn report_cell_editor(&self, report_id: &str, matrix: &ReportMatrix, edit: &ReportCellEdit, cx: &mut Context<Self>) -> AnyElement {
+    fn report_cell_editor(&self, report_id: &str, matrix: &ReportMatrix, edit: &ReportCellEdit, stamp: usize, cx: &mut Context<Self>) -> AnyElement {
         let kept_cell = matrix.cells.iter().find(|cell| cell.paper_id == edit.paper_id && cell.column_id == edit.column_id);
         let kept = kept_cell.map(|cell| cell.quotes.clone()).unwrap_or_default();
         let kept_passages = kept_cell.map(|cell| cell.passage_ids.clone()).unwrap_or_default();
@@ -870,7 +892,7 @@ impl PaperWorkspace {
             .child(div().text_size(chrome.text(TYPE_HEADING)).child(label))
             .child(segmented_track(chrome).children(
                 [ReportCellStatus::Supported, ReportCellStatus::Missing, ReportCellStatus::Conflict].into_iter().enumerate().map(|(index, status)| {
-                    segmented_option(("paper-report-status", index), self.t(report_status_key(status)), edit.status == status, chrome, cx)
+                    segmented_option(("paper-report-status", stamp * 8 + index), self.t(report_status_key(status)), edit.status == status, chrome, cx)
                         .disabled(self.matrix_busy)
                         .on_click(cx.listener(move |this, _, _, cx| this.set_report_status(status, cx)))
                 }),
@@ -884,18 +906,19 @@ impl PaperWorkspace {
             })
             .child(gpui_kit::component::input::Input::new(&self.matrix_reason).small())
             .child(
-                action_button("paper-report-save-cell", self.t("paper.report.save_correction"), ActionKind::Primary, chrome, cx)
+                action_button(("paper-report-save-cell", stamp), self.t("paper.report.save_correction"), ActionKind::Primary, chrome, cx)
                     .disabled(self.matrix_busy)
                     .self_start()
                     .on_click(cx.listener(move |this, _, _, cx| this.save_report_cell(report_id.clone(), kept.clone(), kept_passages.clone(), cx))),
             )
             .child(
-                action_button("paper-report-close-cell", self.t("paper.report.close"), ActionKind::Ghost, chrome, cx)
+                action_button(("paper-report-close-cell", stamp), self.t("paper.report.close"), ActionKind::Ghost, chrome, cx)
                     .disabled(self.matrix_busy)
                     .self_start()
                     .on_click(cx.listener(|this, _, _, cx| {
                         if let Some(record) = this.record.as_mut() {
                             record.edit = None;
+                            record.edit_report = None;
                         }
                         cx.notify();
                     })),
@@ -903,7 +926,7 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
-    fn export_report(&mut self, id: String, format: &'static str, cx: &mut Context<Self>) {
+    pub(super) fn export_report(&mut self, id: String, format: &'static str, cx: &mut Context<Self>) {
         let Some(path) = report_export_path(&id, format) else { return };
         let generation = self.record.as_ref().map(|record| record.generation).unwrap_or(0);
         let apps = crate::native::apps();
