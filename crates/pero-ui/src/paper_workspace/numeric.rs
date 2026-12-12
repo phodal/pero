@@ -1,0 +1,324 @@
+//! Enter one numeric candidate and send it for assessment.
+use super::super::model::{numeric_path, parse_numeric_snapshot};
+use super::super::numeric_entry::{numeric_assess_request, AxisScale, NumericCandidate, NumericMethod, NumericSource};
+use super::PaperWorkspace;
+use gpui_kit::{
+    component::{
+        input::{Input, InputState, Textarea, TextareaState},
+        *,
+    },
+    prelude::*,
+    *,
+};
+use pero_theme::{ActionKind, Chrome, SPACE_8, TYPE_CAPTION, action_button, search_field, segmented_option, segmented_track};
+
+const SOURCES: [(NumericSource, &str); 4] = [
+    (NumericSource::Figure, "paper.numeric.figure"),
+    (NumericSource::Caption, "paper.numeric.caption"),
+    (NumericSource::Table, "paper.numeric.table"),
+    (NumericSource::Text, "paper.numeric.text_source"),
+];
+const METHODS: [(NumericMethod, &str); 5] = [
+    (NumericMethod::Manual, "paper.numeric.manual"),
+    (NumericMethod::Visual, "paper.numeric.visual"),
+    (NumericMethod::NativeText, "paper.numeric.native_text"),
+    (NumericMethod::Ocr, "paper.numeric.ocr_method"),
+    (NumericMethod::Pixel, "paper.numeric.pixel_method"),
+];
+const SCALES: [(AxisScale, &str); 3] = [
+    (AxisScale::Auto, "paper.numeric.scale_auto"),
+    (AxisScale::Linear, "paper.numeric.scale_linear"),
+    (AxisScale::Log, "paper.numeric.scale_log"),
+];
+
+pub(super) struct ValueDesk {
+    metric: Entity<InputState>,
+    condition: Entity<InputState>,
+    series: Entity<InputState>,
+    statistic: Entity<InputState>,
+    unit: Entity<InputState>,
+    raw: Entity<TextareaState>,
+    value: Entity<InputState>,
+    reviewer: Entity<InputState>,
+    reason: Entity<TextareaState>,
+    ticks: Entity<TextareaState>,
+    multiplier: Entity<InputState>,
+    pixel: Entity<InputState>,
+    source: NumericSource,
+    method: NumericMethod,
+    scale: AxisScale,
+    reviewed: bool,
+    pub(super) busy: bool,
+    generation: u64,
+}
+
+impl ValueDesk {
+    pub(super) fn open(window: &mut Window, cx: &mut Context<PaperWorkspace>) -> Self {
+        Self {
+            metric: cx.new(|cx| InputState::new(window, cx)),
+            condition: cx.new(|cx| InputState::new(window, cx)),
+            series: cx.new(|cx| InputState::new(window, cx)),
+            statistic: cx.new(|cx| InputState::new(window, cx)),
+            unit: cx.new(|cx| InputState::new(window, cx)),
+            raw: cx.new(|cx| TextareaState::new(window, cx)),
+            value: cx.new(|cx| InputState::new(window, cx)),
+            reviewer: cx.new(|cx| InputState::new(window, cx)),
+            reason: cx.new(|cx| TextareaState::new(window, cx)),
+            ticks: cx.new(|cx| TextareaState::new(window, cx)),
+            multiplier: cx.new(|cx| InputState::new(window, cx)),
+            pixel: cx.new(|cx| InputState::new(window, cx)),
+            source: NumericSource::Figure,
+            method: NumericMethod::Manual,
+            scale: AxisScale::Auto,
+            reviewed: false,
+            busy: false,
+            generation: 0,
+        }
+    }
+}
+
+impl PaperWorkspace {
+    pub(super) fn place_values(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let metric = self.values.metric.clone();
+        let condition = self.values.condition.clone();
+        let series = self.values.series.clone();
+        let statistic = self.values.statistic.clone();
+        let unit = self.values.unit.clone();
+        let raw = self.values.raw.clone();
+        let value = self.values.value.clone();
+        let reviewer = self.values.reviewer.clone();
+        let reason = self.values.reason.clone();
+        let ticks = self.values.ticks.clone();
+        let multiplier = self.values.multiplier.clone();
+        let pixel = self.values.pixel.clone();
+        let metric_label = self.t("paper.numeric.metric");
+        let condition_label = self.t("paper.numeric.condition");
+        let series_label = self.t("paper.numeric.series");
+        let statistic_label = self.t("paper.numeric.statistic");
+        let unit_label = self.t("paper.numeric.unit");
+        let raw_label = self.t("paper.numeric.raw");
+        let value_label = self.t("paper.numeric.value");
+        let reviewer_label = self.t("paper.numeric.reviewer");
+        let reason_label = self.t("paper.numeric.reason");
+        let ticks_label = self.t("paper.numeric.ticks");
+        let multiplier_label = self.t("paper.numeric.multiplier");
+        let pixel_label = self.t("paper.numeric.pixel");
+        metric.update(cx, |state, cx| state.set_placeholder(metric_label, window, cx));
+        condition.update(cx, |state, cx| state.set_placeholder(condition_label, window, cx));
+        series.update(cx, |state, cx| state.set_placeholder(series_label, window, cx));
+        statistic.update(cx, |state, cx| state.set_placeholder(statistic_label, window, cx));
+        unit.update(cx, |state, cx| state.set_placeholder(unit_label, window, cx));
+        raw.update(cx, |state, cx| state.set_placeholder(raw_label, window, cx));
+        value.update(cx, |state, cx| state.set_placeholder(value_label, window, cx));
+        reviewer.update(cx, |state, cx| state.set_placeholder(reviewer_label, window, cx));
+        reason.update(cx, |state, cx| state.set_placeholder(reason_label, window, cx));
+        ticks.update(cx, |state, cx| state.set_placeholder(ticks_label, window, cx));
+        multiplier.update(cx, |state, cx| state.set_placeholder(multiplier_label, window, cx));
+        pixel.update(cx, |state, cx| state.set_placeholder(pixel_label, window, cx));
+    }
+
+    pub(super) fn interrupt_values(&mut self) {
+        self.values.generation = self.values.generation.wrapping_add(1);
+        self.values.busy = false;
+    }
+
+    pub(super) fn numeric_candidate(&self, annotation_id: &str, cx: &mut Context<Self>) -> AnyElement {
+        let busy = self.values.busy || self.reading.as_ref().is_some_and(|reading| reading.numeric_busy);
+        let axis = self.values.source == NumericSource::Figure || self.values.method == NumericMethod::Pixel;
+        let sources = self.value_sources(busy, cx);
+        let methods = self.value_methods(busy, cx);
+        let axis_form = axis.then(|| self.value_axis(busy, cx));
+        let chrome = Chrome::from_app(cx);
+        let annotation_id = annotation_id.to_string();
+        let assessing = self.values.busy;
+        div()
+            .id("paper-numeric-entry")
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(self.t("paper.numeric.entry")))
+            .child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.source")))
+            .child(sources)
+            .child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.method")))
+            .child(methods)
+            .child(search_field(Input::new(&self.values.metric), chrome).w_full())
+            .child(search_field(Input::new(&self.values.condition), chrome).w_full())
+            .child(search_field(Input::new(&self.values.series), chrome).w_full())
+            .child(search_field(Input::new(&self.values.statistic), chrome).w_full())
+            .child(search_field(Input::new(&self.values.unit), chrome).w_full())
+            .child(Textarea::new(&self.values.raw).h(px(64.)).w_full())
+            .child(search_field(Input::new(&self.values.value), chrome).w_full())
+            .when_some(axis_form, |el, form| el.child(form))
+            .child(search_field(Input::new(&self.values.reviewer), chrome).w_full())
+            .child(Textarea::new(&self.values.reason).h(px(64.)).w_full())
+            .child(
+                action_button("paper-numeric-assess", self.t(if assessing { "paper.numeric.assessing" } else { "paper.numeric.assess" }), ActionKind::Primary, chrome, cx)
+                    .disabled(busy)
+                    .self_start()
+                    .on_click(cx.listener(move |this, _, _, cx| this.assess_numeric(annotation_id.clone(), cx))),
+            )
+            .into_any_element()
+    }
+
+    fn value_sources(&self, busy: bool, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let selected = self.values.source;
+        segmented_track(chrome)
+            .children(SOURCES.into_iter().enumerate().map(|(index, (source, key))| {
+                segmented_option(("paper-numeric-source", index), self.t(key), selected == source, chrome, cx).disabled(busy).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        this.values.source = source;
+                        cx.notify();
+                    },
+                ))
+            }))
+            .into_any_element()
+    }
+
+    fn value_methods(&self, busy: bool, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let selected = self.values.method;
+        segmented_track(chrome)
+            .children(METHODS.into_iter().enumerate().map(|(index, (method, key))| {
+                segmented_option(("paper-numeric-method", index), self.t(key), selected == method, chrome, cx).disabled(busy).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        this.values.method = method;
+                        cx.notify();
+                    },
+                ))
+            }))
+            .into_any_element()
+    }
+
+    fn value_axis(&self, busy: bool, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let scale = self.values.scale;
+        let reviewed = self.values.reviewed;
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(self.t("paper.numeric.axis")))
+            .child(Textarea::new(&self.values.ticks).h(px(72.)).w_full())
+            .child(segmented_track(chrome).children(SCALES.into_iter().enumerate().map(|(index, (choice, key))| {
+                segmented_option(("paper-numeric-scale", index), self.t(key), scale == choice, chrome, cx).disabled(busy).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        this.values.scale = choice;
+                        this.values.reviewed = false;
+                        cx.notify();
+                    },
+                ))
+            })))
+            .child(search_field(Input::new(&self.values.multiplier), chrome).w_full())
+            .child(search_field(Input::new(&self.values.pixel), chrome).w_full())
+            .child(segmented_option("paper-numeric-reviewed", self.t("paper.numeric.reviewed"), reviewed, chrome, cx).disabled(busy).on_click(cx.listener(
+                |this, _, _, cx| {
+                    this.values.reviewed = !this.values.reviewed;
+                    cx.notify();
+                },
+            )))
+            .into_any_element()
+    }
+
+    fn assess_numeric(&mut self, annotation_id: String, cx: &mut Context<Self>) {
+        let Some(reading) = self.reading.as_ref() else { return };
+        if reading.numeric_busy || self.values.busy || reading.numeric_id.as_deref() != Some(annotation_id.as_str()) {
+            return;
+        }
+        let Some(path) = numeric_path(&annotation_id) else {
+            self.note_numeric("paper.numeric.invalid", cx);
+            return;
+        };
+        let metric = self.values.metric.read(cx).value().to_string();
+        let condition = self.values.condition.read(cx).value().to_string();
+        let series = self.values.series.read(cx).value().to_string();
+        let statistic = self.values.statistic.read(cx).value().to_string();
+        let unit = self.values.unit.read(cx).value().to_string();
+        let raw = self.values.raw.read(cx).value().to_string();
+        let value = self.values.value.read(cx).value().to_string();
+        let reviewer = self.values.reviewer.read(cx).value().to_string();
+        let reason = self.values.reason.read(cx).value().to_string();
+        let ticks = self.values.ticks.read(cx).value().to_string();
+        let multiplier = self.values.multiplier.read(cx).value().to_string();
+        let pixel = self.values.pixel.read(cx).value().to_string();
+        let candidate = NumericCandidate {
+            metric: &metric,
+            condition: &condition,
+            series: &series,
+            statistic: &statistic,
+            unit: &unit,
+            raw: &raw,
+            value: &value,
+            source: self.values.source,
+            method: self.values.method,
+            reviewer: &reviewer,
+            reason: &reason,
+            ticks: &ticks,
+            scale: self.values.scale,
+            multiplier: &multiplier,
+            pixel: &pixel,
+            axis_reviewed: self.values.reviewed,
+        };
+        let body = match numeric_assess_request(&annotation_id, &candidate) {
+            Ok(body) => body,
+            Err(key) => {
+                self.note_numeric(key, cx);
+                return;
+            }
+        };
+        let Some(reading) = self.reading.as_mut() else { return };
+        let paper_generation = reading.generation;
+        let paper_id = reading.id.clone();
+        reading.numeric_note = None;
+        reading.numeric_busy = true;
+        reading.numeric_extracting = false;
+        reading.numeric_freezing = false;
+        reading.numeric_reporting = false;
+        reading.numeric_report = None;
+        self.values.generation = self.values.generation.wrapping_add(1);
+        let request = self.values.generation;
+        self.values.busy = true;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                apps.app_api("paper-agent", "POST", "/api/numeric/assess", body).map_err(|error| error.to_string())?;
+                let bytes = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
+                parse_numeric_snapshot(&bytes)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.values.generation != request {
+                    return;
+                }
+                this.values.busy = false;
+                let Some(reading) = this.reading.as_mut() else {
+                    cx.notify();
+                    return;
+                };
+                if reading.generation != paper_generation || reading.id != paper_id || reading.numeric_id.as_deref() != Some(annotation_id.as_str()) {
+                    cx.notify();
+                    return;
+                }
+                reading.numeric_busy = false;
+                reading.numeric_extracting = false;
+                reading.numeric_freezing = false;
+                reading.numeric_reporting = false;
+                match loaded {
+                    Ok(snapshot) => {
+                        reading.numeric = Some(snapshot);
+                        reading.numeric_note = None;
+                    }
+                    Err(error) => reading.numeric_note = Some(error),
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    fn note_numeric(&mut self, key: &str, cx: &mut Context<Self>) {
+        let message = self.t(key).to_string();
+        if let Some(reading) = self.reading.as_mut() {
+            reading.numeric_note = Some(message);
+        }
+        cx.notify();
+    }
+}

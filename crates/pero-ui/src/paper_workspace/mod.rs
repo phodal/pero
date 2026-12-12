@@ -2,6 +2,7 @@
 //! and reports. This module owns the shelf and the library projection the
 //! native panel renders.
 mod matrix_correction;
+mod numeric_entry;
 mod matrix_grid;
 mod model;
 #[cfg(all(feature = "native", not(target_family = "wasm")))]

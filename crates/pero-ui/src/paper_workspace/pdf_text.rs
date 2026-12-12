@@ -285,6 +285,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
 }
 
     fn load_numeric(&mut self, id: String, cx: &mut Context<Self>) {
+        self.interrupt_values();
         let Some(path) = numeric_path(&id) else { return };
         let Some(reading) = self.reading.as_mut() else { return };
         let generation = reading.generation;
@@ -425,19 +426,21 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
     }
 
     fn numeric_panel(&self, cx: &mut Context<Self>) -> AnyElement {
+        let id = self.reading.as_ref().and_then(|reading| reading.numeric_id.clone());
+        let candidate = id.as_ref().map(|id| self.numeric_candidate(id, cx));
         let chrome = Chrome::from_app(cx);
         let reading = self.reading.as_ref();
-        let busy = reading.is_some_and(|reading| reading.numeric_busy);
+        let assessing = self.values.busy;
+        let busy = assessing || reading.is_some_and(|reading| reading.numeric_busy);
         let extracting = reading.is_some_and(|reading| reading.numeric_extracting);
         let freezing = reading.is_some_and(|reading| reading.numeric_freezing);
         let reporting = reading.is_some_and(|reading| reading.numeric_reporting);
-        let id = reading.and_then(|reading| reading.numeric_id.clone());
         let note = reading.and_then(|reading| reading.numeric_note.clone());
         let snapshot = reading.and_then(|reading| reading.numeric.clone());
         let report = reading.and_then(|reading| reading.numeric_report.clone());
         let freeze_id = snapshot.as_ref().filter(|item| item.status == "numeric_ready" && !item.assessment_id.is_empty()).map(|item| item.assessment_id.clone());
         let report_id = snapshot.as_ref().filter(|item| !item.assessment_id.is_empty()).map(|item| item.assessment_id.clone());
-        let progress = if extracting { "paper.numeric.extracting" } else if freezing { "paper.numeric.freezing" } else if reporting { "paper.numeric.reporting" } else { "paper.numeric.loading" };
+        let progress = if assessing { "paper.numeric.assessing" } else if extracting { "paper.numeric.extracting" } else if freezing { "paper.numeric.freezing" } else if reporting { "paper.numeric.reporting" } else { "paper.numeric.loading" };
         div()
             .flex()
             .flex_col()
@@ -446,6 +449,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
             .when_some(id, |el, id| {
                 el.child(action_button(SharedString::from(format!("paper-numeric-extract-{id}")), self.t("paper.numeric.extract"), ActionKind::Ghost, chrome, cx).disabled(busy).on_click(cx.listener(move |this, _, _, cx| this.extract_numeric(id.clone(), cx))))
             })
+            .when_some(candidate, |el, candidate| el.child(candidate))
             .when_some(freeze_id, |el, assessment_id| {
                 el.child(action_button(SharedString::from(format!("paper-numeric-freeze-{assessment_id}")), self.t("paper.numeric.freeze"), ActionKind::Primary, chrome, cx).disabled(busy).on_click(cx.listener(move |this, _, _, cx| this.freeze_numeric(assessment_id.clone(), cx))))
             })
@@ -516,6 +520,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
             self.highlight_note = None;
             self.copied_figure = None;
             self.saved_figure = None;
+            self.interrupt_values();
             if let Some(reading) = self.reading.as_mut() { reading.focus_span = None; reading.numeric_id = None; reading.numeric = None; reading.numeric_note = None; reading.numeric_busy = false; reading.numeric_extracting = false; reading.numeric_freezing = false; reading.numeric_reporting = false; reading.numeric_report = None; }
             cx.notify();
         }
