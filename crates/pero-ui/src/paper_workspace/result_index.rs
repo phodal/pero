@@ -154,6 +154,8 @@ mod tests {
             content: None,
             url: String::new(),
             arxiv_url: String::new(),
+            full_text_url: String::new(),
+            metadata_url: String::new(),
             content_digest: String::new(),
             has_saved_text: false,
             has_cached_pdf: false,

@@ -25,7 +25,7 @@ pub(super) struct HtmlDesk {
     article: Vec<HtmlLayoutBlock>,
     article_truncated: bool,
     article_busy: bool,
-    source_url: String,
+    pub(super) source_url: String,
     partial: bool,
     sources: Vec<HtmlSource>,
     withheld: bool,

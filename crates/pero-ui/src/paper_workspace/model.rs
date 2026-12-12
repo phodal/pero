@@ -45,6 +45,8 @@ pub(crate) struct PaperRecord {
     pub content: Option<String>,
     pub url: String,
     pub arxiv_url: String,
+    pub full_text_url: String,
+    pub metadata_url: String,
     pub content_digest: String,
     pub has_saved_text: bool,
     pub has_cached_pdf: bool,
@@ -809,6 +811,8 @@ pub(crate) struct PdfText {
     pub id: String,
     pub document_id: String,
     pub file_digest: String,
+    pub source_url: String,
+    pub original_url: String,
     pub pages: Vec<PdfPageText>,
     pub notes: Vec<PdfNote>,
 }
@@ -840,13 +844,15 @@ pub(crate) fn parse_pdf(bytes: &[u8]) -> Result<Option<PdfText>, String> {
     let id = document.get("id").and_then(Value::as_str).filter(|id| is_identity(id)).ok_or_else(|| "Invalid PDF".to_string())?;
     let file_digest = document.get("fileDigest").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
     let pages = pages_of(document);
+    let source_url = https_url(document.get("sourceUrl"));
+    let original_url = https_url(value.get("originalUrl"));
     let mut notes: Vec<PdfNote> = value
         .get("annotations")
         .and_then(Value::as_array)
         .map(|items| items.iter().filter_map(|item| pdf_note(item, id)).collect())
         .unwrap_or_default();
     notes.sort_by(|left, right| left.page.cmp(&right.page).then_with(|| left.id.cmp(&right.id)));
-    Ok(Some(PdfText { id: id.to_string(), document_id: id.to_string(), file_digest, pages, notes }))
+    Ok(Some(PdfText { id: id.to_string(), document_id: id.to_string(), file_digest, source_url, original_url, pages, notes }))
 }
 
 pub(crate) fn highlight_locate_request(document_id: &str, file_digest: &str, page: u32, start: usize, end: usize) -> Option<Vec<u8>> {
@@ -1036,7 +1042,7 @@ pub(crate) fn parse_tex(bytes: &[u8]) -> Result<TexOverview, String> {
                         let document_id = document.get("id").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
                         let file_digest = document.get("fileDigest").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
                         mapped = item.get("sourceMapDigest").and_then(Value::as_str).is_some_and(|digest| !digest.is_empty()) && is_identity(&id);
-                        preview = Some(PdfText { id, document_id, file_digest, pages, notes: Vec::new() });
+                        preview = Some(PdfText { id, document_id, file_digest, source_url: String::new(), original_url: String::new(), pages, notes: Vec::new() });
                     }
                 }
             }
@@ -1098,6 +1104,8 @@ pub(crate) fn parse_tex_job(bytes: &[u8]) -> Result<TexJob, String> {
             id: preview.get("id").and_then(Value::as_str).unwrap_or("").to_string(),
             document_id: preview.get("document").and_then(|document| document.get("id")).and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string(),
             file_digest: preview.get("document").and_then(|document| document.get("fileDigest")).and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string(),
+            source_url: String::new(),
+            original_url: String::new(),
             pages,
             notes: Vec::new(),
         })
@@ -2298,6 +2306,13 @@ pub(crate) fn open_link(url: &str) -> bool {
     url.starts_with("https://") && url.len() <= 2000 && !url.chars().any(char::is_whitespace)
 }
 
+/// The official page shown by the web reader's Source control.
+/// The first recorded address wins, in the same order as that control, and only an https URL is returned.
+pub(crate) fn original_page(html: &str, arxiv: &str, full_text: &str, metadata: &str, local_pdf: bool, pdf_original: &str, pdf_source: &str, page_url: &str) -> String {
+    let saved = if local_pdf { [pdf_original, pdf_source].into_iter().find(|url| !url.is_empty()).unwrap_or("") } else { page_url };
+    [html, arxiv, full_text, metadata, saved].into_iter().find(|url| !url.is_empty()).filter(|url| open_link(url)).unwrap_or("").to_string()
+}
+
 fn https_url(value: Option<&Value>) -> String {
     value
         .and_then(Value::as_str)
@@ -3171,12 +3186,9 @@ fn paper_from_value(value: &Value) -> Option<PaperRecord> {
         resource_kind: value.get("resourceKind").and_then(Value::as_str).map(str::to_string),
         content: value.get("content").and_then(Value::as_str).map(str::to_string),
         url: value.get("url").and_then(Value::as_str).unwrap_or("").to_string(),
-        arxiv_url: value
-            .get("arxivUrl")
-            .and_then(Value::as_str)
-            .filter(|url| url.starts_with("https://") && url.len() <= 2000 && !url.chars().any(char::is_whitespace))
-            .unwrap_or("")
-            .to_string(),
+        arxiv_url: https_url(value.get("arxivUrl")),
+        full_text_url: https_url(value.get("fullTextUrl")),
+        metadata_url: https_url(value.get("metadataUrl")),
         content_digest: value.get("contentDigest").and_then(Value::as_str).filter(|digest| is_identity(digest)).unwrap_or("").to_string(),
         has_saved_text: value.get("hasSavedText").and_then(Value::as_bool).unwrap_or(false),
         has_cached_pdf: value.get("hasCachedPdf").and_then(Value::as_bool).unwrap_or(false),
@@ -4182,6 +4194,8 @@ mod tests {
             content: None,
             url: "https://example.invalid/paper".into(),
             arxiv_url: String::new(),
+            full_text_url: String::new(),
+            metadata_url: String::new(),
             content_digest: String::new(),
             has_saved_text: false,
             has_cached_pdf: false,
@@ -4264,7 +4278,7 @@ mod tests {
         let source_id = "cd".repeat(32);
         let payload = json!({
             "papers": [
-                {"id": id, "title": "Attention", "source": "alphaxiv", "authors": ["A", "B", "C", "D", "E"], "fetchedAt": "2026-12-12T00:00:00Z", "contentKind": "full-text", "url": "https://example.invalid/a", "contentDigest": id},
+                {"id": id, "title": "Attention", "source": "alphaxiv", "authors": ["A", "B", "C", "D", "E"], "fetchedAt": "2026-12-12T00:00:00Z", "contentKind": "full-text", "url": "https://example.invalid/a", "fullTextUrl": "https://publisher.example/full", "metadataUrl": "http://doi.org/10.1/x", "contentDigest": id},
                 {"id": "short", "title": "Dropped", "source": "import"}
             ],
             "reports": [{"id": id, "title": "Notes", "createdAt": "2026-12-01T00:00:00Z"}],
@@ -4287,6 +4301,8 @@ mod tests {
         let library = parse_library(payload.to_string().as_bytes()).unwrap();
         assert_eq!(library.papers.len(), 1);
         assert_eq!(library.papers[0].url, "https://example.invalid/a");
+        assert_eq!(library.papers[0].full_text_url, "https://publisher.example/full");
+        assert!(library.papers[0].metadata_url.is_empty());
         assert!(open_link(&library.papers[0].url));
         assert!(!open_link("http://example.invalid/a"));
         assert_eq!(library.papers[0].content_digest, id);
@@ -4739,6 +4755,7 @@ mod tests {
             "document": {
                 "id": id,
                 "fileDigest": id,
+                "sourceUrl": "https://cdn.example/file.pdf",
                 "pages": [
                     {"number": 2, "text": "Second"},
                     {"number": 2, "text": "Duplicate"},
@@ -4751,9 +4768,18 @@ mod tests {
                 {"id": "34".repeat(32), "documentId": id, "page": 3, "kind": "figure", "quote": "", "note": "", "rects": [{"x": 0.4, "y": 0.5, "width": 0.2, "height": 0.2}]},
                 {"id": note, "documentId": id, "page": 1, "kind": "other", "quote": "Dropped"},
                 {"id": "cd".repeat(32), "documentId": "11".repeat(32), "page": 1, "kind": "highlight", "quote": "Other document"}
-            ]
+            ],
+            "originalUrl": "https://publisher.example/original.pdf"
         });
         let pdf = parse_pdf(payload.to_string().as_bytes()).unwrap().unwrap();
+        assert_eq!(pdf.source_url, "https://cdn.example/file.pdf");
+        assert_eq!(pdf.original_url, "https://publisher.example/original.pdf");
+        assert_eq!(original_page("https://arxiv.org/html/1", "https://arxiv.org/abs/1", "https://publisher.example/full", "https://doi.org/10.1/x", false, &pdf.original_url, &pdf.source_url, "https://example.invalid/p"), "https://arxiv.org/html/1");
+        assert_eq!(original_page("", "", "https://publisher.example/full", "https://doi.org/10.1/x", false, "", "", "https://example.invalid/p"), "https://publisher.example/full");
+        assert_eq!(original_page("", "", "", "", true, &pdf.original_url, &pdf.source_url, "urn:sha256:ab"), "https://publisher.example/original.pdf");
+        assert_eq!(original_page("", "", "", "", true, "", &pdf.source_url, "urn:sha256:ab"), "https://cdn.example/file.pdf");
+        assert_eq!(original_page("", "", "", "", false, "", "", "http://example.invalid/p"), "");
+        assert_eq!(original_page("http://example.invalid/html", "https://arxiv.org/abs/1", "", "", false, "", "", "https://example.invalid/p"), "");
         assert_eq!(pdf.pages.iter().map(|page| page.number).collect::<Vec<_>>(), vec![1, 2]);
         assert_eq!(pdf.file_digest, id);
         assert_eq!(pdf.pages[0].text, "First");
