@@ -2369,6 +2369,8 @@
   "paper.tex.main": "主文件",
   "paper.tex.navigation": "点击行号定位排版；⌘/Ctrl 点击排版正文查看对应源码。",
   "paper.tex.retry": "重试编译",
+  "paper.tex.checking": "正在检查 TeX 源码…",
+  "paper.texfile.retry": "重试读取",
   "paper.tex.open_compiled": "打开编译页",
   "paper.tex.preview": "编译预览",
   "paper.tex.bottom": "页尾源码",

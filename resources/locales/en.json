@@ -2369,6 +2369,8 @@
   "paper.tex.main": "Main file",
   "paper.tex.navigation": "Click a line number to reveal its typeset position. Command-click or Control-click the preview to inspect its source.",
   "paper.tex.retry": "Retry compilation",
+  "paper.tex.checking": "Checking TeX source…",
+  "paper.texfile.retry": "Retry source read",
   "paper.tex.open_compiled": "Open compiled page",
   "paper.tex.preview": "Compiled preview",
   "paper.tex.bottom": "Source at bottom",

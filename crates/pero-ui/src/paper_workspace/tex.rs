@@ -18,6 +18,14 @@ pub(super) struct TexNav {
     pub(super) archive: String,
     pub(super) shown: Option<String>,
     pub(super) image: Option<Vec<u8>>,
+    pub(super) retry: Option<TexFileRetry>,
+}
+
+#[derive(Clone)]
+pub(super) enum TexFileRetry {
+    List,
+    File(String, u32),
+    Image(String),
 }
 use super::PaperWorkspace;
 use gpui_kit::{component::Disableable, prelude::*, *};
@@ -65,6 +73,7 @@ impl PaperWorkspace {
                             archive: kept.as_ref().map(|nav| nav.archive.clone()).unwrap_or_default(),
                             shown: kept.as_ref().and_then(|nav| nav.shown.clone()),
                             image: kept.as_ref().and_then(|nav| nav.image.clone()),
+                            retry: kept.as_ref().and_then(|nav| nav.retry.clone()),
                         });
                     } else if this.tex_nav.as_ref().is_some_and(|nav| nav.paper_id == paper_id) {
                         this.tex_nav = None;
@@ -341,6 +350,7 @@ impl PaperWorkspace {
     fn load_preview_source(&mut self, member_id: String, line: u32, cx: &mut Context<Self>) {
         let Some(preview_id) = self.tex_nav.as_ref().map(|nav| nav.preview_id.clone()) else { return };
         let Some(tex) = self.reading.as_ref().and_then(|reading| reading.tex.clone()) else { return };
+        let failed_id = member_id.clone();
         let Some(body) = source_read_request(&tex.bundle_id, &tex.resource_id, &member_id, line) else { return };
         if self.tex_nav.as_ref().is_some_and(|nav| nav.files_busy) { return; }
         if let Some(nav) = self.tex_nav.as_mut() { nav.files_busy = true; }
@@ -363,9 +373,20 @@ impl PaperWorkspace {
                             nav.line = line;
                             nav.source = Some(page);
                             nav.image = None;
+                            nav.files_error = None;
+                            nav.retry = None;
                         }
                     }
-                    Err(error) => this.tex_note = Some(error),
+                    Err(error) => {
+                        if this.tex_nav.as_ref().is_some_and(|nav| nav.files_open) {
+                            if let Some(nav) = this.tex_nav.as_mut() {
+                                nav.files_error = Some(error);
+                                nav.retry = Some(TexFileRetry::File(failed_id, line));
+                            }
+                        } else {
+                            this.tex_note = Some(error);
+                        }
+                    }
                 }
                 cx.notify();
             });
@@ -395,6 +416,7 @@ impl PaperWorkspace {
                 archive: String::new(),
                 shown: None,
                 image: None,
+                retry: None,
             });
         }
         let Some(nav) = self.tex_nav.as_mut() else { return };
@@ -428,8 +450,8 @@ impl PaperWorkspace {
                 if nav.paper_id != paper_id || nav.bundle_id != bundle_id { return; }
                 nav.files_busy = false;
                 match loaded {
-                    Ok(listing) => { nav.archive = listing.archive; nav.files = listing.files; nav.files_error = None; }
-                    Err(error) => nav.files_error = Some(error),
+                    Ok(listing) => { nav.archive = listing.archive; nav.files = listing.files; nav.files_error = None; nav.retry = None; }
+                    Err(error) => { nav.files_error = Some(error); nav.retry = Some(TexFileRetry::List); }
                 }
                 cx.notify();
             });
@@ -439,10 +461,10 @@ impl PaperWorkspace {
     fn load_tex_image(&mut self, member_id: String, cx: &mut Context<Self>) {
         let Some(nav) = self.tex_nav.as_ref() else { return };
         if nav.files_busy { return; }
+        let shown_id = member_id.clone();
         let Some(body) = source_image_request(&nav.bundle_id, &nav.resource_id, &member_id) else { return };
         let paper_id = nav.paper_id.clone();
         let bundle_id = nav.bundle_id.clone();
-        let shown_id = member_id.clone();
         if let Some(nav) = self.tex_nav.as_mut() {
             nav.files_busy = true;
             nav.files_error = None;
@@ -459,8 +481,8 @@ impl PaperWorkspace {
                 if nav.paper_id != paper_id || nav.bundle_id != bundle_id { return; }
                 nav.files_busy = false;
                 match loaded {
-                    Ok(image) => { nav.shown = Some(shown_id); nav.image = Some(image.bytes); if !image.notice.warning.is_empty() { this.tex_note = Some(image.notice.warning); } }
-                    Err(error) => nav.files_error = Some(error),
+                    Ok(image) => { nav.shown = Some(shown_id); nav.image = Some(image.bytes); nav.files_error = None; nav.retry = None; if !image.notice.warning.is_empty() { this.tex_note = Some(image.notice.warning); } }
+                    Err(error) => { nav.files_error = Some(error); nav.retry = Some(TexFileRetry::Image(shown_id)); }
                 }
                 cx.notify();
             });
@@ -506,7 +528,13 @@ impl PaperWorkspace {
             .flex_col()
             .gap(chrome.geo(SPACE_8))
             .when(busy && files.is_empty(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.texfile.loading"))))
-            .when_some(error, |el, error| el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(error)))
+            .when_some(error, |el, error| {
+                el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(error)).child(
+                    action_button("paper-tex-read-retry", self.t("paper.texfile.retry"), ActionKind::Ghost, chrome, cx)
+                        .disabled(busy)
+                        .on_click(cx.listener(|this, _, _, cx| this.retry_tex_file(cx))),
+                )
+            })
             .when(!busy && files.is_empty() && !failed, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.texfile.empty"))))
             .when(!files.is_empty() && self.tex_nav.as_ref().is_some_and(|nav| nav.source.is_none() && nav.image.is_none()), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.texfile.choose"))))
             .children(rows)
@@ -536,6 +564,19 @@ impl PaperWorkspace {
                 .children(notes.into_iter().map(|note| div().px(chrome.geo(SPACE_12)).text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).whitespace_normal().child(note)))
                 .into_any_element()
         }).collect()
+    }
+
+    fn retry_tex_file(&mut self, cx: &mut Context<Self>) {
+        let Some(retry) = self.tex_nav.as_ref().and_then(|nav| nav.retry.clone()) else { return };
+        if let Some(nav) = self.tex_nav.as_mut() {
+            nav.files_error = None;
+            nav.retry = None;
+        }
+        match retry {
+            TexFileRetry::List => self.load_tex_file_list(cx),
+            TexFileRetry::File(id, line) => self.load_preview_source(id, line, cx),
+            TexFileRetry::Image(id) => self.load_tex_image(id, cx),
+        }
     }
 
     fn preview_source(&self, page: &SourcePage, cx: &mut Context<Self>) -> AnyElement {

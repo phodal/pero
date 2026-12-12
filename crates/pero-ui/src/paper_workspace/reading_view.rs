@@ -110,6 +110,6 @@ impl PaperWorkspace {
         if self.tex_load_failed {
             return self.tex_reload_row(cx);
         }
-        self.reading_status("paper.loading", cx)
+        self.reading_status("paper.tex.checking", cx)
     }
 }
