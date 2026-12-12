@@ -479,6 +479,7 @@ impl Render for PaperWorkspace {
         self.sync_placeholders(window, cx);
         self.sync_ask(window, cx);
         self.hold_html_page(cx);
+        self.restore_html_scroll(window);
         self.ensure_html_page(window, cx);
         self.ensure_page_image(cx);
         self.ensure_abstract(cx);
@@ -905,6 +906,7 @@ impl PaperWorkspace {
             .min_h_0()
             .overflow_y_scroll()
             .track_scroll(&self.html.scroll)
+            .on_scroll(cx.listener(|this, _, _, _| this.note_html_scroll()))
             .flex()
             .justify_center()
             .bg(chrome.palette.surface)
