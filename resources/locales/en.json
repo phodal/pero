@@ -1611,6 +1611,7 @@
   "paper.discover.confirm": "Choose the matching paper",
   "paper.discover.empty_works": "No papers in this discovery",
   "paper.discover.history": "Exploration history",
+  "paper.discover.retained": "The update did not finish. Previously fetched results and their relation remain below.",
   "paper.discover.citations": "{count} citations (OpenAlex)",
   "paper.discover.citations_unavailable": "Citations unavailable",
   "paper.discover.date_unavailable": "Date unavailable",

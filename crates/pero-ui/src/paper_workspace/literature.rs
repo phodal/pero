@@ -1,5 +1,5 @@
 //! Public literature search on the Discover tab.
-use super::super::model::{author_line, discover_request, discovery_path, discovery_read_request, grouped_count, hit_links, is_identity, literature_first_search, literature_request, literature_sources, literature_status, literature_warning_key, open_link, parse_discover_result, parse_discovery, parse_literature, parse_paper, publication_day, read_paper_request, save_found_request, saved_hit, shown_hits, source_name, thumbnail_ids, DiscoverResult, DiscoveryBatchView, DiscoveryChoice, DiscoveryWork, HitLinkKind, LiteratureOrder, LiteratureSearch, OpenDiscovery, PaperLink, SourceName, WorkspaceTab};
+use super::super::model::{author_line, discover_request, discovery_path, discovery_read_request, grouped_count, hit_links, is_identity, discovery_hold_notice, literature_first_search, literature_request, literature_sources, literature_status, literature_warning_key, open_link, parse_discover_result, parse_discovery, parse_literature, parse_paper, publication_day, read_paper_request, save_found_request, saved_hit, shown_hits, source_name, thumbnail_ids, DiscoverResult, DiscoveryBatchView, DiscoveryChoice, DiscoveryWork, HitLinkKind, LiteratureOrder, LiteratureSearch, OpenDiscovery, PaperLink, SourceName, WorkspaceTab};
 use super::PaperWorkspace;
 use gpui_kit::{component::{input::Input, *}, prelude::*, *};
 use pero_theme::{
@@ -11,7 +11,9 @@ impl PaperWorkspace {
     pub(super) fn discover_body(&self, cx: &mut Context<Self>) -> AnyElement {
         let found = self.literature.clone();
         let error = self.literature_error.clone();
-        let first = literature_first_search(self.literature_busy, self.literature.is_some());
+        let held = self.discovery.is_some() && self.literature.is_none();
+        let first = literature_first_search(self.literature_busy, self.literature.is_some() || held);
+        let hold = discovery_hold_notice(self.literature_busy, self.literature_error.is_some(), held);
         div()
             .flex()
             .flex_col()
@@ -19,6 +21,7 @@ impl PaperWorkspace {
             .min_h_0()
             .child(self.literature_bar(cx))
             .when_some(error, |el, error| el.child(self.literature_failure(error, cx)))
+            .when_some(hold, |el, key| el.child(self.literature_wait(key, cx)))
             .child(if let Some(key) = first { self.literature_wait(key, cx) } else { match found {
                 Some(found) => self.literature_hits(found, cx),
                 None => match self.discovery.clone() {

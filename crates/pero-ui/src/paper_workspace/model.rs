@@ -2888,9 +2888,23 @@ pub(crate) fn literature_warning_key(warnings: usize, items: usize) -> Option<&'
     Some(if warnings == 1 { "paper.literature.warn_one" } else { "paper.literature.warn_many" })
 }
 
-/// A literature search with no result yet replaces the list under the search. A search that still has results keeps them.
+/// A literature search with no result yet replaces the list under the search. A search that still has results, or an open exploration, keeps that list.
 pub(crate) fn literature_first_search(busy: bool, kept: bool) -> Option<&'static str> {
     (busy && !kept).then_some("paper.search.loading")
+}
+
+/// An open exploration stays on screen while it loads again. A failed update says the previous results remain.
+pub(crate) fn discovery_hold_notice(busy: bool, failed: bool, held: bool) -> Option<&'static str> {
+    if !held {
+        return None;
+    }
+    if busy {
+        Some("paper.loading")
+    } else if failed {
+        Some("paper.discover.retained")
+    } else {
+        None
+    }
 }
 
 pub(crate) fn literature_status(busy: bool, failed: bool, kept: bool) -> Option<&'static str> {
@@ -5789,6 +5803,9 @@ mod tests {
         assert_eq!(literature_first_search(true, false), Some("paper.search.loading"));
         assert_eq!(literature_first_search(true, true), None);
         assert_eq!(literature_first_search(false, false), None);
+        assert_eq!(discovery_hold_notice(true, false, true), Some("paper.loading"));
+        assert_eq!(discovery_hold_notice(false, true, true), Some("paper.discover.retained"));
+        assert_eq!(discovery_hold_notice(false, true, false), None);
         assert_eq!(found.items[0].alternatives[0].url, "https://example.invalid/alt");
         assert!(!found.items[1].full_text);
         assert_eq!(shown_hits(&found.items, LiteratureOrder::Title, false).iter().map(|hit| hit.title.as_str()).collect::<Vec<_>>(), vec!["Attention", "beta"]);
