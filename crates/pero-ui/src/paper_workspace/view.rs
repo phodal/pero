@@ -957,7 +957,7 @@ impl PaperWorkspace {
             let chrome = Chrome::from_app(cx);
             div().text_color(chrome.palette.text_muted).child(self.t("paper.loading")).into_any_element()
         };
-        let records = self.revision_panel(Some(reading.id.as_str()), cx); let chrome = Chrome::from_app(cx);
+        let history = self.paper_history(reading.id.as_str(), cx); let records = self.revision_panel(Some(reading.id.as_str()), cx); let chrome = Chrome::from_app(cx);
         div()
             .id("paper-reading")
             .flex_1()
@@ -974,7 +974,7 @@ impl PaperWorkspace {
                     .px(chrome.geo(SPACE_24))
                     .py(chrome.geo(SPACE_16))
                     .text_size(chrome.text(TYPE_BODY))
-                    .child(body).child(records),
+                    .child(body).child(records).child(history),
             )
             .into_any_element()
     }

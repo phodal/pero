@@ -16,6 +16,7 @@ pub(crate) struct ResultRow {
     pub detail: String,
     pub created_at: String,
     pub open_id: String,
+    pub paper_ids: Vec<String>,
     search: String,
 }
 
@@ -27,17 +28,18 @@ pub(crate) fn index_results(papers: &[PaperRecord], intents: Option<&Value>, rep
         for item in items.iter().take(40) {
             let Some(id) = item.get("id").and_then(Value::as_str).filter(|id| is_identity(id)) else { continue };
             let Some(question) = clip_text(item.get("question")) else { continue };
+            let paper_ids = identity_ids(item.get("paperIds"));
             let papers_line = paper_line(papers, item.get("paperIds"));
             let created = stamp(item.get("createdAt"));
             let linked: Vec<_> = saved_reports.iter().filter(|report| report.intent_id == id && !used.iter().any(|saved: &String| saved == &report.id)).cloned().collect();
             if linked.is_empty() {
-                rows.push(row(ResultKind::Question, &question, &papers_line, &created, id, &format!("{question} {papers_line}")));
+                rows.push(row(ResultKind::Question, &question, &papers_line, &created, id, &paper_ids, &format!("{question} {papers_line}")));
                 continue;
             }
             for report in linked {
                 used.push(report.id.clone());
                 let when = if report.created_at.is_empty() { created.clone() } else { report.created_at.clone() };
-                rows.push(row(ResultKind::Report, &report.title, &question, &when, &report.id, &format!("{} {question} {papers_line}", report.title)));
+                rows.push(row(ResultKind::Report, &report.title, &question, &when, &report.id, &paper_ids, &format!("{} {question} {papers_line}", report.title)));
             }
         }
     }
@@ -48,12 +50,17 @@ pub(crate) fn index_results(papers: &[PaperRecord], intents: Option<&Value>, rep
                 continue;
             }
             let Some(question) = clip_text(item.get("question")) else { continue };
+            let paper_ids = identity_ids(item.get("paperIds"));
             let papers_line = paper_line(papers, item.get("paperIds"));
-            rows.push(row(ResultKind::Study, &question, &papers_line, &stamp(item.get("createdAt")), id, &format!("{question} {papers_line}")));
+            rows.push(row(ResultKind::Study, &question, &papers_line, &stamp(item.get("createdAt")), id, &paper_ids, &format!("{question} {papers_line}")));
         }
     }
     rows.sort_by(|left, right| right.created_at.cmp(&left.created_at).then_with(|| left.open_id.cmp(&right.open_id)).then_with(|| kind_order(left.kind).cmp(&kind_order(right.kind))));
     rows
+}
+
+pub(crate) fn paper_results(rows: &[ResultRow], paper_id: &str) -> Vec<ResultRow> {
+    rows.iter().filter(|row| row.paper_ids.iter().any(|id| id == paper_id)).cloned().collect()
 }
 
 pub(crate) fn visible_results(rows: &[ResultRow], query: &str, kind: Option<ResultKind>) -> Vec<ResultRow> {
@@ -84,8 +91,20 @@ fn report_links(reports: Option<&Value>) -> Vec<ReportLink> {
     links
 }
 
-fn row(kind: ResultKind, title: &str, detail: &str, created_at: &str, open_id: &str, search: &str) -> ResultRow {
-    ResultRow { kind, title: title.to_string(), detail: detail.to_string(), created_at: created_at.to_string(), open_id: open_id.to_string(), search: search.to_lowercase() }
+fn row(kind: ResultKind, title: &str, detail: &str, created_at: &str, open_id: &str, paper_ids: &[String], search: &str) -> ResultRow {
+    ResultRow { kind, title: title.to_string(), detail: detail.to_string(), created_at: created_at.to_string(), open_id: open_id.to_string(), paper_ids: paper_ids.to_vec(), search: search.to_lowercase() }
+}
+
+fn identity_ids(value: Option<&Value>) -> Vec<String> {
+    let Some(items) = value.and_then(Value::as_array) else { return Vec::new() };
+    let mut ids = Vec::new();
+    for item in items.iter().take(32) {
+        let Some(id) = item.as_str().filter(|id| is_identity(id)) else { continue };
+        if !ids.iter().any(|saved: &String| saved == id) {
+            ids.push(id.to_string());
+        }
+    }
+    ids
 }
 
 fn paper_line(papers: &[PaperRecord], ids: Option<&Value>) -> String {
@@ -178,5 +197,7 @@ mod tests {
         assert_eq!(visible_results(&rows, "notes", Some(ResultKind::Report)).len(), 1);
         assert!(visible_results(&rows, "notes", Some(ResultKind::Study)).is_empty());
         assert!(visible_results(&rows, "orphan", None).is_empty());
+        assert_eq!(paper_results(&rows, &paper_id).iter().map(|row| row.title.as_str()).collect::<Vec<_>>(), vec!["Still running", "Notes"]);
+        assert!(paper_results(&rows, &other).is_empty());
     }
 }
