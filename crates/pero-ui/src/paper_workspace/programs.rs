@@ -1,6 +1,6 @@
 //! Saved autonomous research plans. Start uses the Host Agent run for this plan.
 use super::super::model::{
-    agent_cancel_operation, agent_lookup_operation, agent_open_operation, agent_retry_operation, agent_start_operation, parse_agent_lookup, parse_agent_run, parse_agent_scope, parse_launch, parse_pero_harness, acquisition_key, parse_program, parse_programs, plan_expired, program_create_request, stop_key, program_launch_request, program_list_request, program_read_request, program_stop_request, run_active, toggle_selection, AgentRunView, PlanSource, ProgramDetail, ProgramSummary,
+    agent_cancel_operation, agent_lookup_operation, agent_open_operation, agent_retry_operation, agent_start_operation, parse_agent_lookup, parse_agent_run, parse_agent_scope, parse_launch, parse_pero_harness, acquisition_key, parse_program, parse_programs, plan_expired, program_create_request, stop_key, program_launch_request, program_list_request, program_read_request, program_stop_request, run_active, toggle_selection, AgentRunView, PlanBudget, PlanSource, ProgramDetail, ProgramSummary,
 };
 use super::PaperWorkspace;
 use gpui_kit::{component::{input::{Textarea, TextareaState}, *}, prelude::*, *};
@@ -21,6 +21,7 @@ pub(super) struct ProgramDesk {
     pub request_id: String,
     pub seeds: Vec<String>,
     pub source: PlanSource,
+    pub budget: PlanBudget,
     pub workspace: Option<String>,
     pub agent_ready: bool,
     pub capabilities_loaded: bool,
@@ -55,6 +56,7 @@ impl ProgramDesk {
             request_id: String::new(),
             seeds: Vec::new(),
             source: PlanSource::SavedOnly,
+            budget: PlanBudget::standard(),
             workspace: None,
             agent_ready: false,
             capabilities_loaded: false,
@@ -514,6 +516,7 @@ impl PaperWorkspace {
     }
 
     fn program_form(&self, cx: &mut Context<Self>) -> AnyElement {
+        let budget = self.program_budget(cx);
         let chrome = Chrome::from_app(cx);
         let sources = [PlanSource::SavedOnly, PlanSource::PublicPdf, PlanSource::PublicFulltext];
         div()
@@ -545,6 +548,7 @@ impl PaperWorkspace {
                         cx.notify();
                     }))
             })))
+            .child(budget)
             .when_some(self.programs.form_error.clone(), |el, error| {
                 el.child(feedback("paper-program-form-error", self.t("paper.program.failed"), error, pero_theme::FeedbackKind::Error, chrome))
             })
@@ -577,7 +581,7 @@ impl PaperWorkspace {
         let scope = self.programs.scope.read(cx).value().to_string();
         let inclusion = self.programs.inclusion.read(cx).value().to_string();
         let exclusion = self.programs.exclusion.read(cx).value().to_string();
-        let body = match program_create_request(&self.programs.request_id, &question, &scope, &inclusion, &exclusion, &self.programs.seeds, self.programs.source) {
+        let body = match program_create_request(&self.programs.request_id, &question, &scope, &inclusion, &exclusion, &self.programs.seeds, self.programs.source, self.programs.budget) {
             Ok(body) => body,
             Err(key) => {
                 let message = self.t(key).to_string();

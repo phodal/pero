@@ -3351,6 +3351,26 @@ impl PlanSource {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PlanBudget {
+    pub rounds: u32,
+    pub searches: u32,
+    pub reads: u32,
+    pub model_requests: u32,
+    pub idle: u32,
+    pub minutes: u32,
+}
+
+impl PlanBudget {
+    pub(crate) fn standard() -> Self {
+        Self { rounds: 3, searches: 8, reads: 24, model_requests: 40, idle: 2, minutes: 30 }
+    }
+
+    fn supported(self) -> bool {
+        (1..=32).contains(&self.rounds) && (1..=100).contains(&self.searches) && (1..=500).contains(&self.reads) && (1..=500).contains(&self.model_requests) && (1..=10).contains(&self.idle) && (1..=240).contains(&self.minutes)
+    }
+}
+
 pub(crate) fn program_create_request(
     request_id: &str,
     question: &str,
@@ -3359,10 +3379,11 @@ pub(crate) fn program_create_request(
     exclusion: &str,
     seeds: &[String],
     source: PlanSource,
+    budget: PlanBudget,
 ) -> Result<Vec<u8>, &'static str> {
     let request_id = request_id.trim();
     let fields = [question.trim(), scope.trim(), inclusion.trim(), exclusion.trim()];
-    if request_id.is_empty() || request_id.chars().count() > 200 || fields.iter().any(|field| field.is_empty() || field.chars().count() > 4000) {
+    if !budget.supported() || request_id.is_empty() || request_id.chars().count() > 200 || fields.iter().any(|field| field.is_empty() || field.chars().count() > 4000) {
         return Err("paper.program.required");
     }
     if !(1..=5).contains(&seeds.len()) || seeds.iter().any(|id| !is_identity(id)) {
@@ -3383,8 +3404,9 @@ pub(crate) fn program_create_request(
         "exclusion": fields[3],
         "seedPaperIds": seeds,
         "acquisition": source.as_str(),
-        "minutes": 30,
-        "noProgressLimit": 2
+        "limits": {"rounds": budget.rounds, "searches": budget.searches, "reads": budget.reads, "modelRequests": budget.model_requests},
+        "minutes": budget.minutes,
+        "noProgressLimit": budget.idle
     }))
     .map_err(|_| "paper.program.required")
 }
@@ -4877,12 +4899,21 @@ mod tests {
         assert!(parse_programs(br#"{"programs":[]}"#).unwrap().items.is_empty());
         assert!(parse_programs(br#"{"programs":[],"page":{"nextOffset":null}}"#).unwrap().next_offset.is_none());
         let seeds = vec![id.clone()];
-        let body = program_create_request("request-1", "Which conditions matter?", "Table 3", "Saved PDFs", "No text", &seeds, PlanSource::SavedOnly).unwrap();
+        let body = program_create_request("request-1", "Which conditions matter?", "Table 3", "Saved PDFs", "No text", &seeds, PlanSource::SavedOnly, PlanBudget::standard()).unwrap();
         let request: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(request["operation"], "create");
         assert_eq!(request["acquisition"], "saved_only");
+        assert_eq!(request["limits"]["rounds"], 3);
+        assert_eq!(request["limits"]["searches"], 8);
+        assert_eq!(request["limits"]["reads"], 24);
+        assert_eq!(request["limits"]["modelRequests"], 40);
+        assert_eq!(request["minutes"], 30);
+        assert_eq!(request["noProgressLimit"], 2);
         assert_eq!(request["seedPaperIds"][0], id);
-        assert!(program_create_request("request-1", " ", "Table 3", "Saved PDFs", "No text", &seeds, PlanSource::PublicPdf).is_err());
-        assert!(program_create_request("request-1", "Question", "Scope", "Include", "Exclude", &[], PlanSource::PublicFulltext).is_err());
+        let mut wide = PlanBudget::standard();
+        wide.rounds = 33;
+        assert!(program_create_request("request-1", "Which conditions matter?", "Table 3", "Saved PDFs", "No text", &seeds, PlanSource::SavedOnly, wide).is_err());
+        assert!(program_create_request("request-1", " ", "Table 3", "Saved PDFs", "No text", &seeds, PlanSource::PublicPdf, PlanBudget::standard()).is_err());
+        assert!(program_create_request("request-1", "Question", "Scope", "Include", "Exclude", &[], PlanSource::PublicFulltext, PlanBudget::standard()).is_err());
     }
 }
