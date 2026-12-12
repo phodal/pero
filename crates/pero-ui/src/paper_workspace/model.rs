@@ -3279,6 +3279,7 @@ pub(crate) struct ProgramRound {
     pub claims: Vec<ProgramClaim>,
     pub gaps: Vec<String>,
     pub next_action: String,
+    pub new_evidence: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -3311,6 +3312,17 @@ pub(crate) struct ProgramDetail {
     pub search_limit: u32,
     pub reads: u32,
     pub read_limit: u32,
+    pub candidate_count: u32,
+    pub candidate_limit: u32,
+    pub downloads: u32,
+    pub download_limit: u32,
+    pub download_bytes: u32,
+    pub download_byte_limit: u32,
+    pub model_requests_used: Option<u32>,
+    pub model_request_limit: u32,
+    pub app_calls_used: Option<u32>,
+    pub app_call_limit: u32,
+    pub idle_limit: u32,
     pub gaps: Vec<String>,
     pub stop_reason: String,
     pub committed: Vec<ProgramRound>,
@@ -3594,6 +3606,17 @@ fn program_detail(value: &Value) -> Option<ProgramDetail> {
         search_limit: number(protocol.get("limits").and_then(|limits| limits.get("searches"))),
         reads: number(value.get("usage").and_then(|usage| usage.get("reads"))),
         read_limit: number(protocol.get("limits").and_then(|limits| limits.get("reads"))),
+        candidate_count: number(value.get("usage").and_then(|usage| usage.get("candidates"))),
+        candidate_limit: number(protocol.get("limits").and_then(|limits| limits.get("candidates"))),
+        downloads: number(value.get("usage").and_then(|usage| usage.get("downloads"))),
+        download_limit: number(protocol.get("limits").and_then(|limits| limits.get("downloads"))),
+        download_bytes: number(value.get("usage").and_then(|usage| usage.get("downloadBytes"))),
+        download_byte_limit: number(protocol.get("limits").and_then(|limits| limits.get("downloadBytes"))),
+        model_requests_used: runtime_used(value, "modelRequestsUsed"),
+        model_request_limit: number(protocol.get("limits").and_then(|limits| limits.get("modelRequests"))),
+        app_calls_used: runtime_used(value, "appCallsUsed"),
+        app_call_limit: number(protocol.get("limits").and_then(|limits| limits.get("appCalls"))),
+        idle_limit: protocol.get("noProgressLimit").and_then(Value::as_u64).and_then(|value| u32::try_from(value).ok()).filter(|value| (1..=10).contains(value)).unwrap_or(2),
         gaps: value
             .get("gaps")
             .and_then(Value::as_array)
@@ -3821,10 +3844,11 @@ fn program_rounds(value: Option<&Value>) -> Vec<ProgramRound> {
                         .map(|gaps| gaps.iter().filter_map(|gap| gap.as_str().filter(|text| !text.is_empty()).map(str::to_string)).collect())
                         .unwrap_or_default();
                     let next_action = item.get("nextAction").and_then(Value::as_str).unwrap_or("").to_string();
+                    let new_evidence = item.get("newEvidence").and_then(Value::as_u64).and_then(|value| u32::try_from(value).ok()).unwrap_or(0);
                     if question.is_empty() && claims.is_empty() && gaps.is_empty() && next_action.is_empty() {
                         return None;
                     }
-                    Some(ProgramRound { number, question, claims, gaps, next_action })
+                    Some(ProgramRound { number, question, claims, gaps, next_action, new_evidence })
                 })
                 .collect()
         })
@@ -3835,6 +3859,66 @@ fn program_rounds(value: Option<&Value>) -> Vec<ProgramRound> {
 
 fn number(value: Option<&Value>) -> u32 {
     value.and_then(Value::as_u64).and_then(|value| u32::try_from(value).ok()).unwrap_or(0)
+}
+
+fn runtime_used(value: &Value, key: &str) -> Option<u32> {
+    let runtime = value.get("runtime").filter(|item| !item.is_null())?;
+    runtime.as_object()?;
+    Some(number(runtime.get(key)))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PlanCount {
+    Limit,
+    Used(u32),
+    Unknown,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PlanLine {
+    pub label_key: &'static str,
+    pub count: PlanCount,
+    pub limit: u32,
+    pub mebibytes: bool,
+}
+
+pub(crate) fn plan_amount(value: u32, mebibytes: bool) -> String {
+    if !mebibytes {
+        return value.to_string();
+    }
+    let whole = value / 1_048_576;
+    let tenth = u64::from(value % 1_048_576) * 10 / 1_048_576;
+    if tenth == 0 { format!("{whole} MiB") } else { format!("{whole}.{tenth} MiB") }
+}
+
+pub(crate) fn plan_allowance(detail: &ProgramDetail, started: bool) -> Vec<PlanLine> {
+    let counted = |label_key, used: u32, limit, mebibytes| PlanLine {
+        label_key,
+        count: if started { PlanCount::Used(used) } else { PlanCount::Limit },
+        limit,
+        mebibytes,
+    };
+    let reported = |label_key, used: Option<u32>, limit| PlanLine {
+        label_key,
+        count: match (started, used) {
+            (false, _) => PlanCount::Limit,
+            (true, Some(used)) => PlanCount::Used(used),
+            (true, None) => PlanCount::Unknown,
+        },
+        limit,
+        mebibytes: false,
+    };
+    vec![
+        counted("paper.program.usage.rounds", detail.rounds, detail.round_limit, false),
+        counted("paper.program.usage.searches", detail.searches, detail.search_limit, false),
+        counted("paper.program.candidates", detail.candidate_count, detail.candidate_limit, false),
+        counted("paper.program.usage.reads", detail.reads, detail.read_limit, false),
+        counted("paper.program.usage.downloads", detail.downloads, detail.download_limit, false),
+        counted("paper.program.usage.bytes", detail.download_bytes, detail.download_byte_limit, true),
+        reported("paper.program.budget.models", detail.model_requests_used, detail.model_request_limit),
+        reported("paper.program.usage.calls", detail.app_calls_used, detail.app_call_limit),
+        PlanLine { label_key: "paper.program.budget.idle", count: PlanCount::Limit, limit: detail.idle_limit, mebibytes: false },
+    ]
 }
 
 pub(crate) fn compare_selection(ids: &[String], full_text: bool) -> Option<Value> {
@@ -4823,11 +4907,39 @@ mod tests {
         assert_eq!(detail.scope, "Table 3");
         assert_eq!(detail.rounds, 1);
         assert_eq!(detail.round_limit, 3);
-        let spent = parse_program(json!({"id": id, "protocol": {"question": "Which conditions matter?", "limits": {"rounds": 3, "searches": 8, "reads": 24}}, "usage": {"rounds": 1, "searches": 2, "reads": 5}}).to_string().as_bytes()).unwrap();
+        let spent = parse_program(json!({"id": id, "protocol": {"question": "Which conditions matter?", "limits": {"rounds": 3, "searches": 8, "candidates": 24, "reads": 24, "downloads": 6, "downloadBytes": 62914560, "modelRequests": 40, "appCalls": 80}, "noProgressLimit": 4}, "usage": {"rounds": 1, "searches": 2, "candidates": 5, "reads": 5, "downloads": 1, "downloadBytes": 1048576}, "runtime": {"modelRequestsUsed": 7, "appCallsUsed": 3}, "rounds": [{"number": 1, "question": "First pass", "newEvidence": 2}]}).to_string().as_bytes()).unwrap();
         assert_eq!(spent.searches, 2);
         assert_eq!(spent.search_limit, 8);
         assert_eq!(spent.reads, 5);
         assert_eq!(spent.read_limit, 24);
+        assert_eq!(spent.candidate_count, 5);
+        assert_eq!(spent.candidate_limit, 24);
+        assert_eq!(spent.downloads, 1);
+        assert_eq!(spent.download_limit, 6);
+        assert_eq!(spent.download_bytes, 1_048_576);
+        assert_eq!(spent.download_byte_limit, 62_914_560);
+        assert_eq!(spent.model_requests_used, Some(7));
+        assert_eq!(spent.model_request_limit, 40);
+        assert_eq!(spent.app_calls_used, Some(3));
+        assert_eq!(spent.app_call_limit, 80);
+        assert_eq!(spent.idle_limit, 4);
+        assert_eq!(spent.committed[0].new_evidence, 2);
+        assert_eq!(plan_amount(62_914_560, true), "60 MiB");
+        assert_eq!(plan_amount(1_048_576, true), "1 MiB");
+        let running = plan_allowance(&spent, true);
+        assert_eq!(running[0].count, PlanCount::Used(1));
+        assert_eq!(running[5].count, PlanCount::Used(1_048_576));
+        assert_eq!(running[6].count, PlanCount::Used(7));
+        assert_eq!(running[8].count, PlanCount::Limit);
+        assert_eq!(running[8].limit, 4);
+        let saved = parse_program(json!({"id": id, "protocol": {"question": "Which conditions matter?", "limits": {"modelRequests": 40, "appCalls": 80}}, "usage": {"rounds": 1}}).to_string().as_bytes()).unwrap();
+        assert_eq!(saved.idle_limit, 2);
+        assert_eq!(saved.model_requests_used, None);
+        let waiting = plan_allowance(&saved, true);
+        assert_eq!(waiting[6].count, PlanCount::Unknown);
+        assert_eq!(waiting[7].count, PlanCount::Unknown);
+        let draft = plan_allowance(&saved, false);
+        assert_eq!(draft[6].count, PlanCount::Limit);
         assert_eq!(detail.gaps, vec!["sample size".to_string()]);
         assert_eq!(detail.committed[0].claims[0].text, "The table matches");
         let cited = parse_program(json!({"id": id, "protocol": {"question": "Which conditions matter?"}, "rounds": [{"number": 1, "claims": [{"text": "The table matches", "stance": "support", "quote": "Table 3"}, {"text": "", "stance": "support"}, {"text": "Unlabeled", "stance": "other"}]}]}).to_string().as_bytes()).unwrap();

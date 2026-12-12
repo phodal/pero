@@ -872,15 +872,16 @@ impl PaperWorkspace {
     fn program_rounds(&self, detail: &ProgramDetail, cx: &mut Context<Self>) -> AnyElement {
         let rounds = detail.committed.iter().enumerate().map(|(index, round)| {
             let sources = round.claims.iter().enumerate().filter_map(|(claim_index, claim)| self.program_claim_button(index, claim_index, claim, cx)).collect::<Vec<_>>();
-            (round.number, self.program_round_text(round), sources)
+            (round.number, round.new_evidence, self.program_round_text(round), sources)
         }).collect::<Vec<_>>();
         let chrome = Chrome::from_app(cx);
         div()
             .flex()
             .flex_col()
             .gap(chrome.geo(SPACE_12))
-            .children(rounds.into_iter().map(|(number, body, sources)| {
-                div().flex().flex_col().gap(chrome.geo(SPACE_8)).child(self.program_block(&format!("{} {}", self.t("paper.program.round"), number), body, chrome)).children(sources).into_any_element()
+            .children(rounds.into_iter().map(|(number, evidence, body, sources)| {
+                let heading = format!("{} {number} · {} {evidence}", self.t("paper.program.round"), self.t("paper.program.round.evidence"));
+                div().flex().flex_col().gap(chrome.geo(SPACE_8)).child(self.program_block(&heading, body, chrome)).children(sources).into_any_element()
             }))
             .into_any_element()
     }
@@ -973,17 +974,6 @@ fn deadline_label(deadline: &str) -> String {
 impl PaperWorkspace {
     fn stop_label(&self, reason: &str) -> String {
         stop_key(reason).map(|key| self.t(key).to_string()).unwrap_or_else(|| reason.to_string())
-    }
-
-    fn allowance_text(&self, detail: &ProgramDetail) -> String {
-        let started = detail.rounds > 0 || !detail.stop_reason.is_empty();
-        let line = |label: &str, used: u32, limit: u32| if started { format!("{label} {used} / {limit}") } else { format!("{label} {limit}") };
-        [
-            line(self.t("paper.program.usage.rounds"), detail.rounds, detail.round_limit),
-            line(self.t("paper.program.usage.searches"), detail.searches, detail.search_limit),
-            line(self.t("paper.program.usage.reads"), detail.reads, detail.read_limit),
-        ]
-        .join("\n")
     }
 
     fn program_block(&self, heading: &str, body: String, chrome: Chrome) -> AnyElement {
