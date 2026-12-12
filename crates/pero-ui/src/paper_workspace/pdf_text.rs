@@ -116,7 +116,7 @@ impl PaperWorkspace {
         }).detach();
     }
 
-    fn discuss_page(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn discuss_page(&mut self, cx: &mut Context<Self>) {
         if self.highlight_busy { return; }
         let Some(reading) = self.reading.as_ref() else { return };
         let previewing = reading.tex_preview;
@@ -813,7 +813,11 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
         let fisher_panel = self.fisher_status_panel(&pdf.file_digest, cx);
         let mut pcgym_panel = self.pcgym_panel(cx);
         let text = pdf.pages.iter().find(|item| item.number == current).map(|item| item.text.clone()).unwrap_or_default();
-        let page_text = (self.page_image.text_open && !previewing && !text.trim().is_empty()).then(|| self.page_text_block(&text, cx));
+        let paper_id = self.reading.as_ref().map(|reading| reading.id.clone()).unwrap_or_default();
+        let document_id = if previewing { pdf.document_id.clone() } else { pdf.id.clone() };
+        let tex_id = if previewing { pdf.id.as_str() } else { "" };
+        let can_discuss_page = page_context_request(&paper_id, &document_id, &pdf.file_digest, current, &text, tex_id).is_some();
+        let page_text = (self.page_image.text_open && !previewing && !text.trim().is_empty()).then(|| self.page_text_block(&text, can_discuss_page, cx));
         let chrome = Chrome::from_app(cx);
         let previous = current.saturating_sub(1).max(1);
         let next = (current + 1).min(count.max(1));
@@ -821,10 +825,6 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
         let focused = focus.and_then(|(start, end)| focus_saved_text(&text, start, end)).filter(|item| excerpt.as_ref().is_none_or(|excerpt| item.matched.trim() == excerpt.trim()));
         let has_focus = focused.is_some();
         let can_highlight = focused.is_some() && focus.is_some_and(|(start, end)| highlight_locate_request(&pdf.id, &pdf.file_digest, current, start, end).is_some());
-        let paper_id = self.reading.as_ref().map(|reading| reading.id.clone()).unwrap_or_default();
-        let document_id = if previewing { pdf.document_id.clone() } else { pdf.id.clone() };
-        let tex_id = if previewing { pdf.id.as_str() } else { "" };
-        let can_discuss_page = page_context_request(&paper_id, &document_id, &pdf.file_digest, current, &text, tex_id).is_some();
         let choices = self.evidence_choices.clone();
         let choice_total = self.evidence_total;
         let evidence_note = self.evidence_note.clone();

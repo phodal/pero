@@ -2,6 +2,7 @@
 //! page is a SyncTeX point. A drag on a saved PDF selects the glyphs under it.
 use std::{cell::RefCell, rc::Rc};
 
+use gpui_kit::component::Disableable;
 use gpui_kit::{prelude::*, *};
 use pero_theme::{ActionKind, Chrome, SPACE_8, TYPE_BODY, TYPE_CAPTION, action_button};
 
@@ -60,7 +61,7 @@ impl PaperWorkspace {
         cx.notify();
     }
 
-    pub(super) fn page_text_block(&self, text: &str, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn page_text_block(&self, text: &str, can_discuss: bool, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
         let lines = text.replace("\r\n", "\n").replace('\r', "\n");
         div()
@@ -70,9 +71,21 @@ impl PaperWorkspace {
             .child(
                 div()
                     .flex()
+                    .flex_wrap()
                     .items_center()
                     .gap(chrome.geo(SPACE_8))
                     .child(div().text_size(chrome.text(TYPE_CAPTION)).child(self.t("paper.pdf.page_text").to_string()))
+                    .when(can_discuss, |row| {
+                        row.child(
+                            action_button("paper-pdf-page-text-discuss", self.t("paper.pdf.discuss_page"), ActionKind::Ghost, chrome, cx)
+                                .disabled(self.highlight_busy)
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.page_image.text_open = false;
+                                    this.discuss_page(cx);
+                                    cx.notify();
+                                })),
+                        )
+                    })
                     .child(
                         action_button("paper-pdf-page-text-close", self.t("paper.evidence.close"), ActionKind::Ghost, chrome, cx)
                             .on_click(cx.listener(|this, _, _, cx| {
