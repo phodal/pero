@@ -1503,7 +1503,7 @@
   "paper.texfile.loading": "正在读取源码…",
   "paper.texfile.next": "继续读取",
   "paper.texfile.preview": "这是经过校验的预览，不是原始文件。",
-  "paper.texfile.structure_note": "这些是源码位置，不是编译后的编号。",
+  "paper.texfile.structure_note": "这些是源码位置，不是编译后的编号，也不是完整的 TeX 解释。附近文字只作上下文。",
   "paper.texfile.reference": "引用",
   "paper.texfile.context": "上下文",
   "paper.texfile.tex": "TeX",

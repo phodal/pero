@@ -1503,7 +1503,7 @@
   "paper.texfile.loading": "Reading saved source…",
   "paper.texfile.next": "Continue source",
   "paper.texfile.preview": "Validated preview. This is not the original file.",
-  "paper.texfile.structure_note": "These are source locations, not compiled numbering.",
+  "paper.texfile.structure_note": "These are source locations, not compiled numbering or complete TeX interpretation. Nearby text is context only.",
   "paper.texfile.reference": "Reference",
   "paper.texfile.context": "Context",
   "paper.texfile.tex": "TeX",
