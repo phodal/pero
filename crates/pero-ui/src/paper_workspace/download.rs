@@ -178,7 +178,7 @@ impl PaperWorkspace {
                 let id = paper.id.clone();
                 el.child(list_row("paper-files-saved", self.t("paper.files.done"), Some(pdf.into()), None, false, None, chrome))
                     .when(!tex_path.is_empty(), |row| row.child(list_row("paper-files-tex-saved", self.t("paper.files.tex"), Some(tex_path.into()), None, false, None, chrome)))
-                    .children(self.files.warnings.iter().take(3).map(|warning| div().text_color(chrome.palette.text_muted).child(warning.clone())))
+                    .children(self.files.warnings.iter().enumerate().map(|(index, warning)| feedback(("paper-files-warning", index), warning.clone(), "", pero_theme::FeedbackKind::Warning, chrome)))
                     .child(action_button("paper-files-read", self.t("paper.read"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.open_saved_paper(id.clone(), cx))))
             })
             .into_any_element()
