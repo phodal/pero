@@ -393,6 +393,15 @@ impl PaperWorkspace {
         self.values.trend = false;
         self.values.checked = false;
     }
+
+    pub(crate) fn host_data_changed(&mut self, cx: &mut Context<Self>) {
+        self.refresh(cx);
+        self.values.checked = false;
+        self.values.trend = false;
+        self.values.review_axis = false;
+        let Some(id) = self.reading.as_ref().and_then(|reading| reading.numeric_id.clone()) else { return };
+        self.load_numeric(id, cx);
+    }
 }
 
 fn saved_result_title(workspace: &PaperWorkspace, item: &NumericAssessment) -> String {
