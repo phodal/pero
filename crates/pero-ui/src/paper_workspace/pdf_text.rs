@@ -105,18 +105,18 @@ impl PaperWorkspace {
                 if !current {
                     return;
                 }
-                let (pdf, figure_ids) = match loaded {
+                let (pdf, figure_ids, failed) = match loaded {
                     Ok(pdf) => {
                         let figure_ids = pdf.as_ref().map(|pdf| pdf.notes.iter().filter(|note| note.kind == "figure").map(|note| note.id.clone()).filter(|id| annotation_image_path(id).is_some()).collect()).unwrap_or_default();
-                        (pdf, figure_ids)
+                        (pdf, figure_ids, None)
                     }
-                    Err(_) => (None, Vec::new()),
+                    Err(error) => (None, Vec::new(), Some(error)),
                 };
                 let located = this.reading.as_ref().is_some_and(|reading| reading.focus_span.is_some());
                 let quote = this.reading.as_ref().and_then(|reading| reading.focus_quote.clone()).unwrap_or_default();
                 let found = if located { None } else { pdf.as_ref().and_then(|pdf| quote_focus(&pdf.pages, &quote)) };
                 let figure_generation = this.reading.as_mut().map(|reading| {
-                    reading.pdf_checked = true;
+                    reading.pdf_checked = true; reading.pdf_error = failed;
                     reading.pdf = pdf;
                     if let Some(found) = found { reading.pdf_page = found.page; reading.focus_span = Some((found.page, found.start, found.end)); reading.focus_regions.clear(); }
                     reading.figures.clear();

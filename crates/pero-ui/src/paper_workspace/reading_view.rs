@@ -1,8 +1,8 @@
 //! The reader chooses saved text, the PDF, a TeX preview, or the official page.
 use gpui_kit::{component::Disableable, prelude::*, *};
-use pero_theme::{Chrome, SPACE_12, segmented_option, segmented_track};
+use pero_theme::{action_button, feedback, feedback_actions, ActionKind, Chrome, FeedbackKind, SPACE_12, segmented_option, segmented_track};
 
-use super::super::model::{pdf_view_ready, shown_reading, PaperRecord, ReadingView};
+use super::super::model::{open_link, pdf_view_ready, shown_reading, PaperLink, PaperRecord, ReadingView};
 use super::PaperWorkspace;
 
 fn locks_text(reading: &super::OpenPaper) -> bool {
@@ -29,8 +29,11 @@ impl PaperWorkspace {
         } else {
             None
         };
+        let lookup = reading.pdf_error.clone().map(|error| (error, reading.id.clone(), reading.generation, paper.pdf_url.clone()));
         let body = if view == ReadingView::Source {
             self.original_page_button(cx)
+        } else if view == ReadingView::Pdf && pdf.is_none() && reading.pdf_error.is_some() {
+            None
         } else if view == ReadingView::Pdf && pdf.is_none() {
             Some(self.reading_status(if reading.pdf_checked { "paper.pdf.unavailable" } else { "paper.pdf.checking" }, cx))
         } else if view == ReadingView::Tex && pdf.is_none() {
@@ -38,8 +41,9 @@ impl PaperWorkspace {
         } else {
             Some(self.paper_text(&reading.id, paper.content.as_deref().unwrap_or(""), passage, focus, pdf, reading.pdf_page, reading.pdf_checked, cx))
         };
+        let lookup_row = lookup.map(|(error, id, generation, url)| self.pdf_lookup_error(id, generation, error, url, cx));
         let chrome = Chrome::from_app(cx);
-        div().flex().flex_col().gap(chrome.geo(SPACE_12)).when_some(modes, |el, modes| el.child(modes)).when_some(body, |el, body| el.child(body)).into_any_element()
+        div().flex().flex_col().gap(chrome.geo(SPACE_12)).when_some(lookup_row, |el, row| el.child(row)).when_some(modes, |el, modes| el.child(modes)).when_some(body, |el, body| el.child(body)).into_any_element()
     }
 
     pub(super) fn choose_reading(&mut self, view: ReadingView, cx: &mut Context<Self>) {
@@ -96,6 +100,33 @@ impl PaperWorkspace {
                 segmented_option(("paper-reader-view", index), self.t(view.key()), selected == view, chrome, cx).disabled(disabled).on_click(cx.listener(move |this, _, _, cx| this.choose_reading(view, cx)))
             }))
             .into_any_element()
+    }
+
+    fn pdf_lookup_error(&self, id: String, generation: u64, error: String, url: Option<String>, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let opened = url.filter(|url| open_link(url));
+        feedback("paper-pdf-lookup", error, "", FeedbackKind::Error, chrome).child(feedback_actions(
+            [
+                action_button("paper-pdf-lookup-retry", self.t("paper.retry"), ActionKind::Primary, chrome, cx)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let Some(reading) = this.reading.as_mut() else { return };
+                        if reading.id != id || reading.generation != generation { return; }
+                        reading.pdf_error = None;
+                        reading.pdf_checked = false;
+                        let paper_id = reading.id.clone();
+                        let current = reading.generation;
+                        this.load_pdf(paper_id, current, cx);
+                    }))
+                    .into_any_element(),
+            ]
+            .into_iter()
+            .chain(opened.map(|url| {
+                action_button("paper-pdf-lookup-original", self.t("paper.source.url"), ActionKind::Ghost, chrome, cx)
+                    .on_click(cx.listener(move |_, _, _, cx| cx.emit(PaperLink { url: url.clone() })))
+                    .into_any_element()
+            })),
+            chrome,
+        )).into_any_element()
     }
 
     fn reading_status(&self, key: &str, cx: &mut Context<Self>) -> AnyElement {
