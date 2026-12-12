@@ -242,14 +242,26 @@ impl PaperWorkspace {
     }
 
     pub(super) fn notes_panel(&self, paper_id: &str, cx: &mut Context<Self>) -> AnyElement {
-        let chrome = Chrome::from_app(cx);
         let Some(item) = self.notes.as_ref().filter(|item| item.id == paper_id) else {
             return div().into_any_element();
         };
-        if item.busy || (item.notes.is_none() && item.error.is_none()) {
+        let busy = item.busy || (item.notes.is_none() && item.error.is_none());
+        let error = item.error.clone();
+        let missing = item.missing;
+        let notes = item.notes.clone().unwrap_or_default();
+        let paper_id = paper_id.to_string();
+        let body = self.notes_body(&paper_id, busy, error, missing, notes, cx);
+        let actions = self.note_actions(paper_id, cx);
+        let chrome = Chrome::from_app(cx);
+        div().flex().flex_col().gap(chrome.geo(SPACE_8)).child(body).child(actions).into_any_element()
+    }
+
+    fn notes_body(&self, paper_id: &str, busy: bool, error: Option<String>, missing: bool, notes: Vec<PdfNote>, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        if busy {
             return div().text_color(chrome.palette.text_muted).child(self.t("paper.loading")).into_any_element();
         }
-        if let Some(error) = item.error.clone() {
+        if let Some(error) = error {
             return feedback("paper-notes-error", self.t("paper.notes.failed"), error, pero_theme::FeedbackKind::Error, chrome)
                 .child(feedback_actions(
                     [action_button("paper-notes-retry", self.t("paper.retry"), ActionKind::Primary, chrome, cx)
@@ -262,10 +274,16 @@ impl PaperWorkspace {
                 ))
                 .into_any_element();
         }
-        if item.missing {
-            return empty_state(self.t("paper.notes.need_pdf"), None, chrome).into_any_element();
+        if missing {
+            let id = paper_id.to_string();
+            return div()
+                .flex()
+                .flex_col()
+                .gap(chrome.geo(SPACE_8))
+                .child(empty_state(self.t("paper.notes.need_pdf"), None, chrome))
+                .child(action_button("paper-notes-open", self.t("paper.notes.open"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.open_saved_paper(id.clone(), cx))))
+                .into_any_element();
         }
-        let notes = item.notes.clone().unwrap_or_default();
         if notes.is_empty() {
             return empty_state(self.t("paper.notes.empty"), None, chrome).into_any_element();
         }
@@ -284,6 +302,18 @@ impl PaperWorkspace {
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| this.open_saved_paper(id.clone(), cx)))
             }))
+            .into_any_element()
+    }
+
+    fn note_actions(&self, paper_id: String, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let record_id = paper_id.clone();
+        div()
+            .flex()
+            .flex_wrap()
+            .gap(chrome.geo(SPACE_8))
+            .child(action_button("paper-notes-record", self.t("paper.notes.record"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.open_saved_paper(record_id.clone(), cx))))
+            .child(action_button("paper-notes-add", self.t("paper.notes.add"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.open_saved_paper(paper_id.clone(), cx))))
             .into_any_element()
     }
 
