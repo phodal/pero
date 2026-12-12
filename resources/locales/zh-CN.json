@@ -1780,6 +1780,8 @@
   "paper.numeric.layout.unavailable": "Docling 不可用",
   "paper.numeric.layout.unresolved": "此图像的布局锚点未完整解析。",
   "paper.numeric.layout.unverified": "这份布局不是已核验的测量。",
+  "paper.numeric.layout.warning": "布局与图注文字未经核验，不是数值候选。Docling 字符范围不是 PDF 原生文字偏移。",
+  "paper.numeric.layout.policy": "只使用已安装的离线模型，不自动下载。",
   "paper.numeric.layout.source": "查看原文区域",
   "paper.numeric.layout.no_anchor": "没有可用的原文锚点。",
   "paper.numeric.layout.retry": "重新检查",

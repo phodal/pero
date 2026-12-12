@@ -539,7 +539,9 @@ impl PaperWorkspace {
             .gap(chrome.geo(SPACE_8))
             .child(action_button("paper-numeric-layout", self.t("paper.numeric.layout"), ActionKind::Ghost, chrome, cx).disabled(self.values.layout_busy).on_click(cx.listener(move |this, _, _, cx| this.toggle_layout(id.clone(), cx))))
             .when(self.values.layout_open && current, |el| {
-                el.when(self.values.layout_busy, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t(busy_key))))
+                el.child(div().whitespace_normal().child(self.t("paper.numeric.layout.warning").to_string()))
+                    .child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.layout.policy").to_string()))
+                    .when(self.values.layout_busy, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t(busy_key))))
                     .when_some(status.clone(), |el, status| {
                         let name = [status.provider, status.version].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" ");
                         let state = self.t(if status.available { "paper.numeric.layout.available" } else { "paper.numeric.layout.unavailable" });

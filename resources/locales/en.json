@@ -1780,6 +1780,8 @@
   "paper.numeric.layout.unavailable": "Docling unavailable",
   "paper.numeric.layout.unresolved": "This picture has unresolved layout anchors.",
   "paper.numeric.layout.unverified": "This layout is not a verified measurement.",
+  "paper.numeric.layout.warning": "Layout and caption text are unverified, not numeric candidates. Docling character spans are not native PDF text offsets.",
+  "paper.numeric.layout.policy": "Uses installed offline models only; no automatic downloads.",
   "paper.numeric.layout.source": "Show source region",
   "paper.numeric.layout.no_anchor": "No usable source anchor.",
   "paper.numeric.layout.retry": "Check again",
