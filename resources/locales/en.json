@@ -2218,6 +2218,8 @@
   "paper.source_report.unavailable": "Original unavailable. Restore its exact version before rereading.",
   "paper.source_report.open": "Open original evidence",
   "paper.source_report.pdf": "Open report PDF page {page}",
+  "paper.source_report.identity": "Evidence identity and limits",
+  "paper.source_report.source": "Open matched source",
   "paper.source_report.visual": "Preview delivery is not visual review.",
   "paper.source_report.match": "Lines {start}–{end} → PDF page {page}",
   "paper.source_report.retry": "Reload source reports",

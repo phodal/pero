@@ -29,6 +29,8 @@ pub(crate) struct EvidenceMatch {
     pub file_digest: String,
     pub start: usize,
     pub end: usize,
+    pub archive_digest: String,
+    pub member_digest: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -38,7 +40,10 @@ pub(crate) struct SourceObservationView {
     pub resource_id: String,
     pub pdf_resource_id: String,
     pub member_id: String,
+    pub archive_digest: String,
+    pub member_digest: String,
     pub path: String,
+    pub limitations: Vec<String>,
     pub start_line: u32,
     pub end_line: u32,
     pub start: u32,
@@ -218,6 +223,8 @@ fn observation(value: &Value, availability: Option<&Vec<Value>>) -> Option<Sourc
     let resource_id = value.get("resourceId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
     let pdf_resource_id = anchor.get("pdfResourceId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
     let member_id = anchor.get("memberId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
+    let archive_digest = anchor.get("archiveDigest").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
+    let member_digest = anchor.get("memberDigest").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
     let path = clip(anchor.get("memberPath"), 500).unwrap_or_default();
     let (available, legacy_scope) = availability_of(id, availability);
     Some(SourceObservationView {
@@ -226,7 +233,10 @@ fn observation(value: &Value, availability: Option<&Vec<Value>>) -> Option<Sourc
         resource_id,
         pdf_resource_id,
         member_id,
+        archive_digest,
+        member_digest,
         path,
+        limitations: value.get("limitations").and_then(Value::as_array).map(|items| items.iter().filter_map(|item| clip(Some(item), 500)).take(8).collect()).unwrap_or_default(),
         start_line: number(anchor.get("startLine")),
         end_line: number(anchor.get("endLine")),
         start: number(anchor.get("start")),
@@ -274,11 +284,13 @@ fn matches(value: Option<&Value>) -> Vec<EvidenceMatch> {
             if page == 0 {
                 return None;
             }
+            let archive_digest = source.get("archiveDigest").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
+            let member_digest = source.get("memberDigest").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
             let document_id = pdf.get("documentId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
             let file_digest = pdf.get("fileDigest").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
             let start = pdf.get("start").and_then(Value::as_u64).and_then(|value| usize::try_from(value).ok()).unwrap_or(0);
             let end = pdf.get("end").and_then(Value::as_u64).and_then(|value| usize::try_from(value).ok()).unwrap_or(0);
-            Some(EvidenceMatch { path, member_id, start_line: number(source.get("startLine")), end_line: number(source.get("endLine")), page, document_id, file_digest, start, end })
+            Some(EvidenceMatch { path, member_id, start_line: number(source.get("startLine")), end_line: number(source.get("endLine")), page, document_id, file_digest, start, end, archive_digest, member_digest })
         })
         .take(8)
         .collect()
@@ -286,6 +298,10 @@ fn matches(value: Option<&Value>) -> Vec<EvidenceMatch> {
 
 fn clip(value: Option<&Value>, limit: usize) -> Option<String> {
     value.and_then(Value::as_str).map(str::trim).filter(|text| !text.is_empty() && text.chars().count() <= limit && !text.chars().any(char::is_control)).map(str::to_string)
+}
+
+pub(crate) fn recorded_source_ready(open_resource: &str, archive: &str, files: &[(String, String)], resource_id: &str, recorded_archive: &str, member_id: &str, member_digest: &str) -> bool {
+    open_resource == resource_id && !recorded_archive.is_empty() && archive == recorded_archive && !member_id.is_empty() && !member_digest.is_empty() && files.iter().any(|(id, digest)| id == member_id && digest == member_digest)
 }
 
 fn number(value: Option<&Value>) -> u32 {
@@ -309,15 +325,20 @@ mod tests {
         let digest = "bc".repeat(32);
         let report = "78".repeat(32);
         let observations = parse_source_observations(json!({"observations": [
-            {"id": text_id, "kind": "source_text", "resourceId": resource, "anchor": {"memberId": member, "memberPath": "main.tex", "startLine": 1, "endLine": 3, "start": 0, "end": 12}},
+            {"id": text_id, "kind": "source_text", "resourceId": resource, "limitations": ["Verification covers original hashes and tool-returned scopes, not scientific correctness.", " ", "bad\nline"], "anchor": {"memberId": member, "memberPath": "main.tex", "archiveDigest": digest, "memberDigest": member, "startLine": 1, "endLine": 3, "start": 0, "end": 12}},
             {"id": image_id, "kind": "source_image", "resourceId": resource, "anchor": {"memberId": member, "memberPath": "fig.png", "visualReview": "not_reviewed"}},
             {"id": "short", "kind": "source_text", "anchor": {}},
             {"id": document_id, "kind": "scientific_document", "anchor": {"documentScopes": [{"unit": "original-html", "blockId": "p1", "start": 0, "end": 20}, {"unit": "paragraph", "blockId": "p1", "start": 1, "end": 4}]}},
-            {"id": comparison_id, "kind": "source_pdf_comparison", "resourceId": resource, "anchor": {"status": "matched", "pdfResourceId": pdf, "matches": [{"source": {"memberId": member, "memberPath": "main.tex", "startLine": 12, "endLine": 14}, "pdf": {"page": 3, "documentId": pdf, "fileDigest": digest, "start": 10, "end": 40}}]}}
+            {"id": comparison_id, "kind": "source_pdf_comparison", "resourceId": resource, "anchor": {"status": "matched", "pdfResourceId": pdf, "matches": [{"source": {"memberId": member, "memberPath": "main.tex", "archiveDigest": digest, "memberDigest": member, "startLine": 12, "endLine": 14}, "pdf": {"page": 3, "documentId": pdf, "fileDigest": digest, "start": 10, "end": 40}}]}}
         ]}).to_string().as_bytes()).unwrap();
         assert_eq!(observations.len(), 4);
         assert_eq!(observations[0].kind, ObservationKind::Text);
         assert_eq!((observations[0].start_line, observations[0].end_line, observations[0].member_id.as_str()), (1, 3, member.as_str()));
+        assert_eq!(observations[0].limitations, vec!["Verification covers original hashes and tool-returned scopes, not scientific correctness.".to_string()]);
+        let listed_file = vec![(member.clone(), member.clone())];
+        assert!(recorded_source_ready(&resource, &digest, &listed_file, &observations[0].resource_id, &observations[0].archive_digest, &observations[0].member_id, &observations[0].member_digest));
+        assert!(!recorded_source_ready(&resource, &pdf, &listed_file, &resource, &digest, &member, &member));
+        assert!(!recorded_source_ready(&pdf, &digest, &listed_file, &resource, &digest, &member, &member));
         assert!(observations[1].visual_unreviewed);
         assert_eq!(observations[2].scopes.len(), 2);
         assert!(observations[3].matched);
@@ -326,6 +347,7 @@ mod tests {
         assert_eq!(observations[3].matches[0].document_id, pdf);
         assert_eq!(observations[3].matches[0].file_digest, digest);
         assert_eq!((observations[3].matches[0].start, observations[3].matches[0].end), (10, 40));
+        assert!(recorded_source_ready(&resource, &digest, &listed_file, &resource, &observations[3].matches[0].archive_digest, &observations[3].matches[0].member_id, &observations[3].matches[0].member_digest));
         let listed = parse_source_report_list(json!({"reports": [{"id": report, "title": "Observed source", "observationIds": [text_id, image_id]}, {"id": "short", "title": "Dropped"}]}).to_string().as_bytes()).unwrap();
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].count, 2);

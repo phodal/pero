@@ -3,7 +3,7 @@ use gpui::{prelude::*, *};
 use gpui_kit::component::{input::{Input, InputEvent, InputState}, Disableable, Sizable};
 use pero_theme::{action_button, empty_state, feedback, feedback_actions, list_row, list_surface, ActionKind, Chrome, SPACE_8, SPACE_12, TYPE_CAPTION};
 
-use super::super::source_report::{parse_opened_source_report, parse_recorded_windows, parse_source_observations, parse_source_report_list, source_report_body, source_report_create_body, source_report_read_body, source_report_window_body, ObservationKind, OpenedSourceReport, RecordedWindow, SourceObservationView};
+use super::super::source_report::{parse_opened_source_report, parse_recorded_windows, parse_source_observations, parse_source_report_list, recorded_source_ready, source_report_body, source_report_create_body, source_report_read_body, source_report_window_body, ObservationKind, OpenedSourceReport, RecordedWindow, SourceObservationView};
 use super::PaperWorkspace;
 
 pub(super) struct SourceReportDesk {
@@ -169,7 +169,10 @@ impl PaperWorkspace {
         let member = item.member_id.clone();
         let line = item.start_line;
         let image = item.kind == ObservationKind::Image;
-        let can_open = !member.is_empty() && !resource.is_empty() && (image || line >= 1);
+        let listing = self.open_source_listing();
+        let resource_id = resource.clone();
+        let source_ready = move |archive: &str, member_id: &str, member_digest: &str| listing.as_ref().is_some_and(|(open_resource, archive_now, files)| recorded_source_ready(open_resource, archive_now, files, &resource_id, archive, member_id, member_digest));
+        let can_open = source_ready(&item.archive_digest, &item.member_id, &item.member_digest) && (image || line >= 1);
         let report_id = report_id.to_string();
         let observation_id = item.id.clone();
         let recorded = item.kind == ObservationKind::Document && item.available == Some(true);
@@ -210,8 +213,8 @@ impl PaperWorkspace {
                 div()
                     .whitespace_normal()
                     .child(path)
-                    .when(!member.is_empty() && line >= 1 && !resource.is_empty(), |row| {
-                        row.child(action_button(("paper-source-match", index * 8 + match_index), self.t("paper.source_report.open"), ActionKind::Ghost, chrome, cx).disabled(busy || unavailable).on_click(cx.listener(move |this, _, _, cx| {
+                    .when(source_ready(&found.archive_digest, &found.member_id, &found.member_digest) && line >= 1, |row| {
+                        row.child(action_button(("paper-source-match", index * 8 + match_index), self.t("paper.source_report.source"), ActionKind::Ghost, chrome, cx).disabled(busy || unavailable).on_click(cx.listener(move |this, _, _, cx| {
                             this.open_recorded_member(resource.clone(), member.clone(), Some(line), cx);
                         })))
                     })
@@ -221,6 +224,10 @@ impl PaperWorkspace {
                         })))
                     })
             }))
+            .when(!item.limitations.is_empty(), |el| {
+                el.child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(self.t("paper.source_report.identity").to_string()))
+                    .children(item.limitations.iter().map(|limit| div().whitespace_normal().text_color(chrome.palette.text_muted).child(limit.clone())))
+            })
             .into_any_element()
     }
 

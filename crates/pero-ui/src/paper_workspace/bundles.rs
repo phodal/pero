@@ -707,6 +707,13 @@ impl PaperWorkspace {
         cx.notify();
     }
 
+    pub(super) fn open_source_listing(&self) -> Option<(String, String, Vec<(String, String)>)> {
+        let open = self.bundle.as_ref()?;
+        let resource = open.open_files.clone()?;
+        let files = open.files.iter().map(|file| (file.id.clone(), file.digest.clone())).collect();
+        Some((resource, open.archive.clone(), files))
+    }
+
     pub(super) fn open_recorded_member(&mut self, resource_id: String, member_id: String, start_line: Option<u32>, cx: &mut Context<Self>) {
         let Some(open) = self.bundle.as_mut() else { return };
         if open.open_files.as_deref() != Some(resource_id.as_str()) {
