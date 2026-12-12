@@ -25,6 +25,7 @@ mod report_text;
 mod import_groups;
 mod matrix_grid;
 mod fisher;
+mod pcgym;
 mod model;
 #[cfg(all(feature = "native", not(target_family = "wasm")))]
 mod view;

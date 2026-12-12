@@ -809,6 +809,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
         let jump = self.pdf_jump(count, cx);
         let fisher_button = self.fisher_document(&pdf.file_digest).then(|| self.fisher_select_button(pdf.id.clone(), cx));
         let fisher_panel = self.fisher_status_panel(&pdf.file_digest, cx);
+        let mut pcgym_panel = self.pcgym_panel(cx);
         let chrome = Chrome::from_app(cx);
         let text = pdf.pages.iter().find(|item| item.number == current).map(|item| item.text.clone()).unwrap_or_default();
         let previous = current.saturating_sub(1).max(1);
@@ -970,6 +971,12 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
                             cx.listener(move |this, _, _, cx| this.load_numeric(annotation_id.clone(), cx))
                         }))
                         .when(numeric_open.as_deref() == Some(item.id.as_str()), |el| el.child(numeric_panel.take().unwrap_or_else(|| div().into_any_element())))
+                    })
+                    .when(item.kind == "highlight" && super::super::pcgym::pcgym_policy(&item.quote).is_some(), |el| {
+                        let annotation_id = item.id.clone();
+                        let quote = item.quote.clone();
+                        el.child(action_button(SharedString::from(format!("paper-pcgym-open-{}", item.id)), self.t("paper.pcgym.verify"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.open_pcgym(annotation_id.clone(), quote.clone(), cx))))
+                            .when(self.pcgym.annotation.as_deref() == Some(item.id.as_str()), |el| el.child(pcgym_panel.take().unwrap_or_else(|| div().into_any_element())))
                     })
                     .when(!item.quote.is_empty(), |el| el.child(div().whitespace_normal().child(item.quote.clone())))
                     .when(!item.note.is_empty(), |el| el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(item.note.clone())))
