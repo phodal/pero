@@ -1,4 +1,5 @@
 //! Pick against the exact pixels admitted by Appshot. No live input anchor.
+mod dictation;
 use crate::{app::Workbench, workspace::ConversationTab};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use gpui_kit::component::WindowExt;
@@ -199,6 +200,7 @@ struct ScreenPicker {
     frame: Arc<RenderImage>,
     focus: FocusHandle,
     input: Entity<InputState>,
+    listening: Option<Task<()>>,
     error: Option<String>,
     sent: Option<usize>,
 }
@@ -360,6 +362,7 @@ pub(super) fn open(
                     frame,
                     focus,
                     input,
+                    listening: None,
                     error: None,
                     sent: None,
                 }
@@ -472,6 +475,7 @@ impl ScreenPicker {
         if self.input.update(cx, |input,cx| input.marked_text_range(win,cx).is_some()) {
             return;
         }
+        self.listening = None;
         let question = self.input.read(cx).value().to_string();
         if send && question.trim().is_empty() {
             return;
@@ -820,6 +824,8 @@ impl Render for ScreenPicker {
                 let attach = format!("{} · {}", t("computer.pick_attach"), dest);
                 let ask = format!("{} · {}", t("computer.pick_ask"), dest);
                 // Keep the source label separate so the selected content stays visible.
+                let listening = self.listening.is_some();
+                let microphone = t(if listening { "computer.stop_dictation" } else { "computer.dictate" });
                 let controls = div()
                     .flex()
                     .items_center()
@@ -843,6 +849,16 @@ impl Render for ScreenPicker {
                             .min_w_0()
                             .text_base()
                             .child(Input::new(&self.input).appearance(false).bordered(false)),
+                    )
+                    .child(
+                        Button::new("dictate")
+                            .ghost().rounded_full().p_0().size(px(30.))
+                            .bg(if listening { p.error } else { p.surface_pressed })
+                            .text_color(if listening { p.surface } else { p.text_muted })
+                            .icon(Icon::default().path(if listening { "icons/square.svg" } else { "icons/mic.svg" }).size(px(16.)))
+                            .tooltip(microphone)
+                            .accessibility_label(microphone)
+                            .on_click(cx.listener(|this, _, w, cx| this.toggle_dictation(w,cx))),
                     )
                     .child(
                         Button::new("attach")

@@ -65,6 +65,8 @@ writeFileSync(join(app, 'Contents/Info.plist'), `<?xml version="1.0" encoding="U
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>${product.version}</string>
 <key>CFBundleVersion</key><string>1</string>
+<key>NSMicrophoneUsageDescription</key><string>When you click the microphone, Pero listens for your question until you stop dictation.</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>Pero transcribes your question on this Mac for review before sending.</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>Pero</string><key>CFBundleURLSchemes</key><array><string>pero</string></array></dict></array>
 </dict></plist>`);

@@ -951,6 +951,8 @@ const BUNDLE_PLIST: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>NSMicrophoneUsageDescription</key><string>When you click the microphone, Pero listens for your question until you stop dictation.</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>Pero transcribes your question on this Mac for review before sending.</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>CFBundleURLTypes</key><array><dict>
 <key>CFBundleURLName</key><string>Pero Desktop</string>

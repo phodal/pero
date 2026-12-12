@@ -6,42 +6,47 @@ fn main() {
     {
         return;
     }
-    println!("cargo:rerun-if-changed=src/pick_overlay.m");
+    println!("cargo:rustc-link-lib=framework=Speech");
+    println!("cargo:rustc-link-lib=framework=AVFoundation");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let arch = if env::var("CARGO_CFG_TARGET_ARCH").unwrap() == "aarch64" {
         "arm64"
     } else {
         "x86_64"
     };
-    assert!(
-        Command::new("xcrun")
-            .args([
-                "clang",
-                "-arch",
-                arch,
-                "-fobjc-arc",
-                "-fblocks",
-                if env::var_os("CARGO_FEATURE_NATIVE_PROBE").is_some() {
-                    "-DPERO_PICK_PROBE=1"
-                } else {
-                    "-DPERO_PICK_PROBE=0"
-                },
-                "-mmacosx-version-min=13.0",
-                "-Werror",
-                "-c",
-                "src/pick_overlay.m",
-                "-o"
-            ])
-            .arg(out.join("overlay.o"))
-            .status()
-            .unwrap()
-            .success()
-    );
+    for source in ["pick_overlay", "quick_dictation"] {
+        println!("cargo:rerun-if-changed=src/{source}.m");
+        assert!(
+            Command::new("xcrun")
+                .args([
+                    "clang",
+                    "-arch",
+                    arch,
+                    "-fobjc-arc",
+                    "-fblocks",
+                    if env::var_os("CARGO_FEATURE_NATIVE_PROBE").is_some() {
+                        "-DPERO_PICK_PROBE=1"
+                    } else {
+                        "-DPERO_PICK_PROBE=0"
+                    },
+                    "-mmacosx-version-min=13.0",
+                    "-Werror",
+                    "-c",
+                    &format!("src/{source}.m"),
+                    "-o"
+                ])
+                .arg(out.join(format!("{source}.o")))
+                .status()
+                .unwrap()
+                .success()
+        );
+    }
     assert!(
         Command::new("ar")
             .arg("crs")
             .arg(out.join("libpick_overlay.a"))
-            .arg(out.join("overlay.o"))
+            .arg(out.join("pick_overlay.o"))
+            .arg(out.join("quick_dictation.o"))
             .status()
             .unwrap()
             .success()
