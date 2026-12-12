@@ -1964,6 +1964,8 @@
   "paper.program.run.interrupted": "Interrupted",
   "paper.program.run.needs_input": "Needs attention",
   "paper.program.candidates": "Candidate papers",
+  "paper.program.reports": "Reports",
+  "paper.program.plan": "Plan",
   "paper.program.no_candidates": "No candidates yet",
   "paper.program.no_candidates_hint": "Candidate papers and screening reasons will appear after searching begins.",
   "paper.program.no_rounds": "No report yet",

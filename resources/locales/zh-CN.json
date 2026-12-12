@@ -1964,6 +1964,8 @@
   "paper.program.run.interrupted": "执行中断",
   "paper.program.run.needs_input": "等待处理",
   "paper.program.candidates": "候选论文",
+  "paper.program.reports": "研究报告",
+  "paper.program.plan": "研究计划",
   "paper.program.no_candidates": "尚无候选论文",
   "paper.program.no_candidates_hint": "研究开始检索后，候选论文及筛选依据会出现在这里。",
   "paper.program.no_rounds": "尚未形成报告",
