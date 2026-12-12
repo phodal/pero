@@ -1,12 +1,22 @@
 //! Library inspector abstract. The list row has no saved text, so the panel
 //! loads the paper when a preview says text was saved.
 use super::super::abstract_text::{abstract_fold, abstract_source};
-use super::super::model::{paper_api_path, parse_paper};
+use super::super::model::{paper_api_path, parse_paper, parse_pdf, pdf_path, PdfNote};
+use super::super::paper_notes::{note_line, recent_notes};
 use super::super::related::{related_work, RelatedKind};
 use super::PaperWorkspace;
 use gpui::{prelude::*, *};
 use gpui_kit::component::Disableable;
 use pero_theme::{ActionKind, Chrome, SPACE_8, action_button, empty_state, feedback, feedback_actions, list_row, list_surface};
+
+pub(super) struct PaperNotes {
+    id: String,
+    generation: u64,
+    notes: Option<Vec<PdfNote>>,
+    missing: bool,
+    error: Option<String>,
+    busy: bool,
+}
 
 pub(super) struct PaperAbstract {
     id: String,
@@ -19,6 +29,63 @@ pub(super) struct PaperAbstract {
 }
 
 impl PaperWorkspace {
+    pub(super) fn ensure_notes(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.preview.clone() else {
+            if self.notes.is_some() {
+                self.notes = None;
+                self.notes_generation += 1;
+            }
+            return;
+        };
+        if self.notes.as_ref().is_some_and(|item| item.id == id && (item.busy || item.notes.is_some() || item.error.is_some() || item.missing)) {
+            return;
+        }
+        let Some(path) = pdf_path(&id) else {
+            return;
+        };
+        self.notes_generation += 1;
+        let generation = self.notes_generation;
+        self.notes = Some(PaperNotes { id: id.clone(), generation, notes: None, missing: false, error: None, busy: true });
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx
+                .background_executor()
+                .spawn(async move {
+                    let bytes = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
+                    parse_pdf(&bytes)
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                let Some(item) = this.notes.as_mut() else {
+                    return;
+                };
+                if item.generation != generation {
+                    return;
+                }
+                match loaded {
+                    Ok(None) => {
+                        item.notes = Some(Vec::new());
+                        item.missing = true;
+                        item.error = None;
+                        item.busy = false;
+                    }
+                    Ok(Some(pdf)) => {
+                        item.notes = Some(recent_notes(&pdf.notes));
+                        item.missing = false;
+                        item.error = None;
+                        item.busy = false;
+                    }
+                    Err(error) => {
+                        item.error = Some(error);
+                        item.busy = false;
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     pub(super) fn ensure_abstract(&mut self, cx: &mut Context<Self>) {
         let Some(id) = self.preview.clone() else {
             if self.summary.is_some() {
@@ -169,6 +236,52 @@ impl PaperWorkspace {
                     .disabled(self.literature_busy)
                     .on_click(cx.listener(move |this, _, _, cx| this.start_discovery(paper_id.clone(), "related".to_string(), 1, None, cx))),
             )
+            .into_any_element()
+    }
+
+    pub(super) fn notes_panel(&self, paper_id: &str, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let Some(item) = self.notes.as_ref().filter(|item| item.id == paper_id) else {
+            return div().into_any_element();
+        };
+        if item.busy || (item.notes.is_none() && item.error.is_none()) {
+            return div().text_color(chrome.palette.text_muted).child(self.t("paper.loading")).into_any_element();
+        }
+        if let Some(error) = item.error.clone() {
+            return feedback("paper-notes-error", self.t("paper.notes.failed"), error, pero_theme::FeedbackKind::Error, chrome)
+                .child(feedback_actions(
+                    [action_button("paper-notes-retry", self.t("paper.retry"), ActionKind::Primary, chrome, cx)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.notes = None;
+                            this.ensure_notes(cx);
+                        }))
+                        .into_any_element()],
+                    chrome,
+                ))
+                .into_any_element();
+        }
+        if item.missing {
+            return empty_state(self.t("paper.notes.need_pdf"), None, chrome).into_any_element();
+        }
+        let notes = item.notes.clone().unwrap_or_default();
+        if notes.is_empty() {
+            return empty_state(self.t("paper.notes.empty"), None, chrome).into_any_element();
+        }
+        let paper_id = paper_id.to_string();
+        list_surface(chrome)
+            .children(notes.iter().enumerate().map(|(index, note)| {
+                let id = paper_id.clone();
+                let line = note_line(note);
+                let name = if line.is_empty() { self.t("paper.notes.untitled").to_string() } else { line };
+                let mut trailing = self.t("paper.notes.page").replace("{n}", &note.page.to_string());
+                let added = self.added_label(&note.created_at);
+                if !added.is_empty() {
+                    trailing = format!("{trailing} · {added}");
+                }
+                list_row(("paper-note", index), name, Some(SharedString::from(trailing)), None, false, None, chrome)
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| this.open_saved_paper(id.clone(), cx)))
+            }))
             .into_any_element()
     }
 }

@@ -796,6 +796,7 @@ pub(crate) struct PdfNote {
     pub kind: String,
     pub quote: String,
     pub note: String,
+    pub created_at: String,
 }
 
 pub(crate) fn parse_pdf(bytes: &[u8]) -> Result<Option<PdfText>, String> {
@@ -1079,7 +1080,13 @@ fn pdf_note(value: &Value, document_id: &str) -> Option<PdfNote> {
     if quote.is_empty() && note.is_empty() && kind != "figure" {
         return None;
     }
-    Some(PdfNote { id: id.to_string(), page, kind: kind.to_string(), quote, note })
+    let created_at = value
+        .get("createdAt")
+        .and_then(Value::as_str)
+        .filter(|text| text.len() <= 40 && !text.chars().any(|character| character.is_control() || character.is_whitespace()))
+        .unwrap_or("")
+        .to_string();
+    Some(PdfNote { id: id.to_string(), page, kind: kind.to_string(), quote, note, created_at })
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -246,6 +246,7 @@ impl PaperWorkspace {
                     Ok(()) => {
                         let saved = this.t("paper.pdf.highlight_saved").to_string();
                         this.highlight_note = Some(saved);
+                        this.notes = None;
                         if this.reading.as_ref().is_some_and(|reading| reading.generation == generation && reading.id == paper_id) {
                             this.load_pdf(paper_id, generation, cx);
                         }
