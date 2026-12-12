@@ -41,7 +41,7 @@ pub(super) struct ProgramDesk {
     pub confirming_stop: bool,
     pub opening_claim: bool,
     pub claim_ticket: u64,
-    pub(super) question: Entity<TextareaState>,
+    pub scroll: ScrollHandle, pub(super) question: Entity<TextareaState>,
     pub(super) scope: Entity<TextareaState>,
     inclusion: Entity<TextareaState>,
     exclusion: Entity<TextareaState>,
@@ -83,7 +83,7 @@ impl ProgramDesk {
             list_next: None,
             confirming_stop: false,
             opening_claim: false,
-            claim_ticket: 0,
+            claim_ticket: 0, scroll: ScrollHandle::new(),
             question: cx.new(|cx| TextareaState::new(window, cx)),
             scope: cx.new(|cx| TextareaState::new(window, cx)),
             inclusion: cx.new(|cx| TextareaState::new(window, cx)),
@@ -450,7 +450,7 @@ impl PaperWorkspace {
                 match loaded {
                     Ok(detail) => {
                         let id = detail.id.clone();
-                        this.programs.open = Some(detail);
+                        this.keep_program(detail);
                         this.programs.open_error = None;
                         this.programs.failed_open = None;
                         if reset_run { this.refresh_run(id, cx); } else { this.watch_program(0, cx); }
@@ -464,21 +464,19 @@ impl PaperWorkspace {
         cx.notify();
     }
 
-    pub(super) fn programs_body(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn keep_program(&mut self, detail: ProgramDetail) {
+        if self.programs.open.as_ref().is_none_or(|open| open.id != detail.id) {
+            self.programs.scroll.set_offset(point(px(0.), px(0.)));
+        }
+        self.programs.open = Some(detail);
+    }
+
+    pub(super) fn programs_body(&self, beside: bool, cx: &mut Context<Self>) -> AnyElement {
         let open = self.programs.open.clone();
         let failed = self.program_open_error(cx);
-        div()
-            .id("paper-programs")
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .child(self.program_list(cx))
-            .when_some(failed, |el, failed| el.child(failed))
-            .when(self.programs.draft, |el| el.child(self.program_form(cx)))
-            .when(!self.programs.draft, |el| el.when_some(open, |el, detail| el.child(self.program_detail(detail, cx))))
-            .into_any_element()
+        let detail = div().id("paper-program-detail").flex().flex_col().flex_1().min_h_0().min_w_0().overflow_y_scroll().track_scroll(&self.programs.scroll).when_some(failed, |el, failed| el.child(failed)).when(self.programs.draft, |el| el.child(self.program_form(cx))).when(!self.programs.draft, |el| el.when_some(open, |el, detail| el.child(self.program_detail(detail, cx))));
+        let list = div().id("paper-program-list").overflow_y_scroll().when(beside && !self.programs.items.is_empty(), |el| el.w(px(220.)).flex_shrink_0().h_full()).when(!beside || self.programs.items.is_empty(), |el| el.flex_shrink_0().max_h(px(280.))).child(self.program_list(cx));
+        div().id("paper-programs").flex().flex_1().min_h_0().when(beside && !self.programs.items.is_empty(), |el| el.flex_row()).when(!beside || self.programs.items.is_empty(), |el| el.flex_col()).child(list).child(detail).into_any_element()
     }
 
     fn program_list(&self, cx: &mut Context<Self>) -> AnyElement {

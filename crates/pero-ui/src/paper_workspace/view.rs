@@ -533,7 +533,7 @@ impl Render for PaperWorkspace {
             .when_some(self.import_status(cx), |el, status| el.child(status))
             .when(!reading, |el| el.child(self.tabs(window, cx)))
             .when_some(library_error, |el, error| el.child(self.load_error(error, cx)))
-            .child(self.body(wide, cx)).child(self.figure_panel(cx))
+            .child(self.body(wide, f32::from(window.viewport_size().width) >= 760., cx)).child(self.figure_panel(cx))
     }
 }
 
@@ -685,7 +685,7 @@ impl PaperWorkspace {
         .into_any_element()
     }
 
-    fn body(&self, wide: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn body(&self, wide: bool, beside: bool, cx: &mut Context<Self>) -> AnyElement {
         if let Some(reading) = &self.reading {
             return self.reading_body(reading, cx);
         }
@@ -705,7 +705,7 @@ impl PaperWorkspace {
             WorkspaceTab::Library => self.library_body(wide, cx),
             WorkspaceTab::Discover => self.discover_body(cx),
             WorkspaceTab::Results => self.results_body(cx),
-            WorkspaceTab::Programs => self.programs_body(cx),
+            WorkspaceTab::Programs => self.programs_body(beside, cx),
         }
     }
 

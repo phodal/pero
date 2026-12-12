@@ -313,7 +313,7 @@ impl PaperWorkspace {
             item.round_limit = detail.round_limit;
             item.stop_reason = detail.stop_reason.clone();
         }
-        self.programs.open = Some(detail);
+        self.keep_program(detail);
     }
 
     pub(super) fn program_candidate_section(&self, detail: &ProgramDetail, chrome: Chrome) -> AnyElement {
