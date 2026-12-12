@@ -89,6 +89,8 @@ pub(crate) struct Favorite {
     pub seed_id: String,
     pub work_id: String,
     pub title: String,
+    pub has_abstract: bool,
+    pub url: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2436,12 +2438,15 @@ fn favorite_list(value: Option<&Value>) -> Vec<Favorite> {
                     let paper = item.get("paper")?;
                     let work_id = paper.get("id").and_then(Value::as_str).filter(|id| work_identity(id))?;
                     let title = paper.get("title").and_then(Value::as_str).filter(|title| !title.is_empty())?;
+                    let abstract_text = paper.get("abstract").and_then(Value::as_str).unwrap_or("");
                     Some(Favorite {
                         id: id.to_string(),
                         batch_id: batch_id.to_string(),
                         seed_id: item.get("seedId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string(),
                         work_id: work_id.to_string(),
                         title: title.to_string(),
+                        has_abstract: !abstract_text.trim().is_empty(),
+                        url: https_url(paper.get("url")),
                     })
                 })
                 .collect()
@@ -4351,6 +4356,7 @@ mod tests {
     fn library_payload_keeps_addressable_records() {
         let id = "ab".repeat(32);
         let source_id = "cd".repeat(32);
+        let bare = "12".repeat(32);
         let payload = json!({
             "papers": [
                 {"id": id, "title": "Attention", "source": "alphaxiv", "authors": ["A", "B", "C", "D", "E"], "fetchedAt": "2026-12-12T00:00:00Z", "contentKind": "full-text", "url": "https://example.invalid/a", "fullTextUrl": "https://publisher.example/full", "metadataUrl": "http://doi.org/10.1/x", "contentDigest": id},
@@ -4359,7 +4365,7 @@ mod tests {
             "reports": [{"id": id, "title": "Notes", "createdAt": "2026-12-01T00:00:00Z"}],
             "studies": [{"id": id, "question": "What changed?", "createdAt": "2026-12-02T00:00:00Z"}],
             "discoveries": [{"id": id, "seedTitle": "Seed", "relation": "citing"}],
-            "favorites": [{"id": id, "batchId": id, "paper": {"id": "W12", "title": "Kept"}}, {"id": "short", "paper": {"id": "W1", "title": "Dropped"}}],
+            "favorites": [{"id": id, "batchId": id, "seedId": id, "paper": {"id": "W12", "title": "Kept", "abstract": "A method", "url": "https://example.invalid/kept"}}, {"id": bare, "batchId": id, "paper": {"id": "W13", "title": "Bare", "abstract": " ", "url": "http://example.invalid/bare"}}, {"id": "short", "paper": {"id": "W1", "title": "Dropped"}}],
             "intents": [{"id": id, "question": "Which conditions matter?", "paperIds": [id, "short", id]}, {"id": "short", "question": "Dropped"}],
             "bundles": [{"id": id, "title": "Attention resources", "seedUrl": "http://example.invalid/drop", "resources": [
                 {"id": id, "title": "Paper", "kind": "paper", "url": "https://arxiv.org/pdf/1", "paperId": id, "revision": "v1", "unresolved": ["Check the version"]},
@@ -4395,9 +4401,14 @@ mod tests {
         assert_eq!(library.reports[0].title, "Notes");
         assert_eq!(library.studies[0].title, "What changed?");
         assert_eq!(library.discoveries[0].trailing, "citing");
-        assert_eq!(library.favorites.len(), 1);
+        assert_eq!(library.favorites.len(), 2);
         assert_eq!(library.favorites[0].title, "Kept");
         assert_eq!(library.favorites[0].work_id, "W12");
+        assert!(library.favorites[0].has_abstract);
+        assert_eq!(library.favorites[0].url, "https://example.invalid/kept");
+        assert_eq!(library.favorites[0].seed_id, id);
+        assert!(!library.favorites[1].has_abstract);
+        assert!(library.favorites[1].url.is_empty());
         assert_eq!(library.questions.len(), 1);
         assert_eq!(library.questions[0].question, "Which conditions matter?");
         assert_eq!(library.questions[0].paper_ids, vec![id.clone()]);

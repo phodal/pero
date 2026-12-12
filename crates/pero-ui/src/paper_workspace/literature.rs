@@ -1,5 +1,5 @@
 //! Public literature search on the Discover tab.
-use super::super::model::{author_line, discover_request, discovery_path, discovery_read_request, literature_request, literature_sources, parse_discover_result, parse_discovery, parse_literature, parse_paper, save_found_request, source_name, DiscoverResult, DiscoveryBatchView, DiscoveryChoice, LiteratureSearch, OpenDiscovery, SourceName, WorkspaceTab};
+use super::super::model::{author_line, discover_request, discovery_path, discovery_read_request, literature_request, literature_sources, open_link, parse_discover_result, parse_discovery, parse_literature, parse_paper, save_found_request, source_name, DiscoverResult, DiscoveryBatchView, DiscoveryChoice, LiteratureSearch, OpenDiscovery, PaperLink, SourceName, WorkspaceTab};
 use super::PaperWorkspace;
 use gpui_kit::{component::{input::Input, *}, prelude::*, *};
 use pero_theme::{
@@ -163,13 +163,20 @@ impl PaperWorkspace {
     }
 
     fn saved_discoveries(&self, cx: &mut Context<Self>) -> AnyElement {
+        let favorites: Vec<AnyElement> = self
+            .library
+            .favorites
+            .iter()
+            .enumerate()
+            .map(|(index, favorite)| self.favorite_row(index, favorite, cx))
+            .collect();
         let chrome = Chrome::from_app(cx);
         div()
             .flex()
             .flex_col()
             .flex_1()
             .min_h_0()
-            .when(!self.library.favorites.is_empty(), |el| {
+            .when(!favorites.is_empty(), |el| {
                 el.child(
                     div()
                         .px(chrome.geo(SPACE_12))
@@ -178,13 +185,7 @@ impl PaperWorkspace {
                         .text_color(chrome.palette.text_muted)
                         .child(self.t("paper.favorite.title").to_string()),
                 )
-                .child(list_surface(chrome).children(self.library.favorites.iter().enumerate().map(|(index, favorite)| {
-                    let batch = favorite.batch_id.clone();
-                    let work = favorite.work_id.clone();
-                    list_row(("paper-favorite", index), favorite.title.clone(), None, None, false, None, chrome)
-                        .cursor_pointer()
-                        .on_click(cx.listener(move |this, _, _, cx| this.read_discovery(batch.clone(), work.clone(), cx)))
-                })))
+                .child(list_surface(chrome).children(favorites))
             })
             .child(self.named_body("paper-discoveries", &self.library.discoveries, "paper.discover.empty", true, super::RecordKind::Keep, cx))
             .into_any_element()
@@ -253,7 +254,88 @@ impl PaperWorkspace {
         cx.notify();
     }
 
+    fn favorite_row(&self, index: usize, favorite: &super::super::model::Favorite, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let batch = favorite.batch_id.clone();
+        let work = favorite.work_id.clone();
+        let seed = favorite.seed_id.clone();
+        let readable = favorite.has_abstract;
+        let comparable = readable && !seed.is_empty();
+        let url = favorite.url.clone();
+        let linked = open_link(&url);
+        let busy = self.literature_busy;
+        let row = if readable {
+            let read_batch = batch.clone();
+            let read_work = work.clone();
+            list_row(("paper-favorite", index), favorite.title.clone(), None, None, false, None, chrome)
+                .cursor_pointer()
+                .on_click(cx.listener(move |this, _, _, cx| this.read_discovery(read_batch.clone(), read_work.clone(), cx)))
+                .into_any_element()
+        } else {
+            list_row(("paper-favorite", index), favorite.title.clone(), None, None, false, None, chrome).into_any_element()
+        };
+        let mut actions = Vec::new();
+        if comparable {
+            let compare_batch = batch.clone();
+            let compare_work = work.clone();
+            let compare_seed = seed.clone();
+            actions.push(
+                action_button(format!("paper-favorite-compare-{index}"), self.t("paper.compare.title"), ActionKind::Ghost, chrome, cx)
+                    .disabled(busy)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.compare_favorite(compare_batch.clone(), compare_work.clone(), compare_seed.clone(), cx);
+                    }))
+                    .into_any_element(),
+            );
+        }
+        actions.push(
+            action_button(format!("paper-favorite-source-{index}"), self.t("paper.favorite.source"), ActionKind::Ghost, chrome, cx)
+                .disabled(busy)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.open_discovery(batch.clone(), cx);
+                }))
+                .into_any_element(),
+        );
+        if linked {
+            actions.push(
+                action_button(format!("paper-favorite-original-{index}"), self.t("paper.source.url"), ActionKind::Ghost, chrome, cx)
+                    .on_click(cx.listener(move |_, _, _, cx| {
+                        cx.stop_propagation();
+                        cx.emit(PaperLink { url: url.clone() });
+                    }))
+                    .into_any_element(),
+            );
+        }
+        div()
+            .flex()
+            .flex_col()
+            .child(row)
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap(chrome.geo(SPACE_8))
+                    .px(chrome.geo(SPACE_12))
+                    .pb(chrome.geo(SPACE_8))
+                    .children(actions),
+            )
+            .into_any_element()
+    }
+
     fn read_discovery(&mut self, batch_id: String, work_id: String, cx: &mut Context<Self>) {
+        self.open_found(batch_id, work_id, None, cx);
+    }
+
+    fn compare_favorite(&mut self, batch_id: String, work_id: String, seed_id: String, cx: &mut Context<Self>) {
+        if seed_id.is_empty() {
+            return;
+        }
+        self.open_found(batch_id, work_id, Some(seed_id), cx);
+    }
+
+    fn open_found(&mut self, batch_id: String, work_id: String, compare_seed: Option<String>, cx: &mut Context<Self>) {
         if self.literature_busy {
             return;
         }
@@ -278,7 +360,17 @@ impl PaperWorkspace {
                         this.literature_error = None;
                         this.discovery = None;
                         this.refresh(cx);
-                        this.open_saved_paper(id, cx);
+                        if let Some(seed) = compare_seed.filter(|seed| seed != &id) {
+                            this.selected = vec![seed, id];
+                            this.comparing = true;
+                            this.reading = None;
+                            this.record = None;
+                            this.bundle = None;
+                            this.tab = WorkspaceTab::Library;
+                            cx.notify();
+                        } else {
+                            this.open_saved_paper(id, cx);
+                        }
                     }
                     Err(error) => {
                         this.literature_error = Some(error);

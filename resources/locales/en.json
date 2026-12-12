@@ -1486,6 +1486,7 @@
   "paper.discover.find": "Find related papers",
   "paper.favorite.title": "Saved",
   "paper.favorite.save": "Save",
+  "paper.favorite.source": "View discovery source",
   "paper.discover.confirm": "Choose the matching paper",
   "paper.discover.empty_works": "No papers in this discovery",
   "paper.empty": "Add a paper to start reading",

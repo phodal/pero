@@ -1486,6 +1486,7 @@
   "paper.discover.find": "查找相关论文",
   "paper.favorite.title": "收藏",
   "paper.favorite.save": "收藏",
+  "paper.favorite.source": "查看来源",
   "paper.discover.confirm": "选择匹配的论文",
   "paper.discover.empty_works": "这次发现里没有论文",
   "paper.empty": "添加论文，开始阅读",
