@@ -166,6 +166,7 @@ impl PaperWorkspace {
             }
         }
         self.sync_selection_marks();
+        self.remember_place();
         cx.notify();
     }
 

@@ -8,18 +8,25 @@ pub(crate) struct ReaderPlace {
     pub page: u32,
     pub zoom: u16,
     pub text: bool,
+    pub selection: Option<(usize, usize)>,
 }
 
 pub(crate) fn reader_place(page: u32, zoom: u16, text: bool, page_count: u32) -> Option<ReaderPlace> {
     if page_count == 0 || page < 1 || page > page_count || !zoom_stop(zoom) {
         return None;
     }
-    Some(ReaderPlace { page, zoom, text })
+    Some(ReaderPlace { page, zoom, text, selection: None })
+}
+
+/// A saved drag is character offsets in that page's text, at most 4000 characters.
+pub(crate) fn kept_span(start: usize, end: usize, page_text_len: usize) -> Option<(usize, usize)> {
+    (end > start && end - start <= 4000 && end <= page_text_len).then_some((start, end))
 }
 
 /// Keep the newest place for this file and drop the oldest past 64.
-pub(crate) fn remember_places(bytes: &[u8], document_id: &str, file_digest: &str, page: u32, zoom: u16, text: bool, page_count: u32) -> Option<Vec<u8>> {
-    let place = reader_place(page, zoom, text, page_count)?;
+pub(crate) fn remember_places(bytes: &[u8], document_id: &str, file_digest: &str, page: u32, zoom: u16, text: bool, page_count: u32, selection: Option<(usize, usize)>, page_text_len: usize) -> Option<Vec<u8>> {
+    let mut place = reader_place(page, zoom, text, page_count)?;
+    place.selection = selection.and_then(|(start, end)| kept_span(start, end, page_text_len));
     if !is_identity(document_id) || !is_identity(file_digest) {
         return None;
     }
@@ -31,7 +38,11 @@ pub(crate) fn remember_places(bytes: &[u8], document_id: &str, file_digest: &str
 }
 
 pub(crate) fn recall_place(bytes: &[u8], document_id: &str, file_digest: &str, page_count: u32) -> Option<ReaderPlace> {
-    decode_places(bytes).into_iter().rev().find(|entry| entry.document_id == document_id && entry.file_digest == file_digest).and_then(|entry| reader_place(entry.place.page, entry.place.zoom, entry.place.text, page_count))
+    decode_places(bytes).into_iter().rev().find(|entry| entry.document_id == document_id && entry.file_digest == file_digest).and_then(|entry| {
+        let mut place = reader_place(entry.place.page, entry.place.zoom, entry.place.text, page_count)?;
+        place.selection = entry.place.selection;
+        Some(place)
+    })
 }
 
 fn decode_places(bytes: &[u8]) -> Vec<PlaceEntry> {
@@ -54,6 +65,7 @@ fn encode_places(places: &[PlaceEntry]) -> Vec<u8> {
         "page": entry.place.page,
         "zoom": entry.place.zoom,
         "mode": if entry.place.text { "text" } else { "pdf" },
+        "selection": entry.place.selection.map(|(start, end)| json!({"start": start, "end": end})),
     })).collect::<Vec<_>>();
     serde_json::to_vec(&json!({"schema": 1, "places": places})).unwrap_or_default()
 }
@@ -74,8 +86,16 @@ fn place_entry(value: &Value) -> Option<PlaceEntry> {
         Some("pdf") => false,
         _ => return None,
     };
-    let place = reader_place(page, zoom, text, page)?;
+    let mut place = reader_place(page, zoom, text, page)?;
+    place.selection = span_of(value.get("selection"));
     Some(PlaceEntry { document_id: document_id.to_string(), file_digest: file_digest.to_string(), place })
+}
+
+fn span_of(value: Option<&Value>) -> Option<(usize, usize)> {
+    let value = value.filter(|value| !value.is_null())?;
+    let start = value.get("start").and_then(Value::as_u64).and_then(|start| usize::try_from(start).ok())?;
+    let end = value.get("end").and_then(Value::as_u64).and_then(|end| usize::try_from(end).ok())?;
+    (end > start && end - start <= 4000 && end <= 1_000_000).then_some((start, end))
 }
 
 fn zoom_stop(zoom: u16) -> bool {
@@ -94,21 +114,25 @@ mod tests {
     fn reader_place_keeps_the_newest_page_zoom_and_mode() {
         let document = id('a');
         let digest = id('b');
-        let saved = remember_places(b"", &document, &digest, 3, 125, true, 8).unwrap();
+        let saved = remember_places(b"", &document, &digest, 3, 125, true, 8, Some((1, 4)), 8).unwrap();
         let place = recall_place(&saved, &document, &digest, 8).unwrap();
-        assert_eq!(place, ReaderPlace { page: 3, zoom: 125, text: true });
+        assert_eq!(place, ReaderPlace { page: 3, zoom: 125, text: true, selection: Some((1, 4)) });
         assert!(recall_place(&saved, &document, &digest, 2).is_none());
-        assert!(remember_places(b"", &document, &digest, 0, 100, false, 8).is_none());
-        assert!(remember_places(b"", &document, &digest, 2, 110, false, 8).is_none());
-        assert!(remember_places(b"", "short", &digest, 1, 100, false, 8).is_none());
+        assert!(remember_places(b"", &document, &digest, 0, 100, false, 8, None, 0).is_none());
+        assert!(remember_places(b"", &document, &digest, 2, 110, false, 8, None, 0).is_none());
+        assert!(remember_places(b"", "short", &digest, 1, 100, false, 8, None, 0).is_none());
+        let dropped = remember_places(b"", &document, &digest, 3, 100, false, 8, Some((1, 9)), 8).unwrap();
+        assert!(recall_place(&dropped, &document, &digest, 8).unwrap().selection.is_none());
+        let cleared = remember_places(&saved, &document, &digest, 3, 125, true, 8, None, 8).unwrap();
+        assert!(recall_place(&cleared, &document, &digest, 8).unwrap().selection.is_none());
         let mut bytes = Vec::new();
         for index in 0..65 {
             let document = format!("{:064x}", index);
-            bytes = remember_places(&bytes, &document, &digest, 1, 100, false, 4).unwrap();
+            bytes = remember_places(&bytes, &document, &digest, 1, 100, false, 4, None, 0).unwrap();
         }
         assert!(recall_place(&bytes, &format!("{:064x}", 0), &digest, 4).is_none());
         assert!(recall_place(&bytes, &format!("{:064x}", 64), &digest, 4).is_some());
-        let replaced = remember_places(&saved, &document, &digest, 4, 50, false, 8).unwrap();
+        let replaced = remember_places(&saved, &document, &digest, 4, 50, false, 8, None, 0).unwrap();
         assert_eq!(recall_place(&replaced, &document, &digest, 8).unwrap().zoom, 50);
         assert!(!recall_place(&replaced, &document, &digest, 8).unwrap().text);
     }

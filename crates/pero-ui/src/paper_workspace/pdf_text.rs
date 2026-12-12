@@ -581,6 +581,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
         if page >= 1 && usize::try_from(page).unwrap_or(0) <= count {
             if let Some(reading) = self.reading.as_mut() {
                 reading.pdf_page = page;
+                reading.focus_span = None;
             }
             self.remember_place();
             self.highlight_note = None;
@@ -921,7 +922,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
                     .child(div().whitespace_normal().text_size(chrome.text(TYPE_BODY)).child(focused.before))
                     .child(div().whitespace_normal().text_size(chrome.text(TYPE_BODY)).bg(chrome.palette.accent_soft).text_color(chrome.palette.accent_text).child(focused.matched))
                     .child(div().whitespace_normal().text_size(chrome.text(TYPE_BODY)).child(focused.after))
-                    .when(can_highlight, |el| el.child(gpui_kit::component::input::Input::new(&self.highlight_input).small()).child(action_button("paper-pdf-highlight", self.t("paper.pdf.save_highlight"), ActionKind::Primary, chrome, cx).disabled(self.highlight_busy).on_click(cx.listener(|this, _, _, cx| this.save_highlight(cx)))).child(action_button("paper-pdf-discuss", self.t("paper.pdf.discuss"), ActionKind::Ghost, chrome, cx).disabled(self.highlight_busy).on_click(cx.listener(|this, _, _, cx| this.discuss_focus(cx)))))
+                    .when(can_highlight, |el| el.child(gpui_kit::component::input::Input::new(&self.highlight_input).small()).child(action_button("paper-pdf-highlight", self.t("paper.pdf.save_highlight"), ActionKind::Primary, chrome, cx).disabled(self.highlight_busy).on_click(cx.listener(|this, _, _, cx| this.save_highlight(cx)))).child(action_button("paper-pdf-discuss", self.t("paper.pdf.discuss"), ActionKind::Ghost, chrome, cx).disabled(self.highlight_busy).on_click(cx.listener(|this, _, _, cx| this.discuss_focus(cx)))).child(action_button("paper-pdf-selection-close", self.t("paper.evidence.close"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.clear_pdf_selection(cx)))))
                     .into_any_element()
             } else if text.trim().is_empty() {
                 empty_state(self.t("paper.pdf.empty"), None, chrome).into_any_element()
