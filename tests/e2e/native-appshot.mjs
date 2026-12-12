@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { computerFixture, waitFor } from '../fixtures/computer-app.mjs';
@@ -64,7 +64,10 @@ try {
           const other = (await secondary.state()).cgFrame;
           await writeFile(resolve(run, 'appshot.point'), JSON.stringify([[X + 76, Y + 85], [other.X + 76, other.Y + 85]]));
         }
-        await writeFile(resolve(run, 'appshot.capture'), String(fixture.pid));
+        // The probe consumes this signal as soon as it exists.
+        const capture = resolve(run, 'appshot.capture');
+        await writeFile(capture + '.tmp', String(fixture.pid));
+        await rename(capture + '.tmp', capture);
       }
     }
     assert.deepEqual(await exited, [0, null]);
