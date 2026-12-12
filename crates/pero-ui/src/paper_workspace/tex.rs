@@ -1,5 +1,5 @@
 //! Saved TeX source files and an already compiled preview.
-use super::super::model::{highlight_locate_request, is_identity, parse_highlight_regions, parse_tex, parse_tex_job, parse_tex_location, pdf_download_request, saved_pdf_version, source_file_kind_key, source_file_readable, source_file_trailing, source_pixel_size, source_structure_notes, source_window_lines, tex_compile_request, tex_job_path, tex_locate_path, tex_path, tex_point_request, ReadingView, SourceFile, SourceFileKind, SourcePage, SourceStructure, TexJobStatus, TexOverview};
+use super::super::model::{highlight_locate_request, is_identity, parse_highlight_regions, parse_tex, parse_tex_job, parse_tex_location, pdf_download_request, saved_pdf_version, source_file_blocked, source_file_kind_key, source_file_readable, source_file_trailing, source_pixel_size, source_structure_notes, source_window_lines, tex_compile_request, tex_job_path, tex_locate_path, tex_path, tex_point_request, ReadingView, SourceFile, SourceFileKind, SourcePage, SourceStructure, TexJobStatus, TexOverview};
 
 #[derive(Clone)]
 pub(super) struct TexNav {
@@ -396,12 +396,15 @@ impl PaperWorkspace {
         let chrome = Chrome::from_app(cx);
         let member_id = file.id.clone();
         let readable = source_file_readable(file);
-        let image = file.kind == SourceFileKind::Image;
+        let image = file.kind == SourceFileKind::Image && file.preview;
+        let blocked = source_file_blocked(file).is_some();
         let image_id = member_id.clone();
+        let blocked_id = member_id.clone();
         let trailing = source_file_trailing(self.t(source_file_kind_key(file.kind)), file.size, file.line_count, self.t("paper.texfile.line_count"));
         list_row(("paper-texfile", index), file.path.clone(), Some(SharedString::from(trailing)), None, false, None, chrome)
             .when(readable && !busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.read_source_file(member_id.clone(), 1, cx))))
             .when(image && !busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.read_source_image(image_id.clone(), cx))))
+            .when(blocked && !busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.show_unreadable_file(blocked_id.clone(), cx))))
             .into_any_element()
     }
 

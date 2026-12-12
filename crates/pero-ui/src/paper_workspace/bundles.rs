@@ -1,5 +1,5 @@
 //! Saved paper-resource bundles from the library.
-use super::super::model::{bundle_path, parse_bundle, parse_pdf_download, parse_source_download, parse_source_comparison, parse_source_files, parse_source_image, parse_source_page, parse_tex_location, source_image_request, pdf_action, pdf_can_open, pdf_download_request, pdf_download_targets, pdf_status_key, source_action, source_can_browse, source_compare_request, source_download_request, source_download_targets, source_list_request, source_read_request, source_status_key, tex_line_request, tex_locate_path, BundleDetail, BundleResource, PaperRow, PdfAction, PdfDownload, PdfJobStatus, SourceComparison, SourceDownload, SourceFile, SourceJobStatus, SourcePage};
+use super::super::model::{bundle_path, parse_bundle, parse_pdf_download, parse_source_download, parse_source_comparison, parse_source_files, parse_source_image, parse_source_page, parse_tex_location, source_file_blocked, source_image_request, pdf_action, pdf_can_open, pdf_download_request, pdf_download_targets, pdf_status_key, source_action, source_can_browse, source_compare_request, source_download_request, source_download_targets, source_list_request, source_read_request, source_status_key, tex_line_request, tex_locate_path, BundleDetail, BundleResource, PaperRow, PdfAction, PdfDownload, PdfJobStatus, SourceComparison, SourceDownload, SourceFile, SourceJobStatus, SourcePage};
 use super::PaperWorkspace;
 use gpui_kit::{component::Disableable, prelude::*, *};
 use pero_theme::{ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, action_button, empty_state, feedback, feedback_actions, list_row, list_surface};
@@ -810,7 +810,7 @@ impl PaperWorkspace {
             .when_some(error, |el, error| el.child(feedback("paper-texfile-error", self.t("paper.load_failed"), error, pero_theme::FeedbackKind::Error, chrome)))
             .when(!notice.is_empty(), |el| el.child(div().id("paper-texfile-notice").whitespace_normal().text_color(chrome.palette.warning).child(notice)))
             .when(!busy && files.is_empty() && !failed, |el| el.child(empty_state(self.t("paper.texfile.empty"), None, chrome)))
-            .when(!files.is_empty() && page.is_none() && preview.is_none(), |el| el.child(self.t("paper.texfile.choose")))
+            .when(!files.is_empty() && page.is_none() && preview.is_none() && shown.is_none(), |el| el.child(self.t("paper.texfile.choose")))
             .when_some(preview, |el, bytes| {
                 el.child(div().text_size(chrome.text(pero_theme::TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(self.t("paper.texfile.preview")))
                     .child(img(std::sync::Arc::new(gpui_kit::Image::from_bytes(gpui_kit::ImageFormat::Png, bytes))).max_w_full().max_h(px(360.)).object_fit(gpui_kit::ObjectFit::Contain))
@@ -823,6 +823,19 @@ impl PaperWorkspace {
             .when_some(comparison, |el, comparison| el.child(self.comparison_summary(&comparison, chrome)).children(comparison_rows))
             .when_some(page_view, |el, page| el.child(page))
             .into_any_element()
+    }
+
+    pub(super) fn show_unreadable_file(&mut self, member_id: String, cx: &mut Context<Self>) {
+        let key = self.bundle.as_ref().filter(|open| !open.files_busy).and_then(|open| open.files.iter().find(|file| file.id == member_id).and_then(source_file_blocked));
+        let Some(key) = key else { return };
+        let notice = self.t(key).to_string();
+        let Some(open) = self.bundle.as_mut() else { return };
+        open.shown = Some(member_id);
+        open.file_page = None;
+        open.preview = None;
+        open.files_error = None;
+        open.notice = notice;
+        cx.notify();
     }
 
     pub(super) fn read_source_image(&mut self, member_id: String, cx: &mut Context<Self>) {

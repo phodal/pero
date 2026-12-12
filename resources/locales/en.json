@@ -1463,6 +1463,8 @@
   "paper.texfile.tex": "TeX",
   "paper.texfile.text": "Text",
   "paper.texfile.unknown": "Unknown encoding",
+  "paper.texfile.encoding": "Text encoding could not be verified.",
+  "paper.texfile.no_preview": "No preview is available for this file.",
   "paper.ask.placeholder": "Ask about this paper…",
   "paper.files.pdf": "Download PDF",
   "paper.files.tex": "Download TeX",

@@ -264,6 +264,7 @@ pub(crate) struct SourceFile {
     pub preview_width: Option<u32>,
     pub preview_height: Option<u32>,
     pub line_count: Option<u32>,
+    pub preview: bool,
     pub warning: String,
     pub structures: Vec<SourceStructure>,
 }
@@ -2404,6 +2405,27 @@ pub(crate) fn source_file_readable(file: &SourceFile) -> bool {
     matches!(file.kind, SourceFileKind::Tex | SourceFileKind::Text)
 }
 
+pub(crate) fn source_file_blocked(file: &SourceFile) -> Option<&'static str> {
+    match file.kind {
+        SourceFileKind::UnknownEncoding => Some("paper.texfile.encoding"),
+        SourceFileKind::Binary => Some("paper.texfile.no_preview"),
+        SourceFileKind::Image if !file.preview => Some("paper.texfile.no_preview"),
+        SourceFileKind::Tex | SourceFileKind::Text | SourceFileKind::Image => None,
+    }
+}
+
+fn source_preview(value: &Value) -> bool {
+    let Some(url) = value.get("previewUrl").and_then(Value::as_str) else { return false };
+    let mut parts = url.split('/');
+    parts.next() == Some("")
+        && parts.next() == Some("api")
+        && parts.next() == Some("research")
+        && parts.next() == Some("source-image")
+        && parts.next().is_some_and(is_identity)
+        && parts.next().is_some_and(is_identity)
+        && parts.next().is_none()
+}
+
 fn source_file(value: &Value) -> Option<SourceFile> {
     let id = value.get("id").and_then(Value::as_str).filter(|id| is_identity(id))?;
     let path = source_path(value.get("path"))?;
@@ -2427,6 +2449,7 @@ fn source_file(value: &Value) -> Option<SourceFile> {
         preview_width: source_pixels(value, "previewWidth").or_else(|| source_pixels(value, "width")),
         preview_height: source_pixels(value, "previewHeight").or_else(|| source_pixels(value, "height")),
         line_count: value.get("lineCount").and_then(Value::as_u64).and_then(|count| u32::try_from(count).ok()).filter(|count| *count > 0),
+        preview: source_preview(value),
         warning: value.get("warning").and_then(|item| source_sentence(item, 240)).unwrap_or_default(),
         structures: value.get("structures").and_then(Value::as_array).map(|items| items.iter().filter_map(source_structure).take(24).collect()).unwrap_or_default(),
     })
@@ -5237,7 +5260,7 @@ mod tests {
         assert_eq!(source_action(&parsing), Some(PdfAction::Cancel));
         assert!(source_can_browse(&source));
         assert!(!source_can_browse(&missing_source));
-        let listing = parse_source_files(json!({"receipt": {"archiveDigest": source_id}, "limitations": ["Literal TeX structure only.", " ", "bad\nline", "x".repeat(401)], "members": [{"id": source_id, "path": "main.tex", "kind": "tex", "sha256": source_id, "lineCount": 40, "size": 1536}, {"id": "short", "path": "skip", "kind": "tex"}, {"id": source_id, "path": " fig.png ", "kind": "image", "warning": "Listed only; no conversion.", "previewSha256": source_id, "originalWidth": 800, "originalHeight": 600, "width": 400, "height": 300}]}).to_string().as_bytes()).unwrap();
+        let listing = parse_source_files(json!({"receipt": {"archiveDigest": source_id}, "limitations": ["Literal TeX structure only.", " ", "bad\nline", "x".repeat(401)], "members": [{"id": source_id, "path": "main.tex", "kind": "tex", "sha256": source_id, "lineCount": 40, "size": 1536}, {"id": "short", "path": "skip", "kind": "tex"}, {"id": source_id, "path": " fig.png ", "kind": "image", "warning": "Listed only; no conversion.", "previewSha256": source_id, "previewUrl": format!("/api/research/source-image/{source_id}/{source_id}"), "originalWidth": 800, "originalHeight": 600, "width": 400, "height": 300}]}).to_string().as_bytes()).unwrap();
         let files = listing.files;
         assert_eq!(files.len(), 2);
         assert_eq!(listing.archive, source_id);
@@ -5245,6 +5268,17 @@ mod tests {
         assert_eq!(source_pixel_size(files[1].original_width, files[1].original_height).as_deref(), Some("800 × 600 px"));
         assert_eq!(source_pixel_size(files[1].preview_width, files[1].preview_height).as_deref(), Some("400 × 300 px"));
         assert_eq!(files[1].preview_digest, source_id);
+        assert!(files[1].preview);
+        assert!(source_file_blocked(&files[1]).is_none());
+        let blocked = parse_source_files(json!({"members": [
+            {"id": source_id, "path": "data.bin", "kind": "binary"},
+            {"id": source_id, "path": "notes.tex", "kind": "unknown_encoding"},
+            {"id": source_id, "path": "plot.png", "kind": "image", "previewUrl": "https://example.invalid/plot.png"}
+        ]}).to_string().as_bytes()).unwrap();
+        assert_eq!(source_file_blocked(&blocked.files[0]), Some("paper.texfile.no_preview"));
+        assert_eq!(source_file_blocked(&blocked.files[1]), Some("paper.texfile.encoding"));
+        assert!(!blocked.files[2].preview);
+        assert_eq!(source_file_blocked(&blocked.files[2]), Some("paper.texfile.no_preview"));
         assert!(source_pixel_size(None, Some(4)).is_none());
         assert_eq!(files[0].size, Some(1536));
         assert!(files[0].warning.is_empty());
