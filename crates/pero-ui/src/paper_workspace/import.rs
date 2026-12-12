@@ -56,6 +56,7 @@ impl PaperWorkspace {
     fn find_import(&self, cx: &mut Context<Self>) -> AnyElement {
         let error = self.literature_error.clone();
         let found = self.literature.clone();
+        let first = super::super::model::literature_first_search(self.literature_busy, self.literature.is_some());
         div()
             .flex()
             .flex_col()
@@ -63,6 +64,7 @@ impl PaperWorkspace {
             .min_h_0()
             .child(self.literature_bar(cx))
             .when_some(error, |el, error| el.child(self.literature_failure(error, cx)))
+            .when_some(first, |el, key| el.child(self.literature_wait(key, cx)))
             .when_some(found, |el, found| el.child(self.literature_hits(found, cx)))
             .into_any_element()
     }

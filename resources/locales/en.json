@@ -1612,6 +1612,7 @@
   "paper.discover.empty_works": "No papers in this discovery",
   "paper.discover.history": "Exploration history",
   "paper.discover.retained": "The update did not finish. Previously fetched results and their relation remain below.",
+  "paper.discover.library_failed": "Discovery results remain available, but the library could not be refreshed.",
   "paper.discover.citations": "{count} citations (OpenAlex)",
   "paper.discover.citations_unavailable": "Citations unavailable",
   "paper.discover.date_unavailable": "Date unavailable",

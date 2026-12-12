@@ -2893,6 +2893,11 @@ pub(crate) fn literature_first_search(busy: bool, kept: bool) -> Option<&'static
     (busy && !kept).then_some("paper.search.loading")
 }
 
+/// An open exploration stays on screen. A failed library refresh says those results remain.
+pub(crate) fn discovery_library_notice(visible: bool, failed: bool) -> Option<&'static str> {
+    (visible && failed).then_some("paper.discover.library_failed")
+}
+
 /// An open exploration stays on screen while it loads again. A failed update says the previous results remain.
 pub(crate) fn discovery_hold_notice(busy: bool, failed: bool, held: bool) -> Option<&'static str> {
     if !held {
@@ -5806,6 +5811,8 @@ mod tests {
         assert_eq!(discovery_hold_notice(true, false, true), Some("paper.loading"));
         assert_eq!(discovery_hold_notice(false, true, true), Some("paper.discover.retained"));
         assert_eq!(discovery_hold_notice(false, true, false), None);
+        assert_eq!(discovery_library_notice(true, true), Some("paper.discover.library_failed"));
+        assert_eq!(discovery_library_notice(false, true), None);
         assert_eq!(found.items[0].alternatives[0].url, "https://example.invalid/alt");
         assert!(!found.items[1].full_text);
         assert_eq!(shown_hits(&found.items, LiteratureOrder::Title, false).iter().map(|hit| hit.title.as_str()).collect::<Vec<_>>(), vec!["Attention", "beta"]);
