@@ -72,6 +72,71 @@ pub(crate) fn source_report_read_body(bundle_id: &str, report_id: &str) -> Optio
     (is_identity(bundle_id) && is_identity(report_id)).then(|| serde_json::to_vec(&json!({ "operation": "read", "bundleId": bundle_id, "reportId": report_id })).ok()).flatten()
 }
 
+pub(crate) fn source_report_window_body(bundle_id: &str, report_id: &str, observation_id: &str) -> Option<Vec<u8>> {
+    (is_identity(bundle_id) && is_identity(report_id) && is_identity(observation_id))
+        .then(|| serde_json::to_vec(&json!({ "operation": "read-observation", "bundleId": bundle_id, "reportId": report_id, "observationId": observation_id })).ok())
+        .flatten()
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RecordedItem {
+    pub text: String,
+    pub row: Option<u32>,
+    pub column: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RecordedWindow {
+    pub unit: String,
+    pub start: u32,
+    pub end: u32,
+    pub content: String,
+    pub context: String,
+    pub items: Vec<RecordedItem>,
+    pub limitations: Vec<String>,
+}
+
+pub(crate) fn parse_recorded_windows(bytes: &[u8]) -> Result<Vec<RecordedWindow>, String> {
+    let value: Value = serde_json::from_slice(bytes).map_err(|_| "Invalid source report".to_string())?;
+    let items = value.get("windows").and_then(Value::as_array).ok_or_else(|| "Invalid source report".to_string())?;
+    Ok(items.iter().filter_map(recorded_window).take(8).collect())
+}
+
+fn recorded_window(value: &Value) -> Option<RecordedWindow> {
+    let scope = value.get("scope")?;
+    let unit = clip(scope.get("unit"), 40)?;
+    Some(RecordedWindow {
+        unit,
+        start: number(scope.get("start")),
+        end: number(scope.get("end")),
+        content: readable(value.get("content"), 4800),
+        context: readable(value.get("context"), 2000),
+        items: recorded_items(value.get("items")),
+        limitations: value.get("limitations").and_then(Value::as_array).map(|items| items.iter().filter_map(|item| clip(Some(item), 500)).take(8).collect()).unwrap_or_default(),
+    })
+}
+
+fn recorded_items(value: Option<&Value>) -> Vec<RecordedItem> {
+    let Some(items) = value.and_then(Value::as_array) else { return Vec::new() };
+    items
+        .iter()
+        .filter_map(|item| {
+            let text = ["latex", "text", "alt", "url"].into_iter().find_map(|key| clip(item.get(key), 2000)).unwrap_or_default();
+            let row = item.get("row").and_then(Value::as_u64).and_then(|number| u32::try_from(number).ok());
+            let column = item.get("column").and_then(Value::as_u64).and_then(|number| u32::try_from(number).ok());
+            if text.is_empty() && row.is_none() && column.is_none() {
+                return None;
+            }
+            Some(RecordedItem { text, row, column })
+        })
+        .take(64)
+        .collect()
+}
+
+fn readable(value: Option<&Value>, limit: usize) -> String {
+    value.and_then(Value::as_str).map(|text| text.chars().filter(|character| !character.is_control() || matches!(character, '\n' | '\r' | '\t')).take(limit).collect()).unwrap_or_default()
+}
+
 pub(crate) fn source_report_create_body(bundle_id: &str, title: &str, observation_ids: &[String], interpretation: &str) -> Option<Vec<u8>> {
     let title = title.trim();
     let note = interpretation.trim();
@@ -265,5 +330,16 @@ mod tests {
         assert!(source_report_body("observations", &resource).is_some());
         assert!(source_report_body("create", &resource).is_none());
         assert!(source_report_read_body(&resource, &report).is_some());
+        let windows = parse_recorded_windows(json!({"windows": [
+            {"scope": {"unit": "original-html", "start": 0, "end": 20}, "content": "<p>Attention</p>", "context": "Abstract", "limitations": ["Raw markup"]},
+            {"scope": {"unit": "cells", "start": 1, "end": 2}, "items": [{"row": 1, "column": 2, "text": "10 mg"}, {"text": " "}]},
+            {"scope": {"unit": " "}}
+        ]}).to_string().as_bytes()).unwrap();
+        assert_eq!(windows.len(), 2);
+        assert_eq!(windows[0].content, "<p>Attention</p>");
+        assert_eq!(windows[0].limitations, vec!["Raw markup".to_string()]);
+        assert_eq!(windows[1].items[0], RecordedItem { text: "10 mg".into(), row: Some(1), column: Some(2) });
+        assert!(source_report_window_body(&resource, &report, &document_id).is_some());
+        assert!(source_report_window_body(&resource, &report, "short").is_none());
     }
 }

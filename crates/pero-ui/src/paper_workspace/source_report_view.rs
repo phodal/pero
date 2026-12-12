@@ -3,7 +3,7 @@ use gpui::{prelude::*, *};
 use gpui_kit::component::{input::{Input, InputEvent, InputState}, Disableable, Sizable};
 use pero_theme::{action_button, empty_state, feedback, feedback_actions, list_row, list_surface, ActionKind, Chrome, SPACE_8, SPACE_12, TYPE_CAPTION};
 
-use super::super::source_report::{parse_opened_source_report, parse_source_observations, parse_source_report_list, source_report_body, source_report_create_body, source_report_read_body, ObservationKind, OpenedSourceReport, SourceObservationView};
+use super::super::source_report::{parse_opened_source_report, parse_recorded_windows, parse_source_observations, parse_source_report_list, source_report_body, source_report_create_body, source_report_read_body, source_report_window_body, ObservationKind, OpenedSourceReport, RecordedWindow, SourceObservationView};
 use super::PaperWorkspace;
 
 pub(super) struct SourceReportDesk {
@@ -20,6 +20,9 @@ pub(super) struct SourceReportDesk {
     reports: Vec<super::super::source_report::SourceReportSummary>,
     selected: Vec<String>,
     opened: Option<OpenedSourceReport>,
+    window_ticket: u64,
+    reading: bool,
+    windows: Option<(String, Vec<RecordedWindow>)>,
 }
 
 impl SourceReportDesk {
@@ -30,7 +33,7 @@ impl SourceReportDesk {
             cx.subscribe(&title, |_, _, _: &InputEvent, cx| cx.notify()),
             cx.subscribe(&note, |_, _, _: &InputEvent, cx| cx.notify()),
         ];
-        Self { title, note, subscriptions, bundle_id: String::new(), ticket: 0, busy: false, loaded: false, error: None, observations: Vec::new(), reports: Vec::new(), selected: Vec::new(), opened: None }
+        Self { title, note, subscriptions, bundle_id: String::new(), ticket: 0, busy: false, loaded: false, error: None, observations: Vec::new(), reports: Vec::new(), selected: Vec::new(), opened: None, window_ticket: 0, reading: false, windows: None }
     }
 }
 
@@ -52,6 +55,9 @@ impl PaperWorkspace {
             self.source_reports.loaded = false;
             self.source_reports.selected.clear();
             self.source_reports.opened = None;
+            self.source_reports.windows = None;
+            self.source_reports.reading = false;
+            self.source_reports.window_ticket += 1;
         }
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
@@ -89,6 +95,7 @@ impl PaperWorkspace {
             .pt(chrome.geo(SPACE_12))
             .child(list_row("paper-source-report-title", self.t("paper.source_report.title"), None, None, false, None, chrome))
             .when(desk.busy && !desk.loaded, |el| el.child(self.t("paper.source_report.loading")))
+            .when(desk.reading, |el| el.child(self.t("paper.source_report.reading")))
             .when_some(desk.error.clone(), |el, error| {
                 el.child(feedback("paper-source-report-error", self.t("paper.source_report.failed"), error, pero_theme::FeedbackKind::Error, chrome).child(feedback_actions(
                     [action_button("paper-source-report-retry", self.t("paper.source_report.retry"), ActionKind::Primary, chrome, cx).disabled(busy).on_click(cx.listener(|this, _, _, cx| this.load_source_reports(cx))).into_any_element()],
@@ -148,19 +155,23 @@ impl PaperWorkspace {
             .gap(chrome.geo(SPACE_8))
             .child(div().child(opened.title.clone()))
             .child(div().text_color(chrome.palette.text_muted).child(self.t("paper.source_report.unresolved")))
-            .children(opened.observations.iter().enumerate().map(|(index, item)| self.opened_observation(index, item, busy, cx)))
+            .children(opened.observations.iter().enumerate().map(|(index, item)| self.opened_observation(index, &opened.id, item, busy, cx)))
             .children(opened.interpretations.iter().enumerate().map(|(index, text)| div().id(("paper-source-note", index)).whitespace_normal().child(text.clone())))
             .into_any_element()
     }
 
-    fn opened_observation(&self, index: usize, item: &SourceObservationView, busy: bool, cx: &mut Context<Self>) -> AnyElement {
-        let chrome = Chrome::from_app(cx);
+    fn opened_observation(&self, index: usize, report_id: &str, item: &SourceObservationView, busy: bool, cx: &mut Context<Self>) -> AnyElement {
         let unavailable = item.available == Some(false);
         let resource = item.resource_id.clone();
         let member = item.member_id.clone();
         let line = item.start_line;
         let image = item.kind == ObservationKind::Image;
         let can_open = !member.is_empty() && !resource.is_empty() && (image || line >= 1);
+        let report_id = report_id.to_string();
+        let observation_id = item.id.clone();
+        let recorded = item.kind == ObservationKind::Document && item.available == Some(true);
+        let shown = self.source_reports.windows.as_ref().filter(|(id, _)| id == &item.id).map(|(_, windows)| windows.iter().enumerate().map(|(window_index, window)| self.recorded_window(index * 8 + window_index, window, cx)).collect::<Vec<_>>());
+        let chrome = Chrome::from_app(cx);
         div()
             .flex()
             .flex_col()
@@ -168,6 +179,12 @@ impl PaperWorkspace {
             .child(div().whitespace_normal().child(self.observation_label(item)))
             .when(unavailable, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t(if item.legacy_scope { "paper.source_report.old" } else { "paper.source_report.unavailable" }))))
             .when(item.visual_unreviewed, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.source_report.visual"))))
+            .when(recorded, |el| {
+                el.child(action_button(("paper-source-window", index), self.t("paper.source_report.read"), ActionKind::Ghost, chrome, cx).disabled(busy).on_click(cx.listener(move |this, _, _, cx| {
+                    this.read_recorded_window(report_id.clone(), observation_id.clone(), cx);
+                })))
+            })
+            .when_some(shown, |el, windows| el.children(windows))
             .when(can_open, |el| {
                 el.child(action_button(("paper-source-open", index), self.t("paper.source_report.open"), ActionKind::Ghost, chrome, cx).disabled(busy || unavailable).on_click(cx.listener(move |this, _, _, cx| {
                     this.open_recorded_member(resource.clone(), member.clone(), if image { None } else { Some(line) }, cx);
@@ -189,6 +206,62 @@ impl PaperWorkspace {
                     })
             }))
             .into_any_element()
+    }
+
+    fn recorded_window(&self, index: usize, window: &RecordedWindow, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let heading = if window.unit == "original-html" {
+            self.t("paper.source_report.html").replace("{start}", &window.start.to_string()).replace("{end}", &window.end.to_string())
+        } else {
+            self.t("paper.source_report.structured").replace("{unit}", &window.unit).replace("{block}", "").replace("{start}", &window.start.to_string()).replace("{end}", &window.end.to_string())
+        };
+        let cells = window.unit == "cells";
+        let lines = if cells {
+            window.items.iter().map(|item| format!("{} {} {}", item.row.unwrap_or(0), item.column.unwrap_or(0), item.text)).collect::<Vec<_>>().join("\n")
+        } else {
+            window.items.iter().map(|item| item.text.clone()).filter(|text| !text.is_empty()).collect::<Vec<_>>().join("\n")
+        };
+        div()
+            .id(("paper-source-window-text", index))
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(div().text_color(chrome.palette.text_muted).child(heading))
+            .when(!window.context.is_empty(), |el| el.child(div().whitespace_normal().child(window.context.clone())))
+            .when(!window.content.is_empty(), |el| el.child(div().whitespace_normal().child(window.content.clone())))
+            .when(!lines.is_empty(), |el| el.child(div().whitespace_normal().child(lines)))
+            .when(window.unit == "images", |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.source_report.images"))))
+            .children(window.limitations.iter().map(|limit| div().text_color(chrome.palette.text_muted).whitespace_normal().child(limit.clone())))
+            .into_any_element()
+    }
+
+    fn read_recorded_window(&mut self, report_id: String, observation_id: String, cx: &mut Context<Self>) {
+        if self.source_reports.busy { return; }
+        let Some(bundle_id) = self.bundle.as_ref().and_then(|open| open.detail.as_ref().map(|detail| detail.id.clone())) else { return };
+        let Some(body) = source_report_window_body(&bundle_id, &report_id, &observation_id) else { return };
+        self.source_reports.window_ticket += 1;
+        let ticket = self.source_reports.window_ticket;
+        self.source_reports.busy = true;
+        self.source_reports.reading = true;
+        self.source_reports.windows = None;
+        self.source_reports.error = None;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "POST", "/api/research/source-report", body).map_err(|error| error.to_string())?;
+                parse_recorded_windows(&bytes)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.source_reports.window_ticket != ticket || this.source_reports.bundle_id != bundle_id { return; }
+                this.source_reports.busy = false;
+                this.source_reports.reading = false;
+                match loaded {
+                    Ok(windows) => this.source_reports.windows = Some((observation_id, windows)),
+                    Err(error) => this.source_reports.error = Some(error),
+                }
+                cx.notify();
+            });
+        }).detach();
     }
 
     fn observation_label(&self, item: &SourceObservationView) -> String {
