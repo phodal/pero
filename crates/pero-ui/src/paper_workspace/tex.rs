@@ -84,11 +84,11 @@ impl PaperWorkspace {
                 let page = self.reading.as_ref().map(|reading| reading.pdf_page).unwrap_or(1);
                 el.child(action_button("paper-tex-top", self.t("paper.tex.top"), ActionKind::Ghost, chrome, cx).disabled(self.tex_busy).on_click({
                     let preview_id = preview_id.clone();
-                    cx.listener(move |this, _, _, cx| this.locate_tex_point(preview_id.clone(), page, 0.15, cx))
+                    cx.listener(move |this, _, _, cx| this.locate_tex_point(preview_id.clone(), page, 0.5, 0.15, cx))
                 })).child(action_button("paper-tex-source", self.t("paper.tex.source"), ActionKind::Ghost, chrome, cx).disabled(self.tex_busy).on_click({
                     let preview_id = preview_id.clone();
-                    cx.listener(move |this, _, _, cx| this.locate_tex_point(preview_id.clone(), page, 0.5, cx))
-                })).child(action_button("paper-tex-bottom", self.t("paper.tex.bottom"), ActionKind::Ghost, chrome, cx).disabled(self.tex_busy).on_click(cx.listener(move |this, _, _, cx| this.locate_tex_point(preview_id.clone(), page, 0.85, cx))))
+                    cx.listener(move |this, _, _, cx| this.locate_tex_point(preview_id.clone(), page, 0.5, 0.5, cx))
+                })).child(action_button("paper-tex-bottom", self.t("paper.tex.bottom"), ActionKind::Ghost, chrome, cx).disabled(self.tex_busy).on_click(cx.listener(move |this, _, _, cx| this.locate_tex_point(preview_id.clone(), page, 0.5, 0.85, cx))))
             })
             .when(tex.preview.is_some(), |el| {
                 el.child(
@@ -168,10 +168,10 @@ impl PaperWorkspace {
         cx.notify();
     }
 
-    fn locate_tex_point(&mut self, preview_id: String, page: u32, y: f64, cx: &mut Context<Self>) {
+    pub(super) fn locate_tex_point(&mut self, preview_id: String, page: u32, x: f64, y: f64, cx: &mut Context<Self>) {
         if self.tex_busy { return; }
         let Some(path) = tex_locate_path(&preview_id) else { return; };
-        let Some(body) = tex_point_request(page, y) else { return; };
+        let Some(body) = tex_point_request(page, x, y) else { return; };
         self.tex_busy = true;
         self.tex_note = None;
         let apps = crate::native::apps();

@@ -1763,6 +1763,7 @@
   "paper.tex.open_compiled": "Open compiled page",
   "paper.tex.preview": "Compiled preview",
   "paper.tex.bottom": "Source at bottom",
+  "paper.tex.click": "Command-click or Control-click the page to locate its source",
   "paper.tex.source": "Source at center",
   "paper.tex.top": "Source at top",
   "paper.tex.unmapped": "No compiled position corresponds to this source location.",

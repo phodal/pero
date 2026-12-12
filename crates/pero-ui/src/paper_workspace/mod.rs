@@ -2,6 +2,7 @@
 //! and reports. This module owns the shelf and the library projection the
 //! native panel renders.
 mod html_prepare;
+mod pdf_page;
 mod matrix_correction;
 mod numeric_entry;
 mod matrix_grid;

@@ -1763,6 +1763,7 @@
   "paper.tex.open_compiled": "打开编译页",
   "paper.tex.preview": "编译预览",
   "paper.tex.bottom": "页尾源码",
+  "paper.tex.click": "按住 Command 或 Control 点击页面以定位源码",
   "paper.tex.source": "页中源码",
   "paper.tex.top": "页首源码",
   "paper.tex.unmapped": "这个源码位置没有对应的编译结果。",

@@ -1008,11 +1008,11 @@ pub(crate) fn tex_locate_path(id: &str) -> Option<String> {
     is_identity(id).then(|| format!("/api/tex-previews/{id}/locate"))
 }
 
-pub(crate) fn tex_point_request(page: u32, y: f64) -> Option<Vec<u8>> {
-    if page < 1 || !y.is_finite() || !(0.0..=1.0).contains(&y) {
+pub(crate) fn tex_point_request(page: u32, x: f64, y: f64) -> Option<Vec<u8>> {
+    if page < 1 || !x.is_finite() || !y.is_finite() || !(0.0..=1.0).contains(&x) || !(0.0..=1.0).contains(&y) {
         return None;
     }
-    serde_json::to_vec(&serde_json::json!({ "page": page, "x": 0.5, "y": y })).ok()
+    serde_json::to_vec(&serde_json::json!({ "page": page, "x": x, "y": y })).ok()
 }
 
 pub(crate) fn tex_line_request(member_id: &str, line: u32) -> Option<Vec<u8>> {
@@ -4658,12 +4658,13 @@ mod tests {
         assert_eq!(located.page, 0);
         let opened = parse_tex_location(json!({"memberId": id, "line": 12, "anchor": {"page": 3}}).to_string().as_bytes()).unwrap();
         assert_eq!(opened.page, 3);
-        let point: serde_json::Value = serde_json::from_slice(&tex_point_request(2, 0.25).unwrap()).unwrap();
+        let point: serde_json::Value = serde_json::from_slice(&tex_point_request(2, 0.2, 0.25).unwrap()).unwrap();
         assert_eq!(point["page"], 2);
-        assert_eq!(point["x"], 0.5);
+        assert_eq!(point["x"], 0.2);
         assert_eq!(point["y"], 0.25);
-        assert!(tex_point_request(2, 1.1).is_none());
-        assert!(tex_point_request(0, 0.5).is_none());
+        assert!(tex_point_request(2, 1.1, 0.25).is_none());
+        assert!(tex_point_request(2, 0.5, 1.1).is_none());
+        assert!(tex_point_request(0, 0.5, 0.5).is_none());
         assert!(tex_line_request(&id, 12).is_some());
         assert_eq!(tex_locate_path(&id).as_deref(), Some(format!("/api/tex-previews/{id}/locate").as_str()));
         assert!(tex_compile_request(&id, &id, &id).is_some());

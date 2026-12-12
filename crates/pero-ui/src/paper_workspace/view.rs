@@ -4,6 +4,8 @@ mod literature;
 mod research;
 #[path = "pdf_text.rs"]
 mod pdf_text;
+#[path = "pdf_canvas.rs"]
+mod pdf_canvas;
 #[path = "compare.rs"]
 mod compare;
 #[path = "programs.rs"]
@@ -96,7 +98,7 @@ pub(crate) struct PaperWorkspace {
     record_generation: u64,
     selected: Vec<String>,
     comparing: bool, bundle: Option<bundles::OpenBundle>, bundle_generation: u64,
-    programs: programs::ProgramDesk, html: html::HtmlDesk, object_revision: u64, matrix: research::MatrixDesk, tex_busy: bool, tex_note: Option<String>, tex_nav: Option<tex::TexNav>, highlight_busy: bool, highlight_note: Option<String>, highlight_input: Entity<InputState>, copied_figure: Option<String>, saved_figure: Option<(String, String)>, matrix_reason: Entity<InputState>, matrix_value: Entity<InputState>, matrix_quote: Entity<InputState>, matrix_quote_next: Entity<InputState>, matrix_busy: bool, matrix_note: Option<String>, evidence_choices: Vec<super::model::QuoteFocus>, evidence_total: usize, evidence_note: Option<super::model::EvidenceContext>, values: numeric::ValueDesk,
+    programs: programs::ProgramDesk, html: html::HtmlDesk, object_revision: u64, matrix: research::MatrixDesk, tex_busy: bool, tex_note: Option<String>, tex_nav: Option<tex::TexNav>, highlight_busy: bool, highlight_note: Option<String>, highlight_input: Entity<InputState>, copied_figure: Option<String>, saved_figure: Option<(String, String)>, matrix_reason: Entity<InputState>, matrix_value: Entity<InputState>, matrix_quote: Entity<InputState>, matrix_quote_next: Entity<InputState>, matrix_busy: bool, matrix_note: Option<String>, evidence_choices: Vec<super::model::QuoteFocus>, evidence_total: usize, evidence_note: Option<super::model::EvidenceContext>, values: numeric::ValueDesk, page_image: pdf_canvas::PageImage,
     #[allow(dead_code)]
     subscriptions: Vec<Subscription>,
 }
@@ -192,7 +194,7 @@ impl PaperWorkspace {
             record_generation: 0,
             selected: Vec::new(),
             comparing: false, bundle: None, bundle_generation: 0,
-            programs: programs::ProgramDesk::open(window, cx), html: html::HtmlDesk::empty(), object_revision: 1, matrix: research::MatrixDesk::open(window, cx), tex_busy: false, tex_note: None, tex_nav: None, highlight_busy: false, highlight_note: None, highlight_input, copied_figure: None, saved_figure: None, matrix_reason, matrix_value, matrix_quote, matrix_quote_next, matrix_busy: false, matrix_note: None, evidence_choices: Vec::new(), evidence_total: 0, evidence_note: None, values: numeric::ValueDesk::open(window, cx),
+            programs: programs::ProgramDesk::open(window, cx), html: html::HtmlDesk::empty(), object_revision: 1, matrix: research::MatrixDesk::open(window, cx), tex_busy: false, tex_note: None, tex_nav: None, highlight_busy: false, highlight_note: None, highlight_input, copied_figure: None, saved_figure: None, matrix_reason, matrix_value, matrix_quote, matrix_quote_next, matrix_busy: false, matrix_note: None, evidence_choices: Vec::new(), evidence_total: 0, evidence_note: None, values: numeric::ValueDesk::open(window, cx), page_image: pdf_canvas::PageImage::empty(),
             subscriptions,
         };
         workspace.refresh(cx);
@@ -403,6 +405,7 @@ impl PaperWorkspace {
 impl Render for PaperWorkspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_placeholders(window, cx);
+        self.ensure_page_image(cx);
         let wide = f32::from(window.viewport_size().width) >= 1100.;
         let reading = self.reading.is_some() || self.record.is_some();
         let library_error = (!reading).then(|| self.error.clone()).flatten();

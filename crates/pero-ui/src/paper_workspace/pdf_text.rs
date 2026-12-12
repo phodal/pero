@@ -733,9 +733,12 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
     fn pdf_page(&self, pdf: &PdfText, page: u32, passage: Option<(String, String)>, focus: Option<(usize, usize)>, cx: &mut Context<Self>) -> AnyElement {
         let numeric_open = self.reading.as_ref().and_then(|reading| reading.numeric_id.clone());
         let mut numeric_panel = numeric_open.as_ref().map(|_| self.numeric_panel(cx));
-        let chrome = Chrome::from_app(cx);
         let count = pdf.pages.len() as u32;
         let current = page.clamp(1, count.max(1));
+        let previewing = self.reading.as_ref().is_some_and(|reading| reading.tex_preview);
+        let navigable = previewing && self.reading.as_ref().and_then(|reading| reading.tex.as_ref()).is_some_and(|tex| tex.navigable);
+        let page_image = self.page_canvas(previewing, navigable, pdf.id.clone(), current, cx);
+        let chrome = Chrome::from_app(cx);
         let text = pdf.pages.iter().find(|item| item.number == current).map(|item| item.text.clone()).unwrap_or_default();
         let previous = current.saturating_sub(1).max(1);
         let next = (current + 1).min(count.max(1));
@@ -743,7 +746,6 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
         let focused = focus.and_then(|(start, end)| focus_saved_text(&text, start, end)).filter(|item| excerpt.as_ref().is_none_or(|excerpt| item.matched.trim() == excerpt.trim()));
         let has_focus = focused.is_some();
         let can_highlight = focused.is_some() && focus.is_some_and(|(start, end)| highlight_locate_request(&pdf.id, &pdf.file_digest, current, start, end).is_some());
-        let previewing = self.reading.as_ref().is_some_and(|reading| reading.tex_preview);
         let paper_id = self.reading.as_ref().map(|reading| reading.id.clone()).unwrap_or_default();
         let document_id = if previewing { pdf.document_id.clone() } else { pdf.id.clone() };
         let tex_id = if previewing { pdf.id.as_str() } else { "" };
@@ -809,6 +811,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
                     )
                     .when(can_discuss_page, |el| el.child(action_button("paper-pdf-discuss-page", self.t("paper.pdf.discuss_page"), ActionKind::Ghost, chrome, cx).disabled(self.highlight_busy).on_click(cx.listener(|this, _, _, cx| this.discuss_page(cx))))),
             )
+            .when_some(page_image, |el, canvas| el.child(canvas))
             .when_some(self.highlight_note.clone(), |el, note| el.child(div().text_color(chrome.palette.text_muted).child(note)))
             .child(if let Some(focused) = focused {
                 div()
