@@ -117,6 +117,18 @@ impl PaperWorkspace {
             .child(search_field(Input::new(&self.import_title), chrome).w_full())
             .child(search_field(Input::new(&self.import_url), chrome).w_full())
             .child(Textarea::new(&self.import_content).h(px(180.)).w_full())
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(chrome.geo(SPACE_8))
+                    .child(
+                        action_button("paper-import-file", self.t("paper.import.file"), ActionKind::Ghost, chrome, cx)
+                            .disabled(self.importing)
+                            .on_click(cx.listener(|this, _, window, cx| this.choose_text(window, cx))),
+                    )
+                    .child(div().text_color(chrome.palette.text_muted).child(self.t("paper.import.file_hint"))),
+            )
             .when_some(self.import_error.clone(), |el, error| {
                 el.child(feedback("paper-import-error", self.t("paper.import.failed"), error, pero_theme::FeedbackKind::Error, chrome))
             })
@@ -180,6 +192,43 @@ impl PaperWorkspace {
         })
         .detach();
         cx.notify();
+    }
+
+    fn choose_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.importing {
+            return;
+        }
+        let picker = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(self.t("paper.import.file").into()),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let picked = match picker.await {
+                Ok(Ok(paths)) => paths.and_then(|mut paths| paths.pop()),
+                _ => None,
+            };
+            let Some(path) = picked else { return };
+            let prepared = cx.background_executor().spawn(async move { read_snapshot(path) }).await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                match prepared {
+                    Ok(file) => {
+                        let title_empty = this.import_title.read(cx).value().trim().is_empty();
+                        if title_empty {
+                            let title = file.title.clone();
+                            this.import_title.update(cx, |state, cx| state.set_value(title, window, cx));
+                        }
+                        let content = file.content;
+                        this.import_content.update(cx, |state, cx| state.set_value(content, window, cx));
+                        this.import_error = None;
+                    }
+                    Err(key) => this.import_error = Some(this.t(key).to_string()),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     fn choose_pdf(&mut self, cx: &mut Context<Self>) {
@@ -282,6 +331,16 @@ mod tests {
         assert_eq!(dropped_pdf(&[first.clone(), second]), Some(first));
         assert!(dropped_pdf(&[]).is_none());
     }
+}
+
+fn read_snapshot(path: std::path::PathBuf) -> Result<super::super::model::SnapshotFile, &'static str> {
+    let name = path.file_name().and_then(|name| name.to_str()).unwrap_or("");
+    let len = std::fs::metadata(&path).map_err(|_| "paper.import.file_invalid")?.len();
+    if len > 500_000 {
+        return Err("paper.import.file_invalid");
+    }
+    let bytes = std::fs::read(&path).map_err(|_| "paper.import.file_invalid")?;
+    super::super::model::snapshot_file(name, &bytes)
 }
 
 fn read_pdf(path: std::path::PathBuf) -> Result<(String, Vec<u8>), &'static str> {

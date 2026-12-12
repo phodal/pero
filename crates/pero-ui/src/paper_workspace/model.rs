@@ -3510,6 +3510,26 @@ pub(crate) fn parse_search(bytes: &[u8]) -> Result<SavedSearch, String> {
     })
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct SnapshotFile {
+    pub title: String,
+    pub content: String,
+}
+
+/// A chosen text or Markdown file fills the snapshot. The name supplies a title only when the field is still empty.
+pub(crate) fn snapshot_file(name: &str, bytes: &[u8]) -> Result<SnapshotFile, &'static str> {
+    let name = name.rsplit(['/', '\\']).next().unwrap_or(name).trim();
+    let lower = name.to_ascii_lowercase();
+    let allowed = lower.ends_with(".txt") || lower.ends_with(".md") || lower.ends_with(".markdown");
+    if name.is_empty() || !allowed || bytes.len() > 500_000 {
+        return Err("paper.import.file_invalid");
+    }
+    let content = std::str::from_utf8(bytes).map_err(|_| "paper.import.file_invalid")?;
+    let content = content.strip_prefix('\u{feff}').unwrap_or(content);
+    let title = name.rfind('.').map(|index| name[..index].to_string()).unwrap_or_else(|| name.to_string());
+    Ok(SnapshotFile { title, content: content.to_string() })
+}
+
 pub(crate) fn import_request(title: &str, url: &str, content: &str, kind: ContentKind) -> Result<Vec<u8>, &'static str> {
     let title = title.trim();
     let url = url.trim();
@@ -5471,6 +5491,14 @@ mod tests {
         let mut oversized = vec![0_u8; PDF_IMPORT_LIMIT + 1];
         oversized[..5].copy_from_slice(b"%PDF-");
         assert_eq!(accept_pdf(&oversized), Err("paper.import.pdf_file"));
+        let notes = snapshot_file("Notes.md", b"\xEF\xBB\xBFExact text").unwrap();
+        assert_eq!(notes.title, "Notes");
+        assert_eq!(notes.content, "Exact text");
+        assert_eq!(snapshot_file("a.b.markdown", b"x").unwrap().title, "a.b");
+        assert_eq!(snapshot_file("nope.pdf", b"x"), Err("paper.import.file_invalid"));
+        assert_eq!(snapshot_file("bad.txt", b"\xff"), Err("paper.import.file_invalid"));
+        assert_eq!(snapshot_file("big.txt", &vec![b'a'; 500_001]), Err("paper.import.file_invalid"));
+        assert_eq!(snapshot_file("edge.txt", &vec![b'a'; 500_000]).unwrap().content.len(), 500_000);
     }
 
     #[test]
