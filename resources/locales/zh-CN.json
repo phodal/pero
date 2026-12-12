@@ -1574,6 +1574,8 @@
   "paper.pdf.highlight": "高亮",
   "paper.pdf.highlight_saved": "已保存高亮",
   "paper.pdf.capture": "截取图片",
+  "paper.pdf.file": "原始 PDF",
+  "paper.pdf.file_invalid": "这个文件不是 PDF",
   "paper.pdf.capture_cancel": "取消截图",
   "paper.pdf.figure_saved": "图片已保存",
   "paper.numeric.blocked": "不能作为数值参考",

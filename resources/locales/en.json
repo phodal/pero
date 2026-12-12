@@ -1574,6 +1574,8 @@
   "paper.pdf.highlight": "Highlight",
   "paper.pdf.highlight_saved": "Highlight saved",
   "paper.pdf.capture": "Capture area",
+  "paper.pdf.file": "Original PDF",
+  "paper.pdf.file_invalid": "This file is not a PDF",
   "paper.pdf.capture_cancel": "Cancel capture",
   "paper.pdf.figure_saved": "Figure saved",
   "paper.numeric.blocked": "Blocked for numeric use",

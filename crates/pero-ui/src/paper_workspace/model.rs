@@ -768,6 +768,10 @@ pub(crate) fn pdf_path(id: &str) -> Option<String> {
     is_identity(id).then(|| format!("/api/pdf?paperId={id}"))
 }
 
+pub(crate) fn pdf_file_path(document_id: &str) -> Option<String> {
+    is_identity(document_id).then(|| format!("/api/pdf/{document_id}/file"))
+}
+
 #[cfg_attr(not(feature = "native"), allow(dead_code))]
 pub(crate) fn tex_path(id: &str) -> Option<String> {
     is_identity(id).then(|| format!("/api/papers/{id}/tex"))
@@ -4683,6 +4687,8 @@ mod tests {
         assert_eq!(job.error, "Missing class");
         assert_eq!(tex_job_path(&id).as_deref(), Some(format!("/api/tex-compilations/{id}").as_str()));
         assert_eq!(pdf_path(&id).as_deref(), Some(format!("/api/pdf?paperId={id}").as_str()));
+        assert_eq!(pdf_file_path(&id).as_deref(), Some(format!("/api/pdf/{id}/file").as_str()));
+        assert!(pdf_file_path("short").is_none());
     }
 
     #[test]

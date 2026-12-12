@@ -1,6 +1,6 @@
 //! Download a library paper's PDF, and its TeX when the review can pair one.
 use super::super::library_files::{acquire_body, files_confirm_body, files_export_body, files_path, files_prepare_body, parse_acquire_job, parse_file_choice, parse_file_review, parse_saved_copy, poll_limit, AcquireJob, FileChoice, FileReview, SavedCopy};
-use super::super::model::research_draft_request;
+use super::super::model::{accept_pdf, pdf_file_path, research_draft_request};
 use super::PaperWorkspace;
 use gpui::{prelude::*, *};
 use gpui_kit::component::Disableable;
@@ -166,6 +166,54 @@ impl PaperWorkspace {
                     .child(action_button("paper-files-read", self.t("paper.read"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.open_saved_paper(id.clone(), cx))))
             })
             .into_any_element()
+    }
+
+    pub(super) fn save_original_pdf(&mut self, cx: &mut Context<Self>) {
+        if self.highlight_busy { return; }
+        let Some(reading) = self.reading.as_ref() else { return };
+        if reading.tex_preview { return; }
+        let Some(document_id) = reading.pdf.as_ref().map(|pdf| pdf.id.clone()) else { return };
+        let Some(path) = pdf_file_path(&document_id) else { return };
+        self.highlight_busy = true;
+        self.highlight_note = None;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
+                accept_pdf(&bytes).map_err(|_| "paper.pdf.file_invalid".to_string())?;
+                Ok::<Vec<u8>, String>(bytes)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                this.highlight_busy = false;
+                match loaded {
+                    Ok(bytes) => this.write_original_pdf(bytes, cx),
+                    Err(error) => {
+                        let key = error == "paper.pdf.file_invalid";
+                        this.highlight_note = Some(if key { this.t("paper.pdf.file_invalid").to_string() } else { error });
+                        cx.notify();
+                    }
+                }
+            });
+        }).detach();
+    }
+
+    fn write_original_pdf(&mut self, bytes: Vec<u8>, cx: &mut Context<Self>) {
+        let directory = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir);
+        let picker = cx.prompt_for_new_path(&directory, Some("paper.pdf"));
+        cx.spawn(async move |this, cx| {
+            let selected = picker.await;
+            let Ok(Ok(Some(path))) = selected else { return };
+            let written = cx.background_executor().spawn(async move {
+                std::fs::write(&path, bytes).map(|_| path.file_name().and_then(|name| name.to_str()).unwrap_or("paper.pdf").to_string()).map_err(|error| error.to_string())
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                this.highlight_note = Some(match written {
+                    Ok(name) => this.t("paper.pdf.downloaded").replace("{name}", &name),
+                    Err(error) => error,
+                });
+                cx.notify();
+            });
+        }).detach();
     }
 }
 
