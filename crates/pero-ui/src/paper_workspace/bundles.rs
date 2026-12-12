@@ -653,7 +653,7 @@ impl PaperWorkspace {
         Some((resource, open.archive.clone(), files))
     }
 
-    pub(super) fn open_recorded_member(&mut self, resource_id: String, member_id: String, start_line: Option<u32>, cx: &mut Context<Self>) {
+    pub(super) fn open_recorded_member(&mut self, resource_id: String, member_id: String, start_line: Option<u32>, span: Option<(u32, u32)>, cx: &mut Context<Self>) {
         let Some(open) = self.bundle.as_mut() else { return };
         if open.open_files.as_deref() != Some(resource_id.as_str()) {
             open.open_files = Some(resource_id);
@@ -664,8 +664,10 @@ impl PaperWorkspace {
             open.notice.clear();
             open.comparison = None; open.compared_pdf = None;
         }
-        if let Some(line) = start_line {
-            self.read_source_file(member_id, line, None, cx);
+        if let Some((start, end)) = span.filter(|(start, end)| end > start) {
+            self.read_source_file(member_id, start_line.unwrap_or(1), Some(start), Some(end), cx);
+        } else if let Some(line) = start_line {
+            self.read_source_file(member_id, line, None, None, cx);
         } else {
             self.read_source_image(member_id, cx);
         }
@@ -675,16 +677,16 @@ impl PaperWorkspace {
         if let Some(open) = self.bundle.as_mut() {
             open.source_mark = source_mark(&member_id, line);
         }
-        self.read_source_file(member_id, line, None, cx);
+        self.read_source_file(member_id, line, None, None, cx);
     }
 
-    pub(super) fn read_source_file(&mut self, member_id: String, start_line: u32, start: Option<u32>, cx: &mut Context<Self>) {
+    pub(super) fn read_source_file(&mut self, member_id: String, start_line: u32, start: Option<u32>, end: Option<u32>, cx: &mut Context<Self>) {
         let Some(open) = self.bundle.as_ref() else { return };
         if open.files_busy { return; }
         let Some(resource_id) = open.open_files.clone() else { return };
         let Some(bundle_id) = open.detail.as_ref().map(|detail| detail.id.clone()) else { return };
         let Some(body) = (match start {
-            Some(start) => source_offset_request(&bundle_id, &resource_id, &member_id, start),
+            Some(start) => source_offset_request(&bundle_id, &resource_id, &member_id, start, end),
             None => source_read_request(&bundle_id, &resource_id, &member_id, start_line),
         }) else { return };
         let generation = open.generation;
@@ -711,7 +713,7 @@ impl PaperWorkspace {
                             open.file_retry = None;
                             recorded
                         }
-                        Err(error) => { open.files_error = Some(error); open.file_retry = Some(match start { Some(start) => source_receipt::SourceBrowseRetry::Offset(member_id.clone(), start), None => source_receipt::SourceBrowseRetry::File(member_id.clone(), start_line) }); false }
+                        Err(error) => { open.files_error = Some(error); open.file_retry = Some(match start { Some(start) => source_receipt::SourceBrowseRetry::Offset(member_id.clone(), start, end), None => source_receipt::SourceBrowseRetry::File(member_id.clone(), start_line) }); false }
                     }
                 };
                 if recorded { this.fetch_source_reports(false, cx); }

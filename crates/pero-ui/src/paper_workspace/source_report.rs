@@ -29,6 +29,8 @@ pub(crate) struct EvidenceMatch {
     pub file_digest: String,
     pub start: usize,
     pub end: usize,
+    pub source_start: u32,
+    pub source_end: u32,
     pub archive_digest: String,
     pub member_digest: String,
 }
@@ -300,7 +302,7 @@ fn matches(value: Option<&Value>) -> Vec<EvidenceMatch> {
             let file_digest = pdf.get("fileDigest").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
             let start = pdf.get("start").and_then(Value::as_u64).and_then(|value| usize::try_from(value).ok()).unwrap_or(0);
             let end = pdf.get("end").and_then(Value::as_u64).and_then(|value| usize::try_from(value).ok()).unwrap_or(0);
-            Some(EvidenceMatch { path, member_id, start_line: number(source.get("startLine")), end_line: number(source.get("endLine")), page, document_id, file_digest, start, end, archive_digest, member_digest })
+            Some(EvidenceMatch { path, member_id, start_line: number(source.get("startLine")), end_line: number(source.get("endLine")), page, document_id, file_digest, start, end, source_start: number(source.get("start")), source_end: number(source.get("end")), archive_digest, member_digest })
         })
         .take(8)
         .collect()
@@ -339,11 +341,12 @@ mod tests {
             {"id": image_id, "kind": "source_image", "resourceId": resource, "anchor": {"memberId": member, "memberPath": "fig.png", "visualReview": "not_reviewed"}},
             {"id": "short", "kind": "source_text", "anchor": {}},
             {"id": document_id, "kind": "scientific_document", "anchor": {"documentScopes": [{"unit": "original-html", "blockId": "p1", "start": 0, "end": 20}, {"unit": "paragraph", "blockId": "p1", "start": 1, "end": 4}]}},
-            {"id": comparison_id, "kind": "source_pdf_comparison", "resourceId": resource, "anchor": {"status": "matched", "pdfResourceId": pdf, "matches": [{"source": {"memberId": member, "memberPath": "main.tex", "archiveDigest": digest, "memberDigest": member, "startLine": 12, "endLine": 14}, "pdf": {"page": 3, "documentId": pdf, "fileDigest": digest, "start": 10, "end": 40}}]}}
+            {"id": comparison_id, "kind": "source_pdf_comparison", "resourceId": resource, "anchor": {"status": "matched", "pdfResourceId": pdf, "matches": [{"source": {"memberId": member, "memberPath": "main.tex", "archiveDigest": digest, "memberDigest": member, "startLine": 12, "endLine": 14, "start": 80, "end": 200}, "pdf": {"page": 3, "documentId": pdf, "fileDigest": digest, "start": 10, "end": 40}}]}}
         ]}).to_string().as_bytes()).unwrap();
         assert_eq!(observations.len(), 4);
         assert_eq!(observations[0].kind, ObservationKind::Text);
         assert_eq!((observations[0].start_line, observations[0].end_line, observations[0].member_id.as_str()), (1, 3, member.as_str()));
+        assert_eq!((observations[0].start, observations[0].end), (0, 12));
         assert_eq!(observations[0].limitations, vec!["Verification covers original hashes and tool-returned scopes, not scientific correctness.".to_string()]);
         let listed_file = vec![(member.clone(), member.clone())];
         assert!(recorded_source_ready(&resource, &digest, &listed_file, &observations[0].resource_id, &observations[0].archive_digest, &observations[0].member_id, &observations[0].member_digest));
@@ -357,6 +360,7 @@ mod tests {
         assert_eq!(observations[3].matches[0].document_id, pdf);
         assert_eq!(observations[3].matches[0].file_digest, digest);
         assert_eq!((observations[3].matches[0].start, observations[3].matches[0].end), (10, 40));
+        assert_eq!((observations[3].matches[0].source_start, observations[3].matches[0].source_end), (80, 200));
         assert!(recorded_source_ready(&resource, &digest, &listed_file, &resource, &observations[3].matches[0].archive_digest, &observations[3].matches[0].member_id, &observations[3].matches[0].member_digest));
         let listed = parse_source_report_list(json!({"reports": [{"id": report, "title": "Observed source", "observationIds": [text_id, image_id]}, {"id": "short", "title": "Dropped"}]}).to_string().as_bytes()).unwrap();
         assert_eq!(listed.len(), 1);

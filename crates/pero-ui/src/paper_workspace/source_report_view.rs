@@ -175,6 +175,7 @@ impl PaperWorkspace {
         let resource = item.resource_id.clone();
         let member = item.member_id.clone();
         let line = item.start_line;
+        let span = (item.end > item.start).then_some((item.start, item.end));
         let image = item.kind == ObservationKind::Image;
         let listing = self.open_source_listing();
         let resource_id = resource.clone();
@@ -204,7 +205,7 @@ impl PaperWorkspace {
             .when_some(shown, |el, windows| el.children(windows))
             .when(can_open, |el| {
                 el.child(action_button(("paper-source-open", index), self.t("paper.source_report.open"), ActionKind::Ghost, chrome, cx).disabled(busy || unavailable).on_click(cx.listener(move |this, _, _, cx| {
-                    this.open_recorded_member(resource.clone(), member.clone(), if image { None } else { Some(line) }, cx);
+                    this.open_recorded_member(resource.clone(), member.clone(), if image { None } else { Some(line) }, if image { None } else { span }, cx);
                 })))
             })
             .children(item.matches.iter().enumerate().map(|(match_index, found)| {
@@ -213,6 +214,7 @@ impl PaperWorkspace {
                 let resource = item.resource_id.clone();
                 let member = found.member_id.clone();
                 let line = found.start_line;
+                let span = (found.source_end > found.source_start).then_some((found.source_start, found.source_end));
                 let document_id = found.document_id.clone();
                 let file_digest = found.file_digest.clone();
                 let page = found.page;
@@ -228,7 +230,7 @@ impl PaperWorkspace {
                     .when(!found.file_digest.is_empty(), |row| row.child(list_row(("paper-source-match-pdf", index * 8 + match_index), self.t("paper.texfile.pdf_sha"), Some(SharedString::from(found.file_digest.clone())), None, false, None, chrome)))
                     .when(source_ready(&found.archive_digest, &found.member_id, &found.member_digest) && line >= 1, |row| {
                         row.child(action_button(("paper-source-match", index * 8 + match_index), self.t("paper.source_report.source"), ActionKind::Ghost, chrome, cx).disabled(busy || unavailable).on_click(cx.listener(move |this, _, _, cx| {
-                            this.open_recorded_member(resource.clone(), member.clone(), Some(line), cx);
+                            this.open_recorded_member(resource.clone(), member.clone(), Some(line), span, cx);
                         })))
                     })
                     .when(can_pdf, |row| {

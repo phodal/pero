@@ -2757,11 +2757,15 @@ pub(crate) fn source_read_request(bundle_id: &str, resource_id: &str, member_id:
     serde_json::to_vec(&serde_json::json!({ "operation": "read", "bundleId": bundle_id, "resourceId": resource_id, "memberId": member_id, "startLine": start_line })).ok()
 }
 
-pub(crate) fn source_offset_request(bundle_id: &str, resource_id: &str, member_id: &str, start: u32) -> Option<Vec<u8>> {
+pub(crate) fn source_offset_request(bundle_id: &str, resource_id: &str, member_id: &str, start: u32, end: Option<u32>) -> Option<Vec<u8>> {
     if !is_identity(bundle_id) || !is_identity(resource_id) || !is_identity(member_id) {
         return None;
     }
-    serde_json::to_vec(&serde_json::json!({ "operation": "read", "bundleId": bundle_id, "resourceId": resource_id, "memberId": member_id, "start": start })).ok()
+    let mut body = serde_json::json!({ "operation": "read", "bundleId": bundle_id, "resourceId": resource_id, "memberId": member_id, "start": start });
+    if let Some(end) = end.filter(|end| *end > start) {
+        body["end"] = serde_json::json!(end);
+    }
+    serde_json::to_vec(&body).ok()
 }
 
 pub(crate) fn source_compare_request(bundle_id: &str, resource_id: &str, pdf_id: &str) -> Option<Vec<u8>> {
@@ -6123,9 +6127,12 @@ mod tests {
         assert_eq!(structured[0].structures[0].name, "Methods");
         assert_eq!(structured[0].structures[0].start, Some(80));
         assert_eq!(structured[0].structures[1].start, None);
-        let offset: serde_json::Value = serde_json::from_slice(&source_offset_request(&id, &source_id, &source_id, 80).unwrap()).unwrap();
+        let offset: serde_json::Value = serde_json::from_slice(&source_offset_request(&id, &source_id, &source_id, 80, Some(120)).unwrap()).unwrap();
         assert_eq!(offset["start"], 80);
+        assert_eq!(offset["end"], 120);
         assert!(offset.get("startLine").is_none());
+        let open_ended: serde_json::Value = serde_json::from_slice(&source_offset_request(&id, &source_id, &source_id, 80, Some(80)).unwrap()).unwrap();
+        assert!(open_ended.get("end").is_none());
         assert_eq!(source_structure_notes(&structured[0].structures[0]), ("section: Methods".to_string(), Vec::<SourceStructureNote>::new()));
         assert_eq!(structured[0].structures[1].caption, "Figure 1");
         assert_eq!(source_structure_notes(&structured[0].structures[1]).0, "caption");

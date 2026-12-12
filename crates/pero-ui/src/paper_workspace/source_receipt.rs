@@ -148,7 +148,7 @@ impl PaperWorkspace {
 pub(super) enum SourceBrowseRetry {
     List(String),
     File(String, u32),
-    Offset(String, u32),
+    Offset(String, u32, Option<u32>),
     Image(String),
     Compare(String),
 }
@@ -158,8 +158,8 @@ impl PaperWorkspace {
         let Some(retry) = self.bundle.as_ref().and_then(|open| open.file_retry.clone()) else { return };
         match retry {
             SourceBrowseRetry::List(id) => self.load_source_files(id, cx),
-            SourceBrowseRetry::File(id, line) => self.read_source_file(id, line, None, cx),
-            SourceBrowseRetry::Offset(id, start) => self.read_source_file(id, 1, Some(start), cx),
+            SourceBrowseRetry::File(id, line) => self.read_source_file(id, line, None, None, cx),
+            SourceBrowseRetry::Offset(id, start, end) => self.read_source_file(id, 1, Some(start), end, cx),
             SourceBrowseRetry::Image(id) => self.read_source_image(id, cx),
             SourceBrowseRetry::Compare(id) => self.compare_source(id, cx),
         }
