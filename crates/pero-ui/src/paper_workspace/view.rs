@@ -32,7 +32,7 @@ mod research_link;
 mod numeric;
 #[path = "download.rs"]
 mod download;
-#[path = "results.rs"] mod results; #[path = "records.rs"] mod records; #[path = "watch.rs"] mod watch; #[path = "data_links.rs"] mod data_links; #[path = "figure_place.rs"] mod figure_place;
+#[path = "results.rs"] mod results; #[path = "records.rs"] mod records; #[path = "watch.rs"] mod watch; #[path = "data_links.rs"] mod data_links; #[path = "figure_place.rs"] mod figure_place; #[path = "report_cite.rs"] mod report_cite;
 #[derive(Clone, Copy)]
 enum RecordKind { Keep, Report, Study }
 use super::model::{

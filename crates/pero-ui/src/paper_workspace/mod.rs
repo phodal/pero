@@ -21,6 +21,7 @@ mod matrix_correction;
 mod numeric_entry;
 mod numeric_layout;
 mod figure_source;
+mod report_text;
 mod matrix_grid;
 mod model;
 #[cfg(all(feature = "native", not(target_family = "wasm")))]

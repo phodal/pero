@@ -1,7 +1,7 @@
 //! Saved report and study reading.
 use super::super::matrix_correction::{intent_path, matrix_correction, parse_observed_passages, ObservedPassage};
 use super::super::matrix_grid::reading_matrix;
-use super::super::model::{annotation_image_path, evidence_request, follow_up_message, follow_up_selection, matrix_add_request, parse_evidence_place, EvidencePlace, EvidenceContext, parse_matrix, parse_png, parse_report, parse_report_export, parse_report_matrix_state, parse_study, report_export_path, report_matrix_path, report_path, study_continuation, study_path, CompareDraft, ReportCellStatus, ReportCitation, ReportMatrix, ReportRevision, ReportView, ReportExperiment, ExperimentStatus, StudyFinding, StudyView};
+use super::super::model::{annotation_image_path, evidence_request, follow_up_message, follow_up_selection, matrix_add_request, parse_evidence_place, EvidencePlace, EvidenceContext, parse_matrix, parse_png, parse_report, parse_report_export, parse_report_matrix_state, parse_study, report_export_path, report_matrix_path, report_path, study_continuation, study_path, CompareDraft, ReportCellStatus, ReportMatrix, ReportRevision, ReportView, ReportExperiment, ExperimentStatus, StudyFinding, StudyView};
 use gpui_kit::component::{Disableable, Sizable};
 use super::{PaperWorkspace, RecordKind};
 use gpui_kit::{component::input::InputState, prelude::*, *};
@@ -437,7 +437,7 @@ impl PaperWorkspace {
             .when(!experiment.limitations.is_empty(), |el| el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(experiment.limitations.clone())))
             .when(!experiment.commands.is_empty(), |el| el.child(div().whitespace_normal().child(experiment.commands.join("\n"))))
             .children(experiment.files.iter().map(|file| div().flex().flex_col().gap(chrome.geo(SPACE_8)).child(div().text_color(chrome.palette.text_muted).child(file.path.clone())).when(!file.content.is_empty(), |el| el.child(div().whitespace_normal().child(file.content.clone())))))
-            .children(experiment.quotes.iter().enumerate().map(|(quote_index, citation)| {
+            .children(experiment.quotes.iter().filter(|citation| !citation.quote.is_empty()).enumerate().map(|(quote_index, citation)| {
                 let cited = citation.paper_id.clone();
                 let text = citation.quote.clone();
                 let intent = intent_id.to_string();
@@ -462,7 +462,7 @@ impl PaperWorkspace {
             .flex_col()
             .gap(chrome.geo(SPACE_8))
             .child(div().whitespace_normal().child(finding.text.clone()))
-            .children(finding.quotes.iter().enumerate().map(|(quote_index, citation)| {
+            .children(finding.quotes.iter().filter(|citation| !citation.quote.is_empty()).enumerate().map(|(quote_index, citation)| {
                 let cited = citation.paper_id.clone();
                 let text = citation.quote.clone();
                 let intent = intent_id.to_string();
@@ -496,6 +496,7 @@ impl PaperWorkspace {
         let matrix = self.record.as_ref().and_then(|record| record.corrected.clone()).or_else(|| report.matrix.clone()).map(|matrix| self.report_matrix(&report_id, &intent_id, &matrix, &revisions, cx));
         let sections: Vec<AnyElement> = report.sections.iter().enumerate().map(|(index, section)| self.section_block(index, section.heading.clone(), section.content.clone(), &section.quotes, &intent_id, cx)).collect();
         let experiments: Vec<AnyElement> = report.experiments.iter().enumerate().map(|(index, experiment)| self.experiment_block(index, experiment, &intent_id, cx)).collect();
+        let limitations = (!report.limitations.is_empty()).then(|| self.section_block(report.sections.len(), self.t("paper.report.limitations").to_string(), report.limitations.clone(), &[], "", cx));
         let chrome = Chrome::from_app(cx);
         div()
             .flex()
@@ -516,7 +517,7 @@ impl PaperWorkspace {
             .when_some(matrix, |el, matrix| el.child(matrix))
             .children(sections)
             .when(!experiments.is_empty(), |el| el.child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.report.experiments"))).children(experiments))
-            .when(!report.limitations.is_empty(), |el| el.child(self.text_block(self.t("paper.report.limitations"), &report.limitations, chrome)))
+            .when_some(limitations, |el, limitations| el.child(limitations))
             .when(report.sections.is_empty() && report.matrix.is_none() && report.experiments.is_empty(), |el| el.child(empty_state(self.t("paper.report.empty"), None, chrome)))
             .into_any_element()
     }
@@ -878,32 +879,6 @@ impl PaperWorkspace {
                 cx.notify();
             });
         }).detach();
-    }
-
-    fn section_block(&self, index: usize, heading: String, content: String, quotes: &[ReportCitation], intent_id: &str, cx: &mut Context<Self>) -> AnyElement {
-        let chrome = Chrome::from_app(cx);
-        div()
-            .flex()
-            .flex_col()
-            .gap(chrome.geo(SPACE_8))
-            .child(div().text_size(chrome.text(TYPE_HEADING)).whitespace_normal().child(heading))
-            .when(!content.is_empty(), |el| el.child(div().whitespace_normal().child(content)))
-            .children(quotes.iter().enumerate().map(|(quote_index, citation)| {
-                let cited = citation.paper_id.clone();
-                let text = citation.quote.clone();
-                let intent = intent_id.to_string();
-                let passage = citation.passage_id.clone();
-                div()
-                    .id(SharedString::from(format!("paper-report-section-{index}-{quote_index}")))
-                    .pl(chrome.geo(SPACE_12))
-                    .border_l_1()
-                    .border_color(chrome.palette.border)
-                    .text_color(chrome.palette.text_muted)
-                    .whitespace_normal()
-                    .child(citation.quote.clone())
-                    .when(!cited.is_empty(), |el| el.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.open_cited_paper(cited.clone(), text.clone(), intent.clone(), passage.clone(), cx))))
-            }))
-            .into_any_element()
     }
 
     fn text_block(&self, heading: &str, body: &str, chrome: Chrome) -> AnyElement {

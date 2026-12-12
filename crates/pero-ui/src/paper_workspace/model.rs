@@ -1371,12 +1371,12 @@ fn report_experiment(value: &Value) -> Option<ReportExperiment> {
 
 fn citation_list(value: Option<&Value>) -> Vec<ReportCitation> {
     value.and_then(Value::as_array).map(|items| {
-        items.iter().filter_map(|item| {
-            let quote = item.get("quote").and_then(Value::as_str).map(str::trim).filter(|quote| !quote.is_empty()).map(|quote| quote.chars().take(4000).collect::<String>())?;
+        items.iter().take(8).map(|item| {
+            let quote = item.get("quote").and_then(Value::as_str).map(str::trim).unwrap_or("").chars().take(4000).collect();
             let paper_id = item.get("paperId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
             let passage_id = item.get("passageId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
-            Some(ReportCitation { paper_id, passage_id, quote })
-        }).take(8).collect()
+            ReportCitation { paper_id, passage_id, quote }
+        }).collect()
     }).unwrap_or_default()
 }
 
@@ -4463,6 +4463,10 @@ mod tests {
                 "heading": "Method",
                 "content": "The source says this.",
                 "evidence": [{"paperId": id, "passageId": id, "quote": "Exact sentence"}]
+            }, {
+                "heading": "Indexed",
+                "content": "See [cell](evidence:2).",
+                "evidence": [{"quote": "  "}, {"paperId": id, "quote": "Second cell"}, {"paperId": id, "quote": "Ninth"}, {"paperId": id, "quote": "Tenth"}, {"paperId": id, "quote": "Eleventh"}, {"paperId": id, "quote": "Twelfth"}, {"paperId": id, "quote": "Thirteenth"}, {"paperId": id, "quote": "Fourteenth"}, {"paperId": id, "quote": "Dropped"}]
             }],
             "experiments": [
                 {"title": "Rerun", "status": "passed", "expected": "Same table", "observed": "Same table", "limitations": "One seed", "paperIds": [id], "evidence": [{"paperId": id, "quote": "Exact sentence"}], "commands": ["python check.py"], "files": [{"path": "check.py", "content": "print(1)"}]},
@@ -4480,6 +4484,10 @@ mod tests {
         });
         let report = parse_report(payload.to_string().as_bytes()).unwrap();
         assert_eq!(report.sections[0].quotes[0].quote, "Exact sentence");
+        assert!(report.sections[1].quotes[0].quote.is_empty());
+        assert_eq!(report.sections[1].quotes[1].quote, "Second cell");
+        assert_eq!(report.sections[1].quotes[1].paper_id, id);
+        assert_eq!(report.sections[1].quotes.len(), 8);
         assert_eq!(report.sections[0].quotes[0].paper_id, id);
         assert_eq!(report.sections[0].quotes[0].passage_id, id);
         assert_eq!(report.intent_id, id);
