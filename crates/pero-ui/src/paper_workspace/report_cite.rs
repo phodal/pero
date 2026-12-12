@@ -1,14 +1,15 @@
 //! Render a report section as markdown. An evidence link opens that citation.
 use gpui_kit::{prelude::*, *};
-use pero_theme::{Chrome, SPACE_8, SPACE_12, TYPE_HEADING};
+use pero_theme::{ActionKind, Chrome, SPACE_8, SPACE_12, TYPE_HEADING, action_button};
 
 use super::super::model::{open_link, PaperLink, ReportCitation};
-use super::super::report_text::evidence_link;
+use super::super::report_text::{citation_rows, evidence_link};
 use super::PaperWorkspace;
 
 impl PaperWorkspace {
-    pub(super) fn section_block(&self, index: usize, heading: String, content: String, quotes: &[ReportCitation], intent_id: &str, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn section_block(&self, index: usize, heading: String, content: String, quotes: &[ReportCitation], paper_ids: &[String], intent_id: &str, cx: &mut Context<Self>) -> AnyElement {
         let prose = (!content.is_empty()).then(|| self.cited_prose(index, &content, quotes, intent_id, cx));
+        let cites = self.citation_bar(index, paper_ids, quotes, intent_id, cx);
         let chrome = Chrome::from_app(cx);
         div()
             .flex()
@@ -16,6 +17,7 @@ impl PaperWorkspace {
             .gap(chrome.geo(SPACE_8))
             .child(div().text_size(chrome.text(TYPE_HEADING)).whitespace_normal().child(heading))
             .when_some(prose, |el, prose| el.child(prose))
+            .when_some(cites, |el, cites| el.child(cites))
             .children(quotes.iter().filter(|citation| !citation.quote.is_empty()).enumerate().map(|(quote_index, citation)| {
                 let cited = citation.paper_id.clone();
                 let text = citation.quote.clone();
@@ -62,5 +64,43 @@ impl PaperWorkspace {
                 }
             })
             .into_any_element()
+    }
+
+    pub(super) fn citation_bar(&self, index: usize, paper_ids: &[String], quotes: &[ReportCitation], intent_id: &str, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if paper_ids.is_empty() {
+            return None;
+        }
+        let order = self.record.as_ref().and_then(|record| record.question.as_ref().map(|question| question.paper_ids.clone()).filter(|ids| !ids.is_empty()).or_else(|| record.study.as_ref().map(|study| study.paper_ids.clone()))).unwrap_or_default();
+        let titles = self.library.papers.iter().map(|paper| (paper.id.clone(), paper.title.clone())).collect::<Vec<_>>();
+        let pages = self.record.as_ref().map(|record| record.passages.iter().map(|passage| (passage.id.clone(), passage.page)).collect::<Vec<_>>()).unwrap_or_default();
+        let rows = citation_rows(paper_ids, quotes, &order, &titles, &pages);
+        if rows.is_empty() {
+            return None;
+        }
+        let chrome = Chrome::from_app(cx);
+        let intent = intent_id.to_string();
+        Some(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap(chrome.geo(SPACE_8))
+                .children(rows.into_iter().enumerate().map(|(row_index, row)| {
+                    let label = if row.sole {
+                        row.page.map(|page| self.t("paper.evidence.page").replace("{n}", &page.to_string())).unwrap_or(row.title.clone())
+                    } else if let Some(page) = row.page {
+                        format!("{} · {}", row.title, self.t("paper.evidence.page").replace("{n}", &page.to_string()))
+                    } else {
+                        row.title.clone()
+                    };
+                    let shown = if row.exact { format!("{} {label} ↗", row.number) } else { format!("{} {label}", row.number) };
+                    let cited = row.paper_id.clone();
+                    let text = row.quote.clone();
+                    let passage = row.passage_id.clone();
+                    let intent = intent.clone();
+                    action_button(("paper-citation", index * 64 + row_index), shown, ActionKind::Ghost, chrome, cx)
+                        .on_click(cx.listener(move |this, _, _, cx| this.open_cited_paper(cited.clone(), text.clone(), intent.clone(), passage.clone(), cx)))
+                }))
+                .into_any_element(),
+        )
     }
 }

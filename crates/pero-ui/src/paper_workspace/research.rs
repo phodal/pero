@@ -420,6 +420,7 @@ impl PaperWorkspace {
     }
 
     fn experiment_block(&self, index: usize, experiment: &ReportExperiment, intent_id: &str, cx: &mut Context<Self>) -> AnyElement {
+        let cites = self.citation_bar(index, &experiment.paper_ids, &experiment.quotes, intent_id, cx);
         let chrome = Chrome::from_app(cx);
         let status = self.t(match experiment.status {
             ExperimentStatus::Passed => "paper.report.passed",
@@ -435,6 +436,7 @@ impl PaperWorkspace {
             .when(!experiment.expected.is_empty(), |el| el.child(div().whitespace_normal().child(format!("{}: {}", self.t("paper.report.expected"), experiment.expected))))
             .when(!experiment.observed.is_empty(), |el| el.child(div().whitespace_normal().child(format!("{}: {}", self.t("paper.report.observed"), experiment.observed))))
             .when(!experiment.limitations.is_empty(), |el| el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(experiment.limitations.clone())))
+            .when_some(cites, |el, cites| el.child(cites))
             .when(!experiment.commands.is_empty(), |el| el.child(div().whitespace_normal().child(experiment.commands.join("\n"))))
             .children(experiment.files.iter().map(|file| div().flex().flex_col().gap(chrome.geo(SPACE_8)).child(div().text_color(chrome.palette.text_muted).child(file.path.clone())).when(!file.content.is_empty(), |el| el.child(div().whitespace_normal().child(file.content.clone())))))
             .children(experiment.quotes.iter().filter(|citation| !citation.quote.is_empty()).enumerate().map(|(quote_index, citation)| {
@@ -494,9 +496,9 @@ impl PaperWorkspace {
         let report_id = report.id.clone();
         let intent_id = report.intent_id.clone();
         let matrix = self.record.as_ref().and_then(|record| record.corrected.clone()).or_else(|| report.matrix.clone()).map(|matrix| self.report_matrix(&report_id, &intent_id, &matrix, &revisions, cx));
-        let sections: Vec<AnyElement> = report.sections.iter().enumerate().map(|(index, section)| self.section_block(index, section.heading.clone(), section.content.clone(), &section.quotes, &intent_id, cx)).collect();
+        let sections: Vec<AnyElement> = report.sections.iter().enumerate().map(|(index, section)| self.section_block(index, section.heading.clone(), section.content.clone(), &section.quotes, &section.paper_ids, &intent_id, cx)).collect();
         let experiments: Vec<AnyElement> = report.experiments.iter().enumerate().map(|(index, experiment)| self.experiment_block(index, experiment, &intent_id, cx)).collect();
-        let limitations = (!report.limitations.is_empty()).then(|| self.section_block(report.sections.len(), self.t("paper.report.limitations").to_string(), report.limitations.clone(), &[], "", cx));
+        let limitations = (!report.limitations.is_empty()).then(|| self.section_block(report.sections.len(), self.t("paper.report.limitations").to_string(), report.limitations.clone(), &[], &[], "", cx));
         let chrome = Chrome::from_app(cx);
         div()
             .flex()

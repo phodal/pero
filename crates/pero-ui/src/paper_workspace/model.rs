@@ -1212,6 +1212,7 @@ pub(crate) struct ReportSectionView {
     pub heading: String,
     pub content: String,
     pub quotes: Vec<ReportCitation>,
+    pub paper_ids: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1290,6 +1291,7 @@ pub(crate) struct ReportExperiment {
     pub observed: String,
     pub limitations: String,
     pub quotes: Vec<ReportCitation>,
+    pub paper_ids: Vec<String>,
     pub commands: Vec<String>,
     pub files: Vec<ExperimentFile>,
 }
@@ -1440,7 +1442,7 @@ fn report_experiment(value: &Value) -> Option<ReportExperiment> {
         let content = item.get("content").and_then(Value::as_str).unwrap_or("").chars().take(4000).collect::<String>();
         Some(ExperimentFile { path: path.to_string(), content })
     }).take(12).collect()).unwrap_or_default();
-    Some(ReportExperiment { title: title.to_string(), status, expected: clip("expected", 4000), observed: clip("observed", 12000), limitations: clip("limitations", 4000), quotes: citation_list(value.get("evidence")), commands, files })
+    Some(ReportExperiment { title: title.to_string(), status, expected: clip("expected", 4000), observed: clip("observed", 12000), limitations: clip("limitations", 4000), quotes: citation_list(value.get("evidence")), paper_ids: paper_id_list(value.get("paperIds")), commands, files })
 }
 
 fn citation_list(value: Option<&Value>) -> Vec<ReportCitation> {
@@ -1471,7 +1473,7 @@ fn report_from_value(value: &Value) -> Option<ReportView> {
                     let heading = section.get("heading").and_then(Value::as_str).filter(|heading| !heading.is_empty())?;
                     let content = section.get("content").and_then(Value::as_str).unwrap_or("").to_string();
                     let quotes = citation_list(section.get("evidence"));
-                    Some(ReportSectionView { heading: heading.to_string(), content, quotes })
+                    Some(ReportSectionView { heading: heading.to_string(), content, quotes, paper_ids: paper_id_list(section.get("paperIds")) })
                 })
                 .collect()
         })
@@ -4918,6 +4920,7 @@ mod tests {
             "sections": [{
                 "heading": "Method",
                 "content": "The source says this.",
+                "paperIds": [id, "short", id],
                 "evidence": [{"paperId": id, "passageId": id, "quote": "Exact sentence"}]
             }, {
                 "heading": "Indexed",
@@ -4946,6 +4949,8 @@ mod tests {
         assert_eq!(report.sections[1].quotes.len(), 8);
         assert_eq!(report.sections[0].quotes[0].paper_id, id);
         assert_eq!(report.sections[0].quotes[0].passage_id, id);
+        assert_eq!(report.sections[0].paper_ids, vec![id.clone()]);
+        assert_eq!(report.experiments[0].paper_ids, vec![id.clone()]);
         assert_eq!(report.intent_id, id);
         assert_eq!(report.experiments.len(), 1);
         assert_eq!(report.experiments[0].title, "Rerun");

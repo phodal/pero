@@ -1,6 +1,47 @@
 #![cfg_attr(not(test), allow(dead_code))]
 //! Split a report paragraph at `[label](evidence:N)` without treating code as a citation.
+//! A section's paper list becomes one numbered row per quote.
 //! N is the 1-based index into that section's evidence array.
+
+use super::model::ReportCitation;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct CitationRow {
+    pub number: String,
+    pub title: String,
+    pub page: Option<u32>,
+    pub sole: bool,
+    pub paper_id: String,
+    pub quote: String,
+    pub passage_id: String,
+    pub exact: bool,
+}
+
+/// One row per quote for each listed paper. The number follows the intent's paper order.
+pub(crate) fn citation_rows(paper_ids: &[String], evidence: &[ReportCitation], order: &[String], titles: &[(String, String)], pages: &[(String, u32)]) -> Vec<CitationRow> {
+    let sole = if order.is_empty() { paper_ids.len() == 1 } else { order.len() == 1 };
+    let mut rows = Vec::new();
+    for id in paper_ids {
+        let refs: Vec<&ReportCitation> = evidence.iter().filter(|item| &item.paper_id == id).collect();
+        let count = refs.len().max(1);
+        let index = order.iter().position(|saved| saved == id).or_else(|| paper_ids.iter().position(|saved| saved == id)).unwrap_or(0) + 1;
+        let title = titles.iter().find(|(paper, _)| paper == id).map(|(_, title)| title.clone()).unwrap_or_else(|| id.clone());
+        for slot in 0..count {
+            let citation = refs.get(slot).map(|item| (*item).clone());
+            rows.push(CitationRow {
+                number: if count > 1 { format!("{index}.{}", slot + 1) } else { index.to_string() },
+                title: title.clone(),
+                page: citation.as_ref().and_then(|item| pages.iter().find(|(passage, _)| passage == &item.passage_id).map(|(_, page)| *page)),
+                sole,
+                paper_id: id.clone(),
+                quote: citation.as_ref().map(|item| item.quote.clone()).unwrap_or_default(),
+                passage_id: citation.as_ref().map(|item| item.passage_id.clone()).unwrap_or_default(),
+                exact: citation.as_ref().is_some_and(|item| !item.quote.is_empty()),
+            });
+        }
+    }
+    rows
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ReportPiece {
@@ -181,6 +222,28 @@ mod tests {
         assert_eq!(evidence_link("evidence:0"), None);
         assert_eq!(evidence_link("evidence:01"), None);
         assert_eq!(evidence_link("https://example.com"), None);
+        let first = "ab".repeat(32);
+        let second = "cd".repeat(32);
+        let rows = citation_rows(
+            &[second.clone(), first.clone()],
+            &[
+                ReportCitation { paper_id: first.clone(), passage_id: first.clone(), quote: "Exact".into() },
+                ReportCitation { paper_id: first.clone(), passage_id: String::new(), quote: String::new() },
+            ],
+            &[first.clone(), second.clone()],
+            &[(first.clone(), "Alpha".into())],
+            &[(first.clone(), 4)],
+        );
+        assert_eq!(rows[0].number, "2");
+        assert_eq!(rows[0].title, second);
+        assert!(!rows[0].exact);
+        assert_eq!(rows[1].number, "1.1");
+        assert_eq!(rows[1].title, "Alpha");
+        assert_eq!(rows[1].page, Some(4));
+        assert!(rows[1].exact);
+        assert_eq!(rows[2].number, "1.2");
+        assert!(!rows[2].exact);
+        assert!(!rows[0].sole);
         assert!(report_pieces("").is_empty());
     }
 }
