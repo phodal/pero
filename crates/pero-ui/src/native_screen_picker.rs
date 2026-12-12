@@ -204,7 +204,7 @@ struct ScreenPicker {
     frame: Arc<RenderImage>,
     focus: FocusHandle,
     input: Entity<InputState>,
-    listening: Option<Task<()>>,
+    listening: Option<dictation::Dictation>,
     error: Option<String>,
     sent: Option<usize>,
 }
@@ -455,7 +455,7 @@ impl ScreenPicker {
         {
             return;
         }
-        self.listening = None;
+        self.stop_dictation(win, cx);
         let question = self.input.read(cx).value().to_string();
         if send && question.trim().is_empty() {
             return;
