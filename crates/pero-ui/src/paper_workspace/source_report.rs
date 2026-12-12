@@ -82,6 +82,16 @@ pub(crate) fn source_report_read_body(bundle_id: &str, report_id: &str) -> Optio
     (is_identity(bundle_id) && is_identity(report_id)).then(|| serde_json::to_vec(&json!({ "operation": "read", "bundleId": bundle_id, "reportId": report_id })).ok()).flatten()
 }
 
+pub(crate) fn source_report_saved_body(report_id: &str) -> Option<Vec<u8>> {
+    is_identity(report_id).then(|| serde_json::to_vec(&json!({ "operation": "read", "reportId": report_id })).ok()).flatten()
+}
+
+pub(crate) fn source_report_saved_window_body(report_id: &str, observation_id: &str) -> Option<Vec<u8>> {
+    (is_identity(report_id) && is_identity(observation_id))
+        .then(|| serde_json::to_vec(&json!({ "operation": "read-observation", "reportId": report_id, "observationId": observation_id })).ok())
+        .flatten()
+}
+
 pub(crate) fn source_report_window_body(bundle_id: &str, report_id: &str, observation_id: &str) -> Option<Vec<u8>> {
     (is_identity(bundle_id) && is_identity(report_id) && is_identity(observation_id))
         .then(|| serde_json::to_vec(&json!({ "operation": "read-observation", "bundleId": bundle_id, "reportId": report_id, "observationId": observation_id })).ok())
@@ -369,6 +379,15 @@ mod tests {
         assert!(source_report_body("observations", &resource).is_some());
         assert!(source_report_body("create", &resource).is_none());
         assert!(source_report_read_body(&resource, &report).is_some());
+        let saved = source_report_saved_body(&report).unwrap();
+        let saved: Value = serde_json::from_slice(&saved).unwrap();
+        assert_eq!(saved["operation"], "read");
+        assert!(saved.get("bundleId").is_none());
+        let window = source_report_saved_window_body(&report, &document_id).unwrap();
+        let window: Value = serde_json::from_slice(&window).unwrap();
+        assert_eq!(window["observationId"], document_id);
+        assert!(window.get("bundleId").is_none());
+        assert!(source_report_saved_body("short").is_none());
         let windows = parse_recorded_windows(json!({"windows": [
             {"scope": {"unit": "original-html", "start": 0, "end": 20}, "content": "<p>Attention</p>", "context": "Abstract", "limitations": ["Raw markup"]},
             {"scope": {"unit": "cells", "start": 1, "end": 2}, "items": [{"row": 1, "column": 2, "text": "10 mg"}, {"text": " "}]},

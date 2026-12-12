@@ -338,6 +338,7 @@ impl PaperWorkspace {
         let selections = record.selections.iter().enumerate().map(|(index, selection)| self.revision_selection(index, selection, cx)).collect::<Vec<_>>();
         let versions = record.data_versions.iter().enumerate().map(|(index, pin)| self.saved_data_version(index, pin, cx)).collect::<Vec<_>>();
         let impact = self.revisions.impact.clone().filter(|impact| impact.record_id == record.id).map(|impact| self.impact_panel(&impact, cx));
+        let saved_report = self.saved_source_report(cx);
         let watch = self.watch_panel(&record.id, cx);
         let chrome = Chrome::from_app(cx);
         let id = record.id.clone();
@@ -355,6 +356,7 @@ impl PaperWorkspace {
             .child(div().whitespace_normal().child(record.exclusion.clone()))
             .children(decisions)
             .when(!evidence.is_empty(), |el| el.child(div().child(self.t("paper.record.evidence"))).children(evidence))
+            .when_some(saved_report, |el, saved_report| el.child(saved_report))
             .when_some(record.review.clone(), |el, (decision, note)| el.child(div().whitespace_normal().child(format!("{} — {note}", self.t(decision.key())))).child(div().text_color(chrome.palette.text_muted).child(self.t("paper.record.review.local"))))
             .when(!attempts.is_empty(), |el| el.child(div().child(self.t("paper.record.attempts"))).children(attempts))
             .when_some(handoff, |el, handoff| el.child(handoff))
@@ -410,7 +412,9 @@ impl PaperWorkspace {
         let chrome = Chrome::from_app(cx);
         let title = self.paper_title(&link.paper_id);
         let report_id = link.report_id.clone();
+        let html_report = report_id.clone();
         let missing = report_id.is_empty();
+        let html = link.html;
         let report_title = self.library.reports.iter().find(|report| report.id == link.report_id).map(|report| report.title.clone()).unwrap_or_else(|| self.t("paper.record.open_report").to_string());
         div()
             .flex()
@@ -418,7 +422,8 @@ impl PaperWorkspace {
             .gap(chrome.geo(SPACE_8))
             .child(list_row(("paper-record-evidence", index), title, Some(SharedString::from(self.t(link.stance.key()))), None, false, None, chrome))
             .child(div().whitespace_normal().child(link.note.clone()))
-            .when(!missing, |el| el.child(action_button(("paper-record-report", index), report_title.clone(), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.open_report(report_id.clone(), report_title.clone(), cx)))))
+            .when(!missing && html, |el| el.child(action_button(("paper-record-html-report", index), self.t("paper.record.html_report"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.load_saved_source_report(html_report.clone(), cx)))))
+            .when(!missing && !html, |el| el.child(action_button(("paper-record-report", index), report_title.clone(), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.open_report(report_id.clone(), report_title.clone(), cx)))))
             .when(missing, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.record.no_evidence"))))
             .into_any_element()
     }
@@ -729,6 +734,7 @@ impl PaperWorkspace {
             return;
         }
         let Some(body) = record_read_request(&id) else { return };
+        self.close_saved_source_report();
         self.revisions.busy = true;
         self.revisions.error = None;
         self.revisions.ticket = self.revisions.ticket.wrapping_add(1);
