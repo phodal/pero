@@ -1708,6 +1708,7 @@
   "paper.pdf.other_notes": "其他笔记",
   "paper.pdf.save_highlight": "保存高亮",
   "paper.pdf.next": "下一页",
+  "paper.pdf.jump": "转到此页",
   "paper.pdf.previous": "上一页",
   "paper.pdf.zoom_in": "放大",
   "paper.pdf.zoom_level": "{n}%",

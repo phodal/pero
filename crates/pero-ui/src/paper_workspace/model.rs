@@ -2399,6 +2399,15 @@ pub(crate) fn pdf_view_ready(pdf_url: bool, cached: bool, pages: bool) -> bool {
     pdf_url || cached || pages
 }
 
+pub(crate) fn pdf_jump_page(typed: &str, count: u32) -> Option<u32> {
+    let typed = typed.trim();
+    if typed.is_empty() || typed.len() > 6 || !typed.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let page = typed.parse().ok()?;
+    (count > 0 && page >= 1 && page <= count).then_some(page)
+}
+
 fn https_url(value: Option<&Value>) -> String {
     value
         .and_then(Value::as_str)
@@ -5060,6 +5069,14 @@ mod tests {
         assert!(pdf_view_ready(false, false, true));
         assert!(!pdf_view_ready(false, false, false));
         assert_eq!([ReadingView::Text, ReadingView::Pdf, ReadingView::Tex, ReadingView::Source].map(ReadingView::key), ["paper.read", "paper.pdf.title", "paper.texfile.tex", "paper.source.url"]);
+        assert_eq!(pdf_jump_page(" 12 ", 20), Some(12));
+        assert_eq!(pdf_jump_page("03", 20), Some(3));
+        assert_eq!(pdf_jump_page("0", 20), None);
+        assert_eq!(pdf_jump_page("21", 20), None);
+        assert_eq!(pdf_jump_page("", 20), None);
+        assert_eq!(pdf_jump_page("1e2", 20), None);
+        assert_eq!(pdf_jump_page("1", 0), None);
+        assert_eq!(pdf_jump_page(&"9".repeat(7), 20), None);
         assert_eq!(pdf.pages.iter().map(|page| page.number).collect::<Vec<_>>(), vec![1, 2]);
         assert_eq!(pdf.file_digest, id);
         assert_eq!(pdf.pages[0].text, "First");

@@ -563,8 +563,17 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
         cx.notify();
     }
 
+    pub(super) fn visible_pdf_pages(&self) -> usize {
+        let Some(reading) = self.reading.as_ref() else { return 0 };
+        if reading.tex_preview {
+            reading.tex.as_ref().and_then(|tex| tex.preview.as_ref()).map(|pdf| pdf.pages.len()).unwrap_or(0)
+        } else {
+            reading.pdf.as_ref().map(|pdf| pdf.pages.len()).unwrap_or(0)
+        }
+    }
+
     pub(super) fn show_pdf_page(&mut self, page: u32, cx: &mut Context<Self>) {
-        let count = self.reading.as_ref().and_then(|reading| reading.pdf.as_ref()).map(|pdf| pdf.pages.len()).unwrap_or(0);
+        let count = self.visible_pdf_pages();
         if page >= 1 && usize::try_from(page).unwrap_or(0) <= count {
             if let Some(reading) = self.reading.as_mut() {
                 reading.pdf_page = page;
@@ -796,6 +805,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
         let navigable = previewing && self.reading.as_ref().and_then(|reading| reading.tex.as_ref()).is_some_and(|tex| tex.navigable);
         let zoom = self.reading.as_ref().map(|reading| reading.pdf_zoom).unwrap_or(PAGE_FIT);
         let page_image = self.page_canvas(previewing, navigable, pdf.id.clone(), current, zoom, cx);
+        let jump = self.pdf_jump(count, cx);
         let chrome = Chrome::from_app(cx);
         let text = pdf.pages.iter().find(|item| item.number == current).map(|item| item.text.clone()).unwrap_or_default();
         let previous = current.saturating_sub(1).max(1);
@@ -869,6 +879,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
                             .disabled(current >= count)
                             .on_click(cx.listener(move |this, _, _, cx| this.show_pdf_page(next, cx))),
                     )
+                    .child(jump)
                     .child(
                         action_button("paper-pdf-zoom-out", self.t("paper.pdf.zoom_out"), ActionKind::Ghost, chrome, cx)
                             .disabled(page_zoom(zoom, -1) == zoom)

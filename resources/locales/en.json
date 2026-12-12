@@ -1708,6 +1708,7 @@
   "paper.pdf.other_notes": "Other notes",
   "paper.pdf.save_highlight": "Save highlight",
   "paper.pdf.next": "Next page",
+  "paper.pdf.jump": "Go to page",
   "paper.pdf.previous": "Previous page",
   "paper.pdf.zoom_in": "Zoom in",
   "paper.pdf.zoom_level": "{n}%",
