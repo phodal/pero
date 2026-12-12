@@ -274,6 +274,8 @@ pub(crate) struct SourceStructure {
     pub kind: String,
     pub name: String,
     pub caption: String,
+    pub reference: String,
+    pub context: String,
     pub start_line: u32,
     pub end_line: u32,
 }
@@ -2378,12 +2380,20 @@ fn source_sentence(value: &Value, limit: usize) -> Option<String> {
     Some(text.to_string())
 }
 
+pub(crate) fn source_structure_notes(structure: &SourceStructure) -> (String, Vec<String>) {
+    let named = structure.name.as_str();
+    let name = if named.is_empty() || named == structure.kind || named.strip_suffix('*') == Some(structure.kind.as_str()) { "" } else { named };
+    let title = if name.is_empty() { structure.kind.clone() } else { format!("{}: {name}", structure.kind) };
+    let notes = [&structure.caption, &structure.reference, &structure.context].into_iter().filter(|text| !text.is_empty()).cloned().collect();
+    (title, notes)
+}
+
 fn source_structure(value: &Value) -> Option<SourceStructure> {
     let kind = value.get("kind").and_then(Value::as_str).filter(|kind| !kind.is_empty() && kind.len() <= 32 && kind.chars().all(|character| character.is_ascii_alphanumeric() || character == '_'))?;
     let start_line = value.get("startLine").and_then(Value::as_u64).and_then(|line| u32::try_from(line).ok()).filter(|line| *line > 0)?;
     let end_line = value.get("endLine").and_then(Value::as_u64).and_then(|line| u32::try_from(line).ok()).filter(|line| *line >= start_line)?;
-    let clip = |key| value.get(key).and_then(Value::as_str).map(str::trim).filter(|text| !text.is_empty()).map(|text| text.chars().take(200).collect()).unwrap_or_default();
-    Some(SourceStructure { kind: kind.to_string(), name: clip("name"), caption: clip("caption"), start_line, end_line })
+    let clip = |key, limit| value.get(key).and_then(Value::as_str).map(str::trim).filter(|text| !text.is_empty()).map(|text| text.chars().take(limit).collect()).unwrap_or_default();
+    Some(SourceStructure { kind: kind.to_string(), name: clip("name", 200), caption: clip("caption", 200), reference: clip("reference", 500), context: clip("context", 300), start_line, end_line })
 }
 
 fn source_path(value: Option<&Value>) -> Option<String> {
@@ -5180,13 +5190,20 @@ mod tests {
         assert!(!source_file_readable(&files[1]));
         let structured = parse_source_files(json!({"members": [{"id": source_id, "path": "main.tex", "kind": "tex", "structures": [
             {"kind": "section", "name": "Methods", "startLine": 12, "endLine": 40},
-            {"kind": "caption", "caption": "Figure 1", "startLine": 41, "endLine": 44},
+            {"kind": "caption", "name": "caption", "caption": "Figure 1", "startLine": 41, "endLine": 44},
+            {"kind": "includegraphics", "reference": " figures/plot.png ", "startLine": 8, "endLine": 9},
+            {"kind": "figure", "caption": "Plot", "context": "\\includegraphics{plot.png}", "startLine": 10, "endLine": 20},
             {"kind": "section", "startLine": 0, "endLine": 2},
             {"kind": "not a kind", "startLine": 1, "endLine": 2}
         ]}]}).to_string().as_bytes()).unwrap().files;
-        assert_eq!(structured[0].structures.len(), 2);
+        assert_eq!(structured[0].structures.len(), 4);
         assert_eq!(structured[0].structures[0].name, "Methods");
+        assert_eq!(source_structure_notes(&structured[0].structures[0]), ("section: Methods".to_string(), Vec::<String>::new()));
         assert_eq!(structured[0].structures[1].caption, "Figure 1");
+        assert_eq!(source_structure_notes(&structured[0].structures[1]).0, "caption");
+        assert_eq!(source_structure_notes(&structured[0].structures[1]).1, vec!["Figure 1".to_string()]);
+        assert_eq!(source_structure_notes(&structured[0].structures[2]), ("includegraphics".to_string(), vec!["figures/plot.png".to_string()]));
+        assert_eq!(source_structure_notes(&structured[0].structures[3]).1, vec!["Plot".to_string(), "\\includegraphics{plot.png}".to_string()]);
         assert_eq!(files[1].path, "fig.png");
         let page = parse_source_page(json!({"memberId": source_id, "memberPath": "main.tex", "startLine": 1, "endLine": 20, "totalLines": 40, "content": "\\section{A}", "nextLine": 21}).to_string().as_bytes()).unwrap();
         assert_eq!(page.next_line, Some(21));

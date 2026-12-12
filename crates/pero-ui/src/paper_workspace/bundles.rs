@@ -1,5 +1,5 @@
 //! Saved paper-resource bundles from the library.
-use super::super::model::{bundle_path, parse_bundle, parse_pdf_download, parse_source_download, parse_source_comparison, parse_source_files, parse_source_image, parse_source_page, parse_tex_location, source_image_request, pdf_action, pdf_can_open, pdf_download_request, pdf_download_targets, pdf_status_key, source_action, source_can_browse, source_compare_request, source_download_request, source_download_targets, source_file_kind_key, source_file_readable, source_file_trailing, source_list_request, source_read_request, source_status_key, tex_line_request, tex_locate_path, BundleDetail, BundleResource, PaperRow, PdfAction, PdfDownload, PdfJobStatus, SourceComparison, SourceDownload, SourceFile, SourceFileKind, SourceJobStatus, SourcePage, SourceStructure};
+use super::super::model::{bundle_path, parse_bundle, parse_pdf_download, parse_source_download, parse_source_comparison, parse_source_files, parse_source_image, parse_source_page, parse_tex_location, source_image_request, pdf_action, pdf_can_open, pdf_download_request, pdf_download_targets, pdf_status_key, source_action, source_can_browse, source_compare_request, source_download_request, source_download_targets, source_file_kind_key, source_file_readable, source_file_trailing, source_list_request, source_read_request, source_status_key, source_structure_notes, tex_line_request, tex_locate_path, BundleDetail, BundleResource, PaperRow, PdfAction, PdfDownload, PdfJobStatus, SourceComparison, SourceDownload, SourceFile, SourceFileKind, SourceJobStatus, SourcePage, SourceStructure};
 use super::PaperWorkspace;
 use gpui_kit::{component::Disableable, prelude::*, *};
 use pero_theme::{ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, action_button, empty_state, feedback, feedback_actions, list_row, list_surface};
@@ -960,15 +960,14 @@ impl PaperWorkspace {
         let chrome = Chrome::from_app(cx);
         let member_id = member_id.to_string();
         let start = structure.start_line;
-        let title = if !structure.name.is_empty() {
-            format!("{}: {}", structure.kind, structure.name)
-        } else if !structure.caption.is_empty() {
-            format!("{}: {}", structure.kind, structure.caption)
-        } else {
-            structure.kind.clone()
-        };
-        list_row(("paper-tex-structure", index), title, Some(SharedString::from(format!("{}–{}", structure.start_line, structure.end_line))), None, false, None, chrome)
-            .when(!busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.read_source_file(member_id.clone(), start, cx))))
+        let (title, notes) = source_structure_notes(structure);
+        let row = list_row(("paper-tex-structure", index), title, Some(SharedString::from(format!("{}–{}", structure.start_line, structure.end_line))), None, false, None, chrome)
+            .when(!busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.read_source_file(member_id.clone(), start, cx))));
+        div()
+            .flex()
+            .flex_col()
+            .child(row)
+            .children(notes.into_iter().map(|note| div().px(chrome.geo(SPACE_12)).text_size(chrome.text(pero_theme::TYPE_CAPTION)).text_color(chrome.palette.text_muted).whitespace_normal().child(note)))
             .into_any_element()
     }
 }
