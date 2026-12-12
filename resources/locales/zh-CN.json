@@ -1916,6 +1916,7 @@
   "paper.program.usage.downloads": "下载次数",
   "paper.program.usage.unknown": "尚未报告",
   "paper.program.review": "待人工复核",
+  "paper.program.review_note": "引用已核对到保存的原文；研究结论仍需人工复核。",
   "paper.program.round": "轮次",
   "paper.program.round.evidence": "新证据",
   "paper.program.start": "启动研究",

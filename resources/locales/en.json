@@ -1916,6 +1916,7 @@
   "paper.program.usage.downloads": "Downloads",
   "paper.program.usage.unknown": "Not yet reported",
   "paper.program.review": "Needs review",
+  "paper.program.review_note": "Citations match saved source passages; conclusions still require human review.",
   "paper.program.round": "Round",
   "paper.program.round.evidence": "New evidence",
   "paper.program.start": "Start research",

@@ -1,4 +1,7 @@
-//! A saved plan lists every execution allowance, including bytes and unreported runtime counts.
+//! A saved plan lists every execution allowance, and folds the search jobs recorded with it.
+use gpui::{prelude::*, *};
+use pero_theme::{action_button, ActionKind, Chrome, SPACE_8};
+
 use super::super::model::{plan_allowance, plan_amount, PlanCount, ProgramDetail};
 use super::PaperWorkspace;
 
@@ -18,5 +21,45 @@ impl PaperWorkspace {
             })
             .collect::<Vec<_>>()
             .join("\n")
+    }
+
+    pub(super) fn program_jobs(&self, detail: &ProgramDetail, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if detail.jobs.is_empty() {
+            return None;
+        }
+        let active = matches!(self.programs.run_status.as_deref(), Some("running" | "cancelling" | "needs_input"));
+        let open = self.programs.jobs_open.unwrap_or(active);
+        let body = open.then(|| {
+            detail.jobs.iter().map(|job| {
+                let mut line = if job.label.is_empty() { job.status.clone() } else { format!("{} · {}", job.label, job.status) };
+                if !job.error.is_empty() {
+                    line.push('\n');
+                    line.push_str(&job.error);
+                }
+                for note in &job.notes {
+                    line.push('\n');
+                    line.push_str(note);
+                }
+                line
+            }).collect::<Vec<_>>().join("\n")
+        });
+        let chrome = Chrome::from_app(cx);
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap(chrome.geo(SPACE_8))
+                .child(
+                    action_button("paper-program-jobs", self.t("paper.program.jobs"), if open { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let active = matches!(this.programs.run_status.as_deref(), Some("running" | "cancelling" | "needs_input"));
+                            let open = this.programs.jobs_open.unwrap_or(active);
+                            this.programs.jobs_open = Some(!open);
+                            cx.notify();
+                        })),
+                )
+                .when_some(body, |el, body| el.child(div().whitespace_normal().child(body)))
+                .into_any_element(),
+        )
     }
 }

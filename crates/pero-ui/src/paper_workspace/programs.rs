@@ -24,6 +24,7 @@ pub(super) struct ProgramDesk {
     pub source: PlanSource,
     pub budget: PlanBudget,
     pub budget_open: bool,
+    pub jobs_open: Option<bool>,
     pub workspace: Option<String>,
     pub agent_ready: bool,
     pub capabilities_loaded: bool,
@@ -63,6 +64,7 @@ impl ProgramDesk {
             source: PlanSource::SavedOnly,
             budget: PlanBudget::standard(),
             budget_open: false,
+            jobs_open: None,
             workspace: None,
             agent_ready: false,
             capabilities_loaded: false,
@@ -419,6 +421,7 @@ impl PaperWorkspace {
         self.programs.open_error = None;
         if reset_run {
             self.programs.confirming_stop = false;
+            self.programs.jobs_open = None;
             self.store_run(None);
         }
         let apps = crate::native::apps();
@@ -717,6 +720,7 @@ impl PaperWorkspace {
         let pages = self.program_pages(&detail, cx);
         let rounds = self.program_rounds(&detail, cx);
         let candidate_pages = self.candidate_pages(&detail, cx);
+        let jobs = self.program_jobs(&detail, cx);
         let chrome = Chrome::from_app(cx);
         div()
             .flex()
@@ -729,7 +733,7 @@ impl PaperWorkspace {
             .when(plan_expired(&detail.deadline, &chrono::Utc::now().to_rfc3339()), |el| el.child(div().whitespace_normal().child(self.t("paper.program.expired").to_string())))
             .when_some(error, |el, error| el.child(div().whitespace_normal().child(error)))
             .when_some(start, |el, start| el.child(start))
-            .child(div().text_color(chrome.palette.text_muted).child(self.t("paper.program.review")))
+            .when(detail.rounds > 0 || !detail.committed.is_empty(), |el| el.child(div().whitespace_normal().child(format!("{} {}", self.t("paper.program.review"), self.t("paper.program.review_note")))))
             .child(self.program_block(self.t(if detail.rounds > 0 || !detail.stop_reason.is_empty() { "paper.program.progress" } else { "paper.program.limits" }), self.allowance_text(&detail), chrome))
             .when(!detail.stop_reason.is_empty(), |el| el.child(div().text_size(chrome.text(TYPE_BODY)).child(self.stop_label(&detail.stop_reason))))
             .when(!detail.acquisition.is_empty(), |el| el.child(self.program_block(self.t("paper.program.acquisition"), acquisition_key(&detail.acquisition).map(|key| self.t(key).to_string()).unwrap_or_else(|| detail.acquisition.clone()), chrome)))
@@ -771,26 +775,7 @@ impl PaperWorkspace {
             .when_some(candidate_pages, |el, pages| el.child(pages))
             .child(rounds)
             .when_some(pages, |el, pages| el.child(pages))
-            .when(!detail.jobs.is_empty(), |el| {
-                let body = detail
-                    .jobs
-                    .iter()
-                    .map(|job| {
-                        let mut line = if job.label.is_empty() { job.status.clone() } else { format!("{} · {}", job.label, job.status) };
-                        if !job.error.is_empty() {
-                            line.push_str("\n");
-                            line.push_str(&job.error);
-                        }
-                        for note in &job.notes {
-                            line.push('\n');
-                            line.push_str(note);
-                        }
-                        line
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                el.child(self.program_block(self.t("paper.program.jobs"), body, chrome))
-            })
+            .when_some(jobs, |el, jobs| el.child(jobs))
             .when_some(studies, |el, studies| el.child(studies))
             .into_any_element()
     }
