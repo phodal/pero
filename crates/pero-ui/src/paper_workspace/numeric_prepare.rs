@@ -1,6 +1,6 @@
 //! Ask the host chat to prepare numeric candidates for the open figure.
 use super::super::app_object::{figure_region_object, numeric_prepare_message, numeric_prepare_selection};
-use super::super::model::{extraction_image_path, numeric_issue_key, numeric_status_key, parse_png, CompareDraft, NumericAssessment, NumericSnapshot};
+use super::super::model::{extraction_image_path, numeric_check_key, numeric_grade_key, numeric_issue_key, numeric_status_key, parse_png, CompareDraft, NumericAssessment, NumericSnapshot};
 use super::PaperWorkspace;
 use gpui_kit::{component::Disableable, prelude::*, *};
 use pero_theme::{action_button, list_row, ActionKind, Chrome, SPACE_8};
@@ -173,6 +173,14 @@ impl PaperWorkspace {
                 if let Some(key) = numeric_issue_key(issue) {
                     rows.push(div().whitespace_normal().text_color(Chrome::from_app(cx).palette.text_muted).child(self.t(key).to_string()).into_any_element());
                 }
+            }
+            let cross = self.t(numeric_check_key(&item.cross_check).unwrap_or("paper.numeric.check.none"));
+            let caption = self.t(numeric_check_key(&item.caption_axis).unwrap_or("paper.numeric.check.none"));
+            rows.push(list_row(("paper-numeric-cross", selected), self.t("paper.numeric.comparison"), Some(cross.into()), None, false, None, Chrome::from_app(cx)).into_any_element());
+            rows.push(list_row(("paper-numeric-caption-axis", selected), self.t("paper.numeric.caption_axis"), Some(caption.into()), None, false, None, Chrome::from_app(cx)).into_any_element());
+            let grade = numeric_grade_key(&item.grade).map(|key| self.t(key).to_string()).unwrap_or_else(|| item.grade.clone());
+            if !grade.is_empty() {
+                rows.push(list_row(("paper-numeric-grade", selected), self.t("paper.numeric.grade"), Some(grade.into()), None, false, None, Chrome::from_app(cx)).into_any_element());
             }
             let chrome = Chrome::from_app(cx);
             for value in &item.candidates {

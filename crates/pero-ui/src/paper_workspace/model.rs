@@ -866,6 +866,9 @@ pub(crate) struct NumericAssessment {
     pub status: String,
     pub issues: Vec<String>,
     pub candidates: Vec<NumericValue>,
+    pub cross_check: String,
+    pub caption_axis: String,
+    pub grade: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -890,6 +893,24 @@ pub(crate) fn numeric_status_key(status: &str) -> Option<&'static str> {
         "qualitative_only" => Some("paper.numeric.trend"),
         "unavailable" => Some("paper.numeric.unavailable"),
         "blocked" => Some("paper.numeric.blocked"),
+        _ => None,
+    }
+}
+
+pub(crate) fn numeric_check_key(status: &str) -> Option<&'static str> {
+    match status {
+        "not_checked" => Some("paper.numeric.check.none"),
+        "no_conflict" => Some("paper.numeric.check.clear"),
+        "conflict" => Some("paper.numeric.check.conflict"),
+        _ => None,
+    }
+}
+
+pub(crate) fn numeric_grade_key(level: &str) -> Option<&'static str> {
+    match level {
+        "low" => Some("paper.numeric.grade.low"),
+        "medium" => Some("paper.numeric.grade.medium"),
+        "unknown" => Some("paper.numeric.grade.unknown"),
         _ => None,
     }
 }
@@ -964,6 +985,9 @@ fn numeric_assessments(value: Option<&Value>) -> Vec<NumericAssessment> {
         let id = row.get("id").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
         let assessment = row.get("assessment");
         let status = assessment.and_then(|item| item.get("status")).and_then(Value::as_str).unwrap_or("").trim().chars().take(40).collect::<String>();
+        let cross_check = check_status(assessment.and_then(|item| item.get("crossCheck")));
+        let caption_axis = check_status(assessment.and_then(|item| item.get("captionAxisCrossCheck")));
+        let grade = assessment.and_then(|item| item.get("confidence")).and_then(|item| item.get("level")).and_then(Value::as_str).unwrap_or("").trim().chars().take(16).collect::<String>();
         let superseded = assessment
             .and_then(|item| item.get("supersededIds"))
             .and_then(Value::as_array)
@@ -982,8 +1006,13 @@ fn numeric_assessments(value: Option<&Value>) -> Vec<NumericAssessment> {
                 }
             }
         }
-        NumericAssessment { id, status, issues, candidates }
+        NumericAssessment { id, status, issues, candidates, cross_check, caption_axis, grade }
     }).collect()
+}
+
+fn check_status(value: Option<&Value>) -> String {
+    let status = value.and_then(|item| item.get("status")).and_then(Value::as_str).unwrap_or("");
+    numeric_check_key(status).map(|_| status.to_string()).unwrap_or_default()
 }
 
 fn numeric_extractions(value: Option<&Value>) -> Vec<NumericExtraction> {
@@ -6428,7 +6457,7 @@ mod tests {
             "assessments": [{"id": note, "evidence": [{"id": "early", "identity": {"metric": "F1", "unit": "1"}, "value": 0.5, "rawText": "0.50"}], "assessment": {"status": "numeric_ready", "issues": ["unit_missing"]}}, {"id": figure, "evidence": [
                 {"id": "old", "identity": {"metric": "AUC", "condition": "test", "unit": "1"}, "value": 0.8, "rawText": "0.80"},
                 {"id": "kept", "identity": {"metric": "AUC", "condition": "test", "series": "A", "statistic": "mean", "unit": "1"}, "value": 0.91, "rawText": "0.91"}
-            ], "assessment": {"status": "needs_review", "supersededIds": ["old"], "issues": ["unit_missing", "not_a_code", "unit_missing"]}}],
+            ], "assessment": {"status": "needs_review", "supersededIds": ["old"], "issues": ["unit_missing", "not_a_code", "unit_missing"], "crossCheck": {"status": "no_conflict"}, "captionAxisCrossCheck": {"status": "conflict"}, "confidence": {"level": "low"}}}],
             "extractions": [
                 {"result": {"classification": "native", "nativeRegionText": "old"}},
                 {"id": note, "result": {"classification": "image_based", "status": "needs-review", "nativeRegionText": "12 N", "nativePageText": "See 12 N on the page.", "ocr": {"status": "observed", "text": "12 N"}, "anchor": {"id": id, "documentId": id, "fileDigest": id, "page": 4, "verification": "pdf-region", "rects": [{"x": 0.1, "y": 0.2, "width": 0.3, "height": 0.05}]}}}
@@ -6450,6 +6479,14 @@ mod tests {
         assert_eq!(values.assessments[0].status, "numeric_ready");
         assert_eq!(values.assessments[0].candidates[0].metric, "F1");
         assert_eq!(values.assessments[1].id, figure);
+        assert!(values.assessments[0].cross_check.is_empty());
+        assert!(values.assessments[0].grade.is_empty());
+        assert_eq!(values.assessments[1].cross_check, "no_conflict");
+        assert_eq!(values.assessments[1].caption_axis, "conflict");
+        assert_eq!(values.assessments[1].grade, "low");
+        assert_eq!(numeric_check_key("no_conflict"), Some("paper.numeric.check.clear"));
+        assert!(numeric_check_key("other").is_none());
+        assert_eq!(numeric_grade_key("medium"), Some("paper.numeric.grade.medium"));
         assert_eq!(values.references[0].id, figure);
         assert_eq!(values.references[0].value.value, "1");
         assert!(values.references[1].id.is_empty());
