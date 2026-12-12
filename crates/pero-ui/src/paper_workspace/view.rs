@@ -706,9 +706,8 @@ impl PaperWorkspace {
     }
 
     fn library_body(&self, wide: bool, cx: &mut Context<Self>) -> AnyElement {
-        if let Some(screen) = self.library_screen(cx) {
-            return screen;
-        }
+        if let Some(screen) = self.library_screen(cx) { return screen; }
+        if super::model::library_unavailable(self.library_loaded, self.error.is_some()) { return div().into_any_element(); }
         let rows = paper_rows(&self.library.papers, &self.shelf, self.filter, self.sort);
         let selected = rows.iter().find(|row| Some(&row.paper.id) == self.preview.as_ref()).or(rows.first());
         let show_hits = self.hits.is_some(); let hide_papers = super::model::library_search_hides_papers(self.searching, self.search_error.is_some(), show_hits);

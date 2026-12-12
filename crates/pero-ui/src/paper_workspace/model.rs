@@ -2858,6 +2858,11 @@ pub(crate) fn library_retained(loaded: bool) -> Option<&'static str> {
     loaded.then_some("paper.library.retained")
 }
 
+/// A library that has never loaded does not present an empty catalog. A failed refresh of a loaded library keeps the catalog.
+pub(crate) fn library_unavailable(loaded: bool, failed: bool) -> bool {
+    !loaded && failed
+}
+
 /// A refresh of a library that already loaded keeps that library and says it is updating.
 pub(crate) fn library_refresh_notice(loading: bool, loaded: bool) -> Option<&'static str> {
     (loading && loaded).then_some("paper.library.updating")
@@ -5608,6 +5613,9 @@ mod tests {
         assert_eq!(found.items[1].digest, file);
         assert_eq!(library_retained(true), Some("paper.library.retained"));
         assert_eq!(library_retained(false), None);
+        assert!(library_unavailable(false, true));
+        assert!(!library_unavailable(true, true));
+        assert!(!library_unavailable(false, false));
         assert_eq!(library_refresh_notice(true, true), Some("paper.library.updating"));
         assert_eq!(library_refresh_notice(true, false), None);
         assert_eq!(library_refresh_notice(false, true), None);
