@@ -1,5 +1,5 @@
 //! Saved HTML article outline and bounded block text.
-use super::super::html_article::{block_text, parse_html_layout, resolve_anchor, AnchorMatch, HtmlLayoutBlock, HtmlRun};
+use super::super::html_article::{block_text, parse_html_layout, resolve_anchor, AnchorMatch, HtmlCell, HtmlLayoutBlock, HtmlRun};
 use super::super::html_prepare::{html_prepare_request, parse_html_overview, parse_prepared_document, HtmlSource};
 use super::super::html_source::{html_source_request, parse_document_scopes, parse_html_original, HtmlEvidence, HtmlOriginal};
 use super::super::model::{html_document_path, html_image_path, html_images_path, html_list_request, html_outline_request, html_read_request, parse_html_block, parse_html_image, parse_html_images, parse_html_outline, reading_question, CompareDraft, HtmlBlock, HtmlHeading, HtmlImage, HtmlImageMime, PaperLink};
@@ -315,14 +315,35 @@ impl PaperWorkspace {
             .when(focused, |el| el.bg(chrome.palette.accent_soft).px(chrome.geo(SPACE_8)).py(chrome.geo(SPACE_8)))
             .when(block.kind == "list-item", |el| el.pl(px(16.)))
             .children(runs)
-            .children(block.rows.iter().enumerate().map(|(row, cells)| {
-                div().flex().flex_row().flex_wrap().gap(chrome.geo(SPACE_8)).children(cells.iter().enumerate().map(|(column, cell)| {
-                    div().id(("paper-html-cell", index * 80 + row * 12 + column)).whitespace_normal().text_size(chrome.text(TYPE_BODY)).child(cell.clone())
-                }))
-            }))
+            .when(!block.cells.is_empty(), |el| el.child(self.html_table(index, &block.cells, chrome)))
             .children(figures.into_iter().enumerate().map(|(figure, (bytes, mime))| img(std::sync::Arc::new(gpui_kit::Image::from_bytes(image_format(mime), bytes))).id(("paper-html-figure", index * 4 + figure)).max_w_full().max_h(px(220.)).object_fit(gpui_kit::ObjectFit::Contain)))
             .children(ask)
             .children(reveal)
+            .into_any_element()
+    }
+
+    fn html_table(&self, index: usize, cells: &[HtmlCell], chrome: Chrome) -> AnyElement {
+        let columns = cells.iter().map(|cell| cell.column.saturating_add(cell.column_span)).max().unwrap_or(1);
+        let rows = cells.iter().map(|cell| cell.row.saturating_add(cell.row_span)).max().unwrap_or(1);
+        div()
+            .w_full()
+            .grid()
+            .grid_cols(columns)
+            .grid_rows(rows)
+            .gap(chrome.geo(SPACE_8))
+            .children(cells.iter().enumerate().map(|(cell_index, cell)| {
+                div()
+                    .id(("paper-html-cell", index * 80 + cell_index))
+                    .col_start(cell.column as i16 + 1)
+                    .col_end(cell.column as i16 + cell.column_span as i16 + 1)
+                    .row_start(cell.row as i16 + 1)
+                    .row_end(cell.row as i16 + cell.row_span as i16 + 1)
+                    .whitespace_normal()
+                    .text_size(chrome.text(if cell.header { TYPE_CAPTION } else { TYPE_BODY }))
+                    .when(cell.header, |el| el.bg(chrome.palette.accent_soft))
+                    .child(cell.text.clone())
+                    .into_any_element()
+            }))
             .into_any_element()
     }
 
