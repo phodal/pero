@@ -26,6 +26,8 @@ mod import;
 mod research_link;
 #[path = "numeric.rs"]
 mod numeric;
+#[path = "download.rs"]
+mod download;
 #[derive(Clone, Copy)]
 enum RecordKind { Keep, Report, Study }
 use super::model::{
@@ -108,7 +110,7 @@ pub(crate) struct PaperWorkspace {
     record_generation: u64,
     selected: Vec<String>,
     comparing: bool, bundle: Option<bundles::OpenBundle>, bundle_generation: u64,
-    programs: programs::ProgramDesk, html: html::HtmlDesk, object_revision: u64, matrix: research::MatrixDesk, tex_busy: bool, tex_note: Option<String>, tex_nav: Option<tex::TexNav>, highlight_busy: bool, highlight_note: Option<String>, highlight_input: Entity<InputState>, copied_figure: Option<String>, saved_figure: Option<(String, String)>, matrix_reason: Entity<InputState>, matrix_value: Entity<InputState>, matrix_quote: Entity<InputState>, matrix_quote_next: Entity<InputState>, matrix_busy: bool, matrix_note: Option<String>, evidence_choices: Vec<super::model::QuoteFocus>, evidence_total: usize, evidence_note: Option<super::model::EvidenceContext>, values: numeric::ValueDesk, page_image: pdf_canvas::PageImage,
+    programs: programs::ProgramDesk, html: html::HtmlDesk, object_revision: u64, matrix: research::MatrixDesk, tex_busy: bool, tex_note: Option<String>, tex_nav: Option<tex::TexNav>, highlight_busy: bool, highlight_note: Option<String>, highlight_input: Entity<InputState>, copied_figure: Option<String>, saved_figure: Option<(String, String)>, matrix_reason: Entity<InputState>, matrix_value: Entity<InputState>, matrix_quote: Entity<InputState>, matrix_quote_next: Entity<InputState>, matrix_busy: bool, matrix_note: Option<String>, evidence_choices: Vec<super::model::QuoteFocus>, evidence_total: usize, evidence_note: Option<super::model::EvidenceContext>, values: numeric::ValueDesk, page_image: pdf_canvas::PageImage, files: download::FileDesk,
     #[allow(dead_code)]
     subscriptions: Vec<Subscription>,
 }
@@ -216,7 +218,7 @@ impl PaperWorkspace {
             record_generation: 0,
             selected: Vec::new(),
             comparing: false, bundle: None, bundle_generation: 0,
-            programs: programs::ProgramDesk::open(window, cx), html: html::HtmlDesk::empty(), object_revision: 1, matrix: research::MatrixDesk::open(window, cx), tex_busy: false, tex_note: None, tex_nav: None, highlight_busy: false, highlight_note: None, highlight_input, copied_figure: None, saved_figure: None, matrix_reason, matrix_value, matrix_quote, matrix_quote_next, matrix_busy: false, matrix_note: None, evidence_choices: Vec::new(), evidence_total: 0, evidence_note: None, values: numeric::ValueDesk::open(window, cx), page_image: pdf_canvas::PageImage::empty(),
+            programs: programs::ProgramDesk::open(window, cx), html: html::HtmlDesk::empty(), object_revision: 1, matrix: research::MatrixDesk::open(window, cx), tex_busy: false, tex_note: None, tex_nav: None, highlight_busy: false, highlight_note: None, highlight_input, copied_figure: None, saved_figure: None, matrix_reason, matrix_value, matrix_quote, matrix_quote_next, matrix_busy: false, matrix_note: None, evidence_choices: Vec::new(), evidence_total: 0, evidence_note: None, values: numeric::ValueDesk::open(window, cx), page_image: pdf_canvas::PageImage::empty(), files: download::FileDesk::idle(),
             subscriptions,
         };
         workspace.refresh(cx);
@@ -825,6 +827,7 @@ impl PaperWorkspace {
         let ask = self.ask_panel(&paper.id, cx);
         let related = self.related_panel(&paper.id, cx);
         let notes = self.notes_panel(&paper.id, cx);
+        let files = self.file_panel(paper, cx);
         let chrome = Chrome::from_app(cx);
         let (read_id, status_id, compare_id) = (paper.id.clone(), paper.id.clone(), paper.id.clone());
         let compared = self.selected.iter().any(|id| id == &paper.id);
@@ -850,6 +853,7 @@ impl PaperWorkspace {
             .child(ask)
             .child(related)
             .child(notes)
+            .child(files)
             .child(
                 div()
                     .flex()

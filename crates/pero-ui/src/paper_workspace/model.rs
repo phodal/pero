@@ -44,6 +44,7 @@ pub(crate) struct PaperRecord {
     pub resource_kind: Option<String>,
     pub content: Option<String>,
     pub url: String,
+    pub arxiv_url: String,
     pub content_digest: String,
     pub has_saved_text: bool,
     pub has_cached_pdf: bool,
@@ -3078,6 +3079,12 @@ fn paper_from_value(value: &Value) -> Option<PaperRecord> {
         resource_kind: value.get("resourceKind").and_then(Value::as_str).map(str::to_string),
         content: value.get("content").and_then(Value::as_str).map(str::to_string),
         url: value.get("url").and_then(Value::as_str).unwrap_or("").to_string(),
+        arxiv_url: value
+            .get("arxivUrl")
+            .and_then(Value::as_str)
+            .filter(|url| url.starts_with("https://") && url.len() <= 2000 && !url.chars().any(char::is_whitespace))
+            .unwrap_or("")
+            .to_string(),
         content_digest: value.get("contentDigest").and_then(Value::as_str).filter(|digest| is_identity(digest)).unwrap_or("").to_string(),
         has_saved_text: value.get("hasSavedText").and_then(Value::as_bool).unwrap_or(false),
         has_cached_pdf: value.get("hasCachedPdf").and_then(Value::as_bool).unwrap_or(false),
@@ -3933,6 +3940,7 @@ mod tests {
             resource_kind: None,
             content: None,
             url: "https://example.invalid/paper".into(),
+            arxiv_url: String::new(),
             content_digest: String::new(),
             has_saved_text: false,
             has_cached_pdf: false,
