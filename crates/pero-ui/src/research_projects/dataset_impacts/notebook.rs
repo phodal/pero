@@ -1,4 +1,4 @@
-use super::Impact;
+use super::{Impact, ImpactKey};
 use crate::app::Workbench;
 use gpui_kit::{
     component::{
@@ -73,7 +73,7 @@ impl Action {
 }
 
 pub(super) struct NotebookImpact {
-    key: (String, String),
+    key: ImpactKey,
     page: Option<FindingPage>,
     book: Option<Book>,
     claim: Entity<InputState>,
@@ -92,14 +92,14 @@ impl NotebookImpact {
     }
 
     pub(super) fn matches(&self, item: &Impact) -> bool {
-        self.key.0 == item.dataset && self.key.1 == item.to.version
+        self.key == item.key()
     }
 }
 
 impl Workbench {
     pub(super) fn toggle_impact_notebook(
         &mut self,
-        key: (String, String),
+        key: ImpactKey,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -214,11 +214,7 @@ impl Workbench {
 
     fn load_impact_findings(&mut self, cx: &mut Context<Self>) {
         if let Some(draft) = &self.research.dataset_impacts.notebook {
-            self.request_impact_notebook(
-                Action::List,
-                json!({"dataset":draft.key.0,"version":draft.key.1}),
-                cx,
-            );
+            self.request_impact_notebook(Action::List, json!(draft.key), cx);
         }
     }
 
@@ -313,7 +309,7 @@ impl Workbench {
             .dataset_impacts
             .notebook
             .as_ref()
-            .filter(|draft| draft.key.0 == item.dataset && draft.key.1 == item.to.version)
+            .filter(|draft| draft.matches(item))
         else {
             return div().into_any_element();
         };
@@ -473,9 +469,18 @@ impl Workbench {
                             .justify_between()
                             .child(
                                 div()
+                                    .flex()
+                                    .min_w_0()
+                                    .max_w_full()
+                                    .gap(px(4.))
                                     .text_sm()
                                     .text_color(chrome.palette.text_muted)
-                                    .child(format!("{} · r{}", item.title, item.revision)),
+                                    .child(div().min_w_0().truncate().child(item.title.clone()))
+                                    .child(
+                                        div()
+                                            .flex_shrink_0()
+                                            .child(format!("· r{}", item.revision)),
+                                    ),
                             )
                             .child(pero_theme::badge(self.t(status), chrome)),
                     )
@@ -707,9 +712,10 @@ impl Workbench {
             cx.notify();
             return;
         }
-        let payload = json!({"dataset":draft.key.0,"version":draft.key.1,"review":{
+        let mut payload = json!(draft.key);
+        payload["review"] = json!({
             "expectedEntry":page.entry_id,"id":id,"revision":revision,"decision":decision,"reason":reason,"requestId":uuid::Uuid::new_v4().to_string()
-        }});
+        });
         self.request_impact_notebook(Action::Review, payload, cx);
     }
 }

@@ -32,7 +32,7 @@ func (a *API) datasetArrived(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) datasetImpacts(w http.ResponseWriter, r *http.Request) {
-	view, err := a.db.DatasetImpacts(r.Context(), clientIdentity(r), r.PathValue("project"))
+	view, err := a.db.DatasetImpacts(r.Context(), clientIdentity(r), r.PathValue("project"), r.URL.Query().Get("lineage") == "1")
 	if err != nil {
 		failure(w, err)
 		return

@@ -39,19 +39,57 @@ try {
   };
   await click('sidebar:open:shared:lab');
   const notices = async () => (await snapshot())?.projectDatasetImpact?.page?.notices;
-  await expect.poll(async () => (await notices())?.length, {timeout: 30000}).toBe(0);
+  const initialNotices = Number(process.env.PERO_DATASET_IMPACT_TEST_INITIAL_NOTICES || 0);
+  await expect.poll(async () => (await notices())?.length, {timeout: 30000}).toBe(initialNotices);
   await writeFile(ready, '');
   let receipt = '';
   for await (const chunk of process.stdin) receipt += chunk;
   const expected = JSON.parse(receipt);
   assert.ok(expected.affected_run.run_id);
+  if (expected.lineage?.length) {
+    const index = (await notices()).findIndex(item => item.to.version === expected.to.version && item.from.version === expected.from.version);
+    assert.ok(index >= 0);
+    expect((await notices())[index].lineage).toEqual(expected.lineage);
+    await click(`dataset-impact:original:${index}`);
+    await expect.poll(async () => (await snapshot()).projectDatasetImpact.run?.id).toBe(expected.affected_run.run_id);
+    await mkdir(output, { recursive: true });
+    await page.screenshot({path: join(output, 'ancestor-original-run.png')});
+    await click(`dataset-impact:notebook:${index}`);
+    const finding = async () => (await snapshot()).projectDatasetImpact?.notebook?.page?.findings?.[0];
+    await expect.poll(finding, {timeout: 30000}).toMatchObject({
+      id: expected.Finding.findingId, revision: expected.Finding.revision, claim: expected.Finding.claim, reviews: [],
+    });
+    await page.screenshot({path: join(output, 'ancestor-notebook-finding.png'), clip: {x: 1120, y: 0, width: 320, height: 740}});
+    await click('dataset-finding:review:0');
+    await click('dataset-finding:reason');
+    await page.keyboard.type('Re-reviewed version one after version four.');
+    await click('dataset-finding:reviewed');
+    await expect.poll(async () => (await finding())?.reviews?.[0]?.reason).toBe('Re-reviewed version one after version four.');
+    const direct = (await notices()).findIndex(item => item.to.version === expected.lineage[0] && item.from.version === expected.from.version);
+    assert.ok(direct >= 0);
+    await click(`dataset-impact:notebook:${index}`);
+    await click(`dataset-impact:notebook:${direct}`);
+    await expect.poll(async () => (await finding())?.reviews?.[0]?.reason).toBe('Desktop readback of the original Finding.');
+    await click(`dataset-impact:notebook:${direct}`);
+    await click(`dataset-impact:notebook:${index}`);
+    await expect.poll(async () => (await finding())?.reviews?.[0]?.reason).toBe('Re-reviewed version one after version four.');
+  } else {
+    await verifyDirect({page, click, snapshot, expected, notices});
+  }
+} finally {
+  await rm(refreshFault, { force: true });
+  await app?.close();
+  await rm(profile, { recursive: true, force: true });
+}
+
+async function verifyDirect({page, click, snapshot, expected, notices}) {
   // Do not click Refresh or re-open the tab: only live refresh may reveal v2.
 
   await expect.poll(async () => (await notices())?.length, {timeout: 30000}).toBe(1);
   await mkdir(output, { recursive: true });
   await page.screenshot({path: join(output, 'impact-card.png')});
   await click('dataset-impact:original:0');
-  await expect.poll(async () => (await snapshot()).projectDatasetImpact.selected).toEqual([expected.dataset, expected.to.version]);
+  await expect.poll(async () => (await snapshot()).projectDatasetImpact.selected).toEqual({dataset: expected.dataset, version: expected.to.version});
   expect((await snapshot()).projectDatasetImpact.page.notices[0]).toMatchObject({
     dataset: expected.dataset, from: expected.from, to: expected.to, affected_run: expected.affected_run,
   });
@@ -128,7 +166,7 @@ try {
     expect((await snapshot()).projectDatasetImpact.notebook).toBeNull();
   }
   const impact = async () => (await snapshot())?.projectDatasetImpact;
-  const selected = [expected.dataset, expected.to.version];
+  const selected = {dataset: expected.dataset, version: expected.to.version};
   await setRefresh('503');
   await expect.poll(async () => (await impact())?.stale, { timeout: 30000 }).toBe(true);
   expect(await impact()).toMatchObject({ selected, unavailable: false, run: { id: expected.affected_run.run_id } });
@@ -142,8 +180,4 @@ try {
   await setRefresh('403');
   await expect.poll(async () => (await impact())?.unavailable, { timeout: 30000 }).toBe(true);
   expect(await impact()).toMatchObject({ page: null, selected: null, run: null, stale: false });
-} finally {
-  await rm(refreshFault, { force: true });
-  await app?.close();
-  await rm(profile, { recursive: true, force: true });
 }

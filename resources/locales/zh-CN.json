@@ -1684,7 +1684,8 @@
   "research.impact.reason": "此 Run 使用了 {version}，原结果不变。",
   "research.impact.copy": "复制完整引用",
   "research.impact.title": "数据版本影响",
-  "research.impact.direct_only": "直接关联",
+  "research.impact.explicit_links": "已记录的关联",
+  "research.impact.lineage_limited": "部分版本路径不完整（最多沿 8 条替代关系回查）。",
   "research.impact.stale": "上次结果",
   "research.impact.empty": "没有已记录的直接 Run 影响；Notebook 和其他证据尚未检查。",
   "research.impact.unavailable": "影响未知，请刷新重试。",
@@ -1712,5 +1713,5 @@
   "research.impact.hide_history": "收起详情",
   "research.impact.hide_findings": "收起结论",
   "research.impact.write_unconfirmed": "尚未确认保存结果，可安全重试。",
-  "research.impact.truncated": "仅显示最近 50 条影响通知。"
+  "research.impact.truncated": "部分较早的影响通知未显示。"
 }

@@ -16,7 +16,7 @@ pub(super) struct DatasetImpactView {
     pending: Option<String>,
     poll: Option<Task<()>>,
     page: Option<ImpactPage>,
-    selected: Option<(String, String)>,
+    selected: Option<ImpactKey>,
     unavailable: bool,
     stale: bool,
     run_request: Option<(String, DatasetRunRef)>,
@@ -58,6 +58,29 @@ struct Impact {
     to: Version,
     affected_run: DatasetRunRef,
     run_status: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    lineage: Vec<String>,
+    #[serde(default)]
+    lineage_limited: bool,
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ImpactKey {
+    dataset: String,
+    version: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source_version: Option<String>,
+}
+
+impl Impact {
+    fn key(&self) -> ImpactKey {
+        ImpactKey {
+            dataset: self.dataset.clone(),
+            version: self.to.version.clone(),
+            source_version: (!self.lineage.is_empty()).then(|| self.from.version.clone()),
+        }
+    }
 }
 
 #[derive(Deserialize, Serialize)]
@@ -112,12 +135,7 @@ struct HistoricalRunSpec {
 }
 
 impl Workbench {
-    fn toggle_dataset_run(
-        &mut self,
-        key: &(String, String),
-        pin: &DatasetRunRef,
-        cx: &mut Context<Self>,
-    ) {
+    fn toggle_dataset_run(&mut self, key: &ImpactKey, pin: &DatasetRunRef, cx: &mut Context<Self>) {
         let Some(target) = self.shared_web_source_target(cx) else {
             return;
         };
@@ -271,12 +289,8 @@ impl Workbench {
                     .is_some_and(|target| target.project_id == page.project_id)
             });
         if let Some(page) = page {
-            if let Some((dataset, version)) = &view.selected {
-                if !page
-                    .notices
-                    .iter()
-                    .any(|item| item.dataset == *dataset && item.to.version == *version)
-                {
+            if let Some(key) = &view.selected {
+                if !page.notices.iter().any(|item| &item.key() == key) {
                     view.clear_selection();
                 }
             }
@@ -340,7 +354,7 @@ impl Workbench {
                         self.t(if loaded && view.stale {
                             "research.impact.stale"
                         } else {
-                            "research.impact.direct_only"
+                            "research.impact.explicit_links"
                         }),
                         chrome,
                     )
@@ -373,8 +387,11 @@ impl Workbench {
             .when(page.truncated, |el| {
                 el.child(self.t("research.impact.truncated"))
             })
+            .when(page.notices.iter().any(|item| item.lineage_limited), |el| {
+                el.child(self.t("research.impact.lineage_limited"))
+            })
             .children(page.notices.iter().enumerate().map(|(index, item)| {
-                let key = (item.dataset.clone(), item.to.version.clone());
+                let key = item.key();
                 let expanded = view.selected.as_ref() == Some(&key);
                 let pin = item.affected_run.clone();
                 let notebook_key = key.clone();
@@ -458,8 +475,16 @@ impl Workbench {
                             .items_center()
                             .flex_wrap()
                             .gap(px(6.))
-                            .child(pero_theme::badge(item.from.version.clone(), chrome))
-                            .child(div().text_color(muted).child("→"))
+                            .children(
+                                std::iter::once(&item.from.version)
+                                    .chain(item.lineage.iter())
+                                    .flat_map(|v| {
+                                        [
+                                            pero_theme::badge(v.clone(), chrome).into_any_element(),
+                                            div().text_color(muted).child("→").into_any_element(),
+                                        ]
+                                    }),
+                            )
                             .child(
                                 div()
                                     .rounded_md()

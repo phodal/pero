@@ -16,6 +16,9 @@ type DatasetImpact struct {
 	AffectedRun RunRef            `json:"affected_run"`
 	RunStatus   string            `json:"run_status"`
 	PublishedAt time.Time         `json:"published_at"`
+	// Lineage lists intermediate version IDs in ascending path order, excluding the endpoints.
+	Lineage        []string `json:"lineage,omitempty"`
+	LineageLimited bool     `json:"lineage_limited,omitempty"`
 }
 
 type DatasetImpacts struct {
@@ -86,54 +89,98 @@ func (s *Store) DatasetFindingSource(ctx context.Context, client *Client, projec
 	return pin, err
 }
 
-const selectDatasetImpact = `SELECT a.dataset_id,p.version,p.sha256,a.version,a.sha256,r.task_id,r.id,r.generation,r.status,a.published_at
-	FROM dataset_version_arrivals a JOIN dataset_version_arrivals p
+// The only graph edges here are publisher-attested supersessions within one
+// dataset. This is not a claim about which Runs were inputs to other Runs.
+const datasetImpactDepth = 8
+
+const walkDatasetImpact = `WITH RECURSIVE changes AS (
+	SELECT project_id,dataset_id,version,sha256,previous_version,published_at
+	FROM dataset_version_arrivals
+	WHERE project_id=$1 AND previous_version IS NOT NULL`
+
+const expandDatasetImpact = `
+), lineage AS (
+	SELECT a.project_id,a.dataset_id,a.version AS changed,a.sha256 AS changed_sha,
+		a.published_at,p.version AS source,p.sha256 AS source_sha,p.run_id,p.previous_version,
+		ARRAY[p.version,a.version] AS path,1 AS depth
+	FROM changes a JOIN dataset_version_arrivals p
 	ON (p.project_id,p.dataset_id,p.version)=(a.project_id,a.dataset_id,a.previous_version)
-	JOIN runs r ON r.id=p.run_id
-	WHERE a.project_id=$1`
+	UNION ALL
+	SELECT l.project_id,l.dataset_id,l.changed,l.changed_sha,l.published_at,p.version,p.sha256,p.run_id,
+		p.previous_version,array_prepend(p.version,l.path),l.depth+1
+	FROM lineage l JOIN dataset_version_arrivals p
+	ON (p.project_id,p.dataset_id,p.version)=(l.project_id,l.dataset_id,l.previous_version)
+	WHERE l.depth<$2 AND NOT p.version=ANY(l.path)
+)
+SELECT l.dataset_id,l.source,l.source_sha,l.changed,l.changed_sha,r.task_id,r.id,r.generation,r.status,l.published_at,
+	l.path[2:cardinality(l.path)-1],
+	COALESCE($2>1 AND (l.previous_version=ANY(l.path) OR (l.depth=$2 AND l.previous_version IS NOT NULL)),false)
+	FROM lineage l JOIN runs r ON r.id=l.run_id AND r.spec->>'project_id'=l.project_id`
 
 func scanDatasetImpact(row pgx.Row) (DatasetImpact, error) {
 	var notice DatasetImpact
 	err := row.Scan(&notice.Dataset, &notice.From.Version, &notice.From.SHA256, &notice.To.Version, &notice.To.SHA256,
-		&notice.AffectedRun.TaskID, &notice.AffectedRun.RunID, &notice.AffectedRun.Generation, &notice.RunStatus, &notice.PublishedAt)
+		&notice.AffectedRun.TaskID, &notice.AffectedRun.RunID, &notice.AffectedRun.Generation, &notice.RunStatus, &notice.PublishedAt,
+		&notice.Lineage, &notice.LineageLimited)
 	return notice, err
 }
 
 // DatasetImpact resolves one immutable notice even after it leaves the recent list.
-func (s *Store) DatasetImpact(ctx context.Context, client *Client, project, dataset string, version DatasetVersion) (DatasetImpact, error) {
+// An omitted source keeps the original direct-predecessor contract.
+func (s *Store) DatasetImpact(ctx context.Context, client *Client, project, dataset string, version, source DatasetVersion) (DatasetImpact, error) {
 	if !slices.Contains(client.Projects, project) {
 		return DatasetImpact{}, ErrNotFound
 	}
-	notice, err := scanDatasetImpact(s.pool.QueryRow(ctx, selectDatasetImpact+" AND a.dataset_id=$2 AND a.version=$3", project, dataset, version))
+	query := walkDatasetImpact + " AND dataset_id=$3 AND version=$4" + expandDatasetImpact
+	args := []any{project, 1, dataset, version}
+	if source != "" {
+		query += " WHERE l.source=$5"
+		args[1] = datasetImpactDepth
+		args = append(args, source)
+	}
+	notice, err := scanDatasetImpact(s.pool.QueryRow(ctx, query, args...))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return DatasetImpact{}, ErrNotFound
 	}
 	return notice, err
 }
 
-// DatasetImpacts lists evidence-backed direct dependencies only. It does not
-// declare coverage of Notebook or external results, or mutate any Run verdict.
-// Pausing analysis affects future dispatch, not historical reads by project members.
-func (s *Store) DatasetImpacts(ctx context.Context, client *Client, project string) (DatasetImpacts, error) {
+// DatasetImpacts only follows explicit version edges. Pausing analysis affects
+// future dispatch, not historical reads by project members.
+func (s *Store) DatasetImpacts(ctx context.Context, client *Client, project string, includeLineage bool) (DatasetImpacts, error) {
 	if !slices.Contains(client.Projects, project) {
 		return DatasetImpacts{}, ErrNotFound
 	}
 	view := DatasetImpacts{ProjectID: project, Notices: []DatasetImpact{}}
 	const limit = 50
-	rows, err := s.pool.Query(ctx, selectDatasetImpact+` ORDER BY a.published_at DESC,a.dataset_id,a.version LIMIT $2`, project, limit+1)
+	depth := 1
+	if includeLineage {
+		depth = datasetImpactDepth
+	}
+	rows, err := s.pool.Query(ctx, walkDatasetImpact+`
+		ORDER BY published_at DESC,dataset_id,version LIMIT $3`+expandDatasetImpact+`
+		ORDER BY l.published_at DESC,l.dataset_id,l.changed,l.depth`, project, depth, limit+1)
 	if err != nil {
 		return DatasetImpacts{}, err
 	}
 	defer rows.Close()
+	// The 51 most recent publications each contribute at most eight rows.
+	// Give ancestor rows their own budget without reordering retained notices.
+	directCount, ancestorCount := 0, 0
 	for rows.Next() {
-		if len(view.Notices) == limit {
-			view.Truncated = true
-			break
-		}
 		notice, err := scanDatasetImpact(rows)
 		if err != nil {
 			return DatasetImpacts{}, err
 		}
+		count := &directCount
+		if len(notice.Lineage) != 0 {
+			count = &ancestorCount
+		}
+		if *count == limit {
+			view.Truncated = true
+			continue
+		}
+		(*count)++
 		view.Notices = append(view.Notices, notice)
 	}
 	return view, rows.Err()
