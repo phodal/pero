@@ -58,6 +58,16 @@ pub(crate) fn figure_region(from: (f64, f64), to: (f64, f64)) -> Option<PdfRegio
     (region.width >= 0.01 && region.height >= 0.01 && region.x + region.width <= 1.00001 && region.y + region.height <= 1.00001).then_some(region)
 }
 
+/// The dragged range as page text. Offsets are characters, and a blank range copies nothing.
+pub(crate) fn selected_page_text(text: &str, start: usize, end: usize) -> Option<String> {
+    if end <= start || end - start > 4000 {
+        return None;
+    }
+    let slice: String = text.chars().skip(start).take(end - start).collect();
+    let trimmed = slice.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_string())
+}
+
 pub(crate) fn selection_range(glyphs: &[GlyphBox], from: (f64, f64), to: (f64, f64)) -> Option<(usize, usize)> {
     let start = glyph_at(glyphs, from.0, from.1)?;
     let end = glyph_at(glyphs, to.0, to.1)?;
@@ -119,6 +129,10 @@ mod tests {
     #[test]
     fn drag_selects_the_glyphs_between_its_ends() {
         let glyphs = sample();
+        assert_eq!(selected_page_text("Attention is all you need", 0, 9), Some("Attention".to_string()));
+        assert_eq!(selected_page_text("  all  ", 0, 7), Some("all".to_string()));
+        assert!(selected_page_text("blank", 1, 1).is_none());
+        assert!(selected_page_text("   ", 0, 3).is_none());
         assert_eq!(selection_range(&glyphs, (0.12, 0.21), (0.32, 0.21)), Some((0, 4)));
         assert_eq!(selection_range(&glyphs, (0.32, 0.21), (0.12, 0.21)), Some((0, 4)));
         assert_eq!(selection_range(&glyphs, (0.12, 0.21), (0.12, 0.21)), Some((0, 1)));

@@ -7,7 +7,7 @@ use pero_theme::{Chrome, SPACE_8, TYPE_CAPTION};
 
 use super::super::model::{parse_png, saved_page_marks, PdfRegion};
 use super::super::pdf_page::{page_extent, pdf_page_image_path, pdf_page_text_path, png_size, tex_page_image_path};
-use super::super::pdf_select::{figure_region, parse_page_glyphs, selection_range, GlyphBox};
+use super::super::pdf_select::{figure_region, parse_page_glyphs, selected_page_text, selection_range, GlyphBox};
 use super::PaperWorkspace;
 
 pub(super) struct PageImage {
@@ -21,13 +21,14 @@ pub(super) struct PageImage {
     marks: Rc<RefCell<Vec<GlyphBox>>>,
     pub(super) capture: bool,
     draft: Option<PdfRegion>,
+    pub(super) focus: FocusHandle,
     pub(super) scroll: ScrollHandle,
     pub(super) restore_x: Option<i32>,
     pub(super) restore_y: Option<i32>,
 }
 
 impl PageImage {
-    pub(super) fn empty() -> Self {
+    pub(super) fn empty(cx: &mut Context<PaperWorkspace>) -> Self {
         Self {
             key: String::new(),
             bytes: None,
@@ -39,6 +40,7 @@ impl PageImage {
             marks: Rc::new(RefCell::new(Vec::new())),
             capture: false,
             draft: None,
+            focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
             restore_x: None,
             restore_y: None,
@@ -180,6 +182,20 @@ impl PaperWorkspace {
         cx.notify();
     }
 
+    fn copy_pdf_selection(&self, cx: &mut Context<Self>) {
+        let Some(reading) = self.reading.as_ref() else { return };
+        if reading.tex_preview || self.page_image.capture {
+            return;
+        }
+        let Some((page, start, end)) = reading.focus_span else { return };
+        if page != reading.pdf_page || end <= start {
+            return;
+        }
+        let Some(text) = reading.pdf.as_ref().and_then(|pdf| pdf.pages.iter().find(|item| item.number == page)).and_then(|item| selected_page_text(&item.text, start, end)) else { return };
+        cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text));
+        cx.stop_propagation();
+    }
+
     pub(super) fn toggle_figure_capture(&mut self, cx: &mut Context<Self>) {
         self.page_image.capture = !self.page_image.capture;
         self.page_image.anchor = None;
@@ -264,7 +280,17 @@ impl PaperWorkspace {
         }
         if selectable {
             image = image.cursor(if capturing { gpui::CursorStyle::Crosshair } else { gpui::CursorStyle::IBeam })
-                .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| this.begin_page_drag(event.position, cx)))
+                .track_focus(&self.page_image.focus)
+                .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                    let modifiers = &event.keystroke.modifiers;
+                    if event.keystroke.key == "c" && (modifiers.platform || modifiers.control) && !modifiers.shift && !modifiers.alt {
+                        this.copy_pdf_selection(cx);
+                    }
+                }))
+                .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| {
+                    this.page_image.focus.focus(window, cx);
+                    this.begin_page_drag(event.position, cx);
+                }))
                 .on_mouse_move(cx.listener(|this, event: &gpui::MouseMoveEvent, _, cx| {
                     if event.dragging() {
                         this.extend_page_drag(event.position, cx);
