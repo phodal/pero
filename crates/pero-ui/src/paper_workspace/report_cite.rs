@@ -3,7 +3,7 @@ use gpui_kit::{prelude::*, *};
 use pero_theme::{ActionKind, Chrome, SPACE_8, SPACE_12, TYPE_HEADING, action_button};
 
 use super::super::model::{open_link, PaperLink, ReadingView, ReportCitation};
-use super::super::report_text::{citation_rows, evidence_link};
+use super::super::report_text::{citation_rows, evidence_link, toggle_key};
 use super::PaperWorkspace;
 
 impl PaperWorkspace {
@@ -112,6 +112,23 @@ impl PaperWorkspace {
             buttons.push(action_button(("paper-report-finding", index), heading.clone(), kind, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.choose_finding(Some(index), cx))).into_any_element());
         }
         div().flex().flex_wrap().gap(chrome.geo(SPACE_8)).children(buttons).into_any_element()
+    }
+
+    pub(super) fn experiment_detail(&self, slot: usize, key: String, label: String, body: String, cx: &mut Context<Self>) -> AnyElement {
+        let open = self.record.as_ref().is_some_and(|record| record.open_details.iter().any(|saved| saved == &key));
+        let chrome = Chrome::from_app(cx);
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(action_button(("paper-experiment-detail", slot), label, if open { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx).on_click(cx.listener(move |this, _, _, cx| {
+                if let Some(record) = this.record.as_mut() {
+                    record.open_details = toggle_key(&record.open_details, &key);
+                }
+                cx.notify();
+            })))
+            .when(open && !body.is_empty(), |el| el.child(div().whitespace_normal().child(body)))
+            .into_any_element()
     }
 
     pub(super) fn discussed_button(&self, cx: &mut Context<Self>) -> Option<AnyElement> {

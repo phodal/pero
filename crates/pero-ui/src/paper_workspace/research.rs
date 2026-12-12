@@ -40,6 +40,7 @@ pub(super) struct OpenRecord {
     pub finding: Option<usize>,
     pub gaps: Vec<String>,
     pub discussed: Option<DiscussedContext>,
+    pub open_details: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -258,7 +259,7 @@ impl PaperWorkspace {
         let generation = self.record_generation;
         self.matrix_busy = false;
         self.matrix_note = None;
-        self.record = Some(OpenRecord { title, generation, error: None, report: None, study: None, question: None, export_note: None, corrected: None, revisions: Vec::new(), edit: None, passages: Vec::new(), finding: None, gaps: Vec::new(), discussed: None });
+        self.record = Some(OpenRecord { title, generation, error: None, report: None, study: None, question: None, export_note: None, corrected: None, revisions: Vec::new(), edit: None, passages: Vec::new(), finding: None, gaps: Vec::new(), discussed: None, open_details: Vec::new() });
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx
@@ -356,7 +357,7 @@ impl PaperWorkspace {
         self.record_generation += 1;
         let title = question.question.clone();
         let intent_id = question.id.clone();
-        self.record = Some(OpenRecord { title, generation: self.record_generation, error: None, report: None, study: None, question: Some(question), export_note: None, corrected: None, revisions: Vec::new(), edit: None, passages: Vec::new(), finding: None, gaps: Vec::new(), discussed: None });
+        self.record = Some(OpenRecord { title, generation: self.record_generation, error: None, report: None, study: None, question: Some(question), export_note: None, corrected: None, revisions: Vec::new(), edit: None, passages: Vec::new(), finding: None, gaps: Vec::new(), discussed: None, open_details: Vec::new() });
         self.load_report_passages(intent_id, self.record_generation, cx);
         cx.notify();
     }
@@ -435,6 +436,8 @@ impl PaperWorkspace {
 
     fn experiment_block(&self, index: usize, experiment: &ReportExperiment, intent_id: &str, cx: &mut Context<Self>) -> AnyElement {
         let cites = self.citation_bar(index, &experiment.paper_ids, &experiment.quotes, intent_id, cx);
+        let commands = (!experiment.commands.is_empty()).then(|| self.experiment_detail(index * 16, format!("experiment-{index}-commands"), self.t("paper.report.commands").to_string(), experiment.commands.join("\n"), cx));
+        let files: Vec<AnyElement> = experiment.files.iter().enumerate().map(|(file_index, file)| self.experiment_detail(index * 16 + 1 + file_index, format!("experiment-{index}-file-{file_index}"), file.path.clone(), file.content.clone(), cx)).collect();
         let chrome = Chrome::from_app(cx);
         let status = self.t(match experiment.status {
             ExperimentStatus::Passed => "paper.report.passed",
@@ -451,8 +454,8 @@ impl PaperWorkspace {
             .when(!experiment.observed.is_empty(), |el| el.child(div().whitespace_normal().child(format!("{}: {}", self.t("paper.report.observed"), experiment.observed))))
             .when(!experiment.limitations.is_empty(), |el| el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(experiment.limitations.clone())))
             .when_some(cites, |el, cites| el.child(cites))
-            .when(!experiment.commands.is_empty(), |el| el.child(div().whitespace_normal().child(experiment.commands.join("\n"))))
-            .children(experiment.files.iter().map(|file| div().flex().flex_col().gap(chrome.geo(SPACE_8)).child(div().text_color(chrome.palette.text_muted).child(file.path.clone())).when(!file.content.is_empty(), |el| el.child(div().whitespace_normal().child(file.content.clone())))))
+            .when_some(commands, |el, commands| el.child(commands))
+            .children(files)
             .children(experiment.quotes.iter().filter(|citation| !citation.quote.is_empty()).enumerate().map(|(quote_index, citation)| {
                 let cited = citation.paper_id.clone();
                 let text = citation.quote.clone();

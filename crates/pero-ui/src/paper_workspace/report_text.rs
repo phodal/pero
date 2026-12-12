@@ -17,6 +17,17 @@ pub(crate) struct CitationRow {
     pub exact: bool,
 }
 
+/// Opening a closed detail records its key. Opening it again removes that key.
+pub(crate) fn toggle_key(open: &[String], key: &str) -> Vec<String> {
+    let mut next = open.to_vec();
+    if let Some(index) = next.iter().position(|saved| saved == key) {
+        next.remove(index);
+    } else {
+        next.push(key.to_string());
+    }
+    next
+}
+
 /// `None` shows every section. A pages report with two or more sections can name one.
 pub(crate) fn visible_section(pages: bool, count: usize, chosen: Option<usize>) -> Option<usize> {
     if !pages || count < 2 {
@@ -257,6 +268,8 @@ mod tests {
         assert_eq!(visible_section(true, 3, None), None);
         assert_eq!(visible_section(true, 3, Some(1)), Some(1));
         assert_eq!(visible_section(true, 3, Some(3)), None);
+        assert_eq!(toggle_key(&["commands".into()], "file"), vec!["commands".to_string(), "file".to_string()]);
+        assert_eq!(toggle_key(&["commands".into(), "file".into()], "commands"), vec!["file".to_string()]);
         assert!(report_pieces("").is_empty());
     }
 }
