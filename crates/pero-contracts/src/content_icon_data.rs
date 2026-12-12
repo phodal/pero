@@ -4,6 +4,7 @@ pub fn canonical(name: &str) -> Option<&'static str> {
         "settings" => Some("settings"),
         "pin" => Some("pin"),
         "microscope" => Some("microscope"),
+        "mic" => Some("mic"),
         "flask-conical" => Some("flask-conical"),
         "alert-circle" => Some("alert-circle"),
         "database" => Some("database"),
