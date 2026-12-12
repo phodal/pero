@@ -29,6 +29,7 @@ mod import_groups;
 mod matrix_grid;
 mod fisher;
 mod pcgym;
+mod pcgym_env;
 mod app_object;
 pub(crate) mod pcgym_run;
 mod model;

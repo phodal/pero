@@ -1,6 +1,8 @@
 //! Native App transport. The stdio Host remains the catalog/backend authority.
 #[path = "native_notebook_projects.rs"]
 mod native_notebook_projects;
+#[path = "native_environment.rs"]
+mod native_environment;
 #[path = "native_app_canvas.rs"]
 mod canvas;
 #[path = "native_app_project_sources.rs"]

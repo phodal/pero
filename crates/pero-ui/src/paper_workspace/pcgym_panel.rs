@@ -30,6 +30,13 @@ pub(super) struct PcgymDesk {
     pub tolerance: Entity<InputState>,
     pub lower: Entity<InputState>,
     pub upper: Entity<InputState>,
+    pub env_open: bool,
+    pub env_busy: bool,
+    pub env_error: Option<String>,
+    pub env_report: Option<super::super::pcgym_env::PcgymEnvironment>,
+    pub env_json: Option<String>,
+    pub env_retained: bool,
+    pub env_ticket: u64,
 }
 
 impl PcgymDesk {
@@ -64,6 +71,13 @@ impl PcgymDesk {
             tolerance,
             lower,
             upper,
+            env_open: false,
+            env_busy: false,
+            env_error: None,
+            env_report: None,
+            env_json: None,
+            env_retained: false,
+            env_ticket: 0,
         }
     }
 }
@@ -85,6 +99,7 @@ impl PaperWorkspace {
         self.clear_pcgym_launch();
         self.pcgym.profile = PcgymProfile::Smoke;
         self.pcgym.range = PcgymRange::Absolute;
+        self.clear_pcgym_environment();
     }
 
     pub(super) fn open_saved_pcgym(&mut self, annotation_id: String, item_id: String, attempt_id: String, cx: &mut Context<Self>) {
@@ -107,6 +122,7 @@ impl PaperWorkspace {
             return;
         }
         let Some(policy) = pcgym_policy(&quote) else { return };
+        self.clear_pcgym_environment();
         self.clear_pcgym_launch();
         self.pcgym.annotation = Some(annotation_id.clone());
         self.pcgym.policy = Some(policy);
@@ -335,6 +351,7 @@ impl PaperWorkspace {
         if self.pcgym.annotation.is_none() {
             return None;
         }
+        let environment = self.pcgym_environment(cx);
         let form = self.pcgym_form(cx);
         let items = self.pcgym_items(cx);
         let detail = self.pcgym_detail(cx);
@@ -346,6 +363,7 @@ impl PaperWorkspace {
                 .flex_col()
                 .gap(chrome.geo(SPACE_8))
                 .child(div().child(self.t("paper.pcgym.title").to_string()))
+                .child(environment)
                 .child(self.pcgym_note(self.t("paper.pcgym.caveat"), chrome))
                 .when(unavailable, |row| row.child(self.pcgym_note(self.t("paper.pcgym.configure"), chrome)))
                 .when_some(self.pcgym.saved.clone(), |row, saved| row.child(feedback("paper-pcgym-saved", saved, "", pero_theme::FeedbackKind::Success, chrome)))
