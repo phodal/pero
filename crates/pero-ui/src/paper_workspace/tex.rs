@@ -1,5 +1,5 @@
 //! Saved TeX source files and an already compiled preview.
-use super::super::model::{highlight_locate_request, is_identity, parse_highlight_regions, parse_source_page, parse_tex, parse_tex_job, parse_tex_location, pdf_download_request, saved_pdf_version, source_file_blocked, source_file_kind_key, source_file_readable, source_file_trailing, source_line_marked, source_pixel_size, source_read_request, source_structure_notes, source_window_lines, tex_autostart, tex_compile_request, tex_entry_path, tex_job_path, tex_locate_path, tex_path, tex_point_request, PdfRegion, ReadingView, SourceFile, SourceFileKind, SourcePage, SourceStructure, TexJobStatus, TexOverview};
+use super::super::model::{highlight_locate_request, is_identity, parse_highlight_regions, parse_source_page, parse_tex, parse_tex_job, parse_tex_location, pdf_download_request, saved_pdf_version, source_file_blocked, source_file_kind_key, source_file_readable, source_file_trailing, source_line_marked, source_pixel_size, source_read_request, source_structure_notes, source_window_lines, tex_autostart, tex_compile_request, tex_entry_path, tex_job_path, tex_locate_path, tex_path, tex_point_request, tex_source_missing, PdfRegion, ReadingView, SourceFile, SourceFileKind, SourcePage, SourceStructure, TexJobStatus, TexOverview};
 
 #[derive(Clone)]
 pub(super) struct TexNav {
@@ -96,6 +96,15 @@ impl PaperWorkspace {
             .when(tex.engine && tex.available && tex.preview.is_none() && tex.entries.is_empty() && !self.tex_busy, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.tex.no_main"))))
             .when_some(reload, |el, row| el.child(row))
             .when(!tex.navigation_ready && (tex.preview.is_some() || !tex.entries.is_empty()), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.tex.sync"))))
+            .when(tex.navigable, |el| el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(self.t("paper.tex.navigation"))))
+            .when(tex_source_missing(tex), |el| {
+                let id = self.reading.as_ref().map(|reading| reading.id.clone()).unwrap_or_default();
+                el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.tex.empty"))).child(
+                    action_button("paper-tex-fetch-again", self.t("paper.texsource.start"), ActionKind::Primary, chrome, cx)
+                        .disabled(self.tex_busy || self.files.busy || id.is_empty())
+                        .on_click(cx.listener(move |this, _, _, cx| this.start_files(id.clone(), true, cx))),
+                )
+            })
             .when(!tex.available && tex.preview.is_none() && tex.entries.is_empty(), |el| {
                 let id = self.reading.as_ref().map(|reading| reading.id.clone()).unwrap_or_default();
                 el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.tex.empty"))).child(

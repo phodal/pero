@@ -1567,6 +1567,11 @@ pub(crate) fn parse_tex(bytes: &[u8]) -> Result<TexOverview, String> {
     Ok(TexOverview { entries, available, engine, bundle_id, resource_id, entry_id, navigable, navigation_ready, source_map: mapped, warnings, preview, preview_entry, preview_entry_id, preview_archive, preview_engine, preview_log })
 }
 
+/// A saved preview can outlive the source archive. The archive can be fetched again.
+pub(crate) fn tex_source_missing(tex: &TexOverview) -> bool {
+    !tex.available && tex.preview.is_some()
+}
+
 pub(crate) fn tex_entry_path<'a>(entries: &'a [TexSourceEntry], entry_id: &str) -> Option<&'a str> {
     entries.iter().find(|entry| entry.id == entry_id).map(|entry| entry.path.as_str()).filter(|path| !path.is_empty())
 }
@@ -6819,6 +6824,9 @@ mod tests {
         let blocked = parse_tex(json!({"engineAvailable": true, "sourceNavigationAvailable": false, "sources": [{"available": true, "bundleId": id, "resourceId": id, "entries": [{"id": id, "path": "main.tex"}], "previews": [{"id": id, "sourceMapDigest": "map", "entryPath": "main.tex", "document": {"id": id, "fileDigest": id, "pages": [{"number": 1, "text": "Typeset"}]}}]}]}).to_string().as_bytes()).unwrap();
         assert!(blocked.source_map && !blocked.navigation_ready && !blocked.navigable);
         assert!(tex_autostart(&tex).is_none());
+        assert!(!tex_source_missing(&tex));
+        let kept = parse_tex(json!({"engineAvailable": true, "sources": [{"available": false, "bundleId": id, "resourceId": id, "previews": [{"id": id, "entryPath": "main.tex", "document": {"id": id, "fileDigest": id, "pages": [{"number": 1, "text": "Kept"}]}}]}]}).to_string().as_bytes()).unwrap();
+        assert!(tex_source_missing(&kept));
         let ready = parse_tex(json!({"engineAvailable": true, "sources": [{"available": true, "bundleId": id, "resourceId": id, "entries": [{"id": id, "path": "main.tex"}]}]}).to_string().as_bytes()).unwrap();
         assert_eq!(tex_autostart(&ready), Some(id.as_str()));
         assert_eq!(tex_entry_path(&tex.entries, &id), Some("main.tex"));

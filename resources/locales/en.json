@@ -2367,6 +2367,7 @@
   "paper.tex.no_main": "No main TeX document was found. Inspect the source files.",
   "paper.tex.packages": "The first run downloads typesetting packages.",
   "paper.tex.main": "Main file",
+  "paper.tex.navigation": "Click a line number to reveal its typeset position. Command-click or Control-click the preview to inspect its source.",
   "paper.tex.open_compiled": "Open compiled page",
   "paper.tex.preview": "Compiled preview",
   "paper.tex.bottom": "Source at bottom",
