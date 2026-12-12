@@ -766,7 +766,7 @@ impl PaperWorkspace {
             .px(chrome.geo(SPACE_16))
             .py(chrome.geo(SPACE_12))
             .child(div().text_size(chrome.text(TYPE_HEADING)).whitespace_normal().child(detail.question.clone()))
-            .when(!detail.deadline.is_empty(), |el| el.child(div().text_color(chrome.palette.text_muted).child(format!("{} {}", self.t("paper.program.deadline"), deadline_label(&detail.deadline)))))
+            .when(!detail.deadline.is_empty(), |el| el.child(div().text_color(chrome.palette.text_muted).child(format!("{} {}", self.t("paper.program.deadline"), deadline_label(&detail.deadline, self.locale == "zh-CN")))))
             .when(plan_expired(&detail.deadline, &chrono::Utc::now().to_rfc3339()), |el| el.child(div().whitespace_normal().child(self.t("paper.program.expired").to_string())))
             .when_some(error, |el, error| el.child(div().whitespace_normal().child(error)))
             .when_some(start, |el, start| el.child(start))
@@ -959,8 +959,8 @@ impl PaperWorkspace {
     }
 }
 
-fn deadline_label(deadline: &str) -> String {
-    chrono::DateTime::parse_from_rfc3339(deadline).map(|time| time.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M").to_string()).unwrap_or_else(|_| deadline.to_string())
+fn deadline_label(deadline: &str, chinese: bool) -> String {
+    super::pdf_text::local_instant(deadline, chinese)
 }
 
 impl PaperWorkspace {

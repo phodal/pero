@@ -27,12 +27,24 @@ fn today() -> (i32, u32, u32) {
     (date.year(), date.month(), date.day())
 }
 
+pub(super) fn local_clock_stamp(value: &str) -> Option<String> {
+    let parsed = chrono::DateTime::parse_from_rfc3339(value).ok()?;
+    let offset_minutes = parsed.with_timezone(&chrono::Local).offset().local_minus_utc() / 60;
+    super::super::model::local_stamp(value, offset_minutes)
+}
+
+pub(super) fn local_instant(value: &str, chinese: bool) -> String {
+    let stamp = local_clock_stamp(value).unwrap_or_else(|| value.to_string());
+    super::super::result_index::instant_label(&stamp, chinese)
+}
+
 impl EventEmitter<PaperLink> for PaperWorkspace {}
 
 impl PaperWorkspace {
     pub(super) fn added_label(&self, fetched_at: &str) -> String {
         let today = today();
-        match added_when(fetched_at, today) {
+        let fetched_at = local_clock_stamp(fetched_at).unwrap_or_else(|| fetched_at.to_string());
+        match added_when(&fetched_at, today) {
             AddedWhen::Today => self.t("paper.added.today").to_string(),
             AddedWhen::Yesterday => self.t("paper.added.yesterday").to_string(),
             AddedWhen::Unknown => String::new(),

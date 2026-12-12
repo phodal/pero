@@ -67,7 +67,7 @@ impl PaperWorkspace {
         if watch.next.is_empty() {
             self.t("paper.record.watch.schedule").to_string()
         } else {
-            format!("{} {}: {}", self.t("paper.record.watch.schedule"), self.t("paper.record.watch.next"), watch.next)
+            format!("{} {}: {}", self.t("paper.record.watch.schedule"), self.t("paper.record.watch.next"), super::pdf_text::local_instant(&watch.next, self.locale == "zh-CN"))
         }
     }
 
@@ -79,7 +79,7 @@ impl PaperWorkspace {
             .flex()
             .flex_col()
             .gap(chrome.geo(SPACE_8))
-            .when(!check.checked_at.is_empty(), |el| el.child(div().text_color(chrome.palette.text_muted).child(format!("{}: {}", self.t("paper.record.watch.checked"), check.checked_at))))
+            .when(!check.checked_at.is_empty(), |el| el.child(div().text_color(chrome.palette.text_muted).child(format!("{}: {}", self.t("paper.record.watch.checked"), super::pdf_text::local_instant(&check.checked_at, self.locale == "zh-CN")))))
             .children(rows)
             .when(!check.reports.is_empty(), |el| el.child(div().child(self.t("paper.record.watch.reports"))).children(check.reports.iter().enumerate().map(|(index, id)| {
                 let title = self.library.reports.iter().find(|report| report.id == *id).map(|report| report.title.clone()).filter(|title| !title.is_empty()).unwrap_or_else(|| self.t("paper.record.watch.unavailable").to_string());

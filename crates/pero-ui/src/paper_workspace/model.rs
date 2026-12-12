@@ -4781,6 +4781,32 @@ fn unix_seconds(value: &str) -> Option<i64> {
     Some(i64::from(civil_days(year, month, day)?) * 86400 + hour * 3600 + minute * 60 + second - offset)
 }
 
+/// The same instant written in a fixed offset, as `YYYY-MM-DDTHH:MM:SS`. The offset is minutes east of UTC.
+pub(crate) fn local_stamp(value: &str, offset_minutes: i32) -> Option<String> {
+    if !(-14 * 60..=14 * 60).contains(&offset_minutes) {
+        return None;
+    }
+    let seconds = unix_seconds(&strip_fraction(value))?;
+    let shifted = seconds.checked_add(i64::from(offset_minutes).checked_mul(60)?)?;
+    let (year, month, day) = civil_from_unix_days(shifted.div_euclid(86400))?;
+    let time = u32::try_from(shifted.rem_euclid(86400)).ok()?;
+    Some(format!("{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}", time / 3600, (time % 3600) / 60, time % 60))
+}
+
+fn strip_fraction(value: &str) -> std::borrow::Cow<'_, str> {
+    let Some(dot) = value.rfind('.') else {
+        return std::borrow::Cow::Borrowed(value);
+    };
+    let Some(zone_at) = value[dot + 1..].find(['Z', '+', '-']) else {
+        return std::borrow::Cow::Borrowed(value);
+    };
+    let fraction = &value[dot + 1..dot + 1 + zone_at];
+    if fraction.is_empty() || !fraction.bytes().all(|byte| byte.is_ascii_digit()) {
+        return std::borrow::Cow::Borrowed(value);
+    }
+    std::borrow::Cow::Owned(format!("{}{}", &value[..dot], &value[dot + 1 + zone_at..]))
+}
+
 fn job_notes(outcome: Option<&Value>) -> (Vec<String>, Vec<String>) {
     let Some(outcome) = outcome else { return (Vec::new(), Vec::new()) };
     (job_diagnostics(outcome.get("errors"), "error"), job_diagnostics(outcome.get("warnings"), "message"))
@@ -5148,6 +5174,20 @@ fn civil_days(year: i32, month: u32, day: u32) -> Option<i32> {
     i32::try_from(era * 146097 + i64::try_from(day_of_era).ok()? - 719468).ok()
 }
 
+fn civil_from_unix_days(day: i64) -> Option<(i32, u32, u32)> {
+    let z = day + 719468;
+    let era = z.div_euclid(146097);
+    let doe = u64::try_from(z - era * 146097).ok()?;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let year = i64::try_from(yoe).ok()? + era * 400;
+    let day_of_year = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let month_index = (5 * day_of_year + 2) / 153;
+    let date = day_of_year - (153 * month_index + 2) / 5 + 1;
+    let month = if month_index < 10 { month_index + 3 } else { month_index - 9 };
+    let year = if month <= 2 { year + 1 } else { year };
+    Some((i32::try_from(year).ok()?, u32::try_from(month).ok()?, u32::try_from(date).ok()?))
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct TextHeading {
     pub title: String,
@@ -5311,6 +5351,15 @@ mod tests {
         assert_eq!(added_when("2026-01-02T00:00:00Z", today), AddedWhen::Earlier { year: 2026, month: 1, day: 2 });
         assert_eq!(added_when("2026-02-31", today), AddedWhen::Unknown);
         assert_eq!(added_when("not-a-date", today), AddedWhen::Unknown);
+        assert_eq!(local_stamp("2026-12-01T20:00:00Z", 8 * 60).as_deref(), Some("2026-12-02T04:00:00"));
+        assert_eq!(local_stamp("2026-12-01T20:00:00.500Z", 8 * 60).as_deref(), Some("2026-12-02T04:00:00"));
+        assert_eq!(local_stamp("2026-12-02T03:04:00+08:00", 8 * 60).as_deref(), Some("2026-12-02T03:04:00"));
+        assert_eq!(local_stamp("2026-12-02T03:04:00Z", -5 * 60).as_deref(), Some("2026-12-01T22:04:00"));
+        assert_eq!(local_stamp("2024-02-29T23:30:00Z", 60).as_deref(), Some("2024-03-01T00:30:00"));
+        assert_eq!(local_stamp("1970-01-01T00:00:00Z", 0).as_deref(), Some("1970-01-01T00:00:00"));
+        assert!(local_stamp("2026-02-31T00:00:00Z", 0).is_none());
+        assert!(local_stamp("not-a-date", 0).is_none());
+        assert!(local_stamp("2026-12-01T20:00:00Z", 15 * 60).is_none());
         assert_eq!(fetched_year("2026-12-12T23:00:00Z"), Some("2026"));
         assert_eq!(fetched_year("2026"), Some("2026"));
         assert_eq!(fetched_year("not-a-date"), None);

@@ -103,6 +103,14 @@ fn calendar_day(year: u16, month: u8, day: u8) -> bool {
     (1..=limit).contains(&day)
 }
 
+pub(crate) fn instant_label(stamp: &str, chinese: bool) -> String {
+    match (result_day_label(stamp, chinese), result_time(stamp)) {
+        (Some(day), Some(time)) => format!("{day} {time}"),
+        (Some(day), None) => day,
+        _ => stamp.to_string(),
+    }
+}
+
 pub(crate) fn result_time(created_at: &str) -> Option<&str> {
     let time = created_at.get(11..16)?;
     let bytes = time.as_bytes();
@@ -279,6 +287,8 @@ mod tests {
         assert_eq!(result_day("2026-12-02T03:04:00Z"), Some("2026-12-02"));
         assert_eq!(result_day_label("2026-12-02T03:04:00Z", false).as_deref(), Some("Dec 2, 2026"));
         assert_eq!(result_day_label("2026-12-02", true).as_deref(), Some("2026年12月2日"));
+        assert_eq!(instant_label("2026-12-02T04:00:00", false), "Dec 2, 2026 04:00");
+        assert_eq!(instant_label("2026-12-02T04:00:00", true), "2026年12月2日 04:00");
         assert!(result_day_label("2026-02-31", false).is_none());
         assert!(result_day_label("2024-02-29", false).is_some());
         assert_eq!(result_time("2026-12-02T03:04:00Z"), Some("03:04"));

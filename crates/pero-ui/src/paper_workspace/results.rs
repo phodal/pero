@@ -93,10 +93,16 @@ impl PaperWorkspace {
     }
 
     fn result_list(&self, rows: &[ResultRow], prefix: &'static str, cx: &mut Context<Self>) -> AnyElement {
+        let shown = rows.iter().cloned().map(|mut row| {
+            if let Some(stamp) = super::pdf_text::local_clock_stamp(&row.created_at) {
+                row.created_at = stamp;
+            }
+            row
+        }).collect::<Vec<_>>();
         let chrome = Chrome::from_app(cx);
         let mut offset = 0;
         let mut groups = Vec::new();
-        for (day, rows) in result_groups(rows) {
+        for (day, rows) in result_groups(&shown) {
             let start = offset;
             offset += rows.len();
             let heading = day.and_then(|value| result_day_label(value, self.locale == "zh-CN")).unwrap_or_else(|| self.t("paper.results.undated").to_string());
