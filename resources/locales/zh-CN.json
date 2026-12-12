@@ -1435,6 +1435,7 @@
   "paper.texfile.choose": "选择文件查看源码。",
   "paper.texfile.compare": "对照源码与 PDF",
   "paper.texfile.compare_note": "源码行号不对应 PDF 页码。只有已记录的文本匹配可用于定位。",
+  "paper.texfile.no_pdf": "尚未保存用于对照的 PDF。请先下载相同版本的 PDF。",
   "paper.texfile.matched": "已匹配",
   "paper.texfile.open_page": "打开匹配的 PDF 第 {n} 页",
   "paper.texfile.version": "对比所用的 PDF 版本不可用。请先恢复同一份 PDF，再打开匹配。",

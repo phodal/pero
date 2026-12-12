@@ -1435,6 +1435,7 @@
   "paper.texfile.choose": "Select a file to inspect its source.",
   "paper.texfile.compare": "Compare source and PDF",
   "paper.texfile.compare_note": "Source lines do not map to PDF pages. Locations require recorded text matches.",
+  "paper.texfile.no_pdf": "No PDF saved for comparison. Download a fixed-version PDF first.",
   "paper.texfile.matched": "Matched",
   "paper.texfile.open_page": "Open matched PDF page {n}",
   "paper.texfile.version": "The compared PDF version is unavailable. Restore that exact PDF before opening the match.",

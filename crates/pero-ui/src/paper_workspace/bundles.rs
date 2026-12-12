@@ -826,6 +826,7 @@ impl PaperWorkspace {
             .children(warnings.into_iter().enumerate().map(|(index, (path, warning))| feedback(("paper-texfile-warning", index), path, warning, pero_theme::FeedbackKind::Warning, chrome)))
             .children(limits.iter().map(|limit| div().text_size(chrome.text(pero_theme::TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(limit.clone())))
             .children(identity)
+            .when(pdfs.is_empty() && (!busy || !files.is_empty()), |el| el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(self.t("paper.texfile.no_pdf").to_string())))
             .when(!compare_buttons.is_empty(), |el| el.child(div().text_size(chrome.text(pero_theme::TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(self.t("paper.texfile.compare_note"))).children(compare_buttons))
             .when_some(comparison, |el, comparison| el.child(self.comparison_summary(&comparison, chrome)).children(comparison_rows))
             .when_some(page_view, |el, page| el.child(page))
