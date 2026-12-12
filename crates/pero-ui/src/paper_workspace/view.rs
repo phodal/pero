@@ -20,6 +20,8 @@ mod bundles;
 mod assets;
 #[path = "html.rs"]
 mod html;
+#[path = "html_review.rs"]
+mod html_review;
 #[path = "import.rs"]
 mod import;
 #[path = "research_link.rs"]

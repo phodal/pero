@@ -7,6 +7,7 @@ mod paper_notes;
 mod paper_ask;
 mod library_files;
 mod html_prepare;
+mod html_reading;
 mod html_article;
 mod html_source;
 mod html_page;

@@ -14,6 +14,7 @@ pub(crate) struct HtmlOverview {
     pub revisions: Vec<HtmlRevision>,
     pub sources: Vec<HtmlSource>,
     pub withheld: bool,
+    pub review_url: String,
 }
 
 pub(crate) fn parse_html_overview(bytes: &[u8]) -> Result<HtmlOverview, String> {
@@ -40,7 +41,8 @@ pub(crate) fn parse_html_overview(bytes: &[u8]) -> Result<HtmlOverview, String> 
             sources.push(HtmlSource { bundle_id: bundle_id.to_string(), resource_id: resource_id.to_string(), revision });
         }
     }
-    Ok(HtmlOverview { revisions, sources, withheld })
+    let review_url = value.get("reviewUrl").and_then(Value::as_str).filter(|url| super::model::open_link(url)).unwrap_or("").to_string();
+    Ok(HtmlOverview { revisions, sources, withheld, review_url })
 }
 
 pub(crate) fn html_prepare_request(paper_id: &str, bundle_id: &str, resource_id: &str) -> Option<Vec<u8>> {
@@ -83,6 +85,10 @@ mod tests {
         assert_eq!(overview.sources.len(), 1);
         assert_eq!(overview.sources[0].revision, "v2");
         assert!(overview.withheld);
+        assert!(overview.review_url.is_empty());
+        let reviewed = parse_html_overview(&json!({"revisions": [], "sources": [], "reviewUrl": "https://arxiv.org/abs/1706.03762"}).to_string().into_bytes()).unwrap();
+        assert_eq!(reviewed.review_url, "https://arxiv.org/abs/1706.03762");
+        assert!(parse_html_overview(&json!({"revisions": [], "sources": [], "reviewUrl": "http://arxiv.org/abs/1"}).to_string().into_bytes()).unwrap().review_url.is_empty());
         let body = html_prepare_request(&paper, &bundle, &resource).unwrap();
         let saved: Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(saved["operation"], "prepare");

@@ -10,14 +10,14 @@ use pero_theme::{Chrome, SPACE_8, TYPE_BODY, TYPE_CAPTION, TYPE_HEADING, TYPE_TI
 use std::collections::HashMap;
 
 pub(super) struct HtmlDesk {
-    paper_id: String,
-    generation: u64,
-    document_id: String,
+    pub(super) paper_id: String,
+    pub(super) generation: u64,
+    pub(super) document_id: String,
     headings: Vec<HtmlHeading>,
     next_start: Option<u32>,
     block: Option<HtmlBlock>,
     error: Option<String>,
-    busy: bool,
+    pub(super) busy: bool,
     images: Vec<(String, String, Vec<u8>, HtmlImageMime)>,
     image_generation: u64,
     image_busy: bool,
@@ -29,7 +29,13 @@ pub(super) struct HtmlDesk {
     partial: bool,
     sources: Vec<HtmlSource>,
     withheld: bool,
-    preparing: bool,
+    pub(super) review_url: String,
+    pub(super) reading: Option<super::super::html_reading::ReadingOffer>,
+    pub(super) reading_tex: bool,
+    pub(super) reading_busy: bool,
+    pub(super) reading_ticket: u64,
+    pub(super)     reading_error: Option<String>,
+    pub(super) preparing: bool,
     focus: Option<String>,
     candidates: Vec<String>,
     unresolved: bool,
@@ -52,13 +58,13 @@ pub(super) struct HtmlDesk {
 
 impl HtmlDesk {
     pub(super) fn empty() -> Self {
-        Self { paper_id: String::new(), generation: 0, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: false, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false, source_url: String::new(), partial: false, sources: Vec::new(), withheld: false, preparing: false, focus: None, candidates: Vec::new(), unresolved: false, original: None, original_block: String::new(), original_busy: false, evidence: Vec::new(), scope: None, pending_original: None, page_raw: None, page_html: None, page_generation: 0, page_built: 0, compose_ticket: 0, page_view: None, page_selection: None, scroll: ScrollHandle::new(), anchors: HashMap::new() }
+        Self { paper_id: String::new(), generation: 0, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: false, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false, source_url: String::new(), partial: false, sources: Vec::new(), withheld: false, review_url: String::new(), reading: None, reading_tex: false, reading_busy: false, reading_ticket: 0, reading_error: None, preparing: false, focus: None, candidates: Vec::new(), unresolved: false, original: None, original_block: String::new(), original_busy: false, evidence: Vec::new(), scope: None, pending_original: None, page_raw: None, page_html: None, page_generation: 0, page_built: 0, compose_ticket: 0, page_view: None, page_selection: None, scroll: ScrollHandle::new(), anchors: HashMap::new() }
     }
 }
 
 impl PaperWorkspace {
     pub(super) fn load_html(&mut self, paper_id: String, generation: u64, cx: &mut Context<Self>) {
-        self.html = HtmlDesk { paper_id: paper_id.clone(), generation, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: true, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false, source_url: String::new(), partial: false, sources: Vec::new(), withheld: false, preparing: false, focus: None, candidates: Vec::new(), unresolved: false, original: None, original_block: String::new(), original_busy: false, evidence: Vec::new(), scope: None, pending_original: None, page_raw: None, page_html: None, page_generation: 0, page_built: 0, compose_ticket: 0, page_view: None, page_selection: None, scroll: ScrollHandle::new(), anchors: HashMap::new() };
+        self.html = HtmlDesk { paper_id: paper_id.clone(), generation, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: true, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false, source_url: String::new(), partial: false, sources: Vec::new(), withheld: false, review_url: String::new(), reading: None, reading_tex: false, reading_busy: false, reading_ticket: 0, reading_error: None, preparing: false, focus: None, candidates: Vec::new(), unresolved: false, original: None, original_block: String::new(), original_busy: false, evidence: Vec::new(), scope: None, pending_original: None, page_raw: None, page_html: None, page_generation: 0, page_built: 0, compose_ticket: 0, page_view: None, page_selection: None, scroll: ScrollHandle::new(), anchors: HashMap::new() };
         let Some(body) = html_list_request(&paper_id) else {
             self.html.busy = false;
             return;
@@ -83,6 +89,7 @@ impl PaperWorkspace {
                         } else {
                             this.html.sources = overview.sources;
                             this.html.withheld = overview.withheld;
+                            this.html.review_url = overview.review_url;
                         }
                     }
                     Err(error) => {
@@ -360,7 +367,7 @@ impl PaperWorkspace {
     }
 
     pub(super) fn html_panel(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if self.html.document_id.is_empty() && self.html.headings.is_empty() && self.html.error.is_none() && !self.html.busy && self.html.sources.is_empty() && !self.html.withheld && !self.html.preparing {
+        if self.html.document_id.is_empty() && self.html.headings.is_empty() && self.html.error.is_none() && !self.html.busy && self.html.sources.is_empty() && !self.html.withheld && !self.html.preparing && self.html.review_url.is_empty() && self.html.reading.is_none() && !self.html.reading_busy && self.html.reading_error.is_none() {
             return None;
         }
         let headings = self.html.headings.clone();
@@ -372,6 +379,7 @@ impl PaperWorkspace {
         let rows: Vec<AnyElement> = headings.iter().enumerate().map(|(index, heading)| self.html_heading(index, heading, busy, cx)).collect();
         let block_view = block.as_ref().map(|block| self.html_block(block, busy, cx));
         let prepares: Vec<AnyElement> = document_id.is_empty().then(|| self.html.sources.clone()).into_iter().flatten().enumerate().map(|(index, source)| self.html_prepare_button(index, &source, busy, cx)).collect();
+        let reading = self.reading_panel(cx);
         let article: Vec<AnyElement> = self.html.article.iter().enumerate().map(|(index, block)| self.html_layout_block(index, block, cx)).collect();
         let scopes = self.html_scope_rows(cx);
         let candidates: Vec<AnyElement> = self.html.candidates.clone().into_iter().enumerate().map(|(index, id)| self.html_candidate(index, &id, cx)).collect();
@@ -411,6 +419,7 @@ impl PaperWorkspace {
                 img(std::sync::Arc::new(gpui_kit::Image::from_bytes(image_format(*mime), bytes.clone()))).id(("paper-html-image", index)).max_w_full().max_h(px(220.)).object_fit(gpui_kit::ObjectFit::Contain)
             }))
             .when(self.html.withheld && document_id.is_empty(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.html.unauthorized"))))
+            .children(reading)
             .children(prepares)
             .when(self.html.preparing, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.html.preparing"))))
             .when(busy && headings.is_empty() && self.html.sources.is_empty(), |el| el.child(self.t("paper.html.loading")))
@@ -586,7 +595,7 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
-    fn prepare_html(&mut self, bundle_id: String, resource_id: String, cx: &mut Context<Self>) {
+    pub(super) fn prepare_html(&mut self, bundle_id: String, resource_id: String, cx: &mut Context<Self>) {
         if self.html.preparing || self.html.busy {
             return;
         }
