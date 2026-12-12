@@ -69,6 +69,7 @@ pub(crate) struct LibrarySnapshot {
     pub favorites: Vec<Favorite>,
     pub bundles: Vec<BundleSummary>,
     pub questions: Vec<ResearchQuestion>,
+    pub results: Vec<super::result_index::ResultRow>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1540,8 +1541,9 @@ pub(crate) fn parse_library(bytes: &[u8]) -> Result<LibrarySnapshot, String> {
     let papers = value
         .get("papers")
         .and_then(Value::as_array)
-        .map(|items| items.iter().filter_map(paper_from_value).collect())
+        .map(|items| items.iter().filter_map(paper_from_value).collect::<Vec<_>>())
         .unwrap_or_default();
+    let results = super::result_index::index_results(&papers, value.get("intents"), value.get("reports"), value.get("studies"));
     Ok(LibrarySnapshot {
         papers,
         reports: named_list(value.get("reports"), "title", |item| item.get("createdAt").and_then(Value::as_str).unwrap_or("").to_string(), |_| Vec::new()),
@@ -1552,6 +1554,7 @@ pub(crate) fn parse_library(bytes: &[u8]) -> Result<LibrarySnapshot, String> {
         favorites: favorite_list(value.get("favorites")),
         questions: value.get("intents").and_then(Value::as_array).map(|items| items.iter().filter_map(research_question).take(40).collect()).unwrap_or_default(),
         bundles: value.get("bundles").and_then(Value::as_array).map(|items| items.iter().filter_map(bundle_summary).collect()).unwrap_or_default(),
+        results,
     })
 }
 

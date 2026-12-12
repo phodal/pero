@@ -56,9 +56,7 @@ impl PaperWorkspace {
             .flex_1()
             .min_h_0()
             .child(self.matrix_body(cx))
-            .when(!self.library.questions.is_empty(), |el| el.child(self.question_list(cx)))
-            .child(self.named_body("paper-reports", &self.library.reports, "paper.results.empty", false, super::RecordKind::Report, cx))
-            .child(self.named_body("paper-studies", &self.library.studies, "paper.studies.empty", false, super::RecordKind::Study, cx))
+            .child(self.result_browser(cx))
             .into_any_element()
     }
 
@@ -350,26 +348,7 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
-    fn question_list(&self, cx: &mut Context<Self>) -> AnyElement {
-        let chrome = Chrome::from_app(cx);
-        div()
-            .id("paper-questions")
-            .flex()
-            .flex_col()
-            .flex_shrink_0()
-            .max_h(px(220.0))
-            .overflow_y_scroll()
-            .px(chrome.geo(SPACE_12))
-            .child(list_surface(chrome).children(self.library.questions.iter().enumerate().map(|(index, question)| {
-                let saved = question.clone();
-                list_row(("paper-question", index), question.question.clone(), Some(SharedString::from(question.paper_ids.len().to_string())), None, false, None, chrome)
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| this.open_question(saved.clone(), cx)))
-            })))
-            .into_any_element()
-    }
-
-    fn open_question(&mut self, question: super::super::model::ResearchQuestion, cx: &mut Context<Self>) {
+    pub(super) fn open_question(&mut self, question: super::super::model::ResearchQuestion, cx: &mut Context<Self>) {
         self.reading = None;
         self.record_generation += 1;
         let title = question.question.clone();

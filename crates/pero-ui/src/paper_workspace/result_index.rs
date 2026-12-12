@@ -1,0 +1,182 @@
+//! Research results. A saved report stays with its question, an unanswered question stays on its own, and a study with no report stays unfinished.
+use super::model::{is_identity, PaperRecord};
+use serde_json::Value;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ResultKind {
+    Report,
+    Question,
+    Study,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ResultRow {
+    pub kind: ResultKind,
+    pub title: String,
+    pub detail: String,
+    pub created_at: String,
+    pub open_id: String,
+    search: String,
+}
+
+pub(crate) fn index_results(papers: &[PaperRecord], intents: Option<&Value>, reports: Option<&Value>, studies: Option<&Value>) -> Vec<ResultRow> {
+    let saved_reports = report_links(reports);
+    let mut used = Vec::new();
+    let mut rows = Vec::new();
+    if let Some(items) = intents.and_then(Value::as_array) {
+        for item in items.iter().take(40) {
+            let Some(id) = item.get("id").and_then(Value::as_str).filter(|id| is_identity(id)) else { continue };
+            let Some(question) = clip_text(item.get("question")) else { continue };
+            let papers_line = paper_line(papers, item.get("paperIds"));
+            let created = stamp(item.get("createdAt"));
+            let linked: Vec<_> = saved_reports.iter().filter(|report| report.intent_id == id && !used.iter().any(|saved: &String| saved == &report.id)).cloned().collect();
+            if linked.is_empty() {
+                rows.push(row(ResultKind::Question, &question, &papers_line, &created, id, &format!("{question} {papers_line}")));
+                continue;
+            }
+            for report in linked {
+                used.push(report.id.clone());
+                let when = if report.created_at.is_empty() { created.clone() } else { report.created_at.clone() };
+                rows.push(row(ResultKind::Report, &report.title, &question, &when, &report.id, &format!("{} {question} {papers_line}", report.title)));
+            }
+        }
+    }
+    if let Some(items) = studies.and_then(Value::as_array) {
+        for item in items {
+            let Some(id) = item.get("id").and_then(Value::as_str).filter(|id| is_identity(id)) else { continue };
+            if item.get("reportId").and_then(Value::as_str).is_some_and(|id| is_identity(id)) {
+                continue;
+            }
+            let Some(question) = clip_text(item.get("question")) else { continue };
+            let papers_line = paper_line(papers, item.get("paperIds"));
+            rows.push(row(ResultKind::Study, &question, &papers_line, &stamp(item.get("createdAt")), id, &format!("{question} {papers_line}")));
+        }
+    }
+    rows.sort_by(|left, right| right.created_at.cmp(&left.created_at).then_with(|| left.open_id.cmp(&right.open_id)).then_with(|| kind_order(left.kind).cmp(&kind_order(right.kind))));
+    rows
+}
+
+pub(crate) fn visible_results(rows: &[ResultRow], query: &str, kind: Option<ResultKind>) -> Vec<ResultRow> {
+    let query: String = query.trim().chars().take(200).collect::<String>().to_lowercase();
+    rows.iter().filter(|row| kind.is_none_or(|selected| row.kind == selected) && (query.is_empty() || row.search.contains(&query))).cloned().collect()
+}
+
+#[derive(Clone)]
+struct ReportLink {
+    id: String,
+    title: String,
+    intent_id: String,
+    created_at: String,
+}
+
+fn report_links(reports: Option<&Value>) -> Vec<ReportLink> {
+    let Some(items) = reports.and_then(Value::as_array) else { return Vec::new() };
+    let mut links = Vec::new();
+    for item in items {
+        let Some(id) = item.get("id").and_then(Value::as_str).filter(|id| is_identity(id)) else { continue };
+        let Some(intent_id) = item.get("intentId").and_then(Value::as_str).filter(|id| is_identity(id)) else { continue };
+        let Some(title) = clip_text(item.get("title")) else { continue };
+        if links.iter().any(|saved: &ReportLink| saved.id == id) {
+            continue;
+        }
+        links.push(ReportLink { id: id.to_string(), title, intent_id: intent_id.to_string(), created_at: stamp(item.get("createdAt")) });
+    }
+    links
+}
+
+fn row(kind: ResultKind, title: &str, detail: &str, created_at: &str, open_id: &str, search: &str) -> ResultRow {
+    ResultRow { kind, title: title.to_string(), detail: detail.to_string(), created_at: created_at.to_string(), open_id: open_id.to_string(), search: search.to_lowercase() }
+}
+
+fn paper_line(papers: &[PaperRecord], ids: Option<&Value>) -> String {
+    let Some(items) = ids.and_then(Value::as_array) else { return String::new() };
+    let mut titles = Vec::new();
+    for item in items.iter().take(8) {
+        let Some(id) = item.as_str().filter(|id| is_identity(id)) else { continue };
+        let Some(title) = papers.iter().find(|paper| paper.id == id).map(|paper| paper.title.clone()) else { continue };
+        if !titles.iter().any(|saved: &String| saved == &title) {
+            titles.push(title);
+        }
+    }
+    titles.join(" / ")
+}
+
+fn clip_text(value: Option<&Value>) -> Option<String> {
+    value.and_then(Value::as_str).map(str::trim).filter(|text| !text.is_empty() && text.chars().count() <= 1000 && !text.chars().any(char::is_control)).map(str::to_string)
+}
+
+fn stamp(value: Option<&Value>) -> String {
+    value.and_then(Value::as_str).filter(|text| text.len() <= 40 && !text.chars().any(|character| character.is_control() || character.is_whitespace())).unwrap_or("").to_string()
+}
+
+fn kind_order(kind: ResultKind) -> u8 {
+    match kind {
+        ResultKind::Report => 0,
+        ResultKind::Question => 1,
+        ResultKind::Study => 2,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn paper(id: &str, title: &str) -> PaperRecord {
+        PaperRecord {
+            id: id.to_string(),
+            title: title.into(),
+            source: "alphaxiv".into(),
+            source_id: String::new(),
+            authors: Vec::new(),
+            fetched_at: String::new(),
+            content_kind: String::new(),
+            resource_kind: None,
+            content: None,
+            url: String::new(),
+            arxiv_url: String::new(),
+            content_digest: String::new(),
+            has_saved_text: false,
+            has_cached_pdf: false,
+            has_searchable_pdf: false,
+            pdf_url: None,
+        }
+    }
+
+    #[test]
+    fn research_results_keep_reports_questions_and_unfinished_studies() {
+        let paper_id = "ab".repeat(32);
+        let intent = "cd".repeat(32);
+        let report = "ef".repeat(32);
+        let other = "12".repeat(32);
+        let study = "34".repeat(32);
+        let finished = "56".repeat(32);
+        let papers = vec![paper(&paper_id, "Attention")];
+        let rows = index_results(
+            &papers,
+            Some(&json!([
+                {"id": intent, "question": "Which conditions matter?", "paperIds": [paper_id], "createdAt": "2026-12-01T00:00:00Z"},
+                {"id": other, "question": "What is missing?", "createdAt": "2026-11-01T00:00:00Z"}
+            ])),
+            Some(&json!([
+                {"id": report, "title": "Notes", "intentId": intent, "createdAt": "2026-12-02T00:00:00Z"},
+                {"id": other, "title": "Orphan", "createdAt": "2026-12-03T00:00:00Z"}
+            ])),
+            Some(&json!([
+                {"id": study, "question": "Still running", "paperIds": [paper_id], "createdAt": "2026-12-04T00:00:00Z"},
+                {"id": finished, "question": "Done", "reportId": report, "createdAt": "2026-12-05T00:00:00Z"}
+            ])),
+        );
+        assert_eq!(rows.iter().map(|row| (row.kind, row.title.as_str())).collect::<Vec<_>>(), vec![
+            (ResultKind::Study, "Still running"),
+            (ResultKind::Report, "Notes"),
+            (ResultKind::Question, "What is missing?"),
+        ]);
+        assert_eq!(rows[1].detail, "Which conditions matter?");
+        assert_eq!(rows[1].open_id, report);
+        assert_eq!(visible_results(&rows, " attention ", None).iter().map(|row| row.title.as_str()).collect::<Vec<_>>(), vec!["Still running", "Notes"]);
+        assert_eq!(visible_results(&rows, "notes", Some(ResultKind::Report)).len(), 1);
+        assert!(visible_results(&rows, "notes", Some(ResultKind::Study)).is_empty());
+        assert!(visible_results(&rows, "orphan", None).is_empty());
+    }
+}
