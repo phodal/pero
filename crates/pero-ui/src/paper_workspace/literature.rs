@@ -874,11 +874,8 @@ impl PaperWorkspace {
                 this.literature_busy = false;
                 match loaded {
                     Ok(found) => {
-                        let current = this.found_query.read(cx).value().trim().to_string();
-                        if current == found.query {
-                            this.literature = Some(found);
-                            this.literature_error = None;
-                        }
+                        this.literature = Some(found);
+                        this.literature_error = None;
                     }
                     Err(error) => this.literature_error = Some(error),
                 }

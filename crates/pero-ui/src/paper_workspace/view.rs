@@ -178,14 +178,7 @@ impl PaperWorkspace {
                     let text = input.read(cx).value().to_string();
                     this.search_literature(text, cx);
                 }
-                InputEvent::Change => {
-                    let current = input.read(cx).value().trim().to_string();
-                    if this.literature.as_ref().is_some_and(|found| found.query != current) {
-                        this.literature = None;
-                        this.literature_error = None;
-                    }
-                    cx.notify();
-                }
+                InputEvent::Change => cx.notify(),
                 _ => {}
             }),
         ];
