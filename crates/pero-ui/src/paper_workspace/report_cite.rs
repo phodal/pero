@@ -41,7 +41,7 @@ impl PaperWorkspace {
                 Some(ReportPiece::Text(text)) => text,
                 _ => String::new(),
             };
-            return div().whitespace_normal().child(text).into_any_element();
+            return self.paper_markdown(SharedString::from(format!("paper-report-{index}-{}", text.len())), &text, cx);
         }
         let mut children = Vec::new();
         for (piece_index, piece) in pieces.into_iter().enumerate() {

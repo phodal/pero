@@ -87,9 +87,15 @@ impl PaperWorkspace {
         }
         let id = self.reading.as_ref().map(|reading| reading.id.clone()).unwrap_or_default();
         let section = self.reading.as_ref().and_then(|reading| reading.section).unwrap_or(usize::MAX);
+        self.paper_markdown(SharedString::from(format!("paper-saved-{id}-{section}-{}", content.len())), content, cx)
+    }
+
+    pub(super) fn paper_markdown(&self, id: SharedString, content: &str, cx: &mut Context<Self>) -> AnyElement {
         let entity = cx.entity().downgrade();
-        gpui_kit::component::text::TextView::markdown(SharedString::from(format!("paper-saved-{id}-{section}-{}", content.len())), content.to_string())
+        gpui_kit::component::text::TextView::markdown(id, content.to_string())
             .selectable(true)
+            .plugin(pero_chat_ui::scientific_math::view::MathPlugin { block: false, actions: false })
+            .plugin(pero_chat_ui::scientific_math::view::MathPlugin { block: true, actions: false })
             .on_link_click(move |url, _, _, cx| {
                 let url = url.to_string();
                 if open_link(&url) {
