@@ -213,6 +213,16 @@ pub(crate) struct PdfDownload {
     pub digest: String,
     pub read_pages: Vec<u32>,
     pub warning: String,
+    pub size: Option<u64>,
+    pub source_page: String,
+    pub request_url: String,
+    pub final_url: String,
+    pub fetched_at: String,
+    pub document_id: String,
+    pub version: String,
+    pub work_identity: String,
+    pub restored_at: String,
+    pub restore_url: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2474,7 +2484,29 @@ pub(crate) fn parse_pdf_download(bytes: &[u8]) -> Result<PdfDownload, String> {
             .map(|items| items.iter().filter_map(|item| item.as_u64().and_then(|page| u32::try_from(page).ok()).filter(|page| *page > 0)).take(20).collect())
             .unwrap_or_default(),
         warning,
+        size: receipt.and_then(|receipt| receipt.get("size")).and_then(Value::as_u64),
+        source_page: receipt_text(receipt.and_then(|receipt| receipt.get("sourcePageUrl")), 2000),
+        request_url: receipt_text(receipt.and_then(|receipt| receipt.get("requestUrl")), 2000),
+        final_url: receipt_text(receipt.and_then(|receipt| receipt.get("finalUrl")), 2000),
+        fetched_at: receipt_text(receipt.and_then(|receipt| receipt.get("fetchedAt")), 40),
+        document_id: {
+            let id = receipt_text(receipt.and_then(|receipt| receipt.get("documentId")), 64);
+            if is_identity(&id) { id } else { String::new() }
+        },
+        version: receipt_text(receipt.and_then(|receipt| receipt.get("explicitVersion")), 80),
+        work_identity: receipt_text(receipt.and_then(|receipt| receipt.get("workIdentity")), 128),
+        restored_at: receipt_text(value.get("restoredAt"), 40),
+        restore_url: receipt_text(value.get("restoreFinalUrl"), 2000),
     })
+}
+
+fn receipt_text(value: Option<&Value>, limit: usize) -> String {
+    value
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|text| !text.is_empty() && text.chars().count() <= limit && !text.chars().any(char::is_control))
+        .unwrap_or("")
+        .to_string()
 }
 
 pub(crate) fn pdf_status_key(download: &PdfDownload) -> &'static str {
@@ -5871,6 +5903,20 @@ mod tests {
         assert_eq!(saved.page_count, 8);
         assert_eq!(saved.read_pages, vec![2]);
         assert_eq!(saved.warning, "");
+        assert!(saved.size.is_none() && saved.source_page.is_empty() && saved.restored_at.is_empty());
+        let recorded = parse_pdf_download(json!({"resourceId": id, "status": "completed", "localAvailable": true, "readPages": [3, 0, 1], "restoredAt": "2026-12-01T20:00:00Z", "restoreFinalUrl": "https://arxiv.org/pdf/1.pdf", "receipt": {"paperId": id, "fileDigest": id, "documentId": id, "pageCount": 8, "textPages": 6, "size": 1536, "sourcePageUrl": "https://arxiv.org/abs/1", "requestUrl": "http://arxiv.org/pdf/1", "finalUrl": "https://arxiv.org/pdf/1.pdf", "fetchedAt": "2026-12-01T20:00:00Z", "explicitVersion": "v1", "workIdentity": "arxiv:1706.03762"}}).to_string().as_bytes()).unwrap();
+        assert_eq!(recorded.read_pages, vec![3, 1]);
+        assert_eq!(recorded.size, Some(1536));
+        assert_eq!(recorded.source_page, "https://arxiv.org/abs/1");
+        assert_eq!(recorded.request_url, "http://arxiv.org/pdf/1");
+        assert_eq!(recorded.final_url, "https://arxiv.org/pdf/1.pdf");
+        assert_eq!(recorded.fetched_at, "2026-12-01T20:00:00Z");
+        assert_eq!(recorded.document_id, id);
+        assert_eq!(recorded.version, "v1");
+        assert_eq!(recorded.work_identity, "arxiv:1706.03762");
+        assert_eq!(recorded.restored_at, "2026-12-01T20:00:00Z");
+        assert_eq!(recorded.restore_url, "https://arxiv.org/pdf/1.pdf");
+        assert_eq!(recorded.text_pages, 6);
         assert_eq!(pdf_status_key(&saved), "paper.pdf.completed");
         assert_eq!(pdf_action(&saved), None);
         assert!(pdf_can_open(&saved));

@@ -1,5 +1,7 @@
 //! Saved paper-resource bundles from the library.
-use super::super::model::{bundle_path, parse_bundle, parse_pdf_download, parse_source_download, parse_source_comparison, parse_source_files, parse_source_image, parse_source_page, parse_tex_location, source_file_blocked, source_image_request, source_mark, pdf_action, pdf_can_open, pdf_download_request, pdf_download_targets, pdf_status_key, source_action, source_can_browse, source_compare_request, source_download_request, source_download_targets, source_list_request, source_read_request, source_status_key, tex_line_request, tex_locate_path, BundleDetail, BundleResource, PaperRow, PdfAction, PdfDownload, PdfJobStatus, SourceComparison, SourceDownload, SourceFile, SourceJobStatus, SourcePage};
+use super::super::model::{bundle_path, parse_bundle, parse_pdf_download, parse_source_download, parse_source_comparison, parse_source_files, parse_source_image, parse_source_page, parse_tex_location, source_file_blocked, source_image_request, source_mark, pdf_download_request, pdf_download_targets, source_action, source_can_browse, source_compare_request, source_download_request, source_download_targets, source_list_request, source_read_request, source_status_key, tex_line_request, tex_locate_path, BundleDetail, BundleResource, PaperRow, PdfAction, PdfDownload, PdfJobStatus, SourceComparison, SourceDownload, SourceFile, SourceJobStatus, SourcePage};
+#[path = "pdf_receipt.rs"]
+mod pdf_receipt;
 use super::PaperWorkspace;
 use gpui_kit::{component::Disableable, prelude::*, *};
 use pero_theme::{ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, action_button, empty_state, feedback, feedback_actions, list_row, list_surface};
@@ -34,6 +36,7 @@ pub(super) struct OpenBundle {
     pub(super) files_busy: bool,
     pub(super) clone_revision: u64,
     pub(super) clone_ready: Vec<String>,
+    pdf_facts: Option<String>,
 }
 
 impl PaperWorkspace {
@@ -109,7 +112,7 @@ impl PaperWorkspace {
         self.record = None;
         self.comparing = false;
         self.import_open = false;
-        self.bundle = Some(OpenBundle { id, generation, detail: None, error: None, downloads: Vec::new(), downloads_error: None, downloads_busy: false, sources: Vec::new(), sources_error: None, assets: Vec::new(), assets_error: None, assets_busy: false, open_files: None, details: Vec::new(), files: Vec::new(), limits: Vec::new(), archive: String::new(), shown: None, notice: String::new(), source_mark: None, file_page: None, preview: None, comparison: None, compared_pdf: None, files_error: None, files_busy: false, clone_revision: 1, clone_ready: Vec::new() });
+        self.bundle = Some(OpenBundle { id, generation, detail: None, error: None, downloads: Vec::new(), downloads_error: None, downloads_busy: false, sources: Vec::new(), sources_error: None, assets: Vec::new(), assets_error: None, assets_busy: false, open_files: None, details: Vec::new(), files: Vec::new(), limits: Vec::new(), archive: String::new(), shown: None, notice: String::new(), source_mark: None, file_page: None, preview: None, comparison: None, compared_pdf: None, files_error: None, files_busy: false, clone_revision: 1, clone_ready: Vec::new(), pdf_facts: None });
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx
@@ -413,46 +416,6 @@ impl PaperWorkspace {
                 )))
             })
             .children(rows)
-            .into_any_element()
-    }
-
-    fn pdf_download_row(&self, index: usize, title: &str, download: Option<PdfDownload>, busy: bool, running: bool, cx: &mut Context<Self>) -> AnyElement {
-        let chrome = Chrome::from_app(cx);
-        let status = download.as_ref().map(pdf_status_key).unwrap_or("paper.pdf.checking");
-        let mut trailing = self.t(status).to_string();
-        if let Some(download) = download.as_ref().filter(|download| download.page_count > 0) {
-            trailing.push_str(" · ");
-            trailing.push_str(&self.t("paper.pdf.pages").replace("{n}", &download.page_count.to_string()));
-        }
-        let action = download.as_ref().and_then(pdf_action);
-        let paper_id = download.as_ref().filter(|download| pdf_can_open(download)).map(|download| download.paper_id.clone());
-        let resource_id = download.as_ref().map(|download| download.resource_id.clone());
-        let warning = download.as_ref().and_then(|download| if download.has_receipt && download.text_pages == 0 { Some(self.t("paper.pdf.scanned").to_string()) } else if download.warning.is_empty() { None } else { Some(download.warning.clone()) });
-        let error = download.as_ref().filter(|download| !download.error.is_empty()).map(|download| download.error.clone());
-        div()
-            .flex()
-            .flex_col()
-            .gap(chrome.geo(SPACE_8))
-            .child(list_row(("paper-pdf", index), title.to_string(), Some(SharedString::from(trailing)), None, false, None, chrome))
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap(chrome.geo(SPACE_8))
-                    .when_some(paper_id, |el, paper_id| {
-                        el.child(action_button(("paper-pdf-open", index), self.t("paper.pdf.open"), pero_theme::ActionKind::Primary, chrome, cx).disabled(busy).on_click(cx.listener(move |this, _, _, cx| this.open_linked_paper(paper_id.clone(), cx))))
-                    })
-                    .when_some(action.zip(resource_id), |el, (action, resource_id)| {
-                        let operation = if action == PdfAction::Cancel { "cancel" } else { "start" };
-                        el.child(
-                            action_button(("paper-pdf-action", index), self.t(pdf_action_key(action)), pero_theme::ActionKind::Ghost, chrome, cx)
-                                .disabled(busy || (operation == "start" && running))
-                                .on_click(cx.listener(move |this, _, _, cx| this.operate_pdf(operation, resource_id.clone(), cx))),
-                        )
-                    }),
-            )
-            .when_some(error, |el, error| el.child(feedback(("paper-pdf-file-error", index), self.t("paper.pdf.failed"), error, pero_theme::FeedbackKind::Error, chrome)))
-            .when_some(warning, |el, warning| el.child(feedback(("paper-pdf-warning", index), warning, "", pero_theme::FeedbackKind::Warning, chrome)))
             .into_any_element()
     }
 
