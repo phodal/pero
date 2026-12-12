@@ -74,6 +74,35 @@ pub(crate) fn result_day(created_at: &str) -> Option<&str> {
     (bytes.len() == 10 && bytes[4] == b'-' && bytes[7] == b'-' && bytes.iter().enumerate().all(|(index, byte)| matches!(index, 4 | 7) || byte.is_ascii_digit())).then_some(day)
 }
 
+/// A result day reads as “Dec 12, 2026” or “2026年12月12日”. An impossible day stays undated.
+pub(crate) fn result_day_label(created_at: &str, chinese: bool) -> Option<String> {
+    let day = result_day(created_at)?;
+    let year: u16 = day[..4].parse().ok()?;
+    let month: u8 = day[5..7].parse().ok()?;
+    let date: u8 = day[8..10].parse().ok()?;
+    if !calendar_day(year, month, date) {
+        return None;
+    }
+    Some(if chinese {
+        format!("{year}年{month}月{date}日")
+    } else {
+        const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+        format!("{} {date}, {year}", MONTHS[usize::from(month - 1)])
+    })
+}
+
+fn calendar_day(year: u16, month: u8, day: u8) -> bool {
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let limit = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return false,
+    };
+    (1..=limit).contains(&day)
+}
+
 pub(crate) fn result_time(created_at: &str) -> Option<&str> {
     let time = created_at.get(11..16)?;
     let bytes = time.as_bytes();
@@ -248,6 +277,10 @@ mod tests {
         assert_eq!(paper_results(&rows, &paper_id).iter().map(|row| row.title.as_str()).collect::<Vec<_>>(), vec!["Still running", "Notes"]);
         assert!(paper_results(&rows, &other).is_empty());
         assert_eq!(result_day("2026-12-02T03:04:00Z"), Some("2026-12-02"));
+        assert_eq!(result_day_label("2026-12-02T03:04:00Z", false).as_deref(), Some("Dec 2, 2026"));
+        assert_eq!(result_day_label("2026-12-02", true).as_deref(), Some("2026年12月2日"));
+        assert!(result_day_label("2026-02-31", false).is_none());
+        assert!(result_day_label("2024-02-29", false).is_some());
         assert_eq!(result_time("2026-12-02T03:04:00Z"), Some("03:04"));
         assert!(result_day("2026-12-02").is_some());
         assert!(result_time("2026-12-02").is_none());

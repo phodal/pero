@@ -3,7 +3,7 @@ use gpui::{prelude::*, *};
 use gpui_kit::component::{input::{Input, InputState}, Sizable};
 use pero_theme::{action_button, empty_state, list_row, list_surface, search_field, segmented_option, segmented_track, ActionKind, Chrome, SPACE_12, SPACE_16, SPACE_8};
 
-use super::super::result_index::{paper_results, result_caption, result_groups, result_time, visible_results, ResultKind, ResultRow};
+use super::super::result_index::{paper_results, result_caption, result_day_label, result_groups, result_time, visible_results, ResultKind, ResultRow};
 use super::PaperWorkspace;
 
 pub(super) struct ResultDesk {
@@ -99,7 +99,7 @@ impl PaperWorkspace {
         for (day, rows) in result_groups(rows) {
             let start = offset;
             offset += rows.len();
-            let heading = day.map(str::to_string).unwrap_or_else(|| self.t("paper.results.undated").to_string());
+            let heading = day.and_then(|value| result_day_label(value, self.locale == "zh-CN")).unwrap_or_else(|| self.t("paper.results.undated").to_string());
             let surface = list_surface(chrome).children(rows.iter().enumerate().map(|(index, row)| {
                 let kind = row.kind;
                 let open_id = row.open_id.clone();
