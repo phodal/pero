@@ -113,7 +113,7 @@ pub(crate) struct PaperWorkspace {
     tab: WorkspaceTab,
     reading: Option<OpenPaper>,
     records_open: bool,
-    queued_ask: bool, return_results: bool, return_compare: bool, matrix_open: bool, favorites_open: bool,
+    queued_ask: bool, return_results: bool, return_compare: bool, matrix_open: bool, favorites_open: bool, hit_preview: bool,
     matrix_focus: Option<String>,
     load_generation: u64,
     read_generation: u64,
@@ -175,7 +175,7 @@ impl PaperWorkspace {
                     InputEvent::Change => {
                         let current = input.read(cx).value().trim().to_string();
                         if this.hits.as_ref().is_some_and(|hits| hits.query != current) {
-                            this.hits = None;
+                            this.hits = None; this.hit_preview = false;
                             this.search_error = None;
                             this.search_detail = None;
                         }
@@ -242,7 +242,7 @@ impl PaperWorkspace {
             ask_paper: None,
             ask_clear: false,
             tab: WorkspaceTab::Library,
-            reading: None, records_open: false, queued_ask: false, return_results: false, return_compare: false, matrix_open: false, favorites_open: false, matrix_focus: None,
+            reading: None, records_open: false, queued_ask: false, return_results: false, return_compare: false, matrix_open: false, favorites_open: false, hit_preview: false, matrix_focus: None,
             load_generation: 0,
             read_generation: 0,
             query,
@@ -385,7 +385,7 @@ impl PaperWorkspace {
 
     fn open_passage(&mut self, hit: PassageHit, cx: &mut Context<Self>) {
         let id = hit.paper_id.clone();
-        self.open_saved_paper(id, cx);
+        self.open_saved_paper(id.clone(), cx); self.hit_preview = self.reading.as_ref().is_some_and(|reading| reading.id == id);
         if let Some(reading) = self.reading.as_mut() {
             if let Some(page) = hit.page {
                 reading.pdf_page = page;
@@ -398,7 +398,7 @@ impl PaperWorkspace {
         let Some(path) = paper_api_path(&id) else {
             return;
         };
-        self.shelf = open_paper(&self.shelf, &id); pdf_text::keep_shelf(&self.shelf); self.highlight_note = None; self.fisher_busy = false; self.fisher_annotation = None; self.fisher_status = None; self.fisher_error = None; self.reset_fisher_form(); self.reset_pcgym(); self.tex_note = None; self.tex_log = None; self.tex_failed = false; self.copied_figure = None; self.saved_figure = None; self.evidence_choices.clear(); self.evidence_total = 0; self.evidence_note = None; self.figure.clear(); self.queued_ask = false;
+        self.shelf = open_paper(&self.shelf, &id); pdf_text::keep_shelf(&self.shelf); self.highlight_note = None; self.fisher_busy = false; self.fisher_annotation = None; self.fisher_status = None; self.fisher_error = None; self.reset_fisher_form(); self.reset_pcgym(); self.tex_note = None; self.tex_log = None; self.tex_failed = false; self.copied_figure = None; self.saved_figure = None; self.evidence_choices.clear(); self.evidence_total = 0; self.evidence_note = None; self.figure.clear(); self.queued_ask = false; self.hit_preview = false;
         self.bundle = None;
         if self.reading.is_none() { self.return_compare = self.comparing; self.return_results = !self.comparing && self.tab == WorkspaceTab::Results; }
         if !self.return_results { self.tab = WorkspaceTab::Library; }
@@ -456,7 +456,7 @@ impl PaperWorkspace {
 
     fn select_tab(&mut self, tab: WorkspaceTab, cx: &mut Context<Self>) {
         self.tab = tab;
-        self.reading = None; self.records_open = false; self.queued_ask = false; self.return_results = false; self.return_compare = false;
+        self.reading = None; self.records_open = false; self.queued_ask = false; self.return_results = false; self.return_compare = false; self.hit_preview = false;
         self.record = None;
         self.comparing = false;
         self.bundle = None;
@@ -687,7 +687,7 @@ impl PaperWorkspace {
 
     fn body(&self, wide: bool, beside: bool, cx: &mut Context<Self>) -> AnyElement {
         if let Some(reading) = &self.reading {
-            return self.reading_body(reading, cx);
+            return self.reading_with_hits(reading, beside, cx);
         }
         if self.record.is_some() {
             return self.record_body(cx);

@@ -73,7 +73,7 @@ impl PaperWorkspace {
                                 hit.title.clone(),
                                 (!trailing.is_empty()).then(|| SharedString::from(trailing)),
                                 None,
-                                false,
+                                self.reading.as_ref().and_then(|reading| reading.passage.as_ref()).is_some_and(|passage| passage.id == hit.id),
                                 None,
                                 chrome,
                             )
@@ -119,5 +119,24 @@ impl PaperWorkspace {
                     .child(self.t("paper.search.scope")),
             )
             .into_any_element()
+    }
+
+    pub(super) fn reading_with_hits(&self, reading: &super::OpenPaper, beside: bool, cx: &mut Context<Self>) -> AnyElement {
+        let reader = self.reading_body(reading, cx);
+        if !self.hit_preview || self.hits.is_none() {
+            return reader;
+        }
+        let hits = div()
+            .id("paper-search-preview")
+            .flex()
+            .flex_col()
+            .min_h_0()
+            .min_w_0()
+            .overflow_hidden()
+            .when(beside, |el| el.w(px(360.)).flex_shrink_0().h_full())
+            .when(!beside, |el| el.flex_shrink_0().max_h(px(320.)))
+            .child(self.search_bar(cx))
+            .child(self.hit_list(cx));
+        div().id("paper-hit-preview").flex().flex_1().min_h_0().when(beside, |el| el.flex_row()).when(!beside, |el| el.flex_col()).child(hits).child(reader).into_any_element()
     }
 }
