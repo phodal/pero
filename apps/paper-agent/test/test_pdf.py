@@ -205,6 +205,24 @@ class PdfTest(unittest.TestCase):
             files.render_page(content, 3)
         with self.assertRaises(Invalid):
             files.render_page(content, True)
+        text = files.pages(content)[0].text
+        geometry = files.text_geometry(content, 1)
+        covered = ''
+        previous = -1
+        for item in geometry['chars']:
+            self.assertGreater(item['end'], item['start'])
+            self.assertGreater(item['start'], previous)
+            previous = item['start']
+            self.assertGreater(item['width'], 0)
+            self.assertGreater(item['height'], 0)
+            self.assertLessEqual(item['x'] + item['width'], 1)
+            self.assertLessEqual(item['y'] + item['height'], 1)
+            covered += text[item['start']:item['end']]
+        self.assertIn('Exact', covered)
+        self.assertIn('evidence', covered)
+        self.assertEqual(files.text_geometry(image_pdf_fixture(), 1)['chars'], [])
+        with self.assertRaises(Invalid):
+            files.text_geometry(content, 3)
         with tempfile.TemporaryDirectory() as root:
             store = ResearchStore(root)
             store.save_paper(paper); store.save_pdf(doc, content); store.save_annotation(figure, crop)

@@ -103,6 +103,49 @@ class PdfFiles:
             raise Invalid('Rendered PDF page exceeds 4 MiB', 413)
         return png
 
+    def text_geometry(self, data, page_number):
+        """Glyph boxes in the same top-left page space as a rendered page image."""
+        if type(page_number) is not int or not 1 <= page_number <= 500:
+            raise Invalid('Page is outside this PDF')
+        pdfium = self._engine()
+        try:
+            with PDFIUM_LOCK, closing(pdfium.PdfDocument(data)) as pdf:
+                if page_number > len(pdf):
+                    raise Invalid('Page is outside this PDF')
+                with closing(pdf[page_number - 1]) as page:
+                    page.set_rotation(0)
+                    page_width, page_height = page.get_width(), page.get_height()
+                    if page_width <= 0 or page_height <= 0:
+                        raise Invalid('PDF page has no drawable size', 422)
+                    with closing(page.get_textpage()) as textpage:
+                        full = textpage.get_text_range()
+                        if len(full) > 120000:
+                            raise Invalid('PDF page text exceeds 120,000 characters')
+                        offset, chars = 0, []
+                        for index in range(textpage.count_chars()):
+                            piece = textpage.get_text_range(index, 1) or ''
+                            if full[offset:offset + len(piece)] != piece:
+                                raise Invalid('PDF text positions do not match the extracted page', 409)
+                            left, bottom, right, top = textpage.get_charbox(index)
+                            offset += len(piece)
+                            box_width, box_height = right - left, top - bottom
+                            if not piece or box_width <= 0 or box_height <= 0:
+                                continue
+                            x = min(max(left / page_width, 0), 1)
+                            y = min(max(1 - top / page_height, 0), 1)
+                            width = min(max(right / page_width, 0), 1) - x
+                            height = min(max(1 - bottom / page_height, 0), 1) - y
+                            if width <= 0 or height <= 0:
+                                continue
+                            chars.append(dict(start=offset - len(piece), end=offset, x=x, y=y, width=width, height=height))
+                            if len(chars) > 8000:
+                                raise Invalid('PDF page has too many text positions', 413)
+                        if offset != len(full):
+                            raise Invalid('PDF text positions do not match the extracted page', 409)
+                        return dict(chars=chars)
+        except pdfium.PdfiumError as error:
+            raise Invalid('Cannot read this PDF. It may be encrypted or damaged.', 422) from error
+
     def locate_anchor(self, data, document, value):
         return self.locate_anchors(data, document, value.get('fileDigest'), value.get('page'),
                                    [(value.get('start'), value.get('end'))])[0]

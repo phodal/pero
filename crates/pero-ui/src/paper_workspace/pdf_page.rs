@@ -5,6 +5,10 @@ pub(crate) fn pdf_page_image_path(id: &str, page: u32) -> Option<String> {
     (super::model::is_identity(id) && page >= 1).then(|| format!("/api/pdf/{id}/pages/{page}"))
 }
 
+pub(crate) fn pdf_page_text_path(id: &str, page: u32) -> Option<String> {
+    (super::model::is_identity(id) && page >= 1).then(|| format!("/api/pdf/{id}/pages/{page}/text"))
+}
+
 pub(crate) fn tex_page_image_path(id: &str, page: u32) -> Option<String> {
     (super::model::is_identity(id) && page >= 1).then(|| format!("/api/tex-previews/{id}/pages/{page}"))
 }
@@ -26,6 +30,8 @@ mod tests {
     fn page_image_path_uses_the_pdf_page() {
         let id = "ab".repeat(32);
         assert_eq!(pdf_page_image_path(&id, 2).as_deref(), Some(format!("/api/pdf/{id}/pages/2").as_str()));
+        assert_eq!(pdf_page_text_path(&id, 2).as_deref(), Some(format!("/api/pdf/{id}/pages/2/text").as_str()));
+        assert!(pdf_page_text_path(&id, 0).is_none());
         assert_eq!(tex_page_image_path(&id, 2).as_deref(), Some(format!("/api/tex-previews/{id}/pages/2").as_str()));
         assert!(pdf_page_image_path(&id, 0).is_none());
         assert!(tex_page_image_path("short", 1).is_none());

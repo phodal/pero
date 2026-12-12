@@ -281,7 +281,7 @@ impl PaperWorkspace {
     }
 
 fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
-    reading.passage.as_ref().filter(|hit| hit.paper_id == reading.id && hit.page == Some(page)).and_then(|hit| hit.start.zip(hit.end)).or(reading.focus_span.filter(|span| span.0 == page).map(|span| (span.1, span.2)))
+    reading.focus_span.filter(|span| span.0 == page && span.2 > span.1).map(|span| (span.1, span.2)).or(reading.passage.as_ref().filter(|hit| hit.paper_id == reading.id && hit.page == Some(page)).and_then(|hit| hit.start.zip(hit.end)))
 }
 
     fn load_numeric(&mut self, id: String, cx: &mut Context<Self>) {
@@ -518,6 +518,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
                 reading.pdf_page = page;
             }
             self.highlight_note = None;
+            self.clear_page_marks();
             self.copied_figure = None;
             self.saved_figure = None;
             self.interrupt_values();

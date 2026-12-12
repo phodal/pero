@@ -3,6 +3,7 @@
 //! native panel renders.
 mod html_prepare;
 mod pdf_page;
+mod pdf_select;
 mod matrix_correction;
 mod numeric_entry;
 mod matrix_grid;

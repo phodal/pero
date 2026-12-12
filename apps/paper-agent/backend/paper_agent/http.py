@@ -231,6 +231,9 @@ def handler(store, secret, literature=None, now=utc_now, pdf_files=None, thumbna
                     pdf_page = re.fullmatch(r'/api/pdf/([a-f0-9]{64})/pages/([1-9]\d{0,3})', path)
                     if pdf_page:
                         return self.binary(200, pdf_files.render_page(store.pdf_bytes(store.pdf(pdf_page[1])), int(pdf_page[2])), 'image/png')
+                    pdf_text = re.fullmatch(r'/api/pdf/([a-f0-9]{64})/pages/([1-9]\d{0,3})/text', path)
+                    if pdf_text:
+                        return self.reply(200, pdf_files.text_geometry(store.pdf_bytes(store.pdf(pdf_text[1])), int(pdf_text[2])))
                     image_match = re.fullmatch(r'/api/annotations/([a-f0-9]{64})/image', path)
                     if image_match:
                         return self.binary(200, store.annotation_image(image_match[1]), 'image/png')
