@@ -1,5 +1,5 @@
 //! Public literature search on the Discover tab.
-use super::super::model::{author_line, discover_request, discovery_path, discovery_read_request, grouped_count, hit_links, is_identity, discovery_hold_notice, discovery_library_notice, literature_first_search, literature_request, literature_sources, literature_status, literature_warning_key, open_link, parse_discover_result, parse_discovery, parse_literature, parse_paper, publication_day, read_paper_request, save_found_request, saved_hit, shown_hits, source_name, thumbnail_ids, DiscoverResult, DiscoveryBatchView, DiscoveryChoice, DiscoveryWork, HitLinkKind, LiteratureOrder, LiteratureSearch, OpenDiscovery, PaperLink, SourceName, WorkspaceTab};
+use super::super::model::{add_failure, author_line, discover_request, discovery_path, discovery_read_request, grouped_count, hit_links, is_identity, discovery_hold_notice, discovery_library_notice, literature_first_search, literature_request, literature_sources, literature_status, literature_warning_key, open_link, parse_discover_result, parse_discovery, parse_literature, parse_paper, publication_day, read_paper_request, save_found_request, saved_hit, shown_hits, source_name, thumbnail_ids, DiscoverResult, DiscoveryBatchView, DiscoveryChoice, DiscoveryWork, HitLinkKind, LiteratureOrder, LiteratureSearch, OpenDiscovery, PaperLink, SourceName, WorkspaceTab};
 use super::PaperWorkspace;
 use gpui_kit::{component::{input::Input, *}, prelude::*, *};
 use pero_theme::{
@@ -61,6 +61,7 @@ impl PaperWorkspace {
         let chrome = Chrome::from_app(cx);
         let query = self.found_query.read(cx).value().to_string();
         let read_key = format!("read:{}", query.trim());
+        let read_error = add_failure(self.add_error.as_ref(), &read_key).map(str::to_string);
         let reading = self.adding.as_deref() == Some(read_key.as_str());
         let mut choices = vec![None];
         choices.extend(literature_sources().iter().copied().map(Some));
@@ -123,6 +124,7 @@ impl PaperWorkspace {
                     .whitespace_normal()
                     .child(self.t("paper.literature.public")),
             )
+            .when_some(read_error, |row, message| row.child(feedback("paper-literature-read-error", message, "", pero_theme::FeedbackKind::Error, chrome)))
             .into_any_element()
     }
 
@@ -240,6 +242,7 @@ impl PaperWorkspace {
         let preview: String = hit.abstract_text.chars().take(500).collect();
         let links = hit_links(hit);
         let detail_key = key.clone();
+        let failed = add_failure(self.add_error.as_ref(), &key).map(str::to_string);
         let details = open.then(|| self.literature_details_body(index, hit, cx));
         let chrome = Chrome::from_app(cx);
         div()
@@ -251,7 +254,7 @@ impl PaperWorkspace {
             .when_some(citations, |row, citations| row.child(div().px(chrome.geo(SPACE_12)).text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(citations)))
             .when_some(votes, |row, votes| row.child(div().px(chrome.geo(SPACE_12)).text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(votes)))
             .when_some(stars, |row, stars| row.child(div().px(chrome.geo(SPACE_12)).text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(stars)))
-            .when(!preview.is_empty(), |row| row.child(div().px(chrome.geo(SPACE_12)).pb(chrome.geo(SPACE_8)).whitespace_normal().text_color(chrome.palette.text_muted).child(preview)))
+            .when(!preview.is_empty(), |row| row.child(div().px(chrome.geo(SPACE_12)).pb(chrome.geo(SPACE_8)).whitespace_normal().text_color(chrome.palette.text_muted).child(preview))).when_some(failed, |row, message| row.child(feedback(("paper-found-add-error", index), message, "", pero_theme::FeedbackKind::Error, chrome)))
             .when(!links.is_empty() || !hit.alternatives.is_empty() || hit.abstract_text.chars().count() > 500, |row| row.child(action_button(("paper-found-details", index), self.t("paper.literature.details"), if open { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx).on_click(cx.listener(move |this, _, _, cx| {
                 this.literature_details = (this.literature_details.as_deref() != Some(detail_key.as_str())).then(|| detail_key.clone());
                 cx.notify();
@@ -388,6 +391,7 @@ impl PaperWorkspace {
         self.literature_busy = true;
         self.literature_error = None;
         self.discovery_notice = None;
+        self.add_error = None;
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx
@@ -552,6 +556,7 @@ impl PaperWorkspace {
         self.literature_busy = true;
         self.literature_error = None;
         self.discovery_notice = None;
+        self.add_error = None;
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx
@@ -896,6 +901,7 @@ impl PaperWorkspace {
         self.literature_busy = true;
         self.literature_error = None;
         self.discovery_notice = None;
+        self.add_error = None;
         self.literature_generation += 1;
         let generation = self.literature_generation;
         let apps = crate::native::apps();
@@ -939,12 +945,7 @@ impl PaperWorkspace {
         }
         let body = match save_found_request(&source, &id) {
             Ok(body) => body,
-            Err(key) => {
-                let message = self.t(key).to_string();
-                self.literature_error = Some(message);
-                cx.notify();
-                return;
-            }
+            Err(key) => { self.add_error = Some((format!("{source}:{id}"), self.t(key).to_string())); cx.notify(); return; }
         };
         self.save_literature_paper(body, format!("{source}:{id}"), cx);
     }
@@ -956,17 +957,14 @@ impl PaperWorkspace {
         let query = self.found_query.read(cx).value().to_string();
         let body = match read_paper_request(&query, self.literature_source) {
             Ok(body) => body,
-            Err(key) => {
-                self.literature_error = Some(self.t(key).to_string());
-                cx.notify();
-                return;
-            }
+            Err(key) => { self.add_error = Some((format!("read:{}", query.trim()), self.t(key).to_string())); cx.notify(); return; }
         };
         self.save_literature_paper(body, format!("read:{}", query.trim()), cx);
     }
 
     fn save_literature_paper(&mut self, body: Vec<u8>, token: String, cx: &mut Context<Self>) {
-        self.adding = Some(token);
+        self.adding = Some(token.clone());
+        self.add_error = None;
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx
@@ -985,10 +983,7 @@ impl PaperWorkspace {
                         this.refresh(cx);
                         this.open_saved_paper(id, cx);
                     }
-                    Err(error) => {
-                        this.literature_error = Some(error);
-                        cx.notify();
-                    }
+                    Err(error) => { this.add_error = Some((token, error)); cx.notify(); }
                 }
             });
         })

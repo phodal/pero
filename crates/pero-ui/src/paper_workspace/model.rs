@@ -3487,6 +3487,11 @@ pub(crate) fn saved_hit(papers: &[PaperRecord], hit: &LiteratureHit) -> Option<S
     papers.iter().find(|paper| (paper.source == hit.source && !paper.source_id.is_empty() && paper.source_id == hit.id) || (!hit.url.is_empty() && paper.url == hit.url)).map(|paper| paper.id.clone())
 }
 
+/// An add failure belongs to that paper. It is not a failed search.
+pub(crate) fn add_failure<'a>(error: Option<&'a (String, String)>, token: &str) -> Option<&'a str> {
+    error.and_then(|(key, message)| (key == token).then_some(message.as_str()))
+}
+
 fn literature_hit(value: &Value) -> Option<LiteratureHit> {
     let source = value.get("source").and_then(Value::as_str).filter(|source| LITERATURE_SOURCES.contains(source))?;
     let id = value.get("id").and_then(Value::as_str).map(str::trim).filter(|id| !id.is_empty() && id.len() <= 250)?;
@@ -5813,6 +5818,9 @@ mod tests {
         assert_eq!(discovery_hold_notice(false, true, false), None);
         assert_eq!(discovery_library_notice(true, true), Some("paper.discover.library_failed"));
         assert_eq!(discovery_library_notice(false, true), None);
+        let missed = ("openalex:W1".to_string(), "missing".to_string());
+        assert_eq!(add_failure(Some(&missed), "openalex:W1"), Some("missing"));
+        assert_eq!(add_failure(Some(&missed), "read:W1"), None);
         assert_eq!(found.items[0].alternatives[0].url, "https://example.invalid/alt");
         assert!(!found.items[1].full_text);
         assert_eq!(shown_hits(&found.items, LiteratureOrder::Title, false).iter().map(|hit| hit.title.as_str()).collect::<Vec<_>>(), vec!["Attention", "beta"]);
