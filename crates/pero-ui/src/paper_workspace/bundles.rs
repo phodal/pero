@@ -975,6 +975,7 @@ fn source_action_key(action: PdfAction) -> &'static str {
     match action {
         PdfAction::Start => "paper.texsource.start",
         PdfAction::Retry => "paper.texsource.retry",
+        PdfAction::RetryRestore => "paper.texsource.retry_restore",
         PdfAction::Restore => "paper.texsource.restore",
         PdfAction::Cancel => "paper.texsource.cancel",
     }
@@ -984,6 +985,7 @@ fn pdf_action_key(action: PdfAction) -> &'static str {
     match action {
         PdfAction::Start => "paper.pdf.start",
         PdfAction::Retry => "paper.pdf.retry",
+        PdfAction::RetryRestore => "paper.pdf.retry_restore",
         PdfAction::Restore => "paper.pdf.restore",
         PdfAction::Cancel => "paper.pdf.cancel",
     }

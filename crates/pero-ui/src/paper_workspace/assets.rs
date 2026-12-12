@@ -199,6 +199,7 @@ fn asset_action_key(action: PdfAction) -> &'static str {
     match action {
         PdfAction::Start => "paper.asset.start",
         PdfAction::Retry => "paper.asset.retry",
+        PdfAction::RetryRestore => "paper.asset.retry",
         PdfAction::Cancel => "paper.asset.cancel",
         PdfAction::Restore => "paper.asset.retry",
     }

@@ -198,6 +198,7 @@ pub(crate) enum PdfJobStatus {
 pub(crate) enum PdfAction {
     Start,
     Retry,
+    RetryRestore,
     Restore,
     Cancel,
 }
@@ -2598,7 +2599,9 @@ pub(crate) fn pdf_action(download: &PdfDownload) -> Option<PdfAction> {
     if download.status != PdfJobStatus::Completed || missing {
         return Some(if download.status == PdfJobStatus::Unavailable || missing {
             PdfAction::Restore
-        } else if download.has_receipt || download.status != PdfJobStatus::NotStarted {
+        } else if download.has_receipt {
+            PdfAction::RetryRestore
+        } else if download.status != PdfJobStatus::NotStarted {
             PdfAction::Retry
         } else {
             PdfAction::Start
@@ -2686,7 +2689,7 @@ pub(crate) fn source_action(download: &SourceDownload) -> Option<PdfAction> {
         return Some(if download.status == SourceJobStatus::Unavailable || (terminal && !download.local_available) {
             PdfAction::Restore
         } else if download.has_receipt {
-            PdfAction::Retry
+            PdfAction::RetryRestore
         } else if download.status == SourceJobStatus::NotStarted {
             PdfAction::Start
         } else {
@@ -6008,8 +6011,12 @@ mod tests {
         assert_eq!(pdf_status_key(&missing), "paper.pdf.unavailable");
         assert_eq!(pdf_action(&missing), Some(PdfAction::Restore));
         assert!(!pdf_can_open(&missing));
-        let fresh = PdfDownload { status: PdfJobStatus::NotStarted, has_receipt: false, paper_id: String::new(), local_available: None, ..saved };
+        let fresh = PdfDownload { status: PdfJobStatus::NotStarted, has_receipt: false, paper_id: String::new(), local_available: None, ..saved.clone() };
         assert_eq!(pdf_action(&fresh), Some(PdfAction::Start));
+        let kept = PdfDownload { status: PdfJobStatus::Failed, ..saved.clone() };
+        assert_eq!(pdf_action(&kept), Some(PdfAction::RetryRestore));
+        let dropped = PdfDownload { status: PdfJobStatus::Failed, has_receipt: false, ..saved };
+        assert_eq!(pdf_action(&dropped), Some(PdfAction::Retry));
         assert!(parse_pdf_download(br#"{"resourceId":"ab","status":"done"}"#).is_err());
         assert!(pdf_download_request("status", &id, &id).is_some());
         assert!(pdf_download_request("delete", &id, &id).is_none());
@@ -6036,6 +6043,10 @@ mod tests {
         let missing_source = SourceDownload { local_available: false, ..source.clone() };
         assert_eq!(source_status_key(&missing_source), "paper.texsource.unavailable");
         assert_eq!(source_action(&missing_source), Some(PdfAction::Restore));
+        let kept_source = SourceDownload { status: SourceJobStatus::Failed, ..source.clone() };
+        assert_eq!(source_action(&kept_source), Some(PdfAction::RetryRestore));
+        let dropped_source = SourceDownload { status: SourceJobStatus::Failed, has_receipt: false, ..source.clone() };
+        assert_eq!(source_action(&dropped_source), Some(PdfAction::Retry));
         let parsing = SourceDownload { status: SourceJobStatus::Running, parsing: true, has_receipt: false, ..source.clone() };
         assert_eq!(source_status_key(&parsing), "paper.texsource.parsing");
         assert_eq!(source_action(&parsing), Some(PdfAction::Cancel));
