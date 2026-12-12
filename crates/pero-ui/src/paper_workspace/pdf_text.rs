@@ -1,5 +1,6 @@
 //! Saved PDF page text for the reader.
 use super::super::model::{added_when, annotation_image_path, context_request, decode_shelf, discuss_selection, encode_shelf, figure_download_name, focus_saved_text, highlight_locate_request, highlight_request, hit_caption, needs_full_text, numeric_classification_key, numeric_extract_request, numeric_freeze_request, numeric_issue_key, numeric_path, numeric_report_path, numeric_status_key, open_link, outline_section, page_context_request, parse_context_id, parse_highlight_regions, parse_numeric_report, parse_numeric_snapshot, parse_paper, parse_pdf, parse_png, passage_marks, pdf_path, quote_focus, reading_question, save_found_request, saved_text_outline, AddedWhen, CompareDraft, NumericReport, NumericSnapshot, PaperLink, PaperRecord, PassageHit, PdfText, Shelf};
+use super::super::pdf_page::{page_zoom, PAGE_FIT};
 use super::{prose, PaperWorkspace};
 use chrono::Datelike;
 use gpui_kit::{component::*, prelude::*, *};
@@ -511,6 +512,18 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
             .into_any_element()
     }
 
+    fn step_pdf_zoom(&mut self, toward: i8, cx: &mut Context<Self>) {
+        let Some(reading) = self.reading.as_mut() else { return };
+        reading.pdf_zoom = page_zoom(reading.pdf_zoom, toward);
+        cx.notify();
+    }
+
+    fn fit_pdf_zoom(&mut self, cx: &mut Context<Self>) {
+        let Some(reading) = self.reading.as_mut() else { return };
+        reading.pdf_zoom = PAGE_FIT;
+        cx.notify();
+    }
+
     pub(super) fn show_pdf_page(&mut self, page: u32, cx: &mut Context<Self>) {
         let count = self.reading.as_ref().and_then(|reading| reading.pdf.as_ref()).map(|pdf| pdf.pages.len()).unwrap_or(0);
         if page >= 1 && usize::try_from(page).unwrap_or(0) <= count {
@@ -738,7 +751,8 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
         let current = page.clamp(1, count.max(1));
         let previewing = self.reading.as_ref().is_some_and(|reading| reading.tex_preview);
         let navigable = previewing && self.reading.as_ref().and_then(|reading| reading.tex.as_ref()).is_some_and(|tex| tex.navigable);
-        let page_image = self.page_canvas(previewing, navigable, pdf.id.clone(), current, cx);
+        let zoom = self.reading.as_ref().map(|reading| reading.pdf_zoom).unwrap_or(PAGE_FIT);
+        let page_image = self.page_canvas(previewing, navigable, pdf.id.clone(), current, zoom, cx);
         let chrome = Chrome::from_app(cx);
         let text = pdf.pages.iter().find(|item| item.number == current).map(|item| item.text.clone()).unwrap_or_default();
         let previous = current.saturating_sub(1).max(1);
@@ -809,6 +823,20 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
                         action_button("paper-pdf-next", self.t("paper.pdf.next"), ActionKind::Ghost, chrome, cx)
                             .disabled(current >= count)
                             .on_click(cx.listener(move |this, _, _, cx| this.show_pdf_page(next, cx))),
+                    )
+                    .child(
+                        action_button("paper-pdf-zoom-out", self.t("paper.pdf.zoom_out"), ActionKind::Ghost, chrome, cx)
+                            .disabled(page_zoom(zoom, -1) == zoom)
+                            .on_click(cx.listener(|this, _, _, cx| this.step_pdf_zoom(-1, cx))),
+                    )
+                    .child(
+                        action_button("paper-pdf-zoom", self.t("paper.pdf.zoom_level").replace("{n}", &zoom.to_string()), ActionKind::Ghost, chrome, cx)
+                            .on_click(cx.listener(|this, _, _, cx| this.fit_pdf_zoom(cx))),
+                    )
+                    .child(
+                        action_button("paper-pdf-zoom-in", self.t("paper.pdf.zoom_in"), ActionKind::Ghost, chrome, cx)
+                            .disabled(page_zoom(zoom, 1) == zoom)
+                            .on_click(cx.listener(|this, _, _, cx| this.step_pdf_zoom(1, cx))),
                     )
                     .when(can_discuss_page, |el| el.child(action_button("paper-pdf-discuss-page", self.t("paper.pdf.discuss_page"), ActionKind::Ghost, chrome, cx).disabled(self.highlight_busy).on_click(cx.listener(|this, _, _, cx| this.discuss_page(cx))))),
             )

@@ -6,7 +6,7 @@ use gpui_kit::{prelude::*, *};
 use pero_theme::{Chrome, SPACE_8, TYPE_CAPTION};
 
 use super::super::model::parse_png;
-use super::super::pdf_page::{pdf_page_image_path, pdf_page_text_path, png_size, tex_page_image_path};
+use super::super::pdf_page::{page_extent, pdf_page_image_path, pdf_page_text_path, png_size, tex_page_image_path};
 use super::super::pdf_select::{parse_page_glyphs, selection_range, GlyphBox};
 use super::PaperWorkspace;
 
@@ -148,15 +148,14 @@ impl PaperWorkspace {
         cx.notify();
     }
 
-    pub(super) fn page_canvas(&self, previewing: bool, navigable: bool, page_id: String, page: u32, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn page_canvas(&self, previewing: bool, navigable: bool, page_id: String, page: u32, zoom: u16, cx: &mut Context<Self>) -> Option<AnyElement> {
         let key = format!("{}:{page_id}:{page}", if previewing { "tex" } else { "pdf" });
         if self.page_image.key != key {
             return None;
         }
         let bytes = self.page_image.bytes.clone()?;
         let (width, height) = png_size(&bytes)?;
-        let shown = 640.0_f32;
-        let shown_height = shown * (height as f32) / (width as f32);
+        let (shown, shown_height) = page_extent(zoom, width, height)?;
         let bounds = self.page_image.bounds.clone();
         let marks = self.page_image.marks.clone();
         let probe = canvas(
@@ -207,9 +206,12 @@ impl PaperWorkspace {
         }
         Some(
             div()
+                .id(("paper-pdf-frame", page as usize))
                 .flex()
                 .flex_col()
                 .gap(chrome.geo(SPACE_8))
+                .w_full()
+                .overflow_x_scroll()
                 .child(
                     div()
                         .id(("paper-pdf-hit", page as usize))
