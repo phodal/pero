@@ -196,6 +196,33 @@ class PdfTest(unittest.TestCase):
         with Image.open(io.BytesIO(crop)) as image:
             self.assertEqual(image.size, (400, 600))
             self.assertLess(sum(abs(a - b) for a, b in zip(image.getpixel((200, 300))[:3], (51, 128, 153))), 4)
+        rendered = files.render_page(content, 1)
+        self.assertTrue(rendered.startswith(b'\x89PNG\r\n\x1a\n'))
+        self.assertLessEqual(len(rendered), 4 * 1024 * 1024)
+        with Image.open(io.BytesIO(rendered)) as image:
+            self.assertEqual(image.size, (800, 1200))
+        with self.assertRaises(Invalid):
+            files.render_page(content, 3)
+        with self.assertRaises(Invalid):
+            files.render_page(content, True)
+        text = files.pages(content)[0].text
+        geometry = files.text_geometry(content, 1)
+        covered = ''
+        previous = -1
+        for item in geometry['chars']:
+            self.assertGreater(item['end'], item['start'])
+            self.assertGreater(item['start'], previous)
+            previous = item['start']
+            self.assertGreater(item['width'], 0)
+            self.assertGreater(item['height'], 0)
+            self.assertLessEqual(item['x'] + item['width'], 1)
+            self.assertLessEqual(item['y'] + item['height'], 1)
+            covered += text[item['start']:item['end']]
+        self.assertIn('Exact', covered)
+        self.assertIn('evidence', covered)
+        self.assertEqual(files.text_geometry(image_pdf_fixture(), 1)['chars'], [])
+        with self.assertRaises(Invalid):
+            files.text_geometry(content, 3)
         with tempfile.TemporaryDirectory() as root:
             store = ResearchStore(root)
             store.save_paper(paper); store.save_pdf(doc, content); store.save_annotation(figure, crop)

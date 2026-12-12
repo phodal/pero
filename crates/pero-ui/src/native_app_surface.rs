@@ -32,6 +32,7 @@ fn ease_in_out(t: f32) -> f32 {
 
 pub(crate) struct NativeAppPage {
     view: Option<Entity<WebView>>,
+    paper: Option<Entity<crate::paper_workspace::PaperWorkspace>>,
     pub(crate) error: Option<String>,
     ready: bool,
     pub(crate) window_modal: bool,
@@ -43,6 +44,9 @@ pub(crate) struct NativeAppPage {
     canvas_owner: bool,
     pub(crate) panel_size: Size<Pixels>,
     docling_live: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    #[allow(dead_code)]
+    paper_chat: Option<Subscription>,
+    _paper_link: Option<Subscription>,
 }
 pub(crate) struct NativeAppMessage(pub Value);
 impl EventEmitter<NativeAppMessage> for NativeAppPage {}
@@ -78,6 +82,9 @@ impl NativeAppPage {
     }
 
     pub(crate) fn new(name: String, entry: String, frame_origins: Vec<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        if name == "paper-agent" {
+            return Self::paper_workspace(window, cx);
+        }
         let (sender, receiver) = async_channel::unbounded();
         let loads = sender.clone();
         let links = sender.clone();
@@ -203,6 +210,7 @@ impl NativeAppPage {
         Self {
             shortcuts: pero_contracts::shortcuts::ShortcutMenu {entries:vec![]},
             view,
+            paper: None,
             error,
             ready: false,
             window_modal: false,
@@ -213,8 +221,49 @@ impl NativeAppPage {
             canvas_owner: name == "notebook",
             panel_size: Size::default(),
             docling_live,
+            paper_chat: None,
+            _paper_link: None,
         }
     }
+
+    fn paper_workspace(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let paper = cx.new(|cx| crate::paper_workspace::PaperWorkspace::open(window, cx));
+        let paper_chat = cx.subscribe(&paper, |_, _, event: &crate::paper_workspace::CompareDraft, cx| {
+            let mut options = json!({"message": event.message, "mode": "replace"});
+            if let Some(selection) = &event.selection {
+                if event.revision >= 1 {
+                    options["attachments"] = json!([{ "type": "app-object", "objectId": "paper-agent", "revision": event.revision, "selection": selection }]);
+                }
+            }
+            cx.emit(NativeAppMessage(json!({
+                "type": "pero:app:chat",
+                "id": "paper-compare",
+                "options": options
+            })));
+        });
+        Self {
+            shortcuts: pero_contracts::shortcuts::ShortcutMenu { entries: vec![] },
+            view: None,
+            paper: Some(paper.clone()),
+            error: None,
+            ready: true,
+            window_modal: false,
+            opening: Opening::Open,
+            location: None,
+            context: Value::Null,
+            pending: Default::default(),
+            canvas_owner: false,
+            panel_size: Size::default(),
+            docling_live: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            paper_chat: Some(paper_chat),
+            _paper_link: Some(cx.subscribe(&paper, |_, _, event: &crate::paper_workspace::PaperLink, cx| {
+                if crate::paper_workspace::open_link(&event.url) {
+                    cx.emit(NativeAppMessage(json!({"type": "link", "url": event.url})));
+                }
+            })),
+        }
+    }
+
     /// `pero:app:ready` means the App SDK is mounted. The cover fades, then the
     /// native page is shown. Reduced motion skips the fade.
     fn dismiss_opening(&mut self, cx: &mut Context<Self>) {
@@ -251,7 +300,11 @@ impl NativeAppPage {
         .inset_0()
         .bg(chrome.palette.bg)
     }
-    pub fn navigate(&mut self, location:String, cx:&App) {
+    pub fn navigate(&mut self, location: String, cx: &mut Context<Self>) {
+        if let Some(paper) = &self.paper {
+            paper.update(cx, |paper, cx| paper.open_location(&location, cx));
+            return;
+        }
         if self.ready {self.send(json!({"type":"pero:app:location","location":location}),cx);}
         else {self.location=Some(location);}
     }
@@ -287,6 +340,10 @@ impl NativeAppPage {
             false
         }
     }
+    fn paper_entity(&self) -> Option<Entity<crate::paper_workspace::PaperWorkspace>> {
+        self.paper.clone()
+    }
+
     pub fn send(&self, message: Value, cx: &App) {
         if let Some(view) = &self.view {
             let _ = view
@@ -315,6 +372,12 @@ impl NativeAppPage {
                 });
             }
             self.context = context;
+            if let Some(paper) = &self.paper {
+                if let Some(locale) = self.context["locale"].as_str() {
+                    let locale = locale.to_string();
+                    paper.update(cx, |paper, cx| paper.set_locale(&locale, cx));
+                }
+            }
             self.send(
                 json!({"type":"pero:app:context","context":self.context}),
                 cx,
@@ -372,6 +435,7 @@ impl Render for NativeAppPage {
             .min_w_0()
             .h_full()
             .children(self.view.clone().filter(|_| reveal))
+            .children(self.paper.clone().filter(|_| reveal))
             .when(active && self.opening == Opening::Cover, |el| {
                 el.child(self.opening_cover(cx))
             })
@@ -453,6 +517,13 @@ impl Workbench {
                         Some("status")=>Ok(Some(json!({"app":app,"panel":panel,"instance":format!("{:?}",view.view.entity_id()),"visible":view.view.read(cx).context["active"],"active":view.view.read(cx).context["active"],"operable":false,"capturable":false,"rect":{"x":0,"y":0,"width":0,"height":0}}))),
                         Some("semantic")=>{
                             anyhow::ensure!(input["request"]["instance"]==format!("{:?}",view.view.entity_id()),"App instance changed");
+                            let paper = view.view.read(cx).paper_entity();
+                            if let Some(paper) = paper {
+                                let object = paper.read(cx).app_object();
+                                let target = input["request"]["target"].as_str().unwrap_or("paper-agent");
+                                let objects = if object["id"].as_str() == Some(target) { vec![object] } else { Vec::new() };
+                                return Ok(Some(json!({"objects": objects})));
+                            }
                             view.view.update(cx,|view,cx|{view.pending.insert(id.clone());view.send(json!({"type":"pero:app-use:request","id":id,"request":input["request"]}),cx);});
                             Ok(None)
                         }

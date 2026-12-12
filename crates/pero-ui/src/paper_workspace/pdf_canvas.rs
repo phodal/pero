@@ -1,0 +1,286 @@
+//! The page image is the PDF coordinate surface. A modifier click on a compiled
+//! page is a SyncTeX point. A drag on a saved PDF selects the glyphs under it.
+use std::{cell::RefCell, rc::Rc};
+
+use gpui_kit::{prelude::*, *};
+use pero_theme::{Chrome, SPACE_8, TYPE_CAPTION};
+
+use super::super::model::{parse_png, saved_page_marks, PdfRegion};
+use super::super::pdf_page::{page_extent, pdf_page_image_path, pdf_page_text_path, png_size, tex_page_image_path};
+use super::super::pdf_select::{figure_region, parse_page_glyphs, selection_range, GlyphBox};
+use super::PaperWorkspace;
+
+pub(super) struct PageImage {
+    key: String,
+    bytes: Option<Vec<u8>>,
+    generation: u64,
+    page: u32,
+    glyphs: Vec<GlyphBox>,
+    anchor: Option<(f64, f64)>,
+    bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
+    marks: Rc<RefCell<Vec<GlyphBox>>>,
+    pub(super) capture: bool,
+    draft: Option<PdfRegion>,
+}
+
+impl PageImage {
+    pub(super) fn empty() -> Self {
+        Self {
+            key: String::new(),
+            bytes: None,
+            generation: 0,
+            page: 0,
+            glyphs: Vec::new(),
+            anchor: None,
+            bounds: Rc::new(RefCell::new(None)),
+            marks: Rc::new(RefCell::new(Vec::new())),
+            capture: false,
+            draft: None,
+        }
+    }
+}
+
+impl PaperWorkspace {
+    pub(super) fn clear_page_marks(&mut self) {
+        self.page_image.anchor = None;
+        self.page_image.marks.borrow_mut().clear();
+    }
+
+    pub(super) fn ensure_page_image(&mut self, cx: &mut Context<Self>) {
+        let displayed = self.reading.as_ref().and_then(|reading| {
+            let pdf = if reading.tex_preview { reading.tex.as_ref().and_then(|tex| tex.preview.as_ref()) } else { reading.pdf.as_ref() };
+            pdf.filter(|pdf| !pdf.pages.is_empty()).map(|pdf| (reading.tex_preview, pdf.id.clone(), reading.pdf_page))
+        });
+        let Some((preview, id, page)) = displayed else { return };
+        let key = format!("{}:{id}:{page}", if preview { "tex" } else { "pdf" });
+        if self.page_image.key == key {
+            return;
+        }
+        let path = if preview { tex_page_image_path(&id, page) } else { pdf_page_image_path(&id, page) };
+        let Some(path) = path else { return };
+        let text_path = if preview { None } else { pdf_page_text_path(&id, page) };
+        self.page_image.key = key;
+        self.page_image.bytes = None;
+        self.page_image.page = page;
+        self.page_image.glyphs.clear();
+        self.page_image.anchor = None;
+        self.page_image.draft = None;
+        self.page_image.marks.borrow_mut().clear();
+        self.page_image.generation = self.page_image.generation.wrapping_add(1);
+        *self.page_image.bounds.borrow_mut() = None;
+        let generation = self.page_image.generation;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
+                let png = parse_png(&bytes)?;
+                let glyphs = text_path.and_then(|path| apps.app_api("paper-agent", "GET", &path, Vec::new()).ok()).and_then(|body| parse_page_glyphs(&body).ok()).unwrap_or_default();
+                Ok::<_, String>((png, glyphs))
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.page_image.generation != generation {
+                    return;
+                }
+                match loaded {
+                    Ok((png, glyphs)) => {
+                        this.page_image.bytes = Some(png);
+                        this.page_image.glyphs = glyphs;
+                        this.sync_selection_marks();
+                    }
+                    Err(_) => {
+                        this.page_image.bytes = None;
+                        this.page_image.glyphs.clear();
+                    }
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    fn sync_selection_marks(&mut self) {
+        let marks = self.reading.as_ref().and_then(|reading| {
+            let span = reading.focus_span.filter(|span| span.0 == reading.pdf_page && span.2 > span.1 && !reading.tex_preview)?;
+            Some(self.page_image.glyphs.iter().copied().filter(|glyph| glyph.end > span.1 && glyph.start < span.2).collect())
+        }).unwrap_or_default();
+        *self.page_image.marks.borrow_mut() = marks;
+    }
+
+    fn page_fraction(&self, position: Point<Pixels>) -> Option<(f64, f64)> {
+        let hit = (*self.page_image.bounds.borrow())?;
+        let width = f32::from(hit.size.width);
+        let height = f32::from(hit.size.height);
+        if width <= 0.0 || height <= 0.0 {
+            return None;
+        }
+        let x = (f32::from(position.x) - f32::from(hit.origin.x)) / width;
+        let y = (f32::from(position.y) - f32::from(hit.origin.y)) / height;
+        Some((f64::from(x), f64::from(y)))
+    }
+
+    fn paint_drag(&mut self, from: (f64, f64), to: (f64, f64)) {
+        let marks = selection_range(&self.page_image.glyphs, from, to)
+            .map(|(start, end)| self.page_image.glyphs.iter().copied().filter(|glyph| glyph.end > start && glyph.start < end).collect())
+            .unwrap_or_default();
+        *self.page_image.marks.borrow_mut() = marks;
+    }
+
+    fn begin_page_drag(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+        let Some(point) = self.page_fraction(position) else { return };
+        self.page_image.anchor = Some(point);
+        cx.stop_propagation();
+    }
+
+    fn extend_page_drag(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+        let Some(from) = self.page_image.anchor else { return };
+        let Some(point) = self.page_fraction(position) else { return };
+        if self.page_image.capture {
+            self.page_image.draft = figure_region(from, point);
+        } else {
+            self.paint_drag(from, point);
+        }
+        cx.notify();
+    }
+
+    fn finish_page_drag(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+        let Some(from) = self.page_image.anchor.take() else { return };
+        let page = self.page_image.page;
+        if self.page_image.capture {
+            self.page_image.draft = None;
+            if let Some(point) = self.page_fraction(position) {
+                if let Some(region) = figure_region(from, point) {
+                    self.save_captured_figure(page, region, cx);
+                    return;
+                }
+            }
+            cx.notify();
+            return;
+        }
+        if let Some(point) = self.page_fraction(position) {
+            if let Some((start, end)) = selection_range(&self.page_image.glyphs, from, point) {
+                if let Some(reading) = self.reading.as_mut() {
+                    if !reading.tex_preview && reading.pdf_page == page {
+                        reading.focus_span = Some((page, start, end));
+                        reading.focus_regions.clear();
+                    }
+                }
+            }
+        }
+        self.sync_selection_marks();
+        cx.notify();
+    }
+
+    pub(super) fn toggle_figure_capture(&mut self, cx: &mut Context<Self>) {
+        self.page_image.capture = !self.page_image.capture;
+        self.page_image.anchor = None;
+        self.page_image.draft = None;
+        cx.notify();
+    }
+
+    pub(super) fn page_canvas(&self, previewing: bool, navigable: bool, page_id: String, page: u32, zoom: u16, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let key = format!("{}:{page_id}:{page}", if previewing { "tex" } else { "pdf" });
+        if self.page_image.key != key {
+            return None;
+        }
+        let bytes = self.page_image.bytes.clone()?;
+        let (width, height) = png_size(&bytes)?;
+        let (shown, shown_height) = page_extent(zoom, width, height)?;
+        let bounds = self.page_image.bounds.clone();
+        let marks = self.page_image.marks.clone();
+        let saved = if previewing {
+            Vec::new()
+        } else {
+            self.reading.as_ref().and_then(|reading| reading.pdf.as_ref()).map(|pdf| saved_page_marks(&pdf.notes, page)).unwrap_or_default()
+        };
+        let draft = self.page_image.draft.filter(|_| !previewing);
+        let citation = if previewing { self.figure_mark(page) } else { self.reading.as_ref().filter(|reading| reading.focus_span.is_some_and(|span| span.0 == page)).map(|reading| reading.focus_regions.clone()).unwrap_or_default() };
+        let probe = canvas(
+            move |hit, _, _| { *bounds.borrow_mut() = Some(hit); },
+            move |hit, _, window, _| {
+                for (figure, region) in &saved {
+                    let origin = point(hit.origin.x + hit.size.width * (region.x as f32), hit.origin.y + hit.size.height * (region.y as f32));
+                    let paint_size = size(hit.size.width * (region.width as f32), hit.size.height * (region.height as f32));
+                    let area = Bounds { origin, size: paint_size };
+                    if *figure {
+                        window.paint_quad(gpui::outline(area, hsla(0.58, 0.55, 0.42, 0.9), gpui::BorderStyle::default()));
+                    } else {
+                        window.paint_quad(fill(area, hsla(0.13, 0.75, 0.62, 0.32)));
+                    }
+                }
+                for region in &citation {
+                    let origin = point(hit.origin.x + hit.size.width * (region.x as f32), hit.origin.y + hit.size.height * (region.y as f32));
+                    let paint_size = size(hit.size.width * (region.width as f32), hit.size.height * (region.height as f32));
+                    let area = Bounds { origin, size: paint_size };
+                    window.paint_quad(fill(area, hsla(0.13, 0.75, 0.62, 0.32)));
+                    window.paint_quad(gpui::outline(area, hsla(0.58, 0.55, 0.42, 0.9), gpui::BorderStyle::default()));
+                }
+                if let Some(region) = draft {
+                    let origin = point(hit.origin.x + hit.size.width * (region.x as f32), hit.origin.y + hit.size.height * (region.y as f32));
+                    let paint_size = size(hit.size.width * (region.width as f32), hit.size.height * (region.height as f32));
+                    window.paint_quad(gpui::outline(Bounds { origin, size: paint_size }, hsla(0.58, 0.55, 0.42, 0.9), gpui::BorderStyle::default()));
+                }
+                for glyph in marks.borrow().iter() {
+                    let origin = point(hit.origin.x + hit.size.width * (glyph.x as f32), hit.origin.y + hit.size.height * (glyph.y as f32));
+                    let paint_size = size(hit.size.width * (glyph.width as f32), hit.size.height * (glyph.height as f32));
+                    window.paint_quad(fill(Bounds { origin, size: paint_size }, hsla(0.14, 0.85, 0.55, 0.4)));
+                }
+            },
+        ).absolute().top_0().left_0().size_full();
+        let chrome = Chrome::from_app(cx);
+        let capturing = !previewing && self.page_image.capture;
+        let selectable = capturing || (!previewing && !self.page_image.glyphs.is_empty());
+        let mut image = img(std::sync::Arc::new(gpui_kit::Image::from_bytes(gpui_kit::ImageFormat::Png, bytes)))
+            .id(("paper-pdf-page", page as usize))
+            .w(px(shown))
+            .h(px(shown_height))
+            .object_fit(gpui_kit::ObjectFit::Fill);
+        if navigable {
+            image = image.cursor_pointer().on_click(cx.listener(move |this, event: &gpui::ClickEvent, _, cx| {
+                let modifiers = event.modifiers();
+                if !modifiers.platform && !modifiers.control {
+                    return;
+                }
+                let Some(hit) = *this.page_image.bounds.borrow() else { return };
+                let width = f32::from(hit.size.width);
+                let height = f32::from(hit.size.height);
+                if width <= 0.0 || height <= 0.0 {
+                    return;
+                }
+                let x = ((f32::from(event.position().x) - f32::from(hit.origin.x)) / width).clamp(0.0, 1.0) as f64;
+                let y = ((f32::from(event.position().y) - f32::from(hit.origin.y)) / height).clamp(0.0, 1.0) as f64;
+                cx.stop_propagation();
+                this.locate_tex_point(page_id.clone(), page, x, y, cx);
+            }));
+        }
+        if selectable {
+            image = image.cursor(if capturing { gpui::CursorStyle::Crosshair } else { gpui::CursorStyle::IBeam })
+                .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| this.begin_page_drag(event.position, cx)))
+                .on_mouse_move(cx.listener(|this, event: &gpui::MouseMoveEvent, _, cx| {
+                    if event.dragging() {
+                        this.extend_page_drag(event.position, cx);
+                    }
+                }))
+                .on_mouse_up(gpui::MouseButton::Left, cx.listener(|this, event: &gpui::MouseUpEvent, _, cx| this.finish_page_drag(event.position, cx)))
+                .on_mouse_up_out(gpui::MouseButton::Left, cx.listener(|this, event: &gpui::MouseUpEvent, _, cx| this.finish_page_drag(event.position, cx)));
+        }
+        Some(
+            div()
+                .id(("paper-pdf-frame", page as usize))
+                .flex()
+                .flex_col()
+                .gap(chrome.geo(SPACE_8))
+                .w_full()
+                .overflow_x_scroll()
+                .child(
+                    div()
+                        .id(("paper-pdf-hit", page as usize))
+                        .relative()
+                        .w(px(shown))
+                        .h(px(shown_height))
+                        .child(image)
+                        .child(probe),
+                )
+                .when(navigable, |el| el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).text_size(chrome.text(TYPE_CAPTION)).child(self.t("paper.tex.click"))))
+                .into_any_element(),
+        )
+    }
+}
