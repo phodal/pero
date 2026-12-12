@@ -2888,6 +2888,11 @@ pub(crate) fn literature_warning_key(warnings: usize, items: usize) -> Option<&'
     Some(if warnings == 1 { "paper.literature.warn_one" } else { "paper.literature.warn_many" })
 }
 
+/// A literature search with no result yet replaces the list under the search. A search that still has results keeps them.
+pub(crate) fn literature_first_search(busy: bool, kept: bool) -> Option<&'static str> {
+    (busy && !kept).then_some("paper.search.loading")
+}
+
 pub(crate) fn literature_status(busy: bool, failed: bool, kept: bool) -> Option<&'static str> {
     if !kept {
         return None;
@@ -5781,6 +5786,9 @@ mod tests {
         assert_eq!(literature_status(false, true, true), Some("paper.literature.retained"));
         assert_eq!(literature_status(true, true, true), Some("paper.literature.retained"));
         assert!(literature_status(true, false, false).is_none());
+        assert_eq!(literature_first_search(true, false), Some("paper.search.loading"));
+        assert_eq!(literature_first_search(true, true), None);
+        assert_eq!(literature_first_search(false, false), None);
         assert_eq!(found.items[0].alternatives[0].url, "https://example.invalid/alt");
         assert!(!found.items[1].full_text);
         assert_eq!(shown_hits(&found.items, LiteratureOrder::Title, false).iter().map(|hit| hit.title.as_str()).collect::<Vec<_>>(), vec!["Attention", "beta"]);
