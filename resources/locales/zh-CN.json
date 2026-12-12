@@ -2366,6 +2366,7 @@
   "paper.tex.reload": "重新加载",
   "paper.tex.no_main": "未找到可编译的主文件，可查看源码。",
   "paper.tex.packages": "首次运行需要下载排版依赖。",
+  "paper.tex.main": "主文件",
   "paper.tex.open_compiled": "打开编译页",
   "paper.tex.preview": "编译预览",
   "paper.tex.bottom": "页尾源码",

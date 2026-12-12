@@ -1567,6 +1567,10 @@ pub(crate) fn parse_tex(bytes: &[u8]) -> Result<TexOverview, String> {
     Ok(TexOverview { entries, available, engine, bundle_id, resource_id, entry_id, navigable, navigation_ready, source_map: mapped, warnings, preview, preview_entry, preview_entry_id, preview_archive, preview_engine, preview_log })
 }
 
+pub(crate) fn tex_entry_path<'a>(entries: &'a [TexSourceEntry], entry_id: &str) -> Option<&'a str> {
+    entries.iter().find(|entry| entry.id == entry_id).map(|entry| entry.path.as_str()).filter(|path| !path.is_empty())
+}
+
 /// One saved main file with a compiler and no preview is ready to compile.
 pub(crate) fn tex_autostart(tex: &TexOverview) -> Option<&str> {
     if !tex.engine || !tex.available || tex.preview.is_some() || tex.entries.len() != 1 {
@@ -6817,6 +6821,9 @@ mod tests {
         assert!(tex_autostart(&tex).is_none());
         let ready = parse_tex(json!({"engineAvailable": true, "sources": [{"available": true, "bundleId": id, "resourceId": id, "entries": [{"id": id, "path": "main.tex"}]}]}).to_string().as_bytes()).unwrap();
         assert_eq!(tex_autostart(&ready), Some(id.as_str()));
+        assert_eq!(tex_entry_path(&tex.entries, &id), Some("main.tex"));
+        assert_eq!(tex_entry_path(&tex.entries, &"cd".repeat(32)), Some("appendix.tex"));
+        assert!(tex_entry_path(&tex.entries, "missing").is_none());
         let several = parse_tex(json!({"engineAvailable": true, "sources": [{"available": true, "bundleId": id, "resourceId": id, "entries": [{"id": id, "path": "main.tex"}, {"id": "cd".repeat(32), "path": "appendix.tex"}]}]}).to_string().as_bytes()).unwrap();
         assert!(tex_autostart(&several).is_none());
         let unnamed = parse_tex(json!({"engineAvailable": true, "sources": [{"available": true, "bundleId": id, "resourceId": id, "entries": [{"id": "short", "path": "main.tex"}]}]}).to_string().as_bytes()).unwrap();

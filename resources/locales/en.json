@@ -2366,6 +2366,7 @@
   "paper.tex.reload": "Reload",
   "paper.tex.no_main": "No main TeX document was found. Inspect the source files.",
   "paper.tex.packages": "The first run downloads typesetting packages.",
+  "paper.tex.main": "Main file",
   "paper.tex.open_compiled": "Open compiled page",
   "paper.tex.preview": "Compiled preview",
   "paper.tex.bottom": "Source at bottom",

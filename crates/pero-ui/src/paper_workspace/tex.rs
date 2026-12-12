@@ -1,5 +1,5 @@
 //! Saved TeX source files and an already compiled preview.
-use super::super::model::{highlight_locate_request, is_identity, parse_highlight_regions, parse_source_page, parse_tex, parse_tex_job, parse_tex_location, pdf_download_request, saved_pdf_version, source_file_blocked, source_file_kind_key, source_file_readable, source_file_trailing, source_line_marked, source_pixel_size, source_read_request, source_structure_notes, source_window_lines, tex_autostart, tex_compile_request, tex_job_path, tex_locate_path, tex_path, tex_point_request, PdfRegion, ReadingView, SourceFile, SourceFileKind, SourcePage, SourceStructure, TexJobStatus, TexOverview};
+use super::super::model::{highlight_locate_request, is_identity, parse_highlight_regions, parse_source_page, parse_tex, parse_tex_job, parse_tex_location, pdf_download_request, saved_pdf_version, source_file_blocked, source_file_kind_key, source_file_readable, source_file_trailing, source_line_marked, source_pixel_size, source_read_request, source_structure_notes, source_window_lines, tex_autostart, tex_compile_request, tex_entry_path, tex_job_path, tex_locate_path, tex_path, tex_point_request, PdfRegion, ReadingView, SourceFile, SourceFileKind, SourcePage, SourceStructure, TexJobStatus, TexOverview};
 
 #[derive(Clone)]
 pub(super) struct TexNav {
@@ -129,6 +129,7 @@ impl PaperWorkspace {
                 .when(open && !log.is_empty(), |el| el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(log)))
             })
             .when_some(self.tex_note.clone(), |el, note| el.child(div().text_color(chrome.palette.text_muted).child(note)))
+            .when(!self.tex_busy && !self.tex_main.is_empty() && (self.tex_failed || self.tex_note.is_some()), |el| el.child(div().text_color(chrome.palette.text_muted).child(format!("{} {}", self.t("paper.tex.main"), self.tex_main))))
             .when(self.tex_failed && tex.preview.is_some(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.tex.retained"))))
             .when_some(self.tex_log.clone(), |el, log| el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(log)))
             .when_some(located, |el, source| el.child(source))
@@ -180,6 +181,7 @@ impl PaperWorkspace {
         let Some(body) = tex_compile_request(&bundle_id, &resource_id, &entry_id) else { return; };
         let paper_id = self.reading.as_ref().map(|reading| reading.id.clone()).unwrap_or_default();
         let generation = self.reading.as_ref().map(|reading| reading.generation).unwrap_or(0);
+        self.tex_main = self.reading.as_ref().and_then(|reading| reading.tex.as_ref()).and_then(|tex| tex_entry_path(&tex.entries, &entry_id)).unwrap_or("").to_string();
         self.tex_busy = true;
         self.tex_note = None;
         self.tex_log = None;
@@ -239,6 +241,7 @@ impl PaperWorkspace {
             self.tex_note = None;
             self.tex_log = None;
             self.tex_failed = false;
+            self.tex_main.clear();
             self.load_tex(paper_id, generation, false, cx);
         }
         cx.notify();
@@ -252,6 +255,7 @@ impl PaperWorkspace {
         self.tex_note = None;
         self.tex_log = None;
         self.tex_failed = false;
+        self.tex_main.clear();
         if let Some(nav) = self.tex_nav.as_mut() {
             nav.source = None;
             nav.line = 0;
