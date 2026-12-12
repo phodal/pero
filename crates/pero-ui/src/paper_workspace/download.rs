@@ -109,6 +109,12 @@ impl PaperWorkspace {
         cx.notify();
     }
 
+    pub(super) fn reader_download(&self, paper: &super::super::model::PaperRecord, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let active = self.files.paper_id == paper.id;
+        let shown = paper.pdf_url.is_some() || paper.has_cached_pdf || !paper.arxiv_url.is_empty() || (active && (self.files.busy || self.files.error.is_some() || !self.files.saved.is_empty()));
+        shown.then(|| self.file_panel(paper, cx))
+    }
+
     pub(super) fn file_panel(&self, paper: &super::super::model::PaperRecord, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
         let can_pdf = paper.pdf_url.is_some() || paper.has_cached_pdf;

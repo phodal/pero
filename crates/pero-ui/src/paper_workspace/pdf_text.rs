@@ -799,6 +799,8 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
         let can_discuss_page = page_context_request(&paper_id, &document_id, &pdf.file_digest, current, &text, tex_id).is_some();
         let page_text = (self.page_image.text_open && !previewing && !text.trim().is_empty()).then(|| self.page_text_block(&text, can_discuss_page, cx));
         let annotations = (self.page_image.notes_open && !previewing).then(|| self.pdf_annotations(pdf, current, cx));
+        let paper = (!previewing).then(|| self.reading.as_ref().and_then(|reading| reading.record.clone())).flatten();
+        let download = paper.as_ref().and_then(|paper| self.reader_download(paper, cx));
         let chrome = Chrome::from_app(cx);
         let previous = current.saturating_sub(1).max(1);
         let next = (current + 1).min(count.max(1));
@@ -892,6 +894,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
                     })
                     .when_some(fisher_button, |el, button| el.child(button)),
             )
+            .when_some(download, |el, panel| el.child(panel))
             .when_some(fisher_panel, |el, panel| el.child(panel))
             .when_some(page_image, |el, canvas| el.child(canvas))
             .when_some(self.highlight_note.clone(), |el, note| el.child(div().text_color(chrome.palette.text_muted).child(note)))
