@@ -3,13 +3,22 @@ use gpui::{prelude::*, *};
 use gpui_kit::component::{input::{Textarea, TextareaState}, Disableable};
 use pero_theme::{empty_state, feedback, feedback_actions, list_row, list_surface, ActionKind, Chrome, SPACE_8, SPACE_12, action_button};
 
-use super::super::research_record::{parse_record_list, parse_saved_revision, record_create_request, record_list_request, record_read_request, EvidenceLink, AttemptRef, Screening, ScreeningChoice};
+use super::super::model::report_path;
+use super::super::research_record::{cited_report, parse_record_list, parse_saved_revision, record_create_request, record_list_request, record_read_request, AttemptRef, CitedReport, EvidenceLink, EvidenceStance, Screening, ScreeningChoice};
 use super::PaperWorkspace;
 
 struct PaperChoice {
     paper_id: String,
     decision: Screening,
     reason: Entity<TextareaState>,
+}
+
+struct DraftLink {
+    paper_id: String,
+    report_id: String,
+    html: bool,
+    stance: EvidenceStance,
+    note: Entity<TextareaState>,
 }
 
 pub(super) struct RevisionDesk {
@@ -27,6 +36,11 @@ pub(super) struct RevisionDesk {
     inclusion: Entity<TextareaState>,
     exclusion: Entity<TextareaState>,
     choices: Vec<PaperChoice>,
+    drafts: Vec<DraftLink>,
+    citations: Vec<CitedReport>,
+    citations_ready: bool,
+    citations_busy: bool,
+    citations_error: Option<String>,
 }
 
 impl RevisionDesk {
@@ -46,6 +60,11 @@ impl RevisionDesk {
             inclusion: cx.new(|cx| TextareaState::new(window, cx)),
             exclusion: cx.new(|cx| TextareaState::new(window, cx)),
             choices: Vec::new(),
+            drafts: Vec::new(),
+            citations: Vec::new(),
+            citations_ready: false,
+            citations_busy: false,
+            citations_error: None,
         }
     }
 }
@@ -120,6 +139,7 @@ impl PaperWorkspace {
     fn revision_form(&self, cx: &mut Context<Self>) -> AnyElement {
         let papers = self.revision_papers();
         let rows = papers.iter().enumerate().map(|(index, id)| self.revision_paper(index, id, cx)).collect::<Vec<_>>();
+        let citation_retry = self.revisions.citations_error.clone().map(|error| self.citation_retry(error, cx));
         let ready = self.revision_body(cx).is_ok();
         let chrome = Chrome::from_app(cx);
         div()
@@ -131,6 +151,8 @@ impl PaperWorkspace {
             .child(self.revision_field("paper.record.scope", &self.revisions.scope, chrome))
             .child(self.revision_field("paper.record.include", &self.revisions.inclusion, chrome))
             .child(self.revision_field("paper.record.exclude", &self.revisions.exclusion, chrome))
+            .when(self.revisions.citations_busy, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.record.evidence_loading"))))
+            .when_some(citation_retry, |el, retry| el.child(retry))
             .child(div().child(self.t("paper.record.papers")))
             .children(rows)
             .child(
@@ -161,6 +183,7 @@ impl PaperWorkspace {
     }
 
     fn revision_paper(&self, index: usize, id: &str, cx: &mut Context<Self>) -> AnyElement {
+        let evidence = self.revisions.choices.iter().any(|choice| choice.paper_id == id).then(|| self.paper_evidence(index, id, cx)).unwrap_or_default();
         let chrome = Chrome::from_app(cx);
         let selected = self.revisions.choices.iter().find(|choice| choice.paper_id == id);
         let decision = selected.map(|choice| choice.decision);
@@ -186,6 +209,64 @@ impl PaperWorkspace {
                 })))
             })
             .when_some(reason, |el, reason| el.child(self.revision_field("paper.record.reason", &reason, chrome)))
+            .children(evidence)
+            .into_any_element()
+    }
+
+    fn paper_evidence(&self, paper_index: usize, paper_id: &str, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let mut rows = Vec::new();
+        for (index, draft) in self.revisions.drafts.iter().enumerate() {
+            if draft.paper_id == paper_id {
+                rows.push(self.draft_row(paper_index, index, draft, cx));
+            }
+        }
+        if self.revisions.drafts.len() < 64 {
+            rows.push(self.add_evidence_button(paper_index, paper_id, cx));
+        }
+        rows
+    }
+
+    fn draft_row(&self, paper_index: usize, index: usize, draft: &DraftLink, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let label = self.report_label(draft);
+        let report_id = draft.report_id.clone();
+        let html = draft.html;
+        let stance = draft.stance;
+        let note = draft.note.clone();
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(action_button(("paper-record-evidence-report", paper_index * 64 + index), label, ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.cycle_evidence_report(index, report_id.clone(), html, cx))))
+            .when(!draft.report_id.is_empty(), |el| el.child(action_button(("paper-record-evidence-stance", paper_index * 64 + index), self.t(stance.key()), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.cycle_evidence_stance(index, cx)))))
+            .child(self.revision_field("paper.record.conditions", &note, chrome))
+            .child(action_button(("paper-record-evidence-remove", paper_index * 64 + index), self.t("paper.record.remove_evidence"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| {
+                if index < this.revisions.drafts.len() {
+                    this.revisions.drafts.remove(index);
+                }
+                cx.notify();
+            })))
+            .into_any_element()
+    }
+
+    fn add_evidence_button(&self, paper_index: usize, paper_id: &str, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let paper_id = paper_id.to_string();
+        action_button(("paper-record-evidence-add", paper_index), self.t("paper.record.add_evidence"), ActionKind::Ghost, chrome, cx)
+            .on_click(cx.listener(move |this, _, window, cx| this.add_evidence(paper_id.clone(), window, cx)))
+            .into_any_element()
+    }
+
+    fn citation_retry(&self, error: String, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        feedback("paper-record-citations", self.t("paper.record.evidence_failed"), error, pero_theme::FeedbackKind::Error, chrome)
+            .child(feedback_actions(
+                [action_button("paper-record-citations-retry", self.t("paper.retry"), ActionKind::Primary, chrome, cx).disabled(self.revisions.citations_busy).on_click(cx.listener(|this, _, _, cx| {
+                    this.revisions.citations_ready = false;
+                    this.load_citations(cx);
+                })).into_any_element()],
+                chrome,
+            ))
             .into_any_element()
     }
 
@@ -295,15 +376,19 @@ impl PaperWorkspace {
         self.revisions.scope.update(cx, |state, cx| state.set_value(scope, window, cx));
         self.revisions.inclusion.update(cx, |state, cx| state.set_value(inclusion, window, cx));
         self.revisions.exclusion.update(cx, |state, cx| state.set_value(exclusion, window, cx));
+        let drafts = opened.as_ref().map(|record| record.evidence.clone()).unwrap_or_default();
         self.revisions.choices = opened
             .map(|record| record.decisions.into_iter().map(|decision| PaperChoice { paper_id: decision.paper_id, decision: decision.decision, reason: cx.new(|cx| TextareaState::new(window, cx).default_value(decision.reason)) }).collect())
             .unwrap_or_default();
+        self.revisions.drafts = drafts.into_iter().map(|link| DraftLink { paper_id: link.paper_id, report_id: link.report_id, html: link.html, stance: link.stance, note: cx.new(|cx| TextareaState::new(window, cx).default_value(link.note)) }).collect();
+        self.load_citations(cx);
         cx.notify();
     }
 
     fn toggle_revision_paper(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(index) = self.revisions.choices.iter().position(|choice| choice.paper_id == id) {
             self.revisions.choices.remove(index);
+            self.revisions.drafts.retain(|draft| draft.paper_id != id);
         } else if self.revisions.choices.len() < 32 {
             self.revisions.choices.push(PaperChoice { paper_id: id, decision: Screening::Pending, reason: cx.new(|cx| TextareaState::new(window, cx)) });
         }
@@ -312,11 +397,17 @@ impl PaperWorkspace {
 
     fn revision_body(&self, cx: &App) -> Result<Vec<u8>, &'static str> {
         let choices = self.revisions.choices.iter().map(|choice| ScreeningChoice { paper_id: choice.paper_id.clone(), decision: choice.decision, reason: choice.reason.read(cx).value().to_string() }).collect::<Vec<_>>();
+        let evidence = self.revisions.drafts.iter().map(|draft| EvidenceLink {
+            paper_id: draft.paper_id.clone(),
+            report_id: draft.report_id.clone(),
+            html: draft.html && !draft.report_id.is_empty(),
+            stance: if draft.report_id.is_empty() { EvidenceStance::Gap } else { draft.stance },
+            note: draft.note.read(cx).value().to_string(),
+        }).collect::<Vec<_>>();
         let kept = self.revisions.opened.as_ref().filter(|record| record.id == self.revisions.parent_id);
-        let evidence: &[EvidenceLink] = kept.map(|record| record.evidence.as_slice()).unwrap_or(&[]);
         let attempts: &[AttemptRef] = kept.map(|record| record.attempts.as_slice()).unwrap_or(&[]);
         let parent = (!self.revisions.parent_id.is_empty()).then_some(self.revisions.parent_id.as_str());
-        record_create_request(parent, &self.revisions.question.read(cx).value(), &self.revisions.scope.read(cx).value(), &self.revisions.inclusion.read(cx).value(), &self.revisions.exclusion.read(cx).value(), &choices, evidence, attempts)
+        record_create_request(parent, &self.revisions.question.read(cx).value(), &self.revisions.scope.read(cx).value(), &self.revisions.inclusion.read(cx).value(), &self.revisions.exclusion.read(cx).value(), &choices, &evidence, attempts)
     }
 
     fn save_revision(&mut self, cx: &mut Context<Self>) {
@@ -359,6 +450,97 @@ impl PaperWorkspace {
                 cx.notify();
             });
         }).detach();
+    }
+
+    fn load_citations(&mut self, cx: &mut Context<Self>) {
+        if self.revisions.citations_busy || self.revisions.citations_ready {
+            return;
+        }
+        let paths: Vec<String> = self.library.reports.iter().filter_map(|report| report_path(&report.id)).collect();
+        self.revisions.citations_busy = true;
+        self.revisions.citations_error = None;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let mut reports = Vec::new();
+                for path in paths {
+                    let bytes = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
+                    reports.push(cited_report(&bytes)?);
+                }
+                Ok::<Vec<CitedReport>, String>(reports)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                this.revisions.citations_busy = false;
+                match loaded {
+                    Ok(reports) => {
+                        this.revisions.citations = reports;
+                        this.revisions.citations_ready = true;
+                    }
+                    Err(error) => this.revisions.citations_error = Some(error),
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    fn report_label(&self, draft: &DraftLink) -> String {
+        if draft.report_id.is_empty() {
+            return self.t("paper.record.gap_option").to_string();
+        }
+        if let Some(report) = self.revisions.citations.iter().find(|report| report.id == draft.report_id) {
+            return report.title.clone();
+        }
+        if draft.html {
+            return self.t("paper.record.html_report").to_string();
+        }
+        self.library.reports.iter().find(|report| report.id == draft.report_id).map(|report| report.title.clone()).filter(|title| !title.is_empty()).unwrap_or_else(|| self.t("paper.record.unavailable_report").to_string())
+    }
+
+    fn report_options(&self, paper_id: &str, current: &str, html: bool) -> Vec<(String, bool)> {
+        let mut options = vec![(String::new(), false)];
+        if self.revisions.citations_ready {
+            for report in &self.revisions.citations {
+                if report.papers.iter().any(|id| id == paper_id) && !options.iter().any(|(id, _)| id == &report.id) {
+                    options.push((report.id.clone(), false));
+                }
+            }
+        }
+        if !current.is_empty() && !options.iter().any(|(id, _)| id == current) {
+            options.push((current.to_string(), html));
+        }
+        options
+    }
+
+    fn cycle_evidence_report(&mut self, index: usize, current: String, html: bool, cx: &mut Context<Self>) {
+        let Some(paper_id) = self.revisions.drafts.get(index).map(|draft| draft.paper_id.clone()) else { return };
+        let options = self.report_options(&paper_id, &current, html);
+        let pos = options.iter().position(|(id, _)| id == &current).unwrap_or(0);
+        let next = options[(pos + 1) % options.len()].clone();
+        if let Some(draft) = self.revisions.drafts.get_mut(index) {
+            draft.report_id = next.0;
+            draft.html = next.1;
+            if draft.report_id.is_empty() {
+                draft.stance = EvidenceStance::Gap;
+            }
+        }
+        cx.notify();
+    }
+
+    fn cycle_evidence_stance(&mut self, index: usize, cx: &mut Context<Self>) {
+        if let Some(draft) = self.revisions.drafts.get_mut(index) {
+            if !draft.report_id.is_empty() {
+                draft.stance = draft.stance.next();
+            }
+        }
+        cx.notify();
+    }
+
+    fn add_evidence(&mut self, paper_id: String, window: &mut Window, cx: &mut Context<Self>) {
+        if self.revisions.drafts.len() >= 64 || !self.revisions.choices.iter().any(|choice| choice.paper_id == paper_id) {
+            return;
+        }
+        self.revisions.drafts.push(DraftLink { paper_id, report_id: String::new(), html: false, stance: EvidenceStance::Gap, note: cx.new(|cx| TextareaState::new(window, cx)) });
+        cx.notify();
     }
 
     fn open_revision(&mut self, id: String, cx: &mut Context<Self>) {

@@ -77,6 +77,14 @@ impl EvidenceStance {
             _ => None,
         }
     }
+
+    pub(crate) fn next(self) -> Self {
+        match self {
+            Self::Support => Self::Counter,
+            Self::Counter => Self::Gap,
+            Self::Gap => Self::Support,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -179,17 +187,25 @@ pub(crate) fn record_create_request(parent_id: Option<&str>, question: &str, sco
         decisions.push(json!({ "paperId": choice.paper_id, "decision": choice.decision.as_str(), "reason": reason }));
     }
     let papers: Vec<&str> = choices.iter().map(|choice| choice.paper_id.as_str()).collect();
-    let evidence = evidence
-        .iter()
-        .filter(|link| papers.contains(&link.paper_id.as_str()))
-        .map(|link| {
-            let mut value = json!({ "paperId": link.paper_id, "reportId": if link.report_id.is_empty() { Value::Null } else { Value::String(link.report_id.clone()) }, "stance": link.stance.as_str(), "note": link.note });
-            if link.html {
-                value["sourceKind"] = json!("html");
-            }
-            value
-        })
-        .collect::<Vec<_>>();
+    if evidence.len() > 64 {
+        return Err("paper.record.required");
+    }
+    let mut evidence_body = Vec::new();
+    for link in evidence.iter().filter(|link| papers.contains(&link.paper_id.as_str())) {
+        if !is_identity(&link.paper_id) || (!link.report_id.is_empty() && !is_identity(&link.report_id)) {
+            return Err("paper.record.required");
+        }
+        if link.report_id.is_empty() && link.stance != EvidenceStance::Gap {
+            return Err("paper.record.required");
+        }
+        let note = required(&link.note, 2000).ok_or("paper.record.required")?;
+        let mut value = json!({ "paperId": link.paper_id, "reportId": if link.report_id.is_empty() { Value::Null } else { Value::String(link.report_id.clone()) }, "stance": link.stance.as_str(), "note": note });
+        if link.html {
+            value["sourceKind"] = json!("html");
+        }
+        evidence_body.push(value);
+    }
+    let evidence = evidence_body;
     let attempts = attempts
         .iter()
         .filter(|attempt| papers.contains(&attempt.paper_id.as_str()) && is_identity(&attempt.item_id) && is_identity(&attempt.attempt_id))
@@ -206,6 +222,39 @@ pub(crate) fn record_create_request(parent_id: Option<&str>, question: &str, sco
         body["attempts"] = Value::Array(attempts);
     }
     serde_json::to_vec(&body).map_err(|_| "paper.record.required")
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct CitedReport {
+    pub id: String,
+    pub title: String,
+    pub papers: Vec<String>,
+}
+
+/// Papers named by saved evidence, not by the report's membership or labels.
+pub(crate) fn cited_report(bytes: &[u8]) -> Result<CitedReport, String> {
+    let value: Value = serde_json::from_slice(bytes).map_err(|_| "Invalid report".to_string())?;
+    let id = value.get("id").and_then(Value::as_str).filter(|id| is_identity(id)).ok_or_else(|| "Invalid report".to_string())?;
+    let title = required(value.get("title").and_then(Value::as_str).unwrap_or(""), 200).ok_or_else(|| "Invalid report".to_string())?;
+    let mut papers = Vec::new();
+    collect_cited(value.get("sections"), &mut papers);
+    collect_cited(value.get("experiments"), &mut papers);
+    collect_cited(value.get("matrix").and_then(|matrix| matrix.get("cells")), &mut papers);
+    Ok(CitedReport { id: id.to_string(), title, papers })
+}
+
+fn collect_cited(groups: Option<&Value>, papers: &mut Vec<String>) {
+    let Some(groups) = groups.and_then(Value::as_array) else { return };
+    for group in groups {
+        let Some(evidence) = group.get("evidence").and_then(Value::as_array) else { continue };
+        for item in evidence {
+            let Some(id) = item.get("paperId").and_then(Value::as_str).filter(|id| is_identity(id)) else { continue };
+            if papers.iter().any(|saved| saved == id) || papers.len() == 64 {
+                continue;
+            }
+            papers.push(id.to_string());
+        }
+    }
 }
 
 pub(crate) fn parse_record_list(bytes: &[u8]) -> Result<Vec<ResearchRevision>, String> {
@@ -332,13 +381,18 @@ mod tests {
         assert_eq!(opened.evidence[0].stance, EvidenceStance::Gap);
         assert_eq!(opened.selections[0].paper_ids, vec![paper.clone()]);
         let choice = ScreeningChoice { paper_id: paper.clone(), decision: Screening::Pending, reason: "Need the units".into() };
-        let body = record_create_request(Some(&id), "Which conditions?", "Table III", "Measured", "Unlabeled", &[choice], &opened.evidence, &listed[0].attempts).unwrap();
+        let body = record_create_request(Some(&id), "Which conditions?", "Table III", "Measured", "Unlabeled", &[choice.clone()], &opened.evidence, &listed[0].attempts).unwrap();
         let value: Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(value["parentId"], id);
         assert_eq!(value["evidence"][0]["reportId"], Value::Null);
         assert!(value.get("sourceKind").is_none());
         assert_eq!(value["attempts"][0]["attemptId"], attempt_id);
+        let blank = EvidenceLink { paper_id: paper.clone(), report_id: String::new(), html: false, stance: EvidenceStance::Gap, note: " ".into() };
+        assert!(record_create_request(None, "Which conditions?", "Table III", "Measured", "Unlabeled", &[choice.clone()], &[blank], &[]).is_err());
         assert!(record_create_request(None, " ", "Table III", "Measured", "Unlabeled", &[], &[], &[]).is_err());
+        let cited = cited_report(json!({"id": report, "title": "Table III", "sections": [{"heading": "Results", "evidence": [{"paperId": paper, "quote": ""}]}], "matrix": {"cells": [{"paperId": id, "evidence": [{"paperId": paper}]}]}}).to_string().as_bytes()).unwrap();
+        assert_eq!(cited.papers, vec![paper.clone()]);
+        assert!(cited_report(json!({"id": report, "title": "No evidence", "paperIds": [paper]}).to_string().as_bytes()).unwrap().papers.is_empty());
         assert!(parse_saved_revision(br#"{"id":"short"}"#).is_err());
     }
 }
