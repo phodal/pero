@@ -94,9 +94,9 @@ impl PaperWorkspace {
         let name = if row.name.is_empty() { self.t("paper.record.watch.unavailable").to_string() } else { row.name.clone() };
         let mut trailing = self.t(row.status.key()).to_string();
         let link = (row.status == super::super::research_record::WatchStatus::Changed).then(|| arxiv_abs(&row.latest)).flatten();
-        if link.is_none() && row.status == super::super::research_record::WatchStatus::Changed && !row.latest.is_empty() {
-            let short: String = row.latest.chars().take(8).collect();
-            trailing = format!("{trailing} · {short}");
+        if row.status == super::super::research_record::WatchStatus::Changed && !row.latest.is_empty() {
+            let shown: String = if link.is_some() { row.latest.clone() } else { row.latest.chars().take(8).collect() };
+            trailing = format!("{trailing} · {shown}");
         }
         let listed = list_row(("paper-record-watch-version", index), name, Some(SharedString::from(trailing)), None, false, None, chrome);
         match link {
