@@ -6,6 +6,31 @@ pub(crate) fn ask_uses_pdf(source: &str, pdf_url: bool, cached: bool, searchable
     pdf_url || source == "local-pdf" || cached || searchable
 }
 
+pub(crate) const PAGE_EXCERPT: usize = 4800;
+
+/// The reader Ask button treats a remote PDF address or a local PDF as full text.
+pub(crate) fn reader_full_text(source: &str, pdf_url: bool) -> bool {
+    pdf_url || source == "local-pdf"
+}
+
+pub(crate) fn page_excerpt(text: &str) -> String {
+    text.chars().take(PAGE_EXCERPT).collect()
+}
+
+pub(crate) fn reader_ask_selection(paper_id: &str, full_text: bool, context_id: Option<&str>) -> Option<Value> {
+    if !is_identity(paper_id) {
+        return None;
+    }
+    let mut selection = json!({ "paperIds": [paper_id], "fullText": full_text });
+    if let Some(context_id) = context_id {
+        if !is_identity(context_id) {
+            return None;
+        }
+        selection["contextId"] = Value::from(context_id);
+    }
+    Some(selection)
+}
+
 pub(crate) fn paper_question(paper_id: &str, full_text: bool, message: &str) -> Option<(String, Value)> {
     let message = message.trim();
     let count = message.chars().count();
@@ -29,6 +54,21 @@ mod tests {
         assert!(paper_question(&id, false, "").is_none());
         assert!(paper_question(&id, false, &"a".repeat(2001)).is_none());
         assert!(paper_question("short", true, "What changed?").is_none());
+        let excerpt = page_excerpt(&format!("{}extra", "a".repeat(PAGE_EXCERPT)));
+        assert_eq!(excerpt.chars().count(), PAGE_EXCERPT);
+        assert_eq!(page_excerpt("page"), "page");
+        let attached = reader_ask_selection(&id, true, None).unwrap();
+        assert_eq!(attached["paperIds"], serde_json::json!([id]));
+        assert_eq!(attached["fullText"], true);
+        assert!(attached.get("contextId").is_none());
+        let placed = reader_ask_selection(&id, false, Some(&id)).unwrap();
+        assert_eq!(placed["contextId"], id);
+        assert_eq!(placed["fullText"], false);
+        assert!(reader_ask_selection("short", true, None).is_none());
+        assert!(reader_ask_selection(&id, true, Some("short")).is_none());
+        assert!(reader_full_text("local-pdf", false));
+        assert!(reader_full_text("openalex", true));
+        assert!(!reader_full_text("openalex", false));
         assert!(ask_uses_pdf("local-pdf", false, false, false));
         assert!(ask_uses_pdf("openalex", true, false, false));
         assert!(!ask_uses_pdf("openalex", false, false, false));

@@ -3,7 +3,7 @@ use super::super::model::{added_when, annotation_image_path, context_request, de
 use super::super::pdf_page::{page_zoom, PAGE_FIT};
 use super::PaperWorkspace;
 use chrono::Datelike;
-use gpui_kit::{component::*, prelude::*, *};
+use gpui_kit::{component::{Disableable, *}, prelude::*, *};
 use pero_theme::{ActionKind, Chrome, SPACE_8, SPACE_12, TYPE_BODY, TYPE_HEADING, action_button, empty_state, list_row};
 
 const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -759,27 +759,9 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
     fn ask_control(&self, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
         action_button("paper-ask", self.t("paper.ask"), ActionKind::Ghost, chrome, cx)
-            .on_click(cx.listener(|this, _, _, cx| this.ask_reading(cx)))
+            .disabled(self.highlight_busy)
+            .on_click(cx.listener(|this, _, _, cx| this.ask_open_paper(cx)))
             .into_any_element()
-    }
-
-    fn ask_reading(&mut self, cx: &mut Context<Self>) {
-        let Some(reading) = self.reading.as_ref() else {
-            return;
-        };
-        let Some(paper) = reading.record.as_ref() else {
-            return;
-        };
-        let excerpt = if let Some(hit) = reading.passage.as_ref().filter(|hit| hit.paper_id == reading.id) {
-            hit.content.clone()
-        } else if let Some(index) = reading.section {
-            let content = paper.content.as_deref().unwrap_or("");
-            let (display, outline) = saved_text_outline(content, &paper.title);
-            outline_section(&display, &outline, index).unwrap_or_default()
-        } else {
-            String::new()
-        };
-        cx.emit(CompareDraft { message: reading_question(self.t("paper.ask.question"), &paper.title, &excerpt), revision: 0, selection: None });
     }
 
     fn outline_bar(&self, outline: &[super::super::model::TextHeading], cx: &mut Context<Self>) -> AnyElement {

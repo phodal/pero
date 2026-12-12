@@ -14,6 +14,8 @@ mod pdf_text;
 mod pdf_canvas;
 #[path = "pdf_notes.rs"]
 mod pdf_notes;
+#[path = "reader_ask.rs"]
+mod reader_ask;
 #[path = "compare.rs"]
 mod compare;
 #[path = "programs.rs"]

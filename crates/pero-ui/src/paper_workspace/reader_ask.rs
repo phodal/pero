@@ -1,0 +1,79 @@
+//! Ask from the open paper. The chat receives that paper, and the visible page when one is showing.
+use gpui::{prelude::*, *};
+use serde_json::Value;
+
+use super::super::model::{page_context_request, parse_context_id, shown_reading, CompareDraft, ReadingView};
+use super::super::paper_ask::{page_excerpt, reader_ask_selection, reader_full_text};
+use super::PaperWorkspace;
+
+impl PaperWorkspace {
+    pub(super) fn ask_open_paper(&mut self, cx: &mut Context<Self>) {
+        if self.highlight_busy {
+            return;
+        }
+        let Some(reading) = self.reading.as_ref() else { return };
+        let Some(paper) = reading.record.as_ref() else { return };
+        let paper_id = reading.id.clone();
+        let full_text = reader_full_text(&paper.source, paper.pdf_url.is_some());
+        let Some(selection) = reader_ask_selection(&paper_id, full_text, None) else { return };
+        let pages = reading.pdf.as_ref().is_some_and(|pdf| !pdf.pages.is_empty());
+        let locked = reading.passage.as_ref().is_some_and(|hit| hit.page.is_none()) || (reading.focus_quote.is_some() && reading.focus_span.is_none() && reading.passage.is_none());
+        let view = shown_reading(reading.view, reading.tex_preview, pages, locked);
+        let previewing = view == ReadingView::Tex;
+        let pdf = match view {
+            ReadingView::Pdf => reading.pdf.clone(),
+            ReadingView::Tex => reading.tex.as_ref().and_then(|tex| tex.preview.clone()),
+            ReadingView::Text | ReadingView::Source => None,
+        };
+        let page = reading.pdf_page;
+        let generation = reading.generation;
+        let excerpt = pdf.as_ref().and_then(|pdf| pdf.pages.iter().find(|item| item.number == page).map(|item| page_excerpt(&item.text))).filter(|text| !text.trim().is_empty());
+        let Some(excerpt) = excerpt else {
+            self.send_reader_ask(selection, cx);
+            return;
+        };
+        let Some(pdf) = pdf else {
+            self.send_reader_ask(selection, cx);
+            return;
+        };
+        let document_id = if previewing { pdf.document_id.clone() } else { pdf.id.clone() };
+        let tex_id = if previewing { pdf.id.clone() } else { String::new() };
+        let Some(body) = page_context_request(&paper_id, &document_id, &pdf.file_digest, page, &excerpt, &tex_id) else {
+            self.send_reader_ask(selection, cx);
+            return;
+        };
+        self.highlight_busy = true;
+        self.highlight_note = None;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let saved = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "POST", "/api/contexts", body).map_err(|error| error.to_string())?;
+                parse_context_id(&bytes)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                this.highlight_busy = false;
+                let current = this.reading.as_ref().is_some_and(|reading| reading.generation == generation && reading.id == paper_id);
+                match saved {
+                    Ok(context_id) if current => {
+                        if let Some(selection) = reader_ask_selection(&paper_id, full_text, Some(&context_id)) {
+                            this.send_reader_ask(selection, cx);
+                        }
+                    }
+                    Ok(_) => cx.notify(),
+                    Err(error) => {
+                        this.highlight_note = Some(error);
+                        cx.notify();
+                    }
+                }
+            });
+        }).detach();
+        cx.notify();
+    }
+
+    fn send_reader_ask(&mut self, selection: Value, cx: &mut Context<Self>) {
+        self.records_open = false;
+        let revision = self.object_revision.max(1);
+        cx.emit(CompareDraft { message: String::new(), revision, selection: Some(selection) });
+        cx.notify();
+    }
+}
