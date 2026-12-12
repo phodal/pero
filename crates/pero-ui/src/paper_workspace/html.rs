@@ -741,9 +741,10 @@ impl PaperWorkspace {
 
     fn html_original(&self, window: &HtmlOriginal, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
-        let range = match (window.start_line, window.end_line) {
-            (Some(start), Some(end)) => self.t("paper.html.original_lines").replace("{start}", &start.to_string()).replace("{end}", &end.to_string()),
-            _ => self.t("paper.html.original_chars").replace("{start}", &window.start.to_string()).replace("{end}", &window.end.to_string()),
+        let chars = self.t("paper.html.original_chars").replace("{start}", &window.start.to_string()).replace("{end}", &window.end.to_string());
+        let block = match (window.start_line, window.end_line) {
+            (Some(start), Some(end)) => self.t("paper.html.original_block").replace("{start}", &start.to_string()).replace("{end}", &end.to_string()),
+            _ => self.t("paper.html.original_missing").to_string(),
         };
         let next = window.next;
         let block_id = self.html.original_block.clone();
@@ -751,7 +752,8 @@ impl PaperWorkspace {
             .flex()
             .flex_col()
             .gap(chrome.geo(SPACE_8))
-            .child(list_row("paper-html-original", self.t("paper.html.original"), Some(SharedString::from(range)), None, false, None, chrome))
+            .child(list_row("paper-html-original", self.t("paper.html.original"), Some(SharedString::from(chars)), None, false, None, chrome))
+            .child(div().text_color(chrome.palette.text_muted).whitespace_normal().child(block))
             .child(div().text_color(chrome.palette.text_muted).child(self.t("paper.html.original_raw")))
             .child(div().font_family("JetBrains Mono").whitespace_normal().child(window.content.clone()))
             .child(

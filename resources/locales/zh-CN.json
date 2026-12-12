@@ -2220,6 +2220,8 @@
   "paper.html.original_chars": "第 {start}–{end} 个字符",
   "paper.html.original_close": "关闭原文",
   "paper.html.original_lines": "第 {start}–{end} 行",
+  "paper.html.original_block": "块源码：第 {start}–{end} 行",
+  "paper.html.original_missing": "没有精确的块窗口。",
   "paper.html.original_next": "下一段原文",
   "paper.html.original_raw": "只显示原始标记。",
   "paper.html.structured": "这一段是表格、图或公式，不是普通文本。",

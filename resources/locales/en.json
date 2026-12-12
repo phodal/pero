@@ -2220,6 +2220,8 @@
   "paper.html.original_chars": "Characters {start}–{end}",
   "paper.html.original_close": "Close source",
   "paper.html.original_lines": "Lines {start}–{end}",
+  "paper.html.original_block": "Block source: lines {start}–{end}",
+  "paper.html.original_missing": "No exact block window available.",
   "paper.html.original_next": "Next window",
   "paper.html.original_raw": "Raw markup only.",
   "paper.html.structured": "This block is a table, figure, or equation, not plain text.",

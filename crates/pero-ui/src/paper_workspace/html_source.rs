@@ -141,6 +141,8 @@ mod tests {
         assert_eq!(window.next, Some(52));
         assert_eq!(window.start_line, Some(4));
         assert_eq!(window.end_line, Some(6));
+        let unlocated = parse_html_original(&json!({"documentId": document, "textKind": "original-html", "content": "<p>x</p>", "start": 0, "end": 6, "blockLocator": {"start_line": 8, "end_line": 3}}).to_string().into_bytes()).unwrap();
+        assert_eq!((unlocated.start, unlocated.end, unlocated.start_line, unlocated.end_line), (0, 6, None, None));
         assert!(parse_html_original(&json!({"documentId": document, "textKind": "decoded-html-text", "content": "x", "start": 0, "end": 1}).to_string().into_bytes()).is_err());
     }
 }
