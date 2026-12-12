@@ -1,5 +1,5 @@
 //! Selected-paper comparison of saved text and PDF readiness.
-use super::super::model::{compare_message, compare_selection, comparison, toggle_selection, CompareDraft};
+use super::super::model::{compare_message, compare_selection, comparison, comparison_pdf_note, toggle_selection, CompareDraft, PdfState};
 use super::PaperWorkspace;
 use gpui_kit::{component::*, prelude::*, *};
 use pero_theme::{ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, TYPE_CAPTION, action_button, list_row, list_surface};
@@ -18,6 +18,9 @@ impl PaperWorkspace {
     pub(super) fn compare_body(&self, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
         let compared = comparison(&self.library.papers, &self.selected);
+        let busy = self.files.busy;
+        let pdf_kind = if compared.pdf_ready { ActionKind::Primary } else { ActionKind::Ghost };
+        let text_kind = if !compared.pdf_ready && compared.text_ready { ActionKind::Primary } else { ActionKind::Ghost };
         div()
             .id("paper-compare")
             .flex()
@@ -32,11 +35,25 @@ impl PaperWorkspace {
                 div()
                     .text_size(chrome.text(TYPE_CAPTION))
                     .text_color(chrome.palette.text_muted)
-                    .child(format!("{} / {}", compared.searchable, compared.rows.len())),
+                    .child(format!("{} {}/{}", self.t("paper.compare.ready"), compared.searchable, compared.rows.len())),
             )
             .child(list_surface(chrome).children(compared.rows.iter().enumerate().map(|(index, row)| {
                 let trailing = format!("{} · {}", self.t(row.text_key), self.t(row.pdf.key()));
-                list_row(("paper-compare-row", index), row.title.clone(), Some(SharedString::from(trailing)), None, false, None, chrome)
+                let download = if row.pdf == PdfState::Missing {
+                    let id = row.id.clone();
+                    Some(
+                        action_button(("paper-compare-download", index), self.t("paper.files.pdf"), ActionKind::Ghost, chrome, cx)
+                            .disabled(busy)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                cx.stop_propagation();
+                                this.start_files(id.clone(), false, cx);
+                            }))
+                            .into_any_element(),
+                    )
+                } else {
+                    None
+                };
+                list_row(("paper-compare-row", index), row.title.clone(), Some(SharedString::from(trailing)), None, false, download, chrome)
             })))
             .child(
                 div()
@@ -44,16 +61,32 @@ impl PaperWorkspace {
                     .flex_wrap()
                     .gap(chrome.geo(SPACE_8))
                     .child(
-                        action_button("paper-compare-pdf", self.t("paper.compare.use_pdf"), ActionKind::Primary, chrome, cx)
+                        action_button("paper-compare-pdf", self.t("paper.compare.use_pdf"), pdf_kind, chrome, cx)
                             .disabled(!compared.pdf_ready)
                             .on_click(cx.listener(|this, _, _, cx| this.ask_compare(true, cx))),
                     )
                     .child(
-                        action_button("paper-compare-text", self.t("paper.compare.use_text"), ActionKind::Ghost, chrome, cx)
+                        action_button("paper-compare-text", self.t("paper.compare.use_text"), text_kind, chrome, cx)
                             .disabled(!compared.text_ready)
                             .on_click(cx.listener(|this, _, _, cx| this.ask_compare(false, cx))),
                     ),
             )
+            .child(
+                div()
+                    .whitespace_normal()
+                    .text_size(chrome.text(TYPE_CAPTION))
+                    .text_color(chrome.palette.text_muted)
+                    .child(self.t(comparison_pdf_note(compared.pdf_ready)).to_string()),
+            )
+            .when(compared.limited_text, |el| {
+                el.child(
+                    div()
+                        .whitespace_normal()
+                        .text_size(chrome.text(TYPE_CAPTION))
+                        .text_color(chrome.palette.text_muted)
+                        .child(self.t("paper.compare.limited").to_string()),
+                )
+            })
             .into_any_element()
     }
 

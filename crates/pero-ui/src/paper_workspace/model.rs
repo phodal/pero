@@ -3387,6 +3387,7 @@ pub(crate) struct Comparison {
     pub searchable: usize,
     pub text_ready: bool,
     pub pdf_ready: bool,
+    pub limited_text: bool,
 }
 
 pub(crate) fn toggle_selection(selected: &[String], id: &str) -> Vec<String> {
@@ -4214,7 +4215,16 @@ pub(crate) fn comparison(library: &[PaperRecord], ids: &[String]) -> Comparison 
     let searchable = rows.iter().filter(|row| row.pdf == PdfState::Searchable).count();
     let text_ready = rows.len() > 1 && rows.iter().all(|row| row.text_key != "paper.compare.no_text");
     let pdf_ready = rows.len() > 1 && searchable == rows.len();
-    Comparison { rows, searchable, text_ready, pdf_ready }
+    let limited_text = ids
+        .iter()
+        .filter_map(|id| library.iter().find(|paper| &paper.id == id))
+        .take(5)
+        .any(|paper| paper.content_kind != "full-text");
+    Comparison { rows, searchable, text_ready, pdf_ready, limited_text }
+}
+
+pub(crate) fn comparison_pdf_note(ready: bool) -> &'static str {
+    if ready { "paper.compare.draft" } else { "paper.compare.needs_pdf" }
 }
 
 pub(crate) fn is_identity(id: &str) -> bool {
@@ -5130,8 +5140,13 @@ mod tests {
         assert_eq!(compared.rows[1].pdf, PdfState::Searchable);
         assert!(!compared.pdf_ready);
         assert!(!compared.text_ready);
+        assert_eq!(compared.rows[0].pdf, PdfState::Missing);
+        assert!(compared.limited_text);
+        assert_eq!(comparison_pdf_note(compared.pdf_ready), "paper.compare.needs_pdf");
         let both = comparison(&library, &[library[0].id.clone(), library[0].id.clone()]);
         assert!(both.pdf_ready && both.text_ready);
+        assert!(!both.limited_text);
+        assert_eq!(comparison_pdf_note(true), "paper.compare.draft");
         let mut selected = toggle_selection(&[], &library[0].id);
         selected = toggle_selection(&selected, &library[1].id);
         assert_eq!(selected.len(), 2);
