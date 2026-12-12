@@ -3393,12 +3393,16 @@ pub(crate) fn toggle_selection(selected: &[String], id: &str) -> Vec<String> {
     if selected.iter().any(|item| item == id) {
         return selected.iter().filter(|item| item.as_str() != id).cloned().collect();
     }
-    if selected.len() >= 5 {
+    if !can_select(selected, id) {
         return selected.to_vec();
     }
     let mut next = selected.to_vec();
     next.push(id.to_string());
     next
+}
+
+pub(crate) fn can_select(selected: &[String], id: &str) -> bool {
+    selected.iter().any(|item| item == id) || selected.len() < 5
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -5134,6 +5138,9 @@ mod tests {
         assert_eq!(toggle_selection(&selected, &library[0].id).len(), 1);
         let full = (0..5).map(|index| index.to_string()).collect::<Vec<_>>();
         assert_eq!(toggle_selection(&full, "extra").len(), 5);
+        assert!(can_select(&full, "0"));
+        assert!(!can_select(&full, "extra"));
+        assert!(can_select(&selected, "new"));
         let selection = compare_selection(&[library[0].id.clone(), library[1].id.clone()], true).unwrap();
         assert_eq!(selection["fullText"], true);
         assert_eq!(selection["paperIds"], json!([library[0].id, library[1].id]));

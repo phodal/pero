@@ -32,6 +32,8 @@ mod research_link;
 mod numeric;
 #[path = "download.rs"]
 mod download;
+#[path = "library_list.rs"]
+mod library_list;
 #[path = "results.rs"] mod results; #[path = "records.rs"] mod records; #[path = "watch.rs"] mod watch; #[path = "data_links.rs"] mod data_links; #[path = "figure_place.rs"] mod figure_place; #[path = "report_cite.rs"] mod report_cite; #[path = "program_budget.rs"] mod program_budget; #[path = "program_claim.rs"] mod program_claim; #[path = "program_usage.rs"] mod program_usage; #[path = "original_page.rs"] mod original_page; #[path = "reading_view.rs"] mod reading_view;
 #[derive(Clone, Copy)]
 enum RecordKind { Keep, Report, Study }
@@ -778,57 +780,6 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
-    fn paper_list(
-        &self,
-        rows: &[super::model::PaperRow<'_>],
-        selected: Option<&str>,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let chrome = Chrome::from_app(cx);
-        div()
-            .id("paper-list")
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_h_0()
-            .min_w_0()
-            .overflow_y_scroll()
-            .px(chrome.geo(SPACE_12))
-            .pb(chrome.geo(SPACE_16))
-            .when(self.library.papers.is_empty(), |el| el.child(empty_state(self.t("paper.empty"), None, chrome)))
-            .when(!self.library.papers.is_empty() && rows.is_empty(), |el| el.child(empty_state(self.t("paper.empty_filter"), None, chrome)))
-            .when(!rows.is_empty(), |el| el.child(list_surface(chrome).children(rows.iter().enumerate().map(|(index, row)| {
-                let id = row.paper.id.clone();
-                let open_id = id.clone();
-                let status_id = id.clone();
-                list_row(
-                    ("paper-row", index),
-                    row.paper.title.clone(),
-                    Some(self.source_label(&row.paper.source).into()),
-                    None,
-                    selected == Some(row.paper.id.as_str()),
-                    Some(
-                        action_button(("paper-status", index), self.t(status_key(row.status)), ActionKind::Ghost, chrome, cx)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                cx.stop_propagation();
-                                this.cycle_preview(&status_id, cx);
-                            }))
-                            .into_any_element(),
-                    ),
-                    chrome,
-                )
-                .cursor_pointer()
-                .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
-                    this.preview = Some(id.clone());
-                    if event.click_count() > 1 {
-                        this.open_saved_paper(open_id.clone(), cx);
-                    } else {
-                        cx.notify();
-                    }
-                }))
-            }))))
-            .into_any_element()
-    }
     fn inspector(&self, paper: &PaperRecord, status: ShelfStatus, wide: bool, cx: &mut Context<Self>) -> AnyElement {
         let facts = self.source_facts(paper, cx);
         let abstract_text = self.abstract_panel(&paper.id, cx);

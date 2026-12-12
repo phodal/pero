@@ -1544,6 +1544,7 @@
   "paper.empty_filter": "此状态下没有论文",
   "paper.filter.all": "全部状态",
   "paper.library": "文库",
+  "paper.library.find": "发现更多论文",
   "paper.matrix": "证据矩阵",
   "paper.matrix.add": "加入矩阵",
   "paper.matrix.column": "证据",

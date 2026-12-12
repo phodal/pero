@@ -1544,6 +1544,7 @@
   "paper.empty_filter": "No papers with this status",
   "paper.filter.all": "All statuses",
   "paper.library": "Library",
+  "paper.library.find": "Find more papers",
   "paper.matrix": "Evidence matrix",
   "paper.matrix.add": "Add to matrix",
   "paper.matrix.column": "Evidence",
