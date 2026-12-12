@@ -15,6 +15,8 @@ pub(super) struct TexNav {
     pub(super) files_busy: bool,
     pub(super) files: Vec<SourceFile>,
     pub(super) files_error: Option<String>,
+    pub(super) archive: String,
+    pub(super) shown: Option<String>,
     pub(super) image: Option<Vec<u8>>,
 }
 use super::PaperWorkspace;
@@ -60,6 +62,8 @@ impl PaperWorkspace {
                             files_busy: false,
                             files: kept.as_ref().map(|nav| nav.files.clone()).unwrap_or_default(),
                             files_error: kept.as_ref().and_then(|nav| nav.files_error.clone()),
+                            archive: kept.as_ref().map(|nav| nav.archive.clone()).unwrap_or_default(),
+                            shown: kept.as_ref().and_then(|nav| nav.shown.clone()),
                             image: kept.as_ref().and_then(|nav| nav.image.clone()),
                         });
                     } else if this.tex_nav.as_ref().is_some_and(|nav| nav.paper_id == paper_id) {
@@ -355,6 +359,7 @@ impl PaperWorkspace {
                 match loaded {
                     Ok(page) => {
                         if let Some(nav) = this.tex_nav.as_mut() {
+                            nav.shown = Some(page.member_id.clone());
                             nav.line = line;
                             nav.source = Some(page);
                             nav.image = None;
@@ -387,6 +392,8 @@ impl PaperWorkspace {
                 files_busy: false,
                 files: Vec::new(),
                 files_error: None,
+                archive: String::new(),
+                shown: None,
                 image: None,
             });
         }
@@ -421,7 +428,7 @@ impl PaperWorkspace {
                 if nav.paper_id != paper_id || nav.bundle_id != bundle_id { return; }
                 nav.files_busy = false;
                 match loaded {
-                    Ok(listing) => { nav.files = listing.files; nav.files_error = None; }
+                    Ok(listing) => { nav.archive = listing.archive; nav.files = listing.files; nav.files_error = None; }
                     Err(error) => nav.files_error = Some(error),
                 }
                 cx.notify();
@@ -435,6 +442,7 @@ impl PaperWorkspace {
         let Some(body) = source_image_request(&nav.bundle_id, &nav.resource_id, &member_id) else { return };
         let paper_id = nav.paper_id.clone();
         let bundle_id = nav.bundle_id.clone();
+        let shown_id = member_id.clone();
         if let Some(nav) = self.tex_nav.as_mut() {
             nav.files_busy = true;
             nav.files_error = None;
@@ -451,7 +459,7 @@ impl PaperWorkspace {
                 if nav.paper_id != paper_id || nav.bundle_id != bundle_id { return; }
                 nav.files_busy = false;
                 match loaded {
-                    Ok(image) => { nav.image = Some(image.bytes); if !image.notice.warning.is_empty() { this.tex_note = Some(image.notice.warning); } }
+                    Ok(image) => { nav.shown = Some(shown_id); nav.image = Some(image.bytes); if !image.notice.warning.is_empty() { this.tex_note = Some(image.notice.warning); } }
                     Err(error) => nav.files_error = Some(error),
                 }
                 cx.notify();
@@ -460,13 +468,19 @@ impl PaperWorkspace {
     }
 
     fn tex_file_list(&self, cx: &mut Context<Self>) -> AnyElement {
-        let chrome = Chrome::from_app(cx);
         let nav = self.tex_nav.as_ref();
         let busy = nav.is_some_and(|nav| nav.files_busy);
         let files = nav.map(|nav| nav.files.clone()).unwrap_or_default();
         let error = nav.and_then(|nav| nav.files_error.clone());
         let image = nav.and_then(|nav| nav.image.clone());
+        let shown = nav.and_then(|nav| nav.shown.clone());
+        let archive = nav.map(|nav| nav.archive.clone()).unwrap_or_default();
         let failed = error.is_some();
+        let selected = shown.as_ref().and_then(|id| files.iter().find(|file| &file.id == id)).cloned();
+        let warning = selected.as_ref().filter(|file| !file.warning.is_empty()).map(|file| file.warning.clone());
+        let identity = selected.as_ref().map(|file| self.source_file_identity(file, &archive, cx)).unwrap_or_default();
+        let structures = selected.as_ref().map(|file| self.reader_structures(file, busy, cx)).unwrap_or_default();
+        let chrome = Chrome::from_app(cx);
         let mut rows = Vec::new();
         for (index, file) in files.iter().enumerate() {
             let read_id = file.id.clone();
@@ -496,12 +510,32 @@ impl PaperWorkspace {
             .when(!busy && files.is_empty() && !failed, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.texfile.empty"))))
             .when(!files.is_empty() && self.tex_nav.as_ref().is_some_and(|nav| nav.source.is_none() && nav.image.is_none()), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.texfile.choose"))))
             .children(rows)
+            .when_some(warning, |el, warning| el.child(div().whitespace_normal().text_color(chrome.palette.warning).child(warning)))
+            .children(identity)
+            .when(!structures.is_empty(), |el| el.child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(self.t("paper.texfile.structure_note"))).children(structures))
             .when_some(image, |el, bytes| {
                 el.child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(self.t("paper.texfile.preview"))).child(
                     img(std::sync::Arc::new(gpui_kit::Image::from_bytes(gpui_kit::ImageFormat::Png, bytes))).max_w_full().max_h(px(360.)).object_fit(gpui_kit::ObjectFit::Contain),
                 )
             })
             .into_any_element()
+    }
+
+    fn reader_structures(&self, file: &SourceFile, busy: bool, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let chrome = Chrome::from_app(cx);
+        file.structures.iter().enumerate().map(|(index, structure)| {
+            let member_id = file.id.clone();
+            let start = structure.start_line;
+            let (title, notes) = source_structure_notes(structure);
+            let row = list_row(("paper-tex-reader-structure", index), title, Some(SharedString::from(format!("{}–{}", structure.start_line, structure.end_line))), None, false, None, chrome)
+                .when(!busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.load_preview_source(member_id.clone(), start, cx))));
+            div()
+                .flex()
+                .flex_col()
+                .child(row)
+                .children(notes.into_iter().map(|note| div().px(chrome.geo(SPACE_12)).text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).whitespace_normal().child(note)))
+                .into_any_element()
+        }).collect()
     }
 
     fn preview_source(&self, page: &SourcePage, cx: &mut Context<Self>) -> AnyElement {
@@ -517,7 +551,8 @@ impl PaperWorkspace {
         }
         let member_id = page.member_id.clone();
         let next = page.next_line;
-        div().flex().flex_col().gap(chrome.geo(SPACE_8)).child(div().child(page.path.clone())).children(rows).child(action_button("paper-tex-preview-start", self.t("paper.texfile.start"), ActionKind::Ghost, chrome, cx).disabled(self.tex_busy || page.start_line <= 1).on_click(cx.listener(move |this, _, _, cx| this.load_preview_source(member_id.clone(), 1, cx)))).when_some(next, |el, next| {
+        let lines = self.t("paper.texfile.lines").replace("{start}", &page.start_line.to_string()).replace("{end}", &page.end_line.to_string()).replace("{total}", &page.total_lines.to_string());
+        div().flex().flex_col().gap(chrome.geo(SPACE_8)).child(div().child(page.path.clone())).child(div().text_color(chrome.palette.text_muted).child(lines)).when(!page.notice.warning.is_empty(), |el| el.child(div().whitespace_normal().text_color(chrome.palette.warning).child(page.notice.warning.clone()))).children(rows).child(action_button("paper-tex-preview-start", self.t("paper.texfile.start"), ActionKind::Ghost, chrome, cx).disabled(self.tex_busy || page.start_line <= 1).on_click(cx.listener(move |this, _, _, cx| this.load_preview_source(member_id.clone(), 1, cx)))).when_some(next, |el, next| {
             let member_id = page.member_id.clone();
             el.child(action_button("paper-tex-preview-next", self.t("paper.texfile.next"), ActionKind::Ghost, chrome, cx).disabled(self.tex_busy).on_click(cx.listener(move |this, _, _, cx| this.load_preview_source(member_id.clone(), next, cx))))
         }).into_any_element()
