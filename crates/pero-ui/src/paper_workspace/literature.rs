@@ -426,7 +426,51 @@ impl PaperWorkspace {
         cx.notify();
     }
 
+    fn exploration_history(&self, current: Option<&str>, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if self.library.discoveries.is_empty() {
+            return None;
+        }
+        let chrome = Chrome::from_app(cx);
+        let busy = self.literature_busy;
+        let rows = self.library.discoveries.iter().enumerate().map(|(index, record)| {
+            let id = record.id.clone();
+            let mut label = record.title.clone();
+            let relation = self.relation_label(&record.trailing);
+            if !relation.is_empty() {
+                label.push_str(" / ");
+                label.push_str(&relation);
+            }
+            if record.page > 0 {
+                label.push_str(" / ");
+                label.push_str(&record.page.to_string());
+            }
+            let row = list_row(("paper-exploration", index), label, None, None, current == Some(record.id.as_str()), None, chrome);
+            if busy {
+                row.into_any_element()
+            } else {
+                row.cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| this.open_discovery(id.clone(), cx)))
+                    .into_any_element()
+            }
+        });
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap(chrome.geo(SPACE_8))
+                .child(
+                    div()
+                        .text_size(chrome.text(TYPE_CAPTION))
+                        .text_color(chrome.palette.text_muted)
+                        .child(self.t("paper.discover.history").to_string()),
+                )
+                .child(list_surface(chrome).children(rows))
+                .into_any_element(),
+        )
+    }
+
     fn discovery_choices(&self, choice: DiscoveryChoice, cx: &mut Context<Self>) -> AnyElement {
+        let history = self.exploration_history(None, cx);
         let chrome = Chrome::from_app(cx);
         let seed_id = choice.seed_id.clone();
         let relation = choice.relation.clone();
@@ -439,6 +483,7 @@ impl PaperWorkspace {
             .overflow_y_scroll()
             .px(chrome.geo(SPACE_12))
             .gap(chrome.geo(SPACE_8))
+            .when_some(history, |el, history| el.child(history))
             .child(div().child(self.t("paper.discover.confirm").to_string()))
             .child(if choice.candidates.is_empty() {
                 empty_state(self.t("paper.discover.no_match"), None, chrome).into_any_element()
@@ -490,6 +535,7 @@ impl PaperWorkspace {
         let cards: Vec<AnyElement> = batch.works.iter().enumerate().map(|(index, work)| self.discovery_card(index, &batch, work, cx)).collect();
         let relations = self.discovery_relations(&batch.seed_id, batch.work_id.clone(), cx);
         let pages = self.discovery_pages(&batch, cx);
+        let history = self.exploration_history(Some(&batch.id), cx);
         let chrome = Chrome::from_app(cx);
         let mut actions = vec![action_button("paper-discovery-back", self.t("paper.discover.back"), ActionKind::Ghost, chrome, cx)
             .on_click(cx.listener(|this, _, _, cx| {
@@ -527,6 +573,7 @@ impl PaperWorkspace {
             .when(!batch.seed_title.is_empty(), |el| el.child(div().whitespace_normal().text_size(chrome.text(TYPE_CAPTION)).child(batch.seed_title.clone())))
             .when(!batch.work_title.is_empty(), |el| el.child(div().whitespace_normal().child(batch.work_title.clone())))
             .child(div().text_color(chrome.palette.text_muted).child(detail))
+            .when_some(history, |el, history| el.child(history))
             .child(relations)
             .child(if cards.is_empty() {
                 empty_state(self.t("paper.discover.empty_works"), None, chrome).into_any_element()

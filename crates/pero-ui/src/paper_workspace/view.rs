@@ -855,7 +855,13 @@ impl PaperWorkspace {
             .child(list_surface(chrome).children(records.iter().enumerate().map(|(index, record)| {
                 let id = record.id.clone();
                 let title = record.title.clone();
-                let trailing = if relation { self.relation_label(&record.trailing) } else { record.trailing.clone() };
+                let mut trailing = if relation { self.relation_label(&record.trailing) } else { record.trailing.clone() };
+                if record.page > 0 {
+                    if !trailing.is_empty() {
+                        trailing.push_str(" · ");
+                    }
+                    trailing.push_str(&record.page.to_string());
+                }
                 list_row(
                     ("paper-named", index),
                     record.title.clone(),

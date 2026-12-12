@@ -60,6 +60,7 @@ pub(crate) struct NamedRecord {
     pub title: String,
     pub trailing: String,
     pub links: Vec<String>,
+    pub page: u32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -1632,9 +1633,7 @@ pub(crate) fn parse_library(bytes: &[u8]) -> Result<LibrarySnapshot, String> {
         papers,
         reports: named_list(value.get("reports"), "title", |item| item.get("createdAt").and_then(Value::as_str).unwrap_or("").to_string(), |_| Vec::new()),
         studies: named_list(value.get("studies"), "question", |item| item.get("createdAt").and_then(Value::as_str).unwrap_or("").to_string(), |item| paper_id_list(item.get("paperIds"))),
-        discoveries: named_list(value.get("discoveries"), "seedTitle", |item| item.get("relation").and_then(Value::as_str).unwrap_or("").to_string(), |item| {
-            item.get("seedId").and_then(Value::as_str).filter(|id| is_identity(id)).map(|id| vec![id.to_string()]).unwrap_or_default()
-        }),
+        discoveries: discovery_summaries(value.get("discoveries")),
         favorites: favorite_list(value.get("favorites")),
         questions: value.get("intents").and_then(Value::as_array).map(|items| items.iter().filter_map(research_question).take(40).collect()).unwrap_or_default(),
         bundles: value.get("bundles").and_then(Value::as_array).map(|items| items.iter().filter_map(bundle_summary).collect()).unwrap_or_default(),
@@ -3294,6 +3293,30 @@ pub(crate) fn parse_paper(bytes: &[u8]) -> Result<PaperRecord, String> {
     paper_from_value(&value).ok_or_else(|| "Invalid paper".to_string())
 }
 
+fn discovery_summaries(value: Option<&Value>) -> Vec<NamedRecord> {
+    value
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| {
+                    let id = item.get("id").and_then(Value::as_str).filter(|id| is_identity(id))?;
+                    let title = item.get("seedTitle").and_then(Value::as_str).filter(|title| !title.is_empty())?;
+                    let relation = item.get("relation").and_then(Value::as_str).unwrap_or("");
+                    let seed = item.get("seedId").and_then(Value::as_str).filter(|id| is_identity(id)).map(|id| vec![id.to_string()]).unwrap_or_default();
+                    Some(NamedRecord {
+                        id: id.to_string(),
+                        title: title.to_string(),
+                        trailing: relation.to_string(),
+                        links: seed,
+                        page: number(item.get("page")).clamp(0, 100),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 fn named_list(value: Option<&Value>, title_key: &str, trailing: impl Fn(&Value) -> String, links: impl Fn(&Value) -> Vec<String>) -> Vec<NamedRecord> {
     value
         .and_then(Value::as_array)
@@ -3303,7 +3326,7 @@ fn named_list(value: Option<&Value>, title_key: &str, trailing: impl Fn(&Value) 
                 .filter_map(|item| {
                     let id = item.get("id").and_then(Value::as_str).filter(|id| is_identity(id))?;
                     let title = item.get(title_key).and_then(Value::as_str).filter(|title| !title.is_empty())?;
-                    Some(NamedRecord { id: id.to_string(), title: title.to_string(), trailing: trailing(item), links: links(item) })
+                    Some(NamedRecord { id: id.to_string(), title: title.to_string(), trailing: trailing(item), links: links(item), page: 0 })
                 })
                 .collect()
         })
@@ -4449,7 +4472,7 @@ mod tests {
             ],
             "reports": [{"id": id, "title": "Notes", "createdAt": "2026-12-01T00:00:00Z"}],
             "studies": [{"id": id, "question": "What changed?", "createdAt": "2026-12-02T00:00:00Z"}],
-            "discoveries": [{"id": id, "seedTitle": "Seed", "relation": "citing"}],
+            "discoveries": [{"id": id, "seedId": id, "seedTitle": "Seed", "relation": "citing", "page": 2}, {"id": source_id, "seedTitle": "Bare", "relation": "related", "page": 400}],
             "favorites": [{"id": id, "batchId": id, "seedId": id, "paper": {"id": "W12", "title": "Kept", "abstract": "A method", "url": "https://example.invalid/kept"}}, {"id": bare, "batchId": id, "paper": {"id": "W13", "title": "Bare", "abstract": " ", "url": "http://example.invalid/bare"}}, {"id": "short", "paper": {"id": "W1", "title": "Dropped"}}],
             "intents": [{"id": id, "question": "Which conditions matter?", "paperIds": [id, "short", id]}, {"id": "short", "question": "Dropped"}],
             "bundles": [{"id": id, "title": "Attention resources", "seedUrl": "http://example.invalid/drop", "resources": [
@@ -4486,6 +4509,9 @@ mod tests {
         assert_eq!(library.reports[0].title, "Notes");
         assert_eq!(library.studies[0].title, "What changed?");
         assert_eq!(library.discoveries[0].trailing, "citing");
+        assert_eq!(library.discoveries[0].page, 2);
+        assert_eq!(library.discoveries[0].links, vec![id.clone()]);
+        assert_eq!(library.discoveries[1].page, 100);
         assert_eq!(library.favorites.len(), 2);
         assert_eq!(library.favorites[0].title, "Kept");
         assert_eq!(library.favorites[0].work_id, "W12");

@@ -1494,6 +1494,7 @@
   "paper.favorite.saved": "已收藏",
   "paper.discover.confirm": "选择匹配的论文",
   "paper.discover.empty_works": "这次发现里没有论文",
+  "paper.discover.history": "探索历史",
   "paper.discover.citations": "{count} 次引用 (OpenAlex)",
   "paper.discover.citations_unavailable": "引用数据未提供",
   "paper.discover.date_unavailable": "日期未提供",

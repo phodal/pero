@@ -1494,6 +1494,7 @@
   "paper.favorite.saved": "Saved",
   "paper.discover.confirm": "Choose the matching paper",
   "paper.discover.empty_works": "No papers in this discovery",
+  "paper.discover.history": "Exploration history",
   "paper.discover.citations": "{count} citations (OpenAlex)",
   "paper.discover.citations_unavailable": "Citations unavailable",
   "paper.discover.date_unavailable": "Date unavailable",
