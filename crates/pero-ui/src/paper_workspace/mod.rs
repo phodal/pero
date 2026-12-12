@@ -22,6 +22,7 @@ mod pdf_select;
 mod matrix_correction;
 mod numeric_entry;
 mod numeric_layout;
+mod docling_runtime;
 mod figure_source;
 mod report_text;
 mod import_groups;

@@ -424,6 +424,18 @@ impl NativeApps {
     pub(super) fn docling_probe_origins(&self) -> Value {
         json!(self.docling_probe_origins.lock().unwrap().clone())
     }
+    pub(crate) fn docling_runtime(&self, body: &[u8]) -> anyhow::Result<Vec<u8>> {
+        let response = self.docling_response("POST", body, || true, || {})?;
+        let status = response.status();
+        let bytes = response.into_body();
+        if status.is_success() {
+            Ok(bytes)
+        } else {
+            let message = String::from_utf8_lossy(&bytes).trim().to_string();
+            Err(anyhow::anyhow!(if message.is_empty() { "Optional OCR setup unavailable".to_string() } else { message }))
+        }
+    }
+
     fn docling_response(&self, method: &str, body: &[u8], is_live: impl Fn() -> bool, cancel_queued: impl Fn()) -> anyhow::Result<Response<Vec<u8>>> {
         if method != "POST" { return Ok(Response::builder().status(405).body(b"Method refused".to_vec())?); }
         if body.len() > 4096 { return Ok(Response::builder().status(413).body(b"Request too large".to_vec())?); }

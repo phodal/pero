@@ -70,8 +70,8 @@ pub(super) struct ValueDesk {
     review_axis: bool,
     pub(super) busy: bool,
     generation: u64,
-    layout_open: bool,
-    layout_annotation: String,
+    pub(super) layout_open: bool,
+    pub(super) layout_annotation: String,
     layout_status: Option<super::super::numeric_layout::LayoutCheck>,
     layouts: Vec<super::super::numeric_layout::PageLayout>,
     layout_index: Option<usize>,
@@ -83,6 +83,12 @@ pub(super) struct ValueDesk {
     layout_texts_open: bool,
     layout_text_open: Vec<u16>,
     layout_original_open: Vec<u16>,
+    pub(super) runtime: Option<super::super::docling_runtime::RuntimeStatus>,
+    pub(super) runtime_error: Option<String>,
+    pub(super) runtime_busy: bool,
+    pub(super) runtime_action: bool,
+    pub(super) runtime_cancelling: bool,
+    pub(super) runtime_ticket: u64,
 }
 
 impl ValueDesk {
@@ -124,6 +130,12 @@ impl ValueDesk {
             layout_texts_open: false,
             layout_text_open: Vec::new(),
             layout_original_open: Vec::new(),
+            runtime: None,
+            runtime_error: None,
+            runtime_busy: false,
+            runtime_action: false,
+            runtime_cancelling: false,
+            runtime_ticket: 0,
         }
     }
 }
@@ -494,6 +506,7 @@ impl PaperWorkspace {
         let saved = current.then(|| self.layout_saved_row(cx)).flatten();
         let failure = current.then(|| self.values.layout_error.clone()).flatten();
         let has_layout = current && self.values.layout_index.is_some();
+        let runtime = (self.values.layout_open && current).then(|| self.layout_runtime(cx));
         let busy_key = match self.values.layout_work {
             Some(LayoutWork::Analyze) => "paper.numeric.layout.running",
             Some(LayoutWork::Reload) => "paper.numeric.layout.reading",
@@ -522,6 +535,7 @@ impl PaperWorkspace {
                     .when(self.values.layouts.is_empty() && !self.values.layout_busy && self.values.layout_error.is_none(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.layout.empty"))))
                     .when_some(saved, |el, saved| el.child(saved))
                     .when_some(pictures, |el, pictures| el.child(pictures))
+                    .when_some(runtime, |el, runtime| el.child(runtime))
             })
             .into_any_element()
     }
@@ -712,6 +726,7 @@ impl PaperWorkspace {
     fn toggle_layout(&mut self, annotation_id: String, cx: &mut Context<Self>) {
         if self.values.layout_open && self.values.layout_annotation == annotation_id {
             self.values.layout_open = false;
+            self.stop_runtime();
             cx.notify();
             return;
         }
@@ -725,7 +740,11 @@ impl PaperWorkspace {
             self.values.layout_error = None;
             self.values.layout_texts_open = false;
             self.close_layout_text_items();
+            self.values.runtime = None;
+            self.values.runtime_error = None;
         }
+        self.stop_runtime();
+        self.load_runtime(cx);
         self.load_layout(annotation_id, cx);
     }
 
