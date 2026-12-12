@@ -51,7 +51,10 @@ impl PaperWorkspace {
             cx.notify();
             return;
         }
-        self.select_tab(self.tab, cx);
+        let tab = if self.return_results { super::super::model::WorkspaceTab::Results } else { super::super::model::WorkspaceTab::Library };
+        let restore_compare = self.return_compare;
+        self.select_tab(tab, cx);
+        if restore_compare { self.comparing = true; cx.notify(); }
     }
 
     pub(super) fn saved_library(&self, rows: &[PaperRow], selected: Option<&str>, wide: bool, cx: &mut Context<Self>) -> AnyElement {
