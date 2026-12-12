@@ -1871,6 +1871,7 @@
   "paper.program.empty": "No research plans",
   "paper.program.new": "New plan",
   "paper.program.draft": "New research plan",
+  "paper.program.history": "Research plans",
   "paper.program.criteria": "Scope and screening",
   "paper.program.refresh": "Refresh",
   "paper.program.public_html": "Also fixed-version official HTML",

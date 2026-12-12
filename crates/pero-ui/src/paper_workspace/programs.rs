@@ -529,7 +529,7 @@ impl PaperWorkspace {
                 el.child(empty_state(self.t("paper.program.empty"), None, chrome))
             })
             .when(!self.programs.items.is_empty(), |el| {
-                el.child(list_surface(chrome).children(self.programs.items.iter().enumerate().map(|(index, plan)| {
+                el.child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.program.history").to_string())).child(list_surface(chrome).children(self.programs.items.iter().enumerate().map(|(index, plan)| {
                     let id = plan.id.clone();
                     let trailing = format!("{}/{}", plan.rounds, plan.round_limit);
                     list_row(("paper-program", index), plan.question.clone(), Some(SharedString::from(trailing)), None, self.programs.open.as_ref().is_some_and(|open| open.id == plan.id), None, chrome)
@@ -564,6 +564,7 @@ impl PaperWorkspace {
             .child(self.plan_field(self.t("paper.program.scope"), &self.programs.scope, chrome))
             .child(self.plan_field(self.t("paper.program.include"), &self.programs.inclusion, chrome))
             .child(self.plan_field(self.t("paper.program.exclude"), &self.programs.exclusion, chrome))
+            .child(div().child(self.t("paper.program.acquisition").to_string()))
             .child(segmented_track(chrome).children(sources.into_iter().enumerate().map(|(index, source)| {
                 segmented_option(("paper-program-source", index), self.t(source.key()), self.programs.source == source, chrome, cx).on_click(
                     cx.listener(move |this, _, _, cx| {

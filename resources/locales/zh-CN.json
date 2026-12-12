@@ -1871,6 +1871,7 @@
   "paper.program.empty": "还没有研究计划",
   "paper.program.new": "新建计划",
   "paper.program.draft": "新研究计划",
+  "paper.program.history": "研究计划",
   "paper.program.criteria": "范围与筛选",
   "paper.program.refresh": "刷新",
   "paper.program.public_html": "含固定版本官方 HTML",
