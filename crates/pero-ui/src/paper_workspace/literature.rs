@@ -1,5 +1,5 @@
 //! Public literature search on the Discover tab.
-use super::super::model::{author_line, discover_request, discovery_path, discovery_read_request, grouped_count, is_identity, literature_request, literature_sources, open_link, parse_discover_result, parse_discovery, parse_literature, parse_paper, save_found_request, source_name, DiscoverResult, DiscoveryBatchView, DiscoveryChoice, DiscoveryWork, LiteratureSearch, OpenDiscovery, PaperLink, SourceName, WorkspaceTab};
+use super::super::model::{author_line, discover_request, discovery_path, discovery_read_request, grouped_count, hit_links, is_identity, literature_request, literature_sources, open_link, parse_discover_result, parse_discovery, parse_literature, parse_paper, publication_day, save_found_request, saved_hit, shown_hits, source_name, DiscoverResult, DiscoveryBatchView, DiscoveryChoice, DiscoveryWork, LiteratureOrder, LiteratureSearch, OpenDiscovery, PaperLink, SourceName, WorkspaceTab};
 use super::PaperWorkspace;
 use gpui_kit::{component::{input::Input, *}, prelude::*, *};
 use pero_theme::{
@@ -72,15 +72,55 @@ impl PaperWorkspace {
             )
             .child(segmented_track(chrome).children(choices.into_iter().enumerate().map(|(index, source)| {
                 let label = source.map(|source| self.source_label(source)).unwrap_or_else(|| self.t("paper.literature.all").to_string());
-                segmented_option(("paper-literature-source", index), label, self.literature_source == source, chrome, cx).on_click(cx.listener(move |this, _, _, cx| {
-                    this.literature_source = source;
-                    cx.notify();
-                }))
+                segmented_option(("paper-literature-source", index), label, self.literature_source == source, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.choose_literature_source(source, cx)))
+            })))
+            .child(segmented_track(chrome).children([LiteratureOrder::Relevance, LiteratureOrder::Newest, LiteratureOrder::Cited, LiteratureOrder::Title].into_iter().enumerate().map(|(index, order)| {
+                segmented_option(("paper-literature-order", index), self.t(order.key()), self.literature_order == order, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.choose_literature_order(order, cx)))
+            })))
+            .child(action_button("paper-literature-full", self.t("paper.literature.full"), if self.literature_full_text { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx).on_click(cx.listener(|this, _, _, cx| {
+                this.literature_full_text = !this.literature_full_text;
+                cx.notify();
             })))
             .into_any_element()
     }
 
+    fn choose_literature_source(&mut self, source: Option<&'static str>, cx: &mut Context<Self>) {
+        self.literature_source = source;
+        self.research_again(cx);
+    }
+
+    fn choose_literature_order(&mut self, order: LiteratureOrder, cx: &mut Context<Self>) {
+        self.literature_order = order;
+        self.research_again(cx);
+    }
+
+    fn research_again(&mut self, cx: &mut Context<Self>) {
+        if let Some(query) = self.literature.as_ref().map(|found| found.query.clone()) {
+            self.search_literature(query, cx);
+        } else {
+            cx.notify();
+        }
+    }
+
+    fn clear_literature_filters(&mut self, cx: &mut Context<Self>) {
+        let refetch = self.literature.is_some() && (self.literature_source.is_some() || self.literature_order != LiteratureOrder::Relevance);
+        self.literature_full_text = false;
+        self.literature_source = None;
+        self.literature_order = LiteratureOrder::Relevance;
+        if refetch {
+            self.research_again(cx);
+        } else {
+            cx.notify();
+        }
+    }
+
     pub(super) fn literature_hits(&self, found: LiteratureSearch, cx: &mut Context<Self>) -> AnyElement {
+        let shown = shown_hits(&found.items, self.literature_order, self.literature_full_text);
+        let can_clear = shown.is_empty() && (self.literature_source.is_some() || (self.literature_full_text && !found.items.is_empty()));
+        let mut hits = Vec::new();
+        for (index, hit) in shown.iter().enumerate() {
+            hits.push(self.literature_hit(index, hit, cx));
+        }
         let chrome = Chrome::from_app(cx);
         div()
             .id("paper-literature-hits")
@@ -102,63 +142,96 @@ impl PaperWorkspace {
             .children(found.warnings.iter().enumerate().map(|(index, warning)| {
                 feedback(("paper-literature-warning", index), warning.clone(), "", pero_theme::FeedbackKind::Warning, chrome)
             }))
-            .when(found.items.is_empty(), |el| el.child(empty_state(self.t("paper.literature.empty"), None, chrome)))
-            .when(!found.items.is_empty(), |el| {
-                el.child(list_surface(chrome).children(found.items.iter().enumerate().map(|(index, hit)| {
-                    let key = format!("{}:{}", hit.source, hit.id);
-                    let source = hit.source.clone();
-                    let id = hit.id.clone();
-                    let authors = author_line(&hit.authors);
-                    let trailing = match source_name(&hit.source) {
-                        SourceName::Known(name) => name.to_string(),
-                        SourceName::Raw(name) => name.to_string(),
-                        SourceName::LocalPdf => self.t("paper.source.local_pdf").to_string(),
-                        SourceName::Imported => self.t("paper.source.imported").to_string(),
-                    };
-                    let label = if self.adding.as_deref() == Some(key.as_str()) {
-                        self.t("paper.literature.adding")
-                    } else {
-                        self.t("paper.literature.add")
-                    };
-                    div()
-                        .child(
-                            list_row(
-                                ("paper-found", index),
-                                hit.title.clone(),
-                                Some(SharedString::from(trailing)),
-                                None,
-                                false,
-                                Some(
-                                    action_button(("paper-found-add", index), label, ActionKind::Primary, chrome, cx)
-                                        .disabled(self.adding.is_some())
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            cx.stop_propagation();
-                                            this.add_found(source.clone(), id.clone(), cx);
-                                        }))
-                                        .into_any_element(),
-                                ),
-                                chrome,
-                            ),
-                        )
-                        .when(!authors.is_empty() || !hit.published.is_empty(), |row| {
-                            let mut meta = authors;
-                            if !hit.published.is_empty() {
-                                if !meta.is_empty() {
-                                    meta.push_str(" · ");
-                                }
-                                meta.push_str(&hit.published);
-                            }
-                            row.child(
-                                div()
-                                    .px(chrome.geo(SPACE_12))
-                                    .pb(chrome.geo(SPACE_8))
-                                    .text_size(chrome.text(TYPE_CAPTION))
-                                    .text_color(chrome.palette.text_muted)
-                                    .child(meta),
-                            )
-                        })
-                })))
+            .when(found.items.is_empty() && !can_clear, |el| el.child(empty_state(self.t("paper.literature.empty"), None, chrome)))
+            .when(can_clear, |el| el.child(empty_state(self.t("paper.literature.filtered"), None, chrome)).child(action_button("paper-literature-clear", self.t("paper.literature.clear"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.clear_literature_filters(cx)))))
+            .when(!shown.is_empty(), |el| {
+                let count = self.t("paper.literature.count").replace("{n}", &shown.len().to_string()).replace("{query}", &found.query);
+                el.child(div().px(chrome.geo(SPACE_8)).text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(count))
+                    .child(list_surface(chrome).children(hits))
             })
+            .into_any_element()
+    }
+
+    fn literature_hit(&self, index: usize, hit: &super::super::model::LiteratureHit, cx: &mut Context<Self>) -> AnyElement {
+        let key = format!("{}:{}", hit.source, hit.id);
+        let source = hit.source.clone();
+        let id = hit.id.clone();
+        let saved = saved_hit(&self.library.papers, hit);
+        let open = self.literature_details.as_deref() == Some(key.as_str());
+        let trailing = match source_name(&hit.source) {
+            SourceName::Known(name) => name.to_string(),
+            SourceName::Raw(name) => name.to_string(),
+            SourceName::LocalPdf => self.t("paper.source.local_pdf").to_string(),
+            SourceName::Imported => self.t("paper.source.imported").to_string(),
+        };
+        let label = if saved.is_some() {
+            self.t("paper.literature.saved")
+        } else if self.adding.as_deref() == Some(key.as_str()) {
+            self.t("paper.literature.adding")
+        } else {
+            self.t("paper.literature.add")
+        };
+        let day = publication_day(&hit.published);
+        let mut meta = author_line(&hit.authors);
+        if !day.is_empty() {
+            if !meta.is_empty() { meta.push_str(" · "); }
+            meta.push_str(&day);
+        }
+        meta.push_str(" · ");
+        meta.push_str(self.t(if hit.full_text { "paper.content.full_text" } else { "paper.content.abstract" }));
+        let citations = hit.citations.map(|count| self.t("paper.literature.citations").replace("{n}", &grouped_count(count)));
+        let preview: String = hit.abstract_text.chars().take(500).collect();
+        let links = hit_links(hit);
+        let detail_key = key.clone();
+        let details = open.then(|| self.literature_details_body(index, hit, cx));
+        let chrome = Chrome::from_app(cx);
+        div()
+            .child(list_row(("paper-found", index), hit.title.clone(), Some(SharedString::from(trailing)), None, false, Some(action_button(("paper-found-add", index), label, if saved.is_some() { ActionKind::Ghost } else { ActionKind::Primary }, chrome, cx).disabled(saved.is_none() && self.adding.is_some()).on_click(cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
+                if let Some(paper_id) = saved.clone() { this.open_saved_paper(paper_id, cx); } else { this.add_found(source.clone(), id.clone(), cx); }
+            })).into_any_element()), chrome))
+            .child(div().px(chrome.geo(SPACE_12)).text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(meta))
+            .when_some(citations, |row, citations| row.child(div().px(chrome.geo(SPACE_12)).text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(citations)))
+            .when(!preview.is_empty(), |row| row.child(div().px(chrome.geo(SPACE_12)).pb(chrome.geo(SPACE_8)).whitespace_normal().text_color(chrome.palette.text_muted).child(preview)))
+            .when(!links.is_empty() || !hit.alternatives.is_empty() || hit.abstract_text.chars().count() > 500, |row| row.child(action_button(("paper-found-details", index), self.t("paper.literature.details"), if open { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx).on_click(cx.listener(move |this, _, _, cx| {
+                this.literature_details = (this.literature_details.as_deref() != Some(detail_key.as_str())).then(|| detail_key.clone());
+                cx.notify();
+            }))))
+            .when_some(details, |row, details| row.child(details))
+            .into_any_element()
+    }
+
+    fn literature_details_body(&self, index: usize, hit: &super::super::model::LiteratureHit, cx: &mut Context<Self>) -> AnyElement {
+        let links = hit_links(hit);
+        let chrome = Chrome::from_app(cx);
+        let mut link_buttons = Vec::new();
+        for (slot, (kind, url)) in links.into_iter().enumerate() {
+            link_buttons.push(action_button(("paper-found-link", index * 16 + slot), self.t(kind.key()), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |_, _, _, cx| cx.emit(PaperLink { url: url.clone() }))).into_any_element());
+        }
+        let mut alt_rows = Vec::new();
+        for (slot, alt) in hit.alternatives.iter().enumerate() {
+            let label = match source_name(&alt.source) {
+                SourceName::Known(name) => name.to_string(),
+                SourceName::Raw(name) => name.to_string(),
+                SourceName::LocalPdf => self.t("paper.source.local_pdf").to_string(),
+                SourceName::Imported => self.t("paper.source.imported").to_string(),
+            };
+            let url = alt.url.clone();
+            alt_rows.push(if open_link(&url) {
+                action_button(("paper-found-alt", index * 16 + slot), label, ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |_, _, _, cx| cx.emit(PaperLink { url: url.clone() }))).into_any_element()
+            } else {
+                div().text_color(chrome.palette.text_muted).child(label).into_any_element()
+            });
+        }
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .px(chrome.geo(SPACE_12))
+            .pb(chrome.geo(SPACE_8))
+            .when(hit.abstract_text.chars().count() > 500, |el| el.child(div().whitespace_normal().child(hit.abstract_text.clone())))
+            .when(!link_buttons.is_empty(), |el| el.child(div().flex().flex_wrap().gap(chrome.geo(SPACE_8)).children(link_buttons)))
+            .when(!alt_rows.is_empty(), |el| el.child(div().flex().flex_col().gap(chrome.geo(SPACE_8)).children(alt_rows)))
             .into_any_element()
     }
 
@@ -721,7 +794,7 @@ impl PaperWorkspace {
     }
 
     pub(super) fn search_literature(&mut self, query: String, cx: &mut Context<Self>) {
-        let body = match literature_request(&query, self.literature_source) {
+        let body = match literature_request(&query, self.literature_source, self.literature_order) {
             Ok(body) => body,
             Err(key) => {
                 let message = self.t(key).to_string();

@@ -2665,6 +2665,62 @@ pub(crate) fn passage_marks(text: &str, terms: &[String]) -> Vec<(String, bool)>
     if parts.is_empty() { vec![(text.to_string(), false)] } else { parts }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LiteratureOrder {
+    Relevance,
+    Newest,
+    Cited,
+    Title,
+}
+
+impl LiteratureOrder {
+    pub(crate) fn priority(self) -> &'static str {
+        match self {
+            Self::Newest => "recency",
+            Self::Cited => "popular",
+            Self::Relevance | Self::Title => "default",
+        }
+    }
+
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Self::Relevance => "paper.literature.relevance",
+            Self::Newest => "paper.literature.newest",
+            Self::Cited => "paper.literature.cited",
+            Self::Title => "paper.literature.title",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum HitLinkKind {
+    Original,
+    Pdf,
+    FullText,
+    Github,
+    Project,
+    Doi,
+}
+
+impl HitLinkKind {
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Self::Original => "paper.source.url",
+            Self::Pdf => "paper.pdf.title",
+            Self::FullText => "paper.content.full_text",
+            Self::Github => "paper.literature.github",
+            Self::Project => "paper.literature.project",
+            Self::Doi => "paper.literature.doi",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct LiteratureAlt {
+    pub source: String,
+    pub url: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct LiteratureHit {
     pub id: String,
@@ -2672,6 +2728,17 @@ pub(crate) struct LiteratureHit {
     pub title: String,
     pub authors: Vec<String>,
     pub published: String,
+    pub abstract_text: String,
+    pub citations: Option<u64>,
+    pub full_text: bool,
+    pub url: String,
+    pub pdf_url: String,
+    pub full_text_url: String,
+    pub paper_url: String,
+    pub github_url: String,
+    pub project_url: String,
+    pub doi_url: String,
+    pub alternatives: Vec<LiteratureAlt>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2861,7 +2928,7 @@ pub(crate) fn literature_sources() -> &'static [&'static str] {
     &LITERATURE_SOURCES
 }
 
-pub(crate) fn literature_request(query: &str, source: Option<&str>) -> Result<Vec<u8>, &'static str> {
+pub(crate) fn literature_request(query: &str, source: Option<&str>, order: LiteratureOrder) -> Result<Vec<u8>, &'static str> {
     let query = query.trim();
     if query.is_empty() || query.chars().count() > 500 || query.chars().any(char::is_control) {
         return Err("paper.literature.query");
@@ -2874,7 +2941,7 @@ pub(crate) fn literature_request(query: &str, source: Option<&str>) -> Result<Ve
     serde_json::to_vec(&serde_json::json!({
         "query": query,
         "limit": 12,
-        "priority": "recency",
+        "priority": order.priority(),
         "sources": sources,
     }))
     .map_err(|_| "paper.literature.query")
@@ -2936,21 +3003,111 @@ pub(crate) fn parse_literature(bytes: &[u8]) -> Result<LiteratureSearch, String>
     Ok(LiteratureSearch { query, items, warnings })
 }
 
+pub(crate) fn publication_day(value: &str) -> String {
+    let text = value.trim();
+    if let Some(index) = text.find(|character: char| character.is_ascii_digit()) {
+        let rest = &text[index..];
+        if rest.len() >= 10 {
+            let day = &rest[..10];
+            let bytes = day.as_bytes();
+            if bytes[4] == b'-' && bytes[7] == b'-' && bytes.iter().enumerate().all(|(slot, byte)| matches!(slot, 4 | 7) || byte.is_ascii_digit()) {
+                return day.to_string();
+            }
+        }
+    }
+    if text.len() == 4 && text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return text.to_string();
+    }
+    text.chars().take(40).collect()
+}
+
+pub(crate) fn shown_hits(items: &[LiteratureHit], order: LiteratureOrder, full_text: bool) -> Vec<LiteratureHit> {
+    let mut items: Vec<LiteratureHit> = items.iter().filter(|hit| !full_text || hit.full_text).cloned().collect();
+    if order == LiteratureOrder::Title {
+        items.sort_by(|left, right| left.title.to_lowercase().cmp(&right.title.to_lowercase()).then_with(|| left.source.cmp(&right.source)).then_with(|| left.id.cmp(&right.id)));
+    }
+    items
+}
+
+pub(crate) fn hit_links(hit: &LiteratureHit) -> Vec<(HitLinkKind, String)> {
+    let mut links = Vec::new();
+    if open_link(&hit.url) {
+        links.push((HitLinkKind::Original, hit.url.clone()));
+    }
+    if open_link(&hit.pdf_url) {
+        links.push((HitLinkKind::Pdf, hit.pdf_url.clone()));
+    }
+    if open_link(&hit.full_text_url) && hit.full_text_url != hit.url && hit.full_text_url != hit.pdf_url {
+        links.push((HitLinkKind::FullText, hit.full_text_url.clone()));
+    }
+    if open_link(&hit.github_url) {
+        links.push((HitLinkKind::Github, hit.github_url.clone()));
+    }
+    if open_link(&hit.project_url) && hit.project_url != hit.github_url {
+        links.push((HitLinkKind::Project, hit.project_url.clone()));
+    }
+    if open_link(&hit.doi_url) {
+        links.push((HitLinkKind::Doi, hit.doi_url.clone()));
+    }
+    links
+}
+
+pub(crate) fn saved_hit(papers: &[PaperRecord], hit: &LiteratureHit) -> Option<String> {
+    papers.iter().find(|paper| (paper.source == hit.source && !paper.source_id.is_empty() && paper.source_id == hit.id) || (!hit.url.is_empty() && paper.url == hit.url)).map(|paper| paper.id.clone())
+}
+
 fn literature_hit(value: &Value) -> Option<LiteratureHit> {
     let source = value.get("source").and_then(Value::as_str).filter(|source| LITERATURE_SOURCES.contains(source))?;
     let id = value.get("id").and_then(Value::as_str).map(str::trim).filter(|id| !id.is_empty() && id.len() <= 250)?;
     let title = value.get("title").and_then(Value::as_str).filter(|title| !title.is_empty())?;
+    let abstract_text = value.get("abstract").and_then(Value::as_str).unwrap_or("");
+    let abstract_text = if abstract_text.chars().count() > 120_000 { String::new() } else { abstract_text.chars().take(8000).collect() };
+    let pdf_present = value.get("pdfUrl").and_then(Value::as_str).is_some_and(|text| !text.trim().is_empty());
+    let full_present = value.get("fullTextUrl").and_then(Value::as_str).is_some_and(|text| !text.trim().is_empty());
     Some(LiteratureHit {
         id: id.to_string(),
         source: source.to_string(),
         title: title.to_string(),
-        authors: value
-            .get("authors")
-            .and_then(Value::as_array)
-            .map(|authors| authors.iter().filter_map(|author| author.as_str().map(str::to_string)).take(8).collect())
-            .unwrap_or_default(),
+        authors: value.get("authors").and_then(Value::as_array).map(|authors| authors.iter().filter_map(|author| author.as_str().map(str::to_string)).take(8).collect()).unwrap_or_default(),
         published: value.get("publicationDate").and_then(Value::as_str).unwrap_or("").to_string(),
+        abstract_text,
+        citations: value.get("citations").and_then(Value::as_u64),
+        full_text: pdf_present || full_present,
+        url: https_url(value.get("url")),
+        pdf_url: https_url(value.get("pdfUrl")),
+        full_text_url: https_url(value.get("fullTextUrl")),
+        paper_url: https_url(value.get("paperUrl")),
+        github_url: https_url(value.get("githubUrl")),
+        project_url: https_url(value.get("projectUrl")),
+        doi_url: doi_url(value.get("doi")),
+        alternatives: literature_alts(value.get("alternatives")),
     })
+}
+
+fn doi_url(value: Option<&Value>) -> String {
+    let doi = value.and_then(Value::as_str).map(str::trim).unwrap_or("");
+    if doi.is_empty() || doi.chars().count() > 200 || doi.chars().any(char::is_whitespace) {
+        return String::new();
+    }
+    if doi.starts_with("https://") {
+        return open_link(doi).then(|| doi.to_string()).unwrap_or_default();
+    }
+    if doi.to_ascii_lowercase().starts_with("http://") {
+        return String::new();
+    }
+    let path = doi.trim_start_matches("doi:").trim_start_matches("DOI:");
+    let url = format!("https://doi.org/{path}");
+    open_link(&url).then_some(url).unwrap_or_default()
+}
+
+fn literature_alts(value: Option<&Value>) -> Vec<LiteratureAlt> {
+    value.and_then(Value::as_array).map(|items| {
+        items.iter().filter_map(|item| {
+            let source = item.get("source").and_then(Value::as_str).map(str::trim).filter(|source| !source.is_empty() && source.len() <= 40)?;
+            let url = https_url(item.get("url"));
+            Some(LiteratureAlt { source: source.to_string(), url })
+        }).take(8).collect()
+    }).unwrap_or_default()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4926,24 +5083,42 @@ mod tests {
         let payload = json!({
             "query": {"query": "attention", "sources": ["alphaxiv", "openalex"], "priority": "recency"},
             "items": [
-                {"source": "alphaxiv", "id": "1706.03762", "title": "Attention", "authors": ["A"], "publicationDate": "2017-06-12"},
-                {"source": "other", "id": "x", "title": "Dropped"}
+                {"source": "alphaxiv", "id": "1706.03762", "title": "Attention", "authors": ["A"], "publicationDate": "2017-06-12T00:00:00Z", "abstract": "A method", "citations": 12, "url": "https://example.invalid/a", "pdfUrl": "http://example.invalid/a.pdf", "fullTextUrl": "https://example.invalid/full", "doi": "10.1/x", "githubUrl": "http://github.com/x", "projectUrl": "https://example.invalid/proj", "paperUrl": "https://example.invalid/paper", "alternatives": [{"source": "openalex", "id": "W1", "url": "https://example.invalid/alt"}]},
+                {"source": "pubmed", "id": "9", "title": "beta", "publicationDate": "2016"}
             ],
             "warnings": [{"source": "pubmed", "message": "unavailable"}]
         });
         let found = parse_literature(payload.to_string().as_bytes()).unwrap();
         assert_eq!(found.query, "attention");
-        assert_eq!(found.items.len(), 1);
+        assert_eq!(found.items.len(), 2);
         assert_eq!(found.warnings, vec!["pubmed: unavailable".to_string()]);
-        let body = literature_request("  attention  ", None).unwrap();
+        assert_eq!(publication_day(&found.items[0].published), "2017-06-12");
+        assert_eq!(found.items[0].citations, Some(12));
+        assert!(found.items[0].full_text);
+        assert!(found.items[0].pdf_url.is_empty());
+        assert_eq!(found.items[0].doi_url, "https://doi.org/10.1/x");
+        assert!(found.items[0].github_url.is_empty());
+        assert_eq!(hit_links(&found.items[0]).iter().map(|(kind, _)| *kind).collect::<Vec<_>>(), vec![HitLinkKind::Original, HitLinkKind::FullText, HitLinkKind::Project, HitLinkKind::Doi]);
+        assert_eq!(found.items[0].alternatives[0].url, "https://example.invalid/alt");
+        assert!(!found.items[1].full_text);
+        assert_eq!(shown_hits(&found.items, LiteratureOrder::Title, false).iter().map(|hit| hit.title.as_str()).collect::<Vec<_>>(), vec!["Attention", "beta"]);
+        assert_eq!(shown_hits(&found.items, LiteratureOrder::Relevance, true).len(), 1);
+        let mut saved = paper('a', "Attention", "");
+        saved.source = "alphaxiv".into();
+        saved.source_id = "1706.03762".into();
+        assert_eq!(saved_hit(&[saved], &found.items[0]).is_some(), true);
+        let body = literature_request("  attention  ", None, LiteratureOrder::Relevance).unwrap();
         let request: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(request["query"], "attention");
+        assert_eq!(request["priority"], "default");
         assert_eq!(request["sources"].as_array().unwrap().len(), literature_sources().len());
-        let one = literature_request("attention", Some("pubmed")).unwrap();
-        let one: serde_json::Value = serde_json::from_slice(&one).unwrap();
-        assert_eq!(one["sources"][0], "pubmed");
-        assert!(literature_request("", None).is_err());
-        assert!(literature_request("attention", Some("local")).is_err());
+        let newest = literature_request("attention", Some("pubmed"), LiteratureOrder::Newest).unwrap();
+        let newest: serde_json::Value = serde_json::from_slice(&newest).unwrap();
+        assert_eq!(newest["priority"], "recency");
+        assert_eq!(literature_request("attention", None, LiteratureOrder::Cited).map(|body| serde_json::from_slice::<serde_json::Value>(&body).unwrap()["priority"].as_str().unwrap().to_string()).unwrap(), "popular");
+        assert_eq!(LiteratureOrder::Title.priority(), "default");
+        assert!(literature_request("", None, LiteratureOrder::Relevance).is_err());
+        assert!(literature_request("attention", Some("local"), LiteratureOrder::Relevance).is_err());
         let batch = "cd".repeat(32);
         let huge = "a".repeat(120_001);
         let found = parse_discovery(json!({"id": batch, "seedId": batch, "seedTitle": "Seed", "work": {"id": "W1", "title": "Seed work"}, "fetchedAt": "2026-12-12T00:00:00Z", "items": [
