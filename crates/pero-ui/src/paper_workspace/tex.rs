@@ -718,7 +718,7 @@ impl PaperWorkspace {
         rows.push(
             action_button("paper-texfile-start", self.t("paper.texfile.start"), ActionKind::Ghost, chrome, cx)
                 .disabled(busy || page.start_line <= 1)
-                .on_click(cx.listener(move |this, _, _, cx| this.read_source_file(member_id.clone(), 1, cx)))
+                .on_click(cx.listener(move |this, _, _, cx| this.read_source_file(member_id.clone(), 1, None, cx)))
                 .into_any_element(),
         );
         if let Some(next) = page.next_line {
@@ -726,7 +726,7 @@ impl PaperWorkspace {
             rows.push(
                 action_button("paper-texfile-next", self.t("paper.texfile.next"), ActionKind::Ghost, chrome, cx)
                     .disabled(busy)
-                    .on_click(cx.listener(move |this, _, _, cx| this.read_source_file(member_id.clone(), next, cx)))
+                    .on_click(cx.listener(move |this, _, _, cx| this.read_source_file(member_id.clone(), next, None, cx)))
                     .into_any_element(),
             );
         }
@@ -810,7 +810,7 @@ impl PaperWorkspace {
         let blocked_id = member_id.clone();
         let trailing = source_file_trailing(self.t(source_file_kind_key(file.kind)), file.size, file.line_count, self.t("paper.texfile.line_count"));
         list_row(("paper-texfile", index), file.path.clone(), Some(SharedString::from(trailing)), None, false, None, chrome)
-            .when(readable && !busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.read_source_file(member_id.clone(), 1, cx))))
+            .when(readable && !busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.read_source_file(member_id.clone(), 1, None, cx))))
             .when(image && !busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.read_source_image(image_id.clone(), cx))))
             .when(blocked && !busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.show_unreadable_file(blocked_id.clone(), cx))))
             .into_any_element()
@@ -846,9 +846,10 @@ impl PaperWorkspace {
         let chrome = Chrome::from_app(cx);
         let member_id = member_id.to_string();
         let start = structure.start_line;
+        let offset = structure.start;
         let (title, notes) = source_structure_notes(structure);
         let row = list_row(("paper-tex-structure", index), title, Some(SharedString::from(format!("{}–{}", structure.start_line, structure.end_line))), None, false, None, chrome)
-            .when(!busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.read_source_file(member_id.clone(), start, cx))));
+            .when(!busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.read_source_file(member_id.clone(), start, offset, cx))));
         div()
             .flex()
             .flex_col()

@@ -1,5 +1,5 @@
 //! Saved paper-resource bundles from the library.
-use super::super::model::{asset_download_targets, bundle_path, parse_bundle, parse_pdf_download, parse_source_download, parse_source_comparison, parse_source_files, parse_source_image, parse_source_page, parse_tex_location, source_can_browse, source_file_blocked, source_image_request, source_mark, pdf_download_request, pdf_download_targets, source_compare_request, source_download_request, source_download_targets, source_list_request, source_read_request, tex_line_request, tex_locate_path, BundleDetail, BundleResource, PaperRow, PdfAction, PdfDownload, PdfJobStatus, SourceComparison, SourceDownload, SourceFile, SourceJobStatus, SourcePage};
+use super::super::model::{asset_download_targets, bundle_path, parse_bundle, parse_pdf_download, parse_source_download, parse_source_comparison, parse_source_files, parse_source_image, parse_source_page, parse_tex_location, source_can_browse, source_file_blocked, source_image_request, source_mark, pdf_download_request, pdf_download_targets, source_compare_request, source_download_request, source_download_targets, source_list_request, source_offset_request, source_read_request, tex_line_request, tex_locate_path, BundleDetail, BundleResource, PaperRow, PdfAction, PdfDownload, PdfJobStatus, SourceComparison, SourceDownload, SourceFile, SourceJobStatus, SourcePage};
 #[path = "pdf_receipt.rs"]
 mod pdf_receipt;
 #[path = "source_receipt.rs"]
@@ -665,7 +665,7 @@ impl PaperWorkspace {
             open.comparison = None; open.compared_pdf = None;
         }
         if let Some(line) = start_line {
-            self.read_source_file(member_id, line, cx);
+            self.read_source_file(member_id, line, None, cx);
         } else {
             self.read_source_image(member_id, cx);
         }
@@ -675,15 +675,18 @@ impl PaperWorkspace {
         if let Some(open) = self.bundle.as_mut() {
             open.source_mark = source_mark(&member_id, line);
         }
-        self.read_source_file(member_id, line, cx);
+        self.read_source_file(member_id, line, None, cx);
     }
 
-    pub(super) fn read_source_file(&mut self, member_id: String, start_line: u32, cx: &mut Context<Self>) {
+    pub(super) fn read_source_file(&mut self, member_id: String, start_line: u32, start: Option<u32>, cx: &mut Context<Self>) {
         let Some(open) = self.bundle.as_ref() else { return };
         if open.files_busy { return; }
         let Some(resource_id) = open.open_files.clone() else { return };
         let Some(bundle_id) = open.detail.as_ref().map(|detail| detail.id.clone()) else { return };
-        let Some(body) = source_read_request(&bundle_id, &resource_id, &member_id, start_line) else { return };
+        let Some(body) = (match start {
+            Some(start) => source_offset_request(&bundle_id, &resource_id, &member_id, start),
+            None => source_read_request(&bundle_id, &resource_id, &member_id, start_line),
+        }) else { return };
         let generation = open.generation;
         if let Some(open) = self.bundle.as_mut() { open.files_busy = true; open.files_error = None; open.notice.clear(); }
         let apps = crate::native::apps();
@@ -708,7 +711,7 @@ impl PaperWorkspace {
                             open.file_retry = None;
                             recorded
                         }
-                        Err(error) => { open.files_error = Some(error); open.file_retry = Some(source_receipt::SourceBrowseRetry::File(member_id.clone(), start_line)); false }
+                        Err(error) => { open.files_error = Some(error); open.file_retry = Some(match start { Some(start) => source_receipt::SourceBrowseRetry::Offset(member_id.clone(), start), None => source_receipt::SourceBrowseRetry::File(member_id.clone(), start_line) }); false }
                     }
                 };
                 if recorded { this.fetch_source_reports(false, cx); }

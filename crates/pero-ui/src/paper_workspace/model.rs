@@ -312,6 +312,7 @@ pub(crate) struct SourceStructure {
     pub context: String,
     pub start_line: u32,
     pub end_line: u32,
+    pub start: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2754,6 +2755,13 @@ pub(crate) fn source_read_request(bundle_id: &str, resource_id: &str, member_id:
     serde_json::to_vec(&serde_json::json!({ "operation": "read", "bundleId": bundle_id, "resourceId": resource_id, "memberId": member_id, "startLine": start_line })).ok()
 }
 
+pub(crate) fn source_offset_request(bundle_id: &str, resource_id: &str, member_id: &str, start: u32) -> Option<Vec<u8>> {
+    if !is_identity(bundle_id) || !is_identity(resource_id) || !is_identity(member_id) {
+        return None;
+    }
+    serde_json::to_vec(&serde_json::json!({ "operation": "read", "bundleId": bundle_id, "resourceId": resource_id, "memberId": member_id, "start": start })).ok()
+}
+
 pub(crate) fn source_compare_request(bundle_id: &str, resource_id: &str, pdf_id: &str) -> Option<Vec<u8>> {
     if !is_identity(bundle_id) || !is_identity(resource_id) || !is_identity(pdf_id) {
         return None;
@@ -3000,8 +3008,9 @@ fn source_structure(value: &Value) -> Option<SourceStructure> {
     let kind = value.get("kind").and_then(Value::as_str).filter(|kind| !kind.is_empty() && kind.len() <= 32 && kind.chars().all(|character| character.is_ascii_alphanumeric() || character == '_'))?;
     let start_line = value.get("startLine").and_then(Value::as_u64).and_then(|line| u32::try_from(line).ok()).filter(|line| *line > 0)?;
     let end_line = value.get("endLine").and_then(Value::as_u64).and_then(|line| u32::try_from(line).ok()).filter(|line| *line >= start_line)?;
+    let start = value.get("start").and_then(Value::as_u64).and_then(|offset| u32::try_from(offset).ok());
     let clip = |key, limit| value.get(key).and_then(Value::as_str).map(str::trim).filter(|text| !text.is_empty()).map(|text| text.chars().take(limit).collect()).unwrap_or_default();
-    Some(SourceStructure { kind: kind.to_string(), name: clip("name", 200), caption: clip("caption", 200), reference: clip("reference", 500), context: clip("context", 300), start_line, end_line })
+    Some(SourceStructure { kind: kind.to_string(), name: clip("name", 200), caption: clip("caption", 200), reference: clip("reference", 500), context: clip("context", 300), start_line, end_line, start })
 }
 
 fn source_path(value: Option<&Value>) -> Option<String> {
@@ -6097,7 +6106,7 @@ mod tests {
         assert!(files[0].structures.is_empty());
         assert!(!source_file_readable(&files[1]));
         let structured = parse_source_files(json!({"members": [{"id": source_id, "path": "main.tex", "kind": "tex", "structures": [
-            {"kind": "section", "name": "Methods", "startLine": 12, "endLine": 40},
+            {"kind": "section", "name": "Methods", "start": 80, "startLine": 12, "endLine": 40},
             {"kind": "caption", "name": "caption", "caption": "Figure 1", "startLine": 41, "endLine": 44},
             {"kind": "includegraphics", "reference": " figures/plot.png ", "startLine": 8, "endLine": 9},
             {"kind": "figure", "caption": "Plot", "context": "\\includegraphics{plot.png}", "startLine": 10, "endLine": 20},
@@ -6106,6 +6115,11 @@ mod tests {
         ]}]}).to_string().as_bytes()).unwrap().files;
         assert_eq!(structured[0].structures.len(), 4);
         assert_eq!(structured[0].structures[0].name, "Methods");
+        assert_eq!(structured[0].structures[0].start, Some(80));
+        assert_eq!(structured[0].structures[1].start, None);
+        let offset: serde_json::Value = serde_json::from_slice(&source_offset_request(&id, &source_id, &source_id, 80).unwrap()).unwrap();
+        assert_eq!(offset["start"], 80);
+        assert!(offset.get("startLine").is_none());
         assert_eq!(source_structure_notes(&structured[0].structures[0]), ("section: Methods".to_string(), Vec::<SourceStructureNote>::new()));
         assert_eq!(structured[0].structures[1].caption, "Figure 1");
         assert_eq!(source_structure_notes(&structured[0].structures[1]).0, "caption");
