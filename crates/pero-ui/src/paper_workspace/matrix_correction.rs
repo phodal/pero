@@ -1,5 +1,25 @@
 //! A report-cell correction chooses its status. Quote count does not decide it.
-use super::model::{is_identity, matrix_missing_request, matrix_value_request, ReportCellStatus};
+use super::model::{is_identity, matrix_missing_request, matrix_value_request, page_regions, PdfRegion, ReportCellStatus};
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct DiscussedContext {
+    pub paper_id: String,
+    pub page: u32,
+    pub rects: Vec<PdfRegion>,
+}
+
+/// The saved discussion returns to its PDF page, and to the selected region when one was stored.
+pub(crate) fn discussed_context(bytes: &[u8]) -> Option<DiscussedContext> {
+    let value: Value = serde_json::from_slice(bytes).ok()?;
+    let file = value.get("contextFile")?;
+    let paper_id = file.get("paperId").and_then(Value::as_str).filter(|id| is_identity(id))?.to_string();
+    let anchor = file.get("anchor")?;
+    let page = anchor.get("page").and_then(Value::as_u64).and_then(|page| u32::try_from(page).ok()).filter(|page| (1..=10_000).contains(page))?;
+    if anchor.get("documentId").and_then(Value::as_str).is_none_or(|id| !is_identity(id)) || anchor.get("fileDigest").and_then(Value::as_str).is_none_or(|id| !is_identity(id)) {
+        return None;
+    }
+    Some(DiscussedContext { paper_id, page, rects: page_regions(anchor.get("rects")) })
+}
 use serde_json::Value;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -110,6 +130,14 @@ mod tests {
         let repeated = retrieval_gaps(&serde_json::json!({"retrieval": {"gaps": ["  ", "scale", "scale"]}}).to_string().into_bytes());
         assert_eq!(repeated, vec!["scale".to_string()]);
         assert!(retrieval_gaps(br#"{"passages":[]}"#).is_empty());
+        let region = PdfRegion { x: 0.25, y: 0.5, width: 0.25, height: 0.125 };
+        let discussed = discussed_context(&serde_json::json!({"contextFile": {"paperId": paper, "anchor": {"documentId": paper, "fileDigest": paper, "page": 4, "rects": [{"x": 0.25, "y": 0.5, "width": 0.25, "height": 0.125}, {"x": 2.0, "y": 0.0, "width": 0.1, "height": 0.1}]}}}).to_string().into_bytes()).unwrap();
+        assert_eq!(discussed.page, 4);
+        assert_eq!(discussed.rects, vec![region]);
+        let page_only = discussed_context(&serde_json::json!({"contextFile": {"paperId": paper, "anchor": {"documentId": paper, "fileDigest": paper, "page": 2}}}).to_string().into_bytes()).unwrap();
+        assert!(page_only.rects.is_empty());
+        assert!(discussed_context(&serde_json::json!({"contextFile": {"paperId": paper, "page": 2}}).to_string().into_bytes()).is_none());
+        assert!(discussed_context(&serde_json::json!({"contextFile": {"paperId": paper, "anchor": {"documentId": paper, "fileDigest": paper, "page": 0}}}).to_string().into_bytes()).is_none());
         assert_eq!(intent_path(&paper).as_deref(), Some(format!("/api/intents/{paper}").as_str()));
 
         let missing = matrix_correction(&paper, "dose", "5 mg", &["Exact".into()], &[], ReportCellStatus::Missing, "No passage").unwrap();

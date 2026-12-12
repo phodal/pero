@@ -2,7 +2,7 @@
 use gpui_kit::{prelude::*, *};
 use pero_theme::{ActionKind, Chrome, SPACE_8, SPACE_12, TYPE_HEADING, action_button};
 
-use super::super::model::{open_link, PaperLink, ReportCitation};
+use super::super::model::{open_link, PaperLink, ReadingView, ReportCitation};
 use super::super::report_text::{citation_rows, evidence_link};
 use super::PaperWorkspace;
 
@@ -112,6 +112,28 @@ impl PaperWorkspace {
             buttons.push(action_button(("paper-report-finding", index), heading.clone(), kind, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.choose_finding(Some(index), cx))).into_any_element());
         }
         div().flex().flex_wrap().gap(chrome.geo(SPACE_8)).children(buttons).into_any_element()
+    }
+
+    pub(super) fn discussed_button(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let discussed = self.record.as_ref().and_then(|record| record.discussed.clone())?;
+        let chrome = Chrome::from_app(cx);
+        let label = if discussed.rects.is_empty() { self.t("paper.context.page") } else { self.t("paper.context.region") };
+        Some(action_button("paper-discussed", label, ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.open_discussed(cx))).into_any_element())
+    }
+
+    pub(super) fn open_discussed(&mut self, cx: &mut Context<Self>) {
+        let Some(discussed) = self.record.as_ref().and_then(|record| record.discussed.clone()) else { return };
+        let record = self.record.clone();
+        self.open_saved_paper(discussed.paper_id.clone(), cx);
+        self.record = record;
+        if let Some(reading) = self.reading.as_mut() {
+            reading.pdf_page = discussed.page;
+            reading.view = Some(ReadingView::Pdf);
+            reading.focus_regions = discussed.rects;
+            reading.focus_span = None;
+            reading.focus_quote = None;
+        }
+        cx.notify();
     }
 
     pub(super) fn choose_finding(&mut self, index: Option<usize>, cx: &mut Context<Self>) {

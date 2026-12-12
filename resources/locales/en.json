@@ -2078,6 +2078,8 @@
   "paper.study.search": "Search source",
   "paper.study.steps": "steps",
   "paper.study.submit": "Submit report",
+  "paper.context.page": "Show discussed page",
+  "paper.context.region": "Show discussed region",
   "paper.tex.pdf": "Saved PDF",
   "paper.tex.compile": "Compile preview",
   "paper.tex.rebuild": "Recompile to enable source navigation",

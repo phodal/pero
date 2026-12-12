@@ -1,5 +1,5 @@
 //! Saved report and study reading.
-use super::super::matrix_correction::{intent_path, matrix_correction, parse_observed_passages, retrieval_gaps, ObservedPassage};
+use super::super::matrix_correction::{discussed_context, intent_path, matrix_correction, parse_observed_passages, retrieval_gaps, DiscussedContext, ObservedPassage};
 use super::super::matrix_grid::reading_matrix;
 use super::super::model::{annotation_image_path, evidence_request, follow_up_message, follow_up_selection, matrix_add_request, parse_evidence_place, EvidencePlace, EvidenceContext, parse_matrix, parse_png, parse_report, parse_report_export, parse_report_matrix_state, parse_study, report_export_path, report_matrix_path, report_path, study_continuation, study_path, CompareDraft, ReportCellStatus, ReportMatrix, ReportRevision, ReportView, ReportExperiment, ExperimentStatus, StudyFinding, StudyView};
 use gpui_kit::component::{Disableable, Sizable};
@@ -39,6 +39,7 @@ pub(super) struct OpenRecord {
     pub passages: Vec<ObservedPassage>,
     pub finding: Option<usize>,
     pub gaps: Vec<String>,
+    pub discussed: Option<DiscussedContext>,
 }
 
 #[derive(Clone)]
@@ -257,7 +258,7 @@ impl PaperWorkspace {
         let generation = self.record_generation;
         self.matrix_busy = false;
         self.matrix_note = None;
-        self.record = Some(OpenRecord { title, generation, error: None, report: None, study: None, question: None, export_note: None, corrected: None, revisions: Vec::new(), edit: None, passages: Vec::new(), finding: None, gaps: Vec::new() });
+        self.record = Some(OpenRecord { title, generation, error: None, report: None, study: None, question: None, export_note: None, corrected: None, revisions: Vec::new(), edit: None, passages: Vec::new(), finding: None, gaps: Vec::new(), discussed: None });
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx
@@ -354,13 +355,16 @@ impl PaperWorkspace {
         self.reading = None;
         self.record_generation += 1;
         let title = question.question.clone();
-        self.record = Some(OpenRecord { title, generation: self.record_generation, error: None, report: None, study: None, question: Some(question), export_note: None, corrected: None, revisions: Vec::new(), edit: None, passages: Vec::new(), finding: None, gaps: Vec::new() });
+        let intent_id = question.id.clone();
+        self.record = Some(OpenRecord { title, generation: self.record_generation, error: None, report: None, study: None, question: Some(question), export_note: None, corrected: None, revisions: Vec::new(), edit: None, passages: Vec::new(), finding: None, gaps: Vec::new(), discussed: None });
+        self.load_report_passages(intent_id, self.record_generation, cx);
         cx.notify();
     }
 
     fn question_page(&self, question: &super::super::model::ResearchQuestion, cx: &mut Context<Self>) -> AnyElement {
         let papers: Vec<_> = question.paper_ids.iter().filter_map(|id| self.library.papers.iter().find(|paper| &paper.id == id).cloned()).collect();
         let rows: Vec<AnyElement> = papers.iter().enumerate().map(|(index, paper)| self.question_paper(index, &paper.id, &paper.title, cx)).collect();
+        let discussed = self.discussed_button(cx);
         let chrome = Chrome::from_app(cx);
         div()
             .flex()
@@ -368,6 +372,7 @@ impl PaperWorkspace {
             .gap(chrome.geo(SPACE_16))
             .child(div().text_size(chrome.text(TYPE_HEADING)).whitespace_normal().child(question.question.clone()))
             .child(action_button("paper-question-resume", self.t("paper.question.resume"), ActionKind::Primary, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.resume_question(cx))))
+            .when_some(discussed, |el, discussed| el.child(discussed))
             .when(rows.is_empty(), |el| el.child(empty_state(self.t("paper.question.empty"), None, chrome)))
             .when(!rows.is_empty(), |el| el.child(list_surface(chrome).children(rows)))
             .into_any_element()
@@ -385,10 +390,10 @@ impl PaperWorkspace {
         list_row(("paper-question-paper", index), title.to_string(), None, None, false, None, chrome)
             .cursor_pointer()
             .on_click(cx.listener(move |this, _, _, cx| {
-                let question = this.record.as_ref().and_then(|record| record.question.clone());
+                let kept = this.record.clone();
                 this.open_saved_paper(id.clone(), cx);
-                if let Some(question) = question {
-                    this.record = Some(OpenRecord { title: question.question.clone(), generation: this.record_generation, error: None, report: None, study: None, question: Some(question), export_note: None, corrected: None, revisions: Vec::new(), edit: None, passages: Vec::new(), finding: None, gaps: Vec::new() });
+                if let Some(record) = kept {
+                    this.record = Some(record);
                 }
             }))
             .into_any_element()
@@ -512,6 +517,7 @@ impl PaperWorkspace {
         let experiments: Vec<AnyElement> = report.experiments.iter().enumerate().map(|(index, experiment)| self.experiment_block(index, experiment, &intent_id, cx)).collect();
         let limitations = (!report.limitations.is_empty()).then(|| self.section_block(report.sections.len(), self.t("paper.report.limitations").to_string(), report.limitations.clone(), &[], &[], "", cx));
         let gaps = self.record.as_ref().filter(|record| record.study.is_none()).map(|record| record.gaps.clone()).unwrap_or_default();
+        let discussed = self.record.as_ref().filter(|record| record.question.is_none()).and_then(|_| self.discussed_button(cx));
         let chrome = Chrome::from_app(cx);
         div()
             .flex()
@@ -519,6 +525,7 @@ impl PaperWorkspace {
             .gap(chrome.geo(SPACE_16))
             .child(div().text_size(chrome.text(TYPE_HEADING)).whitespace_normal().child(report.title.clone()))
             .child(div().text_color(chrome.palette.text_muted).child(self.t("paper.report.unverified")))
+            .when_some(discussed, |el, discussed| el.child(discussed))
             .child(
                 div()
                     .flex()
@@ -545,14 +552,15 @@ impl PaperWorkspace {
         cx.spawn(async move |this, cx| {
             let loaded = cx.background_executor().spawn(async move {
                 let bytes = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
-                Ok::<_, String>((parse_observed_passages(&bytes), retrieval_gaps(&bytes)))
+                Ok::<_, String>((parse_observed_passages(&bytes), retrieval_gaps(&bytes), discussed_context(&bytes)))
             }).await;
             let _ = this.update(cx, |this, cx| {
                 let Some(record) = this.record.as_mut() else { return };
                 if record.generation != generation { return; }
-                if let Ok((passages, gaps)) = loaded {
+                if let Ok((passages, gaps, discussed)) = loaded {
                     record.passages = passages;
                     record.gaps = gaps;
+                    record.discussed = discussed;
                 }
                 cx.notify();
             });

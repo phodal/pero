@@ -930,6 +930,10 @@ pub(crate) fn discuss_selection(paper_id: &str, context_id: &str) -> Option<Valu
     (is_identity(paper_id) && is_identity(context_id)).then(|| serde_json::json!({ "paperIds": [paper_id], "fullText": true, "contextId": context_id }))
 }
 
+pub(crate) fn page_regions(value: Option<&Value>) -> Vec<PdfRegion> {
+    value.and_then(Value::as_array).map(|items| items.iter().filter_map(pdf_region).take(100).collect()).unwrap_or_default()
+}
+
 fn pdf_region(value: &Value) -> Option<PdfRegion> {
     let number = |key| value.get(key).and_then(Value::as_f64).filter(|number| number.is_finite());
     let x = number("x")?;
