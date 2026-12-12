@@ -39,7 +39,7 @@ pub(super) struct HtmlDesk {
     pub(super) preparing: bool,
     focus: Option<String>,
     candidates: Vec<String>,
-    unresolved: bool,
+    unresolved: Option<String>,
     original: Option<HtmlOriginal>,
     original_block: String,
     original_busy: bool,
@@ -62,13 +62,13 @@ pub(super) struct HtmlDesk {
 
 impl HtmlDesk {
     pub(super) fn empty() -> Self {
-        Self { paper_id: String::new(), generation: 0, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: false, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false, source_url: String::new(), partial: false, sources: Vec::new(), withheld: false, review_url: String::new(), reading: None, reading_tex: false, reading_busy: false, reading_ticket: 0, reading_error: None, preparing: false, focus: None, candidates: Vec::new(), unresolved: false, original: None, original_block: String::new(), original_busy: false, evidence: Vec::new(), scope: None, pending_original: None, page_raw: None, page_html: None, page_generation: 0, page_built: 0, compose_ticket: 0, page_view: None, page_selection: None, page_outline: Vec::new(), page_scroll: None, scroll: ScrollHandle::new(), restore_scroll: None, anchors: HashMap::new() }
+        Self { paper_id: String::new(), generation: 0, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: false, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false, source_url: String::new(), partial: false, sources: Vec::new(), withheld: false, review_url: String::new(), reading: None, reading_tex: false, reading_busy: false, reading_ticket: 0, reading_error: None, preparing: false, focus: None, candidates: Vec::new(), unresolved: None, original: None, original_block: String::new(), original_busy: false, evidence: Vec::new(), scope: None, pending_original: None, page_raw: None, page_html: None, page_generation: 0, page_built: 0, compose_ticket: 0, page_view: None, page_selection: None, page_outline: Vec::new(), page_scroll: None, scroll: ScrollHandle::new(), restore_scroll: None, anchors: HashMap::new() }
     }
 }
 
 impl PaperWorkspace {
     pub(super) fn load_html(&mut self, paper_id: String, generation: u64, cx: &mut Context<Self>) {
-        self.html = HtmlDesk { paper_id: paper_id.clone(), generation, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: true, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false, source_url: String::new(), partial: false, sources: Vec::new(), withheld: false, review_url: String::new(), reading: None, reading_tex: false, reading_busy: false, reading_ticket: 0, reading_error: None, preparing: false, focus: None, candidates: Vec::new(), unresolved: false, original: None, original_block: String::new(), original_busy: false, evidence: Vec::new(), scope: None, pending_original: None, page_raw: None, page_html: None, page_generation: 0, page_built: 0, compose_ticket: 0, page_view: None, page_selection: None, page_outline: Vec::new(), page_scroll: None, scroll: ScrollHandle::new(), restore_scroll: None, anchors: HashMap::new() };
+        self.html = HtmlDesk { paper_id: paper_id.clone(), generation, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: true, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false, source_url: String::new(), partial: false, sources: Vec::new(), withheld: false, review_url: String::new(), reading: None, reading_tex: false, reading_busy: false, reading_ticket: 0, reading_error: None, preparing: false, focus: None, candidates: Vec::new(), unresolved: None, original: None, original_block: String::new(), original_busy: false, evidence: Vec::new(), scope: None, pending_original: None, page_raw: None, page_html: None, page_generation: 0, page_built: 0, compose_ticket: 0, page_view: None, page_selection: None, page_outline: Vec::new(), page_scroll: None, scroll: ScrollHandle::new(), restore_scroll: None, anchors: HashMap::new() };
         let Some(body) = html_list_request(&paper_id) else {
             self.html.busy = false;
             return;
@@ -427,7 +427,7 @@ impl PaperWorkspace {
             })
             .child(list_row("paper-html-title", self.t("paper.html.title"), None, None, false, None, chrome))
             .children(scopes)
-            .when(self.html.unresolved, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.html.unresolved"))))
+            .when_some(self.html.unresolved.clone(), |el, anchor| el.child(div().text_color(chrome.palette.text_muted).child(format!("{}: {anchor}", self.t("paper.html.unresolved")))))
             .when(!self.html.candidates.is_empty(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.html.ambiguous"))))
             .children(candidates)
             .children(original)
@@ -727,7 +727,7 @@ impl PaperWorkspace {
 
     fn focus_heading(&mut self, block_id: String, window: &mut Window, cx: &mut Context<Self>) {
         self.html.candidates.clear();
-        self.html.unresolved = false;
+        self.html.unresolved = None;
         self.html.focus = Some(block_id.clone());
         if self.html.article.iter().any(|block| block.id == block_id) {
             self.html.block = None;
@@ -745,12 +745,12 @@ impl PaperWorkspace {
             AnchorMatch::One(id) => self.focus_heading(id, window, cx),
             AnchorMatch::Many(ids) => {
                 self.html.candidates = ids;
-                self.html.unresolved = false;
+                self.html.unresolved = None;
                 cx.notify();
             }
             AnchorMatch::None => {
                 self.html.candidates.clear();
-                self.html.unresolved = true;
+                self.html.unresolved = Some(target);
                 cx.notify();
             }
         }
