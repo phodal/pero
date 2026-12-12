@@ -9,13 +9,13 @@ use pero_theme::{ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, TYPE_BODY, TYP
 pub(super) struct ProgramDesk {
     pub items: Vec<ProgramSummary>,
     pub error: Option<String>,
-    pub loading: bool,
+    pub loading: bool, pub(super) reading: bool,
     pub loaded: bool,
     pub generation: u64,
     pub open: Option<ProgramDetail>,
     pub open_error: Option<String>,
     pub failed_open: Option<(String, String, u32, u32, bool)>,
-    pub open_generation: u64,
+    pub open_generation: u64, pub(super) watch: u64, pub(super) reading_ticket: u64,
     pub draft: bool,
     pub saving: bool,
     pub form_error: Option<String>,
@@ -33,7 +33,7 @@ pub(super) struct ProgramDesk {
     pub run_confirmed: bool,
     pub(super) capabilities_loading: bool,
     pub starting: bool,
-    pub action_error: Option<String>,
+    pub action_error: Option<String>, pub(super) read_error: Option<String>,
     pub run_id: Option<String>,
     pub session_id: Option<String>,
     pub run_status: Option<String>,
@@ -52,13 +52,13 @@ impl ProgramDesk {
         Self {
             items: Vec::new(),
             error: None,
-            loading: false,
+            loading: false, reading: false,
             loaded: false,
             generation: 0,
             open: None,
             open_error: None,
             failed_open: None,
-            open_generation: 0,
+            open_generation: 0, watch: 0, reading_ticket: 0,
             draft: false,
             saving: false,
             form_error: None,
@@ -76,7 +76,7 @@ impl ProgramDesk {
             run_confirmed: false,
             capabilities_loading: false,
             starting: false,
-            action_error: None,
+            action_error: None, read_error: None,
             run_id: None,
             session_id: None,
             run_status: None,
@@ -225,7 +225,7 @@ impl PaperWorkspace {
         let Some(body) = program_launch_request(&id) else {
             return;
         };
-        self.programs.starting = true;
+        self.programs.starting = true; self.programs.watch = self.programs.watch.wrapping_add(1);
         self.programs.action_error = None;
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
@@ -248,9 +248,9 @@ impl PaperWorkspace {
                 match started {
                     Ok(run) => {
                         this.store_run(Some(run));
-                        this.programs.action_error = None;
+                        this.programs.action_error = None; this.watch_program(0, cx);
                     }
-                    Err(error) => this.programs.action_error = Some(error),
+                    Err(error) => { this.programs.action_error = Some(error); this.watch_program(0, cx); }
                 }
                 cx.notify();
             });
@@ -259,7 +259,7 @@ impl PaperWorkspace {
         cx.notify();
     }
 
-    fn store_run(&mut self, run: Option<AgentRunView>) {
+    pub(super) fn store_run(&mut self, run: Option<AgentRunView>) {
         self.programs.run_id = run.as_ref().map(|run| run.id.clone());
         self.programs.session_id = run.as_ref().map(|run| run.session_id.clone());
         self.programs.run_status = run.map(|run| run.status);
@@ -272,7 +272,7 @@ impl PaperWorkspace {
         if !self.programs.agent_ready {
             return;
         }
-        let operation = agent_lookup_operation(&workspace, &id);
+        let operation = agent_lookup_operation(&workspace, &id); self.programs.watch = self.programs.watch.wrapping_add(1);
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let looked = cx
@@ -292,9 +292,9 @@ impl PaperWorkspace {
                         this.programs.run_confirmed = run.is_some() || !recorded;
                         this.store_run(run);
                         this.programs.capability_error = None;
-                        this.programs.action_error = None;
+                        this.programs.action_error = None; this.watch_program(0, cx);
                     }
-                    Err(error) => this.programs.capability_error = Some(error),
+                    Err(error) => { this.programs.capability_error = Some(error); this.watch_program(0, cx); }
                 }
                 cx.notify();
             });
@@ -325,7 +325,7 @@ impl PaperWorkspace {
         } else {
             agent_cancel_operation(&workspace, &run_id)
         };
-        self.programs.starting = true;
+        self.programs.starting = true; self.programs.watch = self.programs.watch.wrapping_add(1);
         self.programs.action_error = None;
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
@@ -341,9 +341,9 @@ impl PaperWorkspace {
                 match changed {
                     Ok(run) => {
                         this.store_run(Some(run));
-                        this.programs.action_error = None;
+                        this.programs.action_error = None; this.watch_program(0, cx);
                     }
-                    Err(error) => this.programs.action_error = Some(error),
+                    Err(error) => { this.programs.action_error = Some(error); this.watch_program(0, cx); }
                 }
                 cx.notify();
             });
@@ -361,7 +361,7 @@ impl PaperWorkspace {
         };
         let workspace = self.programs.workspace.clone();
         let run_id = self.programs.run_id.clone();
-        self.programs.starting = true;
+        self.programs.starting = true; self.programs.watch = self.programs.watch.wrapping_add(1);
         self.programs.action_error = None;
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
@@ -387,7 +387,7 @@ impl PaperWorkspace {
                         this.store_run(None);
                         this.programs.action_error = cancel.err();
                     }
-                    Err(error) => this.programs.action_error = Some(error),
+                    Err(error) => { this.programs.action_error = Some(error); this.watch_program(0, cx); }
                 }
                 cx.notify();
             });
@@ -426,7 +426,7 @@ impl PaperWorkspace {
         };
         self.programs.claim_ticket = self.programs.claim_ticket.wrapping_add(1);
         self.programs.opening_claim = false;
-        self.programs.open_generation += 1;
+        self.programs.open_generation += 1; self.programs.reading = false;
         let generation = self.programs.open_generation;
         self.programs.open_error = None;
         self.programs.failed_open = None;
@@ -436,7 +436,7 @@ impl PaperWorkspace {
             self.programs.confirming_stop = false;
             self.programs.jobs_open = None;
             self.programs.run_confirmed = false;
-            self.programs.capability_error = None;
+            self.programs.capability_error = None; self.programs.read_error = None; self.programs.reading = false;
             self.store_run(None);
         }
         let apps = crate::native::apps();
@@ -458,9 +458,7 @@ impl PaperWorkspace {
                         this.programs.open = Some(detail);
                         this.programs.open_error = None;
                         this.programs.failed_open = None;
-                        if reset_run {
-                            this.refresh_run(id, cx);
-                        }
+                        if reset_run { this.refresh_run(id, cx); } else { this.watch_program(0, cx); }
                     }
                     Err(error) => { this.programs.open_error = Some(error); this.programs.failed_open = Some((failed_id, failed_question, round_offset, candidate_offset, reset_run)); }
                 }

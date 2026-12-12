@@ -2,7 +2,7 @@
 use gpui::{prelude::*, *};
 use pero_theme::{action_button, feedback, feedback_actions, ActionKind, Chrome, SPACE_8};
 
-use super::super::model::{plan_allowance, plan_amount, recorded_execution, PlanCount, ProgramDetail};
+use super::super::model::{agent_lookup_operation, parse_agent_lookup, parse_program, plan_allowance, plan_amount, program_read_request, program_watch_wait, recorded_execution, run_active, PlanCount, ProgramDetail};
 use super::PaperWorkspace;
 
 impl PaperWorkspace {
@@ -90,7 +90,7 @@ impl PaperWorkspace {
             );
         }
         if self.programs.run_status.is_some() {
-            return None;
+            return self.program_watch_status(cx);
         }
         if !self.programs.capabilities_loaded {
             return Some(div().text_color(chrome.palette.text_muted).child(self.t("paper.program.checking").to_string()).into_any_element());
@@ -111,6 +111,123 @@ impl PaperWorkspace {
             );
         }
         None
+    }
+
+    fn program_watch_status(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let reading = self.programs.reading.then(|| self.t("paper.program.reading").to_string());
+        let error = self.programs.read_error.clone();
+        if reading.is_none() && error.is_none() {
+            return None;
+        }
+        let chrome = Chrome::from_app(cx);
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap(chrome.geo(SPACE_8))
+                .when_some(reading, |el, text| el.child(div().text_color(chrome.palette.text_muted).child(text)))
+                .when_some(error, |el, error| el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(error)))
+                .into_any_element(),
+        )
+    }
+
+    pub(super) fn watch_program(&mut self, failures: u32, cx: &mut Context<Self>) {
+        if self.programs.starting || self.programs.draft || !self.programs.run_status.as_deref().is_some_and(run_active) {
+            return;
+        }
+        let Some(open) = self.programs.open.as_ref() else {
+            return;
+        };
+        let id = open.id.clone();
+        let round_offset = open.round_page.offset;
+        let candidate_offset = open.candidate_page.offset;
+        self.programs.watch = self.programs.watch.wrapping_add(1);
+        let ticket = self.programs.watch;
+        let generation = self.programs.open_generation;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(program_watch_wait(failures.saturating_sub(1))).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.programs.watch != ticket || this.programs.open_generation != generation || this.programs.starting {
+                    return;
+                }
+                if this.programs.open.as_ref().is_none_or(|open| open.id != id) || !this.programs.run_status.as_deref().is_some_and(run_active) {
+                    return;
+                }
+                this.read_watched_program(id, round_offset, candidate_offset, generation, ticket, failures, cx);
+            });
+        })
+        .detach();
+    }
+
+    fn read_watched_program(&mut self, id: String, round_offset: u32, candidate_offset: u32, generation: u64, ticket: u64, failures: u32, cx: &mut Context<Self>) {
+        let Some(body) = program_read_request(&id, round_offset, candidate_offset) else {
+            return;
+        };
+        let workspace = self.programs.workspace.clone().filter(|_| self.programs.agent_ready);
+        self.programs.reading = true;
+        self.programs.reading_ticket = ticket;
+        cx.notify();
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx
+                .background_executor()
+                .spawn(async move {
+                    let bytes = apps.app_api("paper-agent", "POST", "/api/programs", body).map_err(|error| error.to_string())?;
+                    let detail = parse_program(&bytes)?;
+                    let looked = match workspace {
+                        Some(workspace) => {
+                            let value = apps.app_agent("paper-agent", agent_lookup_operation(&workspace, &id)).map_err(|error| error.to_string())?;
+                            Some(parse_agent_lookup(&value))
+                        }
+                        None => None,
+                    };
+                    Ok::<_, String>((detail, looked))
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if this.programs.reading_ticket == ticket {
+                    this.programs.reading = false;
+                }
+                if this.programs.watch != ticket || this.programs.open_generation != generation {
+                    cx.notify();
+                    return;
+                }
+                let mut again = failures.saturating_add(1);
+                match loaded {
+                    Ok((detail, looked)) => {
+                        if this.programs.open.as_ref().is_some_and(|open| open.id == detail.id) {
+                            this.remember_program(detail);
+                            this.programs.read_error = None;
+                        }
+                        match looked {
+                            Some(Ok(run)) => {
+                                let recorded = this.programs.open.as_ref().is_some_and(recorded_execution);
+                                this.programs.run_confirmed = run.is_some() || !recorded;
+                                this.store_run(run);
+                                this.programs.capability_error = None;
+                                again = 0;
+                            }
+                            Some(Err(error)) => this.programs.capability_error = Some(error),
+                            None => again = 0,
+                        }
+                    }
+                    Err(error) => this.programs.read_error = Some(error),
+                }
+                this.watch_program(again, cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn remember_program(&mut self, detail: ProgramDetail) {
+        if let Some(item) = self.programs.items.iter_mut().find(|item| item.id == detail.id) {
+            item.question = detail.question.clone();
+            item.rounds = detail.rounds;
+            item.round_limit = detail.round_limit;
+            item.stop_reason = detail.stop_reason.clone();
+        }
+        self.programs.open = Some(detail);
     }
 
     pub(super) fn program_open_error(&self, cx: &mut Context<Self>) -> Option<AnyElement> {

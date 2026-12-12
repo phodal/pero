@@ -1901,6 +1901,7 @@
   "paper.program.include": "纳入标准",
   "paper.program.loading": "正在读取研究计划…",
   "paper.program.refreshing": "正在更新…",
+  "paper.program.reading": "正在读取记录…",
   "paper.program.retained": "显示上次读取的计划。",
   "paper.program.open_failed": "无法读取研究计划：",
   "paper.program.retry_read": "重试读取",

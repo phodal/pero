@@ -4453,6 +4453,11 @@ pub(crate) fn run_active(status: &str) -> bool {
     matches!(status, "running" | "cancelling" | "needs_input")
 }
 
+pub(crate) fn program_watch_wait(failures: u32) -> std::time::Duration {
+    let shift = u32::min(failures, 4);
+    std::time::Duration::from_millis(2_000u64.saturating_mul(1u64 << shift).min(30_000))
+}
+
 pub(crate) fn parse_agent_run(value: &Value) -> Option<AgentRunView> {
     let id = value.get("id").and_then(Value::as_str).filter(|id| !id.is_empty() && id.len() <= 200)?;
     let session_id = value.get("sessionId").and_then(Value::as_str).filter(|id| !id.is_empty()).unwrap_or(id);
@@ -6267,6 +6272,10 @@ mod tests {
         assert_eq!(agent_open_operation("app:paper-agent:abc")["operation"], "open");
         let running = parse_agent_run(&json!({"id": "app:paper:1", "sessionId": "app:paper:1", "status": "running"})).unwrap();
         assert!(run_active(&running.status));
+        assert_eq!(program_watch_wait(0).as_millis(), 2_000);
+        assert_eq!(program_watch_wait(1).as_millis(), 4_000);
+        assert_eq!(program_watch_wait(4).as_millis(), 30_000);
+        assert_eq!(program_watch_wait(8).as_millis(), 30_000);
         assert!(parse_agent_lookup(&json!({"requestId": id, "run": null})).unwrap().is_none());
         let paused = parse_agent_lookup(&json!({"requestId": id, "run": {"id": "app:paper:1", "sessionId": "app:paper:1", "status": "cancelled"}})).unwrap().unwrap();
         assert!(!run_active(&paused.status));

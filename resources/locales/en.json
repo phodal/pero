@@ -1901,6 +1901,7 @@
   "paper.program.include": "Include",
   "paper.program.loading": "Loading research plans…",
   "paper.program.refreshing": "Updating…",
+  "paper.program.reading": "Loading record…",
   "paper.program.retained": "Showing the last loaded plans.",
   "paper.program.open_failed": "Could not load research plan: ",
   "paper.program.retry_read": "Retry loading",
