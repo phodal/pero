@@ -116,13 +116,18 @@ pub(crate) struct FisherObservation {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct FisherAttempt {
+    pub id: String,
     pub status: String,
     pub verdict: String,
     pub reported: String,
     pub actual: String,
     pub difference: String,
     pub request_id: String,
+    pub error: String,
+    pub independent: String,
     pub open: bool,
+    pub has_report: bool,
+    pub annotation_gap: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -197,15 +202,89 @@ fn fisher_attempt(value: &Value) -> Option<FisherAttempt> {
     let report = value.get("report").filter(|report| !report.is_null());
     let verdict = report.and_then(|report| report.get("result_verdict")).and_then(Value::as_str).filter(|verdict| matches!(*verdict, "REPRODUCED" | "MISMATCH" | "INCONCLUSIVE")).unwrap_or("").to_string();
     let request_id = request_token(value.get("execution").and_then(|execution| execution.get("request_id")));
+    let annotation = value.get("annotation");
+    let annotation_missing = annotation.is_none_or(|annotation| annotation.is_null());
+    let annotation_gap = report.is_some()
+        && status == "completed"
+        && (annotation_missing
+            || report.and_then(|report| report.get("annotation_status")).and_then(Value::as_str) == Some("failed")
+            || report.and_then(|report| report.get("workflow_status")).and_then(Value::as_str) == Some("incomplete"));
     Some(FisherAttempt {
+        id: attempt_identity(value.get("attemptId")),
         status: status.to_string(),
         verdict,
         reported: finite_text(report.and_then(|report| report.get("reported"))),
         actual: finite_text(report.and_then(|report| report.get("actual"))),
         difference: finite_text(report.and_then(|report| report.get("difference"))),
         request_id,
+        error: bounded_text(value.get("execution").and_then(|execution| execution.get("error")).and_then(Value::as_str), 500),
+        independent: bounded_text(value.get("independent").and_then(|independent| independent.get("numeric_recomputation")).and_then(Value::as_str), 80),
         open: attempt_open(status, report.is_some()),
+        has_report: report.is_some(),
+        annotation_gap,
     })
+}
+
+fn attempt_identity(value: Option<&Value>) -> String {
+    value.and_then(Value::as_str).filter(|id| is_attempt_id(id)).unwrap_or("").to_string()
+}
+
+pub(crate) fn is_attempt_id(id: &str) -> bool {
+    id.len() == 32 && id.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+pub(crate) fn fisher_logs_request(item_id: &str, attempt_id: &str) -> Option<Vec<u8>> {
+    if !is_research_id(item_id) || !is_attempt_id(attempt_id) {
+        return None;
+    }
+    serde_json::to_vec(&json!({ "action": "logs", "itemId": item_id, "attemptId": attempt_id })).ok()
+}
+
+pub(crate) fn parse_fisher_logs(bytes: &[u8]) -> Result<(String, bool), String> {
+    let value: Value = serde_json::from_slice(bytes).map_err(|_| "Invalid Fisher log".to_string())?;
+    let text = value.get("text").and_then(Value::as_str).unwrap_or("");
+    let truncated = text.chars().count() > 48_000;
+    let text = text.chars().take(48_000).collect();
+    Ok((text, truncated))
+}
+
+pub(crate) fn fisher_archive_request(item_id: &str, attempt_id: &str) -> Option<Vec<u8>> {
+    if !is_research_id(item_id) || !is_attempt_id(attempt_id) {
+        return None;
+    }
+    serde_json::to_vec(&json!({ "itemId": item_id, "attemptId": attempt_id })).ok()
+}
+
+pub(crate) fn fisher_archive_name(attempt_id: &str) -> Option<String> {
+    is_attempt_id(attempt_id).then(|| format!("fisher-{}.zip", &attempt_id[..12]))
+}
+
+pub(crate) fn accept_fisher_archive(bytes: &[u8]) -> Result<Vec<u8>, &'static str> {
+    if !(4..=16 * 1024 * 1024).contains(&bytes.len()) || !bytes.starts_with(b"PK") {
+        return Err("paper.fisher.archive_invalid");
+    }
+    Ok(bytes.to_vec())
+}
+
+pub(crate) fn fisher_notebook_name(attempt_id: &str) -> Option<String> {
+    is_attempt_id(attempt_id).then(|| format!("fisher-evidence-{}.json", &attempt_id[..12]))
+}
+
+pub(crate) fn parse_fisher_notebook(bytes: &[u8], attempt_id: &str) -> Result<Vec<u8>, String> {
+    let value: Value = serde_json::from_slice(bytes).map_err(|_| "Invalid Fisher evidence".to_string())?;
+    let schema = value.get("schema").and_then(Value::as_str);
+    let id = value.get("id").and_then(Value::as_str).filter(|id| is_research_id(id));
+    let snapshot_attempt = value.get("snapshot").and_then(|snapshot| snapshot.get("attemptId")).and_then(Value::as_str);
+    if schema != Some("pero.fisher-notebook-evidence.v1") || id.is_none() || snapshot_attempt != Some(attempt_id) {
+        return Err("Invalid Fisher evidence".to_string());
+    }
+    let mut text = serde_json::to_string_pretty(&value).map_err(|_| "Invalid Fisher evidence".to_string())?;
+    text.push('\n');
+    Ok(text.into_bytes())
+}
+
+fn bounded_text(value: Option<&str>, limit: usize) -> String {
+    value.unwrap_or("").trim().chars().take(limit).collect()
 }
 
 fn attempt_open(status: &str, report: bool) -> bool {
@@ -328,6 +407,25 @@ mod tests {
         assert!(fisher_run_request(&digest, &digest, "11111111-1111-4111-8111-111111111111").is_some());
         assert!(fisher_run_request(&digest, &digest, "").is_none());
         assert!(fisher_run_request(&digest, &digest, &"r".repeat(129)).is_none());
+        let attempt = "a".repeat(32);
+        assert_eq!(status.items[0].attempts[0].id, attempt);
+        assert!(status.items[0].attempts[0].has_report);
+        assert!(status.items[0].attempts[0].annotation_gap);
+        assert!(status.items[0].attempts[1].id.is_empty());
+        assert!(fisher_logs_request(&digest, &attempt).is_some());
+        assert!(fisher_logs_request(&digest, "short").is_none());
+        let (text, truncated) = parse_fisher_logs(json!({"text": "checker"}).to_string().as_bytes()).unwrap();
+        assert_eq!(text, "checker");
+        assert!(!truncated);
+        let (text, truncated) = parse_fisher_logs(json!({"text": "y".repeat(48_001)}).to_string().as_bytes()).unwrap();
+        assert_eq!(text.chars().count(), 48_000);
+        assert!(truncated);
+        assert!(accept_fisher_archive(b"not-a-zip").is_err());
+        assert_eq!(accept_fisher_archive(b"PK\x03\x04ok").unwrap(), b"PK\x03\x04ok");
+        assert_eq!(fisher_archive_name(&attempt).as_deref(), Some("fisher-aaaaaaaaaaaa.zip"));
+        let receipt = parse_fisher_notebook(json!({"schema": "pero.fisher-notebook-evidence.v1", "id": digest, "snapshot": {"attemptId": attempt}}).to_string().as_bytes(), &attempt).unwrap();
+        assert!(receipt.starts_with(b"{"));
+        assert!(parse_fisher_notebook(json!({"schema": "pero.fisher-notebook-evidence.v1", "id": digest, "snapshot": {"attemptId": "b".repeat(32)}}).to_string().as_bytes(), &attempt).is_err());
         let bounds = comparison_label(&json!({"mode": "bounds", "lower": 0.0, "upper": 1.0}));
         assert_eq!(bounds, "0…1");
         assert!(comparison_label(&json!({"mode": "absolute", "tolerance": "no"})).is_empty());

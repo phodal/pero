@@ -1,5 +1,5 @@
 //! Select the pinned Fisher Table III cell, freeze a comparison, and run that protocol.
-use super::super::fisher::{fisher_comparison, fisher_freeze_request, fisher_pdf, fisher_run_request, fisher_select_request, fisher_source_note, fisher_status_request, parse_fisher_freeze, parse_fisher_selection, parse_fisher_status, FisherMode, FisherStatus};
+use super::super::fisher::{accept_fisher_archive, fisher_archive_name, fisher_archive_request, fisher_comparison, fisher_freeze_request, fisher_logs_request, fisher_notebook_name, fisher_pdf, fisher_run_request, fisher_select_request, fisher_source_note, fisher_status_request, parse_fisher_freeze, parse_fisher_logs, parse_fisher_notebook, parse_fisher_selection, parse_fisher_status, FisherAttempt, FisherMode, FisherStatus};
 use super::PaperWorkspace;
 use gpui_kit::{component::{input::InputState, *}, prelude::*, *};
 use pero_theme::{ActionKind, Chrome, SPACE_8, TYPE_CAPTION, action_button, empty_state, feedback, list_row, list_surface, segmented_option, segmented_track};
@@ -11,10 +11,19 @@ pub(super) struct FisherDesk {
     pub seen: bool,
     pub observations: bool,
     pub item: Option<String>,
+    pub attempt: Option<String>,
+    pub log: Option<FisherLog>,
+    pub saved: Option<String>,
     pub pending: Option<PendingRun>,
     pub tolerance: Entity<InputState>,
     pub lower: Entity<InputState>,
     pub upper: Entity<InputState>,
+}
+
+pub(super) struct FisherLog {
+    pub attempt_id: String,
+    pub text: String,
+    pub truncated: bool,
 }
 
 #[derive(Clone)]
@@ -30,7 +39,7 @@ impl FisherDesk {
         let lower = cx.new(|cx| InputState::new(window, cx));
         let upper = cx.new(|cx| InputState::new(window, cx));
         tolerance.update(cx, |state, cx| state.set_value("0.00005", window, cx));
-        Self { mode: FisherMode::Absolute, confirmed: false, editing: true, seen: false, observations: false, item: None, pending: None, tolerance, lower, upper }
+        Self { mode: FisherMode::Absolute, confirmed: false, editing: true, seen: false, observations: false, item: None, attempt: None, log: None, saved: None, pending: None, tolerance, lower, upper }
     }
 }
 
@@ -62,6 +71,9 @@ impl PaperWorkspace {
         self.fisher.seen = false;
         self.fisher.observations = false;
         self.fisher.item = None;
+        self.fisher.attempt = None;
+        self.fisher.log = None;
+        self.fisher.saved = None;
         self.fisher.pending = None;
     }
 
@@ -140,6 +152,7 @@ impl PaperWorkspace {
                                 this.fisher.pending = None;
                             }
                         }
+                        this.keep_fisher_attempt(&status);
                         this.fisher_status = Some(status);
                         this.fisher_error = None;
                     }
@@ -267,6 +280,7 @@ impl PaperWorkspace {
         let form = self.fisher_form(cx);
         let items = self.fisher_items(status.as_ref(), cx);
         let run = self.fisher_run_button(cx);
+        let evidence = self.fisher_evidence(cx);
         let pending_hint = self.fisher.pending.as_ref().and_then(|pending| {
             let absent = self.fisher_status.as_ref().is_some_and(|status| !status.running() && !status.items.iter().flat_map(|item| item.attempts.iter()).any(|attempt| attempt.request_id == pending.request_id));
             absent.then(|| self.t("paper.fisher.recover_hint").to_string())
@@ -280,10 +294,12 @@ impl PaperWorkspace {
                 .child(div().child(self.t("paper.fisher.title").to_string()))
                 .child(self.fisher_note(scope, chrome))
                 .when_some(self.fisher.pending.as_ref().map(|_| ()), |row, _| row.child(feedback("paper-fisher-pending", self.t("paper.fisher.uncertain"), pending_hint.unwrap_or_default(), pero_theme::FeedbackKind::Warning, chrome)))
+                .when_some(self.fisher.saved.clone(), |row, saved| row.child(feedback("paper-fisher-saved", saved, "", pero_theme::FeedbackKind::Success, chrome)))
                 .when_some(self.fisher_error.clone(), |row, error| row.child(feedback("paper-fisher-error", self.t("paper.load_failed"), error, pero_theme::FeedbackKind::Error, chrome)))
                 .when_some(refresh, |row, button| row.child(button))
                 .child(form)
                 .child(items)
+                .child(evidence)
                 .child(self.fisher_note(self.t("paper.fisher.budget"), chrome))
                 .when_some(run, |row, button| row.child(button))
                 .into_any_element(),
@@ -427,11 +443,14 @@ impl PaperWorkspace {
         let mut rows = Vec::new();
         for (index, item) in status.items.iter().enumerate() {
             let id = item.id.clone();
+            let latest = item.attempts.iter().rev().find(|attempt| !attempt.id.is_empty()).map(|attempt| attempt.id.clone());
             let short = item.id.chars().take(12).collect::<String>();
             rows.push(
                 list_row(("paper-fisher-item", index), item.comparison.clone(), Some(SharedString::from(short)), None, self.fisher.item.as_deref() == Some(item.id.as_str()), None, chrome)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.fisher.item = Some(id.clone());
+                        this.fisher.attempt = latest.clone();
+                        this.fisher.log = None;
                         cx.notify();
                     }))
                     .into_any_element(),
@@ -449,10 +468,175 @@ impl PaperWorkspace {
                     trailing.push(' ');
                     trailing.push_str(value);
                 }
-                rows.push(list_row(("paper-fisher-attempt", index * 16 + attempt_index), attempt.status.clone(), (!trailing.is_empty()).then(|| SharedString::from(trailing)), None, false, None, chrome).into_any_element());
+                let attempt_id = attempt.id.clone();
+                let selected = !attempt_id.is_empty() && self.fisher.attempt.as_deref() == Some(attempt_id.as_str());
+                let row = list_row(("paper-fisher-attempt", index * 16 + attempt_index), attempt.status.clone(), (!trailing.is_empty()).then(|| SharedString::from(trailing)), None, selected, None, chrome);
+                if attempt_id.is_empty() {
+                    rows.push(row.into_any_element());
+                } else {
+                    rows.push(row.on_click(cx.listener(move |this, _, _, cx| {
+                        let next = attempt_id.clone();
+                        if this.fisher.log.as_ref().is_some_and(|log| log.attempt_id != next) {
+                            this.fisher.log = None;
+                        }
+                        this.fisher.attempt = Some(next);
+                        cx.notify();
+                    })).into_any_element());
+                }
             }
         }
         list_surface(chrome).children(rows).into_any_element()
+    }
+
+    fn keep_fisher_attempt(&mut self, status: &FisherStatus) {
+        let item = status.items.iter().find(|item| self.fisher.item.as_deref() == Some(item.id.as_str()));
+        let belongs = item.is_some_and(|item| item.attempts.iter().any(|attempt| !attempt.id.is_empty() && self.fisher.attempt.as_deref() == Some(attempt.id.as_str())));
+        if !belongs {
+            self.fisher.attempt = item.and_then(|item| item.attempts.iter().rev().find(|attempt| !attempt.id.is_empty()).map(|attempt| attempt.id.clone()));
+        }
+        if self.fisher.log.as_ref().is_some_and(|log| self.fisher.attempt.as_deref() != Some(log.attempt_id.as_str())) {
+            self.fisher.log = None;
+        }
+    }
+
+    fn chosen_fisher(&self) -> Option<(String, FisherAttempt)> {
+        let status = self.fisher_status.as_ref()?;
+        let item = status.items.iter().find(|item| self.fisher.item.as_deref() == Some(item.id.as_str()))?;
+        let attempt = item.attempts.iter().find(|attempt| !attempt.id.is_empty() && self.fisher.attempt.as_deref() == Some(attempt.id.as_str()))?;
+        Some((item.id.clone(), attempt.clone()))
+    }
+
+    fn fisher_evidence(&self, cx: &mut Context<Self>) -> AnyElement {
+        let Some((item_id, attempt)) = self.chosen_fisher() else {
+            return div().into_any_element();
+        };
+        let chrome = Chrome::from_app(cx);
+        let exportable = attempt.status == "completed" && attempt.has_report;
+        let log = self.fisher.log.as_ref().filter(|log| log.attempt_id == attempt.id).map(|log| (log.text.clone(), log.truncated));
+        let independent = if attempt.independent.is_empty() { self.t("paper.fisher.not_checked").to_string() } else { attempt.independent.clone() };
+        let logs_item = item_id.clone();
+        let logs_attempt = attempt.id.clone();
+        let archive_item = item_id.clone();
+        let archive_attempt = attempt.id.clone();
+        let notebook_item = item_id;
+        let notebook_attempt = attempt.id.clone();
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .when(attempt.status == "environment_failed", |row| row.child(feedback("paper-fisher-environment", self.t("paper.fisher.environment"), "", pero_theme::FeedbackKind::Warning, chrome)))
+            .when(attempt.verdict == "MISMATCH", |row| row.child(feedback("paper-fisher-mismatch", self.t("paper.fisher.mismatch"), "", pero_theme::FeedbackKind::Warning, chrome)))
+            .when(!attempt.error.is_empty(), |row| row.child(feedback("paper-fisher-attempt-error", self.t("paper.load_failed"), attempt.error.clone(), pero_theme::FeedbackKind::Error, chrome)))
+            .when(attempt.annotation_gap, |row| row.child(feedback("paper-fisher-annotation", self.t("paper.fisher.annotation"), "", pero_theme::FeedbackKind::Warning, chrome)))
+            .child(self.fisher_note(format!("{}: {independent}", self.t("paper.fisher.independent")), chrome))
+            .child(
+                action_button("paper-fisher-logs", self.t("paper.fisher.logs"), ActionKind::Ghost, chrome, cx)
+                    .disabled(self.fisher_busy)
+                    .on_click(cx.listener(move |this, _, _, cx| this.read_fisher_logs(logs_item.clone(), logs_attempt.clone(), cx))),
+            )
+            .when_some(log, |row, (text, truncated)| {
+                row.child(self.fisher_note(text, chrome)).when(truncated, |row| row.child(self.fisher_note(self.t("paper.fisher.log_truncated"), chrome)))
+            })
+            .when(exportable, |row| {
+                row.child(
+                    action_button("paper-fisher-archive", self.t("paper.fisher.export"), ActionKind::Ghost, chrome, cx)
+                        .disabled(self.fisher_busy)
+                        .on_click(cx.listener(move |this, _, _, cx| this.export_fisher_file(archive_item.clone(), archive_attempt.clone(), true, cx))),
+                )
+                .child(self.fisher_note(self.t("paper.fisher.archive"), chrome))
+                .child(
+                    action_button("paper-fisher-notebook", self.t("paper.fisher.notebook"), ActionKind::Ghost, chrome, cx)
+                        .disabled(self.fisher_busy)
+                        .on_click(cx.listener(move |this, _, _, cx| this.export_fisher_file(notebook_item.clone(), notebook_attempt.clone(), false, cx))),
+                )
+                .child(self.fisher_note(self.t("paper.fisher.notebook_scope"), chrome))
+            })
+            .into_any_element()
+    }
+
+    fn read_fisher_logs(&mut self, item_id: String, attempt_id: String, cx: &mut Context<Self>) {
+        if self.fisher_busy {
+            return;
+        }
+        let Some(body) = fisher_logs_request(&item_id, &attempt_id) else { return };
+        self.fisher_busy = true;
+        self.fisher_error = None;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "POST", "/api/fisher/step", body).map_err(|error| error.to_string())?;
+                parse_fisher_logs(&bytes)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                this.fisher_busy = false;
+                if this.fisher.attempt.as_deref() != Some(attempt_id.as_str()) {
+                    cx.notify();
+                    return;
+                }
+                match loaded {
+                    Ok((text, truncated)) => {
+                        this.fisher.log = Some(FisherLog { attempt_id, text, truncated });
+                        this.fisher_error = None;
+                    }
+                    Err(error) => this.fisher_error = Some(error),
+                }
+                cx.notify();
+            });
+        }).detach();
+        cx.notify();
+    }
+
+    fn export_fisher_file(&mut self, item_id: String, attempt_id: String, archive: bool, cx: &mut Context<Self>) {
+        if self.fisher_busy {
+            return;
+        }
+        let Some(body) = fisher_archive_request(&item_id, &attempt_id) else { return };
+        let Some(name) = (if archive { fisher_archive_name(&attempt_id) } else { fisher_notebook_name(&attempt_id) }) else { return };
+        self.fisher_busy = true;
+        self.fisher_error = None;
+        let apps = crate::native::apps();
+        let path = if archive { "/api/fisher/evidence-archive" } else { "/api/fisher/notebook-evidence" };
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "POST", path, body).map_err(|error| error.to_string())?;
+                if archive { accept_fisher_archive(&bytes).map_err(|key| key.to_string()) } else { parse_fisher_notebook(&bytes, &attempt_id) }
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                this.fisher_busy = false;
+                match loaded {
+                    Ok(bytes) => this.save_fisher_download(bytes, name, cx),
+                    Err(error) => {
+                        let key = error == "paper.fisher.archive_invalid";
+                        this.fisher_error = Some(if key { this.t("paper.fisher.archive_invalid").to_string() } else { error });
+                        cx.notify();
+                    }
+                }
+            });
+        }).detach();
+        cx.notify();
+    }
+
+    fn save_fisher_download(&mut self, bytes: Vec<u8>, name: String, cx: &mut Context<Self>) {
+        let directory = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir);
+        let picker = cx.prompt_for_new_path(&directory, Some(&name));
+        cx.spawn(async move |this, cx| {
+            let selected = picker.await;
+            let Ok(Ok(Some(path))) = selected else { return };
+            let fallback = name.clone();
+            let written = cx.background_executor().spawn(async move {
+                std::fs::write(&path, bytes).map(|_| path.file_name().and_then(|file| file.to_str()).unwrap_or(fallback.as_str()).to_string()).map_err(|error| error.to_string())
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                match written {
+                    Ok(saved) => {
+                        this.fisher.saved = Some(this.t("paper.pdf.downloaded").replace("{name}", &saved));
+                        this.fisher_error = None;
+                    }
+                    Err(error) => this.fisher_error = Some(error),
+                }
+                cx.notify();
+            });
+        }).detach();
     }
 
     fn fisher_note(&self, text: impl Into<SharedString>, chrome: Chrome) -> AnyElement {
