@@ -22,13 +22,16 @@ static NSPoint screenPoint(NSPoint p) {
 @implementation PeroPickPanel
 - (BOOL)canBecomeKeyWindow { return YES; }
 - (void)sendEvent:(NSEvent *)event {
+    if (pointer.state < 0) return;
+    if ((event.type == NSEventTypeKeyDown && event.keyCode == 53) || event.type == NSEventTypeRightMouseDown) {
+        // The helper may still be inspecting a slow AX tree. Release the desktop now.
+        pointer.state = -1;
+        for (NSPanel *panel in panels) [panel orderOut:nil];
+        return;
+    }
     NSPoint p = screenPoint([self convertPointToScreen:event.locationInWindow]);
     switch (event.type) {
         case NSEventTypeKeyDown:
-            if (event.keyCode == 53) pointer.state = -1;
-            return;
-        case NSEventTypeRightMouseDown:
-            pointer.state = -1;
             return;
         case NSEventTypeLeftMouseDown:
             pointer = (SelectionPointer){p.x,p.y,p.x,p.y,1,false};
@@ -108,9 +111,12 @@ void pero_pick_begin(const char *help) {
     }
     [panels.firstObject makeKeyWindow];
 }
-void pero_pick_next(size_t count) {
+void pero_pick_consume(void) {
     pointer = (SelectionPointer){0};
-    hint.stringValue = [NSString stringWithFormat:@"✓ %zu   %@", count, instructions];
+}
+void pero_pick_status(size_t count, const char *message) {
+    NSString *status = message ? [NSString stringWithUTF8String:message] : instructions;
+    hint.stringValue = [NSString stringWithFormat:@"✓ %zu   %@", count, status];
 }
 SelectionPointer pero_pick_pointer(void) {
     if (pointer.state == 0) {
