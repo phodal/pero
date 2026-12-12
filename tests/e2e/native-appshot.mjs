@@ -8,11 +8,14 @@ import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { computerFixture, waitFor } from '../fixtures/computer-app.mjs';
 
-const app = process.env.PERO_NATIVE_APPSHOT_APP;
+const pick = process.env.PERO_NATIVE_PICK_PROBE;
+if (pick) assert(['send','arrow','attach','composer','cancel'].includes(pick));
+const app = pick ? resolve(import.meta.dirname, '../../target/debug/pero-native') : process.env.PERO_NATIVE_APPSHOT_APP;
 const physical = process.env.PERO_NATIVE_APPSHOT_PHYSICAL === '1';
 assert(process.platform === 'darwin' && app, 'Set PERO_NATIVE_APPSHOT_APP to a signed Native probe app.');
+assert(!(pick && physical));
 const installed = await realpath(app);
-for (const bundle of [installed, resolve(dirname(installed), 'Pero Computer Use.app')]) {
+if (!pick) for (const bundle of [installed, resolve(dirname(installed), 'Pero Computer Use.app')]) {
   execFileSync('/usr/bin/codesign', ['--verify', '--strict', '--deep', bundle]);
 }
 const root = resolve(import.meta.dirname, '../..');
@@ -29,7 +32,7 @@ try {
   await writeFile(agents, JSON.stringify([{ id: 'appshot-fixture', name: 'Appshot fixture', command: process.execPath,
     args: [resolve(root, 'tests/fixtures/session-preparation.mjs'), 'appshot-fixture', acpLog] }]));
   fixture = await computerFixture(root, run, false, { name: 'PeroNativeAppshot', background: true });
-  child = spawn(resolve(installed, 'Contents/MacOS/pero-native'), ['--verify-apps', receipt, 'appshot'], {
+  child = spawn(pick ? installed : resolve(installed, 'Contents/MacOS/pero-native'), ['--verify-apps', receipt, 'appshot'], {
     cwd: workspace, stdio: ['ignore', 'ignore', 'inherit'],
     env: {
       ...process.env, PERO_NATIVE_DATA_DIR: profile, PERO_NATIVE_APPSHOT_WORKSPACE: workspace,
@@ -58,17 +61,35 @@ try {
   } finally { clearTimeout(deadline); }
   const result = JSON.parse(await readFile(receipt, 'utf8'));
   assert.equal(result.passed, true, result.error);
-  assert.equal(result.draft, 'Original Appshot draft');
-  assert.equal(result.image?.label, 'Pero Computer Fixture');
-  assert.equal(result.image?.mimeType, 'image/jpeg');
-  assert.equal(Buffer.from(result.image.data, 'base64').readUInt16BE(), 0xffd8);
-  assert.match(result.text, /Increment/);
   const calls = (await readFile(acpLog, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
   assert(calls.some(call => call.method === 'session/new'));
-  assert(!calls.some(call => call.method === 'session/prompt'));
-  console.log(`${physical ? 'Physical shortcut: ' : ''}Native Appshot attached window pixels and AX text to the original draft without sending it.`);
+  const prompts = calls.filter(call => call.method === 'session/prompt');
+  if (pick) assert.equal((await fixture.state()).count, 0, 'Selection clicked through to the original app');
+  if (pick === 'cancel') {
+    assert.equal(prompts.length, 0);
+    assert.equal(result.draft, 'Original Appshot draft');
+    assert.equal(result.attachments, 0);
+  } else if (pick === 'send' || pick === 'arrow') {
+    assert.equal(prompts.length, 1);
+    const blocks = prompts[0].params.prompt;
+    assert.equal(blocks[0].text, 'what');
+    const selection = blocks[1].resource.text;
+    assert.match(selection, /screen-pick:.*\n\nIncrement$/);
+    assert.doesNotMatch(selection, /Fixture text|Gesture canvas/);
+    const png = Buffer.from(blocks[2].data, 'base64');
+    assert(png.readUInt32BE(16) < 300 && png.readUInt32BE(20) < 100);
+    assert.match(result.reply, /what/);
+  } else {
+    assert.equal(prompts.length, 0);
+    assert.equal(result.draft, 'Original Appshot draft');
+    assert.equal(result.image?.label, 'Pero Computer Fixture');
+    assert.equal(result.image?.mimeType, pick ? 'image/png' : 'image/jpeg');
+    assert.equal(Buffer.from(result.image.data, 'base64').readUInt16BE(), pick ? 0x8950 : 0xffd8);
+    assert.match(result.text, pick ? /^Increment$/ : /Increment/);
+  }
+  console.log('Native capture passed:', pick || (physical ? 'physical Appshot' : 'Appshot'));
 } finally {
   child?.kill();
   await fixture?.close();
-  await rm(run, { recursive: true, force: true });
+  await rm(run, { recursive: true, force: true, maxRetries: 5 });
 }
