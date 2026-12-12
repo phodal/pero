@@ -16,7 +16,7 @@ pub(super) struct FileDesk {
     tex_path: String,
     warnings: Vec<String>,
     error: Option<String>,
-    busy: bool,
+    pub(super) busy: bool,
     cancel_draft: Option<String>,
     cancel_job: Option<(&'static str, String, String)>,
 }

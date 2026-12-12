@@ -965,6 +965,7 @@ pub(crate) struct TexOverview {
     pub entry_id: String,
     pub navigable: bool,
     pub source_map: bool,
+    pub warnings: bool,
     pub preview: Option<PdfText>,
     pub preview_entry: String,
     pub preview_entry_id: String,
@@ -977,11 +978,41 @@ pub(crate) enum TexJobStatus {
     Failed,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TexFailure {
+    Timeout,
+    BiberMissing,
+    BiberVersion,
+    Compiler,
+}
+
+impl TexFailure {
+    pub(crate) fn key(self) -> Option<&'static str> {
+        match self {
+            Self::Timeout => Some("paper.tex.timeout"),
+            Self::BiberMissing => Some("paper.tex.biber"),
+            Self::BiberVersion => Some("paper.tex.biber_version"),
+            Self::Compiler => None,
+        }
+    }
+
+    fn parse(code: &str) -> Self {
+        match code {
+            "timeout" => Self::Timeout,
+            "biber_unavailable" => Self::BiberMissing,
+            "biber_version" => Self::BiberVersion,
+            _ => Self::Compiler,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TexJob {
     pub id: String,
     pub status: TexJobStatus,
     pub error: String,
+    pub failure: TexFailure,
+    pub diagnostics: String,
     pub preview: Option<PdfText>,
     pub preview_entry: String,
 }
@@ -1005,6 +1036,7 @@ pub(crate) fn parse_tex(bytes: &[u8]) -> Result<TexOverview, String> {
     let mut resource_id = String::new();
     let mut entry_id = String::new();
     let mut mapped = false;
+    let mut warnings = false;
     for source in value.get("sources").and_then(Value::as_array).into_iter().flatten() {
         let source_available = source.get("available").and_then(Value::as_bool).unwrap_or(false);
         available |= source_available;
@@ -1042,6 +1074,7 @@ pub(crate) fn parse_tex(bytes: &[u8]) -> Result<TexOverview, String> {
                         let document_id = document.get("id").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
                         let file_digest = document.get("fileDigest").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
                         mapped = item.get("sourceMapDigest").and_then(Value::as_str).is_some_and(|digest| !digest.is_empty()) && is_identity(&id);
+                        warnings = item.get("diagnostics").and_then(Value::as_str).unwrap_or("").contains("warning:");
                         preview = Some(PdfText { id, document_id, file_digest, source_url: String::new(), original_url: String::new(), pages, notes: Vec::new() });
                     }
                 }
@@ -1050,7 +1083,7 @@ pub(crate) fn parse_tex(bytes: &[u8]) -> Result<TexOverview, String> {
     }
     let engine = value.get("engineAvailable").and_then(Value::as_bool).unwrap_or(false);
     let navigable = mapped && value.get("sourceNavigationAvailable").and_then(Value::as_bool).unwrap_or(false);
-    Ok(TexOverview { entries, available, engine, bundle_id, resource_id, entry_id, navigable, source_map: mapped, preview, preview_entry, preview_entry_id })
+    Ok(TexOverview { entries, available, engine, bundle_id, resource_id, entry_id, navigable, source_map: mapped, warnings, preview, preview_entry, preview_entry_id })
 }
 
 pub(crate) fn tex_locate_path(id: &str) -> Option<String> {
@@ -1112,7 +1145,11 @@ pub(crate) fn parse_tex_job(bytes: &[u8]) -> Result<TexJob, String> {
     });
     let preview_entry = value.get("preview").and_then(|preview| preview.get("entryPath")).and_then(Value::as_str).unwrap_or("").to_string();
     let error = value.get("error").and_then(Value::as_str).map(str::trim).filter(|text| !text.is_empty()).map(|text| text.chars().take(500).collect()).unwrap_or_default();
-    Ok(TexJob { id: id.to_string(), status, error, preview, preview_entry })
+    let failure = TexFailure::parse(value.get("errorCode").and_then(Value::as_str).unwrap_or(""));
+    let log = value.get("diagnostics").and_then(Value::as_str).unwrap_or("");
+    let log_len = log.chars().count();
+    let diagnostics = if log_len <= 4000 { log.to_string() } else { log.chars().skip(log_len - 4000).collect() };
+    Ok(TexJob { id: id.to_string(), status, error, failure, diagnostics, preview, preview_entry })
 }
 
 fn pdf_note(value: &Value, document_id: &str) -> Option<PdfNote> {
@@ -4913,7 +4950,7 @@ mod tests {
         let preview_context: serde_json::Value = serde_json::from_slice(&preview_context).unwrap();
         assert_eq!(preview_context["texPreviewId"], id);
         assert!(page_context_request(&id, &id, &id, 2, "  ", "").is_none());
-        let tex = parse_tex(json!({"engineAvailable": true, "sourceNavigationAvailable": true, "sources": [{"available": true, "bundleId": id, "resourceId": id, "entries": [{"id": id, "path": "main.tex"}, {"id": "cd".repeat(32), "path": "appendix.tex"}, {"path": ""}], "previews": [{"id": id, "sourceMapDigest": "map", "entryPath": "main.tex", "document": {"id": id, "fileDigest": id, "pages": [{"number": 1, "text": "Typeset"}]}}]}]}).to_string().as_bytes()).unwrap();
+        let tex = parse_tex(json!({"engineAvailable": true, "sourceNavigationAvailable": true, "sources": [{"available": true, "bundleId": id, "resourceId": id, "entries": [{"id": id, "path": "main.tex"}, {"id": "cd".repeat(32), "path": "appendix.tex"}, {"path": ""}], "previews": [{"id": id, "sourceMapDigest": "map", "entryPath": "main.tex", "diagnostics": "warning: overfull", "document": {"id": id, "fileDigest": id, "pages": [{"number": 1, "text": "Typeset"}]}}]}]}).to_string().as_bytes()).unwrap();
         assert_eq!(tex.entries.iter().map(|entry| entry.path.as_str()).collect::<Vec<_>>(), vec!["main.tex", "appendix.tex"]);
         assert_eq!(tex.entries[1].id, "cd".repeat(32));
         assert_eq!(tex.preview.as_ref().unwrap().document_id, id);
@@ -4923,11 +4960,13 @@ mod tests {
         assert!(tex.engine);
         assert!(tex.navigable);
         assert!(tex.source_map);
+        assert!(tex.warnings);
         assert_eq!(tex.entry_id, id);
         let unmapped = parse_tex(json!({"engineAvailable": true, "sourceNavigationAvailable": true, "sources": [{"available": true, "bundleId": id, "resourceId": id, "entries": [{"id": id, "path": "main.tex"}], "previews": [{"id": id, "entryId": id, "entryPath": "main.tex", "document": {"id": id, "fileDigest": id, "pages": [{"number": 1, "text": "Typeset"}]}}]}]}).to_string().as_bytes()).unwrap();
         assert!(unmapped.preview.is_some());
         assert!(!unmapped.source_map);
         assert!(!unmapped.navigable);
+        assert!(!unmapped.warnings);
         assert_eq!(unmapped.preview_entry_id, id);
         let located = parse_tex_location(json!({"memberId": id, "memberPath": "main.tex", "line": 12}).to_string().as_bytes()).unwrap();
         assert_eq!(located.path, "main.tex");
@@ -4948,6 +4987,14 @@ mod tests {
         let job = parse_tex_job(json!({"id": id, "status": "failed", "error": "Missing class", "preview": null}).to_string().as_bytes()).unwrap();
         assert_eq!(job.status, TexJobStatus::Failed);
         assert_eq!(job.error, "Missing class");
+        assert_eq!(job.failure, TexFailure::Compiler);
+        assert!(job.failure.key().is_none());
+        let timed = parse_tex_job(json!({"id": id, "status": "failed", "error": "slow", "errorCode": "timeout", "diagnostics": "a".repeat(4001)}).to_string().as_bytes()).unwrap();
+        assert_eq!(timed.failure, TexFailure::Timeout);
+        assert_eq!(timed.failure.key(), Some("paper.tex.timeout"));
+        assert_eq!(timed.diagnostics.chars().count(), 4000);
+        assert_eq!(parse_tex_job(json!({"id": id, "status": "failed", "errorCode": "biber_unavailable"}).to_string().as_bytes()).unwrap().failure, TexFailure::BiberMissing);
+        assert_eq!(parse_tex_job(json!({"id": id, "status": "failed", "errorCode": "biber_version"}).to_string().as_bytes()).unwrap().failure.key(), Some("paper.tex.biber_version"));
         assert_eq!(tex_job_path(&id).as_deref(), Some(format!("/api/tex-compilations/{id}").as_str()));
         assert_eq!(pdf_path(&id).as_deref(), Some(format!("/api/pdf?paperId={id}").as_str()));
         assert_eq!(pdf_file_path(&id).as_deref(), Some(format!("/api/pdf/{id}/file").as_str()));

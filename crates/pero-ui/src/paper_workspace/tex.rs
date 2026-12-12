@@ -79,7 +79,24 @@ impl PaperWorkspace {
                 })
             })
             .when(!tex.engine && tex.available && tex.preview.is_none(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.tex.engine"))))
+            .when(!tex.available && tex.preview.is_none() && tex.entries.is_empty(), |el| {
+                let id = self.reading.as_ref().map(|reading| reading.id.clone()).unwrap_or_default();
+                el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.tex.empty"))).child(
+                    action_button("paper-tex-fetch", self.t("paper.texsource.start"), ActionKind::Primary, chrome, cx)
+                        .disabled(self.tex_busy || self.files.busy || id.is_empty())
+                        .on_click(cx.listener(move |this, _, _, cx| this.start_files(id.clone(), true, cx))),
+                )
+            })
+            .when(tex.preview.is_some() && !tex.preview_entry.is_empty(), |el| {
+                let mut line = self.t("paper.tex.derived").replace("{file}", &tex.preview_entry);
+                if tex.warnings {
+                    line = format!("{line} / {}", self.t("paper.tex.warnings"));
+                }
+                el.child(div().text_color(chrome.palette.text_muted).child(line))
+            })
             .when_some(self.tex_note.clone(), |el, note| el.child(div().text_color(chrome.palette.text_muted).child(note)))
+            .when(self.tex_failed && tex.preview.is_some(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.tex.retained"))))
+            .when_some(self.tex_log.clone(), |el, log| el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(log)))
             .when(previewing && tex.navigable, |el| {
                 let preview_id = tex.preview.as_ref().map(|preview| preview.id.clone()).unwrap_or_default();
                 let page = self.reading.as_ref().map(|reading| reading.pdf_page).unwrap_or(1);
@@ -108,6 +125,8 @@ impl PaperWorkspace {
         let generation = self.reading.as_ref().map(|reading| reading.generation).unwrap_or(0);
         self.tex_busy = true;
         self.tex_note = None;
+        self.tex_log = None;
+        self.tex_failed = false;
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let started = cx.background_executor().spawn(async move {
@@ -148,7 +167,9 @@ impl PaperWorkspace {
     fn finish_tex(&mut self, paper_id: String, generation: u64, job: super::super::model::TexJob, cx: &mut Context<Self>) {
         self.tex_busy = false;
         if job.status == TexJobStatus::Failed {
-            self.tex_note = Some(if job.error.is_empty() { self.t("paper.tex.failed").to_string() } else { job.error });
+            self.tex_failed = true;
+            self.tex_log = (!job.diagnostics.is_empty()).then_some(job.diagnostics);
+            self.tex_note = Some(job.failure.key().map(|key| self.t(key).to_string()).unwrap_or_else(|| if job.error.is_empty() { self.t("paper.tex.failed").to_string() } else { job.error }));
         } else if let Some(reading) = self.reading.as_mut().filter(|reading| reading.generation == generation && reading.id == paper_id) {
             if let Some(preview) = job.preview {
                 if let Some(tex) = reading.tex.as_mut() {
@@ -159,6 +180,8 @@ impl PaperWorkspace {
                 }
             }
             self.tex_note = None;
+            self.tex_log = None;
+            self.tex_failed = false;
             self.load_tex(paper_id, generation, cx);
         }
         cx.notify();
@@ -170,6 +193,8 @@ impl PaperWorkspace {
         let Some(body) = tex_point_request(page, x, y) else { return; };
         self.tex_busy = true;
         self.tex_note = None;
+        self.tex_log = None;
+        self.tex_failed = false;
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let located = cx.background_executor().spawn(async move {
