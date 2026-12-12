@@ -41,10 +41,14 @@ fn main() {
                 .success()
         );
     }
+    let archive = out.join("libpick_overlay.a");
+    if archive.exists() {
+        std::fs::remove_file(&archive).unwrap();
+    }
     assert!(
         Command::new("ar")
             .arg("crs")
-            .arg(out.join("libpick_overlay.a"))
+            .arg(archive)
             .arg(out.join("pick_overlay.o"))
             .arg(out.join("quick_dictation.o"))
             .status()
