@@ -143,9 +143,9 @@ impl PaperWorkspace {
     }
 
     fn program_watch_status(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let reading = self.programs.reading.then(|| self.t("paper.program.reading").to_string());
         let error = self.programs.read_error.clone();
-        if reading.is_none() && error.is_none() {
+        let error = error.filter(|error| !error.is_empty());
+        if error.is_none() {
             return None;
         }
         let chrome = Chrome::from_app(cx);
@@ -154,7 +154,6 @@ impl PaperWorkspace {
                 .flex()
                 .flex_col()
                 .gap(chrome.geo(SPACE_8))
-                .when_some(reading, |el, text| el.child(div().text_color(chrome.palette.text_muted).child(text)))
                 .when_some(error, |el, error| el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(error)))
                 .into_any_element(),
         )

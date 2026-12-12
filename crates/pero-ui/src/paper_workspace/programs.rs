@@ -421,8 +421,11 @@ impl PaperWorkspace {
         };
         self.programs.claim_ticket = self.programs.claim_ticket.wrapping_add(1);
         self.programs.opening_claim = false;
-        self.programs.open_generation += 1; self.programs.reading = false;
+        self.programs.open_generation += 1;
+        self.programs.reading_ticket = self.programs.reading_ticket.wrapping_add(1);
+        self.programs.reading = true;
         let generation = self.programs.open_generation;
+        let reading_ticket = self.programs.reading_ticket;
         self.programs.open_error = None;
         self.programs.failed_open = None;
         let failed_id = id.clone();
@@ -431,7 +434,7 @@ impl PaperWorkspace {
             self.programs.confirming_stop = false;
             self.programs.jobs_open = None;
             self.programs.run_confirmed = false;
-            self.programs.capability_error = None; self.programs.read_error = None; self.programs.reading = false;
+            self.programs.capability_error = None; self.programs.read_error = None;
             self.store_run(None);
         }
         let apps = crate::native::apps();
@@ -444,7 +447,11 @@ impl PaperWorkspace {
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
+                if this.programs.reading_ticket == reading_ticket {
+                    this.programs.reading = false;
+                }
                 if this.programs.open_generation != generation {
+                    cx.notify();
                     return;
                 }
                 match loaded {
@@ -473,10 +480,17 @@ impl PaperWorkspace {
 
     pub(super) fn programs_body(&self, beside: bool, cx: &mut Context<Self>) -> AnyElement {
         let open = self.programs.open.clone();
+        let reading = self.program_reading_line(cx);
         let failed = self.program_open_error(cx);
-        let detail = div().id("paper-program-detail").flex().flex_col().flex_1().min_h_0().min_w_0().overflow_y_scroll().track_scroll(&self.programs.scroll).when_some(failed, |el, failed| el.child(failed)).when(self.programs.draft, |el| el.child(self.program_form(cx))).when(!self.programs.draft, |el| el.when_some(open, |el, detail| el.child(self.program_detail(detail, cx))));
+        let detail = div().id("paper-program-detail").flex().flex_col().flex_1().min_h_0().min_w_0().overflow_y_scroll().track_scroll(&self.programs.scroll).when_some(reading, |el, reading| el.child(reading)).when_some(failed, |el, failed| el.child(failed)).when(self.programs.draft, |el| el.child(self.program_form(cx))).when(!self.programs.draft, |el| el.when_some(open, |el, detail| el.child(self.program_detail(detail, cx))));
         let list = div().id("paper-program-list").overflow_y_scroll().when(beside && !self.programs.items.is_empty(), |el| el.w(px(220.)).flex_shrink_0().h_full()).when(!beside || self.programs.items.is_empty(), |el| el.flex_shrink_0().max_h(px(280.))).child(self.program_list(cx));
         div().id("paper-programs").flex().flex_1().min_h_0().when(beside && !self.programs.items.is_empty(), |el| el.flex_row()).when(!beside || self.programs.items.is_empty(), |el| el.flex_col()).child(list).child(detail).into_any_element()
+    }
+
+    fn program_reading_line(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !self.programs.reading { return None; }
+        let chrome = Chrome::from_app(cx);
+        Some(div().px(chrome.geo(SPACE_16)).pt(chrome.geo(SPACE_12)).text_color(chrome.palette.text_muted).child(self.t("paper.program.reading").to_string()).into_any_element())
     }
 
     fn program_list(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -790,13 +804,13 @@ impl PaperWorkspace {
                 .gap(chrome.geo(SPACE_8))
                 .child(
                     action_button("paper-program-candidate-previous", self.t("paper.program.previous"), ActionKind::Ghost, chrome, cx)
-                        .disabled(detail.candidate_page.offset == 0)
+                        .disabled(self.programs.reading || detail.candidate_page.offset == 0)
                         .on_click(cx.listener(move |this, _, _, cx| this.open_program_page(previous_id.clone(), round, previous, false, cx))),
                 )
                 .child(div().child(label))
                 .child(
                     action_button("paper-program-candidate-next", self.t("paper.program.later"), ActionKind::Ghost, chrome, cx)
-                        .disabled(next.is_none())
+                        .disabled(self.programs.reading || next.is_none())
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if let Some(next) = next {
                                 this.open_program_page(next_id.clone(), round, next, false, cx);
@@ -826,13 +840,13 @@ impl PaperWorkspace {
                 .gap(chrome.geo(SPACE_8))
                 .child(
                     action_button("paper-program-round-previous", self.t("paper.program.previous"), ActionKind::Ghost, chrome, cx)
-                        .disabled(detail.round_page.offset == 0)
+                        .disabled(self.programs.reading || detail.round_page.offset == 0)
                         .on_click(cx.listener(move |this, _, _, cx| this.open_program_page(previous_id.clone(), previous, candidates, false, cx))),
                 )
                 .child(div().child(label))
                 .child(
                     action_button("paper-program-round-next", self.t("paper.program.later"), ActionKind::Ghost, chrome, cx)
-                        .disabled(next.is_none())
+                        .disabled(self.programs.reading || next.is_none())
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if let Some(next) = next {
                                 this.open_program_page(next_id.clone(), next, candidates, false, cx);
