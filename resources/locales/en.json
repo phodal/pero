@@ -1507,6 +1507,7 @@
   "paper.matrix.column": "Evidence",
   "paper.matrix.column_invalid": "Use a comparison field of at most 80 characters.",
   "paper.matrix.empty": "Add evidence from PDF annotations.",
+  "paper.matrix.papers": "Papers",
   "paper.literature.action": "Search papers",
   "paper.literature.all": "All sources",
   "paper.literature.add": "Add",

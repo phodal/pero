@@ -1,9 +1,10 @@
 //! Saved report and study reading.
+use super::super::matrix_grid::reading_matrix;
 use super::super::model::{annotation_image_path, evidence_request, follow_up_message, follow_up_selection, matrix_add_request, matrix_missing_request, matrix_quote_request, matrix_value_request, parse_evidence_place, EvidencePlace, EvidenceContext, parse_matrix, parse_png, parse_report, parse_report_export, parse_report_matrix_state, parse_study, report_export_path, report_matrix_path, report_path, study_continuation, study_path, CompareDraft, ReportCellStatus, ReportCitation, ReportMatrix, ReportRevision, ReportView, ReportExperiment, ExperimentStatus, StudyFinding, StudyView};
 use gpui_kit::component::{Disableable, Sizable};
 use super::{PaperWorkspace, RecordKind};
 use gpui_kit::{component::input::InputState, prelude::*, *};
-use pero_theme::{ActionKind, Chrome, READER_MAX_WIDTH, SPACE_8, SPACE_12, SPACE_16, SPACE_24, TYPE_BODY, TYPE_HEADING, action_button, empty_state, feedback, feedback_actions, list_row, list_surface};
+use pero_theme::{ActionKind, Chrome, READER_MAX_WIDTH, SPACE_8, SPACE_12, SPACE_16, SPACE_24, TYPE_BODY, TYPE_CAPTION, TYPE_HEADING, action_button, empty_state, feedback, feedback_actions, list_row, list_surface};
 
 pub(super) struct MatrixDesk {
     pub cells: Vec<super::super::model::MatrixCell>,
@@ -124,37 +125,97 @@ impl PaperWorkspace {
     }
 
     fn matrix_body(&self, cx: &mut Context<Self>) -> AnyElement {
-        let rows: Vec<AnyElement> = self.matrix.cells.iter().enumerate().map(|(index, cell)| {
-            let chrome = Chrome::from_app(cx);
-            let paper_id = cell.paper_id.clone();
-            let page = cell.page;
-            let paper_title = self.library.papers.iter().find(|paper| paper.id == cell.paper_id).map(|paper| paper.title.clone()).unwrap_or_default();
-            let title = if cell.quote.is_empty() { if paper_title.is_empty() { cell.column.clone() } else { paper_title.clone() } } else { cell.quote.clone() };
-            let kind = if cell.kind == "figure" { self.t("paper.pdf.figure") } else { self.t("paper.pdf.highlight") };
-            let trailing = format!("{paper_title} · {kind} · {} · {}", cell.column, self.t("paper.texfile.page").replace("{n}", &page.to_string()));
-            let image = self.matrix.figures.iter().find(|(id, _)| id == &cell.annotation_id).map(|(_, bytes)| bytes.clone());
-            div()
-                .flex()
-                .flex_col()
-                .gap(chrome.geo(SPACE_8))
-                .child(list_row(("paper-matrix", index), title, Some(SharedString::from(trailing)), None, false, None, chrome).cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.open_matrix_paper(paper_id.clone(), page, cx))))
-                .when_some(image, |el, bytes| el.child(img(std::sync::Arc::new(gpui_kit::Image::from_bytes(gpui_kit::ImageFormat::Png, bytes))).max_w_full().max_h(px(160.)).object_fit(gpui_kit::ObjectFit::Contain)))
-                .into_any_element()
-        }).collect();
+        let grid = reading_matrix(&self.matrix.cells);
+        let table = (!grid.columns.is_empty()).then(|| self.matrix_table(&grid, cx));
         let chrome = Chrome::from_app(cx);
         div()
             .id("paper-matrix")
             .flex()
             .flex_col()
             .flex_shrink_0()
-            .max_h(px(240.0))
+            .max_h(px(360.))
             .overflow_y_scroll()
             .px(chrome.geo(SPACE_12))
             .child(list_row("paper-matrix-title", self.t("paper.matrix"), None, None, false, None, chrome))
             .when(self.matrix.busy && self.matrix.cells.is_empty(), |el| el.child(self.t("paper.loading")))
             .when_some(self.matrix.error.clone(), |el, error| el.child(feedback("paper-matrix-error", self.t("paper.load_failed"), error, pero_theme::FeedbackKind::Error, chrome)))
             .when(self.matrix.loaded && self.matrix.cells.is_empty() && self.matrix.error.is_none(), |el| el.child(empty_state(self.t("paper.matrix.empty"), None, chrome)))
-            .when(!rows.is_empty(), |el| el.child(list_surface(chrome).children(rows)))
+            .when_some(table, |el, table| el.child(table))
+            .into_any_element()
+    }
+
+    fn matrix_table(&self, grid: &super::super::matrix_grid::ReadingMatrix, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let heading = |label: String| {
+            div()
+                .w(px(220.))
+                .flex_shrink_0()
+                .px(chrome.geo(SPACE_8))
+                .py(chrome.geo(SPACE_8))
+                .text_size(chrome.text(TYPE_CAPTION))
+                .text_color(chrome.palette.text_muted)
+                .child(label)
+        };
+        div()
+            .id("paper-matrix-table")
+            .flex()
+            .flex_col()
+            .min_w_0()
+            .overflow_x_scroll()
+            .border(px(0.5))
+            .border_color(chrome.palette.border)
+            .rounded(chrome.geo(SPACE_8))
+            .child(
+                div()
+                    .flex()
+                    .border_b(px(0.5))
+                    .border_color(chrome.palette.border)
+                    .child(heading(self.t("paper.matrix.papers").to_string()))
+                    .children(grid.columns.iter().cloned().map(heading)),
+            )
+            .children(grid.papers.iter().enumerate().map(|(row, paper_id)| {
+                let title = self.library.papers.iter().find(|paper| paper.id == *paper_id).map(|paper| paper.title.clone()).filter(|title| !title.is_empty()).unwrap_or_else(|| paper_id.clone());
+                div()
+                    .flex()
+                    .items_start()
+                    .border_b(px(0.5))
+                    .border_color(chrome.palette.border)
+                    .child(
+                        div()
+                            .w(px(220.))
+                            .flex_shrink_0()
+                            .px(chrome.geo(SPACE_8))
+                            .py(chrome.geo(SPACE_8))
+                            .whitespace_normal()
+                            .child(title),
+                    )
+                    .children(grid.slots[row].iter().map(|slot| {
+                        div().w(px(220.)).flex_shrink_0().flex().flex_col().gap(chrome.geo(SPACE_8)).px(chrome.geo(SPACE_8)).py(chrome.geo(SPACE_8)).children(slot.iter().map(|index| {
+                            let cell = &self.matrix.cells[*index];
+                            let paper_id = cell.paper_id.clone();
+                            let page = cell.page;
+                            let image = self.matrix.figures.iter().find(|(id, _)| !id.is_empty() && id == &cell.annotation_id).map(|(_, bytes)| bytes.clone());
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(chrome.geo(SPACE_8))
+                                .when(!cell.quote.is_empty(), |el| el.child(div().whitespace_normal().child(cell.quote.clone())))
+                                .when(!cell.note.is_empty(), |el| el.child(div().whitespace_normal().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(cell.note.clone())))
+                                .when_some(image, |el, bytes| el.child(img(std::sync::Arc::new(gpui_kit::Image::from_bytes(gpui_kit::ImageFormat::Png, bytes))).max_w_full().max_h(px(160.)).object_fit(gpui_kit::ObjectFit::Contain)))
+                                .child(
+                                    action_button(
+                                        SharedString::from(format!("paper-matrix-open-{index}")),
+                                        self.t("paper.texfile.page").replace("{n}", &page.to_string()),
+                                        ActionKind::Ghost,
+                                        chrome,
+                                        cx,
+                                    )
+                                    .self_start()
+                                    .on_click(cx.listener(move |this, _, _, cx| this.open_matrix_paper(paper_id.clone(), page, cx))),
+                                )
+                        }))
+                    }))
+            }))
             .into_any_element()
     }
 

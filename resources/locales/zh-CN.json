@@ -1507,6 +1507,7 @@
   "paper.matrix.column": "证据",
   "paper.matrix.column_invalid": "比较字段最多 80 个字符。",
   "paper.matrix.empty": "从 PDF 标注中添加证据。",
+  "paper.matrix.papers": "论文",
   "paper.literature.action": "搜索文献",
   "paper.literature.all": "全部来源",
   "paper.literature.add": "加入",
