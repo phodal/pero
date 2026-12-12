@@ -2572,6 +2572,13 @@ pub(crate) fn search_retained(has_hits: bool) -> Option<&'static str> {
     has_hits.then_some("paper.search.retained")
 }
 
+pub(crate) fn literature_warning_key(warnings: usize, items: usize) -> Option<&'static str> {
+    if warnings == 0 || items == 0 {
+        return None;
+    }
+    Some(if warnings == 1 { "paper.literature.warn_one" } else { "paper.literature.warn_many" })
+}
+
 pub(crate) fn literature_status(busy: bool, failed: bool, kept: bool) -> Option<&'static str> {
     if !kept {
         return None;
@@ -5213,6 +5220,10 @@ mod tests {
         assert_eq!(hit_links(&found.items[0]).iter().map(|(kind, _)| *kind).collect::<Vec<_>>(), vec![HitLinkKind::Original, HitLinkKind::FullText, HitLinkKind::Project, HitLinkKind::Doi, HitLinkKind::Source, HitLinkKind::Image]);
         assert_eq!(hit_links(&found.items[0]).iter().find(|(kind, _)| *kind == HitLinkKind::Source).map(|(_, url)| url.as_str()), Some("https://example.invalid/paper"));
         assert_eq!(hit_links(&found.items[0]).last().map(|(_, url)| url.as_str()), Some("https://cdn-thumbnails.huggingface.co/social-thumbnails/papers/1706.03762.png"));
+        assert_eq!(literature_warning_key(1, 2), Some("paper.literature.warn_one"));
+        assert_eq!(literature_warning_key(2, 2), Some("paper.literature.warn_many"));
+        assert!(literature_warning_key(1, 0).is_none());
+        assert!(literature_warning_key(0, 2).is_none());
         assert_eq!(literature_status(true, false, true), Some("paper.literature.refreshing"));
         assert_eq!(literature_status(false, true, true), Some("paper.literature.retained"));
         assert_eq!(literature_status(true, true, true), Some("paper.literature.retained"));

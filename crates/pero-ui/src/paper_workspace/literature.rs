@@ -1,5 +1,5 @@
 //! Public literature search on the Discover tab.
-use super::super::model::{author_line, discover_request, discovery_path, discovery_read_request, grouped_count, hit_links, is_identity, literature_request, literature_sources, literature_status, open_link, parse_discover_result, parse_discovery, parse_literature, parse_paper, publication_day, read_paper_request, save_found_request, saved_hit, shown_hits, source_name, thumbnail_ids, DiscoverResult, DiscoveryBatchView, DiscoveryChoice, DiscoveryWork, HitLinkKind, LiteratureOrder, LiteratureSearch, OpenDiscovery, PaperLink, SourceName, WorkspaceTab};
+use super::super::model::{author_line, discover_request, discovery_path, discovery_read_request, grouped_count, hit_links, is_identity, literature_request, literature_sources, literature_status, literature_warning_key, open_link, parse_discover_result, parse_discovery, parse_literature, parse_paper, publication_day, read_paper_request, save_found_request, saved_hit, shown_hits, source_name, thumbnail_ids, DiscoverResult, DiscoveryBatchView, DiscoveryChoice, DiscoveryWork, HitLinkKind, LiteratureOrder, LiteratureSearch, OpenDiscovery, PaperLink, SourceName, WorkspaceTab};
 use super::PaperWorkspace;
 use gpui_kit::{component::{input::Input, *}, prelude::*, *};
 use pero_theme::{
@@ -107,6 +107,13 @@ impl PaperWorkspace {
                 this.literature_full_text = !this.literature_full_text;
                 cx.notify();
             })))
+            .child(
+                div()
+                    .text_size(chrome.text(TYPE_CAPTION))
+                    .text_color(chrome.palette.text_muted)
+                    .whitespace_normal()
+                    .child(self.t("paper.literature.public")),
+            )
             .into_any_element()
     }
 
@@ -167,6 +174,7 @@ impl PaperWorkspace {
                     .child(self.t("paper.literature.notice")),
             )
             .when_some(refreshing, |el, key| el.child(div().px(chrome.geo(SPACE_8)).whitespace_normal().text_color(chrome.palette.text_muted).child(self.t(key))))
+            .when_some(literature_warning_key(found.warnings.len(), found.items.len()), |el, key| el.child(div().px(chrome.geo(SPACE_8)).whitespace_normal().text_color(chrome.palette.text_muted).child(self.t(key))))
             .children(found.warnings.iter().enumerate().map(|(index, warning)| {
                 feedback(("paper-literature-warning", index), warning.clone(), "", pero_theme::FeedbackKind::Warning, chrome)
             }))
