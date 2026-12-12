@@ -103,6 +103,14 @@ impl LocalReview {
         }
     }
 
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::NeedsReview => "needs_review",
+            Self::Accepted => "accepted",
+            Self::Rejected => "rejected",
+        }
+    }
+
     fn parse(value: &str) -> Option<Self> {
         match value {
             "needs_review" => Some(Self::NeedsReview),
@@ -211,7 +219,7 @@ pub(crate) fn parse_attempt_list(bytes: &[u8]) -> Result<Vec<AttemptRef>, String
     Ok(attempts.iter().filter_map(attempt).take(64).collect())
 }
 
-pub(crate) fn record_create_request(parent_id: Option<&str>, question: &str, scope: &str, inclusion: &str, exclusion: &str, choices: &[ScreeningChoice], evidence: &[EvidenceLink], attempts: &[AttemptRef]) -> Result<Vec<u8>, &'static str> {
+pub(crate) fn record_create_request(parent_id: Option<&str>, question: &str, scope: &str, inclusion: &str, exclusion: &str, choices: &[ScreeningChoice], evidence: &[EvidenceLink], attempts: &[AttemptRef], review: Option<(LocalReview, &str)>) -> Result<Vec<u8>, &'static str> {
     let question = required(question, 2000).ok_or("paper.record.required")?;
     let scope = required(scope, 4000).ok_or("paper.record.required")?;
     let inclusion = required(inclusion, 2000).ok_or("paper.record.required")?;
@@ -263,6 +271,10 @@ pub(crate) fn record_create_request(parent_id: Option<&str>, question: &str, sco
     }
     if !attempts.is_empty() {
         body["attempts"] = Value::Array(attempts);
+    }
+    if let Some((decision, note)) = review {
+        let note = required(note, 2000).ok_or("paper.record.required")?;
+        body["review"] = json!({ "decision": decision.as_str(), "note": note });
     }
     serde_json::to_vec(&body).map_err(|_| "paper.record.required")
 }
@@ -691,15 +703,21 @@ mod tests {
         assert_eq!(opened.evidence[0].stance, EvidenceStance::Gap);
         assert_eq!(opened.selections[0].paper_ids, vec![paper.clone()]);
         let choice = ScreeningChoice { paper_id: paper.clone(), decision: Screening::Pending, reason: "Need the units".into() };
-        let body = record_create_request(Some(&id), "Which conditions?", "Table III", "Measured", "Unlabeled", &[choice.clone()], &opened.evidence, &listed[0].attempts).unwrap();
+        let body = record_create_request(Some(&id), "Which conditions?", "Table III", "Measured", "Unlabeled", &[choice.clone()], &opened.evidence, &listed[0].attempts, None).unwrap();
         let value: Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(value["parentId"], id);
         assert_eq!(value["evidence"][0]["reportId"], Value::Null);
         assert!(value.get("sourceKind").is_none());
         assert_eq!(value["attempts"][0]["attemptId"], attempt_id);
         let blank = EvidenceLink { paper_id: paper.clone(), report_id: String::new(), html: false, stance: EvidenceStance::Gap, note: " ".into() };
-        assert!(record_create_request(None, "Which conditions?", "Table III", "Measured", "Unlabeled", &[choice.clone()], &[blank], &[]).is_err());
-        assert!(record_create_request(None, " ", "Table III", "Measured", "Unlabeled", &[], &[], &[]).is_err());
+        assert!(record_create_request(None, "Which conditions?", "Table III", "Measured", "Unlabeled", &[choice.clone()], &[blank], &[], None).is_err());
+        assert!(record_create_request(None, " ", "Table III", "Measured", "Unlabeled", &[], &[], &[], None).is_err());
+        let reviewed = record_create_request(None, "Which conditions?", "Table III", "Measured", "Unlabeled", &[choice.clone()], &[], &[], Some((LocalReview::Accepted, "Checked by me"))).unwrap();
+        let reviewed: Value = serde_json::from_slice(&reviewed).unwrap();
+        assert_eq!(reviewed["review"]["decision"], "accepted");
+        assert_eq!(reviewed["review"]["note"], "Checked by me");
+        assert!(reviewed["review"].get("identityScope").is_none());
+        assert!(record_create_request(None, "Which conditions?", "Table III", "Measured", "Unlabeled", &[choice.clone()], &[], &[], Some((LocalReview::Accepted, " "))).is_err());
         let cited = cited_report(json!({"id": report, "title": "Table III", "sections": [{"heading": "Results", "evidence": [{"paperId": paper, "quote": ""}]}], "matrix": {"cells": [{"paperId": id, "evidence": [{"paperId": paper}]}]}}).to_string().as_bytes()).unwrap();
         assert_eq!(cited.papers, vec![paper.clone()]);
         assert!(cited_report(json!({"id": report, "title": "No evidence", "paperIds": [paper]}).to_string().as_bytes()).unwrap().papers.is_empty());

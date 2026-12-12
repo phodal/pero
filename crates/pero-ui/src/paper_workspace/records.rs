@@ -4,7 +4,7 @@ use gpui_kit::component::{input::{Textarea, TextareaState}, Disableable};
 use pero_theme::{empty_state, feedback, feedback_actions, list_row, list_surface, ActionKind, Chrome, SPACE_8, SPACE_12, action_button};
 
 use super::super::model::report_path;
-use super::super::research_record::{cited_report, parse_attempt_list, parse_dataset_catalog, parse_record_list, parse_saved_revision, parse_source_impact, record_attempts_request, record_create_request, record_datasets_request, record_impact_request, record_list_request, record_read_request, record_save_versions, record_select_request, AttemptRef, CitedReport, DataPin, DatasetChoice, EvidenceLink, EvidenceStance, Screening, ScreeningChoice, SourceImpact};
+use super::super::research_record::{cited_report, parse_attempt_list, parse_dataset_catalog, parse_record_list, parse_saved_revision, parse_source_impact, record_attempts_request, record_create_request, record_datasets_request, record_impact_request, record_list_request, record_read_request, record_save_versions, record_select_request, AttemptRef, CitedReport, DataPin, DatasetChoice, EvidenceLink, EvidenceStance, LocalReview, Screening, ScreeningChoice, SourceImpact};
 use super::PaperWorkspace;
 
 struct PaperChoice {
@@ -35,6 +35,8 @@ pub(super) struct RevisionDesk {
     scope: Entity<TextareaState>,
     inclusion: Entity<TextareaState>,
     exclusion: Entity<TextareaState>,
+    review: Option<LocalReview>,
+    review_note: Entity<TextareaState>,
     choices: Vec<PaperChoice>,
     drafts: Vec<DraftLink>,
     citations: Vec<CitedReport>,
@@ -72,6 +74,8 @@ impl RevisionDesk {
             scope: cx.new(|cx| TextareaState::new(window, cx)),
             inclusion: cx.new(|cx| TextareaState::new(window, cx)),
             exclusion: cx.new(|cx| TextareaState::new(window, cx)),
+            review: None,
+            review_note: cx.new(|cx| TextareaState::new(window, cx)),
             choices: Vec::new(),
             drafts: Vec::new(),
             citations: Vec::new(),
@@ -168,6 +172,7 @@ impl PaperWorkspace {
         let citation_retry = self.revisions.citations_error.clone().map(|error| self.citation_retry(error, cx));
         let attempts = self.attempt_rows(cx);
         let datasets = self.dataset_rows(cx);
+        let review_label = self.revisions.review.map(|decision| self.t(decision.key())).unwrap_or_else(|| self.t("paper.record.review.none"));
         let ready = self.revision_body(cx).is_ok();
         let chrome = Chrome::from_app(cx);
         div()
@@ -187,6 +192,10 @@ impl PaperWorkspace {
             .children(attempts)
             .child(div().child(self.t("paper.record.data")))
             .children(datasets)
+            .child(div().child(self.t("paper.record.review")))
+            .child(div().text_color(chrome.palette.text_muted).child(self.t("paper.record.review.local")))
+            .child(action_button("paper-record-review", review_label, ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.cycle_review(cx))))
+            .when(self.revisions.review.is_some(), |el| el.child(self.revision_field("paper.record.review.note", &self.revisions.review_note, chrome)))
             .child(
                 div()
                     .flex()
@@ -338,7 +347,7 @@ impl PaperWorkspace {
             .child(div().whitespace_normal().child(record.exclusion.clone()))
             .children(decisions)
             .when(!evidence.is_empty(), |el| el.child(div().child(self.t("paper.record.evidence"))).children(evidence))
-            .when_some(record.review.clone(), |el, (decision, note)| el.child(div().whitespace_normal().child(format!("{} — {note}", self.t(decision.key())))))
+            .when_some(record.review.clone(), |el, (decision, note)| el.child(div().whitespace_normal().child(format!("{} — {note}", self.t(decision.key())))).child(div().text_color(chrome.palette.text_muted).child(self.t("paper.record.review.local"))))
             .when(!attempts.is_empty(), |el| el.child(div().child(self.t("paper.record.attempts"))).children(attempts))
             .when(!selections.is_empty(), |el| el.child(div().child(self.t("paper.record.selections"))).children(selections))
             .when(!versions.is_empty(), |el| el.child(div().child(self.t("paper.record.data"))).children(versions))
@@ -421,6 +430,8 @@ impl PaperWorkspace {
         self.revisions.scope.update(cx, |state, cx| state.set_value(scope, window, cx));
         self.revisions.inclusion.update(cx, |state, cx| state.set_value(inclusion, window, cx));
         self.revisions.exclusion.update(cx, |state, cx| state.set_value(exclusion, window, cx));
+        self.revisions.review = None;
+        self.revisions.review_note.update(cx, |state, cx| state.set_value(String::new(), window, cx));
         let drafts = opened.as_ref().map(|record| record.evidence.clone()).unwrap_or_default();
         self.revisions.chosen = opened.as_ref().map(|record| record.attempts.clone()).unwrap_or_default();
         self.revisions.available = None;
@@ -448,6 +459,16 @@ impl PaperWorkspace {
         cx.notify();
     }
 
+    fn cycle_review(&mut self, cx: &mut Context<Self>) {
+        self.revisions.review = match self.revisions.review {
+            None => Some(LocalReview::NeedsReview),
+            Some(LocalReview::NeedsReview) => Some(LocalReview::Accepted),
+            Some(LocalReview::Accepted) => Some(LocalReview::Rejected),
+            Some(LocalReview::Rejected) => None,
+        };
+        cx.notify();
+    }
+
     fn revision_body(&self, cx: &App) -> Result<Vec<u8>, &'static str> {
         let choices = self.revisions.choices.iter().map(|choice| ScreeningChoice { paper_id: choice.paper_id.clone(), decision: choice.decision, reason: choice.reason.read(cx).value().to_string() }).collect::<Vec<_>>();
         let evidence = self.revisions.drafts.iter().map(|draft| EvidenceLink {
@@ -459,7 +480,9 @@ impl PaperWorkspace {
         }).collect::<Vec<_>>();
         let attempts = self.revisions.chosen.clone();
         let parent = (!self.revisions.parent_id.is_empty()).then_some(self.revisions.parent_id.as_str());
-        record_create_request(parent, &self.revisions.question.read(cx).value(), &self.revisions.scope.read(cx).value(), &self.revisions.inclusion.read(cx).value(), &self.revisions.exclusion.read(cx).value(), &choices, &evidence, &attempts)
+        let note = self.revisions.review_note.read(cx).value().to_string();
+        let review = self.revisions.review.map(|decision| (decision, note.as_str()));
+        record_create_request(parent, &self.revisions.question.read(cx).value(), &self.revisions.scope.read(cx).value(), &self.revisions.inclusion.read(cx).value(), &self.revisions.exclusion.read(cx).value(), &choices, &evidence, &attempts, review)
     }
 
     fn save_revision(&mut self, cx: &mut Context<Self>) {
