@@ -1633,6 +1633,7 @@
   "paper.import.link_scope": "只保存引用，不下载文件。",
   "paper.import.link_count": "已选 {n}/{total}",
   "paper.import.link_execution": "不运行代码；TeX 不编译。",
+  "paper.import.link_version": "请先确认 arXiv 版本。",
   "paper.import.link_select": "至少选择一条已发现的引用",
   "paper.import.link_url": "请输入公开的 HTTPS 链接。",
   "paper.import.open": "添加",

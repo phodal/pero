@@ -3435,7 +3435,8 @@ pub(crate) enum ImportStatus {
 pub(crate) struct ImportAsset {
     pub id: String,
     pub filename: String,
-    pub size: u64,
+    pub size: Option<u64>,
+    pub license: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -3643,8 +3644,8 @@ fn import_assets(value: &Value) -> Vec<ImportAsset> {
                 .filter_map(|item| {
                     let id = item.get("id").and_then(Value::as_str).filter(|id| is_identity(id))?;
                     let filename = item.get("filename").and_then(Value::as_str).map(str::trim).filter(|name| !name.is_empty())?;
-                    let size = item.get("size").and_then(Value::as_u64)?;
-                    Some(ImportAsset { id: id.to_string(), filename: filename.chars().take(200).collect(), size })
+                    let license = item.get("license").and_then(Value::as_str).map(str::trim).filter(|license| !license.is_empty() && license.chars().count() <= 80 && !license.chars().any(char::is_control)).unwrap_or("");
+                    Some(ImportAsset { id: id.to_string(), filename: filename.chars().take(200).collect(), size: item.get("size").and_then(Value::as_u64), license: license.to_string() })
                 })
                 .take(16)
                 .collect()
@@ -3695,6 +3696,10 @@ fn arxiv_work(work: &str) -> bool {
         && prefix.iter().all(|byte| byte.is_ascii_lowercase() || *byte == b'.' || *byte == b'-')
         && number.len() == 7
         && number.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+pub(crate) fn source_needs_version(resource: &ImportResource) -> bool {
+    resource.kind == "source_archive" && !url_path_zip(&resource.url) && !resource.work.is_empty() && resource.revision.is_empty()
 }
 
 fn url_path_zip(url: &str) -> bool {
@@ -5275,19 +5280,25 @@ mod tests {
         let zip = "e".repeat(64);
         let asset = "f".repeat(64);
         let draft = parse_import_draft(json!({"id": paper, "seedUrl": "https://arxiv.org/abs/1706.03762", "status": "ready", "warnings": ["Version is explicit"], "resources": [
-            {"id": paper, "kind": "paper", "title": "Attention", "url": "https://arxiv.org/abs/1706.03762v1", "revision": "v1", "workIdentity": "arxiv:1706.03762", "assets": [{"id": asset, "filename": "notes.txt", "size": 12}]},
+            {"id": paper, "kind": "paper", "title": "Attention", "url": "https://arxiv.org/abs/1706.03762v1", "revision": "v1", "workIdentity": "arxiv:1706.03762", "assets": [{"id": asset, "filename": "notes.txt", "size": 12, "license": "MIT"}, {"id": "9".repeat(64), "filename": "bare.txt", "license": "   "}]},
             {"id": pdf, "kind": "pdf_candidate", "title": "PDF", "url": "https://arxiv.org/pdf/1706.03762v1", "revision": "v1"},
             {"id": source, "kind": "source_archive", "title": "TeX", "url": "https://arxiv.org/src/1706.03762v1", "revision": "v1", "workIdentity": "arxiv:1706.03762"},
             {"id": zip, "kind": "source_archive", "title": "Zip", "url": "https://example.invalid/source.zip"},
+            {"id": "1".repeat(64), "kind": "source_archive", "title": "Unversioned", "url": "https://arxiv.org/src/1", "workIdentity": "arxiv:1706.03762"},
             {"id": "c".repeat(64), "kind": "note", "title": "Dropped", "url": "https://example.invalid/x"}
         ]}).to_string().as_bytes()).unwrap();
         assert_eq!(draft.status, ImportStatus::Ready);
-        assert_eq!(draft.resources.len(), 4);
+        assert_eq!(draft.resources.len(), 5);
         assert_eq!(draft.resources[1].kind, "pdf_candidate");
         assert!(draft.resources[0].html);
         assert!(draft.resources[2].source_download);
         assert!(!draft.resources[3].source_download);
         assert_eq!(draft.resources[0].assets[0].filename, "notes.txt");
+        assert_eq!(draft.resources[0].assets[0].size, Some(12));
+        assert_eq!(draft.resources[0].assets[0].license, "MIT");
+        assert!(draft.resources[0].assets[1].size.is_none() && draft.resources[0].assets[1].license.is_empty());
+        assert!(source_needs_version(&draft.resources[4]));
+        assert!(!source_needs_version(&draft.resources[2]) && !source_needs_version(&draft.resources[3]));
         let none: &[String] = &[];
         let references = research_commit_request(&draft.id, &draft.resources, &[paper.clone()], none, none, none, none, false).unwrap();
         let references: serde_json::Value = serde_json::from_slice(&references).unwrap();

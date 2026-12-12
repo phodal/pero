@@ -1633,6 +1633,7 @@
   "paper.import.link_scope": "References only. No files downloaded.",
   "paper.import.link_count": "{n}/{total} selected",
   "paper.import.link_execution": "No code runs; TeX is not compiled.",
+  "paper.import.link_version": "Select an explicit arXiv vN first.",
   "paper.import.link_select": "Select at least one discovered reference",
   "paper.import.link_url": "Use a public HTTPS URL.",
   "paper.import.open": "Add",

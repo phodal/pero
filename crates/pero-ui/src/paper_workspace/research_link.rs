@@ -1,7 +1,7 @@
 //! Inspect one public research URL and save the references it names.
 use super::super::import_groups::{group_import_resources, selected_group_count, ImportGroup};
 use super::super::model::{
-    committed_bundle_id, parse_import_draft, parse_saved_inspections, research_commit_request, research_draft_request, research_inspect_request, research_refresh_request, ImportDraftView, ImportResource, ImportStatus, SavedInspection,
+    asset_size, committed_bundle_id, parse_import_draft, parse_saved_inspections, research_commit_request, research_draft_request, research_inspect_request, research_refresh_request, source_needs_version, ImportDraftView, ImportResource, ImportStatus, SavedInspection,
 };
 use super::PaperWorkspace;
 use gpui_kit::{component::{input::{Input, InputState}, *}, prelude::*, SharedString, *};
@@ -465,6 +465,9 @@ impl PaperWorkspace {
                         this.toggle_link_pdf(pdf_id.clone(), cx);
                     }))
             }))
+            .children(resources.iter().filter(|resource| group.member_ids.iter().any(|id| id == &resource.id) && source_needs_version(resource)).map(|resource| {
+                action_button(SharedString::from(format!("paper-link-version-{}", resource.id)), self.t("paper.import.link_version"), ActionKind::Ghost, chrome, cx).disabled(true).self_start()
+            }))
             .children(resources.iter().filter(|resource| group.member_ids.iter().any(|id| id == &resource.id) && resource.source_download).map(|resource| {
                 let source_id = resource.id.clone();
                 let on = self.link.sources.iter().any(|saved| saved == &resource.id);
@@ -492,7 +495,10 @@ impl PaperWorkspace {
             .children(resources.iter().filter(|resource| group.member_ids.iter().any(|id| id == &resource.id)).flat_map(|resource| resource.assets.iter().map(|asset| (resource.id.clone(), asset.clone()))).map(|(owner, asset)| {
                 let file_id = asset.id.clone();
                 let on = self.link.files.iter().any(|saved| saved == &asset.id);
-                action_button(SharedString::from(format!("paper-link-file-{}", asset.id)), format!("{} {}", self.t("paper.import.link_file"), asset.filename), if on { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx)
+                let size = asset.size.map(asset_size).unwrap_or_else(|| self.t("paper.resource.size").to_string());
+                let license = if asset.license.is_empty() { self.t("paper.resource.license").to_string() } else { asset.license.clone() };
+                let label = format!("{} {} · {size} / {license}", self.t("paper.import.link_file"), asset.filename);
+                action_button(SharedString::from(format!("paper-link-file-{}", asset.id)), label, if on { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx)
                     .disabled(saving || !chosen(&owner))
                     .self_start()
                     .on_click(cx.listener(move |this, _, _, cx| {
