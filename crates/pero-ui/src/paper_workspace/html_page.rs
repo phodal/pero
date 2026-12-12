@@ -740,6 +740,99 @@ pub(crate) fn page_outline(html: &str) -> Vec<PageHeading> {
     headings
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum PageNavigation {
+    Allow,
+    Ignore,
+    Open(String),
+    Reveal(String),
+}
+
+/// A same-article fragment scrolls inside the page. Any other https link opens outside it.
+pub(crate) fn page_navigation(uri: &str, source_url: &str) -> PageNavigation {
+    if let Some(id) = page_hash_target(uri, source_url) {
+        return PageNavigation::Reveal(id);
+    }
+    if uri == "about:blank" || uri.starts_with("about:blank#") {
+        return PageNavigation::Allow;
+    }
+    if super::model::open_link(uri) {
+        return PageNavigation::Open(uri.to_string());
+    }
+    PageNavigation::Ignore
+}
+
+pub(crate) fn page_hash_target(uri: &str, source_url: &str) -> Option<String> {
+    let uri = uri.trim();
+    if let Some(fragment) = uri.strip_prefix("about:blank#") {
+        return decoded_heading(fragment);
+    }
+    if let Some(fragment) = uri.strip_prefix('#') {
+        return decoded_heading(fragment);
+    }
+    let (page, fragment) = uri.split_once('#')?;
+    let id = decoded_heading(fragment)?;
+    let page = http_identity(page)?;
+    let source = http_identity(source_url)?;
+    (page == source).then_some(id)
+}
+
+pub(crate) fn page_theme_script(dark: bool) -> &'static str {
+    if dark {
+        "var root=document.documentElement;if(root){root.dataset.theme='dark';root.style.setProperty('--reader-size','16px');}"
+    } else {
+        "var root=document.documentElement;if(root){root.dataset.theme='light';root.style.setProperty('--reader-size','16px');}"
+    }
+}
+
+fn decoded_heading(fragment: &str) -> Option<String> {
+    let decoded = percent_decode(fragment)?;
+    heading_id(&decoded).then_some(decoded)
+}
+
+fn percent_decode(value: &str) -> Option<String> {
+    let bytes = value.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' {
+            if index + 2 >= bytes.len() {
+                return None;
+            }
+            let hex = std::str::from_utf8(&bytes[index + 1..index + 3]).ok()?;
+            out.push(u8::from_str_radix(hex, 16).ok()?);
+            index += 3;
+            continue;
+        }
+        out.push(bytes[index]);
+        index += 1;
+    }
+    String::from_utf8(out).ok()
+}
+
+fn http_identity(url: &str) -> Option<String> {
+    let url = url.trim().split(['?', '#']).next()?;
+    let (scheme, rest) = split_scheme(url)?;
+    let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
+    let host = authority.rsplit('@').next()?;
+    let host = host.strip_suffix(if scheme == "https" { ":443" } else { ":80" }).unwrap_or(host);
+    if host.is_empty() {
+        return None;
+    }
+    Some(format!("{scheme}://{}/{}", host.to_ascii_lowercase(), path))
+}
+
+fn split_scheme(url: &str) -> Option<(&'static str, &str)> {
+    let bytes = url.as_bytes();
+    if bytes.len() >= 8 && bytes[..8].eq_ignore_ascii_case(b"https://") {
+        return Some(("https", &url[8..]));
+    }
+    if bytes.len() >= 7 && bytes[..7].eq_ignore_ascii_case(b"http://") {
+        return Some(("http", &url[7..]));
+    }
+    None
+}
+
 pub(crate) fn page_reveal_script(id: &str) -> Option<String> {
     if !heading_id(id) {
         return None;
@@ -861,5 +954,23 @@ mod tests {
         assert!(script.contains("scrollIntoView"));
         assert!(page_reveal_script("bad id").is_none());
         assert!(page_reveal_script("").is_none());
+    }
+
+    #[test]
+    fn same_article_hash_stays_on_the_page() {
+        let source = "https://arxiv.org/html/1234.56789v1?v=2";
+        assert_eq!(page_navigation("about:blank#S1", source), PageNavigation::Reveal("S1".to_string()));
+        assert_eq!(page_navigation("#eq", source), PageNavigation::Reveal("eq".to_string()));
+        assert_eq!(page_navigation("https://arxiv.org/html/1234.56789v1#S1.p1", source), PageNavigation::Reveal("S1.p1".to_string()));
+        assert_eq!(page_navigation("HTTPS://arxiv.org:443/html/1234.56789v1#S1", source), PageNavigation::Reveal("S1".to_string()));
+        assert_eq!(page_navigation("about:blank#%53%31", source), PageNavigation::Reveal("S1".to_string()));
+        assert_eq!(page_navigation("https://arxiv.org/html/other#S1", source), PageNavigation::Open("https://arxiv.org/html/other#S1".to_string()));
+        assert_eq!(page_navigation("https://example.com/paper", source), PageNavigation::Open("https://example.com/paper".to_string()));
+        assert_eq!(page_navigation("about:blank", source), PageNavigation::Allow);
+        assert_eq!(page_navigation("about:blank#bad id", source), PageNavigation::Allow);
+        assert_eq!(page_navigation("javascript:alert(1)", source), PageNavigation::Ignore);
+        assert!(page_theme_script(true).contains("theme='dark'"));
+        assert!(page_theme_script(false).contains("theme='light'"));
+        assert!(page_theme_script(true).contains("--reader-size"));
     }
 }

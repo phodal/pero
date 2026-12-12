@@ -1,7 +1,7 @@
 //! Saved HTML article outline and bounded block text.
 use super::super::html_article::{block_text, parse_html_layout, resolve_anchor, selection_block, AnchorMatch, HtmlCell, HtmlLayoutBlock, HtmlRun};
 use super::super::html_prepare::{html_prepare_request, parse_html_overview, parse_prepared_document, HtmlSource};
-use super::super::html_page::{html_original_path, page_outline, page_reveal_script, read_page_selection, sanitized_page, PageHeading, PageImage, PageSelection, PageSelectionUpdate, PAGE_SELECTION_SCRIPT};
+use super::super::html_page::{html_original_path, page_navigation, page_outline, page_reveal_script, page_theme_script, read_page_selection, sanitized_page, PageHeading, PageImage, PageNavigation, PageSelection, PageSelectionUpdate, PAGE_SELECTION_SCRIPT};
 use super::super::html_place::{chosen_document, chosen_scope, reading_offset, recall_html, remember_html};
 use super::super::html_source::{html_source_request, parse_document_scopes, parse_html_original, HtmlEvidence, HtmlOriginal};
 use super::super::model::{html_document_path, html_image_path, html_images_path, html_list_request, html_outline_request, html_read_request, parse_html_block, parse_html_image, parse_html_images, parse_html_outline, reading_question, CompareDraft, HtmlBlock, HtmlHeading, HtmlImage, HtmlImageMime, PaperLink};
@@ -336,17 +336,15 @@ impl PaperWorkspace {
         let Some(html) = self.html.page_html.clone() else { return };
         let (sender, receiver) = async_channel::bounded(16);
         let links = sender.clone();
+        let source = self.html.source_url.clone();
         let builder = wry::WebViewBuilder::new()
             .with_html(&html)
             .with_initialization_script_for_main_only(PAGE_SELECTION_SCRIPT, true)
-            .with_navigation_handler(move |uri| {
-                if uri == "about:blank" || uri.starts_with("about:blank#") {
-                    return true;
-                }
-                if super::super::model::open_link(&uri) {
-                    let _ = links.try_send(PageEvent::Link(uri));
-                }
-                false
+            .with_navigation_handler(move |uri| match page_navigation(&uri, &source) {
+                PageNavigation::Allow => true,
+                PageNavigation::Reveal(id) => { let _ = links.try_send(PageEvent::Reveal(id)); false }
+                PageNavigation::Open(url) => { let _ = links.try_send(PageEvent::Link(url)); false }
+                PageNavigation::Ignore => false,
             })
             .with_ipc_handler(move |request| {
                 if request.body().len() <= 16_384 {
@@ -361,6 +359,7 @@ impl PaperWorkspace {
                     while let Ok(event) = receiver.recv().await {
                         let _ = this.update(cx, |this, cx| match event {
                             PageEvent::Link(url) => cx.emit(PaperLink { url }),
+                            PageEvent::Reveal(id) => this.reveal_page_heading(&id, cx),
                             PageEvent::Selection(body) => {
                                 match read_page_selection(&body) {
                                     PageSelectionUpdate::Keep(selection) => this.html.page_selection = Some(selection),
@@ -417,7 +416,11 @@ impl PaperWorkspace {
                         .w_full()
                         .h(px(840.))
                         .on_prepaint(move |_, _, cx| {
-                            shown.update(cx, |view, _| view.show());
+                            let dark = pero_theme::UiAppearance::global(cx).dark;
+                            shown.update(cx, |view, _| {
+                                view.show();
+                                let _ = view.raw().evaluate_script(page_theme_script(dark));
+                            });
                         })
                         .child(page),
                 )
@@ -470,9 +473,7 @@ impl PaperWorkspace {
     fn reveal_page_heading(&mut self, id: &str, cx: &mut Context<Self>) {
         let Some(script) = page_reveal_script(id) else { return };
         let Some(view) = self.html.page_view.clone() else { return };
-        view.update(cx, |view, _| {
-            let _ = view.raw().evaluate_script(&script);
-        });
+        view.update(cx, |view, _| { let _ = view.raw().evaluate_script(&script); });
     }
 
     fn page_selection_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -958,6 +959,7 @@ impl PaperWorkspace {
 
 enum PageEvent {
     Link(String),
+    Reveal(String),
     Selection(String),
 }
 
