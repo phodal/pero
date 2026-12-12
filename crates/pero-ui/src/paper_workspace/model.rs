@@ -2805,6 +2805,7 @@ pub(crate) struct ImportResource {
     pub kind_key: &'static str,
     pub url: String,
     pub revision: String,
+    pub work: String,
     pub html: bool,
     pub source_download: bool,
     pub assets: Vec<ImportAsset>,
@@ -2960,7 +2961,7 @@ fn import_resource(value: &Value) -> Option<ImportResource> {
     let url = value.get("url").and_then(Value::as_str).filter(|url| public_research_url(url))?;
     let title = value.get("title").and_then(Value::as_str).map(str::trim).filter(|title| !title.is_empty()).unwrap_or(url);
     let revision = value.get("revision").and_then(Value::as_str).map(str::trim).filter(|revision| !revision.is_empty() && revision.len() <= 80 && !revision.chars().any(char::is_whitespace)).unwrap_or("");
-    let work = value.get("workIdentity").and_then(Value::as_str).map(str::trim).unwrap_or("");
+    let work = value.get("workIdentity").and_then(Value::as_str).map(str::trim).filter(|work| !work.is_empty() && work.len() <= 200 && !work.chars().any(char::is_control)).unwrap_or("");
     Some(ImportResource {
         id: id.to_string(),
         title: title.chars().take(1000).collect(),
@@ -2968,6 +2969,7 @@ fn import_resource(value: &Value) -> Option<ImportResource> {
         kind_key: resource_kind_key(kind),
         url: url.to_string(),
         revision: revision.to_string(),
+        work: work.to_string(),
         html: html_offer(kind, work, revision),
         source_download: kind == "source_archive" && !url_path_zip(url) && (work.is_empty() || !revision.is_empty()),
         assets: import_assets(value),

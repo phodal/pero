@@ -1,6 +1,7 @@
 //! Inspect one public research URL and save the references it names.
+use super::super::import_groups::{group_import_resources, ImportGroup};
 use super::super::model::{
-    committed_bundle_id, parse_import_draft, parse_saved_inspections, research_commit_request, research_draft_request, research_inspect_request, research_refresh_request, ImportDraftView, ImportStatus, SavedInspection,
+    committed_bundle_id, parse_import_draft, parse_saved_inspections, research_commit_request, research_draft_request, research_inspect_request, research_refresh_request, ImportDraftView, ImportResource, ImportStatus, SavedInspection,
 };
 use super::PaperWorkspace;
 use gpui_kit::{component::{input::{Input, InputState}, *}, prelude::*, SharedString, *};
@@ -176,8 +177,9 @@ impl PaperWorkspace {
     }
 
     fn link_ready(&self, draft: ImportDraftView, cx: &mut Context<Self>) -> AnyElement {
-        let chrome = Chrome::from_app(cx);
         let saving = self.link.saving;
+        let rows = (!draft.resources.is_empty()).then(|| self.link_rows(&draft, saving, cx));
+        let chrome = Chrome::from_app(cx);
         let file_grants = !self.link.pdfs.is_empty() || !self.link.sources.is_empty() || !self.link.files.is_empty();
         let grants = file_grants || !self.link.html.is_empty();
         div()
@@ -189,87 +191,7 @@ impl PaperWorkspace {
                 feedback(("paper-link-warning", index), warning.clone(), "", pero_theme::FeedbackKind::Warning, chrome)
             }))
             .when(draft.resources.is_empty(), |el| el.child(empty_state(self.t("paper.import.link_empty"), None, chrome)))
-            .when(!draft.resources.is_empty(), |el| {
-                el.child(list_surface(chrome).children(draft.resources.iter().enumerate().map(|(index, resource)| {
-                    let id = resource.id.clone();
-                    let pdf_id = resource.id.clone();
-                    let source_id = resource.id.clone();
-                    let html_id = resource.id.clone();
-                    let selected = self.link.selected.iter().any(|saved| saved == &resource.id);
-                    let pdf = resource.kind == "pdf_candidate";
-                    let pdf_on = self.link.pdfs.iter().any(|saved| saved == &resource.id);
-                    let source = resource.source_download;
-                    let source_on = self.link.sources.iter().any(|saved| saved == &resource.id);
-                    let html = resource.html;
-                    let html_on = self.link.html.iter().any(|saved| saved == &resource.id);
-                    let assets = resource.assets.clone();
-                    let mut caption = if resource.kind_key.is_empty() { resource.kind.clone() } else { self.t(resource.kind_key).to_string() };
-                    if !resource.revision.is_empty() {
-                        caption.push_str(" · ");
-                        caption.push_str(&resource.revision);
-                    }
-                    div().flex().flex_col().gap(chrome.geo(SPACE_8)).child(
-                        list_row(
-                            ("paper-link-resource", index),
-                            resource.title.clone(),
-                            Some(caption.into()),
-                            None,
-                            selected,
-                            pdf.then(|| {
-                                action_button(
-                                    ("paper-link-pdf", index),
-                                    self.t("paper.import.link_pdf"),
-                                    if pdf_on { ActionKind::Primary } else { ActionKind::Ghost },
-                                    chrome,
-                                    cx,
-                                )
-                                .disabled(saving || !selected)
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    cx.stop_propagation();
-                                    this.toggle_link_pdf(pdf_id.clone(), cx);
-                                }))
-                                .into_any_element()
-                            }),
-                            chrome,
-                        )
-                        .cursor_pointer()
-                        .on_click(cx.listener(move |this, _, _, cx| this.toggle_link_resource(id.clone(), cx))),
-                    )
-                    .when(source, |el| {
-                        el.child(
-                            action_button(("paper-link-source", index), self.t("paper.import.link_source"), if source_on { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx)
-                                .disabled(saving || !selected)
-                                .self_start()
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    cx.stop_propagation();
-                                    this.toggle_link_source(source_id.clone(), cx);
-                                })),
-                        )
-                    })
-                    .when(html, |el| {
-                        el.child(
-                            action_button(("paper-link-html", index), self.t("paper.import.link_html"), if html_on { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx)
-                                .disabled(saving || !selected)
-                                .self_start()
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    cx.stop_propagation();
-                                    this.toggle_link_html(html_id.clone(), cx);
-                                })),
-                        )
-                    })
-                    .children(assets.into_iter().map(|asset| {
-                        let file_id = asset.id.clone();
-                        let on = self.link.files.iter().any(|saved| saved == &asset.id);
-                        action_button(SharedString::from(format!("paper-link-file-{}", asset.id)), format!("{} {}", self.t("paper.import.link_file"), asset.filename), if on { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx)
-                            .disabled(saving || !selected)
-                            .self_start()
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                cx.stop_propagation();
-                                this.toggle_link_file(file_id.clone(), cx);
-                            }))
-                    }))
-                })))
-            })
+            .when_some(rows, |el, rows| el.child(list_surface(chrome).children(rows)))
             .child(
                 div()
                     .text_size(chrome.text(TYPE_CAPTION))
@@ -483,20 +405,111 @@ impl PaperWorkspace {
         .detach();
     }
 
-    fn toggle_link_resource(&mut self, id: String, cx: &mut Context<Self>) {
-        if self.link.saving {
+    fn link_rows(&self, draft: &ImportDraftView, saving: bool, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        group_import_resources(&draft.resources).into_iter().enumerate().map(|(index, group)| self.link_group(index, &draft.resources, &group, saving, cx)).collect()
+    }
+
+    fn link_group(&self, index: usize, resources: &[ImportResource], group: &ImportGroup, saving: bool, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let Some(primary) = resources.iter().find(|resource| resource.id == group.primary_id) else {
+            return div().into_any_element();
+        };
+        let chosen = |id: &str| self.link.selected.iter().any(|saved| saved == id);
+        let selected = group.member_ids.iter().all(|id| chosen(id));
+        let ids = group.member_ids.clone();
+        let mut caption = if primary.kind_key.is_empty() { primary.kind.clone() } else { self.t(primary.kind_key).to_string() };
+        if !primary.revision.is_empty() {
+            caption.push_str(" · ");
+            caption.push_str(&primary.revision);
+        }
+        let html_id = group.html_id(resources).unwrap_or("").to_string();
+        let html_on = self.link.html.iter().any(|saved| saved == &html_id);
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(list_row(("paper-link-resource", index), primary.title.clone(), Some(caption.into()), None, selected, None, chrome).cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.toggle_link_group(ids.clone(), cx))))
+            .children(group.member_ids.iter().filter(|id| *id != &group.primary_id).filter_map(|id| resources.iter().find(|resource| &resource.id == id)).map(|resource| {
+                let mut label = if resource.kind_key.is_empty() { resource.kind.clone() } else { self.t(resource.kind_key).to_string() };
+                if !resource.title.is_empty() {
+                    label.push_str(" · ");
+                    label.push_str(&resource.title);
+                }
+                div().text_color(chrome.palette.text_muted).child(label)
+            }))
+            .children(resources.iter().filter(|resource| group.member_ids.iter().any(|id| id == &resource.id) && resource.kind == "pdf_candidate").map(|resource| {
+                let pdf_id = resource.id.clone();
+                let on = self.link.pdfs.iter().any(|saved| saved == &resource.id);
+                let allowed = chosen(&resource.id);
+                action_button(SharedString::from(format!("paper-link-pdf-{}", resource.id)), self.t("paper.import.link_pdf"), if on { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx)
+                    .disabled(saving || !allowed)
+                    .self_start()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.toggle_link_pdf(pdf_id.clone(), cx);
+                    }))
+            }))
+            .children(resources.iter().filter(|resource| group.member_ids.iter().any(|id| id == &resource.id) && resource.source_download).map(|resource| {
+                let source_id = resource.id.clone();
+                let on = self.link.sources.iter().any(|saved| saved == &resource.id);
+                let allowed = chosen(&resource.id);
+                action_button(SharedString::from(format!("paper-link-source-{}", resource.id)), self.t("paper.import.link_source"), if on { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx)
+                    .disabled(saving || !allowed)
+                    .self_start()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.toggle_link_source(source_id.clone(), cx);
+                    }))
+            }))
+            .when(!html_id.is_empty(), |el| {
+                let id = html_id.clone();
+                el.child(
+                    action_button(SharedString::from(format!("paper-link-html-{html_id}")), self.t("paper.import.link_html"), if html_on { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx)
+                        .disabled(saving || !chosen(&html_id))
+                        .self_start()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.toggle_link_html(id.clone(), cx);
+                        })),
+                )
+            })
+            .children(resources.iter().filter(|resource| group.member_ids.iter().any(|id| id == &resource.id)).flat_map(|resource| resource.assets.iter().map(|asset| (resource.id.clone(), asset.clone()))).map(|(owner, asset)| {
+                let file_id = asset.id.clone();
+                let on = self.link.files.iter().any(|saved| saved == &asset.id);
+                action_button(SharedString::from(format!("paper-link-file-{}", asset.id)), format!("{} {}", self.t("paper.import.link_file"), asset.filename), if on { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx)
+                    .disabled(saving || !chosen(&owner))
+                    .self_start()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.toggle_link_file(file_id.clone(), cx);
+                    }))
+            }))
+            .into_any_element()
+    }
+
+    fn toggle_link_group(&mut self, ids: Vec<String>, cx: &mut Context<Self>) {
+        if self.link.saving || ids.is_empty() {
             return;
         }
-        if self.link.selected.iter().any(|saved| saved == &id) {
-            let owned = self.link.draft.as_ref().and_then(|draft| draft.resources.iter().find(|resource| resource.id == id)).map(|resource| resource.assets.iter().map(|asset| asset.id.clone()).collect::<Vec<_>>()).unwrap_or_default();
-            self.link.selected.retain(|saved| saved != &id);
-            self.link.pdfs.retain(|saved| saved != &id);
-            self.link.sources.retain(|saved| saved != &id);
-            self.link.html.retain(|saved| saved != &id);
+        let all = ids.iter().all(|id| self.link.selected.iter().any(|saved| saved == id));
+        if all {
+            let owned = self.link.draft.as_ref().map(|draft| draft.resources.iter().filter(|resource| ids.iter().any(|id| id == &resource.id)).flat_map(|resource| resource.assets.iter().map(|asset| asset.id.clone())).collect::<Vec<_>>()).unwrap_or_default();
+            self.link.selected.retain(|saved| !ids.iter().any(|id| id == saved));
+            self.link.pdfs.retain(|saved| !ids.iter().any(|id| id == saved));
+            self.link.sources.retain(|saved| !ids.iter().any(|id| id == saved));
+            self.link.html.retain(|saved| !ids.iter().any(|id| id == saved));
             self.link.files.retain(|saved| !owned.iter().any(|asset| asset == saved));
             self.link.confirmed = false;
-        } else if self.link.selected.len() < 32 {
-            self.link.selected.push(id);
+        } else {
+            for id in ids {
+                if self.link.selected.iter().any(|saved| saved == &id) {
+                    continue;
+                }
+                if self.link.selected.len() >= 32 {
+                    break;
+                }
+                self.link.selected.push(id);
+            }
         }
         cx.notify();
     }
