@@ -6086,7 +6086,7 @@ mod tests {
         assert!(compared.matched);
         assert_eq!(compared.matches.len(), 1);
         assert_eq!(compared.matches[0].paper_id, id);
-        assert_eq!((compared.matches[0].document_id.as_str(), compared.matches[0].file_digest.as_str(), compared.matches[0].archive_digest.as_str(), compared.matches[0].member_digest.as_str(), compared.matches[0].page, compared.matches[0].start, compared.matches[0].end), (id.as_str(), source_id.as_str(), source_id.as_str(), source_id.as_str(), 3, 4, 12));
+        assert_eq!((compared.matches[0].document_id.as_str(), compared.matches[0].file_digest.as_str(), compared.matches[0].archive_digest.as_str(), compared.matches[0].member_digest.as_str(), compared.matches[0].start_line, compared.matches[0].end_line, compared.matches[0].page, compared.matches[0].start, compared.matches[0].end), (id.as_str(), source_id.as_str(), source_id.as_str(), source_id.as_str(), 12, 14, 3, 4, 12));
         let current = saved_pdf_version(json!({"localAvailable": true, "receipt": {"paperId": id, "documentId": id, "fileDigest": source_id}}).to_string().as_bytes()).unwrap().unwrap();
         assert_eq!(current.file_digest, source_id);
         assert!(saved_pdf_version(json!({"localAvailable": false, "receipt": {"paperId": id, "documentId": id, "fileDigest": source_id}}).to_string().as_bytes()).unwrap().is_none());

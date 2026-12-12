@@ -459,11 +459,12 @@ impl PaperWorkspace {
         let end = item.end;
         let pdf_id = self.bundle.as_ref().and_then(|open| open.compared_pdf.clone());
         let title = if item.caption.is_empty() { item.path.clone() } else { item.caption.clone() };
+        let lines = self.t("paper.source_report.match").replace("{start}", &item.start_line.to_string()).replace("{end}", &item.end_line.to_string()).replace("{page}", &page.to_string());
         div()
             .flex()
             .flex_col()
             .gap(chrome.geo(SPACE_8))
-            .child(list_row(("paper-tex-match", index), title, Some(SharedString::from(format!("{} · {}", item.path, self.t("paper.texfile.page").replace("{n}", &page.to_string())))), None, false, None, chrome))
+            .child(list_row(("paper-tex-match", index), title, Some(SharedString::from(format!("{} · {}", item.path, lines))), None, false, None, chrome))
             .when(!item.quote.is_empty(), |el| el.child(div().whitespace_normal().child(item.quote.clone())))
             .when(!item.archive_digest.is_empty(), |el| el.child(list_row(("paper-tex-match-archive", index), self.t("paper.texfile.archive"), Some(SharedString::from(item.archive_digest.clone())), None, false, None, chrome)))
             .when(!item.member_digest.is_empty(), |el| el.child(list_row(("paper-tex-match-member", index), self.t("paper.texfile.member_sha"), Some(SharedString::from(item.member_digest.clone())), None, false, None, chrome)))
