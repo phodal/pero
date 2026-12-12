@@ -1466,6 +1466,7 @@
   "paper.texfile.encoding": "无法确认文本编码，可查看原始文件信息。",
   "paper.texfile.no_preview": "此文件没有可用预览。",
   "paper.ask.placeholder": "询问这篇论文…",
+  "paper.ask.needs_source": "这篇论文尚未提供可检索文本或 PDF；询问前可能需要先保存来源。",
   "paper.files.pdf": "下载 PDF",
   "paper.files.tex": "下载 TeX",
   "paper.files.preparing": "正在准备下载…",

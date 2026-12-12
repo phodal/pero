@@ -53,6 +53,11 @@ pub(crate) fn reader_ask_selection(paper_id: &str, full_text: bool, context_id: 
     Some(selection)
 }
 
+/// Ask stays available. The inspector says a source may be needed when the paper has no saved text and no PDF.
+pub(crate) fn ask_needs_source(saved_text: bool, cached_pdf: bool, pdf_url: bool) -> bool {
+    !saved_text && !cached_pdf && !pdf_url
+}
+
 pub(crate) fn paper_question(paper_id: &str, full_text: bool, message: &str) -> Option<(String, Value)> {
     let message = message.trim();
     let count = message.chars().count();
@@ -100,5 +105,9 @@ mod tests {
         assert!(ask_uses_pdf("local-pdf", false, false, false));
         assert!(ask_uses_pdf("openalex", true, false, false));
         assert!(!ask_uses_pdf("openalex", false, false, false));
+        assert!(ask_needs_source(false, false, false));
+        assert!(!ask_needs_source(true, false, false));
+        assert!(!ask_needs_source(false, true, false));
+        assert!(!ask_needs_source(false, false, true));
     }
 }

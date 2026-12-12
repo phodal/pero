@@ -1466,6 +1466,7 @@
   "paper.texfile.encoding": "Text encoding could not be verified.",
   "paper.texfile.no_preview": "No preview is available for this file.",
   "paper.ask.placeholder": "Ask about this paper…",
+  "paper.ask.needs_source": "This paper has no searchable text or PDF yet. You may need to save a source before asking.",
   "paper.files.pdf": "Download PDF",
   "paper.files.tex": "Download TeX",
   "paper.files.preparing": "Preparing download…",

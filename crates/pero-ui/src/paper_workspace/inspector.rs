@@ -2,7 +2,7 @@
 //! loads the paper when a preview says text was saved.
 use super::super::abstract_text::{abstract_preview, abstract_source};
 use super::super::model::{paper_api_path, parse_paper, parse_pdf, pdf_path, shown_authors, CompareDraft, PdfNote};
-use super::super::paper_ask::{ask_uses_pdf, paper_question};
+use super::super::paper_ask::{ask_needs_source, ask_uses_pdf, paper_question};
 use super::super::paper_notes::{note_line, recent_notes};
 use super::super::related::{related_work, workspace_study_count, RelatedKind};
 use super::PaperWorkspace;
@@ -414,6 +414,7 @@ impl PaperWorkspace {
     }
 
     pub(super) fn ask_panel(&self, paper_id: &str, cx: &mut Context<Self>) -> AnyElement {
+        let needs_source = self.library.papers.iter().find(|paper| paper.id == paper_id).is_some_and(|paper| ask_needs_source(paper.has_saved_text, paper.has_cached_pdf, paper.pdf_url.is_some()));
         let chrome = Chrome::from_app(cx);
         let ready = paper_question(paper_id, false, &self.ask_input.read(cx).value()).is_some();
         div()
@@ -426,6 +427,7 @@ impl PaperWorkspace {
                     .disabled(!ready)
                     .on_click(cx.listener(|this, _, _, cx| this.ask_paper(cx))),
             )
+            .when(needs_source, |row| row.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(self.t("paper.ask.needs_source"))))
             .into_any_element()
     }
 }
