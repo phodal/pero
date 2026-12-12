@@ -4,7 +4,7 @@ use gpui_kit::component::{input::{Textarea, TextareaState}, Disableable};
 use pero_theme::{empty_state, feedback, feedback_actions, list_row, list_surface, ActionKind, Chrome, SPACE_8, SPACE_12, action_button};
 
 use super::super::model::report_path;
-use super::super::research_record::{cited_report, parse_attempt_list, parse_record_list, parse_saved_revision, parse_source_impact, record_attempts_request, record_create_request, record_impact_request, record_list_request, record_read_request, record_select_request, AttemptRef, CitedReport, EvidenceLink, EvidenceStance, Screening, ScreeningChoice, SourceImpact};
+use super::super::research_record::{cited_report, parse_attempt_list, parse_dataset_catalog, parse_record_list, parse_saved_revision, parse_source_impact, record_attempts_request, record_create_request, record_datasets_request, record_impact_request, record_list_request, record_read_request, record_save_versions, record_select_request, AttemptRef, CitedReport, DataPin, DatasetChoice, EvidenceLink, EvidenceStance, Screening, ScreeningChoice, SourceImpact};
 use super::PaperWorkspace;
 
 struct PaperChoice {
@@ -46,6 +46,9 @@ pub(super) struct RevisionDesk {
     attempts_busy: bool,
     impact: Option<SourceImpact>,
     reread: Vec<String>,
+    datasets: Option<Vec<DatasetChoice>>,
+    pins: Vec<(String, String)>,
+    datasets_busy: bool,
 }
 
 impl RevisionDesk {
@@ -75,6 +78,9 @@ impl RevisionDesk {
             attempts_busy: false,
             impact: None,
             reread: Vec::new(),
+            datasets: None,
+            pins: Vec::new(),
+            datasets_busy: false,
         }
     }
 }
@@ -151,6 +157,7 @@ impl PaperWorkspace {
         let rows = papers.iter().enumerate().map(|(index, id)| self.revision_paper(index, id, cx)).collect::<Vec<_>>();
         let citation_retry = self.revisions.citations_error.clone().map(|error| self.citation_retry(error, cx));
         let attempts = self.attempt_rows(cx);
+        let datasets = self.dataset_rows(cx);
         let ready = self.revision_body(cx).is_ok();
         let chrome = Chrome::from_app(cx);
         div()
@@ -168,6 +175,8 @@ impl PaperWorkspace {
             .children(rows)
             .child(div().child(self.t("paper.record.attempts")))
             .children(attempts)
+            .child(div().child(self.t("paper.record.data")))
+            .children(datasets)
             .child(
                 div()
                     .flex()
@@ -301,6 +310,7 @@ impl PaperWorkspace {
         let evidence = record.evidence.iter().enumerate().map(|(index, link)| self.revision_evidence(index, link, cx)).collect::<Vec<_>>();
         let attempts = record.attempts.iter().enumerate().map(|(index, attempt)| self.revision_attempt(index, attempt, cx)).collect::<Vec<_>>();
         let selections = record.selections.iter().enumerate().map(|(index, selection)| self.revision_selection(index, selection, cx)).collect::<Vec<_>>();
+        let versions = record.data_versions.iter().enumerate().map(|(index, pin)| self.saved_data_version(index, pin, cx)).collect::<Vec<_>>();
         let impact = self.revisions.impact.clone().filter(|impact| impact.record_id == record.id).map(|impact| self.impact_panel(&impact, cx));
         let chrome = Chrome::from_app(cx);
         let id = record.id.clone();
@@ -320,6 +330,7 @@ impl PaperWorkspace {
             .when_some(record.review.clone(), |el, (decision, note)| el.child(div().whitespace_normal().child(format!("{} — {note}", self.t(decision.key())))))
             .when(!attempts.is_empty(), |el| el.child(div().child(self.t("paper.record.attempts"))).children(attempts))
             .when(!selections.is_empty(), |el| el.child(div().child(self.t("paper.record.selections"))).children(selections))
+            .when(!versions.is_empty(), |el| el.child(div().child(self.t("paper.record.data"))).children(versions))
             .child(
                 div()
                     .flex()
@@ -401,6 +412,9 @@ impl PaperWorkspace {
         let drafts = opened.as_ref().map(|record| record.evidence.clone()).unwrap_or_default();
         self.revisions.chosen = opened.as_ref().map(|record| record.attempts.clone()).unwrap_or_default();
         self.revisions.available = None;
+        self.revisions.datasets = None;
+        self.revisions.datasets_busy = false;
+        self.revisions.pins = opened.as_ref().map(|record| record.data_versions.iter().map(|pin| (pin.dataset_id.clone(), pin.version_id.clone())).collect()).unwrap_or_default();
         self.revisions.choices = opened
             .map(|record| record.decisions.into_iter().map(|decision| PaperChoice { paper_id: decision.paper_id, decision: decision.decision, reason: cx.new(|cx| TextareaState::new(window, cx).default_value(decision.reason)) }).collect())
             .unwrap_or_default();
@@ -448,6 +462,19 @@ impl PaperWorkspace {
                 return;
             }
         };
+        let pinned = self.revisions.datasets.is_some();
+        let body = if pinned {
+            match record_save_versions(&body, &self.revisions.pins) {
+                Ok(body) => body,
+                Err(key) => {
+                    self.revisions.error = Some(self.t(key).to_string());
+                    cx.notify();
+                    return;
+                }
+            }
+        } else {
+            body
+        };
         self.revisions.busy = true;
         self.revisions.error = None;
         self.revisions.ticket = self.revisions.ticket.wrapping_add(1);
@@ -455,7 +482,11 @@ impl PaperWorkspace {
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let saved = cx.background_executor().spawn(async move {
-                let bytes = apps.app_api("paper-agent", "POST", "/api/research/record", body).map_err(|error| error.to_string())?;
+                let bytes = if pinned {
+                    apps.research_assets("paper-agent", body).map_err(|error| error.to_string())?
+                } else {
+                    apps.app_api("paper-agent", "POST", "/api/research/record", body).map_err(|error| error.to_string())?
+                };
                 parse_saved_revision(&bytes)
             }).await;
             let _ = this.update(cx, |this, cx| {
@@ -806,5 +837,79 @@ impl PaperWorkspace {
                 reading.pdf_page = page;
             }
         }
+    }
+
+    fn dataset_rows(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let chrome = Chrome::from_app(cx);
+        let mut rows = vec![action_button("paper-record-datasets", self.t("paper.record.data.choose"), ActionKind::Ghost, chrome, cx).disabled(self.revisions.datasets_busy || self.revisions.busy).on_click(cx.listener(|this, _, _, cx| this.load_datasets(cx))).into_any_element()];
+        let Some(catalog) = self.revisions.datasets.clone() else { return rows };
+        let shown: Vec<DatasetChoice> = catalog.into_iter().filter(|dataset| !dataset.archived || self.revisions.pins.iter().any(|(id, _)| id == &dataset.dataset_id)).collect();
+        if shown.is_empty() {
+            rows.push(div().text_color(chrome.palette.text_muted).child(self.t("paper.record.data.empty")).into_any_element());
+            return rows;
+        }
+        for (index, dataset) in shown.iter().enumerate() {
+            let id = dataset.dataset_id.clone();
+            let name = if dataset.name.is_empty() { id.chars().take(8).collect() } else { dataset.name.clone() };
+            rows.push(list_row(("paper-record-dataset", index), name, Some(SharedString::from(self.dataset_pin_label(dataset))), None, false, None, chrome).cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.cycle_dataset(id.clone(), cx))).into_any_element());
+        }
+        rows
+    }
+
+    fn dataset_pin_label(&self, dataset: &DatasetChoice) -> String {
+        let Some((_, version)) = self.revisions.pins.iter().find(|(id, _)| id == &dataset.dataset_id) else {
+            return self.t("paper.record.data.none").to_string();
+        };
+        let short: String = version.chars().take(8).collect();
+        if dataset.versions.first().is_some_and(|item| item.version_id == *version) {
+            format!("{short} ({})", self.t("paper.record.data.latest"))
+        } else {
+            short
+        }
+    }
+
+    fn cycle_dataset(&mut self, id: String, cx: &mut Context<Self>) {
+        let Some(dataset) = self.revisions.datasets.as_ref().and_then(|items| items.iter().find(|dataset| dataset.dataset_id == id)).cloned() else { return };
+        let choices: Vec<String> = if dataset.archived { Vec::new() } else { dataset.versions.iter().filter(|version| version.present).map(|version| version.version_id.clone()).collect() };
+        let current = self.revisions.pins.iter().find(|(dataset_id, _)| dataset_id == &id).map(|(_, version)| version.clone());
+        let next = current.as_ref().and_then(|current| choices.iter().position(|version| version == current)).and_then(|index| choices.get(index + 1).cloned()).or_else(|| current.is_none().then(|| choices.first().cloned()).flatten());
+        self.revisions.pins.retain(|(dataset_id, _)| dataset_id != &id);
+        if let Some(version) = next {
+            if self.revisions.pins.len() < 32 {
+                self.revisions.pins.push((id, version));
+            }
+        }
+        cx.notify();
+    }
+
+    fn load_datasets(&mut self, cx: &mut Context<Self>) {
+        if self.revisions.datasets_busy || self.revisions.busy {
+            return;
+        }
+        self.revisions.datasets_busy = true;
+        self.revisions.error = None;
+        let apps = crate::native::apps();
+        let body = record_datasets_request();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let bytes = apps.research_assets("paper-agent", body).map_err(|error| error.to_string())?;
+                parse_dataset_catalog(&bytes)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                this.revisions.datasets_busy = false;
+                match loaded {
+                    Ok(datasets) => this.revisions.datasets = Some(datasets),
+                    Err(error) => this.revisions.error = Some(error),
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    fn saved_data_version(&self, index: usize, pin: &DataPin, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let name = if pin.name.is_empty() { pin.dataset_id.chars().take(8).collect() } else { pin.name.clone() };
+        let short: String = pin.version_id.chars().take(8).collect();
+        list_row(("paper-record-data-version", index), name, Some(SharedString::from(short)), None, false, None, chrome).into_any_element()
     }
 }

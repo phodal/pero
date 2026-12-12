@@ -159,6 +159,28 @@ pub(crate) struct ResearchRevision {
     pub attempts: Vec<AttemptRef>,
     pub review: Option<(LocalReview, String)>,
     pub selections: Vec<RereadSelection>,
+    pub data_versions: Vec<DataPin>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct DataPin {
+    pub dataset_id: String,
+    pub version_id: String,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct DatasetVersion {
+    pub version_id: String,
+    pub present: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct DatasetChoice {
+    pub dataset_id: String,
+    pub name: String,
+    pub archived: bool,
+    pub versions: Vec<DatasetVersion>,
 }
 
 pub(crate) fn record_list_request() -> Vec<u8> {
@@ -305,7 +327,55 @@ fn revision(value: &Value) -> Option<ResearchRevision> {
         attempts: value.get("attempts").and_then(Value::as_array).map(|items| items.iter().filter_map(attempt).take(32).collect()).unwrap_or_default(),
         review: value.get("review").and_then(review),
         selections: value.get("selections").and_then(Value::as_array).map(|items| items.iter().filter_map(selection).take(32).collect()).unwrap_or_default(),
+        data_versions: value.get("dataVersions").and_then(Value::as_array).map(|items| items.iter().filter_map(data_pin).take(32).collect()).unwrap_or_default(),
     })
+}
+
+pub(crate) fn record_datasets_request() -> Vec<u8> {
+    serde_json::to_vec(&json!({ "operation": "datasets" })).unwrap_or_default()
+}
+
+pub(crate) fn parse_dataset_catalog(bytes: &[u8]) -> Result<Vec<DatasetChoice>, String> {
+    let value: Value = serde_json::from_slice(bytes).map_err(|_| "Invalid record".to_string())?;
+    let items = value.as_array().ok_or_else(|| "Invalid record".to_string())?;
+    Ok(items.iter().filter_map(dataset_choice).take(64).collect())
+}
+
+pub(crate) fn record_save_versions(record: &[u8], pins: &[(String, String)]) -> Result<Vec<u8>, &'static str> {
+    if pins.len() > 32 {
+        return Err("paper.record.required");
+    }
+    let record: Value = serde_json::from_slice(record).map_err(|_| "paper.record.required")?;
+    if record.get("operation").and_then(Value::as_str) != Some("create") {
+        return Err("paper.record.required");
+    }
+    let mut seen = Vec::new();
+    let mut datasets = Vec::new();
+    for (dataset_id, version_id) in pins {
+        if !is_identity(dataset_id) || !is_identity(version_id) || seen.contains(&dataset_id.as_str()) {
+            return Err("paper.record.required");
+        }
+        seen.push(dataset_id.as_str());
+        datasets.push(json!({ "datasetId": dataset_id, "versionId": version_id }));
+    }
+    serde_json::to_vec(&json!({ "operation": "saverecord", "record": record, "datasets": datasets })).map_err(|_| "paper.record.required")
+}
+
+fn data_pin(value: &Value) -> Option<DataPin> {
+    let dataset_id = value.get("datasetId").and_then(Value::as_str).filter(|id| is_identity(id))?;
+    let version_id = value.get("versionId").and_then(Value::as_str).filter(|id| is_identity(id))?;
+    Some(DataPin { dataset_id: dataset_id.to_string(), version_id: version_id.to_string(), name: clip(value.get("name"), 200) })
+}
+
+fn dataset_choice(value: &Value) -> Option<DatasetChoice> {
+    let dataset_id = value.get("datasetId").and_then(Value::as_str).filter(|id| is_identity(id))?;
+    let versions = value.get("versions").and_then(Value::as_array).map(|items| {
+        items.iter().rev().filter_map(|item| {
+            let version_id = item.get("versionId").and_then(Value::as_str).filter(|id| is_identity(id))?;
+            Some(DatasetVersion { version_id: version_id.to_string(), present: item.get("availability").and_then(Value::as_str) == Some("present") })
+        }).take(32).collect()
+    }).unwrap_or_default();
+    Some(DatasetChoice { dataset_id: dataset_id.to_string(), name: clip(value.get("name"), 200), archived: value.get("archived").and_then(Value::as_bool).unwrap_or(false), versions })
 }
 
 fn choice(value: &Value) -> Option<ScreeningChoice> {
@@ -515,6 +585,25 @@ mod tests {
         assert_eq!(impact.reports, vec![report.clone()]);
         assert!(record_select_request(&id, &[paper.clone()]).is_ok());
         assert!(record_select_request(&id, &[]).is_err());
+        let older = "44".repeat(32);
+        let newer = "55".repeat(32);
+        let catalog = parse_dataset_catalog(json!([
+            {"datasetId": report, "name": "Iris", "archived": false, "versions": [{"versionId": older, "availability": "present"}, {"versionId": newer, "availability": "missing"}]},
+            {"datasetId": "short", "name": "Dropped", "archived": false, "versions": []}
+        ]).to_string().as_bytes()).unwrap();
+        assert_eq!(catalog.len(), 1);
+        assert_eq!(catalog[0].versions[0].version_id, newer);
+        assert!(!catalog[0].versions[0].present);
+        assert!(catalog[0].versions[1].present);
+        let pinned = parse_saved_revision(json!({"id": id, "question": "Which conditions?", "scope": "Table III", "inclusion": "Measured", "exclusion": "Unlabeled", "dataVersions": [{"datasetId": report, "versionId": older, "name": "Iris", "sha256": newer}]}).to_string().as_bytes()).unwrap();
+        assert_eq!(pinned.data_versions[0].name, "Iris");
+        let saved = record_save_versions(&body, &[(report.clone(), older.clone())]).unwrap();
+        let saved: Value = serde_json::from_slice(&saved).unwrap();
+        assert_eq!(saved["operation"], "saverecord");
+        assert_eq!(saved["datasets"][0]["versionId"], older);
+        assert_eq!(saved["record"]["operation"], "create");
+        assert!(record_save_versions(&body, &[(report.clone(), older.clone()), (report, newer)]).is_err());
+        assert!(record_save_versions(&body, &[]).is_ok());
         assert!(parse_saved_revision(br#"{"id":"short"}"#).is_err());
     }
 }
