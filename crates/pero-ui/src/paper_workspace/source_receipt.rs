@@ -144,6 +144,26 @@ impl PaperWorkspace {
     }
 }
 
+#[derive(Clone)]
+pub(super) enum SourceBrowseRetry {
+    List(String),
+    File(String, u32),
+    Image(String),
+    Compare(String),
+}
+
+impl PaperWorkspace {
+    pub(super) fn retry_source_browse(&mut self, cx: &mut Context<Self>) {
+        let Some(retry) = self.bundle.as_ref().and_then(|open| open.file_retry.clone()) else { return };
+        match retry {
+            SourceBrowseRetry::List(id) => self.load_source_files(id, cx),
+            SourceBrowseRetry::File(id, line) => self.read_source_file(id, line, cx),
+            SourceBrowseRetry::Image(id) => self.read_source_image(id, cx),
+            SourceBrowseRetry::Compare(id) => self.compare_source(id, cx),
+        }
+    }
+}
+
 fn source_format(download: &SourceDownload) -> String {
     match (download.file_format.is_empty(), download.mime.is_empty()) {
         (true, true) => String::new(),

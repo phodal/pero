@@ -35,6 +35,7 @@ pub(super) struct OpenBundle {
     comparison: Option<SourceComparison>,
     pub(super) compared_pdf: Option<String>,
     pub(super) files_error: Option<String>,
+    file_retry: Option<source_receipt::SourceBrowseRetry>,
     pub(super) files_busy: bool,
     source_batch: Vec<String>,
     source_queue: Vec<String>,
@@ -124,7 +125,7 @@ impl PaperWorkspace {
         self.record = None;
         self.comparing = false;
         self.import_open = false;
-        self.bundle = Some(OpenBundle { id, generation, detail: None, error: None, downloads: Vec::new(), downloads_error: None, downloads_busy: false, sources: Vec::new(), sources_error: None, assets: Vec::new(), assets_error: None, assets_busy: false, open_files: None, details: Vec::new(), files: Vec::new(), limits: Vec::new(), archive: String::new(), shown: None, notice: String::new(), source_mark: None, file_page: None, preview: None, comparison: None, compared_pdf: None, files_error: None, files_busy: false, source_batch: sources.clone(), source_queue: sources, pdf_queue: pdfs, asset_queue: assets, clone_revision: 1, clone_ready: Vec::new(), pdf_facts: None, source_facts: None, asset_facts: None });
+        self.bundle = Some(OpenBundle { id, generation, detail: None, error: None, downloads: Vec::new(), downloads_error: None, downloads_busy: false, sources: Vec::new(), sources_error: None, assets: Vec::new(), assets_error: None, assets_busy: false, open_files: None, details: Vec::new(), files: Vec::new(), limits: Vec::new(), archive: String::new(), shown: None, notice: String::new(), source_mark: None, file_page: None, preview: None, comparison: None, compared_pdf: None, files_error: None, file_retry: None, files_busy: false, source_batch: sources.clone(), source_queue: sources, pdf_queue: pdfs, asset_queue: assets, clone_revision: 1, clone_ready: Vec::new(), pdf_facts: None, source_facts: None, asset_facts: None });
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx
@@ -161,7 +162,7 @@ impl PaperWorkspace {
                         open.preview = None;
                         open.notice.clear();
                         open.comparison = None; open.compared_pdf = None;
-                        open.files_error = None;
+                        open.files_error = None; open.file_retry = None;
                     }
                     Err(error) => open.error = Some(error),
                 }
@@ -636,8 +637,8 @@ impl PaperWorkspace {
                 if open.generation != generation || open.open_files.as_deref() != Some(resource_id.as_str()) { return; }
                 open.files_busy = false;
                 match loaded {
-                    Ok(listing) => { open.files = listing.files; open.limits = listing.limitations; open.archive = listing.archive; open.files_error = None; }
-                    Err(error) => open.files_error = Some(error),
+                    Ok(listing) => { open.files = listing.files; open.limits = listing.limitations; open.archive = listing.archive; open.files_error = None; open.file_retry = None; }
+                    Err(error) => { open.files_error = Some(error); open.file_retry = Some(source_receipt::SourceBrowseRetry::List(resource_id.clone())); }
                 }
                 cx.notify();
             });
@@ -704,9 +705,10 @@ impl PaperWorkspace {
                             open.file_page = Some(page);
                             open.preview = None;
                             open.files_error = None;
+                            open.file_retry = None;
                             recorded
                         }
-                        Err(error) => { open.files_error = Some(error); false }
+                        Err(error) => { open.files_error = Some(error); open.file_retry = Some(source_receipt::SourceBrowseRetry::File(member_id.clone(), start_line)); false }
                     }
                 };
                 if recorded { this.fetch_source_reports(false, cx); }
@@ -748,7 +750,7 @@ impl PaperWorkspace {
                         if let Some(open) = this.bundle.as_mut() {
                             open.open_files = None;
                             open.files.clear();
-                            open.limits.clear(); open.archive.clear(); open.shown = None;
+                            open.limits.clear(); open.archive.clear(); open.shown = None; open.file_retry = None;
                             open.file_page = None;
                             open.preview = None;
                             open.notice.clear();
@@ -759,7 +761,15 @@ impl PaperWorkspace {
                     })),
             )
             .when(busy && files.is_empty(), |el| el.child(self.t("paper.texfile.loading")))
-            .when_some(error, |el, error| el.child(feedback("paper-texfile-error", self.t("paper.load_failed"), error, pero_theme::FeedbackKind::Error, chrome)))
+            .when_some(error, |el, error| {
+                let retry = self.bundle.as_ref().is_some_and(|open| open.file_retry.is_some());
+                el.child(feedback("paper-texfile-error", self.t("paper.load_failed"), error, pero_theme::FeedbackKind::Error, chrome).when(retry, |row| {
+                    row.child(feedback_actions(
+                        [action_button("paper-texfile-retry", self.t("paper.retry"), pero_theme::ActionKind::Primary, chrome, cx).disabled(busy).on_click(cx.listener(|this, _, _, cx| this.retry_source_browse(cx))).into_any_element()],
+                        chrome,
+                    ))
+                }))
+            })
             .when(!notice.is_empty(), |el| el.child(div().id("paper-texfile-notice").whitespace_normal().text_color(chrome.palette.warning).child(notice)))
             .when(!busy && files.is_empty() && !failed, |el| el.child(empty_state(self.t("paper.texfile.empty"), None, chrome)))
             .when(!files.is_empty() && page.is_none() && preview.is_none() && shown.is_none(), |el| el.child(self.t("paper.texfile.choose")))
@@ -818,9 +828,10 @@ impl PaperWorkspace {
                             open.file_page = None;
                             open.shown = Some(member_id.clone());
                             open.files_error = None;
+                            open.file_retry = None;
                             recorded
                         }
-                        Err(error) => { open.files_error = Some(error); false }
+                        Err(error) => { open.files_error = Some(error); open.file_retry = Some(source_receipt::SourceBrowseRetry::Image(member_id.clone())); false }
                     }
                 };
                 if recorded { this.fetch_source_reports(false, cx); }
@@ -856,9 +867,10 @@ impl PaperWorkspace {
                             open.comparison = Some(comparison);
                             open.compared_pdf = Some(pdf_id.clone());
                             open.files_error = None;
+                            open.file_retry = None;
                             recorded
                         }
-                        Err(error) => { open.files_error = Some(error); false }
+                        Err(error) => { open.files_error = Some(error); open.file_retry = Some(source_receipt::SourceBrowseRetry::Compare(pdf_id.clone())); false }
                     }
                 };
                 if recorded { this.fetch_source_reports(false, cx); }
@@ -899,8 +911,8 @@ impl PaperWorkspace {
                 let unmapped = this.t("paper.tex.unmapped").to_string();
                 match located {
                     Ok(location) if location.page >= 1 => this.open_compiled_page(paper_id, location.page, location.rects, cx),
-                    Ok(_) => { if let Some(open) = this.bundle.as_mut() { open.files_error = Some(unmapped.clone()); } this.tex_note = Some(unmapped); cx.notify(); }
-                    Err(error) => { if let Some(open) = this.bundle.as_mut() { open.files_error = Some(error.clone()); } this.tex_note = Some(error); cx.notify(); }
+                    Ok(_) => { if let Some(open) = this.bundle.as_mut() { open.files_error = Some(unmapped.clone()); open.file_retry = None; } this.tex_note = Some(unmapped); cx.notify(); }
+                    Err(error) => { if let Some(open) = this.bundle.as_mut() { open.files_error = Some(error.clone()); open.file_retry = None; } this.tex_note = Some(error); cx.notify(); }
                 }
             });
         }).detach();
