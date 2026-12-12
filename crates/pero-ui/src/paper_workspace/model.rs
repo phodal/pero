@@ -2584,6 +2584,25 @@ pub(crate) struct DiscoveryWork {
     pub id: String,
     pub title: String,
     pub published: String,
+    pub authors: Vec<String>,
+    pub abstract_text: String,
+    pub citations: Option<u64>,
+    pub url: String,
+    pub full_text_url: String,
+}
+
+impl DiscoveryWork {
+    pub(crate) fn readable(&self) -> bool {
+        !self.abstract_text.trim().is_empty()
+    }
+
+    pub(crate) fn year(&self) -> String {
+        self.published.chars().take(4).collect()
+    }
+
+    pub(crate) fn original(&self) -> &str {
+        if !self.full_text_url.is_empty() { &self.full_text_url } else { &self.url }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2595,6 +2614,8 @@ pub(crate) struct DiscoveryBatchView {
     pub page: u32,
     pub has_more: bool,
     pub work_id: String,
+    pub work_title: String,
+    pub fetched_at: String,
     pub works: Vec<DiscoveryWork>,
 }
 
@@ -2624,22 +2645,72 @@ pub(crate) fn parse_discovery(bytes: &[u8]) -> Result<DiscoveryBatchView, String
     let seed_id = value.get("seedId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
     let relation = value.get("relation").and_then(Value::as_str).filter(|relation| matches!(*relation, "related" | "references" | "citing")).unwrap_or("").to_string();
     let work_id = value.get("work").and_then(|work| work.get("id")).and_then(Value::as_str).filter(|id| work_identity(id)).unwrap_or("").to_string();
+    let work_title = bounded_text(value.get("work").and_then(|work| work.get("title")), 1000);
+    let fetched_at = bounded_text(value.get("fetchedAt"), 40);
     let works = value
         .get("items")
         .and_then(Value::as_array)
         .map(|items| items.iter().filter_map(discovery_work).collect())
         .unwrap_or_default();
-    Ok(DiscoveryBatchView { id: id.to_string(), seed_id, seed_title, relation, page: number(value.get("page")).max(1), has_more: value.get("hasMore").and_then(Value::as_bool).unwrap_or(false), work_id, works })
+    Ok(DiscoveryBatchView {
+        id: id.to_string(),
+        seed_id,
+        seed_title,
+        relation,
+        page: number(value.get("page")).max(1),
+        has_more: value.get("hasMore").and_then(Value::as_bool).unwrap_or(false),
+        work_id,
+        work_title,
+        fetched_at,
+        works,
+    })
+}
+
+fn bounded_text(value: Option<&Value>, limit: usize) -> String {
+    value.and_then(Value::as_str).unwrap_or("").chars().take(limit).collect()
 }
 
 fn discovery_work(value: &Value) -> Option<DiscoveryWork> {
     let id = value.get("id").and_then(Value::as_str).filter(|id| work_identity(id))?;
     let title = value.get("title").and_then(Value::as_str).filter(|title| !title.is_empty())?;
+    let authors = value
+        .get("authors")
+        .and_then(Value::as_array)
+        .map(|authors| {
+            authors
+                .iter()
+                .filter_map(|author| {
+                    let name = author.as_str()?.trim();
+                    (!name.is_empty()).then(|| name.chars().take(300).collect::<String>())
+                })
+                .take(100)
+                .collect()
+        })
+        .unwrap_or_default();
+    let abstract_text = value.get("abstract").and_then(Value::as_str).unwrap_or("");
+    let abstract_text = if abstract_text.chars().count() > 120_000 { String::new() } else { abstract_text.to_string() };
     Some(DiscoveryWork {
         id: id.to_string(),
         title: title.to_string(),
-        published: value.get("publicationDate").and_then(Value::as_str).unwrap_or("").to_string(),
+        published: bounded_text(value.get("publicationDate"), 10),
+        authors,
+        abstract_text,
+        citations: value.get("citations").and_then(Value::as_u64),
+        url: https_url(value.get("url")),
+        full_text_url: https_url(value.get("fullTextUrl")),
     })
+}
+
+pub(crate) fn grouped_count(value: u64) -> String {
+    let digits = value.to_string();
+    let mut grouped = String::new();
+    for (index, digit) in digits.chars().rev().enumerate() {
+        if index > 0 && index % 3 == 0 {
+            grouped.push(',');
+        }
+        grouped.push(digit);
+    }
+    grouped.chars().rev().collect()
 }
 
 fn work_identity(id: &str) -> bool {
@@ -4691,9 +4762,33 @@ mod tests {
         assert!(literature_request("", None).is_err());
         assert!(literature_request("attention", Some("local")).is_err());
         let batch = "cd".repeat(32);
-        let found = parse_discovery(json!({"id": batch, "seedTitle": "Seed", "items": [{"id": "W12", "title": "Related", "publicationDate": "2024-01-02"}, {"id": "nope", "title": "Dropped"}]}).to_string().as_bytes()).unwrap();
-        assert_eq!(found.works.len(), 1);
+        let huge = "a".repeat(120_001);
+        let found = parse_discovery(json!({"id": batch, "seedId": batch, "seedTitle": "Seed", "work": {"id": "W1", "title": "Seed work"}, "fetchedAt": "2026-12-12T00:00:00Z", "items": [
+            {"id": "W12", "title": "Related", "publicationDate": "2024-01-02", "authors": ["Ada"], "abstract": "A method", "citations": 1200, "url": "http://example.invalid/x", "fullTextUrl": "https://example.invalid/full"},
+            {"id": "W13", "title": "Bare", "abstract": " ", "citations": -1, "url": "https://example.invalid/bare", "authors": ["", "Lin"]},
+            {"id": "W14", "title": "Long", "abstract": huge},
+            {"id": "nope", "title": "Dropped"}
+        ]}).to_string().as_bytes()).unwrap();
+        assert_eq!(found.work_id, "W1");
+        assert_eq!(found.work_title, "Seed work");
+        assert_eq!(found.fetched_at, "2026-12-12T00:00:00Z");
+        assert_eq!(found.works.len(), 3);
         assert_eq!(found.works[0].published, "2024-01-02");
+        assert_eq!(found.works[0].year(), "2024");
+        assert_eq!(found.works[0].authors, vec!["Ada".to_string()]);
+        assert!(found.works[0].readable());
+        assert_eq!(found.works[0].citations, Some(1200));
+        assert_eq!(grouped_count(1200), "1,200");
+        assert_eq!(grouped_count(12), "12");
+        assert!(found.works[0].url.is_empty());
+        assert_eq!(found.works[0].original(), "https://example.invalid/full");
+        assert!(!found.works[1].readable());
+        assert!(found.works[1].year().is_empty());
+        assert_eq!(found.works[1].authors, vec!["Lin".to_string()]);
+        assert_eq!(found.works[1].citations, None);
+        assert_eq!(found.works[1].original(), "https://example.invalid/bare");
+        assert!(!found.works[2].readable());
+        assert!(found.works[2].abstract_text.is_empty());
         let read = discovery_read_request(&batch, "W12").unwrap();
         let read: serde_json::Value = serde_json::from_slice(&read).unwrap();
         assert_eq!(read["workId"], "W12");
