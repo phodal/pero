@@ -1,0 +1,122 @@
+//! Research already connected to one library paper.
+use super::model::{Favorite, LibrarySnapshot, NamedRecord, ResearchQuestion};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RelatedKind {
+    Study,
+    Progress,
+    Discovery,
+    Favorite,
+}
+
+impl RelatedKind {
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Self::Study => "paper.related.study",
+            Self::Progress => "paper.related.progress",
+            Self::Discovery => "paper.related.discovery",
+            Self::Favorite => "paper.related.favorite",
+        }
+    }
+
+    pub(crate) fn opens_reader(self) -> bool {
+        matches!(self, Self::Study | Self::Progress)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RelatedWork {
+    pub id: String,
+    pub title: String,
+    pub kind: RelatedKind,
+    pub detail: String,
+}
+
+pub(crate) fn related_work(library: &LibrarySnapshot, paper_id: &str) -> Vec<RelatedWork> {
+    if paper_id.is_empty() {
+        return Vec::new();
+    }
+    let mut items = Vec::new();
+    items.extend(linked(&library.studies, paper_id, RelatedKind::Study, false).into_iter().take(4));
+    items.extend(questions(&library.questions, paper_id).into_iter().take(4));
+    items.extend(linked(&library.discoveries, paper_id, RelatedKind::Discovery, true).into_iter().take(3));
+    items.extend(favorites(&library.favorites, paper_id).into_iter().take(3));
+    items
+}
+
+fn linked(records: &[NamedRecord], paper_id: &str, kind: RelatedKind, keep_detail: bool) -> Vec<RelatedWork> {
+    records
+        .iter()
+        .filter(|record| record.links.iter().any(|link| link == paper_id))
+        .map(|record| RelatedWork {
+            id: record.id.clone(),
+            title: record.title.clone(),
+            kind,
+            detail: if keep_detail { record.trailing.clone() } else { String::new() },
+        })
+        .collect()
+}
+
+fn questions(records: &[ResearchQuestion], paper_id: &str) -> Vec<RelatedWork> {
+    records
+        .iter()
+        .filter(|question| question.paper_ids.iter().any(|id| id == paper_id))
+        .map(|question| RelatedWork { id: question.id.clone(), title: question.question.clone(), kind: RelatedKind::Progress, detail: String::new() })
+        .collect()
+}
+
+fn favorites(records: &[Favorite], paper_id: &str) -> Vec<RelatedWork> {
+    records
+        .iter()
+        .filter(|favorite| favorite.seed_id == paper_id || favorite.work_id == paper_id)
+        .map(|favorite| RelatedWork { id: favorite.id.clone(), title: favorite.title.clone(), kind: RelatedKind::Favorite, detail: String::new() })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::paper_workspace::model::parse_library;
+    use serde_json::json;
+
+    #[test]
+    fn related_work_keeps_records_that_name_the_paper() {
+        let id = "ab".repeat(32);
+        let other = "cd".repeat(32);
+        let library = parse_library(
+            json!({
+                "studies": [
+                    {"id": id, "question": "What changed?", "paperIds": [id, "short", id]},
+                    {"id": other, "question": "Elsewhere", "paperIds": [other]}
+                ],
+                "discoveries": [
+                    {"id": id, "seedId": id, "seedTitle": "Attention", "relation": "citing"},
+                    {"id": other, "seedId": other, "seedTitle": "Other", "relation": "related"}
+                ],
+                "favorites": [
+                    {"id": id, "batchId": id, "seedId": id, "paper": {"id": "W12", "title": "Kept"}},
+                    {"id": other, "batchId": other, "seedId": other, "paper": {"id": "W13", "title": "Other"}}
+                ],
+                "intents": [
+                    {"id": id, "question": "Which conditions matter?", "paperIds": [id]},
+                    {"id": other, "question": "Dropped", "paperIds": [other]}
+                ]
+            })
+            .to_string()
+            .as_bytes(),
+        )
+        .unwrap();
+        let related = related_work(&library, &id);
+        assert_eq!(
+            related.iter().map(|item| (item.kind, item.title.as_str(), item.detail.as_str())).collect::<Vec<_>>(),
+            vec![
+                (RelatedKind::Study, "What changed?", ""),
+                (RelatedKind::Progress, "Which conditions matter?", ""),
+                (RelatedKind::Discovery, "Attention", "citing"),
+                (RelatedKind::Favorite, "Kept", ""),
+            ]
+        );
+        assert!(related_work(&library, &other)[0].kind == RelatedKind::Study);
+        assert!(related_work(&library, "short").is_empty());
+    }
+}

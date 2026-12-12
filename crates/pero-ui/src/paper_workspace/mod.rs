@@ -2,6 +2,7 @@
 //! and reports. This module owns the shelf and the library projection the
 //! native panel renders.
 mod abstract_text;
+mod related;
 mod html_prepare;
 mod html_article;
 mod html_source;

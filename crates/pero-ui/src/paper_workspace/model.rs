@@ -56,6 +56,7 @@ pub(crate) struct NamedRecord {
     pub id: String,
     pub title: String,
     pub trailing: String,
+    pub links: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -81,6 +82,7 @@ pub(crate) struct ResearchQuestion {
 pub(crate) struct Favorite {
     pub id: String,
     pub batch_id: String,
+    pub seed_id: String,
     pub work_id: String,
     pub title: String,
 }
@@ -1513,10 +1515,10 @@ pub(crate) fn parse_library(bytes: &[u8]) -> Result<LibrarySnapshot, String> {
         .unwrap_or_default();
     Ok(LibrarySnapshot {
         papers,
-        reports: named_list(value.get("reports"), "title", |item| item.get("createdAt").and_then(Value::as_str).unwrap_or("").to_string()),
-        studies: named_list(value.get("studies"), "question", |item| item.get("createdAt").and_then(Value::as_str).unwrap_or("").to_string()),
-        discoveries: named_list(value.get("discoveries"), "seedTitle", |item| {
-            item.get("relation").and_then(Value::as_str).unwrap_or("").to_string()
+        reports: named_list(value.get("reports"), "title", |item| item.get("createdAt").and_then(Value::as_str).unwrap_or("").to_string(), |_| Vec::new()),
+        studies: named_list(value.get("studies"), "question", |item| item.get("createdAt").and_then(Value::as_str).unwrap_or("").to_string(), |item| paper_id_list(item.get("paperIds"))),
+        discoveries: named_list(value.get("discoveries"), "seedTitle", |item| item.get("relation").and_then(Value::as_str).unwrap_or("").to_string(), |item| {
+            item.get("seedId").and_then(Value::as_str).filter(|id| is_identity(id)).map(|id| vec![id.to_string()]).unwrap_or_default()
         }),
         favorites: favorite_list(value.get("favorites")),
         questions: value.get("intents").and_then(Value::as_array).map(|items| items.iter().filter_map(research_question).take(40).collect()).unwrap_or_default(),
@@ -2246,7 +2248,13 @@ fn favorite_list(value: Option<&Value>) -> Vec<Favorite> {
                     let paper = item.get("paper")?;
                     let work_id = paper.get("id").and_then(Value::as_str).filter(|id| work_identity(id))?;
                     let title = paper.get("title").and_then(Value::as_str).filter(|title| !title.is_empty())?;
-                    Some(Favorite { id: id.to_string(), batch_id: batch_id.to_string(), work_id: work_id.to_string(), title: title.to_string() })
+                    Some(Favorite {
+                        id: id.to_string(),
+                        batch_id: batch_id.to_string(),
+                        seed_id: item.get("seedId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string(),
+                        work_id: work_id.to_string(),
+                        title: title.to_string(),
+                    })
                 })
                 .collect()
         })
@@ -3020,7 +3028,7 @@ pub(crate) fn parse_paper(bytes: &[u8]) -> Result<PaperRecord, String> {
     paper_from_value(&value).ok_or_else(|| "Invalid paper".to_string())
 }
 
-fn named_list(value: Option<&Value>, title_key: &str, trailing: impl Fn(&Value) -> String) -> Vec<NamedRecord> {
+fn named_list(value: Option<&Value>, title_key: &str, trailing: impl Fn(&Value) -> String, links: impl Fn(&Value) -> Vec<String>) -> Vec<NamedRecord> {
     value
         .and_then(Value::as_array)
         .map(|items| {
@@ -3029,7 +3037,7 @@ fn named_list(value: Option<&Value>, title_key: &str, trailing: impl Fn(&Value) 
                 .filter_map(|item| {
                     let id = item.get("id").and_then(Value::as_str).filter(|id| is_identity(id))?;
                     let title = item.get(title_key).and_then(Value::as_str).filter(|title| !title.is_empty())?;
-                    Some(NamedRecord { id: id.to_string(), title: title.to_string(), trailing: trailing(item) })
+                    Some(NamedRecord { id: id.to_string(), title: title.to_string(), trailing: trailing(item), links: links(item) })
                 })
                 .collect()
         })

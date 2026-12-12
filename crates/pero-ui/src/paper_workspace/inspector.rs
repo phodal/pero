@@ -2,9 +2,11 @@
 //! loads the paper when a preview says text was saved.
 use super::super::abstract_text::{abstract_fold, abstract_source};
 use super::super::model::{paper_api_path, parse_paper};
+use super::super::related::{related_work, RelatedKind};
 use super::PaperWorkspace;
 use gpui::{prelude::*, *};
-use pero_theme::{ActionKind, Chrome, SPACE_8, action_button, empty_state, feedback, feedback_actions};
+use gpui_kit::component::Disableable;
+use pero_theme::{ActionKind, Chrome, SPACE_8, action_button, empty_state, feedback, feedback_actions, list_row, list_surface};
 
 pub(super) struct PaperAbstract {
     id: String,
@@ -132,6 +134,41 @@ impl PaperWorkspace {
                     })),
                 )
             })
+            .into_any_element()
+    }
+
+    pub(super) fn related_panel(&self, paper_id: &str, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let items = related_work(&self.library, paper_id);
+        let paper_id = paper_id.to_string();
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .when(items.is_empty(), |el| el.child(empty_state(self.t("paper.related.empty"), None, chrome)))
+            .when(!items.is_empty(), |el| {
+                el.child(list_surface(chrome).children(items.iter().enumerate().map(|(index, item)| {
+                    let id = paper_id.clone();
+                    let kind = item.kind;
+                    let relation = item.detail.clone();
+                    let trailing = if kind == RelatedKind::Discovery && !relation.is_empty() { self.relation_label(&relation) } else { self.t(kind.key()).to_string() };
+                    list_row(("paper-related", index), item.title.clone(), Some(SharedString::from(trailing)), None, false, None, chrome)
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if kind.opens_reader() {
+                                this.open_saved_paper(id.clone(), cx);
+                            } else {
+                                let relation = if matches!(relation.as_str(), "related" | "references" | "citing") { relation.clone() } else { "related".to_string() };
+                                this.start_discovery(id.clone(), relation, 1, None, cx);
+                            }
+                        }))
+                })))
+            })
+            .child(
+                action_button("paper-related-find", self.t("paper.discover.find"), ActionKind::Ghost, chrome, cx)
+                    .disabled(self.literature_busy)
+                    .on_click(cx.listener(move |this, _, _, cx| this.start_discovery(paper_id.clone(), "related".to_string(), 1, None, cx))),
+            )
             .into_any_element()
     }
 }

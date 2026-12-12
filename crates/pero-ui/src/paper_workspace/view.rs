@@ -804,6 +804,7 @@ impl PaperWorkspace {
     fn inspector(&self, paper: &PaperRecord, status: ShelfStatus, wide: bool, cx: &mut Context<Self>) -> AnyElement {
         let facts = self.source_facts(paper, cx);
         let abstract_text = self.abstract_panel(&paper.id, cx);
+        let related = self.related_panel(&paper.id, cx);
         let chrome = Chrome::from_app(cx);
         let (read_id, status_id, compare_id) = (paper.id.clone(), paper.id.clone(), paper.id.clone());
         let compared = self.selected.iter().any(|id| id == &paper.id);
@@ -826,6 +827,7 @@ impl PaperWorkspace {
             .when(!added.is_empty(), |el| el.child(list_row("paper-inspector-added", added, None, None, false, None, chrome)))
             .child(facts)
             .child(abstract_text)
+            .child(related)
             .child(
                 div()
                     .flex()
