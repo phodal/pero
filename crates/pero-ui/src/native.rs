@@ -543,7 +543,7 @@ pub fn run() -> anyhow::Result<()> {
     let computer_view_owner = connector_owner.clone();
     #[cfg(target_os = "macos")]
     let _computer_hotkeys = connector_owner.as_ref().filter(|_| physical_appshot_probe || (!app_probe && !verifying_installation))
-        .and_then(|_| match crate::native_computer_hotkey::ComputerHotKeys::register(appshot_tx.clone()) {
+        .and_then(|_| match crate::native_computer_hotkey::ComputerHotKeys::register(appshot_tx.clone(), &locale) {
             Ok(hotkey) => Some(hotkey),
             Err(error) => { eprintln!("Computer Use: {error:#}"); None }
         });

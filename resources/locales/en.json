@@ -1277,6 +1277,8 @@
   "computer.stop_hint": "Emergency stop: Command/Ctrl+Shift+Esc.",
   "computer.appshot_hint": "Press Control+Shift+Command+7 in another app to attach its frontmost window to your Pero draft. Press Control+Shift+Command+8 to ask about part of a window.",
   "composer.pick_screen": "Pick from screen",
+  "computer.pick_live": "Scroll to browse · Click or drag to select · Esc closes",
+  "computer.pick_frozen": "Pick from frozen window",
   "computer.pick_placeholder": "Ask Pero…",
   "computer.pick_help": "Click an item or drag a region · Shift adds · Esc closes",
   "computer.pick_attach": "Attach",

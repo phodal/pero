@@ -1277,6 +1277,8 @@
   "computer.stop_hint": "紧急停止：Command/Ctrl+Shift+Esc。",
   "computer.appshot_hint": "在其他应用按 Control+Shift+Command+7，将最前方的窗口附到 Pero 草稿。 按 Control+Shift+Command+8 选取窗口内容并提问。",
   "composer.pick_screen": "选取屏幕内容",
+  "computer.pick_live": "滚动浏览 · 点击或拖框选取 · Esc 退出",
+  "computer.pick_frozen": "冻结前台窗口再选取",
   "computer.pick_placeholder": "问问 Pero…",
   "computer.pick_help": "点击控件或拖框 · Shift 追加 · Esc 退出",
   "computer.pick_attach": "附到草稿",

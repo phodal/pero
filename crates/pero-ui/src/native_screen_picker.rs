@@ -208,6 +208,7 @@ pub(super) fn open(
     locale: String,
     pid: i32,
     shot: ComputerAppshotResponse,
+    live: Option<crate::native_live_pick::Selection>,
     target: Option<String>,
     window: &mut Window,
     cx: &mut App,
@@ -256,7 +257,7 @@ pub(super) fn open(
         .map(|r| (Rect::from(r.rect), r.label))
         .filter(|(r, _)| bounds.contains(*r) && r.w >= 3. && r.h >= 3. && r.w * r.h < w * h * 0.95)
         .collect();
-    let selection = ScreenSelection {
+    let mut selection = ScreenSelection {
         bounds,
         regions,
         luma: pixels.to_luma8(),
@@ -264,6 +265,17 @@ pub(super) fn open(
         start: None,
         hover: None,
     };
+    if let Some(live) = live {
+        let local = |[a,b,w,h]: [f64;4]| Rect { x:a-x,y:b-y,w,h };
+        let [a,b] = live.hit.point;
+        let r = live.drag.map(local)
+            .or_else(|| selection.candidate(a-x,b-y))
+            .or_else(|| live.hit.rect.map(local))
+            .filter(|r| bounds.contains(*r) && r.w >= 3. && r.h >= 3.);
+        if let Some(r) = r {
+            selection.select(r,false);
+        }
+    }
     let app = objc2_app_kit::NSRunningApplication::runningApplicationWithProcessIdentifier(pid);
     let app_name = app
         .as_ref()
@@ -309,6 +321,22 @@ pub(super) fn open(
                 let input = cx.new(|cx| {
                     InputState::new(win, cx).placeholder(text(&locale, "computer.pick_placeholder"))
                 });
+                if !selection.selected.is_empty() {
+                    let editor = input.clone();
+                    win.on_next_frame(move |win, cx| {
+                        win.activate_window();
+                        editor.update(cx, |input, cx| input.focus(win, cx));
+                        #[cfg(feature = "native-probe")]
+                        if std::env::args().nth(3).as_deref() == Some("appshot")
+                            && std::env::var("PERO_NATIVE_PICK_PROBE").as_deref() == Ok("live")
+                        {
+                            win.on_next_frame(|_, _| {
+                                unsafe extern "C" { fn pero_probe_composition(); }
+                                unsafe { pero_probe_composition() };
+                            });
+                        }
+                    });
+                }
                 cx.subscribe_in(&input, win, |this, _, e: &InputEvent, win, cx| {
                     if matches!(e, InputEvent::PressEnter { .. }) {
                         this.commit(true, win, cx);
@@ -439,6 +467,9 @@ impl ScreenPicker {
     }
     fn commit(&mut self, send: bool, win: &mut Window, cx: &mut Context<Self>) {
         if self.sent.is_some() || self.selection.selected.is_empty() {
+            return;
+        }
+        if self.input.update(cx, |input,cx| input.marked_text_range(win,cx).is_some()) {
             return;
         }
         let question = self.input.read(cx).value().to_string();

@@ -34,6 +34,7 @@ const PICK: HotKeyId = HotKeyId {
 pub(super) enum Gesture {
     Appshot(i32),
     Pick(i32),
+    Frozen(i32),
     Composer,
 }
 const APPSHOT: HotKeyId = HotKeyId {
@@ -116,6 +117,22 @@ extern "C" fn handle(_: EventRef, event: EventRef, context: EventRef) -> i32 {
     0
 }
 
+unsafe extern "C" {
+    fn pero_pick_tray(sender: EventRef, action: extern "C" fn(EventRef, bool),
+        pick: *const std::ffi::c_char, freeze: *const std::ffi::c_char);
+    fn pero_pick_tray_remove();
+}
+extern "C" fn tray_pick(context: EventRef, freeze: bool) {
+    let sender = unsafe { &*context.cast::<Sender<Gesture>>() };
+    let pid = NSWorkspace::sharedWorkspace().frontmostApplication().map(|a| a.processIdentifier());
+    let gesture = match pid {
+        Some(pid) if pid != std::process::id() as i32 => {
+            if freeze { Gesture::Frozen(pid) } else { Gesture::Pick(pid) }
+        }
+        _ => Gesture::Composer,
+    };
+    let _ = sender.try_send(gesture);
+}
 pub(super) struct ComputerHotKeys {
     handler: EventRef,
     stop: EventRef,
@@ -130,7 +147,7 @@ impl ComputerHotKeys {
         !self.appshot.is_null()
     }
 
-    pub(super) fn register(sender: Sender<Gesture>) -> anyhow::Result<Self> {
+    pub(super) fn register(sender: Sender<Gesture>, locale: &str) -> anyhow::Result<Self> {
         let mut registration = Self {
             handler: ptr::null_mut(),
             stop: ptr::null_mut(),
@@ -190,6 +207,10 @@ impl ComputerHotKeys {
                 eprintln!("Could not register Control+Shift+Command+8 ({result})");
             }
         }
+        let label = |key| std::ffi::CString::new(pero_contracts::i18n::text(locale, key));
+        let pick = label("composer.pick_screen")?;
+        let frozen = label("computer.pick_frozen")?;
+        unsafe { pero_pick_tray((&raw mut *registration.sender).cast(), tray_pick, pick.as_ptr(), frozen.as_ptr()); }
         Ok(registration)
     }
 }
@@ -216,7 +237,7 @@ pub(super) fn attach(
     cx.spawn(async move |cx| {
         while let Ok(gesture) = captures.recv().await {
             let pick = !matches!(gesture, Gesture::Appshot(_));
-            let Ok(Some((selected, target, workspace))) = window.update(cx, |_, _, cx| {
+            let Ok(Some((selected, target, workspace, locale))) = window.update(cx, |_, _, cx| {
                 let view = view.upgrade()?;
                 let panel = view.read(cx).chat.read(cx);
                 let active = active_chat(panel);
@@ -229,12 +250,12 @@ pub(super) fn attach(
                             && chat.state != SessionState::Closed
                     })
                     .map(|chat| chat.id.clone());
-                Some((selected, target, panel.workspace.clone()))
+                Some((selected, target, panel.workspace.clone(),view.read(cx).locale.clone()))
             }) else {
                 break;
             };
             let pid = match gesture {
-                Gesture::Pick(pid) | Gesture::Appshot(pid) => pid,
+                Gesture::Pick(pid) | Gesture::Frozen(pid) | Gesture::Appshot(pid) => pid,
                 Gesture::Composer => {
                     // Appshot checks the actual foreground window. Wait for macOS
                     // to hand focus back to the previous application.
@@ -271,13 +292,38 @@ pub(super) fn attach(
                     continue;
                 }
             }
+            let live = pick && !matches!(gesture, Gesture::Frozen(_));
+            #[cfg(feature="native-probe")]
+            let live = live && (std::env::args().nth(3).as_deref()!=Some("appshot") ||
+                matches!(std::env::var("PERO_NATIVE_PICK_PROBE").as_deref(),Ok("live"|"desktop")));
+            let selection = if live {
+                match crate::native_live_pick::choose(&owner, &locale, cx).await {
+                    Ok(Some(s)) => Some(s),
+                    result => {
+                        if matches!(gesture, Gesture::Composer) || result.is_err() {
+                            let _ = window.update(cx, |_, w, cx| {
+                                cx.activate(true);
+                                w.activate_window();
+                                if let Err(error) = result {
+                                    w.push_notification(Notification::error(error.to_string()),cx);
+                                }
+                            });
+                        }
+                        continue;
+                    }
+                }
+            } else { None };
+            let pid = selection.map_or(pid, |s| s.hit.pid);
             let owner = owner.clone();
             let shot = cx
                 .background_executor()
                 .spawn(async move {
                     anyhow::ensure!(pid > 0, "No external application is active");
                     let reply = owner
-                        .request(serde_json::json!({"operation":"appshot","foreground_pid":pid}))?;
+                        .request(match selection {
+                            Some(s) => serde_json::json!({"operation":"capture_pick","hit":s.hit}),
+                            None => serde_json::json!({"operation":"appshot","foreground_pid":pid}),
+                        })?;
                     if let Some(message) = reply["message"].as_str() {
                         anyhow::bail!("{message}");
                     }
@@ -322,6 +368,7 @@ pub(super) fn attach(
                             root.locale.clone(),
                             pid,
                             shot,
+                            selection,
                             target,
                             window,
                             cx,
@@ -429,8 +476,8 @@ pub(super) fn probe(
                     }
                     let panel = root.chat.read(cx);
                     let Some(chat) = active_chat(panel) else { return Ok(None) };
-                    if matches!(mode.as_deref(), Some("send" | "arrow")) {
-                        if let Some(reply) = chat.messages.iter().find(|m| m.role=="assistant" && m.text.contains("what")) {
+                    if matches!(mode.as_deref(), Some("send" | "arrow" | "live")) {
+                        if let Some(reply) = chat.messages.iter().find(|m| m.role=="assistant" && m.text.contains(if mode.as_deref()==Some("live") { "问" } else { "what" })) {
                             anyhow::ensure!(panel.composer.read(cx).value().contains(DRAFT), "Picker cleared the original draft");
                             return Ok(Some(serde_json::json!({"passed":true,"reply":reply.text})));
                         }
@@ -512,6 +559,7 @@ pub(super) fn probe(
 impl Drop for ComputerHotKeys {
     fn drop(&mut self) {
         unsafe {
+            pero_pick_tray_remove();
             for hotkey in [self.stop, self.appshot, self.pick] {
                 if !hotkey.is_null() {
                     UnregisterEventHotKey(hotkey);
