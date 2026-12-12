@@ -838,8 +838,8 @@
         "open",
         "confirm",
         "cancel",
-        "show_menu",
-        "scroll_to_visible",
+        "show-menu",
+        "scroll-to-visible",
         "increment",
         "decrement"
       ]
@@ -949,6 +949,12 @@
         },
         "element_id": {
           "$ref": "#/$defs/ComputerRef"
+        },
+        "child_offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "First direct child to show when an earlier page of that element did not fit."
         }
       },
       "required": [

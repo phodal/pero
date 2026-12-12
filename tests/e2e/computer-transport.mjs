@@ -90,7 +90,8 @@ try {
  assert.equal(plainLines.at(-1),'snapshot_id=observation-1');
  const capture=await rpc('tools/call',{name:'computer_use',arguments:{operation:'screenshot',target:corpus.target.reference,recognize_text:true}});
  assert.equal(capture.value.result.isError,false,JSON.stringify(capture.value));
- const [frame, pixels]=capture.value.result.content;
+ const [helperText, frame, pixels]=capture.value.result.content;
+ assert.equal(helperText.text, 'helper annotation\nsnapshot_id=fixture-image');
  const screenshot=JSON.parse(frame.text);
  assert.equal(screenshot.capture_status,'captured');
  assert.equal(screenshot.ocr_status,'pending');

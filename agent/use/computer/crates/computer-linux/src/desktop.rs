@@ -148,8 +148,8 @@ impl Desktop {
             .ok_or_else(|| error(ComputerErrorCode::Unsupported, &self.accessibility_reason))?;
         let target = element_id
             .as_str()
-            .strip_prefix("element-")
-            .and_then(|n| n.parse::<usize>().ok())
+            .parse::<usize>()
+            .ok()
             .and_then(|n| snap.elements.get(n))
             .and_then(Option::as_ref)
             .ok_or_else(|| {

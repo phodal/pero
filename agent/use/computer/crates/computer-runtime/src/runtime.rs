@@ -68,12 +68,14 @@ impl WholeWindowBaseline {
 }
 struct Observations<S> {
     window: Observation<S>,
-    subtree: Option<Observation<S>>,
+    /// Expansions share the window observation id. Newer drills are last.
+    drills: Vec<Observation<S>>,
 }
 impl<S> Observations<S> {
     fn basis(&self, target: &ComputerTargetRef, root: &ComputerSubtree) -> Option<&S> {
-        self.subtree
+        self.drills
             .iter()
+            .rev()
             .chain(std::iter::once(&self.window))
             .find(|observation| {
                 observation.public.id == root.observation_id
@@ -87,6 +89,28 @@ impl<S> Observations<S> {
             .map(|observation| &observation.native)
     }
 }
+fn addressed_element(action: &ComputerAction) -> Option<&ComputerRef> {
+    match &action.input {
+        ComputerInput::SetValue { element_id, .. }
+        | ComputerInput::SelectText { element_id, .. }
+        | ComputerInput::PerformAction { element_id, .. } => Some(element_id),
+        ComputerInput::Click { anchor, .. }
+        | ComputerInput::TypeText { anchor, .. }
+        | ComputerInput::Paste { anchor, .. }
+        | ComputerInput::PressKey { anchor, .. }
+        | ComputerInput::Scroll { anchor, .. }
+        | ComputerInput::Move { anchor, .. }
+        | ComputerInput::Hover { anchor, .. }
+        | ComputerInput::Hold { anchor, .. } => match anchor {
+            ComputerAnchor::Element { element_id } => Some(element_id),
+            ComputerAnchor::Pixel { .. } => None,
+        },
+        ComputerInput::FocusWindow {} | ComputerInput::Drag { .. } => None,
+    }
+}
+fn contains_element(observation: &ComputerObservation, id: &ComputerRef) -> bool {
+    observation.elements.iter().any(|element| &element.id == id)
+}
 enum ObservationMode {
     Tree,
     Screenshot { recognize_text: bool },
@@ -96,7 +120,7 @@ pub struct ComputerRuntime<D: DesktopDriver> {
     capabilities: ComputerCapabilities,
     targets: HashMap<ComputerRef, Window>,
     observations: HashMap<ComputerRef, Observations<D::Snapshot>>,
-    // Public state remains available for a diff after input consumes native handles.
+    // Public state remains available for a diff after a changed tree drops native handles.
     last_windows: HashMap<ComputerRef, WholeWindowBaseline>,
     ocr: WindowOcr,
     host_pid: i32,
@@ -110,7 +134,9 @@ impl<D: DesktopDriver> ComputerRuntime<D> {
     ) -> Result<ComputerPreviewResponse, ComputerError> {
         let window = self.target(target, access)?;
         // A presentation frame uses the full-window capture policy and carries no input anchor.
-        let frame = self.driver.observe(&window, &ComputerObserveOptions::default(), None)?;
+        let frame = self
+            .driver
+            .observe(&window, &ComputerObserveOptions::default(), None)?;
         Ok(ComputerPreviewResponse::PreviewFrame {
             image: frame.image.ok().map(|image| ComputerImageContent {
                 media_type: image.media_type,
@@ -333,6 +359,12 @@ impl<D: DesktopDriver> ComputerRuntime<D> {
         access: ApplicationAccess<'_>,
     ) -> Result<ComputerResponse, ComputerError> {
         let app = self.target(&target, access)?;
+        if let Some(root) = &options.root
+            && let Some(offset) = root.child_offset
+            && matches!(mode, ObservationMode::Tree)
+        {
+            return self.page(&thread, &target, root, offset);
+        }
         let basis = if let Some(root) = &options.root {
             Some(
                 self.observations
@@ -396,10 +428,23 @@ impl<D: DesktopDriver> ComputerRuntime<D> {
             media_type: image.media_type,
             data: STANDARD.encode(image.bytes),
         });
+        // A fresh tree keeps its annotation. The new frame updates the pixel token
+        // and reuses that snapshot id instead of discarding the labeled controls.
+        let reuse_id = screenshot_only
+            .then(|| {
+                self.observations.get(&thread).and_then(|current| {
+                    (current.window.public.target == target
+                        && current.window.bounds == bounds
+                        && current.window.public.elements == elements
+                        && !elements.is_empty())
+                    .then(|| current.window.public.id.clone())
+                })
+            })
+            .flatten();
         let mut observation = ComputerObservation {
-            id: reference(),
+            id: reuse_id.clone().unwrap_or_else(reference),
             target,
-            elements: if screenshot_only {
+            elements: if screenshot_only && reuse_id.is_none() {
                 Vec::new()
             } else {
                 elements
@@ -407,6 +452,11 @@ impl<D: DesktopDriver> ComputerRuntime<D> {
             screenshot,
             truncated,
         };
+        if let Some(root) = &options.root
+            && !screenshot_only
+        {
+            observation.id = root.observation_id.clone();
+        }
         let public = Arc::new(observation.clone());
         let snapshot = Observation {
             public: public.clone(),
@@ -414,17 +464,26 @@ impl<D: DesktopDriver> ComputerRuntime<D> {
             bounds,
         };
         let delta = if screenshot_only {
-            // Pixel input uses this frame. AX follow-ups still use the last tree.
-            self.observations.insert(
-                thread,
-                Observations {
-                    window: snapshot,
-                    subtree: None,
-                },
-            );
+            if reuse_id.is_some() {
+                let mut current = self.observations.remove(&thread).unwrap();
+                current.window = snapshot;
+                self.observations.insert(thread, current);
+            } else {
+                self.observations.insert(
+                    thread,
+                    Observations {
+                        window: snapshot,
+                        drills: Vec::new(),
+                    },
+                );
+            }
             None
         } else if options.root.is_some() {
-            self.observations.get_mut(&thread).unwrap().subtree = Some(snapshot);
+            self.observations
+                .get_mut(&thread)
+                .unwrap()
+                .drills
+                .push(snapshot);
             None
         } else {
             let projection = TreeProjection {
@@ -449,11 +508,23 @@ impl<D: DesktopDriver> ComputerRuntime<D> {
                 thread,
                 Observations {
                     window: snapshot,
-                    subtree: None,
+                    drills: Vec::new(),
                 },
             );
             delta
         };
+        let annotation = (!observation.elements.is_empty()).then(|| {
+            computer_core::annotate_observation(
+                &observation,
+                computer_core::ObservationAnnotation {
+                    delta_base: delta.as_ref().map(|delta| delta.base_observation_id.as_str()),
+                    capture: Some(capture_status),
+                    ocr: Some(ocr_status),
+                    focus: None,
+                    budget: computer_core::DEFAULT_BUDGET,
+                },
+            )
+        });
         Ok(ComputerResponse::Observation {
             observation,
             image,
@@ -461,7 +532,85 @@ impl<D: DesktopDriver> ComputerRuntime<D> {
             ocr_status: Some(ocr_status),
             recognized_text,
             delta,
+            annotation,
         })
+    }
+    fn page(
+        &self,
+        thread: &ComputerRef,
+        target: &ComputerTargetRef,
+        root: &ComputerSubtree,
+        offset: u32,
+    ) -> Result<ComputerResponse, ComputerError> {
+        let stored = self
+            .observations
+            .get(thread)
+            .and_then(|current| {
+                current
+                    .drills
+                    .iter()
+                    .rev()
+                    .chain(std::iter::once(&current.window))
+                    .find(|observation| {
+                        observation.public.id == root.observation_id
+                            && observation.public.target == *target
+                            && observation
+                                .public
+                                .elements
+                                .iter()
+                                .any(|element| element.id == root.element_id)
+                    })
+                    .map(|observation| observation.public.clone())
+            })
+            .ok_or_else(|| {
+                error(
+                    ComputerErrorCode::StaleObservation,
+                    "Expand a control from the latest observation or the current whole-window observation",
+                )
+            })?;
+        let annotation = computer_core::annotate_observation(
+            &stored,
+            computer_core::ObservationAnnotation {
+                delta_base: None,
+                capture: Some(ComputerCaptureStatus::NotRequested),
+                ocr: Some(ComputerOcrStatus::NotRequested),
+                focus: Some(computer_core::Focus {
+                    element_id: root.element_id.as_str(),
+                    child_offset: offset,
+                }),
+                budget: computer_core::DEFAULT_BUDGET,
+            },
+        );
+        Ok(ComputerResponse::Observation {
+            observation: (*stored).clone(),
+            image: None,
+            capture_status: Some(ComputerCaptureStatus::NotRequested),
+            ocr_status: Some(ComputerOcrStatus::NotRequested),
+            recognized_text: None,
+            delta: None,
+            annotation: Some(annotation),
+        })
+    }
+    fn unchanged_tree(
+        &mut self,
+        thread: &ComputerRef,
+        app: &Window,
+        elements: &[ComputerElement],
+        bounds: Option<WindowBounds>,
+    ) -> bool {
+        if elements.is_empty() {
+            return self.driver.bounds(app) == bounds;
+        }
+        let mut options = ComputerObserveOptions::default();
+        options.want_image = false;
+        if let Some(previous) = self.last_windows.get(thread) {
+            options.max_nodes = previous.projection.max_nodes;
+            options.max_depth = previous.projection.max_depth;
+            options.include_containers = previous.projection.include_containers;
+        }
+        self.driver
+            .observe(app, &options, None)
+            .is_ok_and(|live| live.elements == elements && live.bounds == bounds)
     }
     fn act(
         &mut self,
@@ -475,44 +624,96 @@ impl<D: DesktopDriver> ComputerRuntime<D> {
             observation_id: action.observation_id.clone(),
             outcome: ComputerActionOutcome::Executed { execution: None },
         };
-        let prepared = (|| {
-            let app = self.target(&action.target, access)?;
-            let observations = self.observations.remove(thread).ok_or_else(|| {
-                error(
+        let Some(observations) = self.observations.remove(thread) else {
+            receipt.outcome = ComputerActionOutcome::Rejected {
+                error: error(
                     ComputerErrorCode::StaleObservation,
                     "Observe this target in the current conversation first",
-                )
-            })?;
-            let observation = observations.subtree.unwrap_or(observations.window);
-            let action = action
-                .prepare(&observation.public, &self.capabilities)?
-                .into_action();
-            let current = self.driver.bounds(&app);
-            if current != observation.bounds {
-                return Err(error(
+                ),
+            };
+            return receipt;
+        };
+        let app = match self.target(&action.target, access) {
+            Ok(app) => app,
+            Err(error) => {
+                self.observations.insert(thread.clone(), observations);
+                receipt.outcome = ComputerActionOutcome::Rejected { error };
+                return receipt;
+            }
+        };
+        // Drill-ins share the window snapshot id. A new element uses the newest
+        // expansion that contains it; every earlier element stays on that same id.
+        let drill = addressed_element(&action).and_then(|id| {
+            observations.drills.iter().rposition(|drill| {
+                drill.public.id == action.observation_id && contains_element(&drill.public, id)
+            })
+        });
+        if drill.is_none() && observations.window.public.id != action.observation_id {
+            self.observations.insert(thread.clone(), observations);
+            receipt.outcome = ComputerActionOutcome::Rejected {
+                error: error(
+                    ComputerErrorCode::StaleObservation,
+                    "Observe the current target before acting",
+                ),
+            };
+            return receipt;
+        }
+        let observation = drill
+            .map(|index| &observations.drills[index])
+            .unwrap_or(&observations.window);
+        let action = match action
+            .prepare(&observation.public, &self.capabilities)
+            .map(|prepared| prepared.into_action())
+        {
+            Ok(action) => action,
+            Err(error) => {
+                self.observations.insert(thread.clone(), observations);
+                receipt.outcome = ComputerActionOutcome::Rejected { error };
+                return receipt;
+            }
+        };
+        let current = self.driver.bounds(&app);
+        if current != observation.bounds {
+            receipt.outcome = ComputerActionOutcome::Rejected {
+                error: error(
                     ComputerErrorCode::StaleObservation,
                     format!(
                         "The window moved or resized; observe again (observed {:?}, current {:?})",
                         observation.bounds, current
                     ),
-                ));
-            }
-            self.driver.admit(&observation.native, &action)?;
-            Ok((action, observation, app))
-        })();
-        match prepared {
-            Err(error) => receipt.outcome = ComputerActionOutcome::Rejected { error },
-            Ok((action, observation, app)) => {
-                // Input dispatch has begun. Any native failure is conservatively unknown.
-                receipt.outcome =
-                    match self
-                        .driver
-                        .input(&app, &observation.native, action, &self.cancellation)
-                    {
-                        Ok(execution) => ComputerActionOutcome::Executed { execution },
-                        Err(error) => ComputerActionOutcome::Unknown { error },
-                    };
-            }
+                ),
+            };
+            return receipt;
+        }
+        let elements = observations.window.public.elements.clone();
+        let bounds = observations.window.bounds;
+        if !self.unchanged_tree(thread, &app, &elements, bounds) {
+            receipt.outcome = ComputerActionOutcome::Rejected {
+                error: error(
+                    ComputerErrorCode::StaleObservation,
+                    "The accessibility tree changed. Observe again before using element ids.",
+                ),
+            };
+            return receipt;
+        }
+        let native = drill
+            .map(|index| &observations.drills[index].native)
+            .unwrap_or(&observations.window.native);
+        if let Err(error) = self.driver.admit(native, &action) {
+            self.observations.insert(thread.clone(), observations);
+            receipt.outcome = ComputerActionOutcome::Rejected { error };
+            return receipt;
+        }
+        let native = drill
+            .map(|index| &observations.drills[index].native)
+            .unwrap_or(&observations.window.native);
+        // Input dispatch has begun. Any native failure is conservatively unknown.
+        receipt.outcome = match self.driver.input(&app, native, action, &self.cancellation) {
+            Ok(execution) => ComputerActionOutcome::Executed { execution },
+            Err(error) => ComputerActionOutcome::Unknown { error },
+        };
+        if self.unchanged_tree(thread, &app, &elements, bounds) {
+            self.observations.insert(thread.clone(), observations);
         }
         receipt
     }

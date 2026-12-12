@@ -1,6 +1,6 @@
 //! Native action dispatch against retained observation handles, never a reindexed tree.
 use crate::{
-    bridge,
+    bridge, cursor,
     observation::{self, Snapshot},
     scroll,
     window_input::WindowInput,
@@ -102,15 +102,21 @@ pub fn execute(
         }
         let native = bridge::native_window(app);
         let window = WindowInput::new(&native, snapshot.bounds.as_ref())?;
-        let point = |p: ComputerPoint| -> (f64, f64) {
-            (
-                window.bounds.x + f64::from(p.x) * window.bounds.w / f64::from(snapshot.width),
-                window.bounds.y + f64::from(p.y) * window.bounds.h / f64::from(snapshot.height),
-            )
+        let point = |p: ComputerPoint| -> Result<(f64, f64), ComputerError> {
+            let (x, y) = snapshot.canvas_point(p).ok_or_else(|| {
+                error(
+                    ComputerErrorCode::Unsupported,
+                    "That canvas point is in the screenshot padding. Click the window image.",
+                )
+            })?;
+            Ok((
+                window.bounds.x + x * window.bounds.w,
+                window.bounds.y + y * window.bounds.h,
+            ))
         };
         let location = |anchor: &ComputerAnchor| -> Result<(f64, f64), ComputerError> {
             match anchor {
-                ComputerAnchor::Pixel { point: p, .. } => Ok(point(*p)),
+                ComputerAnchor::Pixel { point: p, .. } => point(*p),
                 ComputerAnchor::Element { element_id } => {
                     let control = control(element_id)?;
                     let frame = ffi::ax_frame(&control.handle).ok_or_else(|| {
@@ -139,7 +145,9 @@ pub fn execute(
             ComputerAnchor::Element { element_id } => {
                 ax_result(ffi::ax_set_true(&control(element_id)?.handle, "AXFocused"))
             }
-            ComputerAnchor::Pixel { point: p, .. } => window.click(point(*p), MouseButton::Left, 1),
+            ComputerAnchor::Pixel { point: p, .. } => {
+                window.click(point(*p)?, MouseButton::Left, 1)
+            }
         };
         match action.input {
             ComputerInput::Click {
@@ -152,22 +160,15 @@ pub fn execute(
                     ComputerMouseButton::Right => MouseButton::Right,
                     ComputerMouseButton::Middle => MouseButton::Middle,
                 };
-                if action.delivery == ComputerDelivery::Background
-                    && u8::from(count) == 1
-                    && let ComputerAnchor::Element { element_id } = &anchor
-                {
+                if let ComputerAnchor::Element { element_id } = &anchor {
                     let control = control(element_id)?;
-                    // A middle-button input always retains physical mouse semantics.
-                    let name = match button {
-                        MouseButton::Left => Some("AXPress"),
-                        MouseButton::Right => Some("AXShowMenu"),
-                        MouseButton::Middle => None,
-                    };
-                    if let Some(name) = name.filter(|name| {
-                        ffi::ax_actions(&control.handle, 32)
-                            .iter()
-                            .any(|a| a == name)
-                    }) {
+                    if let Some((x, y, w, h)) = ffi::ax_frame(&control.handle) {
+                        point_at((x + w / 2., y + h / 2.));
+                    }
+                    let advertised = ffi::ax_actions(&control.handle, 32);
+                    if let Some(name) =
+                        background_ax_click(action.delivery, u8::from(count), button, &advertised)
+                    {
                         execution.route = ComputerExecutionRoute::Semantic;
                         execution.semantic_action = Some(if name == "AXPress" {
                             ComputerSemanticAction::Press
@@ -178,6 +179,7 @@ pub fn execute(
                     }
                 }
                 let location = location(&anchor)?;
+                point_at(location);
                 if action.delivery == ComputerDelivery::Foreground {
                     window.foreground_click(location, button, count.into())
                 } else {
@@ -224,7 +226,9 @@ pub fn execute(
                 delta_y,
             } => scroll::pixels(&window, location(&anchor)?, delta_x, delta_y),
             ComputerInput::Drag { from, to, .. } => {
-                window.drag(point(from), point(to), action.delivery, cancellation)
+                let from = point(from)?;
+                point_at(from);
+                window.drag(from, point(to)?, action.delivery, cancellation)
             }
             ComputerInput::Hold {
                 anchor,
@@ -236,8 +240,10 @@ pub fn execute(
                     ComputerMouseButton::Right => MouseButton::Right,
                     ComputerMouseButton::Middle => MouseButton::Middle,
                 };
+                let location = location(&anchor)?;
+                point_at(location);
                 window.hold(
-                    location(&anchor)?,
+                    location,
                     button,
                     u16::from(hold_ms),
                     action.delivery,
@@ -245,9 +251,15 @@ pub fn execute(
                 )
             }
             ComputerInput::FocusWindow {} => unreachable!("focus dispatched before geometry"),
-            ComputerInput::Move { anchor } => window.move_to(location(&anchor)?, action.delivery),
+            ComputerInput::Move { anchor } => {
+                let location = location(&anchor)?;
+                point_at(location);
+                window.move_to(location, action.delivery)
+            }
             ComputerInput::Hover { anchor, dwell_ms } => {
-                window.move_to(location(&anchor)?, action.delivery)?;
+                let location = location(&anchor)?;
+                point_at(location);
+                window.move_to(location, action.delivery)?;
                 cancellation.wait(dwell_ms.duration())
             }
             ComputerInput::SetValue { .. }
@@ -259,6 +271,30 @@ pub fn execute(
     })();
     result.map(|()| Some(execution))
 }
+/// A background single click uses the accessibility action the control advertises.
+/// Anything else keeps physical pointer semantics, including middle button and multi-click.
+fn point_at(point: (f64, f64)) {
+    cursor::show(point.0, point.1);
+}
+fn background_ax_click(
+    delivery: ComputerDelivery,
+    count: u8,
+    button: MouseButton,
+    advertised: &[String],
+) -> Option<&'static str> {
+    if delivery != ComputerDelivery::Background || count != 1 {
+        return None;
+    }
+    let name = match button {
+        MouseButton::Left => "AXPress",
+        MouseButton::Right => "AXShowMenu",
+        MouseButton::Middle => return None,
+    };
+    advertised
+        .iter()
+        .any(|action| action == name)
+        .then_some(name)
+}
 fn ax_result(code: i32) -> Result<(), ComputerError> {
     if code == ffi::AX_ERR_SUCCESS {
         Ok(())
@@ -267,5 +303,80 @@ fn ax_result(code: i32) -> Result<(), ComputerError> {
             ComputerErrorCode::Failed,
             format!("The application rejected this accessibility operation (AX {code})"),
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn background_single_click_prefers_the_advertised_accessibility_action() {
+        let press = vec!["AXPress".to_owned()];
+        let menu = vec!["AXShowMenu".to_owned()];
+        let both = vec!["AXPress".to_owned(), "AXShowMenu".to_owned()];
+        for (delivery, count, button, advertised, expected) in [
+            (
+                ComputerDelivery::Background,
+                1,
+                MouseButton::Left,
+                &press,
+                Some("AXPress"),
+            ),
+            (
+                ComputerDelivery::Background,
+                1,
+                MouseButton::Right,
+                &menu,
+                Some("AXShowMenu"),
+            ),
+            (
+                ComputerDelivery::Background,
+                1,
+                MouseButton::Left,
+                &both,
+                Some("AXPress"),
+            ),
+            (
+                ComputerDelivery::Background,
+                1,
+                MouseButton::Right,
+                &both,
+                Some("AXShowMenu"),
+            ),
+            (
+                ComputerDelivery::Background,
+                1,
+                MouseButton::Left,
+                &menu,
+                None,
+            ),
+            (
+                ComputerDelivery::Background,
+                1,
+                MouseButton::Middle,
+                &both,
+                None,
+            ),
+            (
+                ComputerDelivery::Background,
+                2,
+                MouseButton::Left,
+                &press,
+                None,
+            ),
+            (
+                ComputerDelivery::Foreground,
+                1,
+                MouseButton::Left,
+                &press,
+                None,
+            ),
+        ] {
+            assert_eq!(
+                background_ax_click(delivery, count, button, advertised),
+                expected
+            );
+        }
     }
 }

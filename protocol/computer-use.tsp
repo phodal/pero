@@ -15,7 +15,16 @@ scalar ComputerRef extends string;
 /** Replacement permits an empty value to clear the field. */
 @maxLength(10000) scalar ComputerValue extends string;
 enum ComputerActionKind { click, type_text, press_key, scroll, drag, set_value, select_text, paste, perform_action, move, hover, hold, focus_window }
-enum ComputerSemanticAction { press, open, confirm, cancel, show_menu, scroll_to_visible, increment, decrement }
+enum ComputerSemanticAction {
+  press: "press",
+  open: "open",
+  confirm: "confirm",
+  cancel: "cancel",
+  show_menu: "show-menu",
+  scroll_to_visible: "scroll-to-visible",
+  increment: "increment",
+  decrement: "decrement",
+}
 enum ComputerDelivery { background, foreground }
 enum ComputerAddressing { element, pixel, target }
 enum ComputerObservationKind { accessibility, screenshot }

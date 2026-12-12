@@ -55,7 +55,7 @@ export type ComputerSelectionType = "text" | "cursor_before" | "cursor_after";
  */
 export type ComputerPasteFormat = "text" | "md" | "html";
 export type ComputerSemanticAction =
-  "press" | "open" | "confirm" | "cancel" | "show_menu" | "scroll_to_visible" | "increment" | "decrement";
+  "press" | "open" | "confirm" | "cancel" | "show-menu" | "scroll-to-visible" | "increment" | "decrement";
 /**
  * Pointer pause after reaching the anchor, in milliseconds.
  */
@@ -114,6 +114,10 @@ export interface ComputerObserveOptions {
 export interface ComputerSubtree {
   observation_id: ComputerRef;
   element_id: ComputerRef;
+  /**
+   * First direct child to show when an earlier page of that element did not fit.
+   */
+  child_offset?: number;
 }
 export interface ComputerScreenshotRequest {
   operation: "screenshot";

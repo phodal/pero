@@ -574,9 +574,12 @@ export class DesktopAppUse {
             const observationResult = value as Extract<ComputerResponse, { kind: 'observation' }>;
             const { recognized_text, ...observation } = observationResult;
             const text = await this.results.select(thread, observation);
-            const annotated = observationResult.observation.elements.length || JSON.parse(text).type === 'content_reference'
-              ? [{ type: 'text', text: computerTreePreview(observationResult) }]
-              : [];
+            const helperAnnotation = observationResult.annotation;
+            const annotated = helperAnnotation
+              ? [{ type: 'text', text: helperAnnotation }]
+              : observationResult.observation.elements.length || JSON.parse(text).type === 'content_reference'
+                ? [{ type: 'text', text: computerTreePreview(observationResult) }]
+                : [];
             result = { content: [
               ...annotated,
               { type: 'text', text },

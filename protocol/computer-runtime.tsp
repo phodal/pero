@@ -11,7 +11,13 @@ model ComputerTargetsRequest { operation: "targets"; ...ComputerClosed; }
 model ComputerBundleSelector { kind: "bundle_id"; @minLength(1) @maxLength(128) bundle_id: string; ...ComputerClosed; }
 @oneOf union ComputerApplicationSelector { ComputerApplicationName, ComputerBundleSelector }
 model ComputerOpenRequest { operation: "open"; application: ComputerApplicationSelector; ...ComputerClosed; }
-model ComputerSubtree { observation_id: ComputerRef; element_id: ComputerRef; ...ComputerClosed; }
+model ComputerSubtree {
+  observation_id: ComputerRef;
+  element_id: ComputerRef;
+  /** First direct child to show when an earlier page of that element did not fit. */
+  @minValue(0) child_offset?: uint32;
+  ...ComputerClosed;
+}
 model ComputerObserveOptions {
   want_image?: boolean;
   @minValue(1) @maxValue(4096) max_nodes?: uint16;
@@ -70,6 +76,8 @@ model ComputerObservationResponse {
   @maxLength(6000) recognized_text?: string;
   /** When present, observation.elements contains only added or changed nodes. */
   delta?: ComputerObservationDelta;
+  /** Model-facing accessibility annotation written by the computer helper. */
+  @maxLength(16000) annotation?: string;
   ...ComputerClosed;
 }
 model ComputerOcrResponse {

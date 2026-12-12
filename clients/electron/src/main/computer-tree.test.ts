@@ -29,7 +29,7 @@ test('accessibility annotation keeps tree order, implied press, and settable val
       depth: 1,
       label: 'ArchGuard',
       value: 'ArchGuard',
-      semantic_actions: ['show_menu', 'confirm'],
+      semantic_actions: ['show-menu', 'confirm'],
       state: { enabled: true, secure: false, focused: true, value_settable: true, selected: true },
     }),
     element({
@@ -37,15 +37,15 @@ test('accessibility annotation keeps tree order, implied press, and settable val
       role: 'AXButton',
       depth: 1,
       label: 'New Note',
-      semantic_actions: ['press', 'show_menu'],
+      semantic_actions: ['press', 'show-menu'],
       state: { enabled: false, secure: false, focused: false, value_settable: false },
     }),
   ], { capture_status: 'captured', ocr_status: 'ready' }));
   const lines = text.split('\n');
   assert.match(lines[0], /accessibility tree capture=captured OCR=ready/);
   assert.equal(lines[1], '[window] AXWindow name="Notes" actions=press');
-  assert.equal(lines[2], ' [element-19] AXTextField name="ArchGuard" selected focused settable actions=show_menu,confirm');
-  assert.equal(lines[3], ' [element-4] AXButton name="New Note" disabled actions=show_menu');
+  assert.equal(lines[2], ' [element-19] AXTextField name="ArchGuard" selected focused settable actions=show-menu,confirm');
+  assert.equal(lines[3], ' [element-4] AXButton name="New Note" disabled actions=show-menu');
   assert.equal(lines.at(-1), 'snapshot_id=observation-1');
 });
 
@@ -73,10 +73,39 @@ test('a cut subtree names how many descendants were omitted', () => {
   const text = computerTreePreview(observation([
     element({ id: 'outline', role: 'AXOutline', depth: 0, label: 'Folders' }),
     ...children,
-  ]), 280);
+  ]), 520);
   assert.match(text, /\[outline\] AXOutline name="Folders" \(\+\d+ descendants omitted\)/);
+  assert.match(text, /\[outline\] from child_offset \d+ on did not fit/);
   assert.match(text, /\[row-0\]/);
   assert.equal(text.includes('[row-5]'), false);
   assert.equal(text.trim().split('\n').at(-1), 'snapshot_id=observation-1');
-  assert.ok(Buffer.byteLength(text) <= 280);
+  assert.ok(Buffer.byteLength(text) <= 520);
+});
+
+test('a node that cannot record its omission is left for the parent marker', () => {
+  const text = computerTreePreview(observation([
+    element({ id: 'p', role: 'AXGroup', depth: 0 }),
+    element({ id: 'c', role: 'AXButton', depth: 1, label: 'Child' }),
+  ]), 80);
+  assert.match(text, /descendants omitted/);
+  assert.equal(text.includes('[p] AXGroup\n'), false);
+});
+
+test('a large child keeps its line when a later sibling does not fit', () => {
+  const rows = Array.from({ length: 180 }, (_, index) => element({
+    id: `r${index}`,
+    role: 'AXRow',
+    depth: 2,
+    label: 'x'.repeat(80),
+  }));
+  const text = computerTreePreview(observation([
+    element({ id: 'window', role: 'AXWindow', depth: 0, label: 'Notes' }),
+    element({ id: 'group', role: 'AXGroup', depth: 1, label: 'Folders' }),
+    ...rows,
+    element({ id: 'sibling', role: 'AXGroup', depth: 1, label: 'Other' }),
+  ]), 900);
+  assert.match(text, /\[group\]/);
+  assert.match(text, /\[sibling\]|child_offset 1/);
+  assert.equal(text.includes('from child_offset 0'), false);
+  assert.ok(Buffer.byteLength(text) <= 900);
 });
