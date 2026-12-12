@@ -506,7 +506,7 @@ impl Workbench {
                 }
                 Some("written")=>{
                     let app=input["event"]["data"]["app"].as_str().unwrap_or_default();
-                    for ((name,_),view) in &self.native_app_pages { if name==app { view.view.read(cx).send(json!({"type":"pero:app:data-changed"}),cx); view.view.read(cx).send(json!({"type":"pero:app:event","event":"app:written","value":{"app":app}}),cx); } }
+                    for ((name,_),view) in &self.native_app_pages { if name==app { view.view.read(cx).send(json!({"type":"pero:app:data-changed"}),cx); view.view.read(cx).send(json!({"type":"pero:app:event","event":"app:written","value":{"app":app}}),cx); if let Some(paper) = view.view.read(cx).paper_entity() { paper.update(cx, |paper, cx| paper.refresh(cx)); } } }
                     Ok(Some(Value::Null))
                 }
                 Some("page")=>{

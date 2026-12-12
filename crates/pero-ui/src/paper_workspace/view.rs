@@ -304,7 +304,7 @@ impl PaperWorkspace {
         pero_contracts::i18n::text(&self.locale, key)
     }
 
-    fn refresh(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn refresh(&mut self, cx: &mut Context<Self>) {
         self.loading = true;
         self.error = None;
         self.load_generation += 1;
