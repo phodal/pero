@@ -1755,6 +1755,7 @@
   "paper.study.gaps": "Gaps",
   "paper.tex.pdf": "Saved PDF",
   "paper.tex.compile": "Compile preview",
+  "paper.tex.rebuild": "Recompile to enable source navigation",
   "paper.tex.compiling": "Compiling…",
   "paper.tex.engine": "Install Tectonic to compile a preview.",
   "paper.tex.failed": "TeX compilation failed.",

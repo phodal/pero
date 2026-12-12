@@ -1755,6 +1755,7 @@
   "paper.study.gaps": "缺口",
   "paper.tex.pdf": "已保存 PDF",
   "paper.tex.compile": "编译预览",
+  "paper.tex.rebuild": "重新编译以启用源码定位",
   "paper.tex.compiling": "正在编译…",
   "paper.tex.engine": "安装 Tectonic 后才能编译预览。",
   "paper.tex.failed": "TeX 编译失败。",

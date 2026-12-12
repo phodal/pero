@@ -915,8 +915,10 @@ pub(crate) struct TexOverview {
     pub resource_id: String,
     pub entry_id: String,
     pub navigable: bool,
+    pub source_map: bool,
     pub preview: Option<PdfText>,
     pub preview_entry: String,
+    pub preview_entry_id: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -949,6 +951,7 @@ pub(crate) fn parse_tex(bytes: &[u8]) -> Result<TexOverview, String> {
     let mut available = false;
     let mut preview = None;
     let mut preview_entry = String::new();
+    let mut preview_entry_id = String::new();
     let mut bundle_id = String::new();
     let mut resource_id = String::new();
     let mut entry_id = String::new();
@@ -985,6 +988,7 @@ pub(crate) fn parse_tex(bytes: &[u8]) -> Result<TexOverview, String> {
                     let pages = pages_of(document);
                     if !pages.is_empty() {
                         preview_entry = item.get("entryPath").and_then(Value::as_str).unwrap_or("").to_string();
+                        preview_entry_id = item.get("entryId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
                         let id = item.get("id").and_then(Value::as_str).unwrap_or("").to_string();
                         let document_id = document.get("id").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
                         let file_digest = document.get("fileDigest").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
@@ -997,7 +1001,7 @@ pub(crate) fn parse_tex(bytes: &[u8]) -> Result<TexOverview, String> {
     }
     let engine = value.get("engineAvailable").and_then(Value::as_bool).unwrap_or(false);
     let navigable = mapped && value.get("sourceNavigationAvailable").and_then(Value::as_bool).unwrap_or(false);
-    Ok(TexOverview { entries, available, engine, bundle_id, resource_id, entry_id, navigable, preview, preview_entry })
+    Ok(TexOverview { entries, available, engine, bundle_id, resource_id, entry_id, navigable, source_map: mapped, preview, preview_entry, preview_entry_id })
 }
 
 pub(crate) fn tex_locate_path(id: &str) -> Option<String> {
@@ -4629,7 +4633,13 @@ mod tests {
         assert!(tex.available);
         assert!(tex.engine);
         assert!(tex.navigable);
+        assert!(tex.source_map);
         assert_eq!(tex.entry_id, id);
+        let unmapped = parse_tex(json!({"engineAvailable": true, "sourceNavigationAvailable": true, "sources": [{"available": true, "bundleId": id, "resourceId": id, "entries": [{"id": id, "path": "main.tex"}], "previews": [{"id": id, "entryId": id, "entryPath": "main.tex", "document": {"id": id, "fileDigest": id, "pages": [{"number": 1, "text": "Typeset"}]}}]}]}).to_string().as_bytes()).unwrap();
+        assert!(unmapped.preview.is_some());
+        assert!(!unmapped.source_map);
+        assert!(!unmapped.navigable);
+        assert_eq!(unmapped.preview_entry_id, id);
         let located = parse_tex_location(json!({"memberId": id, "memberPath": "main.tex", "line": 12}).to_string().as_bytes()).unwrap();
         assert_eq!(located.path, "main.tex");
         assert_eq!(located.line, 12);

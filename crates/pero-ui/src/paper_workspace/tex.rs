@@ -1,5 +1,5 @@
 //! Saved TeX source files and an already compiled preview.
-use super::super::model::{parse_tex, parse_tex_job, parse_tex_location, tex_compile_request, tex_job_path, tex_locate_path, tex_path, tex_point_request, TexJobStatus, TexOverview};
+use super::super::model::{is_identity, parse_tex, parse_tex_job, parse_tex_location, tex_compile_request, tex_job_path, tex_locate_path, tex_path, tex_point_request, TexJobStatus, TexOverview};
 
 #[derive(Clone)]
 pub(super) struct TexNav {
@@ -68,6 +68,14 @@ impl PaperWorkspace {
                     let label = if named && !path.is_empty() { format!("{} {}", self.t("paper.tex.compile"), path) } else { self.t(if self.tex_busy { "paper.tex.compiling" } else { "paper.tex.compile" }).to_string() };
                     action_button(SharedString::from(format!("paper-tex-compile-{index}")), label, ActionKind::Primary, chrome, cx).disabled(self.tex_busy).on_click(cx.listener(move |this, _, _, cx| this.compile_tex(bundle.clone(), resource.clone(), entry.clone(), cx)))
                 }))
+            })
+            .when(tex.engine && tex.preview.is_some() && !tex.source_map, |el| {
+                let entry = if is_identity(&tex.preview_entry_id) { tex.preview_entry_id.clone() } else { tex.entry_id.clone() };
+                let bundle = tex.bundle_id.clone();
+                let resource = tex.resource_id.clone();
+                el.when(is_identity(&entry), |el| {
+                    el.child(action_button("paper-tex-rebuild", self.t(if self.tex_busy { "paper.tex.compiling" } else { "paper.tex.rebuild" }), ActionKind::Primary, chrome, cx).disabled(self.tex_busy).on_click(cx.listener(move |this, _, _, cx| this.compile_tex(bundle.clone(), resource.clone(), entry.clone(), cx))))
+                })
             })
             .when(!tex.engine && tex.available && tex.preview.is_none(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.tex.engine"))))
             .when_some(self.tex_note.clone(), |el, note| el.child(div().text_color(chrome.palette.text_muted).child(note)))
