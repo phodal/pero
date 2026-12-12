@@ -415,7 +415,7 @@ impl PaperWorkspace {
         self.load_pdf(id.clone(), generation, cx);
         self.load_html(id.clone(), generation, cx);
         self.load_tex(id.clone(), generation, true, cx); if !self.revisions.loaded { self.load_revisions(cx); }
-        let apps = crate::native::apps();
+        let apps = crate::native::apps(); let requested = id;
         cx.spawn(async move |this, cx| {
             let loaded = cx
                 .background_executor()
@@ -428,7 +428,7 @@ impl PaperWorkspace {
                 let current = this.reading.as_ref().is_some_and(|reading| reading.generation == generation);
                 if !current { return; }
                 let arrived = match loaded {
-                    Ok(paper) => { if let Some(reading) = this.reading.as_mut() { reading.record = Some(paper); reading.error = None; } true }
+                    Ok(paper) => { let same = paper.id == requested; let mismatch = this.t("paper.paper.mismatch").to_string(); if let Some(reading) = this.reading.as_mut() { if same { reading.record = Some(paper); reading.error = None; } else { reading.record = None; reading.error = Some(mismatch); } } same }
                     Err(error) => { if let Some(reading) = this.reading.as_mut() { reading.error = Some(error); } false }
                 };
                 if arrived { this.touch_object(); }

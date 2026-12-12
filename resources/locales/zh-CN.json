@@ -1504,6 +1504,7 @@
   "paper.ask.placeholder": "询问这篇论文…",
   "paper.ask.needs_source": "这篇论文尚未提供可检索文本或 PDF；询问前可能需要先保存来源。",
   "paper.missing": "此研究记录引用的论文已不可用。",
+  "paper.paper.mismatch": "已保存论文的标识与所请求的论文不一致。",
   "paper.citation.unavailable": "这条引文已不可用",
   "paper.citation.ambiguous": "这段引文保存了多条不同的原文。请打开研究计划并选择一条主张。",
   "paper.files.pdf": "下载 PDF",

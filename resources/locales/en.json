@@ -1504,6 +1504,7 @@
   "paper.ask.placeholder": "Ask about this paper…",
   "paper.ask.needs_source": "This paper has no searchable text or PDF yet. You may need to save a source before asking.",
   "paper.missing": "The paper referenced by this record is unavailable.",
+  "paper.paper.mismatch": "Saved paper identity does not match the requested paper.",
   "paper.citation.unavailable": "Citation is unavailable",
   "paper.citation.ambiguous": "This passage has multiple saved quotations. Open the research plan and select a claim.",
   "paper.files.pdf": "Download PDF",
