@@ -27,15 +27,8 @@ impl PaperWorkspace {
         let action = download.as_ref().and_then(pdf_action);
         let paper_id = download.as_ref().filter(|item| pdf_can_open(item)).map(|item| item.paper_id.clone());
         let resource_id = download.as_ref().map(|item| item.resource_id.clone());
-        let warning = download.as_ref().and_then(|item| {
-            if item.has_receipt && item.text_pages == 0 {
-                Some(self.t("paper.pdf.scanned").to_string())
-            } else if item.warning.is_empty() {
-                None
-            } else {
-                Some(item.warning.clone())
-            }
-        });
+        let scanned = download.as_ref().is_some_and(|item| item.has_receipt && item.text_pages == 0);
+        let warnings = download.as_ref().map(|item| item.warnings.clone()).unwrap_or_default();
         let error = download.as_ref().filter(|item| !item.error.is_empty()).map(|item| item.error.clone());
         div()
             .flex()
@@ -60,7 +53,8 @@ impl PaperWorkspace {
                     }),
             )
             .when_some(error, |el, error| el.child(feedback(("paper-pdf-file-error", index), self.t("paper.pdf.failed"), error, pero_theme::FeedbackKind::Error, chrome)))
-            .when_some(warning, |el, warning| el.child(feedback(("paper-pdf-warning", index), warning, "", pero_theme::FeedbackKind::Warning, chrome)))
+            .when(scanned, |el| el.child(feedback(("paper-pdf-scanned", index), self.t("paper.pdf.scanned"), "", pero_theme::FeedbackKind::Warning, chrome)))
+            .children(warnings.into_iter().enumerate().map(|(offset, warning)| feedback(("paper-pdf-warning", index * 8 + offset), warning, "", pero_theme::FeedbackKind::Warning, chrome)))
             .when_some(facts, |el, facts| el.child(facts))
             .into_any_element()
     }

@@ -215,7 +215,7 @@ pub(crate) struct PdfDownload {
     pub text_pages: u32,
     pub digest: String,
     pub read_pages: Vec<u32>,
-    pub warning: String,
+    pub warnings: Vec<String>,
     pub size: Option<u64>,
     pub source_page: String,
     pub request_url: String,
@@ -2525,12 +2525,10 @@ pub(crate) fn parse_pdf_download(bytes: &[u8]) -> Result<PdfDownload, String> {
     let paper_id = receipt.and_then(|receipt| receipt.get("paperId")).and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("");
     let digest = receipt.and_then(|receipt| receipt.get("fileDigest")).and_then(Value::as_str).filter(|digest| is_identity(digest)).unwrap_or("");
     let text_pages = receipt.and_then(|receipt| receipt.get("textPages")).and_then(Value::as_u64).and_then(|count| u32::try_from(count).ok()).unwrap_or(0);
-    let warning = receipt
+    let warnings = receipt
         .and_then(|receipt| receipt.get("extractionWarnings"))
         .and_then(Value::as_array)
-        .and_then(|items| items.iter().find_map(|item| item.as_str().map(str::trim).filter(|text| !text.is_empty())))
-        .map(|text| text.chars().take(240).collect())
-        .filter(|_| text_pages > 0)
+        .map(|items| items.iter().filter_map(|item| item.as_str().map(str::trim).filter(|text| !text.is_empty()).map(|text| text.chars().take(240).collect())).take(8).collect())
         .unwrap_or_default();
     Ok(PdfDownload {
         resource_id: resource_id.to_string(),
@@ -2548,7 +2546,7 @@ pub(crate) fn parse_pdf_download(bytes: &[u8]) -> Result<PdfDownload, String> {
             .and_then(Value::as_array)
             .map(|items| items.iter().filter_map(|item| item.as_u64().and_then(|page| u32::try_from(page).ok()).filter(|page| *page > 0)).take(20).collect())
             .unwrap_or_default(),
-        warning,
+        warnings,
         size: receipt.and_then(|receipt| receipt.get("size")).and_then(Value::as_u64),
         source_page: receipt_text(receipt.and_then(|receipt| receipt.get("sourcePageUrl")), 2000),
         request_url: receipt_text(receipt.and_then(|receipt| receipt.get("requestUrl")), 2000),
@@ -5984,11 +5982,11 @@ mod tests {
         assert_eq!(asset_action(&fresh), Some(PdfAction::Start));
         assert!(asset_download_request("browse", &id, &source_id).is_none());
         assert_eq!(bundle_path(&id).as_deref(), Some(format!("/api/research/bundles/{id}").as_str()));
-        let saved = parse_pdf_download(json!({"resourceId": id, "status": "completed", "localAvailable": true, "readPages": [2, 0], "receipt": {"paperId": id, "fileDigest": id, "pageCount": 8, "textPages": 0, "extractionWarnings": ["No text"]}}).to_string().as_bytes()).unwrap();
+        let saved = parse_pdf_download(json!({"resourceId": id, "status": "completed", "localAvailable": true, "readPages": [2, 0], "receipt": {"paperId": id, "fileDigest": id, "pageCount": 8, "textPages": 0, "extractionWarnings": ["No text", " ", "Table skipped"]}}).to_string().as_bytes()).unwrap();
         assert_eq!(saved.paper_id, id);
         assert_eq!(saved.page_count, 8);
         assert_eq!(saved.read_pages, vec![2]);
-        assert_eq!(saved.warning, "");
+        assert_eq!(saved.warnings, vec!["No text".to_string(), "Table skipped".to_string()]);
         assert!(saved.size.is_none() && saved.source_page.is_empty() && saved.restored_at.is_empty());
         let recorded = parse_pdf_download(json!({"resourceId": id, "status": "completed", "localAvailable": true, "readPages": [3, 0, 1], "restoredAt": "2026-12-01T20:00:00Z", "restoreFinalUrl": "https://arxiv.org/pdf/1.pdf", "receipt": {"paperId": id, "fileDigest": id, "documentId": id, "pageCount": 8, "textPages": 6, "size": 1536, "sourcePageUrl": "https://arxiv.org/abs/1", "requestUrl": "http://arxiv.org/pdf/1", "finalUrl": "https://arxiv.org/pdf/1.pdf", "fetchedAt": "2026-12-01T20:00:00Z", "explicitVersion": "v1", "workIdentity": "arxiv:1706.03762"}}).to_string().as_bytes()).unwrap();
         assert_eq!(recorded.read_pages, vec![3, 1]);
