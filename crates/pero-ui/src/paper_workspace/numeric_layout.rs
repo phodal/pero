@@ -44,6 +44,14 @@ pub(crate) struct LayoutPicture {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub(crate) struct LayoutText {
+    pub label: String,
+    pub text: String,
+    pub original: String,
+    pub places: Vec<LayoutPlace>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct PageLayout {
     pub id: String,
     pub created_at: String,
@@ -51,6 +59,7 @@ pub(crate) struct PageLayout {
     pub ocr_empty: bool,
     pub ocr_partial: bool,
     pub pictures: Vec<LayoutPicture>,
+    pub texts: Vec<LayoutText>,
 }
 
 pub(crate) fn layout_status_path() -> &'static str {
@@ -106,6 +115,7 @@ fn page_layout(item: &Value) -> Option<PageLayout> {
     let result = item.get("result")?;
     let layout = result.get("layout")?;
     let texts = text_index(layout.get("texts"));
+    let shown = layout_texts(layout.get("texts"));
     let pictures = layout.get("pictures").and_then(Value::as_array).map(|items| {
         items.iter().take(32).map(|picture| layout_picture(picture, &texts)).collect()
     }).unwrap_or_default();
@@ -117,6 +127,7 @@ fn page_layout(item: &Value) -> Option<PageLayout> {
         ocr_empty: ocr.and_then(|ocr| ocr.get("resultStatus")).and_then(Value::as_str) == Some("no_text_observed"),
         ocr_partial: ocr.and_then(|ocr| ocr.get("completeRecognitionVerified")).and_then(Value::as_bool) == Some(false),
         pictures,
+        texts: shown,
     })
 }
 
@@ -159,6 +170,18 @@ fn text_index(value: Option<&Value>) -> Vec<IndexedText> {
         let text = clip(item.get("text").and_then(Value::as_str).unwrap_or(""), 400);
         (!reference.is_empty() && !text.is_empty()).then(|| IndexedText { reference, text, places: layout_places(item.get("provenance")) })
     }).collect()
+}
+
+fn layout_texts(value: Option<&Value>) -> Vec<LayoutText> {
+    value.and_then(Value::as_array).map(|items| items.iter().take(200).filter_map(layout_text).collect()).unwrap_or_default()
+}
+
+fn layout_text(item: &Value) -> Option<LayoutText> {
+    if !item.is_object() { return None; }
+    let text = clip(item.get("text").and_then(Value::as_str).unwrap_or(""), 4_000);
+    let original = clip(item.get("originalText").and_then(Value::as_str).unwrap_or(""), 4_000);
+    let original = (original != text).then_some(original).unwrap_or_default();
+    Some(LayoutText { label: clip(item.get("label").and_then(Value::as_str).unwrap_or(""), 80), text, original, places: layout_places(item.get("provenance")) })
 }
 
 fn layout_places(value: Option<&Value>) -> Vec<LayoutPlace> {
@@ -210,7 +233,11 @@ mod tests {
                 "pageRange": [28, 28],
                 "ocr": {"resultStatus": "no_text_observed", "completeRecognitionVerified": false},
                 "layout": {
-                    "texts": [{"ref": "#/texts/0", "text": " Figure 1. ", "provenance": [{"page": 28, "unresolvedReason": "moved", "anchor": null}]}],
+                    "texts": [
+                        {"ref": "#/texts/0", "text": " Figure 1. ", "provenance": [{"page": 28, "unresolvedReason": "moved", "anchor": null}]},
+                        {"ref": "#/texts/1", "label": "Section", "text": "Kept", "originalText": "Kept raw"},
+                        {"ref": "#/texts/2", "label": "Same", "text": "Same words", "originalText": "Same words"}
+                    ],
                     "pictures": [{
                         "label": "Figure",
                         "layoutStatus": "anchored",
@@ -227,6 +254,11 @@ mod tests {
         let layout = parse_page_layout(&serde_json::to_vec(&record).unwrap()).unwrap();
         assert_eq!(layout.page, 28);
         assert!(layout.ocr_empty && layout.ocr_partial);
+        assert_eq!(layout.texts.len(), 3);
+        assert_eq!(layout.texts[0].text, "Figure 1.");
+        assert!(layout.texts[0].original.is_empty());
+        assert_eq!(layout.texts[1].original, "Kept raw");
+        assert!(layout.texts[2].original.is_empty());
         assert_eq!(layout.pictures[0].links[0].text, "Figure 1.");
         assert_eq!(layout.pictures[0].links[0].places[0].unresolved, "moved");
         assert!(layout.pictures[0].links[0].places[0].anchor.is_none());

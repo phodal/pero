@@ -31,6 +31,14 @@ const SCALES: [(AxisScale, &str); 3] = [
     (AxisScale::Log, "paper.numeric.scale_log"),
 ];
 
+fn toggle_mark(marks: &mut Vec<u16>, index: u16) {
+    if let Some(pos) = marks.iter().position(|item| *item == index) {
+        marks.remove(pos);
+    } else {
+        marks.push(index);
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum LayoutWork {
     Status,
@@ -72,6 +80,9 @@ pub(super) struct ValueDesk {
     layout_error: Option<String>,
     layout_ticket: u64,
     pub(super) layout_mark: Option<super::super::numeric_layout::LayoutAnchor>,
+    layout_texts_open: bool,
+    layout_text_open: Vec<u16>,
+    layout_original_open: Vec<u16>,
 }
 
 impl ValueDesk {
@@ -110,6 +121,9 @@ impl ValueDesk {
             layout_error: None,
             layout_ticket: 0,
             layout_mark: None,
+            layout_texts_open: false,
+            layout_text_open: Vec::new(),
+            layout_original_open: Vec::new(),
         }
     }
 }
@@ -522,6 +536,7 @@ impl PaperWorkspace {
             let len = this.values.layouts.len();
             if len > 1 {
                 this.values.layout_index = Some(this.values.layout_index.map(|index| (index + 1) % len).unwrap_or(0));
+                this.close_layout_text_items();
             }
             cx.notify();
         })).into_any_element())
@@ -564,6 +579,7 @@ impl PaperWorkspace {
                 .when(missing_caption, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.layout.no_caption"))))
                 .children(places));
         }
+        let texts = self.layout_text_block(cx);
         let chrome = Chrome::from_app(cx);
         Some(div()
             .flex()
@@ -574,7 +590,71 @@ impl PaperWorkspace {
             .when(ocr_partial, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.layout.ocr_partial"))))
             .when(cards.is_empty(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.layout.no_pictures"))))
             .children(cards)
+            .child(texts)
             .into_any_element())
+    }
+
+    fn layout_text_block(&self, cx: &mut Context<Self>) -> AnyElement {
+        use pero_theme::{action_button, ActionKind, Chrome, SPACE_8};
+        let texts = self.values.layout_index.and_then(|index| self.values.layouts.get(index)).map(|layout| layout.texts.clone()).unwrap_or_default();
+        let count = texts.len();
+        let open = self.values.layout_texts_open;
+        let shown = self.values.layout_text_open.clone();
+        let originals = self.values.layout_original_open.clone();
+        let mut rows = Vec::new();
+        if open && texts.is_empty() {
+            rows.push(self.layout_muted(self.t("paper.numeric.layout.no_text").to_string(), cx));
+        }
+        if open {
+            for (index, text) in texts.into_iter().enumerate() {
+                let Some(index) = u16::try_from(index).ok() else { break };
+                let title = if text.label.is_empty() { format!("{}", index as usize + 1) } else { format!("{} {}", text.label, index as usize + 1) };
+                let mut body = Vec::new();
+                if shown.contains(&index) {
+                    if !text.text.is_empty() {
+                        body.push(div().whitespace_normal().child(text.text).into_any_element());
+                    }
+                    if text.places.is_empty() {
+                        body.push(self.layout_muted(self.t("paper.numeric.layout.no_anchor").to_string(), cx));
+                    } else {
+                        body.extend(self.layout_place_rows(&text.places, 1_000 + index as usize * 8, cx));
+                    }
+                    if !text.original.is_empty() {
+                        let original = text.original;
+                        let chrome = Chrome::from_app(cx);
+                        body.push(action_button(("paper-layout-original", index as usize), self.t("paper.numeric.layout.original"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.toggle_layout_original(index, cx))).into_any_element());
+                        if originals.contains(&index) {
+                            body.push(div().whitespace_normal().child(original).into_any_element());
+                        }
+                    }
+                }
+                let chrome = Chrome::from_app(cx);
+                rows.push(div().flex().flex_col().gap(chrome.geo(SPACE_8)).child(action_button(("paper-layout-text", index as usize), title, ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.toggle_layout_text(index, cx)))).children(body).into_any_element());
+            }
+        }
+        let chrome = Chrome::from_app(cx);
+        let label = format!("{} ({count})", self.t("paper.numeric.layout.text"));
+        div().flex().flex_col().gap(chrome.geo(SPACE_8)).child(action_button("paper-layout-texts", label, ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.toggle_layout_texts(cx)))).children(rows).into_any_element()
+    }
+
+    fn toggle_layout_texts(&mut self, cx: &mut Context<Self>) {
+        self.values.layout_texts_open = !self.values.layout_texts_open;
+        cx.notify();
+    }
+
+    fn toggle_layout_text(&mut self, index: u16, cx: &mut Context<Self>) {
+        toggle_mark(&mut self.values.layout_text_open, index);
+        cx.notify();
+    }
+
+    fn toggle_layout_original(&mut self, index: u16, cx: &mut Context<Self>) {
+        toggle_mark(&mut self.values.layout_original_open, index);
+        cx.notify();
+    }
+
+    fn close_layout_text_items(&mut self) {
+        self.values.layout_text_open.clear();
+        self.values.layout_original_open.clear();
     }
 
     fn layout_place_rows(&self, places: &[super::super::numeric_layout::LayoutPlace], index: usize, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -643,6 +723,8 @@ impl PaperWorkspace {
             self.values.layouts.clear();
             self.values.layout_index = None;
             self.values.layout_error = None;
+            self.values.layout_texts_open = false;
+            self.close_layout_text_items();
         }
         self.load_layout(annotation_id, cx);
     }
@@ -676,6 +758,7 @@ impl PaperWorkspace {
                         this.values.layout_status = Some(status);
                         this.values.layout_index = (!layouts.is_empty()).then_some(layouts.len() - 1);
                         this.values.layouts = layouts;
+                        this.close_layout_text_items();
                     }
                     Err(error) => this.values.layout_error = Some(this.layout_error(error)),
                 }
@@ -713,6 +796,7 @@ impl PaperWorkspace {
                             this.values.layouts.drain(0..skip);
                         }
                         this.values.layout_index = Some(this.values.layouts.len() - 1);
+                        this.close_layout_text_items();
                     }
                     Err(error) => this.values.layout_error = Some(this.layout_error(error)),
                 }
