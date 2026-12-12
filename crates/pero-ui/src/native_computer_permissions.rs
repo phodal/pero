@@ -91,6 +91,13 @@ impl Workbench {
             let result = gpui_kit::open_window(options, cx, |w, cx| {
                 w.set_window_title(text(&locale, "computer.setup"));
                 crate::native_computer_preview::configure_floating_window(w);
+                if let Some(panel) = crate::native_computer_preview::appkit_window(w) {
+                    use objc2_app_kit::NSWindowCollectionBehavior as Behavior;
+                    // Keep the drag source in the active Stage Manager set.
+                    let behavior =
+                        panel.collectionBehavior() - Behavior::Primary - Behavior::Auxiliary;
+                    panel.setCollectionBehavior(behavior | Behavior::CanJoinAllApplications);
+                }
                 let image = NSWorkspace::sharedWorkspace().iconForFile(
                     &objc2_foundation::NSString::from_str(&bundle.to_string_lossy()),
                 );
