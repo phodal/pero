@@ -59,7 +59,7 @@ mod reader_session;
 enum RecordKind { Keep, Report, Study }
 use super::model::{
     content_kind_key, cycle_status, library_retained, open_paper, paper_api_path,
-    fetched_year, paper_rows, parse_library, parse_location, parse_paper, parse_search, search_retained, shelf_count, shelf_counts, source_name, status_key, status_of,
+    fetched_year, open_link, paper_rows, parse_library, parse_location, parse_paper, parse_search, search_retained, shelf_count, shelf_counts, source_name, status_key, status_of, PaperLink,
     AppPlace, ContentKind, LibrarySnapshot, NamedRecord, PaperRecord, PaperSort, PassageHit,
     SavedSearch, Shelf, ShelfFilter, ShelfStatus, SourceName, WorkspaceTab,
 };
@@ -837,6 +837,13 @@ impl PaperWorkspace {
                         action_button("paper-read", self.t(if status == ShelfStatus::ToRead { "paper.notes.open" } else { "paper.read.continue" }), ActionKind::Primary, chrome, cx)
                             .on_click(cx.listener(move |this, _, _, cx| this.open_saved_paper(read_id.clone(), cx))),
                     )
+                    .when(paper.source != "local-pdf" && open_link(&paper.url), |row| {
+                        let url = paper.url.clone();
+                        row.child(
+                            action_button("paper-inspector-original", self.t("paper.inspector.original"), ActionKind::Ghost, chrome, cx)
+                                .on_click(cx.listener(move |_, _, _, cx| cx.emit(PaperLink { url: url.clone() }))),
+                        )
+                    })
                     .child(
                         action_button("paper-inspector-status", self.t(status_key(status)), ActionKind::Ghost, chrome, cx)
                             .on_click(cx.listener(move |this, _, _, cx| this.cycle_preview(&status_id, cx))),
