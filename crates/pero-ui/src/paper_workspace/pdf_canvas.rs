@@ -344,6 +344,13 @@ impl PaperWorkspace {
                     if event.keystroke.key == "c" && (modifiers.platform || modifiers.control) && !modifiers.shift && !modifiers.alt {
                         this.copy_pdf_selection(cx);
                     }
+                    if event.keystroke.key == "escape" && !modifiers.platform && !modifiers.control && !modifiers.shift && !modifiers.alt && !this.page_image.capture {
+                        let selected = this.reading.as_ref().is_some_and(|reading| !reading.tex_preview && reading.focus_span.is_some());
+                        if selected {
+                            this.clear_pdf_selection(cx);
+                            cx.stop_propagation();
+                        }
+                    }
                 }))
                 .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| {
                     this.page_image.focus.focus(window, cx);
