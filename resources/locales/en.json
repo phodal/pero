@@ -1428,6 +1428,8 @@
   "paper.pdf.final": "Final URL",
   "paper.pdf.retrieved": "Retrieved",
   "paper.pdf.restored": "Restored",
+  "paper.pdf.place_unsaved": "Reading position could not be saved.",
+  "paper.pdf.selection_unrestored": "Saved selection could not be restored. The PDF remains readable.",
   "paper.pdf.restore_url": "Restore URL",
   "paper.pdf.version": "Version",
   "paper.pdf.identity": "Paper identity",

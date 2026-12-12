@@ -837,7 +837,7 @@ impl PaperWorkspace {
         self.write_html_place(None, None);
     }
 
-    pub(super) fn note_html_scroll(&self) {
+    pub(super) fn note_html_scroll(&mut self) {
         if self.html.restore_scroll.is_some() || self.page_image.restore_y.is_some() {
             return;
         }
