@@ -36,7 +36,7 @@ pub(super) struct ProgramDesk {
     pub action_error: Option<String>, pub(super) read_error: Option<String>,
     pub run_id: Option<String>,
     pub session_id: Option<String>,
-    pub run_status: Option<String>,
+    pub run_status: Option<String>, pub run_error: Option<String>,
     pub list_next: Option<u32>,
     pub confirming_stop: bool,
     pub opening_claim: bool,
@@ -79,7 +79,7 @@ impl ProgramDesk {
             action_error: None, read_error: None,
             run_id: None,
             session_id: None,
-            run_status: None,
+            run_status: None, run_error: None,
             list_next: None,
             confirming_stop: false,
             opening_claim: false,
@@ -262,6 +262,7 @@ impl PaperWorkspace {
     pub(super) fn store_run(&mut self, run: Option<AgentRunView>) {
         self.programs.run_id = run.as_ref().map(|run| run.id.clone());
         self.programs.session_id = run.as_ref().map(|run| run.session_id.clone());
+        self.programs.run_error = run.as_ref().and_then(|run| (!run.error.is_empty()).then(|| run.error.clone()));
         self.programs.run_status = run.map(|run| run.status);
     }
 
@@ -669,6 +670,7 @@ impl PaperWorkspace {
             .flex_col()
             .gap(chrome.geo(SPACE_8))
             .when_some(status, |el, status| el.child(div().child(status)))
+            .when_some(self.programs.run_error.clone(), |el, error| el.child(feedback("paper-program-run-error", error, "", pero_theme::FeedbackKind::Error, chrome)))
             .when_some(idle, |el, idle| el.child(div().whitespace_normal().child(idle)))
             .when_some(notice, |el, notice| el.child(notice))
             .when(self.programs.run_confirmed && self.programs.run_status.is_none() && !expired && detail.stop_reason.is_empty() && self.programs.agent_ready && self.programs.workspace.is_some(), |el| {

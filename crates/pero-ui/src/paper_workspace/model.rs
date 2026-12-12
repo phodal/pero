@@ -4449,6 +4449,7 @@ pub(crate) struct AgentRunView {
     pub id: String,
     pub session_id: String,
     pub status: String,
+    pub error: String,
 }
 
 pub(crate) fn run_status_key(status: &str) -> Option<&'static str> {
@@ -4481,7 +4482,8 @@ pub(crate) fn parse_agent_run(value: &Value) -> Option<AgentRunView> {
     let id = value.get("id").and_then(Value::as_str).filter(|id| !id.is_empty() && id.len() <= 200)?;
     let session_id = value.get("sessionId").and_then(Value::as_str).filter(|id| !id.is_empty()).unwrap_or(id);
     let status = value.get("status").and_then(Value::as_str).filter(|status| !status.is_empty()).unwrap_or("running");
-    Some(AgentRunView { id: id.to_string(), session_id: session_id.to_string(), status: status.to_string() })
+    let error: String = value.get("error").and_then(Value::as_str).unwrap_or("").trim().chars().take(2000).collect();
+    Some(AgentRunView { id: id.to_string(), session_id: session_id.to_string(), status: status.to_string(), error })
 }
 
 pub(crate) fn parse_agent_lookup(value: &Value) -> Result<Option<AgentRunView>, String> {
@@ -6300,6 +6302,9 @@ mod tests {
         assert_eq!(agent_open_operation("app:paper-agent:abc")["operation"], "open");
         let running = parse_agent_run(&json!({"id": "app:paper:1", "sessionId": "app:paper:1", "status": "running"})).unwrap();
         assert!(run_active(&running.status));
+        assert!(running.error.is_empty());
+        let failed = parse_agent_run(&json!({"id": "app:paper:1", "sessionId": "app:paper:1", "status": "failed", "error": " The model stopped "})).unwrap();
+        assert_eq!(failed.error, "The model stopped");
         assert_eq!(program_watch_wait(0).as_millis(), 2_000);
         assert_eq!(program_watch_wait(1).as_millis(), 4_000);
         assert_eq!(program_watch_wait(4).as_millis(), 30_000);
