@@ -3698,6 +3698,18 @@ fn arxiv_work(work: &str) -> bool {
         && number.bytes().all(|byte| byte.is_ascii_digit())
 }
 
+pub(crate) fn repeated_pdf_url(resources: &[ImportResource], members: &[String], resource: &ImportResource) -> Option<String> {
+    if resource.kind != "pdf_candidate" {
+        return None;
+    }
+    let count = members.iter().filter(|id| resources.iter().any(|item| item.id == **id && item.kind == "pdf_candidate")).count();
+    if count < 2 {
+        return None;
+    }
+    let url = if open_link(&resource.fact.original_url) { &resource.fact.original_url } else { &resource.url };
+    open_link(url).then(|| url.to_string())
+}
+
 pub(crate) fn source_needs_version(resource: &ImportResource) -> bool {
     resource.kind == "source_archive" && !url_path_zip(&resource.url) && !resource.work.is_empty() && resource.revision.is_empty()
 }
@@ -5297,6 +5309,14 @@ mod tests {
         assert_eq!(draft.resources[0].assets[0].size, Some(12));
         assert_eq!(draft.resources[0].assets[0].license, "MIT");
         assert!(draft.resources[0].assets[1].size.is_none() && draft.resources[0].assets[1].license.is_empty());
+        assert!(repeated_pdf_url(&draft.resources, &[pdf.clone()], &draft.resources[1]).is_none());
+        let pair = parse_import_draft(json!({"id": paper, "seedUrl": "https://arxiv.org/abs/1", "status": "ready", "resources": [
+            {"id": pdf, "kind": "pdf_candidate", "title": "A", "url": "https://arxiv.org/pdf/1", "originalUrl": "https://arxiv.org/pdf/1", "revision": "v1", "workIdentity": "arxiv:1"},
+            {"id": "8".repeat(64), "kind": "pdf_candidate", "title": "B", "url": "https://arxiv.org/pdf/2", "originalUrl": "http://example.invalid/2", "revision": "v1", "workIdentity": "arxiv:1"}
+        ]}).to_string().as_bytes()).unwrap();
+        let members = vec![pdf.clone(), "8".repeat(64)];
+        assert_eq!(repeated_pdf_url(&pair.resources, &members, &pair.resources[0]).as_deref(), Some("https://arxiv.org/pdf/1"));
+        assert_eq!(repeated_pdf_url(&pair.resources, &members, &pair.resources[1]).as_deref(), Some("https://arxiv.org/pdf/2"));
         assert!(source_needs_version(&draft.resources[4]));
         assert!(!source_needs_version(&draft.resources[2]) && !source_needs_version(&draft.resources[3]));
         let none: &[String] = &[];

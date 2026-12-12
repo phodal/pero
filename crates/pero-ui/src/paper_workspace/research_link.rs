@@ -1,7 +1,7 @@
 //! Inspect one public research URL and save the references it names.
 use super::super::import_groups::{group_import_resources, selected_group_count, ImportGroup};
 use super::super::model::{
-    asset_size, committed_bundle_id, parse_import_draft, parse_saved_inspections, research_commit_request, research_draft_request, research_inspect_request, research_refresh_request, source_needs_version, ImportDraftView, ImportResource, ImportStatus, SavedInspection,
+    asset_size, committed_bundle_id, parse_import_draft, parse_saved_inspections, repeated_pdf_url, research_commit_request, research_draft_request, research_inspect_request, research_refresh_request, source_needs_version, ImportDraftView, ImportResource, ImportStatus, SavedInspection,
 };
 use super::PaperWorkspace;
 use gpui_kit::{component::{input::{Input, InputState}, *}, prelude::*, SharedString, *};
@@ -457,7 +457,11 @@ impl PaperWorkspace {
                 let pdf_id = resource.id.clone();
                 let on = self.link.pdfs.iter().any(|saved| saved == &resource.id);
                 let allowed = chosen(&resource.id);
-                action_button(SharedString::from(format!("paper-link-pdf-{}", resource.id)), self.t("paper.import.link_pdf"), if on { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx)
+                let label = match repeated_pdf_url(resources, &group.member_ids, resource) {
+                    Some(url) => format!("{} · {url}", self.t("paper.import.link_pdf")),
+                    None => self.t("paper.import.link_pdf").to_string(),
+                };
+                action_button(SharedString::from(format!("paper-link-pdf-{}", resource.id)), label, if on { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx)
                     .disabled(saving || !allowed)
                     .self_start()
                     .on_click(cx.listener(move |this, _, _, cx| {
