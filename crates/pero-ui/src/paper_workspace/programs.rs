@@ -868,6 +868,10 @@ impl PaperWorkspace {
     }
 
     fn program_rounds(&self, detail: &ProgramDetail, cx: &mut Context<Self>) -> AnyElement {
+        if detail.committed.is_empty() {
+            let chrome = Chrome::from_app(cx);
+            return empty_state(self.t("paper.program.no_rounds"), Some(self.t("paper.program.no_rounds_hint").into()), chrome).into_any_element();
+        }
         let rounds = detail.committed.iter().enumerate().map(|(index, round)| {
             let sources = round.claims.iter().enumerate().filter_map(|(claim_index, claim)| self.program_claim_button(index, claim_index, claim, cx)).collect::<Vec<_>>();
             (round.number, round.new_evidence, self.program_round_text(round), sources)

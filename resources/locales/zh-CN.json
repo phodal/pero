@@ -1961,6 +1961,8 @@
   "paper.program.candidates": "候选论文",
   "paper.program.no_candidates": "尚无候选论文",
   "paper.program.no_candidates_hint": "研究开始检索后，候选论文及筛选依据会出现在这里。",
+  "paper.program.no_rounds": "尚未形成报告",
+  "paper.program.no_rounds_hint": "研究会按轮保存报告。运行中的步骤可以在会话中查看。",
   "paper.program.decision.include": "纳入",
   "paper.program.decision.exclude": "排除",
   "paper.program.decision.pending": "待筛选",

@@ -1961,6 +1961,8 @@
   "paper.program.candidates": "Candidate papers",
   "paper.program.no_candidates": "No candidates yet",
   "paper.program.no_candidates_hint": "Candidate papers and screening reasons will appear after searching begins.",
+  "paper.program.no_rounds": "No report yet",
+  "paper.program.no_rounds_hint": "Reports are saved after each round. Follow ongoing steps in the conversation.",
   "paper.program.decision.include": "Included",
   "paper.program.decision.exclude": "Excluded",
   "paper.program.decision.pending": "Pending",
