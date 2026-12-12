@@ -7,6 +7,7 @@ unsafe extern "C" {
     fn pero_capture_window(
         window: u32,
         max_pixels: u32,
+        omit_left: f64,
         width: *mut u32,
         height: *mut u32,
         content_x: *mut u32,
@@ -45,8 +46,11 @@ pub struct WindowImage {
     pub content_width: u32,
     pub content_height: u32,
 }
-pub fn window(window: u32) -> Option<WindowImage> {
+pub fn window(window: u32, omit_left: f64) -> Option<WindowImage> {
     if !unsafe { pero_modern_capture() } {
+        if omit_left > 0. {
+            return None;
+        }
         let (jpeg, width, height) =
             point_computer_macos::ffi::capture_window_jpeg(window, 1600, 0.8);
         return letterbox(jpeg, width, height);
@@ -57,6 +61,7 @@ pub fn window(window: u32) -> Option<WindowImage> {
         pero_capture_window(
             window,
             1600,
+            omit_left,
             &mut width,
             &mut height,
             &mut content_x,
@@ -172,4 +177,85 @@ fn take_data(data: *mut c_void) -> Option<Vec<u8>> {
         .then(|| unsafe { std::slice::from_raw_parts(bytes, length as usize) }.to_vec());
     unsafe { CFRelease(data) };
     copy
+}
+
+// Pixel bounds use the same letterboxed content as Snapshot::canvas_point.
+#[repr(C)]
+struct Badge {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    id: u64,
+}
+
+pub fn numbered(
+    snapshot: &crate::observation::Snapshot,
+    elements: &[pero_contracts::computer_use::ComputerElement],
+    jpeg: &[u8],
+) -> Option<Vec<u8>> {
+    unsafe extern "C" {
+        fn pero_numbered_jpeg(
+            bytes: *const u8,
+            len: usize,
+            marks: *const Badge,
+            count: usize,
+        ) -> *mut c_void;
+    }
+    let window = snapshot.bounds.as_ref()?;
+    let sx = f64::from(snapshot.content_width) / window.w;
+    let sy = f64::from(snapshot.content_height) / window.h;
+    let ids = elements
+        .iter()
+        .map(|e| e.id.as_str())
+        .collect::<std::collections::HashSet<_>>();
+    let marks: Vec<_> = snapshot
+        .controls
+        .iter()
+        .filter_map(|control| {
+            let node = &control.public;
+            let f = control.frame.as_ref()?;
+            if !ids.contains(node.id.as_str())
+                || node.actions.is_empty()
+                || matches!(
+                    node.role.as_str(),
+                    "AXWindow"
+                        | "AXToolbar"
+                        | "AXScrollArea"
+                        | "AXScrollBar"
+                        | "AXSplitter"
+                        | "AXOutline"
+                        | "AXTabGroup"
+                        | "AXRadioGroup"
+                        | "AXImage"
+                )
+                || (node.semantic_actions.is_empty()
+                    && node.label.is_empty()
+                    && node.value.as_deref().unwrap_or_default().is_empty()
+                    && !node.state.as_ref().is_some_and(|s| s.value_settable))
+            {
+                return None;
+            }
+            let left = (f.x - window.x).max(0.);
+            let top = (f.y - window.y).max(0.);
+            let width = ((f.x - window.x + f.w).min(window.w) - left) * sx;
+            let height = ((f.y - window.y + f.h).min(window.h) - top) * sy;
+            // Avoid hiding a dense grid of tiny text (e.g. a miniature month).
+            if (node.role == "AXStaticText" && width < 54.)
+                || width < 12.
+                || height < 10.
+                || width * height > 0.35 * window.w * window.h * sx * sy
+            {
+                return None;
+            }
+            Some(Badge {
+                x: f64::from(snapshot.content_x) + left * sx,
+                y: f64::from(snapshot.content_y) + top * sy,
+                width,
+                height,
+                id: node.id.as_str().parse().ok()?,
+            })
+        })
+        .collect();
+    take_data(unsafe { pero_numbered_jpeg(jpeg.as_ptr(), jpeg.len(), marks.as_ptr(), marks.len()) })
 }

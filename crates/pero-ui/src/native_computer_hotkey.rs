@@ -27,6 +27,16 @@ const STOP: HotKeyId = HotKeyId {
     signature: u32::from_be_bytes(*b"Pero"),
     id: 1,
 };
+const PICK: HotKeyId = HotKeyId {
+    signature: STOP.signature,
+    id: 3,
+};
+pub(super) enum Gesture {
+    Appshot(i32),
+    Pick(i32),
+    Frozen(i32),
+    Composer,
+}
 const APPSHOT: HotKeyId = HotKeyId {
     signature: STOP.signature,
     id: 2,
@@ -88,13 +98,17 @@ extern "C" fn handle(_: EventRef, event: EventRef, context: EventRef) -> i32 {
         if let Err(error) = crate::native::computer_control(ComputerControl::Stop {}) {
             eprintln!("Computer Use emergency stop: {error}");
         }
-    } else if id == APPSHOT {
+    } else if id == APPSHOT || id == PICK {
         if let Some(app) = NSWorkspace::sharedWorkspace().frontmostApplication() {
             let pid = app.processIdentifier();
             if pid > 0 && pid != std::process::id() as i32 {
                 // The handler is removed before the registration's sender is dropped.
-                let sender = unsafe { &*context.cast::<Sender<i32>>() };
-                let _ = sender.try_send(pid);
+                let sender = unsafe { &*context.cast::<Sender<Gesture>>() };
+                let _ = sender.try_send(if id == PICK {
+                    Gesture::Pick(pid)
+                } else {
+                    Gesture::Appshot(pid)
+                });
             }
         }
     } else {
@@ -103,11 +117,28 @@ extern "C" fn handle(_: EventRef, event: EventRef, context: EventRef) -> i32 {
     0
 }
 
+unsafe extern "C" {
+    fn pero_pick_tray(sender: EventRef, action: extern "C" fn(EventRef, bool),
+        pick: *const std::ffi::c_char, freeze: *const std::ffi::c_char);
+    fn pero_pick_tray_remove();
+}
+extern "C" fn tray_pick(context: EventRef, freeze: bool) {
+    let sender = unsafe { &*context.cast::<Sender<Gesture>>() };
+    let pid = NSWorkspace::sharedWorkspace().frontmostApplication().map(|a| a.processIdentifier());
+    let gesture = match pid {
+        Some(pid) if pid != std::process::id() as i32 => {
+            if freeze { Gesture::Frozen(pid) } else { Gesture::Pick(pid) }
+        }
+        _ => Gesture::Composer,
+    };
+    let _ = sender.try_send(gesture);
+}
 pub(super) struct ComputerHotKeys {
     handler: EventRef,
     stop: EventRef,
     appshot: EventRef,
-    sender: Box<Sender<i32>>,
+    pick: EventRef,
+    sender: Box<Sender<Gesture>>,
 }
 
 impl ComputerHotKeys {
@@ -116,11 +147,12 @@ impl ComputerHotKeys {
         !self.appshot.is_null()
     }
 
-    pub(super) fn register(sender: Sender<i32>) -> anyhow::Result<Self> {
+    pub(super) fn register(sender: Sender<Gesture>, locale: &str) -> anyhow::Result<Self> {
         let mut registration = Self {
             handler: ptr::null_mut(),
             stop: ptr::null_mut(),
             appshot: ptr::null_mut(),
+            pick: ptr::null_mut(),
             sender: Box::new(sender),
         };
         let event = EventType {
@@ -163,7 +195,22 @@ impl ComputerHotKeys {
             if result != 0 {
                 eprintln!("Could not register Appshot Control+Shift+Command+7 ({result})");
             }
+            let result = RegisterEventHotKey(
+                28,
+                (1 << 8) | (1 << 9) | (1 << 12),
+                PICK,
+                target,
+                0,
+                &mut registration.pick,
+            );
+            if result != 0 {
+                eprintln!("Could not register Control+Shift+Command+8 ({result})");
+            }
         }
+        let label = |key| std::ffi::CString::new(pero_contracts::i18n::text(locale, key));
+        let pick = label("composer.pick_screen")?;
+        let frozen = label("computer.pick_frozen")?;
+        unsafe { pero_pick_tray((&raw mut *registration.sender).cast(), tray_pick, pick.as_ptr(), frozen.as_ptr()); }
         Ok(registration)
     }
 }
@@ -176,13 +223,21 @@ pub(super) fn attach(
     view: Entity<Workbench>,
     window: AnyWindowHandle,
     owner: Arc<NativeConnectors>,
-    captures: Receiver<i32>,
+    sender: Sender<Gesture>,
+    captures: Receiver<Gesture>,
     cx: &mut App,
 ) {
+    let chat = view.read(cx).chat.clone();
+    chat.update(cx, |panel, _| panel.screen_pick_available = true);
+    cx.subscribe(&chat, move |_, _: &pero_chat_ui::PickScreen, _| {
+        let _ = sender.try_send(Gesture::Composer);
+    })
+    .detach();
     let view = view.downgrade();
     cx.spawn(async move |cx| {
-        while let Ok(pid) = captures.recv().await {
-            let Ok(Some((selected, target))) = window.update(cx, |_, _, cx| {
+        while let Ok(gesture) = captures.recv().await {
+            let pick = !matches!(gesture, Gesture::Appshot(_));
+            let Ok(Some((selected, target, workspace, locale))) = window.update(cx, |_, _, cx| {
                 let view = view.upgrade()?;
                 let panel = view.read(cx).chat.read(cx);
                 let active = active_chat(panel);
@@ -195,16 +250,82 @@ pub(super) fn attach(
                             && chat.state != SessionState::Closed
                     })
                     .map(|chat| chat.id.clone());
-                Some((selected, target))
+                Some((selected, target, panel.workspace.clone(),view.read(cx).locale.clone()))
             }) else {
                 break;
             };
+            let pid = match gesture {
+                Gesture::Pick(pid) | Gesture::Frozen(pid) | Gesture::Appshot(pid) => pid,
+                Gesture::Composer => {
+                    // Appshot checks the actual foreground window. Wait for macOS
+                    // to hand focus back to the previous application.
+                    cx.update(|cx| cx.hide());
+                    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+                    loop {
+                        if let Some(app) = NSWorkspace::sharedWorkspace().frontmostApplication() {
+                            let pid = app.processIdentifier();
+                            if pid > 0 && pid != std::process::id() as i32 {
+                                break pid;
+                            }
+                        }
+                        if std::time::Instant::now() >= deadline {
+                            break 0;
+                        }
+                        cx.background_executor()
+                            .timer(std::time::Duration::from_millis(20))
+                            .await;
+                    }
+                }
+            };
+            #[cfg(feature = "native-probe")]
+            if matches!(gesture, Gesture::Composer)
+                && std::env::var("PERO_NATIVE_PICK_PROBE").as_deref() == Ok("composer")
+            {
+                let receipt = std::path::PathBuf::from(std::env::args().nth(2).unwrap());
+                if std::fs::read_to_string(receipt.with_extension("capture"))
+                    .ok()
+                    .as_deref()
+                    != Some(&pid.to_string())
+                {
+                    let _ =
+                        std::fs::write(receipt.with_extension("miss"), "unexpected foreground app");
+                    continue;
+                }
+            }
+            let live = pick && !matches!(gesture, Gesture::Frozen(_));
+            #[cfg(feature="native-probe")]
+            let live = live && (std::env::args().nth(3).as_deref()!=Some("appshot") ||
+                matches!(std::env::var("PERO_NATIVE_PICK_PROBE").as_deref(),Ok("live"|"desktop")));
+            let (selection,pinned) = if live {
+                match crate::native_live_pick::choose(&owner, &locale, cx).await {
+                    Ok(Some((s,pinned))) => (Some(s),pinned),
+                    result => {
+                        if matches!(gesture, Gesture::Composer) || result.is_err() {
+                            let _ = window.update(cx, |_, w, cx| {
+                                cx.activate(true);
+                                w.activate_window();
+                                if let Err(error) = result {
+                                    #[cfg(feature="native-probe")]
+                                    eprintln!("Pick inspection: {error}");
+                                    w.push_notification(Notification::error(error.to_string()),cx);
+                                }
+                            });
+                        }
+                        continue;
+                    }
+                }
+            } else { (None,vec![]) };
+            let pid = selection.map_or(pid, |s| s.hit.pid);
             let owner = owner.clone();
             let shot = cx
                 .background_executor()
                 .spawn(async move {
+                    anyhow::ensure!(pid > 0, "No external application is active");
                     let reply = owner
-                        .request(serde_json::json!({"operation":"appshot","foreground_pid":pid}))?;
+                        .request(match selection {
+                            Some(s) => serde_json::json!({"operation":"capture_pick","hit":s.hit}),
+                            None => serde_json::json!({"operation":"appshot","foreground_pid":pid}),
+                        })?;
                     if let Some(message) = reply["message"].as_str() {
                         anyhow::bail!("{message}");
                     }
@@ -219,17 +340,46 @@ pub(super) fn attach(
                 view.update(cx, |root, cx| {
                     let current = active_chat(root.chat.read(cx)).map(|chat| chat.id.as_str());
                     let same_chat = current == selected.as_deref();
-                    if same_chat {
+                    if (!pick && same_chat)
+                        || shot.is_err()
+                        || (pick && (!same_chat || root.chat.read(cx).workspace != workspace))
+                    {
                         cx.activate(true);
                         window.activate_window();
                     }
                     let shot = match shot {
                         Ok(shot) => shot,
                         Err(error) => {
+                            #[cfg(feature="native-probe")]
+                            eprintln!("Pick capture: {error}");
                             window.push_notification(Notification::error(error.to_string()), cx);
                             return;
                         }
                     };
+                    if pick {
+                        if !same_chat || root.chat.read(cx).workspace != workspace {
+                            window.push_notification(
+                                Notification::error(
+                                    root.t("computer.appshot_conversation_changed"),
+                                ),
+                                cx,
+                            );
+                            return;
+                        }
+                        crate::native_screen_picker::open(
+                            cx.entity().downgrade(),
+                            root.chat.clone(),
+                            root.locale.clone(),
+                            pid,
+                            shot,
+                            selection,
+                            pinned,
+                            target,
+                            window,
+                            cx,
+                        );
+                        return;
+                    }
                     let index = if let Some(target) = target {
                         root.chat
                             .read(cx)
@@ -281,7 +431,7 @@ pub(super) fn attach(
 pub(super) fn probe(
     view: Entity<Workbench>,
     window: AnyWindowHandle,
-    sender: Sender<i32>,
+    sender: Sender<Gesture>,
     receipt: std::path::PathBuf,
     physical: bool,
     cx: &mut App,
@@ -294,21 +444,35 @@ pub(super) fn probe(
             let workspace = std::env::var("PERO_NATIVE_APPSHOT_WORKSPACE")?;
             let deadline = Instant::now() + Duration::from_secs(if physical { 300 } else { 30 });
             let mut thread = None;
+            let mut started = false;
             let mut ready = false;
             let mut captured = false;
             let mut last = String::new();
+            let mut menu = false;
+            let mode = std::env::var("PERO_NATIVE_PICK_PROBE").ok();
             while Instant::now() < deadline {
                 let state = window.update(cx, |_, window, cx| view.update(cx, |root, cx| {
-                    if thread.is_none() && root.chat.read(cx).connected
+                    if !started && root.chat.read(cx).connected
                         && root.chat.read(cx).agents.iter().any(|agent| agent.id == "appshot-fixture" && agent.available)
                     {
                         root.chat.update(cx, |chat, _| chat.workspace = workspace.clone());
                         root.new_chat(cx);
-                        thread = active_chat(root.chat.read(cx)).map(|chat| chat.id.clone());
+                        window.activate_window();
+                        started = true;
+                        cx.notify();
                     }
-                    let draft = active_chat(root.chat.read(cx))
-                        .is_some_and(|chat| chat.capabilities.images && Some(&chat.id) == thread.as_ref());
-                    if draft && !ready {
+                    // Bind the test to the ready conversation, after session preparation.
+                    if started && !ready && let Some(chat) = active_chat(root.chat.read(cx))
+                        && chat.capabilities.images {
+                        // Startup can restore navigation after the session becomes ready.
+                        // Render the destination before seeding text or probing its + button.
+                        if mode.as_deref()==Some("composer") && root.chat.read(cx).snapshot(cx)["composerBounds"]["context"].is_null() {
+                            let index = root.chat.read(cx).active_chat;
+                            root.focus_chat(index, ConversationTab::Chat, cx);
+                            window.refresh();
+                            return Ok(None);
+                        }
+                        thread = Some(chat.id.clone());
                         root.chat.update(cx, |panel, cx| {
                             panel.composer.update(cx, |input, cx| input.set_value(DRAFT, window, cx));
                         });
@@ -317,10 +481,23 @@ pub(super) fn probe(
                     }
                     let panel = root.chat.read(cx);
                     let Some(chat) = active_chat(panel) else { return Ok(None) };
+                    if matches!(mode.as_deref(), Some("send" | "arrow" | "live")) {
+                        if let Some(reply) = chat.messages.iter().find(|m| m.role=="assistant" && m.text.contains(if mode.as_deref()==Some("live") { "问" } else { "what" })) {
+                            anyhow::ensure!(panel.composer.read(cx).value().contains(DRAFT), "Picker cleared the original draft");
+                            return Ok(Some(serde_json::json!({"passed":true,"reply":reply.text})));
+                        }
+                        if let Some(error) = &chat.error { anyhow::bail!("{error}"); }
+                        return Ok(None);
+                    }
                     anyhow::ensure!(chat.messages.is_empty(), "Appshot submitted its draft");
                     last = format!("images: {}, attachments: {}, original draft: {}",
                         chat.capabilities.images, panel.attachments.len(), panel.composer.read(cx).value().contains(DRAFT));
                     if chat.capabilities.images && panel.composer.read(cx).value().contains(DRAFT) {
+                        if mode.as_deref() == Some("cancel")
+                            && receipt.with_extension("closed").exists() {
+                            anyhow::ensure!(Some(&chat.id) == thread.as_ref(), "Cancel changed conversation");
+                            return Ok(Some(serde_json::json!({"passed":true,"draft":panel.composer.read(cx).value().to_string(),"attachments":panel.attachments.len()})));
+                        }
                         if panel.attachments.len() >= 2 {
                             anyhow::ensure!(Some(&chat.id) == thread.as_ref(), "Appshot changed the draft conversation");
                             let image = panel.attachments.iter().find_map(|reference| match &reference.content {
@@ -340,8 +517,39 @@ pub(super) fn probe(
                 }))??;
                 if let Some(state) = state { return Ok(state); }
                 if ready && !physical && !captured && let Ok(pid) = std::fs::read_to_string(receipt.with_extension("capture")) {
-                    sender.try_send(pid.trim().parse()?)?;
-                    captured = true;
+                    let pid = pid.trim().parse()?;
+                    if mode.as_deref()==Some("composer") {
+                        anyhow::ensure!(!receipt.with_extension("miss").exists(),"macOS did not restore the fixture");
+                        if !menu {
+                            use gpui_kit::{MouseButton,MouseDownEvent,MouseUpEvent,PlatformInput,px,point};
+                            menu = window.update(cx,|_,w,cx|{
+                                cx.activate(true);
+                                w.activate_window();
+                                let bounds=&view.read(cx).chat.read(cx).snapshot(cx)["composerBounds"]["context"];
+                                let Some(x) = bounds["x"].as_f64() else { return false };
+                                let position = point(px(x as f32 + 10.), px(bounds["y"].as_f64().unwrap() as f32 + 10.));
+                                w.dispatch_event(PlatformInput::MouseDown(MouseDownEvent{button:MouseButton::Left,position,click_count:1,..Default::default()}),cx);
+                                w.dispatch_event(PlatformInput::MouseUp(MouseUpEvent{button:MouseButton::Left,position,click_count:1,..Default::default()}),cx);
+                                true
+                            })?;
+                        }else if NSWorkspace::sharedWorkspace().frontmostApplication().is_some_and(|a|a.processIdentifier()==std::process::id() as i32){
+                            window.update(cx,|_,w,cx|{
+                                let chat=view.read(cx).chat.clone();
+                                let panel=chat.read(cx);
+                                let index=panel.composer_picker_items().iter().position(|i|i.label==panel.t("composer.pick_screen")).ok_or_else(||anyhow::anyhow!("Pick from screen missing in Composer +"))?;
+                                chat.update(cx,|panel,cx|panel.select_composer_candidate(index,w,cx));
+                                Ok::<_,anyhow::Error>(())
+                            })??;
+                            captured=true;
+                        }
+                    }else{
+                        sender.try_send(if mode.is_some() {
+                            Gesture::Pick(pid)
+                        } else {
+                            Gesture::Appshot(pid)
+                        })?;
+                        captured = true;
+                    }
                 }
                 cx.background_executor().timer(Duration::from_millis(50)).await;
             }
@@ -356,7 +564,8 @@ pub(super) fn probe(
 impl Drop for ComputerHotKeys {
     fn drop(&mut self) {
         unsafe {
-            for hotkey in [self.stop, self.appshot] {
+            pero_pick_tray_remove();
+            for hotkey in [self.stop, self.appshot, self.pick] {
                 if !hotkey.is_null() {
                     UnregisterEventHotKey(hotkey);
                 }

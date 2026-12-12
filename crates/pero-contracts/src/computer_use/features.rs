@@ -141,6 +141,8 @@ computer_millis!(ComputerHoldMs, 1, 10000, "A hold lasts 1–10000 ms");
 pub struct ComputerObserveOptions {
     #[serde(default = "want_image")]
     pub want_image: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub annotated: bool,
     #[serde(default = "node_budget")]
     pub max_nodes: ComputerNodeBudget,
     #[serde(default = "depth_budget")]
@@ -167,6 +169,7 @@ impl Default for ComputerObserveOptions {
     fn default() -> Self {
         Self {
             want_image: true,
+            annotated: false,
             max_nodes: node_budget(),
             max_depth: depth_budget(),
             root: None,

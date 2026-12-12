@@ -235,13 +235,20 @@ pub fn run() -> anyhow::Result<()> {
         serde_json::from_slice(&std::fs::read(root.join("products/pero.json"))?)?;
     #[cfg(target_os = "macos")]
     COMPUTER_APP.with(|slot| *slot.borrow_mut() = Some(distribution.computer.clone()));
+    #[cfg(feature = "native-probe")]
+    let probe_helper = (!packaged && app_probe && std::env::var_os("PERO_NATIVE_PICK_PROBE").is_some())
+        .then(|| root.join("target/debug/pero-computer"));
+    #[cfg(feature = "native-probe")]
+    let helper = probe_helper.as_ref().unwrap_or(&distribution.computer);
+    #[cfg(not(feature = "native-probe"))]
+    let helper = &distribution.computer;
     let (connector_owner, connector_environment) =
         match crate::native_connectors::NativeConnectors::start(
             &root,
             &data,
             &executable,
             node.as_deref(),
-            &distribution.computer,
+            helper,
             distribution.repl_python.as_deref(),
         ) {
             Ok((owner, environment)) => (Some(owner), environment),
@@ -536,7 +543,7 @@ pub fn run() -> anyhow::Result<()> {
     let computer_view_owner = connector_owner.clone();
     #[cfg(target_os = "macos")]
     let _computer_hotkeys = connector_owner.as_ref().filter(|_| physical_appshot_probe || (!app_probe && !verifying_installation))
-        .and_then(|_| match crate::native_computer_hotkey::ComputerHotKeys::register(appshot_tx) {
+        .and_then(|_| match crate::native_computer_hotkey::ComputerHotKeys::register(appshot_tx.clone(), &locale) {
             Ok(hotkey) => Some(hotkey),
             Err(error) => { eprintln!("Computer Use: {error:#}"); None }
         });
@@ -601,7 +608,7 @@ pub fn run() -> anyhow::Result<()> {
         #[cfg(target_os = "macos")]
         if let Some(owner) = computer_view_owner {
             view.read(cx).computer_preview.clone().update(cx, |preview, _| preview.connect(&owner));
-            crate::native_computer_hotkey::attach(view.clone(), window, owner, appshot_rx, cx);
+            crate::native_computer_hotkey::attach(view.clone(), window, owner, appshot_tx, appshot_rx, cx);
         }
         #[cfg(feature="native-probe")]
         if app_probe {
@@ -944,6 +951,8 @@ const BUNDLE_PLIST: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>NSMicrophoneUsageDescription</key><string>When you click the microphone, Pero listens for your question until you stop dictation.</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>Pero transcribes your question on this Mac for review before sending.</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>CFBundleURLTypes</key><array><dict>
 <key>CFBundleURLName</key><string>Pero Desktop</string>

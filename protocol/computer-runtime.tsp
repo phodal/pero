@@ -20,6 +20,8 @@ model ComputerSubtree {
 }
 model ComputerObserveOptions {
   want_image?: boolean;
+  /** Draw visible accessibility IDs on the macOS image. */
+  annotated?: boolean;
   @minValue(1) @maxValue(4096) max_nodes?: uint16;
   @minValue(1) @maxValue(64) max_depth?: uint16;
   root?: ComputerSubtree | null;
@@ -32,15 +34,26 @@ model ComputerObserveOptions {
   ...ComputerClosed;
 }
 model ComputerObserveRequest { operation: "observe"; target: ComputerTargetRef; options?: ComputerObserveOptions; ...ComputerClosed; }
-model ComputerScreenshotRequest { operation: "screenshot"; target: ComputerTargetRef; recognize_text?: boolean; ...ComputerClosed; }
+model ComputerScreenshotRequest { operation: "screenshot"; target: ComputerTargetRef; recognize_text?: boolean; annotated?: boolean; ...ComputerClosed; }
 model ComputerReadOcrRequest { operation: "read_ocr"; screenshot_id: ComputerRef; ...ComputerClosed; }
 model ComputerActRequest { operation: "act"; action: ComputerAction; ...ComputerClosed; }
 model ComputerStopRequest { operation: "stop"; ...ComputerClosed; }
 model ComputerReceiptRequest { operation: "receipt"; request_id: ComputerRef; ...ComputerClosed; }
 @oneOf union ComputerRequest { ComputerStatusRequest, ComputerTargetsRequest, ComputerOpenRequest, ComputerObserveRequest, ComputerScreenshotRequest, ComputerReadOcrRequest, ComputerActRequest, ComputerStopRequest, ComputerReceiptRequest }
 model ComputerAppshotRequest { operation: "appshot"; @minValue(1) foreground_pid: int32; ...ComputerClosed; }
+/** Desktop-only pointer inspection. No screenshot or input authority. */
+model PickHit {
+  pid: int32;
+  window_id: uint32;
+  window: float64[];
+  point: float64[];
+  rect?: float64[];
+  ...ComputerClosed;
+}
+model InspectPickRequest { operation: "inspect_pick"; point: float64[]; ...ComputerClosed; }
+model CapturePickRequest { operation: "capture_pick"; hit: PickHit; ...ComputerClosed; }
 model ComputerPreviewRequest { operation: "preview_frame"; target: ComputerTargetRef; ...ComputerClosed; }
-@oneOf union ComputerWorkerOperation { ComputerRequest, ComputerAppshotRequest, ComputerPreviewRequest }
+@oneOf union ComputerWorkerOperation { ComputerRequest, ComputerAppshotRequest, ComputerPreviewRequest, InspectPickRequest, CapturePickRequest }
 /** Private Desktop-to-worker envelope. The model only sees ComputerRequest. */
 model ComputerWorkerRequest {
   id: ComputerRef;
@@ -90,7 +103,19 @@ model ComputerOcrResponse {
 model ComputerReceiptResponse { kind: "receipt"; receipt: ComputerActionReceipt; ...ComputerClosed; }
 model ComputerStoppedResponse { kind: "stopped"; ...ComputerClosed; }
 @oneOf union ComputerResponse { ComputerStatusResponse, ComputerTargetsResponse, ComputerOpenedResponse, ComputerObservationResponse, ComputerOcrResponse, ComputerReceiptResponse, ComputerStoppedResponse }
+model PickRegion {
+  rect: float64[];
+  label: string;
+  ...ComputerClosed;
+}
+model PickSurface {
+  window: float64[];
+  content: uint32[];
+  regions: PickRegion[];
+  ...ComputerClosed;
+}
 model ComputerAppshotResponse {
+  surface?: PickSurface;
   kind: "appshot";
   id: ComputerRef;
   title: string;
@@ -98,8 +123,9 @@ model ComputerAppshotResponse {
   @maxLength(6000) text: string;
   ...ComputerClosed;
 }
+model InspectPickResponse { kind: "pick_hit"; hit: PickHit | null; ...ComputerClosed; }
 model ComputerPreviewResponse { kind: "preview_frame"; image: ComputerImageContent | null; ...ComputerClosed; }
-@oneOf union ComputerWorkerValue { ComputerResponse, ComputerAppshotResponse, ComputerPreviewResponse }
+@oneOf union ComputerWorkerValue { ComputerResponse, ComputerAppshotResponse, ComputerPreviewResponse, InspectPickResponse }
 model ComputerWorkerSuccess { id: ComputerRef; value: ComputerWorkerValue; ...ComputerClosed; }
 model ComputerWorkerFailure { id: ComputerRef; error: ComputerError; ...ComputerClosed; }
 @oneOf union ComputerWorkerResponse { ComputerWorkerSuccess, ComputerWorkerFailure }

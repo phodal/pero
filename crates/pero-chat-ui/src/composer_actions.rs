@@ -49,7 +49,7 @@ impl ChatPanel {
             .choices
             .iter()
             .map(|choice| match choice {
-                ComposerChoice::Capability(_) | ComposerChoice::RemoteTask(_) | ComposerChoice::OpenDesktop | ComposerChoice::OpenCompute | ComposerChoice::Browse(_) => self.catalog_item(choice),
+                ComposerChoice::PickScreen | ComposerChoice::Capability(_) | ComposerChoice::RemoteTask(_) | ComposerChoice::OpenDesktop | ComposerChoice::OpenCompute | ComposerChoice::Browse(_) => self.catalog_item(choice),
                 ComposerChoice::Source(kind) => PickerItem {
                     icon: Self::context_kind_icon(*kind),
                     label: self.context_kind_label(*kind).into(),
@@ -269,6 +269,10 @@ impl ChatPanel {
                     let label = self.catalog_item(&ComposerChoice::Capability(capability.clone())).label;
                     self.insert_composer_reference(capability.selection.reference(label), query.range, window, cx);
                 }
+            }
+            ComposerChoice::PickScreen => {
+                self.close_composer_picker(cx);
+                cx.emit(crate::PickScreen);
             }
             ComposerChoice::Browse(kind) => self.browse_composer_context(kind, cx),
             ComposerChoice::RemoteTask(project_id) => {

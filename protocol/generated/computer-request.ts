@@ -64,7 +64,8 @@ export type ComputerDwellMs = number;
  * Button press duration before release, in milliseconds.
  */
 export type ComputerHoldMs = number;
-export type ComputerWorkerOperation = ComputerRequest | ComputerAppshotRequest | ComputerPreviewRequest;
+export type ComputerWorkerOperation =
+  ComputerRequest | ComputerAppshotRequest | ComputerPreviewRequest | InspectPickRequest | CapturePickRequest;
 export type ComputerControl =
   | ComputerGetControl
   | ComputerSetControl
@@ -98,6 +99,10 @@ export interface ComputerTargetRef {
 }
 export interface ComputerObserveOptions {
   want_image?: boolean;
+  /**
+   * Draw visible accessibility IDs on the macOS image.
+   */
+  annotated?: boolean;
   max_nodes?: number;
   max_depth?: number;
   root?: ComputerSubtree | null;
@@ -123,6 +128,7 @@ export interface ComputerScreenshotRequest {
   operation: "screenshot";
   target: ComputerTargetRef;
   recognize_text?: boolean;
+  annotated?: boolean;
 }
 export interface ComputerReadOcrRequest {
   operation: "read_ocr";
@@ -278,6 +284,24 @@ export interface ComputerAppshotRequest {
 export interface ComputerPreviewRequest {
   operation: "preview_frame";
   target: ComputerTargetRef;
+}
+export interface InspectPickRequest {
+  operation: "inspect_pick";
+  point: number[];
+}
+export interface CapturePickRequest {
+  operation: "capture_pick";
+  hit: PickHit;
+}
+/**
+ * Desktop-only pointer inspection. No screenshot or input authority.
+ */
+export interface PickHit {
+  pid: number;
+  window_id: number;
+  window: number[];
+  point: number[];
+  rect?: number[];
 }
 export interface ComputerGetControl {
   action: "computer_get";

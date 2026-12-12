@@ -46,7 +46,7 @@ CFDataRef pero_recognize_window_text(const uint8_t *bytes, size_t length, bool *
 
 // Draw the source into the fixed 1280×800 model canvas. The content rect is the
 // only area that maps back to the window; the rest is padding.
-static NSData *letterbox_canvas(CGImageRef source, uint32_t *width, uint32_t *height,
+static NSData *letterbox_canvas(CGImageRef source, double omitLeft, uint32_t *width, uint32_t *height,
     uint32_t *contentX, uint32_t *contentY, uint32_t *contentW, uint32_t *contentH) {
     size_t srcW = CGImageGetWidth(source);
     size_t srcH = CGImageGetHeight(source);
@@ -68,6 +68,11 @@ static NSData *letterbox_canvas(CGImageRef source, uint32_t *width, uint32_t *he
     CGContextSetRGBFillColor(context, 0.93, 0.93, 0.93, 1);
     CGContextFillRect(context, CGRectMake(0, 0, kCanvasWidth, kCanvasHeight));
     // A centered rect has the same origin in top-left and bottom-left coordinates.
+    // Never draw the inaccessible sidebar into the JPEG, even before OCR.
+    if (omitLeft > 0) {
+        double edge = ceil(fittedW * omitLeft) + 2;
+        CGContextClipToRect(context, CGRectMake(originX + edge, originY, MAX(0, fittedW - edge), fittedH));
+    }
     CGContextDrawImage(context, CGRectMake(originX, originY, fittedW, fittedH), source);
     CGImageRef canvas = CGBitmapContextCreateImage(context);
     CGContextRelease(context);
@@ -101,7 +106,7 @@ CFDataRef pero_letterbox_jpeg(const uint8_t *bytes, size_t length, uint32_t *wid
         CGImageRef image = CGImageSourceCreateImageAtIndex(source, 0, NULL);
         CFRelease(source);
         if (!image) return NULL;
-        NSData *canvas = letterbox_canvas(image, width, height, contentX, contentY, contentW, contentH);
+        NSData *canvas = letterbox_canvas(image, 0, width, height, contentX, contentY, contentW, contentH);
         CGImageRelease(image);
         return canvas ? CFBridgingRetain(canvas) : NULL;
     }
@@ -109,9 +114,9 @@ CFDataRef pero_letterbox_jpeg(const uint8_t *bytes, size_t length, uint32_t *wid
 
 // Returns a retained CFData owned by the Rust caller. Completion blocks retain
 // their own state, so a timed-out capture can finish without touching caller memory.
-CFDataRef pero_capture_window(uint32_t windowID, uint32_t maxPixels, uint32_t *width, uint32_t *height,
+CFDataRef pero_capture_window(uint32_t windowID, uint32_t maxPixels, double omitLeft, uint32_t *width, uint32_t *height,
     uint32_t *contentX, uint32_t *contentY, uint32_t *contentW, uint32_t *contentH) API_AVAILABLE(macos(14.0));
-CFDataRef pero_capture_window(uint32_t windowID, uint32_t maxPixels, uint32_t *width, uint32_t *height,
+CFDataRef pero_capture_window(uint32_t windowID, uint32_t maxPixels, double omitLeft, uint32_t *width, uint32_t *height,
     uint32_t *contentX, uint32_t *contentY, uint32_t *contentW, uint32_t *contentH) {
     if (contentX) *contentX = 0;
     if (contentY) *contentY = 0;
@@ -146,7 +151,7 @@ CFDataRef pero_capture_window(uint32_t windowID, uint32_t maxPixels, uint32_t *w
                         completionHandler:^(CGImageRef image, NSError *captureError) {
                             if (image && !captureError) {
                                 uint32_t canvasW = 0, canvasH = 0, fittedX = 0, fittedY = 0, fittedWidth = 0, fittedHeight = 0;
-                                NSData *canvas = letterbox_canvas(image, &canvasW, &canvasH, &fittedX, &fittedY, &fittedWidth, &fittedHeight);
+                                NSData *canvas = letterbox_canvas(image, omitLeft, &canvasW, &canvasH, &fittedX, &fittedY, &fittedWidth, &fittedHeight);
                                 if (canvas) {
                                     result = canvas;
                                     imageWidth = canvasW;
@@ -166,4 +171,82 @@ CFDataRef pero_capture_window(uint32_t windowID, uint32_t maxPixels, uint32_t *w
             *contentX = originX; *contentY = originY; *contentW = fittedW; *contentH = fittedH;
             return CFBridgingRetain(result);
         }
+}
+
+#import <AppKit/AppKit.h>
+typedef struct {
+    double x, y, width, height;
+    uint64_t identifier;
+} PeroBadge;
+
+// Work on a private bitmap, never on the application's windows or the OCR input.
+CFDataRef pero_numbered_jpeg(const uint8_t *bytes, size_t length, const PeroBadge *marks, size_t count) {
+    @autoreleasepool {
+        NSBitmapImageRep *source = [NSBitmapImageRep imageRepWithData:[NSData dataWithBytes:bytes length:length]];
+        if (!source) return NULL;
+        NSInteger w = source.pixelsWide, h = source.pixelsHigh;
+        NSBitmapImageRep *bitmap = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+            pixelsWide:w pixelsHigh:h bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES
+            isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
+        NSGraphicsContext *context = [NSGraphicsContext graphicsContextWithBitmapImageRep:bitmap];
+        if (!context) return NULL;
+        [NSGraphicsContext saveGraphicsState];
+        NSGraphicsContext.currentContext = context;
+        NSRect canvas = NSMakeRect(0, 0, w, h);
+        CGContextDrawImage(context.CGContext, canvas, source.CGImage);
+        NSColor *blue = [NSColor colorWithSRGBRed:0.02 green:0.29 blue:0.82 alpha:1];
+        NSDictionary *style = @{
+            NSFontAttributeName: [NSFont monospacedDigitSystemFontOfSize:12 weight:NSFontWeightBold],
+            NSForegroundColorAttributeName: NSColor.whiteColor
+        };
+        NSMutableArray<NSValue *> *occupied = [NSMutableArray array];
+        for (size_t i = 0; i < count; i++) {
+            PeroBadge mark = marks[i];
+            NSRect box = NSMakeRect(mark.x, h - mark.y - mark.height, mark.width, mark.height);
+            NSString *label = [NSString stringWithFormat:@"%llu", mark.identifier];
+            NSSize text = [label sizeWithAttributes:style];
+            CGFloat width = ceil(text.width) + 10, height = 18;
+            CGFloat left = NSMinX(box), right = NSMaxX(box) - width;
+            CGFloat top = NSMaxY(box), bottom = NSMinY(box);
+            CGFloat center = NSMidX(box) - width/2;
+            // Large cells have space inside. Thin rows keep their title visible
+            // by using the right edge. Compact toolbar controls use the margin.
+            BOOL roomy = mark.height >= 48 && mark.width >= width + 12;
+            BOOL row = mark.width >= 2.5 * width;
+            BOOL wide = row && mark.width > 120 && (mark.height < 15 || mark.height > 27);
+            NSRect choices[] = {
+                NSMakeRect(roomy ? left + 4 : wide ? right : row ? right - 2 : center,
+                    roomy ? top - height - 4 : wide ? bottom - height : row ? NSMidY(box) - height/2 : top, width, height),
+                NSMakeRect(center, bottom - height, width, height),
+                NSMakeRect(right, top, width, height),
+                NSMakeRect(left, bottom - height, width, height)
+            };
+            NSRect badge = NSZeroRect;
+            for (int j = 0; j < 4; j++) {
+                NSRect r = NSIntegralRect(choices[j]);
+                if (!NSContainsRect(canvas, r) || !NSIntersectsRect(NSInsetRect(box, -1, -1), r)) continue;
+                BOOL overlaps = NO;
+                for (NSValue *other in occupied) {
+                    if (NSIntersectsRect(NSInsetRect(r, -1, -1), other.rectValue)) { overlaps = YES; break; }
+                }
+                if (!overlaps) { badge = r; break; }
+            }
+            if (NSIsEmptyRect(badge)) continue;
+            [occupied addObject:[NSValue valueWithRect:badge]];
+            NSBezierPath *edge = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(box, 1, 1) xRadius:4 yRadius:4];
+            [[blue colorWithAlphaComponent:0.65] setStroke];
+            edge.lineWidth = 1.25;
+            [edge stroke];
+            NSBezierPath *pill = [NSBezierPath bezierPathWithRoundedRect:badge xRadius:5 yRadius:5];
+            [blue setFill];
+            [pill fill];
+            [NSColor.whiteColor setStroke];
+            [pill stroke];
+            [label drawAtPoint:NSMakePoint(NSMidX(badge) - text.width/2, NSMidY(badge) - text.height/2)
+                withAttributes:style];
+        }
+        [NSGraphicsContext restoreGraphicsState];
+        return CFBridgingRetain([bitmap representationUsingType:NSBitmapImageFileTypeJPEG
+            properties:@{NSImageCompressionFactor:@0.94}]);
+    }
 }

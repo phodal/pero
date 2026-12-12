@@ -18,6 +18,24 @@
     }
   ],
   "$defs": {
+    "CapturePickRequest": {
+      "title": "CapturePickRequest",
+      "type": "object",
+      "properties": {
+        "operation": {
+          "type": "string",
+          "const": "capture_pick"
+        },
+        "hit": {
+          "$ref": "#/$defs/PickHit"
+        }
+      },
+      "required": [
+        "operation",
+        "hit"
+      ],
+      "additionalProperties": false
+    },
     "ComputerAction": {
       "title": "ComputerAction",
       "type": "object",
@@ -437,6 +455,10 @@
         "want_image": {
           "type": "boolean"
         },
+        "annotated": {
+          "type": "boolean",
+          "description": "Draw visible accessibility IDs on the macOS image."
+        },
         "max_nodes": {
           "type": "integer",
           "minimum": 1,
@@ -760,6 +782,9 @@
         },
         "recognize_text": {
           "type": "boolean"
+        },
+        "annotated": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -1075,6 +1100,12 @@
         },
         {
           "$ref": "#/$defs/ComputerPreviewRequest"
+        },
+        {
+          "$ref": "#/$defs/InspectPickRequest"
+        },
+        {
+          "$ref": "#/$defs/CapturePickRequest"
         }
       ]
     },
@@ -1119,6 +1150,69 @@
         "method"
       ],
       "additionalProperties": false
+    },
+    "InspectPickRequest": {
+      "title": "InspectPickRequest",
+      "type": "object",
+      "properties": {
+        "operation": {
+          "type": "string",
+          "const": "inspect_pick"
+        },
+        "point": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        }
+      },
+      "required": [
+        "operation",
+        "point"
+      ],
+      "additionalProperties": false
+    },
+    "PickHit": {
+      "title": "PickHit",
+      "type": "object",
+      "properties": {
+        "pid": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "window_id": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "window": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "point": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "rect": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        }
+      },
+      "required": [
+        "pid",
+        "window_id",
+        "window",
+        "point"
+      ],
+      "additionalProperties": false,
+      "description": "Desktop-only pointer inspection. No screenshot or input authority."
     },
     "SetComputerApplicationSettings": {
       "title": "SetComputerApplicationSettings",

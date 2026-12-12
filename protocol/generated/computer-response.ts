@@ -10,7 +10,8 @@ export type ComputerWorkerResponse = ComputerWorkerSuccess | ComputerWorkerFailu
  * Host-issued references, never OS handles, paths, credentials or caller identities.
  */
 export type ComputerRef = string;
-export type ComputerWorkerValue = ComputerResponse | ComputerAppshotResponse | ComputerPreviewResponse;
+export type ComputerWorkerValue =
+  ComputerResponse | ComputerAppshotResponse | ComputerPreviewResponse | InspectPickResponse;
 export type ComputerResponse =
   | ComputerStatusResponse
   | ComputerTargetsResponse
@@ -232,15 +233,39 @@ export interface ComputerStoppedResponse {
   kind: "stopped";
 }
 export interface ComputerAppshotResponse {
+  surface?: PickSurface;
   kind: "appshot";
   id: ComputerRef;
   title: string;
   image: ComputerImageContent;
   text: string;
 }
+export interface PickSurface {
+  window: number[];
+  content: number[];
+  regions: PickRegion[];
+}
+export interface PickRegion {
+  rect: number[];
+  label: string;
+}
 export interface ComputerPreviewResponse {
   kind: "preview_frame";
   image: ComputerImageContent | null;
+}
+export interface InspectPickResponse {
+  kind: "pick_hit";
+  hit: PickHit | null;
+}
+/**
+ * Desktop-only pointer inspection. No screenshot or input authority.
+ */
+export interface PickHit {
+  pid: number;
+  window_id: number;
+  window: number[];
+  point: number[];
+  rect?: number[];
 }
 export interface ComputerWorkerFailure {
   id: ComputerRef;

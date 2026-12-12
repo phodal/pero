@@ -2,7 +2,7 @@ import { startComputerProcess, type ComputerProcess } from './computer-process.t
 import { randomUUID } from 'node:crypto';
 import Ajv2020 from 'ajv/dist/2020.js';
 import schema from '../../../../protocol/generated/computer-response.schema.json' with { type: 'json' };
-import type { ComputerPreviewRequest, ComputerRequest, ComputerWorkerOperation, ComputerWorkerRequest } from '../../../../protocol/generated/computer-request';
+import type { InspectPickRequest, CapturePickRequest, ComputerPreviewRequest, ComputerRequest, ComputerWorkerOperation, ComputerWorkerRequest } from '../../../../protocol/generated/computer-request';
 import type { ComputerAppshotResponse, ComputerPreviewResponse, ComputerResponse, ComputerWorkerResponse, ComputerWorkerValue, ComputerError } from '../../../../protocol/generated/computer-response';
 
 const ajv = new Ajv2020({ strict: true });
@@ -29,7 +29,13 @@ export class ComputerClient {
 
   async request(thread: string, request: ComputerRequest, signal: AbortSignal, allowedApplications?: string[]): Promise<ComputerResponse> {
     const value = await this.send(thread, request, signal, allowedApplications);
-    if (value.kind === 'appshot' || value.kind === 'preview_frame') throw new Error('Unexpected Computer Use reply');
+    if (value.kind === 'pick_hit' || value.kind === 'appshot' || value.kind === 'preview_frame') throw new Error('Unexpected Computer Use reply');
+    return value;
+  }
+
+  async pick(request: InspectPickRequest | CapturePickRequest, signal: AbortSignal) {
+    const value = await this.send('user-pick', request, signal);
+    if (value.kind !== (request.operation === 'inspect_pick' ? 'pick_hit' : 'appshot')) throw new Error('Invalid screen pick reply');
     return value;
   }
 
