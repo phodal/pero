@@ -434,6 +434,37 @@ fn shelf_status(name: &str) -> Option<ShelfStatus> {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ShelfCounts {
+    pub papers: usize,
+    pub reading: usize,
+    pub to_read: usize,
+}
+
+/// Library, reading, and to-read totals. A paper with no shelf entry is to-read.
+/// Reviewed has no total, and a shelf entry that is not a library paper is ignored.
+pub(crate) fn shelf_counts(papers: &[PaperRecord], shelf: &Shelf) -> ShelfCounts {
+    let mut reading = 0;
+    let mut to_read = 0;
+    for paper in papers {
+        match status_of(shelf, &paper.id) {
+            ShelfStatus::Reading => reading += 1,
+            ShelfStatus::ToRead => to_read += 1,
+            ShelfStatus::Reviewed => {}
+        }
+    }
+    ShelfCounts { papers: papers.len(), reading, to_read }
+}
+
+pub(crate) fn shelf_count(filter: ShelfFilter, counts: ShelfCounts) -> Option<usize> {
+    match filter {
+        ShelfFilter::All => Some(counts.papers),
+        ShelfFilter::Status(ShelfStatus::Reading) => Some(counts.reading),
+        ShelfFilter::Status(ShelfStatus::ToRead) => Some(counts.to_read),
+        ShelfFilter::Status(ShelfStatus::Reviewed) => None,
+    }
+}
+
 pub(crate) fn paper_rows<'a>(
     papers: &'a [PaperRecord],
     shelf: &Shelf,
@@ -5123,6 +5154,13 @@ mod tests {
         assert_eq!(recent.iter().map(|row| row.paper.title.as_str()).collect::<Vec<_>>(), ["alpha", "Alpha", "Zebra"]);
         let titles = paper_rows(&papers, &shelf, ShelfFilter::All, PaperSort::Title);
         assert_eq!(titles.iter().map(|row| row.paper.title.as_str()).collect::<Vec<_>>(), ["alpha", "Alpha", "Zebra"]);
+        shelf.insert("stale-shelf-entry".to_string(), ShelfStatus::Reading);
+        let counts = shelf_counts(&papers, &shelf);
+        assert_eq!(counts, ShelfCounts { papers: 3, reading: 1, to_read: 1 });
+        assert_eq!(shelf_count(ShelfFilter::All, counts), Some(3));
+        assert_eq!(shelf_count(ShelfFilter::Status(ShelfStatus::Reading), counts), Some(1));
+        assert_eq!(shelf_count(ShelfFilter::Status(ShelfStatus::ToRead), counts), Some(1));
+        assert_eq!(shelf_count(ShelfFilter::Status(ShelfStatus::Reviewed), counts), None);
     }
 
     #[test]

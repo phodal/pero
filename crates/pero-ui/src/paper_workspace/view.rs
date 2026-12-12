@@ -57,7 +57,7 @@ mod reader_session;
 enum RecordKind { Keep, Report, Study }
 use super::model::{
     author_line, content_kind_key, cycle_status, library_retained, open_paper, paper_api_path,
-    paper_rows, parse_library, parse_location, parse_paper, parse_search, search_retained, source_name, status_key, status_of,
+    paper_rows, parse_library, parse_location, parse_paper, parse_search, search_retained, shelf_count, shelf_counts, source_name, status_key, status_of,
     AppPlace, ContentKind, LibrarySnapshot, NamedRecord, PaperRecord, PaperSort, PassageHit,
     SavedSearch, Shelf, ShelfFilter, ShelfStatus, SourceName, WorkspaceTab,
 };
@@ -746,6 +746,7 @@ impl PaperWorkspace {
 
     fn filters(&self, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
+        let counts = shelf_counts(&self.library.papers, &self.shelf);
         let filters = [
             (ShelfFilter::All, "paper.filter.all"),
             (ShelfFilter::Status(ShelfStatus::Reading), "paper.status.reading"),
@@ -762,7 +763,11 @@ impl PaperWorkspace {
             .px(chrome.geo(SPACE_16))
             .pb(chrome.geo(SPACE_8))
             .child(segmented_track(chrome).children(filters.into_iter().enumerate().map(|(index, (filter, key))| {
-                segmented_option(("paper-filter", index), self.t(key), self.filter == filter, chrome, cx).on_click(
+                let label = match shelf_count(filter, counts) {
+                    Some(count) => format!("{} ({count})", self.t(key)),
+                    None => self.t(key).to_string(),
+                };
+                segmented_option(("paper-filter", index), label, self.filter == filter, chrome, cx).on_click(
                     cx.listener(move |this, _, _, cx| {
                         this.filter = filter;
                         cx.notify();
