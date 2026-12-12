@@ -134,6 +134,7 @@ pub(crate) struct AttemptRef {
     pub paper_id: String,
     pub item_id: String,
     pub attempt_id: String,
+    pub page: u32,
     pub label: String,
 }
 
@@ -343,7 +344,94 @@ fn attempt(value: &Value) -> Option<AttemptRef> {
         let seed = value.get("seed").and_then(Value::as_i64).unwrap_or(0);
         format!("{profile} / {policy}, seed {seed} / {status} / {started}")
     };
-    Some(AttemptRef { paper_id: paper_id.to_string(), item_id: item_id.to_string(), attempt_id: attempt_id.to_string(), label })
+    let page = value.get("page").and_then(Value::as_u64).and_then(|page| u32::try_from(page).ok()).filter(|page| *page >= 1).unwrap_or(0);
+    Some(AttemptRef { paper_id: paper_id.to_string(), item_id: item_id.to_string(), attempt_id: attempt_id.to_string(), page, label })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SourceStatus {
+    Unchanged,
+    Changed,
+    Unknown,
+}
+
+impl SourceStatus {
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Self::Unchanged => "paper.record.impact.unchanged",
+            Self::Changed => "paper.record.impact.changed",
+            Self::Unknown => "paper.record.impact.unknown",
+        }
+    }
+
+    fn parse(value: &str) -> Option<Self> {
+        match value {
+            "unchanged" => Some(Self::Unchanged),
+            "changed" => Some(Self::Changed),
+            "unknown" => Some(Self::Unknown),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ImpactItem {
+    pub paper_id: String,
+    pub status: SourceStatus,
+    pub pdf_changed: bool,
+    pub structured_changed: bool,
+    pub candidates: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SourceImpact {
+    pub record_id: String,
+    pub method_changed: bool,
+    pub items: Vec<ImpactItem>,
+    pub attempts: Vec<AttemptRef>,
+    pub reports: Vec<String>,
+}
+
+pub(crate) fn record_impact_request(id: &str) -> Option<Vec<u8>> {
+    is_identity(id).then(|| serde_json::to_vec(&json!({ "operation": "impact", "recordId": id })).unwrap_or_default())
+}
+
+pub(crate) fn record_select_request(id: &str, paper_ids: &[String]) -> Result<Vec<u8>, &'static str> {
+    if !is_identity(id) || paper_ids.is_empty() || paper_ids.len() > 32 || paper_ids.iter().any(|paper| !is_identity(paper)) {
+        return Err("paper.record.required");
+    }
+    let mut seen = Vec::new();
+    for paper in paper_ids {
+        if seen.contains(&paper.as_str()) {
+            return Err("paper.record.required");
+        }
+        seen.push(paper.as_str());
+    }
+    serde_json::to_vec(&json!({ "operation": "select", "recordId": id, "paperIds": paper_ids })).map_err(|_| "paper.record.required")
+}
+
+pub(crate) fn parse_source_impact(bytes: &[u8]) -> Result<SourceImpact, String> {
+    let value: Value = serde_json::from_slice(bytes).map_err(|_| "Invalid record".to_string())?;
+    let record_id = value.get("recordId").and_then(Value::as_str).filter(|id| is_identity(id)).ok_or_else(|| "Invalid record".to_string())?;
+    let items = value.get("items").and_then(Value::as_array).ok_or_else(|| "Invalid record".to_string())?;
+    Ok(SourceImpact {
+        record_id: record_id.to_string(),
+        method_changed: value.get("methodStatus").and_then(Value::as_str) == Some("changed"),
+        items: items.iter().filter_map(impact_item).take(32).collect(),
+        attempts: value.get("affectedAttempts").and_then(Value::as_array).map(|items| items.iter().filter_map(attempt).take(32).collect()).unwrap_or_default(),
+        reports: value.get("affectedReportIds").and_then(Value::as_array).map(|items| items.iter().filter_map(|item| item.as_str().filter(|id| is_identity(id)).map(str::to_string)).take(64).collect()).unwrap_or_default(),
+    })
+}
+
+fn impact_item(value: &Value) -> Option<ImpactItem> {
+    let paper_id = value.get("paperId").and_then(Value::as_str).filter(|id| is_identity(id))?;
+    let status = SourceStatus::parse(value.get("status").and_then(Value::as_str)?)?;
+    let candidates = value
+        .get("candidatePaperIds")
+        .and_then(Value::as_array)
+        .map(|items| items.iter().filter_map(|item| item.as_str().filter(|id| is_identity(id)).map(str::to_string)).take(32).collect())
+        .unwrap_or_default();
+    Some(ImpactItem { paper_id: paper_id.to_string(), status, pdf_changed: value.get("pdfChanged").and_then(Value::as_bool).unwrap_or(false), structured_changed: value.get("structuredChanged").and_then(Value::as_bool).unwrap_or(false), candidates })
 }
 
 fn review(value: &Value) -> Option<(LocalReview, String)> {
@@ -418,6 +506,15 @@ mod tests {
         assert!(found[0].label.contains("plant / hold, seed 1"));
         assert!(record_attempts_request(&[paper.clone()]).is_ok());
         assert!(record_attempts_request(&[]).is_err());
+        let impact = parse_source_impact(json!({"recordId": id, "methodStatus": "changed", "items": [{"paperId": paper, "status": "changed", "pdfChanged": true, "structuredChanged": false, "candidatePaperIds": [id]}, {"paperId": "short", "status": "changed"}], "affectedAttempts": [{"paperId": paper, "itemId": item, "attemptId": attempt_id, "page": 3, "status": "completed", "startedAt": "2026-12-01T00:00:00Z", "recipe": "fisher"}], "affectedReportIds": [report, "short"]}).to_string().as_bytes()).unwrap();
+        assert!(impact.method_changed);
+        assert_eq!(impact.items[0].status, SourceStatus::Changed);
+        assert!(impact.items[0].pdf_changed);
+        assert_eq!(impact.items[0].candidates, vec![id.clone()]);
+        assert_eq!(impact.attempts[0].page, 3);
+        assert_eq!(impact.reports, vec![report.clone()]);
+        assert!(record_select_request(&id, &[paper.clone()]).is_ok());
+        assert!(record_select_request(&id, &[]).is_err());
         assert!(parse_saved_revision(br#"{"id":"short"}"#).is_err());
     }
 }

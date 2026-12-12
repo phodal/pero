@@ -4,7 +4,7 @@ use gpui_kit::component::{input::{Textarea, TextareaState}, Disableable};
 use pero_theme::{empty_state, feedback, feedback_actions, list_row, list_surface, ActionKind, Chrome, SPACE_8, SPACE_12, action_button};
 
 use super::super::model::report_path;
-use super::super::research_record::{cited_report, parse_attempt_list, parse_record_list, parse_saved_revision, record_attempts_request, record_create_request, record_list_request, record_read_request, AttemptRef, CitedReport, EvidenceLink, EvidenceStance, Screening, ScreeningChoice};
+use super::super::research_record::{cited_report, parse_attempt_list, parse_record_list, parse_saved_revision, parse_source_impact, record_attempts_request, record_create_request, record_impact_request, record_list_request, record_read_request, record_select_request, AttemptRef, CitedReport, EvidenceLink, EvidenceStance, Screening, ScreeningChoice, SourceImpact};
 use super::PaperWorkspace;
 
 struct PaperChoice {
@@ -44,6 +44,8 @@ pub(super) struct RevisionDesk {
     chosen: Vec<AttemptRef>,
     available: Option<Vec<AttemptRef>>,
     attempts_busy: bool,
+    impact: Option<SourceImpact>,
+    reread: Vec<String>,
 }
 
 impl RevisionDesk {
@@ -71,6 +73,8 @@ impl RevisionDesk {
             chosen: Vec::new(),
             available: None,
             attempts_busy: false,
+            impact: None,
+            reread: Vec::new(),
         }
     }
 }
@@ -297,8 +301,10 @@ impl PaperWorkspace {
         let evidence = record.evidence.iter().enumerate().map(|(index, link)| self.revision_evidence(index, link, cx)).collect::<Vec<_>>();
         let attempts = record.attempts.iter().enumerate().map(|(index, attempt)| self.revision_attempt(index, attempt, cx)).collect::<Vec<_>>();
         let selections = record.selections.iter().enumerate().map(|(index, selection)| self.revision_selection(index, selection, cx)).collect::<Vec<_>>();
+        let impact = self.revisions.impact.clone().filter(|impact| impact.record_id == record.id).map(|impact| self.impact_panel(&impact, cx));
         let chrome = Chrome::from_app(cx);
         let id = record.id.clone();
+        let check_id = id.clone();
         div()
             .flex()
             .flex_col()
@@ -314,7 +320,14 @@ impl PaperWorkspace {
             .when_some(record.review.clone(), |el, (decision, note)| el.child(div().whitespace_normal().child(format!("{} — {note}", self.t(decision.key())))))
             .when(!attempts.is_empty(), |el| el.child(div().child(self.t("paper.record.attempts"))).children(attempts))
             .when(!selections.is_empty(), |el| el.child(div().child(self.t("paper.record.selections"))).children(selections))
-            .child(action_button("paper-record-revise", self.t("paper.record.revise"), ActionKind::Ghost, chrome, cx).disabled(self.revisions.busy || self.revisions.editing).on_click(cx.listener(move |this, _, window, cx| this.begin_revision(Some(id.clone()), window, cx))))
+            .child(
+                div()
+                    .flex()
+                    .gap(chrome.geo(SPACE_8))
+                    .child(action_button("paper-record-revise", self.t("paper.record.revise"), ActionKind::Ghost, chrome, cx).disabled(self.revisions.busy || self.revisions.editing).on_click(cx.listener(move |this, _, window, cx| this.begin_revision(Some(id.clone()), window, cx))))
+                    .child(action_button("paper-record-impact", self.t("paper.record.impact.check"), ActionKind::Ghost, chrome, cx).disabled(self.revisions.busy).on_click(cx.listener(move |this, _, _, cx| this.check_impact(check_id.clone(), cx)))),
+            )
+            .when_some(impact, |el, impact| el.child(impact))
             .into_any_element()
     }
 
@@ -455,6 +468,8 @@ impl PaperWorkspace {
                         this.revisions.items.retain(|item| item.id != record.id);
                         this.revisions.items.insert(0, record.clone());
                         this.revisions.opened = Some(record);
+                        this.revisions.impact = None;
+                        this.revisions.reread.clear();
                         this.revisions.editing = false;
                         this.revisions.message = Some(this.t("paper.record.saved").to_string());
                     }
@@ -631,11 +646,165 @@ impl PaperWorkspace {
                 }
                 this.revisions.busy = false;
                 match loaded {
-                    Ok(record) => this.revisions.opened = Some(record),
+                    Ok(record) => {
+                        let same = this.revisions.opened.as_ref().is_some_and(|opened| opened.id == record.id);
+                        if !same {
+                            this.revisions.impact = None;
+                            this.revisions.reread.clear();
+                        }
+                        this.revisions.opened = Some(record);
+                    },
                     Err(error) => this.revisions.error = Some(error),
                 }
                 cx.notify();
             });
         }).detach();
+    }
+
+    fn impact_panel(&self, impact: &SourceImpact, cx: &mut Context<Self>) -> AnyElement {
+        let rows = impact.items.iter().enumerate().map(|(index, item)| self.impact_row(index, item, cx)).collect::<Vec<_>>();
+        let attempts = impact.attempts.iter().enumerate().map(|(index, attempt)| self.impact_attempt(index, attempt, cx)).collect::<Vec<_>>();
+        let chrome = Chrome::from_app(cx);
+        let record_id = impact.record_id.clone();
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(div().text_color(chrome.palette.text_muted).child(self.t("paper.record.impact.saved")))
+            .when(impact.method_changed, |el| el.child(div().child(self.t("paper.record.impact.method"))))
+            .children(rows)
+            .when(!attempts.is_empty(), |el| el.child(div().child(self.t("paper.record.impact.attempts"))).children(attempts))
+            .when(!impact.reports.is_empty(), |el| el.child(div().child(self.t("paper.record.impact.reports"))).children(impact.reports.iter().enumerate().map(|(index, id)| {
+                let title = self.library.reports.iter().find(|report| report.id == *id).map(|report| report.title.clone()).filter(|title| !title.is_empty()).unwrap_or_else(|| self.t("paper.record.open_report").to_string());
+                list_row(("paper-record-impact-report", index), title, None, None, false, None, chrome)
+            })))
+            .child(action_button("paper-record-reread-save", self.t("paper.record.impact.save"), ActionKind::Primary, chrome, cx).disabled(self.revisions.busy || self.revisions.reread.is_empty()).on_click(cx.listener(move |this, _, _, cx| this.save_reread(record_id.clone(), cx))))
+            .into_any_element()
+    }
+
+    fn impact_row(&self, index: usize, item: &super::super::research_record::ImpactItem, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let mut trailing = self.t(item.status.key()).to_string();
+        if item.pdf_changed {
+            trailing = format!("{trailing} · {}", self.t("paper.record.impact.pdf"));
+        }
+        if item.structured_changed {
+            trailing = format!("{trailing} · {}", self.t("paper.record.impact.parsed"));
+        }
+        let paper_id = item.paper_id.clone();
+        let selected = self.revisions.reread.iter().any(|id| id == &paper_id);
+        let candidates = item.candidates.iter().enumerate().map(|(candidate_index, id)| {
+            let id = id.clone();
+            let title = self.paper_title(&id);
+            action_button(("paper-record-impact-candidate", index * 32 + candidate_index), title, ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.open_saved_paper(id.clone(), cx))).into_any_element()
+        }).collect::<Vec<_>>();
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(list_row(("paper-record-impact-paper", index), self.paper_title(&paper_id), Some(SharedString::from(trailing)), None, selected, None, chrome).cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.toggle_reread(paper_id.clone(), cx))))
+            .children(candidates)
+            .into_any_element()
+    }
+
+    fn impact_attempt(&self, index: usize, attempt: &AttemptRef, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let paper_id = attempt.paper_id.clone();
+        let page = attempt.page;
+        action_button(("paper-record-impact-attempt", index), attempt.label.clone(), ActionKind::Ghost, chrome, cx)
+            .on_click(cx.listener(move |this, _, _, cx| this.open_attempt_paper(paper_id.clone(), page, cx)))
+            .into_any_element()
+    }
+
+    fn toggle_reread(&mut self, id: String, cx: &mut Context<Self>) {
+        if let Some(index) = self.revisions.reread.iter().position(|paper| paper == &id) {
+            self.revisions.reread.remove(index);
+        } else if self.revisions.reread.len() < 32 {
+            self.revisions.reread.push(id);
+        }
+        cx.notify();
+    }
+
+    fn check_impact(&mut self, id: String, cx: &mut Context<Self>) {
+        if self.revisions.busy {
+            return;
+        }
+        let Some(body) = record_impact_request(&id) else { return };
+        self.revisions.busy = true;
+        self.revisions.error = None;
+        self.revisions.ticket = self.revisions.ticket.wrapping_add(1);
+        let ticket = self.revisions.ticket;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "POST", "/api/research/record", body).map_err(|error| error.to_string())?;
+                parse_source_impact(&bytes)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.revisions.ticket != ticket {
+                    return;
+                }
+                this.revisions.busy = false;
+                match loaded {
+                    Ok(impact) if this.revisions.opened.as_ref().is_some_and(|opened| opened.id == impact.record_id) => {
+                        this.revisions.reread.clear();
+                        this.revisions.impact = Some(impact);
+                    }
+                    Ok(_) => {}
+                    Err(error) => this.revisions.error = Some(error),
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    fn save_reread(&mut self, id: String, cx: &mut Context<Self>) {
+        if self.revisions.busy {
+            return;
+        }
+        let papers = self.revisions.reread.clone();
+        let open_id = (papers.len() == 1).then(|| papers[0].clone());
+        let Ok(body) = record_select_request(&id, &papers) else { return };
+        let Some(read) = record_read_request(&id) else { return };
+        self.revisions.busy = true;
+        self.revisions.error = None;
+        self.revisions.ticket = self.revisions.ticket.wrapping_add(1);
+        let ticket = self.revisions.ticket;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let saved = cx.background_executor().spawn(async move {
+                apps.app_api("paper-agent", "POST", "/api/research/record", body).map_err(|error| error.to_string())?;
+                let bytes = apps.app_api("paper-agent", "POST", "/api/research/record", read).map_err(|error| error.to_string())?;
+                parse_saved_revision(&bytes)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.revisions.ticket != ticket {
+                    return;
+                }
+                this.revisions.busy = false;
+                match saved {
+                    Ok(record) if record.id == id => {
+                        this.revisions.opened = Some(record);
+                        this.revisions.reread.clear();
+                        this.revisions.message = Some(this.t("paper.record.impact.saved_selection").to_string());
+                        if let Some(paper_id) = open_id {
+                            this.open_saved_paper(paper_id, cx);
+                        }
+                    }
+                    Ok(_) => {}
+                    Err(error) => this.revisions.error = Some(error),
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    fn open_attempt_paper(&mut self, paper_id: String, page: u32, cx: &mut Context<Self>) {
+        self.open_saved_paper(paper_id, cx);
+        if page >= 1 {
+            if let Some(reading) = self.reading.as_mut() {
+                reading.pdf_page = page;
+            }
+        }
     }
 }
