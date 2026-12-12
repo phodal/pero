@@ -1,5 +1,5 @@
 //! Saved TeX source files and an already compiled preview.
-use super::super::model::{highlight_locate_request, is_identity, parse_highlight_regions, parse_tex, parse_tex_job, parse_tex_location, pdf_download_request, saved_pdf_version, source_file_blocked, source_file_kind_key, source_file_readable, source_file_trailing, source_pixel_size, source_structure_notes, source_window_lines, tex_compile_request, tex_job_path, tex_locate_path, tex_path, tex_point_request, ReadingView, SourceFile, SourceFileKind, SourcePage, SourceStructure, TexJobStatus, TexOverview};
+use super::super::model::{highlight_locate_request, is_identity, parse_highlight_regions, parse_tex, parse_tex_job, parse_tex_location, pdf_download_request, saved_pdf_version, source_file_blocked, source_file_kind_key, source_file_readable, source_file_trailing, source_line_marked, source_pixel_size, source_structure_notes, source_window_lines, tex_compile_request, tex_job_path, tex_locate_path, tex_path, tex_point_request, ReadingView, SourceFile, SourceFileKind, SourcePage, SourceStructure, TexJobStatus, TexOverview};
 
 #[derive(Clone)]
 pub(super) struct TexNav {
@@ -285,10 +285,12 @@ impl PaperWorkspace {
 
     pub(super) fn source_window(&self, page: &SourcePage, busy: bool, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let chrome = Chrome::from_app(cx);
+        let mark = self.bundle.as_ref().and_then(|open| open.source_mark.clone());
         let mut rows = Vec::new();
         if self.compiled_jump() {
             for (number, text) in source_window_lines(&page.content, page.start_line) {
                 let member_id = page.member_id.clone();
+                let marked = source_line_marked(&page.member_id, number, mark.as_ref().map(|(id, line)| (id.as_str(), *line)));
                 let label = self.t("paper.texfile.preview_line").replace("{line}", &number.to_string());
                 rows.push(
                     div()
@@ -300,7 +302,7 @@ impl PaperWorkspace {
                                 .disabled(busy || self.tex_busy)
                                 .on_click(cx.listener(move |this, _, _, cx| this.locate_compiled_line(member_id.clone(), number, cx))),
                         )
-                        .child(div().whitespace_normal().child(text))
+                        .child(div().whitespace_normal().when(marked, |line| line.bg(chrome.palette.accent_soft).px(chrome.geo(SPACE_8))).child(text))
                         .into_any_element(),
                 );
             }

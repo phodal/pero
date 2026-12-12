@@ -2336,6 +2336,14 @@ pub(crate) fn parse_source_files(bytes: &[u8]) -> Result<SourceListing, String> 
     Ok(SourceListing { files, limitations, archive })
 }
 
+pub(crate) fn source_mark(member_id: &str, line: u32) -> Option<(String, u32)> {
+    (is_identity(member_id) && line >= 1).then(|| (member_id.to_string(), line))
+}
+
+pub(crate) fn source_line_marked(member_id: &str, line: u32, mark: Option<(&str, u32)>) -> bool {
+    mark.is_some_and(|(focus, focus_line)| focus == member_id && focus_line == line)
+}
+
 pub(crate) fn source_window_lines(content: &str, start: u32) -> Vec<(u32, String)> {
     if start == 0 || content.is_empty() {
         return Vec::new();
@@ -5310,6 +5318,11 @@ mod tests {
         assert_eq!(source_window_lines("a\nb\n", 12), vec![(12, "a".to_string()), (13, "b".to_string())]);
         assert!(source_window_lines("", 1).is_empty());
         assert!(source_window_lines("a", 0).is_empty());
+        assert_eq!(source_mark(&source_id, 12).as_ref().map(|(id, line)| (id.as_str(), *line)), Some((source_id.as_str(), 12)));
+        assert!(source_mark("short", 12).is_none());
+        assert!(source_mark(&source_id, 0).is_none());
+        assert!(source_line_marked(&source_id, 12, Some((&source_id, 12))));
+        assert!(!source_line_marked(&source_id, 13, Some((&source_id, 12))));
         assert_eq!(page.content, "\\section{A}");
         assert!(page.notice.warning.is_empty());
         assert!(!page.notice.recorded);
