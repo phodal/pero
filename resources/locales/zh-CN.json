@@ -1723,6 +1723,7 @@
   "paper.pdf.page_text": "本页文本",
   "paper.pdf.notes": "标注",
   "paper.pdf.no_notes": "选择文字以高亮，或截取图片。",
+  "paper.pdf.close_notes": "关闭标注",
   "paper.pdf.figure": "图",
   "paper.pdf.copied": "已复制图片",
   "paper.pdf.copy_image": "复制图片",

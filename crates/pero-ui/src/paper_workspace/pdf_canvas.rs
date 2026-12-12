@@ -125,6 +125,7 @@ impl PaperWorkspace {
         let document = format!("{}:{id}", if preview { "tex" } else { "pdf" });
         if self.page_image.key.rsplit_once(':').map(|(head, _)| head) != Some(document.as_str()) {
             self.page_image.notes_open = false;
+            self.matrix.pending = None;
         }
         let path = if preview { tex_page_image_path(&id, page) } else { pdf_page_image_path(&id, page) };
         let Some(path) = path else { return };

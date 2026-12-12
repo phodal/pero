@@ -13,6 +13,7 @@ pub(super) struct MatrixDesk {
     pub loaded: bool,
     busy: bool,
     pub adding: bool,
+    pub pending: Option<String>,
     pub column: Entity<InputState>,
     figures: Vec<(String, Vec<u8>)>,
     figure_generation: u64,
@@ -20,7 +21,7 @@ pub(super) struct MatrixDesk {
 
 impl MatrixDesk {
     pub(super) fn open(window: &mut Window, cx: &mut Context<PaperWorkspace>) -> Self {
-        Self { cells: Vec::new(), error: None, loaded: false, busy: false, adding: false, column: cx.new(|cx| InputState::new(window, cx)), figures: Vec::new(), figure_generation: 0 }
+        Self { cells: Vec::new(), error: None, loaded: false, busy: false, adding: false, pending: None, column: cx.new(|cx| InputState::new(window, cx)), figures: Vec::new(), figure_generation: 0 }
     }
 }
 
@@ -77,8 +78,8 @@ impl PaperWorkspace {
 
     pub(super) fn add_to_matrix(&mut self, annotation_id: String, cx: &mut Context<Self>) {
         if self.matrix.adding { return; }
-        let typed = self.matrix.column.read(cx).value().trim().to_string();
-        let column = if typed.is_empty() { self.t("paper.matrix.column").to_string() } else { typed };
+        let column = self.matrix.column.read(cx).value().trim().to_string();
+        if column.is_empty() { return; }
         let Some(body) = matrix_add_request(&annotation_id, &column) else {
             self.matrix.error = Some(self.t("paper.matrix.column_invalid").to_string());
             cx.notify();
@@ -91,7 +92,7 @@ impl PaperWorkspace {
             let _ = this.update(cx, |this, cx| {
                 this.matrix.adding = false;
                 match saved {
-                    Ok(_) => { this.page_image.notes_open = false; this.matrix.loaded = false; this.matrix.error = None; this.load_matrix(cx); }
+                    Ok(_) => { this.page_image.notes_open = false; this.matrix.pending = None; this.matrix.loaded = false; this.matrix.error = None; this.load_matrix(cx); }
                     Err(error) => this.matrix.error = Some(error),
                 }
                 cx.notify();
