@@ -31,6 +31,13 @@ const SCALES: [(AxisScale, &str); 3] = [
     (AxisScale::Log, "paper.numeric.scale_log"),
 ];
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LayoutWork {
+    Status,
+    Analyze,
+    Reload,
+}
+
 pub(super) struct ValueDesk {
     metric: Entity<InputState>,
     condition: Entity<InputState>,
@@ -61,6 +68,7 @@ pub(super) struct ValueDesk {
     layouts: Vec<super::super::numeric_layout::PageLayout>,
     layout_index: Option<usize>,
     layout_busy: bool,
+    layout_work: Option<LayoutWork>,
     layout_error: Option<String>,
     layout_ticket: u64,
     pub(super) layout_mark: Option<super::super::numeric_layout::LayoutAnchor>,
@@ -98,6 +106,7 @@ impl ValueDesk {
             layouts: Vec::new(),
             layout_index: None,
             layout_busy: false,
+            layout_work: None,
             layout_error: None,
             layout_ticket: 0,
             layout_mark: None,
@@ -470,6 +479,12 @@ impl PaperWorkspace {
         let pictures = current.then(|| self.layout_pictures(cx)).flatten();
         let saved = current.then(|| self.layout_saved_row(cx)).flatten();
         let failure = current.then(|| self.values.layout_error.clone()).flatten();
+        let has_layout = current && self.values.layout_index.is_some();
+        let busy_key = match self.values.layout_work {
+            Some(LayoutWork::Analyze) => "paper.numeric.layout.running",
+            Some(LayoutWork::Reload) => "paper.numeric.layout.reading",
+            _ => "paper.numeric.layout.checking",
+        };
         let chrome = Chrome::from_app(cx);
         let id = annotation_id.to_string();
         let analyze = id.clone();
@@ -479,7 +494,7 @@ impl PaperWorkspace {
             .gap(chrome.geo(SPACE_8))
             .child(action_button("paper-numeric-layout", self.t("paper.numeric.layout"), ActionKind::Ghost, chrome, cx).disabled(self.values.layout_busy).on_click(cx.listener(move |this, _, _, cx| this.toggle_layout(id.clone(), cx))))
             .when(self.values.layout_open && current, |el| {
-                el.when(status.is_none() && failure.is_none(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.layout.checking"))))
+                el.when(self.values.layout_busy, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t(busy_key))))
                     .when_some(status.clone(), |el, status| {
                         let name = [status.provider, status.version].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" ");
                         let state = self.t(if status.available { "paper.numeric.layout.available" } else { "paper.numeric.layout.unavailable" });
@@ -487,7 +502,9 @@ impl PaperWorkspace {
                         el.child(div().child(line)).children(status.reasons.iter().map(|reason| div().text_color(chrome.palette.text_muted).child(reason.clone())))
                     })
                     .when_some(failure, |el, failure| el.child(div().text_color(chrome.palette.text_muted).child(failure)))
+                    .child(action_button("paper-numeric-layout-recheck", self.t("paper.numeric.layout.retry"), ActionKind::Ghost, chrome, cx).disabled(self.values.layout_busy).on_click(cx.listener(|this, _, _, cx| this.recheck_layout(cx))))
                     .child(action_button("paper-numeric-layout-analyze", self.t("paper.numeric.layout.analyze"), ActionKind::Primary, chrome, cx).disabled(self.values.layout_busy || !status.as_ref().is_some_and(|status| status.available)).on_click(cx.listener(move |this, _, _, cx| this.analyze_layout(analyze.clone(), cx))))
+                    .when(has_layout, |el| el.child(action_button("paper-numeric-layout-reload", self.t("paper.numeric.layout.reload"), ActionKind::Ghost, chrome, cx).disabled(self.values.layout_busy).on_click(cx.listener(|this, _, _, cx| this.reload_layout(cx)))))
                     .when(self.values.layouts.is_empty() && !self.values.layout_busy && self.values.layout_error.is_none(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.layout.empty"))))
                     .when_some(saved, |el, saved| el.child(saved))
                     .when_some(pictures, |el, pictures| el.child(pictures))
@@ -520,10 +537,22 @@ impl PaperWorkspace {
         let mut cards = Vec::new();
         for (index, picture) in pictures.into_iter().enumerate() {
             let title = if picture.label.is_empty() { self.t("paper.numeric.layout.picture").to_string() } else { picture.label };
-            let caption = picture.links.iter().find(|link| link.role == "caption" && link.resolved).map(|link| link.text.clone());
-            let mut places = self.layout_place_rows(&picture.places, index * 8, cx);
+            let title = format!("{title} {}", index + 1);
+            let missing_caption = !picture.links.iter().any(|link| link.role == "caption");
+            let mut places = if picture.places.is_empty() { vec![self.layout_muted(self.t("paper.numeric.layout.no_anchor").to_string(), cx)] } else { self.layout_place_rows(&picture.places, index * 8, cx) };
             for (link_index, link) in picture.links.iter().enumerate() {
-                places.extend(self.layout_place_rows(&link.places, index * 8 + 1 + link_index, cx));
+                if link.resolved {
+                    places.push(div().whitespace_normal().child(format!("{}: {}", self.layout_role(&link.role), link.text)).into_any_element());
+                    if link.places.is_empty() {
+                        places.push(self.layout_muted(self.t("paper.numeric.layout.no_anchor").to_string(), cx));
+                    } else {
+                        places.extend(self.layout_place_rows(&link.places, index * 8 + 1 + link_index, cx));
+                    }
+                } else {
+                    let note = self.t("paper.numeric.layout.link_unresolved");
+                    let line = if link.target.is_empty() { note.to_string() } else { format!("{note} ({})", link.target) };
+                    places.push(self.layout_muted(line, cx));
+                }
             }
             let chrome = Chrome::from_app(cx);
             cards.push(div()
@@ -532,8 +561,7 @@ impl PaperWorkspace {
                 .gap(chrome.geo(SPACE_8))
                 .child(list_row(("paper-numeric-layout-picture", index), title, None, None, false, None, chrome))
                 .when(!picture.anchored, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.layout.unresolved"))))
-                .when(caption.is_none(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.layout.no_caption"))))
-                .when_some(caption, |el, caption| el.child(div().whitespace_normal().child(caption)))
+                .when(missing_caption, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.layout.no_caption"))))
                 .children(places));
         }
         let chrome = Chrome::from_app(cx);
@@ -544,6 +572,7 @@ impl PaperWorkspace {
             .child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.layout.unverified")))
             .when(ocr_empty, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.layout.ocr_empty"))))
             .when(ocr_partial, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.layout.ocr_partial"))))
+            .when(cards.is_empty(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.layout.no_pictures"))))
             .children(cards)
             .into_any_element())
     }
@@ -563,6 +592,20 @@ impl PaperWorkspace {
             }
         }
         rows
+    }
+
+    fn layout_muted(&self, text: String, cx: &mut Context<Self>) -> AnyElement {
+        use pero_theme::Chrome;
+        let chrome = Chrome::from_app(cx);
+        div().text_color(chrome.palette.text_muted).child(text).into_any_element()
+    }
+
+    fn layout_role(&self, role: &str) -> String {
+        match role {
+            "caption" => self.t("paper.numeric.layout.caption").to_string(),
+            "child" => self.t("paper.numeric.layout.child").to_string(),
+            _ => role.to_string(),
+        }
     }
 
     pub(super) fn show_layout_source(&mut self, anchor: super::super::numeric_layout::LayoutAnchor, cx: &mut Context<Self>) {
@@ -609,6 +652,7 @@ impl PaperWorkspace {
         use super::super::numeric_layout::{layout_status_path, parse_layout_status, parse_saved_layouts};
         let Some(path) = numeric_path(&annotation_id) else { return };
         self.values.layout_busy = true;
+        self.values.layout_work = Some(LayoutWork::Status);
         self.values.layout_error = None;
         self.values.layout_ticket = self.values.layout_ticket.wrapping_add(1);
         let ticket = self.values.layout_ticket;
@@ -626,6 +670,7 @@ impl PaperWorkspace {
                     return;
                 }
                 this.values.layout_busy = false;
+                this.values.layout_work = None;
                 match loaded {
                     Ok((status, layouts)) => {
                         this.values.layout_status = Some(status);
@@ -643,6 +688,7 @@ impl PaperWorkspace {
         use super::super::numeric_layout::{layout_request, parse_page_layout};
         let Some(body) = layout_request(&annotation_id) else { return };
         self.values.layout_busy = true;
+        self.values.layout_work = Some(LayoutWork::Analyze);
         self.values.layout_error = None;
         self.values.layout_ticket = self.values.layout_ticket.wrapping_add(1);
         let ticket = self.values.layout_ticket;
@@ -657,6 +703,7 @@ impl PaperWorkspace {
                     return;
                 }
                 this.values.layout_busy = false;
+                this.values.layout_work = None;
                 match loaded {
                     Ok(layout) => {
                         this.values.layouts.retain(|saved| saved.id != layout.id);
@@ -666,6 +713,78 @@ impl PaperWorkspace {
                             this.values.layouts.drain(0..skip);
                         }
                         this.values.layout_index = Some(this.values.layouts.len() - 1);
+                    }
+                    Err(error) => this.values.layout_error = Some(this.layout_error(error)),
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    fn recheck_layout(&mut self, cx: &mut Context<Self>) {
+        use super::super::numeric_layout::{layout_status_path, parse_layout_status};
+        if self.values.layout_busy || self.values.layout_annotation.is_empty() {
+            return;
+        }
+        let annotation_id = self.values.layout_annotation.clone();
+        self.values.layout_busy = true;
+        self.values.layout_work = Some(LayoutWork::Status);
+        self.values.layout_error = None;
+        self.values.layout_status = None;
+        self.values.layout_ticket = self.values.layout_ticket.wrapping_add(1);
+        let ticket = self.values.layout_ticket;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "GET", layout_status_path(), Vec::new()).map_err(|error| error.to_string())?;
+                parse_layout_status(&bytes).map_err(|key| key.to_string())
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.values.layout_ticket != ticket || this.values.layout_annotation != annotation_id {
+                    return;
+                }
+                this.values.layout_busy = false;
+                this.values.layout_work = None;
+                match loaded {
+                    Ok(status) => this.values.layout_status = Some(status),
+                    Err(error) => this.values.layout_error = Some(this.layout_error(error)),
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    fn reload_layout(&mut self, cx: &mut Context<Self>) {
+        use super::super::numeric_layout::{layout_record_path, parse_page_layout};
+        if self.values.layout_busy {
+            return;
+        }
+        let annotation_id = self.values.layout_annotation.clone();
+        let Some(id) = self.values.layout_index.and_then(|index| self.values.layouts.get(index)).map(|layout| layout.id.clone()) else { return };
+        let Some(path) = layout_record_path(&id) else { return };
+        self.values.layout_busy = true;
+        self.values.layout_work = Some(LayoutWork::Reload);
+        self.values.layout_error = None;
+        self.values.layout_ticket = self.values.layout_ticket.wrapping_add(1);
+        let ticket = self.values.layout_ticket;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
+                parse_page_layout(&bytes).map_err(|key| key.to_string())
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.values.layout_ticket != ticket || this.values.layout_annotation != annotation_id {
+                    return;
+                }
+                this.values.layout_busy = false;
+                this.values.layout_work = None;
+                match loaded {
+                    Ok(layout) => {
+                        if let Some(index) = this.values.layouts.iter().position(|saved| saved.id == layout.id) {
+                            this.values.layouts[index] = layout;
+                            this.values.layout_index = Some(index);
+                        }
                     }
                     Err(error) => this.values.layout_error = Some(this.layout_error(error)),
                 }

@@ -29,6 +29,7 @@ pub(crate) struct LayoutPlace {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct LayoutLink {
     pub role: String,
+    pub target: String,
     pub text: String,
     pub resolved: bool,
     pub places: Vec<LayoutPlace>,
@@ -58,6 +59,10 @@ pub(crate) fn layout_status_path() -> &'static str {
 
 pub(crate) fn layout_request(annotation_id: &str) -> Option<Vec<u8>> {
     is_identity(annotation_id).then(|| serde_json::to_vec(&json!({ "annotationId": annotation_id })).ok())?
+}
+
+pub(crate) fn layout_record_path(id: &str) -> Option<String> {
+    is_identity(id).then(|| format!("/api/numeric/layouts/{id}"))
 }
 
 pub(crate) fn parse_layout_status(bytes: &[u8]) -> Result<LayoutCheck, &'static str> {
@@ -133,12 +138,12 @@ fn layout_link(item: &Value, texts: &[IndexedText]) -> Option<LayoutLink> {
         return None;
     }
     let resolved = item.get("status").and_then(Value::as_str) == Some("resolved-text");
-    let target = item.get("targetRef").and_then(Value::as_str).unwrap_or("");
+    let target = clip(item.get("targetRef").and_then(Value::as_str).unwrap_or(""), 80);
     let found = resolved.then(|| texts.iter().find(|text| text.reference == target)).flatten();
     let text = found.map(|text| text.text.clone()).unwrap_or_default();
     let places = found.map(|text| text.places.clone()).unwrap_or_default();
     let resolved = resolved && !text.is_empty();
-    Some(LayoutLink { role, text, resolved, places })
+    Some(LayoutLink { role, target, text, resolved, places })
 }
 
 struct IndexedText {
@@ -191,6 +196,8 @@ mod tests {
         let annotation = id();
         assert_eq!(layout_status_path(), "/api/numeric/layout/status");
         assert!(layout_request("short").is_none());
+        assert!(layout_record_path("short").is_none());
+        assert_eq!(layout_record_path(&annotation).unwrap(), format!("/api/numeric/layouts/{annotation}"));
         assert_eq!(serde_json::from_slice::<Value>(&layout_request(&annotation).unwrap()).unwrap()["annotationId"], annotation);
         let status = parse_layout_status(json!({"available": false, "provider": "docling", "version": "2.146.0", "reasons": ["Missing model"]}).to_string().as_bytes()).unwrap();
         assert!(!status.available);
@@ -225,6 +232,8 @@ mod tests {
         assert!(layout.pictures[0].links[0].places[0].anchor.is_none());
         assert_eq!(layout.pictures[0].places[0].anchor.as_ref().unwrap().rects.len(), 1);
         assert!(!layout.pictures[0].links[1].resolved);
+        assert_eq!(layout.pictures[0].links[1].target, "#/texts/9");
+        assert!(layout.pictures[1].places.is_empty());
         assert!(!layout.pictures[1].anchored);
         let listed = parse_saved_layouts(json!({"layouts": [record, {"id": "short"}]}).to_string().as_bytes()).unwrap();
         assert_eq!(listed.len(), 1);
