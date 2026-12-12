@@ -422,7 +422,7 @@ impl PaperWorkspace {
             .gap(chrome.geo(SPACE_8))
             .child(list_row(("paper-record-evidence", index), title, Some(SharedString::from(self.t(link.stance.key()))), None, false, None, chrome))
             .child(div().whitespace_normal().child(link.note.clone()))
-            .when(!missing && html, |el| el.child(action_button(("paper-record-html-report", index), self.t("paper.record.html_report"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.load_saved_source_report(html_report.clone(), cx)))))
+            .when(!missing && html, |el| el.child(action_button(("paper-record-html-report", index), self.t("paper.record.open_html"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.load_saved_source_report(html_report.clone(), cx)))))
             .when(!missing && !html, |el| el.child(action_button(("paper-record-report", index), report_title.clone(), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.open_report(report_id.clone(), report_title.clone(), cx)))))
             .when(missing, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.record.no_evidence"))))
             .into_any_element()
