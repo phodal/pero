@@ -612,7 +612,7 @@ impl PaperWorkspace {
         self.submit_matrix_correction(report_id, body, cx);
     }
 
-    fn open_cited_paper(&mut self, id: String, quote: String, intent_id: String, passage_id: String, cx: &mut Context<Self>) {
+    pub(super) fn open_cited_paper(&mut self, id: String, quote: String, intent_id: String, passage_id: String, cx: &mut Context<Self>) {
         let record = self.record.clone();
         self.open_saved_paper(id.clone(), cx);
         self.record = record;

@@ -103,6 +103,7 @@ impl RevisionDesk {
 
 impl PaperWorkspace {
     pub(super) fn load_revisions(&mut self, cx: &mut Context<Self>) {
+        self.load_query_links(cx);
         if self.revisions.busy {
             return;
         }
@@ -140,12 +141,14 @@ impl PaperWorkspace {
         let listed = (!items.is_empty()).then(|| self.revision_list(&items, cx));
         let detail = opened.as_ref().map(|record| self.opened_revision(record, cx));
         let failure = self.revisions.error.clone().map(|error| self.revision_error(error, cx));
+        let queries = self.query_panel(paper_id, cx);
         let chrome = Chrome::from_app(cx);
         div()
             .flex()
             .flex_col()
             .gap(chrome.geo(SPACE_12))
             .child(div().text_size(chrome.text(pero_theme::TYPE_HEADING)).child(self.t("paper.record.heading")))
+            .child(queries)
             .when(self.revisions.busy && !self.revisions.loaded, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.record.loading"))))
             .when_some(failure, |el, failure| el.child(failure))
             .when_some(self.revisions.message.clone(), |el, message| el.child(div().text_color(chrome.palette.text_muted).child(message)))

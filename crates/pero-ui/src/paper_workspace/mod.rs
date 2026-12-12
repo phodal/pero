@@ -10,6 +10,7 @@ mod html_prepare;
 mod html_reading;
 mod result_index;
 mod research_record;
+mod data_query;
 mod source_report;
 mod html_article;
 mod html_source;
