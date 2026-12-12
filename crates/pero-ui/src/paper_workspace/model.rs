@@ -251,6 +251,18 @@ pub(crate) struct SourceDownload {
     pub tex_count: u32,
     pub revision: String,
     pub digest: String,
+    pub size: Option<u64>,
+    pub source_page: String,
+    pub request_url: String,
+    pub final_url: String,
+    pub fetched_at: String,
+    pub file_format: String,
+    pub mime: String,
+    pub work_identity: String,
+    pub byte_version: String,
+    pub rebuilt_at: String,
+    pub restored_at: String,
+    pub restore_url: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2578,6 +2590,18 @@ pub(crate) fn parse_source_download(bytes: &[u8]) -> Result<SourceDownload, Stri
         tex_count: receipt.and_then(|receipt| receipt.get("texCount")).and_then(Value::as_u64).and_then(|count| u32::try_from(count).ok()).unwrap_or(0),
         revision: revision.to_string(),
         digest: receipt.and_then(|receipt| receipt.get("archiveDigest")).and_then(Value::as_str).filter(|digest| is_identity(digest)).unwrap_or("").to_string(),
+        size: receipt.and_then(|receipt| receipt.get("size")).and_then(Value::as_u64),
+        source_page: receipt_text(receipt.and_then(|receipt| receipt.get("sourcePageUrl")), 2000),
+        request_url: receipt_text(receipt.and_then(|receipt| receipt.get("requestUrl")), 2000),
+        final_url: receipt_text(receipt.and_then(|receipt| receipt.get("finalUrl")), 2000),
+        fetched_at: receipt_text(receipt.and_then(|receipt| receipt.get("fetchedAt")), 40),
+        file_format: receipt_text(receipt.and_then(|receipt| receipt.get("format")), 40),
+        mime: receipt_text(receipt.and_then(|receipt| receipt.get("mime")), 80),
+        work_identity: receipt_text(receipt.and_then(|receipt| receipt.get("workIdentity")), 128),
+        byte_version: receipt_text(receipt.and_then(|receipt| receipt.get("explicitVersion")), 80),
+        rebuilt_at: receipt_text(value.get("previewRebuiltAt"), 40),
+        restored_at: receipt_text(value.get("restoredAt"), 40),
+        restore_url: receipt_text(value.get("restoreFinalUrl"), 2000),
     })
 }
 
@@ -5933,6 +5957,20 @@ mod tests {
         assert_eq!(source.member_count, 4);
         assert_eq!(source.tex_count, 2);
         assert_eq!(source.digest, source_id);
+        assert!(source.size.is_none() && source.source_page.is_empty() && source.byte_version.is_empty() && source.restored_at.is_empty());
+        let recorded_source = parse_source_download(json!({"resourceId": source_id, "status": "source_available", "localAvailable": true, "restoredAt": "2026-12-01T20:00:00Z", "restoreFinalUrl": "https://arxiv.org/src/1", "previewRebuiltAt": "2026-12-02T20:00:00Z", "receipt": {"archiveDigest": source_id, "memberCount": 4, "texCount": 2, "revision": "v2", "size": 1536, "sourcePageUrl": "https://arxiv.org/abs/1", "requestUrl": "http://arxiv.org/src/1", "finalUrl": "https://arxiv.org/src/1.tar.gz", "fetchedAt": "2026-12-01T20:00:00Z", "format": "tar.gz", "mime": "application/gzip", "workIdentity": "arxiv:1706.03762", "explicitVersion": "b1"}}).to_string().as_bytes()).unwrap();
+        assert_eq!(recorded_source.size, Some(1536));
+        assert_eq!(recorded_source.source_page, "https://arxiv.org/abs/1");
+        assert_eq!(recorded_source.request_url, "http://arxiv.org/src/1");
+        assert_eq!(recorded_source.final_url, "https://arxiv.org/src/1.tar.gz");
+        assert_eq!(recorded_source.fetched_at, "2026-12-01T20:00:00Z");
+        assert_eq!(recorded_source.file_format, "tar.gz");
+        assert_eq!(recorded_source.mime, "application/gzip");
+        assert_eq!(recorded_source.work_identity, "arxiv:1706.03762");
+        assert_eq!(recorded_source.byte_version, "b1");
+        assert_eq!(recorded_source.rebuilt_at, "2026-12-02T20:00:00Z");
+        assert_eq!(recorded_source.restored_at, "2026-12-01T20:00:00Z");
+        assert_eq!(recorded_source.restore_url, "https://arxiv.org/src/1");
         assert_eq!(source_status_key(&source), "paper.texsource.available");
         assert_eq!(source_action(&source), None);
         let missing_source = SourceDownload { local_available: false, ..source.clone() };

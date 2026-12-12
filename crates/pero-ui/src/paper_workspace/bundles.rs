@@ -1,7 +1,9 @@
 //! Saved paper-resource bundles from the library.
-use super::super::model::{bundle_path, parse_bundle, parse_pdf_download, parse_source_download, parse_source_comparison, parse_source_files, parse_source_image, parse_source_page, parse_tex_location, source_file_blocked, source_image_request, source_mark, pdf_download_request, pdf_download_targets, source_action, source_can_browse, source_compare_request, source_download_request, source_download_targets, source_list_request, source_read_request, source_status_key, tex_line_request, tex_locate_path, BundleDetail, BundleResource, PaperRow, PdfAction, PdfDownload, PdfJobStatus, SourceComparison, SourceDownload, SourceFile, SourceJobStatus, SourcePage};
+use super::super::model::{bundle_path, parse_bundle, parse_pdf_download, parse_source_download, parse_source_comparison, parse_source_files, parse_source_image, parse_source_page, parse_tex_location, source_file_blocked, source_image_request, source_mark, pdf_download_request, pdf_download_targets, source_compare_request, source_download_request, source_download_targets, source_list_request, source_read_request, tex_line_request, tex_locate_path, BundleDetail, BundleResource, PaperRow, PdfAction, PdfDownload, PdfJobStatus, SourceComparison, SourceDownload, SourceFile, SourceJobStatus, SourcePage};
 #[path = "pdf_receipt.rs"]
 mod pdf_receipt;
+#[path = "source_receipt.rs"]
+mod source_receipt;
 use super::PaperWorkspace;
 use gpui_kit::{component::Disableable, prelude::*, *};
 use pero_theme::{ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, action_button, empty_state, feedback, feedback_actions, list_row, list_surface};
@@ -37,6 +39,7 @@ pub(super) struct OpenBundle {
     pub(super) clone_revision: u64,
     pub(super) clone_ready: Vec<String>,
     pdf_facts: Option<String>,
+    source_facts: Option<String>,
 }
 
 impl PaperWorkspace {
@@ -112,7 +115,7 @@ impl PaperWorkspace {
         self.record = None;
         self.comparing = false;
         self.import_open = false;
-        self.bundle = Some(OpenBundle { id, generation, detail: None, error: None, downloads: Vec::new(), downloads_error: None, downloads_busy: false, sources: Vec::new(), sources_error: None, assets: Vec::new(), assets_error: None, assets_busy: false, open_files: None, details: Vec::new(), files: Vec::new(), limits: Vec::new(), archive: String::new(), shown: None, notice: String::new(), source_mark: None, file_page: None, preview: None, comparison: None, compared_pdf: None, files_error: None, files_busy: false, clone_revision: 1, clone_ready: Vec::new(), pdf_facts: None });
+        self.bundle = Some(OpenBundle { id, generation, detail: None, error: None, downloads: Vec::new(), downloads_error: None, downloads_busy: false, sources: Vec::new(), sources_error: None, assets: Vec::new(), assets_error: None, assets_busy: false, open_files: None, details: Vec::new(), files: Vec::new(), limits: Vec::new(), archive: String::new(), shown: None, notice: String::new(), source_mark: None, file_page: None, preview: None, comparison: None, compared_pdf: None, files_error: None, files_busy: false, clone_revision: 1, clone_ready: Vec::new(), pdf_facts: None, source_facts: None });
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx
@@ -547,9 +550,9 @@ impl PaperWorkspace {
             .iter()
             .enumerate()
             .map(|(index, id)| {
-                let title = detail.resources.iter().find(|resource| &resource.id == id).map(|resource| resource.title.as_str()).unwrap_or("TeX");
+                let resource = detail.resources.iter().find(|resource| &resource.id == id);
                 let download = downloads.iter().find(|item| &item.resource_id == id).cloned();
-                self.source_download_row(index, title, download, busy, running, cx)
+                self.source_download_row(index, id, resource, download, busy, running, cx)
             })
             .collect();
         let chrome = Chrome::from_app(cx);
@@ -570,52 +573,6 @@ impl PaperWorkspace {
             })
             .children(rows)
             .child(div().text_size(chrome.text(pero_theme::TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(self.t("paper.texsource.scope")))
-            .into_any_element()
-    }
-
-    fn source_download_row(&self, index: usize, title: &str, download: Option<SourceDownload>, busy: bool, running: bool, cx: &mut Context<Self>) -> AnyElement {
-        let chrome = Chrome::from_app(cx);
-        let status = download.as_ref().map(source_status_key).unwrap_or("paper.texsource.checking");
-        let mut trailing = self.t(status).to_string();
-        if let Some(download) = download.as_ref() {
-            if !download.revision.is_empty() {
-                trailing.push_str(" · ");
-                trailing.push_str(&download.revision);
-            }
-            if download.member_count > 0 {
-                trailing.push_str(" · ");
-                trailing.push_str(&self.t("paper.texsource.files").replace("{n}", &download.member_count.to_string()));
-            }
-            if download.has_receipt {
-                trailing.push_str(" · ");
-                trailing.push_str(&self.t("paper.texsource.tex").replace("{n}", &download.tex_count.to_string()));
-            }
-        }
-        let action = download.as_ref().and_then(source_action);
-        let resource_id = download.as_ref().map(|download| download.resource_id.clone());
-        let browsable = download.as_ref().is_some_and(source_can_browse).then(|| resource_id.clone()).flatten();
-        let error = download.as_ref().filter(|download| !download.error.is_empty()).map(|download| download.error.clone());
-        div()
-            .flex()
-            .flex_col()
-            .gap(chrome.geo(SPACE_8))
-            .child(list_row(("paper-texsource", index), title.to_string(), Some(SharedString::from(trailing)), None, false, None, chrome))
-            .when_some(browsable, |el, resource_id| {
-                el.child(
-                    action_button(("paper-texsource-files", index), self.t("paper.texfile.browse"), pero_theme::ActionKind::Ghost, chrome, cx)
-                        .disabled(busy)
-                        .on_click(cx.listener(move |this, _, _, cx| this.load_source_files(resource_id.clone(), cx))),
-                )
-            })
-            .when_some(action.zip(resource_id), |el, (action, resource_id)| {
-                let operation = if action == PdfAction::Cancel { "cancel" } else { "start" };
-                el.child(
-                    action_button(("paper-texsource-action", index), self.t(source_action_key(action)), pero_theme::ActionKind::Ghost, chrome, cx)
-                        .disabled(busy || (operation == "start" && running))
-                        .on_click(cx.listener(move |this, _, _, cx| this.operate_source(operation, resource_id.clone(), cx))),
-                )
-            })
-            .when_some(error, |el, error| el.child(feedback(("paper-texsource-file-error", index), self.t("paper.texsource.failed"), error, pero_theme::FeedbackKind::Error, chrome)))
             .into_any_element()
     }
 
