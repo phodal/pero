@@ -409,7 +409,7 @@ impl PaperWorkspace {
             return;
         };
         self.ask_clear = true;
-        cx.emit(CompareDraft { message, revision: self.object_revision.max(1), selection: Some(selection) });
+        cx.emit(CompareDraft::library(message, self.object_revision.max(1), Some(selection)));
         cx.notify();
     }
 

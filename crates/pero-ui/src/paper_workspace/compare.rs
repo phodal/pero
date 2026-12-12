@@ -105,6 +105,6 @@ impl PaperWorkspace {
         let ids = compared.rows.iter().map(|row| row.id.clone()).collect::<Vec<_>>();
         let Some(selection) = compare_selection(&ids, full_text) else { return; };
         let message = compare_message(self.t("paper.compare.question"), &titles, full_text);
-        cx.emit(CompareDraft { message, revision: self.object_revision.max(1), selection: Some(selection) });
+        cx.emit(CompareDraft::library(message, self.object_revision.max(1), Some(selection)));
     }
 }

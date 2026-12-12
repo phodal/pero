@@ -90,6 +90,8 @@ pub(super) struct ValueDesk {
     pub(super) runtime_cancelling: bool,
     pub(super) runtime_ticket: u64,
     pub(super) extraction_index: Option<usize>,
+    pub(super) numeric_revision: u64,
+    pub(super) numeric_prepared: bool,
 }
 
 impl ValueDesk {
@@ -138,6 +140,8 @@ impl ValueDesk {
             runtime_cancelling: false,
             runtime_ticket: 0,
             extraction_index: None,
+            numeric_revision: 1,
+            numeric_prepared: false,
         }
     }
 }
@@ -192,6 +196,8 @@ impl PaperWorkspace {
         self.values.generation = self.values.generation.wrapping_add(1);
         self.values.busy = false;
         self.values.extraction_index = None;
+        self.values.numeric_prepared = false;
+        self.touch_numeric();
     }
 
     pub(super) fn numeric_candidate(&self, annotation_id: &str, cx: &mut Context<Self>) -> AnyElement {
@@ -910,7 +916,9 @@ impl PaperWorkspace {
                 let title = if item.status.is_empty() { format!("{}", index + 1) } else { format!("{}: {}", index + 1, item.status) };
                 let chrome = Chrome::from_app(cx);
                 rows.push(list_row(("paper-numeric-extraction", index), title, None, None, index == selected, None, chrome).cursor_pointer().on_click(cx.listener(move |this, _, _, cx| {
+                    if this.values.extraction_index == Some(index) { return; }
                     this.values.extraction_index = Some(index);
+                    this.touch_numeric();
                     cx.notify();
                 })).into_any_element());
             }

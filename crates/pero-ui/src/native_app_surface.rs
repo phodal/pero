@@ -232,7 +232,8 @@ impl NativeAppPage {
             let mut options = json!({"message": event.message, "mode": "replace"});
             if let Some(selection) = &event.selection {
                 if event.revision >= 1 {
-                    options["attachments"] = json!([{ "type": "app-object", "objectId": "paper-agent", "revision": event.revision, "selection": selection }]);
+                    let object_id = if event.object_id.is_empty() { "paper-agent" } else { event.object_id.as_str() };
+                    options["attachments"] = json!([{ "type": "app-object", "objectId": object_id, "revision": event.revision, "selection": selection }]);
                 }
             }
             cx.emit(NativeAppMessage(json!({
@@ -519,9 +520,9 @@ impl Workbench {
                             anyhow::ensure!(input["request"]["instance"]==format!("{:?}",view.view.entity_id()),"App instance changed");
                             let paper = view.view.read(cx).paper_entity();
                             if let Some(paper) = paper {
-                                let object = paper.read(cx).app_object();
+                                let listed = paper.read(cx).app_objects();
                                 let target = input["request"]["target"].as_str().unwrap_or("paper-agent");
-                                let objects = if object["id"].as_str() == Some(target) { vec![object] } else { Vec::new() };
+                                let objects: Vec<_> = listed.into_iter().filter(|object| object["id"].as_str() == Some(target)).collect();
                                 return Ok(Some(json!({"objects": objects})));
                             }
                             view.view.update(cx,|view,cx|{view.pending.insert(id.clone());view.send(json!({"type":"pero:app-use:request","id":id,"request":input["request"]}),cx);});

@@ -392,7 +392,7 @@ impl PaperWorkspace {
     fn resume_question(&mut self, cx: &mut Context<Self>) {
         let Some(question) = self.record.as_ref().and_then(|record| record.question.clone()) else { return };
         let titles = question.paper_ids.iter().filter_map(|id| self.library.papers.iter().find(|paper| &paper.id == id).map(|paper| paper.title.clone())).collect::<Vec<_>>();
-        cx.emit(CompareDraft { message: follow_up_message(&question.question, &titles), revision: self.object_revision.max(1), selection: Some(follow_up_selection(&question)) });
+        cx.emit(CompareDraft::library(follow_up_message(&question.question, &titles), self.object_revision.max(1), Some(follow_up_selection(&question))));
     }
 
     fn question_paper(&self, index: usize, id: &str, title: &str, cx: &mut Context<Self>) -> AnyElement {
@@ -503,13 +503,13 @@ impl PaperWorkspace {
         let intent_id = self.record.as_ref().and_then(|record| record.report.as_ref()).map(|report| report.intent_id.clone());
         let Some(question) = intent_id.and_then(|id| self.library.questions.iter().find(|question| question.id == id).cloned()) else { return };
         let titles = question.paper_ids.iter().filter_map(|id| self.library.papers.iter().find(|paper| &paper.id == id).map(|paper| paper.title.clone())).collect::<Vec<_>>();
-        cx.emit(CompareDraft { message: follow_up_message(&question.question, &titles), revision: self.object_revision.max(1), selection: Some(follow_up_selection(&question)) });
+        cx.emit(CompareDraft::library(follow_up_message(&question.question, &titles), self.object_revision.max(1), Some(follow_up_selection(&question))));
     }
 
     fn continue_study(&mut self, cx: &mut Context<Self>) {
         let Some(study) = self.record.as_ref().and_then(|record| record.study.clone()) else { return };
         let titles = study.paper_ids.iter().filter_map(|id| self.library.papers.iter().find(|paper| &paper.id == id).map(|paper| paper.title.clone())).collect::<Vec<_>>();
-        cx.emit(CompareDraft { message: follow_up_message(&study.question, &titles), revision: self.object_revision.max(1), selection: Some(study_continuation(&study)) });
+        cx.emit(CompareDraft::library(follow_up_message(&study.question, &titles), self.object_revision.max(1), Some(study_continuation(&study))));
     }
 
     fn report_page(&self, report: ReportView, cx: &mut Context<Self>) -> AnyElement {

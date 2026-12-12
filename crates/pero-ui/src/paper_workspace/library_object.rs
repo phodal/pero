@@ -48,12 +48,20 @@ impl PaperWorkspace {
         research_library_object(paper_count, report_count, revision, loading, open)
     }
 
+    pub(crate) fn app_objects(&self) -> Vec<serde_json::Value> {
+        let mut objects = vec![self.app_object()];
+        if let Some(region) = self.numeric_region_object() {
+            objects.push(region);
+        }
+        objects
+    }
+
     pub(crate) fn app_observation(&self) -> serde_json::Value {
-        library_observation(&self.app_object())
+        library_observation(&self.app_objects())
     }
 
     pub(crate) fn app_verify(&self, target: &str, key: &str, equals: &serde_json::Value) -> Result<serde_json::Value, String> {
-        library_verification(&self.app_object(), target, key, equals)
+        library_verification(&self.app_objects(), target, key, equals)
     }
 
     pub(crate) fn app_invoke(&mut self, target: &str, name: &str, params: &serde_json::Value, revision: u64, cx: &mut Context<Self>) -> Result<serde_json::Value, String> {

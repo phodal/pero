@@ -914,14 +914,14 @@ impl PaperWorkspace {
     fn ask_html_text(&mut self, excerpt: String, cx: &mut Context<Self>) {
         if excerpt.trim().is_empty() { return; }
         let title = self.reading.as_ref().and_then(|reading| reading.record.as_ref()).map(|paper| paper.title.clone()).unwrap_or_default();
-        cx.emit(CompareDraft { message: reading_question(self.t("paper.ask.question"), &title, &excerpt), revision: 0, selection: None });
+        cx.emit(CompareDraft::library(reading_question(self.t("paper.ask.question"), &title, &excerpt), 0, None));
     }
 
     fn ask_html(&mut self, cx: &mut Context<Self>) {
         let Some(block) = self.html.block.clone() else { return };
         if block.content.is_empty() { return; }
         let title = self.reading.as_ref().and_then(|reading| reading.record.as_ref()).map(|paper| paper.title.clone()).unwrap_or_default();
-        cx.emit(CompareDraft { message: reading_question(self.t("paper.ask.question"), &title, &block.content), revision: 0, selection: None });
+        cx.emit(CompareDraft::library(reading_question(self.t("paper.ask.question"), &title, &block.content), 0, None));
     }
 }
 

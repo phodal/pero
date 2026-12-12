@@ -189,7 +189,7 @@ impl PaperWorkspace {
                                 let message = reading_question(&prompt, &title, "");
                                 let sent = this.t("paper.pdf.discussed").to_string();
                                 this.highlight_note = Some(sent);
-                                cx.emit(CompareDraft { message, revision, selection: Some(selection) });
+                                cx.emit(CompareDraft::library(message, revision, Some(selection)));
                             }
                         }
                     }
@@ -265,7 +265,7 @@ impl PaperWorkspace {
                                 let message = reading_question(&prompt, &title, &quote_for_message);
                                 let sent = this.t("paper.pdf.discussed").to_string();
                                 this.highlight_note = Some(sent);
-                                cx.emit(CompareDraft { message, revision, selection: Some(selection) });
+                                cx.emit(CompareDraft::library(message, revision, Some(selection)));
                             }
                         }
                     }
@@ -419,7 +419,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
                     Ok(snapshot) => { reading.numeric = Some(snapshot); reading.numeric_note = None; true }
                     Err(error) => { reading.numeric_note = Some(error); false }
                 };
-                if fresh { this.values.extraction_index = None; }
+                if fresh { this.values.extraction_index = None; this.touch_numeric(); }
                 cx.notify();
             });
         }).detach();
@@ -457,7 +457,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
                     Ok(snapshot) => { reading.numeric = Some(snapshot); reading.numeric_note = None; true }
                     Err(error) => { reading.numeric_note = Some(error); false }
                 };
-                if fresh { this.values.extraction_index = None; }
+                if fresh { this.values.extraction_index = None; this.touch_numeric(); }
                 cx.notify();
             });
         }).detach();
@@ -545,6 +545,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
         let snapshot = reading.and_then(|reading| reading.numeric.clone());
         let values = snapshot.as_ref().map(|snapshot| self.numeric_values(snapshot, busy, cx));
         let report = reading.and_then(|reading| reading.numeric_report.clone());
+        let prepare = id.as_ref().map(|annotation_id| self.numeric_prepare_row(annotation_id, busy, cx));
         let chrome = Chrome::from_app(cx);
         let freeze_id = snapshot.as_ref().filter(|item| item.status == "numeric_ready" && !item.assessment_id.is_empty()).map(|item| item.assessment_id.clone());
         let report_id = snapshot.as_ref().filter(|item| !item.assessment_id.is_empty()).map(|item| item.assessment_id.clone());
@@ -554,6 +555,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
             .flex_col()
             .gap(chrome.geo(SPACE_8))
             .when(busy, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t(progress))))
+            .when_some(prepare, |el, prepare| el.child(prepare))
             .when_some(id, |el, id| {
                 el.child(action_button(SharedString::from(format!("paper-numeric-extract-{id}")), self.t("paper.numeric.extract"), ActionKind::Ghost, chrome, cx).disabled(busy).on_click(cx.listener(move |this, _, _, cx| this.extract_numeric(id.clone(), cx))))
             })

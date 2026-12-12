@@ -133,7 +133,7 @@ impl PaperWorkspace {
     fn send_reader_ask(&mut self, selection: Value, cx: &mut Context<Self>) {
         self.records_open = false;
         let revision = self.object_revision.max(1);
-        cx.emit(CompareDraft { message: String::new(), revision, selection: Some(selection) });
+        cx.emit(CompareDraft::library(String::new(), revision, Some(selection)));
         cx.notify();
     }
 }

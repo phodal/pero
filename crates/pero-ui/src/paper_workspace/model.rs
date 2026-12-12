@@ -838,17 +838,29 @@ pub(crate) struct NumericReference {
     pub value: NumericValue,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ExtractionAnchor {
+    pub id: String,
+    pub document_id: String,
+    pub file_digest: String,
+    pub page: u32,
+    pub verification: String,
+    pub rects: Vec<PdfRegion>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct NumericExtraction {
+    pub id: String,
     pub classification: String,
     pub status: String,
     pub region_text: String,
     pub page_text: String,
     pub ocr_status: String,
     pub ocr_text: String,
+    pub source: Option<ExtractionAnchor>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct NumericSnapshot {
     pub status: String,
     pub classification: String,
@@ -965,8 +977,18 @@ fn numeric_extractions(value: Option<&Value>) -> Vec<NumericExtraction> {
         let ocr = result.get("ocr");
         let ocr_text = |limit: usize| ocr.and_then(|ocr| ocr.get("text")).and_then(Value::as_str).unwrap_or("").trim().chars().take(limit).collect::<String>();
         let ocr_status = ocr.and_then(|ocr| ocr.get("status")).and_then(Value::as_str).unwrap_or("").trim().chars().take(40).collect::<String>();
-        Some(NumericExtraction { classification, status: clip("status", 40), region_text: clip("nativeRegionText", 4000), page_text: clip("nativePageText", 2000), ocr_status, ocr_text: ocr_text(4000) })
+        let id = item.get("id").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
+        Some(NumericExtraction { id, classification, status: clip("status", 40), region_text: clip("nativeRegionText", 4000), page_text: clip("nativePageText", 2000), ocr_status, ocr_text: ocr_text(4000), source: result.get("anchor").and_then(extraction_anchor) })
     }).collect()
+}
+
+fn extraction_anchor(value: &Value) -> Option<ExtractionAnchor> {
+    let document_id = value.get("documentId").and_then(Value::as_str).filter(|id| is_identity(id))?.to_string();
+    let file_digest = value.get("fileDigest").and_then(Value::as_str).filter(|id| is_identity(id))?.to_string();
+    let page = value.get("page").and_then(Value::as_u64).and_then(|page| u32::try_from(page).ok()).filter(|page| *page >= 1)?;
+    let id = value.get("id").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
+    let verification = value.get("verification").and_then(Value::as_str).filter(|text| *text == "pdf-region" || *text == "page-only").unwrap_or("").to_string();
+    Some(ExtractionAnchor { id, document_id, file_digest, page, verification, rects: page_regions(value.get("rects")) })
 }
 
 fn numeric_reference(item: &Value) -> Option<NumericReference> {
@@ -4406,6 +4428,13 @@ pub(crate) struct CompareDraft {
     pub message: String,
     pub revision: u64,
     pub selection: Option<Value>,
+    pub object_id: String,
+}
+
+impl CompareDraft {
+    pub(crate) fn library(message: String, revision: u64, selection: Option<Value>) -> Self {
+        Self { message, revision, selection, object_id: "paper-agent".to_string() }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -6377,7 +6406,7 @@ mod tests {
             ], "assessment": {"status": "needs_review", "supersededIds": ["old"], "issues": ["unit_missing", "not_a_code", "unit_missing"]}}],
             "extractions": [
                 {"result": {"classification": "native", "nativeRegionText": "old"}},
-                {"result": {"classification": "image_based", "status": "needs-review", "nativeRegionText": "12 N", "nativePageText": "See 12 N on the page.", "ocr": {"status": "observed", "text": "12 N"}}}
+                {"id": note, "result": {"classification": "image_based", "status": "needs-review", "nativeRegionText": "12 N", "nativePageText": "See 12 N on the page.", "ocr": {"status": "observed", "text": "12 N"}, "anchor": {"id": id, "documentId": id, "fileDigest": id, "page": 4, "verification": "pdf-region", "rects": [{"x": 0.1, "y": 0.2, "width": 0.3, "height": 0.05}]}}}
             ],
             "references": [{"id": figure, "reference": {"identity": {"metric": "AUC", "unit": "1"}, "value": 1}}, {"id": "short", "reference": {"identity": {"metric": "F1", "unit": "1"}, "value": 2}}]
         }).to_string().as_bytes()).unwrap();
@@ -6404,6 +6433,11 @@ mod tests {
         assert_eq!(values.extractions[0].region_text, "old");
         assert_eq!(values.extractions[1].status, "needs-review");
         assert_eq!(values.extractions[1].ocr_status, "observed");
+        assert!(values.extractions[0].id.is_empty());
+        assert_eq!(values.extractions[1].id, note);
+        assert_eq!(values.extractions[1].source.as_ref().map(|source| source.page), Some(4));
+        assert_eq!(values.extractions[1].source.as_ref().map(|source| source.document_id.as_str()), Some(id.as_str()));
+        assert_eq!(values.extractions[1].source.as_ref().map(|source| source.rects.len()), Some(1));
         assert!(parse_numeric_snapshot(br#"{"assessments":[]}"#).unwrap().candidates.is_empty());
         assert!(parse_pdf(br#"{"document":null}"#).unwrap().is_none());
         let regions = parse_highlight_regions(json!({"rects": [{"x": 0.1, "y": 0.2, "width": 0.3, "height": 0.05}]}).to_string().as_bytes()).unwrap();
