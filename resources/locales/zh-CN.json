@@ -1408,6 +1408,7 @@
   "paper.pdf.failed": "下载失败",
   "paper.pdf.failed_status": "无法获取PDF状态。",
   "paper.download.unknown": "状态未确认",
+  "paper.pdf.wait": "正在等待源码下载；也可手动开始下载 PDF。",
   "paper.pdf.interrupted": "下载已中断",
   "paper.pdf.not_started": "尚未下载",
   "paper.pdf.open": "阅读 PDF",

@@ -1408,6 +1408,7 @@
   "paper.pdf.failed": "Download failed",
   "paper.pdf.failed_status": "Could not check PDF status.",
   "paper.download.unknown": "Status unknown",
+  "paper.pdf.wait": "Waiting for source downloads. You can also start the PDF manually.",
   "paper.pdf.interrupted": "Download interrupted",
   "paper.pdf.not_started": "Not downloaded",
   "paper.pdf.open": "Open saved PDF",

@@ -9,7 +9,8 @@ impl PaperWorkspace {
         self.finish_assets(Vec::new(), false, cx);
     }
 
-    fn operate_asset(&mut self, operation: &'static str, asset_id: String, cx: &mut Context<Self>) {
+    pub(super) fn operate_asset(&mut self, operation: &'static str, asset_id: String, cx: &mut Context<Self>) {
+        self.note_asset_queue(operation, &asset_id);
         self.finish_assets(vec![(operation, asset_id)], true, cx);
     }
 
@@ -39,29 +40,34 @@ impl PaperWorkspace {
                 Ok(downloads)
             }).await;
             let _ = this.update(cx, |this, cx| {
-                let Some(open) = this.bundle.as_mut() else { return };
-                if open.generation != generation { return; }
-                open.assets_busy = false;
-                match loaded {
-                    Ok(downloads) if replace_one => {
-                        for download in downloads {
-                            if let Some(saved) = open.assets.iter_mut().find(|item| item.asset_id == download.asset_id) {
-                                *saved = download;
-                            } else {
-                                open.assets.push(download);
+                let mut drop_queue = false;
+                let running = {
+                    let Some(open) = this.bundle.as_mut() else { return };
+                    if open.generation != generation { return; }
+                    open.assets_busy = false;
+                    match loaded {
+                        Ok(downloads) if replace_one => {
+                            drop_queue = downloads.iter().any(|item| matches!(item.status, AssetJobStatus::Failed | AssetJobStatus::Cancelled | AssetJobStatus::Interrupted));
+                            for download in downloads {
+                                if let Some(saved) = open.assets.iter_mut().find(|item| item.asset_id == download.asset_id) {
+                                    *saved = download;
+                                } else {
+                                    open.assets.push(download);
+                                }
                             }
+                            open.assets_error = None;
                         }
-                        open.assets_error = None;
+                        Ok(downloads) => {
+                            open.assets = downloads;
+                            open.assets_error = None;
+                        }
+                        Err(error) => { open.assets_error = Some(error); drop_queue = true; }
                     }
-                    Ok(downloads) => {
-                        open.assets = downloads;
-                        open.assets_error = None;
-                    }
-                    Err(error) => open.assets_error = Some(error),
-                }
-                let running = this.bundle.as_ref().is_some_and(|open| open.assets.iter().any(|item| item.status == AssetJobStatus::Running));
+                    open.assets.iter().any(|item| item.status == AssetJobStatus::Running)
+                };
+                if drop_queue { this.note_asset_queue("cancel", ""); }
                 cx.notify();
-                if running { this.watch_assets(generation, cx); }
+                if running { this.watch_assets(generation, cx); } else { this.pump_saved_downloads(cx); }
             });
         }).detach();
         cx.notify();

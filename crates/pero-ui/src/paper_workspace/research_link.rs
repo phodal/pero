@@ -624,10 +624,13 @@ impl PaperWorkspace {
                 this.link.saving = false;
                 match loaded {
                     Ok(id) => {
+                        let sources = this.link.sources.clone();
+                        let pdfs = this.link.pdfs.clone();
+                        let assets = this.link.files.clone();
                         this.clear_link_choices();
                         this.link.draft = None;
                         this.refresh(cx);
-                        this.open_bundle(id, cx);
+                        this.open_bundle_with(id, sources, pdfs, assets, cx);
                     }
                     Err(error) => {
                         this.link.error = Some(error);

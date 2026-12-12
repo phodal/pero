@@ -1,5 +1,5 @@
 //! Saved paper-resource bundles from the library.
-use super::super::model::{bundle_path, parse_bundle, parse_pdf_download, parse_source_download, parse_source_comparison, parse_source_files, parse_source_image, parse_source_page, parse_tex_location, source_file_blocked, source_image_request, source_mark, pdf_download_request, pdf_download_targets, source_compare_request, source_download_request, source_download_targets, source_list_request, source_read_request, tex_line_request, tex_locate_path, BundleDetail, BundleResource, PaperRow, PdfAction, PdfDownload, PdfJobStatus, SourceComparison, SourceDownload, SourceFile, SourceJobStatus, SourcePage};
+use super::super::model::{asset_download_targets, bundle_path, parse_bundle, parse_pdf_download, parse_source_download, parse_source_comparison, parse_source_files, parse_source_image, parse_source_page, parse_tex_location, source_can_browse, source_file_blocked, source_image_request, source_mark, pdf_download_request, pdf_download_targets, source_compare_request, source_download_request, source_download_targets, source_list_request, source_read_request, tex_line_request, tex_locate_path, BundleDetail, BundleResource, PaperRow, PdfAction, PdfDownload, PdfJobStatus, SourceComparison, SourceDownload, SourceFile, SourceJobStatus, SourcePage};
 #[path = "pdf_receipt.rs"]
 mod pdf_receipt;
 #[path = "source_receipt.rs"]
@@ -36,6 +36,10 @@ pub(super) struct OpenBundle {
     pub(super) compared_pdf: Option<String>,
     pub(super) files_error: Option<String>,
     pub(super) files_busy: bool,
+    source_batch: Vec<String>,
+    source_queue: Vec<String>,
+    pdf_queue: Vec<String>,
+    asset_queue: Vec<String>,
     pub(super) clone_revision: u64,
     pub(super) clone_ready: Vec<String>,
     pdf_facts: Option<String>,
@@ -107,6 +111,10 @@ impl PaperWorkspace {
     }
 
     pub(super) fn open_bundle(&mut self, id: String, cx: &mut Context<Self>) {
+        self.open_bundle_with(id, Vec::new(), Vec::new(), Vec::new(), cx);
+    }
+
+    pub(super) fn open_bundle_with(&mut self, id: String, sources: Vec<String>, pdfs: Vec<String>, assets: Vec<String>, cx: &mut Context<Self>) {
         let Some(path) = bundle_path(&id) else {
             return;
         };
@@ -116,7 +124,7 @@ impl PaperWorkspace {
         self.record = None;
         self.comparing = false;
         self.import_open = false;
-        self.bundle = Some(OpenBundle { id, generation, detail: None, error: None, downloads: Vec::new(), downloads_error: None, downloads_busy: false, sources: Vec::new(), sources_error: None, assets: Vec::new(), assets_error: None, assets_busy: false, open_files: None, details: Vec::new(), files: Vec::new(), limits: Vec::new(), archive: String::new(), shown: None, notice: String::new(), source_mark: None, file_page: None, preview: None, comparison: None, compared_pdf: None, files_error: None, files_busy: false, clone_revision: 1, clone_ready: Vec::new(), pdf_facts: None, source_facts: None, asset_facts: None });
+        self.bundle = Some(OpenBundle { id, generation, detail: None, error: None, downloads: Vec::new(), downloads_error: None, downloads_busy: false, sources: Vec::new(), sources_error: None, assets: Vec::new(), assets_error: None, assets_busy: false, open_files: None, details: Vec::new(), files: Vec::new(), limits: Vec::new(), archive: String::new(), shown: None, notice: String::new(), source_mark: None, file_page: None, preview: None, comparison: None, compared_pdf: None, files_error: None, files_busy: false, source_batch: sources.clone(), source_queue: sources, pdf_queue: pdfs, asset_queue: assets, clone_revision: 1, clone_ready: Vec::new(), pdf_facts: None, source_facts: None, asset_facts: None });
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx
@@ -159,6 +167,7 @@ impl PaperWorkspace {
                 }
                 let ready = this.bundle.as_ref().is_some_and(|open| open.generation == generation && open.detail.is_some());
                 if ready {
+                    this.keep_download_queues();
                     this.load_pdf_status(cx);
                     this.load_asset_status(cx);
                     this.load_source_reports(cx);
@@ -305,6 +314,8 @@ impl PaperWorkspace {
         };
         let generation = open.generation;
         if let Some(open) = self.bundle.as_mut() {
+            if operation == "cancel" { open.pdf_queue.clear(); }
+            if operation == "start" { open.pdf_queue.retain(|saved| saved != &resource_id); }
             open.downloads_busy = true;
             open.downloads_error = None;
         }
@@ -339,6 +350,7 @@ impl PaperWorkspace {
                 open.downloads_busy = false;
                 match loaded {
                     Ok(downloads) if replace_one => {
+                        let stopped = downloads.iter().any(|item| matches!(item.status, PdfJobStatus::Failed | PdfJobStatus::Cancelled | PdfJobStatus::Interrupted | PdfJobStatus::Unavailable));
                         for download in downloads {
                             if let Some(saved) = open.downloads.iter_mut().find(|item| item.resource_id == download.resource_id) {
                                 *saved = download;
@@ -347,12 +359,13 @@ impl PaperWorkspace {
                             }
                         }
                         open.downloads_error = None;
+                        if stopped { open.pdf_queue.clear(); }
                     }
                     Ok(downloads) => {
                         open.downloads = downloads;
                         open.downloads_error = None;
                     }
-                    Err(error) => open.downloads_error = Some(error),
+                    Err(error) => { open.downloads_error = Some(error); open.pdf_queue.clear(); }
                 }
                 let running = this.bundle.as_ref().is_some_and(|open| open.downloads.iter().any(|item| item.status == PdfJobStatus::Running));
                 cx.notify();
@@ -409,6 +422,7 @@ impl PaperWorkspace {
             .flex_col()
             .gap(chrome.geo(SPACE_8))
             .child(list_row("paper-pdf-title", self.t("paper.pdf.title"), None, None, false, None, chrome))
+            .when(!open.pdf_queue.is_empty() && !sources_saved(open), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.pdf.wait"))))
             .when(busy && downloads.is_empty(), |el| el.child(self.t("paper.pdf.checking")))
             .when_some(error, |el, error| {
                 el.child(feedback("paper-pdf-error", self.t("paper.pdf.failed_status"), error, pero_theme::FeedbackKind::Error, chrome).child(feedback_actions(
@@ -436,6 +450,7 @@ impl PaperWorkspace {
         let generation = open.generation;
         let requests: Vec<_> = source_download_targets(detail).iter().filter_map(|id| source_download_request("status", &detail.id, id).map(|body| (id.clone(), body))).collect();
         if requests.is_empty() {
+            self.pump_saved_downloads(cx);
             return;
         }
         if let Some(open) = self.bundle.as_mut() {
@@ -460,6 +475,8 @@ impl PaperWorkspace {
         };
         let generation = open.generation;
         if let Some(open) = self.bundle.as_mut() {
+            if operation == "cancel" { open.source_queue.clear(); }
+            if operation == "start" { open.source_queue.retain(|saved| saved != &resource_id); }
             open.downloads_busy = true;
             open.sources_error = None;
         }
@@ -494,6 +511,7 @@ impl PaperWorkspace {
                 open.downloads_busy = false;
                 match loaded {
                     Ok(downloads) if replace_one => {
+                        let stopped = downloads.iter().any(|item| matches!(item.status, SourceJobStatus::Unavailable | SourceJobStatus::Denied | SourceJobStatus::Failed | SourceJobStatus::Cancelled | SourceJobStatus::Interrupted));
                         for download in downloads {
                             if let Some(saved) = open.sources.iter_mut().find(|item| item.resource_id == download.resource_id) {
                                 *saved = download;
@@ -502,17 +520,20 @@ impl PaperWorkspace {
                             }
                         }
                         open.sources_error = None;
+                        if stopped { open.source_queue.clear(); }
                     }
                     Ok(downloads) => {
                         open.sources = downloads;
                         open.sources_error = None;
                     }
-                    Err(error) => open.sources_error = Some(error),
+                    Err(error) => { open.sources_error = Some(error); open.source_queue.clear(); }
                 }
                 let running = this.bundle.as_ref().is_some_and(|open| open.sources.iter().any(|item| item.status == SourceJobStatus::Running));
                 cx.notify();
                 if running {
                     this.watch_source_status(generation, cx);
+                } else {
+                    this.pump_saved_downloads(cx);
                 }
             });
         })
@@ -881,6 +902,44 @@ impl PaperWorkspace {
         }).detach();
     }
 
+    fn keep_download_queues(&mut self) {
+        let Some(detail) = self.bundle.as_ref().and_then(|open| open.detail.clone()) else { return };
+        let sources = source_download_targets(&detail);
+        let pdfs = pdf_download_targets(&detail);
+        let assets: Vec<String> = asset_download_targets(&detail).into_iter().map(|asset| asset.id).collect();
+        let Some(open) = self.bundle.as_mut() else { return };
+        open.source_batch.retain(|id| sources.iter().any(|saved| saved == id));
+        open.source_queue.retain(|id| sources.iter().any(|saved| saved == id));
+        open.pdf_queue.retain(|id| pdfs.iter().any(|saved| saved == id));
+        open.asset_queue.retain(|id| assets.iter().any(|saved| saved == id));
+    }
+
+    pub(super) fn note_asset_queue(&mut self, operation: &str, asset_id: &str) {
+        let Some(open) = self.bundle.as_mut() else { return };
+        if operation == "cancel" { open.asset_queue.clear(); }
+        if operation == "start" { open.asset_queue.retain(|saved| saved != asset_id); }
+    }
+
+    pub(super) fn pump_saved_downloads(&mut self, cx: &mut Context<Self>) {
+        let Some(open) = self.bundle.as_ref() else { return };
+        if !open.downloads_busy && open.sources_error.is_none() && !open.sources.iter().any(|item| item.status == SourceJobStatus::Running) {
+            let next = open.source_queue.iter().find(|id| open.sources.iter().find(|item| &item.resource_id == *id).is_none_or(|item| !matches!(item.status, SourceJobStatus::Available | SourceJobStatus::PdfOnly | SourceJobStatus::NoTex | SourceJobStatus::Unavailable) && !item.has_receipt)).cloned();
+            if let Some(id) = next { self.operate_source("start", id, cx); }
+            else if let Some(open) = self.bundle.as_mut() { open.source_queue.clear(); }
+        }
+        let Some(open) = self.bundle.as_ref() else { return };
+        if !open.downloads_busy && open.downloads_error.is_none() && sources_saved(open) && !open.downloads.iter().any(|item| item.status == PdfJobStatus::Running) {
+            let next = open.pdf_queue.iter().find(|id| open.downloads.iter().find(|item| &item.resource_id == *id).is_none_or(|item| item.status != PdfJobStatus::Completed && item.status != PdfJobStatus::Unavailable && !(item.has_receipt && item.local_available == Some(false)))).cloned();
+            if let Some(id) = next { self.operate_pdf("start", id, cx); }
+            else if let Some(open) = self.bundle.as_mut() { open.pdf_queue.clear(); }
+        }
+        let Some(open) = self.bundle.as_ref() else { return };
+        if open.assets_busy || open.assets_error.is_some() || open.assets.iter().any(|item| item.status == super::super::model::AssetJobStatus::Running) { return; }
+        let next = open.asset_queue.iter().find(|id| open.assets.iter().find(|item| &item.asset_id == *id).is_none_or(|item| item.status != super::super::model::AssetJobStatus::Completed)).cloned();
+        if let Some(id) = next { self.operate_asset("start", id, cx); }
+        else if let Some(open) = self.bundle.as_mut() { open.asset_queue.clear(); }
+    }
+
     pub(super) fn open_linked_page(&mut self, id: String, page: u32, cx: &mut Context<Self>) {
         let bundle = self.bundle.clone();
         self.open_saved_paper(id, cx);
@@ -890,6 +949,10 @@ impl PaperWorkspace {
         }
     }
 
+}
+
+fn sources_saved(open: &OpenBundle) -> bool {
+    open.source_batch.is_empty() || open.source_batch.iter().all(|id| open.sources.iter().any(|item| &item.resource_id == id && source_can_browse(item)))
 }
 
 fn source_action_key(action: PdfAction) -> &'static str {
