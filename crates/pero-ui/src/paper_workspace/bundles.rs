@@ -407,6 +407,7 @@ impl PaperWorkspace {
         let running = open.downloads.iter().any(|item| item.status == PdfJobStatus::Running);
         let downloads = open.downloads.clone();
         let error = open.downloads_error.clone();
+        let settled = error.is_none();
         let rows: Vec<AnyElement> = targets
             .iter()
             .enumerate()
@@ -423,6 +424,7 @@ impl PaperWorkspace {
             .gap(chrome.geo(SPACE_8))
             .child(list_row("paper-pdf-title", self.t("paper.pdf.title"), None, None, false, None, chrome))
             .when(!open.pdf_queue.is_empty() && !sources_saved(open), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.pdf.wait"))))
+            .when(settled, |el| el.child(action_button("paper-pdf-status", self.t("paper.pdf.refresh"), pero_theme::ActionKind::Ghost, chrome, cx).disabled(busy).on_click(cx.listener(|this, _, _, cx| this.load_pdf_status(cx)))))
             .when(busy && downloads.is_empty(), |el| el.child(self.t("paper.pdf.checking")))
             .when_some(error, |el, error| {
                 el.child(feedback("paper-pdf-error", self.t("paper.pdf.failed_status"), error, pero_theme::FeedbackKind::Error, chrome).child(feedback_actions(
@@ -568,6 +570,7 @@ impl PaperWorkspace {
         let running = open.downloads.iter().any(|item| item.status == PdfJobStatus::Running) || open.sources.iter().any(|item| item.status == SourceJobStatus::Running);
         let downloads = open.sources.clone();
         let error = open.sources_error.clone();
+        let settled = error.is_none();
         let rows: Vec<AnyElement> = targets
             .iter()
             .enumerate()
@@ -583,6 +586,7 @@ impl PaperWorkspace {
             .flex_col()
             .gap(chrome.geo(SPACE_8))
             .child(list_row("paper-texsource-title", self.t("paper.texsource.title"), None, None, false, None, chrome))
+            .when(settled, |el| el.child(action_button("paper-texsource-status", self.t("paper.texsource.refresh"), pero_theme::ActionKind::Ghost, chrome, cx).disabled(busy).on_click(cx.listener(|this, _, _, cx| this.load_source_status(cx)))))
             .when(busy && downloads.is_empty(), |el| el.child(self.t("paper.texsource.checking")))
             .when_some(error, |el, error| {
                 el.child(feedback("paper-texsource-error", self.t("paper.texsource.failed_status"), error, pero_theme::FeedbackKind::Error, chrome).child(feedback_actions(
