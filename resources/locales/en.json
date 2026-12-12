@@ -1867,6 +1867,8 @@
   "paper.numeric.issue.unit_unconfirmed": "Unit has not been confirmed.",
   "paper.numeric.issue.value_missing": "Candidate value is missing.",
   "paper.numeric.image": "Scanned image",
+  "paper.numeric.inspect": "Inspect extraction",
+  "paper.numeric.scanned": "This region contains scanned imagery. Continue with existing OCR or manual review; for full-page layout, see the optional Docling setup requirements below.",
   "paper.numeric.mixed": "Text and image",
   "paper.numeric.native": "Native text",
   "paper.numeric.ocr": "OCR text",

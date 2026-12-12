@@ -104,7 +104,7 @@ impl PaperWorkspace {
         div().whitespace_normal().text_color(chrome.palette.text).child(text).into_any_element()
     }
 
-    fn runtime_muted(&self, text: String, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn runtime_muted(&self, text: String, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
         div().whitespace_normal().text_color(chrome.palette.text_muted).child(text).into_any_element()
     }

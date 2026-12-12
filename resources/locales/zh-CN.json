@@ -1867,6 +1867,8 @@
   "paper.numeric.issue.unit_unconfirmed": "单位尚未核对。",
   "paper.numeric.issue.value_missing": "缺少候选数值。",
   "paper.numeric.image": "扫描图像",
+  "paper.numeric.inspect": "检查提取结果",
+  "paper.numeric.scanned": "该区域包含扫描图像，可继续现有 OCR 或人工核对；如需整页布局，可查看下方可选 Docling 的安装要求。",
   "paper.numeric.mixed": "文字和图像",
   "paper.numeric.native": "原生文字",
   "paper.numeric.ocr": "OCR 文字",

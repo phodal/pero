@@ -89,6 +89,7 @@ pub(super) struct ValueDesk {
     pub(super) runtime_action: bool,
     pub(super) runtime_cancelling: bool,
     pub(super) runtime_ticket: u64,
+    pub(super) extraction_index: Option<usize>,
 }
 
 impl ValueDesk {
@@ -136,6 +137,7 @@ impl ValueDesk {
             runtime_action: false,
             runtime_cancelling: false,
             runtime_ticket: 0,
+            extraction_index: None,
         }
     }
 }
@@ -189,6 +191,7 @@ impl PaperWorkspace {
     pub(super) fn interrupt_values(&mut self) {
         self.values.generation = self.values.generation.wrapping_add(1);
         self.values.busy = false;
+        self.values.extraction_index = None;
     }
 
     pub(super) fn numeric_candidate(&self, annotation_id: &str, cx: &mut Context<Self>) -> AnyElement {
@@ -894,6 +897,63 @@ impl PaperWorkspace {
                 cx.notify();
             });
         }).detach();
+    }
+
+    pub(super) fn numeric_observation(&self, snapshot: &NumericSnapshot, cx: &mut Context<Self>) -> AnyElement {
+        use pero_theme::{list_row, Chrome, SPACE_8};
+        let items = &snapshot.extractions;
+        let selected = self.values.extraction_index.filter(|index| *index < items.len()).unwrap_or(items.len().saturating_sub(1));
+        let mut rows = Vec::new();
+        if items.len() > 1 {
+            rows.push(div().text_color(Chrome::from_app(cx).palette.text_muted).child(self.t("paper.numeric.inspect").to_string()).into_any_element());
+            for (index, item) in items.iter().enumerate() {
+                let title = if item.status.is_empty() { format!("{}", index + 1) } else { format!("{}: {}", index + 1, item.status) };
+                let chrome = Chrome::from_app(cx);
+                rows.push(list_row(("paper-numeric-extraction", index), title, None, None, index == selected, None, chrome).cursor_pointer().on_click(cx.listener(move |this, _, _, cx| {
+                    this.values.extraction_index = Some(index);
+                    cx.notify();
+                })).into_any_element());
+            }
+        }
+        if let Some(item) = items.get(selected) {
+            rows.extend(self.extraction_lines(item, cx));
+        }
+        let chrome = Chrome::from_app(cx);
+        div().flex().flex_col().gap(chrome.geo(SPACE_8)).children(rows).into_any_element()
+    }
+
+    fn extraction_lines(&self, item: &super::super::model::NumericExtraction, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        use super::super::model::numeric_classification_key;
+        let mut rows = Vec::new();
+        let class = numeric_classification_key(&item.classification).map(|key| self.t(key).to_string());
+        let line = match (class, item.status.is_empty()) {
+            (Some(class), false) => format!("{class}: {}", item.status),
+            (Some(class), true) => class,
+            (None, false) => item.status.clone(),
+            (None, true) => String::new(),
+        };
+        if !line.is_empty() {
+            rows.push(self.runtime_muted(line, cx));
+        }
+        if item.classification == "image_based" || item.classification == "mixed" {
+            rows.push(self.runtime_muted(self.t("paper.numeric.scanned").to_string(), cx));
+        }
+        if !item.region_text.is_empty() {
+            rows.push(self.runtime_muted(self.t("paper.numeric.region").to_string(), cx));
+            rows.push(div().whitespace_normal().child(item.region_text.clone()).into_any_element());
+        }
+        if !item.ocr_status.is_empty() {
+            rows.push(self.runtime_muted(format!("{}: {}", self.t("paper.numeric.ocr_method"), item.ocr_status), cx));
+        }
+        if !item.ocr_text.is_empty() {
+            rows.push(self.runtime_muted(self.t("paper.numeric.ocr").to_string(), cx));
+            rows.push(div().whitespace_normal().child(item.ocr_text.clone()).into_any_element());
+        }
+        if !item.page_text.is_empty() {
+            rows.push(self.runtime_muted(self.t("paper.numeric.page").to_string(), cx));
+            rows.push(div().whitespace_normal().text_color(Chrome::from_app(cx).palette.text_muted).child(item.page_text.clone()).into_any_element());
+        }
+        rows
     }
 
     pub(super) fn numeric_reference_rows(&self, references: &[NumericReference], busy: bool, cx: &mut Context<Self>) -> Vec<AnyElement> {

@@ -839,6 +839,16 @@ pub(crate) struct NumericReference {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct NumericExtraction {
+    pub classification: String,
+    pub status: String,
+    pub region_text: String,
+    pub page_text: String,
+    pub ocr_status: String,
+    pub ocr_text: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct NumericSnapshot {
     pub status: String,
     pub classification: String,
@@ -849,6 +859,7 @@ pub(crate) struct NumericSnapshot {
     pub assessment_id: String,
     pub candidates: Vec<NumericValue>,
     pub references: Vec<NumericReference>,
+    pub extractions: Vec<NumericExtraction>,
 }
 
 pub(crate) fn numeric_status_key(status: &str) -> Option<&'static str> {
@@ -926,11 +937,12 @@ pub(crate) fn parse_numeric_snapshot(bytes: &[u8]) -> Result<NumericSnapshot, St
         .and_then(Value::as_array)
         .map(|items| items.iter().filter_map(numeric_reference).take(16).collect())
         .unwrap_or_default();
-    let extraction = value.get("extractions").and_then(Value::as_array).and_then(|items| items.last()).and_then(|row| row.get("result"));
-    let clip = |key: &str, limit: usize| extraction.and_then(|row| row.get(key)).and_then(Value::as_str).unwrap_or("").trim().chars().take(limit).collect::<String>();
-    let classification = extraction.and_then(|row| row.get("classification")).and_then(Value::as_str).unwrap_or("");
-    let classification = numeric_classification_key(classification).map(|_| classification.to_string()).unwrap_or_default();
-    let ocr_text = extraction.and_then(|row| row.get("ocr")).and_then(|ocr| ocr.get("text")).and_then(Value::as_str).unwrap_or("").trim().chars().take(4000).collect::<String>();
+    let extractions = numeric_extractions(value.get("extractions"));
+    let extraction = extractions.last();
+    let classification = extraction.map(|item| item.classification.clone()).unwrap_or_default();
+    let region_text = extraction.map(|item| item.region_text.clone()).unwrap_or_default();
+    let page_text = extraction.map(|item| item.page_text.clone()).unwrap_or_default();
+    let ocr_text = extraction.map(|item| item.ocr_text.clone()).unwrap_or_default();
     let mut issues = Vec::new();
     if let Some(items) = latest.and_then(|row| row.get("assessment")).and_then(|assessment| assessment.get("issues")).and_then(Value::as_array) {
         for issue in items.iter().filter_map(Value::as_str) {
@@ -940,7 +952,21 @@ pub(crate) fn parse_numeric_snapshot(bytes: &[u8]) -> Result<NumericSnapshot, St
         }
     }
     let assessment_id = latest.and_then(|row| row.get("id")).and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
-    Ok(NumericSnapshot { status, classification, region_text: clip("nativeRegionText", 4000), page_text: clip("nativePageText", 2000), ocr_text, issues, assessment_id, candidates, references })
+    Ok(NumericSnapshot { status, classification, region_text, page_text, ocr_text, issues, assessment_id, candidates, references, extractions })
+}
+
+fn numeric_extractions(value: Option<&Value>) -> Vec<NumericExtraction> {
+    let Some(items) = value.and_then(Value::as_array) else { return Vec::new() };
+    items.iter().take(16).filter_map(|item| {
+        let result = item.get("result")?;
+        let clip = |key: &str, limit: usize| result.get(key).and_then(Value::as_str).unwrap_or("").trim().chars().take(limit).collect::<String>();
+        let classification = result.get("classification").and_then(Value::as_str).unwrap_or("");
+        let classification = numeric_classification_key(classification).map(|_| classification.to_string()).unwrap_or_default();
+        let ocr = result.get("ocr");
+        let ocr_text = |limit: usize| ocr.and_then(|ocr| ocr.get("text")).and_then(Value::as_str).unwrap_or("").trim().chars().take(limit).collect::<String>();
+        let ocr_status = ocr.and_then(|ocr| ocr.get("status")).and_then(Value::as_str).unwrap_or("").trim().chars().take(40).collect::<String>();
+        Some(NumericExtraction { classification, status: clip("status", 40), region_text: clip("nativeRegionText", 4000), page_text: clip("nativePageText", 2000), ocr_status, ocr_text: ocr_text(4000) })
+    }).collect()
 }
 
 fn numeric_reference(item: &Value) -> Option<NumericReference> {
@@ -6351,7 +6377,7 @@ mod tests {
             ], "assessment": {"status": "needs_review", "supersededIds": ["old"], "issues": ["unit_missing", "not_a_code", "unit_missing"]}}],
             "extractions": [
                 {"result": {"classification": "native", "nativeRegionText": "old"}},
-                {"result": {"classification": "image_based", "nativeRegionText": "12 N", "nativePageText": "See 12 N on the page.", "ocr": {"text": "12 N"}}}
+                {"result": {"classification": "image_based", "status": "needs-review", "nativeRegionText": "12 N", "nativePageText": "See 12 N on the page.", "ocr": {"status": "observed", "text": "12 N"}}}
             ],
             "references": [{"id": figure, "reference": {"identity": {"metric": "AUC", "unit": "1"}, "value": 1}}, {"id": "short", "reference": {"identity": {"metric": "F1", "unit": "1"}, "value": 2}}]
         }).to_string().as_bytes()).unwrap();
@@ -6374,6 +6400,10 @@ mod tests {
         assert_eq!(values.region_text, "12 N");
         assert_eq!(values.page_text, "See 12 N on the page.");
         assert_eq!(values.ocr_text, "12 N");
+        assert_eq!(values.extractions.len(), 2);
+        assert_eq!(values.extractions[0].region_text, "old");
+        assert_eq!(values.extractions[1].status, "needs-review");
+        assert_eq!(values.extractions[1].ocr_status, "observed");
         assert!(parse_numeric_snapshot(br#"{"assessments":[]}"#).unwrap().candidates.is_empty());
         assert!(parse_pdf(br#"{"document":null}"#).unwrap().is_none());
         let regions = parse_highlight_regions(json!({"rects": [{"x": 0.1, "y": 0.2, "width": 0.3, "height": 0.05}]}).to_string().as_bytes()).unwrap();

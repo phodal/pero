@@ -1,5 +1,5 @@
 //! Saved PDF page text for the reader.
-use super::super::model::{added_when, annotation_image_path, context_request, decode_shelf, discuss_selection, encode_shelf, evidence_match, figure_download_name, figure_request, focus_lead, focus_saved_text, highlight_locate_request, highlight_request, hit_caption, needs_full_text, numeric_classification_key, numeric_extract_request, numeric_freeze_request, numeric_issue_key, numeric_path, numeric_reference_report_path, numeric_report_path, numeric_status_key, open_link, outline_section, page_context_request, paper_api_path, parse_context_id, parse_highlight_regions, parse_numeric_report, parse_numeric_snapshot, parse_paper, parse_pdf, parse_png, passage_marks, pdf_document_path, pdf_path, pinned_document_matches, quote_focus, reading_question, save_found_request, saved_text_outline, AddedWhen, CompareDraft, NumericReport, NumericSnapshot, PaperLink, PaperRecord, PassageHit, PdfRegion, PdfText, PinnedPage, Shelf};
+use super::super::model::{added_when, annotation_image_path, context_request, decode_shelf, discuss_selection, encode_shelf, evidence_match, figure_download_name, figure_request, focus_lead, focus_saved_text, highlight_locate_request, highlight_request, hit_caption, needs_full_text, numeric_extract_request, numeric_freeze_request, numeric_issue_key, numeric_path, numeric_reference_report_path, numeric_report_path, numeric_status_key, open_link, outline_section, page_context_request, paper_api_path, parse_context_id, parse_highlight_regions, parse_numeric_report, parse_numeric_snapshot, parse_paper, parse_pdf, parse_png, passage_marks, pdf_document_path, pdf_path, pinned_document_matches, quote_focus, reading_question, save_found_request, saved_text_outline, AddedWhen, CompareDraft, NumericReport, NumericSnapshot, PaperLink, PaperRecord, PassageHit, PdfRegion, PdfText, PinnedPage, Shelf};
 use super::super::pdf_page::{page_zoom, PAGE_FIT};
 use super::PaperWorkspace;
 use chrono::Datelike;
@@ -415,10 +415,11 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
                 reading.numeric_extracting = false;
                 reading.numeric_freezing = false;
                 reading.numeric_reporting = false;
-                match loaded {
-                    Ok(snapshot) => { reading.numeric = Some(snapshot); reading.numeric_note = None; }
-                    Err(error) => reading.numeric_note = Some(error),
-                }
+                let fresh = match loaded {
+                    Ok(snapshot) => { reading.numeric = Some(snapshot); reading.numeric_note = None; true }
+                    Err(error) => { reading.numeric_note = Some(error); false }
+                };
+                if fresh { this.values.extraction_index = None; }
                 cx.notify();
             });
         }).detach();
@@ -452,10 +453,11 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
                 reading.numeric_extracting = false;
                 reading.numeric_freezing = false;
                 reading.numeric_reporting = false;
-                match loaded {
-                    Ok(snapshot) => { reading.numeric = Some(snapshot); reading.numeric_note = None; }
-                    Err(error) => reading.numeric_note = Some(error),
-                }
+                let fresh = match loaded {
+                    Ok(snapshot) => { reading.numeric = Some(snapshot); reading.numeric_note = None; true }
+                    Err(error) => { reading.numeric_note = Some(error); false }
+                };
+                if fresh { this.values.extraction_index = None; }
                 cx.notify();
             });
         }).detach();
@@ -588,8 +590,9 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
 
     fn numeric_values(&self, snapshot: &NumericSnapshot, busy: bool, cx: &mut Context<Self>) -> AnyElement {
         let status = numeric_status_key(&snapshot.status).map(|key| self.t(key).to_string());
-        let classification = numeric_classification_key(&snapshot.classification).map(|key| self.t(key).to_string());
-        let observed = !snapshot.region_text.is_empty() || !snapshot.page_text.is_empty() || !snapshot.ocr_text.is_empty();
+        let chosen = self.values.extraction_index.filter(|index| *index < snapshot.extractions.len()).unwrap_or(snapshot.extractions.len().saturating_sub(1));
+        let observed = snapshot.extractions.get(chosen).is_some_and(|item| !item.region_text.is_empty() || !item.page_text.is_empty() || !item.ocr_text.is_empty());
+        let observation = self.numeric_observation(snapshot, cx);
         let references = self.numeric_reference_rows(&snapshot.references, busy, cx);
         let chrome = Chrome::from_app(cx);
         div()
@@ -598,10 +601,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
             .gap(chrome.geo(SPACE_8))
             .when_some(status, |el, status| el.child(div().text_color(chrome.palette.text_muted).child(status)))
             .children(snapshot.issues.iter().filter_map(|issue| numeric_issue_key(issue).map(|key| div().whitespace_normal().text_color(chrome.palette.text_muted).child(self.t(key).to_string()))))
-            .when_some(classification, |el, classification| el.child(div().text_color(chrome.palette.text_muted).child(classification)))
-            .when(!snapshot.region_text.is_empty(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.region"))).child(div().whitespace_normal().child(snapshot.region_text.clone())))
-            .when(!snapshot.ocr_text.is_empty(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.ocr"))).child(div().whitespace_normal().child(snapshot.ocr_text.clone())))
-            .when(!snapshot.page_text.is_empty(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.page"))).child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(snapshot.page_text.clone())))
+            .child(observation)
             .when(snapshot.candidates.is_empty() && snapshot.references.is_empty() && !observed, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.empty"))))
             .children(snapshot.candidates.iter().map(|value| self.numeric_row(value, chrome)))
             .when(!references.is_empty(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.reference"))).children(references))
