@@ -584,8 +584,9 @@ impl PaperWorkspace {
             .child(self.plan_field(self.t("paper.program.exclude"), &self.programs.exclusion, chrome))
             .child(div().child(self.t("paper.program.acquisition").to_string()))
             .child(segmented_track(chrome).children(sources.into_iter().enumerate().map(|(index, source)| {
-                segmented_option(("paper-program-source", index), self.t(source.key()), self.programs.source == source, chrome, cx).on_click(
+                segmented_option(("paper-program-source", index), self.t(source.key()), self.programs.source == source, chrome, cx).disabled(self.programs.saving).on_click(
                     cx.listener(move |this, _, _, cx| {
+                        if this.programs.saving { return; }
                         this.programs.source = source;
                         cx.notify();
                     }),
@@ -613,7 +614,7 @@ impl PaperWorkspace {
             .flex_col()
             .gap(chrome.geo(SPACE_8))
             .child(div().child(label.to_string()))
-            .child(Textarea::new(state).h(px(96.)).w_full())
+            .child(Textarea::new(state).h(px(96.)).w_full().disabled(self.programs.saving))
             .into_any_element()
     }
 

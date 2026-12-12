@@ -27,6 +27,7 @@ impl PaperWorkspace {
                 list_row(("paper-program-seed", index), paper.title.clone(), None, None, selected, None, chrome)
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
+                        if this.programs.saving { return; }
                         this.programs.seeds = toggle_selection(&this.programs.seeds, &id);
                         cx.notify();
                     }))
@@ -38,7 +39,7 @@ impl PaperWorkspace {
             .flex()
             .flex_col()
             .gap(chrome.geo(SPACE_8))
-            .when(filter, |el| el.child(search_field(Input::new(&self.programs.paper_query).small().cleanable(true), chrome).w_full()))
+            .when(filter, |el| el.child(search_field(Input::new(&self.programs.paper_query).small().cleanable(true).disabled(self.programs.saving), chrome).w_full()))
             .when(unmatched, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.program.no_match").to_string())))
             .when(!rows.is_empty(), |el| el.child(list_surface(chrome).children(rows)))
             .into_any_element()
