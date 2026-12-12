@@ -2226,6 +2226,7 @@
   "paper.html.original_raw": "Raw markup only.",
   "paper.html.structured": "This block is a table, figure, or equation, not plain text.",
   "paper.html.title": "HTML article",
+  "paper.html.evidence": "Evidence bundle",
   "paper.html.unresolved": "Unresolved reference",
   "paper.fetching_full": "Getting full text…",
   "paper.status.reading": "Reading",

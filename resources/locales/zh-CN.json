@@ -2226,6 +2226,7 @@
   "paper.html.original_raw": "只显示原始标记。",
   "paper.html.structured": "这一段是表格、图或公式，不是普通文本。",
   "paper.html.title": "HTML 正文",
+  "paper.html.evidence": "证据包",
   "paper.html.unresolved": "未解析的引用",
   "paper.fetching_full": "正在获取全文…",
   "paper.status.reading": "在读",

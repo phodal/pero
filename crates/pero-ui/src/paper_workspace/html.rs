@@ -455,7 +455,7 @@ impl PaperWorkspace {
                 .when_some(block_id, |el, block_id| {
                     el.child(
                         action_button("paper-html-selection-reveal", self.t("paper.html.reveal"), pero_theme::ActionKind::Ghost, chrome, cx)
-                            .disabled(self.html.original_busy)
+                            .disabled(self.html.original_busy || self.html_scope_required())
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.html.focus = Some(block_id.clone());
                                 this.reveal_original(block_id.clone(), None, cx);
@@ -493,10 +493,10 @@ impl PaperWorkspace {
                 .on_click(cx.listener(move |this, _, _, cx| this.ask_html_text(excerpt.clone(), cx)))
                 .into_any_element()
         });
-        let reveal = focused.then(|| {
+        let reveal = (!block.id.is_empty()).then(|| {
             let block_id = block.id.clone();
             action_button(("paper-html-reveal", index), self.t("paper.html.reveal"), pero_theme::ActionKind::Ghost, chrome, cx)
-                .disabled(self.html.original_busy)
+                .disabled(self.html.original_busy || self.html_scope_required())
                 .on_click(cx.listener(move |this, _, _, cx| this.reveal_original(block_id.clone(), None, cx)))
                 .into_any_element()
         });
@@ -662,7 +662,7 @@ impl PaperWorkspace {
             })
             .child(
                 action_button("paper-html-block-source", self.t("paper.html.reveal"), pero_theme::ActionKind::Ghost, chrome, cx)
-                    .disabled(busy || self.html.original_busy)
+                    .disabled(busy || self.html.original_busy || self.html_scope_required())
                     .on_click(cx.listener(move |this, _, _, cx| this.reveal_original(source_id.clone(), None, cx))),
             )
             .when_some(next, |el, next| {
@@ -715,19 +715,25 @@ impl PaperWorkspace {
         }
     }
 
+    fn html_scope_required(&self) -> bool {
+        self.html.evidence.len() > 1 && self.html.scope.is_none()
+    }
+
     fn html_scope_rows(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        if self.html.pending_original.is_none() || self.html.evidence.len() < 2 || self.html.scope.is_some() {
+        if self.html.evidence.len() < 2 {
             return Vec::new();
         }
-        self.html.evidence.iter().enumerate().map(|(index, scope)| {
+        let mut rows = vec![list_row("paper-html-evidence", self.t("paper.html.evidence"), None, None, false, None, Chrome::from_app(cx)).into_any_element()];
+        rows.extend(self.html.evidence.iter().enumerate().map(|(index, scope)| {
             let chrome = Chrome::from_app(cx);
             let name = scope.bundle_id.chars().take(12).collect::<String>();
             let trailing = scope.resource_id.chars().take(8).collect::<String>();
-            list_row(("paper-html-scope", index), name, Some(SharedString::from(trailing)), None, false, None, chrome)
+            list_row(("paper-html-scope", index), name, Some(SharedString::from(trailing)), None, self.html.scope == Some(index), None, chrome)
                 .cursor_pointer()
                 .on_click(cx.listener(move |this, _, _, cx| this.choose_scope(index, cx)))
                 .into_any_element()
-        }).collect()
+        }));
+        rows
     }
 
     fn html_candidate(&self, index: usize, id: &str, cx: &mut Context<Self>) -> AnyElement {
@@ -780,6 +786,8 @@ impl PaperWorkspace {
         }
         self.html.scope = Some(index);
         let Some((block_id, start)) = self.html.pending_original.clone() else {
+            self.html.original = None;
+            self.html.original_block.clear();
             cx.notify();
             return;
         };
