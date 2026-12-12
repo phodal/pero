@@ -760,7 +760,7 @@ impl PaperWorkspace {
                     .flex_col()
                     .gap(chrome.geo(SPACE_8))
                     .child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.program.candidates").to_string()))
-                    .children(detail.candidates.iter().map(|candidate| {
+                    .children(detail.candidates.iter().enumerate().map(|(index, candidate)| {
                         let decision = self.t(match candidate.decision.as_str() {
                             "include" => "paper.program.decision.include",
                             "exclude" => "paper.program.decision.exclude",
@@ -777,7 +777,7 @@ impl PaperWorkspace {
                             .gap(chrome.geo(SPACE_8))
                             .child(div().whitespace_normal().text_size(chrome.text(TYPE_BODY)).child(candidate.title.clone()))
                             .child(div().text_color(chrome.palette.text_muted).whitespace_normal().child(line))
-                            .when(!candidate.blocker.is_empty(), |row| row.child(div().whitespace_normal().child(candidate.blocker.clone())))
+                            .when(!candidate.blocker.is_empty(), |row| row.child(feedback(("paper-program-blocker", index), candidate.blocker.clone(), "", pero_theme::FeedbackKind::Warning, chrome)))
                             .into_any_element()
                     }))
                     .into_any_element()
