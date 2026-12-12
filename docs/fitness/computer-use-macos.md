@@ -121,3 +121,26 @@ inside the floating preview. Dragging changed the window origin from
 the new origin. Hide left the Agent turn running and carried over to the next
 turn in the same chat. Showing it again restored the preview, and completing
 the turn removed the floating window from the native window list.
+
+## Permission panel and helper drag
+
+On 2026-12-12, macOS 27.2.1 arm64, an isolated ad-hoc signed Native probe
+was denied Accessibility during live inspection. It opened the setup panel
+with both grants undetected. The development build reported both granted.
+The two buttons opened System Settings at **Device Control and Data Access**
+and **Screen & System Audio Recording**. The floating panel was visible above
+each page. The English and Chinese layouts were checked locally.
+
+With a Native probe build and its staged companion, run the following on an
+unoccupied desktop. It moves the pointer between the panel and a separate
+AppKit test window. To test a packaged probe, set `PERO_NATIVE_APPSHOT_APP`
+to the path of the test Pero.app.
+
+```sh
+PERO_COMPUTER_NATIVE=1 node tests/e2e/native-permission-drag.mjs
+```
+
+The receiver requires one file URL matching the current build's companion
+bundle and checks its executable. Both builds delivered the correct URL.
+The receiver logged a sandbox extension warning. No test dropped into
+System Settings, changed a grant or verified capture after a new grant.
