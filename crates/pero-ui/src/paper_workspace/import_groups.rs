@@ -20,6 +20,11 @@ impl ImportGroup {
     }
 }
 
+pub(crate) fn selected_group_count(groups: &[ImportGroup], selected: &[String]) -> (usize, usize) {
+    let chosen = groups.iter().filter(|group| group.member_ids.iter().any(|id| selected.iter().any(|saved| saved == id))).count();
+    (chosen, groups.len())
+}
+
 pub(crate) fn group_import_resources(resources: &[ImportResource]) -> Vec<ImportGroup> {
     let mut buckets: Vec<(String, Vec<usize>)> = Vec::new();
     for (index, resource) in resources.iter().enumerate() {
@@ -78,6 +83,9 @@ mod tests {
         assert_eq!(groups[1].member_ids, vec![zip.clone()]);
         assert_eq!(groups[1].html_id(&draft.resources), None);
         assert_eq!(groups[2].primary_id, other);
-        assert_eq!(groups[2].member_ids, vec![other]);
+        assert_eq!(groups[2].member_ids, vec![other.clone()]);
+        assert_eq!(selected_group_count(&groups, &[paper.clone()]), (1, 3));
+        assert_eq!(selected_group_count(&groups, &[]), (0, 3));
+        assert_eq!(selected_group_count(&groups, &[paper, zip, other]), (3, 3));
     }
 }

@@ -1,5 +1,5 @@
 //! Inspect one public research URL and save the references it names.
-use super::super::import_groups::{group_import_resources, ImportGroup};
+use super::super::import_groups::{group_import_resources, selected_group_count, ImportGroup};
 use super::super::model::{
     committed_bundle_id, parse_import_draft, parse_saved_inspections, research_commit_request, research_draft_request, research_inspect_request, research_refresh_request, ImportDraftView, ImportResource, ImportStatus, SavedInspection,
 };
@@ -180,6 +180,8 @@ impl PaperWorkspace {
 
     fn link_ready(&self, draft: ImportDraftView, cx: &mut Context<Self>) -> AnyElement {
         let saving = self.link.saving;
+        let (chosen, total) = selected_group_count(&group_import_resources(&draft.resources), &self.link.selected);
+        let count = (total > 0).then(|| self.t("paper.import.link_count").replace("{n}", &chosen.to_string()).replace("{total}", &total.to_string()));
         let rows = (!draft.resources.is_empty()).then(|| self.link_rows(&draft, saving, cx));
         let chrome = Chrome::from_app(cx);
         let file_grants = !self.link.pdfs.is_empty() || !self.link.sources.is_empty() || !self.link.files.is_empty();
@@ -188,7 +190,7 @@ impl PaperWorkspace {
             .flex()
             .flex_col()
             .gap(chrome.geo(SPACE_8))
-            .child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(self.t("paper.import.link_review").to_string()))
+            .child(list_row("paper-link-review", self.t("paper.import.link_review"), count.map(Into::into), None, false, None, chrome))
             .children(draft.warnings.iter().enumerate().map(|(index, warning)| {
                 feedback(("paper-link-warning", index), warning.clone(), "", pero_theme::FeedbackKind::Warning, chrome)
             }))
@@ -200,6 +202,7 @@ impl PaperWorkspace {
                     .text_color(chrome.palette.text_muted)
                     .child(self.t(if grants { "paper.import.link_confirm" } else { "paper.import.link_scope" }).to_string()),
             )
+            .when(grants, |el| el.child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(self.t("paper.import.link_execution"))))
             .when(grants, |el| {
                 el.child(
                     action_button("paper-link-confirm", self.t("paper.import.link_confirm"), if self.link.confirmed { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx)
