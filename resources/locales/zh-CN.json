@@ -1894,6 +1894,7 @@
   "paper.results.question": "提问已保存",
   "paper.results.study": "未完成",
   "paper.results.none": "没有匹配的研究结果",
+  "paper.results.undated": "日期未知",
   "paper.record.attempts": "执行记录",
   "paper.record.add_evidence": "添加证据或缺口",
   "paper.record.conditions": "条件和限制",

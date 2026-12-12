@@ -3,7 +3,7 @@ use gpui::{prelude::*, *};
 use gpui_kit::component::{input::{Input, InputState}, Sizable};
 use pero_theme::{empty_state, list_row, list_surface, search_field, segmented_option, segmented_track, Chrome, SPACE_12, SPACE_16, SPACE_8};
 
-use super::super::result_index::{paper_results, visible_results, ResultKind, ResultRow};
+use super::super::result_index::{paper_results, result_caption, result_groups, result_time, visible_results, ResultKind, ResultRow};
 use super::PaperWorkspace;
 
 pub(super) struct ResultDesk {
@@ -69,22 +69,32 @@ impl PaperWorkspace {
 
     fn result_list(&self, rows: &[ResultRow], prefix: &'static str, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
-        list_surface(chrome).children(rows.iter().enumerate().map(|(index, row)| {
-            let kind = row.kind;
-            let open_id = row.open_id.clone();
-            let title = row.title.clone();
-            let trailing = if row.created_at.is_empty() { row.detail.clone() } else { row.created_at.clone() };
-            list_row((prefix, index), row.title.clone(), Some(trailing).filter(|value| !value.is_empty()).map(SharedString::from), None, false, None, chrome)
-                .cursor_pointer()
-                .on_click(cx.listener(move |this, _, _, cx| match kind {
-                    ResultKind::Report => this.open_report(open_id.clone(), title.clone(), cx),
-                    ResultKind::Study => this.open_study(open_id.clone(), title.clone(), cx),
-                    ResultKind::Question => {
-                        if let Some(question) = this.library.questions.iter().find(|question| question.id == open_id).cloned() {
-                            this.open_question(question, cx);
+        let mut offset = 0;
+        let mut groups = Vec::new();
+        for (day, rows) in result_groups(rows) {
+            let start = offset;
+            offset += rows.len();
+            let heading = day.map(str::to_string).unwrap_or_else(|| self.t("paper.results.undated").to_string());
+            let surface = list_surface(chrome).children(rows.iter().enumerate().map(|(index, row)| {
+                let kind = row.kind;
+                let open_id = row.open_id.clone();
+                let title = row.title.clone();
+                let caption = result_caption(&row.detail, &self.library.papers, &row.paper_ids);
+                let time = result_time(&row.created_at).map(ToString::to_string);
+                list_row((prefix, start + index), row.title.clone(), Some(caption).filter(|value| !value.is_empty()).map(SharedString::from), time.map(SharedString::from), false, None, chrome)
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| match kind {
+                        ResultKind::Report => this.open_report(open_id.clone(), title.clone(), cx),
+                        ResultKind::Study => this.open_study(open_id.clone(), title.clone(), cx),
+                        ResultKind::Question => {
+                            if let Some(question) = this.library.questions.iter().find(|question| question.id == open_id).cloned() {
+                                this.open_question(question, cx);
+                            }
                         }
-                    }
-                }))
-        })).into_any_element()
+                    }))
+            }));
+            groups.push(div().flex().flex_col().gap(chrome.geo(SPACE_8)).child(div().text_color(chrome.palette.text_muted).child(heading)).child(surface).into_any_element());
+        }
+        div().flex().flex_col().gap(chrome.geo(SPACE_12)).children(groups).into_any_element()
     }
 }

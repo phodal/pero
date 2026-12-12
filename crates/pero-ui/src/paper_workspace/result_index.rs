@@ -68,6 +68,51 @@ pub(crate) fn visible_results(rows: &[ResultRow], query: &str, kind: Option<Resu
     rows.iter().filter(|row| kind.is_none_or(|selected| row.kind == selected) && (query.is_empty() || row.search.contains(&query))).cloned().collect()
 }
 
+pub(crate) fn result_day(created_at: &str) -> Option<&str> {
+    let day = created_at.get(..10)?;
+    let bytes = day.as_bytes();
+    (bytes.len() == 10 && bytes[4] == b'-' && bytes[7] == b'-' && bytes.iter().enumerate().all(|(index, byte)| matches!(index, 4 | 7) || byte.is_ascii_digit())).then_some(day)
+}
+
+pub(crate) fn result_time(created_at: &str) -> Option<&str> {
+    let time = created_at.get(11..16)?;
+    let bytes = time.as_bytes();
+    (created_at.as_bytes().get(10) == Some(&b'T') && bytes[2] == b':' && bytes.iter().enumerate().all(|(index, byte)| index == 2 || byte.is_ascii_digit())).then_some(time)
+}
+
+pub(crate) fn result_groups(rows: &[ResultRow]) -> Vec<(Option<&str>, &[ResultRow])> {
+    let mut groups = Vec::new();
+    let mut start = 0;
+    while start < rows.len() {
+        let day = result_day(&rows[start].created_at);
+        let mut end = start + 1;
+        while end < rows.len() && result_day(&rows[end].created_at) == day {
+            end += 1;
+        }
+        groups.push((day, &rows[start..end]));
+        start = end;
+    }
+    groups
+}
+
+pub(crate) fn result_caption(detail: &str, papers: &[PaperRecord], ids: &[String]) -> String {
+    let mut titles = Vec::new();
+    for id in ids.iter().take(8) {
+        let Some(title) = papers.iter().find(|paper| &paper.id == id).map(|paper| paper.title.clone()) else { continue };
+        if !titles.iter().any(|saved: &String| saved == &title) {
+            titles.push(title);
+        }
+    }
+    let titles = titles.join(" / ");
+    if detail.is_empty() || detail == titles {
+        titles
+    } else if titles.is_empty() {
+        detail.to_string()
+    } else {
+        format!("{detail} · {titles}")
+    }
+}
+
 #[derive(Clone)]
 struct ReportLink {
     id: String,
@@ -202,5 +247,15 @@ mod tests {
         assert!(visible_results(&rows, "orphan", None).is_empty());
         assert_eq!(paper_results(&rows, &paper_id).iter().map(|row| row.title.as_str()).collect::<Vec<_>>(), vec!["Still running", "Notes"]);
         assert!(paper_results(&rows, &other).is_empty());
+        assert_eq!(result_day("2026-12-02T03:04:00Z"), Some("2026-12-02"));
+        assert_eq!(result_time("2026-12-02T03:04:00Z"), Some("03:04"));
+        assert!(result_day("2026-12-02").is_some());
+        assert!(result_time("2026-12-02").is_none());
+        assert!(result_day("not-a-date").is_none());
+        let groups = result_groups(&rows);
+        assert_eq!(groups.iter().map(|(day, items)| (*day, items[0].title.as_str())).collect::<Vec<_>>(), vec![(Some("2026-12-04"), "Still running"), (Some("2026-12-02"), "Notes"), (Some("2026-11-01"), "What is missing?")]);
+        assert_eq!(result_caption(&rows[1].detail, &papers, &rows[1].paper_ids), "Which conditions matter? · Attention");
+        assert_eq!(result_caption(&rows[0].detail, &papers, &rows[0].paper_ids), "Attention");
+        assert!(result_caption("", &papers, &[]).is_empty());
     }
 }

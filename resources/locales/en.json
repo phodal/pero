@@ -1894,6 +1894,7 @@
   "paper.results.question": "Question saved",
   "paper.results.study": "Unfinished",
   "paper.results.none": "No matching research results",
+  "paper.results.undated": "Date unavailable",
   "paper.record.attempts": "Execution history",
   "paper.record.add_evidence": "Add evidence or gap",
   "paper.record.conditions": "Conditions and limitations",
