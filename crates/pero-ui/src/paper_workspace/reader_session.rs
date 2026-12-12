@@ -1,0 +1,44 @@
+//! App-local reading position. It is not an annotation or a document identity.
+use super::super::model::ReadingView;
+use super::super::reader_place::{recall_place, remember_places};
+use super::PaperWorkspace;
+
+impl PaperWorkspace {
+    pub(super) fn remember_place(&self) {
+        let Some(reading) = self.reading.as_ref() else { return };
+        if reading.tex_preview || matches!(reading.view, Some(ReadingView::Tex | ReadingView::Source)) {
+            return;
+        }
+        let Some(pdf) = reading.pdf.as_ref() else { return };
+        let text = matches!(reading.view, Some(ReadingView::Text));
+        let Some(bytes) = remember_places(&stored_places(), &pdf.id, &pdf.file_digest, reading.pdf_page, reading.pdf_zoom, text, u32::try_from(pdf.pages.len()).unwrap_or(0)) else { return };
+        keep_places(&bytes);
+    }
+
+    pub(super) fn restore_place(&mut self) {
+        let Some(reading) = self.reading.as_ref() else { return };
+        if reading.tex_preview || reading.view.is_some() || reading.passage.is_some() || reading.focus_span.is_some() || reading.focus_quote.as_ref().is_some_and(|quote| !quote.is_empty()) {
+            return;
+        }
+        let Some(pdf) = reading.pdf.as_ref() else { return };
+        let Some(place) = recall_place(&stored_places(), &pdf.id, &pdf.file_digest, u32::try_from(pdf.pages.len()).unwrap_or(0)) else { return };
+        let Some(reading) = self.reading.as_mut() else { return };
+        reading.pdf_page = place.page;
+        reading.pdf_zoom = place.zoom;
+        reading.view = Some(if place.text { ReadingView::Text } else { ReadingView::Pdf });
+    }
+}
+
+fn stored_places() -> Vec<u8> {
+    let Some(path) = crate::native::native_data_dir().map(|dir| dir.join("paper-agent-reader.json")) else {
+        return Vec::new();
+    };
+    std::fs::read(path).unwrap_or_default()
+}
+
+fn keep_places(bytes: &[u8]) {
+    let Some(path) = crate::native::native_data_dir().map(|dir| dir.join("paper-agent-reader.json")) else {
+        return;
+    };
+    let _ = std::fs::write(path, bytes);
+}

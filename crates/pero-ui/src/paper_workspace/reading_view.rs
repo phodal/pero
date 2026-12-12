@@ -64,6 +64,7 @@ impl PaperWorkspace {
             reading.view = Some(view);
             reading.tex_preview = view == ReadingView::Tex;
         }
+        self.remember_place();
         if view == ReadingView::Pdf && checked && !pages && (url || cached) {
             self.start_files(paper_id, false, cx);
         }

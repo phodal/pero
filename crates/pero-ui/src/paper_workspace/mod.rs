@@ -16,6 +16,7 @@ mod html_article;
 mod html_source;
 mod html_page;
 mod pdf_page;
+mod reader_place;
 mod pdf_select;
 mod matrix_correction;
 mod numeric_entry;

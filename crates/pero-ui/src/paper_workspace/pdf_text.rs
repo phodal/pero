@@ -89,6 +89,7 @@ impl PaperWorkspace {
                         this.load_note_figure(paper_id.clone(), generation, figure_generation, id, cx);
                     }
                 }
+                this.restore_place();
                 this.note_fisher(cx);
                 cx.notify();
             });
@@ -555,12 +556,14 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
     fn step_pdf_zoom(&mut self, toward: i8, cx: &mut Context<Self>) {
         let Some(reading) = self.reading.as_mut() else { return };
         reading.pdf_zoom = page_zoom(reading.pdf_zoom, toward);
+        self.remember_place();
         cx.notify();
     }
 
     fn fit_pdf_zoom(&mut self, cx: &mut Context<Self>) {
         let Some(reading) = self.reading.as_mut() else { return };
         reading.pdf_zoom = PAGE_FIT;
+        self.remember_place();
         cx.notify();
     }
 
@@ -579,6 +582,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
             if let Some(reading) = self.reading.as_mut() {
                 reading.pdf_page = page;
             }
+            self.remember_place();
             self.highlight_note = None;
             self.clear_page_marks();
             self.copied_figure = None;

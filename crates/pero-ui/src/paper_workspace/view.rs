@@ -44,6 +44,8 @@ mod pdf_jump;
 mod fisher_panel;
 #[path = "pcgym_panel.rs"]
 mod pcgym_panel;
+#[path = "reader_session.rs"]
+mod reader_session;
 #[path = "results.rs"] mod results; #[path = "records.rs"] mod records; #[path = "watch.rs"] mod watch; #[path = "data_links.rs"] mod data_links; #[path = "figure_place.rs"] mod figure_place; #[path = "report_cite.rs"] mod report_cite; #[path = "program_budget.rs"] mod program_budget; #[path = "program_claim.rs"] mod program_claim; #[path = "program_usage.rs"] mod program_usage; #[path = "original_page.rs"] mod original_page; #[path = "reading_view.rs"] mod reading_view;
 #[derive(Clone, Copy)]
 enum RecordKind { Keep, Report, Study }
