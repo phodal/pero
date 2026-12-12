@@ -200,11 +200,60 @@ fn render_node(node: &Node<'_>, budget: usize, start: u32) -> Rendered {
     let base = line(node.element);
     let base_bytes = bytes(&base) + 1;
     if base_bytes > budget {
-        return Rendered { lines: Vec::new(), bytes: 0, size: 1 + descendant_count(node), notes: Vec::new() };
+        return hidden(node);
     }
     let start = usize::try_from(start).unwrap_or(usize::MAX).min(node.children.len());
+    let (mut children, mut used, mut index) = take_children(node, start, budget.saturating_sub(base_bytes));
+    used += base_bytes;
+    let mut notes: Vec<String> = children.iter().flat_map(|child| child.notes.clone()).collect();
+    let mut text = base;
+    if index < node.children.len() {
+        let reserve = continuation_reserve(node.element.id.as_str());
+        // A child that filled the budget is rendered again into the space left
+        // after the continuation, so its own line stays and the next page moves on.
+        if used + reserve > budget {
+            let room = budget.saturating_sub(reserve);
+            if room <= base_bytes {
+                return hidden(node);
+            }
+            (children, used, index) = take_children(node, start, room - base_bytes);
+            used += base_bytes;
+        }
+        if index >= node.children.len() {
+            notes = children.iter().flat_map(|child| child.notes.clone()).collect();
+        } else {
+            let omitted: usize = node.children[index..].iter().map(|child| 1 + descendant_count(child)).sum();
+            let suffix = format!(" (+{omitted} descendants omitted)");
+            let note = if index == start {
+                let child_id = node.children[start].element.id.as_str();
+                format!("[{child_id}] did not fit; pass element_id {child_id} and snapshot_id to expand it.")
+            } else {
+                format!(
+                    "[{id}] from child_offset {index} on did not fit; pass element_id {id}, snapshot_id and child_offset {index}.",
+                    id = node.element.id.as_str()
+                )
+            };
+            if used + bytes(&suffix) + bytes(&note) + 1 > budget {
+                return hidden(node);
+            }
+            text.push_str(&suffix);
+            used += bytes(&suffix) + bytes(&note) + 1;
+            notes = children.iter().flat_map(|child| child.notes.clone()).collect();
+            notes.insert(0, note);
+        }
+    }
+    let mut lines = vec![text];
+    lines.extend(children.iter().flat_map(|child| child.lines.clone()));
+    Rendered { lines, bytes: used, size: 1 + descendant_count(node), notes }
+}
+
+fn hidden(node: &Node<'_>) -> Rendered {
+    Rendered { lines: Vec::new(), bytes: 0, size: 1 + descendant_count(node), notes: Vec::new() }
+}
+
+fn take_children(node: &Node<'_>, start: usize, budget: usize) -> (Vec<Rendered>, usize, usize) {
     let mut children = Vec::new();
-    let mut used = base_bytes;
+    let mut used = 0usize;
     let mut index = start;
     while index < node.children.len() {
         let Some(child) = render_limited(&node.children[index], budget.saturating_sub(used), 0) else {
@@ -214,34 +263,16 @@ fn render_node(node: &Node<'_>, budget: usize, start: u32) -> Rendered {
         children.push(child);
         index += 1;
     }
-    let mut notes: Vec<String> = children.iter().flat_map(|child| child.notes.clone()).collect();
-    let mut text = base;
-    if index < node.children.len() {
-        let mut omitted: usize = node.children[index..].iter().map(|child| 1 + descendant_count(child)).sum();
-        let note_for = |index: usize, id: &str| {
-            format!("[{id}] from child_offset {index} on did not fit; pass element_id {id}, snapshot_id and child_offset {index}.")
-        };
-        let extra = |omitted: usize, index: usize| {
-            bytes(&format!(" (+{omitted} descendants omitted)")) + bytes(&note_for(index, node.element.id.as_str())) + 1
-        };
-        while !children.is_empty() && used + extra(omitted, index) > budget {
-            let last = children.pop().unwrap();
-            used -= last.bytes;
-            omitted += last.size;
-            index -= 1;
-        }
-        notes = children.iter().flat_map(|child| child.notes.clone()).collect();
-        let suffix = format!(" (+{omitted} descendants omitted)");
-        let note = note_for(index, node.element.id.as_str());
-        if used + bytes(&suffix) + bytes(&note) + 1 <= budget {
-            text.push_str(&suffix);
-            used += bytes(&suffix) + bytes(&note) + 1;
-            notes.insert(0, note);
-        }
-    }
-    let mut lines = vec![text];
-    lines.extend(children.iter().flat_map(|child| child.lines.clone()));
-    Rendered { lines, bytes: used, size: 1 + descendant_count(node), notes }
+    (children, used, index)
+}
+
+fn continuation_reserve(id: &str) -> usize {
+    let n = 1_000_000usize;
+    bytes(&format!(" (+{n} descendants omitted)"))
+        + bytes(&format!(
+            "[{id}] from child_offset {n} on did not fit; pass element_id {id}, snapshot_id and child_offset {n}."
+        ))
+        + 1
 }
 
 fn line(element: &ComputerElement) -> String {
@@ -437,6 +468,28 @@ mod tests {
         assert!(text.contains("snapshot_id and child_offset"));
         assert!(text.ends_with("snapshot_id=observation-1"));
         assert!(text.len() <= 420, "{}", text.len());
+    }
+
+    #[test]
+    fn a_large_child_stays_visible_when_a_sibling_remains() {
+        let mut window = element("window", "AXWindow", 0);
+        window.label = "Notes".into();
+        let mut group = element("group", "AXGroup", 1);
+        group.label = "Folders".into();
+        let mut nodes = vec![window, group];
+        for index in 0..180 {
+            let mut row = element(&format!("r{index}"), "AXRow", 2);
+            row.label = "x".repeat(80);
+            nodes.push(row);
+        }
+        let mut sibling = element("sibling", "AXGroup", 1);
+        sibling.label = "Other".into();
+        nodes.push(sibling);
+        let text = render(nodes, 900, None);
+        assert!(text.contains("[group]"), "{text}");
+        assert!(text.contains("[sibling]") || text.contains("child_offset 1"), "{text}");
+        assert!(!text.contains("from child_offset 0"), "{text}");
+        assert!(text.len() <= 900, "{}", text.len());
     }
 
     #[test]

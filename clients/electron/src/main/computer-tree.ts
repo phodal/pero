@@ -70,45 +70,63 @@ function renderForest(nodes: Node[], budget: number): { lines: string[]; notes: 
   return { lines: Buffer.byteLength(marker) + 1 <= budget ? [marker] : [], notes: [] };
 }
 
-function renderNode(node: Node, budget: number): Rendered | null {
-  const base = annotate(node.element);
-  const baseBytes = Buffer.byteLength(base) + 1;
-  if (baseBytes > budget) return null;
+function takeChildren(node: Node, start: number, budget: number): { children: Rendered[]; used: number; index: number } {
   const children: Rendered[] = [];
-  let used = baseBytes;
-  let index = 0;
+  let used = 0;
+  let index = start;
   for (; index < node.children.length; index++) {
     const child = renderNode(node.children[index], budget - used);
     if (!child) break;
     children.push(child);
     used += child.bytes;
   }
-  let text = base;
-  let notes = children.flatMap(child => child.notes);
-  if (index < node.children.length) {
-    let omitted = node.children.slice(index).reduce((count, child) => count + 1 + descendantCount(child), 0);
-    const noteFor = () => `[${node.element.id}] from child_offset ${index} on did not fit; pass element_id ${node.element.id}, snapshot_id and child_offset ${index}.`;
-    const extra = () => Buffer.byteLength(` (+${omitted} descendants omitted)`) + Buffer.byteLength(noteFor()) + 1;
-    while (children.length && used + extra() > budget) {
-      const last = children.pop()!;
-      used -= last.bytes;
-      omitted += last.size;
-      index -= 1;
+  return { children, used, index };
+}
+
+function continuationReserve(id: string): number {
+  const n = 1_000_000;
+  return Buffer.byteLength(` (+${n} descendants omitted)`)
+    + Buffer.byteLength(`[${id}] from child_offset ${n} on did not fit; pass element_id ${id}, snapshot_id and child_offset ${n}.`)
+    + 1;
+}
+
+function renderNode(node: Node, budget: number): Rendered | null {
+  const base = annotate(node.element);
+  const baseBytes = Buffer.byteLength(base) + 1;
+  if (baseBytes > budget) return null;
+  let taken = takeChildren(node, 0, budget - baseBytes);
+  let used = baseBytes + taken.used;
+  if (taken.index < node.children.length) {
+    const reserve = continuationReserve(node.element.id);
+    if (used + reserve > budget) {
+      const room = budget - reserve;
+      if (room <= baseBytes) return null;
+      taken = takeChildren(node, 0, room - baseBytes);
+      used = baseBytes + taken.used;
     }
-    notes = children.flatMap(child => child.notes);
-    const suffix = ` (+${omitted} descendants omitted)`;
-    const note = noteFor();
-    if (used + Buffer.byteLength(suffix) + Buffer.byteLength(note) + 1 <= budget) {
-      text += suffix;
+    if (taken.index < node.children.length) {
+      const omitted = node.children.slice(taken.index).reduce((count, child) => count + 1 + descendantCount(child), 0);
+      const suffix = ` (+${omitted} descendants omitted)`;
+      const note = taken.index === 0
+        ? `[${node.children[0].element.id}] did not fit; pass element_id ${node.children[0].element.id} and snapshot_id to expand it.`
+        : `[${node.element.id}] from child_offset ${taken.index} on did not fit; pass element_id ${node.element.id}, snapshot_id and child_offset ${taken.index}.`;
+      if (used + Buffer.byteLength(suffix) + Buffer.byteLength(note) + 1 > budget) return null;
       used += Buffer.byteLength(suffix) + Buffer.byteLength(note) + 1;
+      const notes = taken.children.flatMap(child => child.notes);
       notes.unshift(note);
+      return {
+        lines: [`${base}${suffix}`, ...taken.children.flatMap(child => child.lines)],
+        bytes: used,
+        size: 1 + descendantCount(node),
+        notes,
+      };
     }
   }
   return {
-    lines: [text, ...children.flatMap(child => child.lines)],
+    lines: [base, ...taken.children.flatMap(child => child.lines)],
     bytes: used,
     size: 1 + descendantCount(node),
-    notes,
+    notes: taken.children.flatMap(child => child.notes),
   };
 }
 

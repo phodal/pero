@@ -122,6 +122,7 @@ CFDataRef pero_capture_window(uint32_t windowID, uint32_t maxPixels, uint32_t *w
             dispatch_semaphore_t done = dispatch_semaphore_create(0);
             __block NSData *result = nil;
             __block uint32_t imageWidth = 0, imageHeight = 0;
+            __block uint32_t originX = 0, originY = 0, fittedW = 0, fittedH = 0;
             [SCShareableContent getShareableContentExcludingDesktopWindows:YES onScreenWindowsOnly:YES
                 completionHandler:^(SCShareableContent *content, NSError *error) {
                     if (error) { dispatch_semaphore_signal(done); return; }
@@ -144,16 +145,16 @@ CFDataRef pero_capture_window(uint32_t windowID, uint32_t maxPixels, uint32_t *w
                     [SCScreenshotManager captureImageWithFilter:filter configuration:config
                         completionHandler:^(CGImageRef image, NSError *captureError) {
                             if (image && !captureError) {
-                                uint32_t canvasW = 0, canvasH = 0, originX = 0, originY = 0, fittedW = 0, fittedH = 0;
-                                NSData *canvas = letterbox_canvas(image, &canvasW, &canvasH, &originX, &originY, &fittedW, &fittedH);
+                                uint32_t canvasW = 0, canvasH = 0, fittedX = 0, fittedY = 0, fittedWidth = 0, fittedHeight = 0;
+                                NSData *canvas = letterbox_canvas(image, &canvasW, &canvasH, &fittedX, &fittedY, &fittedWidth, &fittedHeight);
                                 if (canvas) {
                                     result = canvas;
                                     imageWidth = canvasW;
                                     imageHeight = canvasH;
-                                    *contentX = originX;
-                                    *contentY = originY;
-                                    *contentW = fittedW;
-                                    *contentH = fittedH;
+                                    originX = fittedX;
+                                    originY = fittedY;
+                                    fittedW = fittedWidth;
+                                    fittedH = fittedHeight;
                                 }
                             }
                             dispatch_semaphore_signal(done);
@@ -162,6 +163,7 @@ CFDataRef pero_capture_window(uint32_t windowID, uint32_t maxPixels, uint32_t *w
             if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC)) != 0) return NULL;
             if (!result.length || !imageWidth || !imageHeight) return NULL;
             *width = imageWidth; *height = imageHeight;
+            *contentX = originX; *contentY = originY; *contentW = fittedW; *contentH = fittedH;
             return CFBridgingRetain(result);
         }
 }

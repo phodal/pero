@@ -81,3 +81,31 @@ test('a cut subtree names how many descendants were omitted', () => {
   assert.equal(text.trim().split('\n').at(-1), 'snapshot_id=observation-1');
   assert.ok(Buffer.byteLength(text) <= 520);
 });
+
+test('a node that cannot record its omission is left for the parent marker', () => {
+  const text = computerTreePreview(observation([
+    element({ id: 'p', role: 'AXGroup', depth: 0 }),
+    element({ id: 'c', role: 'AXButton', depth: 1, label: 'Child' }),
+  ]), 80);
+  assert.match(text, /descendants omitted/);
+  assert.equal(text.includes('[p] AXGroup\n'), false);
+});
+
+test('a large child keeps its line when a later sibling does not fit', () => {
+  const rows = Array.from({ length: 180 }, (_, index) => element({
+    id: `r${index}`,
+    role: 'AXRow',
+    depth: 2,
+    label: 'x'.repeat(80),
+  }));
+  const text = computerTreePreview(observation([
+    element({ id: 'window', role: 'AXWindow', depth: 0, label: 'Notes' }),
+    element({ id: 'group', role: 'AXGroup', depth: 1, label: 'Folders' }),
+    ...rows,
+    element({ id: 'sibling', role: 'AXGroup', depth: 1, label: 'Other' }),
+  ]), 900);
+  assert.match(text, /\[group\]/);
+  assert.match(text, /\[sibling\]|child_offset 1/);
+  assert.equal(text.includes('from child_offset 0'), false);
+  assert.ok(Buffer.byteLength(text) <= 900);
+});
