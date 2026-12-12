@@ -68,13 +68,33 @@ pub(crate) fn selected_page_text(text: &str, start: usize, end: usize) -> Option
     (!trimmed.is_empty()).then(|| trimmed.to_string())
 }
 
+/// A press on the page. Empty space clears a saved selection. A drag that
+/// starts on a glyph and does not land on another keeps the previous one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PagePress {
+    Select(usize, usize),
+    Clear,
+    Keep,
+}
+
+pub(crate) fn page_press(glyphs: &[GlyphBox], from: (f64, f64), to: (f64, f64)) -> PagePress {
+    match (glyph_at(glyphs, from.0, from.1), glyph_at(glyphs, to.0, to.1)) {
+        (None, None) => PagePress::Clear,
+        (Some(start), Some(end)) => {
+            let (left, right) = if start <= end { (start, end) } else { (end, start) };
+            let start = glyphs[left].start;
+            let end = glyphs[right].end;
+            if end > start { PagePress::Select(start, end) } else { PagePress::Keep }
+        }
+        _ => PagePress::Keep,
+    }
+}
+
 pub(crate) fn selection_range(glyphs: &[GlyphBox], from: (f64, f64), to: (f64, f64)) -> Option<(usize, usize)> {
-    let start = glyph_at(glyphs, from.0, from.1)?;
-    let end = glyph_at(glyphs, to.0, to.1)?;
-    let (left, right) = if start <= end { (start, end) } else { (end, start) };
-    let start = glyphs[left].start;
-    let end = glyphs[right].end;
-    (end > start).then_some((start, end))
+    match page_press(glyphs, from, to) {
+        PagePress::Select(start, end) => Some((start, end)),
+        PagePress::Clear | PagePress::Keep => None,
+    }
 }
 
 fn glyph_at(glyphs: &[GlyphBox], x: f64, y: f64) -> Option<usize> {
@@ -138,6 +158,10 @@ mod tests {
         assert_eq!(selection_range(&glyphs, (0.12, 0.21), (0.12, 0.21)), Some((0, 1)));
         assert_eq!(selection_range(&glyphs, (0.12, 0.21), (0.18, 0.21)), Some((0, 2)));
         assert!(selection_range(&glyphs, (0.50, 0.80), (0.60, 0.80)).is_none());
+        assert_eq!(page_press(&glyphs, (0.50, 0.80), (0.60, 0.80)), PagePress::Clear);
+        assert_eq!(page_press(&glyphs, (0.12, 0.21), (0.50, 0.80)), PagePress::Keep);
+        assert_eq!(page_press(&glyphs, (0.50, 0.80), (0.12, 0.21)), PagePress::Keep);
+        assert_eq!(page_press(&glyphs, (0.12, 0.21), (0.32, 0.21)), PagePress::Select(0, 4));
         let parsed = parse_page_glyphs(br#"{"chars":[{"start":0,"end":1,"x":0.1,"y":0.2,"width":0.05,"height":0.02}]}"#).unwrap();
         assert_eq!(parsed, vec![sample()[0]]);
         assert!(parse_page_glyphs(br#"{"chars":[{"start":2,"end":1,"x":0.1,"y":0.2,"width":0.05,"height":0.02}]}"#).is_err());

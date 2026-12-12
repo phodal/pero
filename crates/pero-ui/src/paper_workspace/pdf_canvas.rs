@@ -7,7 +7,7 @@ use pero_theme::{Chrome, SPACE_8, TYPE_CAPTION};
 
 use super::super::model::{parse_png, saved_page_marks, PdfRegion};
 use super::super::pdf_page::{page_extent, pdf_page_image_path, pdf_page_text_path, png_size, tex_page_image_path};
-use super::super::pdf_select::{figure_region, parse_page_glyphs, selected_page_text, selection_range, GlyphBox};
+use super::super::pdf_select::{figure_region, page_press, parse_page_glyphs, selected_page_text, selection_range, GlyphBox, PagePress};
 use super::PaperWorkspace;
 
 pub(super) struct PageImage {
@@ -168,13 +168,24 @@ impl PaperWorkspace {
             return;
         }
         if let Some(point) = self.page_fraction(position) {
-            if let Some((start, end)) = selection_range(&self.page_image.glyphs, from, point) {
-                if let Some(reading) = self.reading.as_mut() {
-                    if !reading.tex_preview && reading.pdf_page == page {
-                        reading.focus_span = Some((page, start, end));
-                        reading.focus_regions.clear();
+            match page_press(&self.page_image.glyphs, from, point) {
+                PagePress::Select(start, end) => {
+                    if let Some(reading) = self.reading.as_mut() {
+                        if !reading.tex_preview && reading.pdf_page == page {
+                            reading.focus_span = Some((page, start, end));
+                            reading.focus_regions.clear();
+                        }
                     }
                 }
+                PagePress::Clear => {
+                    if let Some(reading) = self.reading.as_mut() {
+                        if !reading.tex_preview && reading.pdf_page == page {
+                            reading.focus_span = None;
+                            reading.focus_regions.clear();
+                        }
+                    }
+                }
+                PagePress::Keep => {}
             }
         }
         self.sync_selection_marks();
