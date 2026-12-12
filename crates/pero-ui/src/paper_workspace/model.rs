@@ -4243,6 +4243,7 @@ pub(crate) struct ProgramDetail {
     pub download_bytes: u32,
     pub download_byte_limit: u32,
     pub model_requests_used: Option<u32>,
+    pub runtime_status: Option<String>,
     pub model_request_limit: u32,
     pub app_calls_used: Option<u32>,
     pub app_call_limit: u32,
@@ -4449,6 +4450,19 @@ pub(crate) struct AgentRunView {
     pub status: String,
 }
 
+pub(crate) fn run_status_key(status: &str) -> Option<&'static str> {
+    match status {
+        "running" => Some("paper.program.run.running"),
+        "cancelling" => Some("paper.program.run.pausing"),
+        "needs_input" => Some("paper.program.run.needs_input"),
+        "completed" => Some("paper.program.run.completed"),
+        "failed" => Some("paper.program.run.failed"),
+        "cancelled" => Some("paper.program.run.paused"),
+        "interrupted" => Some("paper.program.run.interrupted"),
+        _ => None,
+    }
+}
+
 pub(crate) fn run_active(status: &str) -> bool {
     matches!(status, "running" | "cancelling" | "needs_input")
 }
@@ -4549,6 +4563,7 @@ fn program_detail(value: &Value) -> Option<ProgramDetail> {
         download_bytes: number(value.get("usage").and_then(|usage| usage.get("downloadBytes"))),
         download_byte_limit: number(protocol.get("limits").and_then(|limits| limits.get("downloadBytes"))),
         model_requests_used: runtime_used(value, "modelRequestsUsed"),
+        runtime_status: runtime_status(value),
         model_request_limit: number(protocol.get("limits").and_then(|limits| limits.get("modelRequests"))),
         app_calls_used: runtime_used(value, "appCallsUsed"),
         app_call_limit: number(protocol.get("limits").and_then(|limits| limits.get("appCalls"))),
@@ -4828,6 +4843,11 @@ fn number(value: Option<&Value>) -> u32 {
 
 pub(crate) fn recorded_execution(detail: &ProgramDetail) -> bool {
     detail.model_requests_used.is_some()
+}
+
+fn runtime_status(value: &Value) -> Option<String> {
+    let status = value.get("runtime").filter(|item| !item.is_null())?.get("status").and_then(Value::as_str)?;
+    run_status_key(status).map(|_| status.to_string())
 }
 
 fn runtime_used(value: &Value, key: &str) -> Option<u32> {
@@ -6187,6 +6207,11 @@ mod tests {
         assert!(!recorded_execution(&detail));
         let spent = parse_program(json!({"id": id, "protocol": {"question": "Which conditions matter?", "limits": {"rounds": 3, "searches": 8, "candidates": 24, "reads": 24, "downloads": 6, "downloadBytes": 62914560, "modelRequests": 40, "appCalls": 80}, "noProgressLimit": 4}, "usage": {"rounds": 1, "searches": 2, "candidates": 5, "reads": 5, "downloads": 1, "downloadBytes": 1048576}, "runtime": {"modelRequestsUsed": 7, "appCallsUsed": 3}, "rounds": [{"number": 1, "question": "First pass", "newEvidence": 2}]}).to_string().as_bytes()).unwrap();
         assert!(recorded_execution(&spent));
+        assert!(spent.runtime_status.is_none());
+        let recorded = parse_program(json!({"id": id, "protocol": {"question": "Which conditions matter?"}, "runtime": {"status": "completed", "modelRequestsUsed": 1}}).to_string().as_bytes()).unwrap();
+        assert_eq!(recorded.runtime_status.as_deref(), Some("completed"));
+        assert_eq!(run_status_key("completed"), Some("paper.program.run.completed"));
+        assert!(parse_program(json!({"id": id, "protocol": {"question": "Which conditions matter?"}, "runtime": {"status": "other"}}).to_string().as_bytes()).unwrap().runtime_status.is_none());
         assert_eq!(spent.model_requests_used, Some(7));
         assert_eq!(spent.searches, 2);
         assert_eq!(spent.search_limit, 8);

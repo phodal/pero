@@ -1,6 +1,6 @@
 //! Saved autonomous research plans. Start uses the Host Agent run for this plan.
 use super::super::model::{
-    agent_cancel_operation, agent_lookup_operation, agent_open_operation, agent_retry_operation, agent_start_operation, parse_agent_lookup, parse_agent_run, parse_agent_scope, parse_launch, parse_pero_harness, acquisition_key, parse_program, parse_programs, plan_expired, program_create_request, stop_key, program_launch_request, program_list_request, program_read_request, program_stop_request, run_active, AgentRunView, PlanBudget, PlanSource, ProgramDetail, ProgramSummary,
+    agent_cancel_operation, agent_lookup_operation, agent_open_operation, agent_retry_operation, agent_start_operation, parse_agent_lookup, parse_agent_run, parse_agent_scope, parse_launch, parse_pero_harness, acquisition_key, parse_program, parse_programs, plan_expired, program_create_request, stop_key, program_launch_request, program_list_request, program_read_request, program_stop_request, run_active, run_status_key, AgentRunView, PlanBudget, PlanSource, ProgramDetail, ProgramSummary,
 };
 use super::PaperWorkspace;
 use gpui_kit::{component::{input::{InputState, Textarea, TextareaState}, *}, prelude::*, *};
@@ -652,26 +652,16 @@ impl PaperWorkspace {
         let expired = plan_expired(&detail.deadline, &chrono::Utc::now().to_rfc3339());
         let controls = self.programs.run_status.is_some().then(|| self.program_controls(detail, expired, cx));
         let notice = self.program_execution_notice(detail, cx);
+        let idle = self.program_idle_status(detail);
         let chrome = Chrome::from_app(cx);
-        let status = self.programs.run_status.as_deref().map(|status| {
-            match status {
-                "running" => self.t("paper.program.run.running"),
-                "cancelling" => self.t("paper.program.run.pausing"),
-                "needs_input" => self.t("paper.program.run.needs_input"),
-                "completed" => self.t("paper.program.run.completed"),
-                "failed" => self.t("paper.program.run.failed"),
-                "cancelled" => self.t("paper.program.run.paused"),
-                "interrupted" => self.t("paper.program.run.interrupted"),
-                other => other,
-            }
-            .to_string()
-        });
+        let status = self.programs.run_status.as_deref().map(|status| run_status_key(status).map(|key| self.t(key).to_string()).unwrap_or_else(|| status.to_string()));
         let id = detail.id.clone();
         div()
             .flex()
             .flex_col()
             .gap(chrome.geo(SPACE_8))
             .when_some(status, |el, status| el.child(div().child(status)))
+            .when_some(idle, |el, idle| el.child(div().whitespace_normal().child(idle)))
             .when_some(notice, |el, notice| el.child(notice))
             .when(self.programs.run_confirmed && self.programs.run_status.is_none() && !expired && detail.stop_reason.is_empty() && self.programs.agent_ready && self.programs.workspace.is_some(), |el| {
                 el.child(

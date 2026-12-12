@@ -1945,6 +1945,8 @@
   "paper.program.chat": "Open conversation",
   "paper.program.starting": "Starting…",
   "paper.program.checking": "Checking execution requirements…",
+  "paper.program.last_run": "Last recorded execution: ",
+  "paper.program.ready": "Plan saved; not started",
   "paper.program.unavailable": "Starting requires an available Pero Agent and workspace. Saved reports remain readable.",
   "paper.program.stale": "Execution status could not be updated; showing the last record. Saved reports remain readable.",
   "paper.program.unconfirmed": "Confirm the existing execution before continuing. Refresh to retry; saved records will be kept.",

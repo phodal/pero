@@ -1945,6 +1945,8 @@
   "paper.program.chat": "打开会话",
   "paper.program.starting": "正在启动…",
   "paper.program.checking": "正在检查执行条件…",
+  "paper.program.last_run": "上次执行状态：",
+  "paper.program.ready": "计划已保存，尚未启动",
   "paper.program.unavailable": "启动研究需要可用的 Pero Agent 与工作目录。已保存的报告仍可阅读。",
   "paper.program.stale": "执行状态暂未更新，显示上次记录。已保存的报告仍可阅读。",
   "paper.program.unconfirmed": "需要先确认已有执行状态，才能继续操作。请刷新重试，已保存的记录会保留。",

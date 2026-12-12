@@ -2,7 +2,7 @@
 use gpui::{prelude::*, *};
 use pero_theme::{action_button, feedback, feedback_actions, ActionKind, Chrome, SPACE_8};
 
-use super::super::model::{agent_cancel_operation, agent_lookup_operation, parse_agent_lookup, parse_agent_run, parse_program, plan_allowance, plan_amount, program_read_request, program_watch_wait, recorded_execution, run_active, stopped_run_should_end, AgentRunView, PlanCount, ProgramDetail};
+use super::super::model::{agent_cancel_operation, agent_lookup_operation, parse_agent_lookup, parse_agent_run, parse_program, plan_allowance, plan_amount, program_read_request, program_watch_wait, recorded_execution, run_active, run_status_key, stopped_run_should_end, AgentRunView, PlanCount, ProgramDetail};
 use super::PaperWorkspace;
 
 impl PaperWorkspace {
@@ -21,6 +21,19 @@ impl PaperWorkspace {
             })
             .collect::<Vec<_>>()
             .join("\n")
+    }
+
+    pub(super) fn program_idle_status(&self, detail: &ProgramDetail) -> Option<String> {
+        if self.programs.run_status.is_some() || !detail.stop_reason.is_empty() {
+            return None;
+        }
+        if let Some(key) = detail.runtime_status.as_deref().and_then(run_status_key) {
+            return Some(format!("{}{}", self.t("paper.program.last_run"), self.t(key)));
+        }
+        if self.programs.run_confirmed && self.programs.capability_error.is_none() && self.programs.capabilities_loaded && self.programs.agent_ready && self.programs.workspace.is_some() {
+            return Some(self.t("paper.program.ready").to_string());
+        }
+        None
     }
 
     pub(super) fn program_jobs(&self, detail: &ProgramDetail, cx: &mut Context<Self>) -> Option<AnyElement> {
