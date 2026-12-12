@@ -1,5 +1,5 @@
 //! Saved TeX source files and an already compiled preview.
-use super::super::model::{highlight_locate_request, is_identity, parse_highlight_regions, parse_source_files, parse_source_image, parse_source_page, parse_tex, parse_tex_job, parse_tex_location, pdf_download_request, saved_pdf_version, source_file_blocked, source_file_kind_key, source_file_readable, source_file_trailing, source_image_request, source_line_marked, source_list_request, source_pixel_size, source_read_request, source_structure_notes, source_window_lines, SourceStructureNote, tex_autostart, tex_can_browse, tex_compile_request, tex_entry_path, tex_job_path, tex_locate_path, tex_path, tex_point_request, tex_retry, tex_source_missing, PdfRegion, ReadingView, SourceFile, SourceFileKind, SourcePage, SourceStructure, TexJobStatus, TexOverview};
+use super::super::model::{highlight_locate_request, is_identity, parse_highlight_regions, parse_source_files, parse_source_image, parse_source_page, parse_tex, parse_tex_job, parse_tex_location, pdf_download_request, saved_pdf_version, source_file_blocked, source_file_kind_key, source_file_readable, source_file_trailing, source_image_request, source_line_marked, source_list_request, source_offset_request, source_pixel_size, source_read_request, source_structure_notes, source_window_lines, SourceStructureNote, tex_autostart, tex_can_browse, tex_compile_request, tex_entry_path, tex_job_path, tex_locate_path, tex_path, tex_point_request, tex_retry, tex_source_missing, PdfRegion, ReadingView, SourceFile, SourceFileKind, SourcePage, SourceStructure, TexJobStatus, TexOverview};
 
 #[derive(Clone)]
 pub(super) struct TexNav {
@@ -25,7 +25,14 @@ pub(super) struct TexNav {
 pub(super) enum TexFileRetry {
     List,
     File(String, u32),
+    Offset(String, u32),
     Image(String),
+}
+
+#[derive(Clone, Copy)]
+enum PreviewWindow {
+    Lines(u32),
+    Offset(u32),
 }
 use super::PaperWorkspace;
 use gpui_kit::{component::Disableable, prelude::*, *};
@@ -348,10 +355,21 @@ impl PaperWorkspace {
     }
 
     fn load_preview_source(&mut self, member_id: String, line: u32, cx: &mut Context<Self>) {
+        self.load_preview_read(member_id, PreviewWindow::Lines(line), cx);
+    }
+
+    fn load_preview_read(&mut self, member_id: String, window: PreviewWindow, cx: &mut Context<Self>) {
         let Some(preview_id) = self.tex_nav.as_ref().map(|nav| nav.preview_id.clone()) else { return };
         let Some(tex) = self.reading.as_ref().and_then(|reading| reading.tex.clone()) else { return };
         let failed_id = member_id.clone();
-        let Some(body) = source_read_request(&tex.bundle_id, &tex.resource_id, &member_id, line) else { return };
+        let retry = match window {
+            PreviewWindow::Lines(line) => TexFileRetry::File(failed_id, line),
+            PreviewWindow::Offset(start) => TexFileRetry::Offset(failed_id, start),
+        };
+        let Some(body) = (match window {
+            PreviewWindow::Lines(line) => source_read_request(&tex.bundle_id, &tex.resource_id, &member_id, line, Some(line.saturating_add(19))),
+            PreviewWindow::Offset(start) => source_offset_request(&tex.bundle_id, &tex.resource_id, &member_id, start, None),
+        }) else { return };
         if self.tex_nav.as_ref().is_some_and(|nav| nav.files_busy) { return; }
         if let Some(nav) = self.tex_nav.as_mut() { nav.files_busy = true; }
         let apps = crate::native::apps();
@@ -369,8 +387,8 @@ impl PaperWorkspace {
                 match loaded {
                     Ok(page) => {
                         if let Some(nav) = this.tex_nav.as_mut() {
+                            nav.line = page.start_line;
                             nav.shown = Some(page.member_id.clone());
-                            nav.line = line;
                             nav.source = Some(page);
                             nav.image = None;
                             nav.files_error = None;
@@ -381,7 +399,7 @@ impl PaperWorkspace {
                         if this.tex_nav.as_ref().is_some_and(|nav| nav.files_open) {
                             if let Some(nav) = this.tex_nav.as_mut() {
                                 nav.files_error = Some(error);
-                                nav.retry = Some(TexFileRetry::File(failed_id, line));
+                                nav.retry = Some(retry);
                             }
                         } else {
                             this.tex_note = Some(error);
@@ -513,7 +531,7 @@ impl PaperWorkspace {
             let trailing = source_file_trailing(self.t(source_file_kind_key(file.kind)), file.size, file.line_count, self.t("paper.texfile.line_count"));
             rows.push(
                 list_row(("paper-tex-reader-file", index), file.path.clone(), Some(SharedString::from(trailing)), None, false, None, chrome)
-                    .when(readable && !busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.load_preview_source(read_id.clone(), 1, cx))))
+                    .when(readable && !busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.load_preview_read(read_id.clone(), PreviewWindow::Offset(0), cx))))
                     .when(pictured && !busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.load_tex_image(image_id.clone(), cx))))
                     .when(blocked.is_some() && !busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| {
                         this.tex_note = blocked.clone();
@@ -554,9 +572,12 @@ impl PaperWorkspace {
         file.structures.iter().enumerate().map(|(index, structure)| {
             let member_id = file.id.clone();
             let start = structure.start_line;
+            let offset = structure.start;
             let (title, notes) = source_structure_notes(structure);
             let row = list_row(("paper-tex-reader-structure", index), title, Some(SharedString::from(format!("{}–{}", structure.start_line, structure.end_line))), None, false, None, chrome)
-                .when(!busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.load_preview_source(member_id.clone(), start, cx))));
+                .when(!busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| {
+                    if let Some(start) = offset { this.load_preview_read(member_id.clone(), PreviewWindow::Offset(start), cx); } else { this.load_preview_source(member_id.clone(), start, cx); }
+                })));
             div()
                 .flex()
                 .flex_col()
@@ -583,6 +604,7 @@ impl PaperWorkspace {
         match retry {
             TexFileRetry::List => self.load_tex_file_list(cx),
             TexFileRetry::File(id, line) => self.load_preview_source(id, line, cx),
+            TexFileRetry::Offset(id, start) => self.load_preview_read(id, PreviewWindow::Offset(start), cx),
             TexFileRetry::Image(id) => self.load_tex_image(id, cx),
         }
     }
@@ -599,12 +621,20 @@ impl PaperWorkspace {
             rows.push(div().flex().gap(chrome.geo(SPACE_8)).child(action_button(("paper-tex-preview-line", number as usize), number.to_string(), ActionKind::Ghost, chrome, cx).tooltip(label).disabled(self.tex_busy || !jump).on_click(cx.listener(move |this, _, _, cx| this.locate_compiled_line(member_id.clone(), number, cx)))).child(div().whitespace_normal().when(marked, |line| line.bg(chrome.palette.accent_soft).px(chrome.geo(SPACE_8))).child(text)).into_any_element());
         }
         let member_id = page.member_id.clone();
-        let next = page.next_line;
+        let origin = page.start;
         let lines = self.t("paper.texfile.lines").replace("{start}", &page.start_line.to_string()).replace("{end}", &page.end_line.to_string()).replace("{total}", &page.total_lines.to_string());
-        div().flex().flex_col().gap(chrome.geo(SPACE_8)).child(div().child(page.path.clone())).child(div().text_color(chrome.palette.text_muted).child(lines)).when(!page.notice.warning.is_empty(), |el| el.child(div().whitespace_normal().text_color(chrome.palette.warning).child(page.notice.warning.clone()))).children(rows).child(action_button("paper-tex-preview-start", self.t("paper.texfile.start"), ActionKind::Ghost, chrome, cx).disabled(self.tex_busy || page.start_line <= 1).on_click(cx.listener(move |this, _, _, cx| this.load_preview_source(member_id.clone(), 1, cx)))).when_some(next, |el, next| {
-            let member_id = page.member_id.clone();
-            el.child(action_button("paper-tex-preview-next", self.t("paper.texfile.next"), ActionKind::Ghost, chrome, cx).disabled(self.tex_busy).on_click(cx.listener(move |this, _, _, cx| this.load_preview_source(member_id.clone(), next, cx))))
-        }).into_any_element()
+        let mut window = div().flex().flex_col().gap(chrome.geo(SPACE_8)).child(div().child(page.path.clone())).child(div().text_color(chrome.palette.text_muted).child(lines)).when(!page.notice.warning.is_empty(), |el| el.child(div().whitespace_normal().text_color(chrome.palette.warning).child(page.notice.warning.clone()))).children(rows).child(action_button("paper-tex-preview-start", self.t("paper.texfile.start"), ActionKind::Ghost, chrome, cx).disabled(self.tex_busy || origin == Some(0) || (origin.is_none() && page.start_line <= 1)).on_click(cx.listener(move |this, _, _, cx| {
+            if origin.is_some() { this.load_preview_read(member_id.clone(), PreviewWindow::Offset(0), cx); } else { this.load_preview_source(member_id.clone(), 1, cx); }
+        })));
+        let member_id = page.member_id.clone();
+        if let Some(next) = page.next_start {
+            window = window.child(action_button("paper-tex-preview-next", self.t("paper.texfile.next"), ActionKind::Ghost, chrome, cx).disabled(self.tex_busy).on_click(cx.listener(move |this, _, _, cx| this.load_preview_read(member_id.clone(), PreviewWindow::Offset(next), cx))));
+        } else if page.start.is_none() {
+            if let Some(next) = page.next_line {
+                window = window.child(action_button("paper-tex-preview-next", self.t("paper.texfile.next"), ActionKind::Ghost, chrome, cx).disabled(self.tex_busy).on_click(cx.listener(move |this, _, _, cx| this.load_preview_source(member_id.clone(), next, cx))));
+            }
+        }
+        window.into_any_element()
     }
 
     pub(super) fn open_compiled_page(&mut self, paper_id: String, page: u32, rects: Vec<PdfRegion>, cx: &mut Context<Self>) {

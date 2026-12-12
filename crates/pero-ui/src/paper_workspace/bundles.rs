@@ -687,7 +687,7 @@ impl PaperWorkspace {
         let Some(bundle_id) = open.detail.as_ref().map(|detail| detail.id.clone()) else { return };
         let Some(body) = (match start {
             Some(start) => source_offset_request(&bundle_id, &resource_id, &member_id, start, end),
-            None => source_read_request(&bundle_id, &resource_id, &member_id, start_line),
+            None => source_read_request(&bundle_id, &resource_id, &member_id, start_line, None),
         }) else { return };
         let generation = open.generation;
         if let Some(open) = self.bundle.as_mut() { open.files_busy = true; open.files_error = None; open.notice.clear(); }

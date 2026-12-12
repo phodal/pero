@@ -2750,11 +2750,15 @@ pub(crate) fn parse_source_image(bytes: &[u8]) -> Result<SourcePreview, String> 
     Ok(SourcePreview { bytes: png, notice: source_notice(&value) })
 }
 
-pub(crate) fn source_read_request(bundle_id: &str, resource_id: &str, member_id: &str, start_line: u32) -> Option<Vec<u8>> {
+pub(crate) fn source_read_request(bundle_id: &str, resource_id: &str, member_id: &str, start_line: u32, end_line: Option<u32>) -> Option<Vec<u8>> {
     if !is_identity(bundle_id) || !is_identity(resource_id) || !is_identity(member_id) || start_line == 0 {
         return None;
     }
-    serde_json::to_vec(&serde_json::json!({ "operation": "read", "bundleId": bundle_id, "resourceId": resource_id, "memberId": member_id, "startLine": start_line })).ok()
+    let mut body = serde_json::json!({ "operation": "read", "bundleId": bundle_id, "resourceId": resource_id, "memberId": member_id, "startLine": start_line });
+    if let Some(end) = end_line.filter(|end| *end >= start_line) {
+        body["endLine"] = serde_json::json!(end);
+    }
+    serde_json::to_vec(&body).ok()
 }
 
 pub(crate) fn source_offset_request(bundle_id: &str, resource_id: &str, member_id: &str, start: u32, end: Option<u32>) -> Option<Vec<u8>> {
@@ -6164,7 +6168,10 @@ mod tests {
         let kept = parse_source_page(json!({"memberId": source_id, "memberPath": "main.tex", "startLine": 1, "endLine": 1, "totalLines": 1, "content": "A", "observationId": source_id}).to_string().as_bytes()).unwrap();
         assert!(kept.notice.recorded);
         assert!(source_list_request(&id, &source_id).is_some());
-        assert!(source_read_request(&id, &source_id, &source_id, 0).is_none());
+        assert!(source_read_request(&id, &source_id, &source_id, 0, None).is_none());
+        let focused: serde_json::Value = serde_json::from_slice(&source_read_request(&id, &source_id, &source_id, 12, Some(31)).unwrap()).unwrap();
+        assert_eq!(focused["startLine"], 12);
+        assert_eq!(focused["endLine"], 31);
         let png = parse_source_image(json!({"type": "source_image", "mimeType": "image/png", "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "observationId": source_id}).to_string().as_bytes()).unwrap();
         assert!(png.bytes.starts_with(b"\x89PNG"));
         assert!(png.notice.recorded);
