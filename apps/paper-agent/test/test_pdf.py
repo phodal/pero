@@ -196,6 +196,15 @@ class PdfTest(unittest.TestCase):
         with Image.open(io.BytesIO(crop)) as image:
             self.assertEqual(image.size, (400, 600))
             self.assertLess(sum(abs(a - b) for a, b in zip(image.getpixel((200, 300))[:3], (51, 128, 153))), 4)
+        rendered = files.render_page(content, 1)
+        self.assertTrue(rendered.startswith(b'\x89PNG\r\n\x1a\n'))
+        self.assertLessEqual(len(rendered), 4 * 1024 * 1024)
+        with Image.open(io.BytesIO(rendered)) as image:
+            self.assertEqual(image.size, (800, 1200))
+        with self.assertRaises(Invalid):
+            files.render_page(content, 3)
+        with self.assertRaises(Invalid):
+            files.render_page(content, True)
         with tempfile.TemporaryDirectory() as root:
             store = ResearchStore(root)
             store.save_paper(paper); store.save_pdf(doc, content); store.save_annotation(figure, crop)

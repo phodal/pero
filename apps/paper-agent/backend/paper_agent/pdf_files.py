@@ -77,6 +77,32 @@ class PdfFiles:
                 cropped.close()
                 return output.getvalue()
 
+    def render_page(self, data, page_number):
+        if type(page_number) is not int or not 1 <= page_number <= 500:
+            raise Invalid('Page is outside this PDF')
+        pdfium = self._engine()
+        try:
+            with PDFIUM_LOCK, closing(pdfium.PdfDocument(data)) as pdf:
+                if page_number > len(pdf):
+                    raise Invalid('Page is outside this PDF')
+                with closing(pdf[page_number - 1]) as page:
+                    page.set_rotation(0)
+                    width, height = page.get_size()
+                    if width <= 0 or height <= 0:
+                        raise Invalid('PDF page has no drawable size', 422)
+                    scale = min(2, 1280 / max(width, height))
+                    with closing(page.render(scale=scale)) as bitmap:
+                        image = bitmap.to_pil()
+                        output = io.BytesIO()
+                        image.save(output, format='PNG')
+                        image.close()
+                        png = output.getvalue()
+        except pdfium.PdfiumError as error:
+            raise Invalid('Cannot read this PDF. It may be encrypted or damaged.', 422) from error
+        if len(png) > 4 * 1024 * 1024:
+            raise Invalid('Rendered PDF page exceeds 4 MiB', 413)
+        return png
+
     def locate_anchor(self, data, document, value):
         return self.locate_anchors(data, document, value.get('fileDigest'), value.get('page'),
                                    [(value.get('start'), value.get('end'))])[0]
