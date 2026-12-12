@@ -200,7 +200,7 @@ impl PaperWorkspace {
             let loaded = cx.background_executor().spawn(async move {
                 let image_body = source_image_request(&place.bundle_id, &place.resource_id, &place.member).ok_or_else(|| "paper.figure.invalid".to_string())?;
                 let image_bytes = apps.app_api("paper-agent", "POST", "/api/research/source-read", image_body).map_err(|error| error.to_string())?;
-                let image = parse_source_image(&image_bytes).map_err(|_| "paper.figure.invalid".to_string())?;
+                let image = parse_source_image(&image_bytes).map_err(|_| "paper.figure.invalid".to_string())?.bytes;
                 let mut texts = Vec::new();
                 for source in &place.sources {
                     let Some(body) = figure_excerpt_request(&place.bundle_id, &place.resource_id, &source.member_id, source.start_line, source.end_line) else {

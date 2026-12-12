@@ -295,6 +295,7 @@ pub(crate) struct SourcePage {
     pub total_lines: u32,
     pub content: String,
     pub next_line: Option<u32>,
+    pub notice: SourceNotice,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -319,6 +320,7 @@ pub(crate) struct SourceComparison {
     pub matched: bool,
     pub reason: String,
     pub matches: Vec<SourceMatch>,
+    pub notice: SourceNotice,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2214,7 +2216,24 @@ pub(crate) fn source_image_request(bundle_id: &str, resource_id: &str, member_id
     serde_json::to_vec(&serde_json::json!({ "operation": "image", "bundleId": bundle_id, "resourceId": resource_id, "memberId": member_id })).ok()
 }
 
-pub(crate) fn parse_source_image(bytes: &[u8]) -> Result<Vec<u8>, String> {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SourceNotice {
+    pub warning: String,
+    pub recorded: bool,
+}
+
+pub(crate) fn source_notice(value: &Value) -> SourceNotice {
+    let warning = value.get("observationWarning").and_then(Value::as_str).map(|text| text.trim().chars().filter(|character| !character.is_control()).take(400).collect::<String>()).unwrap_or_default();
+    SourceNotice { warning: warning.trim().to_string(), recorded: value.get("observationId").and_then(Value::as_str).is_some_and(is_research_id) }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SourcePreview {
+    pub bytes: Vec<u8>,
+    pub notice: SourceNotice,
+}
+
+pub(crate) fn parse_source_image(bytes: &[u8]) -> Result<SourcePreview, String> {
     let value: Value = serde_json::from_slice(bytes).map_err(|_| "Invalid source".to_string())?;
     if value.get("type").and_then(Value::as_str) != Some("source_image") || value.get("mimeType").and_then(Value::as_str) != Some("image/png") {
         return Err("Invalid source".to_string());
@@ -2224,7 +2243,7 @@ pub(crate) fn parse_source_image(bytes: &[u8]) -> Result<Vec<u8>, String> {
     if png.len() < 8 || png.len() > 4 * 1024 * 1024 || &png[..8] != b"\x89PNG\r\n\x1a\n" {
         return Err("Invalid source".to_string());
     }
-    Ok(png)
+    Ok(SourcePreview { bytes: png, notice: source_notice(&value) })
 }
 
 pub(crate) fn source_read_request(bundle_id: &str, resource_id: &str, member_id: &str, start_line: u32) -> Option<Vec<u8>> {
@@ -2254,7 +2273,7 @@ pub(crate) fn parse_source_comparison(bytes: &[u8]) -> Result<SourceComparison, 
         .and_then(Value::as_array)
         .map(|items| items.iter().filter_map(source_match).take(64).collect())
         .unwrap_or_default();
-    Ok(SourceComparison { matched, reason: reason.chars().take(400).collect(), matches })
+    Ok(SourceComparison { matched, reason: reason.chars().take(400).collect(), matches, notice: source_notice(&value) })
 }
 
 fn source_match(value: &Value) -> Option<SourceMatch> {
@@ -2367,6 +2386,7 @@ pub(crate) fn parse_source_page(bytes: &[u8]) -> Result<SourcePage, String> {
         total_lines,
         content: content.chars().take(6000).collect(),
         next_line,
+        notice: source_notice(&value),
     })
 }
 
@@ -5257,10 +5277,18 @@ mod tests {
         assert!(source_window_lines("", 1).is_empty());
         assert!(source_window_lines("a", 0).is_empty());
         assert_eq!(page.content, "\\section{A}");
+        assert!(page.notice.warning.is_empty());
+        assert!(!page.notice.recorded);
+        let empty = parse_source_page(json!({"memberId": source_id, "memberPath": "main.tex", "startLine": 1, "endLine": 1, "totalLines": 1, "content": "", "observationWarning": " Empty source window contains no readable text; no reportable observation was recorded. ", "observationId": "ABCD".repeat(16)}).to_string().as_bytes()).unwrap();
+        assert_eq!(empty.notice.warning, "Empty source window contains no readable text; no reportable observation was recorded.");
+        assert!(!empty.notice.recorded);
+        let kept = parse_source_page(json!({"memberId": source_id, "memberPath": "main.tex", "startLine": 1, "endLine": 1, "totalLines": 1, "content": "A", "observationId": source_id}).to_string().as_bytes()).unwrap();
+        assert!(kept.notice.recorded);
         assert!(source_list_request(&id, &source_id).is_some());
         assert!(source_read_request(&id, &source_id, &source_id, 0).is_none());
-        let png = parse_source_image(json!({"type": "source_image", "mimeType": "image/png", "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="}).to_string().as_bytes()).unwrap();
-        assert!(png.starts_with(b"\x89PNG"));
+        let png = parse_source_image(json!({"type": "source_image", "mimeType": "image/png", "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "observationId": source_id}).to_string().as_bytes()).unwrap();
+        assert!(png.bytes.starts_with(b"\x89PNG"));
+        assert!(png.notice.recorded);
         assert!(source_image_request(&id, &source_id, &source_id).is_some());
         assert!(parse_source_image(br#"{"type":"source_image","mimeType":"image/jpeg","data":"aaaa"}"#).is_err());
         let compared = parse_source_comparison(json!({"status": "matched", "reason": "Literal caption matches only.", "matches": [
@@ -5274,7 +5302,11 @@ mod tests {
         let current = saved_pdf_version(json!({"localAvailable": true, "receipt": {"paperId": id, "documentId": id, "fileDigest": source_id}}).to_string().as_bytes()).unwrap().unwrap();
         assert_eq!(current.file_digest, source_id);
         assert!(saved_pdf_version(json!({"localAvailable": false, "receipt": {"paperId": id, "documentId": id, "fileDigest": source_id}}).to_string().as_bytes()).unwrap().is_none());
-        assert!(!parse_source_comparison(json!({"status": "unresolved", "reason": "No literal caption matched."}).to_string().as_bytes()).unwrap().matched);
+        assert!(!compared.notice.recorded);
+        let unsaved = parse_source_comparison(json!({"status": "unresolved", "reason": "No literal caption matched.", "observationWarning": "Read delivered, but its observation could not be saved. This read cannot be added to a report; existing reports are unchanged."}).to_string().as_bytes()).unwrap();
+        assert!(!unsaved.matched);
+        assert!(unsaved.notice.warning.contains("could not be saved"));
+        assert!(!unsaved.notice.recorded);
         assert!(source_compare_request(&id, &source_id, &id).is_some());
         assert!(parse_source_comparison(br#"{"status":"done"}"#).is_err());
         assert!(parse_source_page(br#"{"memberId":"short"}"#).is_err());

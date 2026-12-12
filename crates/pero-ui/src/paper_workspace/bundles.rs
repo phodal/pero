@@ -1,5 +1,5 @@
 //! Saved paper-resource bundles from the library.
-use super::super::model::{bundle_path, parse_bundle, parse_pdf_download, parse_source_download, parse_source_comparison, parse_source_files, parse_source_image, parse_source_page, parse_tex_location, source_image_request, pdf_action, pdf_can_open, pdf_download_request, pdf_download_targets, pdf_status_key, source_action, source_can_browse, source_compare_request, source_download_request, source_download_targets, source_file_kind_key, source_file_readable, source_file_trailing, source_list_request, source_read_request, source_status_key, source_structure_notes, tex_line_request, tex_locate_path, BundleDetail, BundleResource, PaperRow, PdfAction, PdfDownload, PdfJobStatus, SourceComparison, SourceDownload, SourceFile, SourceFileKind, SourceJobStatus, SourcePage, SourceStructure};
+use super::super::model::{bundle_path, parse_bundle, parse_pdf_download, parse_source_download, parse_source_comparison, parse_source_files, parse_source_image, parse_source_page, parse_tex_location, source_image_request, pdf_action, pdf_can_open, pdf_download_request, pdf_download_targets, pdf_status_key, source_action, source_can_browse, source_compare_request, source_download_request, source_download_targets, source_list_request, source_read_request, source_status_key, tex_line_request, tex_locate_path, BundleDetail, BundleResource, PaperRow, PdfAction, PdfDownload, PdfJobStatus, SourceComparison, SourceDownload, SourceFile, SourceJobStatus, SourcePage};
 use super::PaperWorkspace;
 use gpui_kit::{component::Disableable, prelude::*, *};
 use pero_theme::{ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, action_button, empty_state, feedback, feedback_actions, list_row, list_surface};
@@ -24,6 +24,7 @@ pub(super) struct OpenBundle {
     limits: Vec<String>,
     archive: String,
     shown: Option<String>,
+    notice: String,
     file_page: Option<SourcePage>,
     preview: Option<Vec<u8>>,
     comparison: Option<SourceComparison>,
@@ -102,7 +103,7 @@ impl PaperWorkspace {
         self.record = None;
         self.comparing = false;
         self.import_open = false;
-        self.bundle = Some(OpenBundle { id, generation, detail: None, error: None, downloads: Vec::new(), downloads_error: None, downloads_busy: false, sources: Vec::new(), sources_error: None, assets: Vec::new(), assets_error: None, assets_busy: false, open_files: None, details: Vec::new(), files: Vec::new(), limits: Vec::new(), archive: String::new(), shown: None, file_page: None, preview: None, comparison: None, compared_pdf: None, files_error: None, files_busy: false });
+        self.bundle = Some(OpenBundle { id, generation, detail: None, error: None, downloads: Vec::new(), downloads_error: None, downloads_busy: false, sources: Vec::new(), sources_error: None, assets: Vec::new(), assets_error: None, assets_busy: false, open_files: None, details: Vec::new(), files: Vec::new(), limits: Vec::new(), archive: String::new(), shown: None, notice: String::new(), file_page: None, preview: None, comparison: None, compared_pdf: None, files_error: None, files_busy: false });
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx
@@ -134,6 +135,7 @@ impl PaperWorkspace {
                         open.limits.clear(); open.archive.clear(); open.shown = None;
                         open.file_page = None;
                         open.preview = None;
+                        open.notice.clear();
                         open.comparison = None; open.compared_pdf = None;
                         open.files_error = None;
                     }
@@ -678,6 +680,7 @@ impl PaperWorkspace {
             open.open_files = Some(resource_id.clone());
             open.file_page = None;
             open.preview = None;
+            open.notice.clear();
             open.comparison = None; open.compared_pdf = None;
         }
         let apps = crate::native::apps();
@@ -708,6 +711,7 @@ impl PaperWorkspace {
             open.limits.clear(); open.archive.clear(); open.shown = None;
             open.file_page = None;
             open.preview = None;
+            open.notice.clear();
             open.comparison = None; open.compared_pdf = None;
         }
         if let Some(line) = start_line {
@@ -728,7 +732,7 @@ impl PaperWorkspace {
         let Some(bundle_id) = open.detail.as_ref().map(|detail| detail.id.clone()) else { return };
         let Some(body) = source_read_request(&bundle_id, &resource_id, &member_id, start_line) else { return };
         let generation = open.generation;
-        if let Some(open) = self.bundle.as_mut() { open.files_busy = true; open.files_error = None; }
+        if let Some(open) = self.bundle.as_mut() { open.files_busy = true; open.files_error = None; open.notice.clear(); }
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx.background_executor().spawn(async move {
@@ -736,13 +740,24 @@ impl PaperWorkspace {
                 parse_source_page(&bytes)
             }).await;
             let _ = this.update(cx, |this, cx| {
-                let Some(open) = this.bundle.as_mut() else { return };
-                if open.generation != generation || open.open_files.as_deref() != Some(resource_id.as_str()) { return; }
-                open.files_busy = false;
-                match loaded {
-                    Ok(page) => { open.shown = Some(page.member_id.clone()); open.file_page = Some(page); open.preview = None; open.files_error = None; }
-                    Err(error) => open.files_error = Some(error),
-                }
+                let recorded = {
+                    let Some(open) = this.bundle.as_mut() else { return };
+                    if open.generation != generation || open.open_files.as_deref() != Some(resource_id.as_str()) { return; }
+                    open.files_busy = false;
+                    match loaded {
+                        Ok(page) => {
+                            let recorded = page.notice.recorded;
+                            open.notice = page.notice.warning.clone();
+                            open.shown = Some(page.member_id.clone());
+                            open.file_page = Some(page);
+                            open.preview = None;
+                            open.files_error = None;
+                            recorded
+                        }
+                        Err(error) => { open.files_error = Some(error); false }
+                    }
+                };
+                if recorded { this.fetch_source_reports(false, cx); }
                 cx.notify();
             });
         }).detach();
@@ -758,6 +773,7 @@ impl PaperWorkspace {
         let warnings: Vec<(String, String)> = files.iter().filter(|file| !file.warning.is_empty()).map(|file| (file.path.clone(), file.warning.clone())).collect();
         let page = open.file_page.clone();
         let preview = open.preview.clone();
+        let notice = open.notice.clone();
         let failed = open.files_error.is_some();
         let error = open.files_error.clone();
         let busy = open.files_busy;
@@ -783,6 +799,7 @@ impl PaperWorkspace {
                             open.limits.clear(); open.archive.clear(); open.shown = None;
                             open.file_page = None;
                             open.preview = None;
+                            open.notice.clear();
                             open.comparison = None; open.compared_pdf = None;
                             open.files_error = None;
                         }
@@ -791,6 +808,7 @@ impl PaperWorkspace {
             )
             .when(busy && files.is_empty(), |el| el.child(self.t("paper.texfile.loading")))
             .when_some(error, |el, error| el.child(feedback("paper-texfile-error", self.t("paper.load_failed"), error, pero_theme::FeedbackKind::Error, chrome)))
+            .when(!notice.is_empty(), |el| el.child(div().id("paper-texfile-notice").whitespace_normal().text_color(chrome.palette.warning).child(notice)))
             .when(!busy && files.is_empty() && !failed, |el| el.child(empty_state(self.t("paper.texfile.empty"), None, chrome)))
             .when(!files.is_empty() && page.is_none() && preview.is_none(), |el| el.child(self.t("paper.texfile.choose")))
             .when_some(preview, |el, bytes| {
@@ -807,14 +825,14 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
-    fn read_source_image(&mut self, member_id: String, cx: &mut Context<Self>) {
+    pub(super) fn read_source_image(&mut self, member_id: String, cx: &mut Context<Self>) {
         let Some(open) = self.bundle.as_ref() else { return };
         if open.files_busy { return; }
         let Some(resource_id) = open.open_files.clone() else { return };
         let Some(bundle_id) = open.detail.as_ref().map(|detail| detail.id.clone()) else { return };
         let Some(body) = source_image_request(&bundle_id, &resource_id, &member_id) else { return };
         let generation = open.generation;
-        if let Some(open) = self.bundle.as_mut() { open.files_busy = true; open.files_error = None; }
+        if let Some(open) = self.bundle.as_mut() { open.files_busy = true; open.files_error = None; open.notice.clear(); }
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx.background_executor().spawn(async move {
@@ -822,66 +840,38 @@ impl PaperWorkspace {
                 parse_source_image(&bytes)
             }).await;
             let _ = this.update(cx, |this, cx| {
-                let Some(open) = this.bundle.as_mut() else { return };
-                if open.generation != generation || open.open_files.as_deref() != Some(resource_id.as_str()) { return; }
-                open.files_busy = false;
-                match loaded {
-                    Ok(png) => { open.preview = Some(png); open.file_page = None; open.shown = Some(member_id.clone()); open.files_error = None; }
-                    Err(error) => open.files_error = Some(error),
-                }
+                let recorded = {
+                    let Some(open) = this.bundle.as_mut() else { return };
+                    if open.generation != generation || open.open_files.as_deref() != Some(resource_id.as_str()) { return; }
+                    open.files_busy = false;
+                    match loaded {
+                        Ok(image) => {
+                            let recorded = image.notice.recorded;
+                            open.notice = image.notice.warning;
+                            open.preview = Some(image.bytes);
+                            open.file_page = None;
+                            open.shown = Some(member_id.clone());
+                            open.files_error = None;
+                            recorded
+                        }
+                        Err(error) => { open.files_error = Some(error); false }
+                    }
+                };
+                if recorded { this.fetch_source_reports(false, cx); }
                 cx.notify();
             });
         }).detach();
         cx.notify();
     }
 
-    fn source_file_row(&self, index: usize, file: &SourceFile, busy: bool, cx: &mut Context<Self>) -> AnyElement {
-        let chrome = Chrome::from_app(cx);
-        let member_id = file.id.clone();
-        let readable = source_file_readable(file);
-        let image = file.kind == SourceFileKind::Image;
-        let image_id = member_id.clone();
-        let trailing = source_file_trailing(self.t(source_file_kind_key(file.kind)), file.size, file.line_count, self.t("paper.texfile.line_count"));
-        list_row(("paper-texfile", index), file.path.clone(), Some(SharedString::from(trailing)), None, false, None, chrome)
-            .when(readable && !busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.read_source_file(member_id.clone(), 1, cx))))
-            .when(image && !busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.read_source_image(image_id.clone(), cx))))
-            .into_any_element()
-    }
-
-    fn source_page(&self, page: &SourcePage, structures: &[SourceStructure], busy: bool, cx: &mut Context<Self>) -> AnyElement {
-        let member_id = page.member_id.clone();
-        let structure_rows: Vec<AnyElement> = structures.iter().enumerate().map(|(index, structure)| self.source_structure_row(index, &member_id, structure, busy, cx)).collect();
-        let window = self.source_window(page, busy, cx);
-        let chrome = Chrome::from_app(cx);
-        div()
-            .flex()
-            .flex_col()
-            .gap(chrome.geo(SPACE_8))
-            .child(self.t("paper.texfile.lines").replace("{start}", &page.start_line.to_string()).replace("{end}", &page.end_line.to_string()).replace("{total}", &page.total_lines.to_string()))
-            .children(window)
-            .when(!structure_rows.is_empty(), |el| {
-                el.child(div().text_size(chrome.text(pero_theme::TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(self.t("paper.texfile.structure_note"))).children(structure_rows)
-            })
-            .into_any_element()
-    }
-
-    fn compare_pdf_button(&self, index: usize, pdf_id: &str, title: &str, busy: bool, cx: &mut Context<Self>) -> AnyElement {
-        let chrome = Chrome::from_app(cx);
-        let pdf_id = pdf_id.to_string();
-        action_button(("paper-texfile-compare", index), format!("{} · {title}", self.t("paper.texfile.compare")), pero_theme::ActionKind::Ghost, chrome, cx)
-            .disabled(busy)
-            .on_click(cx.listener(move |this, _, _, cx| this.compare_source(pdf_id.clone(), cx)))
-            .into_any_element()
-    }
-
-    fn compare_source(&mut self, pdf_id: String, cx: &mut Context<Self>) {
+    pub(super) fn compare_source(&mut self, pdf_id: String, cx: &mut Context<Self>) {
         let Some(open) = self.bundle.as_ref() else { return };
         if open.files_busy { return; }
         let Some(resource_id) = open.open_files.clone() else { return };
         let Some(bundle_id) = open.detail.as_ref().map(|detail| detail.id.clone()) else { return };
         let Some(body) = source_compare_request(&bundle_id, &resource_id, &pdf_id) else { return };
         let generation = open.generation;
-        if let Some(open) = self.bundle.as_mut() { open.files_busy = true; open.files_error = None; }
+        if let Some(open) = self.bundle.as_mut() { open.files_busy = true; open.files_error = None; open.notice.clear(); }
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx.background_executor().spawn(async move {
@@ -889,13 +879,23 @@ impl PaperWorkspace {
                 parse_source_comparison(&bytes)
             }).await;
             let _ = this.update(cx, |this, cx| {
-                let Some(open) = this.bundle.as_mut() else { return };
-                if open.generation != generation || open.open_files.as_deref() != Some(resource_id.as_str()) { return; }
-                open.files_busy = false;
-                match loaded {
-                    Ok(comparison) => { open.comparison = Some(comparison); open.compared_pdf = Some(pdf_id.clone()); open.files_error = None; }
-                    Err(error) => open.files_error = Some(error),
-                }
+                let recorded = {
+                    let Some(open) = this.bundle.as_mut() else { return };
+                    if open.generation != generation || open.open_files.as_deref() != Some(resource_id.as_str()) { return; }
+                    open.files_busy = false;
+                    match loaded {
+                        Ok(comparison) => {
+                            let recorded = comparison.notice.recorded;
+                            open.notice = comparison.notice.warning.clone();
+                            open.comparison = Some(comparison);
+                            open.compared_pdf = Some(pdf_id.clone());
+                            open.files_error = None;
+                            recorded
+                        }
+                        Err(error) => { open.files_error = Some(error); false }
+                    }
+                };
+                if recorded { this.fetch_source_reports(false, cx); }
                 cx.notify();
             });
         }).detach();
@@ -949,20 +949,6 @@ impl PaperWorkspace {
         }
     }
 
-    fn source_structure_row(&self, index: usize, member_id: &str, structure: &SourceStructure, busy: bool, cx: &mut Context<Self>) -> AnyElement {
-        let chrome = Chrome::from_app(cx);
-        let member_id = member_id.to_string();
-        let start = structure.start_line;
-        let (title, notes) = source_structure_notes(structure);
-        let row = list_row(("paper-tex-structure", index), title, Some(SharedString::from(format!("{}–{}", structure.start_line, structure.end_line))), None, false, None, chrome)
-            .when(!busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.read_source_file(member_id.clone(), start, cx))));
-        div()
-            .flex()
-            .flex_col()
-            .child(row)
-            .children(notes.into_iter().map(|note| div().px(chrome.geo(SPACE_12)).text_size(chrome.text(pero_theme::TYPE_CAPTION)).text_color(chrome.palette.text_muted).whitespace_normal().child(note)))
-            .into_any_element()
-    }
 }
 
 fn source_action_key(action: PdfAction) -> &'static str {

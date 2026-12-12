@@ -1,5 +1,5 @@
 //! Saved TeX source files and an already compiled preview.
-use super::super::model::{highlight_locate_request, is_identity, parse_highlight_regions, parse_tex, parse_tex_job, parse_tex_location, pdf_download_request, saved_pdf_version, source_pixel_size, source_window_lines, tex_compile_request, tex_job_path, tex_locate_path, tex_path, tex_point_request, ReadingView, SourceFile, SourceFileKind, SourcePage, TexJobStatus, TexOverview};
+use super::super::model::{highlight_locate_request, is_identity, parse_highlight_regions, parse_tex, parse_tex_job, parse_tex_location, pdf_download_request, saved_pdf_version, source_file_kind_key, source_file_readable, source_file_trailing, source_pixel_size, source_structure_notes, source_window_lines, tex_compile_request, tex_job_path, tex_locate_path, tex_path, tex_point_request, ReadingView, SourceFile, SourceFileKind, SourcePage, SourceStructure, TexJobStatus, TexOverview};
 
 #[derive(Clone)]
 pub(super) struct TexNav {
@@ -9,7 +9,7 @@ pub(super) struct TexNav {
 }
 use super::PaperWorkspace;
 use gpui_kit::{component::Disableable, prelude::*, *};
-use pero_theme::{ActionKind, Chrome, SPACE_8, action_button, list_row};
+use pero_theme::{ActionKind, Chrome, SPACE_8, SPACE_12, TYPE_CAPTION, action_button, list_row};
 use super::super::model::SourceMatch;
 
 impl PaperWorkspace {
@@ -389,6 +389,60 @@ impl PaperWorkspace {
                         })),
                 )
             })
+            .into_any_element()
+    }
+
+    pub(super) fn source_file_row(&self, index: usize, file: &SourceFile, busy: bool, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let member_id = file.id.clone();
+        let readable = source_file_readable(file);
+        let image = file.kind == SourceFileKind::Image;
+        let image_id = member_id.clone();
+        let trailing = source_file_trailing(self.t(source_file_kind_key(file.kind)), file.size, file.line_count, self.t("paper.texfile.line_count"));
+        list_row(("paper-texfile", index), file.path.clone(), Some(SharedString::from(trailing)), None, false, None, chrome)
+            .when(readable && !busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.read_source_file(member_id.clone(), 1, cx))))
+            .when(image && !busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.read_source_image(image_id.clone(), cx))))
+            .into_any_element()
+    }
+
+    pub(super) fn source_page(&self, page: &SourcePage, structures: &[SourceStructure], busy: bool, cx: &mut Context<Self>) -> AnyElement {
+        let member_id = page.member_id.clone();
+        let structure_rows: Vec<AnyElement> = structures.iter().enumerate().map(|(index, structure)| self.source_structure_row(index, &member_id, structure, busy, cx)).collect();
+        let window = self.source_window(page, busy, cx);
+        let chrome = Chrome::from_app(cx);
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(self.t("paper.texfile.lines").replace("{start}", &page.start_line.to_string()).replace("{end}", &page.end_line.to_string()).replace("{total}", &page.total_lines.to_string()))
+            .children(window)
+            .when(!structure_rows.is_empty(), |el| {
+                el.child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(self.t("paper.texfile.structure_note"))).children(structure_rows)
+            })
+            .into_any_element()
+    }
+
+    pub(super) fn compare_pdf_button(&self, index: usize, pdf_id: &str, title: &str, busy: bool, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let pdf_id = pdf_id.to_string();
+        action_button(("paper-texfile-compare", index), format!("{} · {title}", self.t("paper.texfile.compare")), ActionKind::Ghost, chrome, cx)
+            .disabled(busy)
+            .on_click(cx.listener(move |this, _, _, cx| this.compare_source(pdf_id.clone(), cx)))
+            .into_any_element()
+    }
+
+    fn source_structure_row(&self, index: usize, member_id: &str, structure: &SourceStructure, busy: bool, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let member_id = member_id.to_string();
+        let start = structure.start_line;
+        let (title, notes) = source_structure_notes(structure);
+        let row = list_row(("paper-tex-structure", index), title, Some(SharedString::from(format!("{}–{}", structure.start_line, structure.end_line))), None, false, None, chrome)
+            .when(!busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.read_source_file(member_id.clone(), start, cx))));
+        div()
+            .flex()
+            .flex_col()
+            .child(row)
+            .children(notes.into_iter().map(|note| div().px(chrome.geo(SPACE_12)).text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).whitespace_normal().child(note)))
             .into_any_element()
     }
 }

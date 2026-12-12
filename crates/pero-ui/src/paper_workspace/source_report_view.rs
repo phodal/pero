@@ -42,7 +42,7 @@ impl PaperWorkspace {
         self.fetch_source_reports(true, cx);
     }
 
-    fn fetch_source_reports(&mut self, reset: bool, cx: &mut Context<Self>) {
+    pub(super) fn fetch_source_reports(&mut self, reset: bool, cx: &mut Context<Self>) {
         let Some(bundle_id) = self.bundle.as_ref().and_then(|open| open.detail.as_ref().map(|detail| detail.id.clone())) else { return };
         let Some(observations) = source_report_body("observations", &bundle_id) else { return };
         let Some(list) = source_report_body("list", &bundle_id) else { return };
@@ -72,6 +72,7 @@ impl PaperWorkspace {
                 this.source_reports.loaded = true;
                 match loaded {
                     Ok((observations, reports)) => {
+                        this.source_reports.selected.retain(|id| observations.iter().any(|item| item.id == *id));
                         this.source_reports.observations = observations;
                         this.source_reports.reports = reports;
                         this.source_reports.error = None;
