@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { computerFixture, waitFor } from '../fixtures/computer-app.mjs';
 
 const pick = process.env.PERO_NATIVE_PICK_PROBE;
-if (pick) assert(['send','arrow','attach','composer','cancel','live'].includes(pick));
+if (pick) assert(['send','arrow','attach','composer','cancel','live','full'].includes(pick));
 const bundle = process.env.PERO_NATIVE_APPSHOT_APP;
 const app = bundle || (pick && resolve(import.meta.dirname, '../../target/debug/pero-native'));
 const physical = process.env.PERO_NATIVE_APPSHOT_PHYSICAL === '1';
@@ -52,19 +52,27 @@ try {
     }, 'Native image-capable draft', 36_000);
     if (!existsSync(receipt)) {
       if (pick === 'live') {
-        secondary = await computerFixture(root, run, true, { name: 'PeroSecondPick', background: true });
+        secondary = await computerFixture(root, run, true, { name: 'PeroSecondPick', background: true, arguments: ['second-pick'] });
         await secondary.activate();
       }
       await fixture.activate();
+      await waitFor(async () => {
+        const state = await fixture.state();
+        return state.active && state.keyWindow && state.foregroundPID === fixture.pid;
+      }, 'Appshot key window');
       if (physical) {
         console.log('With “Pero Computer Fixture” in front, press Control+Shift+Command+7 once.');
       } else {
         if (pick === 'live') {
           const { X, Y } = (await fixture.state()).cgFrame;
           const other = (await secondary.state()).cgFrame;
+          assert(other.X + 76 < X || other.X + 76 >= X + 600 || other.Y + 85 < Y || other.Y + 85 >= Y + 472, "Second target must be visible outside the primary window");
           await writeFile(resolve(run, 'appshot.point'), JSON.stringify([[X + 76, Y + 85], [other.X + 76, other.Y + 85]]));
         }
-        await writeFile(resolve(run, 'appshot.capture'), String(fixture.pid));
+        // The probe consumes this signal as soon as it exists.
+        const capture = resolve(run, 'appshot.capture');
+        await writeFile(capture + '.tmp', String(fixture.pid));
+        await rename(capture + '.tmp', capture);
       }
     }
     assert.deepEqual(await exited, [0, null]);
@@ -75,10 +83,10 @@ try {
   assert(calls.some(call => call.method === 'session/new'));
   const prompts = calls.filter(call => call.method === 'session/prompt');
   if (pick) assert.equal((await fixture.state()).count, 0, 'Selection clicked through to the original app');
-  if (pick === 'cancel') {
+  if (pick === 'cancel' || pick === 'full') {
     assert.equal(prompts.length, 0);
     assert.equal(result.draft, 'Original Appshot draft');
-    assert.equal(result.attachments, 0);
+    assert.equal(result.attachments, pick === 'full' ? 16 : 0);
   } else if (['send','arrow','live'].includes(pick)) {
     assert.equal(prompts.length, 1);
     const blocks = prompts[0].params.prompt;
@@ -89,7 +97,7 @@ try {
       assert.match(blocks[3].resource.text, /screen-pick:.*\n\nIncrement$/);
     }
     const selection = blocks[1].resource.text;
-    assert.match(selection, /screen-pick:.*\n\nIncrement$/);
+    assert.match(selection, pick === 'live' ? /screen-pick:.*\n\nSecond$/ : /screen-pick:.*\n\nIncrement$/);
     assert.doesNotMatch(selection, /Fixture text|Gesture canvas/);
     const png = Buffer.from(blocks[2].data, 'base64');
     assert(png.readUInt32BE(16) < 300 && png.readUInt32BE(20) < 100);

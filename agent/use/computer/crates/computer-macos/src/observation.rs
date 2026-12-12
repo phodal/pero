@@ -55,6 +55,20 @@ struct AxScan {
     incomplete: bool,
     secure: bool,
 }
+fn child_attributes(role: &str) -> &'static [&'static str] {
+    if matches!(
+        role,
+        "AXTable" | "AXOutline" | "AXList" | "AXBrowser"
+    ) {
+        &["AXRows", "AXVisibleChildren", "AXChildren"]
+    } else if role == "AXScrollArea" {
+        // AppKit scroll areas describe their document view separately from scrollbars.
+        &["AXContents", "AXChildren", "AXVisibleChildren", "AXRows"]
+    } else {
+        &["AXChildren", "AXVisibleChildren", "AXRows"]
+    }
+}
+
 impl AxScan {
     fn inspect_role(
         &mut self,
@@ -415,7 +429,26 @@ pub fn observe(
             break;
         }
         ffi::ax_set_messaging_timeout(&element);
-        if hidden && let Some(children) = scan.branch(&element) {
+        if hidden {
+            let children = if let Some(batch) = scan.branch(&element) {
+                batch
+            } else {
+                // Overflow of the batched read still requires a secure-input
+                // scan. Never project hidden text, including on this slow path.
+                let Ok(Some(role)) = ffi::ax_optional_string(&element, "AXRole") else {
+                    scan.incomplete = true;
+                    continue;
+                };
+                scan.inspect_role(&role, ffi::ax_optional_string(&element, "AXSubrole"));
+                let mut children = Vec::new();
+                for attr in child_attributes(&role) {
+                    scan.add_children(
+                        ffi::ax_element_list(&element, attr, NATIVE_MAX_NODES),
+                        &mut children,
+                    );
+                }
+                children
+            };
             checked.insert(identity);
             if depth >= NATIVE_MAX_DEPTH && !children.is_empty() {
                 scan.incomplete = true;
@@ -500,18 +533,8 @@ pub fn observe(
             }),
             semantic_actions,
         };
-        let mut children: Vec<CfRef> = Vec::new();
-        let attrs: &[_] = if matches!(
-            role.as_str(),
-            "AXTable" | "AXOutline" | "AXList" | "AXBrowser"
-        ) {
-            &["AXRows", "AXVisibleChildren", "AXChildren"]
-        } else if role == "AXScrollArea" {
-            // AppKit scroll areas describe their document view separately from scrollbars.
-            &["AXContents", "AXChildren", "AXVisibleChildren", "AXRows"]
-        } else {
-            &["AXChildren", "AXVisibleChildren", "AXRows"]
-        };
+        let mut children = Vec::new();
+        let attrs = child_attributes(&role);
         let table = matches!(role.as_str(), "AXTable" | "AXOutline");
         for attr in attrs {
             let read = ffi::ax_element_list(
@@ -583,8 +606,13 @@ pub fn observe(
         omit_left = (pane.x + pane.w + 8. - w.x) / w.w;
         // Retain window coordinates for the visible pane and suppress all
         // references and annotations that could overlap the missing region.
-        controls.retain(|c| {
-            c.public.depth == 0 || c.frame.is_some_and(|f| f.x >= w.x + omit_left * w.w)
+        let mut depths = [0; NATIVE_MAX_DEPTH as usize + 2];
+        controls.retain_mut(|c| {
+            let raw = usize::from(c.public.depth);
+            let keep = raw == 0 || c.frame.is_some_and(|f| f.x >= w.x + omit_left * w.w);
+            c.public.depth = depths[raw];
+            depths[raw + 1] = c.public.depth + u16::from(keep);
+            keep
         });
     }
     // A subtree cannot establish that the rest of the window is free of secure fields.
@@ -599,10 +627,10 @@ pub fn observe(
     } else {
         capture::window(window.window_id, omit_left)
             .filter(|_| {
-                omitted.as_ref().is_none_or(|(view, f)| {
-                    ffi::ax_frame(view) == Some((f.x, f.y, f.w, f.h))
-                        && ffi::ax_frame(&native_window) == bounds.map(|b| (b.x, b.y, b.w, b.h))
-                })
+                ffi::ax_frame(&native_window) == bounds.map(|b| (b.x, b.y, b.w, b.h))
+                    && omitted.as_ref().is_none_or(|(view, f)| {
+                        ffi::ax_frame(view) == Some((f.x, f.y, f.w, f.h))
+                    })
             })
             .and_then(|image| {
                 Some((

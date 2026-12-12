@@ -74,6 +74,8 @@ impl Workbench {
                         SettingsAction::Harness(control) => {
                             this.command(serde_json::to_value(control).expect("harness control"), cx);
                         }
+                        #[cfg(target_os = "macos")]
+                        SettingsAction::ComputerSetup => this.show_computer_permissions(window, cx),
                         SettingsAction::Computer(control) => {
                             #[cfg(target_family = "wasm")]
                             this.command(serde_json::to_value(control).expect("computer control"), cx);

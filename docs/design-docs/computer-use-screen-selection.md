@@ -93,14 +93,37 @@ class ScreenPicker {
 - **输入和回答**。[ScreenPicker](../../crates/pero-ui/src/native_screen_picker.rs) 在窗口显示后聚焦，输入法未确认的组合文字不会提交。点麦克风请求系统权限，使用 [本机听写](../../crates/pero-ui/src/quick_dictation.m)，不支持离线识别时提示改用键盘。先检查转写结果，再决定是否发送。浮窗读取同一会话的回复，也可以打开原会话。
 - **权限**。两条私有请求只允许 Desktop 使用。上下文不会创建 Agent 目标、写入权限或输入锚点。Agent 后续操作仍经过 ComputerSessions、应用授权和回执。编号截图是另一条独立的观察路径。
 
+### macOS 权限与拖拽
+
+从菜单栏取景框或「设置 → 电脑操作」打开「电脑操作权限」。在目标权限旁点「打开系统设置」，将浮窗中的 **Pero Computer Use.app** 拖入系统列表。在 macOS 中确认、按提示重新打开应用，再点「刷新」。如果当前系统列表不接收拖放，用「在 Finder 中显示助手」定位同一份应用，再从系统列表的 + 选择它。
+
+```mermaid
+flowchart TD
+  M["菜单栏或设置"] --> P["ComputerPermissions · 置顶浮窗"]
+  R["用户点选或 Appshot 被拒绝"] --> C{"permission_required 且 Helper 报告缺权限？"}
+  C -->|是| P
+  C -->|否| N["保留原错误 · 不弹出授权窗"]
+  P --> A["辅助功能 · Privacy_Accessibility"]
+  P --> S["屏幕录制 · Privacy_ScreenCapture"]
+  P --> F["拖动卡片 · 一个目录文件 URL"]
+  A --> U["用户在系统设置中确认"]
+  S --> U
+  F --> U
+  U --> G["刷新 · ComputerControl::Get"]
+  G --> H["Helper 预检 → ComputerUseState → 状态徽标"]
+```
+
+打包版拖出与 Pero.app 同目录的独立 Helper，开发版本指向本次构建的 Helper。预检徽标只反映 Helper 报告的状态，能否实际读取窗口仍由 macOS 在读取时决定。授权窗不写系统权限，不切换 Computer Use 开关，不新增 Agent 的应用授权，也不会自动重试截屏。
+
 ### 验证记录
 
 [原生验收](../../tests/e2e/native-appshot.mjs) 需要 macOS、已启用辅助功能和录屏的 Helper、Native 编译选项 native-probe，以及本机 Host 和 Connectors 构建产物。设置 PERO_NATIVE_PICK_PROBE 并运行 node tests/e2e/native-appshot.mjs。可通过 PERO_NATIVE_APPSHOT_APP 指定签名的测试应用包。
 
 | 模式或场景 | 检查内容 |
 |---|---|
-| live | 两个真实 AppKit 测试应用。Shift 追加，第二区域确认。NSTextInputClient 将 wen 组字为“问”，回车发送。ACP 只收到一次提问和两张局部图片，两个原按钮计数均为 0。 |
+| live | 两个真实 AppKit 测试应用。Shift 追加 Second，另一个窗口确认 Increment。NSTextInputClient 将 wen 组字为“问”，回车发送。ACP 只收到一次提问和两张局部图片，两个原按钮计数均为 0。 |
 | composer、attach、cancel | 经过冻结路径分别检查 Composer 菜单、附到原草稿及退出不发送。 |
+| full | 已含 16 个引用的草稿拒绝新选区。原内容和附件保留，浮窗保留选区并显示错误，不提交。 |
 | arrow、send | GPUI 输入，点击箭头或回车。检查图文范围、回复与原草稿。 |
 | [窗口命中与安全](../../tests/e2e/computer-appshot.mjs) | 两个窗口、后台目标、位置变化、敏感输入框。只允许同一目标在前后检查一致时返回图像。 |
 | Notes | 605 行表格，屏幕外节点批量检查。逐个检查角色和子级，省略不可见项的动作与正文。普通和编号截图均已返回。 |

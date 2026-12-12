@@ -22,13 +22,16 @@ static NSPoint screenPoint(NSPoint p) {
 @implementation PeroPickPanel
 - (BOOL)canBecomeKeyWindow { return YES; }
 - (void)sendEvent:(NSEvent *)event {
+    if (pointer.state < 0) return;
+    if ((event.type == NSEventTypeKeyDown && event.keyCode == 53) || event.type == NSEventTypeRightMouseDown) {
+        // The helper may still be inspecting a slow AX tree. Release the desktop now.
+        pointer.state = -1;
+        for (NSPanel *panel in panels) [panel orderOut:nil];
+        return;
+    }
     NSPoint p = screenPoint([self convertPointToScreen:event.locationInWindow]);
     switch (event.type) {
         case NSEventTypeKeyDown:
-            if (event.keyCode == 53) pointer.state = -1;
-            return;
-        case NSEventTypeRightMouseDown:
-            pointer.state = -1;
             return;
         case NSEventTypeLeftMouseDown:
             pointer = (SelectionPointer){p.x,p.y,p.x,p.y,1,false};
@@ -108,9 +111,12 @@ void pero_pick_begin(const char *help) {
     }
     [panels.firstObject makeKeyWindow];
 }
-void pero_pick_next(size_t count) {
+void pero_pick_consume(void) {
     pointer = (SelectionPointer){0};
-    hint.stringValue = [NSString stringWithFormat:@"✓ %zu   %@", count, instructions];
+}
+void pero_pick_status(size_t count, const char *message) {
+    NSString *status = message ? [NSString stringWithUTF8String:message] : instructions;
+    hint.stringValue = [NSString stringWithFormat:@"✓ %zu   %@", count, status];
 }
 SelectionPointer pero_pick_pointer(void) {
     if (pointer.state == 0) {
@@ -142,17 +148,17 @@ void pero_pick_highlight(pid_t pid, CGWindowID windowID, const double *window, c
 }
 
 // The registration's Rust sender is stable until pero_pick_tray_remove.
-typedef void (*PickAction)(void *, bool);
+typedef void (*PickAction)(void *, int);
 @interface PeroPickTray : NSObject
 @property NSStatusItem *item;
 @property void *sender;
 @property PickAction action;
 @end
 @implementation PeroPickTray
-- (void)pick:(NSMenuItem *)item { self.action(self.sender, item.tag == 1); }
+- (void)pick:(NSMenuItem *)item { self.action(self.sender, (int)item.tag); }
 @end
 static PeroPickTray *tray;
-void pero_pick_tray(void *sender, PickAction action, const char *pick, const char *freeze) {
+void pero_pick_tray(void *sender, PickAction action, const char *pick, const char *freeze, const char *setup) {
     tray = [PeroPickTray new];
     tray.sender = sender;
     tray.action = action;
@@ -160,7 +166,7 @@ void pero_pick_tray(void *sender, PickAction action, const char *pick, const cha
     tray.item.button.image = [NSImage imageWithSystemSymbolName:@"viewfinder" accessibilityDescription:@"Pero"];
     tray.item.button.toolTip = @"Pero";
     NSMenu *menu = [[NSMenu alloc] initWithTitle:@"Pero"];
-    for (NSString *title in @[[NSString stringWithUTF8String:pick], [NSString stringWithUTF8String:freeze]]) {
+    for (NSString *title in @[[NSString stringWithUTF8String:pick], [NSString stringWithUTF8String:freeze], [NSString stringWithUTF8String:setup]]) {
         NSMenuItem *item = [menu addItemWithTitle:title action:@selector(pick:) keyEquivalent:@""];
         item.target = tray;
         item.tag = menu.numberOfItems - 1;

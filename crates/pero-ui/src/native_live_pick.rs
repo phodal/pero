@@ -10,6 +10,29 @@ use std::{
     time::Duration,
 };
 
+#[derive(Debug)]
+pub(super) struct SetupRequired(String);
+
+impl std::fmt::Display for SetupRequired {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+pub(super) fn request(
+    owner: &NativeConnectors,
+    request: serde_json::Value,
+) -> anyhow::Result<serde_json::Value> {
+    let reply = owner.request(request)?;
+    if let Some(message) = reply["message"].as_str() {
+        if reply["code"] == "COMPUTER_SETUP_REQUIRED" {
+            return Err(anyhow::Error::msg(SetupRequired(message.to_owned())));
+        }
+        anyhow::bail!("{message}");
+    }
+    Ok(reply)
+}
+
 #[repr(C)]
 #[derive(Copy, Clone)]
 struct Pointer {
@@ -25,7 +48,8 @@ unsafe extern "C" {
     fn pero_pick_pointer() -> Pointer;
     fn pero_pick_highlight(pid: i32, id: u32, window: *const f64, rect: *const f64);
     fn pero_pick_end();
-    fn pero_pick_next(count: usize);
+    fn pero_pick_consume();
+    fn pero_pick_status(count: usize, message: *const c_char);
 }
 struct Panels;
 impl Drop for Panels {
@@ -85,13 +109,12 @@ pub(super) async fn choose(
         let response = cx
             .background_executor()
             .spawn(async move {
-                connector.request(json!({"operation":"inspect_pick","point":[p.x,p.y]}))
+                request(
+                    &connector,
+                    json!({"operation":"inspect_pick","point":[p.x,p.y]}),
+                )
             })
-            .await?;
-        if let Some(message) = response["message"].as_str() {
-            anyhow::bail!("{message}")
-        }
-        let hit = serde_json::from_value::<Option<PickHit>>(response["hit"].clone())?;
+            .await;
         let current = unsafe { pero_pick_pointer() };
         if current.state < 0 {
             return Ok(None);
@@ -99,6 +122,7 @@ pub(super) async fn choose(
         if p.x != current.x || p.y != current.y {
             continue;
         }
+        let hit = serde_json::from_value::<Option<PickHit>>(response?["hit"].clone())?;
         if let Some(hit) = hit {
             let drag = drag(current, hit.window);
             let rect = drag.or(hit.rect).unwrap_or(hit.window);
@@ -110,35 +134,47 @@ pub(super) async fn choose(
                 if !current.add {
                     return Ok(Some((selected, pinned)));
                 }
-                anyhow::ensure!(pinned.len() < 7, "{}", text(locale, "computer.pick_limit"));
+                // Consume this release before waiting. The next press belongs to the next pick.
+                unsafe { pero_pick_consume() };
+                if pinned.len() >= 7 {
+                    let limit = CString::new(text(locale, "computer.pick_limit"))?;
+                    unsafe { pero_pick_status(pinned.len(), limit.as_ptr()) };
+                    continue;
+                }
                 let owner = owner.clone();
                 let pick = cx
                     .background_executor()
                     .spawn(async move {
-                        let reply = owner.request(json!({"operation":"capture_pick","hit":hit}))?;
-                        if let Some(message) = reply["message"].as_str() {
-                            anyhow::bail!("{message}")
-                        }
+                        let reply = request(&owner, json!({"operation":"capture_pick","hit":hit}))?;
                         Ok::<_, anyhow::Error>(crate::native_screen_picker::ScreenPick::pin(
                             serde_json::from_value(reply)?,
                             selected,
                         ))
                     })
-                    .await?;
+                    .await;
                 if unsafe { pero_pick_pointer() }.state < 0 {
                     return Ok(None);
                 }
-                pinned.push(
-                    pick.ok_or_else(|| {
-                        anyhow::anyhow!("{}", text(locale, "computer.pick_failed"))
-                    })?,
-                );
-                unsafe { pero_pick_next(pinned.len()) };
+                match pick {
+                    Ok(Some(item)) => {
+                        pinned.push(item);
+                        unsafe { pero_pick_status(pinned.len(), std::ptr::null()) };
+                    }
+                    Err(e) if e.is::<SetupRequired>() => return Err(e),
+                    _ => {
+                        let failed = CString::new(text(locale, "computer.pick_failed"))?;
+                        unsafe { pero_pick_status(pinned.len(), failed.as_ptr()) };
+                    }
+                }
             }
         } else {
             unsafe { pero_pick_highlight(0, 0, [0.; 4].as_ptr(), [0.; 4].as_ptr()) };
             if current.state == 2 {
-                anyhow::bail!("{}", text(locale, "computer.pick_failed"));
+                let failed = CString::new(text(locale, "computer.pick_failed"))?;
+                unsafe {
+                    pero_pick_consume();
+                    pero_pick_status(pinned.len(), failed.as_ptr());
+                }
             }
         }
         cx.background_executor()

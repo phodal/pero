@@ -204,7 +204,7 @@ struct ScreenPicker {
     frame: Arc<RenderImage>,
     focus: FocusHandle,
     input: Entity<InputState>,
-    listening: Option<Task<()>>,
+    listening: Option<dictation::Dictation>,
     error: Option<String>,
     sent: Option<usize>,
 }
@@ -229,6 +229,8 @@ pub(super) fn open(
         pixels,
     }) = FrozenWindow::decode(shot, live)
     else {
+        cx.activate(true);
+        window.activate_window();
         window.push_notification(Notification::error(failure), cx);
         return;
     };
@@ -333,13 +335,17 @@ pub(super) fn open(
         });
         if let Err(e) = &result {
             eprintln!("Screen picker: {e}");
+            let _ = main.update(cx, |_, window, cx| {
+                window.activate_window();
+                window.push_notification(Notification::error(failure), cx);
+            });
         }
         #[cfg(feature = "native-probe")]
         if let Ok((handle, view)) = result
             && std::env::args().nth(3).as_deref() == Some("appshot")
             && matches!(
                 std::env::var("PERO_NATIVE_PICK_PROBE").as_deref(),
-                Ok("send" | "arrow" | "attach" | "composer" | "cancel")
+                Ok("send" | "arrow" | "full" | "attach" | "composer" | "cancel")
             )
         {
             let _ = handle.update(cx, move |_, win, _| {
@@ -391,6 +397,14 @@ pub(super) fn open(
                         } else {
                             // Exercise the visible + control, including its hit area.
                             click(point(px(310.), px(135.)), win, cx);
+                            if mode == "full" {
+                                win.on_next_frame(move |_, cx| {
+                                    let picker = view.read(cx);
+                                    assert!(picker.error.is_some() && !picker.selection.selected.is_empty());
+                                    let receipt = std::path::PathBuf::from(std::env::args().nth(2).unwrap());
+                                    std::fs::write(receipt.with_extension("rejected"), "").unwrap();
+                                });
+                            }
                         }
                     });
                 });
@@ -441,7 +455,7 @@ impl ScreenPicker {
         {
             return;
         }
-        self.listening = None;
+        self.stop_dictation(win, cx);
         let question = self.input.read(cx).value().to_string();
         if send && question.trim().is_empty() {
             return;
@@ -491,9 +505,17 @@ impl ScreenPicker {
             return;
         };
         if !send {
-            self.chat
-                .update(cx, |p, cx| p.compose_in_thread(id, question, refs, cx));
-            self.reveal(win, cx);
+            let result = self.main.update(cx, |_, window, cx| {
+                self.chat.update(cx, |panel, cx| {
+                    panel.try_compose_in_thread(id, question, refs, window, cx)
+                })
+            });
+            match result {
+                Ok(Ok(())) => self.reveal(win, cx),
+                Ok(Err(message)) => self.error = Some(message),
+                Err(_) => self.error = Some(text(&self.locale, "computer.pick_failed").into()),
+            }
+            cx.notify();
             return;
         }
         let p = self.chat.read(cx);
@@ -729,18 +751,20 @@ impl Render for ScreenPicker {
             card = card.left(px(left)).top(px(y)).w(px(cw)).bg(p.surface_muted);
             row = row.child(div().flex_1().min_w_0().truncate().child(dest.to_owned()));
             if let Some(start) = self.sent {
-                let reply = chat
-                    .and_then(|c| {
-                        c.error.as_deref().or_else(|| {
-                            c.messages
-                                .iter()
-                                .skip(start)
-                                .rev()
-                                .find(|m| m.role == "assistant")
-                                .map(|m| m.text.as_str())
-                        })
-                    })
-                    .unwrap_or(t("computer.pick_waiting"));
+                let reply = chat.map_or(t("computer.appshot_conversation_changed"), |c| {
+                    let messages = c.messages.get(start..).unwrap_or_default();
+                    // A subsequent prompt belongs to another turn, including its error.
+                    let end = messages.iter().enumerate().skip(1)
+                        .find(|(_, m)| m.role == "user").map(|(i, _)| i);
+                    let turn = &messages[..end.unwrap_or(messages.len())];
+                    let pending = end.is_none() && (c.busy() || c.queued.is_some());
+                    if end.is_none() && let Some(error) = c.error.as_deref() {
+                        return error;
+                    }
+                    turn.iter().rev().find(|m| m.role == "assistant" && !m.text.is_empty())
+                        .map(|m| m.text.as_str())
+                        .unwrap_or(t(if pending { "computer.pick_waiting" } else { "computer.pick_no_reply" }))
+                });
                 row = row.child(
                     action_button(
                         "open-chat",

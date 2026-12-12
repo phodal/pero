@@ -578,7 +578,7 @@ impl Render for FloatingPreview {
     }
 }
 
-fn configure_floating_window(window: &Window) {
+pub(super) fn configure_floating_window(window: &Window) {
     use objc2_app_kit::NSWindowCollectionBehavior;
     if let Some(window) = appkit_window(window) {
         window.setHidesOnDeactivate(false);
@@ -590,7 +590,7 @@ fn configure_floating_window(window: &Window) {
     }
 }
 
-fn appkit_window(window: &Window) -> Option<objc2::rc::Retained<objc2_app_kit::NSWindow>> {
+pub(super) fn appkit_window(window: &Window) -> Option<objc2::rc::Retained<objc2_app_kit::NSWindow>> {
     use objc2_app_kit::NSView;
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
