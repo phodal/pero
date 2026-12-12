@@ -4,7 +4,7 @@ use super::super::model::{extraction_image_path, is_identity, numeric_check_key,
 use super::super::numeric_entry::{AxisScale, NumericCorrection, NumericMethod, NumericSource};
 use super::PaperWorkspace;
 use gpui_kit::{component::Disableable, prelude::*, *};
-use pero_theme::{action_button, list_row, ActionKind, Chrome, SPACE_8};
+use pero_theme::{action_button, list_row, segmented_option, ActionKind, Chrome, SPACE_8};
 
 impl PaperWorkspace {
     pub(super) fn touch_numeric(&mut self) {
@@ -159,6 +159,9 @@ impl PaperWorkspace {
                 rows.push(list_row(("paper-numeric-assessment", index), title, None, None, index == selected, None, chrome).cursor_pointer().on_click(cx.listener(move |this, _, _, cx| {
                     if this.values.assessment_index == Some(index) { return; }
                     this.values.assessment_index = Some(index);
+                    this.values.checked = false;
+                    this.values.trend = false;
+                    this.values.review_axis = false;
                     if let Some(reading) = this.reading.as_mut() { reading.numeric_report = None; }
                     cx.notify();
                 })).into_any_element());
@@ -192,6 +195,48 @@ impl PaperWorkspace {
         }
         let chrome = Chrome::from_app(cx);
         div().flex().flex_col().gap(chrome.geo(SPACE_8)).children(rows).into_any_element()
+    }
+
+    pub(super) fn review_axes(&self, busy: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let index = self.values.assessment_index;
+        let axes = self.reading.as_ref().and_then(|reading| reading.numeric.as_ref()).map(|snapshot| {
+            assessment_at(&snapshot.assessments, index).map(|item| item.candidates.iter().filter(|value| saved_axis(value)).cloned().collect::<Vec<_>>()).unwrap_or_default()
+        }).unwrap_or_default();
+        if axes.is_empty() {
+            return None;
+        }
+        let mut rows = Vec::new();
+        rows.push(div().text_color(Chrome::from_app(cx).palette.text_muted).child(self.t("paper.numeric.axis").to_string()).into_any_element());
+        for (index, value) in axes.iter().enumerate() {
+            let unknown = self.t("paper.numeric.unknown").to_string();
+            let scale = match value.scale.as_str() {
+                "linear" => self.t("paper.numeric.scale_linear").to_string(),
+                "log" => self.t("paper.numeric.scale_log").to_string(),
+                "auto" => self.t("paper.numeric.scale_auto").to_string(),
+                _ => unknown.clone(),
+            };
+            let unit = if value.unit.is_empty() { unknown.clone() } else { value.unit.clone() };
+            let multiplier = if value.multiplier.is_empty() { unknown.clone() } else { value.multiplier.clone() };
+            let ticks = value.ticks.replace('\n', " / ");
+            let ticks = if ticks.is_empty() { unknown.clone() } else { ticks };
+            let pixel = if value.pixel.is_empty() { unknown } else { value.pixel.clone() };
+            let chrome = Chrome::from_app(cx);
+            if !value.metric.is_empty() {
+                rows.push(div().text_color(chrome.palette.text_muted).child(value.metric.clone()).into_any_element());
+            }
+            rows.push(list_row(("paper-numeric-review-scale", index), self.t("paper.numeric.scale"), Some(scale.into()), None, false, None, chrome).into_any_element());
+            rows.push(list_row(("paper-numeric-review-unit", index), self.t("paper.numeric.unit"), Some(unit.into()), None, false, None, chrome).into_any_element());
+            rows.push(list_row(("paper-numeric-review-multiplier", index), self.t("paper.numeric.multiplier"), Some(multiplier.into()), None, false, None, chrome).into_any_element());
+            rows.push(list_row(("paper-numeric-review-ticks", index), self.t("paper.numeric.ticks"), Some(ticks.into()), None, false, None, chrome).into_any_element());
+            rows.push(list_row(("paper-numeric-review-pixel", index), self.t("paper.numeric.pixel"), Some(pixel.into()), None, false, None, chrome).into_any_element());
+        }
+        let checked = self.values.review_axis;
+        let chrome = Chrome::from_app(cx);
+        rows.push(segmented_option("paper-numeric-review-axis", self.t("paper.numeric.reviewed"), checked, chrome, cx).disabled(busy).on_click(cx.listener(|this, _, _, cx| {
+            this.values.review_axis = !this.values.review_axis;
+            cx.notify();
+        })).into_any_element());
+        Some(div().flex().flex_col().gap(chrome.geo(SPACE_8)).children(rows).into_any_element())
     }
 
     pub(super) fn correction_note(&self, busy: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -268,6 +313,10 @@ impl PaperWorkspace {
         self.values.trend = false;
         self.values.checked = false;
     }
+}
+
+fn saved_axis(value: &NumericValue) -> bool {
+    !value.scale.is_empty() || !value.ticks.is_empty() || !value.multiplier.is_empty() || !value.pixel.is_empty()
 }
 
 fn saved_source(value: &str) -> NumericSource {

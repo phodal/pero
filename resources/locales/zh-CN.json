@@ -1885,6 +1885,8 @@
   "paper.numeric.correct": "手动录入或纠错",
   "paper.numeric.correct_hint": "更改指标、条件、系列、统计口径或单位时，请新建独立候选。已保存的证据与历史不会删除。",
   "paper.numeric.fresh": "新建独立候选",
+  "paper.numeric.scale": "刻度",
+  "paper.numeric.unknown": "未确定",
   "paper.numeric.mixed": "文字和图像",
   "paper.numeric.native": "原生文字",
   "paper.numeric.ocr": "OCR 文字",

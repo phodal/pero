@@ -1885,6 +1885,8 @@
   "paper.numeric.correct": "Enter or correct manually",
   "paper.numeric.correct_hint": "For a different metric, condition, series, statistic or unit, start an independent candidate. Saved evidence and history are retained.",
   "paper.numeric.fresh": "New independent candidate",
+  "paper.numeric.scale": "Scale",
+  "paper.numeric.unknown": "Unknown",
   "paper.numeric.mixed": "Text and image",
   "paper.numeric.native": "Native text",
   "paper.numeric.ocr": "OCR text",

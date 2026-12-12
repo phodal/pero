@@ -67,7 +67,7 @@ pub(super) struct ValueDesk {
     pub(super) reviewed: bool,
     pub(super) trend: bool,
     pub(super) checked: bool,
-    review_axis: bool,
+    pub(super) review_axis: bool,
     pub(super) busy: bool,
     generation: u64,
     pub(super) layout_open: bool,
@@ -314,10 +314,10 @@ impl PaperWorkspace {
     }
 
     fn value_review(&self, annotation_id: &str, assessment_id: &str, busy: bool, cx: &mut Context<Self>) -> AnyElement {
+        let axes = self.review_axes(busy, cx);
         let chrome = Chrome::from_app(cx);
         let trend = self.values.trend;
         let checked = self.values.checked;
-        let axis = self.values.review_axis;
         let reviewer = self.values.reviewer.read(cx).value().trim().is_empty();
         let reason = self.values.reason.read(cx).value().trim().is_empty();
         let annotation_id = annotation_id.to_string();
@@ -339,12 +339,7 @@ impl PaperWorkspace {
                     cx.notify();
                 },
             )))
-            .child(segmented_option("paper-numeric-review-axis", self.t("paper.numeric.reviewed"), axis, chrome, cx).disabled(busy).on_click(cx.listener(
-                |this, _, _, cx| {
-                    this.values.review_axis = !this.values.review_axis;
-                    cx.notify();
-                },
-            )))
+            .when_some(axes, |el, axes| el.child(axes))
             .child(
                 action_button("paper-numeric-confirm", self.t("paper.numeric.confirm"), ActionKind::Primary, chrome, cx)
                     .disabled(busy || !checked || reviewer || reason)
