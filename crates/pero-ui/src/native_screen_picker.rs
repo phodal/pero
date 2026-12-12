@@ -339,7 +339,7 @@ pub(super) fn open(
             && std::env::args().nth(3).as_deref() == Some("appshot")
             && matches!(
                 std::env::var("PERO_NATIVE_PICK_PROBE").as_deref(),
-                Ok("send" | "arrow" | "attach" | "composer" | "cancel")
+                Ok("send" | "arrow" | "full" | "attach" | "composer" | "cancel")
             )
         {
             let _ = handle.update(cx, move |_, win, _| {
@@ -391,6 +391,14 @@ pub(super) fn open(
                         } else {
                             // Exercise the visible + control, including its hit area.
                             click(point(px(310.), px(135.)), win, cx);
+                            if mode == "full" {
+                                win.on_next_frame(move |_, cx| {
+                                    let picker = view.read(cx);
+                                    assert!(picker.error.is_some() && !picker.selection.selected.is_empty());
+                                    let receipt = std::path::PathBuf::from(std::env::args().nth(2).unwrap());
+                                    std::fs::write(receipt.with_extension("rejected"), "").unwrap();
+                                });
+                            }
                         }
                     });
                 });
@@ -491,9 +499,17 @@ impl ScreenPicker {
             return;
         };
         if !send {
-            self.chat
-                .update(cx, |p, cx| p.compose_in_thread(id, question, refs, cx));
-            self.reveal(win, cx);
+            let result = self.main.update(cx, |_, window, cx| {
+                self.chat.update(cx, |panel, cx| {
+                    panel.try_compose_in_thread(id, question, refs, window, cx)
+                })
+            });
+            match result {
+                Ok(Ok(())) => self.reveal(win, cx),
+                Ok(Err(message)) => self.error = Some(message),
+                Err(_) => self.error = Some(text(&self.locale, "computer.pick_failed").into()),
+            }
+            cx.notify();
             return;
         }
         let p = self.chat.read(cx);

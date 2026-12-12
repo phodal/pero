@@ -518,6 +518,15 @@ pub(super) fn probe(
                         root.chat.update(cx, |panel, cx| {
                             panel.apply_composer_context(window, cx);
                             panel.composer.update(cx, |input, cx| input.set_value(DRAFT, window, cx));
+                            if mode.as_deref() == Some("full") {
+                                use pero_contracts::context::{ContextKind, ContextReference};
+                                let refs = (0..16).map(|i| ContextReference {
+                                    id: format!("ref-{i}"), source: format!("selection:{i}"),
+                                    kind: ContextKind::Selection, label: format!("Selection {i}"),
+                                    content: ContextContent::Text { text: format!("Text {i}") },
+                                }).collect();
+                                panel.try_compose_in_thread(thread.clone().unwrap(), String::new(), refs, window, cx).unwrap();
+                            }
                         });
                         std::fs::write(receipt.with_extension("ready"), "")?;
                         ready = true;
@@ -536,6 +545,10 @@ pub(super) fn probe(
                     last = format!("images: {}, attachments: {}, original draft: {}",
                         chat.capabilities.images, panel.attachments.len(), panel.composer.read(cx).value().contains(DRAFT));
                     if chat.capabilities.images && panel.composer.read(cx).value().contains(DRAFT) {
+                        if mode.as_deref() == Some("full") {
+                            if !receipt.with_extension("rejected").exists() {return Ok(None)}
+                            return Ok(Some(serde_json::json!({"passed":true,"draft":DRAFT,"attachments":panel.attachments.len()})));
+                        }
                         if mode.as_deref() == Some("cancel")
                             && receipt.with_extension("closed").exists() {
                             anyhow::ensure!(Some(&chat.id) == thread.as_ref(), "Cancel changed conversation");

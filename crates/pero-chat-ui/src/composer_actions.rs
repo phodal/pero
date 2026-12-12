@@ -271,7 +271,11 @@ impl ChatPanel {
                 }
             }
             ComposerChoice::PickScreen => {
+                let query = self.composer_state.completion.clone();
                 self.close_composer_picker(cx);
+                if let Some(query) = query {
+                    self.replace_composer_range(query.range, "", window, cx);
+                }
                 cx.emit(crate::PickScreen);
             }
             ComposerChoice::Browse(kind) => self.browse_composer_context(kind, cx),
@@ -521,83 +525,97 @@ impl ChatPanel {
         Ok(())
     }
 
+    /// Floating composers must know whether the destination accepted the draft before closing.
+    pub fn try_compose_in_thread(&mut self, thread_id: String, text: String, contexts: Vec<ContextReference>,
+        window: &mut Window, cx: &mut Context<Self>) -> Result<(), String> {
+        self.apply_composer_context(window, cx);
+        self.apply_pending_composer_insertions(window, cx);
+        self.apply_insertion(&crate::panel::ComposerInsertion {
+            thread_id, text, contexts, replace: false, surface_request: None,
+        }, window, cx)?;
+        cx.notify();
+        Ok(())
+    }
+
+    fn apply_insertion(&mut self, insertion: &crate::panel::ComposerInsertion,
+        window: &mut Window, cx: &mut Context<Self>) -> Result<(), String> {
+        let index = self.chats.iter().position(|chat| chat.id == insertion.thread_id)
+            .ok_or_else(|| "This conversation is no longer available".to_string())?;
+        let active = self.active_chat == Some(index);
+        let chat = &self.chats[index];
+        let mut current = ComposerDraft {
+            content: if active { self.composer.read(cx).content() } else { chat.draft.clone() },
+            references: if active { self.composer_state.references.clone() } else { chat.draft_references.clone() },
+        };
+        if let [reference] = insertion.contexts.as_slice() {
+            if pero_contracts::mcp_resource::is_app_context(reference) {
+                if let Some(range) = current.content.tokens().iter()
+                    .find(|span| span.token().id().as_ref() == reference.id).map(|span| span.range()) {
+                    if matches!(&reference.content, ContextContent::Text { text } if text.is_empty()) {
+                        let end = range.end + usize::from(current.content.text()[range.end..].starts_with(' '));
+                        if active {
+                            self.replace_composer_range(range.start..end, "", window, cx);
+                            self.update_composer_completion(cx);
+                        } else {
+                            let mut text = String::from(current.content.text().as_ref());
+                            text.replace_range(range.start..end, "");
+                            let mut content = gpui_kit::component::input::InputContent::new(text);
+                            for span in current.content.tokens() {
+                                let mut other = span.range();
+                                if other == range { continue; }
+                                if other.start >= end {
+                                    other.start -= end - range.start;
+                                    other.end -= end - range.start;
+                                }
+                                content = content.with_token(other, span.token().clone()).map_err(|error| error.to_string())?;
+                            }
+                            self.chats[index].draft = content;
+                        }
+                    } else {
+                        current.references = current.admit_contexts(&insertion.contexts, false)
+                            .map_err(|error| error.message(&self.locale))?;
+                        if active {
+                            self.composer_state.references = current.references;
+                            self.update_composer_completion(cx);
+                        } else {
+                            self.chats[index].draft_references = current.references;
+                        }
+                    }
+                    return Ok(());
+                }
+                if matches!(&reference.content, ContextContent::Text { text } if text.is_empty()) {
+                    return Ok(());
+                }
+            }
+        }
+        let next = current.append(&insertion.text, &insertion.contexts, insertion.replace,
+            chat.state == SessionState::Draft || chat.capabilities.images)
+            .map_err(|error| error.message(&self.locale))?;
+        if active {
+            // Admission is complete. Keep the existing edit APIs and their undo history.
+            let end = self.composer.read(cx).value().len();
+            let start = if insertion.replace { 0 } else { end };
+            let added_tokens = next.content.tokens().iter().filter(|span| span.range().start >= start).collect::<Vec<_>>();
+            let text_end = added_tokens.first().map_or(next.content.text().len(), |span| span.range().start);
+            self.replace_composer_range(start..end, &next.content.text()[start..text_end], window, cx);
+            self.update_composer_completion(cx);
+            for span in added_tokens {
+                let reference = &next.references[span.token().id().as_ref()];
+                let end = self.composer.read(cx).value().len();
+                self.insert_admitted_composer_reference(reference.clone(), end..end, window, cx)?;
+            }
+            self.composer.update(cx, |input, cx| input.focus(window, cx));
+        } else {
+            self.chats[index].draft = next.content;
+            self.chats[index].draft_references = next.references;
+        }
+        Ok(())
+    }
+
     pub(crate) fn apply_pending_composer_insertions(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         for insertion in std::mem::take(&mut self.pending_prompts) {
             let is_artifact = insertion.contexts.iter().any(|reference| reference.source.starts_with("session-artifact:"));
-            let result = (|| -> Result<(), String> {
-                let index = self.chats.iter().position(|chat| chat.id == insertion.thread_id)
-                    .ok_or_else(|| "This conversation is no longer available".to_string())?;
-                let active = self.active_chat == Some(index);
-                let chat = &self.chats[index];
-                let mut current = ComposerDraft {
-                    content: if active { self.composer.read(cx).content() } else { chat.draft.clone() },
-                    references: if active { self.composer_state.references.clone() } else { chat.draft_references.clone() },
-                };
-                if let [reference] = insertion.contexts.as_slice() {
-                    if pero_contracts::mcp_resource::is_app_context(reference) {
-                        if let Some(range) = current.content.tokens().iter()
-                            .find(|span| span.token().id().as_ref() == reference.id).map(|span| span.range()) {
-                            if matches!(&reference.content, ContextContent::Text { text } if text.is_empty()) {
-                                let end = range.end + usize::from(current.content.text()[range.end..].starts_with(' '));
-                                if active {
-                                    self.replace_composer_range(range.start..end, "", window, cx);
-                                    self.update_composer_completion(cx);
-                                } else {
-                                    let mut text = String::from(current.content.text().as_ref());
-                                    text.replace_range(range.start..end, "");
-                                    let mut content = gpui_kit::component::input::InputContent::new(text);
-                                    for span in current.content.tokens() {
-                                        let mut other = span.range();
-                                        if other == range { continue; }
-                                        if other.start >= end {
-                                            other.start -= end - range.start;
-                                            other.end -= end - range.start;
-                                        }
-                                        content = content.with_token(other, span.token().clone()).map_err(|error| error.to_string())?;
-                                    }
-                                    self.chats[index].draft = content;
-                                }
-                            } else {
-                                current.references = current.admit_contexts(&insertion.contexts, false)
-                                    .map_err(|error| error.message(&self.locale))?;
-                                if active {
-                                    self.composer_state.references = current.references;
-                                    self.update_composer_completion(cx);
-                                } else {
-                                    self.chats[index].draft_references = current.references;
-                                }
-                            }
-                            return Ok(());
-                        }
-                        if matches!(&reference.content, ContextContent::Text { text } if text.is_empty()) {
-                            return Ok(());
-                        }
-                    }
-                }
-                let next = current.append(&insertion.text, &insertion.contexts, insertion.replace,
-                    chat.state == SessionState::Draft || chat.capabilities.images)
-                    .map_err(|error| error.message(&self.locale))?;
-                if active {
-                    // Admission is complete. Keep the existing edit APIs and their undo history.
-                    let end = self.composer.read(cx).value().len();
-                    let start = if insertion.replace { 0 } else { end };
-                    let added_tokens = next.content.tokens().iter().filter(|span| span.range().start >= start).collect::<Vec<_>>();
-                    let text_end = added_tokens.first().map_or(next.content.text().len(), |span| span.range().start);
-                    self.replace_composer_range(start..end, &next.content.text()[start..text_end], window, cx);
-                    self.update_composer_completion(cx);
-                    for span in added_tokens {
-                        let reference = &next.references[span.token().id().as_ref()];
-                        let end = self.composer.read(cx).value().len();
-                        self.insert_admitted_composer_reference(reference.clone(), end..end, window, cx)?;
-                    }
-                    self.composer.update(cx, |input, cx| input.focus(window, cx));
-                } else {
-                    self.chats[index].draft = next.content;
-                    self.chats[index].draft_references = next.references;
-                }
-                Ok(())
-            })();
-            let error = result.err();
+            let error = self.apply_insertion(&insertion, window, cx).err();
             if let Some(state) = self.artifacts.conversations.get_mut(&insertion.thread_id) {
                 if error.is_none() || is_artifact && insertion.surface_request.is_none() {
                     state.error = error.clone();
