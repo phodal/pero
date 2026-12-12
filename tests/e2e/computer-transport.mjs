@@ -63,7 +63,7 @@ try {
  assert.ok(computerTool);
  assert.deepEqual(computerTool.inputSchema.required,['operation']);
  assert(computerTool.inputSchema.properties.operation.enum.includes('status'));
- assert.deepEqual(Object.keys(computerTool.inputSchema.properties).sort(), ['action','application','operation','options','recognize_text','request_id','screenshot_id','target']);
+ assert.deepEqual(Object.keys(computerTool.inputSchema.properties).sort(), ['action','annotated','application','operation','options','recognize_text','request_id','screenshot_id','target']);
  const status=await rpc('tools/call',{name:'computer_use',arguments:{operation:'status'}});assert.equal(status.value.result.isError,false,JSON.stringify(status.value));
  const observation=await rpc('tools/call',{name:'computer_use',arguments:{operation:'observe',target:corpus.target.reference,options:{want_image:true}}});
  assert.equal(observation.value.result.isError,false,JSON.stringify(observation.value));

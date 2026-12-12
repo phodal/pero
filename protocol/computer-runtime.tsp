@@ -20,6 +20,8 @@ model ComputerSubtree {
 }
 model ComputerObserveOptions {
   want_image?: boolean;
+  /** Draw visible accessibility IDs on the macOS image. */
+  annotated?: boolean;
   @minValue(1) @maxValue(4096) max_nodes?: uint16;
   @minValue(1) @maxValue(64) max_depth?: uint16;
   root?: ComputerSubtree | null;
@@ -32,7 +34,7 @@ model ComputerObserveOptions {
   ...ComputerClosed;
 }
 model ComputerObserveRequest { operation: "observe"; target: ComputerTargetRef; options?: ComputerObserveOptions; ...ComputerClosed; }
-model ComputerScreenshotRequest { operation: "screenshot"; target: ComputerTargetRef; recognize_text?: boolean; ...ComputerClosed; }
+model ComputerScreenshotRequest { operation: "screenshot"; target: ComputerTargetRef; recognize_text?: boolean; annotated?: boolean; ...ComputerClosed; }
 model ComputerReadOcrRequest { operation: "read_ocr"; screenshot_id: ComputerRef; ...ComputerClosed; }
 model ComputerActRequest { operation: "act"; action: ComputerAction; ...ComputerClosed; }
 model ComputerStopRequest { operation: "stop"; ...ComputerClosed; }
@@ -90,7 +92,19 @@ model ComputerOcrResponse {
 model ComputerReceiptResponse { kind: "receipt"; receipt: ComputerActionReceipt; ...ComputerClosed; }
 model ComputerStoppedResponse { kind: "stopped"; ...ComputerClosed; }
 @oneOf union ComputerResponse { ComputerStatusResponse, ComputerTargetsResponse, ComputerOpenedResponse, ComputerObservationResponse, ComputerOcrResponse, ComputerReceiptResponse, ComputerStoppedResponse }
+model PickRegion {
+  rect: float64[];
+  label: string;
+  ...ComputerClosed;
+}
+model PickSurface {
+  window: float64[];
+  content: uint32[];
+  regions: PickRegion[];
+  ...ComputerClosed;
+}
 model ComputerAppshotResponse {
+  surface?: PickSurface;
   kind: "appshot";
   id: ComputerRef;
   title: string;

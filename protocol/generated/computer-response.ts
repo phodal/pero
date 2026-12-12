@@ -232,11 +232,21 @@ export interface ComputerStoppedResponse {
   kind: "stopped";
 }
 export interface ComputerAppshotResponse {
+  surface?: PickSurface;
   kind: "appshot";
   id: ComputerRef;
   title: string;
   image: ComputerImageContent;
   text: string;
+}
+export interface PickSurface {
+  window: number[];
+  content: number[];
+  regions: PickRegion[];
+}
+export interface PickRegion {
+  rect: number[];
+  label: string;
 }
 export interface ComputerPreviewResponse {
   kind: "preview_frame";

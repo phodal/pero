@@ -138,6 +138,9 @@
       "title": "ComputerAppshotResponse",
       "type": "object",
       "properties": {
+        "surface": {
+          "$ref": "#/$defs/PickSurface"
+        },
         "kind": {
           "type": "string",
           "const": "appshot"
@@ -1236,6 +1239,58 @@
           "$ref": "#/$defs/ComputerPreviewResponse"
         }
       ]
+    },
+    "PickRegion": {
+      "title": "PickRegion",
+      "type": "object",
+      "properties": {
+        "rect": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rect",
+        "label"
+      ],
+      "additionalProperties": false
+    },
+    "PickSurface": {
+      "title": "PickSurface",
+      "type": "object",
+      "properties": {
+        "window": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "content": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          }
+        },
+        "regions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PickRegion"
+          }
+        }
+      },
+      "required": [
+        "window",
+        "content",
+        "regions"
+      ],
+      "additionalProperties": false
     }
   }
 }

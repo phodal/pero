@@ -437,6 +437,10 @@
         "want_image": {
           "type": "boolean"
         },
+        "annotated": {
+          "type": "boolean",
+          "description": "Draw visible accessibility IDs on the macOS image."
+        },
         "max_nodes": {
           "type": "integer",
           "minimum": 1,
@@ -759,6 +763,9 @@
           "$ref": "#/$defs/ComputerTargetRef"
         },
         "recognize_text": {
+          "type": "boolean"
+        },
+        "annotated": {
           "type": "boolean"
         }
       },

@@ -98,6 +98,10 @@ export interface ComputerTargetRef {
 }
 export interface ComputerObserveOptions {
   want_image?: boolean;
+  /**
+   * Draw visible accessibility IDs on the macOS image.
+   */
+  annotated?: boolean;
   max_nodes?: number;
   max_depth?: number;
   root?: ComputerSubtree | null;
@@ -123,6 +127,7 @@ export interface ComputerScreenshotRequest {
   operation: "screenshot";
   target: ComputerTargetRef;
   recognize_text?: boolean;
+  annotated?: boolean;
 }
 export interface ComputerReadOcrRequest {
   operation: "read_ocr";

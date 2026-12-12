@@ -20,6 +20,8 @@ pub enum ComputerRequest {
         target: ComputerTargetRef,
         #[serde(default)]
         recognize_text: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        annotated: bool,
     },
     ReadOcr {
         screenshot_id: ComputerRef,
@@ -94,11 +96,24 @@ pub struct ComputerImageContent {
     pub media_type: ComputerImageType,
     pub data: String,
 }
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct PickRegion {
+    pub rect: [f64; 4],
+    pub label: String,
+}
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct PickSurface {
+    pub window: [f64; 4],
+    pub content: [u32; 4],
+    pub regions: Vec<PickRegion>,
+}
 /// User-triggered context. This is not an agent ComputerResponse or an input anchor.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ComputerAppshotResponse {
     Appshot {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        surface: Option<PickSurface>,
         id: ComputerRef,
         title: String,
         image: ComputerImageContent,
@@ -107,7 +122,7 @@ pub enum ComputerAppshotResponse {
 }
 impl ComputerAppshotResponse {
     pub fn into_contexts(self, images: bool, text_label: &str) -> Vec<ContextReference> {
-        let Self::Appshot { id, title, image, text } = self;
+        let Self::Appshot { id, title, image, text, .. } = self;
         let source = format!("appshot:{}", id.as_str());
         let mut contexts = Vec::new();
         if images {
