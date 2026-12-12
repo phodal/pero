@@ -121,8 +121,9 @@ flowchart TD
 
 | 模式或场景 | 检查内容 |
 |---|---|
-| live | 两个真实 AppKit 测试应用。Shift 追加，第二区域确认。NSTextInputClient 将 wen 组字为“问”，回车发送。ACP 只收到一次提问和两张局部图片，两个原按钮计数均为 0。 |
+| live | 两个真实 AppKit 测试应用。Shift 追加 Second，另一个窗口确认 Increment。NSTextInputClient 将 wen 组字为“问”，回车发送。ACP 只收到一次提问和两张局部图片，两个原按钮计数均为 0。 |
 | composer、attach、cancel | 经过冻结路径分别检查 Composer 菜单、附到原草稿及退出不发送。 |
+| full | 已含 16 个引用的草稿拒绝新选区。原内容和附件保留，浮窗保留选区并显示错误，不提交。 |
 | arrow、send | GPUI 输入，点击箭头或回车。检查图文范围、回复与原草稿。 |
 | [窗口命中与安全](../../tests/e2e/computer-appshot.mjs) | 两个窗口、后台目标、位置变化、敏感输入框。只允许同一目标在前后检查一致时返回图像。 |
 | Notes | 605 行表格，屏幕外节点批量检查。逐个检查角色和子级，省略不可见项的动作与正文。普通和编号截图均已返回。 |
