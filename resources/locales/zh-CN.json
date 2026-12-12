@@ -1419,6 +1419,7 @@
   "paper.texfile.compare_note": "源码行号不对应 PDF 页码。只有已记录的文本匹配可用于定位。",
   "paper.texfile.matched": "已匹配",
   "paper.texfile.open_page": "打开匹配的 PDF 第 {n} 页",
+  "paper.texfile.version": "对比所用的 PDF 版本不可用。请先恢复同一份 PDF，再打开匹配。",
   "paper.texfile.page": "第 {n} 页",
   "paper.texfile.unresolved": "对照未确认",
   "paper.texfile.close": "收起文件",

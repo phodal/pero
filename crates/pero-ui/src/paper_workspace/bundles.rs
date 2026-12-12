@@ -23,7 +23,8 @@ pub(super) struct OpenBundle {
     file_page: Option<SourcePage>,
     preview: Option<Vec<u8>>,
     comparison: Option<SourceComparison>,
-    files_error: Option<String>,
+    pub(super) compared_pdf: Option<String>,
+    pub(super) files_error: Option<String>,
     pub(super) files_busy: bool,
 }
 
@@ -97,7 +98,7 @@ impl PaperWorkspace {
         self.record = None;
         self.comparing = false;
         self.import_open = false;
-        self.bundle = Some(OpenBundle { id, generation, detail: None, error: None, downloads: Vec::new(), downloads_error: None, downloads_busy: false, sources: Vec::new(), sources_error: None, assets: Vec::new(), assets_error: None, assets_busy: false, open_files: None, files: Vec::new(), file_page: None, preview: None, comparison: None, files_error: None, files_busy: false });
+        self.bundle = Some(OpenBundle { id, generation, detail: None, error: None, downloads: Vec::new(), downloads_error: None, downloads_busy: false, sources: Vec::new(), sources_error: None, assets: Vec::new(), assets_error: None, assets_busy: false, open_files: None, files: Vec::new(), file_page: None, preview: None, comparison: None, compared_pdf: None, files_error: None, files_busy: false });
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx
@@ -128,7 +129,7 @@ impl PaperWorkspace {
                         open.files.clear();
                         open.file_page = None;
                         open.preview = None;
-                        open.comparison = None;
+                        open.comparison = None; open.compared_pdf = None;
                         open.files_error = None;
                     }
                     Err(error) => open.error = Some(error),
@@ -662,7 +663,7 @@ impl PaperWorkspace {
             open.open_files = Some(resource_id.clone());
             open.file_page = None;
             open.preview = None;
-            open.comparison = None;
+            open.comparison = None; open.compared_pdf = None;
         }
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
@@ -691,7 +692,7 @@ impl PaperWorkspace {
             open.files.clear();
             open.file_page = None;
             open.preview = None;
-            open.comparison = None;
+            open.comparison = None; open.compared_pdf = None;
         }
         if let Some(line) = start_line {
             self.read_source_file(member_id, line, cx);
@@ -760,7 +761,7 @@ impl PaperWorkspace {
                             open.files.clear();
                             open.file_page = None;
                             open.preview = None;
-                            open.comparison = None;
+                            open.comparison = None; open.compared_pdf = None;
                             open.files_error = None;
                         }
                         cx.notify();
@@ -879,7 +880,7 @@ impl PaperWorkspace {
                 if open.generation != generation || open.open_files.as_deref() != Some(resource_id.as_str()) { return; }
                 open.files_busy = false;
                 match loaded {
-                    Ok(comparison) => { open.comparison = Some(comparison); open.files_error = None; }
+                    Ok(comparison) => { open.comparison = Some(comparison); open.compared_pdf = Some(pdf_id.clone()); open.files_error = None; }
                     Err(error) => open.files_error = Some(error),
                 }
                 cx.notify();
@@ -892,31 +893,6 @@ impl PaperWorkspace {
         div()
             .text_color(chrome.palette.text_muted)
             .child(format!("{} · {}", self.t(if comparison.matched { "paper.texfile.matched" } else { "paper.texfile.unresolved" }), comparison.reason))
-            .into_any_element()
-    }
-
-    fn comparison_rows(&self, comparison: &SourceComparison, busy: bool, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        comparison.matches.iter().enumerate().map(|(index, item)| self.comparison_row(index, item, busy, cx)).collect()
-    }
-
-    fn comparison_row(&self, index: usize, item: &super::super::model::SourceMatch, busy: bool, cx: &mut Context<Self>) -> AnyElement {
-        let chrome = Chrome::from_app(cx);
-        let paper_id = item.paper_id.clone();
-        let page = item.page;
-        let title = if item.caption.is_empty() { item.path.clone() } else { item.caption.clone() };
-        div()
-            .flex()
-            .flex_col()
-            .gap(chrome.geo(SPACE_8))
-            .child(list_row(("paper-tex-match", index), title, Some(SharedString::from(format!("{} · {}", item.path, self.t("paper.texfile.page").replace("{n}", &page.to_string())))), None, false, None, chrome))
-            .when(!item.quote.is_empty(), |el| el.child(div().whitespace_normal().child(item.quote.clone())))
-            .when(!paper_id.is_empty(), |el| {
-                el.child(
-                    action_button(("paper-tex-match-open", index), self.t("paper.texfile.open_page").replace("{n}", &page.to_string()), pero_theme::ActionKind::Primary, chrome, cx)
-                        .disabled(busy)
-                        .on_click(cx.listener(move |this, _, _, cx| this.open_linked_page(paper_id.clone(), page, cx))),
-                )
-            })
             .into_any_element()
     }
 
@@ -951,7 +927,7 @@ impl PaperWorkspace {
         }).detach();
     }
 
-    fn open_linked_page(&mut self, id: String, page: u32, cx: &mut Context<Self>) {
+    pub(super) fn open_linked_page(&mut self, id: String, page: u32, cx: &mut Context<Self>) {
         let bundle = self.bundle.clone();
         self.open_saved_paper(id, cx);
         self.bundle = bundle;

@@ -1419,6 +1419,7 @@
   "paper.texfile.compare_note": "Source lines do not map to PDF pages. Locations require recorded text matches.",
   "paper.texfile.matched": "Matched",
   "paper.texfile.open_page": "Open matched PDF page {n}",
+  "paper.texfile.version": "The compared PDF version is unavailable. Restore that exact PDF before opening the match.",
   "paper.texfile.page": "Page {n}",
   "paper.texfile.unresolved": "Comparison unresolved",
   "paper.texfile.close": "Close source files",

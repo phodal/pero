@@ -258,7 +258,11 @@ pub(crate) struct SourceMatch {
     pub end_line: u32,
     pub caption: String,
     pub paper_id: String,
+    pub document_id: String,
+    pub file_digest: String,
     pub page: u32,
+    pub start: usize,
+    pub end: usize,
     pub quote: String,
 }
 
@@ -2059,15 +2063,44 @@ fn source_match(value: &Value) -> Option<SourceMatch> {
     let page = pdf.get("page").and_then(Value::as_u64).and_then(|page| u32::try_from(page).ok()).filter(|page| *page > 0)?;
     let caption = source.get("caption").and_then(Value::as_str).map(str::trim).unwrap_or("");
     let quote = pdf.get("quote").and_then(Value::as_str).map(str::trim).unwrap_or("");
+    let start = pdf.get("start").and_then(Value::as_u64).and_then(|start| usize::try_from(start).ok()).unwrap_or(0);
+    let end = pdf.get("end").and_then(Value::as_u64).and_then(|end| usize::try_from(end).ok()).filter(|end| *end > start).unwrap_or(0);
     Some(SourceMatch {
         path,
         start_line,
         end_line,
         caption: caption.chars().take(200).collect(),
         paper_id: pdf.get("paperId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string(),
+        document_id: pdf.get("documentId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string(),
+        file_digest: pdf.get("fileDigest").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string(),
         page,
+        start,
+        end,
         quote: quote.chars().take(400).collect(),
     })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SavedPdf {
+    pub paper_id: String,
+    pub document_id: String,
+    pub file_digest: String,
+}
+
+/// The PDF that is still on disk. `None` means that exact file is not available.
+pub(crate) fn saved_pdf_version(bytes: &[u8]) -> Result<Option<SavedPdf>, String> {
+    let value: Value = serde_json::from_slice(bytes).map_err(|_| "Invalid download".to_string())?;
+    if value.get("localAvailable").and_then(Value::as_bool) != Some(true) {
+        return Ok(None);
+    }
+    let Some(receipt) = value.get("receipt") else { return Ok(None) };
+    let paper_id = receipt.get("paperId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("");
+    let document_id = receipt.get("documentId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("");
+    let file_digest = receipt.get("fileDigest").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("");
+    if paper_id.is_empty() || document_id.is_empty() || file_digest.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(SavedPdf { paper_id: paper_id.to_string(), document_id: document_id.to_string(), file_digest: file_digest.to_string() }))
 }
 
 pub(crate) fn parse_source_files(bytes: &[u8]) -> Result<Vec<SourceFile>, String> {
@@ -4188,13 +4221,16 @@ mod tests {
         assert!(source_image_request(&id, &source_id, &source_id).is_some());
         assert!(parse_source_image(br#"{"type":"source_image","mimeType":"image/jpeg","data":"aaaa"}"#).is_err());
         let compared = parse_source_comparison(json!({"status": "matched", "reason": "Literal caption matches only.", "matches": [
-            {"source": {"memberPath": "main.tex", "startLine": 12, "endLine": 14, "caption": "Figure 1"}, "pdf": {"paperId": id, "page": 3, "quote": "Figure 1"}},
+            {"source": {"memberPath": "main.tex", "startLine": 12, "endLine": 14, "caption": "Figure 1"}, "pdf": {"paperId": id, "documentId": id, "fileDigest": source_id, "page": 3, "start": 4, "end": 12, "quote": "Figure 1"}},
             {"source": {"memberPath": " ", "startLine": 1, "endLine": 1}, "pdf": {"page": 1, "quote": "Dropped"}}
         ]}).to_string().as_bytes()).unwrap();
         assert!(compared.matched);
         assert_eq!(compared.matches.len(), 1);
         assert_eq!(compared.matches[0].paper_id, id);
-        assert_eq!(compared.matches[0].page, 3);
+        assert_eq!((compared.matches[0].document_id.as_str(), compared.matches[0].file_digest.as_str(), compared.matches[0].page, compared.matches[0].start, compared.matches[0].end), (id.as_str(), source_id.as_str(), 3, 4, 12));
+        let current = saved_pdf_version(json!({"localAvailable": true, "receipt": {"paperId": id, "documentId": id, "fileDigest": source_id}}).to_string().as_bytes()).unwrap().unwrap();
+        assert_eq!(current.file_digest, source_id);
+        assert!(saved_pdf_version(json!({"localAvailable": false, "receipt": {"paperId": id, "documentId": id, "fileDigest": source_id}}).to_string().as_bytes()).unwrap().is_none());
         assert!(!parse_source_comparison(json!({"status": "unresolved", "reason": "No literal caption matched."}).to_string().as_bytes()).unwrap().matched);
         assert!(source_compare_request(&id, &source_id, &id).is_some());
         assert!(parse_source_comparison(br#"{"status":"done"}"#).is_err());

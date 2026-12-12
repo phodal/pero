@@ -1,5 +1,5 @@
 //! Saved TeX source files and an already compiled preview.
-use super::super::model::{is_identity, parse_tex, parse_tex_job, parse_tex_location, tex_compile_request, tex_job_path, tex_locate_path, tex_path, tex_point_request, TexJobStatus, TexOverview};
+use super::super::model::{highlight_locate_request, is_identity, parse_highlight_regions, parse_tex, parse_tex_job, parse_tex_location, pdf_download_request, saved_pdf_version, tex_compile_request, tex_job_path, tex_locate_path, tex_path, tex_point_request, TexJobStatus, TexOverview};
 
 #[derive(Clone)]
 pub(super) struct TexNav {
@@ -9,7 +9,8 @@ pub(super) struct TexNav {
 }
 use super::PaperWorkspace;
 use gpui_kit::{component::Disableable, prelude::*, *};
-use pero_theme::{ActionKind, Chrome, SPACE_8, action_button};
+use pero_theme::{ActionKind, Chrome, SPACE_8, action_button, list_row};
+use super::super::model::SourceMatch;
 
 impl PaperWorkspace {
     pub(super) fn load_tex(&mut self, paper_id: String, generation: u64, cx: &mut Context<Self>) {
@@ -204,5 +205,100 @@ impl PaperWorkspace {
             reading.tex_preview = true;
         }
         cx.notify();
+    }
+
+    pub(super) fn open_compared_match(&mut self, pdf_id: String, document_id: String, file_digest: String, page: u32, start: usize, end: usize, cx: &mut Context<Self>) {
+        let Some(open) = self.bundle.as_ref() else { return };
+        if open.files_busy { return; }
+        let bundle_id = open.id.clone();
+        let generation = open.generation;
+        let Some(body) = pdf_download_request("status", &bundle_id, &pdf_id) else { return };
+        if let Some(open) = self.bundle.as_mut() { open.files_busy = true; open.files_error = None; }
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let checked = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "POST", "/api/research/pdf", body).map_err(|error| error.to_string())?;
+                let Some(saved) = saved_pdf_version(&bytes)? else { return Ok(None) };
+                if saved.document_id != document_id || saved.file_digest != file_digest {
+                    return Ok(None);
+                }
+                let regions = if let Some(locate) = highlight_locate_request(&document_id, &file_digest, page, start, end) {
+                    let located = apps.app_api("paper-agent", "POST", "/api/pdf/locate", locate).map_err(|error| error.to_string())?;
+                    parse_highlight_regions(&located)?
+                } else {
+                    Vec::new()
+                };
+                Ok(Some((saved.paper_id, regions)))
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                let current = this.bundle.as_ref().is_some_and(|open| open.generation == generation && open.id == bundle_id);
+                if let Some(open) = this.bundle.as_mut() {
+                    if open.generation == generation { open.files_busy = false; }
+                }
+                if !current { cx.notify(); return; }
+                match checked {
+                    Ok(Some((paper_id, regions))) => {
+                        let bundle = this.bundle.clone();
+                        this.open_saved_paper(paper_id, cx);
+                        this.bundle = bundle;
+                        if let Some(reading) = this.reading.as_mut() {
+                            reading.pdf_page = page.max(1);
+                            if end > start {
+                                reading.focus_span = Some((page, start, end));
+                                reading.focus_regions = regions;
+                            }
+                        }
+                    }
+                    Ok(None) => {
+                        let message = this.t("paper.texfile.version").to_string();
+                        if let Some(open) = this.bundle.as_mut() { open.files_error = Some(message); }
+                    }
+                    Err(error) => {
+                        if let Some(open) = this.bundle.as_mut() { open.files_error = Some(error); }
+                    }
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    pub(super) fn comparison_rows(&self, comparison: &super::super::model::SourceComparison, busy: bool, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        comparison.matches.iter().enumerate().map(|(index, item)| self.comparison_row(index, item, busy, cx)).collect()
+    }
+
+    fn comparison_row(&self, index: usize, item: &SourceMatch, busy: bool, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let paper_id = item.paper_id.clone();
+        let page = item.page;
+        let document_id = item.document_id.clone();
+        let file_digest = item.file_digest.clone();
+        let start = item.start;
+        let end = item.end;
+        let pdf_id = self.bundle.as_ref().and_then(|open| open.compared_pdf.clone());
+        let title = if item.caption.is_empty() { item.path.clone() } else { item.caption.clone() };
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(list_row(("paper-tex-match", index), title, Some(SharedString::from(format!("{} · {}", item.path, self.t("paper.texfile.page").replace("{n}", &page.to_string())))), None, false, None, chrome))
+            .when(!item.quote.is_empty(), |el| el.child(div().whitespace_normal().child(item.quote.clone())))
+            .when(!paper_id.is_empty() || pdf_id.is_some(), |el| {
+                el.child(
+                    action_button(("paper-tex-match-open", index), self.t("paper.texfile.open_page").replace("{n}", &page.to_string()), ActionKind::Primary, chrome, cx)
+                        .disabled(busy)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if let Some(pdf_id) = pdf_id.clone() {
+                                if !document_id.is_empty() && !file_digest.is_empty() {
+                                    this.open_compared_match(pdf_id, document_id.clone(), file_digest.clone(), page, start, end, cx);
+                                    return;
+                                }
+                            }
+                            if !paper_id.is_empty() {
+                                this.open_linked_page(paper_id.clone(), page, cx);
+                            }
+                        })),
+                )
+            })
+            .into_any_element()
     }
 }
