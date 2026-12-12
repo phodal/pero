@@ -606,7 +606,8 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
             .gap(chrome.geo(SPACE_8))
             .child(observation)
             .child(assessment)
-            .when(candidates_empty && snapshot.references.is_empty() && !observed, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.empty"))))
+            .when(snapshot.assessments.is_empty(), |el| el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.prepare_empty").to_string())))
+            .when(!snapshot.assessments.is_empty() && candidates_empty && snapshot.references.is_empty() && !observed, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.empty"))))
             .when(!references.is_empty(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.reference"))).children(references))
             .into_any_element()
     }

@@ -1891,6 +1891,8 @@
   "paper.numeric.reload": "Reload records",
   "paper.numeric.review_note": "Check the value, metric, condition, series, statistic and unit against the source. Review cannot bypass missing units or unconfirmed scale.",
   "paper.numeric.frozen_note": "A reference is a reviewed local observation, not scientific acceptance. Earlier revisions are retained.",
+  "paper.numeric.prepare_empty": "Ask Agent to prepare candidates from this figure and paper context, then check them against the source.",
+  "paper.numeric.ocr_note": "OCR is an observation, not confidence in a scientific value.",
   "paper.numeric.mixed": "Text and image",
   "paper.numeric.native": "Native text",
   "paper.numeric.ocr": "OCR text",
