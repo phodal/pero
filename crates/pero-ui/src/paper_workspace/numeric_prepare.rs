@@ -1,6 +1,6 @@
 //! Ask the host chat to prepare numeric candidates for the open figure.
 use super::super::app_object::{figure_region_object, numeric_prepare_message, numeric_prepare_selection};
-use super::super::model::CompareDraft;
+use super::super::model::{extraction_image_path, parse_png, CompareDraft};
 use super::PaperWorkspace;
 use gpui_kit::{component::Disableable, prelude::*, *};
 use pero_theme::{action_button, ActionKind, Chrome, SPACE_8};
@@ -26,9 +26,88 @@ impl PaperWorkspace {
             .flex()
             .flex_col()
             .gap(chrome.geo(SPACE_8))
+            .child(action_button(SharedString::from(format!("paper-numeric-source-{annotation_id}")), self.t("paper.numeric.back"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.show_figure_source(cx))))
             .child(action_button(SharedString::from(format!("paper-numeric-prepare-{annotation_id}")), self.t("paper.numeric.prepare"), ActionKind::Ghost, chrome, cx).disabled(busy).on_click(cx.listener(|this, _, _, cx| this.prepare_numeric(cx))))
             .when(self.values.numeric_prepared, |el| el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.prepared").to_string())))
             .into_any_element()
+    }
+
+    fn show_figure_source(&mut self, cx: &mut Context<Self>) {
+        let Some((annotation_id, page)) = self.reading.as_ref().and_then(|reading| {
+            let annotation_id = reading.numeric_id.clone()?;
+            let page = reading.pdf.as_ref()?.notes.iter().find(|note| note.id == annotation_id).map(|note| note.page)?;
+            Some((annotation_id, page))
+        }) else { return };
+        let count = self.visible_pdf_pages();
+        if page < 1 || usize::try_from(page).unwrap_or(0) > count {
+            return;
+        }
+        let changed = self.reading.as_ref().is_some_and(|reading| reading.pdf_page != page);
+        if let Some(reading) = self.reading.as_mut() {
+            reading.pdf_page = page;
+            if changed {
+                reading.focus_span = None;
+                reading.focus_regions.clear();
+            }
+        }
+        self.page_image.note_focus = Some(annotation_id);
+        self.values.layout_mark = None;
+        if changed {
+            self.remember_place();
+            self.touch_object();
+        }
+        self.focus_generation = self.focus_generation.wrapping_add(1);
+        cx.notify();
+    }
+
+    pub(super) fn load_extraction_crop(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = selected_extraction(self).map(|item| item.id.clone()).filter(|id| extraction_image_path(id).is_some()) else {
+            self.values.crop = None;
+            self.values.crop_target.clear();
+            self.values.crop_full = false;
+            return;
+        };
+        if self.values.crop_target == id {
+            return;
+        }
+        let Some(path) = extraction_image_path(&id) else { return };
+        self.values.crop = None;
+        self.values.crop_full = false;
+        self.values.crop_target = id.clone();
+        self.values.crop_ticket = self.values.crop_ticket.wrapping_add(1);
+        let ticket = self.values.crop_ticket;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
+                parse_png(&bytes)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.values.crop_ticket != ticket || this.values.crop_target != id {
+                    return;
+                }
+                if let Ok(png) = loaded {
+                    this.values.crop = Some((id, png));
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    pub(super) fn extraction_crop(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (key, bytes) = shown_crop(self)?;
+        let height = if self.values.crop_full { px(1600.) } else { px(480.) };
+        let chrome = Chrome::from_app(cx);
+        Some(div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(img(std::sync::Arc::new(gpui_kit::Image::from_bytes(gpui_kit::ImageFormat::Png, bytes))).id(SharedString::from(format!("paper-numeric-crop-image-{key}"))).max_w_full().max_h(height).object_fit(gpui_kit::ObjectFit::Contain))
+            .child(action_button(SharedString::from(format!("paper-numeric-crop-{key}")), self.t("paper.numeric.crop"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| {
+                this.values.crop_full = true;
+                cx.notify();
+            })))
+            .into_any_element())
     }
 
     fn prepare_numeric(&mut self, cx: &mut Context<Self>) {
@@ -51,6 +130,20 @@ impl PaperWorkspace {
         cx.emit(CompareDraft { message: numeric_prepare_message().to_string(), revision, selection: Some(selection), object_id });
         cx.notify();
     }
+}
+
+fn shown_crop(workspace: &PaperWorkspace) -> Option<(String, Vec<u8>)> {
+    let extraction_id = selected_extraction(workspace).map(|item| item.id.clone()).filter(|id| !id.is_empty());
+    if let Some(id) = extraction_id.as_ref() {
+        if let Some((saved, bytes)) = workspace.values.crop.as_ref() {
+            if saved == id {
+                return Some((saved.clone(), bytes.clone()));
+            }
+        }
+    }
+    let annotation_id = workspace.reading.as_ref().and_then(|reading| reading.numeric_id.clone())?;
+    let bytes = workspace.reading.as_ref()?.figures.iter().find(|(id, _)| id == &annotation_id).map(|(_, bytes)| bytes.clone())?;
+    Some((annotation_id, bytes))
 }
 
 fn selected_extraction(workspace: &PaperWorkspace) -> Option<&super::super::model::NumericExtraction> {

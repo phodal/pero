@@ -1024,6 +1024,10 @@ pub(crate) fn annotation_image_path(id: &str) -> Option<String> {
     is_identity(id).then(|| format!("/api/annotations/{id}/image"))
 }
 
+pub(crate) fn extraction_image_path(id: &str) -> Option<String> {
+    is_identity(id).then(|| format!("/api/numeric/extractions/{id}/image"))
+}
+
 pub(crate) fn figure_download_name(page: u32) -> Option<String> {
     (page >= 1).then(|| format!("figure-{page}.png"))
 }
@@ -6386,6 +6390,8 @@ mod tests {
         assert!(focused_note_rects(&pdf.notes, 2, "missing").is_empty());
         let figure = "34".repeat(32);
         assert_eq!(numeric_path(&figure).as_deref(), Some(format!("/api/numeric?annotationId={figure}").as_str()));
+        assert_eq!(extraction_image_path(&figure).as_deref(), Some(format!("/api/numeric/extractions/{figure}/image").as_str()));
+        assert!(extraction_image_path("short").is_none());
         let extract: serde_json::Value = serde_json::from_slice(&numeric_extract_request(&figure).unwrap()).unwrap();
         assert_eq!(extract["annotationId"], figure);
         assert!(numeric_extract_request("short").is_none());

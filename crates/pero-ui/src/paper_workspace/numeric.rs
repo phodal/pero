@@ -92,6 +92,10 @@ pub(super) struct ValueDesk {
     pub(super) extraction_index: Option<usize>,
     pub(super) numeric_revision: u64,
     pub(super) numeric_prepared: bool,
+    pub(super) crop: Option<(String, Vec<u8>)>,
+    pub(super) crop_target: String,
+    pub(super) crop_full: bool,
+    pub(super) crop_ticket: u64,
 }
 
 impl ValueDesk {
@@ -142,6 +146,10 @@ impl ValueDesk {
             extraction_index: None,
             numeric_revision: 1,
             numeric_prepared: false,
+            crop: None,
+            crop_target: String::new(),
+            crop_full: false,
+            crop_ticket: 0,
         }
     }
 }
@@ -197,6 +205,10 @@ impl PaperWorkspace {
         self.values.busy = false;
         self.values.extraction_index = None;
         self.values.numeric_prepared = false;
+        self.values.crop = None;
+        self.values.crop_target.clear();
+        self.values.crop_full = false;
+        self.values.crop_ticket = self.values.crop_ticket.wrapping_add(1);
         self.touch_numeric();
     }
 
@@ -919,9 +931,13 @@ impl PaperWorkspace {
                     if this.values.extraction_index == Some(index) { return; }
                     this.values.extraction_index = Some(index);
                     this.touch_numeric();
+                    this.load_extraction_crop(cx);
                     cx.notify();
                 })).into_any_element());
             }
+        }
+        if let Some(crop) = self.extraction_crop(cx) {
+            rows.push(crop);
         }
         if let Some(item) = items.get(selected) {
             rows.extend(self.extraction_lines(item, cx));

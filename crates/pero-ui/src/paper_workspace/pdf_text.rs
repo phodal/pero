@@ -419,7 +419,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
                     Ok(snapshot) => { reading.numeric = Some(snapshot); reading.numeric_note = None; true }
                     Err(error) => { reading.numeric_note = Some(error); false }
                 };
-                if fresh { this.values.extraction_index = None; this.touch_numeric(); }
+                if fresh { this.values.extraction_index = None; this.touch_numeric(); this.load_extraction_crop(cx); }
                 cx.notify();
             });
         }).detach();
@@ -457,7 +457,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
                     Ok(snapshot) => { reading.numeric = Some(snapshot); reading.numeric_note = None; true }
                     Err(error) => { reading.numeric_note = Some(error); false }
                 };
-                if fresh { this.values.extraction_index = None; this.touch_numeric(); }
+                if fresh { this.values.extraction_index = None; this.touch_numeric(); this.load_extraction_crop(cx); }
                 cx.notify();
             });
         }).detach();

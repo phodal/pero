@@ -1871,6 +1871,8 @@
   "paper.numeric.scanned": "This region contains scanned imagery. Continue with existing OCR or manual review; for full-page layout, see the optional Docling setup requirements below.",
   "paper.numeric.prepare": "Prepare candidates with Agent",
   "paper.numeric.prepared": "Request prepared in chat. Send it to start extraction; saved candidates will appear here.",
+  "paper.numeric.back": "Back to source region",
+  "paper.numeric.crop": "Open full-size crop",
   "paper.numeric.mixed": "Text and image",
   "paper.numeric.native": "Native text",
   "paper.numeric.ocr": "OCR text",
