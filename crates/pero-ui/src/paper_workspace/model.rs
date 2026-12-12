@@ -2572,6 +2572,19 @@ pub(crate) fn search_retained(has_hits: bool) -> Option<&'static str> {
     has_hits.then_some("paper.search.retained")
 }
 
+pub(crate) fn literature_status(busy: bool, failed: bool, kept: bool) -> Option<&'static str> {
+    if !kept {
+        return None;
+    }
+    if failed {
+        Some("paper.literature.retained")
+    } else if busy {
+        Some("paper.literature.refreshing")
+    } else {
+        None
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct FocusedText {
     pub before: String,
@@ -2700,18 +2713,20 @@ pub(crate) enum HitLinkKind {
     Github,
     Project,
     Doi,
+    Source,
 }
 
 impl HitLinkKind {
-    pub(crate) fn key(self) -> &'static str {
-        match self {
+    pub(crate) fn key(self) -> Option<&'static str> {
+        Some(match self {
+            Self::Source => return None,
             Self::Original => "paper.source.url",
             Self::Pdf => "paper.pdf.title",
             Self::FullText => "paper.content.full_text",
             Self::Github => "paper.literature.github",
             Self::Project => "paper.literature.project",
             Self::Doi => "paper.literature.doi",
-        }
+        })
     }
 }
 
@@ -3048,6 +3063,9 @@ pub(crate) fn hit_links(hit: &LiteratureHit) -> Vec<(HitLinkKind, String)> {
     }
     if open_link(&hit.doi_url) {
         links.push((HitLinkKind::Doi, hit.doi_url.clone()));
+    }
+    if open_link(&hit.paper_url) && hit.paper_url != hit.url {
+        links.push((HitLinkKind::Source, hit.paper_url.clone()));
     }
     links
 }
@@ -5098,7 +5116,12 @@ mod tests {
         assert!(found.items[0].pdf_url.is_empty());
         assert_eq!(found.items[0].doi_url, "https://doi.org/10.1/x");
         assert!(found.items[0].github_url.is_empty());
-        assert_eq!(hit_links(&found.items[0]).iter().map(|(kind, _)| *kind).collect::<Vec<_>>(), vec![HitLinkKind::Original, HitLinkKind::FullText, HitLinkKind::Project, HitLinkKind::Doi]);
+        assert_eq!(hit_links(&found.items[0]).iter().map(|(kind, _)| *kind).collect::<Vec<_>>(), vec![HitLinkKind::Original, HitLinkKind::FullText, HitLinkKind::Project, HitLinkKind::Doi, HitLinkKind::Source]);
+        assert_eq!(hit_links(&found.items[0]).last().map(|(_, url)| url.as_str()), Some("https://example.invalid/paper"));
+        assert_eq!(literature_status(true, false, true), Some("paper.literature.refreshing"));
+        assert_eq!(literature_status(false, true, true), Some("paper.literature.retained"));
+        assert_eq!(literature_status(true, true, true), Some("paper.literature.retained"));
+        assert!(literature_status(true, false, false).is_none());
         assert_eq!(found.items[0].alternatives[0].url, "https://example.invalid/alt");
         assert!(!found.items[1].full_text);
         assert_eq!(shown_hits(&found.items, LiteratureOrder::Title, false).iter().map(|hit| hit.title.as_str()).collect::<Vec<_>>(), vec!["Attention", "beta"]);

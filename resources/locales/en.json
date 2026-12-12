@@ -1664,6 +1664,8 @@
   "paper.literature.relevance": "Relevance",
   "paper.literature.saved": "In library",
   "paper.literature.title": "Title A–Z",
+  "paper.literature.refreshing": "Updating the search. Previous results remain below.",
+  "paper.literature.retained": "The update did not finish. Previous search results remain below.",
   "paper.load_failed": "Papers could not load",
   "paper.loading": "Loading…",
   "paper.no_text": "This snapshot has no saved text",
