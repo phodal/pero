@@ -1,6 +1,6 @@
 //! Ask the host chat to prepare numeric candidates for the open figure.
 use super::super::app_object::{figure_region_object, numeric_prepare_message, numeric_prepare_selection};
-use super::super::model::{extraction_image_path, is_identity, numeric_check_key, numeric_grade_key, numeric_issue_key, numeric_result_indexes, numeric_status_key, parse_png, CompareDraft, NumericAssessment, NumericSnapshot, NumericValue};
+use super::super::model::{extraction_image_path, is_identity, kept_record_index, numeric_check_key, numeric_grade_key, numeric_issue_key, numeric_path, numeric_result_indexes, numeric_status_key, parse_numeric_snapshot, parse_png, CompareDraft, NumericAssessment, NumericSnapshot, NumericValue};
 use super::super::numeric_entry::{AxisScale, NumericCorrection, NumericMethod, NumericSource};
 use super::PaperWorkspace;
 use gpui_kit::{component::Disableable, prelude::*, *};
@@ -29,8 +29,62 @@ impl PaperWorkspace {
             .gap(chrome.geo(SPACE_8))
             .child(action_button(SharedString::from(format!("paper-numeric-source-{annotation_id}")), self.t("paper.numeric.back"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.show_figure_source(cx))))
             .child(action_button(SharedString::from(format!("paper-numeric-prepare-{annotation_id}")), self.t("paper.numeric.prepare"), ActionKind::Ghost, chrome, cx).disabled(busy).on_click(cx.listener(|this, _, _, cx| this.prepare_numeric(cx))))
+            .child(action_button(SharedString::from(format!("paper-numeric-reload-{annotation_id}")), self.t("paper.numeric.reload"), ActionKind::Ghost, chrome, cx).disabled(busy).on_click(cx.listener(|this, _, _, cx| this.reload_numeric(cx))))
             .when(self.values.numeric_prepared, |el| el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.prepared").to_string())))
             .into_any_element()
+    }
+
+    pub(super) fn reload_numeric(&mut self, cx: &mut Context<Self>) {
+        let Some(reading) = self.reading.as_ref() else { return };
+        if reading.numeric_busy || self.values.busy { return; }
+        let Some(annotation_id) = reading.numeric_id.clone() else { return };
+        let Some(path) = numeric_path(&annotation_id) else { return };
+        let assessment_id = reading.numeric.as_ref().and_then(|snapshot| self.chosen_assessment(snapshot)).map(|item| item.id.clone()).unwrap_or_default();
+        let extraction_id = selected_extraction(self).map(|item| item.id.clone()).unwrap_or_default();
+        let previous_assessment = self.values.assessment_index;
+        let previous_extraction = self.values.extraction_index;
+        let generation = reading.generation;
+        let paper_id = reading.id.clone();
+        let Some(reading) = self.reading.as_mut() else { return };
+        reading.numeric_note = None;
+        reading.numeric_busy = true;
+        reading.numeric_extracting = false;
+        reading.numeric_freezing = false;
+        reading.numeric_reporting = false;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
+                parse_numeric_snapshot(&bytes)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                let applied = {
+                    let Some(reading) = this.reading.as_mut() else { return };
+                    if reading.generation != generation || reading.id != paper_id || reading.numeric_id.as_deref() != Some(annotation_id.as_str()) { return; }
+                    reading.numeric_busy = false;
+                    reading.numeric_extracting = false;
+                    reading.numeric_freezing = false;
+                    reading.numeric_reporting = false;
+                    match loaded {
+                        Ok(snapshot) => {
+                            let assessment_index = kept_record_index(snapshot.assessments.iter().position(|item| !assessment_id.is_empty() && item.id == assessment_id), previous_assessment, snapshot.assessments.len(), !assessment_id.is_empty());
+                            let extraction_index = kept_record_index(snapshot.extractions.iter().position(|item| !extraction_id.is_empty() && item.id == extraction_id), previous_extraction, snapshot.extractions.len(), !extraction_id.is_empty());
+                            reading.numeric = Some(snapshot);
+                            reading.numeric_note = None;
+                            Some((assessment_index, extraction_index))
+                        }
+                        Err(error) => { reading.numeric_note = Some(error); None }
+                    }
+                };
+                if let Some((assessment_index, extraction_index)) = applied {
+                    this.values.assessment_index = assessment_index;
+                    this.values.extraction_index = extraction_index;
+                    this.touch_numeric();
+                    this.load_extraction_crop(cx);
+                }
+                cx.notify();
+            });
+        }).detach();
     }
 
     fn show_figure_source(&mut self, cx: &mut Context<Self>) {

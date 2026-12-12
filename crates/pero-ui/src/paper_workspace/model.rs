@@ -1023,6 +1023,10 @@ fn numeric_assessments(value: Option<&Value>) -> Vec<NumericAssessment> {
     }).collect()
 }
 
+pub(crate) fn kept_record_index(found: Option<usize>, previous: Option<usize>, len: usize, known_id: bool) -> Option<usize> {
+    if known_id { found.filter(|index| *index < len) } else { previous.filter(|index| *index < len) }
+}
+
 pub(crate) fn numeric_result_indexes(items: &[NumericAssessment]) -> Vec<usize> {
     let mut chosen = Vec::new();
     for (index, item) in items.iter().enumerate() {
@@ -5596,6 +5600,10 @@ mod tests {
         let checks = vec![numeric_check("one", auc), numeric_check("two", later), numeric_check("three", other), numeric_check("four", partial.clone()), numeric_check("five", partial)];
         assert_eq!(numeric_result_indexes(&checks), vec![1, 2, 3, 4]);
         assert_eq!(numeric_result_indexes(&[numeric_check("", numeric_candidate("AUC", "", "", "", ""))]), vec![0]);
+        assert_eq!(kept_record_index(Some(2), Some(0), 4, true), Some(2));
+        assert_eq!(kept_record_index(None, Some(0), 3, true), None);
+        assert_eq!(kept_record_index(None, Some(1), 3, false), Some(1));
+        assert_eq!(kept_record_index(None, Some(5), 3, false), None);
     }
 
     fn paper(id: char, title: &str, fetched_at: &str) -> PaperRecord {
