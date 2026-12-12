@@ -2972,11 +2972,27 @@ fn source_sentence(value: &Value, limit: usize) -> Option<String> {
     Some(text.to_string())
 }
 
-pub(crate) fn source_structure_notes(structure: &SourceStructure) -> (String, Vec<String>) {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum SourceStructureNote {
+    Caption(String),
+    Reference(String),
+    Context(String),
+}
+
+pub(crate) fn source_structure_notes(structure: &SourceStructure) -> (String, Vec<SourceStructureNote>) {
     let named = structure.name.as_str();
     let name = if named.is_empty() || named == structure.kind || named.strip_suffix('*') == Some(structure.kind.as_str()) { "" } else { named };
     let title = if name.is_empty() { structure.kind.clone() } else { format!("{}: {name}", structure.kind) };
-    let notes = [&structure.caption, &structure.reference, &structure.context].into_iter().filter(|text| !text.is_empty()).cloned().collect();
+    let mut notes = Vec::new();
+    if !structure.caption.is_empty() {
+        notes.push(SourceStructureNote::Caption(structure.caption.clone()));
+    }
+    if !structure.reference.is_empty() {
+        notes.push(SourceStructureNote::Reference(structure.reference.clone()));
+    }
+    if !structure.context.is_empty() {
+        notes.push(SourceStructureNote::Context(structure.context.clone()));
+    }
     (title, notes)
 }
 
@@ -6090,12 +6106,12 @@ mod tests {
         ]}]}).to_string().as_bytes()).unwrap().files;
         assert_eq!(structured[0].structures.len(), 4);
         assert_eq!(structured[0].structures[0].name, "Methods");
-        assert_eq!(source_structure_notes(&structured[0].structures[0]), ("section: Methods".to_string(), Vec::<String>::new()));
+        assert_eq!(source_structure_notes(&structured[0].structures[0]), ("section: Methods".to_string(), Vec::<SourceStructureNote>::new()));
         assert_eq!(structured[0].structures[1].caption, "Figure 1");
         assert_eq!(source_structure_notes(&structured[0].structures[1]).0, "caption");
-        assert_eq!(source_structure_notes(&structured[0].structures[1]).1, vec!["Figure 1".to_string()]);
-        assert_eq!(source_structure_notes(&structured[0].structures[2]), ("includegraphics".to_string(), vec!["figures/plot.png".to_string()]));
-        assert_eq!(source_structure_notes(&structured[0].structures[3]).1, vec!["Plot".to_string(), "\\includegraphics{plot.png}".to_string()]);
+        assert_eq!(source_structure_notes(&structured[0].structures[1]).1, vec![SourceStructureNote::Caption("Figure 1".to_string())]);
+        assert_eq!(source_structure_notes(&structured[0].structures[2]), ("includegraphics".to_string(), vec![SourceStructureNote::Reference("figures/plot.png".to_string())]));
+        assert_eq!(source_structure_notes(&structured[0].structures[3]).1, vec![SourceStructureNote::Caption("Plot".to_string()), SourceStructureNote::Context("\\includegraphics{plot.png}".to_string())]);
         assert_eq!(files[1].path, "fig.png");
         let page = parse_source_page(json!({"memberId": source_id, "memberPath": "main.tex", "startLine": 1, "endLine": 20, "totalLines": 40, "content": "\\section{A}", "nextLine": 21}).to_string().as_bytes()).unwrap();
         assert_eq!(page.next_line, Some(21));

@@ -1,5 +1,5 @@
 //! Saved TeX source files and an already compiled preview.
-use super::super::model::{highlight_locate_request, is_identity, parse_highlight_regions, parse_source_files, parse_source_image, parse_source_page, parse_tex, parse_tex_job, parse_tex_location, pdf_download_request, saved_pdf_version, source_file_blocked, source_file_kind_key, source_file_readable, source_file_trailing, source_image_request, source_line_marked, source_list_request, source_pixel_size, source_read_request, source_structure_notes, source_window_lines, tex_autostart, tex_can_browse, tex_compile_request, tex_entry_path, tex_job_path, tex_locate_path, tex_path, tex_point_request, tex_retry, tex_source_missing, PdfRegion, ReadingView, SourceFile, SourceFileKind, SourcePage, SourceStructure, TexJobStatus, TexOverview};
+use super::super::model::{highlight_locate_request, is_identity, parse_highlight_regions, parse_source_files, parse_source_image, parse_source_page, parse_tex, parse_tex_job, parse_tex_location, pdf_download_request, saved_pdf_version, source_file_blocked, source_file_kind_key, source_file_readable, source_file_trailing, source_image_request, source_line_marked, source_list_request, source_pixel_size, source_read_request, source_structure_notes, source_window_lines, SourceStructureNote, tex_autostart, tex_can_browse, tex_compile_request, tex_entry_path, tex_job_path, tex_locate_path, tex_path, tex_point_request, tex_retry, tex_source_missing, PdfRegion, ReadingView, SourceFile, SourceFileKind, SourcePage, SourceStructure, TexJobStatus, TexOverview};
 
 #[derive(Clone)]
 pub(super) struct TexNav {
@@ -561,9 +561,17 @@ impl PaperWorkspace {
                 .flex()
                 .flex_col()
                 .child(row)
-                .children(notes.into_iter().map(|note| div().px(chrome.geo(SPACE_12)).text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).whitespace_normal().child(note)))
+                .children(notes.iter().map(|note| div().px(chrome.geo(SPACE_12)).text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).whitespace_normal().child(self.structure_line(note))))
                 .into_any_element()
         }).collect()
+    }
+
+    fn structure_line(&self, note: &SourceStructureNote) -> String {
+        match note {
+            SourceStructureNote::Caption(text) => text.clone(),
+            SourceStructureNote::Reference(text) => format!("{}: {text}", self.t("paper.texfile.reference")),
+            SourceStructureNote::Context(text) => format!("{}: {text}", self.t("paper.texfile.context")),
+        }
     }
 
     fn retry_tex_file(&mut self, cx: &mut Context<Self>) {
@@ -845,7 +853,7 @@ impl PaperWorkspace {
             .flex()
             .flex_col()
             .child(row)
-            .children(notes.into_iter().map(|note| div().px(chrome.geo(SPACE_12)).text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).whitespace_normal().child(note)))
+            .children(notes.iter().map(|note| div().px(chrome.geo(SPACE_12)).text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).whitespace_normal().child(self.structure_line(note))))
             .into_any_element()
     }
 }

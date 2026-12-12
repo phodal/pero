@@ -1504,6 +1504,8 @@
   "paper.texfile.next": "Continue source",
   "paper.texfile.preview": "Validated preview. This is not the original file.",
   "paper.texfile.structure_note": "These are source locations, not compiled numbering.",
+  "paper.texfile.reference": "Reference",
+  "paper.texfile.context": "Context",
   "paper.texfile.tex": "TeX",
   "paper.texfile.text": "Text",
   "paper.texfile.unknown": "Unknown encoding",
