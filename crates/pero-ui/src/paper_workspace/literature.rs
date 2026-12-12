@@ -213,10 +213,13 @@ impl PaperWorkspace {
             SourceName::LocalPdf => self.t("paper.source.local_pdf").to_string(),
             SourceName::Imported => self.t("paper.source.imported").to_string(),
         };
+        let failed = add_failure(self.add_error.as_ref(), &key).map(str::to_string);
         let label = if saved.is_some() {
             self.t("paper.literature.saved")
         } else if self.adding.as_deref() == Some(key.as_str()) {
             self.t("paper.literature.adding")
+        } else if failed.is_some() {
+            self.t("paper.retry")
         } else {
             self.t("paper.literature.add")
         };
@@ -242,7 +245,6 @@ impl PaperWorkspace {
         let preview: String = hit.abstract_text.chars().take(500).collect();
         let links = hit_links(hit);
         let detail_key = key.clone();
-        let failed = add_failure(self.add_error.as_ref(), &key).map(str::to_string);
         let details = open.then(|| self.literature_details_body(index, hit, cx));
         let chrome = Chrome::from_app(cx);
         div()
