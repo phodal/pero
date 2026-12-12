@@ -1,9 +1,9 @@
-//! Render `[label](evidence:N)` in a report section as a button for that evidence slot.
+//! Render a report section as markdown. An evidence link opens that citation.
 use gpui_kit::{prelude::*, *};
-use pero_theme::{ActionKind, Chrome, SPACE_8, SPACE_12, TYPE_HEADING, action_button};
+use pero_theme::{Chrome, SPACE_8, SPACE_12, TYPE_HEADING};
 
-use super::super::model::ReportCitation;
-use super::super::report_text::{report_pieces, ReportPiece};
+use super::super::model::{open_link, PaperLink, ReportCitation};
+use super::super::report_text::evidence_link;
 use super::PaperWorkspace;
 
 impl PaperWorkspace {
@@ -35,65 +35,32 @@ impl PaperWorkspace {
     }
 
     fn cited_prose(&self, index: usize, content: &str, quotes: &[ReportCitation], intent_id: &str, cx: &mut Context<Self>) -> AnyElement {
-        let pieces = report_pieces(content);
-        if !pieces.iter().any(|piece| matches!(piece, ReportPiece::Cite { .. })) {
-            let text = match pieces.into_iter().next() {
-                Some(ReportPiece::Text(text)) => text,
-                _ => String::new(),
-            };
-            return self.paper_markdown(SharedString::from(format!("paper-report-{index}-{}", text.len())), &text, cx);
-        }
-        let mut children = Vec::new();
-        for (piece_index, piece) in pieces.into_iter().enumerate() {
-            match piece {
-                ReportPiece::Text(text) if text.contains('\n') => children.push(div().w_full().whitespace_normal().child(text).into_any_element()),
-                ReportPiece::Text(text) => {
-                    for token in text_tokens(&text) {
-                        children.push(div().child(token).into_any_element());
-                    }
-                }
-                ReportPiece::Cite { index: cite, label } => children.push(self.cite_mark(index, piece_index, cite, &label, quotes, intent_id, cx)),
-            }
-        }
-        div().flex().flex_wrap().items_center().children(children).into_any_element()
-    }
-
-    fn cite_mark(&self, index: usize, piece_index: usize, cite: usize, label: &str, quotes: &[ReportCitation], intent_id: &str, cx: &mut Context<Self>) -> AnyElement {
-        let shown = if label.is_empty() { cite.to_string() } else { format!("{label} {cite}") };
-        let citation = quotes.get(cite - 1);
-        let open = citation.filter(|citation| !citation.paper_id.is_empty());
-        if open.is_none() {
-            let chrome = Chrome::from_app(cx);
-            let missing = if citation.is_none() {
-                if label.is_empty() { "[?]".to_string() } else { format!("{label} [?]") }
-            } else {
-                shown
-            };
-            return div().text_color(chrome.palette.text_muted).child(missing).into_any_element();
-        }
-        let citation = open.unwrap();
-        let cited = citation.paper_id.clone();
-        let text = citation.quote.clone();
-        let passage = citation.passage_id.clone();
+        let quotes = quotes.to_vec();
         let intent = intent_id.to_string();
-        let chrome = Chrome::from_app(cx);
-        action_button(("paper-report-cite", index * 1024 + piece_index), shown, ActionKind::Ghost, chrome, cx)
-            .on_click(cx.listener(move |this, _, _, cx| this.open_cited_paper(cited.clone(), text.clone(), intent.clone(), passage.clone(), cx)))
+        let entity = cx.entity().downgrade();
+        let links = entity.clone();
+        gpui_kit::component::text::TextView::markdown(SharedString::from(format!("paper-report-{index}-{}", content.len())), content.to_string())
+            .selectable(true)
+            .plugin(pero_chat_ui::scientific_math::view::MathPlugin { block: false, actions: false })
+            .plugin(pero_chat_ui::scientific_math::view::MathPlugin { block: true, actions: false })
+            .on_link_click(move |url, _, _, cx| {
+                let url = url.to_string();
+                if let Some(cite) = evidence_link(&url) {
+                    let Some(citation) = quotes.get(cite - 1) else { return };
+                    if citation.paper_id.is_empty() {
+                        return;
+                    }
+                    let cited = citation.paper_id.clone();
+                    let text = citation.quote.clone();
+                    let passage = citation.passage_id.clone();
+                    let intent = intent.clone();
+                    let _ = entity.update(cx, |this, cx| this.open_cited_paper(cited, text, intent, passage, cx));
+                    return;
+                }
+                if open_link(&url) {
+                    let _ = links.update(cx, |_, cx| cx.emit(PaperLink { url }));
+                }
+            })
             .into_any_element()
     }
-}
-
-fn text_tokens(text: &str) -> Vec<String> {
-    let mut tokens = Vec::new();
-    let mut current = String::new();
-    for mark in text.chars() {
-        current.push(mark);
-        if mark.is_whitespace() {
-            tokens.push(std::mem::take(&mut current));
-        }
-    }
-    if !current.is_empty() {
-        tokens.push(current);
-    }
-    tokens
 }

@@ -1,3 +1,4 @@
+#![cfg_attr(not(test), allow(dead_code))]
 //! Split a report paragraph at `[label](evidence:N)` without treating code as a citation.
 //! N is the 1-based index into that section's evidence array.
 
@@ -5,6 +6,15 @@
 pub(crate) enum ReportPiece {
     Text(String),
     Cite { index: usize, label: String },
+}
+
+/// `evidence:N` with N a positive integer and no leading zero.
+pub(crate) fn evidence_link(url: &str) -> Option<usize> {
+    let rest = url.strip_prefix("evidence:")?;
+    if rest.is_empty() || rest.as_bytes()[0] == b'0' || !rest.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    rest.parse().ok()
 }
 
 pub(crate) fn report_pieces(content: &str) -> Vec<ReportPiece> {
@@ -167,6 +177,10 @@ mod tests {
         );
         assert!(report_pieces("[zero](evidence:0)").iter().all(|piece| matches!(piece, ReportPiece::Text(_))));
         assert!(report_pieces("[pad](evidence:01)").iter().all(|piece| matches!(piece, ReportPiece::Text(_))));
+        assert_eq!(evidence_link("evidence:2"), Some(2));
+        assert_eq!(evidence_link("evidence:0"), None);
+        assert_eq!(evidence_link("evidence:01"), None);
+        assert_eq!(evidence_link("https://example.com"), None);
         assert!(report_pieces("").is_empty());
     }
 }
