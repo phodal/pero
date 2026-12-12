@@ -4,7 +4,7 @@ use gpui_kit::component::{input::{Textarea, TextareaState}, Disableable};
 use pero_theme::{empty_state, feedback, feedback_actions, list_row, list_surface, ActionKind, Chrome, SPACE_8, SPACE_12, action_button};
 
 use super::super::model::report_path;
-use super::super::research_record::{cited_report, parse_record_list, parse_saved_revision, record_create_request, record_list_request, record_read_request, AttemptRef, CitedReport, EvidenceLink, EvidenceStance, Screening, ScreeningChoice};
+use super::super::research_record::{cited_report, parse_attempt_list, parse_record_list, parse_saved_revision, record_attempts_request, record_create_request, record_list_request, record_read_request, AttemptRef, CitedReport, EvidenceLink, EvidenceStance, Screening, ScreeningChoice};
 use super::PaperWorkspace;
 
 struct PaperChoice {
@@ -41,6 +41,9 @@ pub(super) struct RevisionDesk {
     citations_ready: bool,
     citations_busy: bool,
     citations_error: Option<String>,
+    chosen: Vec<AttemptRef>,
+    available: Option<Vec<AttemptRef>>,
+    attempts_busy: bool,
 }
 
 impl RevisionDesk {
@@ -65,6 +68,9 @@ impl RevisionDesk {
             citations_ready: false,
             citations_busy: false,
             citations_error: None,
+            chosen: Vec::new(),
+            available: None,
+            attempts_busy: false,
         }
     }
 }
@@ -140,6 +146,7 @@ impl PaperWorkspace {
         let papers = self.revision_papers();
         let rows = papers.iter().enumerate().map(|(index, id)| self.revision_paper(index, id, cx)).collect::<Vec<_>>();
         let citation_retry = self.revisions.citations_error.clone().map(|error| self.citation_retry(error, cx));
+        let attempts = self.attempt_rows(cx);
         let ready = self.revision_body(cx).is_ok();
         let chrome = Chrome::from_app(cx);
         div()
@@ -155,6 +162,8 @@ impl PaperWorkspace {
             .when_some(citation_retry, |el, retry| el.child(retry))
             .child(div().child(self.t("paper.record.papers")))
             .children(rows)
+            .child(div().child(self.t("paper.record.attempts")))
+            .children(attempts)
             .child(
                 div()
                     .flex()
@@ -377,6 +386,8 @@ impl PaperWorkspace {
         self.revisions.inclusion.update(cx, |state, cx| state.set_value(inclusion, window, cx));
         self.revisions.exclusion.update(cx, |state, cx| state.set_value(exclusion, window, cx));
         let drafts = opened.as_ref().map(|record| record.evidence.clone()).unwrap_or_default();
+        self.revisions.chosen = opened.as_ref().map(|record| record.attempts.clone()).unwrap_or_default();
+        self.revisions.available = None;
         self.revisions.choices = opened
             .map(|record| record.decisions.into_iter().map(|decision| PaperChoice { paper_id: decision.paper_id, decision: decision.decision, reason: cx.new(|cx| TextareaState::new(window, cx).default_value(decision.reason)) }).collect())
             .unwrap_or_default();
@@ -389,7 +400,10 @@ impl PaperWorkspace {
         if let Some(index) = self.revisions.choices.iter().position(|choice| choice.paper_id == id) {
             self.revisions.choices.remove(index);
             self.revisions.drafts.retain(|draft| draft.paper_id != id);
+            self.revisions.chosen.retain(|attempt| attempt.paper_id != id);
+            self.revisions.available = None;
         } else if self.revisions.choices.len() < 32 {
+            self.revisions.available = None;
             self.revisions.choices.push(PaperChoice { paper_id: id, decision: Screening::Pending, reason: cx.new(|cx| TextareaState::new(window, cx)) });
         }
         cx.notify();
@@ -404,10 +418,9 @@ impl PaperWorkspace {
             stance: if draft.report_id.is_empty() { EvidenceStance::Gap } else { draft.stance },
             note: draft.note.read(cx).value().to_string(),
         }).collect::<Vec<_>>();
-        let kept = self.revisions.opened.as_ref().filter(|record| record.id == self.revisions.parent_id);
-        let attempts: &[AttemptRef] = kept.map(|record| record.attempts.as_slice()).unwrap_or(&[]);
+        let attempts = self.revisions.chosen.clone();
         let parent = (!self.revisions.parent_id.is_empty()).then_some(self.revisions.parent_id.as_str());
-        record_create_request(parent, &self.revisions.question.read(cx).value(), &self.revisions.scope.read(cx).value(), &self.revisions.inclusion.read(cx).value(), &self.revisions.exclusion.read(cx).value(), &choices, &evidence, attempts)
+        record_create_request(parent, &self.revisions.question.read(cx).value(), &self.revisions.scope.read(cx).value(), &self.revisions.inclusion.read(cx).value(), &self.revisions.exclusion.read(cx).value(), &choices, &evidence, &attempts)
     }
 
     fn save_revision(&mut self, cx: &mut Context<Self>) {
@@ -450,6 +463,60 @@ impl PaperWorkspace {
                 cx.notify();
             });
         }).detach();
+    }
+
+    fn attempt_rows(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let chrome = Chrome::from_app(cx);
+        let mut rows = vec![action_button("paper-record-find-attempts", self.t("paper.record.find_attempts"), ActionKind::Ghost, chrome, cx).disabled(self.revisions.attempts_busy || self.revisions.busy || self.revisions.choices.is_empty()).on_click(cx.listener(|this, _, _, cx| this.find_attempts(cx))).into_any_element()];
+        if self.revisions.available.as_ref().is_some_and(|attempts| attempts.is_empty()) {
+            rows.push(div().text_color(chrome.palette.text_muted).child(self.t("paper.record.no_attempts")).into_any_element());
+        }
+        let shown = self.revisions.available.clone().unwrap_or_else(|| self.revisions.chosen.clone());
+        for (index, attempt) in shown.iter().enumerate() {
+            let selected = self.revisions.chosen.iter().any(|item| item.item_id == attempt.item_id && item.attempt_id == attempt.attempt_id);
+            let attempt = attempt.clone();
+            let row = list_row(("paper-record-attempt-choice", index), attempt.label.clone(), None, None, selected, None, chrome);
+            rows.push(if selected || self.revisions.chosen.len() < 32 {
+                row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.toggle_attempt(attempt.clone(), cx))).into_any_element()
+            } else {
+                row.into_any_element()
+            });
+        }
+        rows
+    }
+
+    fn find_attempts(&mut self, cx: &mut Context<Self>) {
+        if self.revisions.attempts_busy || self.revisions.busy || self.revisions.choices.is_empty() {
+            return;
+        }
+        let papers: Vec<String> = self.revisions.choices.iter().map(|choice| choice.paper_id.clone()).collect();
+        let Ok(body) = record_attempts_request(&papers) else { return };
+        self.revisions.attempts_busy = true;
+        self.revisions.error = None;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "POST", "/api/research/record", body).map_err(|error| error.to_string())?;
+                parse_attempt_list(&bytes)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                this.revisions.attempts_busy = false;
+                match loaded {
+                    Ok(attempts) => this.revisions.available = Some(attempts),
+                    Err(error) => this.revisions.error = Some(error),
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    fn toggle_attempt(&mut self, attempt: AttemptRef, cx: &mut Context<Self>) {
+        if let Some(index) = self.revisions.chosen.iter().position(|item| item.item_id == attempt.item_id && item.attempt_id == attempt.attempt_id) {
+            self.revisions.chosen.remove(index);
+        } else if self.revisions.chosen.len() < 32 {
+            self.revisions.chosen.push(attempt);
+        }
+        cx.notify();
     }
 
     fn load_citations(&mut self, cx: &mut Context<Self>) {

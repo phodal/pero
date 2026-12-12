@@ -1761,6 +1761,8 @@
   "paper.record.add_evidence": "Add evidence or gap",
   "paper.record.conditions": "Conditions and limitations",
   "paper.record.evidence_failed": "Cited reports could not load. Existing references are unchanged.",
+  "paper.record.find_attempts": "Find attempts",
+  "paper.record.no_attempts": "No finished attempts for these papers.",
   "paper.record.evidence_loading": "Loading cited reports…",
   "paper.record.gap_option": "Unresolved gap (no report)",
   "paper.record.html_report": "Saved HTML source report",

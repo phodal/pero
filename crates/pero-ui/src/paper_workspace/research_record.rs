@@ -168,6 +168,26 @@ pub(crate) fn record_read_request(id: &str) -> Option<Vec<u8>> {
     is_identity(id).then(|| serde_json::to_vec(&json!({ "operation": "read", "recordId": id })).unwrap_or_default())
 }
 
+pub(crate) fn record_attempts_request(paper_ids: &[String]) -> Result<Vec<u8>, &'static str> {
+    if paper_ids.is_empty() || paper_ids.len() > 32 || paper_ids.iter().any(|id| !is_identity(id)) {
+        return Err("paper.record.required");
+    }
+    let mut seen = Vec::new();
+    for id in paper_ids {
+        if seen.contains(&id.as_str()) {
+            return Err("paper.record.required");
+        }
+        seen.push(id.as_str());
+    }
+    serde_json::to_vec(&json!({ "operation": "attempts", "paperIds": paper_ids })).map_err(|_| "paper.record.required")
+}
+
+pub(crate) fn parse_attempt_list(bytes: &[u8]) -> Result<Vec<AttemptRef>, String> {
+    let value: Value = serde_json::from_slice(bytes).map_err(|_| "Invalid record".to_string())?;
+    let attempts = value.get("attempts").and_then(Value::as_array).ok_or_else(|| "Invalid record".to_string())?;
+    Ok(attempts.iter().filter_map(attempt).take(64).collect())
+}
+
 pub(crate) fn record_create_request(parent_id: Option<&str>, question: &str, scope: &str, inclusion: &str, exclusion: &str, choices: &[ScreeningChoice], evidence: &[EvidenceLink], attempts: &[AttemptRef]) -> Result<Vec<u8>, &'static str> {
     let question = required(question, 2000).ok_or("paper.record.required")?;
     let scope = required(scope, 4000).ok_or("paper.record.required")?;
@@ -393,6 +413,11 @@ mod tests {
         let cited = cited_report(json!({"id": report, "title": "Table III", "sections": [{"heading": "Results", "evidence": [{"paperId": paper, "quote": ""}]}], "matrix": {"cells": [{"paperId": id, "evidence": [{"paperId": paper}]}]}}).to_string().as_bytes()).unwrap();
         assert_eq!(cited.papers, vec![paper.clone()]);
         assert!(cited_report(json!({"id": report, "title": "No evidence", "paperIds": [paper]}).to_string().as_bytes()).unwrap().papers.is_empty());
+        let found = parse_attempt_list(json!({"attempts": [{"paperId": paper, "itemId": item, "attemptId": attempt_id, "profile": "plant", "policy": "hold", "seed": 1, "status": "completed", "startedAt": "2026-12-01T00:00:00Z"}, {"paperId": "short", "itemId": item, "attemptId": attempt_id}]}).to_string().as_bytes()).unwrap();
+        assert_eq!(found.len(), 1);
+        assert!(found[0].label.contains("plant / hold, seed 1"));
+        assert!(record_attempts_request(&[paper.clone()]).is_ok());
+        assert!(record_attempts_request(&[]).is_err());
         assert!(parse_saved_revision(br#"{"id":"short"}"#).is_err());
     }
 }
