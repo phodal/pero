@@ -14,6 +14,20 @@ pub(crate) fn intent_path(id: &str) -> Option<String> {
     is_identity(id).then(|| format!("/api/intents/{id}"))
 }
 
+/// Unresolved notes frozen with the research retrieval. At most eight, each at most 500 characters.
+pub(crate) fn retrieval_gaps(bytes: &[u8]) -> Vec<String> {
+    let Ok(value) = serde_json::from_slice::<Value>(bytes) else { return Vec::new() };
+    let Some(items) = value.get("retrieval").and_then(|retrieval| retrieval.get("gaps")).and_then(Value::as_array) else { return Vec::new() };
+    let mut gaps = Vec::new();
+    for item in items.iter().take(8) {
+        let Some(text) = item.as_str().map(str::trim).filter(|text| !text.is_empty()) else { continue };
+        let text: String = text.chars().take(500).collect();
+        if gaps.iter().any(|saved| saved == &text) { continue; }
+        gaps.push(text);
+    }
+    gaps
+}
+
 pub(crate) fn parse_observed_passages(bytes: &[u8]) -> Vec<ObservedPassage> {
     let Ok(value) = serde_json::from_slice::<Value>(bytes) else { return Vec::new() };
     let mut passages = Vec::new();
@@ -89,6 +103,13 @@ mod tests {
         assert_eq!(observed.len(), 1);
         assert_eq!(observed[0].page, 3);
         assert_eq!(observed[0].preview, "Exact sentence about the dose");
+        let notes: Vec<String> = (0..9).map(|index| format!("gap {index}")).collect();
+        let kept = retrieval_gaps(&serde_json::json!({"retrieval": {"gaps": notes}}).to_string().into_bytes());
+        assert_eq!(kept.len(), 8);
+        assert_eq!(kept[0], "gap 0");
+        let repeated = retrieval_gaps(&serde_json::json!({"retrieval": {"gaps": ["  ", "scale", "scale"]}}).to_string().into_bytes());
+        assert_eq!(repeated, vec!["scale".to_string()]);
+        assert!(retrieval_gaps(br#"{"passages":[]}"#).is_empty());
         assert_eq!(intent_path(&paper).as_deref(), Some(format!("/api/intents/{paper}").as_str()));
 
         let missing = matrix_correction(&paper, "dose", "5 mg", &["Exact".into()], &[], ReportCellStatus::Missing, "No passage").unwrap();

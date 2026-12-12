@@ -2072,7 +2072,7 @@
   "paper.retry": "重试",
   "paper.study.continue": "继续研究",
   "paper.study.findings": "发现",
-  "paper.study.gaps": "缺口",
+  "paper.study.gaps": "尚待核对",
   "paper.tex.pdf": "已保存 PDF",
   "paper.tex.compile": "编译预览",
   "paper.tex.rebuild": "重新编译以启用源码定位",

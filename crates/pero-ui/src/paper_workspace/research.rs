@@ -1,5 +1,5 @@
 //! Saved report and study reading.
-use super::super::matrix_correction::{intent_path, matrix_correction, parse_observed_passages, ObservedPassage};
+use super::super::matrix_correction::{intent_path, matrix_correction, parse_observed_passages, retrieval_gaps, ObservedPassage};
 use super::super::matrix_grid::reading_matrix;
 use super::super::model::{annotation_image_path, evidence_request, follow_up_message, follow_up_selection, matrix_add_request, parse_evidence_place, EvidencePlace, EvidenceContext, parse_matrix, parse_png, parse_report, parse_report_export, parse_report_matrix_state, parse_study, report_export_path, report_matrix_path, report_path, study_continuation, study_path, CompareDraft, ReportCellStatus, ReportMatrix, ReportRevision, ReportView, ReportExperiment, ExperimentStatus, StudyFinding, StudyView};
 use gpui_kit::component::{Disableable, Sizable};
@@ -38,6 +38,7 @@ pub(super) struct OpenRecord {
     pub edit: Option<ReportCellEdit>,
     pub passages: Vec<ObservedPassage>,
     pub finding: Option<usize>,
+    pub gaps: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -256,7 +257,7 @@ impl PaperWorkspace {
         let generation = self.record_generation;
         self.matrix_busy = false;
         self.matrix_note = None;
-        self.record = Some(OpenRecord { title, generation, error: None, report: None, study: None, question: None, export_note: None, corrected: None, revisions: Vec::new(), edit: None, passages: Vec::new(), finding: None });
+        self.record = Some(OpenRecord { title, generation, error: None, report: None, study: None, question: None, export_note: None, corrected: None, revisions: Vec::new(), edit: None, passages: Vec::new(), finding: None, gaps: Vec::new() });
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx
@@ -353,7 +354,7 @@ impl PaperWorkspace {
         self.reading = None;
         self.record_generation += 1;
         let title = question.question.clone();
-        self.record = Some(OpenRecord { title, generation: self.record_generation, error: None, report: None, study: None, question: Some(question), export_note: None, corrected: None, revisions: Vec::new(), edit: None, passages: Vec::new(), finding: None });
+        self.record = Some(OpenRecord { title, generation: self.record_generation, error: None, report: None, study: None, question: Some(question), export_note: None, corrected: None, revisions: Vec::new(), edit: None, passages: Vec::new(), finding: None, gaps: Vec::new() });
         cx.notify();
     }
 
@@ -387,7 +388,7 @@ impl PaperWorkspace {
                 let question = this.record.as_ref().and_then(|record| record.question.clone());
                 this.open_saved_paper(id.clone(), cx);
                 if let Some(question) = question {
-                    this.record = Some(OpenRecord { title: question.question.clone(), generation: this.record_generation, error: None, report: None, study: None, question: Some(question), export_note: None, corrected: None, revisions: Vec::new(), edit: None, passages: Vec::new(), finding: None });
+                    this.record = Some(OpenRecord { title: question.question.clone(), generation: this.record_generation, error: None, report: None, study: None, question: Some(question), export_note: None, corrected: None, revisions: Vec::new(), edit: None, passages: Vec::new(), finding: None, gaps: Vec::new() });
                 }
             }))
             .into_any_element()
@@ -503,6 +504,7 @@ impl PaperWorkspace {
         let sections: Vec<AnyElement> = report.sections.iter().enumerate().filter(|(index, _)| chosen.is_none_or(|kept| kept == *index)).map(|(index, section)| self.section_block(index, section.heading.clone(), section.content.clone(), &section.quotes, &section.paper_ids, &intent_id, cx)).collect();
         let experiments: Vec<AnyElement> = report.experiments.iter().enumerate().map(|(index, experiment)| self.experiment_block(index, experiment, &intent_id, cx)).collect();
         let limitations = (!report.limitations.is_empty()).then(|| self.section_block(report.sections.len(), self.t("paper.report.limitations").to_string(), report.limitations.clone(), &[], &[], "", cx));
+        let gaps = self.record.as_ref().filter(|record| record.study.is_none()).map(|record| record.gaps.clone()).unwrap_or_default();
         let chrome = Chrome::from_app(cx);
         div()
             .flex()
@@ -525,6 +527,7 @@ impl PaperWorkspace {
             .children(sections)
             .when(!experiments.is_empty(), |el| el.child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.report.experiments"))).children(experiments))
             .when_some(limitations, |el, limitations| el.child(limitations))
+            .when(!gaps.is_empty(), |el| el.child(self.text_block(self.t("paper.study.gaps"), &gaps.join("\n"), chrome)))
             .when(report.sections.is_empty() && report.matrix.is_none() && report.experiments.is_empty(), |el| el.child(empty_state(self.t("paper.report.empty"), None, chrome)))
             .into_any_element()
     }
@@ -535,12 +538,15 @@ impl PaperWorkspace {
         cx.spawn(async move |this, cx| {
             let loaded = cx.background_executor().spawn(async move {
                 let bytes = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
-                Ok::<_, String>(parse_observed_passages(&bytes))
+                Ok::<_, String>((parse_observed_passages(&bytes), retrieval_gaps(&bytes)))
             }).await;
             let _ = this.update(cx, |this, cx| {
                 let Some(record) = this.record.as_mut() else { return };
                 if record.generation != generation { return; }
-                if let Ok(passages) = loaded { record.passages = passages; }
+                if let Ok((passages, gaps)) = loaded {
+                    record.passages = passages;
+                    record.gaps = gaps;
+                }
                 cx.notify();
             });
         }).detach();

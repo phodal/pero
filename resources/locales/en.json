@@ -2072,7 +2072,7 @@
   "paper.retry": "Retry",
   "paper.study.continue": "Continue research",
   "paper.study.findings": "Findings",
-  "paper.study.gaps": "Gaps",
+  "paper.study.gaps": "Still to check",
   "paper.tex.pdf": "Saved PDF",
   "paper.tex.compile": "Compile preview",
   "paper.tex.rebuild": "Recompile to enable source navigation",
