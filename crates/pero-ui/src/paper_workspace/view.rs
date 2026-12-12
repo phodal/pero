@@ -113,6 +113,7 @@ pub(crate) struct PaperWorkspace {
     tab: WorkspaceTab,
     reading: Option<OpenPaper>,
     records_open: bool,
+    queued_ask: bool,
     load_generation: u64,
     read_generation: u64,
     query: Entity<InputState>,
@@ -240,7 +241,7 @@ impl PaperWorkspace {
             ask_paper: None,
             ask_clear: false,
             tab: WorkspaceTab::Library,
-            reading: None, records_open: false,
+            reading: None, records_open: false, queued_ask: false,
             load_generation: 0,
             read_generation: 0,
             query,
@@ -396,7 +397,7 @@ impl PaperWorkspace {
         let Some(path) = paper_api_path(&id) else {
             return;
         };
-        self.shelf = open_paper(&self.shelf, &id); pdf_text::keep_shelf(&self.shelf); self.highlight_note = None; self.fisher_busy = false; self.fisher_annotation = None; self.fisher_status = None; self.fisher_error = None; self.reset_fisher_form(); self.reset_pcgym(); self.tex_note = None; self.tex_log = None; self.tex_failed = false; self.copied_figure = None; self.saved_figure = None; self.evidence_choices.clear(); self.evidence_total = 0; self.evidence_note = None; self.figure.clear();
+        self.shelf = open_paper(&self.shelf, &id); pdf_text::keep_shelf(&self.shelf); self.highlight_note = None; self.fisher_busy = false; self.fisher_annotation = None; self.fisher_status = None; self.fisher_error = None; self.reset_fisher_form(); self.reset_pcgym(); self.tex_note = None; self.tex_log = None; self.tex_failed = false; self.copied_figure = None; self.saved_figure = None; self.evidence_choices.clear(); self.evidence_total = 0; self.evidence_note = None; self.figure.clear(); self.queued_ask = false;
         self.bundle = None;
         self.tab = WorkspaceTab::Library;
         self.preview = Some(id.clone());
@@ -452,7 +453,7 @@ impl PaperWorkspace {
 
     fn select_tab(&mut self, tab: WorkspaceTab, cx: &mut Context<Self>) {
         self.tab = tab;
-        self.reading = None; self.records_open = false;
+        self.reading = None; self.records_open = false; self.queued_ask = false;
         self.record = None;
         self.comparing = false;
         self.bundle = None;
@@ -610,7 +611,7 @@ impl PaperWorkspace {
             )
             .on_click(cx.listener(|this, _, _, cx| {
                 this.import_open = !this.import_open;
-                this.reading = None; this.records_open = false;
+                this.reading = None; this.records_open = false; this.queued_ask = false;
                 this.import_error = None;
                 if this.import_open {
                     this.import_mode = import::ImportMode::Find;
@@ -628,7 +629,7 @@ impl PaperWorkspace {
                 action_button("paper-compare-open", self.t("paper.compare.title"), ActionKind::Ghost, chrome, cx)
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.comparing = true;
-                        this.reading = None; this.records_open = false;
+                        this.reading = None; this.records_open = false; this.queued_ask = false;
                         this.record = None;
                         cx.notify();
                     })),

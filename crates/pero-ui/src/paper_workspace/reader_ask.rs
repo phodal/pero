@@ -8,9 +8,30 @@ use super::PaperWorkspace;
 
 impl PaperWorkspace {
     pub(super) fn ask_open_paper(&mut self, cx: &mut Context<Self>) {
+        self.ask_reader(false, cx);
+    }
+
+    pub(super) fn ask_reader(&mut self, document_ready: bool, cx: &mut Context<Self>) {
         if self.highlight_busy {
             return;
         }
+        let gate = {
+            let Some(reading) = self.reading.as_ref() else { return };
+            let Some(paper) = reading.record.as_ref() else { return };
+            (reader_full_text(&paper.source, paper.pdf_url.is_some()), document_ready || reading.pdf.is_some(), reading.pdf_checked, reading.id.clone())
+        };
+        let (full_text, has_document, checked, paper_id) = gate;
+        if full_text && !has_document {
+            self.queued_ask = true;
+            if !checked {
+                return;
+            }
+            if !self.files.busy {
+                self.start_files(paper_id, false, cx);
+            }
+            return;
+        }
+        self.queued_ask = false;
         let Some(reading) = self.reading.as_ref() else { return };
         let Some(paper) = reading.record.as_ref() else { return };
         let paper_id = reading.id.clone();

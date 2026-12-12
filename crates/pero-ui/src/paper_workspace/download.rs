@@ -62,6 +62,8 @@ impl PaperWorkspace {
                         this.files.tex_path = saved.tex;
                         this.files.stage = "paper.files.done";
                         this.refresh(cx);
+                        let queued = this.queued_ask && this.reading.as_ref().is_some_and(|reading| reading.id == this.files.paper_id);
+                        if queued { this.ask_reader(true, cx); }
                     }
                     Err(error) => {
                         this.files.error = Some(match error.as_str() {
@@ -89,6 +91,7 @@ impl PaperWorkspace {
         self.files.generation += 1;
         self.files.busy = false;
         self.files.stage = "";
+        self.queued_ask = false;
         let draft = self.files.cancel_draft.take();
         let job = self.files.cancel_job.take();
         let apps = crate::native::apps();

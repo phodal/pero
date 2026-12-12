@@ -91,6 +91,7 @@ impl PaperWorkspace {
                 }
                 this.restore_place();
                 this.note_fisher(cx);
+                if this.queued_ask { this.ask_open_paper(cx); }
                 cx.notify();
             });
         })
