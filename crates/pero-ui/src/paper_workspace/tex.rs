@@ -127,7 +127,7 @@ impl PaperWorkspace {
                 })
             })
             .when(self.tex_busy, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.tex.packages"))))
-            .when(!tex.engine && tex.available && tex.preview.is_none(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.tex.engine"))))
+            .when(!tex.engine && tex.available && tex.preview.is_none(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.tex.engine"))).child(div().text_color(chrome.palette.text_muted).child(self.t("paper.tex.install"))))
             .when(tex.engine && tex.available && tex.preview.is_none() && tex.entries.is_empty() && !self.tex_busy, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.tex.no_main"))))
             .when_some(reload, |el, row| el.child(row))
             .when(!tex.navigation_ready && (tex.preview.is_some() || !tex.entries.is_empty()), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.tex.sync"))))

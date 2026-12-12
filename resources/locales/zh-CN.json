@@ -2352,6 +2352,7 @@
   "paper.tex.rebuild": "重新编译以启用源码定位",
   "paper.tex.compiling": "正在编译…",
   "paper.tex.engine": "安装 Tectonic 后才能编译预览。",
+  "paper.tex.install": "brew install tectonic",
   "paper.tex.failed": "TeX 编译失败。",
   "paper.tex.biber": "这篇论文的参考文献需要可运行的 Biber。请安装与 Tectonic 所用 BibLaTeX 兼容的版本，再重试编译。",
   "paper.tex.biber_version": "Biber 与当前 BibLaTeX 版本不匹配。请查看日志中的版本信息。",
