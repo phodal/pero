@@ -53,6 +53,7 @@ impl PaperWorkspace {
         if let Some(region) = self.numeric_region_object() {
             objects.push(region);
         }
+        objects.extend(self.clone_objects());
         objects
     }
 

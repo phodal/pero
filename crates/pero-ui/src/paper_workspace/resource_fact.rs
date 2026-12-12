@@ -1,5 +1,5 @@
 //! Source details kept with a research resource.
-use super::super::model::{asset_size, open_link, PaperLink, ResourceFact};
+use super::super::model::{asset_size, open_link, BundleResource, PaperLink, ResourceFact};
 use super::PaperWorkspace;
 use gpui_kit::{prelude::*, *};
 use pero_theme::{ActionKind, Chrome, SPACE_8, SPACE_12, action_button, list_row};
@@ -62,5 +62,20 @@ impl PaperWorkspace {
             .when(!evidence.is_empty(), |el| el.child(div().flex().flex_wrap().gap(chrome.geo(SPACE_8)).children(evidence)))
             .when(!fact.excerpt.is_empty(), |el| el.child(div().whitespace_normal().child(fact.excerpt.clone())))
             .into_any_element()
+    }
+
+    pub(super) fn resource_trailing(&self, resource: &BundleResource) -> String {
+        let mut parts = Vec::new();
+        if !resource.kind_key.is_empty() {
+            parts.push(self.t(resource.kind_key).to_string());
+        }
+        parts.push(self.t(if resource.paper_id.is_empty() { "paper.bundle.link" } else { "paper.bundle.saved" }).to_string());
+        if !resource.revision.is_empty() {
+            parts.push(resource.revision.clone());
+        }
+        if !resource.url.is_empty() {
+            parts.push(resource.url.clone());
+        }
+        parts.join(" · ")
     }
 }

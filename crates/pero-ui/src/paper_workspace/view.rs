@@ -26,6 +26,8 @@ mod tex;
 mod bundles;
 #[path = "resource_fact.rs"]
 mod resource_fact;
+#[path = "clone_request.rs"]
+mod clone_request;
 #[path = "source_report_view.rs"]
 mod source_report_view;
 #[path = "assets.rs"]

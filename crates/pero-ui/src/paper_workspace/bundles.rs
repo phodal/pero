@@ -32,6 +32,8 @@ pub(super) struct OpenBundle {
     pub(super) compared_pdf: Option<String>,
     pub(super) files_error: Option<String>,
     pub(super) files_busy: bool,
+    pub(super) clone_revision: u64,
+    pub(super) clone_ready: Vec<String>,
 }
 
 impl PaperWorkspace {
@@ -107,7 +109,7 @@ impl PaperWorkspace {
         self.record = None;
         self.comparing = false;
         self.import_open = false;
-        self.bundle = Some(OpenBundle { id, generation, detail: None, error: None, downloads: Vec::new(), downloads_error: None, downloads_busy: false, sources: Vec::new(), sources_error: None, assets: Vec::new(), assets_error: None, assets_busy: false, open_files: None, details: Vec::new(), files: Vec::new(), limits: Vec::new(), archive: String::new(), shown: None, notice: String::new(), source_mark: None, file_page: None, preview: None, comparison: None, compared_pdf: None, files_error: None, files_busy: false });
+        self.bundle = Some(OpenBundle { id, generation, detail: None, error: None, downloads: Vec::new(), downloads_error: None, downloads_busy: false, sources: Vec::new(), sources_error: None, assets: Vec::new(), assets_error: None, assets_busy: false, open_files: None, details: Vec::new(), files: Vec::new(), limits: Vec::new(), archive: String::new(), shown: None, notice: String::new(), source_mark: None, file_page: None, preview: None, comparison: None, compared_pdf: None, files_error: None, files_busy: false, clone_revision: 1, clone_ready: Vec::new() });
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx
@@ -118,6 +120,7 @@ impl PaperWorkspace {
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
+                let floor = this.object_revision.saturating_add(1);
                 let Some(open) = this.bundle.as_mut() else {
                     return;
                 };
@@ -127,6 +130,8 @@ impl PaperWorkspace {
                 match loaded {
                     Ok(detail) => {
                         open.detail = Some(detail);
+                        open.clone_revision = floor.max(open.clone_revision.saturating_add(1));
+                        open.clone_ready.clear();
                         open.error = None;
                         open.downloads.clear();
                         open.downloads_error = None;
@@ -227,6 +232,7 @@ impl PaperWorkspace {
     fn bundle_resource(&self, index: usize, resource: &BundleResource, cx: &mut Context<Self>) -> AnyElement {
         let open = self.bundle.as_ref().is_some_and(|bundle| bundle.details.iter().any(|id| id == &resource.id));
         let details = open.then(|| self.resource_facts(index, &resource.fact, None, cx));
+        let offer = self.clone_offer(index, resource, cx);
         let chrome = Chrome::from_app(cx);
         let paper_id = resource.paper_id.clone();
         let resource_id = resource.id.clone();
@@ -249,23 +255,9 @@ impl PaperWorkspace {
                     this.toggle_resource_details(resource_id.clone(), true, cx);
                 })),
             )
+            .when_some(offer, |row, offer| row.child(offer))
             .when_some(details, |row, details| row.child(details))
             .into_any_element()
-    }
-
-    fn resource_trailing(&self, resource: &BundleResource) -> String {
-        let mut parts = Vec::new();
-        if !resource.kind_key.is_empty() {
-            parts.push(self.t(resource.kind_key).to_string());
-        }
-        parts.push(self.t(if resource.paper_id.is_empty() { "paper.bundle.link" } else { "paper.bundle.saved" }).to_string());
-        if !resource.revision.is_empty() {
-            parts.push(resource.revision.clone());
-        }
-        if !resource.url.is_empty() {
-            parts.push(resource.url.clone());
-        }
-        parts.join(" · ")
     }
 
     fn load_pdf_status(&mut self, cx: &mut Context<Self>) {
