@@ -1870,6 +1870,8 @@
   "paper.pdf.zoom_out": "Zoom out",
   "paper.program.empty": "No research plans",
   "paper.program.new": "New plan",
+  "paper.program.draft": "New research plan",
+  "paper.program.criteria": "Scope and screening",
   "paper.program.refresh": "Refresh",
   "paper.program.public_html": "Also fixed-version official HTML",
   "paper.program.public_pdf": "Saved sources and public PDFs",
