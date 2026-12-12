@@ -276,9 +276,15 @@ fn scan_tag(html: &str, start: usize) -> Option<Tag> {
     Some(Tag { name, end, self_close, attrs, next: index })
 }
 
+struct OpenElement {
+    name: String,
+    id: Option<String>,
+}
+
 fn sanitize_fragment(html: &str, source_url: &str, images: &[PageImage<'_>]) -> String {
     let mut out = String::new();
-    let mut stack: Vec<String> = Vec::new();
+    let mut stack: Vec<OpenElement> = Vec::new();
+    let mut heading_index = 0usize;
     let mut index = 0;
     while index < html.len() {
         let Some(start) = find_ascii(html, index, b'<') else {
@@ -294,11 +300,11 @@ fn sanitize_fragment(html: &str, source_url: &str, images: &[PageImage<'_>]) -> 
             continue;
         }
         if tag.end {
-            if let Some(at) = stack.iter().rposition(|name| name == &tag.name) {
+            if let Some(at) = stack.iter().rposition(|item| item.name == tag.name) {
                 while stack.len() > at {
-                    if let Some(name) = stack.pop() {
+                    if let Some(item) = stack.pop() {
                         out.push_str("</");
-                        out.push_str(&name);
+                        out.push_str(&item.name);
                         out.push('>');
                     }
                 }
@@ -319,21 +325,34 @@ fn sanitize_fragment(html: &str, source_url: &str, images: &[PageImage<'_>]) -> 
             index = tag.next;
             continue;
         }
-        out.push_str(&open_tag(&tag, source_url, stack.iter().any(|name| name == "svg")));
+        let mut extra_id = None;
+        let mut element_id = element_id(&tag);
+        if heading_level(&tag.name).is_some() {
+            if element_id.is_none() {
+                element_id = stack.iter().rev().find_map(|item| item.id.clone());
+            }
+            if element_id.is_none() {
+                let id = format!("reader-heading-{heading_index}");
+                extra_id = Some(id.clone());
+                element_id = Some(id);
+            }
+            heading_index += 1;
+        }
+        out.push_str(&open_tag(&tag, source_url, stack.iter().any(|item| item.name == "svg"), extra_id.as_deref()));
         if !tag.self_close && !is_void(&tag.name) {
-            stack.push(tag.name);
+            stack.push(OpenElement { name: tag.name, id: element_id });
         }
         index = tag.next;
     }
-    while let Some(name) = stack.pop() {
+    while let Some(item) = stack.pop() {
         out.push_str("</");
-        out.push_str(&name);
+        out.push_str(&item.name);
         out.push('>');
     }
     out
 }
 
-fn open_tag(tag: &Tag, source_url: &str, in_svg: bool) -> String {
+fn open_tag(tag: &Tag, source_url: &str, in_svg: bool, extra_id: Option<&str>) -> String {
     let mut out = String::from("<");
     out.push_str(&tag.name);
     for (name, value) in &tag.attrs {
@@ -358,6 +377,13 @@ fn open_tag(tag: &Tag, source_url: &str, in_svg: bool) -> String {
         if let Some(href) = tag.attrs.iter().find(|(name, _)| name == "href" || name == "xlink:href").map(|(_, value)| value.trim()).filter(|value| safe_hash(value)) {
             out.push_str(" href=\"");
             out.push_str(&escape_attr(href));
+            out.push('"');
+        }
+    }
+    if let Some(id) = extra_id {
+        if element_id(tag).is_none() && heading_id(id) {
+            out.push_str(" id=\"");
+            out.push_str(&escape_attr(id));
             out.push('"');
         }
     }
@@ -605,6 +631,125 @@ fn escape_attr(text: &str) -> String {
     escape_text(text).replace('"', "&quot;")
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct PageHeading {
+    pub id: String,
+    pub title: String,
+    pub level: u8,
+}
+
+fn heading_level(name: &str) -> Option<u8> {
+    match name {
+        "h1" => Some(1),
+        "h2" => Some(2),
+        "h3" => Some(3),
+        "h4" => Some(4),
+        "h5" => Some(5),
+        "h6" => Some(6),
+        _ => None,
+    }
+}
+
+fn heading_id(value: &str) -> bool {
+    !value.is_empty() && value.len() <= 200 && !value.chars().any(|ch| ch.is_whitespace() || ch.is_control() || matches!(ch, '"' | '\'' | '<' | '>' | '&'))
+}
+
+fn element_id(tag: &Tag) -> Option<String> {
+    tag.attrs.iter().find(|(name, _)| name == "id").and_then(|(_, value)| safe_attr("id", value)).filter(|value| heading_id(value))
+}
+
+struct HeadingText {
+    name: String,
+    id: String,
+    level: u8,
+    skip: u32,
+    text: String,
+}
+
+impl HeadingText {
+    fn push(&mut self, value: &str) {
+        if self.skip == 0 && !value.is_empty() {
+            self.text.push_str(&decode_entities(value));
+        }
+    }
+
+    fn finish(self) -> Option<PageHeading> {
+        let title = self.text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let title: String = title.chars().take(240).collect();
+        (!title.is_empty()).then(|| PageHeading { id: self.id, title, level: self.level })
+    }
+}
+
+/// Headings in document order. A heading uses its own id, otherwise the nearest
+/// ancestor id. Titles omit annotation text.
+pub(crate) fn page_outline(html: &str) -> Vec<PageHeading> {
+    let html = body_inner(html);
+    let mut headings = Vec::new();
+    let mut open: Vec<OpenElement> = Vec::new();
+    let mut collecting: Option<HeadingText> = None;
+    let mut index = 0;
+    while index < html.len() && headings.len() < 400 {
+        let Some(start) = find_ascii(html, index, b'<') else {
+            if let Some(text) = collecting.as_mut() {
+                text.push(&html[index..]);
+            }
+            break;
+        };
+        if let Some(text) = collecting.as_mut() {
+            text.push(&html[index..start]);
+        }
+        let Some(tag) = scan_tag(html, start) else { break };
+        index = tag.next;
+        if tag.name.is_empty() {
+            continue;
+        }
+        if tag.end {
+            if matches!(tag.name.as_str(), "annotation" | "annotation-xml") {
+                if let Some(text) = collecting.as_mut() {
+                    text.skip = text.skip.saturating_sub(1);
+                }
+            } else if collecting.as_ref().is_some_and(|text| text.name == tag.name) {
+                if let Some(at) = open.iter().rposition(|item| item.name == tag.name) {
+                    if let Some(heading) = collecting.take().and_then(HeadingText::finish) {
+                        headings.push(heading);
+                    }
+                    open.truncate(at);
+                    continue;
+                }
+            }
+            if let Some(at) = open.iter().rposition(|item| item.name == tag.name) {
+                open.truncate(at);
+            }
+            continue;
+        }
+        if matches!(tag.name.as_str(), "annotation" | "annotation-xml") {
+            if let Some(text) = collecting.as_mut() {
+                text.skip += 1;
+            }
+        } else if collecting.is_none() {
+            if let Some(level) = heading_level(&tag.name) {
+                if let Some(id) = element_id(&tag).or_else(|| open.iter().rev().find_map(|item| item.id.clone())) {
+                    collecting = Some(HeadingText { name: tag.name.clone(), id, level, skip: 0, text: String::new() });
+                }
+            }
+        }
+        if !tag.self_close && !is_void(&tag.name) {
+            open.push(OpenElement { name: tag.name.clone(), id: element_id(&tag) });
+        }
+    }
+    headings
+}
+
+pub(crate) fn page_reveal_script(id: &str) -> Option<String> {
+    if !heading_id(id) {
+        return None;
+    }
+    let encoded = serde_json::to_string(id).ok()?;
+    Some(format!(
+        "(function(){{var id={encoded};var el=document.getElementById(id);if(!el)return;var prev=document.querySelector('.reader-target');if(prev)prev.classList.remove('reader-target');el.classList.add('reader-target');el.setAttribute('tabindex','-1');el.scrollIntoView({{block:'center'}});if(el.focus)el.focus({{preventScroll:true}});}})();"
+    ))
+}
+
 fn find_ascii(html: &str, from: usize, byte: u8) -> Option<usize> {
     html.as_bytes()[from..].iter().position(|item| *item == byte).map(|at| from + at)
 }
@@ -690,5 +835,31 @@ mod tests {
         assert!(matches!(read_page_selection("not json"), PageSelectionUpdate::Ignore));
         assert!(matches!(read_page_selection(r#"{"kind":"selection","text":"line\u0000break"}"#), PageSelectionUpdate::Ignore));
         assert!(!PAGE_SELECTION_SCRIPT.contains("<script"));
+    }
+
+    #[test]
+    fn page_outline_names_each_heading() {
+        let source = "https://arxiv.org/html/1234.56789v1";
+        let section = sanitized_body(
+            r##"<article class="ltx_document"><section id="S1"><h2>1 <em>Introduction</em></h2><h2 id="eq">Energy <annotation>ignore</annotation> &amp; term</h2></section><h3>Loose</h3></article>"##,
+            source,
+            &[],
+        )
+        .unwrap();
+        assert!(section.contains("id=\"reader-heading-2\""));
+        assert!(!section.contains("reader-heading-0"));
+        assert_eq!(
+            page_outline(&section),
+            vec![
+                PageHeading { id: "S1".to_string(), title: "1 Introduction".to_string(), level: 2 },
+                PageHeading { id: "eq".to_string(), title: "Energy & term".to_string(), level: 2 },
+                PageHeading { id: "reader-heading-2".to_string(), title: "Loose".to_string(), level: 3 },
+            ]
+        );
+        let script = page_reveal_script("S1").unwrap();
+        assert!(script.contains("\"S1\""));
+        assert!(script.contains("scrollIntoView"));
+        assert!(page_reveal_script("bad id").is_none());
+        assert!(page_reveal_script("").is_none());
     }
 }
