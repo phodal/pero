@@ -1,7 +1,7 @@
 //! Optional Docling layout for one selected figure page. A saved layout is not a measurement.
 use serde_json::{json, Value};
 
-use super::model::is_identity;
+use super::model::{is_identity, page_regions, PdfRegion};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct LayoutCheck {
@@ -11,21 +11,38 @@ pub(crate) struct LayoutCheck {
     pub reasons: Vec<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct LayoutAnchor {
+    pub document_id: String,
+    pub file_digest: String,
+    pub page: u32,
+    pub rects: Vec<PdfRegion>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct LayoutPlace {
+    pub page: u32,
+    pub unresolved: String,
+    pub anchor: Option<LayoutAnchor>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct LayoutLink {
     pub role: String,
     pub text: String,
     pub resolved: bool,
+    pub places: Vec<LayoutPlace>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct LayoutPicture {
     pub label: String,
     pub anchored: bool,
     pub links: Vec<LayoutLink>,
+    pub places: Vec<LayoutPlace>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct PageLayout {
     pub id: String,
     pub created_at: String,
@@ -98,7 +115,7 @@ fn page_layout(item: &Value) -> Option<PageLayout> {
     })
 }
 
-fn layout_picture(picture: &Value, texts: &[(String, String)]) -> LayoutPicture {
+fn layout_picture(picture: &Value, texts: &[IndexedText]) -> LayoutPicture {
     let links = picture.get("relationships").and_then(Value::as_array).map(|items| {
         items.iter().take(8).filter_map(|item| layout_link(item, texts)).collect()
     }).unwrap_or_default();
@@ -106,28 +123,55 @@ fn layout_picture(picture: &Value, texts: &[(String, String)]) -> LayoutPicture 
         label: clip(picture.get("label").and_then(Value::as_str).unwrap_or(""), 80),
         anchored: picture.get("layoutStatus").and_then(Value::as_str) == Some("anchored"),
         links,
+        places: layout_places(picture.get("provenance")),
     }
 }
 
-fn layout_link(item: &Value, texts: &[(String, String)]) -> Option<LayoutLink> {
+fn layout_link(item: &Value, texts: &[IndexedText]) -> Option<LayoutLink> {
     let role = clip(item.get("role").and_then(Value::as_str).unwrap_or(""), 40);
     if role.is_empty() {
         return None;
     }
     let resolved = item.get("status").and_then(Value::as_str) == Some("resolved-text");
     let target = item.get("targetRef").and_then(Value::as_str).unwrap_or("");
-    let text = resolved.then(|| texts.iter().find(|(reference, _)| reference == target).map(|(_, text)| text.clone()).unwrap_or_default()).unwrap_or_default();
+    let found = resolved.then(|| texts.iter().find(|text| text.reference == target)).flatten();
+    let text = found.map(|text| text.text.clone()).unwrap_or_default();
+    let places = found.map(|text| text.places.clone()).unwrap_or_default();
     let resolved = resolved && !text.is_empty();
-    Some(LayoutLink { role, text, resolved })
+    Some(LayoutLink { role, text, resolved, places })
 }
 
-fn text_index(value: Option<&Value>) -> Vec<(String, String)> {
+struct IndexedText {
+    reference: String,
+    text: String,
+    places: Vec<LayoutPlace>,
+}
+
+fn text_index(value: Option<&Value>) -> Vec<IndexedText> {
     let Some(items) = value.and_then(Value::as_array) else { return Vec::new() };
     items.iter().take(200).filter_map(|item| {
         let reference = item.get("ref").and_then(Value::as_str)?.to_string();
         let text = clip(item.get("text").and_then(Value::as_str).unwrap_or(""), 400);
-        (!reference.is_empty() && !text.is_empty()).then_some((reference, text))
+        (!reference.is_empty() && !text.is_empty()).then(|| IndexedText { reference, text, places: layout_places(item.get("provenance")) })
     }).collect()
+}
+
+fn layout_places(value: Option<&Value>) -> Vec<LayoutPlace> {
+    value.and_then(Value::as_array).map(|items| items.iter().take(4).filter_map(layout_place).collect()).unwrap_or_default()
+}
+
+fn layout_place(value: &Value) -> Option<LayoutPlace> {
+    let page = value.get("page").and_then(Value::as_u64).and_then(|page| u32::try_from(page).ok()).filter(|page| *page >= 1)?;
+    let unresolved = clip(value.get("unresolvedReason").and_then(Value::as_str).unwrap_or(""), 200);
+    Some(LayoutPlace { page, unresolved, anchor: value.get("anchor").and_then(layout_anchor) })
+}
+
+fn layout_anchor(value: &Value) -> Option<LayoutAnchor> {
+    let document_id = value.get("documentId").and_then(Value::as_str).filter(|id| is_identity(id))?.to_string();
+    let file_digest = value.get("fileDigest").and_then(Value::as_str).filter(|id| is_identity(id))?.to_string();
+    let page = value.get("page").and_then(Value::as_u64).and_then(|page| u32::try_from(page).ok()).filter(|page| *page >= 1)?;
+    let rects = page_regions(value.get("rects"));
+    (!rects.is_empty()).then(|| LayoutAnchor { document_id, file_digest, page, rects })
 }
 
 fn clip(value: &str, limit: usize) -> String {
@@ -159,10 +203,11 @@ mod tests {
                 "pageRange": [28, 28],
                 "ocr": {"resultStatus": "no_text_observed", "completeRecognitionVerified": false},
                 "layout": {
-                    "texts": [{"ref": "#/texts/0", "text": " Figure 1. "}],
+                    "texts": [{"ref": "#/texts/0", "text": " Figure 1. ", "provenance": [{"page": 28, "unresolvedReason": "moved", "anchor": null}]}],
                     "pictures": [{
                         "label": "Figure",
                         "layoutStatus": "anchored",
+                        "provenance": [{"page": 28, "anchor": {"documentId": annotation, "fileDigest": annotation, "page": 28, "rects": [{"x": 0.1, "y": 0.2, "width": 0.3, "height": 0.4}, {"x": 2, "y": 0, "width": 0.1, "height": 0.1}]}}],
                         "relationships": [
                             {"role": "caption", "targetRef": "#/texts/0", "status": "resolved-text"},
                             {"role": "child", "targetRef": "#/texts/9", "status": "unresolved-text-reference"}
@@ -176,6 +221,9 @@ mod tests {
         assert_eq!(layout.page, 28);
         assert!(layout.ocr_empty && layout.ocr_partial);
         assert_eq!(layout.pictures[0].links[0].text, "Figure 1.");
+        assert_eq!(layout.pictures[0].links[0].places[0].unresolved, "moved");
+        assert!(layout.pictures[0].links[0].places[0].anchor.is_none());
+        assert_eq!(layout.pictures[0].places[0].anchor.as_ref().unwrap().rects.len(), 1);
         assert!(!layout.pictures[0].links[1].resolved);
         assert!(!layout.pictures[1].anchored);
         let listed = parse_saved_layouts(json!({"layouts": [record, {"id": "short"}]}).to_string().as_bytes()).unwrap();

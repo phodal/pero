@@ -63,6 +63,7 @@ pub(super) struct ValueDesk {
     layout_busy: bool,
     layout_error: Option<String>,
     layout_ticket: u64,
+    pub(super) layout_mark: Option<super::super::numeric_layout::LayoutAnchor>,
 }
 
 impl ValueDesk {
@@ -99,6 +100,7 @@ impl ValueDesk {
             layout_busy: false,
             layout_error: None,
             layout_ticket: 0,
+            layout_mark: None,
         }
     }
 }
@@ -512,10 +514,29 @@ impl PaperWorkspace {
         use super::super::numeric_layout::PageLayout;
         use pero_theme::{list_row, Chrome, SPACE_8};
         let layout: &PageLayout = self.values.layout_index.and_then(|index| self.values.layouts.get(index))?;
-        let chrome = Chrome::from_app(cx);
         let pictures = layout.pictures.clone();
         let ocr_empty = layout.ocr_empty;
         let ocr_partial = layout.ocr_partial;
+        let mut cards = Vec::new();
+        for (index, picture) in pictures.into_iter().enumerate() {
+            let title = if picture.label.is_empty() { self.t("paper.numeric.layout.picture").to_string() } else { picture.label };
+            let caption = picture.links.iter().find(|link| link.role == "caption" && link.resolved).map(|link| link.text.clone());
+            let mut places = self.layout_place_rows(&picture.places, index * 8, cx);
+            for (link_index, link) in picture.links.iter().enumerate() {
+                places.extend(self.layout_place_rows(&link.places, index * 8 + 1 + link_index, cx));
+            }
+            let chrome = Chrome::from_app(cx);
+            cards.push(div()
+                .flex()
+                .flex_col()
+                .gap(chrome.geo(SPACE_8))
+                .child(list_row(("paper-numeric-layout-picture", index), title, None, None, false, None, chrome))
+                .when(!picture.anchored, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.layout.unresolved"))))
+                .when(caption.is_none(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.layout.no_caption"))))
+                .when_some(caption, |el, caption| el.child(div().whitespace_normal().child(caption)))
+                .children(places));
+        }
+        let chrome = Chrome::from_app(cx);
         Some(div()
             .flex()
             .flex_col()
@@ -523,19 +544,46 @@ impl PaperWorkspace {
             .child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.layout.unverified")))
             .when(ocr_empty, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.layout.ocr_empty"))))
             .when(ocr_partial, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.layout.ocr_partial"))))
-            .children(pictures.into_iter().enumerate().map(|(index, picture)| {
-                let title = if picture.label.is_empty() { self.t("paper.numeric.layout.picture").to_string() } else { picture.label };
-                let caption = picture.links.iter().find(|link| link.role == "caption" && link.resolved).map(|link| link.text.clone());
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(chrome.geo(SPACE_8))
-                    .child(list_row(("paper-numeric-layout-picture", index), title, None, None, false, None, chrome))
-                    .when(!picture.anchored, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.layout.unresolved"))))
-                    .when(caption.is_none(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.layout.no_caption"))))
-                    .when_some(caption, |el, caption| el.child(div().whitespace_normal().child(caption)))
-            }))
+            .children(cards)
             .into_any_element())
+    }
+
+    fn layout_place_rows(&self, places: &[super::super::numeric_layout::LayoutPlace], index: usize, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        use pero_theme::{action_button, ActionKind, Chrome};
+        let mut rows = Vec::new();
+        for (place_index, place) in places.iter().enumerate() {
+            let chrome = Chrome::from_app(cx);
+            let page = self.t("paper.evidence.page").replace("{n}", &place.page.to_string());
+            if let Some(anchor) = place.anchor.clone() {
+                rows.push(div().text_color(chrome.palette.text_muted).child(page).into_any_element());
+                rows.push(action_button(("paper-layout-source", index * 8 + place_index), self.t("paper.numeric.layout.source"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.show_layout_source(anchor.clone(), cx))).into_any_element());
+            } else {
+                let note = if place.unresolved.is_empty() { self.t("paper.numeric.layout.no_anchor").to_string() } else { place.unresolved.clone() };
+                rows.push(div().text_color(chrome.palette.text_muted).child(format!("{page} {note}")).into_any_element());
+            }
+        }
+        rows
+    }
+
+    pub(super) fn show_layout_source(&mut self, anchor: super::super::numeric_layout::LayoutAnchor, cx: &mut Context<Self>) {
+        use super::super::model::ReadingView;
+        let changed = self.reading.as_ref().and_then(|reading| {
+            if reading.tex_preview { return None; }
+            let pdf = reading.pdf.as_ref()?;
+            (pdf.id == anchor.document_id && pdf.file_digest == anchor.file_digest && pdf.pages.iter().any(|page| page.number == anchor.page)).then_some(reading.pdf_page != anchor.page || reading.view != Some(ReadingView::Pdf))
+        });
+        let Some(changed) = changed else { return; };
+        if let Some(reading) = self.reading.as_mut() {
+            reading.pdf_page = anchor.page;
+            reading.view = Some(ReadingView::Pdf);
+            reading.focus_span = None;
+            reading.focus_regions.clear();
+        }
+        self.values.layout_mark = Some(anchor);
+        if changed { self.touch_object(); }
+        self.focus_generation = self.focus_generation.wrapping_add(1);
+        self.remember_place();
+        cx.notify();
     }
 
     fn toggle_layout(&mut self, annotation_id: String, cx: &mut Context<Self>) {

@@ -323,7 +323,13 @@ impl PaperWorkspace {
             self.reading.as_ref().and_then(|reading| reading.pdf.as_ref()).map(|pdf| saved_page_marks(&pdf.notes, page)).unwrap_or_default()
         };
         let draft = self.page_image.draft.filter(|_| !previewing);
-        let citation = if previewing { self.figure_mark(page) } else { self.reading.as_ref().filter(|reading| reading.focus_span.is_some_and(|span| span.0 == page)).map(|reading| reading.focus_regions.clone()).unwrap_or_default() };
+        let mut citation = if previewing { self.figure_mark(page) } else { self.reading.as_ref().filter(|reading| reading.focus_span.is_some_and(|span| span.0 == page)).map(|reading| reading.focus_regions.clone()).unwrap_or_default() };
+        if !previewing {
+            if let Some(mark) = self.values.layout_mark.clone() {
+                let same = self.reading.as_ref().and_then(|reading| reading.pdf.as_ref()).is_some_and(|pdf| pdf.id == mark.document_id && pdf.file_digest == mark.file_digest && mark.page == page);
+                if same { citation.extend(mark.rects); }
+            }
+        }
         let focused = if previewing {
             Vec::new()
         } else {

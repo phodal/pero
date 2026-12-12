@@ -398,7 +398,7 @@ impl PaperWorkspace {
             return;
         };
         self.shelf = open_paper(&self.shelf, &id); pdf_text::keep_shelf(&self.shelf); self.highlight_note = None; self.fisher_busy = false; self.fisher_annotation = None; self.fisher_status = None; self.fisher_error = None; self.reset_fisher_form(); self.reset_pcgym(); self.tex_note = None; self.tex_log = None; self.tex_failed = false; self.copied_figure = None; self.saved_figure = None; self.evidence_choices.clear(); self.evidence_total = 0; self.evidence_note = None; self.figure.clear(); self.queued_ask = false; self.hit_preview = false;
-        self.bundle = None;
+        self.bundle = None; self.values.layout_mark = None;
         if self.reading.is_none() { self.return_compare = self.comparing; self.return_results = !self.comparing && self.tab == WorkspaceTab::Results; }
         if !self.return_results { self.tab = WorkspaceTab::Library; }
         self.comparing = false;
@@ -452,7 +452,7 @@ impl PaperWorkspace {
         self.reading = None; self.records_open = false; self.queued_ask = false; self.return_results = false; self.return_compare = false; self.hit_preview = false; self.touch_object();
         self.record = None;
         self.comparing = false;
-        self.bundle = None;
+        self.bundle = None; self.values.layout_mark = None;
         if tab != WorkspaceTab::Library {
             self.import_open = false;
             self.interrupt_link();
