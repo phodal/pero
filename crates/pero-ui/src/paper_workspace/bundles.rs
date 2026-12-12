@@ -721,7 +721,7 @@ impl PaperWorkspace {
         self.read_source_file(member_id, line, cx);
     }
 
-    fn read_source_file(&mut self, member_id: String, start_line: u32, cx: &mut Context<Self>) {
+    pub(super) fn read_source_file(&mut self, member_id: String, start_line: u32, cx: &mut Context<Self>) {
         let Some(open) = self.bundle.as_ref() else { return };
         if open.files_busy { return; }
         let Some(resource_id) = open.open_files.clone() else { return };
@@ -851,27 +851,14 @@ impl PaperWorkspace {
     fn source_page(&self, page: &SourcePage, structures: &[SourceStructure], busy: bool, cx: &mut Context<Self>) -> AnyElement {
         let member_id = page.member_id.clone();
         let structure_rows: Vec<AnyElement> = structures.iter().enumerate().map(|(index, structure)| self.source_structure_row(index, &member_id, structure, busy, cx)).collect();
+        let window = self.source_window(page, busy, cx);
         let chrome = Chrome::from_app(cx);
-        let next = page.next_line;
-        let member_id = page.member_id.clone();
         div()
             .flex()
             .flex_col()
             .gap(chrome.geo(SPACE_8))
             .child(self.t("paper.texfile.lines").replace("{start}", &page.start_line.to_string()).replace("{end}", &page.end_line.to_string()).replace("{total}", &page.total_lines.to_string()))
-            .child(div().whitespace_normal().child(page.content.clone()))
-            .when_some(next, |el, next| {
-                el.child(
-                    action_button("paper-texfile-next", self.t("paper.texfile.next"), pero_theme::ActionKind::Ghost, chrome, cx)
-                        .disabled(busy)
-                        .on_click(cx.listener(move |this, _, _, cx| this.read_source_file(member_id.clone(), next, cx))),
-                )
-            })
-            .when(self.compiled_jump() && page.start_line >= 1, |el| {
-                let member_id = page.member_id.clone();
-                let line = page.start_line;
-                el.child(action_button("paper-tex-open-compiled", self.t("paper.tex.open_compiled"), pero_theme::ActionKind::Ghost, chrome, cx).disabled(busy || self.tex_busy).on_click(cx.listener(move |this, _, _, cx| this.locate_compiled_line(member_id.clone(), line, cx))))
-            })
+            .children(window)
             .when(!structure_rows.is_empty(), |el| {
                 el.child(div().text_size(chrome.text(pero_theme::TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(self.t("paper.texfile.structure_note"))).children(structure_rows)
             })
@@ -922,11 +909,11 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
-    fn compiled_jump(&self) -> bool {
+    pub(super) fn compiled_jump(&self) -> bool {
         self.tex_nav.as_ref().is_some_and(|nav| self.bundle.as_ref().is_some_and(|bundle| bundle.id == nav.bundle_id) && tex_locate_path(&nav.preview_id).is_some())
     }
 
-    fn locate_compiled_line(&mut self, member_id: String, line: u32, cx: &mut Context<Self>) {
+    pub(super) fn locate_compiled_line(&mut self, member_id: String, line: u32, cx: &mut Context<Self>) {
         if self.tex_busy { return; }
         let Some(nav) = self.tex_nav.clone() else { return; };
         if self.bundle.as_ref().is_none_or(|bundle| bundle.id != nav.bundle_id) { return; }

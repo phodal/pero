@@ -1454,6 +1454,8 @@
   "paper.texfile.pdf_sha": "PDF",
   "paper.texfile.preview_image": "Preview image",
   "paper.texfile.preview_sha": "Preview",
+  "paper.texfile.preview_line": "Show typeset position of line {line}",
+  "paper.texfile.start": "Start of file",
   "paper.texfile.loading": "Reading saved source…",
   "paper.texfile.next": "Continue source",
   "paper.texfile.preview": "Validated preview. This is not the original file.",

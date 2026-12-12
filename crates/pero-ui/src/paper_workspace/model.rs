@@ -2316,6 +2316,20 @@ pub(crate) fn parse_source_files(bytes: &[u8]) -> Result<SourceListing, String> 
     Ok(SourceListing { files, limitations, archive })
 }
 
+pub(crate) fn source_window_lines(content: &str, start: u32) -> Vec<(u32, String)> {
+    if start == 0 || content.is_empty() {
+        return Vec::new();
+    }
+    let mut parts: Vec<&str> = content.split('\n').map(|line| line.trim_end_matches('\r')).collect();
+    if parts.last().is_some_and(|line| line.is_empty()) {
+        parts.pop();
+    }
+    parts.into_iter().take(80).enumerate().filter_map(|(index, line)| {
+        let number = start.checked_add(u32::try_from(index).ok()?)?;
+        Some((number, line.to_string()))
+    }).collect()
+}
+
 pub(crate) fn source_pixel_size(width: Option<u32>, height: Option<u32>) -> Option<String> {
     match (width, height) {
         (Some(width), Some(height)) if width > 0 && height > 0 => Some(format!("{width} × {height} px")),
@@ -5239,6 +5253,9 @@ mod tests {
         assert_eq!(files[1].path, "fig.png");
         let page = parse_source_page(json!({"memberId": source_id, "memberPath": "main.tex", "startLine": 1, "endLine": 20, "totalLines": 40, "content": "\\section{A}", "nextLine": 21}).to_string().as_bytes()).unwrap();
         assert_eq!(page.next_line, Some(21));
+        assert_eq!(source_window_lines("a\nb\n", 12), vec![(12, "a".to_string()), (13, "b".to_string())]);
+        assert!(source_window_lines("", 1).is_empty());
+        assert!(source_window_lines("a", 0).is_empty());
         assert_eq!(page.content, "\\section{A}");
         assert!(source_list_request(&id, &source_id).is_some());
         assert!(source_read_request(&id, &source_id, &source_id, 0).is_none());

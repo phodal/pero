@@ -1,5 +1,5 @@
 //! Saved TeX source files and an already compiled preview.
-use super::super::model::{highlight_locate_request, is_identity, parse_highlight_regions, parse_tex, parse_tex_job, parse_tex_location, pdf_download_request, saved_pdf_version, source_pixel_size, tex_compile_request, tex_job_path, tex_locate_path, tex_path, tex_point_request, ReadingView, SourceFile, SourceFileKind, TexJobStatus, TexOverview};
+use super::super::model::{highlight_locate_request, is_identity, parse_highlight_regions, parse_tex, parse_tex_job, parse_tex_location, pdf_download_request, saved_pdf_version, source_pixel_size, source_window_lines, tex_compile_request, tex_job_path, tex_locate_path, tex_path, tex_point_request, ReadingView, SourceFile, SourceFileKind, SourcePage, TexJobStatus, TexOverview};
 
 #[derive(Clone)]
 pub(super) struct TexNav {
@@ -281,6 +281,49 @@ impl PaperWorkspace {
                 cx.notify();
             });
         }).detach();
+    }
+
+    pub(super) fn source_window(&self, page: &SourcePage, busy: bool, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let chrome = Chrome::from_app(cx);
+        let mut rows = Vec::new();
+        if self.compiled_jump() {
+            for (number, text) in source_window_lines(&page.content, page.start_line) {
+                let member_id = page.member_id.clone();
+                let label = self.t("paper.texfile.preview_line").replace("{line}", &number.to_string());
+                rows.push(
+                    div()
+                        .flex()
+                        .gap(chrome.geo(SPACE_8))
+                        .child(
+                            action_button(("paper-tex-line", number as usize), number.to_string(), ActionKind::Ghost, chrome, cx)
+                                .tooltip(label)
+                                .disabled(busy || self.tex_busy)
+                                .on_click(cx.listener(move |this, _, _, cx| this.locate_compiled_line(member_id.clone(), number, cx))),
+                        )
+                        .child(div().whitespace_normal().child(text))
+                        .into_any_element(),
+                );
+            }
+        } else {
+            rows.push(div().whitespace_normal().child(page.content.clone()).into_any_element());
+        }
+        let member_id = page.member_id.clone();
+        rows.push(
+            action_button("paper-texfile-start", self.t("paper.texfile.start"), ActionKind::Ghost, chrome, cx)
+                .disabled(busy || page.start_line <= 1)
+                .on_click(cx.listener(move |this, _, _, cx| this.read_source_file(member_id.clone(), 1, cx)))
+                .into_any_element(),
+        );
+        if let Some(next) = page.next_line {
+            let member_id = page.member_id.clone();
+            rows.push(
+                action_button("paper-texfile-next", self.t("paper.texfile.next"), ActionKind::Ghost, chrome, cx)
+                    .disabled(busy)
+                    .on_click(cx.listener(move |this, _, _, cx| this.read_source_file(member_id.clone(), next, cx)))
+                    .into_any_element(),
+            );
+        }
+        rows
     }
 
     pub(super) fn source_file_identity(&self, file: &SourceFile, archive: &str, cx: &mut Context<Self>) -> Vec<AnyElement> {
