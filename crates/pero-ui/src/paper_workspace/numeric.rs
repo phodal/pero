@@ -963,9 +963,6 @@ impl PaperWorkspace {
             rows.push(self.runtime_muted(self.t("paper.numeric.region").to_string(), cx));
             rows.push(div().whitespace_normal().child(item.region_text.clone()).into_any_element());
         }
-        if !item.ocr_status.is_empty() || !item.ocr_text.is_empty() {
-            rows.push(self.runtime_muted(self.t("paper.numeric.ocr_note").to_string(), cx));
-        }
         if !item.ocr_status.is_empty() {
             rows.push(self.runtime_muted(format!("{}: {}", self.t("paper.numeric.ocr_method"), item.ocr_status), cx));
         }

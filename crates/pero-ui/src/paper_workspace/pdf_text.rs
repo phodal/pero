@@ -557,6 +557,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
             .gap(chrome.geo(SPACE_8))
             .when(busy, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t(progress))))
             .when_some(prepare, |el, prepare| el.child(prepare))
+            .child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.ocr_note").to_string()))
             .when_some(id, |el, id| {
                 el.child(action_button(SharedString::from(format!("paper-numeric-extract-{id}")), self.t("paper.numeric.extract"), ActionKind::Ghost, chrome, cx).disabled(busy).on_click(cx.listener(move |this, _, _, cx| this.extract_numeric(id.clone(), cx))))
             })
