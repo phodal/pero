@@ -2,7 +2,7 @@
 use super::super::model::{bundle_path, parse_bundle, parse_pdf_download, parse_source_download, parse_source_comparison, parse_source_files, parse_source_image, parse_source_page, parse_tex_location, source_image_request, pdf_action, pdf_can_open, pdf_download_request, pdf_download_targets, pdf_status_key, source_action, source_can_browse, source_compare_request, source_download_request, source_download_targets, source_file_kind_key, source_file_readable, source_list_request, source_read_request, source_status_key, tex_line_request, tex_locate_path, BundleDetail, BundleResource, PaperRow, PdfAction, PdfDownload, PdfJobStatus, SourceComparison, SourceDownload, SourceFile, SourceFileKind, SourceJobStatus, SourcePage, SourceStructure};
 use super::PaperWorkspace;
 use gpui_kit::{component::Disableable, prelude::*, *};
-use pero_theme::{Chrome, SPACE_8, SPACE_12, SPACE_16, action_button, empty_state, feedback, feedback_actions, list_row, list_surface};
+use pero_theme::{ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, action_button, empty_state, feedback, feedback_actions, list_row, list_surface};
 
 #[derive(Clone)]
 pub(super) struct OpenBundle {
@@ -19,6 +19,7 @@ pub(super) struct OpenBundle {
     pub(super) assets_error: Option<String>,
     pub(super) assets_busy: bool,
     open_files: Option<String>,
+    pub(super) details: Vec<String>,
     files: Vec<SourceFile>,
     file_page: Option<SourcePage>,
     preview: Option<Vec<u8>>,
@@ -98,7 +99,7 @@ impl PaperWorkspace {
         self.record = None;
         self.comparing = false;
         self.import_open = false;
-        self.bundle = Some(OpenBundle { id, generation, detail: None, error: None, downloads: Vec::new(), downloads_error: None, downloads_busy: false, sources: Vec::new(), sources_error: None, assets: Vec::new(), assets_error: None, assets_busy: false, open_files: None, files: Vec::new(), file_page: None, preview: None, comparison: None, compared_pdf: None, files_error: None, files_busy: false });
+        self.bundle = Some(OpenBundle { id, generation, detail: None, error: None, downloads: Vec::new(), downloads_error: None, downloads_busy: false, sources: Vec::new(), sources_error: None, assets: Vec::new(), assets_error: None, assets_busy: false, open_files: None, details: Vec::new(), files: Vec::new(), file_page: None, preview: None, comparison: None, compared_pdf: None, files_error: None, files_busy: false });
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx
@@ -214,8 +215,11 @@ impl PaperWorkspace {
     }
 
     fn bundle_resource(&self, index: usize, resource: &BundleResource, cx: &mut Context<Self>) -> AnyElement {
+        let open = self.bundle.as_ref().is_some_and(|bundle| bundle.details.iter().any(|id| id == &resource.id));
+        let details = open.then(|| self.resource_facts(index, &resource.fact, cx));
         let chrome = Chrome::from_app(cx);
         let paper_id = resource.paper_id.clone();
+        let resource_id = resource.id.clone();
         let linked = !paper_id.is_empty();
         let url = resource.url.clone();
         div()
@@ -229,6 +233,13 @@ impl PaperWorkspace {
             .children(resource.unresolved.iter().enumerate().map(|(warning_index, warning)| {
                 feedback(("paper-bundle-warning", index * 4 + warning_index), warning.clone(), "", pero_theme::FeedbackKind::Warning, chrome)
             }))
+            .child(
+                action_button(("paper-resource-details", index), self.t("paper.resource.details"), if open { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx).on_click(cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.toggle_resource_details(resource_id.clone(), true, cx);
+                })),
+            )
+            .when_some(details, |row, details| row.child(details))
             .into_any_element()
     }
 

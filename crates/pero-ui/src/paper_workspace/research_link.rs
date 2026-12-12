@@ -30,6 +30,7 @@ pub(super) struct LinkDesk {
     saved: Vec<SavedInspection>,
     listing: bool,
     confirmed: bool,
+    pub(super) details: Vec<String>,
 }
 
 impl LinkDesk {
@@ -49,6 +50,7 @@ impl LinkDesk {
             saved: Vec::new(),
             listing: false,
             confirmed: false,
+            details: Vec::new(),
         }
     }
 }
@@ -410,7 +412,10 @@ impl PaperWorkspace {
     }
 
     fn link_group(&self, index: usize, resources: &[ImportResource], group: &ImportGroup, saving: bool, cx: &mut Context<Self>) -> AnyElement {
+        let open = self.link.details.iter().any(|id| id == &group.primary_id);
+        let details = resources.iter().find(|resource| resource.id == group.primary_id).filter(|_| open).map(|resource| self.resource_facts(index, &resource.fact, cx));
         let chrome = Chrome::from_app(cx);
+        let detail_id = group.primary_id.clone();
         let Some(primary) = resources.iter().find(|resource| resource.id == group.primary_id) else {
             return div().into_any_element();
         };
@@ -484,6 +489,15 @@ impl PaperWorkspace {
                         this.toggle_link_file(file_id.clone(), cx);
                     }))
             }))
+            .child(
+                action_button(("paper-link-details", index), self.t("paper.resource.details"), if open { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx)
+                    .self_start()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.toggle_resource_details(detail_id.clone(), false, cx);
+                    })),
+            )
+            .when_some(details, |row, details| row.child(details))
             .into_any_element()
     }
 

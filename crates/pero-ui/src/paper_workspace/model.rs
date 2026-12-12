@@ -112,6 +112,30 @@ pub(crate) struct BundleResource {
     pub revision: String,
     pub unresolved: Vec<String>,
     pub assets: Vec<BundleAsset>,
+    pub fact: ResourceFact,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ResourceEvidence {
+    pub url: String,
+    pub label: String,
+    pub href: String,
+    pub position: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ResourceFact {
+    pub identity: String,
+    pub revision: String,
+    pub original_url: String,
+    pub observed_at: String,
+    pub license: String,
+    pub size: Option<u64>,
+    pub relation: &'static str,
+    pub confidence: &'static str,
+    pub authors: Vec<String>,
+    pub evidence: Vec<ResourceEvidence>,
+    pub excerpt: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2404,7 +2428,92 @@ fn bundle_resource(value: &Value) -> Option<BundleResource> {
         revision: revision.to_string(),
         unresolved,
         assets: value.get("assets").and_then(Value::as_array).map(|items| items.iter().filter_map(bundle_asset).take(20).collect()).unwrap_or_default(),
+        fact: resource_fact(value),
     })
+}
+
+fn resource_fact(value: &Value) -> ResourceFact {
+    let text = |key: &str, limit: usize| {
+        value
+            .get(key)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|text| !text.is_empty() && text.chars().count() <= limit && !text.chars().any(char::is_control))
+            .unwrap_or("")
+            .to_string()
+    };
+    let authors = value
+        .get("authors")
+        .and_then(Value::as_array)
+        .map(|items| items.iter().filter_map(|item| item.as_str().map(str::trim).filter(|name| !name.is_empty() && name.chars().count() <= 200)).take(8).map(str::to_string).collect())
+        .unwrap_or_default();
+    let evidence = value
+        .get("evidence")
+        .and_then(Value::as_array)
+        .map(|items| items.iter().filter_map(resource_evidence).take(8).collect())
+        .unwrap_or_default();
+    let excerpt = text("excerpt", 2000);
+    let revision = value.get("revision").and_then(Value::as_str).map(str::trim).filter(|revision| !revision.is_empty() && revision.len() <= 80 && !revision.chars().any(char::is_whitespace)).unwrap_or("");
+    ResourceFact {
+        identity: text("identity", 200),
+        revision: revision.to_string(),
+        original_url: https_url(value.get("originalUrl")),
+        observed_at: text("observedAt", 40),
+        license: text("license", 80),
+        size: value.get("size").and_then(Value::as_u64),
+        relation: resource_relation(value.get("relation").and_then(Value::as_str).unwrap_or("")),
+        confidence: resource_confidence(value.get("confidence").and_then(Value::as_str).unwrap_or("")),
+        authors,
+        evidence,
+        excerpt,
+    }
+}
+
+fn resource_evidence(value: &Value) -> Option<ResourceEvidence> {
+    let url = https_url(value.get("url"));
+    let href = https_url(value.get("href"));
+    let label = value.get("label").and_then(Value::as_str).map(str::trim).filter(|label| !label.is_empty() && label.chars().count() <= 120).unwrap_or("").to_string();
+    if url.is_empty() && href.is_empty() && label.is_empty() {
+        return None;
+    }
+    let position = value.get("position").and_then(Value::as_u64).and_then(|position| u32::try_from(position).ok());
+    Some(ResourceEvidence { url, label, href, position })
+}
+
+fn resource_relation(value: &str) -> &'static str {
+    match value {
+        "links_to" => "paper.resource.links_to",
+        "implements" => "paper.resource.implements",
+        "cites" => "paper.resource.cites",
+        "releases" => "paper.resource.releases",
+        "evaluated_on" => "paper.resource.evaluated",
+        _ => "",
+    }
+}
+
+fn resource_confidence(value: &str) -> &'static str {
+    match value {
+        "explicit" => "paper.resource.explicit",
+        "metadata" => "paper.resource.metadata",
+        "unresolved" => "paper.resource.unconfirmed",
+        _ => "",
+    }
+}
+
+pub(crate) fn asset_size(size: u64) -> String {
+    if size < 1024 {
+        return format!("{size} B");
+    }
+    let (unit, label) = if size >= 1024 * 1024 * 1024 {
+        (1024 * 1024 * 1024, "GiB")
+    } else if size >= 1024 * 1024 {
+        (1024 * 1024, "MiB")
+    } else {
+        (1024, "KiB")
+    };
+    let whole = size / unit;
+    let tenth = (size % unit) * 10 / unit;
+    if tenth == 0 { format!("{whole} {label}") } else { format!("{whole}.{tenth} {label}") }
 }
 
 fn bundle_asset(value: &Value) -> Option<BundleAsset> {
@@ -3341,6 +3450,7 @@ pub(crate) struct ImportResource {
     pub html: bool,
     pub source_download: bool,
     pub assets: Vec<ImportAsset>,
+    pub fact: ResourceFact,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -3505,6 +3615,7 @@ fn import_resource(value: &Value) -> Option<ImportResource> {
         html: html_offer(kind, work, revision),
         source_download: kind == "source_archive" && !url_path_zip(url) && (work.is_empty() || !revision.is_empty()),
         assets: import_assets(value),
+        fact: resource_fact(value),
     })
 }
 
@@ -4864,7 +4975,7 @@ mod tests {
             "favorites": [{"id": id, "batchId": id, "seedId": id, "paper": {"id": "W12", "title": "Kept", "abstract": "A method", "url": "https://example.invalid/kept"}}, {"id": bare, "batchId": id, "paper": {"id": "W13", "title": "Bare", "abstract": " ", "url": "http://example.invalid/bare"}}, {"id": "short", "paper": {"id": "W1", "title": "Dropped"}}],
             "intents": [{"id": id, "question": "Which conditions matter?", "paperIds": [id, "short", id]}, {"id": "short", "question": "Dropped"}],
             "bundles": [{"id": id, "title": "Attention resources", "seedUrl": "http://example.invalid/drop", "resources": [
-                {"id": id, "title": "Paper", "kind": "paper", "url": "https://arxiv.org/pdf/1", "paperId": id, "revision": "v1", "unresolved": ["Check the version"]},
+                {"id": id, "title": "Paper", "kind": "paper", "url": "https://arxiv.org/pdf/1", "paperId": id, "revision": "v1", "identity": "arxiv:1", "originalUrl": "https://arxiv.org/abs/1", "observedAt": "2026-12-12T00:00:00Z", "license": "MIT", "size": 1536, "relation": "cites", "confidence": "explicit", "authors": ["Ada"], "excerpt": "A method", "evidence": [{"url": "https://example.invalid/e", "label": "PDF", "position": 2, "href": "http://example.invalid/drop"}], "unresolved": ["Check the version"]},
                 {"id": "short", "title": "Dropped", "kind": "paper"},
                 {"id": id, "title": "Notes", "kind": "other", "url": "not a url"},
                 {"id": format!("{id}"), "title": "File", "kind": "pdf_candidate", "url": "https://arxiv.org/pdf/1.pdf"},
@@ -4935,6 +5046,22 @@ mod tests {
         assert_eq!(opened.resources[0].kind_key, "paper.bundle.paper");
         assert_eq!(opened.resources[0].paper_id, id);
         assert_eq!(opened.resources[0].revision, "v1");
+        assert_eq!(opened.resources[0].fact.identity, "arxiv:1");
+        assert_eq!(opened.resources[0].fact.original_url, "https://arxiv.org/abs/1");
+        assert_eq!(opened.resources[0].fact.observed_at, "2026-12-12T00:00:00Z");
+        assert_eq!(opened.resources[0].fact.license, "MIT");
+        assert_eq!(opened.resources[0].fact.size, Some(1536));
+        assert_eq!(asset_size(1536), "1.5 KiB");
+        assert_eq!(asset_size(12), "12 B");
+        assert_eq!(asset_size(1024), "1 KiB");
+        assert_eq!(opened.resources[0].fact.relation, "paper.resource.cites");
+        assert_eq!(opened.resources[0].fact.confidence, "paper.resource.explicit");
+        assert_eq!(opened.resources[0].fact.authors, vec!["Ada".to_string()]);
+        assert_eq!(opened.resources[0].fact.excerpt, "A method");
+        assert_eq!(opened.resources[0].fact.evidence[0].label, "PDF");
+        assert_eq!(opened.resources[0].fact.evidence[0].position, Some(2));
+        assert!(opened.resources[0].fact.evidence[0].href.is_empty());
+        assert!(opened.resources[1].fact.identity.is_empty());
         assert_eq!(opened.resources[1].kind_key, "");
         assert_eq!(opened.resources[1].url, "");
         assert_eq!(pdf_download_targets(&opened), vec![id.clone()]);

@@ -20,6 +20,8 @@ mod programs;
 mod tex;
 #[path = "bundles.rs"]
 mod bundles;
+#[path = "resource_fact.rs"]
+mod resource_fact;
 #[path = "source_report_view.rs"]
 mod source_report_view;
 #[path = "assets.rs"]
