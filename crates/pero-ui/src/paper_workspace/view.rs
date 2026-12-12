@@ -36,6 +36,8 @@ mod download;
 mod library_list;
 #[path = "search_hits.rs"]
 mod search_hits;
+#[path = "saved_text.rs"]
+mod saved_text;
 #[path = "results.rs"] mod results; #[path = "records.rs"] mod records; #[path = "watch.rs"] mod watch; #[path = "data_links.rs"] mod data_links; #[path = "figure_place.rs"] mod figure_place; #[path = "report_cite.rs"] mod report_cite; #[path = "program_budget.rs"] mod program_budget; #[path = "program_claim.rs"] mod program_claim; #[path = "program_usage.rs"] mod program_usage; #[path = "original_page.rs"] mod original_page; #[path = "reading_view.rs"] mod reading_view;
 #[derive(Clone, Copy)]
 enum RecordKind { Keep, Report, Study }
@@ -69,7 +71,7 @@ struct OpenPaper {
     pdf_zoom: u16,
     pdf_checked: bool,
     tex: Option<super::model::TexOverview>,
-    tex_preview: bool, view: Option<super::model::ReadingView>, section: Option<usize>, figures: Vec<(String, Vec<u8>)>, figure_generation: u64, focus_quote: Option<String>, focus_span: Option<(u32, usize, usize)>, focus_regions: Vec<super::model::PdfRegion>, numeric_id: Option<String>, numeric: Option<super::model::NumericSnapshot>, numeric_note: Option<String>, numeric_busy: bool, numeric_extracting: bool, numeric_freezing: bool, numeric_reporting: bool, numeric_report: Option<super::model::NumericReport>,
+    tex_preview: bool, view: Option<super::model::ReadingView>, section: Option<usize>, authors_open: bool, raw_text: bool, figures: Vec<(String, Vec<u8>)>, figure_generation: u64, focus_quote: Option<String>, focus_span: Option<(u32, usize, usize)>, focus_regions: Vec<super::model::PdfRegion>, numeric_id: Option<String>, numeric: Option<super::model::NumericSnapshot>, numeric_note: Option<String>, numeric_busy: bool, numeric_extracting: bool, numeric_freezing: bool, numeric_reporting: bool, numeric_report: Option<super::model::NumericReport>,
 }
 
 pub(crate) struct PaperWorkspace {
@@ -366,7 +368,7 @@ impl PaperWorkspace {
         let generation = self.read_generation;
         self.import_open = false;
         self.record = None;
-        self.reading = Some(OpenPaper { id: id.clone(), generation, record: None, error: None, passage: None, pdf: None, pdf_page: 1, pdf_zoom: super::pdf_page::PAGE_FIT, pdf_checked: false, tex: None, tex_preview: false, view: None, section: None, figures: Vec::new(), figure_generation: 0, focus_quote: None, focus_span: None, focus_regions: Vec::new(), numeric_id: None, numeric: None, numeric_note: None, numeric_busy: false, numeric_extracting: false, numeric_freezing: false, numeric_reporting: false, numeric_report: None });
+        self.reading = Some(OpenPaper { id: id.clone(), generation, record: None, error: None, passage: None, pdf: None, pdf_page: 1, pdf_zoom: super::pdf_page::PAGE_FIT, pdf_checked: false, tex: None, tex_preview: false, view: None, section: None, authors_open: false, raw_text: false, figures: Vec::new(), figure_generation: 0, focus_quote: None, focus_span: None, focus_regions: Vec::new(), numeric_id: None, numeric: None, numeric_note: None, numeric_busy: false, numeric_extracting: false, numeric_freezing: false, numeric_reporting: false, numeric_report: None });
         self.load_pdf(id.clone(), generation, cx);
         self.load_html(id.clone(), generation, cx);
         self.load_tex(id.clone(), generation, cx); if !self.revisions.loaded { self.load_revisions(cx); }

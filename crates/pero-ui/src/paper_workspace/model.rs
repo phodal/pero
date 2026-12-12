@@ -48,6 +48,7 @@ pub(crate) struct PaperRecord {
     pub full_text_url: String,
     pub metadata_url: String,
     pub content_digest: String,
+    pub limitation: String,
     pub has_saved_text: bool,
     pub has_cached_pdf: bool,
     pub has_searchable_pdf: bool,
@@ -423,6 +424,15 @@ pub(crate) fn author_line(authors: &[String]) -> String {
     if authors.len() > 4 {
         line.push_str(" et al.");
     }
+    line
+}
+
+pub(crate) fn shown_authors(authors: &[String], expanded: bool) -> String {
+    if expanded || authors.len() <= 2 {
+        return authors.join(", ");
+    }
+    let mut line = authors.iter().take(2).cloned().collect::<Vec<_>>().join(", ");
+    line.push_str(" et al.");
     line
 }
 
@@ -3382,6 +3392,7 @@ fn paper_from_value(value: &Value) -> Option<PaperRecord> {
         full_text_url: https_url(value.get("fullTextUrl")),
         metadata_url: https_url(value.get("metadataUrl")),
         content_digest: value.get("contentDigest").and_then(Value::as_str).filter(|digest| is_identity(digest)).unwrap_or("").to_string(),
+        limitation: value.get("limitation").and_then(Value::as_str).unwrap_or("").trim().chars().take(2000).collect(),
         has_saved_text: value.get("hasSavedText").and_then(Value::as_bool).unwrap_or(false),
         has_cached_pdf: value.get("hasCachedPdf").and_then(Value::as_bool).unwrap_or(false),
         has_searchable_pdf: value.get("hasSearchablePdf").and_then(Value::as_bool).unwrap_or(false),
@@ -4403,6 +4414,7 @@ mod tests {
             full_text_url: String::new(),
             metadata_url: String::new(),
             content_digest: String::new(),
+            limitation: String::new(),
             has_saved_text: false,
             has_cached_pdf: false,
             has_searchable_pdf: false,
@@ -4513,6 +4525,15 @@ mod tests {
         assert!(open_link(&library.papers[0].url));
         assert!(!open_link("http://example.invalid/a"));
         assert_eq!(library.papers[0].content_digest, id);
+        assert!(library.papers[0].limitation.is_empty());
+        let limited = parse_paper(json!({"id": id, "title": "Attention", "source": "alphaxiv", "limitation": format!("  {}", "x".repeat(2001))}).to_string().as_bytes()).unwrap();
+        assert_eq!(limited.limitation.chars().count(), 2000);
+        assert!(limited.limitation.chars().all(|character| character == 'x'));
+        let blank = parse_paper(json!({"id": id, "title": "Attention", "source": "alphaxiv", "limitation": "   "}).to_string().as_bytes()).unwrap();
+        assert!(blank.limitation.is_empty());
+        assert_eq!(shown_authors(&library.papers[0].authors, false), "A, B et al.");
+        assert_eq!(shown_authors(&library.papers[0].authors, true), "A, B, C, D, E");
+        assert_eq!(shown_authors(&["Ada".into(), "Lin".into()], false), "Ada, Lin");
         assert!(!needs_full_text(&library.papers[0]));
         let mut abstract_paper = paper('b', "Abs", "2026-01-01T00:00:00Z");
         abstract_paper.source = "alphaxiv".into();

@@ -157,6 +157,7 @@ mod tests {
             full_text_url: String::new(),
             metadata_url: String::new(),
             content_digest: String::new(),
+            limitation: String::new(),
             has_saved_text: false,
             has_cached_pdf: false,
             has_searchable_pdf: false,

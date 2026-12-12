@@ -613,10 +613,13 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
             display
         };
         let ask = self.ask_control(cx);
+        let facts = self.saved_text_facts(cx);
+        let raw = self.saved_raw_text(content, cx);
         let chrome = Chrome::from_app(cx);
         div()
             .when_some(bar, |el, bar| el.child(bar))
             .child(ask)
+            .child(facts)
             .flex()
             .flex_col()
             .gap(chrome.geo(SPACE_12))
@@ -635,6 +638,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
                         prose(&shown, chrome).into_any_element()
                     })
             })
+            .when_some(raw, |el, raw| el.child(raw))
             .when_some(html, |el, html| el.child(html))
             .into_any_element()
     }
@@ -669,7 +673,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
             .into_any_element()
     }
 
-    fn fetch_full_text(&mut self, source: String, source_id: String, cx: &mut Context<Self>) {
+    pub(super) fn fetch_full_text(&mut self, source: String, source_id: String, cx: &mut Context<Self>) {
         if self.fetching_full {
             return;
         }
