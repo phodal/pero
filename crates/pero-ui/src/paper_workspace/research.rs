@@ -1,0 +1,726 @@
+//! Saved report and study reading.
+use super::super::model::{annotation_image_path, evidence_request, follow_up_message, follow_up_selection, matrix_add_request, matrix_missing_request, matrix_quote_request, matrix_value_request, parse_evidence_place, EvidencePlace, EvidenceContext, parse_matrix, parse_png, parse_report, parse_report_export, parse_report_matrix_state, parse_study, report_export_path, report_matrix_path, report_path, study_continuation, study_path, CompareDraft, ReportCellStatus, ReportCitation, ReportMatrix, ReportRevision, ReportView, ReportExperiment, ExperimentStatus, StudyFinding, StudyView};
+use gpui_kit::component::{Disableable, Sizable};
+use super::{PaperWorkspace, RecordKind};
+use gpui_kit::{component::input::InputState, prelude::*, *};
+use pero_theme::{ActionKind, Chrome, READER_MAX_WIDTH, SPACE_8, SPACE_12, SPACE_16, SPACE_24, TYPE_BODY, TYPE_HEADING, action_button, empty_state, feedback, feedback_actions, list_row, list_surface};
+
+pub(super) struct MatrixDesk {
+    pub cells: Vec<super::super::model::MatrixCell>,
+    pub error: Option<String>,
+    pub loaded: bool,
+    busy: bool,
+    pub adding: bool,
+    pub column: Entity<InputState>,
+    figures: Vec<(String, Vec<u8>)>,
+    figure_generation: u64,
+}
+
+impl MatrixDesk {
+    pub(super) fn open(window: &mut Window, cx: &mut Context<PaperWorkspace>) -> Self {
+        Self { cells: Vec::new(), error: None, loaded: false, busy: false, adding: false, column: cx.new(|cx| InputState::new(window, cx)), figures: Vec::new(), figure_generation: 0 }
+    }
+}
+
+#[derive(Clone)]
+pub(super) struct OpenRecord {
+    pub title: String,
+    pub generation: u64,
+    pub error: Option<String>,
+    pub report: Option<ReportView>,
+    pub study: Option<StudyView>,
+    pub question: Option<super::super::model::ResearchQuestion>,
+    pub export_note: Option<String>,
+    pub corrected: Option<ReportMatrix>,
+    pub revisions: Vec<ReportRevision>,
+}
+
+impl PaperWorkspace {
+    pub(super) fn results_body(&self, cx: &mut Context<Self>) -> AnyElement {
+        div()
+            .id("paper-results")
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .child(self.matrix_body(cx))
+            .when(!self.library.questions.is_empty(), |el| el.child(self.question_list(cx)))
+            .child(self.named_body("paper-reports", &self.library.reports, "paper.results.empty", false, super::RecordKind::Report, cx))
+            .child(self.named_body("paper-studies", &self.library.studies, "paper.studies.empty", false, super::RecordKind::Study, cx))
+            .into_any_element()
+    }
+
+    pub(super) fn add_to_matrix(&mut self, annotation_id: String, cx: &mut Context<Self>) {
+        if self.matrix.adding { return; }
+        let typed = self.matrix.column.read(cx).value().trim().to_string();
+        let column = if typed.is_empty() { self.t("paper.matrix.column").to_string() } else { typed };
+        let Some(body) = matrix_add_request(&annotation_id, &column) else {
+            self.matrix.error = Some(self.t("paper.matrix.column_invalid").to_string());
+            cx.notify();
+            return;
+        };
+        self.matrix.adding = true;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let saved = cx.background_executor().spawn(async move { apps.app_api("paper-agent", "POST", "/api/matrix", body).map_err(|error| error.to_string()) }).await;
+            let _ = this.update(cx, |this, cx| {
+                this.matrix.adding = false;
+                match saved {
+                    Ok(_) => { this.matrix.loaded = false; this.matrix.error = None; this.load_matrix(cx); }
+                    Err(error) => this.matrix.error = Some(error),
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    pub(super) fn load_matrix(&mut self, cx: &mut Context<Self>) {
+        if self.matrix.busy { return; }
+        self.matrix.busy = true;
+        self.matrix.error = None;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "GET", "/api/matrix", Vec::new()).map_err(|error| error.to_string())?;
+                parse_matrix(&bytes)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                this.matrix.busy = false;
+                this.matrix.loaded = true;
+                match loaded {
+                    Ok(cells) => {
+                        let figures: Vec<String> = cells.iter().filter(|cell| cell.kind == "figure").map(|cell| cell.annotation_id.clone()).filter(|id| annotation_image_path(id).is_some()).collect();
+                        this.matrix.figures.retain(|(id, _)| figures.iter().any(|kept| kept == id));
+                        let missing: Vec<String> = figures.iter().filter(|id| !this.matrix.figures.iter().any(|(saved, _)| saved == *id)).cloned().collect();
+                        this.matrix.cells = cells;
+                        this.matrix.error = None;
+                        this.matrix.figure_generation += 1;
+                        let generation = this.matrix.figure_generation;
+                        for id in missing { this.load_figure(id, generation, cx); }
+                    }
+                    Err(error) => this.matrix.error = Some(error),
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    fn load_figure(&mut self, id: String, generation: u64, cx: &mut Context<Self>) {
+        let Some(path) = annotation_image_path(&id) else { return; };
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
+                parse_png(&bytes)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.matrix.figure_generation != generation { return; }
+                if let Ok(png) = loaded {
+                    if !this.matrix.figures.iter().any(|(saved, _)| saved == &id) { this.matrix.figures.push((id, png)); }
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    fn matrix_body(&self, cx: &mut Context<Self>) -> AnyElement {
+        let rows: Vec<AnyElement> = self.matrix.cells.iter().enumerate().map(|(index, cell)| {
+            let chrome = Chrome::from_app(cx);
+            let paper_id = cell.paper_id.clone();
+            let page = cell.page;
+            let paper_title = self.library.papers.iter().find(|paper| paper.id == cell.paper_id).map(|paper| paper.title.clone()).unwrap_or_default();
+            let title = if cell.quote.is_empty() { if paper_title.is_empty() { cell.column.clone() } else { paper_title.clone() } } else { cell.quote.clone() };
+            let kind = if cell.kind == "figure" { self.t("paper.pdf.figure") } else { self.t("paper.pdf.highlight") };
+            let trailing = format!("{paper_title} · {kind} · {} · {}", cell.column, self.t("paper.texfile.page").replace("{n}", &page.to_string()));
+            let image = self.matrix.figures.iter().find(|(id, _)| id == &cell.annotation_id).map(|(_, bytes)| bytes.clone());
+            div()
+                .flex()
+                .flex_col()
+                .gap(chrome.geo(SPACE_8))
+                .child(list_row(("paper-matrix", index), title, Some(SharedString::from(trailing)), None, false, None, chrome).cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.open_matrix_paper(paper_id.clone(), page, cx))))
+                .when_some(image, |el, bytes| el.child(img(std::sync::Arc::new(gpui_kit::Image::from_bytes(gpui_kit::ImageFormat::Png, bytes))).max_w_full().max_h(px(160.)).object_fit(gpui_kit::ObjectFit::Contain)))
+                .into_any_element()
+        }).collect();
+        let chrome = Chrome::from_app(cx);
+        div()
+            .id("paper-matrix")
+            .flex()
+            .flex_col()
+            .flex_shrink_0()
+            .max_h(px(240.0))
+            .overflow_y_scroll()
+            .px(chrome.geo(SPACE_12))
+            .child(list_row("paper-matrix-title", self.t("paper.matrix"), None, None, false, None, chrome))
+            .when(self.matrix.busy && self.matrix.cells.is_empty(), |el| el.child(self.t("paper.loading")))
+            .when_some(self.matrix.error.clone(), |el, error| el.child(feedback("paper-matrix-error", self.t("paper.load_failed"), error, pero_theme::FeedbackKind::Error, chrome)))
+            .when(self.matrix.loaded && self.matrix.cells.is_empty() && self.matrix.error.is_none(), |el| el.child(empty_state(self.t("paper.matrix.empty"), None, chrome)))
+            .when(!rows.is_empty(), |el| el.child(list_surface(chrome).children(rows)))
+            .into_any_element()
+    }
+
+    fn open_matrix_paper(&mut self, id: String, page: u32, cx: &mut Context<Self>) {
+        self.open_saved_paper(id, cx);
+        self.tab = super::WorkspaceTab::Results;
+        if let Some(reading) = self.reading.as_mut() { reading.pdf_page = page.max(1); }
+    }
+
+    pub(super) fn open_report(&mut self, id: String, title: String, cx: &mut Context<Self>) {
+        self.open_record(RecordKind::Report, id, title, cx);
+    }
+
+    pub(super) fn open_study(&mut self, id: String, title: String, cx: &mut Context<Self>) {
+        self.open_record(RecordKind::Study, id, title, cx);
+    }
+
+    fn open_record(&mut self, kind: RecordKind, id: String, title: String, cx: &mut Context<Self>) {
+        let Some(path) = (match kind {
+            RecordKind::Report => report_path(&id),
+            RecordKind::Study => study_path(&id),
+            RecordKind::Keep => None,
+        }) else {
+            return;
+        };
+        self.reading = None;
+        self.record_generation += 1;
+        let generation = self.record_generation;
+        self.matrix_busy = false;
+        self.matrix_note = None;
+        self.record = Some(OpenRecord { title, generation, error: None, report: None, study: None, question: None, export_note: None, corrected: None, revisions: Vec::new() });
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx
+                .background_executor()
+                .spawn(async move {
+                    let bytes = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
+                    match kind {
+                        RecordKind::Report => parse_report(&bytes).map(|report| (Some(report), None)),
+                        RecordKind::Study => parse_study(&bytes).map(|study| (None, Some(study))),
+                        RecordKind::Keep => Err("Invalid research record".into()),
+                    }
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                let mut matrix_id = None;
+                {
+                    let Some(record) = this.record.as_mut() else { return };
+                    if record.generation != generation { return; }
+                    match loaded {
+                        Ok((report, study)) => {
+                            matrix_id = report.as_ref().filter(|report| report.matrix.is_some()).map(|report| report.id.clone());
+                            record.report = report;
+                            record.study = study;
+                            record.error = None;
+                        }
+                        Err(error) => record.error = Some(error),
+                    }
+                }
+                if let Some(id) = matrix_id { this.load_report_matrix(id, generation, cx); }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(super) fn record_body(&self, cx: &mut Context<Self>) -> AnyElement {
+        let Some((error, study, report, question)) = self
+            .record
+            .as_ref()
+            .map(|record| (record.error.clone(), record.study.clone(), record.report.clone(), record.question.clone()))
+        else {
+            return div().into_any_element();
+        };
+        let question_page = question.as_ref().map(|question| self.question_page(question, cx));
+        let study_page = study.clone().map(|study| self.study_page(study, cx));
+        let report_page = report.clone().map(|report| self.report_page(report, cx));
+        let chrome = Chrome::from_app(cx);
+        let body = if let Some(error) = error {
+            feedback("paper-record-error", self.t("paper.load_failed"), error, pero_theme::FeedbackKind::Error, chrome)
+                .child(feedback_actions(
+                    [action_button("paper-record-back", self.t("paper.back"), ActionKind::Primary, chrome, cx)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.record = None;
+                            cx.notify();
+                        }))
+                        .into_any_element()],
+                    chrome,
+                ))
+                .into_any_element()
+        } else if let Some(page) = study_page {
+            page
+        } else if let Some(page) = question_page {
+            page
+        } else if let Some(page) = report_page {
+            page
+        } else {
+            div().text_color(chrome.palette.text_muted).child(self.t("paper.loading")).into_any_element()
+        };
+        div()
+            .id("paper-record")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .flex()
+            .justify_center()
+            .bg(chrome.palette.surface)
+            .child(
+                div()
+                    .w_full()
+                    .max_w(chrome.geo(READER_MAX_WIDTH))
+                    .px(chrome.geo(SPACE_24))
+                    .py(chrome.geo(SPACE_16))
+                    .text_size(chrome.text(TYPE_BODY))
+                    .child(body),
+            )
+            .into_any_element()
+    }
+
+    fn question_list(&self, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        div()
+            .id("paper-questions")
+            .flex()
+            .flex_col()
+            .flex_shrink_0()
+            .max_h(px(220.0))
+            .overflow_y_scroll()
+            .px(chrome.geo(SPACE_12))
+            .child(list_surface(chrome).children(self.library.questions.iter().enumerate().map(|(index, question)| {
+                let saved = question.clone();
+                list_row(("paper-question", index), question.question.clone(), Some(SharedString::from(question.paper_ids.len().to_string())), None, false, None, chrome)
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| this.open_question(saved.clone(), cx)))
+            })))
+            .into_any_element()
+    }
+
+    fn open_question(&mut self, question: super::super::model::ResearchQuestion, cx: &mut Context<Self>) {
+        self.reading = None;
+        self.record_generation += 1;
+        let title = question.question.clone();
+        self.record = Some(OpenRecord { title, generation: self.record_generation, error: None, report: None, study: None, question: Some(question), export_note: None, corrected: None, revisions: Vec::new() });
+        cx.notify();
+    }
+
+    fn question_page(&self, question: &super::super::model::ResearchQuestion, cx: &mut Context<Self>) -> AnyElement {
+        let papers: Vec<_> = question.paper_ids.iter().filter_map(|id| self.library.papers.iter().find(|paper| &paper.id == id).cloned()).collect();
+        let rows: Vec<AnyElement> = papers.iter().enumerate().map(|(index, paper)| self.question_paper(index, &paper.id, &paper.title, cx)).collect();
+        let chrome = Chrome::from_app(cx);
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_16))
+            .child(div().text_size(chrome.text(TYPE_HEADING)).whitespace_normal().child(question.question.clone()))
+            .child(action_button("paper-question-resume", self.t("paper.question.resume"), ActionKind::Primary, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.resume_question(cx))))
+            .when(rows.is_empty(), |el| el.child(empty_state(self.t("paper.question.empty"), None, chrome)))
+            .when(!rows.is_empty(), |el| el.child(list_surface(chrome).children(rows)))
+            .into_any_element()
+    }
+
+    fn resume_question(&mut self, cx: &mut Context<Self>) {
+        let Some(question) = self.record.as_ref().and_then(|record| record.question.clone()) else { return };
+        let titles = question.paper_ids.iter().filter_map(|id| self.library.papers.iter().find(|paper| &paper.id == id).map(|paper| paper.title.clone())).collect::<Vec<_>>();
+        cx.emit(CompareDraft { message: follow_up_message(&question.question, &titles), revision: self.object_revision.max(1), selection: Some(follow_up_selection(&question)) });
+    }
+
+    fn question_paper(&self, index: usize, id: &str, title: &str, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let id = id.to_string();
+        list_row(("paper-question-paper", index), title.to_string(), None, None, false, None, chrome)
+            .cursor_pointer()
+            .on_click(cx.listener(move |this, _, _, cx| {
+                let question = this.record.as_ref().and_then(|record| record.question.clone());
+                this.open_saved_paper(id.clone(), cx);
+                if let Some(question) = question {
+                    this.record = Some(OpenRecord { title: question.question.clone(), generation: this.record_generation, error: None, report: None, study: None, question: Some(question), export_note: None, corrected: None, revisions: Vec::new() });
+                }
+            }))
+            .into_any_element()
+    }
+
+    pub(crate) fn app_object(&self) -> serde_json::Value {
+        serde_json::json!({
+            "id": "paper-agent",
+            "kind": "research-library",
+            "label": "Paper Agent",
+            "revision": self.object_revision.max(1),
+            "state": { "paperCount": self.library.papers.len(), "reportCount": self.library.reports.len() }
+        })
+    }
+
+    fn study_page(&self, study: StudyView, cx: &mut Context<Self>) -> AnyElement {
+        let intent_id = study.intent_id.clone();
+        let findings: Vec<AnyElement> = study.findings.iter().enumerate().map(|(index, finding)| self.finding_block(index, finding, &intent_id, cx)).collect();
+        let nested = study.report.clone().map(|report| self.report_page(report, cx));
+        let chrome = Chrome::from_app(cx);
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_16))
+            .child(div().text_size(chrome.text(TYPE_HEADING)).whitespace_normal().child(study.question.clone()))
+            .child(action_button("paper-study-continue", self.t("paper.study.continue"), ActionKind::Primary, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.continue_study(cx))))
+            .when(!findings.is_empty(), |el| el.child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.study.findings"))).children(findings))
+            .when(!study.gaps.is_empty(), |el| el.child(self.text_block(self.t("paper.study.gaps"), &study.gaps.join("\n"), chrome)))
+            .when_some(nested, |el, report| el.child(report))
+            .into_any_element()
+    }
+
+    fn experiment_block(&self, index: usize, experiment: &ReportExperiment, intent_id: &str, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let status = self.t(match experiment.status {
+            ExperimentStatus::Passed => "paper.report.passed",
+            ExperimentStatus::Failed => "paper.report.failed",
+            ExperimentStatus::Blocked => "paper.report.blocked",
+            ExperimentStatus::NotRun => "paper.report.not_run",
+        });
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(list_row(SharedString::from(format!("paper-experiment-{index}")), experiment.title.clone(), Some(SharedString::from(status)), None, false, None, chrome))
+            .when(!experiment.expected.is_empty(), |el| el.child(div().whitespace_normal().child(format!("{}: {}", self.t("paper.report.expected"), experiment.expected))))
+            .when(!experiment.observed.is_empty(), |el| el.child(div().whitespace_normal().child(format!("{}: {}", self.t("paper.report.observed"), experiment.observed))))
+            .when(!experiment.limitations.is_empty(), |el| el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(experiment.limitations.clone())))
+            .when(!experiment.commands.is_empty(), |el| el.child(div().whitespace_normal().child(experiment.commands.join("\n"))))
+            .children(experiment.files.iter().map(|file| div().flex().flex_col().gap(chrome.geo(SPACE_8)).child(div().text_color(chrome.palette.text_muted).child(file.path.clone())).when(!file.content.is_empty(), |el| el.child(div().whitespace_normal().child(file.content.clone())))))
+            .children(experiment.quotes.iter().enumerate().map(|(quote_index, citation)| {
+                let cited = citation.paper_id.clone();
+                let text = citation.quote.clone();
+                let intent = intent_id.to_string();
+                let passage = citation.passage_id.clone();
+                div()
+                    .id(SharedString::from(format!("paper-experiment-quote-{index}-{quote_index}")))
+                    .pl(chrome.geo(SPACE_12))
+                    .border_l_1()
+                    .border_color(chrome.palette.border)
+                    .text_color(chrome.palette.text_muted)
+                    .whitespace_normal()
+                    .child(citation.quote.clone())
+                    .when(!cited.is_empty(), |el| el.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.open_cited_paper(cited.clone(), text.clone(), intent.clone(), passage.clone(), cx))))
+            }))
+            .into_any_element()
+    }
+
+    fn finding_block(&self, index: usize, finding: &StudyFinding, intent_id: &str, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(div().whitespace_normal().child(finding.text.clone()))
+            .children(finding.quotes.iter().enumerate().map(|(quote_index, citation)| {
+                let cited = citation.paper_id.clone();
+                let text = citation.quote.clone();
+                let intent = intent_id.to_string();
+                let passage = citation.passage_id.clone();
+                div()
+                    .id(SharedString::from(format!("paper-study-quote-{index}-{quote_index}")))
+                    .pl(chrome.geo(SPACE_12))
+                    .border_l_1()
+                    .border_color(chrome.palette.border)
+                    .text_color(chrome.palette.text_muted)
+                    .whitespace_normal()
+                    .child(citation.quote.clone())
+                    .when(!cited.is_empty(), |el| el.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.open_cited_paper(cited.clone(), text.clone(), intent.clone(), passage.clone(), cx))))
+            }))
+            .into_any_element()
+    }
+
+    fn continue_study(&mut self, cx: &mut Context<Self>) {
+        let Some(study) = self.record.as_ref().and_then(|record| record.study.clone()) else { return };
+        let titles = study.paper_ids.iter().filter_map(|id| self.library.papers.iter().find(|paper| &paper.id == id).map(|paper| paper.title.clone())).collect::<Vec<_>>();
+        cx.emit(CompareDraft { message: follow_up_message(&study.question, &titles), revision: self.object_revision.max(1), selection: Some(study_continuation(&study)) });
+    }
+
+    fn report_page(&self, report: ReportView, cx: &mut Context<Self>) -> AnyElement {
+        let markdown = report.id.clone();
+        let json = report.id.clone();
+        let note = self.record.as_ref().and_then(|record| record.export_note.clone());
+        let revisions = self.record.as_ref().map(|record| record.revisions.clone()).unwrap_or_default();
+        let report_id = report.id.clone();
+        let intent_id = report.intent_id.clone();
+        let matrix = self.record.as_ref().and_then(|record| record.corrected.clone()).or_else(|| report.matrix.clone()).map(|matrix| self.report_matrix(&report_id, &intent_id, &matrix, &revisions, cx));
+        let sections: Vec<AnyElement> = report.sections.iter().enumerate().map(|(index, section)| self.section_block(index, section.heading.clone(), section.content.clone(), &section.quotes, &intent_id, cx)).collect();
+        let experiments: Vec<AnyElement> = report.experiments.iter().enumerate().map(|(index, experiment)| self.experiment_block(index, experiment, &intent_id, cx)).collect();
+        let chrome = Chrome::from_app(cx);
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_16))
+            .child(div().text_size(chrome.text(TYPE_HEADING)).whitespace_normal().child(report.title.clone()))
+            .child(div().text_color(chrome.palette.text_muted).child(self.t("paper.report.unverified")))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap(chrome.geo(SPACE_8))
+                    .child(action_button("paper-report-markdown", self.t("paper.report.markdown"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.export_report(markdown.clone(), "markdown", cx))))
+                    .child(action_button("paper-report-json", self.t("paper.report.json"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.export_report(json.clone(), "json", cx)))),
+            )
+            .when_some(note, |el, note| el.child(div().text_color(chrome.palette.text_muted).child(note)))
+            .when_some(self.matrix_note.clone(), |el, note| el.child(div().text_color(chrome.palette.text_muted).child(note)))
+            .when_some(matrix, |el, matrix| el.child(matrix))
+            .children(sections)
+            .when(!experiments.is_empty(), |el| el.child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.report.experiments"))).children(experiments))
+            .when(!report.limitations.is_empty(), |el| el.child(self.text_block(self.t("paper.report.limitations"), &report.limitations, chrome)))
+            .when(report.sections.is_empty() && report.matrix.is_none() && report.experiments.is_empty(), |el| el.child(empty_state(self.t("paper.report.empty"), None, chrome)))
+            .into_any_element()
+    }
+
+    fn load_report_matrix(&mut self, id: String, generation: u64, cx: &mut Context<Self>) {
+        let Some(path) = report_matrix_path(&id) else { return; };
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
+                parse_report_matrix_state(&bytes)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                let Some(record) = this.record.as_mut() else { return };
+                if record.generation != generation || record.report.as_ref().is_none_or(|report| report.id != id) { return; }
+                if let Ok(state) = loaded {
+                    record.corrected = state.matrix;
+                    record.revisions = state.revisions;
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    fn save_matrix_value(&mut self, report_id: String, paper_id: String, column_id: String, quotes: Vec<String>, conflict: bool, cx: &mut Context<Self>) {
+        if self.matrix_busy { return; }
+        let reason = self.matrix_reason.read(cx).value().to_string();
+        let value = self.matrix_value.read(cx).value().to_string();
+        let quote = self.matrix_quote.read(cx).value().to_string();
+        if reason.chars().count() > 2000 {
+            self.matrix_note = Some(self.t("paper.report.reason_long").to_string());
+            cx.notify();
+            return;
+        }
+        if quote.chars().count() > 4000 {
+            self.matrix_note = Some(self.t("paper.report.quote_invalid").to_string());
+            cx.notify();
+            return;
+        }
+        let body = if quote.trim().is_empty() {
+            matrix_value_request(&paper_id, &column_id, &value, &quotes, conflict, &reason)
+        } else {
+            matrix_quote_request(&paper_id, &column_id, &value, &quotes, &quote, conflict, &reason)
+        };
+        let Some(body) = body else {
+            self.matrix_note = Some(self.t("paper.report.value_invalid").to_string());
+            cx.notify();
+            return;
+        };
+        self.submit_matrix_correction(report_id, body, cx);
+    }
+
+    fn open_cited_paper(&mut self, id: String, quote: String, intent_id: String, passage_id: String, cx: &mut Context<Self>) {
+        let record = self.record.clone();
+        self.open_saved_paper(id.clone(), cx);
+        self.record = record;
+        if let Some(reading) = self.reading.as_mut() {
+            reading.focus_quote = (!quote.trim().is_empty()).then_some(quote.clone());
+        }
+        let Some(body) = evidence_request(&intent_id, &id, &quote, &passage_id) else { return };
+        let generation = self.reading.as_ref().map(|reading| reading.generation).unwrap_or(0);
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let located = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "POST", "/api/evidence", body).map_err(|error| error.to_string())?;
+                parse_evidence_place(&bytes).ok_or_else(|| "Invalid evidence".to_string())
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                let current = this.reading.as_ref().is_some_and(|reading| reading.generation == generation && reading.id == id);
+                if !current { return; }
+                let located = located.ok();
+                let note = located.as_ref().map(|located| located.context.clone());
+                match located.map(|located| located.place) {
+                    Some(EvidencePlace::One(focus)) => {
+                        if let Some(reading) = this.reading.as_mut() {
+                            reading.pdf_page = focus.page;
+                            reading.focus_span = Some((focus.page, focus.start, focus.end));
+                        }
+                        this.evidence_choices.clear();
+                        this.evidence_total = 0;
+                        this.evidence_note = note.filter(|context: &EvidenceContext| context.page_only || !context.heading.is_empty() || !context.before.is_empty() || !context.quote.is_empty() || !context.after.is_empty());
+                    }
+                    Some(EvidencePlace::Choices(choices)) => {
+                        if let Some(reading) = this.reading.as_mut() {
+                            reading.focus_span = None;
+                            reading.focus_quote = None;
+                        }
+                        this.evidence_total = choices.total;
+                        this.evidence_choices = choices.places;
+                        this.evidence_note = note.filter(|context: &EvidenceContext| context.page_only || !context.heading.is_empty() || !context.before.is_empty() || !context.quote.is_empty() || !context.after.is_empty());
+                    }
+                    None => {}
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    fn correct_matrix_cell(&mut self, report_id: String, paper_id: String, column_id: String, cx: &mut Context<Self>) {
+        if self.matrix_busy { return; }
+        let reason = self.matrix_reason.read(cx).value().to_string();
+        let Some(body) = matrix_missing_request(&paper_id, &column_id, &reason) else {
+            self.matrix_note = Some(self.t("paper.report.reason_long").to_string());
+            cx.notify();
+            return;
+        };
+        self.submit_matrix_correction(report_id, body, cx);
+    }
+
+    fn submit_matrix_correction(&mut self, report_id: String, body: Vec<u8>, cx: &mut Context<Self>) {
+        let Some(path) = report_matrix_path(&report_id) else { return; };
+        let generation = self.record.as_ref().map(|record| record.generation).unwrap_or(0);
+        self.matrix_busy = true;
+        self.matrix_note = None;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let saved = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "POST", &path, body).map_err(|error| error.to_string())?;
+                parse_report_matrix_state(&bytes)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                this.matrix_busy = false;
+                match saved {
+                    Ok(state) => {
+                        let saved = this.t("paper.report.corrected").to_string();
+                        let mut applied = false;
+                        if let Some(record) = this.record.as_mut() {
+                            if record.generation == generation && record.report.as_ref().is_some_and(|report| report.id == report_id) {
+                                record.corrected = state.matrix;
+                                record.revisions = state.revisions;
+                                applied = true;
+                            }
+                        }
+                        if applied { this.matrix_note = Some(saved); }
+                    }
+                    Err(error) => this.matrix_note = Some(error),
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    fn report_matrix(&self, report_id: &str, intent_id: &str, matrix: &ReportMatrix, revisions: &[ReportRevision], cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let mut rows = Vec::new();
+        rows.push(gpui_kit::component::input::Input::new(&self.matrix_value).small().into_any_element());
+        rows.push(gpui_kit::component::input::Input::new(&self.matrix_quote).small().into_any_element());
+        rows.push(gpui_kit::component::input::Input::new(&self.matrix_reason).small().into_any_element());
+        for column in &matrix.columns {
+            rows.push(div().text_size(chrome.text(TYPE_HEADING)).child(column.label.clone()).into_any_element());
+            for cell in matrix.cells.iter().filter(|cell| cell.column_id == column.id) {
+                let title = self.library.papers.iter().find(|paper| paper.id == cell.paper_id).map(|paper| paper.title.clone()).unwrap_or_else(|| cell.paper_id.clone());
+                let status = self.t(match cell.status {
+                    ReportCellStatus::Supported => "paper.report.supported",
+                    ReportCellStatus::Missing => "paper.report.missing",
+                    ReportCellStatus::Conflict => "paper.report.conflict",
+                });
+                let cited = cell.paper_id.clone();
+                rows.push(list_row(SharedString::from(format!("paper-report-cell-{}-{}", column.id, cell.paper_id)), title, Some(SharedString::from(status)), None, false, None, chrome).cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.open_cited_paper(cited.clone(), String::new(), String::new(), String::new(), cx))).into_any_element());
+                if !cell.value.is_empty() {
+                    rows.push(div().whitespace_normal().child(cell.value.clone()).into_any_element());
+                }
+                for quote in &cell.quotes {
+                    let cited = cell.paper_id.clone();
+                    let text = quote.clone();
+                    let intent = intent_id.to_string();
+                    rows.push(div().id(SharedString::from(format!("paper-report-quote-{}-{}-{}", column.id, cell.paper_id, rows.len()))).whitespace_normal().text_color(chrome.palette.text_muted).cursor_pointer().child(quote.clone()).on_click(cx.listener(move |this, _, _, cx| this.open_cited_paper(cited.clone(), text.clone(), intent.clone(), String::new(), cx))).into_any_element());
+                }
+                if cell.status != ReportCellStatus::Missing {
+                    let paper_id = cell.paper_id.clone();
+                    let column_id = cell.column_id.clone();
+                    let report_id = report_id.to_string();
+                    let quotes = cell.quotes.clone();
+                    let conflict = cell.status == ReportCellStatus::Conflict;
+                    let value_report = report_id.clone();
+                    let value_paper = paper_id.clone();
+                    let value_column = column_id.clone();
+                    rows.push(action_button(SharedString::from(format!("paper-report-value-{}-{}", column.id, cell.paper_id)), self.t("paper.report.save_value"), ActionKind::Primary, chrome, cx).disabled(self.matrix_busy).on_click(cx.listener(move |this, _, _, cx| this.save_matrix_value(value_report.clone(), value_paper.clone(), value_column.clone(), quotes.clone(), conflict, cx))).into_any_element());
+                    rows.push(action_button(SharedString::from(format!("paper-report-missing-{}-{}", column.id, cell.paper_id)), self.t("paper.report.mark_missing"), ActionKind::Ghost, chrome, cx).disabled(self.matrix_busy).on_click(cx.listener(move |this, _, _, cx| this.correct_matrix_cell(report_id.clone(), paper_id.clone(), column_id.clone(), cx))).into_any_element());
+                }
+            }
+        }
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.report.matrix")))
+            .children(rows)
+            .when(!revisions.is_empty(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.report.corrections"))))
+            .children(revisions.iter().map(|revision| {
+                let status = self.t(match revision.status {
+                    ReportCellStatus::Supported => "paper.report.supported",
+                    ReportCellStatus::Missing => "paper.report.missing",
+                    ReportCellStatus::Conflict => "paper.report.conflict",
+                });
+                let title = if revision.value.is_empty() { status.to_string() } else { revision.value.clone() };
+                div().flex().flex_col().gap(chrome.geo(SPACE_8)).child(list_row(SharedString::from(format!("paper-report-revision-{}", revision.version)), title, Some(SharedString::from(revision.version.to_string())), None, false, None, chrome)).when(!revision.reason.is_empty(), |el| el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(revision.reason.clone()))).into_any_element()
+            }))
+            .into_any_element()
+    }
+
+    fn export_report(&mut self, id: String, format: &'static str, cx: &mut Context<Self>) {
+        let Some(path) = report_export_path(&id, format) else { return };
+        let generation = self.record.as_ref().map(|record| record.generation).unwrap_or(0);
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
+                parse_report_export(&bytes)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                if !this.record.as_ref().is_some_and(|record| record.generation == generation) { return; }
+                match loaded {
+                    Ok(export) => {
+                        let note = this.t("paper.report.copied").replace("{name}", &export.filename);
+                        cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(export.content));
+                        if let Some(record) = this.record.as_mut() { record.export_note = Some(note); }
+                    }
+                    Err(error) => { if let Some(record) = this.record.as_mut() { record.export_note = Some(error); } }
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    fn section_block(&self, index: usize, heading: String, content: String, quotes: &[ReportCitation], intent_id: &str, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(div().text_size(chrome.text(TYPE_HEADING)).whitespace_normal().child(heading))
+            .when(!content.is_empty(), |el| el.child(div().whitespace_normal().child(content)))
+            .children(quotes.iter().enumerate().map(|(quote_index, citation)| {
+                let cited = citation.paper_id.clone();
+                let text = citation.quote.clone();
+                let intent = intent_id.to_string();
+                let passage = citation.passage_id.clone();
+                div()
+                    .id(SharedString::from(format!("paper-report-section-{index}-{quote_index}")))
+                    .pl(chrome.geo(SPACE_12))
+                    .border_l_1()
+                    .border_color(chrome.palette.border)
+                    .text_color(chrome.palette.text_muted)
+                    .whitespace_normal()
+                    .child(citation.quote.clone())
+                    .when(!cited.is_empty(), |el| el.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.open_cited_paper(cited.clone(), text.clone(), intent.clone(), passage.clone(), cx))))
+            }))
+            .into_any_element()
+    }
+
+    fn text_block(&self, heading: &str, body: &str, chrome: Chrome) -> AnyElement {
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(div().text_size(chrome.text(TYPE_HEADING)).whitespace_normal().child(heading.to_string()))
+            .when(!body.is_empty(), |el| el.child(div().whitespace_normal().child(body.to_string())))
+            .into_any_element()
+    }
+}

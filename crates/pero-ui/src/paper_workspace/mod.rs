@@ -1,0 +1,11 @@
+//! GPUI Paper workspace. The Python backend still owns saved papers, studies,
+//! and reports. This module owns the shelf and the library projection the
+//! native panel renders.
+mod model;
+#[cfg(all(feature = "native", not(target_family = "wasm")))]
+mod view;
+
+#[cfg(all(feature = "native", not(target_family = "wasm")))]
+pub(crate) use model::{open_link, CompareDraft, PaperLink};
+#[cfg(all(feature = "native", not(target_family = "wasm")))]
+pub(crate) use view::PaperWorkspace;

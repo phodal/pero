@@ -1,0 +1,990 @@
+//! Saved autonomous research plans. Start uses the Host Agent run for this plan.
+use super::super::model::{
+    agent_cancel_operation, agent_lookup_operation, agent_open_operation, agent_retry_operation, agent_start_operation, parse_agent_lookup, parse_agent_run, parse_agent_scope, parse_launch, parse_pero_harness, acquisition_key, parse_program, parse_programs, plan_expired, program_create_request, stop_key, program_launch_request, program_list_request, program_read_request, program_stop_request, run_active, toggle_selection, AgentRunView, PlanSource, ProgramDetail, ProgramSummary,
+};
+use super::PaperWorkspace;
+use gpui_kit::{component::{input::{Textarea, TextareaState}, *}, prelude::*, *};
+use pero_theme::{ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, TYPE_BODY, TYPE_HEADING, action_button, empty_state, feedback, feedback_actions, list_row, list_surface, segmented_option, segmented_track};
+
+pub(super) struct ProgramDesk {
+    pub items: Vec<ProgramSummary>,
+    pub error: Option<String>,
+    pub loading: bool,
+    pub loaded: bool,
+    pub generation: u64,
+    pub open: Option<ProgramDetail>,
+    pub open_error: Option<String>,
+    pub open_generation: u64,
+    pub draft: bool,
+    pub saving: bool,
+    pub form_error: Option<String>,
+    pub request_id: String,
+    pub seeds: Vec<String>,
+    pub source: PlanSource,
+    pub workspace: Option<String>,
+    pub agent_ready: bool,
+    pub capabilities_loaded: bool,
+    capabilities_loading: bool,
+    pub starting: bool,
+    pub action_error: Option<String>,
+    pub run_id: Option<String>,
+    pub session_id: Option<String>,
+    pub run_status: Option<String>,
+    pub list_next: Option<u32>,
+    pub confirming_stop: bool,
+    question: Entity<TextareaState>,
+    scope: Entity<TextareaState>,
+    inclusion: Entity<TextareaState>,
+    exclusion: Entity<TextareaState>,
+}
+
+impl ProgramDesk {
+    pub(super) fn open(window: &mut Window, cx: &mut Context<PaperWorkspace>) -> Self {
+        Self {
+            items: Vec::new(),
+            error: None,
+            loading: false,
+            loaded: false,
+            generation: 0,
+            open: None,
+            open_error: None,
+            open_generation: 0,
+            draft: false,
+            saving: false,
+            form_error: None,
+            request_id: String::new(),
+            seeds: Vec::new(),
+            source: PlanSource::SavedOnly,
+            workspace: None,
+            agent_ready: false,
+            capabilities_loaded: false,
+            capabilities_loading: false,
+            starting: false,
+            action_error: None,
+            run_id: None,
+            session_id: None,
+            run_status: None,
+            list_next: None,
+            confirming_stop: false,
+            question: cx.new(|cx| TextareaState::new(window, cx)),
+            scope: cx.new(|cx| TextareaState::new(window, cx)),
+            inclusion: cx.new(|cx| TextareaState::new(window, cx)),
+            exclusion: cx.new(|cx| TextareaState::new(window, cx)),
+        }
+    }
+}
+
+impl PaperWorkspace {
+    pub(super) fn load_programs(&mut self, cx: &mut Context<Self>) {
+        if self.programs.loading {
+            return;
+        }
+        self.programs.loading = true;
+        self.programs.error = None;
+        self.programs.generation += 1;
+        let generation = self.programs.generation;
+        let body = program_list_request(0);
+        let apps = crate::native::apps();
+        self.load_agent(cx);
+        cx.spawn(async move |this, cx| {
+            let loaded = cx
+                .background_executor()
+                .spawn(async move {
+                    let bytes = apps.app_api("paper-agent", "POST", "/api/programs", body).map_err(|error| error.to_string())?;
+                    parse_programs(&bytes)
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if this.programs.generation != generation {
+                    return;
+                }
+                this.programs.loading = false;
+                this.programs.loaded = true;
+                match loaded {
+                    Ok(list) => {
+                        this.programs.items = list.items;
+                        this.programs.list_next = list.next_offset;
+                        this.programs.error = None;
+                    }
+                    Err(error) => this.programs.error = Some(error),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn more_programs(&mut self, cx: &mut Context<Self>) {
+        if self.programs.loading {
+            return;
+        }
+        let Some(offset) = self.programs.list_next else {
+            return;
+        };
+        self.programs.loading = true;
+        self.programs.generation += 1;
+        let generation = self.programs.generation;
+        let body = program_list_request(offset);
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx
+                .background_executor()
+                .spawn(async move {
+                    let bytes = apps.app_api("paper-agent", "POST", "/api/programs", body).map_err(|error| error.to_string())?;
+                    parse_programs(&bytes)
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if this.programs.generation != generation {
+                    return;
+                }
+                this.programs.loading = false;
+                match loaded {
+                    Ok(list) => {
+                        for item in list.items {
+                            if this.programs.items.iter().all(|have| have.id != item.id) {
+                                this.programs.items.push(item);
+                            }
+                        }
+                        this.programs.list_next = list.next_offset;
+                        this.programs.error = None;
+                    }
+                    Err(error) => this.programs.error = Some(error),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn load_agent(&mut self, cx: &mut Context<Self>) {
+        if self.programs.capabilities_loaded || self.programs.capabilities_loading {
+            return;
+        }
+        self.programs.capabilities_loading = true;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx
+                .background_executor()
+                .spawn(async move {
+                    let workspaces = apps.app_api("paper-agent", "GET", "/api/workspaces", Vec::new()).map_err(|error| error.to_string())?;
+                    let harnesses = apps.app_api("paper-agent", "GET", "/api/harnesses", Vec::new()).map_err(|error| error.to_string())?;
+                    Ok::<_, String>((parse_agent_scope(&workspaces), parse_pero_harness(&harnesses)))
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.programs.capabilities_loading = false;
+                match loaded {
+                    Ok((workspace, ready)) => {
+                        this.programs.workspace = workspace;
+                        this.programs.agent_ready = ready;
+                        this.programs.capabilities_loaded = true;
+                        if let Some(open) = this.programs.open.clone() {
+                            this.refresh_run(open.id, cx);
+                        }
+                    }
+                    Err(error) => this.programs.action_error = Some(error),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn start_program(&mut self, id: String, cx: &mut Context<Self>) {
+        if self.programs.starting {
+            return;
+        }
+        let Some(workspace) = self.programs.workspace.clone() else {
+            return;
+        };
+        if !self.programs.agent_ready {
+            return;
+        }
+        let Some(body) = program_launch_request(&id) else {
+            return;
+        };
+        self.programs.starting = true;
+        self.programs.action_error = None;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let started = cx
+                .background_executor()
+                .spawn(async move {
+                    let bytes = apps.app_api("paper-agent", "POST", "/api/programs", body).map_err(|error| error.to_string())?;
+                    let launch = parse_launch(&bytes)?;
+                    let operation = agent_start_operation(&workspace, &id, &launch.prompt, &launch.context);
+                    let run = apps.app_agent("paper-agent", operation).map_err(|error| error.to_string())?;
+                    let view = parse_agent_run(&run).ok_or_else(|| "Invalid research run".to_string())?;
+                    if !view.session_id.is_empty() {
+                        apps.app_agent("paper-agent", agent_open_operation(&view.session_id)).map_err(|error| error.to_string())?;
+                    }
+                    Ok::<AgentRunView, String>(view)
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.programs.starting = false;
+                match started {
+                    Ok(run) => {
+                        this.store_run(Some(run));
+                        this.programs.action_error = None;
+                    }
+                    Err(error) => this.programs.action_error = Some(error),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn store_run(&mut self, run: Option<AgentRunView>) {
+        self.programs.run_id = run.as_ref().map(|run| run.id.clone());
+        self.programs.session_id = run.as_ref().map(|run| run.session_id.clone());
+        self.programs.run_status = run.map(|run| run.status);
+    }
+
+    fn refresh_run(&mut self, id: String, cx: &mut Context<Self>) {
+        let Some(workspace) = self.programs.workspace.clone() else {
+            return;
+        };
+        if !self.programs.agent_ready {
+            return;
+        }
+        let operation = agent_lookup_operation(&workspace, &id);
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let looked = cx
+                .background_executor()
+                .spawn(async move {
+                    let value = apps.app_agent("paper-agent", operation).map_err(|error| error.to_string())?;
+                    parse_agent_lookup(&value)
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if this.programs.open.as_ref().is_none_or(|open| open.id != id) {
+                    return;
+                }
+                match looked {
+                    Ok(run) => {
+                        this.store_run(run);
+                        this.programs.action_error = None;
+                    }
+                    Err(error) => this.programs.action_error = Some(error),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn pause_program(&mut self, cx: &mut Context<Self>) {
+        self.control_run(false, cx);
+    }
+
+    fn resume_program(&mut self, cx: &mut Context<Self>) {
+        self.control_run(true, cx);
+    }
+
+    fn control_run(&mut self, resume: bool, cx: &mut Context<Self>) {
+        if self.programs.starting {
+            return;
+        }
+        let Some(workspace) = self.programs.workspace.clone() else {
+            return;
+        };
+        let Some(run_id) = self.programs.run_id.clone() else {
+            return;
+        };
+        let operation = if resume {
+            agent_retry_operation(&workspace, &run_id, &uuid::Uuid::new_v4().to_string())
+        } else {
+            agent_cancel_operation(&workspace, &run_id)
+        };
+        self.programs.starting = true;
+        self.programs.action_error = None;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let changed = cx
+                .background_executor()
+                .spawn(async move {
+                    let value = apps.app_agent("paper-agent", operation).map_err(|error| error.to_string())?;
+                    parse_agent_run(&value).ok_or_else(|| "Invalid research run".to_string())
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.programs.starting = false;
+                match changed {
+                    Ok(run) => {
+                        this.store_run(Some(run));
+                        this.programs.action_error = None;
+                    }
+                    Err(error) => this.programs.action_error = Some(error),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn stop_program(&mut self, id: String, cx: &mut Context<Self>) {
+        if self.programs.starting {
+            return;
+        }
+        let Some(body) = program_stop_request(&id, &uuid::Uuid::new_v4().to_string()) else {
+            return;
+        };
+        let workspace = self.programs.workspace.clone();
+        let run_id = self.programs.run_id.clone();
+        self.programs.starting = true;
+        self.programs.action_error = None;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let stopped = cx
+                .background_executor()
+                .spawn(async move {
+                    let bytes = apps.app_api("paper-agent", "POST", "/api/programs", body).map_err(|error| error.to_string())?;
+                    let detail = parse_program(&bytes)?;
+                    let cancel = if let (Some(workspace), Some(run_id)) = (workspace, run_id) {
+                        apps.app_agent("paper-agent", agent_cancel_operation(&workspace, &run_id)).map_err(|error| error.to_string()).and_then(|value| parse_agent_run(&value).ok_or_else(|| "Invalid research run".to_string()).map(|_| ()))
+                    } else {
+                        Ok(())
+                    };
+                    Ok::<(ProgramDetail, Result<(), String>), String>((detail, cancel))
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.programs.starting = false;
+                this.programs.confirming_stop = false;
+                match stopped {
+                    Ok((detail, cancel)) => {
+                        this.programs.open = Some(detail);
+                        this.store_run(None);
+                        this.programs.action_error = cancel.err();
+                    }
+                    Err(error) => this.programs.action_error = Some(error),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn open_run(&mut self, cx: &mut Context<Self>) {
+        let Some(session) = self.programs.session_id.clone() else {
+            return;
+        };
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let opened = cx
+                .background_executor()
+                .spawn(async move { apps.app_agent("paper-agent", agent_open_operation(&session)).map_err(|error| error.to_string()) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if let Err(error) = opened {
+                    this.programs.action_error = Some(error);
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn open_program(&mut self, id: String, cx: &mut Context<Self>) {
+        self.open_program_page(id, 0, 0, true, cx);
+    }
+
+    fn open_program_page(&mut self, id: String, round_offset: u32, candidate_offset: u32, reset_run: bool, cx: &mut Context<Self>) {
+        let Some(body) = program_read_request(&id, round_offset, candidate_offset) else {
+            return;
+        };
+        self.programs.open_generation += 1;
+        let generation = self.programs.open_generation;
+        self.programs.open_error = None;
+        if reset_run {
+            self.programs.confirming_stop = false;
+            self.store_run(None);
+        }
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx
+                .background_executor()
+                .spawn(async move {
+                    let bytes = apps.app_api("paper-agent", "POST", "/api/programs", body).map_err(|error| error.to_string())?;
+                    parse_program(&bytes)
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if this.programs.open_generation != generation {
+                    return;
+                }
+                match loaded {
+                    Ok(detail) => {
+                        let id = detail.id.clone();
+                        this.programs.open = Some(detail);
+                        this.programs.open_error = None;
+                        if reset_run {
+                            this.refresh_run(id, cx);
+                        }
+                    }
+                    Err(error) => this.programs.open_error = Some(error),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(super) fn programs_body(&self, cx: &mut Context<Self>) -> AnyElement {
+        let open = self.programs.open.clone();
+        div()
+            .id("paper-programs")
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .child(self.program_list(cx))
+            .when(self.programs.draft, |el| el.child(self.program_form(cx)))
+            .when(!self.programs.draft, |el| el.when_some(open, |el, detail| el.child(self.program_detail(detail, cx))))
+            .into_any_element()
+    }
+
+    fn program_list(&self, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        div()
+            .flex()
+            .flex_col()
+            .px(chrome.geo(SPACE_12))
+            .pt(chrome.geo(SPACE_12))
+            .gap(chrome.geo(SPACE_8))
+            .child(
+                action_button("paper-program-new", self.t(if self.programs.draft { "paper.import.cancel" } else { "paper.program.new" }), ActionKind::Ghost, chrome, cx)
+                    .self_start()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.programs.draft = !this.programs.draft;
+                        if this.programs.draft && this.programs.request_id.is_empty() {
+                            this.programs.request_id = uuid::Uuid::new_v4().to_string();
+                        }
+                        this.programs.form_error = None;
+                        cx.notify();
+                    })),
+            )
+            .when(self.programs.loading && self.programs.items.is_empty(), |el| {
+                el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.program.loading")))
+            })
+            .when_some(self.programs.error.clone(), |el, error| {
+                el.child(
+                    feedback("paper-program-error", self.t("paper.program.failed"), error, pero_theme::FeedbackKind::Error, chrome).child(
+                        feedback_actions(
+                            [action_button("paper-program-retry", self.t("paper.retry"), ActionKind::Primary, chrome, cx)
+                                .disabled(self.programs.loading)
+                                .on_click(cx.listener(|this, _, _, cx| this.load_programs(cx)))
+                                .into_any_element()],
+                            chrome,
+                        ),
+                    ),
+                )
+            })
+            .when(self.programs.loaded && self.programs.items.is_empty() && self.programs.error.is_none(), |el| {
+                el.child(empty_state(self.t("paper.program.empty"), None, chrome))
+            })
+            .when(!self.programs.items.is_empty(), |el| {
+                el.child(list_surface(chrome).children(self.programs.items.iter().enumerate().map(|(index, plan)| {
+                    let id = plan.id.clone();
+                    let trailing = format!("{}/{}", plan.rounds, plan.round_limit);
+                    list_row(("paper-program", index), plan.question.clone(), Some(SharedString::from(trailing)), None, self.programs.open.as_ref().is_some_and(|open| open.id == plan.id), None, chrome)
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| this.open_program(id.clone(), cx)))
+                })))
+            })
+            .when(self.programs.list_next.is_some(), |el| {
+                el.child(
+                    action_button("paper-program-more", self.t("paper.program.more"), ActionKind::Ghost, chrome, cx)
+                        .disabled(self.programs.loading)
+                        .on_click(cx.listener(|this, _, _, cx| this.more_programs(cx))),
+                )
+            })
+            .into_any_element()
+    }
+
+    fn program_form(&self, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let sources = [PlanSource::SavedOnly, PlanSource::PublicPdf, PlanSource::PublicFulltext];
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_12))
+            .px(chrome.geo(SPACE_16))
+            .py(chrome.geo(SPACE_12))
+            .child(self.plan_field(self.t("paper.program.question"), &self.programs.question, chrome))
+            .child(self.plan_field(self.t("paper.program.scope"), &self.programs.scope, chrome))
+            .child(self.plan_field(self.t("paper.program.include"), &self.programs.inclusion, chrome))
+            .child(self.plan_field(self.t("paper.program.exclude"), &self.programs.exclusion, chrome))
+            .child(segmented_track(chrome).children(sources.into_iter().enumerate().map(|(index, source)| {
+                segmented_option(("paper-program-source", index), self.t(source.key()), self.programs.source == source, chrome, cx).on_click(
+                    cx.listener(move |this, _, _, cx| {
+                        this.programs.source = source;
+                        cx.notify();
+                    }),
+                )
+            })))
+            .child(div().text_size(chrome.text(TYPE_BODY)).child(format!("{} {}/5", self.t("paper.program.seeds"), self.programs.seeds.len())))
+            .child(list_surface(chrome).children(self.library.papers.iter().enumerate().map(|(index, paper)| {
+                let id = paper.id.clone();
+                let selected = self.programs.seeds.iter().any(|seed| seed == &paper.id);
+                list_row(("paper-program-seed", index), paper.title.clone(), None, None, selected, None, chrome)
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.programs.seeds = toggle_selection(&this.programs.seeds, &id);
+                        cx.notify();
+                    }))
+            })))
+            .when_some(self.programs.form_error.clone(), |el, error| {
+                el.child(feedback("paper-program-form-error", self.t("paper.program.failed"), error, pero_theme::FeedbackKind::Error, chrome))
+            })
+            .child(
+                action_button("paper-program-save", self.t(if self.programs.saving { "paper.program.saving" } else { "paper.program.save" }), ActionKind::Primary, chrome, cx)
+                    .disabled(self.programs.saving)
+                    .on_click(cx.listener(|this, _, _, cx| this.save_program(cx))),
+            )
+            .into_any_element()
+    }
+
+    fn plan_field(&self, label: &str, state: &Entity<TextareaState>, chrome: Chrome) -> AnyElement {
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(div().child(label.to_string()))
+            .child(Textarea::new(state).h(px(96.)).w_full())
+            .into_any_element()
+    }
+
+    fn save_program(&mut self, cx: &mut Context<Self>) {
+        if self.programs.saving {
+            return;
+        }
+        if self.programs.request_id.is_empty() {
+            self.programs.request_id = uuid::Uuid::new_v4().to_string();
+        }
+        let question = self.programs.question.read(cx).value().to_string();
+        let scope = self.programs.scope.read(cx).value().to_string();
+        let inclusion = self.programs.inclusion.read(cx).value().to_string();
+        let exclusion = self.programs.exclusion.read(cx).value().to_string();
+        let body = match program_create_request(&self.programs.request_id, &question, &scope, &inclusion, &exclusion, &self.programs.seeds, self.programs.source) {
+            Ok(body) => body,
+            Err(key) => {
+                let message = self.t(key).to_string();
+                self.programs.form_error = Some(message);
+                cx.notify();
+                return;
+            }
+        };
+        self.programs.saving = true;
+        self.programs.form_error = None;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx
+                .background_executor()
+                .spawn(async move {
+                    let bytes = apps.app_api("paper-agent", "POST", "/api/programs", body).map_err(|error| error.to_string())?;
+                    parse_program(&bytes)
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.programs.saving = false;
+                match loaded {
+                    Ok(detail) => {
+                        this.programs.open = Some(detail);
+                        this.programs.draft = false;
+                        this.programs.request_id.clear();
+                        this.programs.seeds.clear();
+                        this.programs.form_error = None;
+                        this.programs.loaded = false;
+                        this.load_programs(cx);
+                    }
+                    Err(error) => {
+                        this.programs.form_error = Some(error);
+                        cx.notify();
+                    }
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn program_start(&self, detail: &ProgramDetail, cx: &mut Context<Self>) -> AnyElement {
+        let expired = plan_expired(&detail.deadline, &chrono::Utc::now().to_rfc3339());
+        let controls = self.programs.run_status.is_some().then(|| self.program_controls(detail, expired, cx));
+        let chrome = Chrome::from_app(cx);
+        let status = self.programs.run_status.as_deref().map(|status| {
+            match status {
+                "running" => self.t("paper.program.run.running"),
+                "cancelling" => self.t("paper.program.run.pausing"),
+                "needs_input" => self.t("paper.program.run.needs_input"),
+                "completed" => self.t("paper.program.run.completed"),
+                "failed" => self.t("paper.program.run.failed"),
+                "cancelled" => self.t("paper.program.run.paused"),
+                "interrupted" => self.t("paper.program.run.interrupted"),
+                other => other,
+            }
+            .to_string()
+        });
+        let id = detail.id.clone();
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .when_some(status, |el, status| el.child(div().child(status)))
+            .when(self.programs.run_status.is_none() && !self.programs.capabilities_loaded, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.program.checking").to_string())))
+            .when(self.programs.run_status.is_none() && self.programs.capabilities_loaded && (!self.programs.agent_ready || self.programs.workspace.is_none()), |el| {
+                el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(self.t("paper.program.unavailable").to_string()))
+            })
+            .when(self.programs.run_status.is_none() && !expired && detail.stop_reason.is_empty() && self.programs.agent_ready && self.programs.workspace.is_some(), |el| {
+                el.child(
+                    action_button("paper-program-start", self.t(if self.programs.starting { "paper.program.starting" } else { "paper.program.start" }), ActionKind::Primary, chrome, cx)
+                        .disabled(self.programs.starting)
+                        .on_click(cx.listener(move |this, _, _, cx| this.start_program(id.clone(), cx))),
+                )
+            })
+            .when_some(controls, |el, controls| el.child(controls))
+            .into_any_element()
+    }
+
+    fn program_controls(&self, detail: &ProgramDetail, expired: bool, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let active = self.programs.run_status.as_deref().is_some_and(run_active);
+        let resumable = !expired && !active && (detail.stop_reason.is_empty() || matches!(detail.stop_reason.as_str(), "needs_input" | "runtime_incomplete"));
+        let id = detail.id.clone();
+        let busy = self.programs.starting;
+        div()
+            .flex()
+            .flex_row()
+            .flex_wrap()
+            .gap(chrome.geo(SPACE_8))
+            .when(self.programs.session_id.is_some(), |row| {
+                row.child(action_button("paper-program-chat", self.t("paper.program.chat"), ActionKind::Ghost, chrome, cx).disabled(busy).on_click(cx.listener(|this, _, _, cx| this.open_run(cx))))
+            })
+            .when(active, |row| {
+                row.child(
+                    action_button("paper-program-pause", self.t("paper.program.pause"), ActionKind::Primary, chrome, cx)
+                        .disabled(busy || self.programs.run_status.as_deref() == Some("cancelling"))
+                        .on_click(cx.listener(|this, _, _, cx| this.pause_program(cx))),
+                )
+            })
+            .when(resumable, |row| {
+                row.child(action_button("paper-program-resume", self.t("paper.program.resume"), ActionKind::Ghost, chrome, cx).disabled(busy).on_click(cx.listener(|this, _, _, cx| this.resume_program(cx))))
+            })
+            .when(detail.stop_reason.is_empty() && !self.programs.confirming_stop, |row| {
+                row.child(action_button("paper-program-stop", self.t("paper.program.stop"), ActionKind::Danger, chrome, cx).disabled(busy).on_click(cx.listener(|this, _, _, cx| {
+                    this.programs.confirming_stop = true;
+                    cx.notify();
+                })))
+            })
+            .when(detail.stop_reason.is_empty() && self.programs.confirming_stop, |row| {
+                row.child(div().whitespace_normal().child(self.t("paper.program.stop_note").to_string()))
+                    .child(action_button("paper-program-stop-confirm", self.t("paper.program.stop_title"), ActionKind::Danger, chrome, cx).disabled(busy).on_click(cx.listener(move |this, _, _, cx| this.stop_program(id.clone(), cx))))
+                    .child(action_button("paper-program-stop-back", self.t("paper.program.stop_back"), ActionKind::Ghost, chrome, cx).disabled(busy).on_click(cx.listener(|this, _, _, cx| {
+                        this.programs.confirming_stop = false;
+                        cx.notify();
+                    })))
+            })
+            .into_any_element()
+    }
+
+    fn program_detail(&self, detail: ProgramDetail, cx: &mut Context<Self>) -> AnyElement {
+        let show_controls = detail.stop_reason.is_empty() || matches!(detail.stop_reason.as_str(), "needs_input" | "runtime_incomplete");
+        let error = self.programs.action_error.clone();
+        let start = show_controls.then(|| self.program_start(&detail, cx));
+        let studies = self.program_studies(&detail, cx);
+        let seeds = self.program_seed_rows(&detail, cx);
+        let pages = self.program_pages(&detail, cx);
+        let rounds = self.program_rounds(&detail, cx);
+        let candidate_pages = self.candidate_pages(&detail, cx);
+        let chrome = Chrome::from_app(cx);
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_12))
+            .px(chrome.geo(SPACE_16))
+            .py(chrome.geo(SPACE_12))
+            .child(div().text_size(chrome.text(TYPE_HEADING)).whitespace_normal().child(detail.question.clone()))
+            .when(!detail.deadline.is_empty(), |el| el.child(div().text_color(chrome.palette.text_muted).child(format!("{} {}", self.t("paper.program.deadline"), deadline_label(&detail.deadline)))))
+            .when(plan_expired(&detail.deadline, &chrono::Utc::now().to_rfc3339()), |el| el.child(div().whitespace_normal().child(self.t("paper.program.expired").to_string())))
+            .when_some(error, |el, error| el.child(div().whitespace_normal().child(error)))
+            .when_some(start, |el, start| el.child(start))
+            .child(div().text_color(chrome.palette.text_muted).child(self.t("paper.program.review")))
+            .child(self.program_block(self.t(if detail.rounds > 0 || !detail.stop_reason.is_empty() { "paper.program.progress" } else { "paper.program.limits" }), self.allowance_text(&detail), chrome))
+            .when(!detail.stop_reason.is_empty(), |el| el.child(div().text_size(chrome.text(TYPE_BODY)).child(self.stop_label(&detail.stop_reason))))
+            .when(!detail.acquisition.is_empty(), |el| el.child(self.program_block(self.t("paper.program.acquisition"), acquisition_key(&detail.acquisition).map(|key| self.t(key).to_string()).unwrap_or_else(|| detail.acquisition.clone()), chrome)))
+            .when_some(seeds, |el, seeds| el.child(seeds))
+            .when(!detail.scope.is_empty(), |el| el.child(self.program_block(self.t("paper.program.scope"), detail.scope, chrome)))
+            .when(!detail.inclusion.is_empty(), |el| el.child(self.program_block(self.t("paper.program.include"), detail.inclusion, chrome)))
+            .when(!detail.exclusion.is_empty(), |el| el.child(self.program_block(self.t("paper.program.exclude"), detail.exclusion, chrome)))
+            .when(!detail.gaps.is_empty(), |el| el.child(self.program_block(self.t("paper.program.gaps"), detail.gaps.join("\n"), chrome)))
+            .child(if detail.candidates.is_empty() {
+                empty_state(self.t("paper.program.no_candidates"), Some(self.t("paper.program.no_candidates_hint").into()), chrome).into_any_element()
+            } else {
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(chrome.geo(SPACE_8))
+                    .child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.program.candidates").to_string()))
+                    .children(detail.candidates.iter().map(|candidate| {
+                        let decision = self.t(match candidate.decision.as_str() {
+                            "include" => "paper.program.decision.include",
+                            "exclude" => "paper.program.decision.exclude",
+                            _ => "paper.program.decision.pending",
+                        });
+                        let mut line = format!("{decision}");
+                        if !candidate.reason.is_empty() {
+                            line.push(' ');
+                            line.push_str(&candidate.reason);
+                        }
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(chrome.geo(SPACE_8))
+                            .child(div().whitespace_normal().text_size(chrome.text(TYPE_BODY)).child(candidate.title.clone()))
+                            .child(div().text_color(chrome.palette.text_muted).whitespace_normal().child(line))
+                            .when(!candidate.blocker.is_empty(), |row| row.child(div().whitespace_normal().child(candidate.blocker.clone())))
+                            .into_any_element()
+                    }))
+                    .into_any_element()
+            })
+            .when_some(candidate_pages, |el, pages| el.child(pages))
+            .child(rounds)
+            .when_some(pages, |el, pages| el.child(pages))
+            .when(!detail.jobs.is_empty(), |el| {
+                let body = detail
+                    .jobs
+                    .iter()
+                    .map(|job| {
+                        let mut line = if job.label.is_empty() { job.status.clone() } else { format!("{} · {}", job.label, job.status) };
+                        if !job.error.is_empty() {
+                            line.push_str("\n");
+                            line.push_str(&job.error);
+                        }
+                        line
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                el.child(self.program_block(self.t("paper.program.jobs"), body, chrome))
+            })
+            .when_some(studies, |el, studies| el.child(studies))
+            .into_any_element()
+    }
+
+    fn candidate_pages(&self, detail: &ProgramDetail, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if detail.candidate_page.total <= 10 {
+            return None;
+        }
+        let chrome = Chrome::from_app(cx);
+        let previous_id = detail.id.clone();
+        let next_id = detail.id.clone();
+        let round = detail.round_page.offset;
+        let previous = detail.candidate_page.offset.saturating_sub(10);
+        let next = detail.candidate_page.next_offset;
+        let end = detail.candidate_page.offset + detail.candidates.len() as u32;
+        let label = if detail.candidates.is_empty() {
+            format!("{} / {}", detail.candidate_page.offset, detail.candidate_page.total)
+        } else {
+            format!("{}–{end} / {}", detail.candidate_page.offset + 1, detail.candidate_page.total)
+        };
+        Some(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(chrome.geo(SPACE_8))
+                .child(
+                    action_button("paper-program-candidate-previous", self.t("paper.program.previous"), ActionKind::Ghost, chrome, cx)
+                        .disabled(detail.candidate_page.offset == 0)
+                        .on_click(cx.listener(move |this, _, _, cx| this.open_program_page(previous_id.clone(), round, previous, false, cx))),
+                )
+                .child(div().child(label))
+                .child(
+                    action_button("paper-program-candidate-next", self.t("paper.program.later"), ActionKind::Ghost, chrome, cx)
+                        .disabled(next.is_none())
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if let Some(next) = next {
+                                this.open_program_page(next_id.clone(), round, next, false, cx);
+                            }
+                        })),
+                )
+                .into_any_element(),
+        )
+    }
+
+    fn program_pages(&self, detail: &ProgramDetail, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if detail.round_page.total <= 1 {
+            return None;
+        }
+        let chrome = Chrome::from_app(cx);
+        let previous_id = detail.id.clone();
+        let next_id = detail.id.clone();
+        let candidates = detail.candidate_page.offset;
+        let previous = detail.round_page.offset.saturating_sub(1);
+        let next = detail.round_page.next_offset;
+        let label = format!("{} / {}", detail.round_page.offset + 1, detail.round_page.total);
+        Some(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(chrome.geo(SPACE_8))
+                .child(
+                    action_button("paper-program-round-previous", self.t("paper.program.previous"), ActionKind::Ghost, chrome, cx)
+                        .disabled(detail.round_page.offset == 0)
+                        .on_click(cx.listener(move |this, _, _, cx| this.open_program_page(previous_id.clone(), previous, candidates, false, cx))),
+                )
+                .child(div().child(label))
+                .child(
+                    action_button("paper-program-round-next", self.t("paper.program.later"), ActionKind::Ghost, chrome, cx)
+                        .disabled(next.is_none())
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if let Some(next) = next {
+                                this.open_program_page(next_id.clone(), next, candidates, false, cx);
+                            }
+                        })),
+                )
+                .into_any_element(),
+        )
+    }
+
+    fn program_rounds(&self, detail: &ProgramDetail, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_12))
+            .children(detail.committed.iter().enumerate().map(|(index, round)| {
+                let mut body = round.question.clone();
+                for claim in &round.claims {
+                    if !body.is_empty() {
+                        body.push_str("\n\n");
+                    }
+                    if !claim.stance.is_empty() {
+                        let stance = self.t(match claim.stance.as_str() {
+                            "support" => "paper.program.stance.support",
+                            "counterevidence" => "paper.program.stance.counterevidence",
+                            _ => "paper.program.stance.limitation",
+                        });
+                        body.push_str(stance);
+                        body.push('\n');
+                    }
+                    body.push_str(&claim.text);
+                    if !claim.quote.is_empty() {
+                        body.push_str("\n");
+                        body.push_str(&claim.quote);
+                    }
+                }
+                if !round.gaps.is_empty() {
+                    if !body.is_empty() {
+                        body.push_str("\n\n");
+                    }
+                    body.push_str(&round.gaps.join("\n"));
+                }
+                if !round.next_action.is_empty() {
+                    if !body.is_empty() {
+                        body.push_str("\n\n");
+                    }
+                    body.push_str(&format!("{}: {}", self.t("paper.program.next"), round.next_action));
+                }
+                let sources = round.claims.iter().enumerate().filter_map(|(claim_index, claim)| {
+                    if claim.paper_id.is_empty() {
+                        return None;
+                    }
+                    let paper = claim.paper_id.clone();
+                    Some(
+                        action_button(format!("paper-program-source-{index}-{claim_index}"), self.t("paper.program.source"), ActionKind::Ghost, chrome, cx)
+                            .on_click(cx.listener(move |this, _, _, cx| this.open_saved_paper(paper.clone(), cx))),
+                    )
+                });
+                div().flex().flex_col().gap(chrome.geo(SPACE_8)).child(self.program_block(&format!("{} {}", self.t("paper.program.round"), round.number), body, chrome)).children(sources).into_any_element()
+            }))
+            .into_any_element()
+    }
+
+    fn program_seed_rows(&self, detail: &ProgramDetail, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if detail.seeds.is_empty() {
+            return None;
+        }
+        let chrome = Chrome::from_app(cx);
+        let rows = detail.seeds.iter().enumerate().map(|(index, seed)| {
+            let id = seed.clone();
+            let title = self.library.papers.iter().find(|paper| paper.id == *seed).map(|paper| paper.title.clone()).unwrap_or_else(|| seed.clone());
+            list_row(("paper-program-seed", index), title, None, None, false, None, chrome).cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.open_saved_paper(id.clone(), cx)))
+        });
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap(chrome.geo(SPACE_8))
+                .child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.program.seeds").to_string()))
+                .child(list_surface(chrome).children(rows))
+                .into_any_element(),
+        )
+    }
+
+    fn program_studies(&self, detail: &ProgramDetail, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if detail.studies.is_empty() {
+            return None;
+        }
+        let chrome = Chrome::from_app(cx);
+        let rows = detail.studies.iter().enumerate().map(|(index, study)| {
+            let id = study.id.clone();
+            let question = study.question.clone();
+            list_row(("paper-program-study", index), question.clone(), None, None, false, None, chrome)
+                .cursor_pointer()
+                .on_click(cx.listener(move |this, _, _, cx| this.open_study(id.clone(), question.clone(), cx)))
+        });
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap(chrome.geo(SPACE_8))
+                .child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.program.studies").to_string()))
+                .child(list_surface(chrome).children(rows))
+                .into_any_element(),
+        )
+    }
+}
+
+fn deadline_label(deadline: &str) -> String {
+    chrono::DateTime::parse_from_rfc3339(deadline).map(|time| time.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M").to_string()).unwrap_or_else(|_| deadline.to_string())
+}
+
+impl PaperWorkspace {
+    fn stop_label(&self, reason: &str) -> String {
+        stop_key(reason).map(|key| self.t(key).to_string()).unwrap_or_else(|| reason.to_string())
+    }
+
+    fn allowance_text(&self, detail: &ProgramDetail) -> String {
+        let started = detail.rounds > 0 || !detail.stop_reason.is_empty();
+        let line = |label: &str, used: u32, limit: u32| if started { format!("{label} {used} / {limit}") } else { format!("{label} {limit}") };
+        [
+            line(self.t("paper.program.usage.rounds"), detail.rounds, detail.round_limit),
+            line(self.t("paper.program.usage.searches"), detail.searches, detail.search_limit),
+            line(self.t("paper.program.usage.reads"), detail.reads, detail.read_limit),
+        ]
+        .join("\n")
+    }
+
+    fn program_block(&self, heading: &str, body: String, chrome: Chrome) -> AnyElement {
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(div().text_size(chrome.text(TYPE_HEADING)).child(heading.to_string()))
+            .child(div().whitespace_normal().text_size(chrome.text(TYPE_BODY)).child(body))
+            .into_any_element()
+    }
+}

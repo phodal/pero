@@ -1,0 +1,255 @@
+//! Add a paper: public search, a local PDF, or a saved text snapshot.
+use super::super::model::{accept_pdf, import_request, parse_paper, pdf_import_path, PDF_IMPORT_LIMIT};
+use super::PaperWorkspace;
+use gpui_kit::{component::{input::{Input, Textarea}, *}, prelude::*, PathPromptOptions, *};
+use pero_theme::{
+    ActionKind, Chrome, SPACE_12, SPACE_16, action_button, feedback, search_field, segmented_option, segmented_track,
+};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum ImportMode {
+    Find,
+    Pdf,
+    Snapshot,
+    Link,
+}
+
+impl PaperWorkspace {
+    pub(super) fn import_form(&self, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let modes = [
+            (ImportMode::Find, "paper.import.find"),
+            (ImportMode::Pdf, "paper.import.pdf"),
+            (ImportMode::Snapshot, "paper.import.snapshot"),
+            (ImportMode::Link, "paper.import.link"),
+        ];
+        let switch = div().flex_shrink_0().px(chrome.geo(SPACE_16)).pt(chrome.geo(SPACE_12)).child(segmented_track(chrome).children(
+            modes.into_iter().enumerate().map(|(index, (mode, key))| {
+                segmented_option(("paper-import-mode", index), self.t(key), self.import_mode == mode, chrome, cx).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        this.import_mode = mode;
+                        this.import_error = None;
+                        cx.notify();
+                    },
+                ))
+            }),
+        ));
+        div()
+            .id("paper-import")
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .child(switch)
+            .child(match self.import_mode {
+                ImportMode::Find => self.find_import(cx),
+                ImportMode::Pdf => self.pdf_import(cx),
+                ImportMode::Snapshot => self.snapshot_import(cx),
+                ImportMode::Link => self.link_import(cx),
+            })
+            .into_any_element()
+    }
+
+    fn find_import(&self, cx: &mut Context<Self>) -> AnyElement {
+        let error = self.literature_error.clone();
+        let found = self.literature.clone();
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .child(self.literature_bar(cx))
+            .when_some(error, |el, error| el.child(self.literature_failure(error, cx)))
+            .when_some(found, |el, found| el.child(self.literature_hits(found, cx)))
+            .into_any_element()
+    }
+
+    fn pdf_import(&self, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap(chrome.geo(SPACE_12))
+            .px(chrome.geo(SPACE_16))
+            .py(chrome.geo(SPACE_12))
+            .child(
+                action_button(
+                    "paper-import-pdf",
+                    self.t(if self.importing { "paper.import.pdf_busy" } else { "paper.import.pdf_choose" }),
+                    ActionKind::Primary,
+                    chrome,
+                    cx,
+                )
+                .disabled(self.importing)
+                .on_click(cx.listener(|this, _, _, cx| this.choose_pdf(cx))),
+            )
+            .when_some(self.import_error.clone(), |el, error| {
+                el.child(feedback("paper-import-pdf-error", self.t("paper.import.pdf_failed"), error, pero_theme::FeedbackKind::Error, chrome))
+            })
+            .into_any_element()
+    }
+
+    fn snapshot_import(&self, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let kinds = [super::super::model::ContentKind::FullText, super::super::model::ContentKind::Abstract, super::super::model::ContentKind::Report];
+        div()
+            .id("paper-import-snapshot")
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .px(chrome.geo(SPACE_16))
+            .py(chrome.geo(SPACE_12))
+            .gap(chrome.geo(SPACE_12))
+            .child(segmented_track(chrome).children(kinds.into_iter().enumerate().map(|(index, kind)| {
+                segmented_option(("paper-import-kind", index), self.t(kind.key()), self.import_kind == kind, chrome, cx).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        this.import_kind = kind;
+                        cx.notify();
+                    },
+                ))
+            })))
+            .child(search_field(Input::new(&self.import_title), chrome).w_full())
+            .child(search_field(Input::new(&self.import_url), chrome).w_full())
+            .child(Textarea::new(&self.import_content).h(px(180.)).w_full())
+            .when_some(self.import_error.clone(), |el, error| {
+                el.child(feedback("paper-import-error", self.t("paper.import.failed"), error, pero_theme::FeedbackKind::Error, chrome))
+            })
+            .child(
+                action_button(
+                    "paper-import-save",
+                    self.t(if self.importing { "paper.search.loading" } else { "paper.import.save" }),
+                    ActionKind::Primary,
+                    chrome,
+                    cx,
+                )
+                .disabled(self.importing)
+                .self_start()
+                .on_click(cx.listener(|this, _, _, cx| this.save_import(cx))),
+            )
+            .into_any_element()
+    }
+
+    fn save_import(&mut self, cx: &mut Context<Self>) {
+        if self.importing {
+            return;
+        }
+        let title = self.import_title.read(cx).value().to_string();
+        let url = self.import_url.read(cx).value().to_string();
+        let content = self.import_content.read(cx).value().to_string();
+        let body = match import_request(&title, &url, &content, self.import_kind) {
+            Ok(body) => body,
+            Err(key) => {
+                self.import_error = Some(self.t(key).to_string());
+                cx.notify();
+                return;
+            }
+        };
+        self.importing = true;
+        self.import_error = None;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx
+                .background_executor()
+                .spawn(async move {
+                    let bytes = apps.app_api("paper-agent", "POST", "/api/papers/import", body).map_err(|error| error.to_string())?;
+                    parse_paper(&bytes)
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.importing = false;
+                match loaded {
+                    Ok(paper) => {
+                        let id = paper.id;
+                        this.import_open = false;
+                        this.import_error = None;
+                        this.refresh(cx);
+                        this.open_saved_paper(id, cx);
+                    }
+                    Err(error) => {
+                        this.import_error = Some(error);
+                        cx.notify();
+                    }
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn choose_pdf(&mut self, cx: &mut Context<Self>) {
+        if self.importing {
+            return;
+        }
+        let picker = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(self.t("paper.import.pdf_choose").into()),
+        });
+        cx.spawn(async move |this, cx| {
+            let picked = match picker.await {
+                Ok(Ok(paths)) => paths.and_then(|mut paths| paths.pop()),
+                _ => None,
+            };
+            let Some(path) = picked else {
+                return;
+            };
+            let prepared = cx.background_executor().spawn(async move { read_pdf(path) }).await;
+            let (api_path, bytes) = match prepared {
+                Ok(ready) => ready,
+                Err(key) => {
+                    let _ = this.update(cx, |this, cx| {
+                        this.import_error = Some(this.t(key).to_string());
+                        cx.notify();
+                    });
+                    return;
+                }
+            };
+            let _ = this.update(cx, |this, cx| {
+                this.importing = true;
+                this.import_error = None;
+                cx.notify();
+            });
+            let apps = crate::native::apps();
+            let loaded = cx
+                .background_executor()
+                .spawn(async move {
+                    let bytes = apps.app_pdf_import("paper-agent", &api_path, bytes).map_err(|error| error.to_string())?;
+                    parse_paper(&bytes)
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.importing = false;
+                match loaded {
+                    Ok(paper) => {
+                        let id = paper.id;
+                        this.import_open = false;
+                        this.import_error = None;
+                        this.refresh(cx);
+                        this.open_saved_paper(id, cx);
+                    }
+                    Err(error) => {
+                        this.import_error = Some(error);
+                        cx.notify();
+                    }
+                }
+            });
+        })
+        .detach();
+    }
+}
+
+fn read_pdf(path: std::path::PathBuf) -> Result<(String, Vec<u8>), &'static str> {
+    let name = path.file_name().and_then(|name| name.to_str()).unwrap_or("");
+    let api_path = pdf_import_path(name)?;
+    let len = std::fs::metadata(&path).map_err(|_| "paper.import.pdf_file")?.len();
+    if len == 0 || len > u64::try_from(PDF_IMPORT_LIMIT).unwrap_or(0) {
+        return Err("paper.import.pdf_file");
+    }
+    let bytes = std::fs::read(&path).map_err(|_| "paper.import.pdf_file")?;
+    accept_pdf(&bytes)?;
+    Ok((api_path, bytes))
+}

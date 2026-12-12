@@ -1,0 +1,300 @@
+//! Saved HTML article outline and bounded block text.
+use super::super::model::{html_document_path, html_image_path, html_images_path, html_list_request, html_outline_request, html_read_request, parse_html_article, parse_html_block, parse_html_image, parse_html_images, parse_html_outline, parse_html_revisions, reading_question, CompareDraft, HtmlArticleBlock, HtmlBlock, HtmlHeading, HtmlImage, HtmlImageMime};
+use super::PaperWorkspace;
+use gpui_kit::{component::Disableable, prelude::*, *};
+use pero_theme::{Chrome, SPACE_8, TYPE_BODY, TYPE_HEADING, action_button, feedback, list_row};
+
+pub(super) struct HtmlDesk {
+    paper_id: String,
+    generation: u64,
+    document_id: String,
+    headings: Vec<HtmlHeading>,
+    next_start: Option<u32>,
+    block: Option<HtmlBlock>,
+    error: Option<String>,
+    busy: bool,
+    images: Vec<(String, String, Vec<u8>, HtmlImageMime)>,
+    image_generation: u64,
+    image_busy: bool,
+    image_partial: bool,
+    article: Vec<HtmlArticleBlock>,
+    article_truncated: bool,
+    article_busy: bool,
+}
+
+impl HtmlDesk {
+    pub(super) fn empty() -> Self {
+        Self { paper_id: String::new(), generation: 0, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: false, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false }
+    }
+}
+
+impl PaperWorkspace {
+    pub(super) fn load_html(&mut self, paper_id: String, generation: u64, cx: &mut Context<Self>) {
+        self.html = HtmlDesk { paper_id: paper_id.clone(), generation, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: true, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false };
+        let Some(body) = html_list_request(&paper_id) else {
+            self.html.busy = false;
+            return;
+        };
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "POST", "/api/paper-document", body).map_err(|error| error.to_string())?;
+                parse_html_revisions(&bytes)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.html.generation != generation || this.html.paper_id != paper_id { return; }
+                match loaded {
+                    Ok(revisions) => {
+                        this.html.busy = false;
+                        this.html.error = None;
+                        if let Some(revision) = revisions.into_iter().next() {
+                            let document_id = revision.id;
+                            this.load_html_outline(document_id, 0, cx);
+                        }
+                    }
+                    Err(error) => {
+                        this.html.busy = false;
+                        this.html.error = Some(error);
+                    }
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    fn load_html_outline(&mut self, document_id: String, start: u32, cx: &mut Context<Self>) {
+        if self.html.busy { return; }
+        let Some(body) = html_outline_request(&document_id, start) else { return; };
+        let generation = self.html.generation;
+        let paper_id = self.html.paper_id.clone();
+        self.html.busy = true;
+        self.html.document_id = document_id.clone();
+        if start == 0 { self.load_html_images(document_id.clone(), cx); self.load_html_article(document_id.clone(), 0, cx); }
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "POST", "/api/paper-document", body).map_err(|error| error.to_string())?;
+                parse_html_outline(&bytes)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.html.generation != generation || this.html.paper_id != paper_id || this.html.document_id != document_id { return; }
+                this.html.busy = false;
+                match loaded {
+                    Ok(outline) => {
+                        if start == 0 { this.html.headings.clear(); }
+                        for heading in outline.headings {
+                            if !this.html.headings.iter().any(|item| item.id == heading.id) { this.html.headings.push(heading); }
+                        }
+                        this.html.next_start = outline.next_start;
+                        this.html.error = None;
+                    }
+                    Err(error) => this.html.error = Some(error),
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    fn read_html_block(&mut self, block_id: String, start: u32, cx: &mut Context<Self>) {
+        if self.html.busy { return; }
+        let document_id = self.html.document_id.clone();
+        let Some(body) = html_read_request(&document_id, &block_id, start) else { return; };
+        let generation = self.html.generation;
+        let paper_id = self.html.paper_id.clone();
+        self.html.busy = true;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "POST", "/api/paper-document", body).map_err(|error| error.to_string())?;
+                parse_html_block(&bytes)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.html.generation != generation || this.html.paper_id != paper_id { return; }
+                this.html.busy = false;
+                match loaded {
+                    Ok(block) => { this.html.block = Some(block); this.html.error = None; }
+                    Err(error) => this.html.error = Some(error),
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    fn load_html_article(&mut self, document_id: String, skip: usize, cx: &mut Context<Self>) {
+        if self.html.article_busy { return; }
+        let Some(path) = html_document_path(&document_id) else { return };
+        let generation = self.html.generation;
+        let paper_id = self.html.paper_id.clone();
+        self.html.article_busy = true;
+        if skip == 0 {
+            self.html.article.clear();
+            self.html.article_truncated = false;
+        }
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
+                parse_html_article(&bytes, skip)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.html.generation != generation || this.html.paper_id != paper_id || this.html.document_id != document_id { return; }
+                this.html.article_busy = false;
+                if let Ok(article) = loaded {
+                    if skip == 0 {
+                        this.html.article = article.blocks;
+                    } else if this.html.article.len() == skip {
+                        this.html.article.extend(article.blocks);
+                    }
+                    this.html.article_truncated = article.truncated;
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    fn load_html_images(&mut self, document_id: String, cx: &mut Context<Self>) {
+        let Some(path) = html_images_path(&document_id) else { return; };
+        let generation = self.html.generation;
+        let paper_id = self.html.paper_id.clone();
+        self.html.image_generation = self.html.image_generation.wrapping_add(1);
+        let image_generation = self.html.image_generation;
+        self.html.image_busy = true;
+        self.html.image_partial = false;
+        self.html.images.clear();
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
+                parse_html_images(&bytes)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.html.generation != generation || this.html.paper_id != paper_id || this.html.document_id != document_id || this.html.image_generation != image_generation { return; }
+                this.html.image_busy = false;
+                match loaded {
+                    Ok(set) => {
+                        this.html.image_partial = set.partial;
+                        for image in set.assets { this.load_html_image(document_id.clone(), image, generation, image_generation, cx); }
+                    }
+                    Err(_) => this.html.image_partial = false,
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    fn load_html_image(&mut self, document_id: String, image: HtmlImage, generation: u64, image_generation: u64, cx: &mut Context<Self>) {
+        let Some(path) = html_image_path(&document_id, &image.id) else { return; };
+        let paper_id = self.html.paper_id.clone();
+        let mime = image.mime;
+        let id = image.id;
+        let url = image.url;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
+                parse_html_image(mime, &bytes)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.html.generation != generation || this.html.paper_id != paper_id || this.html.image_generation != image_generation { return; }
+                if let Ok(bytes) = loaded {
+                    if !this.html.images.iter().any(|(saved, _, _, _)| saved == &id) { this.html.images.push((id, url, bytes, mime)); }
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    pub(super) fn html_panel(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if self.html.document_id.is_empty() && self.html.headings.is_empty() && self.html.error.is_none() && !self.html.busy {
+            return None;
+        }
+        let headings = self.html.headings.clone();
+        let block = self.html.block.clone();
+        let error = self.html.error.clone();
+        let busy = self.html.busy;
+        let next_start = self.html.next_start;
+        let document_id = self.html.document_id.clone();
+        let rows: Vec<AnyElement> = headings.iter().enumerate().map(|(index, heading)| self.html_heading(index, heading, busy, cx)).collect();
+        let block_view = block.as_ref().map(|block| self.html_block(block, busy, cx));
+        let chrome = Chrome::from_app(cx);
+        Some(div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(list_row("paper-html-title", self.t("paper.html.title"), None, None, false, None, chrome))
+            .when(self.html.image_busy, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.html.images"))))
+            .when(self.html.image_partial, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.html.images_partial"))))
+            .children(self.html.images.iter().enumerate().filter(|(_, (_, url, _, _))| url.is_empty() || !self.html.article.iter().any(|block| block.image_urls.iter().any(|saved| saved == url))).map(|(index, (_, _, bytes, mime))| {
+                img(std::sync::Arc::new(gpui_kit::Image::from_bytes(image_format(*mime), bytes.clone()))).id(("paper-html-image", index)).max_w_full().max_h(px(220.)).object_fit(gpui_kit::ObjectFit::Contain)
+            }))
+            .when(busy && headings.is_empty(), |el| el.child(self.t("paper.html.loading")))
+            .when_some(error, |el, error| el.child(feedback("paper-html-error", self.t("paper.load_failed"), error, pero_theme::FeedbackKind::Error, chrome)))
+            .when(self.html.article_truncated, |el| {
+                let skip = self.html.article.len();
+                let document_id = document_id.clone();
+                el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.html.opening"))).child(action_button("paper-html-continue", self.t("paper.html.continue"), pero_theme::ActionKind::Ghost, chrome, cx).disabled(self.html.article_busy).on_click(cx.listener(move |this, _, _, cx| this.load_html_article(document_id.clone(), skip, cx))))
+            })
+            .children(self.html.article.iter().enumerate().map(|(index, block)| {
+                let heading = block.kind == "heading" || block.kind == "title";
+                let figures: Vec<_> = self.html.images.iter().filter(|(_, url, _, _)| !url.is_empty() && block.image_urls.iter().any(|saved| saved == url)).map(|(_, _, bytes, mime)| (bytes.clone(), *mime)).collect();
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(chrome.geo(SPACE_8))
+                    .child(div().whitespace_normal().text_size(chrome.text(if heading { TYPE_HEADING } else { TYPE_BODY })).child(block.text.clone()))
+                    .children(figures.into_iter().enumerate().map(|(figure, (bytes, mime))| img(std::sync::Arc::new(gpui_kit::Image::from_bytes(image_format(mime), bytes))).id(("paper-html-figure", index * 4 + figure)).max_w_full().max_h(px(220.)).object_fit(gpui_kit::ObjectFit::Contain)))
+            }))
+            .children(rows)
+            .when_some(next_start, |el, start| {
+                el.child(action_button("paper-html-more", self.t("paper.html.more"), pero_theme::ActionKind::Ghost, chrome, cx).disabled(busy).on_click(cx.listener(move |this, _, _, cx| this.load_html_outline(document_id.clone(), start, cx))))
+            })
+            .when_some(block_view, |el, block| el.child(block))
+            .into_any_element())
+    }
+
+    fn html_heading(&self, index: usize, heading: &HtmlHeading, busy: bool, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let block_id = heading.id.clone();
+        list_row(("paper-html-heading", index), heading.title.clone(), Some(SharedString::from(heading.level.to_string())), None, false, None, chrome)
+            .when(!busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.read_html_block(block_id.clone(), 0, cx))))
+            .into_any_element()
+    }
+
+    fn html_block(&self, block: &HtmlBlock, busy: bool, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let next = block.next_start;
+        let block_id = block.id.clone();
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(if block.content.is_empty() { self.t("paper.html.structured").to_string() } else { block.content.clone() })
+            .when(!block.content.is_empty(), |el| {
+                el.child(action_button("paper-html-ask", self.t("paper.ask"), pero_theme::ActionKind::Ghost, chrome, cx).disabled(busy).on_click(cx.listener(|this, _, _, cx| this.ask_html(cx))))
+            })
+            .when_some(next, |el, next| {
+                el.child(
+                    action_button("paper-html-next", self.t("paper.html.next"), pero_theme::ActionKind::Ghost, chrome, cx)
+                        .disabled(busy)
+                        .on_click(cx.listener(move |this, _, _, cx| this.read_html_block(block_id.clone(), next, cx))),
+                )
+            })
+            .into_any_element()
+    }
+
+    fn ask_html(&mut self, cx: &mut Context<Self>) {
+        let Some(block) = self.html.block.clone() else { return };
+        if block.content.is_empty() { return; }
+        let title = self.reading.as_ref().and_then(|reading| reading.record.as_ref()).map(|paper| paper.title.clone()).unwrap_or_default();
+        cx.emit(CompareDraft { message: reading_question(self.t("paper.ask.question"), &title, &block.content), revision: 0, selection: None });
+    }
+}
+
+fn image_format(mime: HtmlImageMime) -> gpui_kit::ImageFormat {
+    match mime {
+        HtmlImageMime::Png => gpui_kit::ImageFormat::Png,
+        HtmlImageMime::Jpeg => gpui_kit::ImageFormat::Jpeg,
+        HtmlImageMime::Webp => gpui_kit::ImageFormat::Webp,
+        HtmlImageMime::Gif => gpui_kit::ImageFormat::Gif,
+    }
+}

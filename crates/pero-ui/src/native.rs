@@ -9,8 +9,14 @@ use std::{
     io::{BufRead, BufReader, Write},
     path::PathBuf,
     process::{Command, Stdio},
-    sync::mpsc,
+    sync::{mpsc, OnceLock},
 };
+
+static NATIVE_DATA: OnceLock<PathBuf> = OnceLock::new();
+
+pub(crate) fn native_data_dir() -> Option<&'static PathBuf> {
+    NATIVE_DATA.get()
+}
 
 thread_local! {
     static APPS: RefCell<Option<crate::native_apps::NativeApps>> = const { RefCell::new(None) };
@@ -191,6 +197,7 @@ pub fn run() -> anyhow::Result<()> {
             PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(if distribution.packaged { ".pero/native" } else { ".pero/native-preview" })
         });
     std::fs::create_dir_all(&data)?;
+    let _ = NATIVE_DATA.set(data.clone());
     // dev:native sets this. The preview is ad-hoc signed on every rebuild, so a
     // login-keychain read prompts on every launch. Local preview keeps secrets
     // in this process instead.

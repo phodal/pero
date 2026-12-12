@@ -150,6 +150,80 @@ impl NativeApps {
         anyhow::ensure!(reply.ok, "{}", reply.error.unwrap_or_else(|| "Artifact delivery failed".into()));
         Ok(reply.value.unwrap_or(Value::Null))
     }
+    /// Calls one installed App API through the same scoped backend proxy as the WebView.
+    pub(crate) fn app_api(&self, name: &str, method: &str, path: &str, body: Vec<u8>) -> anyhow::Result<Vec<u8>> {
+        self.app_exchange(name, method, path, "application/json", body)
+    }
+
+    /// Posts one local PDF to Paper Agent. The body must already be a `%PDF-` file.
+    pub(crate) fn app_pdf_import(&self, name: &str, path: &str, body: Vec<u8>) -> anyhow::Result<Vec<u8>> {
+        anyhow::ensure!(
+            path.starts_with("/api/pdf/import?filename=")
+                && !path.contains('&')
+                && !path.contains('#')
+                && !path.contains("..")
+                && body.starts_with(b"%PDF-")
+                && (1..=16 * 1024 * 1024).contains(&body.len()),
+            "Invalid PDF import"
+        );
+        self.app_exchange(name, "POST", path, "application/pdf", body)
+    }
+
+    fn app_exchange(&self, name: &str, method: &str, path: &str, content_type: &str, body: Vec<u8>) -> anyhow::Result<Vec<u8>> {
+        anyhow::ensure!(
+            !name.is_empty()
+                && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+                && path.starts_with("/api/")
+                && !path.contains(".."),
+            "Invalid App API request"
+        );
+        let request = Request::builder()
+            .method(method)
+            .uri(format!("pero-app://{name}{path}"))
+            .header("Content-Type", content_type)
+            .header("Origin", format!("pero-app://{name}"))
+            .body(body)?;
+        let response = self.serve(name, request);
+        let status = response.status().as_u16();
+        let bytes = response.into_body();
+        if !(200..300).contains(&status) {
+            let message: String = String::from_utf8_lossy(&bytes).chars().take(500).collect();
+            let message = message.trim();
+            anyhow::bail!("{status} {}", if message.is_empty() { "App request failed" } else { message });
+        }
+        Ok(bytes)
+    }
+
+    pub(crate) fn research_assets(&self, name: &str, body: Vec<u8>) -> anyhow::Result<Vec<u8>> {
+        anyhow::ensure!(
+            !name.is_empty() && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-') && body.len() <= 64 * 1024,
+            "Invalid research asset request"
+        );
+        let request = Request::builder()
+            .method("POST")
+            .uri(format!("pero-app://{name}/host/research-assets"))
+            .header("Content-Type", "application/json")
+            .header("Origin", format!("pero-app://{name}"))
+            .body(body)?;
+        let response = self.serve(name, request);
+        let status = response.status().as_u16();
+        let bytes = response.into_body();
+        if !(200..300).contains(&status) {
+            let message: String = String::from_utf8_lossy(&bytes).chars().take(500).collect();
+            let message = message.trim();
+            anyhow::bail!("{status} {}", if message.is_empty() { "Research asset request failed" } else { message });
+        }
+        Ok(bytes)
+    }
+    /// Starts or opens a Paper Agent run through the same Host carrier as `/host/app-agent`.
+    #[cfg(feature = "native")]
+    pub(crate) fn app_agent(&self, name: &str, operation: Value) -> anyhow::Result<Value> {
+        anyhow::ensure!(
+            !name.is_empty() && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-'),
+            "Invalid App Agent request"
+        );
+        self.request("agentrun", json!({"name": name, "request": operation}))
+    }
     pub(super) fn request<T: DeserializeOwned>(&self, action: &str, fields: Value) -> anyhow::Result<T> {
         let id = format!("native-app-{}", self.next.fetch_add(1, Ordering::Relaxed));
         let mut command = fields;
