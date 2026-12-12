@@ -1437,6 +1437,9 @@ pub(crate) struct TexOverview {
     pub preview: Option<PdfText>,
     pub preview_entry: String,
     pub preview_entry_id: String,
+    pub preview_archive: String,
+    pub preview_engine: String,
+    pub preview_log: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1506,6 +1509,9 @@ pub(crate) fn parse_tex(bytes: &[u8]) -> Result<TexOverview, String> {
     let mut entry_id = String::new();
     let mut mapped = false;
     let mut warnings = false;
+    let mut preview_archive = String::new();
+    let mut preview_engine = String::new();
+    let mut preview_log = String::new();
     for source in value.get("sources").and_then(Value::as_array).into_iter().flatten() {
         let source_available = source.get("available").and_then(Value::as_bool).unwrap_or(false);
         available |= source_available;
@@ -1543,7 +1549,11 @@ pub(crate) fn parse_tex(bytes: &[u8]) -> Result<TexOverview, String> {
                         let document_id = document.get("id").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
                         let file_digest = document.get("fileDigest").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
                         mapped = item.get("sourceMapDigest").and_then(Value::as_str).is_some_and(|digest| !digest.is_empty()) && is_identity(&id);
-                        warnings = item.get("diagnostics").and_then(Value::as_str).unwrap_or("").contains("warning:");
+                        let log = item.get("diagnostics").and_then(Value::as_str).unwrap_or("");
+                        warnings = log.contains("warning:");
+                        preview_log = tex_log_tail(log);
+                        preview_archive = item.get("archiveDigest").and_then(Value::as_str).filter(|digest| is_identity(digest)).unwrap_or("").to_string();
+                        preview_engine = item.get("engine").and_then(Value::as_str).map(str::trim).filter(|engine| !engine.is_empty() && engine.chars().count() <= 40 && !engine.chars().any(char::is_control)).unwrap_or("").to_string();
                         preview = Some(PdfText { id, document_id, file_digest, source_url: String::new(), original_url: String::new(), pages, notes: Vec::new() });
                     }
                 }
@@ -1552,7 +1562,12 @@ pub(crate) fn parse_tex(bytes: &[u8]) -> Result<TexOverview, String> {
     }
     let engine = value.get("engineAvailable").and_then(Value::as_bool).unwrap_or(false);
     let navigable = mapped && value.get("sourceNavigationAvailable").and_then(Value::as_bool).unwrap_or(false);
-    Ok(TexOverview { entries, available, engine, bundle_id, resource_id, entry_id, navigable, source_map: mapped, warnings, preview, preview_entry, preview_entry_id })
+    Ok(TexOverview { entries, available, engine, bundle_id, resource_id, entry_id, navigable, source_map: mapped, warnings, preview, preview_entry, preview_entry_id, preview_archive, preview_engine, preview_log })
+}
+
+fn tex_log_tail(log: &str) -> String {
+    let count = log.chars().count();
+    if count <= 4000 { log.to_string() } else { log.chars().skip(count - 4000).collect() }
 }
 
 pub(crate) fn tex_locate_path(id: &str) -> Option<String> {
@@ -1617,9 +1632,7 @@ pub(crate) fn parse_tex_job(bytes: &[u8]) -> Result<TexJob, String> {
     let preview_entry = value.get("preview").and_then(|preview| preview.get("entryPath")).and_then(Value::as_str).unwrap_or("").to_string();
     let error = value.get("error").and_then(Value::as_str).map(str::trim).filter(|text| !text.is_empty()).map(|text| text.chars().take(500).collect()).unwrap_or_default();
     let failure = TexFailure::parse(value.get("errorCode").and_then(Value::as_str).unwrap_or(""));
-    let log = value.get("diagnostics").and_then(Value::as_str).unwrap_or("");
-    let log_len = log.chars().count();
-    let diagnostics = if log_len <= 4000 { log.to_string() } else { log.chars().skip(log_len - 4000).collect() };
+    let diagnostics = tex_log_tail(value.get("diagnostics").and_then(Value::as_str).unwrap_or(""));
     Ok(TexJob { id: id.to_string(), status, error, failure, diagnostics, preview, preview_entry })
 }
 
@@ -6767,7 +6780,7 @@ mod tests {
         let preview_context: serde_json::Value = serde_json::from_slice(&preview_context).unwrap();
         assert_eq!(preview_context["texPreviewId"], id);
         assert!(page_context_request(&id, &id, &id, 2, "  ", "").is_none());
-        let tex = parse_tex(json!({"engineAvailable": true, "sourceNavigationAvailable": true, "sources": [{"available": true, "bundleId": id, "resourceId": id, "entries": [{"id": id, "path": "main.tex"}, {"id": "cd".repeat(32), "path": "appendix.tex"}, {"path": ""}], "previews": [{"id": id, "sourceMapDigest": "map", "entryPath": "main.tex", "diagnostics": "warning: overfull", "document": {"id": id, "fileDigest": id, "pages": [{"number": 1, "text": "Typeset"}]}}]}]}).to_string().as_bytes()).unwrap();
+        let tex = parse_tex(json!({"engineAvailable": true, "sourceNavigationAvailable": true, "sources": [{"available": true, "bundleId": id, "resourceId": id, "entries": [{"id": id, "path": "main.tex"}, {"id": "cd".repeat(32), "path": "appendix.tex"}, {"path": ""}], "previews": [{"id": id, "archiveDigest": id, "engine": "tectonic", "sourceMapDigest": "map", "entryPath": "main.tex", "diagnostics": "warning: overfull", "document": {"id": id, "fileDigest": id, "pages": [{"number": 1, "text": "Typeset"}]}}]}]}).to_string().as_bytes()).unwrap();
         assert_eq!(tex.entries.iter().map(|entry| entry.path.as_str()).collect::<Vec<_>>(), vec!["main.tex", "appendix.tex"]);
         assert_eq!(tex.entries[1].id, "cd".repeat(32));
         assert_eq!(tex.preview.as_ref().unwrap().document_id, id);
@@ -6778,12 +6791,16 @@ mod tests {
         assert!(tex.navigable);
         assert!(tex.source_map);
         assert!(tex.warnings);
+        assert_eq!(tex.preview_archive, id);
+        assert_eq!(tex.preview_engine, "tectonic");
+        assert_eq!(tex.preview_log, "warning: overfull");
         assert_eq!(tex.entry_id, id);
         let unmapped = parse_tex(json!({"engineAvailable": true, "sourceNavigationAvailable": true, "sources": [{"available": true, "bundleId": id, "resourceId": id, "entries": [{"id": id, "path": "main.tex"}], "previews": [{"id": id, "entryId": id, "entryPath": "main.tex", "document": {"id": id, "fileDigest": id, "pages": [{"number": 1, "text": "Typeset"}]}}]}]}).to_string().as_bytes()).unwrap();
         assert!(unmapped.preview.is_some());
         assert!(!unmapped.source_map);
         assert!(!unmapped.navigable);
         assert!(!unmapped.warnings);
+        assert!(unmapped.preview_archive.is_empty() && unmapped.preview_engine.is_empty() && unmapped.preview_log.is_empty());
         assert_eq!(unmapped.preview_entry_id, id);
         let located = parse_tex_location(json!({"memberId": id, "memberPath": "main.tex", "line": 12}).to_string().as_bytes()).unwrap();
         assert_eq!(located.path, "main.tex");

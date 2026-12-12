@@ -96,10 +96,27 @@ impl PaperWorkspace {
             })
             .when(tex.preview.is_some() && !tex.preview_entry.is_empty(), |el| {
                 let mut line = self.t("paper.tex.derived").replace("{file}", &tex.preview_entry);
+                if !tex.preview_engine.is_empty() {
+                    line = format!("{line} · {}", tex.preview_engine);
+                }
                 if tex.warnings {
                     line = format!("{line} / {}", self.t("paper.tex.warnings"));
                 }
                 el.child(div().text_color(chrome.palette.text_muted).child(line))
+            })
+            .when(tex.preview.is_some() && (!tex.preview_archive.is_empty() || !tex.preview_log.is_empty()), |el| {
+                let open = self.tex_details;
+                let archive = tex.preview_archive.clone();
+                let log = tex.preview_log.clone();
+                el.child(
+                    action_button("paper-tex-details", self.t("paper.tex.diagnostics"), if open { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.tex_details = !this.tex_details;
+                            cx.notify();
+                        })),
+                )
+                .when(open && !archive.is_empty(), |el| el.child(list_row("paper-tex-preview-archive", self.t("paper.source.digest"), Some(SharedString::from(archive)), None, false, None, chrome)))
+                .when(open && !log.is_empty(), |el| el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(log)))
             })
             .when_some(self.tex_note.clone(), |el, note| el.child(div().text_color(chrome.palette.text_muted).child(note)))
             .when(self.tex_failed && tex.preview.is_some(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.tex.retained"))))
