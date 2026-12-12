@@ -1,7 +1,7 @@
 //! The pinned Fisher 1936 Table III case. The backend owns the protocol and the run.
 use serde_json::{json, Value};
 
-use super::model::{is_identity, is_research_id, PdfNote};
+use super::model::{is_identity, is_research_id, page_regions, parse_paper, PdfNote, PdfRegion};
 
 pub(crate) const FISHER_PDF: &str = "d3a49aaa4f2d283931544f58cb12b1174f537642b83def7ae9119a1d8717b740";
 
@@ -11,6 +11,109 @@ pub(crate) fn fisher_pdf(digest: &str) -> bool {
 
 pub(crate) fn fisher_source_note(note: &PdfNote) -> bool {
     note.kind == "figure" && note.page == 4 && note.note.starts_with("Fisher (1936), Table III:")
+}
+
+const FISHER_NOTE: &str = "Fisher (1936), Table III: sepal-length within-species sum of squares, 19.1434 cm². Source value visually reviewed; PDF text-layer extraction misses this cell.";
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CheckedFisher {
+    pub id: String,
+    pub paper_id: String,
+    pub document_id: String,
+    pub annotation_id: String,
+    pub page: u32,
+    pub rects: Vec<PdfRegion>,
+    pub numerator: String,
+    pub denominator: String,
+    pub result: String,
+    pub numeric: String,
+    pub paper: String,
+}
+
+pub(crate) fn fisher_receipt_request(item_id: &str, attempt_id: &str, receipt_id: &str) -> Option<Vec<u8>> {
+    if !is_research_id(item_id) || !is_attempt_id(attempt_id) || !is_research_id(receipt_id) {
+        return None;
+    }
+    serde_json::to_vec(&json!({ "itemId": item_id, "attemptId": attempt_id, "receiptId": receipt_id })).ok()
+}
+
+/// A notebook link must name this receipt before the original PDF cell is checked.
+pub(crate) fn parse_fisher_link(bytes: &[u8], item_id: &str, attempt_id: &str, receipt_id: &str) -> Result<Option<CheckedFisher>, String> {
+    let value: Value = serde_json::from_slice(bytes).map_err(|_| "Invalid Fisher evidence".to_string())?;
+    let snapshot = value.get("snapshot");
+    let linked = value.get("schema").and_then(Value::as_str) == Some("pero.fisher-notebook-evidence.v1")
+        && value.get("id").and_then(Value::as_str) == Some(receipt_id)
+        && snapshot.and_then(|item| item.get("itemId")).and_then(Value::as_str) == Some(item_id)
+        && snapshot.and_then(|item| item.get("attemptId")).and_then(Value::as_str) == Some(attempt_id)
+        && snapshot.and_then(|item| item.get("paperId")).and_then(Value::as_str).is_some_and(is_research_id)
+        && snapshot.and_then(|item| item.get("documentId")).and_then(Value::as_str).is_some_and(is_research_id);
+    if !linked {
+        return Ok(None);
+    }
+    let snapshot = snapshot.ok_or_else(|| "Invalid Fisher evidence".to_string())?;
+    Ok(Some(CheckedFisher {
+        id: receipt_id.to_string(),
+        paper_id: snapshot.get("paperId").and_then(Value::as_str).unwrap_or("").to_string(),
+        document_id: snapshot.get("documentId").and_then(Value::as_str).unwrap_or("").to_string(),
+        annotation_id: snapshot.get("annotationId").and_then(Value::as_str).unwrap_or("").to_string(),
+        page: snapshot.get("page").and_then(Value::as_u64).and_then(|page| u32::try_from(page).ok()).unwrap_or(0),
+        rects: Vec::new(),
+        numerator: snapshot.get("exactNumerator").and_then(Value::as_number).map(|number| number.to_string()).unwrap_or_default(),
+        denominator: snapshot.get("exactDenominator").and_then(Value::as_number).map(|number| number.to_string()).unwrap_or_default(),
+        result: bounded_text(snapshot.get("resultVerdict").and_then(Value::as_str), 40),
+        numeric: bounded_text(snapshot.get("numericRecomputation").and_then(Value::as_str), 40),
+        paper: bounded_text(snapshot.get("paperVerdict").and_then(Value::as_str), 40),
+    }))
+}
+
+/// The opened paper and PDF must still be the reviewed Table III cell.
+pub(crate) fn fisher_receipt_ready(paper: &[u8], pdf: &[u8], link: &CheckedFisher) -> Option<CheckedFisher> {
+    let paper = parse_paper(paper).ok()?;
+    if paper.id != link.paper_id {
+        return None;
+    }
+    let pdf: Value = serde_json::from_slice(pdf).ok()?;
+    let document = pdf.get("document")?;
+    let document_id = document.get("id").and_then(Value::as_str)?;
+    let owner = document.get("paperId").and_then(Value::as_str)?;
+    let digest = document.get("fileDigest").and_then(Value::as_str)?;
+    if document_id != link.document_id || owner != paper.id {
+        return None;
+    }
+    let note = pdf.get("annotations").and_then(Value::as_array)?.iter().find(|note| note.get("id").and_then(Value::as_str) == Some(link.annotation_id.as_str()))?;
+    if note.get("paperId").and_then(Value::as_str) != Some(paper.id.as_str()) || note.get("documentId").and_then(Value::as_str) != Some(document_id) {
+        return None;
+    }
+    let page = note.get("page").and_then(Value::as_u64).and_then(|page| u32::try_from(page).ok())?;
+    if page != link.page || !fisher_cell(note, digest) {
+        return None;
+    }
+    let rects = page_regions(note.get("rects"));
+    if rects.len() != 1 {
+        return None;
+    }
+    Some(CheckedFisher { rects, ..link.clone() })
+}
+
+fn fisher_cell(annotation: &Value, digest: &str) -> bool {
+    digest == FISHER_PDF
+        && annotation.get("kind").and_then(Value::as_str) == Some("figure")
+        && annotation.get("page").and_then(Value::as_u64) == Some(4)
+        && annotation.get("note").and_then(Value::as_str) == Some(FISHER_NOTE)
+        && exact_cell(annotation.get("rects"))
+}
+
+fn exact_cell(rects: Option<&Value>) -> bool {
+    let Some(rects) = rects.and_then(Value::as_array) else { return false };
+    if rects.len() != 1 {
+        return false;
+    }
+    let rect = &rects[0];
+    eq(rect, "x", 0.34) && eq(rect, "y", 0.339) && eq(rect, "width", 0.065) && eq(rect, "height", 0.012)
+}
+
+fn eq(rect: &Value, key: &str, expected: f64) -> bool {
+    rect.get(key).and_then(Value::as_f64).is_some_and(|number| number == expected)
 }
 
 pub(crate) fn fisher_select_request(document_id: &str) -> Option<Vec<u8>> {
@@ -429,5 +532,32 @@ mod tests {
         let bounds = comparison_label(&json!({"mode": "bounds", "lower": 0.0, "upper": 1.0}));
         assert_eq!(bounds, "0…1");
         assert!(comparison_label(&json!({"mode": "absolute", "tolerance": "no"})).is_empty());
+    }
+
+    #[test]
+    fn fisher_receipt_link_keeps_the_reviewed_cell() {
+        let paper = "ab".repeat(32);
+        let document = "cd".repeat(32);
+        let note = "ef".repeat(32);
+        let item = "12".repeat(32);
+        let attempt = "a".repeat(32);
+        let receipt = "34".repeat(32);
+        let cell = json!({"x": 0.34, "y": 0.339, "width": 0.065, "height": 0.012});
+        let snapshot = json!({"itemId": item, "attemptId": attempt, "paperId": paper, "documentId": document, "annotationId": note, "page": 4, "exactNumerator": 95717, "exactDenominator": 5000, "resultVerdict": "REPRODUCED", "numericRecomputation": "PASS", "paperVerdict": "NOT_ASSESSED"});
+        let body = json!({"schema": "pero.fisher-notebook-evidence.v1", "id": receipt, "snapshot": snapshot}).to_string();
+        let linked = parse_fisher_link(body.as_bytes(), &item, &attempt, &receipt).unwrap().unwrap();
+        assert_eq!(linked.numerator, "95717");
+        assert_eq!(linked.denominator, "5000");
+        assert!(parse_fisher_link(body.as_bytes(), &item, &attempt, &paper).unwrap().is_none());
+        let annotation = json!({"id": note, "paperId": paper, "documentId": document, "page": 4, "kind": "figure", "note": FISHER_NOTE, "rects": [cell]});
+        let pdf = json!({"document": {"id": document, "paperId": paper, "fileDigest": FISHER_PDF}, "annotations": [annotation]}).to_string();
+        let record = json!({"id": paper, "title": "Fisher", "source": "local-pdf"}).to_string();
+        let ready = fisher_receipt_ready(record.as_bytes(), pdf.as_bytes(), &linked).unwrap();
+        assert_eq!(ready.rects.len(), 1);
+        assert_eq!(ready.result, "REPRODUCED");
+        let moved = json!({"document": {"id": document, "paperId": paper, "fileDigest": FISHER_PDF}, "annotations": [{"id": note, "paperId": paper, "documentId": document, "page": 4, "kind": "figure", "note": FISHER_NOTE, "rects": [{"x": 0.1, "y": 0.1, "width": 0.1, "height": 0.1}]}]});
+        assert!(fisher_receipt_ready(record.as_bytes(), moved.to_string().as_bytes(), &linked).is_none());
+        assert!(fisher_receipt_request(&item, &attempt, &receipt).is_some());
+        assert!(fisher_receipt_request(&item, "short", &receipt).is_none());
     }
 }

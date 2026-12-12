@@ -345,6 +345,7 @@ pub(crate) enum AppPlace {
     Pinned(PinnedPage),
     Citation { report: String, index: u32 },
     Passage { report: String, passage: String },
+    Fisher { item: String, attempt: String, receipt: String },
     Study(String),
     Figure { archive: String, member: String },
     Unrecognized,
@@ -595,6 +596,9 @@ pub(crate) fn parse_location(value: &str) -> AppPlace {
             None => AppPlace::Unrecognized,
         },
         ["report", report, "passage", passage] if is_research_id(report) && is_research_id(passage) => AppPlace::Passage { report: (*report).to_string(), passage: (*passage).to_string() },
+        ["fisher", item, "attempt", attempt, "receipt", receipt] if is_research_id(item) && attempt_hex(attempt) && is_research_id(receipt) => {
+            AppPlace::Fisher { item: (*item).to_string(), attempt: (*attempt).to_string(), receipt: (*receipt).to_string() }
+        }
         ["study", id] if is_identity(id) => AppPlace::Study(id.to_string()),
         ["figure", archive, member] if is_research_id(archive) && is_research_id(member) => {
             AppPlace::Figure { archive: archive.to_string(), member: member.to_string() }
@@ -610,6 +614,10 @@ fn pinned_page(parts: &[&str]) -> Option<PinnedPage> {
     }
     let page = page.parse::<u32>().ok().filter(|page| *page > 0)?;
     Some(PinnedPage { paper_id: (*paper).to_string(), document_id: (*document).to_string(), digest: (*digest).to_string(), page })
+}
+
+fn attempt_hex(id: &str) -> bool {
+    id.len() == 32 && id.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 fn citation_index(value: &str) -> Option<u32> {
@@ -5763,6 +5771,9 @@ mod tests {
         assert!(matches!(parse_location(&format!("report/{id}/citation/0")), AppPlace::Citation { report, index } if report == id && index == 0));
         assert!(matches!(parse_location(&format!("report/{id}/passage/{source_id}")), AppPlace::Passage { report, passage } if report == id && passage == source_id));
         assert!(matches!(parse_location(&format!("report/{id}/citation/0000000000")), AppPlace::Unrecognized));
+        let attempt = "a".repeat(32);
+        assert!(matches!(parse_location(&format!("fisher/{id}/attempt/{attempt}/receipt/{source_id}")), AppPlace::Fisher { item, attempt: found, receipt } if item == id && found == attempt && receipt == source_id));
+        assert!(matches!(parse_location(&format!("fisher/{id}/attempt/{attempt}/receipt/{source_id}/extra")), AppPlace::Unrecognized));
         let report = json!({"intentId": id, "sections": [{"evidence": [{"paperId": id, "quote": "First", "passageId": source_id}, {"paperId": "short", "quote": "Dropped"}]}], "experiments": [{"evidence": [{"paperId": id, "quote": "Experiment"}]}], "matrix": {"cells": [{"evidence": [{"paperId": id, "quote": "Matrix", "passageId": digest}, {"paperId": id, "quote": "Matrix", "passageId": digest}]}]}});
         let bytes = report.to_string();
         assert!(matches!(lookup_report_citation(bytes.as_bytes(), &ReportLocate::Index(0)), CitationLookup::Found(found) if found.quote == "First" && found.paper_id == id && found.passage_id == source_id));

@@ -1,5 +1,6 @@
 //! Select the pinned Fisher Table III cell, freeze a comparison, and run that protocol.
-use super::super::fisher::{accept_fisher_archive, fisher_archive_name, fisher_archive_request, fisher_comparison, fisher_freeze_request, fisher_logs_request, fisher_notebook_name, fisher_pdf, fisher_run_request, fisher_select_request, fisher_source_note, fisher_status_request, parse_fisher_freeze, parse_fisher_logs, parse_fisher_notebook, parse_fisher_selection, parse_fisher_status, FisherAttempt, FisherMode, FisherStatus};
+use super::super::fisher::{accept_fisher_archive, fisher_archive_name, fisher_archive_request, fisher_comparison, fisher_freeze_request, fisher_logs_request, fisher_notebook_name, fisher_pdf, fisher_receipt_ready, fisher_receipt_request, fisher_run_request, fisher_select_request, fisher_source_note, fisher_status_request, parse_fisher_freeze, parse_fisher_link, parse_fisher_logs, parse_fisher_notebook, parse_fisher_selection, parse_fisher_status, CheckedFisher, FisherAttempt, FisherMode, FisherStatus};
+use super::super::model::{paper_api_path, pdf_document_path, ReadingView};
 use super::PaperWorkspace;
 use gpui_kit::{component::{input::InputState, *}, prelude::*, *};
 use pero_theme::{ActionKind, Chrome, SPACE_8, TYPE_CAPTION, action_button, empty_state, feedback, list_row, list_surface, segmented_option, segmented_track};
@@ -15,6 +16,7 @@ pub(super) struct FisherDesk {
     pub log: Option<FisherLog>,
     pub saved: Option<String>,
     pub pending: Option<PendingRun>,
+    pub receipt: Option<CheckedFisher>,
     pub tolerance: Entity<InputState>,
     pub lower: Entity<InputState>,
     pub upper: Entity<InputState>,
@@ -39,7 +41,7 @@ impl FisherDesk {
         let lower = cx.new(|cx| InputState::new(window, cx));
         let upper = cx.new(|cx| InputState::new(window, cx));
         tolerance.update(cx, |state, cx| state.set_value("0.00005", window, cx));
-        Self { mode: FisherMode::Absolute, confirmed: false, editing: true, seen: false, observations: false, item: None, attempt: None, log: None, saved: None, pending: None, tolerance, lower, upper }
+        Self { mode: FisherMode::Absolute, confirmed: false, editing: true, seen: false, observations: false, item: None, attempt: None, log: None, saved: None, pending: None, receipt: None, tolerance, lower, upper }
     }
 }
 
@@ -48,7 +50,79 @@ impl PaperWorkspace {
         !self.reading.as_ref().is_some_and(|reading| reading.tex_preview) && fisher_pdf(digest)
     }
 
+    pub(super) fn open_fisher_receipt(&mut self, item: String, attempt: String, receipt: String, cx: &mut Context<Self>) {
+        self.focus_generation = self.focus_generation.wrapping_add(1);
+        let focus = self.focus_generation;
+        let read = self.read_generation;
+        self.pin_error = None;
+        let Some(body) = fisher_receipt_request(&item, &attempt, &receipt) else { return };
+        let mismatch = self.t("paper.fisher.receipt_mismatch").to_string();
+        let missing = self.t("paper.fisher.receipt_missing").to_string();
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let receipt_bytes = apps.app_api("paper-agent", "POST", "/api/fisher/notebook-evidence", body).map_err(|error| error.to_string())?;
+                let Some(link) = parse_fisher_link(&receipt_bytes, &item, &attempt, &receipt)? else { return Err(mismatch); };
+                let Some(paper_path) = paper_api_path(&link.paper_id) else { return Err(missing.clone()); };
+                let Some(document_path) = pdf_document_path(&link.document_id) else { return Err(missing.clone()); };
+                let paper = apps.app_api("paper-agent", "GET", &paper_path, Vec::new()).map_err(|error| error.to_string())?;
+                let document = apps.app_api("paper-agent", "GET", &document_path, Vec::new()).map_err(|error| error.to_string())?;
+                fisher_receipt_ready(&paper, &document, &link).ok_or(missing)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.read_generation != read || this.focus_generation != focus { return; }
+                match loaded {
+                    Ok(ready) => {
+                        this.pin_open = Some((ready.document_id.clone(), ready.page));
+                        this.open_saved_paper(ready.paper_id.clone(), cx);
+                        if let Some(reading) = this.reading.as_mut() {
+                            reading.focus_regions = ready.rects.clone();
+                            reading.view = Some(ReadingView::Pdf);
+                        }
+                        this.page_image.notes_open = true;
+                        this.fisher_annotation = Some(ready.annotation_id.clone());
+                        this.fisher_status = None;
+                        this.fisher_error = None;
+                        this.fisher.receipt = Some(ready);
+                    }
+                    Err(error) => this.pin_error = Some(error),
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    fn fisher_receipt_panel(&self, cx: &mut Context<Self>) -> AnyElement {
+        let Some(receipt) = self.fisher.receipt.clone() else { return div().into_any_element(); };
+        let page = receipt.page;
+        let rects = receipt.rects.clone();
+        let chrome = Chrome::from_app(cx);
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(div().child(self.t("paper.fisher.receipt").to_string()))
+            .child(action_button("paper-fisher-receipt-source", self.t("paper.fisher.receipt_source"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| {
+                if let Some(reading) = this.reading.as_mut() {
+                    reading.pdf_page = page;
+                    reading.view = Some(ReadingView::Pdf);
+                    reading.focus_span = None;
+                    reading.focus_regions = rects.clone();
+                }
+                cx.notify();
+            })))
+            .child(self.fisher_note(format!("{}: {}", self.t("paper.fisher.receipt_result"), receipt.result), chrome))
+            .child(self.fisher_note(format!("{}: {}/{}", self.t("paper.fisher.receipt_exact"), receipt.numerator, receipt.denominator), chrome))
+            .child(self.fisher_note(format!("{}: {}", self.t("paper.fisher.independent"), receipt.numeric), chrome))
+            .child(self.fisher_note(format!("{}: {}", self.t("paper.fisher.receipt_paper"), receipt.paper), chrome))
+            .child(self.fisher_note(format!("{}: {}", self.t("paper.fisher.receipt_id"), receipt.id), chrome))
+            .into_any_element()
+    }
+
     pub(super) fn note_fisher(&mut self, cx: &mut Context<Self>) {
+        if self.fisher.receipt.is_some() {
+            return;
+        }
         let Some(id) = self.reading.as_ref().and_then(|reading| reading.pdf.as_ref()).and_then(|pdf| {
             fisher_pdf(&pdf.file_digest).then(|| pdf.notes.iter().find(|note| fisher_source_note(note)).map(|note| note.id.clone())).flatten()
         }) else {
@@ -75,6 +149,7 @@ impl PaperWorkspace {
         self.fisher.log = None;
         self.fisher.saved = None;
         self.fisher.pending = None;
+        self.fisher.receipt = None;
     }
 
     pub(super) fn fisher_select_button(&self, document_id: String, cx: &mut Context<Self>) -> AnyElement {
@@ -262,8 +337,11 @@ impl PaperWorkspace {
     }
 
     pub(super) fn fisher_status_panel(&self, digest: &str, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if !self.fisher_document(digest) || (self.fisher_annotation.is_none() && self.fisher_error.is_none()) {
+        if !self.fisher_document(digest) || (self.fisher_annotation.is_none() && self.fisher_error.is_none() && self.fisher.receipt.is_none()) {
             return None;
+        }
+        if self.fisher.receipt.is_some() {
+            return Some(self.fisher_receipt_panel(cx));
         }
         let status = self.fisher_status.clone();
         let scope = status.as_ref().map(|status| status.scope.clone()).filter(|scope| !scope.is_empty()).unwrap_or_else(|| self.t("paper.fisher.scope").to_string());
