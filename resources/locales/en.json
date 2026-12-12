@@ -1634,6 +1634,8 @@
   "paper.library": "Library",
   "paper.library.retained": "Library refresh failed. Previously loaded sources remain available.",
   "paper.library.find": "Find more papers",
+  "paper.library.clear": "Clear selection",
+  "paper.library.selected": "Selected",
   "paper.matrix": "Evidence matrix",
   "paper.matrix.add": "Add to matrix",
   "paper.matrix.column": "Evidence",

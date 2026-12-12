@@ -3741,6 +3741,10 @@ pub(crate) struct Comparison {
     pub limited_text: bool,
 }
 
+pub(crate) fn kept_selection(selected: &[String], papers: &[PaperRecord]) -> Vec<String> {
+    selected.iter().filter(|id| papers.iter().any(|paper| paper.id == **id)).cloned().collect()
+}
+
 pub(crate) fn toggle_selection(selected: &[String], id: &str) -> Vec<String> {
     if selected.iter().any(|item| item == id) {
         return selected.iter().filter(|item| item.as_str() != id).cloned().collect();
@@ -5600,6 +5604,9 @@ mod tests {
         assert!(can_select(&full, "0"));
         assert!(!can_select(&full, "extra"));
         assert!(can_select(&selected, "new"));
+        assert_eq!(kept_selection(&selected, &library), selected);
+        assert_eq!(kept_selection(&[library[0].id.clone(), "missing".into()], &library), vec![library[0].id.clone()]);
+        assert!(kept_selection(&["missing".into()], &library).is_empty());
         let selection = compare_selection(&[library[0].id.clone(), library[1].id.clone()], true).unwrap();
         assert_eq!(selection["fullText"], true);
         assert_eq!(selection["paperIds"], json!([library[0].id, library[1].id]));

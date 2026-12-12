@@ -1,5 +1,5 @@
 //! Saved library rows: authors, reading status, and comparison selection.
-use super::super::model::{author_line, can_select, status_key, PaperRow, WorkspaceTab};
+use super::super::model::{author_line, can_select, kept_selection, status_key, PaperRow, WorkspaceTab};
 use super::PaperWorkspace;
 use gpui_kit::{component::Disableable, prelude::*, *};
 use pero_theme::{ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, TYPE_CAPTION, action_button, empty_state, list_row, list_surface};
@@ -7,6 +7,7 @@ use pero_theme::{ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, TYPE_CAPTION, 
 impl PaperWorkspace {
     pub(super) fn paper_list(&self, rows: &[PaperRow<'_>], preview: Option<&str>, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
+        let chosen = kept_selection(&self.selected, &self.library.papers);
         let find_more = action_button("paper-find-more", self.t("paper.library.find"), ActionKind::Ghost, chrome, cx)
             .on_click(cx.listener(|this, _, _, cx| this.select_tab(WorkspaceTab::Discover, cx)));
         div()
@@ -90,6 +91,22 @@ impl PaperWorkspace {
                             )
                         })
                 })))
+            })
+            .when(!chosen.is_empty(), |el| {
+                let count = chosen.len().to_string();
+                el.child(list_row(
+                    "paper-selection",
+                    self.t("paper.library.selected"),
+                    Some(SharedString::from(count)),
+                    None,
+                    false,
+                    Some(
+                        action_button("paper-selection-clear", self.t("paper.library.clear"), ActionKind::Ghost, chrome, cx)
+                            .on_click(cx.listener(|this, _, _, cx| this.clear_selection(cx)))
+                            .into_any_element(),
+                    ),
+                    chrome,
+                ))
             })
             .child(find_more)
             .into_any_element()

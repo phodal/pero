@@ -15,6 +15,12 @@ impl PaperWorkspace {
         cx.notify();
     }
 
+    pub(super) fn clear_selection(&mut self, cx: &mut Context<Self>) {
+        self.selected.clear();
+        self.comparing = false;
+        cx.notify();
+    }
+
     pub(super) fn compare_body(&self, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
         let compared = comparison(&self.library.papers, &self.selected);
