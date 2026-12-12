@@ -23,6 +23,7 @@ pub(super) struct ProgramDesk {
     pub paper_query: Entity<InputState>,
     pub source: PlanSource,
     pub budget: PlanBudget,
+    pub budget_open: bool,
     pub workspace: Option<String>,
     pub agent_ready: bool,
     pub capabilities_loaded: bool,
@@ -61,6 +62,7 @@ impl ProgramDesk {
             paper_query: cx.new(|cx| InputState::new(window, cx)),
             source: PlanSource::SavedOnly,
             budget: PlanBudget::standard(),
+            budget_open: false,
             workspace: None,
             agent_ready: false,
             capabilities_loaded: false,
@@ -478,6 +480,7 @@ impl PaperWorkspace {
                     .self_start()
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.programs.draft = !this.programs.draft;
+                        if !this.programs.draft { this.programs.budget_open = false; }
                         if this.programs.draft && this.programs.request_id.is_empty() {
                             this.programs.request_id = uuid::Uuid::new_v4().to_string();
                         }
@@ -608,7 +611,7 @@ impl PaperWorkspace {
                 match loaded {
                     Ok(detail) => {
                         this.programs.open = Some(detail);
-                        this.programs.draft = false;
+                        this.programs.draft = false; this.programs.budget_open = false;
                         this.programs.request_id.clear();
                         this.programs.seeds.clear();
                         this.programs.form_error = None;

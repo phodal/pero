@@ -25,14 +25,36 @@ impl PaperWorkspace {
             BudgetStep { label: "paper.program.budget.idle", value: budget.idle, min: 1, max: 10, apply: |budget, value| budget.idle = value },
             BudgetStep { label: "paper.program.budget.minutes", value: budget.minutes, min: 1, max: 240, apply: |budget, value| budget.minutes = value },
         ];
-        let rows = steps.into_iter().enumerate().map(|(index, step)| budget_row(self, index, step, busy, cx)).collect::<Vec<_>>();
+        let rows = self.programs.budget_open.then(|| steps.into_iter().enumerate().map(|(index, step)| budget_row(self, index, step, busy, cx)).collect::<Vec<_>>());
+        let summary = format!(
+            "{} {} · {} {} · {} {} · {} {} · {} {}",
+            budget.rounds,
+            self.t("paper.program.usage.rounds"),
+            budget.searches,
+            self.t("paper.program.usage.searches"),
+            budget.reads,
+            self.t("paper.program.usage.reads"),
+            budget.model_requests,
+            self.t("paper.program.budget.models"),
+            budget.minutes,
+            self.t("paper.program.budget.minutes"),
+        );
         let chrome = Chrome::from_app(cx);
         div()
             .flex()
             .flex_col()
             .gap(chrome.geo(SPACE_8))
             .child(div().child(self.t("paper.program.limits").to_string()))
-            .children(rows)
+            .child(div().whitespace_normal().child(summary))
+            .child(
+                action_button("paper-program-budget", self.t("paper.program.adjust"), if self.programs.budget_open { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.programs.budget_open = !this.programs.budget_open;
+                        cx.notify();
+                    })),
+            )
+            .when_some(rows, |el, rows| el.children(rows))
+            .child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(self.t("paper.program.fixed").to_string()))
             .into_any_element()
     }
 }

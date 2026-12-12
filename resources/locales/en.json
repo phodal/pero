@@ -1903,6 +1903,8 @@
   "paper.program.more": "More plans",
   "paper.program.progress": "Progress and allowances",
   "paper.program.limits": "Execution limits",
+  "paper.program.adjust": "Adjust limits and time",
+  "paper.program.fixed": "Also limited to 24 candidates, 6 downloads / 60 MiB and 80 App calls. Allowances persist across pauses and restarts.",
   "paper.program.budget.idle": "Rounds without progress",
   "paper.program.budget.minutes": "Time limit (minutes)",
   "paper.program.budget.models": "Model requests",

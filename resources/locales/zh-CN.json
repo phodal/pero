@@ -1903,6 +1903,8 @@
   "paper.program.more": "更多计划",
   "paper.program.progress": "进展与额度",
   "paper.program.limits": "执行范围",
+  "paper.program.adjust": "调整额度与时限",
+  "paper.program.fixed": "另含 24 篇候选、6 次下载 / 60 MiB、80 次应用调用。额度跨暂停与重启累计。",
   "paper.program.budget.idle": "连续无新进展轮数",
   "paper.program.budget.minutes": "时限（分钟）",
   "paper.program.budget.models": "模型请求总数",
