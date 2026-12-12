@@ -1,7 +1,7 @@
 //! The pinned Fisher 1936 Table III case. The backend owns the protocol and the run.
 use serde_json::{json, Value};
 
-use super::model::{is_identity, PdfNote};
+use super::model::{is_identity, is_research_id, PdfNote};
 
 pub(crate) const FISHER_PDF: &str = "d3a49aaa4f2d283931544f58cb12b1174f537642b83def7ae9119a1d8717b740";
 
@@ -41,6 +41,79 @@ pub(crate) fn parse_fisher_selection(bytes: &[u8]) -> Result<FisherSelection, St
     Ok(FisherSelection { annotation_id: annotation_id.to_string(), page })
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FisherMode {
+    Absolute,
+    Relative,
+    Bounds,
+}
+
+impl FisherMode {
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Self::Absolute => "paper.fisher.absolute",
+            Self::Relative => "paper.fisher.relative",
+            Self::Bounds => "paper.fisher.bounds",
+        }
+    }
+
+    fn wire(self) -> &'static str {
+        match self {
+            Self::Absolute => "absolute",
+            Self::Relative => "relative",
+            Self::Bounds => "bounds",
+        }
+    }
+}
+
+/// A typed comparison. Empty, non-finite, negative tolerance, and reversed bounds stay out of the request.
+pub(crate) fn fisher_comparison(mode: FisherMode, tolerance: &str, lower: &str, upper: &str) -> Result<Value, &'static str> {
+    match mode {
+        FisherMode::Absolute | FisherMode::Relative => {
+            let tolerance = finite_entry(tolerance)?;
+            if tolerance < 0.0 {
+                return Err("paper.fisher.invalid");
+            }
+            Ok(json!({ "mode": mode.wire(), "tolerance": tolerance }))
+        }
+        FisherMode::Bounds => {
+            let lower = finite_entry(lower)?;
+            let upper = finite_entry(upper)?;
+            if lower > upper {
+                return Err("paper.fisher.invalid");
+            }
+            Ok(json!({ "mode": "bounds", "lower": lower, "upper": upper }))
+        }
+    }
+}
+
+pub(crate) fn fisher_freeze_request(annotation_id: &str, comparison: &Value) -> Option<Vec<u8>> {
+    if !is_research_id(annotation_id) || !comparison.is_object() {
+        return None;
+    }
+    serde_json::to_vec(&json!({ "action": "freeze", "annotationId": annotation_id, "comparison": comparison, "confirmed": true })).ok()
+}
+
+pub(crate) fn fisher_run_request(item_id: &str, spec_id: &str, request_id: &str) -> Option<Vec<u8>> {
+    let request_id = request_id.trim();
+    if !is_research_id(item_id) || !is_research_id(spec_id) || request_id.is_empty() || request_id.len() > 128 || request_id.chars().any(|character| character.is_control() || character.is_whitespace()) {
+        return None;
+    }
+    serde_json::to_vec(&json!({ "action": "run", "itemId": item_id, "specId": spec_id, "requestId": request_id, "confirmed": true })).ok()
+}
+
+pub(crate) fn parse_fisher_freeze(bytes: &[u8]) -> Result<String, String> {
+    let value: Value = serde_json::from_slice(bytes).map_err(|_| "Invalid Fisher protocol".to_string())?;
+    value.get("itemId").and_then(Value::as_str).filter(|id| is_research_id(id)).map(str::to_string).ok_or_else(|| "Invalid Fisher protocol".to_string())
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct FisherObservation {
+    pub species: String,
+    pub row: u32,
+    pub length: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct FisherAttempt {
     pub status: String,
@@ -48,11 +121,14 @@ pub(crate) struct FisherAttempt {
     pub reported: String,
     pub actual: String,
     pub difference: String,
+    pub request_id: String,
+    pub open: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct FisherItem {
     pub id: String,
+    pub spec_id: String,
     pub comparison: String,
     pub attempts: Vec<FisherAttempt>,
 }
@@ -61,6 +137,13 @@ pub(crate) struct FisherItem {
 pub(crate) struct FisherStatus {
     pub scope: String,
     pub items: Vec<FisherItem>,
+    pub observations: Vec<FisherObservation>,
+}
+
+impl FisherStatus {
+    pub(crate) fn running(&self) -> bool {
+        self.items.iter().any(|item| item.attempts.iter().any(|attempt| attempt.open))
+    }
 }
 
 pub(crate) fn parse_fisher_status(bytes: &[u8]) -> Result<FisherStatus, String> {
@@ -71,11 +154,32 @@ pub(crate) fn parse_fisher_status(bytes: &[u8]) -> Result<FisherStatus, String> 
         .and_then(Value::as_array)
         .map(|items| items.iter().filter_map(fisher_item).take(12).collect())
         .unwrap_or_default();
-    Ok(FisherStatus { scope, items })
+    let observations = value
+        .get("data")
+        .and_then(|data| data.get("rows"))
+        .and_then(Value::as_array)
+        .map(|rows| rows.iter().filter_map(fisher_observation).take(100).collect())
+        .unwrap_or_default();
+    Ok(FisherStatus { scope, items, observations })
+}
+
+fn fisher_observation(value: &Value) -> Option<FisherObservation> {
+    let species = value.get("species").and_then(Value::as_str).filter(|species| *species == "setosa" || *species == "versicolor")?;
+    let row = value.get("row").and_then(Value::as_u64).and_then(|row| u32::try_from(row).ok()).filter(|row| (1..=50).contains(row))?;
+    let length = finite_text(value.get("length_cm"));
+    if length.is_empty() {
+        return None;
+    }
+    Some(FisherObservation { species: species.to_string(), row, length })
 }
 
 fn fisher_item(value: &Value) -> Option<FisherItem> {
-    let id = value.get("itemId").and_then(Value::as_str).filter(|id| is_identity(id))?;
+    let id = value.get("itemId").and_then(Value::as_str).filter(|id| is_research_id(id))?;
+    let spec_id = match value.get("spec").and_then(|spec| spec.get("id")).and_then(Value::as_str) {
+        Some(spec_id) if is_research_id(spec_id) => spec_id.to_string(),
+        Some(_) => return None,
+        None => id.to_string(),
+    };
     let comparison = value.get("spec").and_then(|spec| spec.get("comparison")).map(comparison_label).unwrap_or_default();
     if comparison.is_empty() {
         return None;
@@ -85,20 +189,51 @@ fn fisher_item(value: &Value) -> Option<FisherItem> {
         .and_then(Value::as_array)
         .map(|attempts| attempts.iter().filter_map(fisher_attempt).take(12).collect())
         .unwrap_or_default();
-    Some(FisherItem { id: id.to_string(), comparison, attempts })
+    Some(FisherItem { id: id.to_string(), spec_id, comparison, attempts })
 }
 
 fn fisher_attempt(value: &Value) -> Option<FisherAttempt> {
     let status = value.get("execution").and_then(|execution| execution.get("status")).and_then(Value::as_str).map(str::trim).filter(|status| !status.is_empty() && status.len() <= 40)?;
     let report = value.get("report").filter(|report| !report.is_null());
     let verdict = report.and_then(|report| report.get("result_verdict")).and_then(Value::as_str).filter(|verdict| matches!(*verdict, "REPRODUCED" | "MISMATCH" | "INCONCLUSIVE")).unwrap_or("").to_string();
+    let request_id = request_token(value.get("execution").and_then(|execution| execution.get("request_id")));
     Some(FisherAttempt {
         status: status.to_string(),
         verdict,
         reported: finite_text(report.and_then(|report| report.get("reported"))),
         actual: finite_text(report.and_then(|report| report.get("actual"))),
         difference: finite_text(report.and_then(|report| report.get("difference"))),
+        request_id,
+        open: attempt_open(status, report.is_some()),
     })
+}
+
+fn attempt_open(status: &str, report: bool) -> bool {
+    !matches!(status, "failed" | "input_mismatch" | "environment_failed" | "blocked" | "cancelled" | "denied") && !(status == "completed" && report)
+}
+
+fn request_token(value: Option<&Value>) -> String {
+    let Some(text) = value.and_then(Value::as_str).map(str::trim) else {
+        return String::new();
+    };
+    if text.is_empty() || text.len() > 128 || text.chars().any(|character| character.is_control() || character.is_whitespace()) {
+        String::new()
+    } else {
+        text.to_string()
+    }
+}
+
+fn finite_entry(value: &str) -> Result<f64, &'static str> {
+    let value = value.trim();
+    if value.is_empty() || value.len() > 32 || value.chars().any(|character| character.is_whitespace()) {
+        return Err("paper.fisher.invalid");
+    }
+    let number = value.parse::<f64>().map_err(|_| "paper.fisher.invalid")?;
+    if !number.is_finite() || number.abs() > 1_000_000_000.0 {
+        Err("paper.fisher.invalid")
+    } else {
+        Ok(number)
+    }
 }
 
 fn comparison_label(value: &Value) -> String {
@@ -145,16 +280,20 @@ mod tests {
         assert!(fisher_source_note(&note));
         let status = parse_fisher_status(json!({
             "scope": "Numerical reanalysis of one published statistic",
+            "data": {"rows": [{"species": "setosa", "row": 32, "length_cm": 5.4}, {"species": "other", "row": 1, "length_cm": 1.0}]},
             "items": [{
                 "itemId": digest,
-                "spec": {"comparison": {"mode": "absolute", "tolerance": 0.00005}},
+                "spec": {"id": digest, "comparison": {"mode": "absolute", "tolerance": 0.00005}},
                 "attempts": [{
                     "attemptId": "a".repeat(32),
-                    "execution": {"status": "completed"},
+                    "execution": {"status": "completed", "request_id": "req-done"},
                     "report": {"result_verdict": "REPRODUCED", "reported": 19.1434, "actual": 19.1434, "difference": 0.0}
                 }, {
                     "execution": {"status": "environment_failed"},
                     "report": {"result_verdict": "MAYBE"}
+                }, {
+                    "execution": {"status": "running", "request_id": "req-open"},
+                    "report": null
                 }]
             }, {
                 "itemId": "short",
@@ -162,11 +301,33 @@ mod tests {
             }]
         }).to_string().as_bytes()).unwrap();
         assert_eq!(status.items.len(), 1);
+        assert_eq!(status.items[0].spec_id, digest);
         assert_eq!(status.items[0].comparison, "absolute · 0.00005");
+        assert!(!status.items[0].attempts[0].open);
+        assert_eq!(status.items[0].attempts[0].request_id, "req-done");
         assert_eq!(status.items[0].attempts[0].verdict, "REPRODUCED");
         assert_eq!(status.items[0].attempts[0].reported, "19.1434");
         assert_eq!(status.items[0].attempts[0].difference, "0");
+        assert!(!status.items[0].attempts[1].open);
         assert!(status.items[0].attempts[1].verdict.is_empty());
+        assert!(status.items[0].attempts[2].open);
+        assert!(status.running());
+        assert_eq!(status.observations.len(), 1);
+        assert_eq!(status.observations[0].length, "5.4");
+        let comparison = fisher_comparison(FisherMode::Absolute, " 0.00005 ", "", "").unwrap();
+        assert_eq!(comparison.get("mode").and_then(Value::as_str), Some("absolute"));
+        assert!((comparison.get("tolerance").and_then(Value::as_f64).unwrap() - 0.00005).abs() < 1e-12);
+        assert!(fisher_comparison(FisherMode::Absolute, "-0.1", "", "").is_err());
+        assert!(fisher_comparison(FisherMode::Absolute, "inf", "", "").is_err());
+        assert!(fisher_comparison(FisherMode::Bounds, "", "1", "0").is_err());
+        assert!(fisher_comparison(FisherMode::Bounds, "", "0", "1").is_ok());
+        let frozen = fisher_freeze_request(&digest, &comparison).unwrap();
+        let frozen: Value = serde_json::from_slice(&frozen).unwrap();
+        assert_eq!(frozen.get("confirmed").and_then(Value::as_bool), Some(true));
+        assert_eq!(parse_fisher_freeze(json!({"itemId": digest}).to_string().as_bytes()).unwrap(), digest);
+        assert!(fisher_run_request(&digest, &digest, "11111111-1111-4111-8111-111111111111").is_some());
+        assert!(fisher_run_request(&digest, &digest, "").is_none());
+        assert!(fisher_run_request(&digest, &digest, &"r".repeat(129)).is_none());
         let bounds = comparison_label(&json!({"mode": "bounds", "lower": 0.0, "upper": 1.0}));
         assert_eq!(bounds, "0…1");
         assert!(comparison_label(&json!({"mode": "absolute", "tolerance": "no"})).is_empty());
