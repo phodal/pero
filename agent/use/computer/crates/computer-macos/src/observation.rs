@@ -304,6 +304,24 @@ pub fn bounds(window: &Window) -> Option<computer_core::WindowBounds> {
     let (x, y, w, h) = ffi::ax_frame(&native)?;
     Some(computer_core::WindowBounds { x, y, w, h })
 }
+// Reminders has a broken AXUnknown header in its left outline. Only admit
+// the other pane when the containing split and clipping view are identifiable.
+fn sidebar(node: &CfRef, window: Frame) -> Option<(CfRef, Frame)> {
+    let mut view = ffi::ax_parent(node)?;
+    for _ in 0..8 {
+        if ffi::ax_str(&view, "AXRole") == "AXScrollArea" {
+            if ffi::ax_str(&ffi::ax_parent(&view)?, "AXRole") != "AXSplitGroup" {
+                return None;
+            }
+            let (x, y, w, h) = ffi::ax_frame(&view)?;
+            return ((x - window.x).abs() <= 2. && w > 0. && h > 0. && w < window.w * 0.75)
+                .then_some((view, Frame { x, y, w, h }));
+        }
+        view = ffi::ax_parent(&view)?;
+    }
+    None
+}
+
 pub fn observe(
     window: &Window,
     options: &ComputerObserveOptions,
@@ -381,6 +399,7 @@ pub fn observe(
         .or_default();
     let mut seen = HashMap::new();
     let mut controls: Vec<Control> = Vec::new();
+    let mut omitted = None;
     let mut scan = AxScan::default();
     let start = Instant::now();
     while let Some((element, depth, hidden)) = stack.pop().or_else(|| deferred.pop()) {
@@ -518,6 +537,16 @@ pub fn observe(
                     unprojected.remove(&ElementIdentity(row));
                 }
             }
+            if role == "AXUnknown"
+                && *attr == "AXChildren"
+                && matches!(read, Err(ffi::AxReadError::Native(-25200)))
+                && window.application_id == "com.apple.reminders"
+                && let Some(pane) = bounds.and_then(|w| sidebar(&element, w))
+                && omitted.as_ref().is_none_or(|(_, f)| *f == pane.1)
+            {
+                omitted = Some(pane);
+                continue;
+            }
             scan.add_children(read, &mut children);
         }
         if depth >= NATIVE_MAX_DEPTH && !children.is_empty() {
@@ -549,6 +578,15 @@ pub fn observe(
             previous.entry(identity).or_insert(id);
         }
     }
+    let mut omit_left = 0.;
+    if let (Some((_, pane)), Some(w)) = (&omitted, bounds) {
+        omit_left = (pane.x + pane.w + 8. - w.x) / w.w;
+        // Retain window coordinates for the visible pane and suppress all
+        // references and annotations that could overlap the missing region.
+        controls.retain(|c| {
+            c.public.depth == 0 || c.frame.is_some_and(|f| f.x >= w.x + omit_left * w.w)
+        });
+    }
     // A subtree cannot establish that the rest of the window is free of secure fields.
     let image = if !options.want_image {
         Err(ComputerCaptureStatus::NotRequested)
@@ -559,7 +597,13 @@ pub fn observe(
     } else if !ffi::preflight_screen_capture() {
         Err(ComputerCaptureStatus::ScreenRecordingRequired)
     } else {
-        capture::window(window.window_id)
+        capture::window(window.window_id, omit_left)
+            .filter(|_| {
+                omitted.as_ref().is_none_or(|(view, f)| {
+                    ffi::ax_frame(view) == Some((f.x, f.y, f.w, f.h))
+                        && ffi::ax_frame(&native_window) == bounds.map(|b| (b.x, b.y, b.w, b.h))
+                })
+            })
             .and_then(|image| {
                 Some((
                     WindowImage {
@@ -598,7 +642,10 @@ pub fn observe(
         elements,
         bounds: bounds.map(bridge::bounds),
         image,
-        truncated: scan.incomplete || !checked.is_empty() || projection_truncated,
+        truncated: omitted.is_some()
+            || scan.incomplete
+            || !checked.is_empty()
+            || projection_truncated,
         source: snapshot,
     })
 }
@@ -655,6 +702,16 @@ mod tests {
         ] {
             let mut scan = AxScan::default();
             let mut children = Vec::new();
+            if role == "AXUnknown"
+                && *attr == "AXChildren"
+                && matches!(read, Err(ffi::AxReadError::Native(-25200)))
+                && window.application_id == "com.apple.reminders"
+                && let Some(pane) = bounds.and_then(|w| sidebar(&element, w))
+                && omitted.as_ref().is_none_or(|(_, f)| *f == pane.1)
+            {
+                omitted = Some(pane);
+                continue;
+            }
             scan.add_children(read, &mut children);
             scan.add_children(Ok(None), &mut children);
             assert_eq!(

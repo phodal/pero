@@ -7,6 +7,7 @@ unsafe extern "C" {
     fn pero_capture_window(
         window: u32,
         max_pixels: u32,
+        omit_left: f64,
         width: *mut u32,
         height: *mut u32,
         content_x: *mut u32,
@@ -45,8 +46,11 @@ pub struct WindowImage {
     pub content_width: u32,
     pub content_height: u32,
 }
-pub fn window(window: u32) -> Option<WindowImage> {
+pub fn window(window: u32, omit_left: f64) -> Option<WindowImage> {
     if !unsafe { pero_modern_capture() } {
+        if omit_left > 0. {
+            return None;
+        }
         let (jpeg, width, height) =
             point_computer_macos::ffi::capture_window_jpeg(window, 1600, 0.8);
         return letterbox(jpeg, width, height);
@@ -57,6 +61,7 @@ pub fn window(window: u32) -> Option<WindowImage> {
         pero_capture_window(
             window,
             1600,
+            omit_left,
             &mut width,
             &mut height,
             &mut content_x,

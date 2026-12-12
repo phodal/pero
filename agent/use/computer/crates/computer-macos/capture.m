@@ -46,7 +46,7 @@ CFDataRef pero_recognize_window_text(const uint8_t *bytes, size_t length, bool *
 
 // Draw the source into the fixed 1280×800 model canvas. The content rect is the
 // only area that maps back to the window; the rest is padding.
-static NSData *letterbox_canvas(CGImageRef source, uint32_t *width, uint32_t *height,
+static NSData *letterbox_canvas(CGImageRef source, double omitLeft, uint32_t *width, uint32_t *height,
     uint32_t *contentX, uint32_t *contentY, uint32_t *contentW, uint32_t *contentH) {
     size_t srcW = CGImageGetWidth(source);
     size_t srcH = CGImageGetHeight(source);
@@ -68,6 +68,11 @@ static NSData *letterbox_canvas(CGImageRef source, uint32_t *width, uint32_t *he
     CGContextSetRGBFillColor(context, 0.93, 0.93, 0.93, 1);
     CGContextFillRect(context, CGRectMake(0, 0, kCanvasWidth, kCanvasHeight));
     // A centered rect has the same origin in top-left and bottom-left coordinates.
+    // Never draw the inaccessible sidebar into the JPEG, even before OCR.
+    if (omitLeft > 0) {
+        double edge = ceil(fittedW * omitLeft) + 2;
+        CGContextClipToRect(context, CGRectMake(originX + edge, originY, MAX(0, fittedW - edge), fittedH));
+    }
     CGContextDrawImage(context, CGRectMake(originX, originY, fittedW, fittedH), source);
     CGImageRef canvas = CGBitmapContextCreateImage(context);
     CGContextRelease(context);
@@ -101,7 +106,7 @@ CFDataRef pero_letterbox_jpeg(const uint8_t *bytes, size_t length, uint32_t *wid
         CGImageRef image = CGImageSourceCreateImageAtIndex(source, 0, NULL);
         CFRelease(source);
         if (!image) return NULL;
-        NSData *canvas = letterbox_canvas(image, width, height, contentX, contentY, contentW, contentH);
+        NSData *canvas = letterbox_canvas(image, 0, width, height, contentX, contentY, contentW, contentH);
         CGImageRelease(image);
         return canvas ? CFBridgingRetain(canvas) : NULL;
     }
@@ -109,9 +114,9 @@ CFDataRef pero_letterbox_jpeg(const uint8_t *bytes, size_t length, uint32_t *wid
 
 // Returns a retained CFData owned by the Rust caller. Completion blocks retain
 // their own state, so a timed-out capture can finish without touching caller memory.
-CFDataRef pero_capture_window(uint32_t windowID, uint32_t maxPixels, uint32_t *width, uint32_t *height,
+CFDataRef pero_capture_window(uint32_t windowID, uint32_t maxPixels, double omitLeft, uint32_t *width, uint32_t *height,
     uint32_t *contentX, uint32_t *contentY, uint32_t *contentW, uint32_t *contentH) API_AVAILABLE(macos(14.0));
-CFDataRef pero_capture_window(uint32_t windowID, uint32_t maxPixels, uint32_t *width, uint32_t *height,
+CFDataRef pero_capture_window(uint32_t windowID, uint32_t maxPixels, double omitLeft, uint32_t *width, uint32_t *height,
     uint32_t *contentX, uint32_t *contentY, uint32_t *contentW, uint32_t *contentH) {
     if (contentX) *contentX = 0;
     if (contentY) *contentY = 0;
@@ -146,7 +151,7 @@ CFDataRef pero_capture_window(uint32_t windowID, uint32_t maxPixels, uint32_t *w
                         completionHandler:^(CGImageRef image, NSError *captureError) {
                             if (image && !captureError) {
                                 uint32_t canvasW = 0, canvasH = 0, fittedX = 0, fittedY = 0, fittedWidth = 0, fittedHeight = 0;
-                                NSData *canvas = letterbox_canvas(image, &canvasW, &canvasH, &fittedX, &fittedY, &fittedWidth, &fittedHeight);
+                                NSData *canvas = letterbox_canvas(image, omitLeft, &canvasW, &canvasH, &fittedX, &fittedY, &fittedWidth, &fittedHeight);
                                 if (canvas) {
                                     result = canvas;
                                     imageWidth = canvasW;

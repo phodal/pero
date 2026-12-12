@@ -287,3 +287,12 @@ the scan before the full window could be checked. Reminders reported one child
 of an AXUnknown row view but failed both AXChildren and the ranged read. Neither
 failure is evidence of denied screen recording. Preserve secure-field checks
 even when only a small visible subset can be made actionable.
+
+Notes now scans offscreen descendants in batches, omitting their actions and
+values from the projected tree. Verified 605 rows, 5,874 safety-only nodes,
+226 projected nodes and both image modes. Reminders can return a truncated
+right-pane view for its broken AXUnknown sidebar header. The full left strip
+is excluded before JPEG encoding. Geometry changes, unidentified containers,
+other read errors or known secure fields still withhold pixels. Both real
+Reminders images had constant colour throughout the sampled sidebar and the
+numbered image added blue marks in the remaining pane.
