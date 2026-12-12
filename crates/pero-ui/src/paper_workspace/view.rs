@@ -62,7 +62,7 @@ enum RecordKind { Keep, Report, Study }
 use super::model::{
     content_kind_key, cycle_status, library_refresh_notice, library_retained, open_paper, paper_api_path,
     fetched_year, open_link, paper_rows, parse_library, parse_location, parse_paper, parse_search, program_seed, search_retained, shelf_count, shelf_counts, source_name, status_key, status_of, PaperLink,
-    AppPlace, ContentKind, LibrarySnapshot, NamedRecord, PaperRecord, PaperSort, PassageHit,
+    AppPlace, ContentKind, LibrarySnapshot, NamedRecord, PaperRecord, PaperSort, PassageHit, ReportLocate,
     SavedSearch, Shelf, ShelfFilter, ShelfStatus, SourceName, WorkspaceTab,
 };
 use gpui_kit::{
@@ -293,7 +293,7 @@ impl PaperWorkspace {
     pub(crate) fn open_location(&mut self, location: &str, cx: &mut Context<Self>) {
         match parse_location(location) {
             AppPlace::Paper(id) => self.open_saved_paper(id, cx),
-            AppPlace::Pinned(pin) => self.open_pinned_page(pin, cx),
+            AppPlace::Pinned(pin) => self.open_pinned_page(pin, cx), AppPlace::Citation { report, index } => self.open_report_location(report, ReportLocate::Index(index), cx), AppPlace::Passage { report, passage } => self.open_report_location(report, ReportLocate::Passage(passage), cx),
             AppPlace::Study(id) => { self.tab = WorkspaceTab::Programs; self.open_study(id, self.t("paper.loading").to_string(), cx); }
             AppPlace::Figure { archive, member } => self.open_figure(archive, member, cx),
             AppPlace::Unrecognized => {}

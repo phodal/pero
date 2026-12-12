@@ -2,7 +2,8 @@
 use gpui_kit::{prelude::*, *};
 use pero_theme::{ActionKind, Chrome, SPACE_8, SPACE_12, TYPE_HEADING, action_button};
 
-use super::super::model::{open_link, PaperLink, ReadingView, ReportCitation};
+use super::super::matrix_correction::intent_path;
+use super::super::model::{intent_identity, lookup_report_citation, open_link, report_intent_id, report_path, CitationLookup, PaperLink, ReadingView, ReportCitation, ReportLocate};
 use super::super::report_text::{citation_rows, evidence_link, toggle_key};
 use super::PaperWorkspace;
 
@@ -158,5 +159,38 @@ impl PaperWorkspace {
             record.finding = index;
         }
         cx.notify();
+    }
+
+    pub(super) fn open_report_location(&mut self, report: String, locate: ReportLocate, cx: &mut Context<Self>) {
+        self.focus_generation = self.focus_generation.wrapping_add(1);
+        let focus = self.focus_generation;
+        let read = self.read_generation;
+        self.pin_error = None;
+        let Some(path) = report_path(&report) else { return };
+        let unavailable = self.t("paper.citation.unavailable").to_string();
+        let ambiguous = self.t("paper.citation.ambiguous").to_string();
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let report_bytes = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
+                let Some(intent) = report_intent_id(&report_bytes) else { return Err(unavailable.clone()); };
+                let Some(intent_path) = intent_path(&intent) else { return Err(unavailable.clone()); };
+                let intent_bytes = apps.app_api("paper-agent", "GET", &intent_path, Vec::new()).map_err(|error| error.to_string())?;
+                let Some(intent_id) = intent_identity(&intent_bytes) else { return Err(unavailable.clone()); };
+                match lookup_report_citation(&report_bytes, &locate) {
+                    CitationLookup::Found(citation) => Ok((citation, intent_id)),
+                    CitationLookup::Ambiguous => Err(ambiguous),
+                    CitationLookup::Unavailable => Err(unavailable),
+                }
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.read_generation != read || this.focus_generation != focus { return; }
+                match loaded {
+                    Ok((citation, intent_id)) => this.open_cited_paper(citation.paper_id, citation.quote, intent_id, citation.passage_id, cx),
+                    Err(error) => this.pin_error = Some(error),
+                }
+                cx.notify();
+            });
+        }).detach();
     }
 }

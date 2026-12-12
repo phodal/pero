@@ -343,6 +343,8 @@ pub(crate) struct PinnedPage {
 pub(crate) enum AppPlace {
     Paper(String),
     Pinned(PinnedPage),
+    Citation { report: String, index: u32 },
+    Passage { report: String, passage: String },
     Study(String),
     Figure { archive: String, member: String },
     Unrecognized,
@@ -588,6 +590,11 @@ pub(crate) fn parse_location(value: &str) -> AppPlace {
     }
     match parts.as_slice() {
         ["paper", id, ..] if is_identity(id) => AppPlace::Paper(id.to_string()),
+        ["report", report, "citation", index] if is_research_id(report) => match citation_index(index) {
+            Some(index) => AppPlace::Citation { report: (*report).to_string(), index },
+            None => AppPlace::Unrecognized,
+        },
+        ["report", report, "passage", passage] if is_research_id(report) && is_research_id(passage) => AppPlace::Passage { report: (*report).to_string(), passage: (*passage).to_string() },
         ["study", id] if is_identity(id) => AppPlace::Study(id.to_string()),
         ["figure", archive, member] if is_research_id(archive) && is_research_id(member) => {
             AppPlace::Figure { archive: archive.to_string(), member: member.to_string() }
@@ -603,6 +610,96 @@ fn pinned_page(parts: &[&str]) -> Option<PinnedPage> {
     }
     let page = page.parse::<u32>().ok().filter(|page| *page > 0)?;
     Some(PinnedPage { paper_id: (*paper).to_string(), document_id: (*document).to_string(), digest: (*digest).to_string(), page })
+}
+
+fn citation_index(value: &str) -> Option<u32> {
+    if value.is_empty() || value.len() > 9 || !value.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    value.parse().ok()
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct LocatedCitation {
+    pub paper_id: String,
+    pub quote: String,
+    pub passage_id: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ReportLocate {
+    Index(u32),
+    Passage(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum CitationLookup {
+    Found(LocatedCitation),
+    Ambiguous,
+    Unavailable,
+}
+
+pub(crate) fn report_intent_id(bytes: &[u8]) -> Option<String> {
+    let value: Value = serde_json::from_slice(bytes).ok()?;
+    value.get("intentId").and_then(Value::as_str).filter(|id| is_identity(id)).map(str::to_string)
+}
+
+pub(crate) fn intent_identity(bytes: &[u8]) -> Option<String> {
+    let value: Value = serde_json::from_slice(bytes).ok()?;
+    value.get("id").and_then(Value::as_str).filter(|id| is_identity(id)).map(str::to_string)
+}
+
+/// Saved citations are the report's section evidence, then each matrix cell's evidence.
+pub(crate) fn lookup_report_citation(bytes: &[u8], locate: &ReportLocate) -> CitationLookup {
+    let Ok(value) = serde_json::from_slice::<Value>(bytes) else { return CitationLookup::Unavailable };
+    let refs = saved_citations(&value);
+    let chosen = match locate {
+        ReportLocate::Index(index) => usize::try_from(*index).ok().and_then(|index| refs.get(index)),
+        ReportLocate::Passage(passage) => {
+            let quotes = refs.iter().filter(|item| item.passage_id == *passage).map(|item| item.quote.as_str()).collect::<std::collections::BTreeSet<_>>();
+            if quotes.len() > 1 {
+                return CitationLookup::Ambiguous;
+            }
+            refs.iter().find(|item| item.passage_id == *passage)
+        }
+    };
+    let Some(chosen) = chosen else { return CitationLookup::Unavailable };
+    if !is_identity(&chosen.paper_id) {
+        return CitationLookup::Unavailable;
+    }
+    CitationLookup::Found(LocatedCitation { paper_id: chosen.paper_id.clone(), quote: chosen.quote.chars().take(4000).collect(), passage_id: chosen.passage_id.clone() })
+}
+
+struct SavedCitation {
+    paper_id: String,
+    quote: String,
+    passage_id: String,
+}
+
+fn saved_citations(value: &Value) -> Vec<SavedCitation> {
+    let mut refs = Vec::new();
+    if let Some(sections) = value.get("sections").and_then(Value::as_array) {
+        for section in sections {
+            push_citations(&mut refs, section.get("evidence"));
+        }
+    }
+    if let Some(cells) = value.get("matrix").and_then(|matrix| matrix.get("cells")).and_then(Value::as_array) {
+        for cell in cells {
+            push_citations(&mut refs, cell.get("evidence"));
+        }
+    }
+    refs
+}
+
+fn push_citations(refs: &mut Vec<SavedCitation>, evidence: Option<&Value>) {
+    let Some(items) = evidence.and_then(Value::as_array) else { return };
+    for item in items {
+        refs.push(SavedCitation {
+            paper_id: item.get("paperId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string(),
+            quote: item.get("quote").and_then(Value::as_str).unwrap_or("").to_string(),
+            passage_id: item.get("passageId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string(),
+        });
+    }
 }
 
 pub(crate) fn pinned_document_matches(bytes: &[u8], pin: &PinnedPage) -> bool {
@@ -5663,6 +5760,19 @@ mod tests {
         assert!(!pinned_document_matches(json!({"document": {"id": source_id, "paperId": id, "fileDigest": digest, "pages": [{}, {}]}}).to_string().as_bytes(), &pin));
         assert!(!pinned_document_matches(json!({"document": {"id": source_id, "paperId": id, "fileDigest": id, "pages": [{}, {}, {}]}}).to_string().as_bytes(), &pin));
         assert_eq!(pdf_document_path(&source_id).as_deref(), Some(format!("/api/pdf/{source_id}").as_str()));
+        assert!(matches!(parse_location(&format!("report/{id}/citation/0")), AppPlace::Citation { report, index } if report == id && index == 0));
+        assert!(matches!(parse_location(&format!("report/{id}/passage/{source_id}")), AppPlace::Passage { report, passage } if report == id && passage == source_id));
+        assert!(matches!(parse_location(&format!("report/{id}/citation/0000000000")), AppPlace::Unrecognized));
+        let report = json!({"intentId": id, "sections": [{"evidence": [{"paperId": id, "quote": "First", "passageId": source_id}, {"paperId": "short", "quote": "Dropped"}]}], "experiments": [{"evidence": [{"paperId": id, "quote": "Experiment"}]}], "matrix": {"cells": [{"evidence": [{"paperId": id, "quote": "Matrix", "passageId": digest}, {"paperId": id, "quote": "Matrix", "passageId": digest}]}]}});
+        let bytes = report.to_string();
+        assert!(matches!(lookup_report_citation(bytes.as_bytes(), &ReportLocate::Index(0)), CitationLookup::Found(found) if found.quote == "First" && found.paper_id == id && found.passage_id == source_id));
+        assert!(matches!(lookup_report_citation(bytes.as_bytes(), &ReportLocate::Index(1)), CitationLookup::Unavailable));
+        assert!(matches!(lookup_report_citation(bytes.as_bytes(), &ReportLocate::Index(2)), CitationLookup::Found(found) if found.quote == "Matrix"));
+        assert!(matches!(lookup_report_citation(bytes.as_bytes(), &ReportLocate::Passage(digest.clone())), CitationLookup::Found(found) if found.quote == "Matrix"));
+        let ambiguous = json!({"sections": [{"evidence": [{"paperId": id, "passageId": source_id, "quote": "One"}, {"paperId": id, "passageId": source_id, "quote": "Two"}]}]});
+        assert!(matches!(lookup_report_citation(ambiguous.to_string().as_bytes(), &ReportLocate::Passage(source_id.clone())), CitationLookup::Ambiguous));
+        assert_eq!(report_intent_id(bytes.as_bytes()).as_deref(), Some(id.as_str()));
+        assert_eq!(intent_identity(json!({"id": id}).to_string().as_bytes()).as_deref(), Some(id.as_str()));
         assert_eq!(paper_api_path(&id).as_deref(), Some(format!("/api/papers/{id}").as_str()));
     }
 
