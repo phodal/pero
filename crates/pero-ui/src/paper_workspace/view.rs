@@ -711,7 +711,7 @@ impl PaperWorkspace {
         }
         let rows = paper_rows(&self.library.papers, &self.shelf, self.filter, self.sort);
         let selected = rows.iter().find(|row| Some(&row.paper.id) == self.preview.as_ref()).or(rows.first());
-        let show_hits = self.hits.is_some();
+        let show_hits = self.hits.is_some(); let hide_papers = super::model::library_search_hides_papers(self.searching, self.search_error.is_some(), show_hits);
         div()
             .flex()
             .flex_col()
@@ -719,11 +719,13 @@ impl PaperWorkspace {
             .min_h_0()
             .min_w_0()
             .child(self.search_bar(cx))
-            .when(!show_hits, |el| el.child(self.filters(cx)))
-            .child(if show_hits { self.hit_list(cx) } else { self.saved_library(&rows, selected.map(|row| row.paper.id.as_str()), wide, cx) })
-            .when(!show_hits && !self.library.favorites.is_empty(), |el| el.child(self.library_favorites(cx)))
+            .when(!hide_papers && !show_hits, |el| el.child(self.filters(cx)))
+            .child(if show_hits { self.hit_list(cx) } else if hide_papers { self.search_wait(cx) } else { self.saved_library(&rows, selected.map(|row| row.paper.id.as_str()), wide, cx) })
+            .when(!hide_papers && !show_hits && !self.library.favorites.is_empty(), |el| el.child(self.library_favorites(cx)))
             .into_any_element()
     }
+
+    fn search_wait(&self, cx: &mut Context<Self>) -> AnyElement { let chrome = Chrome::from_app(cx); let key = super::model::library_search_notice(self.searching); div().px(chrome.geo(SPACE_16)).text_color(chrome.palette.text_muted).when_some(key, |el, key| el.child(self.t(key))).into_any_element() }
 
     fn search_bar(&self, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);

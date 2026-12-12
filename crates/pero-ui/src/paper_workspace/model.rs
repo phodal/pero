@@ -2862,6 +2862,15 @@ pub(crate) fn search_retained(has_hits: bool) -> Option<&'static str> {
     has_hits.then_some("paper.search.retained")
 }
 
+/// A library search with no result yet replaces the paper list. A search that still has hits keeps them and only adds a status line.
+pub(crate) fn library_search_hides_papers(busy: bool, failed: bool, kept: bool) -> bool {
+    !kept && (busy || failed)
+}
+
+pub(crate) fn library_search_notice(busy: bool) -> Option<&'static str> {
+    busy.then_some("paper.search.loading")
+}
+
 pub(crate) fn literature_warning_key(warnings: usize, items: usize) -> Option<&'static str> {
     if warnings == 0 || items == 0 {
         return None;
@@ -5596,6 +5605,11 @@ mod tests {
         assert_eq!(library_retained(false), None);
         assert_eq!(search_retained(true), Some("paper.search.retained"));
         assert_eq!(search_retained(false), None);
+        assert!(library_search_hides_papers(true, false, false));
+        assert!(library_search_hides_papers(false, true, false));
+        assert!(!library_search_hides_papers(true, true, true));
+        assert_eq!(library_search_notice(true), Some("paper.search.loading"));
+        assert_eq!(library_search_notice(false), None);
         assert_eq!(found.items[0].start, Some(0));
         assert_eq!(found.items[0].end, Some(9));
         let focused = focus_saved_text("Attention is all you need", 0, 9).unwrap();

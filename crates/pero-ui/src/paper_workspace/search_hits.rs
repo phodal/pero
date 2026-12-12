@@ -20,6 +20,7 @@ impl PaperWorkspace {
             .px(chrome.geo(SPACE_12))
             .pb(chrome.geo(SPACE_16))
             .gap(chrome.geo(SPACE_8))
+            .when_some(super::super::model::library_search_notice(self.searching), |el, key| el.child(div().px(chrome.geo(SPACE_4)).text_color(chrome.palette.text_muted).child(self.t(key))))
             .child(
                 div()
                     .px(chrome.geo(SPACE_4))
