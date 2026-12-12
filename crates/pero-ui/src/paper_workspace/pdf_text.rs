@@ -89,6 +89,7 @@ impl PaperWorkspace {
                         this.load_note_figure(paper_id.clone(), generation, figure_generation, id, cx);
                     }
                 }
+                this.note_fisher(cx);
                 cx.notify();
             });
         })
@@ -806,6 +807,8 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
         let zoom = self.reading.as_ref().map(|reading| reading.pdf_zoom).unwrap_or(PAGE_FIT);
         let page_image = self.page_canvas(previewing, navigable, pdf.id.clone(), current, zoom, cx);
         let jump = self.pdf_jump(count, cx);
+        let fisher_button = self.fisher_document(&pdf.file_digest).then(|| self.fisher_select_button(pdf.id.clone(), cx));
+        let fisher_panel = self.fisher_status_panel(&pdf.file_digest, cx);
         let chrome = Chrome::from_app(cx);
         let text = pdf.pages.iter().find(|item| item.number == current).map(|item| item.text.clone()).unwrap_or_default();
         let previous = current.saturating_sub(1).max(1);
@@ -899,8 +902,10 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
                         let capturing = self.page_image.capture;
                         el.child(action_button("paper-pdf-capture", self.t(if capturing { "paper.pdf.capture_cancel" } else { "paper.pdf.capture" }), ActionKind::Ghost, chrome, cx).disabled(self.highlight_busy).on_click(cx.listener(|this, _, _, cx| this.toggle_figure_capture(cx))))
                             .child(action_button("paper-pdf-file", self.t("paper.pdf.file"), ActionKind::Ghost, chrome, cx).disabled(self.highlight_busy).on_click(cx.listener(|this, _, _, cx| this.save_original_pdf(cx))))
-                    }),
+                    })
+                    .when_some(fisher_button, |el, button| el.child(button)),
             )
+            .when_some(fisher_panel, |el, panel| el.child(panel))
             .when_some(page_image, |el, canvas| el.child(canvas))
             .when_some(self.highlight_note.clone(), |el, note| el.child(div().text_color(chrome.palette.text_muted).child(note)))
             .child(if let Some(focused) = focused {

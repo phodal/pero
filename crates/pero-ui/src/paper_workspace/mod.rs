@@ -24,6 +24,7 @@ mod figure_source;
 mod report_text;
 mod import_groups;
 mod matrix_grid;
+mod fisher;
 mod model;
 #[cfg(all(feature = "native", not(target_family = "wasm")))]
 mod view;
