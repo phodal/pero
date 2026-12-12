@@ -167,6 +167,9 @@ pub(crate) struct AssetDownload {
     pub local_available: bool,
     pub digest: String,
     pub retryable: bool,
+    pub job_id: String,
+    pub catalog_id: String,
+    pub reused: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2256,6 +2259,9 @@ pub(crate) fn parse_asset_download(asset_id: &str, bytes: &[u8]) -> Result<Asset
         local_available: asset.and_then(|asset| asset.get("localAvailable")).and_then(Value::as_bool).unwrap_or(false),
         digest: asset.and_then(|asset| asset.get("sha256")).and_then(Value::as_str).filter(|digest| is_identity(digest)).unwrap_or("").to_string(),
         retryable: receipt.get("retryable").and_then(Value::as_bool).unwrap_or(false),
+        job_id: receipt_text(receipt.get("jobId"), 80),
+        catalog_id: receipt_text(receipt.get("catalogAssetId"), 80),
+        reused: receipt.get("reused").and_then(Value::as_bool).unwrap_or(false),
     })
 }
 
@@ -5913,6 +5919,13 @@ mod tests {
         assert_eq!(assets[0].license, "MIT");
         let running = parse_asset_download(&source_id, json!({"download": {"status": "running", "received": 4, "total": 12, "error": null}, "asset": null, "receipt": {"retryable": false}}).to_string().as_bytes()).unwrap();
         assert_eq!(running.received, 4);
+        assert!(running.job_id.is_empty() && running.catalog_id.is_empty() && !running.reused);
+        let recorded_asset = parse_asset_download(&source_id, json!({"download": {"status": "completed", "received": 12, "total": 12}, "asset": {"localAvailable": true, "sha256": source_id}, "receipt": {"jobId": "catalog-0123abcd", "catalogAssetId": "0123abcd", "reused": true, "retryable": false}}).to_string().as_bytes()).unwrap();
+        assert_eq!(recorded_asset.job_id, "catalog-0123abcd");
+        assert_eq!(recorded_asset.catalog_id, "0123abcd");
+        assert!(recorded_asset.reused && recorded_asset.digest == source_id);
+        let hidden_job = parse_asset_download(&source_id, json!({"download": null, "asset": null, "receipt": {"jobId": "bad\nid", "catalogAssetId": null, "reused": false, "retryable": false}}).to_string().as_bytes()).unwrap();
+        assert!(hidden_job.job_id.is_empty() && hidden_job.catalog_id.is_empty());
         assert_eq!(asset_status_key(&running), "paper.asset.running");
         assert_eq!(asset_action(&running), Some(PdfAction::Cancel));
         let missing = parse_asset_download(&source_id, json!({"download": {"status": "completed", "received": 12, "total": 12}, "asset": {"localAvailable": false, "sha256": source_id}, "receipt": {"retryable": true}}).to_string().as_bytes()).unwrap();

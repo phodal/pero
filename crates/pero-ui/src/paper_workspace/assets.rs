@@ -1,5 +1,5 @@
 //! Approved research-asset downloads handled by the Data app.
-use super::super::model::{asset_action, asset_download_request, asset_download_targets, asset_status_key, parse_asset_download, AssetDownload, AssetJobStatus, PdfAction};
+use super::super::model::{asset_action, asset_download_request, asset_download_targets, asset_size, asset_status_key, parse_asset_download, AssetDownload, AssetJobStatus, PdfAction};
 use super::PaperWorkspace;
 use gpui_kit::{component::Disableable, prelude::*, *};
 use pero_theme::{Chrome, SPACE_8, action_button, feedback, feedback_actions, list_row};
@@ -113,12 +113,13 @@ impl PaperWorkspace {
     }
 
     fn asset_row(&self, index: usize, asset_id: &str, filename: &str, license: &str, size: u64, download: Option<AssetDownload>, busy: bool, running: bool, cx: &mut Context<Self>) -> AnyElement {
+        let facts = download.as_ref().filter(|item| !item.job_id.is_empty()).map(|item| self.asset_receipt(index, item, cx));
         let chrome = Chrome::from_app(cx);
         let status = download.as_ref().map(asset_status_key).unwrap_or("paper.asset.checking");
         let mut trailing = self.t(status).to_string();
         if size > 0 {
             trailing.push_str(" · ");
-            trailing.push_str(&size.to_string());
+            trailing.push_str(&asset_size(size));
         }
         if !license.is_empty() {
             trailing.push_str(" · ");
@@ -146,7 +147,41 @@ impl PaperWorkspace {
                 )
             })
             .when_some(error, |el, error| el.child(feedback(("paper-asset-file-error", index), self.t("paper.asset.failed"), error, pero_theme::FeedbackKind::Error, chrome)))
+            .when_some(facts, |el, facts| el.child(facts))
             .into_any_element()
+    }
+
+    fn asset_receipt(&self, index: usize, download: &AssetDownload, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let open = self.bundle.as_ref().and_then(|bundle| bundle.asset_facts.as_deref()) == Some(download.asset_id.as_str());
+        let id = download.asset_id.clone();
+        let mut rows = Vec::new();
+        if open {
+            rows.push(list_row(("paper-asset-job", index), self.t("paper.asset.job"), Some(SharedString::from(download.job_id.clone())), None, false, None, chrome).into_any_element());
+            let catalog = if download.catalog_id.is_empty() { self.t("paper.asset.unpublished").to_string() } else { download.catalog_id.clone() };
+            rows.push(list_row(("paper-asset-catalog", index), self.t("paper.asset.catalog"), Some(SharedString::from(catalog)), None, false, None, chrome).into_any_element());
+            let reused = if download.reused { self.t("paper.asset.yes") } else { self.t("paper.asset.no") };
+            rows.push(list_row(("paper-asset-reused", index), self.t("paper.asset.reused"), Some(SharedString::from(reused)), None, false, None, chrome).into_any_element());
+            if !download.digest.is_empty() {
+                rows.push(list_row(("paper-asset-digest", index), self.t("paper.source.digest"), Some(SharedString::from(download.digest.clone())), None, false, None, chrome).into_any_element());
+            }
+        }
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(
+                action_button(("paper-asset-receipt", index), self.t("paper.asset.receipt"), if open { pero_theme::ActionKind::Primary } else { pero_theme::ActionKind::Ghost }, chrome, cx)
+                    .on_click(cx.listener(move |this, _, _, cx| this.toggle_asset_facts(id.clone(), cx))),
+            )
+            .children(rows)
+            .into_any_element()
+    }
+
+    fn toggle_asset_facts(&mut self, id: String, cx: &mut Context<Self>) {
+        let Some(open) = self.bundle.as_mut() else { return };
+        open.asset_facts = if open.asset_facts.as_deref() == Some(id.as_str()) { None } else { Some(id) };
+        cx.notify();
     }
 }
 
