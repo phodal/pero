@@ -1567,6 +1567,15 @@ pub(crate) fn parse_tex(bytes: &[u8]) -> Result<TexOverview, String> {
     Ok(TexOverview { entries, available, engine, bundle_id, resource_id, entry_id, navigable, navigation_ready, source_map: mapped, warnings, preview, preview_entry, preview_entry_id, preview_archive, preview_engine, preview_log })
 }
 
+/// One saved main file with a compiler and no preview is ready to compile.
+pub(crate) fn tex_autostart(tex: &TexOverview) -> Option<&str> {
+    if !tex.engine || !tex.available || tex.preview.is_some() || tex.entries.len() != 1 {
+        return None;
+    }
+    let entry = &tex.entries[0];
+    is_identity(&entry.id).then_some(entry.id.as_str())
+}
+
 fn tex_log_tail(log: &str) -> String {
     let count = log.chars().count();
     if count <= 4000 { log.to_string() } else { log.chars().skip(count - 4000).collect() }
@@ -6789,7 +6798,7 @@ mod tests {
         assert_eq!(tex.entries[1].id, "cd".repeat(32));
         assert_eq!(tex.preview.as_ref().unwrap().document_id, id);
         assert_eq!(tex.preview.as_ref().unwrap().file_digest, id);
-        assert_eq!(tex.preview.unwrap().pages[0].text, "Typeset");
+        assert_eq!(tex.preview.as_ref().unwrap().pages[0].text, "Typeset");
         assert!(tex.available);
         assert!(tex.engine);
         assert!(tex.navigable && tex.navigation_ready);
@@ -6805,6 +6814,13 @@ mod tests {
         assert!(!unmapped.navigable && unmapped.navigation_ready);
         let blocked = parse_tex(json!({"engineAvailable": true, "sourceNavigationAvailable": false, "sources": [{"available": true, "bundleId": id, "resourceId": id, "entries": [{"id": id, "path": "main.tex"}], "previews": [{"id": id, "sourceMapDigest": "map", "entryPath": "main.tex", "document": {"id": id, "fileDigest": id, "pages": [{"number": 1, "text": "Typeset"}]}}]}]}).to_string().as_bytes()).unwrap();
         assert!(blocked.source_map && !blocked.navigation_ready && !blocked.navigable);
+        assert!(tex_autostart(&tex).is_none());
+        let ready = parse_tex(json!({"engineAvailable": true, "sources": [{"available": true, "bundleId": id, "resourceId": id, "entries": [{"id": id, "path": "main.tex"}]}]}).to_string().as_bytes()).unwrap();
+        assert_eq!(tex_autostart(&ready), Some(id.as_str()));
+        let several = parse_tex(json!({"engineAvailable": true, "sources": [{"available": true, "bundleId": id, "resourceId": id, "entries": [{"id": id, "path": "main.tex"}, {"id": "cd".repeat(32), "path": "appendix.tex"}]}]}).to_string().as_bytes()).unwrap();
+        assert!(tex_autostart(&several).is_none());
+        let unnamed = parse_tex(json!({"engineAvailable": true, "sources": [{"available": true, "bundleId": id, "resourceId": id, "entries": [{"id": "short", "path": "main.tex"}]}]}).to_string().as_bytes()).unwrap();
+        assert!(tex_autostart(&unnamed).is_none());
         assert!(!unmapped.warnings);
         assert!(unmapped.preview_archive.is_empty() && unmapped.preview_engine.is_empty() && unmapped.preview_log.is_empty());
         assert_eq!(unmapped.preview_entry_id, id);

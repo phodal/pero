@@ -1,5 +1,5 @@
 //! Saved TeX source files and an already compiled preview.
-use super::super::model::{highlight_locate_request, is_identity, parse_highlight_regions, parse_source_page, parse_tex, parse_tex_job, parse_tex_location, pdf_download_request, saved_pdf_version, source_file_blocked, source_file_kind_key, source_file_readable, source_file_trailing, source_line_marked, source_pixel_size, source_read_request, source_structure_notes, source_window_lines, tex_compile_request, tex_job_path, tex_locate_path, tex_path, tex_point_request, PdfRegion, ReadingView, SourceFile, SourceFileKind, SourcePage, SourceStructure, TexJobStatus, TexOverview};
+use super::super::model::{highlight_locate_request, is_identity, parse_highlight_regions, parse_source_page, parse_tex, parse_tex_job, parse_tex_location, pdf_download_request, saved_pdf_version, source_file_blocked, source_file_kind_key, source_file_readable, source_file_trailing, source_line_marked, source_pixel_size, source_read_request, source_structure_notes, source_window_lines, tex_autostart, tex_compile_request, tex_job_path, tex_locate_path, tex_path, tex_point_request, PdfRegion, ReadingView, SourceFile, SourceFileKind, SourcePage, SourceStructure, TexJobStatus, TexOverview};
 
 #[derive(Clone)]
 pub(super) struct TexNav {
@@ -17,10 +17,11 @@ use pero_theme::{ActionKind, Chrome, SPACE_8, SPACE_12, TYPE_CAPTION, action_but
 use super::super::model::SourceMatch;
 
 impl PaperWorkspace {
-    pub(super) fn load_tex(&mut self, paper_id: String, generation: u64, cx: &mut Context<Self>) {
+    pub(super) fn load_tex(&mut self, paper_id: String, generation: u64, compile: bool, cx: &mut Context<Self>) {
         let Some(path) = tex_path(&paper_id) else {
             return;
         };
+        self.tex_load_failed = false;
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx
@@ -36,6 +37,7 @@ impl PaperWorkspace {
                     return;
                 }
                 if let Ok(tex) = loaded {
+                    this.tex_load_failed = false;
                     let preview_id = tex.preview.as_ref().map(|preview| preview.id.clone()).unwrap_or_default();
                     if tex.navigable && tex_locate_path(&preview_id).is_some() {
                         let kept = this.tex_nav.as_ref().filter(|nav| nav.preview_id == preview_id).map(|nav| (nav.source.clone(), nav.line, nav.anchor_page, nav.anchor.clone()));
@@ -49,6 +51,9 @@ impl PaperWorkspace {
                         }
                         this.touch_object();
                     }
+                    if compile { this.maybe_compile_tex(cx); }
+                } else {
+                    this.tex_load_failed = true;
                 }
                 cx.notify();
             });
@@ -58,6 +63,7 @@ impl PaperWorkspace {
 
     pub(super) fn tex_bar(&self, tex: &TexOverview, previewing: bool, cx: &mut Context<Self>) -> AnyElement {
         let located = self.tex_nav.as_ref().and_then(|nav| nav.source.clone()).map(|page| self.preview_source(&page, cx));
+        let reload = self.tex_load_failed.then(|| self.tex_reload_row(cx));
         let chrome = Chrome::from_app(cx);
         let files = tex.entries.iter().map(|entry| entry.path.as_str()).filter(|path| !path.is_empty()).collect::<Vec<_>>().join(", ");
         let choices: Vec<(String, String)> = tex.entries.iter().filter(|entry| !entry.id.is_empty()).map(|entry| (entry.id.clone(), entry.path.clone())).collect();
@@ -85,7 +91,10 @@ impl PaperWorkspace {
                     el.child(action_button("paper-tex-rebuild", self.t(if self.tex_busy { "paper.tex.compiling" } else { "paper.tex.rebuild" }), ActionKind::Primary, chrome, cx).disabled(self.tex_busy).on_click(cx.listener(move |this, _, _, cx| this.compile_tex(bundle.clone(), resource.clone(), entry.clone(), cx))))
                 })
             })
+            .when(self.tex_busy, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.tex.packages"))))
             .when(!tex.engine && tex.available && tex.preview.is_none(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.tex.engine"))))
+            .when(tex.engine && tex.available && tex.preview.is_none() && tex.entries.is_empty() && !self.tex_busy, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.tex.no_main"))))
+            .when_some(reload, |el, row| el.child(row))
             .when(!tex.navigation_ready && (tex.preview.is_some() || !tex.entries.is_empty()), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.tex.sync"))))
             .when(!tex.available && tex.preview.is_none() && tex.entries.is_empty(), |el| {
                 let id = self.reading.as_ref().map(|reading| reading.id.clone()).unwrap_or_default();
@@ -140,6 +149,28 @@ impl PaperWorkspace {
                         .on_click(cx.listener(move |this, _, _, cx| this.choose_reading(if previewing { ReadingView::Pdf } else { ReadingView::Tex }, cx))),
                 )
             })
+            .into_any_element()
+    }
+
+    pub(super) fn maybe_compile_tex(&mut self, cx: &mut Context<Self>) {
+        if self.tex_busy { return; }
+        let Some(reading) = self.reading.as_ref() else { return };
+        if reading.view != Some(ReadingView::Tex) { return; }
+        let Some(tex) = reading.tex.clone() else { return };
+        let Some(entry) = tex_autostart(&tex) else { return };
+        self.compile_tex(tex.bundle_id.clone(), tex.resource_id.clone(), entry.to_string(), cx);
+    }
+
+    pub(super) fn tex_reload_row(&self, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let paper_id = self.reading.as_ref().map(|reading| reading.id.clone()).unwrap_or_default();
+        let generation = self.reading.as_ref().map(|reading| reading.generation).unwrap_or(0);
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(div().text_color(chrome.palette.text_muted).child(self.t("paper.tex.load_failed").to_string()))
+            .child(action_button("paper-tex-reload", self.t("paper.tex.reload"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.load_tex(paper_id.clone(), generation, true, cx))))
             .into_any_element()
     }
 
@@ -208,7 +239,7 @@ impl PaperWorkspace {
             self.tex_note = None;
             self.tex_log = None;
             self.tex_failed = false;
-            self.load_tex(paper_id, generation, cx);
+            self.load_tex(paper_id, generation, false, cx);
         }
         cx.notify();
     }

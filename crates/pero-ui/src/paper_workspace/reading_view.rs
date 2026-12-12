@@ -71,6 +71,9 @@ impl PaperWorkspace {
         if view == ReadingView::Pdf && checked && !pages && (url || cached) {
             self.start_files(paper_id, false, cx);
         }
+        if view == ReadingView::Tex {
+            self.maybe_compile_tex(cx);
+        }
         cx.notify();
     }
 
@@ -103,6 +106,9 @@ impl PaperWorkspace {
     fn tex_waiting(&self, reading: &super::OpenPaper, cx: &mut Context<Self>) -> AnyElement {
         if let Some(tex) = reading.tex.as_ref() {
             return self.tex_bar(tex, false, cx);
+        }
+        if self.tex_load_failed {
+            return self.tex_reload_row(cx);
         }
         self.reading_status("paper.loading", cx)
     }
