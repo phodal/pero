@@ -2,7 +2,7 @@
 use gpui::{prelude::*, *};
 use serde_json::Value;
 
-use super::super::model::{page_context_request, paper_api_path, parse_context_id, parse_paper, shown_reading, CompareDraft, ReadingView};
+use super::super::model::{page_context_request, paper_api_path, parse_context_id, parse_paper, parse_pdf, pdf_path, shown_reading, CompareDraft, ReadingView};
 use super::super::paper_ask::{page_excerpt, reader_ask_selection, reader_full_text};
 use super::PaperWorkspace;
 
@@ -100,17 +100,11 @@ impl PaperWorkspace {
         let gate = {
             let Some(reading) = self.reading.as_ref() else { return };
             let Some(paper) = reading.record.as_ref() else { return };
-            (reader_full_text(&paper.source, paper.pdf_url.is_some()), document_ready || reading.pdf.is_some(), reading.pdf_checked, reading.id.clone())
+            (reader_full_text(&paper.source, paper.pdf_url.is_some()), reading.id.clone())
         };
-        let (full_text, has_document, checked, paper_id) = gate;
-        if full_text && !has_document {
-            self.queued_ask = true;
-            if !checked {
-                return;
-            }
-            if !self.files.busy {
-                self.start_files(paper_id, false, cx);
-            }
+        let (full_text, paper_id) = gate;
+        if full_text && !document_ready {
+            self.confirm_saved_pdf(paper_id, cx);
             return;
         }
         self.queued_ask = false;
@@ -163,6 +157,44 @@ impl PaperWorkspace {
                         }
                     }
                     Ok(_) => cx.notify(),
+                    Err(error) => {
+                        this.highlight_note = Some(error);
+                        cx.notify();
+                    }
+                }
+            });
+        }).detach();
+        cx.notify();
+    }
+
+    fn confirm_saved_pdf(&mut self, paper_id: String, cx: &mut Context<Self>) {
+        let Some(path) = pdf_path(&paper_id) else { return };
+        let Some(generation) = self.reading.as_ref().filter(|reading| reading.id == paper_id).map(|reading| reading.generation) else { return };
+        self.highlight_busy = true;
+        self.highlight_note = None;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
+                parse_pdf(&bytes)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                this.highlight_busy = false;
+                let current = this.reading.as_ref().is_some_and(|reading| reading.generation == generation && reading.id == paper_id);
+                if !current {
+                    cx.notify();
+                    return;
+                }
+                match loaded {
+                    Ok(Some(_)) => this.finish_reader_ask(true, cx),
+                    Ok(None) => {
+                        this.queued_ask = true;
+                        let checked = this.reading.as_ref().is_some_and(|reading| reading.pdf_checked);
+                        if checked && !this.files.busy {
+                            this.start_files(paper_id, false, cx);
+                        }
+                        cx.notify();
+                    }
                     Err(error) => {
                         this.highlight_note = Some(error);
                         cx.notify();
