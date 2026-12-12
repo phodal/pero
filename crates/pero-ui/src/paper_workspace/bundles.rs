@@ -27,7 +27,7 @@ pub(super) struct OpenBundle {
     files: Vec<SourceFile>,
     limits: Vec<String>,
     archive: String,
-    shown: Option<String>,
+    pub(super) shown: Option<String>,
     notice: String,
     pub(super) source_mark: Option<(String, u32)>,
     file_page: Option<SourcePage>,

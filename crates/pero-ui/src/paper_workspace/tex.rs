@@ -530,7 +530,7 @@ impl PaperWorkspace {
             let blocked = source_file_blocked(file).map(|key| self.t(key).to_string());
             let trailing = source_file_trailing(self.t(source_file_kind_key(file.kind)), file.size, file.line_count, self.t("paper.texfile.line_count"));
             rows.push(
-                list_row(("paper-tex-reader-file", index), file.path.clone(), Some(SharedString::from(trailing)), None, false, None, chrome)
+                list_row(("paper-tex-reader-file", index), file.path.clone(), Some(SharedString::from(trailing)), None, shown.as_deref() == Some(file.id.as_str()), None, chrome)
                     .when(readable && !busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.load_preview_read(read_id.clone(), PreviewWindow::Offset(0), cx))))
                     .when(pictured && !busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.load_tex_image(image_id.clone(), cx))))
                     .when(blocked.is_some() && !busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| {
@@ -849,8 +849,9 @@ impl PaperWorkspace {
         let image_id = member_id.clone();
         let blocked_id = member_id.clone();
         let trailing = source_file_trailing(self.t(source_file_kind_key(file.kind)), file.size, file.line_count, self.t("paper.texfile.line_count"));
-        list_row(("paper-texfile", index), file.path.clone(), Some(SharedString::from(trailing)), None, false, None, chrome)
-            .when(readable && !busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.read_source_file(member_id.clone(), 1, None, None, cx))))
+        let selected = self.bundle.as_ref().and_then(|open| open.shown.as_deref()).is_some_and(|id| id == file.id);
+        list_row(("paper-texfile", index), file.path.clone(), Some(SharedString::from(trailing)), None, selected, None, chrome)
+            .when(readable && !busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.read_source_file(member_id.clone(), 1, Some(0), None, cx))))
             .when(image && !busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.read_source_image(image_id.clone(), cx))))
             .when(blocked && !busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.show_unreadable_file(blocked_id.clone(), cx))))
             .into_any_element()
