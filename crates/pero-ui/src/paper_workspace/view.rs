@@ -57,7 +57,7 @@ mod reader_session;
 enum RecordKind { Keep, Report, Study }
 use super::model::{
     content_kind_key, cycle_status, library_retained, open_paper, paper_api_path,
-    paper_rows, parse_library, parse_location, parse_paper, parse_search, search_retained, shelf_count, shelf_counts, source_name, status_key, status_of,
+    fetched_year, paper_rows, parse_library, parse_location, parse_paper, parse_search, search_retained, shelf_count, shelf_counts, source_name, status_key, status_of,
     AppPlace, ContentKind, LibrarySnapshot, NamedRecord, PaperRecord, PaperSort, PassageHit,
     SavedSearch, Shelf, ShelfFilter, ShelfStatus, SourceName, WorkspaceTab,
 };
@@ -800,13 +800,18 @@ impl PaperWorkspace {
         let (read_id, status_id, compare_id) = (paper.id.clone(), paper.id.clone(), paper.id.clone());
         let compared = self.selected.iter().any(|id| id == &paper.id);
         let added = self.added_label(&paper.fetched_at);
+        let source = self.source_label(&paper.source);
+        let source = match fetched_year(&paper.fetched_at) {
+            Some(year) => format!("{source} · {year}"),
+            None => source,
+        };
         inspector_page("paper-inspector", chrome)
             .when(wide, |el| el.w(px(360.)).flex_shrink_0().border_l_1().border_color(chrome.palette.border))
             .child(div().whitespace_normal().text_size(chrome.text(TYPE_HEADING)).child(paper.title.clone()))
             .child(authors)
             .child(list_row(
                 "paper-inspector-source",
-                self.source_label(&paper.source),
+                source,
                 Some(self.t(content_kind_key(paper.resource_kind.as_deref(), &paper.content_kind)).into()),
                 None,
                 false,

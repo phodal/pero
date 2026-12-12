@@ -495,6 +495,12 @@ pub(crate) fn paper_rows<'a>(
     rows
 }
 
+/// The four-digit year from a fetched timestamp. The inspector byline shows it beside the source.
+pub(crate) fn fetched_year(fetched_at: &str) -> Option<&str> {
+    let year = fetched_at.get(..4)?;
+    (year.len() == 4 && year.bytes().all(|byte| byte.is_ascii_digit())).then_some(year)
+}
+
 pub(crate) fn author_line(authors: &[String]) -> String {
     let mut line = authors.iter().take(4).cloned().collect::<Vec<_>>().join(", ");
     if authors.len() > 4 {
@@ -5171,6 +5177,11 @@ mod tests {
         assert_eq!(added_when("2026-01-02T00:00:00Z", today), AddedWhen::Earlier { year: 2026, month: 1, day: 2 });
         assert_eq!(added_when("2026-02-31", today), AddedWhen::Unknown);
         assert_eq!(added_when("not-a-date", today), AddedWhen::Unknown);
+        assert_eq!(fetched_year("2026-12-12T23:00:00Z"), Some("2026"));
+        assert_eq!(fetched_year("2026"), Some("2026"));
+        assert_eq!(fetched_year("not-a-date"), None);
+        assert_eq!(fetched_year("202"), None);
+        assert_eq!(fetched_year(""), None);
     }
 
     #[test]
