@@ -129,6 +129,7 @@ impl PaperWorkspace {
                     }
                 }
                 this.restore_place();
+                this.touch_object();
                 this.note_fisher(cx);
                 if this.queued_ask { this.ask_open_paper(cx); }
                 cx.notify();
@@ -647,11 +648,13 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
     pub(super) fn show_pdf_page(&mut self, page: u32, cx: &mut Context<Self>) {
         let count = self.visible_pdf_pages();
         if page >= 1 && usize::try_from(page).unwrap_or(0) <= count {
+            let changed = self.reading.as_ref().is_some_and(|reading| reading.pdf_page != page);
             if let Some(reading) = self.reading.as_mut() {
                 reading.pdf_page = page;
                 reading.focus_span = None;
             }
             self.remember_place();
+            if changed { self.touch_object(); }
             self.focus_generation = self.focus_generation.wrapping_add(1);
             self.highlight_note = None;
             self.clear_page_marks();

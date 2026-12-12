@@ -2,7 +2,7 @@
 //! locates that image on a saved page or returns the TeX excerpt beside it.
 use serde_json::Value;
 
-use super::model::{is_research_id, PdfRegion};
+use super::model::{is_identity, is_research_id, PdfRegion};
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct FigureExcerpt {
@@ -16,6 +16,7 @@ pub(crate) struct FigureExcerpt {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct FigurePage {
     pub paper_id: String,
+    pub document_id: String,
     pub preview_id: String,
     pub page: u32,
     pub start: usize,
@@ -113,6 +114,7 @@ fn figure_page(value: &Value, tex: bool) -> Result<FigurePage, &'static str> {
     } else {
         String::new()
     };
+    let document_id = value.get("documentId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
     let page = value.get("page").and_then(Value::as_u64).and_then(|page| u32::try_from(page).ok()).filter(|page| *page >= 1).ok_or("paper.figure.invalid")?;
     let start = value.get("start").and_then(Value::as_u64).and_then(|start| usize::try_from(start).ok()).unwrap_or(0);
     let end = value.get("end").and_then(Value::as_u64).and_then(|end| usize::try_from(end).ok()).unwrap_or(0);
@@ -127,7 +129,7 @@ fn figure_page(value: &Value, tex: bool) -> Result<FigurePage, &'static str> {
     if rects.is_empty() {
         return Err("paper.figure.invalid");
     }
-    Ok(FigurePage { paper_id: paper_id.to_string(), preview_id, page, start, end, rects, tex })
+    Ok(FigurePage { paper_id: paper_id.to_string(), document_id, preview_id, page, start, end, rects, tex })
 }
 
 fn figure_excerpt(value: &Value, member: &str) -> Option<FigureExcerpt> {
@@ -204,6 +206,7 @@ mod tests {
                 },
                 "pdf": {
                     "paperId": other,
+                    "documentId": "ab".repeat(32),
                     "page": 2,
                     "start": 3,
                     "end": 9,
@@ -226,6 +229,7 @@ mod tests {
         assert_eq!(preview_page.rects.len(), 1);
         let pdf = place.pdf.unwrap();
         assert!(!pdf.tex);
+        assert_eq!(pdf.document_id, "ab".repeat(32));
         assert_eq!((pdf.start, pdf.end), (3, 9));
         let path = figure_reference_path(&archive, &member, Some(paper.as_str())).unwrap();
         assert_eq!(path, format!("/api/research/figure-reference/{archive}/{member}?paperId={paper}"));

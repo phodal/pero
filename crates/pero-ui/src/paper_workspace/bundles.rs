@@ -47,7 +47,7 @@ impl PaperWorkspace {
 
     pub(super) fn close_focus(&mut self, cx: &mut Context<Self>) {
         if self.reading.is_some() && (self.bundle.is_some() || self.record.is_some()) {
-            self.reading = None;
+            self.reading = None; self.touch_object();
             cx.notify();
             return;
         }
@@ -103,7 +103,7 @@ impl PaperWorkspace {
         };
         self.bundle_generation += 1;
         let generation = self.bundle_generation;
-        self.reading = None;
+        self.reading = None; self.touch_object();
         self.record = None;
         self.comparing = false;
         self.import_open = false;

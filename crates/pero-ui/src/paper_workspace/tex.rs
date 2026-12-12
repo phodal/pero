@@ -47,6 +47,7 @@ impl PaperWorkspace {
                         if let Some(reading) = this.reading.as_mut() {
                             reading.tex = Some(tex);
                         }
+                        this.touch_object();
                     }
                 }
                 cx.notify();

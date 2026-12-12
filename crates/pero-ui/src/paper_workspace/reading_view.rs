@@ -60,10 +60,12 @@ impl PaperWorkspace {
         if view == ReadingView::Source && !source_ready {
             return;
         }
+        let changed = self.reading.as_ref().is_some_and(|reading| reading.view != Some(view) || reading.tex_preview != (view == ReadingView::Tex));
         if let Some(reading) = self.reading.as_mut() {
             reading.view = Some(view);
             reading.tex_preview = view == ReadingView::Tex;
         }
+        if changed { self.touch_object(); }
         self.focus_generation = self.focus_generation.wrapping_add(1);
         self.remember_place();
         if view == ReadingView::Pdf && checked && !pages && (url || cached) {

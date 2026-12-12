@@ -261,7 +261,7 @@ impl PaperWorkspace {
         }) else {
             return;
         };
-        self.reading = None;
+        self.reading = None; self.touch_object();
         self.record_generation += 1;
         let generation = self.record_generation;
         self.matrix_busy = false;
@@ -363,7 +363,7 @@ impl PaperWorkspace {
     }
 
     pub(super) fn open_question(&mut self, question: super::super::model::ResearchQuestion, cx: &mut Context<Self>) {
-        self.reading = None;
+        self.reading = None; self.touch_object();
         self.record_generation += 1;
         let title = question.question.clone();
         let intent_id = question.id.clone();
@@ -408,16 +408,6 @@ impl PaperWorkspace {
                 }
             }))
             .into_any_element()
-    }
-
-    pub(crate) fn app_object(&self) -> serde_json::Value {
-        serde_json::json!({
-            "id": "paper-agent",
-            "kind": "research-library",
-            "label": "Paper Agent",
-            "revision": self.object_revision.max(1),
-            "state": { "paperCount": self.library.papers.len(), "reportCount": self.library.reports.len() }
-        })
     }
 
     fn study_page(&self, study: StudyView, cx: &mut Context<Self>) -> AnyElement {

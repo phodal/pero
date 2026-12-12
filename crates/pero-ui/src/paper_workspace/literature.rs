@@ -526,7 +526,7 @@ impl PaperWorkspace {
                         if let Some(seed) = compare_seed.filter(|seed| seed != &id) {
                             this.selected = vec![seed, id];
                             this.comparing = true;
-                            this.reading = None;
+                            this.reading = None; this.touch_object();
                             this.record = None;
                             this.bundle = None;
                             this.tab = WorkspaceTab::Library;

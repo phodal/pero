@@ -2,6 +2,7 @@
 use gpui_kit::{prelude::*, *};
 use pero_theme::{feedback, feedback_actions, ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, action_button};
 
+use super::super::app_object::ObjectFigure;
 use super::super::figure_source::{figure_excerpt_request, figure_failure, figure_reference_path, parse_figure_place, FigurePage, FigurePlace};
 use super::super::model::{parse_source_image, parse_source_page, source_image_request, PdfRegion, ReadingView};
 use super::PaperWorkspace;
@@ -35,6 +36,19 @@ impl FigureDesk {
 
     pub(super) fn clear(&mut self) {
         *self = Self { ticket: self.ticket.wrapping_add(1), ..Self::open() };
+    }
+
+    pub(super) fn object_mark(&self) -> Option<ObjectFigure> {
+        let place = self.place.as_ref()?;
+        Some(ObjectFigure {
+            archive: place.archive.clone(),
+            member: place.member.clone(),
+            path: place.path.clone(),
+            preview_document: place.preview.as_ref().map(|page| page.document_id.clone()).unwrap_or_default(),
+            preview_page: place.preview.as_ref().map(|page| page.page).unwrap_or(0),
+            pdf_document: place.pdf.as_ref().map(|page| page.document_id.clone()).unwrap_or_default(),
+            pdf_page: place.pdf.as_ref().map(|page| page.page).unwrap_or(0),
+        })
     }
 }
 

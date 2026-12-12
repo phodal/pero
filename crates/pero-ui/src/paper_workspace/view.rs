@@ -56,7 +56,7 @@ mod fisher_panel;
 mod pcgym_panel;
 #[path = "reader_session.rs"]
 mod reader_session;
-#[path = "results.rs"] mod results; #[path = "records.rs"] mod records; #[path = "watch.rs"] mod watch; #[path = "data_links.rs"] mod data_links; #[path = "figure_place.rs"] mod figure_place; #[path = "report_cite.rs"] mod report_cite; #[path = "program_budget.rs"] mod program_budget; #[path = "program_claim.rs"] mod program_claim; #[path = "program_usage.rs"] mod program_usage; #[path = "program_papers.rs"] mod program_papers; #[path = "original_page.rs"] mod original_page; #[path = "reading_view.rs"] mod reading_view;
+#[path = "results.rs"] mod results; #[path = "records.rs"] mod records; #[path = "watch.rs"] mod watch; #[path = "data_links.rs"] mod data_links; #[path = "figure_place.rs"] mod figure_place; #[path = "report_cite.rs"] mod report_cite; #[path = "program_budget.rs"] mod program_budget; #[path = "program_claim.rs"] mod program_claim; #[path = "program_usage.rs"] mod program_usage; #[path = "program_papers.rs"] mod program_papers; #[path = "original_page.rs"] mod original_page; #[path = "reading_view.rs"] mod reading_view; #[path = "library_object.rs"] mod library_object;
 #[derive(Clone, Copy)]
 enum RecordKind { Keep, Report, Study }
 use super::model::{
@@ -403,7 +403,7 @@ impl PaperWorkspace {
         if !self.return_results { self.tab = WorkspaceTab::Library; }
         self.comparing = false;
         self.preview = Some(id.clone());
-        self.read_generation += 1;
+        self.read_generation += 1; self.touch_object();
         let generation = self.read_generation;
         self.import_open = false;
         self.record = None;
@@ -421,19 +421,13 @@ impl PaperWorkspace {
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
-                let Some(reading) = this.reading.as_mut() else {
-                    return;
+                let current = this.reading.as_ref().is_some_and(|reading| reading.generation == generation);
+                if !current { return; }
+                let arrived = match loaded {
+                    Ok(paper) => { if let Some(reading) = this.reading.as_mut() { reading.record = Some(paper); reading.error = None; } true }
+                    Err(error) => { if let Some(reading) = this.reading.as_mut() { reading.error = Some(error); } false }
                 };
-                if reading.generation != generation {
-                    return;
-                }
-                match loaded {
-                    Ok(paper) => {
-                        reading.record = Some(paper);
-                        reading.error = None;
-                    }
-                    Err(error) => reading.error = Some(error),
-                }
+                if arrived { this.touch_object(); }
                 cx.notify();
             });
         })
@@ -455,7 +449,7 @@ impl PaperWorkspace {
 
     fn select_tab(&mut self, tab: WorkspaceTab, cx: &mut Context<Self>) {
         self.tab = tab;
-        self.reading = None; self.records_open = false; self.queued_ask = false; self.return_results = false; self.return_compare = false; self.hit_preview = false;
+        self.reading = None; self.records_open = false; self.queued_ask = false; self.return_results = false; self.return_compare = false; self.hit_preview = false; self.touch_object();
         self.record = None;
         self.comparing = false;
         self.bundle = None;
@@ -614,7 +608,7 @@ impl PaperWorkspace {
             )
             .on_click(cx.listener(|this, _, _, cx| {
                 this.import_open = !this.import_open;
-                this.reading = None; this.records_open = false; this.queued_ask = false; this.return_results = false; this.return_compare = false;
+                this.reading = None; this.records_open = false; this.queued_ask = false; this.return_results = false; this.return_compare = false; this.touch_object();
                 this.import_error = None;
                 if this.import_open {
                     this.import_mode = import::ImportMode::Find;
@@ -632,7 +626,7 @@ impl PaperWorkspace {
                 action_button("paper-compare-open", self.t("paper.compare.title"), ActionKind::Ghost, chrome, cx)
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.comparing = true;
-                        this.reading = None; this.records_open = false; this.queued_ask = false; this.return_results = false; this.return_compare = false;
+                        this.reading = None; this.records_open = false; this.queued_ask = false; this.return_results = false; this.return_compare = false; this.touch_object();
                         this.record = None;
                         cx.notify();
                     })),
