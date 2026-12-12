@@ -283,6 +283,7 @@ pub(crate) struct PaperRow<'a> {
 pub(crate) enum AppPlace {
     Paper(String),
     Study(String),
+    Figure { archive: String, member: String },
     Unrecognized,
 }
 
@@ -472,9 +473,13 @@ pub(crate) fn added_when(fetched_at: &str, today: (i32, u32, u32)) -> AddedWhen 
 
 pub(crate) fn parse_location(value: &str) -> AppPlace {
     let mut parts = value.split('/');
-    match (parts.next(), parts.next()) {
-        (Some("paper"), Some(id)) if is_identity(id) => AppPlace::Paper(id.to_string()),
-        (Some("study"), Some(id)) if is_identity(id) && parts.next().is_none() => AppPlace::Study(id.to_string()),
+    let (first, second, third) = (parts.next(), parts.next(), parts.next());
+    match (first, second, third) {
+        (Some("paper"), Some(id), _) if is_identity(id) => AppPlace::Paper(id.to_string()),
+        (Some("study"), Some(id), None) if is_identity(id) => AppPlace::Study(id.to_string()),
+        (Some("figure"), Some(archive), Some(member)) if is_research_id(archive) && is_research_id(member) && parts.next().is_none() => {
+            AppPlace::Figure { archive: archive.to_string(), member: member.to_string() }
+        }
         _ => AppPlace::Unrecognized,
     }
 }
@@ -3887,6 +3892,11 @@ pub(crate) fn is_identity(id: &str) -> bool {
     id.len() == 64 && id.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
+/// Paper Agent record ids are lowercase hex. Uppercase hex is a different token.
+pub(crate) fn is_research_id(id: &str) -> bool {
+    id.len() == 64 && id.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
 fn calendar_date(value: &str) -> Option<(i32, u32, u32)> {
     let bytes = value.as_bytes();
     if bytes.len() < 10 || bytes[4] != b'-' || bytes[7] != b'-' {
@@ -4243,6 +4253,9 @@ mod tests {
         assert!(source_download_request("start", &id, &source_id).is_some());
         assert!(matches!(parse_location(&format!("paper/{id}/pdf/{id}")), AppPlace::Paper(found) if found == id));
         assert!(matches!(parse_location(&format!("study/{id}")), AppPlace::Study(found) if found == id));
+        assert!(matches!(parse_location(&format!("figure/{id}/{source_id}")), AppPlace::Figure { archive, member } if archive == id && member == source_id));
+        assert!(matches!(parse_location(&format!("figure/{id}/{}", "A".repeat(64))), AppPlace::Unrecognized));
+        assert!(matches!(parse_location(&format!("figure/{id}/{source_id}/extra")), AppPlace::Unrecognized));
         assert!(matches!(parse_location("paper/nope"), AppPlace::Unrecognized));
         assert_eq!(paper_api_path(&id).as_deref(), Some(format!("/api/papers/{id}").as_str()));
     }

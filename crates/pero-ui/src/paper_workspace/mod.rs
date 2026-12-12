@@ -20,6 +20,7 @@ mod pdf_select;
 mod matrix_correction;
 mod numeric_entry;
 mod numeric_layout;
+mod figure_source;
 mod matrix_grid;
 mod model;
 #[cfg(all(feature = "native", not(target_family = "wasm")))]

@@ -32,7 +32,7 @@ mod research_link;
 mod numeric;
 #[path = "download.rs"]
 mod download;
-#[path = "results.rs"] mod results; #[path = "records.rs"] mod records; #[path = "watch.rs"] mod watch; #[path = "data_links.rs"] mod data_links;
+#[path = "results.rs"] mod results; #[path = "records.rs"] mod records; #[path = "watch.rs"] mod watch; #[path = "data_links.rs"] mod data_links; #[path = "figure_place.rs"] mod figure_place;
 #[derive(Clone, Copy)]
 enum RecordKind { Keep, Report, Study }
 use super::model::{
@@ -115,7 +115,7 @@ pub(crate) struct PaperWorkspace {
     record_generation: u64,
     selected: Vec<String>,
     comparing: bool, bundle: Option<bundles::OpenBundle>, bundle_generation: u64,
-    programs: programs::ProgramDesk, html: html::HtmlDesk, object_revision: u64, matrix: research::MatrixDesk, tex_busy: bool, tex_note: Option<String>, tex_nav: Option<tex::TexNav>, highlight_busy: bool, highlight_note: Option<String>, highlight_input: Entity<InputState>, copied_figure: Option<String>, saved_figure: Option<(String, String)>, matrix_reason: Entity<InputState>, matrix_value: Entity<InputState>, matrix_quote: Entity<InputState>, matrix_quote_next: Entity<InputState>, matrix_busy: bool, matrix_note: Option<String>, evidence_choices: Vec<super::model::QuoteFocus>, evidence_total: usize, evidence_note: Option<super::model::EvidenceContext>, values: numeric::ValueDesk, page_image: pdf_canvas::PageImage, files: download::FileDesk, results: results::ResultDesk, revisions: records::RevisionDesk, queries: data_links::QueryDesk, source_reports: source_report_view::SourceReportDesk,
+    programs: programs::ProgramDesk, html: html::HtmlDesk, object_revision: u64, matrix: research::MatrixDesk, tex_busy: bool, tex_note: Option<String>, tex_nav: Option<tex::TexNav>, highlight_busy: bool, highlight_note: Option<String>, highlight_input: Entity<InputState>, copied_figure: Option<String>, saved_figure: Option<(String, String)>, matrix_reason: Entity<InputState>, matrix_value: Entity<InputState>, matrix_quote: Entity<InputState>, matrix_quote_next: Entity<InputState>, matrix_busy: bool, matrix_note: Option<String>, evidence_choices: Vec<super::model::QuoteFocus>, evidence_total: usize, evidence_note: Option<super::model::EvidenceContext>, values: numeric::ValueDesk, page_image: pdf_canvas::PageImage, files: download::FileDesk, results: results::ResultDesk, revisions: records::RevisionDesk, queries: data_links::QueryDesk, source_reports: source_report_view::SourceReportDesk, figure: figure_place::FigureDesk,
     #[allow(dead_code)]
     subscriptions: Vec<Subscription>,
 }
@@ -226,7 +226,7 @@ impl PaperWorkspace {
             record_generation: 0,
             selected: Vec::new(),
             comparing: false, bundle: None, bundle_generation: 0,
-            programs: programs::ProgramDesk::open(window, cx), html: html::HtmlDesk::empty(), object_revision: 1, matrix: research::MatrixDesk::open(window, cx), tex_busy: false, tex_note: None, tex_nav: None, highlight_busy: false, highlight_note: None, highlight_input, copied_figure: None, saved_figure: None, matrix_reason, matrix_value, matrix_quote, matrix_quote_next, matrix_busy: false, matrix_note: None, evidence_choices: Vec::new(), evidence_total: 0, evidence_note: None, values: numeric::ValueDesk::open(window, cx), page_image: pdf_canvas::PageImage::empty(), files: download::FileDesk::idle(), results, revisions, queries, source_reports,
+            programs: programs::ProgramDesk::open(window, cx), html: html::HtmlDesk::empty(), object_revision: 1, matrix: research::MatrixDesk::open(window, cx), tex_busy: false, tex_note: None, tex_nav: None, highlight_busy: false, highlight_note: None, highlight_input, copied_figure: None, saved_figure: None, matrix_reason, matrix_value, matrix_quote, matrix_quote_next, matrix_busy: false, matrix_note: None, evidence_choices: Vec::new(), evidence_total: 0, evidence_note: None, values: numeric::ValueDesk::open(window, cx), page_image: pdf_canvas::PageImage::empty(), files: download::FileDesk::idle(), results, revisions, queries, source_reports, figure: figure_place::FigureDesk::open(),
             subscriptions,
         };
         workspace.refresh(cx);
@@ -244,11 +244,8 @@ impl PaperWorkspace {
     pub(crate) fn open_location(&mut self, location: &str, cx: &mut Context<Self>) {
         match parse_location(location) {
             AppPlace::Paper(id) => self.open_saved_paper(id, cx),
-            AppPlace::Study(id) => {
-                self.tab = WorkspaceTab::Programs;
-                let title = self.t("paper.loading").to_string();
-                self.open_study(id, title, cx);
-            }
+            AppPlace::Study(id) => { self.tab = WorkspaceTab::Programs; self.open_study(id, self.t("paper.loading").to_string(), cx); }
+            AppPlace::Figure { archive, member } => self.open_figure(archive, member, cx),
             AppPlace::Unrecognized => {}
         }
     }
@@ -350,7 +347,7 @@ impl PaperWorkspace {
         let Some(path) = paper_api_path(&id) else {
             return;
         };
-        self.shelf = open_paper(&self.shelf, &id); pdf_text::keep_shelf(&self.shelf); self.highlight_note = None; self.copied_figure = None; self.saved_figure = None; self.evidence_choices.clear(); self.evidence_total = 0; self.evidence_note = None;
+        self.shelf = open_paper(&self.shelf, &id); pdf_text::keep_shelf(&self.shelf); self.highlight_note = None; self.copied_figure = None; self.saved_figure = None; self.evidence_choices.clear(); self.evidence_total = 0; self.evidence_note = None; self.figure.clear();
         self.bundle = None;
         self.tab = WorkspaceTab::Library;
         self.preview = Some(id.clone());
@@ -464,7 +461,7 @@ impl Render for PaperWorkspace {
             .child(self.header(cx))
             .when(!reading, |el| el.child(self.tabs(window, cx)))
             .when_some(library_error, |el, error| el.child(self.load_error(error, cx)))
-            .child(self.body(wide, cx))
+            .child(self.body(wide, cx)).child(self.figure_panel(cx))
     }
 }
 
