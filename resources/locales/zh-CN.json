@@ -1887,6 +1887,7 @@
   "paper.numeric.fresh": "新建独立候选",
   "paper.numeric.scale": "刻度",
   "paper.numeric.unknown": "未确定",
+  "paper.numeric.saved": "已保存候选",
   "paper.numeric.mixed": "文字和图像",
   "paper.numeric.native": "原生文字",
   "paper.numeric.ocr": "OCR 文字",

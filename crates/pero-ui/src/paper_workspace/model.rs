@@ -1023,6 +1023,31 @@ fn numeric_assessments(value: Option<&Value>) -> Vec<NumericAssessment> {
     }).collect()
 }
 
+pub(crate) fn numeric_result_indexes(items: &[NumericAssessment]) -> Vec<usize> {
+    let mut chosen = Vec::new();
+    for (index, item) in items.iter().enumerate() {
+        let key = numeric_result_key(item, index);
+        if let Some(slot) = chosen.iter_mut().find(|(saved, _)| saved == &key) {
+            slot.1 = index;
+        } else {
+            chosen.push((key, index));
+        }
+    }
+    chosen.into_iter().map(|(_, index)| index).collect()
+}
+
+fn numeric_result_key(item: &NumericAssessment, index: usize) -> String {
+    let Some(value) = item.candidates.first() else { return numeric_result_fallback(item, index) };
+    if value.metric.is_empty() || value.condition.is_empty() || value.series.is_empty() || value.statistic.is_empty() || value.unit.is_empty() {
+        return numeric_result_fallback(item, index);
+    }
+    format!("{}|{}|{}|{}|{}", value.metric, value.condition, value.series, value.statistic, value.unit)
+}
+
+fn numeric_result_fallback(item: &NumericAssessment, index: usize) -> String {
+    if item.id.is_empty() { format!("row:{index}") } else { format!("id:{}", item.id) }
+}
+
 fn check_status(value: Option<&Value>) -> String {
     let status = value.and_then(|item| item.get("status")).and_then(Value::as_str).unwrap_or("");
     numeric_check_key(status).map(|_| status.to_string()).unwrap_or_default()
@@ -5553,6 +5578,25 @@ fn heading_line(line: &str) -> Option<(u8, &str)> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    fn numeric_candidate(metric: &str, condition: &str, series: &str, statistic: &str, unit: &str) -> NumericValue {
+        NumericValue { id: String::new(), metric: metric.into(), condition: condition.into(), series: series.into(), statistic: statistic.into(), detail: String::new(), unit: unit.into(), raw_text: String::new(), value: "1".into(), source: String::new(), method: String::new(), extraction_id: String::new(), ticks: String::new(), scale: String::new(), multiplier: String::new(), pixel: String::new() }
+    }
+
+    fn numeric_check(id: &str, candidate: NumericValue) -> NumericAssessment {
+        NumericAssessment { id: id.into(), status: "needs_review".into(), issues: Vec::new(), candidates: vec![candidate], cross_check: String::new(), caption_axis: String::new(), grade: String::new(), extraction_id: String::new() }
+    }
+
+    #[test]
+    fn numeric_results_keep_the_latest_matching_identity() {
+        let auc = numeric_candidate("AUC", "test", "A", "mean", "1");
+        let later = numeric_candidate("AUC", "test", "A", "mean", "1");
+        let other = numeric_candidate("F1", "test", "B", "mean", "1");
+        let partial = numeric_candidate("AUC", "", "", "", "1");
+        let checks = vec![numeric_check("one", auc), numeric_check("two", later), numeric_check("three", other), numeric_check("four", partial.clone()), numeric_check("five", partial)];
+        assert_eq!(numeric_result_indexes(&checks), vec![1, 2, 3, 4]);
+        assert_eq!(numeric_result_indexes(&[numeric_check("", numeric_candidate("AUC", "", "", "", ""))]), vec![0]);
+    }
 
     fn paper(id: char, title: &str, fetched_at: &str) -> PaperRecord {
         PaperRecord {

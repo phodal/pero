@@ -1887,6 +1887,7 @@
   "paper.numeric.fresh": "New independent candidate",
   "paper.numeric.scale": "Scale",
   "paper.numeric.unknown": "Unknown",
+  "paper.numeric.saved": "Saved candidates",
   "paper.numeric.mixed": "Text and image",
   "paper.numeric.native": "Native text",
   "paper.numeric.ocr": "OCR text",

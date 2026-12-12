@@ -1,6 +1,6 @@
 //! Ask the host chat to prepare numeric candidates for the open figure.
 use super::super::app_object::{figure_region_object, numeric_prepare_message, numeric_prepare_selection};
-use super::super::model::{extraction_image_path, is_identity, numeric_check_key, numeric_grade_key, numeric_issue_key, numeric_status_key, parse_png, CompareDraft, NumericAssessment, NumericSnapshot, NumericValue};
+use super::super::model::{extraction_image_path, is_identity, numeric_check_key, numeric_grade_key, numeric_issue_key, numeric_result_indexes, numeric_status_key, parse_png, CompareDraft, NumericAssessment, NumericSnapshot, NumericValue};
 use super::super::numeric_entry::{AxisScale, NumericCorrection, NumericMethod, NumericSource};
 use super::PaperWorkspace;
 use gpui_kit::{component::Disableable, prelude::*, *};
@@ -142,6 +142,20 @@ pub(super) fn assessment_at(items: &[NumericAssessment], index: Option<usize>) -
 }
 
 impl PaperWorkspace {
+    pub(super) fn open_saved_assessment(&mut self, index: usize, cx: &mut Context<Self>) {
+        if self.values.assessment_index == Some(index) {
+            return;
+        }
+        self.values.assessment_index = Some(index);
+        self.values.checked = false;
+        self.values.trend = false;
+        self.values.review_axis = false;
+        if let Some(reading) = self.reading.as_mut() {
+            reading.numeric_report = None;
+        }
+        cx.notify();
+    }
+
     pub(super) fn chosen_assessment<'a>(&self, snapshot: &'a NumericSnapshot) -> Option<&'a NumericAssessment> {
         assessment_at(&snapshot.assessments, self.values.assessment_index)
     }
@@ -150,21 +164,22 @@ impl PaperWorkspace {
         let items = &snapshot.assessments;
         let selected = self.values.assessment_index.filter(|index| *index < items.len()).unwrap_or(items.len().saturating_sub(1));
         let mut rows = Vec::new();
+        let results = numeric_result_indexes(items);
+        if results.len() > 1 {
+            rows.push(div().text_color(Chrome::from_app(cx).palette.text_muted).child(self.t("paper.numeric.saved").to_string()).into_any_element());
+            for (slot, index) in results.into_iter().enumerate() {
+                let title = saved_result_title(self, &items[index]);
+                let chrome = Chrome::from_app(cx);
+                rows.push(list_row(("paper-numeric-result", slot), title, None, None, index == selected, None, chrome).cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.open_saved_assessment(index, cx))).into_any_element());
+            }
+        }
         if items.len() > 1 {
             rows.push(div().text_color(Chrome::from_app(cx).palette.text_muted).child(self.t("paper.numeric.history").to_string()).into_any_element());
             for (index, item) in items.iter().enumerate() {
                 let status = numeric_status_key(&item.status).map(|key| self.t(key).to_string()).filter(|label| !label.is_empty()).unwrap_or_else(|| item.status.clone());
                 let title = if status.is_empty() { format!("{}", index + 1) } else { format!("{}: {status}", index + 1) };
                 let chrome = Chrome::from_app(cx);
-                rows.push(list_row(("paper-numeric-assessment", index), title, None, None, index == selected, None, chrome).cursor_pointer().on_click(cx.listener(move |this, _, _, cx| {
-                    if this.values.assessment_index == Some(index) { return; }
-                    this.values.assessment_index = Some(index);
-                    this.values.checked = false;
-                    this.values.trend = false;
-                    this.values.review_axis = false;
-                    if let Some(reading) = this.reading.as_mut() { reading.numeric_report = None; }
-                    cx.notify();
-                })).into_any_element());
+                rows.push(list_row(("paper-numeric-assessment", index), title, None, None, index == selected, None, chrome).cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.open_saved_assessment(index, cx))).into_any_element());
             }
         }
         if let Some(item) = items.get(selected) {
@@ -313,6 +328,17 @@ impl PaperWorkspace {
         self.values.trend = false;
         self.values.checked = false;
     }
+}
+
+fn saved_result_title(workspace: &PaperWorkspace, item: &NumericAssessment) -> String {
+    let unknown = workspace.t("paper.numeric.unknown");
+    let status = numeric_status_key(&item.status).map(|key| workspace.t(key)).filter(|label| !label.is_empty()).unwrap_or(item.status.as_str());
+    let Some(value) = item.candidates.first() else {
+        return format!("{unknown}: — {unknown} / {unknown} / {unknown} ({status})");
+    };
+    let part = |text: &str| if text.is_empty() { unknown.to_string() } else { text.to_string() };
+    let amount = if value.value.is_empty() { "—".to_string() } else { value.value.clone() };
+    format!("{}: {amount} {} / {} / {} ({status})", part(&value.metric), part(&value.unit), part(&value.series), part(&value.condition))
 }
 
 fn saved_axis(value: &NumericValue) -> bool {
