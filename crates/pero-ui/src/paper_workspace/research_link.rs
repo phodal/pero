@@ -287,6 +287,7 @@ impl PaperWorkspace {
         self.link.draft = None;
         self.clear_link_choices();
         let apps = crate::native::apps();
+        let cancel_apps = apps.clone();
         cx.spawn(async move |this, cx| {
             let loaded = cx
                 .background_executor()
@@ -295,9 +296,10 @@ impl PaperWorkspace {
                     parse_import_draft(&bytes)
                 })
                 .await;
-            let _ = this.update(cx, |this, cx| {
+            let stale = loaded.as_ref().ok().filter(|draft| draft.status == ImportStatus::Inspecting).map(|draft| draft.id.clone());
+            let kept = this.update(cx, |this, cx| {
                 if this.link.generation != generation {
-                    return;
+                    return false;
                 }
                 this.link.busy = false;
                 match loaded {
@@ -307,7 +309,12 @@ impl PaperWorkspace {
                         cx.notify();
                     }
                 }
-            });
+                true
+            }).unwrap_or(false);
+            if kept { return; }
+            let Some(id) = stale else { return };
+            let Some(body) = research_draft_request(&id, true) else { return };
+            let _ = cx.background_executor().spawn(async move { let _ = cancel_apps.app_api("paper-agent", "POST", "/api/research/inspect", body); }).await;
         })
         .detach();
         cx.notify();
