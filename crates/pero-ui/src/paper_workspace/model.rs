@@ -502,10 +502,13 @@ pub(crate) fn fetched_year(fetched_at: &str) -> Option<&str> {
     (year.len() == 4 && year.bytes().all(|byte| byte.is_ascii_digit())).then_some(year)
 }
 
-pub(crate) fn author_line(authors: &[String]) -> String {
+pub(crate) fn author_line(authors: &[String], more: &str) -> String {
     let mut line = authors.iter().take(4).cloned().collect::<Vec<_>>().join(", ");
-    if authors.len() > 4 {
-        line.push_str(" et al.");
+    if authors.len() > 4 && !more.is_empty() {
+        if !line.is_empty() {
+            line.push(' ');
+        }
+        line.push_str(more);
     }
     line
 }
@@ -5370,7 +5373,8 @@ mod tests {
         assert!(needs_full_text(&abstract_paper));
         abstract_paper.content_kind = "full-text".into();
         assert!(!needs_full_text(&abstract_paper));
-        assert_eq!(author_line(&library.papers[0].authors), "A, B, C, D et al.");
+        assert_eq!(author_line(&library.papers[0].authors, "et al."), "A, B, C, D et al.");
+        assert_eq!(author_line(&library.papers[0].authors, "等"), "A, B, C, D 等");
         assert_eq!(source_name(&library.papers[0].source), SourceName::Known("alphaXiv"));
         assert_eq!(content_kind_key(Some("web_article"), "full-text"), "paper.content.article");
         assert_eq!(library.reports[0].title, "Notes");

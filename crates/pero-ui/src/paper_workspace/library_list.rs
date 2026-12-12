@@ -30,7 +30,7 @@ impl PaperWorkspace {
                     let status_id = id.clone();
                     let compare_id = id.clone();
                     let compared = self.selected.iter().any(|item| item == &row.paper.id);
-                    let authors = author_line(&row.paper.authors);
+                    let authors = author_line(&row.paper.authors, self.t("paper.authors.et_al"));
                     div()
                         .child(
                             list_row(

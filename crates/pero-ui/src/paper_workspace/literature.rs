@@ -221,7 +221,7 @@ impl PaperWorkspace {
             self.t("paper.literature.add")
         };
         let day = publication_day(&hit.published);
-        let mut meta = author_line(&hit.authors);
+        let mut meta = author_line(&hit.authors, self.t("paper.authors.et_al"));
         if !day.is_empty() {
             if !meta.is_empty() { meta.push_str(" · "); }
             meta.push_str(&day);
@@ -672,7 +672,7 @@ impl PaperWorkspace {
                             )
                         };
                         let year = work.year();
-                        let authors = author_line(&work.authors);
+                        let authors = author_line(&work.authors, self.t("paper.authors.et_al"));
                         div()
                             .child(
                                 list_row(("paper-discovery-choice", index), work.title.clone(), None, None, false, original, chrome)
