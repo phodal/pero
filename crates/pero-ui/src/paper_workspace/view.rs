@@ -777,6 +777,7 @@ impl PaperWorkspace {
         let abstract_text = self.abstract_panel(&paper.id, cx);
         let ask = self.ask_panel(&paper.id, cx);
         let related = self.related_panel(&paper.id, cx);
+        let workspace = self.workspace_panel(&paper.id, cx);
         let notes = self.notes_panel(&paper.id, cx);
         let files = self.file_panel(paper, cx);
         let chrome = Chrome::from_app(cx);
@@ -803,6 +804,7 @@ impl PaperWorkspace {
             .child(abstract_text)
             .child(ask)
             .child(related)
+            .child(workspace)
             .child(notes)
             .child(files)
             .child(

@@ -32,6 +32,15 @@ pub(crate) struct RelatedWork {
     pub detail: String,
 }
 
+pub(crate) fn workspace_study_count(library: &LibrarySnapshot, paper_id: &str) -> usize {
+    if paper_id.is_empty() {
+        return 0;
+    }
+    let studies = library.studies.iter().filter(|study| study.links.iter().any(|id| id == paper_id)).count();
+    let questions = library.questions.iter().filter(|question| question.paper_ids.iter().any(|id| id == paper_id)).count();
+    studies + questions
+}
+
 pub(crate) fn related_work(library: &LibrarySnapshot, paper_id: &str) -> Vec<RelatedWork> {
     if paper_id.is_empty() {
         return Vec::new();
@@ -118,5 +127,13 @@ mod tests {
         );
         assert!(related_work(&library, &other)[0].kind == RelatedKind::Study);
         assert!(related_work(&library, "short").is_empty());
+        assert_eq!(workspace_study_count(&library, &id), 2);
+        assert_eq!(workspace_study_count(&library, &other), 2);
+        assert_eq!(workspace_study_count(&library, "short"), 0);
+        assert_eq!(workspace_study_count(&library, ""), 0);
+        let studies: Vec<_> = (0..5).map(|index| json!({"id": id, "question": format!("Study {index}"), "paperIds": [id]})).collect();
+        let many = parse_library(json!({"studies": studies, "intents": [{"id": id, "question": "Also counted", "paperIds": [id]}]}).to_string().as_bytes()).unwrap();
+        assert_eq!(workspace_study_count(&many, &id), 6);
+        assert_eq!(related_work(&many, &id).iter().filter(|item| item.kind == RelatedKind::Study).count(), 4);
     }
 }

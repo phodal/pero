@@ -4,12 +4,12 @@ use super::super::abstract_text::{abstract_fold, abstract_source};
 use super::super::model::{paper_api_path, parse_paper, parse_pdf, pdf_path, CompareDraft, PdfNote};
 use super::super::paper_ask::{ask_uses_pdf, paper_question};
 use super::super::paper_notes::{note_line, recent_notes};
-use super::super::related::{related_work, RelatedKind};
+use super::super::related::{related_work, workspace_study_count, RelatedKind};
 use super::PaperWorkspace;
 use gpui::{prelude::*, *};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::Disableable;
-use pero_theme::{ActionKind, Chrome, SPACE_8, action_button, empty_state, feedback, feedback_actions, list_row, list_surface};
+use pero_theme::{ActionKind, Chrome, SPACE_8, TYPE_HEADING, action_button, empty_state, feedback, feedback_actions, list_row, list_surface};
 
 pub(super) struct PaperNotes {
     id: String,
@@ -238,6 +238,19 @@ impl PaperWorkspace {
                     .disabled(self.literature_busy)
                     .on_click(cx.listener(move |this, _, _, cx| this.start_discovery(paper_id.clone(), "related".to_string(), 1, None, cx))),
             )
+            .into_any_element()
+    }
+
+    pub(super) fn workspace_panel(&self, paper_id: &str, cx: &mut Context<Self>) -> AnyElement {
+        let count = workspace_study_count(&self.library, paper_id);
+        let chrome = Chrome::from_app(cx);
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.workspace.title")))
+            .child(list_row("paper-workspace-project", self.t("paper.workspace.project"), Some(SharedString::from(self.t("paper.workspace.unlinked"))), None, false, None, chrome))
+            .when(count > 0, |el| el.child(list_row("paper-workspace-studies", self.t("paper.notes.record"), Some(SharedString::from(count.to_string())), None, false, None, chrome)))
             .into_any_element()
     }
 
