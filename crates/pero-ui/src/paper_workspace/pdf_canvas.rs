@@ -60,6 +60,23 @@ impl PageImage {
 }
 
 impl PaperWorkspace {
+    pub(super) fn open_matrix_cell(&mut self, id: String, page: u32, annotation: String, cx: &mut Context<Self>) {
+        let page = page.max(1);
+        let same = self.reading.as_ref().is_some_and(|reading| reading.id == id);
+        if !same {
+            self.open_saved_paper(id, cx);
+        }
+        if let Some(reading) = self.reading.as_mut() { reading.pdf_page = page; }
+        self.page_image.notes_open = true;
+        if same && self.visible_pdf_pages() > 0 {
+            self.matrix_focus = None;
+            self.focus_pdf_note(annotation, page, cx);
+            return;
+        }
+        self.matrix_focus = Some(annotation);
+        cx.notify();
+    }
+
     pub(super) fn focus_pdf_note(&mut self, id: String, page: u32, cx: &mut Context<Self>) {
         let count = self.visible_pdf_pages();
         if page < 1 || usize::try_from(page).unwrap_or(0) > count {
@@ -135,9 +152,14 @@ impl PaperWorkspace {
         }
         let document = format!("{}:{id}", if preview { "tex" } else { "pdf" });
         if self.page_image.key.rsplit_once(':').map(|(head, _)| head) != Some(document.as_str()) {
-            self.page_image.notes_open = false;
-            self.page_image.note_focus = None;
             self.matrix.pending = None;
+            if let Some(annotation) = self.matrix_focus.take() {
+                self.page_image.notes_open = true;
+                self.page_image.note_focus = Some(annotation);
+            } else {
+                self.page_image.notes_open = false;
+                self.page_image.note_focus = None;
+            }
         }
         let path = if preview { tex_page_image_path(&id, page) } else { pdf_page_image_path(&id, page) };
         let Some(path) = path else { return };

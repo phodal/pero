@@ -219,6 +219,7 @@ impl PaperWorkspace {
                             let cell = &self.matrix.cells[*index];
                             let paper_id = cell.paper_id.clone();
                             let page = cell.page;
+                            let annotation = cell.annotation_id.clone();
                             let image = self.matrix.figures.iter().find(|(id, _)| !id.is_empty() && id == &cell.annotation_id).map(|(_, bytes)| bytes.clone());
                             div()
                                 .flex()
@@ -236,18 +237,12 @@ impl PaperWorkspace {
                                         cx,
                                     )
                                     .self_start()
-                                    .on_click(cx.listener(move |this, _, _, cx| this.open_matrix_paper(paper_id.clone(), page, cx))),
+                                    .on_click(cx.listener(move |this, _, _, cx| this.open_matrix_cell(paper_id.clone(), page, annotation.clone(), cx))),
                                 )
                         }))
                     }))
             }))
             .into_any_element()
-    }
-
-    fn open_matrix_paper(&mut self, id: String, page: u32, cx: &mut Context<Self>) {
-        self.open_saved_paper(id, cx);
-        self.tab = super::WorkspaceTab::Results;
-        if let Some(reading) = self.reading.as_mut() { reading.pdf_page = page.max(1); }
     }
 
     pub(super) fn open_report(&mut self, id: String, title: String, cx: &mut Context<Self>) {
