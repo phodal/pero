@@ -715,20 +715,30 @@ impl PaperWorkspace {
             rows.push(div().whitespace_normal().child(page.content.clone()).into_any_element());
         }
         let member_id = page.member_id.clone();
+        let origin = page.start;
         rows.push(
             action_button("paper-texfile-start", self.t("paper.texfile.start"), ActionKind::Ghost, chrome, cx)
-                .disabled(busy || page.start_line <= 1)
-                .on_click(cx.listener(move |this, _, _, cx| this.read_source_file(member_id.clone(), 1, None, cx)))
+                .disabled(busy || origin == Some(0) || (origin.is_none() && page.start_line <= 1))
+                .on_click(cx.listener(move |this, _, _, cx| this.read_source_file(member_id.clone(), 1, origin.map(|_| 0), cx)))
                 .into_any_element(),
         );
-        if let Some(next) = page.next_line {
-            let member_id = page.member_id.clone();
+        let member_id = page.member_id.clone();
+        if let Some(next) = page.next_start {
             rows.push(
                 action_button("paper-texfile-next", self.t("paper.texfile.next"), ActionKind::Ghost, chrome, cx)
                     .disabled(busy)
-                    .on_click(cx.listener(move |this, _, _, cx| this.read_source_file(member_id.clone(), next, None, cx)))
+                    .on_click(cx.listener(move |this, _, _, cx| this.read_source_file(member_id.clone(), 1, Some(next), cx)))
                     .into_any_element(),
             );
+        } else if page.start.is_none() {
+            if let Some(next) = page.next_line {
+                rows.push(
+                    action_button("paper-texfile-next", self.t("paper.texfile.next"), ActionKind::Ghost, chrome, cx)
+                        .disabled(busy)
+                        .on_click(cx.listener(move |this, _, _, cx| this.read_source_file(member_id.clone(), next, None, cx)))
+                        .into_any_element(),
+                );
+            }
         }
         rows
     }

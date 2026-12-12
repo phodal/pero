@@ -323,7 +323,9 @@ pub(crate) struct SourcePage {
     pub end_line: u32,
     pub total_lines: u32,
     pub content: String,
+    pub start: Option<u32>,
     pub next_line: Option<u32>,
+    pub next_start: Option<u32>,
     pub notice: SourceNotice,
 }
 
@@ -2894,6 +2896,8 @@ pub(crate) fn parse_source_page(bytes: &[u8]) -> Result<SourcePage, String> {
     let end_line = value.get("endLine").and_then(Value::as_u64).and_then(|line| u32::try_from(line).ok()).filter(|line| *line >= start_line).ok_or_else(|| "Invalid source".to_string())?;
     let total_lines = value.get("totalLines").and_then(Value::as_u64).and_then(|line| u32::try_from(line).ok()).filter(|line| *line >= end_line).ok_or_else(|| "Invalid source".to_string())?;
     let next_line = value.get("nextLine").and_then(Value::as_u64).and_then(|line| u32::try_from(line).ok()).filter(|line| *line > end_line);
+    let start = value.get("start").and_then(Value::as_u64).and_then(|offset| u32::try_from(offset).ok());
+    let next_start = value.get("nextStart").and_then(Value::as_u64).and_then(|offset| u32::try_from(offset).ok());
     let content = value.get("content").and_then(Value::as_str).unwrap_or("");
     Ok(SourcePage {
         member_id: member_id.to_string(),
@@ -2902,7 +2906,9 @@ pub(crate) fn parse_source_page(bytes: &[u8]) -> Result<SourcePage, String> {
         end_line,
         total_lines,
         content: content.chars().take(6000).collect(),
+        start,
         next_line,
+        next_start,
         notice: source_notice(&value),
     })
 }
@@ -6127,8 +6133,13 @@ mod tests {
         assert_eq!(source_structure_notes(&structured[0].structures[2]), ("includegraphics".to_string(), vec![SourceStructureNote::Reference("figures/plot.png".to_string())]));
         assert_eq!(source_structure_notes(&structured[0].structures[3]).1, vec![SourceStructureNote::Caption("Plot".to_string()), SourceStructureNote::Context("\\includegraphics{plot.png}".to_string())]);
         assert_eq!(files[1].path, "fig.png");
-        let page = parse_source_page(json!({"memberId": source_id, "memberPath": "main.tex", "startLine": 1, "endLine": 20, "totalLines": 40, "content": "\\section{A}", "nextLine": 21}).to_string().as_bytes()).unwrap();
+        let page = parse_source_page(json!({"memberId": source_id, "memberPath": "main.tex", "startLine": 1, "endLine": 20, "totalLines": 40, "content": "\\section{A}", "start": 0, "nextLine": 21, "nextStart": 400}).to_string().as_bytes()).unwrap();
+        assert_eq!(page.start, Some(0));
+        assert_eq!(page.next_start, Some(400));
         assert_eq!(page.next_line, Some(21));
+        let continued = parse_source_page(json!({"memberId": source_id, "memberPath": "main.tex", "startLine": 12, "endLine": 20, "totalLines": 40, "content": "mid", "start": 80, "nextStart": 4880}).to_string().as_bytes()).unwrap();
+        assert_eq!(continued.start, Some(80));
+        assert_eq!(continued.next_start, Some(4880));
         assert_eq!(source_window_lines("a\nb\n", 12), vec![(12, "a".to_string()), (13, "b".to_string())]);
         assert!(source_window_lines("", 1).is_empty());
         assert!(source_window_lines("a", 0).is_empty());
