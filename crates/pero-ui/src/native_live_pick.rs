@@ -10,6 +10,29 @@ use std::{
     time::Duration,
 };
 
+#[derive(Debug)]
+pub(super) struct SetupRequired(String);
+
+impl std::fmt::Display for SetupRequired {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+pub(super) fn request(
+    owner: &NativeConnectors,
+    request: serde_json::Value,
+) -> anyhow::Result<serde_json::Value> {
+    let reply = owner.request(request)?;
+    if let Some(message) = reply["message"].as_str() {
+        if reply["code"] == "COMPUTER_SETUP_REQUIRED" {
+            return Err(anyhow::Error::msg(SetupRequired(message.to_owned())));
+        }
+        anyhow::bail!("{message}");
+    }
+    Ok(reply)
+}
+
 #[repr(C)]
 #[derive(Copy, Clone)]
 struct Pointer {
@@ -85,12 +108,12 @@ pub(super) async fn choose(
         let response = cx
             .background_executor()
             .spawn(async move {
-                connector.request(json!({"operation":"inspect_pick","point":[p.x,p.y]}))
+                request(
+                    &connector,
+                    json!({"operation":"inspect_pick","point":[p.x,p.y]}),
+                )
             })
             .await?;
-        if let Some(message) = response["message"].as_str() {
-            anyhow::bail!("{message}")
-        }
         let hit = serde_json::from_value::<Option<PickHit>>(response["hit"].clone())?;
         let current = unsafe { pero_pick_pointer() };
         if current.state < 0 {
@@ -115,10 +138,7 @@ pub(super) async fn choose(
                 let pick = cx
                     .background_executor()
                     .spawn(async move {
-                        let reply = owner.request(json!({"operation":"capture_pick","hit":hit}))?;
-                        if let Some(message) = reply["message"].as_str() {
-                            anyhow::bail!("{message}")
-                        }
+                        let reply = request(&owner, json!({"operation":"capture_pick","hit":hit}))?;
                         Ok::<_, anyhow::Error>(crate::native_screen_picker::ScreenPick::pin(
                             serde_json::from_value(reply)?,
                             selected,

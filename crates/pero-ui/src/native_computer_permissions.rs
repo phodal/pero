@@ -38,6 +38,18 @@ fn refresh() -> Option<String> {
 }
 
 impl Workbench {
+    pub(super) fn pick_failed(
+        &self,
+        error: anyhow::Error,
+        win: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        win.push_notification(Notification::error(error.to_string()), cx);
+        if error.is::<crate::native_live_pick::SetupRequired>() {
+            self.show_computer_permissions(win, cx);
+        }
+    }
+
     pub(super) fn show_computer_permissions(&self, win: &mut Window, cx: &mut Context<Self>) {
         let Some(bundle) =
             native::computer_app().filter(|p| p.join("Contents/MacOS/pero-computer").is_file())

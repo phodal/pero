@@ -347,7 +347,8 @@ pub(super) fn attach(
                                 if let Err(error) = result {
                                     #[cfg(feature = "native-probe")]
                                     eprintln!("Pick inspection: {error}");
-                                    w.push_notification(Notification::error(error.to_string()), cx);
+                                    view.update(cx, |root, cx| root.pick_failed(error, w, cx))
+                                        .ok();
                                 }
                             });
                         }
@@ -363,13 +364,13 @@ pub(super) fn attach(
                 .background_executor()
                 .spawn(async move {
                     anyhow::ensure!(pid > 0, "No external application is active");
-                    let reply = owner.request(match selection {
-                        Some(s) => serde_json::json!({"operation":"capture_pick","hit":s.hit}),
-                        None => serde_json::json!({"operation":"appshot","foreground_pid":pid}),
-                    })?;
-                    if let Some(message) = reply["message"].as_str() {
-                        anyhow::bail!("{message}");
-                    }
+                    let reply = crate::native_live_pick::request(
+                        &owner,
+                        match selection {
+                            Some(s) => serde_json::json!({"operation":"capture_pick","hit":s.hit}),
+                            None => serde_json::json!({"operation":"appshot","foreground_pid":pid}),
+                        },
+                    )?;
                     Ok::<_, anyhow::Error>(serde_json::from_value::<ComputerAppshotResponse>(
                         reply,
                     )?)
@@ -393,7 +394,7 @@ pub(super) fn attach(
                         Err(error) => {
                             #[cfg(feature = "native-probe")]
                             eprintln!("Pick capture: {error}");
-                            window.push_notification(Notification::error(error.to_string()), cx);
+                            root.pick_failed(error, window, cx);
                             return;
                         }
                     };
