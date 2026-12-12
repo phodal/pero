@@ -812,8 +812,9 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
         let fisher_button = self.fisher_document(&pdf.file_digest).then(|| self.fisher_select_button(pdf.id.clone(), cx));
         let fisher_panel = self.fisher_status_panel(&pdf.file_digest, cx);
         let mut pcgym_panel = self.pcgym_panel(cx);
-        let chrome = Chrome::from_app(cx);
         let text = pdf.pages.iter().find(|item| item.number == current).map(|item| item.text.clone()).unwrap_or_default();
+        let page_text = (self.page_image.text_open && !previewing && !text.trim().is_empty()).then(|| self.page_text_block(&text, cx));
+        let chrome = Chrome::from_app(cx);
         let previous = current.saturating_sub(1).max(1);
         let next = (current + 1).min(count.max(1));
         let excerpt = passage.as_ref().map(|(_, excerpt)| excerpt.clone());
@@ -901,6 +902,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
                             .on_click(cx.listener(|this, _, _, cx| this.step_pdf_zoom(1, cx))),
                     )
                     .when(can_discuss_page, |el| el.child(action_button("paper-pdf-discuss-page", self.t("paper.pdf.discuss_page"), ActionKind::Ghost, chrome, cx).disabled(self.highlight_busy).on_click(cx.listener(|this, _, _, cx| this.discuss_page(cx)))))
+                    .when(!previewing && !text.trim().is_empty(), |el| el.child(action_button("paper-pdf-page-text", self.t("paper.pdf.page_text"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.toggle_page_text(cx)))))
                     .when(!previewing, |el| {
                         let capturing = self.page_image.capture;
                         el.child(action_button("paper-pdf-capture", self.t(if capturing { "paper.pdf.capture_cancel" } else { "paper.pdf.capture" }), ActionKind::Ghost, chrome, cx).disabled(self.highlight_busy).on_click(cx.listener(|this, _, _, cx| this.toggle_figure_capture(cx))))
@@ -911,6 +913,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
             .when_some(fisher_panel, |el, panel| el.child(panel))
             .when_some(page_image, |el, canvas| el.child(canvas))
             .when_some(self.highlight_note.clone(), |el, note| el.child(div().text_color(chrome.palette.text_muted).child(note)))
+            .when_some(page_text, |el, page_text| el.child(page_text))
             .child(if let Some(focused) = focused {
                 div()
                     .flex()
@@ -924,7 +927,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
             } else if text.trim().is_empty() {
                 empty_state(self.t("paper.pdf.empty"), None, chrome).into_any_element()
             } else {
-                div().whitespace_normal().text_size(chrome.text(TYPE_BODY)).child(text).into_any_element()
+                div().into_any_element()
             })
             .when(pdf.notes.iter().any(|item| item.page != current), |el| {
                 el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.pdf.other_notes"))).children(pdf.notes.iter().filter(|item| item.page != current).map(|item| {

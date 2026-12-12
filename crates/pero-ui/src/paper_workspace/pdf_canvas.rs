@@ -3,7 +3,7 @@
 use std::{cell::RefCell, rc::Rc};
 
 use gpui_kit::{prelude::*, *};
-use pero_theme::{Chrome, SPACE_8, TYPE_CAPTION};
+use pero_theme::{ActionKind, Chrome, SPACE_8, TYPE_BODY, TYPE_CAPTION, action_button};
 
 use super::super::model::{parse_png, saved_page_marks, PdfRegion};
 use super::super::pdf_page::{page_extent, pdf_page_image_path, pdf_page_text_path, png_size, tex_page_image_path};
@@ -25,6 +25,7 @@ pub(super) struct PageImage {
     pub(super) scroll: ScrollHandle,
     pub(super) restore_x: Option<i32>,
     pub(super) restore_y: Option<i32>,
+    pub(super) text_open: bool,
 }
 
 impl PageImage {
@@ -44,6 +45,7 @@ impl PageImage {
             scroll: ScrollHandle::new(),
             restore_x: None,
             restore_y: None,
+            text_open: false,
         }
     }
 
@@ -53,6 +55,38 @@ impl PageImage {
 }
 
 impl PaperWorkspace {
+    pub(super) fn toggle_page_text(&mut self, cx: &mut Context<Self>) {
+        self.page_image.text_open = !self.page_image.text_open;
+        cx.notify();
+    }
+
+    pub(super) fn page_text_block(&self, text: &str, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let lines = text.replace("\r\n", "\n").replace('\r', "\n");
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(chrome.geo(SPACE_8))
+                    .child(div().text_size(chrome.text(TYPE_CAPTION)).child(self.t("paper.pdf.page_text").to_string()))
+                    .child(
+                        action_button("paper-pdf-page-text-close", self.t("paper.evidence.close"), ActionKind::Ghost, chrome, cx)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.page_image.text_open = false;
+                                cx.notify();
+                            })),
+                    ),
+            )
+            .children(lines.lines().map(|line| {
+                div().whitespace_normal().text_size(chrome.text(TYPE_BODY)).child(if line.is_empty() { " ".to_string() } else { line.to_string() })
+            }))
+            .into_any_element()
+    }
+
     pub(super) fn clear_page_marks(&mut self) {
         self.page_image.anchor = None;
         self.page_image.marks.borrow_mut().clear();

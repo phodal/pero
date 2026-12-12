@@ -1720,6 +1720,7 @@
   "paper.loading": "正在加载…",
   "paper.no_text": "这份快照没有保存正文",
   "paper.pdf.empty": "这一页没有可选中的文字",
+  "paper.pdf.page_text": "本页文本",
   "paper.pdf.figure": "图",
   "paper.pdf.copied": "已复制图片",
   "paper.pdf.copy_image": "复制图片",
