@@ -2754,6 +2754,9 @@ pub(crate) struct LiteratureHit {
     pub project_url: String,
     pub doi_url: String,
     pub alternatives: Vec<LiteratureAlt>,
+    pub citation_source: String,
+    pub votes: Option<u64>,
+    pub stars: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2761,6 +2764,7 @@ pub(crate) struct LiteratureSearch {
     pub query: String,
     pub items: Vec<LiteratureHit>,
     pub warnings: Vec<String>,
+    pub cited_scope: bool,
 }
 
 const LITERATURE_SOURCES: [&str; 5] = ["alphaxiv", "openalex", "biorxiv", "pubmed", "huggingface"];
@@ -3030,7 +3034,8 @@ pub(crate) fn parse_literature(bytes: &[u8]) -> Result<LiteratureSearch, String>
                 .collect()
         })
         .unwrap_or_default();
-    Ok(LiteratureSearch { query, items, warnings })
+    let cited_scope = value.get("query").and_then(|query| query.get("priority")).and_then(Value::as_str) == Some("popular");
+    Ok(LiteratureSearch { query, items, warnings, cited_scope })
 }
 
 pub(crate) fn publication_day(value: &str) -> String {
@@ -3114,7 +3119,19 @@ fn literature_hit(value: &Value) -> Option<LiteratureHit> {
         project_url: https_url(value.get("projectUrl")),
         doi_url: doi_url(value.get("doi")),
         alternatives: literature_alts(value.get("alternatives")),
+        citation_source: citation_source(value.get("citationSource")),
+        votes: value.get("hfVotes").and_then(Value::as_u64),
+        stars: value.get("githubStars").and_then(Value::as_u64),
     })
+}
+
+fn citation_source(value: Option<&Value>) -> String {
+    value
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|source| !source.is_empty() && source.len() <= 40 && !source.chars().any(|character| character.is_control() || character.is_whitespace()))
+        .unwrap_or("")
+        .to_string()
 }
 
 fn doi_url(value: Option<&Value>) -> String {
@@ -5114,10 +5131,10 @@ mod tests {
     #[test]
     fn literature_search_keeps_public_hits_and_source_warnings() {
         let payload = json!({
-            "query": {"query": "attention", "sources": ["alphaxiv", "openalex"], "priority": "recency"},
+            "query": {"query": "attention", "sources": ["alphaxiv", "openalex"], "priority": "popular"},
             "items": [
-                {"source": "alphaxiv", "id": "1706.03762", "title": "Attention", "authors": ["A"], "publicationDate": "2017-06-12T00:00:00Z", "abstract": "A method", "citations": 12, "url": "https://example.invalid/a", "pdfUrl": "http://example.invalid/a.pdf", "fullTextUrl": "https://example.invalid/full", "doi": "10.1/x", "githubUrl": "http://github.com/x", "projectUrl": "https://example.invalid/proj", "paperUrl": "https://example.invalid/paper", "alternatives": [{"source": "openalex", "id": "W1", "url": "https://example.invalid/alt"}]},
-                {"source": "pubmed", "id": "9", "title": "beta", "publicationDate": "2016"}
+                {"source": "alphaxiv", "id": "1706.03762", "title": "Attention", "authors": ["A"], "publicationDate": "2017-06-12T00:00:00Z", "abstract": "A method", "citations": 12, "citationSource": "openalex", "hfVotes": 8, "githubStars": 12, "url": "https://example.invalid/a", "pdfUrl": "http://example.invalid/a.pdf", "fullTextUrl": "https://example.invalid/full", "doi": "10.1/x", "githubUrl": "http://github.com/x", "projectUrl": "https://example.invalid/proj", "paperUrl": "https://example.invalid/paper", "alternatives": [{"source": "openalex", "id": "W1", "url": "https://example.invalid/alt"}]},
+                {"source": "pubmed", "id": "9", "title": "beta", "publicationDate": "2016", "hfVotes": -1, "citationSource": "bad source"}
             ],
             "warnings": [{"source": "pubmed", "message": "unavailable"}]
         });
@@ -5127,6 +5144,12 @@ mod tests {
         assert_eq!(found.warnings, vec!["pubmed: unavailable".to_string()]);
         assert_eq!(publication_day(&found.items[0].published), "2017-06-12");
         assert_eq!(found.items[0].citations, Some(12));
+        assert_eq!(found.items[0].citation_source, "openalex");
+        assert_eq!(found.items[0].votes, Some(8));
+        assert_eq!(found.items[0].stars, Some(12));
+        assert!(found.cited_scope);
+        assert!(found.items[1].votes.is_none());
+        assert!(found.items[1].citation_source.is_empty());
         assert!(found.items[0].full_text);
         assert!(found.items[0].pdf_url.is_empty());
         assert_eq!(found.items[0].doi_url, "https://doi.org/10.1/x");

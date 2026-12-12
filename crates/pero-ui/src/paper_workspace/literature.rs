@@ -173,6 +173,7 @@ impl PaperWorkspace {
             .when(!found.warnings.is_empty() && self.literature_error.is_none(), |el| el.child(action_button("paper-literature-warn-retry", self.t("paper.retry"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.retry_literature(cx)))))
             .when(found.items.is_empty() && !can_clear, |el| el.child(empty_state(self.t("paper.literature.empty"), None, chrome)))
             .when(can_clear, |el| el.child(empty_state(self.t("paper.literature.filtered"), None, chrome)).child(action_button("paper-literature-clear", self.t("paper.literature.clear"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.clear_literature_filters(cx)))))
+            .when(found.cited_scope && !found.items.is_empty(), |el| el.child(div().px(chrome.geo(SPACE_8)).whitespace_normal().text_color(chrome.palette.text_muted).child(self.t("paper.literature.cited_scope"))))
             .when(!shown.is_empty(), |el| {
                 let count = self.t("paper.literature.count").replace("{n}", &shown.len().to_string()).replace("{query}", &found.query);
                 el.child(div().px(chrome.geo(SPACE_8)).text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(count))
@@ -208,7 +209,17 @@ impl PaperWorkspace {
         }
         meta.push_str(" · ");
         meta.push_str(self.t(if hit.full_text { "paper.content.full_text" } else { "paper.content.abstract" }));
-        let citations = hit.citations.map(|count| self.t("paper.literature.citations").replace("{n}", &grouped_count(count)));
+        let citations = hit.citations.map(|count| {
+            let mut line = self.t("paper.literature.citations").replace("{n}", &grouped_count(count));
+            if !hit.citation_source.is_empty() {
+                line.push_str(" (");
+                line.push_str(&self.source_label(&hit.citation_source));
+                line.push(')');
+            }
+            line
+        });
+        let votes = hit.votes.map(|count| self.t("paper.literature.votes").replace("{n}", &grouped_count(count)));
+        let stars = hit.stars.map(|count| self.t("paper.literature.stars").replace("{n}", &grouped_count(count)));
         let preview: String = hit.abstract_text.chars().take(500).collect();
         let links = hit_links(hit);
         let detail_key = key.clone();
@@ -221,6 +232,8 @@ impl PaperWorkspace {
             })).into_any_element()), chrome))
             .child(div().px(chrome.geo(SPACE_12)).text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(meta))
             .when_some(citations, |row, citations| row.child(div().px(chrome.geo(SPACE_12)).text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(citations)))
+            .when_some(votes, |row, votes| row.child(div().px(chrome.geo(SPACE_12)).text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(votes)))
+            .when_some(stars, |row, stars| row.child(div().px(chrome.geo(SPACE_12)).text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(stars)))
             .when(!preview.is_empty(), |row| row.child(div().px(chrome.geo(SPACE_12)).pb(chrome.geo(SPACE_8)).whitespace_normal().text_color(chrome.palette.text_muted).child(preview)))
             .when(!links.is_empty() || !hit.alternatives.is_empty() || hit.abstract_text.chars().count() > 500, |row| row.child(action_button(("paper-found-details", index), self.t("paper.literature.details"), if open { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx).on_click(cx.listener(move |this, _, _, cx| {
                 this.literature_details = (this.literature_details.as_deref() != Some(detail_key.as_str())).then(|| detail_key.clone());
