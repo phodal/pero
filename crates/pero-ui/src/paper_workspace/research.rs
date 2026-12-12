@@ -408,6 +408,11 @@ impl PaperWorkspace {
         let intent_id = study.intent_id.clone();
         let findings: Vec<AnyElement> = study.findings.iter().enumerate().map(|(index, finding)| self.finding_block(index, finding, &intent_id, cx)).collect();
         let nested = study.report.clone().map(|report| self.report_page(report, cx));
+        let progress = format!("{} {} / {} {}", self.t("paper.notes.record"), study.budget.used, study.budget.limit, self.t("paper.study.steps"));
+        let steps: Vec<String> = study.steps.iter().enumerate().map(|(index, step)| {
+            let page = step.page.map(|page| self.t("paper.evidence.page").replace("{n}", &page.to_string()));
+            format!("{}. {}", index + 1, super::super::model::study_step_line(self.t(step.action.key()), page.as_deref(), &step.query))
+        }).collect();
         let chrome = Chrome::from_app(cx);
         div()
             .flex()
@@ -415,6 +420,8 @@ impl PaperWorkspace {
             .gap(chrome.geo(SPACE_16))
             .child(div().text_size(chrome.text(TYPE_HEADING)).whitespace_normal().child(study.question.clone()))
             .child(action_button("paper-study-continue", self.t("paper.study.continue"), ActionKind::Primary, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.continue_study(cx))))
+            .child(div().text_size(chrome.text(TYPE_HEADING)).whitespace_normal().child(progress))
+            .when(!steps.is_empty(), |el| el.child(div().flex().flex_col().gap(chrome.geo(SPACE_8)).children(steps.into_iter().map(|line| div().whitespace_normal().child(line)))))
             .when(!findings.is_empty(), |el| el.child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.study.findings"))).children(findings))
             .when(!study.gaps.is_empty(), |el| el.child(self.text_block(self.t("paper.study.gaps"), &study.gaps.join("\n"), chrome)))
             .when_some(nested, |el, report| el.child(report))

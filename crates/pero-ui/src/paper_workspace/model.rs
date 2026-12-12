@@ -1303,6 +1303,38 @@ pub(crate) struct StudyFinding {
     pub quotes: Vec<ReportCitation>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum StudyAction {
+    Read,
+    Search,
+    Note,
+    Finalize,
+}
+
+impl StudyAction {
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Self::Read => "paper.study.read",
+            Self::Search => "paper.study.search",
+            Self::Note => "paper.study.note",
+            Self::Finalize => "paper.study.submit",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct StudyStep {
+    pub action: StudyAction,
+    pub page: Option<u32>,
+    pub query: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct StudyBudget {
+    pub used: u32,
+    pub limit: u32,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct StudyView {
     pub id: String,
@@ -1312,6 +1344,22 @@ pub(crate) struct StudyView {
     pub report: Option<ReportView>,
     pub paper_ids: Vec<String>,
     pub intent_id: String,
+    pub steps: Vec<StudyStep>,
+    pub budget: StudyBudget,
+}
+
+/// One research step, in the order the study recorded it.
+pub(crate) fn study_step_line(action: &str, page: Option<&str>, query: &str) -> String {
+    let mut line = action.to_string();
+    if let Some(page) = page {
+        line.push_str(" — ");
+        line.push_str(page);
+    }
+    if !query.is_empty() {
+        line.push_str(": ");
+        line.push_str(query);
+    }
+    line
 }
 
 pub(crate) fn matrix_missing_request(paper_id: &str, column_id: &str, reason: &str) -> Option<Vec<u8>> {
@@ -1419,7 +1467,27 @@ pub(crate) fn parse_study(bytes: &[u8]) -> Result<StudyView, String> {
         report: value.get("report").and_then(report_from_value),
         paper_ids: paper_id_list(value.get("paperIds")),
         intent_id: value.get("intentId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string(),
+        steps: value.get("steps").and_then(Value::as_array).map(|items| items.iter().filter_map(study_step).take(24).collect()).unwrap_or_default(),
+        budget: study_budget(value.get("budget")),
     })
+}
+
+fn study_step(value: &Value) -> Option<StudyStep> {
+    let action = match value.get("action").and_then(Value::as_str) {
+        Some("read") => StudyAction::Read,
+        Some("search") => StudyAction::Search,
+        Some("note") => StudyAction::Note,
+        Some("finalize") => StudyAction::Finalize,
+        _ => return None,
+    };
+    let page = value.get("page").and_then(Value::as_u64).and_then(|page| u32::try_from(page).ok()).filter(|page| (1..=10_000).contains(page));
+    let query = value.get("query").and_then(Value::as_str).unwrap_or("").trim().chars().take(500).collect();
+    Some(StudyStep { action, page, query })
+}
+
+fn study_budget(value: Option<&Value>) -> StudyBudget {
+    let number = |key: &str, max: u32| value.and_then(|budget| budget.get(key)).and_then(Value::as_u64).and_then(|count| u32::try_from(count).ok()).filter(|count| *count <= max);
+    StudyBudget { used: number("used", 24).unwrap_or(0), limit: number("limit", 24).filter(|limit| *limit >= 1).unwrap_or(24) }
 }
 
 fn study_finding(value: &Value) -> Option<StudyFinding> {
@@ -5025,12 +5093,22 @@ mod tests {
         assert!(figure_download_name(0).is_none());
         assert!(matrix_add_request(&id, "Evidence").is_some());
         assert!(matrix_add_request(&id, "  ").is_none());
-        let study = parse_study(json!({"id": id, "intentId": id, "question": "What changed?", "paperIds": [id, "short", id], "gaps": ["scale"], "findings": [{"text": "A finding", "evidence": [{"paperId": id, "passageId": id, "quote": "Exact sentence"}]}, {"text": "  "}], "report": payload}).to_string().as_bytes()).unwrap();
+        let study = parse_study(json!({"id": id, "intentId": id, "question": "What changed?", "paperIds": [id, "short", id], "gaps": ["scale"], "budget": {"used": 2, "limit": 24, "remaining": 22}, "steps": [{"action": "read", "page": 3}, {"action": "search", "query": " dose "}, {"action": "recall"}, {"action": "note"}, {"action": "finalize", "page": 0}], "findings": [{"text": "A finding", "evidence": [{"paperId": id, "passageId": id, "quote": "Exact sentence"}]}, {"text": "  "}], "report": payload}).to_string().as_bytes()).unwrap();
         assert_eq!(study.findings.len(), 1);
         assert_eq!(study.findings[0].text, "A finding");
         assert_eq!(study.findings[0].quotes[0].quote, "Exact sentence");
         assert_eq!(study.intent_id, id);
         assert_eq!(study.paper_ids, vec![id.clone()]);
+        assert_eq!(study.budget, StudyBudget { used: 2, limit: 24 });
+        assert_eq!(study.steps.len(), 4);
+        assert_eq!(study.steps[0].action, StudyAction::Read);
+        assert_eq!(study.steps[0].page, Some(3));
+        assert_eq!(study.steps[1].query, "dose");
+        assert!(study.steps[3].page.is_none());
+        assert_eq!(study_step_line("Read source", Some("Page 3"), ""), "Read source — Page 3");
+        assert_eq!(study_step_line("Search source", None, "dose"), "Search source: dose");
+        let open = parse_study(json!({"id": id, "question": "What changed?", "budget": {"used": 30, "limit": 0}}).to_string().as_bytes()).unwrap();
+        assert_eq!(open.budget, StudyBudget { used: 0, limit: 24 });
         assert_eq!(study_continuation(&study)["studyId"], id);
         assert_eq!(study_continuation(&study)["fullText"], true);
         assert_eq!(study.report.unwrap().title, "Notes");
