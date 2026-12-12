@@ -1,10 +1,11 @@
 //! Saved report and study reading.
+use super::super::matrix_correction::matrix_correction;
 use super::super::matrix_grid::reading_matrix;
-use super::super::model::{annotation_image_path, evidence_request, follow_up_message, follow_up_selection, matrix_add_request, matrix_missing_request, matrix_quote_request, matrix_value_request, parse_evidence_place, EvidencePlace, EvidenceContext, parse_matrix, parse_png, parse_report, parse_report_export, parse_report_matrix_state, parse_study, report_export_path, report_matrix_path, report_path, study_continuation, study_path, CompareDraft, ReportCellStatus, ReportCitation, ReportMatrix, ReportRevision, ReportView, ReportExperiment, ExperimentStatus, StudyFinding, StudyView};
+use super::super::model::{annotation_image_path, evidence_request, follow_up_message, follow_up_selection, matrix_add_request, parse_evidence_place, EvidencePlace, EvidenceContext, parse_matrix, parse_png, parse_report, parse_report_export, parse_report_matrix_state, parse_study, report_export_path, report_matrix_path, report_path, study_continuation, study_path, CompareDraft, ReportCellStatus, ReportCitation, ReportMatrix, ReportRevision, ReportView, ReportExperiment, ExperimentStatus, StudyFinding, StudyView};
 use gpui_kit::component::{Disableable, Sizable};
 use super::{PaperWorkspace, RecordKind};
 use gpui_kit::{component::input::InputState, prelude::*, *};
-use pero_theme::{ActionKind, Chrome, READER_MAX_WIDTH, SPACE_8, SPACE_12, SPACE_16, SPACE_24, TYPE_BODY, TYPE_CAPTION, TYPE_HEADING, action_button, empty_state, feedback, feedback_actions, list_row, list_surface};
+use pero_theme::{ActionKind, Chrome, READER_MAX_WIDTH, SPACE_8, SPACE_12, SPACE_16, SPACE_24, TYPE_BODY, TYPE_CAPTION, TYPE_HEADING, action_button, empty_state, feedback, feedback_actions, list_row, list_surface, segmented_option, segmented_track};
 
 pub(super) struct MatrixDesk {
     pub cells: Vec<super::super::model::MatrixCell>,
@@ -34,6 +35,14 @@ pub(super) struct OpenRecord {
     pub export_note: Option<String>,
     pub corrected: Option<ReportMatrix>,
     pub revisions: Vec<ReportRevision>,
+    pub edit: Option<ReportCellEdit>,
+}
+
+#[derive(Clone)]
+pub(super) struct ReportCellEdit {
+    paper_id: String,
+    column_id: String,
+    status: ReportCellStatus,
 }
 
 impl PaperWorkspace {
@@ -246,7 +255,7 @@ impl PaperWorkspace {
         let generation = self.record_generation;
         self.matrix_busy = false;
         self.matrix_note = None;
-        self.record = Some(OpenRecord { title, generation, error: None, report: None, study: None, question: None, export_note: None, corrected: None, revisions: Vec::new() });
+        self.record = Some(OpenRecord { title, generation, error: None, report: None, study: None, question: None, export_note: None, corrected: None, revisions: Vec::new(), edit: None });
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx
@@ -359,7 +368,7 @@ impl PaperWorkspace {
         self.reading = None;
         self.record_generation += 1;
         let title = question.question.clone();
-        self.record = Some(OpenRecord { title, generation: self.record_generation, error: None, report: None, study: None, question: Some(question), export_note: None, corrected: None, revisions: Vec::new() });
+        self.record = Some(OpenRecord { title, generation: self.record_generation, error: None, report: None, study: None, question: Some(question), export_note: None, corrected: None, revisions: Vec::new(), edit: None });
         cx.notify();
     }
 
@@ -393,7 +402,7 @@ impl PaperWorkspace {
                 let question = this.record.as_ref().and_then(|record| record.question.clone());
                 this.open_saved_paper(id.clone(), cx);
                 if let Some(question) = question {
-                    this.record = Some(OpenRecord { title: question.question.clone(), generation: this.record_generation, error: None, report: None, study: None, question: Some(question), export_note: None, corrected: None, revisions: Vec::new() });
+                    this.record = Some(OpenRecord { title: question.question.clone(), generation: this.record_generation, error: None, report: None, study: None, question: Some(question), export_note: None, corrected: None, revisions: Vec::new(), edit: None });
                 }
             }))
             .into_any_element()
@@ -548,27 +557,49 @@ impl PaperWorkspace {
         }).detach();
     }
 
-    fn save_matrix_value(&mut self, report_id: String, paper_id: String, column_id: String, quotes: Vec<String>, conflict: bool, cx: &mut Context<Self>) {
+    fn edit_report_cell(&mut self, paper_id: String, column_id: String, value: String, quotes: Vec<String>, status: ReportCellStatus, window: &mut Window, cx: &mut Context<Self>) {
+        let first = quotes.first().cloned().unwrap_or_default();
+        let second = quotes.get(1).cloned().unwrap_or_default();
+        self.matrix_value.update(cx, |state, cx| state.set_value(value, window, cx));
+        self.matrix_quote.update(cx, |state, cx| state.set_value(first, window, cx));
+        self.matrix_quote_next.update(cx, |state, cx| state.set_value(second, window, cx));
+        self.matrix_reason.update(cx, |state, cx| state.set_value(String::new(), window, cx));
+        if let Some(record) = self.record.as_mut() {
+            record.edit = Some(ReportCellEdit { paper_id, column_id, status });
+        }
+        self.matrix_note = None;
+        cx.notify();
+    }
+
+    fn set_report_status(&mut self, status: ReportCellStatus, cx: &mut Context<Self>) {
+        if let Some(edit) = self.record.as_mut().and_then(|record| record.edit.as_mut()) {
+            edit.status = status;
+        }
+        cx.notify();
+    }
+
+    fn save_report_cell(&mut self, report_id: String, kept: Vec<String>, cx: &mut Context<Self>) {
         if self.matrix_busy { return; }
+        let Some(edit) = self.record.as_ref().and_then(|record| record.edit.clone()) else { return; };
         let reason = self.matrix_reason.read(cx).value().to_string();
         let value = self.matrix_value.read(cx).value().to_string();
-        let quote = self.matrix_quote.read(cx).value().to_string();
+        let first = self.matrix_quote.read(cx).value().to_string();
+        let second = self.matrix_quote_next.read(cx).value().to_string();
         if reason.chars().count() > 2000 {
             self.matrix_note = Some(self.t("paper.report.reason_long").to_string());
             cx.notify();
             return;
         }
-        if quote.chars().count() > 4000 {
+        if first.chars().count() > 4000 || second.chars().count() > 4000 {
             self.matrix_note = Some(self.t("paper.report.quote_invalid").to_string());
             cx.notify();
             return;
         }
-        let body = if quote.trim().is_empty() {
-            matrix_value_request(&paper_id, &column_id, &value, &quotes, conflict, &reason)
-        } else {
-            matrix_quote_request(&paper_id, &column_id, &value, &quotes, &quote, conflict, &reason)
-        };
-        let Some(body) = body else {
+        let mut quotes = vec![first, second];
+        if kept.len() > 2 {
+            quotes.extend(kept.into_iter().skip(2));
+        }
+        let Some(body) = matrix_correction(&edit.paper_id, &edit.column_id, &value, &quotes, edit.status, &reason) else {
             self.matrix_note = Some(self.t("paper.report.value_invalid").to_string());
             cx.notify();
             return;
@@ -622,17 +653,6 @@ impl PaperWorkspace {
         }).detach();
     }
 
-    fn correct_matrix_cell(&mut self, report_id: String, paper_id: String, column_id: String, cx: &mut Context<Self>) {
-        if self.matrix_busy { return; }
-        let reason = self.matrix_reason.read(cx).value().to_string();
-        let Some(body) = matrix_missing_request(&paper_id, &column_id, &reason) else {
-            self.matrix_note = Some(self.t("paper.report.reason_long").to_string());
-            cx.notify();
-            return;
-        };
-        self.submit_matrix_correction(report_id, body, cx);
-    }
-
     fn submit_matrix_correction(&mut self, report_id: String, body: Vec<u8>, cx: &mut Context<Self>) {
         let Some(path) = report_matrix_path(&report_id) else { return; };
         let generation = self.record.as_ref().map(|record| record.generation).unwrap_or(0);
@@ -654,6 +674,7 @@ impl PaperWorkspace {
                             if record.generation == generation && record.report.as_ref().is_some_and(|report| report.id == report_id) {
                                 record.corrected = state.matrix;
                                 record.revisions = state.revisions;
+                                record.edit = None;
                                 applied = true;
                             }
                         }
@@ -667,61 +688,155 @@ impl PaperWorkspace {
     }
 
     fn report_matrix(&self, report_id: &str, intent_id: &str, matrix: &ReportMatrix, revisions: &[ReportRevision], cx: &mut Context<Self>) -> AnyElement {
+        let edit = self.record.as_ref().and_then(|record| record.edit.clone());
+        let editor = edit.as_ref().map(|edit| self.report_cell_editor(report_id, matrix, edit, cx));
         let chrome = Chrome::from_app(cx);
-        let mut rows = Vec::new();
-        rows.push(gpui_kit::component::input::Input::new(&self.matrix_value).small().into_any_element());
-        rows.push(gpui_kit::component::input::Input::new(&self.matrix_quote).small().into_any_element());
-        rows.push(gpui_kit::component::input::Input::new(&self.matrix_reason).small().into_any_element());
-        for column in &matrix.columns {
-            rows.push(div().text_size(chrome.text(TYPE_HEADING)).child(column.label.clone()).into_any_element());
-            for cell in matrix.cells.iter().filter(|cell| cell.column_id == column.id) {
-                let title = self.library.papers.iter().find(|paper| paper.id == cell.paper_id).map(|paper| paper.title.clone()).unwrap_or_else(|| cell.paper_id.clone());
-                let status = self.t(match cell.status {
-                    ReportCellStatus::Supported => "paper.report.supported",
-                    ReportCellStatus::Missing => "paper.report.missing",
-                    ReportCellStatus::Conflict => "paper.report.conflict",
-                });
-                let cited = cell.paper_id.clone();
-                rows.push(list_row(SharedString::from(format!("paper-report-cell-{}-{}", column.id, cell.paper_id)), title, Some(SharedString::from(status)), None, false, None, chrome).cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.open_cited_paper(cited.clone(), String::new(), String::new(), String::new(), cx))).into_any_element());
-                if !cell.value.is_empty() {
-                    rows.push(div().whitespace_normal().child(cell.value.clone()).into_any_element());
-                }
-                for quote in &cell.quotes {
-                    let cited = cell.paper_id.clone();
-                    let text = quote.clone();
-                    let intent = intent_id.to_string();
-                    rows.push(div().id(SharedString::from(format!("paper-report-quote-{}-{}-{}", column.id, cell.paper_id, rows.len()))).whitespace_normal().text_color(chrome.palette.text_muted).cursor_pointer().child(quote.clone()).on_click(cx.listener(move |this, _, _, cx| this.open_cited_paper(cited.clone(), text.clone(), intent.clone(), String::new(), cx))).into_any_element());
-                }
-                if cell.status != ReportCellStatus::Missing {
-                    let paper_id = cell.paper_id.clone();
-                    let column_id = cell.column_id.clone();
-                    let report_id = report_id.to_string();
-                    let quotes = cell.quotes.clone();
-                    let conflict = cell.status == ReportCellStatus::Conflict;
-                    let value_report = report_id.clone();
-                    let value_paper = paper_id.clone();
-                    let value_column = column_id.clone();
-                    rows.push(action_button(SharedString::from(format!("paper-report-value-{}-{}", column.id, cell.paper_id)), self.t("paper.report.save_value"), ActionKind::Primary, chrome, cx).disabled(self.matrix_busy).on_click(cx.listener(move |this, _, _, cx| this.save_matrix_value(value_report.clone(), value_paper.clone(), value_column.clone(), quotes.clone(), conflict, cx))).into_any_element());
-                    rows.push(action_button(SharedString::from(format!("paper-report-missing-{}-{}", column.id, cell.paper_id)), self.t("paper.report.mark_missing"), ActionKind::Ghost, chrome, cx).disabled(self.matrix_busy).on_click(cx.listener(move |this, _, _, cx| this.correct_matrix_cell(report_id.clone(), paper_id.clone(), column_id.clone(), cx))).into_any_element());
-                }
+        let mut papers = Vec::new();
+        for cell in &matrix.cells {
+            if !papers.iter().any(|id: &String| id == &cell.paper_id) {
+                papers.push(cell.paper_id.clone());
             }
         }
+        let heading = |label: String| {
+            div().w(px(220.)).flex_shrink_0().px(chrome.geo(SPACE_8)).py(chrome.geo(SPACE_8)).text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(label)
+        };
+        let intent = intent_id.to_string();
         div()
             .flex()
             .flex_col()
             .gap(chrome.geo(SPACE_8))
             .child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.report.matrix")))
-            .children(rows)
+            .child(
+                div()
+                    .id("paper-report-matrix")
+                    .flex()
+                    .flex_col()
+                    .min_w_0()
+                    .overflow_x_scroll()
+                    .border(px(0.5))
+                    .border_color(chrome.palette.border)
+                    .rounded(chrome.geo(SPACE_8))
+                    .child(
+                        div()
+                            .flex()
+                            .border_b(px(0.5))
+                            .border_color(chrome.palette.border)
+                            .child(heading(self.t("paper.matrix.papers").to_string()))
+                            .children(matrix.columns.iter().map(|column| heading(column.label.clone()))),
+                    )
+                    .children(papers.iter().map(|paper_id| {
+                        let title = self.library.papers.iter().find(|paper| paper.id == *paper_id).map(|paper| paper.title.clone()).filter(|title| !title.is_empty()).unwrap_or_else(|| paper_id.clone());
+                        let cited = paper_id.clone();
+                        let open_intent = intent.clone();
+                        div()
+                            .flex()
+                            .items_start()
+                            .border_b(px(0.5))
+                            .border_color(chrome.palette.border)
+                            .child(
+                                div()
+                                    .id(SharedString::from(format!("paper-report-paper-{paper_id}")))
+                                    .w(px(220.))
+                                    .flex_shrink_0()
+                                    .px(chrome.geo(SPACE_8))
+                                    .py(chrome.geo(SPACE_8))
+                                    .whitespace_normal()
+                                    .cursor_pointer()
+                                    .child(title)
+                                    .on_click(cx.listener(move |this, _, _, cx| this.open_cited_paper(cited.clone(), String::new(), open_intent.clone(), String::new(), cx))),
+                            )
+                            .children(matrix.columns.iter().map(|column| {
+                                let found = matrix.cells.iter().find(|cell| cell.paper_id == *paper_id && cell.column_id == column.id);
+                                let status = found.map(|cell| cell.status).unwrap_or(ReportCellStatus::Missing);
+                                let value = found.map(|cell| cell.value.clone()).unwrap_or_default();
+                                let quotes = found.map(|cell| cell.quotes.clone()).unwrap_or_default();
+                                let active = edit.as_ref().is_some_and(|edit| edit.paper_id == *paper_id && edit.column_id == column.id);
+                                let cell_paper = paper_id.clone();
+                                let cell_column = column.id.clone();
+                                let label = if value.is_empty() { self.t(report_status_key(status)).to_string() } else { value.clone() };
+                                div().w(px(220.)).flex_shrink_0().flex().flex_col().gap(chrome.geo(SPACE_8)).px(chrome.geo(SPACE_8)).py(chrome.geo(SPACE_8)).child(
+                                    action_button(SharedString::from(format!("paper-report-cell-{cell_column}-{cell_paper}")), label, if active { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx)
+                                        .self_start()
+                                        .disabled(self.matrix_busy)
+                                        .on_click({
+                                            let quotes = quotes.clone();
+                                            let value = value.clone();
+                                            let paper_id = cell_paper.clone();
+                                            let column_id = cell_column.clone();
+                                            cx.listener(move |this, _, window, cx| this.edit_report_cell(paper_id.clone(), column_id.clone(), value.clone(), quotes.clone(), status, window, cx))
+                                        }),
+                                ).children(quotes.iter().enumerate().map(|(index, quote)| {
+                                    let cited = cell_paper.clone();
+                                    let text = quote.clone();
+                                    let quote_intent = intent.clone();
+                                    let column_id = cell_column.clone();
+                                    div()
+                                        .id(SharedString::from(format!("paper-report-quote-{column_id}-{cited}-{index}")))
+                                        .whitespace_normal()
+                                        .text_size(chrome.text(TYPE_CAPTION))
+                                        .text_color(chrome.palette.text_muted)
+                                        .cursor_pointer()
+                                        .child(quote.clone())
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            cx.stop_propagation();
+                                            this.open_cited_paper(cited.clone(), text.clone(), quote_intent.clone(), String::new(), cx);
+                                        }))
+                                }))
+                            }))
+                    })),
+            )
+            .when_some(editor, |el, editor| el.child(editor))
             .when(!revisions.is_empty(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.report.corrections"))))
             .children(revisions.iter().map(|revision| {
-                let status = self.t(match revision.status {
-                    ReportCellStatus::Supported => "paper.report.supported",
-                    ReportCellStatus::Missing => "paper.report.missing",
-                    ReportCellStatus::Conflict => "paper.report.conflict",
-                });
+                let status = self.t(report_status_key(revision.status));
                 let title = if revision.value.is_empty() { status.to_string() } else { revision.value.clone() };
                 div().flex().flex_col().gap(chrome.geo(SPACE_8)).child(list_row(SharedString::from(format!("paper-report-revision-{}", revision.version)), title, Some(SharedString::from(revision.version.to_string())), None, false, None, chrome)).when(!revision.reason.is_empty(), |el| el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(revision.reason.clone()))).into_any_element()
             }))
+            .into_any_element()
+    }
+
+    fn report_cell_editor(&self, report_id: &str, matrix: &ReportMatrix, edit: &ReportCellEdit, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let kept = matrix.cells.iter().find(|cell| cell.paper_id == edit.paper_id && cell.column_id == edit.column_id).map(|cell| cell.quotes.clone()).unwrap_or_default();
+        let label = matrix.columns.iter().find(|column| column.id == edit.column_id).map(|column| column.label.clone()).unwrap_or_else(|| edit.column_id.clone());
+        let report_id = report_id.to_string();
+        let quoting = edit.status != ReportCellStatus::Missing;
+        div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap(chrome.geo(SPACE_8))
+            .child(div().text_size(chrome.text(TYPE_HEADING)).child(label))
+            .child(segmented_track(chrome).children(
+                [ReportCellStatus::Supported, ReportCellStatus::Missing, ReportCellStatus::Conflict].into_iter().enumerate().map(|(index, status)| {
+                    segmented_option(("paper-report-status", index), self.t(report_status_key(status)), edit.status == status, chrome, cx)
+                        .disabled(self.matrix_busy)
+                        .on_click(cx.listener(move |this, _, _, cx| this.set_report_status(status, cx)))
+                }),
+            ))
+            .when(quoting, |el| {
+                el.child(gpui_kit::component::input::Input::new(&self.matrix_value).small())
+                    .child(gpui_kit::component::input::Input::new(&self.matrix_quote).small())
+                    .child(gpui_kit::component::input::Input::new(&self.matrix_quote_next).small())
+            })
+            .child(gpui_kit::component::input::Input::new(&self.matrix_reason).small())
+            .child(
+                action_button("paper-report-save-cell", self.t("paper.report.save_correction"), ActionKind::Primary, chrome, cx)
+                    .disabled(self.matrix_busy)
+                    .self_start()
+                    .on_click(cx.listener(move |this, _, _, cx| this.save_report_cell(report_id.clone(), kept.clone(), cx))),
+            )
+            .child(
+                action_button("paper-report-close-cell", self.t("paper.report.close"), ActionKind::Ghost, chrome, cx)
+                    .disabled(self.matrix_busy)
+                    .self_start()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        if let Some(record) = this.record.as_mut() {
+                            record.edit = None;
+                        }
+                        cx.notify();
+                    })),
+            )
             .into_any_element()
     }
 
@@ -783,5 +898,13 @@ impl PaperWorkspace {
             .child(div().text_size(chrome.text(TYPE_HEADING)).whitespace_normal().child(heading.to_string()))
             .when(!body.is_empty(), |el| el.child(div().whitespace_normal().child(body.to_string())))
             .into_any_element()
+    }
+}
+
+fn report_status_key(status: ReportCellStatus) -> &'static str {
+    match status {
+        ReportCellStatus::Supported => "paper.report.supported",
+        ReportCellStatus::Missing => "paper.report.missing",
+        ReportCellStatus::Conflict => "paper.report.conflict",
     }
 }
