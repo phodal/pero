@@ -192,6 +192,8 @@ impl PaperWorkspace {
             .flex_col()
             .gap(chrome.geo(SPACE_8))
             .child(div().whitespace_normal().child(self.observation_label(item)))
+            .when(!item.archive_digest.is_empty(), |el| el.child(list_row(("paper-source-archive", index), self.t("paper.texfile.archive"), Some(SharedString::from(item.archive_digest.clone())), None, false, None, chrome)))
+            .when(!item.member_digest.is_empty(), |el| el.child(list_row(("paper-source-member", index), self.t("paper.texfile.member_sha"), Some(SharedString::from(item.member_digest.clone())), None, false, None, chrome)))
             .when(unavailable, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t(if item.legacy_scope { "paper.source_report.old" } else { "paper.source_report.unavailable" }))))
             .when(item.visual_unreviewed, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.source_report.visual"))))
             .when(recorded, |el| {
@@ -220,6 +222,10 @@ impl PaperWorkspace {
                 div()
                     .whitespace_normal()
                     .child(path)
+                    .when(!found.archive_digest.is_empty(), |row| row.child(list_row(("paper-source-match-archive", index * 8 + match_index), self.t("paper.texfile.archive"), Some(SharedString::from(found.archive_digest.clone())), None, false, None, chrome)))
+                    .when(!found.member_digest.is_empty(), |row| row.child(list_row(("paper-source-match-member", index * 8 + match_index), self.t("paper.texfile.member_sha"), Some(SharedString::from(found.member_digest.clone())), None, false, None, chrome)))
+                    .when(!found.document_id.is_empty(), |row| row.child(list_row(("paper-source-match-document", index * 8 + match_index), self.t("paper.texfile.pdf_document"), Some(SharedString::from(found.document_id.clone())), None, false, None, chrome)))
+                    .when(!found.file_digest.is_empty(), |row| row.child(list_row(("paper-source-match-pdf", index * 8 + match_index), self.t("paper.texfile.pdf_sha"), Some(SharedString::from(found.file_digest.clone())), None, false, None, chrome)))
                     .when(source_ready(&found.archive_digest, &found.member_id, &found.member_digest) && line >= 1, |row| {
                         row.child(action_button(("paper-source-match", index * 8 + match_index), self.t("paper.source_report.source"), ActionKind::Ghost, chrome, cx).disabled(busy || unavailable).on_click(cx.listener(move |this, _, _, cx| {
                             this.open_recorded_member(resource.clone(), member.clone(), Some(line), cx);
@@ -461,6 +467,8 @@ impl PaperWorkspace {
             .flex_col()
             .gap(chrome.geo(SPACE_8))
             .child(div().whitespace_normal().child(self.observation_label(item)))
+            .when(!item.archive_digest.is_empty(), |el| el.child(list_row(("paper-saved-source-archive", index), self.t("paper.texfile.archive"), Some(SharedString::from(item.archive_digest.clone())), None, false, None, chrome)))
+            .when(!item.member_digest.is_empty(), |el| el.child(list_row(("paper-saved-source-member", index), self.t("paper.texfile.member_sha"), Some(SharedString::from(item.member_digest.clone())), None, false, None, chrome)))
             .when(document, |el| {
                 el.child(action_button(("paper-saved-source-window", index), self.t("paper.source_report.read"), ActionKind::Ghost, chrome, cx).disabled(busy || !available).on_click(cx.listener(move |this, _, _, cx| {
                     this.read_saved_window(report_id.clone(), observation_id.clone(), cx);
