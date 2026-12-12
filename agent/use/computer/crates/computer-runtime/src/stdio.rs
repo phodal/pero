@@ -24,6 +24,8 @@ enum Operation {
 #[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
 enum ShellOperation {
     Appshot { foreground_pid: i32 },
+    InspectPick { point: [f64; 2] },
+    CapturePick { hit: PickHit },
     PreviewFrame { target: ComputerTargetRef },
 }
 #[derive(Serialize)]
@@ -31,6 +33,7 @@ enum ShellOperation {
 enum Value {
     Agent(ComputerResponse),
     Appshot(ComputerAppshotResponse),
+    Inspection { kind: &'static str, hit: Option<PickHit> },
     Preview(ComputerPreviewResponse),
 }
 #[derive(Serialize)]
@@ -96,7 +99,13 @@ pub fn serve_stream<D: DesktopDriver>(
                 .call_with_access(request.thread, operation, access)
                 .map(Value::Agent),
             Operation::Shell(ShellOperation::Appshot { foreground_pid }) => {
-                driver.appshot(foreground_pid).map(Value::Appshot)
+                driver.appshot(foreground_pid, None).map(Value::Appshot)
+            }
+            Operation::Shell(ShellOperation::InspectPick { point }) => {
+                driver.inspect_pick(point).map(|hit| Value::Inspection { kind: "pick_hit", hit })
+            }
+            Operation::Shell(ShellOperation::CapturePick { hit }) => {
+                driver.appshot(hit.pid, Some(hit)).map(Value::Appshot)
             }
             Operation::Shell(ShellOperation::PreviewFrame { target }) => {
                 driver.preview_frame(&target, access).map(Value::Preview)

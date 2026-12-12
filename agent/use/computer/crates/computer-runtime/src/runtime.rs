@@ -145,9 +145,24 @@ impl<D: DesktopDriver> ComputerRuntime<D> {
         })
     }
 
+    pub(crate) fn inspect_pick(&self, point: [f64; 2]) -> Result<Option<PickHit>, ComputerError> {
+        Ok(self.driver.inspect_pick(point)?.filter(|hit| hit.pid != self.host_pid))
+    }
+
     /// Capture the window of a local user gesture without creating an agent target or anchor.
-    pub(crate) fn appshot(&self, pid: i32) -> Result<ComputerAppshotResponse, ComputerError> {
-        let window = self.driver.focused_window(pid)?;
+    pub(crate) fn appshot(&self, pid: i32, hit: Option<PickHit>) -> Result<ComputerAppshotResponse, ComputerError> {
+        let resolve = || {
+            let Some(hit) = hit else { return self.driver.focused_window(pid) };
+            let stale = || error(ComputerErrorCode::TargetUnavailable,
+                "The selected item moved. Point at it again.");
+            if self.inspect_pick(hit.point)? != Some(hit) {
+                return Err(stale());
+            }
+            self.driver.targets()?.into_iter()
+                .find(|w| w.pid == pid && w.window_id == hit.window_id)
+                .ok_or_else(stale)
+        };
+        let window = resolve()?;
         let observation = self
             .driver
             .observe(&window, &ComputerObserveOptions::default(), None)?;
@@ -159,7 +174,7 @@ impl<D: DesktopDriver> ComputerRuntime<D> {
                 ),
                 ComputerCaptureStatus::IncompleteScan => (
                     ComputerErrorCode::Failed,
-                    "Appshot could not finish reading the window. Try again when the window is responsive.",
+                    "The window could not be checked for secure input. Open the item in its own window and select it again.",
                 ),
                 ComputerCaptureStatus::SecureContent => (
                     ComputerErrorCode::PermissionRequired,
@@ -169,7 +184,7 @@ impl<D: DesktopDriver> ComputerRuntime<D> {
             };
             error(code, message)
         })?;
-        if self.driver.focused_window(pid)?.identity() != window.identity() {
+        if resolve()?.identity() != window.identity() {
             return Err(error(
                 ComputerErrorCode::TargetUnavailable,
                 "The focused window changed during Appshot. Try again.",

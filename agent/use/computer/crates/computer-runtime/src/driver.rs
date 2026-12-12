@@ -29,6 +29,9 @@ pub trait DesktopDriver {
     fn actions(&self) -> Vec<ComputerActionSupport>;
     fn status(&self) -> ComputerDriverStatus;
     fn targets(&self) -> Result<Vec<Window>, ComputerError>;
+    fn inspect_pick(&self, _point: [f64; 2]) -> Result<Option<PickHit>, ComputerError> {
+        Err(crate::error(ComputerErrorCode::Unsupported, "Screen selection requires macOS"))
+    }
     fn focused_window(&self, _pid: i32) -> Result<Window, ComputerError> {
         Err(crate::error(
             ComputerErrorCode::Unsupported,
