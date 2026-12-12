@@ -142,17 +142,17 @@ void pero_pick_highlight(pid_t pid, CGWindowID windowID, const double *window, c
 }
 
 // The registration's Rust sender is stable until pero_pick_tray_remove.
-typedef void (*PickAction)(void *, bool);
+typedef void (*PickAction)(void *, int);
 @interface PeroPickTray : NSObject
 @property NSStatusItem *item;
 @property void *sender;
 @property PickAction action;
 @end
 @implementation PeroPickTray
-- (void)pick:(NSMenuItem *)item { self.action(self.sender, item.tag == 1); }
+- (void)pick:(NSMenuItem *)item { self.action(self.sender, (int)item.tag); }
 @end
 static PeroPickTray *tray;
-void pero_pick_tray(void *sender, PickAction action, const char *pick, const char *freeze) {
+void pero_pick_tray(void *sender, PickAction action, const char *pick, const char *freeze, const char *setup) {
     tray = [PeroPickTray new];
     tray.sender = sender;
     tray.action = action;
@@ -160,7 +160,7 @@ void pero_pick_tray(void *sender, PickAction action, const char *pick, const cha
     tray.item.button.image = [NSImage imageWithSystemSymbolName:@"viewfinder" accessibilityDescription:@"Pero"];
     tray.item.button.toolTip = @"Pero";
     NSMenu *menu = [[NSMenu alloc] initWithTitle:@"Pero"];
-    for (NSString *title in @[[NSString stringWithUTF8String:pick], [NSString stringWithUTF8String:freeze]]) {
+    for (NSString *title in @[[NSString stringWithUTF8String:pick], [NSString stringWithUTF8String:freeze], [NSString stringWithUTF8String:setup]]) {
         NSMenuItem *item = [menu addItemWithTitle:title action:@selector(pick:) keyEquivalent:@""];
         item.target = tray;
         item.tag = menu.numberOfItems - 1;

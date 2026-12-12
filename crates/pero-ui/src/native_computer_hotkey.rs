@@ -35,6 +35,7 @@ pub(super) enum Gesture {
     Appshot(i32),
     Pick(i32),
     Frozen(i32),
+    Setup,
     Composer,
 }
 const APPSHOT: HotKeyId = HotKeyId {
@@ -118,16 +119,31 @@ extern "C" fn handle(_: EventRef, event: EventRef, context: EventRef) -> i32 {
 }
 
 unsafe extern "C" {
-    fn pero_pick_tray(sender: EventRef, action: extern "C" fn(EventRef, bool),
-        pick: *const std::ffi::c_char, freeze: *const std::ffi::c_char);
+    fn pero_pick_tray(
+        sender: EventRef,
+        action: extern "C" fn(EventRef, i32),
+        pick: *const std::ffi::c_char,
+        freeze: *const std::ffi::c_char,
+        setup: *const std::ffi::c_char,
+    );
     fn pero_pick_tray_remove();
 }
-extern "C" fn tray_pick(context: EventRef, freeze: bool) {
+extern "C" fn tray_pick(context: EventRef, item: i32) {
     let sender = unsafe { &*context.cast::<Sender<Gesture>>() };
-    let pid = NSWorkspace::sharedWorkspace().frontmostApplication().map(|a| a.processIdentifier());
+    if item == 2 {
+        let _ = sender.try_send(Gesture::Setup);
+        return;
+    }
+    let pid = NSWorkspace::sharedWorkspace()
+        .frontmostApplication()
+        .map(|a| a.processIdentifier());
     let gesture = match pid {
         Some(pid) if pid != std::process::id() as i32 => {
-            if freeze { Gesture::Frozen(pid) } else { Gesture::Pick(pid) }
+            if item == 1 {
+                Gesture::Frozen(pid)
+            } else {
+                Gesture::Pick(pid)
+            }
         }
         _ => Gesture::Composer,
     };
@@ -210,7 +226,16 @@ impl ComputerHotKeys {
         let label = |key| std::ffi::CString::new(pero_contracts::i18n::text(locale, key));
         let pick = label("composer.pick_screen")?;
         let frozen = label("computer.pick_frozen")?;
-        unsafe { pero_pick_tray((&raw mut *registration.sender).cast(), tray_pick, pick.as_ptr(), frozen.as_ptr()); }
+        let setup = label("computer.setup")?;
+        unsafe {
+            pero_pick_tray(
+                (&raw mut *registration.sender).cast(),
+                tray_pick,
+                pick.as_ptr(),
+                frozen.as_ptr(),
+                setup.as_ptr(),
+            );
+        }
         Ok(registration)
     }
 }
@@ -250,11 +275,22 @@ pub(super) fn attach(
                             && chat.state != SessionState::Closed
                     })
                     .map(|chat| chat.id.clone());
-                Some((selected, target, panel.workspace.clone(),view.read(cx).locale.clone()))
+                Some((
+                    selected,
+                    target,
+                    panel.workspace.clone(),
+                    view.read(cx).locale.clone(),
+                ))
             }) else {
                 break;
             };
             let pid = match gesture {
+                Gesture::Setup => {
+                    let _ = window.update(cx, |_, w, cx| {
+                        view.update(cx, |root, cx| root.show_computer_permissions(w, cx))
+                    });
+                    continue;
+                }
                 Gesture::Pick(pid) | Gesture::Frozen(pid) | Gesture::Appshot(pid) => pid,
                 Gesture::Composer => {
                     // Appshot checks the actual foreground window. Wait for macOS
@@ -293,39 +329,44 @@ pub(super) fn attach(
                 }
             }
             let live = pick && !matches!(gesture, Gesture::Frozen(_));
-            #[cfg(feature="native-probe")]
-            let live = live && (std::env::args().nth(3).as_deref()!=Some("appshot") ||
-                matches!(std::env::var("PERO_NATIVE_PICK_PROBE").as_deref(),Ok("live"|"desktop")));
-            let (selection,pinned) = if live {
+            #[cfg(feature = "native-probe")]
+            let live = live
+                && (std::env::args().nth(3).as_deref() != Some("appshot")
+                    || matches!(
+                        std::env::var("PERO_NATIVE_PICK_PROBE").as_deref(),
+                        Ok("live" | "desktop")
+                    ));
+            let (selection, pinned) = if live {
                 match crate::native_live_pick::choose(&owner, &locale, cx).await {
-                    Ok(Some((s,pinned))) => (Some(s),pinned),
+                    Ok(Some((s, pinned))) => (Some(s), pinned),
                     result => {
                         if matches!(gesture, Gesture::Composer) || result.is_err() {
                             let _ = window.update(cx, |_, w, cx| {
                                 cx.activate(true);
                                 w.activate_window();
                                 if let Err(error) = result {
-                                    #[cfg(feature="native-probe")]
+                                    #[cfg(feature = "native-probe")]
                                     eprintln!("Pick inspection: {error}");
-                                    w.push_notification(Notification::error(error.to_string()),cx);
+                                    w.push_notification(Notification::error(error.to_string()), cx);
                                 }
                             });
                         }
                         continue;
                     }
                 }
-            } else { (None,vec![]) };
+            } else {
+                (None, vec![])
+            };
             let pid = selection.map_or(pid, |s| s.hit.pid);
             let owner = owner.clone();
             let shot = cx
                 .background_executor()
                 .spawn(async move {
                     anyhow::ensure!(pid > 0, "No external application is active");
-                    let reply = owner
-                        .request(match selection {
-                            Some(s) => serde_json::json!({"operation":"capture_pick","hit":s.hit}),
-                            None => serde_json::json!({"operation":"appshot","foreground_pid":pid}),
-                        })?;
+                    let reply = owner.request(match selection {
+                        Some(s) => serde_json::json!({"operation":"capture_pick","hit":s.hit}),
+                        None => serde_json::json!({"operation":"appshot","foreground_pid":pid}),
+                    })?;
                     if let Some(message) = reply["message"].as_str() {
                         anyhow::bail!("{message}");
                     }
@@ -350,7 +391,7 @@ pub(super) fn attach(
                     let shot = match shot {
                         Ok(shot) => shot,
                         Err(error) => {
-                            #[cfg(feature="native-probe")]
+                            #[cfg(feature = "native-probe")]
                             eprintln!("Pick capture: {error}");
                             window.push_notification(Notification::error(error.to_string()), cx);
                             return;
@@ -543,7 +584,9 @@ pub(super) fn probe(
                             captured=true;
                         }
                     }else{
-                        sender.try_send(if mode.is_some() {
+                        sender.try_send(if mode.as_deref()==Some("setup") {
+                            Gesture::Setup
+                        } else if mode.is_some() {
                             Gesture::Pick(pid)
                         } else {
                             Gesture::Appshot(pid)
