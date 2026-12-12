@@ -415,7 +415,7 @@ impl PaperWorkspace {
             .children(partial)
             .when(self.html.image_busy, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.html.images"))))
             .when(self.html.image_partial, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.html.images_partial"))))
-            .children(self.html.images.iter().enumerate().filter(|(_, (_, url, _, _))| url.is_empty() || !self.html.article.iter().any(|block| block.image_urls.iter().any(|saved| saved == url))).map(|(index, (_, _, bytes, mime))| {
+            .children(self.html.images.iter().enumerate().filter(|(_, (_, url, _, _))| url.is_empty() || !self.html.article.iter().any(|block| block.images.iter().any(|saved| saved.url == *url))).map(|(index, (_, _, bytes, mime))| {
                 img(std::sync::Arc::new(gpui_kit::Image::from_bytes(image_format(*mime), bytes.clone()))).id(("paper-html-image", index)).max_w_full().max_h(px(220.)).object_fit(gpui_kit::ObjectFit::Contain)
             }))
             .when(self.html.withheld && document_id.is_empty(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.html.unauthorized"))))
@@ -467,7 +467,15 @@ impl PaperWorkspace {
     }
 
     fn html_layout_block(&self, index: usize, block: &HtmlLayoutBlock, cx: &mut Context<Self>) -> AnyElement {
-        let figures: Vec<_> = self.html.images.iter().filter(|(_, url, _, _)| !url.is_empty() && block.image_urls.iter().any(|saved| saved == url)).map(|(_, _, bytes, mime)| (bytes.clone(), *mime)).collect();
+        let figures: Vec<_> = self.html.images.iter().filter(|(_, url, _, _)| !url.is_empty() && block.images.iter().any(|saved| saved.url == *url)).map(|(_, _, bytes, mime)| (bytes.clone(), *mime)).collect();
+        let figure_notes: Vec<String> = if block.kind == "figure" {
+            block.images.iter().enumerate().map(|(index, image)| {
+                let name = if image.alt.is_empty() { self.t("paper.html.figure_image").replace("{n}", &(index + 1).to_string()) } else { image.alt.clone() };
+                self.t("paper.html.figure_meta").replace("{name}", &name)
+            }).collect()
+        } else {
+            Vec::new()
+        };
         let size = match block.kind.as_str() {
             "title" => TYPE_TITLE,
             "heading" => TYPE_HEADING,
@@ -503,6 +511,8 @@ impl PaperWorkspace {
             .children(runs)
             .when(!block.limitations.is_empty(), |el| el.child(div().text_color(chrome.palette.text_muted).text_size(chrome.text(TYPE_CAPTION)).child(block.limitations.join("; "))))
             .when(!block.cells.is_empty(), |el| el.child(self.html_table(index, &block.cells, chrome)))
+            .when(block.kind == "figure", |el| el.child(div().text_color(chrome.palette.text_muted).text_size(chrome.text(TYPE_CAPTION)).whitespace_normal().child(self.t("paper.html.figure_unseen"))))
+            .children(figure_notes.into_iter().map(|note| div().text_color(chrome.palette.text_muted).text_size(chrome.text(TYPE_CAPTION)).whitespace_normal().child(note)))
             .children(figures.into_iter().enumerate().map(|(figure, (bytes, mime))| img(std::sync::Arc::new(gpui_kit::Image::from_bytes(image_format(mime), bytes))).id(("paper-html-figure", index * 4 + figure)).max_w_full().max_h(px(220.)).object_fit(gpui_kit::ObjectFit::Contain)))
             .children(ask)
             .children(reveal)

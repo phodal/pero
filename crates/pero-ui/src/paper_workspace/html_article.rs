@@ -24,13 +24,19 @@ pub(crate) struct HtmlCell {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct HtmlImageRef {
+    pub url: String,
+    pub alt: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct HtmlLayoutBlock {
     pub id: String,
     pub kind: String,
     pub level: u8,
     pub runs: Vec<HtmlRun>,
     pub cells: Vec<HtmlCell>,
-    pub image_urls: Vec<String>,
+    pub images: Vec<HtmlImageRef>,
     pub limitations: Vec<String>,
     pub anchors: Vec<String>,
 }
@@ -128,8 +134,8 @@ pub(crate) fn block_text(block: &HtmlLayoutBlock) -> String {
 fn layout_block(block: &Value) -> Option<HtmlLayoutBlock> {
     let runs = runs_of(block.get("content"));
     let cells = table_cells(block.get("cells"));
-    let image_urls = image_urls(block.get("images"));
-    let visible = runs.iter().any(|run| !run.text.trim().is_empty()) || cells.iter().any(|cell| !cell.text.trim().is_empty()) || !image_urls.is_empty();
+    let images = image_refs(block.get("images"));
+    let visible = runs.iter().any(|run| !run.text.trim().is_empty()) || cells.iter().any(|cell| !cell.text.trim().is_empty()) || !images.is_empty();
     if !visible {
         return None;
     }
@@ -144,7 +150,7 @@ fn layout_block(block: &Value) -> Option<HtmlLayoutBlock> {
         0
     };
     let id = block.get("id").and_then(Value::as_str).filter(|id| block_identity(id)).unwrap_or("").to_string();
-    Some(HtmlLayoutBlock { id, kind: kind.to_string(), level, runs, cells, image_urls, limitations: limitations_of(block.get("limitations")), anchors: anchors_of(block.get("anchors")) })
+    Some(HtmlLayoutBlock { id, kind: kind.to_string(), level, runs, cells, images, limitations: limitations_of(block.get("limitations")), anchors: anchors_of(block.get("anchors")) })
 }
 
 fn document_partial(value: Option<&Value>) -> bool {
@@ -259,16 +265,17 @@ fn slots_free(occupied: &[(u16, u16)], row: u16, column: u16, row_span: u16, col
     (row..row + row_span).all(|slot_row| (column..column + column_span).all(|slot_column| !occupied.contains(&(slot_row, slot_column))))
 }
 
-fn image_urls(value: Option<&Value>) -> Vec<String> {
+fn image_refs(value: Option<&Value>) -> Vec<HtmlImageRef> {
     let Some(items) = value.and_then(Value::as_array) else { return Vec::new() };
-    let mut urls = Vec::new();
+    let mut images = Vec::new();
     for item in items.iter().take(8) {
         let url = https_url(item.get("url"));
-        if !url.is_empty() && !urls.contains(&url) && urls.len() < 4 {
-            urls.push(url);
+        if !url.is_empty() && images.iter().all(|image: &HtmlImageRef| image.url != url) && images.len() < 4 {
+            let alt = item.get("alt").and_then(Value::as_str).map(str::trim).filter(|text| !text.is_empty() && !text.chars().any(char::is_control)).map(|text| text.chars().take(200).collect()).unwrap_or_default();
+            images.push(HtmlImageRef { url, alt });
         }
     }
-    urls
+    images
 }
 
 fn https_url(value: Option<&Value>) -> String {
@@ -305,7 +312,7 @@ mod tests {
                 {"row": 2, "column": 0, "row_span": 2, "content": [{"text": "56"}]},
                 {"row": 2, "column": 0, "row_span": 0, "content": [{"text": "bad"}]}
             ]},
-            {"id": "fig", "kind": "figure", "anchors": ["fig1", "fig1", "bad id"], "limitations": ["source-conversion-error", "source-conversion-error", "has space"], "content": [{"text": "Figure 1"}], "images": [{"url": "https://arxiv.org/html/1/fig.png"}, {"url": "http://arxiv.org/html/1/fig.png"}]}
+            {"id": "fig", "kind": "figure", "anchors": ["fig1", "fig1", "bad id"], "limitations": ["source-conversion-error", "source-conversion-error", "has space"], "content": [{"text": "Figure 1"}], "images": [{"url": "https://arxiv.org/html/1/fig.png", "alt": " Plot "}, {"url": "http://arxiv.org/html/1/fig.png", "alt": "dropped"}, {"url": "https://arxiv.org/html/1/blank.png", "alt": "bad\nname"}]}
         ]}).to_string().as_bytes(), 0).unwrap();
         assert_eq!(article.blocks.len(), 5);
         assert_eq!(article.blocks[0].kind, "title");
@@ -336,7 +343,7 @@ mod tests {
             (1, 1, 1, 1, false, "34"),
             (2, 0, 2, 1, false, "56"),
         ]);
-        assert_eq!(article.blocks[4].image_urls, vec!["https://arxiv.org/html/1/fig.png".to_string()]);
+        assert_eq!(article.blocks[4].images.iter().map(|image| (image.url.as_str(), image.alt.as_str())).collect::<Vec<_>>(), vec![("https://arxiv.org/html/1/fig.png", "Plot"), ("https://arxiv.org/html/1/blank.png", "")]);
         assert_eq!(article.blocks[4].limitations, vec!["source-conversion-error".to_string()]);
         assert!(article.partial);
         assert_eq!(article.source_url, "https://arxiv.org/html/1");
