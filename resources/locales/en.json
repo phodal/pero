@@ -1444,6 +1444,7 @@
   "paper.texfile.empty": "No inspectable files.",
   "paper.texfile.image": "Image",
   "paper.texfile.lines": "Lines {start}–{end} of {total}",
+  "paper.texfile.line_count": "{n} lines",
   "paper.texfile.loading": "Reading saved source…",
   "paper.texfile.next": "Continue source",
   "paper.texfile.preview": "Validated preview. This is not the original file.",

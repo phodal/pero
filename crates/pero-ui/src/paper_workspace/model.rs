@@ -257,8 +257,16 @@ pub(crate) struct SourceFile {
     pub path: String,
     pub kind: SourceFileKind,
     pub digest: String,
+    pub size: Option<u64>,
     pub line_count: Option<u32>,
+    pub warning: String,
     pub structures: Vec<SourceStructure>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SourceListing {
+    pub files: Vec<SourceFile>,
+    pub limitations: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2288,9 +2296,24 @@ pub(crate) fn saved_pdf_version(bytes: &[u8]) -> Result<Option<SavedPdf>, String
     Ok(Some(SavedPdf { paper_id: paper_id.to_string(), document_id: document_id.to_string(), file_digest: file_digest.to_string() }))
 }
 
-pub(crate) fn parse_source_files(bytes: &[u8]) -> Result<Vec<SourceFile>, String> {
+pub(crate) fn parse_source_files(bytes: &[u8]) -> Result<SourceListing, String> {
     let value: Value = serde_json::from_slice(bytes).map_err(|_| "Invalid source".to_string())?;
-    Ok(value.get("members").and_then(Value::as_array).map(|items| items.iter().filter_map(source_file).collect()).unwrap_or_default())
+    let files = value.get("members").and_then(Value::as_array).map(|items| items.iter().filter_map(source_file).collect()).unwrap_or_default();
+    let limitations = value.get("limitations").and_then(Value::as_array).map(|items| items.iter().filter_map(|item| source_sentence(item, 400)).take(8).collect()).unwrap_or_default();
+    Ok(SourceListing { files, limitations })
+}
+
+pub(crate) fn source_file_trailing(kind: &str, size: Option<u64>, lines: Option<u32>, line_label: &str) -> String {
+    let mut text = kind.to_string();
+    if let Some(size) = size {
+        text.push_str(" · ");
+        text.push_str(&asset_size(size));
+    }
+    if let Some(count) = lines {
+        text.push_str(" · ");
+        text.push_str(&line_label.replacen("{n}", &count.to_string(), 1));
+    }
+    text
 }
 
 pub(crate) fn parse_source_page(bytes: &[u8]) -> Result<SourcePage, String> {
@@ -2343,9 +2366,16 @@ fn source_file(value: &Value) -> Option<SourceFile> {
         path,
         kind,
         digest: value.get("sha256").and_then(Value::as_str).filter(|digest| is_identity(digest)).unwrap_or("").to_string(),
+        size: value.get("size").and_then(Value::as_u64),
         line_count: value.get("lineCount").and_then(Value::as_u64).and_then(|count| u32::try_from(count).ok()).filter(|count| *count > 0),
+        warning: value.get("warning").and_then(|item| source_sentence(item, 240)).unwrap_or_default(),
         structures: value.get("structures").and_then(Value::as_array).map(|items| items.iter().filter_map(source_structure).take(24).collect()).unwrap_or_default(),
     })
+}
+
+fn source_sentence(value: &Value, limit: usize) -> Option<String> {
+    let text = value.as_str().map(str::trim).filter(|text| !text.is_empty() && text.chars().count() <= limit && !text.chars().any(char::is_control))?;
+    Some(text.to_string())
 }
 
 fn source_structure(value: &Value) -> Option<SourceStructure> {
@@ -5136,8 +5166,15 @@ mod tests {
         assert_eq!(source_action(&parsing), Some(PdfAction::Cancel));
         assert!(source_can_browse(&source));
         assert!(!source_can_browse(&missing_source));
-        let files = parse_source_files(json!({"members": [{"id": source_id, "path": "main.tex", "kind": "tex", "sha256": source_id, "lineCount": 40}, {"id": "short", "path": "skip", "kind": "tex"}, {"id": source_id, "path": " fig.png ", "kind": "image"}]}).to_string().as_bytes()).unwrap();
+        let listing = parse_source_files(json!({"limitations": ["Literal TeX structure only.", " ", "bad\nline", "x".repeat(401)], "members": [{"id": source_id, "path": "main.tex", "kind": "tex", "sha256": source_id, "lineCount": 40, "size": 1536}, {"id": "short", "path": "skip", "kind": "tex"}, {"id": source_id, "path": " fig.png ", "kind": "image", "warning": "Listed only; no conversion."}]}).to_string().as_bytes()).unwrap();
+        let files = listing.files;
         assert_eq!(files.len(), 2);
+        assert_eq!(listing.limitations, vec!["Literal TeX structure only.".to_string()]);
+        assert_eq!(files[0].size, Some(1536));
+        assert!(files[0].warning.is_empty());
+        assert_eq!(source_file_trailing("TeX", files[0].size, files[0].line_count, "{n} lines"), "TeX · 1.5 KiB · 40 lines");
+        assert_eq!(files[1].warning, "Listed only; no conversion.");
+        assert!(files[1].size.is_none());
         assert!(source_file_readable(&files[0]));
         assert!(files[0].structures.is_empty());
         assert!(!source_file_readable(&files[1]));
@@ -5146,7 +5183,7 @@ mod tests {
             {"kind": "caption", "caption": "Figure 1", "startLine": 41, "endLine": 44},
             {"kind": "section", "startLine": 0, "endLine": 2},
             {"kind": "not a kind", "startLine": 1, "endLine": 2}
-        ]}]}).to_string().as_bytes()).unwrap();
+        ]}]}).to_string().as_bytes()).unwrap().files;
         assert_eq!(structured[0].structures.len(), 2);
         assert_eq!(structured[0].structures[0].name, "Methods");
         assert_eq!(structured[0].structures[1].caption, "Figure 1");

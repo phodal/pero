@@ -1,5 +1,5 @@
 //! Saved paper-resource bundles from the library.
-use super::super::model::{bundle_path, parse_bundle, parse_pdf_download, parse_source_download, parse_source_comparison, parse_source_files, parse_source_image, parse_source_page, parse_tex_location, source_image_request, pdf_action, pdf_can_open, pdf_download_request, pdf_download_targets, pdf_status_key, source_action, source_can_browse, source_compare_request, source_download_request, source_download_targets, source_file_kind_key, source_file_readable, source_list_request, source_read_request, source_status_key, tex_line_request, tex_locate_path, BundleDetail, BundleResource, PaperRow, PdfAction, PdfDownload, PdfJobStatus, SourceComparison, SourceDownload, SourceFile, SourceFileKind, SourceJobStatus, SourcePage, SourceStructure};
+use super::super::model::{bundle_path, parse_bundle, parse_pdf_download, parse_source_download, parse_source_comparison, parse_source_files, parse_source_image, parse_source_page, parse_tex_location, source_image_request, pdf_action, pdf_can_open, pdf_download_request, pdf_download_targets, pdf_status_key, source_action, source_can_browse, source_compare_request, source_download_request, source_download_targets, source_file_kind_key, source_file_readable, source_file_trailing, source_list_request, source_read_request, source_status_key, tex_line_request, tex_locate_path, BundleDetail, BundleResource, PaperRow, PdfAction, PdfDownload, PdfJobStatus, SourceComparison, SourceDownload, SourceFile, SourceFileKind, SourceJobStatus, SourcePage, SourceStructure};
 use super::PaperWorkspace;
 use gpui_kit::{component::Disableable, prelude::*, *};
 use pero_theme::{ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, action_button, empty_state, feedback, feedback_actions, list_row, list_surface};
@@ -21,6 +21,7 @@ pub(super) struct OpenBundle {
     open_files: Option<String>,
     pub(super) details: Vec<String>,
     files: Vec<SourceFile>,
+    limits: Vec<String>,
     file_page: Option<SourcePage>,
     preview: Option<Vec<u8>>,
     comparison: Option<SourceComparison>,
@@ -99,7 +100,7 @@ impl PaperWorkspace {
         self.record = None;
         self.comparing = false;
         self.import_open = false;
-        self.bundle = Some(OpenBundle { id, generation, detail: None, error: None, downloads: Vec::new(), downloads_error: None, downloads_busy: false, sources: Vec::new(), sources_error: None, assets: Vec::new(), assets_error: None, assets_busy: false, open_files: None, details: Vec::new(), files: Vec::new(), file_page: None, preview: None, comparison: None, compared_pdf: None, files_error: None, files_busy: false });
+        self.bundle = Some(OpenBundle { id, generation, detail: None, error: None, downloads: Vec::new(), downloads_error: None, downloads_busy: false, sources: Vec::new(), sources_error: None, assets: Vec::new(), assets_error: None, assets_busy: false, open_files: None, details: Vec::new(), files: Vec::new(), limits: Vec::new(), file_page: None, preview: None, comparison: None, compared_pdf: None, files_error: None, files_busy: false });
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx
@@ -128,6 +129,7 @@ impl PaperWorkspace {
                         open.assets_error = None;
                         open.open_files = None;
                         open.files.clear();
+                        open.limits.clear();
                         open.file_page = None;
                         open.preview = None;
                         open.comparison = None; open.compared_pdf = None;
@@ -687,7 +689,7 @@ impl PaperWorkspace {
                 if open.generation != generation || open.open_files.as_deref() != Some(resource_id.as_str()) { return; }
                 open.files_busy = false;
                 match loaded {
-                    Ok(files) => { open.files = files; open.files_error = None; }
+                    Ok(listing) => { open.files = listing.files; open.limits = listing.limitations; open.files_error = None; }
                     Err(error) => open.files_error = Some(error),
                 }
                 cx.notify();
@@ -701,6 +703,7 @@ impl PaperWorkspace {
         if open.open_files.as_deref() != Some(resource_id.as_str()) {
             open.open_files = Some(resource_id);
             open.files.clear();
+            open.limits.clear();
             open.file_page = None;
             open.preview = None;
             open.comparison = None; open.compared_pdf = None;
@@ -747,6 +750,8 @@ impl PaperWorkspace {
     fn source_files(&self, cx: &mut Context<Self>) -> AnyElement {
         let Some(open) = self.bundle.as_ref() else { return div().into_any_element(); };
         let files = open.files.clone();
+        let limits = open.limits.clone();
+        let warnings: Vec<(String, String)> = files.iter().filter(|file| !file.warning.is_empty()).map(|file| (file.path.clone(), file.warning.clone())).collect();
         let page = open.file_page.clone();
         let preview = open.preview.clone();
         let failed = open.files_error.is_some();
@@ -770,6 +775,7 @@ impl PaperWorkspace {
                         if let Some(open) = this.bundle.as_mut() {
                             open.open_files = None;
                             open.files.clear();
+                            open.limits.clear();
                             open.file_page = None;
                             open.preview = None;
                             open.comparison = None; open.compared_pdf = None;
@@ -787,6 +793,8 @@ impl PaperWorkspace {
                     .child(img(std::sync::Arc::new(gpui_kit::Image::from_bytes(gpui_kit::ImageFormat::Png, bytes))).max_w_full().max_h(px(360.)).object_fit(gpui_kit::ObjectFit::Contain))
             })
             .children(rows)
+            .children(warnings.into_iter().enumerate().map(|(index, (path, warning))| feedback(("paper-texfile-warning", index), path, warning, pero_theme::FeedbackKind::Warning, chrome)))
+            .children(limits.iter().map(|limit| div().text_size(chrome.text(pero_theme::TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(limit.clone())))
             .when(!compare_buttons.is_empty(), |el| el.child(div().text_size(chrome.text(pero_theme::TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(self.t("paper.texfile.compare_note"))).children(compare_buttons))
             .when_some(comparison, |el, comparison| el.child(self.comparison_summary(&comparison, chrome)).children(comparison_rows))
             .when_some(page_view, |el, page| el.child(page))
@@ -827,7 +835,8 @@ impl PaperWorkspace {
         let readable = source_file_readable(file);
         let image = file.kind == SourceFileKind::Image;
         let image_id = member_id.clone();
-        list_row(("paper-texfile", index), file.path.clone(), Some(SharedString::from(self.t(source_file_kind_key(file.kind)))), None, false, None, chrome)
+        let trailing = source_file_trailing(self.t(source_file_kind_key(file.kind)), file.size, file.line_count, self.t("paper.texfile.line_count"));
+        list_row(("paper-texfile", index), file.path.clone(), Some(SharedString::from(trailing)), None, false, None, chrome)
             .when(readable && !busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.read_source_file(member_id.clone(), 1, cx))))
             .when(image && !busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.read_source_image(image_id.clone(), cx))))
             .into_any_element()
