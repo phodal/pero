@@ -827,7 +827,7 @@ impl PaperWorkspace {
                     .flex_wrap()
                     .gap(chrome.geo(SPACE_8))
                     .child(
-                        action_button("paper-read", self.t("paper.read"), ActionKind::Primary, chrome, cx)
+                        action_button("paper-read", self.t(if status == ShelfStatus::ToRead { "paper.notes.open" } else { "paper.read.continue" }), ActionKind::Primary, chrome, cx)
                             .on_click(cx.listener(move |this, _, _, cx| this.open_saved_paper(read_id.clone(), cx))),
                     )
                     .child(

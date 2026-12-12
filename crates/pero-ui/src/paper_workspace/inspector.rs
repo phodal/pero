@@ -207,12 +207,23 @@ impl PaperWorkspace {
         }
         let text = item.text.as_deref().unwrap_or("").trim();
         if text.is_empty() {
+            let id = paper_id.to_string();
             let chrome = Chrome::from_app(cx);
-            return empty_state(self.t("paper.abstract.empty"), None, chrome).into_any_element();
+            return div()
+                .flex()
+                .flex_col()
+                .gap(chrome.geo(SPACE_8))
+                .child(empty_state(self.t("paper.abstract.empty"), None, chrome))
+                .child(
+                    action_button("paper-abstract-read", self.t("paper.notes.open"), ActionKind::Ghost, chrome, cx)
+                        .on_click(cx.listener(move |this, _, _, cx| this.open_saved_paper(id.clone(), cx))),
+                )
+                .into_any_element();
         }
         let expanded = item.expanded;
         let (shown, long) = abstract_preview(text);
         let body = self.paper_markdown(SharedString::from(format!("paper-abstract-{paper_id}-{expanded}-{}", shown.len())), &shown, cx);
+        let open_id = paper_id.to_string();
         let chrome = Chrome::from_app(cx);
         let folded = !expanded && long;
         div()
@@ -220,23 +231,33 @@ impl PaperWorkspace {
             .flex_col()
             .gap(chrome.geo(SPACE_8))
             .child(div().when(folded, |el| el.max_h(chrome.text(TYPE_BODY) * 1.6 * 14.).overflow_hidden()).child(body))
-            .when(long, |el| {
-                el.child(
-                    action_button(
-                        "paper-abstract-fold",
-                        self.t(if expanded { "paper.abstract.collapse" } else { "paper.abstract.expand" }),
-                        ActionKind::Ghost,
-                        chrome,
-                        cx,
-                    )
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        if let Some(item) = this.summary.as_mut() {
-                            item.expanded = !item.expanded;
-                        }
-                        cx.notify();
-                    })),
-                )
-            })
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap(chrome.geo(SPACE_8))
+                    .when(long, |row| {
+                        row.child(
+                            action_button(
+                                "paper-abstract-fold",
+                                self.t(if expanded { "paper.abstract.collapse" } else { "paper.abstract.expand" }),
+                                ActionKind::Ghost,
+                                chrome,
+                                cx,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                if let Some(item) = this.summary.as_mut() {
+                                    item.expanded = !item.expanded;
+                                }
+                                cx.notify();
+                            })),
+                        )
+                    })
+                    .child(
+                        action_button("paper-abstract-open", self.t("paper.abstract.open"), ActionKind::Ghost, chrome, cx)
+                            .on_click(cx.listener(move |this, _, _, cx| this.open_saved_paper(open_id.clone(), cx))),
+                    ),
+            )
             .into_any_element()
     }
 
