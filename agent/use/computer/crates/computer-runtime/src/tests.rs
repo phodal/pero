@@ -567,7 +567,9 @@ fn drill_in_joins_new_element_ids_onto_the_same_snapshot() {
     ));
     assert_eq!(app.borrow().clicks, 3);
     let ComputerResponse::Observation {
-        observation: shot, ..
+        observation: shot,
+        annotation,
+        ..
     } = runtime
         .call(
             thread,
@@ -582,6 +584,9 @@ fn drill_in_joins_new_element_ids_onto_the_same_snapshot() {
     };
     assert_eq!(shot.id, snapshot);
     assert!(shot.elements.iter().any(|element| element.id == parent));
+    let annotation = annotation.unwrap();
+    assert!(annotation.contains(&format!("[{}]", parent.as_str())));
+    assert!(annotation.ends_with(&format!("snapshot_id={}", snapshot.as_str())));
 }
 
 #[test]

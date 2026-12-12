@@ -3,9 +3,8 @@
 
 // A named pointer drawn above other apps. It ignores mouse events and is
 // excluded from screen capture, so the real cursor stays where the person left it.
+// AppKit only allows the window on the process main thread.
 
-static CFRunLoopRef overlay_loop;
-static dispatch_semaphore_t overlay_ready;
 static NSPanel *overlay_panel;
 static NSTimer *overlay_hide;
 
@@ -41,27 +40,25 @@ static NSTimer *overlay_hide;
 }
 @end
 
-static void *overlay_thread(void *unused) {
-    (void)unused;
-    @autoreleasepool {
-        [NSApplication sharedApplication];
-        [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
-        overlay_loop = CFRunLoopGetCurrent();
-        CFRetain(overlay_loop);
-        dispatch_semaphore_signal(overlay_ready);
-        CFRunLoopRun();
-    }
-    return NULL;
-}
-
-static void ensure_overlay(void) {
+static void prepare_app(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        overlay_ready = dispatch_semaphore_create(0);
-        pthread_t thread;
-        pthread_create(&thread, NULL, overlay_thread, NULL);
-        pthread_detach(thread);
-        dispatch_semaphore_wait(overlay_ready, DISPATCH_TIME_FOREVER);
+        [NSApplication sharedApplication];
+        [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+    });
+}
+
+static void on_main(void (^block)(void)) {
+    // NSThread does not report the main thread until AppKit has started, so a
+    // dispatch to the main queue from that thread would wait on itself.
+    if (pthread_main_np()) {
+        prepare_app();
+        block();
+        return;
+    }
+    dispatch_sync(dispatch_get_main_queue(), ^{
+        prepare_app();
+        block();
     });
 }
 
@@ -72,10 +69,9 @@ static NSPoint cocoa_point(double quartz_x, double quartz_y) {
 
 void pero_cursor_show(double x, double y, const char *label) {
     if (NSScreen.screens.count == 0) return;
-    ensure_overlay();
     NSString *name = label ? [NSString stringWithUTF8String:label] : @"Pero";
     if (name == nil) name = @"Pero";
-    CFRunLoopPerformBlock(overlay_loop, kCFRunLoopCommonModes, ^{
+    on_main(^{
         @autoreleasepool {
             if (overlay_panel == nil) {
                 overlay_panel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, 120, 28)
@@ -108,15 +104,26 @@ void pero_cursor_show(double x, double y, const char *label) {
             }];
         }
     });
-    CFRunLoopWakeUp(overlay_loop);
+}
+
+int pero_cursor_is_visible(void) {
+    if (NSScreen.screens.count == 0) return 0;
+    __block int visible = 0;
+    on_main(^{
+        visible = overlay_panel != nil && overlay_panel.isVisible;
+    });
+    return visible;
 }
 
 void pero_cursor_hide(void) {
-    if (overlay_loop == NULL) return;
-    CFRunLoopPerformBlock(overlay_loop, kCFRunLoopCommonModes, ^{
+    on_main(^{
         [overlay_hide invalidate];
         overlay_hide = nil;
         [overlay_panel orderOut:nil];
     });
-    CFRunLoopWakeUp(overlay_loop);
+}
+
+void pero_cursor_pump(double seconds) {
+    prepare_app();
+    CFRunLoopRunInMode(kCFRunLoopDefaultMode, seconds, false);
 }
