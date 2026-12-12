@@ -155,14 +155,15 @@ impl PaperWorkspace {
     }
 
     pub(super) fn abstract_panel(&self, paper_id: &str, cx: &mut Context<Self>) -> AnyElement {
-        let chrome = Chrome::from_app(cx);
         let Some(item) = self.summary.as_ref().filter(|item| item.id == paper_id) else {
             return div().into_any_element();
         };
         if item.busy || (item.text.is_none() && item.error.is_none()) {
+            let chrome = Chrome::from_app(cx);
             return div().text_color(chrome.palette.text_muted).child(self.t("paper.loading")).into_any_element();
         }
         if let Some(error) = item.error.clone() {
+            let chrome = Chrome::from_app(cx);
             return feedback("paper-abstract-error", self.t("paper.abstract.failed"), error, pero_theme::FeedbackKind::Error, chrome)
                 .child(feedback_actions(
                     [action_button("paper-abstract-retry", self.t("paper.retry"), ActionKind::Primary, chrome, cx)
@@ -177,15 +178,18 @@ impl PaperWorkspace {
         }
         let text = item.text.as_deref().unwrap_or("").trim();
         if text.is_empty() {
+            let chrome = Chrome::from_app(cx);
             return empty_state(self.t("paper.abstract.empty"), None, chrome).into_any_element();
         }
         let expanded = item.expanded;
         let (shown, long) = abstract_fold(text, expanded);
+        let body = self.paper_markdown(SharedString::from(format!("paper-abstract-{paper_id}-{expanded}-{}", shown.len())), &shown, cx);
+        let chrome = Chrome::from_app(cx);
         div()
             .flex()
             .flex_col()
             .gap(chrome.geo(SPACE_8))
-            .child(super::prose(&shown, chrome))
+            .child(body)
             .when(long, |el| {
                 el.child(
                     action_button(
