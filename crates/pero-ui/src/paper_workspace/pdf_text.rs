@@ -463,6 +463,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
     fn numeric_panel(&self, cx: &mut Context<Self>) -> AnyElement {
         let id = self.reading.as_ref().and_then(|reading| reading.numeric_id.clone());
         let candidate = id.as_ref().map(|id| self.numeric_candidate(id, cx));
+        let layout = id.as_ref().map(|id| self.layout_panel(id, cx));
         let chrome = Chrome::from_app(cx);
         let reading = self.reading.as_ref();
         let assessing = self.values.busy;
@@ -494,6 +495,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
             .when_some(note, |el, note| el.child(div().text_color(chrome.palette.text_muted).child(note)))
             .when_some(snapshot, |el, snapshot| el.child(self.numeric_values(&snapshot, chrome)))
             .when_some(report, |el, report| el.child(self.numeric_report_view(&report, chrome)))
+            .when_some(layout, |el, layout| el.child(layout))
             .into_any_element()
     }
 

@@ -55,6 +55,14 @@ pub(super) struct ValueDesk {
     review_axis: bool,
     pub(super) busy: bool,
     generation: u64,
+    layout_open: bool,
+    layout_annotation: String,
+    layout_status: Option<super::super::numeric_layout::LayoutCheck>,
+    layouts: Vec<super::super::numeric_layout::PageLayout>,
+    layout_index: Option<usize>,
+    layout_busy: bool,
+    layout_error: Option<String>,
+    layout_ticket: u64,
 }
 
 impl ValueDesk {
@@ -83,6 +91,14 @@ impl ValueDesk {
             review_axis: false,
             busy: false,
             generation: 0,
+            layout_open: false,
+            layout_annotation: String::new(),
+            layout_status: None,
+            layouts: Vec::new(),
+            layout_index: None,
+            layout_busy: false,
+            layout_error: None,
+            layout_ticket: 0,
         }
     }
 }
@@ -443,5 +459,175 @@ impl PaperWorkspace {
             reading.numeric_note = Some(message);
         }
         cx.notify();
+    }
+
+    pub(super) fn layout_panel(&self, annotation_id: &str, cx: &mut Context<Self>) -> AnyElement {
+        use pero_theme::{ActionKind, Chrome, SPACE_8, action_button};
+        let current = self.values.layout_annotation == annotation_id;
+        let status = current.then(|| self.values.layout_status.clone()).flatten();
+        let pictures = current.then(|| self.layout_pictures(cx)).flatten();
+        let saved = current.then(|| self.layout_saved_row(cx)).flatten();
+        let failure = current.then(|| self.values.layout_error.clone()).flatten();
+        let chrome = Chrome::from_app(cx);
+        let id = annotation_id.to_string();
+        let analyze = id.clone();
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(action_button("paper-numeric-layout", self.t("paper.numeric.layout"), ActionKind::Ghost, chrome, cx).disabled(self.values.layout_busy).on_click(cx.listener(move |this, _, _, cx| this.toggle_layout(id.clone(), cx))))
+            .when(self.values.layout_open && current, |el| {
+                el.when(status.is_none() && failure.is_none(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.layout.checking"))))
+                    .when_some(status.clone(), |el, status| {
+                        let name = [status.provider, status.version].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" ");
+                        let state = self.t(if status.available { "paper.numeric.layout.available" } else { "paper.numeric.layout.unavailable" });
+                        let line = if name.is_empty() { state.to_string() } else { format!("{name}: {state}") };
+                        el.child(div().child(line)).children(status.reasons.iter().map(|reason| div().text_color(chrome.palette.text_muted).child(reason.clone())))
+                    })
+                    .when_some(failure, |el, failure| el.child(div().text_color(chrome.palette.text_muted).child(failure)))
+                    .child(action_button("paper-numeric-layout-analyze", self.t("paper.numeric.layout.analyze"), ActionKind::Primary, chrome, cx).disabled(self.values.layout_busy || !status.as_ref().is_some_and(|status| status.available)).on_click(cx.listener(move |this, _, _, cx| this.analyze_layout(analyze.clone(), cx))))
+                    .when(self.values.layouts.is_empty() && !self.values.layout_busy && self.values.layout_error.is_none(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.layout.empty"))))
+                    .when_some(saved, |el, saved| el.child(saved))
+                    .when_some(pictures, |el, pictures| el.child(pictures))
+            })
+            .into_any_element()
+    }
+
+    fn layout_saved_row(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        use pero_theme::{list_row, Chrome};
+        let layout = self.values.layout_index.and_then(|index| self.values.layouts.get(index))?;
+        let chrome = Chrome::from_app(cx);
+        let label = if layout.created_at.is_empty() { self.t("paper.numeric.layout.saved").to_string() } else { layout.created_at.clone() };
+        let page = (layout.page >= 1).then(|| layout.page.to_string());
+        Some(list_row("paper-numeric-layout-saved", label, page.map(gpui::SharedString::from), None, false, None, chrome).cursor_pointer().on_click(cx.listener(|this, _, _, cx| {
+            let len = this.values.layouts.len();
+            if len > 1 {
+                this.values.layout_index = Some(this.values.layout_index.map(|index| (index + 1) % len).unwrap_or(0));
+            }
+            cx.notify();
+        })).into_any_element())
+    }
+
+    fn layout_pictures(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        use super::super::numeric_layout::PageLayout;
+        use pero_theme::{list_row, Chrome, SPACE_8};
+        let layout: &PageLayout = self.values.layout_index.and_then(|index| self.values.layouts.get(index))?;
+        let chrome = Chrome::from_app(cx);
+        let pictures = layout.pictures.clone();
+        let ocr_empty = layout.ocr_empty;
+        let ocr_partial = layout.ocr_partial;
+        Some(div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.layout.unverified")))
+            .when(ocr_empty, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.layout.ocr_empty"))))
+            .when(ocr_partial, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.layout.ocr_partial"))))
+            .children(pictures.into_iter().enumerate().map(|(index, picture)| {
+                let title = if picture.label.is_empty() { self.t("paper.numeric.layout.picture").to_string() } else { picture.label };
+                let caption = picture.links.iter().find(|link| link.role == "caption" && link.resolved).map(|link| link.text.clone());
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(chrome.geo(SPACE_8))
+                    .child(list_row(("paper-numeric-layout-picture", index), title, None, None, false, None, chrome))
+                    .when(!picture.anchored, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.layout.unresolved"))))
+                    .when(caption.is_none(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.layout.no_caption"))))
+                    .when_some(caption, |el, caption| el.child(div().whitespace_normal().child(caption)))
+            }))
+            .into_any_element())
+    }
+
+    fn toggle_layout(&mut self, annotation_id: String, cx: &mut Context<Self>) {
+        if self.values.layout_open && self.values.layout_annotation == annotation_id {
+            self.values.layout_open = false;
+            cx.notify();
+            return;
+        }
+        let changed = self.values.layout_annotation != annotation_id;
+        self.values.layout_open = true;
+        self.values.layout_annotation = annotation_id.clone();
+        if changed {
+            self.values.layout_status = None;
+            self.values.layouts.clear();
+            self.values.layout_index = None;
+            self.values.layout_error = None;
+        }
+        self.load_layout(annotation_id, cx);
+    }
+
+    fn load_layout(&mut self, annotation_id: String, cx: &mut Context<Self>) {
+        use super::super::model::numeric_path;
+        use super::super::numeric_layout::{layout_status_path, parse_layout_status, parse_saved_layouts};
+        let Some(path) = numeric_path(&annotation_id) else { return };
+        self.values.layout_busy = true;
+        self.values.layout_error = None;
+        self.values.layout_ticket = self.values.layout_ticket.wrapping_add(1);
+        let ticket = self.values.layout_ticket;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let status_bytes = apps.app_api("paper-agent", "GET", layout_status_path(), Vec::new()).map_err(|error| error.to_string())?;
+                let status = parse_layout_status(&status_bytes).map_err(|key| key.to_string())?;
+                let overview = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
+                let layouts = parse_saved_layouts(&overview).map_err(|key| key.to_string())?;
+                Ok::<_, String>((status, layouts))
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.values.layout_ticket != ticket || this.values.layout_annotation != annotation_id {
+                    return;
+                }
+                this.values.layout_busy = false;
+                match loaded {
+                    Ok((status, layouts)) => {
+                        this.values.layout_status = Some(status);
+                        this.values.layout_index = (!layouts.is_empty()).then_some(layouts.len() - 1);
+                        this.values.layouts = layouts;
+                    }
+                    Err(error) => this.values.layout_error = Some(this.layout_error(error)),
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    fn analyze_layout(&mut self, annotation_id: String, cx: &mut Context<Self>) {
+        use super::super::numeric_layout::{layout_request, parse_page_layout};
+        let Some(body) = layout_request(&annotation_id) else { return };
+        self.values.layout_busy = true;
+        self.values.layout_error = None;
+        self.values.layout_ticket = self.values.layout_ticket.wrapping_add(1);
+        let ticket = self.values.layout_ticket;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "POST", "/api/numeric/layout", body).map_err(|error| error.to_string())?;
+                parse_page_layout(&bytes).map_err(|key| key.to_string())
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.values.layout_ticket != ticket || this.values.layout_annotation != annotation_id {
+                    return;
+                }
+                this.values.layout_busy = false;
+                match loaded {
+                    Ok(layout) => {
+                        this.values.layouts.retain(|saved| saved.id != layout.id);
+                        this.values.layouts.push(layout);
+                        if this.values.layouts.len() > 16 {
+                            let skip = this.values.layouts.len() - 16;
+                            this.values.layouts.drain(0..skip);
+                        }
+                        this.values.layout_index = Some(this.values.layouts.len() - 1);
+                    }
+                    Err(error) => this.values.layout_error = Some(this.layout_error(error)),
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    fn layout_error(&self, error: String) -> String {
+        let translated = self.t(&error);
+        if translated == "[missing translation]" { error } else { translated.to_string() }
     }
 }
