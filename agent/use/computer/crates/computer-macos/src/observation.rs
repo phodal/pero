@@ -702,16 +702,6 @@ mod tests {
         ] {
             let mut scan = AxScan::default();
             let mut children = Vec::new();
-            if role == "AXUnknown"
-                && *attr == "AXChildren"
-                && matches!(read, Err(ffi::AxReadError::Native(-25200)))
-                && window.application_id == "com.apple.reminders"
-                && let Some(pane) = bounds.and_then(|w| sidebar(&element, w))
-                && omitted.as_ref().is_none_or(|(_, f)| *f == pane.1)
-            {
-                omitted = Some(pane);
-                continue;
-            }
             scan.add_children(read, &mut children);
             scan.add_children(Ok(None), &mut children);
             assert_eq!(
