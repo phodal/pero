@@ -9,6 +9,7 @@ static NSRect hoveredWindow;
 static NSMutableArray<NSPanel *> *panels;
 static NSBox *highlight;
 static NSTextField *hint;
+static NSString *instructions;
 
 static NSPoint screenPoint(NSPoint p) {
     return NSMakePoint(p.x, NSMaxY(NSScreen.screens.firstObject.frame) - p.y);
@@ -68,7 +69,8 @@ void pero_pick_begin(const char *help) {
     highlight.borderWidth = 1.5;
     highlight.borderColor = NSColor.systemBlueColor;
     highlight.fillColor = [NSColor.systemBlueColor colorWithAlphaComponent:0.17];
-    hint = [NSTextField labelWithString:[NSString stringWithUTF8String:help]];
+    instructions = [NSString stringWithUTF8String:help];
+    hint = [NSTextField labelWithString:instructions];
     hint.font = [NSFont systemFontOfSize:13 weight:NSFontWeightMedium];
     hint.drawsBackground = YES;
     hint.backgroundColor = NSColor.windowBackgroundColor;
@@ -93,6 +95,10 @@ void pero_pick_begin(const char *help) {
         [panels addObject:panel];
     }
     [panels.firstObject makeKeyWindow];
+}
+void pero_pick_next(size_t count) {
+    pointer = (SelectionPointer){0};
+    hint.stringValue = [NSString stringWithFormat:@"✓ %zu   %@", count, instructions];
 }
 SelectionPointer pero_pick_pointer(void) {
     if (pointer.state == 0) {
@@ -155,13 +161,13 @@ void pero_pick_tray_remove(void) {
 
 #if PERO_PICK_PROBE
 // Local AppKit events only. Never click an underlying desktop window.
-bool pero_probe_selection(double x, double y) {
+bool pero_probe_selection(double x, double y, bool shift) {
     NSPoint point = screenPoint(NSMakePoint(x,y));
     for (NSPanel *panel in panels) {
         if (!NSPointInRect(point,panel.frame)) continue;
         for (int i=0;i<2;i++) {
             [panel sendEvent:[NSEvent mouseEventWithType:i ? NSEventTypeLeftMouseUp : NSEventTypeLeftMouseDown
-                location:[panel convertPointFromScreen:point] modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
+                location:[panel convertPointFromScreen:point] modifierFlags:shift ? NSEventModifierFlagShift : 0 timestamp:NSProcessInfo.processInfo.systemUptime
                 windowNumber:panel.windowNumber context:nil eventNumber:i clickCount:1 pressure:1]];
         }
         return true;

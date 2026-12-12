@@ -25,6 +25,7 @@ unsafe extern "C" {
     fn pero_pick_pointer() -> Pointer;
     fn pero_pick_highlight(pid: i32, window: *const f64, rect: *const f64);
     fn pero_pick_end();
+    fn pero_pick_next(count: usize);
 }
 struct Panels;
 impl Drop for Panels {
@@ -51,26 +52,31 @@ pub(super) async fn choose(
     owner: &Arc<NativeConnectors>,
     locale: &str,
     cx: &mut AsyncApp,
-) -> anyhow::Result<Option<Selection>> {
+) -> anyhow::Result<Option<(Selection, Vec<crate::native_screen_picker::ScreenPick>)>> {
+    let mut pinned = Vec::new();
     let help = CString::new(text(locale, "computer.pick_live"))?;
     unsafe { pero_pick_begin(help.as_ptr()) };
     let _panels = Panels;
     #[cfg(feature = "native-probe")]
-    if std::env::var("PERO_NATIVE_PICK_PROBE").as_deref() == Ok("live")
+    let mut clicks = if std::env::var("PERO_NATIVE_PICK_PROBE").as_deref() == Ok("live")
         && std::env::args().nth(3).as_deref() == Some("appshot")
     {
-        unsafe extern "C" {
-            fn pero_probe_selection(x: f64, y: f64) -> bool;
-        }
         let receipt = std::path::PathBuf::from(std::env::args().nth(2).unwrap());
-        let [x, y]: [f64; 2] =
-            serde_json::from_slice(&std::fs::read(receipt.with_extension("point"))?)?;
-        anyhow::ensure!(
-            unsafe { pero_probe_selection(x, y) },
-            "No picker on the fixture display"
-        );
-    }
+        serde_json::from_slice::<Vec<[f64; 2]>>(&std::fs::read(receipt.with_extension("point"))?)?
+    } else {
+        vec![]
+    };
     loop {
+        #[cfg(feature = "native-probe")]
+        if let Some([x, y]) = clicks.pop() {
+            unsafe extern "C" {
+                fn pero_probe_selection(x: f64, y: f64, shift: bool) -> bool;
+            }
+            anyhow::ensure!(
+                unsafe { pero_probe_selection(x, y, !clicks.is_empty()) },
+                "Missing fixture panel"
+            );
+        }
         let p = unsafe { pero_pick_pointer() };
         if p.state < 0 {
             return Ok(None);
@@ -98,7 +104,34 @@ pub(super) async fn choose(
             let rect = drag.or(hit.rect).unwrap_or(hit.window);
             unsafe { pero_pick_highlight(hit.pid, hit.window.as_ptr(), rect.as_ptr()) };
             if current.state == 2 {
-                return Ok(Some(Selection { hit, drag }));
+                let selected = Selection { hit, drag };
+                if !current.add {
+                    return Ok(Some((selected, pinned)));
+                }
+                anyhow::ensure!(pinned.len() < 7, "{}", text(locale, "computer.pick_limit"));
+                let owner = owner.clone();
+                let pick = cx
+                    .background_executor()
+                    .spawn(async move {
+                        let reply = owner.request(json!({"operation":"capture_pick","hit":hit}))?;
+                        if let Some(message) = reply["message"].as_str() {
+                            anyhow::bail!("{message}")
+                        }
+                        Ok::<_, anyhow::Error>(crate::native_screen_picker::ScreenPick::pin(
+                            serde_json::from_value(reply)?,
+                            selected,
+                        ))
+                    })
+                    .await?;
+                if unsafe { pero_pick_pointer() }.state < 0 {
+                    return Ok(None);
+                }
+                pinned.push(
+                    pick.ok_or_else(|| {
+                        anyhow::anyhow!("{}", text(locale, "computer.pick_failed"))
+                    })?,
+                );
+                unsafe { pero_pick_next(pinned.len()) };
             }
         } else {
             unsafe { pero_pick_highlight(0, [0.; 4].as_ptr(), [0.; 4].as_ptr()) };
@@ -114,7 +147,7 @@ pub(super) async fn choose(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{Pointer, drag};
     #[test]
     fn drag_stays_on_source_window() {
         let p = Pointer {

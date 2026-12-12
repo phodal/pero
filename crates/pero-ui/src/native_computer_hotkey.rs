@@ -296,9 +296,9 @@ pub(super) fn attach(
             #[cfg(feature="native-probe")]
             let live = live && (std::env::args().nth(3).as_deref()!=Some("appshot") ||
                 matches!(std::env::var("PERO_NATIVE_PICK_PROBE").as_deref(),Ok("live"|"desktop")));
-            let selection = if live {
+            let (selection,pinned) = if live {
                 match crate::native_live_pick::choose(&owner, &locale, cx).await {
-                    Ok(Some(s)) => Some(s),
+                    Ok(Some((s,pinned))) => (Some(s),pinned),
                     result => {
                         if matches!(gesture, Gesture::Composer) || result.is_err() {
                             let _ = window.update(cx, |_, w, cx| {
@@ -312,7 +312,7 @@ pub(super) fn attach(
                         continue;
                     }
                 }
-            } else { None };
+            } else { (None,vec![]) };
             let pid = selection.map_or(pid, |s| s.hit.pid);
             let owner = owner.clone();
             let shot = cx
@@ -369,6 +369,7 @@ pub(super) fn attach(
                             pid,
                             shot,
                             selection,
+                            pinned,
                             target,
                             window,
                             cx,
@@ -461,7 +462,7 @@ pub(super) fn probe(
                         && chat.capabilities.images {
                         // Startup can restore navigation after the session becomes ready.
                         // Render the destination before seeding text or probing its + button.
-                        if mode.is_some() && root.chat.read(cx).snapshot(cx)["composerBounds"]["context"].is_null() {
+                        if mode.as_deref()==Some("composer") && root.chat.read(cx).snapshot(cx)["composerBounds"]["context"].is_null() {
                             let index = root.chat.read(cx).active_chat;
                             root.focus_chat(index, ConversationTab::Chat, cx);
                             window.refresh();

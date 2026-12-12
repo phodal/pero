@@ -25,7 +25,7 @@ const workspace = resolve(run, 'workspace');
 const agents = resolve(run, 'agents.json');
 const receipt = resolve(run, 'appshot.json');
 const acpLog = resolve(run, 'acp.jsonl');
-let fixture, child;
+let fixture, child, secondary;
 try {
   await Promise.all([mkdir(profile), mkdir(workspace)]);
   await writeFile(resolve(profile, 'settings.json'), JSON.stringify({ chat_agent: 'appshot-fixture' }));
@@ -50,13 +50,18 @@ try {
       return existsSync(resolve(run, 'appshot.ready'));
     }, 'Native image-capable draft', 36_000);
     if (!existsSync(receipt)) {
+      if (pick === 'live') {
+        secondary = await computerFixture(root, run, true, { name: 'PeroSecondPick', background: true });
+        await secondary.activate();
+      }
       await fixture.activate();
       if (physical) {
         console.log('With “Pero Computer Fixture” in front, press Control+Shift+Command+7 once.');
       } else {
         if (pick === 'live') {
           const { X, Y } = (await fixture.state()).cgFrame;
-          await writeFile(resolve(run, 'appshot.point'), JSON.stringify([X + 76, Y + 85]));
+          const other = (await secondary.state()).cgFrame;
+          await writeFile(resolve(run, 'appshot.point'), JSON.stringify([[X + 76, Y + 85], [other.X + 76, other.Y + 85]]));
         }
         await writeFile(resolve(run, 'appshot.capture'), String(fixture.pid));
       }
@@ -77,6 +82,11 @@ try {
     assert.equal(prompts.length, 1);
     const blocks = prompts[0].params.prompt;
     assert.equal(blocks[0].text, pick === 'live' ? '问' : 'what');
+    if (pick === 'live') {
+      assert.equal((await secondary.state()).count, 0);
+      assert.equal(blocks.filter(b => b.type === 'image').length, 2);
+      assert.match(blocks[3].resource.text, /screen-pick:.*\n\nIncrement$/);
+    }
     const selection = blocks[1].resource.text;
     assert.match(selection, /screen-pick:.*\n\nIncrement$/);
     assert.doesNotMatch(selection, /Fixture text|Gesture canvas/);
@@ -94,6 +104,7 @@ try {
   console.log('Native capture passed:', pick || (physical ? 'physical Appshot' : 'Appshot'));
 } finally {
   child?.kill();
+  await secondary?.close();
   await fixture?.close();
   await rm(run, { recursive: true, force: true, maxRetries: 5 });
 }

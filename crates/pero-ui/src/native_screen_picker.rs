@@ -1,5 +1,6 @@
 //! Pick against the exact pixels admitted by Appshot. No live input anchor.
 mod dictation;
+mod pick;
 use crate::{app::Workbench, workspace::ConversationTab};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use gpui_kit::component::WindowExt;
@@ -20,6 +21,8 @@ use pero_contracts::{
     i18n::text,
 };
 use pero_theme::{ActionKind, Chrome, action_button};
+use pick::FrozenWindow;
+pub(super) use pick::ScreenPick;
 use std::{io::Cursor, sync::Arc};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -195,6 +198,7 @@ struct ScreenPicker {
     app_name: String,
     app_icon: Option<Arc<Image>>,
     title: String,
+    pinned: Vec<ScreenPick>,
     selection: ScreenSelection,
     pixels: image::DynamicImage,
     frame: Arc<RenderImage>,
@@ -211,73 +215,29 @@ pub(super) fn open(
     pid: i32,
     shot: ComputerAppshotResponse,
     live: Option<crate::native_live_pick::Selection>,
+    pinned: Vec<ScreenPick>,
     target: Option<String>,
     window: &mut Window,
     cx: &mut App,
 ) {
     let failure = text(&locale, "computer.pick_failed");
-    let ComputerAppshotResponse::Appshot {
-        surface:
-            Some(PickSurface {
-                window: [x, y, w, h],
-                content: [left, top, width, height],
-                regions,
-            }),
+    let Some(FrozenWindow {
+        x,
+        y,
         title,
-        image,
-        ..
-    } = shot
+        selection,
+        pixels,
+    }) = FrozenWindow::decode(shot, live)
     else {
         window.push_notification(Notification::error(failure), cx);
         return;
     };
-    let Some(data) = STANDARD
-        .decode(image.data)
-        .ok()
-        .and_then(|b| image::load_from_memory(&b).ok())
-        .filter(|d| {
-            width > 0
-                && height > 0
-                && left.saturating_add(width) <= d.width()
-                && top.saturating_add(height) <= d.height()
-                && w > 0.
-                && h > 0.
-        })
-    else {
-        window.push_notification(Notification::error(failure), cx);
-        return;
-    };
-    let pixels = data.crop_imm(left, top, width, height);
+    let Rect { w, h, .. } = selection.bounds;
     let mut rgba = pixels.to_rgba8();
     for c in rgba.chunks_exact_mut(4) {
         c.swap(0, 2);
     }
     let frame = Arc::new(RenderImage::new([image::Frame::new(rgba)]));
-    let bounds = Rect { x: 0., y: 0., w, h };
-    let regions = regions
-        .into_iter()
-        .map(|r| (Rect::from(r.rect), r.label))
-        .filter(|(r, _)| bounds.contains(*r) && r.w >= 3. && r.h >= 3. && r.w * r.h < w * h * 0.95)
-        .collect();
-    let mut selection = ScreenSelection {
-        bounds,
-        regions,
-        luma: pixels.to_luma8(),
-        selected: vec![],
-        start: None,
-        hover: None,
-    };
-    if let Some(live) = live {
-        let local = |[a,b,w,h]: [f64;4]| Rect { x:a-x,y:b-y,w,h };
-        let [a,b] = live.hit.point;
-        let r = live.drag.map(local)
-            .or_else(|| selection.candidate(a-x,b-y))
-            .or_else(|| live.hit.rect.map(local))
-            .filter(|r| bounds.contains(*r) && r.w >= 3. && r.h >= 3.);
-        if let Some(r) = r {
-            selection.select(r,false);
-        }
-    }
     let app = objc2_app_kit::NSRunningApplication::runningApplicationWithProcessIdentifier(pid);
     let app_name = app
         .as_ref()
@@ -333,7 +293,9 @@ pub(super) fn open(
                             && std::env::var("PERO_NATIVE_PICK_PROBE").as_deref() == Ok("live")
                         {
                             win.on_next_frame(|_, _| {
-                                unsafe extern "C" { fn pero_probe_composition(); }
+                                unsafe extern "C" {
+                                    fn pero_probe_composition();
+                                }
                                 unsafe { pero_probe_composition() };
                             });
                         }
@@ -355,6 +317,7 @@ pub(super) fn open(
                     original,
                     target,
                     title,
+                    pinned,
                     app_name,
                     app_icon,
                     selection,
@@ -472,7 +435,10 @@ impl ScreenPicker {
         if self.sent.is_some() || self.selection.selected.is_empty() {
             return;
         }
-        if self.input.update(cx, |input,cx| input.marked_text_range(win,cx).is_some()) {
+        if self
+            .input
+            .update(cx, |input, cx| input.marked_text_range(win, cx).is_some())
+        {
             return;
         }
         self.listening = None;
@@ -490,49 +456,21 @@ impl ScreenPicker {
         let images = self.target.is_none()
             || active.is_some_and(|c| c.session_id.is_empty() || c.capabilities.images);
         let mut refs = vec![];
-        for r in &self.selection.selected {
-            let source = format!("screen-pick:{}", uuid::Uuid::new_v4());
-            let body = self.selection.content(*r);
-            if !body.is_empty() {
-                refs.push(ContextReference {
-                    id: format!("{source}:text"),
-                    label: self.title.clone(),
-                    source: source.clone(),
-                    kind: ContextKind::Selection,
-                    content: ContextContent::Text { text: body },
-                });
-            } else if !images {
+        let picks = self
+            .selection
+            .selected
+            .iter()
+            .map(|r| ScreenPick::crop(&self.title, &self.selection, &self.pixels, *r));
+        for item in self.pinned.iter().cloned().map(Some).chain(picks) {
+            let Some(item) = item else {
+                self.error = Some(text(&self.locale, "computer.pick_failed").into());
+                cx.notify();
+                return;
+            };
+            if !item.append(images, &mut refs) {
                 self.error = Some(text(&self.locale, "composer.image_unsupported").into());
                 cx.notify();
                 return;
-            }
-            if images {
-                let (x, y, w, h) = r.pixels(
-                    self.selection.bounds,
-                    self.pixels.width(),
-                    self.pixels.height(),
-                );
-                let mut data = Cursor::new(vec![]);
-                if self
-                    .pixels
-                    .crop_imm(x, y, w, h)
-                    .write_to(&mut data, image::ImageFormat::Png)
-                    .is_err()
-                {
-                    self.error = Some(text(&self.locale, "computer.pick_failed").into());
-                    cx.notify();
-                    return;
-                }
-                refs.push(ContextReference {
-                    id: format!("{source}:image"),
-                    label: self.title.clone(),
-                    source,
-                    kind: ContextKind::Image,
-                    content: ContextContent::Image {
-                        data: STANDARD.encode(data.into_inner()),
-                        mime_type: "image/png".into(),
-                    },
-                });
             }
         }
         if ContextReference::validate_all(&refs).is_err() {
@@ -825,7 +763,11 @@ impl Render for ScreenPicker {
                 let ask = format!("{} · {}", t("computer.pick_ask"), dest);
                 // Keep the source label separate so the selected content stays visible.
                 let listening = self.listening.is_some();
-                let microphone = t(if listening { "computer.stop_dictation" } else { "computer.dictate" });
+                let microphone = t(if listening {
+                    "computer.stop_dictation"
+                } else {
+                    "computer.dictate"
+                });
                 let controls = div()
                     .flex()
                     .items_center()
@@ -852,13 +794,28 @@ impl Render for ScreenPicker {
                     )
                     .child(
                         Button::new("dictate")
-                            .ghost().rounded_full().p_0().size(px(30.))
-                            .bg(if listening { p.error } else { p.surface_pressed })
+                            .ghost()
+                            .rounded_full()
+                            .p_0()
+                            .size(px(30.))
+                            .bg(if listening {
+                                p.error
+                            } else {
+                                p.surface_pressed
+                            })
                             .text_color(if listening { p.surface } else { p.text_muted })
-                            .icon(Icon::default().path(if listening { "icons/square.svg" } else { "icons/mic.svg" }).size(px(16.)))
+                            .icon(
+                                Icon::default()
+                                    .path(if listening {
+                                        "icons/square.svg"
+                                    } else {
+                                        "icons/mic.svg"
+                                    })
+                                    .size(px(16.)),
+                            )
                             .tooltip(microphone)
                             .accessibility_label(microphone)
-                            .on_click(cx.listener(|this, _, w, cx| this.toggle_dictation(w,cx))),
+                            .on_click(cx.listener(|this, _, w, cx| this.toggle_dictation(w, cx))),
                     )
                     .child(
                         Button::new("attach")
@@ -899,6 +856,57 @@ impl Render for ScreenPicker {
                     row.child(div().flex_1().min_w_0().child(t("computer.pick_help")))
                         .child(close),
                 );
+        }
+        if !self.pinned.is_empty() {
+            let mut list = div()
+                .id("also-picked")
+                .absolute()
+                .occlude()
+                .right(px(6.))
+                .top(px(if width >= 550. {
+                    6.
+                } else {
+                    (height - 88.).max(0.)
+                }))
+                .max_h(px(if width >= 550. { height * 0.5 } else { 80. }))
+                .overflow_y_scroll()
+                .bg(p.surface)
+                .rounded_lg()
+                .shadow_md()
+                .p_1()
+                .w(px(172.));
+            for (i, pick) in self.pinned.iter().enumerate() {
+                list = list.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_1()
+                        .text_xs()
+                        .text_color(p.text)
+                        .child(
+                            img(pick.preview.clone())
+                                .size(px(28.))
+                                .object_fit(ObjectFit::Contain),
+                        )
+                        .child(div().flex_1().truncate().child(pick.label.clone()))
+                        .when(self.sent.is_none(), |el| {
+                            el.child(
+                                Button::new(("unpin", i))
+                                    .ghost()
+                                    .p_0()
+                                    .size(px(22.))
+                                    .icon(Icon::default().path("icons/x.svg").size(px(14.)))
+                                    .accessibility_label(t("computer.pick_remove"))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.pinned.remove(i);
+                                        this.error = None;
+                                        cx.notify();
+                                    })),
+                            )
+                        }),
+                );
+            }
+            scene = scene.child(list);
         }
         scene.child(card)
     }
