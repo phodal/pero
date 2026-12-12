@@ -1,6 +1,6 @@
 //! Saved autonomous research plans. Start uses the Host Agent run for this plan.
 use super::super::model::{
-    agent_cancel_operation, agent_open_operation, agent_retry_operation, agent_start_operation, parse_agent_run, parse_agent_scope, parse_launch, parse_pero_harness, acquisition_key, parse_program, parse_programs, plan_expired, program_create_request, stop_key, program_launch_request, program_list_request, program_read_request, program_stop_request, run_active, run_status_key, AgentRunView, PlanBudget, PlanSource, ProgramDetail, ProgramSummary,
+    agent_cancel_operation, agent_open_operation, agent_retry_operation, agent_start_operation, parse_agent_run, parse_agent_scope, parse_launch, parse_pero_harness, acquisition_key, parse_program, parse_programs, plan_expired, program_create_request, program_opens_on_report, stop_key, program_launch_request, program_list_request, program_read_request, program_stop_request, run_active, run_status_key, AgentRunView, PlanBudget, PlanSource, ProgramDetail, ProgramSummary,
 };
 use super::PaperWorkspace;
 use gpui_kit::{component::{input::{InputState, Textarea, TextareaState}, *}, prelude::*, *};
@@ -737,6 +737,15 @@ impl PaperWorkspace {
         let rounds = self.program_rounds(&detail, cx);
         let candidate_pages = self.candidate_pages(&detail, cx);
         let jobs = self.program_jobs(&detail, cx);
+        let report_first = program_opens_on_report(&detail, self.programs.run_id.is_some());
+        let gaps = (!detail.gaps.is_empty()).then(|| detail.gaps.join("\n"));
+        let stop = (!detail.stop_reason.is_empty()).then(|| self.stop_label(&detail.stop_reason));
+        let acquisition = (!detail.acquisition.is_empty()).then(|| acquisition_key(&detail.acquisition).map(|key| self.t(key).to_string()).unwrap_or_else(|| detail.acquisition.clone()));
+        let scope = (!detail.scope.is_empty()).then(|| detail.scope.clone());
+        let inclusion = (!detail.inclusion.is_empty()).then(|| detail.inclusion.clone());
+        let exclusion = (!detail.exclusion.is_empty()).then(|| detail.exclusion.clone());
+        let limits_key = if detail.rounds > 0 || !detail.stop_reason.is_empty() { "paper.program.progress" } else { "paper.program.limits" };
+        let allowance = self.allowance_text(&detail);
         let chrome = Chrome::from_app(cx);
         div()
             .flex()
@@ -750,51 +759,12 @@ impl PaperWorkspace {
             .when_some(error, |el, error| el.child(div().whitespace_normal().child(error)))
             .when_some(start, |el, start| el.child(start))
             .when(detail.rounds > 0 || !detail.committed.is_empty(), |el| el.child(div().whitespace_normal().child(format!("{} {}", self.t("paper.program.review"), self.t("paper.program.review_note")))))
-            .child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.program.reports").to_string()))
-            .child(rounds)
-            .when_some(pages, |el, pages| el.child(pages))
-            .when(!detail.gaps.is_empty(), |el| el.child(self.program_block(self.t("paper.program.gaps"), detail.gaps.join("\n"), chrome)))
-            .when_some(studies, |el, studies| el.child(studies))
-            .when_some(jobs, |el, jobs| el.child(jobs))
-            .child(if detail.candidates.is_empty() {
-                empty_state(self.t("paper.program.no_candidates"), Some(self.t("paper.program.no_candidates_hint").into()), chrome).into_any_element()
-            } else {
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(chrome.geo(SPACE_8))
-                    .child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.program.candidates").to_string()))
-                    .children(detail.candidates.iter().enumerate().map(|(index, candidate)| {
-                        let decision = self.t(match candidate.decision.as_str() {
-                            "include" => "paper.program.decision.include",
-                            "exclude" => "paper.program.decision.exclude",
-                            _ => "paper.program.decision.pending",
-                        });
-                        let mut line = format!("{decision}");
-                        if !candidate.reason.is_empty() {
-                            line.push(' ');
-                            line.push_str(&candidate.reason);
-                        }
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(chrome.geo(SPACE_8))
-                            .child(div().whitespace_normal().text_size(chrome.text(TYPE_BODY)).child(candidate.title.clone()))
-                            .child(div().text_color(chrome.palette.text_muted).whitespace_normal().child(line))
-                            .when(!candidate.blocker.is_empty(), |row| row.child(feedback(("paper-program-blocker", index), candidate.blocker.clone(), "", pero_theme::FeedbackKind::Warning, chrome)))
-                            .into_any_element()
-                    }))
-                    .into_any_element()
+            .children({
+                let report = div().flex().flex_col().gap(chrome.geo(SPACE_12)).child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.program.reports").to_string())).child(rounds).when_some(pages, |el, pages| el.child(pages)).when_some(gaps, |el, gaps| el.child(self.program_block(self.t("paper.program.gaps"), gaps, chrome))).when_some(studies, |el, studies| el.child(studies)).when_some(jobs, |el, jobs| el.child(jobs)).into_any_element();
+                let candidates = div().flex().flex_col().gap(chrome.geo(SPACE_12)).child(self.program_candidate_section(&detail, chrome)).when_some(candidate_pages, |el, pages| el.child(pages)).into_any_element();
+                let plan = div().flex().flex_col().gap(chrome.geo(SPACE_12)).child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.program.plan").to_string())).child(self.program_block(self.t(limits_key), allowance, chrome)).when_some(stop, |el, stop| el.child(div().text_size(chrome.text(TYPE_BODY)).child(stop))).when_some(acquisition, |el, acquisition| el.child(self.program_block(self.t("paper.program.acquisition"), acquisition, chrome))).when_some(seeds, |el, seeds| el.child(seeds)).when_some(scope, |el, scope| el.child(self.program_block(self.t("paper.program.scope"), scope, chrome))).when_some(inclusion, |el, inclusion| el.child(self.program_block(self.t("paper.program.include"), inclusion, chrome))).when_some(exclusion, |el, exclusion| el.child(self.program_block(self.t("paper.program.exclude"), exclusion, chrome))).into_any_element();
+                if report_first { vec![report, candidates, plan] } else { vec![plan, candidates, report] }
             })
-            .when_some(candidate_pages, |el, pages| el.child(pages))
-            .child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.program.plan").to_string()))
-            .child(self.program_block(self.t(if detail.rounds > 0 || !detail.stop_reason.is_empty() { "paper.program.progress" } else { "paper.program.limits" }), self.allowance_text(&detail), chrome))
-            .when(!detail.stop_reason.is_empty(), |el| el.child(div().text_size(chrome.text(TYPE_BODY)).child(self.stop_label(&detail.stop_reason))))
-            .when(!detail.acquisition.is_empty(), |el| el.child(self.program_block(self.t("paper.program.acquisition"), acquisition_key(&detail.acquisition).map(|key| self.t(key).to_string()).unwrap_or_else(|| detail.acquisition.clone()), chrome)))
-            .when_some(seeds, |el, seeds| el.child(seeds))
-            .when(!detail.scope.is_empty(), |el| el.child(self.program_block(self.t("paper.program.scope"), detail.scope, chrome)))
-            .when(!detail.inclusion.is_empty(), |el| el.child(self.program_block(self.t("paper.program.include"), detail.inclusion, chrome)))
-            .when(!detail.exclusion.is_empty(), |el| el.child(self.program_block(self.t("paper.program.exclude"), detail.exclusion, chrome)))
             .into_any_element()
     }
 

@@ -4851,6 +4851,10 @@ pub(crate) fn recorded_execution(detail: &ProgramDetail) -> bool {
     detail.model_requests_used.is_some()
 }
 
+pub(crate) fn program_opens_on_report(detail: &ProgramDetail, run_open: bool) -> bool {
+    run_open || detail.rounds > 0 || !detail.committed.is_empty() || !detail.studies.is_empty() || recorded_execution(detail)
+}
+
 fn runtime_status(value: &Value) -> Option<String> {
     let status = value.get("runtime").filter(|item| !item.is_null())?.get("status").and_then(Value::as_str)?;
     run_status_key(status).map(|_| status.to_string())
@@ -6211,11 +6215,18 @@ mod tests {
         assert_eq!(detail.rounds, 1);
         assert_eq!(detail.round_limit, 3);
         assert!(!recorded_execution(&detail));
+        assert!(program_opens_on_report(&detail, false));
+        let fresh = parse_program(json!({"id": id, "protocol": {"question": "Which conditions matter?"}}).to_string().as_bytes()).unwrap();
+        assert!(!program_opens_on_report(&fresh, false));
+        assert!(program_opens_on_report(&fresh, true));
+        let studied = parse_program(json!({"id": id, "protocol": {"question": "Which conditions matter?"}, "studies": [{"id": id, "question": "Batch"}]}).to_string().as_bytes()).unwrap();
+        assert!(program_opens_on_report(&studied, false));
         let spent = parse_program(json!({"id": id, "protocol": {"question": "Which conditions matter?", "limits": {"rounds": 3, "searches": 8, "candidates": 24, "reads": 24, "downloads": 6, "downloadBytes": 62914560, "modelRequests": 40, "appCalls": 80}, "noProgressLimit": 4}, "usage": {"rounds": 1, "searches": 2, "candidates": 5, "reads": 5, "downloads": 1, "downloadBytes": 1048576}, "runtime": {"modelRequestsUsed": 7, "appCallsUsed": 3}, "rounds": [{"number": 1, "question": "First pass", "newEvidence": 2}]}).to_string().as_bytes()).unwrap();
         assert!(recorded_execution(&spent));
         assert!(spent.runtime_status.is_none());
         let recorded = parse_program(json!({"id": id, "protocol": {"question": "Which conditions matter?"}, "runtime": {"status": "completed", "modelRequestsUsed": 1}}).to_string().as_bytes()).unwrap();
         assert_eq!(recorded.runtime_status.as_deref(), Some("completed"));
+        assert!(program_opens_on_report(&recorded, false));
         assert_eq!(run_status_key("completed"), Some("paper.program.run.completed"));
         assert!(parse_program(json!({"id": id, "protocol": {"question": "Which conditions matter?"}, "runtime": {"status": "other"}}).to_string().as_bytes()).unwrap().runtime_status.is_none());
         assert_eq!(spent.model_requests_used, Some(7));

@@ -1,6 +1,6 @@
 //! A saved plan lists every execution allowance, and folds the search jobs recorded with it.
 use gpui::{prelude::*, *};
-use pero_theme::{action_button, feedback, feedback_actions, ActionKind, Chrome, SPACE_8};
+use pero_theme::{action_button, empty_state, feedback, feedback_actions, ActionKind, Chrome, SPACE_8, TYPE_BODY, TYPE_HEADING};
 
 use super::super::model::{agent_cancel_operation, agent_lookup_operation, agent_status_operation, parse_agent_lookup, parse_agent_run, parse_program, plan_allowance, plan_amount, program_read_request, program_watch_wait, recorded_execution, run_active, run_status_key, stopped_run_should_end, AgentRunView, PlanCount, ProgramDetail};
 use super::PaperWorkspace;
@@ -314,6 +314,38 @@ impl PaperWorkspace {
             item.stop_reason = detail.stop_reason.clone();
         }
         self.programs.open = Some(detail);
+    }
+
+    pub(super) fn program_candidate_section(&self, detail: &ProgramDetail, chrome: Chrome) -> AnyElement {
+        if detail.candidates.is_empty() {
+            return empty_state(self.t("paper.program.no_candidates"), Some(self.t("paper.program.no_candidates_hint").into()), chrome).into_any_element();
+        }
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.program.candidates").to_string()))
+            .children(detail.candidates.iter().enumerate().map(|(index, candidate)| {
+                let decision = self.t(match candidate.decision.as_str() {
+                    "include" => "paper.program.decision.include",
+                    "exclude" => "paper.program.decision.exclude",
+                    _ => "paper.program.decision.pending",
+                });
+                let mut line = format!("{decision}");
+                if !candidate.reason.is_empty() {
+                    line.push(' ');
+                    line.push_str(&candidate.reason);
+                }
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(chrome.geo(SPACE_8))
+                    .child(div().whitespace_normal().text_size(chrome.text(TYPE_BODY)).child(candidate.title.clone()))
+                    .child(div().text_color(chrome.palette.text_muted).whitespace_normal().child(line))
+                    .when(!candidate.blocker.is_empty(), |row| row.child(feedback(("paper-program-blocker", index), candidate.blocker.clone(), "", pero_theme::FeedbackKind::Warning, chrome)))
+                    .into_any_element()
+            }))
+            .into_any_element()
     }
 
     pub(super) fn program_open_error(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
