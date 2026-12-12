@@ -41,8 +41,8 @@ pub(super) struct ProgramDesk {
     pub confirming_stop: bool,
     pub opening_claim: bool,
     pub claim_ticket: u64,
-    question: Entity<TextareaState>,
-    scope: Entity<TextareaState>,
+    pub(super) question: Entity<TextareaState>,
+    pub(super) scope: Entity<TextareaState>,
     inclusion: Entity<TextareaState>,
     exclusion: Entity<TextareaState>,
 }

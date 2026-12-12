@@ -1874,6 +1874,8 @@
   "paper.program.public_html": "Also fixed-version official HTML",
   "paper.program.public_pdf": "Saved sources and public PDFs",
   "paper.program.question": "Research question",
+  "paper.program.question_example": "For example: which experimental conditions affect this conclusion, and does the evidence agree?",
+  "paper.program.scope_example": "Define the subjects, conditions, period or methods.",
   "paper.program.required": "Add a question, scope, include and exclude rules, and 1–5 starting papers",
   "paper.program.save": "Save and review plan",
   "paper.program.save_note": "Saving does not start an Agent. Review the plan before starting.",
