@@ -3841,7 +3841,7 @@ pub(crate) fn comparison(library: &[PaperRecord], ids: &[String]) -> Comparison 
     Comparison { rows, searchable, text_ready, pdf_ready }
 }
 
-fn is_identity(id: &str) -> bool {
+pub(crate) fn is_identity(id: &str) -> bool {
     id.len() == 64 && id.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 

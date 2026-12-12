@@ -1,5 +1,6 @@
 //! Saved HTML article outline and bounded block text.
-use super::super::model::{html_document_path, html_image_path, html_images_path, html_list_request, html_outline_request, html_read_request, parse_html_article, parse_html_block, parse_html_image, parse_html_images, parse_html_outline, parse_html_revisions, reading_question, CompareDraft, HtmlArticleBlock, HtmlBlock, HtmlHeading, HtmlImage, HtmlImageMime};
+use super::super::html_prepare::{html_prepare_request, parse_html_overview, parse_prepared_document, HtmlSource};
+use super::super::model::{html_document_path, html_image_path, html_images_path, html_list_request, html_outline_request, html_read_request, parse_html_article, parse_html_block, parse_html_image, parse_html_images, parse_html_outline, reading_question, CompareDraft, HtmlArticleBlock, HtmlBlock, HtmlHeading, HtmlImage, HtmlImageMime};
 use super::PaperWorkspace;
 use gpui_kit::{component::Disableable, prelude::*, *};
 use pero_theme::{Chrome, SPACE_8, TYPE_BODY, TYPE_HEADING, action_button, feedback, list_row};
@@ -20,17 +21,20 @@ pub(super) struct HtmlDesk {
     article: Vec<HtmlArticleBlock>,
     article_truncated: bool,
     article_busy: bool,
+    sources: Vec<HtmlSource>,
+    withheld: bool,
+    preparing: bool,
 }
 
 impl HtmlDesk {
     pub(super) fn empty() -> Self {
-        Self { paper_id: String::new(), generation: 0, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: false, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false }
+        Self { paper_id: String::new(), generation: 0, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: false, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false, sources: Vec::new(), withheld: false, preparing: false }
     }
 }
 
 impl PaperWorkspace {
     pub(super) fn load_html(&mut self, paper_id: String, generation: u64, cx: &mut Context<Self>) {
-        self.html = HtmlDesk { paper_id: paper_id.clone(), generation, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: true, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false };
+        self.html = HtmlDesk { paper_id: paper_id.clone(), generation, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: true, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false, sources: Vec::new(), withheld: false, preparing: false };
         let Some(body) = html_list_request(&paper_id) else {
             self.html.busy = false;
             return;
@@ -39,17 +43,19 @@ impl PaperWorkspace {
         cx.spawn(async move |this, cx| {
             let loaded = cx.background_executor().spawn(async move {
                 let bytes = apps.app_api("paper-agent", "POST", "/api/paper-document", body).map_err(|error| error.to_string())?;
-                parse_html_revisions(&bytes)
+                parse_html_overview(&bytes)
             }).await;
             let _ = this.update(cx, |this, cx| {
                 if this.html.generation != generation || this.html.paper_id != paper_id { return; }
                 match loaded {
-                    Ok(revisions) => {
+                    Ok(overview) => {
                         this.html.busy = false;
                         this.html.error = None;
-                        if let Some(revision) = revisions.into_iter().next() {
-                            let document_id = revision.id;
-                            this.load_html_outline(document_id, 0, cx);
+                        if let Some(revision) = overview.revisions.into_iter().next() {
+                            this.load_html_outline(revision.id, 0, cx);
+                        } else {
+                            this.html.sources = overview.sources;
+                            this.html.withheld = overview.withheld;
                         }
                     }
                     Err(error) => {
@@ -205,7 +211,7 @@ impl PaperWorkspace {
     }
 
     pub(super) fn html_panel(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if self.html.document_id.is_empty() && self.html.headings.is_empty() && self.html.error.is_none() && !self.html.busy {
+        if self.html.document_id.is_empty() && self.html.headings.is_empty() && self.html.error.is_none() && !self.html.busy && self.html.sources.is_empty() && !self.html.withheld && !self.html.preparing {
             return None;
         }
         let headings = self.html.headings.clone();
@@ -216,6 +222,7 @@ impl PaperWorkspace {
         let document_id = self.html.document_id.clone();
         let rows: Vec<AnyElement> = headings.iter().enumerate().map(|(index, heading)| self.html_heading(index, heading, busy, cx)).collect();
         let block_view = block.as_ref().map(|block| self.html_block(block, busy, cx));
+        let prepares: Vec<AnyElement> = document_id.is_empty().then(|| self.html.sources.clone()).into_iter().flatten().enumerate().map(|(index, source)| self.html_prepare_button(index, &source, busy, cx)).collect();
         let chrome = Chrome::from_app(cx);
         Some(div()
             .flex()
@@ -227,7 +234,10 @@ impl PaperWorkspace {
             .children(self.html.images.iter().enumerate().filter(|(_, (_, url, _, _))| url.is_empty() || !self.html.article.iter().any(|block| block.image_urls.iter().any(|saved| saved == url))).map(|(index, (_, _, bytes, mime))| {
                 img(std::sync::Arc::new(gpui_kit::Image::from_bytes(image_format(*mime), bytes.clone()))).id(("paper-html-image", index)).max_w_full().max_h(px(220.)).object_fit(gpui_kit::ObjectFit::Contain)
             }))
-            .when(busy && headings.is_empty(), |el| el.child(self.t("paper.html.loading")))
+            .when(self.html.withheld && document_id.is_empty(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.html.unauthorized"))))
+            .children(prepares)
+            .when(self.html.preparing, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.html.preparing"))))
+            .when(busy && headings.is_empty() && self.html.sources.is_empty(), |el| el.child(self.t("paper.html.loading")))
             .when_some(error, |el, error| el.child(feedback("paper-html-error", self.t("paper.load_failed"), error, pero_theme::FeedbackKind::Error, chrome)))
             .when(self.html.article_truncated, |el| {
                 let skip = self.html.article.len();
@@ -250,6 +260,51 @@ impl PaperWorkspace {
             })
             .when_some(block_view, |el, block| el.child(block))
             .into_any_element())
+    }
+
+    fn html_prepare_button(&self, index: usize, source: &HtmlSource, busy: bool, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let bundle_id = source.bundle_id.clone();
+        let resource_id = source.resource_id.clone();
+        let label = if source.revision.is_empty() { self.t("paper.html.prepare").to_string() } else { format!("{} · {}", self.t("paper.html.prepare"), source.revision) };
+        action_button(("paper-html-prepare", index), label, pero_theme::ActionKind::Ghost, chrome, cx)
+            .disabled(busy || self.html.preparing)
+            .on_click(cx.listener(move |this, _, _, cx| this.prepare_html(bundle_id.clone(), resource_id.clone(), cx)))
+            .into_any_element()
+    }
+
+    fn prepare_html(&mut self, bundle_id: String, resource_id: String, cx: &mut Context<Self>) {
+        if self.html.preparing || self.html.busy {
+            return;
+        }
+        let paper_id = self.html.paper_id.clone();
+        let Some(body) = html_prepare_request(&paper_id, &bundle_id, &resource_id) else { return };
+        let generation = self.html.generation;
+        self.html.preparing = true;
+        self.html.error = None;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "POST", "/api/paper-document", body).map_err(|error| error.to_string())?;
+                parse_prepared_document(&bytes)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.html.generation != generation || this.html.paper_id != paper_id { return; }
+                this.html.preparing = false;
+                match loaded {
+                    Ok(document_id) => {
+                        this.html.sources.clear();
+                        this.html.withheld = false;
+                        this.load_html_outline(document_id, 0, cx);
+                    }
+                    Err(error) => {
+                        this.html.error = Some(error);
+                        cx.notify();
+                    }
+                }
+            });
+        }).detach();
+        cx.notify();
     }
 
     fn html_heading(&self, index: usize, heading: &HtmlHeading, busy: bool, cx: &mut Context<Self>) -> AnyElement {

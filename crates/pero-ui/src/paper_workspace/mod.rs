@@ -1,6 +1,7 @@
 //! GPUI Paper workspace. The Python backend still owns saved papers, studies,
 //! and reports. This module owns the shelf and the library projection the
 //! native panel renders.
+mod html_prepare;
 mod matrix_correction;
 mod numeric_entry;
 mod matrix_grid;
