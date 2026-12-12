@@ -183,6 +183,8 @@ pub(crate) struct PcgymItem {
     pub timeout: u32,
     pub seed: u32,
     pub attempts: Vec<PcgymAttempt>,
+    pub request_id: String,
+    pub request_status: String,
     pub unresolved: bool,
 }
 
@@ -259,9 +261,7 @@ fn pcgym_item(value: &Value) -> Option<PcgymItem> {
     let comparison = comparison_value.map(comparison_label).unwrap_or_default();
     let spec = value.get("spec");
     let attempts = value.get("attempts").and_then(Value::as_array).map(|attempts| attempts.iter().filter_map(pcgym_attempt).take(12).collect()).unwrap_or_default();
-    let unresolved = value.get("requests").and_then(Value::as_array).is_some_and(|requests| {
-        requests.iter().any(|request| request.get("status").and_then(Value::as_str).is_some_and(|status| !matches!(status, "completed" | "failed" | "cancelled" | "denied" | "blocked" | "not_started")))
-    });
+    let (request_id, request_status, unresolved) = open_request(value);
     Some(PcgymItem {
         id: id.to_string(),
         spec_id: spec_id.to_string(),
@@ -275,8 +275,78 @@ fn pcgym_item(value: &Value) -> Option<PcgymItem> {
         timeout: number(spec.and_then(|spec| spec.get("timeout_seconds"))),
         seed: number(spec.and_then(|spec| spec.get("seed"))),
         attempts,
+        request_id,
+        request_status,
         unresolved,
     })
+}
+
+pub(crate) fn pcgym_request_id(value: &str) -> bool {
+    (1..=128).contains(&value.len()) && value.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+}
+
+pub(crate) fn pcgym_terminal(status: &str) -> bool {
+    matches!(status, "completed" | "failed" | "cancelled" | "denied" | "blocked" | "not_started")
+}
+
+pub(crate) fn pcgym_active(status: &str) -> bool {
+    matches!(status, "starting" | "running")
+}
+
+/// A missing or unrecognized status stays uncertain. An active or terminal status does not.
+pub(crate) fn pcgym_uncertain(status: &str, state: &str) -> bool {
+    let token = if status.is_empty() { state } else { status };
+    !pcgym_terminal(token) && !pcgym_active(status)
+}
+
+/// The approval ticket never enters the value returned to the panel.
+pub(crate) fn pcgym_public(value: &Value) -> Value {
+    let mut public = serde_json::Map::new();
+    for key in ["state", "status", "itemId", "specId", "requestId", "attemptId", "paperVerdict", "reason"] {
+        if let Some(text) = value.get(key).and_then(Value::as_str) {
+            public.insert(key.to_string(), Value::String(text.chars().take(500).collect()));
+        }
+    }
+    Value::Object(public)
+}
+
+pub(crate) struct PcgymConfirm {
+    pub ticket: String,
+    pub binding: String,
+    pub summary: String,
+}
+
+pub(crate) fn pcgym_confirm(value: &Value) -> Result<Option<PcgymConfirm>, &'static str> {
+    if value.get("state").and_then(Value::as_str) != Some("requires-approval") {
+        return Ok(None);
+    }
+    let ticket = value.get("ticket").and_then(Value::as_str).filter(|ticket| is_research_id(ticket)).ok_or("Invalid Host reproduction approval")?;
+    let binding = value.get("bindingDigest").and_then(Value::as_str).filter(|digest| is_research_id(digest)).ok_or("Invalid Host reproduction approval")?;
+    let summary = value.get("summary").and_then(Value::as_str).filter(|summary| !summary.is_empty() && summary.chars().count() <= 12_000).ok_or("Invalid Host reproduction approval")?;
+    Ok(Some(PcgymConfirm { ticket: ticket.to_string(), binding: binding.to_string(), summary: summary.to_string() }))
+}
+
+fn open_request(value: &Value) -> (String, String, bool) {
+    let Some(requests) = value.get("requests").and_then(Value::as_array) else {
+        return (String::new(), String::new(), false);
+    };
+    let mut request_id = String::new();
+    let mut request_status = String::new();
+    let mut unresolved = false;
+    for request in requests {
+        let status = request.get("status").and_then(Value::as_str).unwrap_or("");
+        if pcgym_terminal(status) {
+            continue;
+        }
+        unresolved = true;
+        if request_status.is_empty() {
+            request_status = status.chars().take(40).collect();
+            if let Some(id) = request.get("request_id").and_then(Value::as_str).filter(|id| pcgym_request_id(id)) {
+                request_id = id.to_string();
+            }
+        }
+    }
+    (request_id, request_status, unresolved)
 }
 
 fn pcgym_attempt(value: &Value) -> Option<PcgymAttempt> {
@@ -402,11 +472,26 @@ mod tests {
                 "item": {"id": digest, "spec_id": digest, "policy": "base", "comparison": {"mode": "absolute", "tolerance": 0.00005}},
                 "spec": {"profile": "smoke", "steps": 128, "episodes": 2, "samples": 60, "timeout_seconds": 600, "seed": 0},
                 "attempts": [{"attempt_id": attempt, "status": "completed", "origin": "synthetic-fixture"}],
-                "requests": [{"status": "running"}]
+                "requests": [{"request_id": "fixture-request", "status": "running"}]
             }]
         }).to_string().as_bytes()).unwrap();
         assert!(!evidence.execution_available);
         assert!(evidence.items[0].unresolved);
+        assert_eq!(evidence.items[0].request_id, "fixture-request");
+        assert_eq!(evidence.items[0].request_status, "running");
+        let ticket = "a".repeat(64);
+        let binding = "b".repeat(64);
+        let confirm = pcgym_confirm(&json!({"state":"requires-approval","ticket":ticket,"bindingDigest":binding,"summary":"fixed fixture","secret":"hidden"})).unwrap().unwrap();
+        assert_eq!(confirm.summary, "fixed fixture");
+        assert_eq!(confirm.ticket, ticket);
+        let public = pcgym_public(&json!({"state":"allowed","status":"starting","ticket":ticket,"attemptId":attempt,"paperVerdict":"INCONCLUSIVE"}));
+        assert_eq!(public["status"], "starting");
+        assert!(!public.to_string().contains(&ticket));
+        assert!(pcgym_confirm(&json!({"state":"requires-approval","ticket":"short","bindingDigest":binding,"summary":"fixed fixture"})).is_err());
+        assert!(pcgym_confirm(&json!({"state":"allowed","status":"starting"})).unwrap().is_none());
+        assert!(!pcgym_uncertain("starting", "allowed"));
+        assert!(pcgym_uncertain("", "allowed"));
+        assert!(!pcgym_uncertain("denied", "allowed"));
         assert!(evidence.items[0].attempts[0].fixture);
         assert!(evidence.items[0].attempts[0].terminal());
         let result = parse_pcgym_result(json!({

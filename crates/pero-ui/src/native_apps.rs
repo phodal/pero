@@ -291,6 +291,9 @@ impl NativeApps {
     pub(super) fn publish(&self, event: HostEvent) {
         let _ = self.events.send_blocking(event);
     }
+    pub(crate) fn publish_result(&self, event: HostEvent) -> Result<(), String> {
+        self.events.send_blocking(event).map_err(|error| error.to_string())
+    }
     pub(super) fn shell_request(&self, data: Value) -> anyhow::Result<Value> {
         let id = format!("native-surface-{}", self.next.fetch_add(1, Ordering::Relaxed));
         let (sender, receiver) = mpsc::channel();

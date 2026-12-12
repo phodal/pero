@@ -630,6 +630,7 @@ pub fn run() -> anyhow::Result<()> {
             window.on_window_should_close(cx,move|window,cx| {
                 // Dismiss before workspace preflight can open its save dialog.
                 crate::native_docling_dialog::cancel(window, cx);
+                crate::native_reproduction_dialog::cancel(window, cx);
                 close_view.update(cx,|view,cx| {
                     view.request_workspace_window_close(window,cx);
                     false
@@ -656,6 +657,15 @@ pub fn run() -> anyhow::Result<()> {
                         }
                     } else {
                         apps().cancel_docling_confirmation();
+                    }
+                    continue;
+                }
+                if event.kind == "native_reproduction_confirmation" {
+                    if let Ok(prompt) = serde_json::from_value::<crate::paper_workspace::pcgym_run::ReproductionPrompt>(event.data) {
+                        let id = prompt.id;
+                        if window.update(cx, |_, window, cx| crate::native_reproduction_dialog::show(prompt, window, cx)).is_err() {
+                            crate::paper_workspace::pcgym_run::shared().answer(id, false);
+                        }
                     }
                     continue;
                 }

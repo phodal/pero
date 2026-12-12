@@ -1,6 +1,6 @@
-//! Inspect and freeze a PC-Gym Table 6 item. Host approval still starts a run.
+//! Inspect, freeze, and approve one PC-Gym Table 6 run. The host keeps the ticket.
 use super::super::fisher::accept_fisher_archive;
-use super::super::pcgym::{parse_pcgym_evidence, parse_pcgym_logs, parse_pcgym_result, pcgym_archive_name, pcgym_archive_request, pcgym_compare_request, pcgym_evidence_request, pcgym_logs_request, pcgym_policy, pcgym_prepare_request, pcgym_seed, PcgymEvidence, PcgymPolicy, PcgymProfile, PcgymRange, PcgymResult};
+use super::super::pcgym::{parse_pcgym_evidence, parse_pcgym_logs, parse_pcgym_result, pcgym_archive_name, pcgym_archive_request, pcgym_compare_request, pcgym_evidence_request, pcgym_logs_request, pcgym_policy, pcgym_prepare_request, pcgym_seed, pcgym_uncertain, PcgymEvidence, PcgymPolicy, PcgymProfile, PcgymRange, PcgymResult};
 use super::PaperWorkspace;
 use gpui_kit::{component::{input::InputState, *}, prelude::*, *};
 use pero_theme::{ActionKind, Chrome, SPACE_8, TYPE_CAPTION, action_button, feedback, list_row, list_surface, segmented_option, segmented_track};
@@ -18,6 +18,12 @@ pub(super) struct PcgymDesk {
     pub log: Option<String>,
     pub log_truncated: bool,
     pub saved: Option<String>,
+    pub launch_item: Option<String>,
+    pub launch_spec: Option<String>,
+    pub launch_request: Option<String>,
+    pub launch_status: String,
+    pub launch_state: String,
+    pub uncertain: bool,
     pub profile: PcgymProfile,
     pub range: PcgymRange,
     pub seed: Entity<InputState>,
@@ -46,6 +52,12 @@ impl PcgymDesk {
             log: None,
             log_truncated: false,
             saved: None,
+            launch_item: None,
+            launch_spec: None,
+            launch_request: None,
+            launch_status: String::new(),
+            launch_state: String::new(),
+            uncertain: false,
             profile: PcgymProfile::Smoke,
             range: PcgymRange::Absolute,
             seed,
@@ -70,6 +82,7 @@ impl PaperWorkspace {
         self.pcgym.log = None;
         self.pcgym.log_truncated = false;
         self.pcgym.saved = None;
+        self.clear_pcgym_launch();
         self.pcgym.profile = PcgymProfile::Smoke;
         self.pcgym.range = PcgymRange::Absolute;
     }
@@ -81,6 +94,7 @@ impl PaperWorkspace {
             return;
         }
         let Some(policy) = pcgym_policy(&quote) else { return };
+        self.clear_pcgym_launch();
         self.pcgym.annotation = Some(annotation_id.clone());
         self.pcgym.policy = Some(policy);
         self.pcgym.evidence = None;
@@ -211,6 +225,99 @@ impl PaperWorkspace {
         cx.notify();
     }
 
+    fn clear_pcgym_launch(&mut self) {
+        self.pcgym.launch_item = None;
+        self.pcgym.launch_spec = None;
+        self.pcgym.launch_request = None;
+        self.pcgym.launch_status.clear();
+        self.pcgym.launch_state.clear();
+        self.pcgym.uncertain = false;
+    }
+
+    fn run_pcgym(&mut self, item_id: String, spec_id: String, cx: &mut Context<Self>) {
+        if self.pcgym.busy || self.pcgym.uncertain || self.pcgym.evidence.as_ref().is_none_or(|evidence| !evidence.execution_available || evidence.items.iter().any(|item| item.unresolved)) {
+            return;
+        }
+        let request_id = uuid::Uuid::new_v4().to_string();
+        self.pcgym.launch_item = Some(item_id.clone());
+        self.pcgym.launch_spec = Some(spec_id.clone());
+        self.pcgym.launch_request = Some(request_id.clone());
+        self.pcgym.launch_status.clear();
+        self.pcgym.launch_state.clear();
+        self.pcgym.uncertain = true;
+        self.pcgym.attempt = None;
+        self.pcgym.result = None;
+        self.pcgym.log = None;
+        self.pcgym.log_attempt = None;
+        self.pcgym.error = None;
+        self.pcgym.busy = true;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let host = apps.clone();
+                let prompt = apps.clone();
+                super::super::pcgym_run::shared().approve(&item_id, &spec_id, &request_id, move |body| host.request("reproduction", serde_json::json!({"name": "paper-agent", "request": body})).map_err(|error| error.to_string()), move |confirmation| {
+                    let mut event = pero_contracts::HostEvent::new("native_reproduction_confirmation", None, String::new());
+                    event.data = serde_json::to_value(confirmation).map_err(|error| error.to_string())?;
+                    prompt.publish_result(event)
+                })
+            }).await;
+            let _ = this.update(cx, |this, cx| this.finish_pcgym_launch(loaded, cx));
+        }).detach();
+        cx.notify();
+    }
+
+    fn cancel_pcgym(&mut self, item_id: String, spec_id: String, request_id: String, cx: &mut Context<Self>) {
+        if request_id.is_empty() {
+            return;
+        }
+        self.pcgym.busy = true;
+        self.pcgym.error = None;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                super::super::pcgym_run::shared().cancel(&item_id, &spec_id, &request_id, move |body| apps.request("reproduction", serde_json::json!({"name": "paper-agent", "request": body})).map_err(|error| error.to_string()))
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                if loaded.as_ref().ok().and_then(|value| value.get("state")).and_then(|state| state.as_str()) == Some("cancelling") {
+                    cx.notify();
+                    return;
+                }
+                this.finish_pcgym_launch(loaded, cx);
+            });
+        }).detach();
+        cx.notify();
+    }
+
+    fn finish_pcgym_launch(&mut self, loaded: Result<serde_json::Value, String>, cx: &mut Context<Self>) {
+        self.pcgym.busy = false;
+        match loaded {
+            Ok(value) => {
+                let status = value.get("status").and_then(|status| status.as_str()).unwrap_or("");
+                let state = value.get("state").and_then(|state| state.as_str()).unwrap_or("");
+                self.pcgym.launch_status = status.to_string();
+                self.pcgym.launch_state = state.to_string();
+                self.pcgym.uncertain = pcgym_uncertain(status, state);
+                if let Some(attempt) = value.get("attemptId").and_then(|attempt| attempt.as_str()).filter(|attempt| !attempt.is_empty()) {
+                    self.pcgym.attempt = Some(attempt.to_string());
+                    self.pcgym.result = None;
+                    self.pcgym.log = None;
+                }
+                self.pcgym.error = None;
+                if let Some(annotation) = self.pcgym.annotation.clone() {
+                    self.load_pcgym(annotation, cx);
+                } else {
+                    cx.notify();
+                }
+            }
+            Err(error) => {
+                self.pcgym.uncertain = true;
+                self.pcgym.error = Some(pcgym_failure(error));
+                cx.notify();
+            }
+        }
+    }
+
     pub(super) fn pcgym_panel(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if self.pcgym.annotation.is_none() {
             return None;
@@ -298,6 +405,7 @@ impl PaperWorkspace {
                         this.pcgym.attempt = None;
                         this.pcgym.result = None;
                         this.pcgym.log = None;
+                        this.clear_pcgym_launch();
                         cx.notify();
                     }))
                     .into_any_element(),
@@ -348,10 +456,32 @@ impl PaperWorkspace {
         let truncated = self.pcgym.log_truncated;
         let spec_id = item.spec_id.clone();
         let item_id = item.id.clone();
+        let run_item = item.id.clone();
+        let run_spec = item.spec_id.clone();
+        let cancel_item = item.id.clone();
+        let cancel_spec = item.spec_id.clone();
+        let launched = self.pcgym.launch_item.as_deref() == Some(item.id.as_str());
+        let cancel_request = if launched { self.pcgym.launch_request.clone().unwrap_or_default() } else { item.request_id.clone() };
+        let execution = if item.unresolved && !item.request_status.is_empty() {
+            item.request_status.clone()
+        } else if launched && !self.pcgym.launch_status.is_empty() {
+            self.pcgym.launch_status.clone()
+        } else if launched && !self.pcgym.launch_state.is_empty() {
+            self.pcgym.launch_state.clone()
+        } else {
+            self.t("paper.pcgym.awaiting").to_string()
+        };
+        let watching = launched || item.unresolved;
+        let run_blocked = self.pcgym.busy || self.pcgym.uncertain || item.unresolved || self.pcgym.evidence.as_ref().is_none_or(|evidence| !evidence.execution_available);
+        let cancel_disabled = !self.pcgym.busy && !self.pcgym.uncertain && !item.unresolved;
         div()
             .flex()
             .flex_col()
             .gap(chrome.geo(SPACE_8))
+            .when(watching, |row| row.child(self.pcgym_note(format!("{}: {execution}", self.t("paper.pcgym.execution")), chrome)))
+            .when(self.pcgym.uncertain && launched, |row| row.child(self.pcgym_note(self.t("paper.pcgym.unknown"), chrome)))
+            .child(action_button("paper-pcgym-run", self.t("paper.pcgym.run"), ActionKind::Primary, chrome, cx).disabled(run_blocked).on_click(cx.listener(move |this, _, _, cx| this.run_pcgym(run_item.clone(), run_spec.clone(), cx))))
+            .child(action_button("paper-pcgym-cancel", self.t("paper.pcgym.cancel"), ActionKind::Ghost, chrome, cx).disabled(cancel_disabled || cancel_request.is_empty()).on_click(cx.listener(move |this, _, _, cx| this.cancel_pcgym(cancel_item.clone(), cancel_spec.clone(), cancel_request.clone(), cx))))
             .when(!rows.is_empty(), |row| row.child(list_surface(chrome).children(rows)))
             .when_some(chosen, |row, attempt| {
                 let logs_attempt = attempt.id.clone();

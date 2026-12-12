@@ -204,6 +204,8 @@ mod native_docling;
 #[cfg(all(feature = "native", not(target_family = "wasm")))]
 mod native_docling_dialog;
 #[cfg(all(feature = "native", not(target_family = "wasm")))]
+mod native_reproduction_dialog;
+#[cfg(all(feature = "native", not(target_family = "wasm")))]
 mod native_python;
 mod paper_workspace;
 #[cfg(all(feature="native",not(target_family="wasm")))]

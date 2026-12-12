@@ -26,6 +26,7 @@ mod import_groups;
 mod matrix_grid;
 mod fisher;
 mod pcgym;
+pub(crate) mod pcgym_run;
 mod model;
 #[cfg(all(feature = "native", not(target_family = "wasm")))]
 mod view;
