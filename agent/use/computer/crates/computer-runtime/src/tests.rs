@@ -7,6 +7,9 @@ use std::{cell::RefCell, rc::Rc};
 struct App {
     bounds: WindowBounds,
     clicks: u32,
+    generation: u32,
+    drill_count: u32,
+    stable_tree: bool,
     fail_after_input: bool,
     refuse_before_input: bool,
 }
@@ -63,15 +66,20 @@ impl DesktopDriver for OwnedDesktop {
         &self,
         _: &Window,
         _: &ComputerObserveOptions,
-        _: Option<&AppSnapshot>,
+        basis: Option<&AppSnapshot>,
     ) -> Result<WindowObservation<Self::Snapshot>, ComputerError> {
-        let clicks = self.0.borrow().clicks;
+        let shown = self.0.borrow().generation;
+        let drill = basis.map(|_| {
+            let mut app = self.0.borrow_mut();
+            app.drill_count += 1;
+            app.drill_count
+        });
         let mut elements = vec![
             ObservedControl {
                 index: ControlId(1),
                 role: "Button".into(),
                 label: "Increment".into(),
-                value: clicks.to_string(),
+                value: shown.to_string(),
                 depth: 0,
                 enabled: true,
                 secure: false,
@@ -79,7 +87,7 @@ impl DesktopDriver for OwnedDesktop {
             }
             .into_element(),
         ];
-        if clicks == 0 {
+        if shown == 0 {
             elements.push(
                 ObservedControl {
                     index: ControlId(2),
@@ -94,8 +102,23 @@ impl DesktopDriver for OwnedDesktop {
                 .into_element(),
             );
         }
+        if let Some(drill) = drill {
+            elements = vec![
+                ObservedControl {
+                    index: ControlId(100 + drill),
+                    role: "Button".into(),
+                    label: format!("Nested {drill}"),
+                    value: String::new(),
+                    depth: 1,
+                    enabled: true,
+                    secure: false,
+                    invocable: true,
+                }
+                .into_element(),
+            ];
+        }
         Ok(WindowObservation {
-            source: AppSnapshot(clicks),
+            source: AppSnapshot(shown),
             bounds: Some(self.0.borrow().bounds),
             elements,
             image: Err(ComputerCaptureStatus::Unavailable),
@@ -117,10 +140,13 @@ impl DesktopDriver for OwnedDesktop {
     ) -> Result<Option<ComputerExecution>, ComputerError> {
         let mut app = self.0.borrow_mut();
         assert_eq!(
-            basis.0, app.clicks,
+            basis.0, app.generation,
             "The platform's opaque observation must reach input intact"
         );
         app.clicks += 1;
+        if !app.stable_tree {
+            app.generation += 1;
+        }
         if app.fail_after_input {
             Err(error(ComputerErrorCode::Failed, "Acknowledgement lost"))
         } else {
@@ -183,14 +209,24 @@ fn session_consumes_platform_observations_and_preserves_effect_uncertainty() {
             0,
         ),
         (
-            "latest subtree only for input",
+            "drill-in keeps the window snapshot",
             false,
             false,
             false,
             false,
             true,
-            "rejected",
-            0,
+            "executed",
+            1,
+        ),
+        (
+            "unchanged tree",
+            false,
+            false,
+            false,
+            false,
+            false,
+            "executed",
+            1,
         ),
     ] {
         let app = Rc::new(RefCell::new(App {
@@ -201,6 +237,9 @@ fn session_consumes_platform_observations_and_preserves_effect_uncertainty() {
                 h: 400.,
             },
             clicks: 0,
+            generation: 0,
+            drill_count: 0,
+            stable_tree: name == "unchanged tree",
             fail_after_input,
             refuse_before_input,
         }));
@@ -228,6 +267,7 @@ fn session_consumes_platform_observations_and_preserves_effect_uncertainty() {
         let root = ComputerSubtree {
             observation_id: observation.id.clone(),
             element_id: observation.elements[0].id.clone(),
+            child_offset: None,
         };
         let expand_root = |runtime: &mut ComputerRuntime<OwnedDesktop>, root: ComputerSubtree| {
             runtime.call(
@@ -291,38 +331,77 @@ fn session_consumes_platform_observations_and_preserves_effect_uncertainty() {
         };
         assert_eq!(outcome, expected, "{name}");
         assert_eq!(app.borrow().clicks, clicks, "{name}");
-        assert_eq!(
-            expand_root(&mut runtime, root).unwrap_err().code,
-            ComputerErrorCode::StaleObservation
-        );
-        let ComputerResponse::Receipt { receipt } = runtime
-            .call(
-                thread.clone(),
-                ComputerRequest::Act {
-                    action: action.clone(),
-                },
-            )
-            .unwrap()
-        else {
-            panic!()
-        };
-        assert!(
-            matches!(
-                receipt.outcome,
-                ComputerActionOutcome::Rejected {
-                    error: ComputerError {
-                        code: ComputerErrorCode::StaleObservation,
-                        ..
+        if name == "unchanged tree" {
+            let ComputerResponse::Receipt { receipt } = runtime
+                .call(
+                    thread.clone(),
+                    ComputerRequest::Act {
+                        action: action.clone(),
+                    },
+                )
+                .unwrap()
+            else {
+                panic!()
+            };
+            assert!(
+                matches!(receipt.outcome, ComputerActionOutcome::Executed { .. }),
+                "{name}"
+            );
+            assert_eq!(app.borrow().clicks, 2, "{name}");
+            assert!(expand_root(&mut runtime, root).is_ok(), "{name}");
+        } else if name == "adapter refusal before input" {
+            assert!(expand_root(&mut runtime, root).is_ok(), "{name}");
+            let ComputerResponse::Receipt { receipt } = runtime
+                .call(
+                    thread.clone(),
+                    ComputerRequest::Act {
+                        action: action.clone(),
+                    },
+                )
+                .unwrap()
+            else {
+                panic!()
+            };
+            assert!(
+                matches!(receipt.outcome, ComputerActionOutcome::Rejected { .. }),
+                "{name}"
+            );
+            assert_eq!(app.borrow().clicks, 0, "{name}");
+        } else {
+            assert_eq!(
+                expand_root(&mut runtime, root).unwrap_err().code,
+                ComputerErrorCode::StaleObservation,
+                "{name}"
+            );
+            let ComputerResponse::Receipt { receipt } = runtime
+                .call(
+                    thread.clone(),
+                    ComputerRequest::Act {
+                        action: action.clone(),
+                    },
+                )
+                .unwrap()
+            else {
+                panic!()
+            };
+            assert!(
+                matches!(
+                    receipt.outcome,
+                    ComputerActionOutcome::Rejected {
+                        error: ComputerError {
+                            code: ComputerErrorCode::StaleObservation,
+                            ..
+                        }
                     }
-                }
-            ),
-            "{name}"
-        );
-        assert_eq!(
-            app.borrow().clicks,
-            clicks,
-            "Consumed observations cannot repeat an effect"
-        );
+                ),
+                "{name}"
+            );
+            assert_eq!(
+                app.borrow().clicks,
+                clicks,
+                "A changed tree cannot repeat an effect from the old snapshot"
+            );
+        }
         let ComputerResponse::Observation {
             observation: current,
             delta,
@@ -349,7 +428,7 @@ fn session_consumes_platform_observations_and_preserves_effect_uncertainty() {
             let delta = delta.expect("Latest complete window is a valid baseline after input");
             assert_eq!(delta.base_observation_id, action.observation_id);
             assert_ne!(current.id, delta.base_observation_id);
-            if clicks == 0 {
+            if clicks == 0 || name == "unchanged tree" {
                 assert!(current.elements.is_empty());
                 assert!(delta.removed_element_ids.is_empty());
             } else {
@@ -365,6 +444,147 @@ fn session_consumes_platform_observations_and_preserves_effect_uncertainty() {
 }
 
 #[test]
+fn drill_in_joins_new_element_ids_onto_the_same_snapshot() {
+    let app = Rc::new(RefCell::new(App {
+        bounds: WindowBounds {
+            x: 0.,
+            y: 0.,
+            w: 600.,
+            h: 400.,
+        },
+        clicks: 0,
+        generation: 0,
+        drill_count: 0,
+        stable_tree: true,
+        fail_after_input: false,
+        refuse_before_input: false,
+    }));
+    let mut runtime = ComputerRuntime::new(OwnedDesktop(app.clone()), 99);
+    let thread: ComputerRef = "thread-1".to_owned().try_into().unwrap();
+    let ComputerResponse::Targets { targets, .. } = runtime
+        .call(thread.clone(), ComputerRequest::Targets {})
+        .unwrap()
+    else {
+        panic!()
+    };
+    let target = targets[0].reference.clone();
+    let ComputerResponse::Observation { observation, .. } = runtime
+        .call(
+            thread.clone(),
+            ComputerRequest::Observe {
+                target: target.clone(),
+                options: ComputerObserveOptions::default(),
+            },
+        )
+        .unwrap()
+    else {
+        panic!()
+    };
+    let snapshot = observation.id.clone();
+    let parent = observation.elements[0].id.clone();
+    let expand = |runtime: &mut ComputerRuntime<OwnedDesktop>, element: ComputerRef| {
+        runtime.call(
+            thread.clone(),
+            ComputerRequest::Observe {
+                target: target.clone(),
+                options: ComputerObserveOptions {
+                    want_image: false,
+                    root: Some(ComputerSubtree {
+                        observation_id: snapshot.clone(),
+                        element_id: element,
+                        child_offset: None,
+                    }),
+                    ..ComputerObserveOptions::default()
+                },
+            },
+        )
+    };
+    let click = |runtime: &mut ComputerRuntime<OwnedDesktop>, name: &str, element: ComputerRef| {
+        runtime.call(
+            thread.clone(),
+            ComputerRequest::Act {
+                action: ComputerAction {
+                    request_id: name.to_owned().try_into().unwrap(),
+                    target: target.clone(),
+                    observation_id: snapshot.clone(),
+                    delivery: ComputerDelivery::Background,
+                    input: ComputerInput::Click {
+                        anchor: ComputerAnchor::Element {
+                            element_id: element,
+                        },
+                        button: ComputerMouseButton::Left,
+                        count: 1.try_into().unwrap(),
+                    },
+                },
+            },
+        )
+    };
+    let ComputerResponse::Observation {
+        observation: drilled,
+        ..
+    } = expand(&mut runtime, parent.clone()).unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(drilled.id, snapshot);
+    assert_eq!(drilled.elements[0].label, "Nested 1");
+    let nested = drilled.elements[0].id.clone();
+    let ComputerResponse::Receipt { receipt } =
+        click(&mut runtime, "nested", nested.clone()).unwrap()
+    else {
+        panic!()
+    };
+    assert!(matches!(
+        receipt.outcome,
+        ComputerActionOutcome::Executed { .. }
+    ));
+    let ComputerResponse::Receipt { receipt } =
+        click(&mut runtime, "parent", parent.clone()).unwrap()
+    else {
+        panic!()
+    };
+    assert!(matches!(
+        receipt.outcome,
+        ComputerActionOutcome::Executed { .. }
+    ));
+    let ComputerResponse::Observation {
+        observation: deeper,
+        ..
+    } = expand(&mut runtime, nested.clone()).unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(deeper.id, snapshot);
+    assert_eq!(deeper.elements[0].label, "Nested 2");
+    let ComputerResponse::Receipt { receipt } =
+        click(&mut runtime, "nested-again", nested).unwrap()
+    else {
+        panic!()
+    };
+    assert!(matches!(
+        receipt.outcome,
+        ComputerActionOutcome::Executed { .. }
+    ));
+    assert_eq!(app.borrow().clicks, 3);
+    let ComputerResponse::Observation {
+        observation: shot, ..
+    } = runtime
+        .call(
+            thread,
+            ComputerRequest::Screenshot {
+                target,
+                recognize_text: false,
+            },
+        )
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(shot.id, snapshot);
+    assert!(shot.elements.iter().any(|element| element.id == parent));
+}
+
+#[test]
 fn application_authority_applies_to_existing_window_references() {
     use crate::access::ApplicationAccess;
     let app = Rc::new(RefCell::new(App {
@@ -375,6 +595,9 @@ fn application_authority_applies_to_existing_window_references() {
             h: 400.,
         },
         clicks: 0,
+        generation: 0,
+        drill_count: 0,
+        stable_tree: false,
         fail_after_input: false,
         refuse_before_input: false,
     }));
@@ -438,4 +661,55 @@ fn application_authority_applies_to_existing_window_references() {
         matches!(receipt.outcome, ComputerActionOutcome::Rejected { error } if error.code == ComputerErrorCode::PermissionRequired)
     );
     assert_eq!(app.borrow().clicks, 0);
+}
+
+#[test]
+fn child_offset_pages_children_on_the_same_snapshot() {
+    let app = Rc::new(RefCell::new(App {
+        bounds: WindowBounds { x: 0., y: 0., w: 600., h: 400. },
+        clicks: 0,
+        generation: 0,
+        drill_count: 0,
+        stable_tree: true,
+        fail_after_input: false,
+        refuse_before_input: false,
+    }));
+    let mut runtime = ComputerRuntime::new(OwnedDesktop(app.clone()), 99);
+    let thread: ComputerRef = "thread-1".to_owned().try_into().unwrap();
+    let ComputerResponse::Targets { targets, .. } = runtime.call(thread.clone(), ComputerRequest::Targets {}).unwrap() else { panic!() };
+    let target = targets[0].reference.clone();
+    let ComputerResponse::Observation { observation, annotation, .. } = runtime
+        .call(thread.clone(), ComputerRequest::Observe { target: target.clone(), options: ComputerObserveOptions::default() })
+        .unwrap()
+    else { panic!() };
+    let annotation = annotation.unwrap();
+    assert!(annotation.contains("[1]"));
+    assert!(!annotation.contains("element-1"));
+    assert!(annotation.ends_with(&format!("snapshot_id={}", observation.id.as_str())));
+    let mut page = |offset: u32| {
+        runtime.call(
+            thread.clone(),
+            ComputerRequest::Observe {
+                target: target.clone(),
+                options: ComputerObserveOptions {
+                    want_image: false,
+                    root: Some(ComputerSubtree {
+                        observation_id: observation.id.clone(),
+                        element_id: observation.elements[0].id.clone(),
+                        child_offset: Some(offset),
+                    }),
+                    ..ComputerObserveOptions::default()
+                },
+            },
+        )
+    };
+    let ComputerResponse::Observation { observation: paged, annotation, .. } = page(0).unwrap() else { panic!() };
+    assert_eq!(paged.id, observation.id);
+    let annotation = annotation.unwrap();
+    assert!(annotation.contains("[2]"));
+    assert!(annotation.contains(&format!("snapshot_id={}", observation.id.as_str())));
+    let ComputerResponse::Observation { observation: same, annotation, .. } = page(4).unwrap() else { panic!() };
+    assert_eq!(same.id, observation.id);
+    assert!(annotation.unwrap().contains("is past the last child of [1]"));
+    assert_eq!(app.borrow().drill_count, 0);
 }

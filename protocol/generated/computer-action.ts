@@ -38,7 +38,7 @@ export type ComputerSelectionType = "text" | "cursor_before" | "cursor_after";
  */
 export type ComputerPasteFormat = "text" | "md" | "html";
 export type ComputerSemanticAction =
-  "press" | "open" | "confirm" | "cancel" | "show_menu" | "scroll_to_visible" | "increment" | "decrement";
+  "press" | "open" | "confirm" | "cancel" | "show-menu" | "scroll-to-visible" | "increment" | "decrement";
 /**
  * Pointer pause after reaching the anchor, in milliseconds.
  */

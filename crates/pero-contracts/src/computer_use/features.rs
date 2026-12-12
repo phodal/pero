@@ -24,7 +24,7 @@ impl ComputerValue {
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "kebab-case")]
 pub enum ComputerSemanticAction {
     Press,
     Open,
@@ -34,6 +34,21 @@ pub enum ComputerSemanticAction {
     ScrollToVisible,
     Increment,
     Decrement,
+}
+impl ComputerSemanticAction {
+    /// Name the model copies from an annotation line into `perform_action`.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Press => "press",
+            Self::Open => "open",
+            Self::Confirm => "confirm",
+            Self::Cancel => "cancel",
+            Self::ShowMenu => "show-menu",
+            Self::ScrollToVisible => "scroll-to-visible",
+            Self::Increment => "increment",
+            Self::Decrement => "decrement",
+        }
+    }
 }
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -64,6 +79,9 @@ pub enum ComputerBundleSelector {
 pub struct ComputerSubtree {
     pub observation_id: ComputerRef,
     pub element_id: ComputerRef,
+    /// First direct child to show when an earlier page of that element did not fit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub child_offset: Option<u32>,
 }
 
 macro_rules! budget {

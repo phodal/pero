@@ -22,3 +22,5 @@ mod observation;
 
 #[cfg(target_os = "macos")]
 mod paste;
+#[cfg(target_os = "macos")]
+mod cursor;

@@ -141,8 +141,25 @@ pub struct Snapshot {
     pub bounds: Option<Frame>,
     pub width: u32,
     pub height: u32,
+    pub content_x: u32,
+    pub content_y: u32,
+    pub content_width: u32,
+    pub content_height: u32,
 }
 impl Snapshot {
+    pub fn canvas_point(&self, point: ComputerPoint) -> Option<(f64, f64)> {
+        let content = if self.content_width == 0 || self.content_height == 0 {
+            computer_core::Letterbox::identity(self.width, self.height)
+        } else {
+            computer_core::Letterbox {
+                x: self.content_x,
+                y: self.content_y,
+                width: self.content_width,
+                height: self.content_height,
+            }
+        };
+        content.normalized(point.x, point.y)
+    }
     pub fn control(&self, id: &ComputerRef) -> Result<&Control, ComputerError> {
         self.controls
             .iter()
@@ -192,7 +209,10 @@ pub fn window_of(element: &CfRef) -> Option<CfRef> {
 pub(crate) fn element_attribute(element: &CfRef, attribute: &str) -> Option<CfRef> {
     read_element_attribute(element, attribute).ok().flatten()
 }
-pub(crate) fn read_element_attribute(element: &CfRef, attribute: &str) -> Result<Option<CfRef>, i32> {
+pub(crate) fn read_element_attribute(
+    element: &CfRef,
+    attribute: &str,
+) -> Result<Option<CfRef>, i32> {
     Ok(ffi::ax_attr(element, attribute)?
         .filter(|value| unsafe { CFGetTypeID(value.as_ptr()) == ffi::type_ids().ax_element }))
 }
@@ -242,11 +262,18 @@ pub fn observe(
         || windows
             .iter()
             .all(|w| ffi::ax_str(w, "AXRole") == "AXApplication");
-    let native_window = windows.into_iter().find(|w| ffi::ax_window_id(w) == window.window_id)
-        .ok_or_else(|| if withheld {
-            accessibility_required()
-        } else {
-            error(ComputerErrorCode::Unsupported, "Cannot correlate the selected window with its native accessibility identity")
+    let native_window = windows
+        .into_iter()
+        .find(|w| ffi::ax_window_id(w) == window.window_id)
+        .ok_or_else(|| {
+            if withheld {
+                accessibility_required()
+            } else {
+                error(
+                    ComputerErrorCode::Unsupported,
+                    "Cannot correlate the selected window with its native accessibility identity",
+                )
+            }
         })?;
     let bounds = ffi::ax_frame(&native_window).map(|(x, y, w, h)| Frame { x, y, w, h });
     let root = if let Some(root) = &options.root {
@@ -420,19 +447,34 @@ pub fn observe(
     } else {
         capture::window(window.window_id)
             .and_then(|image| {
-                Some(WindowImage {
-                    width: NonZeroU32::new(image.width)?,
-                    height: NonZeroU32::new(image.height)?,
-                    bytes: image.jpeg,
-                    media_type: ComputerImageType::Jpeg,
-                })
+                Some((
+                    WindowImage {
+                        width: NonZeroU32::new(image.width)?,
+                        height: NonZeroU32::new(image.height)?,
+                        bytes: image.jpeg,
+                        media_type: ComputerImageType::Jpeg,
+                    },
+                    (
+                        image.content_x,
+                        image.content_y,
+                        image.content_width,
+                        image.content_height,
+                    ),
+                ))
             })
             .ok_or(ComputerCaptureStatus::Unavailable)
     };
+    let (content_x, content_y, content_width, content_height) =
+        image.as_ref().map_or((0, 0, 0, 0), |(_, content)| *content);
+    let image = image.map(|(image, _)| image);
     let snapshot = Snapshot {
         window: native_window,
         width: image.as_ref().map_or(0, |i| i.width.get()),
         height: image.as_ref().map_or(0, |i| i.height.get()),
+        content_x,
+        content_y,
+        content_width,
+        content_height,
         controls,
         bounds,
     };

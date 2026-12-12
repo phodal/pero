@@ -197,6 +197,9 @@ pub enum ComputerResponse {
         recognized_text: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         delta: Option<ComputerObservationDelta>,
+        /// Model-facing accessibility annotation written by the computer helper.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        annotation: Option<String>,
     },
     Ocr {
         screenshot_id: ComputerRef,

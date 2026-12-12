@@ -1,7 +1,11 @@
 //! Pero's native window values. No platform SDK, process, environment or transport.
 #![forbid(unsafe_code)]
 mod accessibility;
+mod annotation;
+mod letterbox;
 pub use accessibility::{ControlId, ObservedControl};
+pub use annotation::{annotate_observation, Focus, ObservationAnnotation, DEFAULT_BUDGET};
+pub use letterbox::{Letterbox, CANVAS_HEIGHT, CANVAS_WIDTH};
 use pero_contracts::computer_use::*;
 use std::num::NonZeroU32;
 
