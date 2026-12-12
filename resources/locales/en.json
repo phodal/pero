@@ -1666,6 +1666,8 @@
   "paper.literature.title": "Title A–Z",
   "paper.literature.refreshing": "Updating the search. Previous results remain below.",
   "paper.literature.retained": "The update did not finish. Previous search results remain below.",
+  "paper.literature.read": "Read ID / URL",
+  "paper.literature.read_invalid": "Enter a paper ID or a supported https paper address.",
   "paper.load_failed": "Papers could not load",
   "paper.loading": "Loading…",
   "paper.no_text": "This snapshot has no saved text",

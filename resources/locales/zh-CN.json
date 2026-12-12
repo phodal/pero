@@ -1666,6 +1666,8 @@
   "paper.literature.title": "标题 A–Z",
   "paper.literature.refreshing": "正在更新检索，下方保留上次结果。",
   "paper.literature.retained": "更新未完成，下方仍显示上次检索结果。",
+  "paper.literature.read": "读取 ID / 链接",
+  "paper.literature.read_invalid": "请输入论文 ID，或受支持的 https 论文地址。",
   "paper.load_failed": "论文无法加载",
   "paper.loading": "正在加载…",
   "paper.no_text": "这份快照没有保存正文",

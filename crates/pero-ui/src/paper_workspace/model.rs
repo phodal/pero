@@ -2966,6 +2966,21 @@ pub(crate) fn needs_full_text(paper: &PaperRecord) -> bool {
     paper.source == "alphaxiv" && paper.content_kind != "full-text" && !paper.source_id.is_empty()
 }
 
+pub(crate) fn read_paper_request(query: &str, source: Option<&str>) -> Result<Vec<u8>, &'static str> {
+    let id = query.trim();
+    if id.is_empty() || id.chars().count() > 250 || id.chars().any(|character| character.is_control() || character.is_whitespace()) {
+        return Err("paper.literature.read_invalid");
+    }
+    let mut body = serde_json::json!({"id": id, "full": true});
+    if let Some(source) = source {
+        if !LITERATURE_SOURCES.contains(&source) {
+            return Err("paper.literature.read_invalid");
+        }
+        body["source"] = serde_json::Value::from(source);
+    }
+    serde_json::to_vec(&body).map_err(|_| "paper.literature.read_invalid")
+}
+
 pub(crate) fn save_found_request(source: &str, id: &str) -> Result<Vec<u8>, &'static str> {
     let id = id.trim();
     if !LITERATURE_SOURCES.contains(&source)
@@ -5142,6 +5157,19 @@ mod tests {
         assert_eq!(LiteratureOrder::Title.priority(), "default");
         assert!(literature_request("", None, LiteratureOrder::Relevance).is_err());
         assert!(literature_request("attention", Some("local"), LiteratureOrder::Relevance).is_err());
+        let read = read_paper_request("  https://arxiv.org/abs/1706.03762  ", None).unwrap();
+        let read: serde_json::Value = serde_json::from_slice(&read).unwrap();
+        assert_eq!(read["id"], "https://arxiv.org/abs/1706.03762");
+        assert_eq!(read["full"], true);
+        assert!(read.get("source").is_none());
+        let sourced = read_paper_request("1706.03762", Some("alphaxiv")).unwrap();
+        let sourced: serde_json::Value = serde_json::from_slice(&sourced).unwrap();
+        assert_eq!(sourced["source"], "alphaxiv");
+        assert_eq!(sourced["full"], true);
+        assert!(read_paper_request("bad id", None).is_err());
+        assert!(read_paper_request("1706.03762", Some("local")).is_err());
+        assert!(read_paper_request("", None).is_err());
+        assert!(read_paper_request(&"a".repeat(251), None).is_err());
         let batch = "cd".repeat(32);
         let huge = "a".repeat(120_001);
         let found = parse_discovery(json!({"id": batch, "seedId": batch, "seedTitle": "Seed", "work": {"id": "W1", "title": "Seed work"}, "fetchedAt": "2026-12-12T00:00:00Z", "items": [

@@ -1,5 +1,5 @@
 //! Public literature search on the Discover tab.
-use super::super::model::{author_line, discover_request, discovery_path, discovery_read_request, grouped_count, hit_links, is_identity, literature_request, literature_sources, literature_status, open_link, parse_discover_result, parse_discovery, parse_literature, parse_paper, publication_day, save_found_request, saved_hit, shown_hits, source_name, DiscoverResult, DiscoveryBatchView, DiscoveryChoice, DiscoveryWork, HitLinkKind, LiteratureOrder, LiteratureSearch, OpenDiscovery, PaperLink, SourceName, WorkspaceTab};
+use super::super::model::{author_line, discover_request, discovery_path, discovery_read_request, grouped_count, hit_links, is_identity, literature_request, literature_sources, literature_status, open_link, parse_discover_result, parse_discovery, parse_literature, parse_paper, publication_day, read_paper_request, save_found_request, saved_hit, shown_hits, source_name, DiscoverResult, DiscoveryBatchView, DiscoveryChoice, DiscoveryWork, HitLinkKind, LiteratureOrder, LiteratureSearch, OpenDiscovery, PaperLink, SourceName, WorkspaceTab};
 use super::PaperWorkspace;
 use gpui_kit::{component::{input::Input, *}, prelude::*, *};
 use pero_theme::{
@@ -51,6 +51,8 @@ impl PaperWorkspace {
     pub(super) fn literature_bar(&self, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
         let query = self.found_query.read(cx).value().to_string();
+        let read_key = format!("read:{}", query.trim());
+        let reading = self.adding.as_deref() == Some(read_key.as_str());
         let mut choices = vec![None];
         choices.extend(literature_sources().iter().copied().map(Some));
         div()
@@ -79,7 +81,20 @@ impl PaperWorkspace {
                             let query = this.found_query.read(cx).value().to_string();
                             this.search_literature(query, cx);
                         })),
-                    ),
+                    )
+                    .when(self.import_open, |row| {
+                        row.child(
+                            action_button(
+                                "paper-literature-read",
+                                self.t(if reading { "paper.literature.adding" } else { "paper.literature.read" }),
+                                ActionKind::Ghost,
+                                chrome,
+                                cx,
+                            )
+                            .disabled(self.adding.is_some() || query.trim().is_empty())
+                            .on_click(cx.listener(|this, _, _, cx| this.read_found(cx))),
+                        )
+                    }),
             )
             .child(segmented_track(chrome).children(choices.into_iter().enumerate().map(|(index, source)| {
                 let label = source.map(|source| self.source_label(source)).unwrap_or_else(|| self.t("paper.literature.all").to_string());
@@ -874,7 +889,27 @@ impl PaperWorkspace {
                 return;
             }
         };
-        self.adding = Some(format!("{source}:{id}"));
+        self.save_literature_paper(body, format!("{source}:{id}"), cx);
+    }
+
+    fn read_found(&mut self, cx: &mut Context<Self>) {
+        if self.adding.is_some() {
+            return;
+        }
+        let query = self.found_query.read(cx).value().to_string();
+        let body = match read_paper_request(&query, self.literature_source) {
+            Ok(body) => body,
+            Err(key) => {
+                self.literature_error = Some(self.t(key).to_string());
+                cx.notify();
+                return;
+            }
+        };
+        self.save_literature_paper(body, format!("read:{}", query.trim()), cx);
+    }
+
+    fn save_literature_paper(&mut self, body: Vec<u8>, token: String, cx: &mut Context<Self>) {
+        self.adding = Some(token);
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx
