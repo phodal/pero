@@ -31,6 +31,7 @@ const PICK: HotKeyId = HotKeyId {
     signature: STOP.signature,
     id: 3,
 };
+#[derive(PartialEq)]
 pub(super) enum Gesture {
     Appshot(i32),
     Pick(i32),
@@ -262,7 +263,15 @@ pub(super) fn attach(
     .detach();
     let view = view.downgrade();
     cx.spawn(async move |cx| {
-        while let Ok(gesture) = captures.recv().await {
+        let mut queued = None;
+        loop {
+            let gesture = match queued.take() {
+                Some(gesture) => gesture,
+                None => match captures.recv().await {
+                    Ok(gesture) => gesture,
+                    Err(_) => break,
+                },
+            };
             let pick = !matches!(gesture, Gesture::Appshot(_));
             let Ok(Some((selected, target, workspace, locale))) = window.update(cx, |_, _, cx| {
                 let view = view.upgrade()?;
@@ -378,8 +387,10 @@ pub(super) fn attach(
                     )?)
                 })
                 .await;
-            // A held shortcut should not capture twice.
-            let _ = captures.try_recv();
+            // Suppress only a repeat of the same global shortcut for this PID.
+            queued = captures.try_recv().ok().filter(|next| {
+                *next != gesture || !matches!(gesture, Gesture::Appshot(_) | Gesture::Pick(_))
+            });
             let _ = window.update(cx, |_, window, cx| {
                 view.update(cx, |root, cx| {
                     let current = active_chat(root.chat.read(cx)).map(|chat| chat.id.as_str());
