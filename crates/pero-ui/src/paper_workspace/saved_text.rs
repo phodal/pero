@@ -80,6 +80,25 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
+    pub(super) fn saved_body(&self, content: &str, cx: &mut Context<Self>) -> AnyElement {
+        if self.reading.as_ref().and_then(|reading| reading.record.as_ref()).is_some_and(|paper| paper.resource_kind.is_some()) {
+            let chrome = Chrome::from_app(cx);
+            return super::prose(content, chrome).into_any_element();
+        }
+        let id = self.reading.as_ref().map(|reading| reading.id.clone()).unwrap_or_default();
+        let section = self.reading.as_ref().and_then(|reading| reading.section).unwrap_or(usize::MAX);
+        let entity = cx.entity().downgrade();
+        gpui_kit::component::text::TextView::markdown(SharedString::from(format!("paper-saved-{id}-{section}-{}", content.len())), content.to_string())
+            .selectable(true)
+            .on_link_click(move |url, _, _, cx| {
+                let url = url.to_string();
+                if open_link(&url) {
+                    let _ = entity.update(cx, |_, cx| cx.emit(PaperLink { url }));
+                }
+            })
+            .into_any_element()
+    }
+
     pub(super) fn saved_raw_text(&self, content: &str, cx: &mut Context<Self>) -> Option<AnyElement> {
         if content.is_empty() || !self.reading.as_ref().is_some_and(|reading| reading.raw_text) {
             return None;

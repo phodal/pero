@@ -1,7 +1,7 @@
 //! Saved PDF page text for the reader.
 use super::super::model::{added_when, annotation_image_path, context_request, decode_shelf, discuss_selection, encode_shelf, figure_download_name, figure_request, focus_saved_text, highlight_locate_request, highlight_request, hit_caption, needs_full_text, numeric_classification_key, numeric_extract_request, numeric_freeze_request, numeric_issue_key, numeric_path, numeric_reference_report_path, numeric_report_path, numeric_status_key, open_link, outline_section, page_context_request, parse_context_id, parse_highlight_regions, parse_numeric_report, parse_numeric_snapshot, parse_paper, parse_pdf, parse_png, passage_marks, pdf_path, quote_focus, reading_question, save_found_request, saved_text_outline, AddedWhen, CompareDraft, NumericReport, NumericSnapshot, PaperLink, PaperRecord, PassageHit, PdfRegion, PdfText, Shelf};
 use super::super::pdf_page::{page_zoom, PAGE_FIT};
-use super::{prose, PaperWorkspace};
+use super::PaperWorkspace;
 use chrono::Datelike;
 use gpui_kit::{component::*, prelude::*, *};
 use pero_theme::{ActionKind, Chrome, SPACE_8, SPACE_12, TYPE_BODY, TYPE_HEADING, action_button, empty_state, list_row};
@@ -630,6 +630,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
         let ask = self.ask_control(cx);
         let facts = self.saved_text_facts(cx);
         let raw = self.saved_raw_text(content, cx);
+        let markdown = (!shown.trim().is_empty()).then(|| self.saved_body(&shown, cx));
         let chrome = Chrome::from_app(cx);
         div()
             .when_some(bar, |el, bar| el.child(bar))
@@ -647,11 +648,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
             })
             .when(!has_focus, |el| {
                 el.when_some(passage, |el, (heading, excerpt)| el.child(div().whitespace_normal().child(if heading.is_empty() { excerpt } else { format!("{heading}\n\n{excerpt}") })))
-                    .child(if shown.trim().is_empty() {
-                        empty_state(self.t("paper.no_text"), None, chrome).into_any_element()
-                    } else {
-                        prose(&shown, chrome).into_any_element()
-                    })
+                    .child(if let Some(body) = markdown { body } else { empty_state(self.t("paper.no_text"), None, chrome).into_any_element() })
             })
             .when_some(raw, |el, raw| el.child(raw))
             .when_some(html, |el, html| el.child(html))
