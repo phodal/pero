@@ -42,21 +42,21 @@ impl PaperWorkspace {
         }
         let active = matches!(self.programs.run_status.as_deref(), Some("running" | "cancelling" | "needs_input"));
         let open = self.programs.jobs_open.unwrap_or(active);
-        let body = open.then(|| {
-            detail.jobs.iter().map(|job| {
-                let mut line = if job.label.is_empty() { job.status.clone() } else { format!("{} · {}", job.label, job.status) };
-                if !job.error.is_empty() {
-                    line.push('\n');
-                    line.push_str(&job.error);
-                }
-                for note in &job.notes {
-                    line.push('\n');
-                    line.push_str(note);
-                }
-                line
-            }).collect::<Vec<_>>().join("\n")
-        });
         let chrome = Chrome::from_app(cx);
+        let body = open.then(|| {
+            detail.jobs.iter().enumerate().map(|(index, job)| {
+                let title = if job.label.is_empty() { job.status.clone() } else { format!("{} · {}", job.label, job.status) };
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(chrome.geo(SPACE_8))
+                    .when(!title.is_empty(), |row| row.child(div().whitespace_normal().child(title)))
+                    .when(!job.error.is_empty(), |row| row.child(feedback(("paper-program-job-error", index), job.error.clone(), "", pero_theme::FeedbackKind::Error, chrome)))
+                    .children(job.notes.iter().enumerate().map(|(note, text)| feedback(("paper-program-job-note", index * 16 + note), text.clone(), "", pero_theme::FeedbackKind::Error, chrome)))
+                    .children(job.warnings.iter().enumerate().map(|(note, text)| feedback(("paper-program-job-warning", index * 16 + note), text.clone(), "", pero_theme::FeedbackKind::Warning, chrome)))
+                    .into_any_element()
+            }).collect::<Vec<_>>()
+        });
         Some(
             div()
                 .flex()
@@ -71,7 +71,7 @@ impl PaperWorkspace {
                             cx.notify();
                         })),
                 )
-                .when_some(body, |el, body| el.child(div().whitespace_normal().child(body)))
+                .when_some(body, |el, body| el.children(body))
                 .into_any_element(),
         )
     }
