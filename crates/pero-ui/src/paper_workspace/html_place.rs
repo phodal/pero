@@ -10,6 +10,7 @@ pub(crate) struct SavedHtml {
     pub bundle_id: String,
     pub resource_id: String,
     pub offset: i32,
+    pub page_offset: i32,
 }
 
 /// A saved revision is used only when it is still in the list. Otherwise the first revision opens.
@@ -35,19 +36,19 @@ pub(crate) fn reading_offset(y: f32) -> Option<i32> {
 
 /// Keep the newest place for this paper and drop the oldest past 64.
 /// `offset` of `None` keeps the previous distance when the same revision is saved again.
-pub(crate) fn remember_html(bytes: &[u8], paper_id: &str, document_id: &str, bundle_id: &str, resource_id: &str, offset: Option<i32>) -> Option<Vec<u8>> {
+pub(crate) fn remember_html(bytes: &[u8], paper_id: &str, document_id: &str, bundle_id: &str, resource_id: &str, offset: Option<i32>, page_offset: Option<i32>) -> Option<Vec<u8>> {
     if !is_identity(paper_id) || !is_identity(document_id) || !scope_pair(bundle_id, resource_id) {
         return None;
     }
     let previous = recall_html(bytes, paper_id);
-    let offset = offset.filter(|offset| (0..=1_000_000).contains(offset)).unwrap_or_else(|| {
-        previous.as_ref().filter(|place| place.document_id == document_id).map(|place| place.offset).unwrap_or(0)
-    });
+    let same = previous.as_ref().filter(|place| place.document_id == document_id);
+    let offset = offset.filter(|offset| (0..=1_000_000).contains(offset)).unwrap_or_else(|| same.as_ref().map(|place| place.offset).unwrap_or(0));
+    let page_offset = page_offset.filter(|offset| (0..=1_000_000).contains(offset)).unwrap_or_else(|| same.as_ref().map(|place| place.page_offset).unwrap_or(0));
     let mut places = decode_places(bytes);
     places.retain(|entry| entry.paper_id != paper_id);
     places.push(PlaceEntry {
         paper_id: paper_id.to_string(),
-        saved: SavedHtml { document_id: document_id.to_string(), bundle_id: bundle_id.to_string(), resource_id: resource_id.to_string(), offset },
+        saved: SavedHtml { document_id: document_id.to_string(), bundle_id: bundle_id.to_string(), resource_id: resource_id.to_string(), offset, page_offset },
     });
     let skip = places.len().saturating_sub(64);
     Some(encode_places(&places[skip..]))
@@ -84,6 +85,7 @@ fn encode_places(places: &[PlaceEntry]) -> Vec<u8> {
         "bundleId": entry.saved.bundle_id,
         "resourceId": entry.saved.resource_id,
         "offset": entry.saved.offset,
+        "pageOffset": entry.saved.page_offset,
     })).collect::<Vec<_>>();
     serde_json::to_vec(&json!({"schema": 1, "places": places})).unwrap_or_default()
 }
@@ -102,9 +104,10 @@ fn place_entry(value: &Value) -> Option<PlaceEntry> {
         return None;
     }
     let offset = value.get("offset").and_then(Value::as_i64).and_then(|offset| i32::try_from(offset).ok()).filter(|offset| (0..=1_000_000).contains(offset)).unwrap_or(0);
+    let page_offset = value.get("pageOffset").and_then(Value::as_i64).and_then(|offset| i32::try_from(offset).ok()).filter(|offset| (0..=1_000_000).contains(offset)).unwrap_or(0);
     Some(PlaceEntry {
         paper_id: paper_id.to_string(),
-        saved: SavedHtml { document_id: document_id.to_string(), bundle_id: bundle_id.to_string(), resource_id: resource_id.to_string(), offset },
+        saved: SavedHtml { document_id: document_id.to_string(), bundle_id: bundle_id.to_string(), resource_id: resource_id.to_string(), offset, page_offset },
     })
 }
 
@@ -135,20 +138,25 @@ mod tests {
         assert_eq!(chosen_scope(&bundle, &resource, &scopes), Some(0));
         assert_eq!(chosen_scope(&bundle, &first, &scopes), None);
         assert_eq!(chosen_scope("", "", &scopes), None);
-        let saved = remember_html(b"", &paper, &second, &bundle, &resource, Some(240)).unwrap();
+        let saved = remember_html(b"", &paper, &second, &bundle, &resource, Some(240), None).unwrap();
         assert_eq!(recall_html(&saved, &paper).unwrap().offset, 240);
-        let kept = remember_html(&saved, &paper, &second, &bundle, &resource, None).unwrap();
+        assert_eq!(recall_html(&saved, &paper).unwrap().page_offset, 0);
+        let kept = remember_html(&saved, &paper, &second, &bundle, &resource, None, Some(480)).unwrap();
         assert_eq!(recall_html(&kept, &paper).unwrap().offset, 240);
-        let again = remember_html(&kept, &paper, &first, "", "", None).unwrap();
+        assert_eq!(recall_html(&kept, &paper).unwrap().page_offset, 480);
+        let legacy = format!(r#"{{"schema":1,"places":[{{"paperId":"{paper}","documentId":"{second}","bundleId":"","resourceId":"","offset":12}}]}}"#);
+        assert_eq!(recall_html(legacy.as_bytes(), &paper).unwrap().page_offset, 0);
+        let again = remember_html(&kept, &paper, &first, "", "", None, None).unwrap();
         assert_eq!(recall_html(&again, &paper).unwrap().document_id, first);
         assert_eq!(recall_html(&again, &paper).unwrap().offset, 0);
+        assert_eq!(recall_html(&again, &paper).unwrap().page_offset, 0);
         assert!(recall_html(&again, &paper).unwrap().bundle_id.is_empty());
         assert_eq!(reading_offset(-240.4), Some(240));
         assert_eq!(reading_offset(0.), Some(0));
         assert!(reading_offset(12.).is_none());
         assert!(reading_offset(f32::NAN).is_none());
-        assert!(remember_html(b"", "short", &second, "", "", None).is_none());
-        assert!(remember_html(b"", &paper, &second, &bundle, "", None).is_none());
+        assert!(remember_html(b"", "short", &second, "", "", None, None).is_none());
+        assert!(remember_html(b"", &paper, &second, &bundle, "", None, None).is_none());
         assert!(recall_html(b"not json", &paper).is_none());
     }
 }

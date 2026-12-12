@@ -1,7 +1,7 @@
 //! Saved HTML article outline and bounded block text.
 use super::super::html_article::{block_text, parse_html_layout, resolve_anchor, selection_block, AnchorMatch, HtmlCell, HtmlLayoutBlock, HtmlRun};
 use super::super::html_prepare::{html_prepare_request, parse_html_overview, parse_prepared_document, HtmlSource};
-use super::super::html_page::{html_original_path, page_navigation, page_outline, page_reveal_script, page_theme_script, read_page_selection, sanitized_page, PageHeading, PageImage, PageNavigation, PageSelection, PageSelectionUpdate, PAGE_SELECTION_SCRIPT};
+use super::super::html_page::{html_original_path, page_navigation, page_outline, page_reveal_script, page_scroll_report, page_startup_script, page_theme_script, read_page_selection, sanitized_page, PageHeading, PageImage, PageNavigation, PageSelection, PageSelectionUpdate};
 use super::super::html_place::{chosen_document, chosen_scope, reading_offset, recall_html, remember_html};
 use super::super::html_source::{html_source_request, parse_document_scopes, parse_html_original, HtmlEvidence, HtmlOriginal};
 use super::super::model::{html_document_path, html_image_path, html_images_path, html_list_request, html_outline_request, html_read_request, parse_html_block, parse_html_image, parse_html_images, parse_html_outline, reading_question, CompareDraft, HtmlBlock, HtmlHeading, HtmlImage, HtmlImageMime, PaperLink};
@@ -54,6 +54,7 @@ pub(super) struct HtmlDesk {
     page_view: Option<Entity<gpui_webview::WebView>>,
     page_selection: Option<PageSelection>,
     page_outline: Vec<PageHeading>,
+    page_scroll: Option<i32>,
     pub(super) scroll: ScrollHandle,
     pub(super) restore_scroll: Option<i32>,
     anchors: HashMap<String, ScrollAnchor>,
@@ -61,13 +62,13 @@ pub(super) struct HtmlDesk {
 
 impl HtmlDesk {
     pub(super) fn empty() -> Self {
-        Self { paper_id: String::new(), generation: 0, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: false, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false, source_url: String::new(), partial: false, sources: Vec::new(), withheld: false, review_url: String::new(), reading: None, reading_tex: false, reading_busy: false, reading_ticket: 0, reading_error: None, preparing: false, focus: None, candidates: Vec::new(), unresolved: false, original: None, original_block: String::new(), original_busy: false, evidence: Vec::new(), scope: None, pending_original: None, page_raw: None, page_html: None, page_generation: 0, page_built: 0, compose_ticket: 0, page_view: None, page_selection: None, page_outline: Vec::new(), scroll: ScrollHandle::new(), restore_scroll: None, anchors: HashMap::new() }
+        Self { paper_id: String::new(), generation: 0, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: false, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false, source_url: String::new(), partial: false, sources: Vec::new(), withheld: false, review_url: String::new(), reading: None, reading_tex: false, reading_busy: false, reading_ticket: 0, reading_error: None, preparing: false, focus: None, candidates: Vec::new(), unresolved: false, original: None, original_block: String::new(), original_busy: false, evidence: Vec::new(), scope: None, pending_original: None, page_raw: None, page_html: None, page_generation: 0, page_built: 0, compose_ticket: 0, page_view: None, page_selection: None, page_outline: Vec::new(), page_scroll: None, scroll: ScrollHandle::new(), restore_scroll: None, anchors: HashMap::new() }
     }
 }
 
 impl PaperWorkspace {
     pub(super) fn load_html(&mut self, paper_id: String, generation: u64, cx: &mut Context<Self>) {
-        self.html = HtmlDesk { paper_id: paper_id.clone(), generation, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: true, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false, source_url: String::new(), partial: false, sources: Vec::new(), withheld: false, review_url: String::new(), reading: None, reading_tex: false, reading_busy: false, reading_ticket: 0, reading_error: None, preparing: false, focus: None, candidates: Vec::new(), unresolved: false, original: None, original_block: String::new(), original_busy: false, evidence: Vec::new(), scope: None, pending_original: None, page_raw: None, page_html: None, page_generation: 0, page_built: 0, compose_ticket: 0, page_view: None, page_selection: None, page_outline: Vec::new(), scroll: ScrollHandle::new(), restore_scroll: None, anchors: HashMap::new() };
+        self.html = HtmlDesk { paper_id: paper_id.clone(), generation, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: true, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false, source_url: String::new(), partial: false, sources: Vec::new(), withheld: false, review_url: String::new(), reading: None, reading_tex: false, reading_busy: false, reading_ticket: 0, reading_error: None, preparing: false, focus: None, candidates: Vec::new(), unresolved: false, original: None, original_block: String::new(), original_busy: false, evidence: Vec::new(), scope: None, pending_original: None, page_raw: None, page_html: None, page_generation: 0, page_built: 0, compose_ticket: 0, page_view: None, page_selection: None, page_outline: Vec::new(), page_scroll: None, scroll: ScrollHandle::new(), restore_scroll: None, anchors: HashMap::new() };
         let Some(body) = html_list_request(&paper_id) else {
             self.html.busy = false;
             return;
@@ -90,6 +91,7 @@ impl PaperWorkspace {
                         let evidence = document_id.as_deref().map(|id| parse_document_scopes(&bytes, id)).unwrap_or_default();
                         this.html.scope = saved.as_ref().and_then(|place| chosen_scope(&place.bundle_id, &place.resource_id, &evidence));
                         this.html.restore_scroll = saved.as_ref().filter(|place| document_id.as_ref().is_some_and(|id| id == &place.document_id) && place.offset > 0).map(|place| place.offset);
+                        this.html.page_scroll = saved.as_ref().filter(|place| document_id.as_ref().is_some_and(|id| id == &place.document_id) && place.page_offset > 0).map(|place| place.page_offset);
                         this.html.evidence = evidence;
                         if let Some(document_id) = document_id {
                             this.load_html_outline(document_id, 0, cx);
@@ -337,9 +339,10 @@ impl PaperWorkspace {
         let (sender, receiver) = async_channel::bounded(16);
         let links = sender.clone();
         let source = self.html.source_url.clone();
+        let startup = page_startup_script(self.html.page_scroll.unwrap_or(0));
         let builder = wry::WebViewBuilder::new()
             .with_html(&html)
-            .with_initialization_script_for_main_only(PAGE_SELECTION_SCRIPT, true)
+            .with_initialization_script_for_main_only(&startup, true)
             .with_navigation_handler(move |uri| match page_navigation(&uri, &source) {
                 PageNavigation::Allow => true,
                 PageNavigation::Reveal(id) => { let _ = links.try_send(PageEvent::Reveal(id)); false }
@@ -360,14 +363,11 @@ impl PaperWorkspace {
                         let _ = this.update(cx, |this, cx| match event {
                             PageEvent::Link(url) => cx.emit(PaperLink { url }),
                             PageEvent::Reveal(id) => this.reveal_page_heading(&id, cx),
-                            PageEvent::Selection(body) => {
-                                match read_page_selection(&body) {
-                                    PageSelectionUpdate::Keep(selection) => this.html.page_selection = Some(selection),
-                                    PageSelectionUpdate::Clear => this.html.page_selection = None,
-                                    PageSelectionUpdate::Ignore => {}
-                                }
-                                cx.notify();
-                            }
+                            PageEvent::Selection(body) => match read_page_selection(&body) {
+                                PageSelectionUpdate::Keep(selection) => { this.html.page_selection = Some(selection); cx.notify(); }
+                                PageSelectionUpdate::Clear => { this.html.page_selection = None; cx.notify(); }
+                                PageSelectionUpdate::Ignore => { if let Some(offset) = page_scroll_report(&body) { this.note_page_scroll(offset); } }
+                            },
                         });
                     }
                 }).detach();
@@ -458,14 +458,11 @@ impl PaperWorkspace {
     }
 
     fn page_contents(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if self.html.page_outline.is_empty() {
-            return None;
-        }
+        if self.html.page_outline.is_empty() { return None; }
         let chrome = Chrome::from_app(cx);
         let rows: Vec<AnyElement> = self.html.page_outline.iter().enumerate().map(|(index, heading)| {
             let id = heading.id.clone();
-            let inset = px((heading.level.saturating_sub(1) as f32) * 12.);
-            div().pl(inset).child(action_button(format!("paper-html-contents-{index}"), heading.title.clone(), pero_theme::ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.reveal_page_heading(&id, cx)))).into_any_element()
+            div().pl(px((heading.level.saturating_sub(1) as f32) * 12.)).child(action_button(format!("paper-html-contents-{index}"), heading.title.clone(), pero_theme::ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.reveal_page_heading(&id, cx)))).into_any_element()
         }).collect();
         Some(div().flex().flex_col().gap(chrome.geo(SPACE_8)).child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.contents").to_string())).children(rows).into_any_element())
     }
@@ -837,7 +834,7 @@ impl PaperWorkspace {
     }
 
     fn keep_html_place(&self) {
-        self.write_html_place(None);
+        self.write_html_place(None, None);
     }
 
     pub(super) fn note_html_scroll(&self) {
@@ -849,7 +846,7 @@ impl PaperWorkspace {
             return;
         }
         let Some(offset) = reading_offset(f32::from(self.html.scroll.offset().y)) else { return };
-        self.write_html_place(Some(offset));
+        self.write_html_place(Some(offset), None);
     }
 
     pub(super) fn restore_html_scroll(&mut self, window: &mut Window) {
@@ -873,9 +870,15 @@ impl PaperWorkspace {
         });
     }
 
-    fn write_html_place(&self, offset: Option<i32>) {
+    fn note_page_scroll(&mut self, offset: i32) {
+        if !(0..=1_000_000).contains(&offset) || self.html.page_scroll == Some(offset) { return; }
+        self.html.page_scroll = Some(offset);
+        self.write_html_place(None, Some(offset));
+    }
+
+    fn write_html_place(&self, offset: Option<i32>, page_offset: Option<i32>) {
         let (bundle_id, resource_id) = self.html.scope.and_then(|index| self.html.evidence.get(index)).map(|scope| (scope.bundle_id.as_str(), scope.resource_id.as_str())).unwrap_or(("", ""));
-        let Some(bytes) = remember_html(&stored_html_places(), &self.html.paper_id, &self.html.document_id, bundle_id, resource_id, offset) else { return };
+        let Some(bytes) = remember_html(&stored_html_places(), &self.html.paper_id, &self.html.document_id, bundle_id, resource_id, offset, page_offset) else { return };
         write_html_places(&bytes);
     }
 

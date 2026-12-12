@@ -4,7 +4,7 @@ use super::model::is_identity;
 use serde_json::Value;
 
 /// Host script for the formatted page. It reports the plain selection. The article HTML does not include it.
-pub(crate) const PAGE_SELECTION_SCRIPT: &str = r#"document.addEventListener('selectionchange',reportPaperSelection);document.addEventListener('mouseup',reportPaperSelection);document.addEventListener('keyup',reportPaperSelection);function reportPaperSelection(){var selection=getSelection();var text=selection?selection.toString().trim():'';var anchors=[];if(selection&&selection.rangeCount){for(var node of [selection.anchorNode,selection.focusNode]){var element=node&&node.nodeType===1?node:node&&node.parentElement;var anchor=element&&element.closest&&element.closest('[id]');if(anchor&&anchor.id&&anchors.indexOf(anchor.id)<0)anchors.push(anchor.id);}}if(window.ipc)window.ipc.postMessage(JSON.stringify({kind:'selection',text:text.slice(0,8000),anchors:anchors.slice(0,8)}));}"#;
+pub(crate) const PAGE_SELECTION_SCRIPT: &str = r#"document.addEventListener('selectionchange',reportPaperSelection);document.addEventListener('mouseup',reportPaperSelection);document.addEventListener('keyup',reportPaperSelection);function reportPaperSelection(){var selection=getSelection();var text=selection?selection.toString().trim():'';var anchors=[];if(selection&&selection.rangeCount){for(var node of [selection.anchorNode,selection.focusNode]){var element=node&&node.nodeType===1?node:node&&node.parentElement;var anchor=element&&element.closest&&element.closest('[id]');if(anchor&&anchor.id&&anchors.indexOf(anchor.id)<0)anchors.push(anchor.id);}}if(window.ipc)window.ipc.postMessage(JSON.stringify({kind:'selection',text:text.slice(0,8000),anchors:anchors.slice(0,8)}));}var paperScrollTimer=0;document.addEventListener('scroll',function(){clearTimeout(paperScrollTimer);paperScrollTimer=setTimeout(function(){var top=document.scrollingElement?document.scrollingElement.scrollTop:0;if(window.ipc)window.ipc.postMessage(JSON.stringify({kind:'scroll',top:Math.max(0,Math.round(top))}));},200);},true);"#;
 
 pub(crate) struct PageSelection {
     pub text: String,
@@ -777,6 +777,23 @@ pub(crate) fn page_hash_target(uri: &str, source_url: &str) -> Option<String> {
     (page == source).then_some(id)
 }
 
+pub(crate) fn page_scroll_report(bytes: &str) -> Option<i32> {
+    let value: Value = serde_json::from_str(bytes).ok()?;
+    if value.get("kind").and_then(Value::as_str) != Some("scroll") { return None; }
+    let top = value.get("top").and_then(Value::as_i64)?;
+    i32::try_from(top).ok().filter(|offset| (0..=1_000_000).contains(offset))
+}
+
+pub(crate) fn page_scroll_script(offset: i32) -> Option<String> {
+    (1..=1_000_000).contains(&offset).then(|| format!("document.addEventListener('DOMContentLoaded',function(){{var top={offset};var root=document.scrollingElement||document.documentElement;if(root)root.scrollTop=top;}});"))
+}
+
+pub(crate) fn page_startup_script(offset: i32) -> String {
+    let mut script = PAGE_SELECTION_SCRIPT.to_string();
+    if let Some(scroll) = page_scroll_script(offset) { script.push_str(&scroll); }
+    script
+}
+
 pub(crate) fn page_theme_script(dark: bool) -> &'static str {
     if dark {
         "var root=document.documentElement;if(root){root.dataset.theme='dark';root.style.setProperty('--reader-size','16px');}"
@@ -972,5 +989,11 @@ mod tests {
         assert!(page_theme_script(true).contains("theme='dark'"));
         assert!(page_theme_script(false).contains("theme='light'"));
         assert!(page_theme_script(true).contains("--reader-size"));
+        assert_eq!(page_scroll_report(r#"{"kind":"scroll","top":240}"#), Some(240));
+        assert!(page_scroll_report(r#"{"kind":"scroll","top":-1}"#).is_none());
+        assert!(page_scroll_report(r#"{"kind":"selection","text":"A"}"#).is_none());
+        assert!(page_startup_script(240).contains("scrollTop=top"));
+        assert!(page_startup_script(0).contains("kind:'scroll'"));
+        assert!(page_scroll_script(0).is_none());
     }
 }
