@@ -1,10 +1,11 @@
 //! Saved HTML article outline and bounded block text.
 use super::super::html_article::{block_text, parse_html_layout, resolve_anchor, AnchorMatch, HtmlCell, HtmlLayoutBlock, HtmlRun};
 use super::super::html_prepare::{html_prepare_request, parse_html_overview, parse_prepared_document, HtmlSource};
+use super::super::html_page::{html_original_path, sanitized_page, PageImage};
 use super::super::html_source::{html_source_request, parse_document_scopes, parse_html_original, HtmlEvidence, HtmlOriginal};
 use super::super::model::{html_document_path, html_image_path, html_images_path, html_list_request, html_outline_request, html_read_request, parse_html_block, parse_html_image, parse_html_images, parse_html_outline, reading_question, CompareDraft, HtmlBlock, HtmlHeading, HtmlImage, HtmlImageMime, PaperLink};
 use super::PaperWorkspace;
-use gpui_kit::{component::Disableable, prelude::*, *};
+use gpui_kit::{base::ElementExt, component::Disableable, prelude::*, *};
 use pero_theme::{Chrome, SPACE_8, TYPE_BODY, TYPE_CAPTION, TYPE_HEADING, TYPE_TITLE, action_button, feedback, list_row};
 use std::collections::HashMap;
 
@@ -38,19 +39,25 @@ pub(super) struct HtmlDesk {
     evidence: Vec<HtmlEvidence>,
     scope: Option<usize>,
     pending_original: Option<(String, Option<u32>)>,
+    page_raw: Option<String>,
+    page_html: Option<String>,
+    page_generation: u64,
+    page_built: u64,
+    compose_ticket: u64,
+    page_view: Option<Entity<gpui_webview::WebView>>,
     pub(super) scroll: ScrollHandle,
     anchors: HashMap<String, ScrollAnchor>,
 }
 
 impl HtmlDesk {
     pub(super) fn empty() -> Self {
-        Self { paper_id: String::new(), generation: 0, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: false, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false, source_url: String::new(), partial: false, sources: Vec::new(), withheld: false, preparing: false, focus: None, candidates: Vec::new(), unresolved: false, original: None, original_block: String::new(), original_busy: false, evidence: Vec::new(), scope: None, pending_original: None, scroll: ScrollHandle::new(), anchors: HashMap::new() }
+        Self { paper_id: String::new(), generation: 0, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: false, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false, source_url: String::new(), partial: false, sources: Vec::new(), withheld: false, preparing: false, focus: None, candidates: Vec::new(), unresolved: false, original: None, original_block: String::new(), original_busy: false, evidence: Vec::new(), scope: None, pending_original: None, page_raw: None, page_html: None, page_generation: 0, page_built: 0, compose_ticket: 0, page_view: None, scroll: ScrollHandle::new(), anchors: HashMap::new() }
     }
 }
 
 impl PaperWorkspace {
     pub(super) fn load_html(&mut self, paper_id: String, generation: u64, cx: &mut Context<Self>) {
-        self.html = HtmlDesk { paper_id: paper_id.clone(), generation, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: true, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false, source_url: String::new(), partial: false, sources: Vec::new(), withheld: false, preparing: false, focus: None, candidates: Vec::new(), unresolved: false, original: None, original_block: String::new(), original_busy: false, evidence: Vec::new(), scope: None, pending_original: None, scroll: ScrollHandle::new(), anchors: HashMap::new() };
+        self.html = HtmlDesk { paper_id: paper_id.clone(), generation, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: true, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false, source_url: String::new(), partial: false, sources: Vec::new(), withheld: false, preparing: false, focus: None, candidates: Vec::new(), unresolved: false, original: None, original_block: String::new(), original_busy: false, evidence: Vec::new(), scope: None, pending_original: None, page_raw: None, page_html: None, page_generation: 0, page_built: 0, compose_ticket: 0, page_view: None, scroll: ScrollHandle::new(), anchors: HashMap::new() };
         let Some(body) = html_list_request(&paper_id) else {
             self.html.busy = false;
             return;
@@ -94,7 +101,7 @@ impl PaperWorkspace {
         let paper_id = self.html.paper_id.clone();
         self.html.busy = true;
         self.html.document_id = document_id.clone();
-        if start == 0 { self.load_html_images(document_id.clone(), cx); self.load_html_article(document_id.clone(), 0, cx); }
+        if start == 0 { self.load_html_images(document_id.clone(), cx); self.load_html_article(document_id.clone(), 0, cx); self.load_html_page(document_id.clone(), cx); }
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx.background_executor().spawn(async move {
@@ -174,6 +181,7 @@ impl PaperWorkspace {
                     this.html.source_url = article.source_url;
                     this.html.partial = article.partial;
                     this.remember_anchors();
+                    this.compose_html_page(cx);
                 }
                 cx.notify();
             });
@@ -226,10 +234,108 @@ impl PaperWorkspace {
                 if this.html.generation != generation || this.html.paper_id != paper_id || this.html.image_generation != image_generation { return; }
                 if let Ok(bytes) = loaded {
                     if !this.html.images.iter().any(|(saved, _, _, _)| saved == &id) { this.html.images.push((id, url, bytes, mime)); }
+                    this.compose_html_page(cx);
                 }
                 cx.notify();
             });
         }).detach();
+    }
+
+    fn load_html_page(&mut self, document_id: String, cx: &mut Context<Self>) {
+        let Some(path) = html_original_path(&document_id) else { return };
+        let generation = self.html.generation;
+        let paper_id = self.html.paper_id.clone();
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
+                if bytes.len() > 8 * 1024 * 1024 { return Err("Invalid document".to_string()); }
+                String::from_utf8(bytes).map_err(|_| "Invalid document".to_string())
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.html.generation != generation || this.html.paper_id != paper_id || this.html.document_id != document_id { return; }
+                if let Ok(raw) = loaded {
+                    this.html.page_raw = Some(raw);
+                    this.compose_html_page(cx);
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    fn compose_html_page(&mut self, cx: &mut Context<Self>) {
+        let Some(raw) = self.html.page_raw.clone() else { return };
+        let source = self.html.source_url.clone();
+        let images: Vec<(String, &'static str, Vec<u8>)> = self.html.images.iter().map(|(_, url, bytes, mime)| (url.clone(), image_mime_name(*mime), bytes.clone())).collect();
+        let generation = self.html.generation;
+        let paper_id = self.html.paper_id.clone();
+        let document_id = self.html.document_id.clone();
+        self.html.compose_ticket = self.html.compose_ticket.wrapping_add(1);
+        let ticket = self.html.compose_ticket;
+        cx.spawn(async move |this, cx| {
+            let composed = cx.background_executor().spawn(async move {
+                let refs: Vec<PageImage<'_>> = images.iter().map(|(url, mime, bytes)| PageImage { url, mime, bytes }).collect();
+                sanitized_page(&raw, &source, &refs)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.html.generation != generation || this.html.paper_id != paper_id || this.html.document_id != document_id || this.html.compose_ticket != ticket { return; }
+                match composed {
+                    Ok(page) if this.html.page_html.as_deref() != Some(page.as_str()) => {
+                        this.html.page_html = Some(page);
+                        this.html.page_generation = this.html.page_generation.wrapping_add(1);
+                        this.html.page_view = None;
+                    }
+                    Ok(_) => {}
+                    Err(_) => {
+                        this.html.page_html = None;
+                        this.html.page_view = None;
+                    }
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    pub(super) fn hold_html_page(&mut self, cx: &mut Context<Self>) {
+        if let Some(view) = &self.html.page_view {
+            view.update(cx, |view, _| view.hide());
+        }
+    }
+
+    pub(super) fn ensure_html_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.html.page_html.is_none() {
+            self.html.page_view = None;
+            return;
+        }
+        if self.html.page_view.is_some() && self.html.page_built == self.html.page_generation {
+            return;
+        }
+        let Some(html) = self.html.page_html.clone() else { return };
+        let (sender, receiver) = async_channel::bounded(4);
+        let builder = wry::WebViewBuilder::new().with_html(&html).with_navigation_handler(move |uri| {
+            if uri == "about:blank" || uri.starts_with("about:blank#") {
+                return true;
+            }
+            if super::super::model::open_link(&uri) {
+                let _ = sender.try_send(uri);
+            }
+            false
+        });
+        let built = match gpui_webview::WebView::build(builder, window, cx) {
+            Ok(mut view) => {
+                view.hide();
+                let view = cx.new(|_| view);
+                cx.spawn(async move |this, cx| {
+                    while let Ok(url) = receiver.recv().await {
+                        let _ = this.update(cx, |_, cx| cx.emit(PaperLink { url }));
+                    }
+                }).detach();
+                Some(view)
+            }
+            Err(_) => None,
+        };
+        self.html.page_built = self.html.page_generation;
+        self.html.page_view = built;
     }
 
     pub(super) fn html_panel(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -250,11 +356,25 @@ impl PaperWorkspace {
         let candidates: Vec<AnyElement> = self.html.candidates.clone().into_iter().enumerate().map(|(index, id)| self.html_candidate(index, &id, cx)).collect();
         let original = self.html.original.clone().map(|window| self.html_original(&window, cx));
         let partial = self.html_partial_row(cx);
+        let page = self.html.page_view.clone();
         let chrome = Chrome::from_app(cx);
         Some(div()
             .flex()
             .flex_col()
             .gap(chrome.geo(SPACE_8))
+            .when_some(page, |el, page| {
+                let shown = page.clone();
+                el.child(
+                    div()
+                        .id("paper-html-page")
+                        .w_full()
+                        .h(px(840.))
+                        .on_prepaint(move |_, _, cx| {
+                            shown.update(cx, |view, _| view.show());
+                        })
+                        .child(page),
+                )
+            })
             .child(list_row("paper-html-title", self.t("paper.html.title"), None, None, false, None, chrome))
             .children(scopes)
             .when(self.html.unresolved, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.html.unresolved"))))
@@ -654,6 +774,15 @@ impl PaperWorkspace {
         if block.content.is_empty() { return; }
         let title = self.reading.as_ref().and_then(|reading| reading.record.as_ref()).map(|paper| paper.title.clone()).unwrap_or_default();
         cx.emit(CompareDraft { message: reading_question(self.t("paper.ask.question"), &title, &block.content), revision: 0, selection: None });
+    }
+}
+
+fn image_mime_name(mime: HtmlImageMime) -> &'static str {
+    match mime {
+        HtmlImageMime::Png => "image/png",
+        HtmlImageMime::Jpeg => "image/jpeg",
+        HtmlImageMime::Webp => "image/webp",
+        HtmlImageMime::Gif => "image/gif",
     }
 }
 

@@ -430,6 +430,8 @@ impl Render for PaperWorkspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_placeholders(window, cx);
         self.sync_ask(window, cx);
+        self.hold_html_page(cx);
+        self.ensure_html_page(window, cx);
         self.ensure_page_image(cx);
         self.ensure_abstract(cx);
         self.ensure_notes(cx);

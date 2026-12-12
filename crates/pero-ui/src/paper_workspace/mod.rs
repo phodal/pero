@@ -9,6 +9,7 @@ mod library_files;
 mod html_prepare;
 mod html_article;
 mod html_source;
+mod html_page;
 mod pdf_page;
 mod pdf_select;
 mod matrix_correction;
