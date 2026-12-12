@@ -782,6 +782,10 @@ impl PaperWorkspace {
                             line.push_str("\n");
                             line.push_str(&job.error);
                         }
+                        for note in &job.notes {
+                            line.push('\n');
+                            line.push_str(note);
+                        }
                         line
                     })
                     .collect::<Vec<_>>()

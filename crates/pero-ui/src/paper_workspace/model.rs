@@ -3295,6 +3295,7 @@ pub(crate) struct ProgramJob {
     pub label: String,
     pub status: String,
     pub error: String,
+    pub notes: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -3755,6 +3756,34 @@ fn unix_seconds(value: &str) -> Option<i64> {
     Some(i64::from(civil_days(year, month, day)?) * 86400 + hour * 3600 + minute * 60 + second - offset)
 }
 
+fn job_notes(outcome: Option<&Value>) -> Vec<String> {
+    let Some(outcome) = outcome else { return Vec::new() };
+    let mut notes = job_diagnostics(outcome.get("errors"), "error");
+    notes.extend(job_diagnostics(outcome.get("warnings"), "message"));
+    notes
+}
+
+fn job_diagnostics(value: Option<&Value>, field: &str) -> Vec<String> {
+    value
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .take(16)
+                .filter_map(|item| {
+                    let detail: String = item.get(field).and_then(Value::as_str).unwrap_or("").chars().take(2000).collect();
+                    if detail.is_empty() {
+                        return None;
+                    }
+                    let source: String = item.get("source").and_then(Value::as_str).unwrap_or("").chars().take(80).collect();
+                    let source = source.trim();
+                    Some(if source.is_empty() { detail } else { format!("{source}: {detail}") })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 fn program_jobs(value: Option<&Value>) -> Vec<ProgramJob> {
     value
         .and_then(Value::as_array)
@@ -3779,10 +3808,11 @@ fn program_jobs(value: Option<&Value>) -> Vec<ProgramJob> {
                         .unwrap_or("")
                         .to_string();
                     let error = item.get("error").and_then(Value::as_str).unwrap_or("").to_string();
-                    if label.is_empty() && status.is_empty() && error.is_empty() {
+                    let notes = job_notes(item.get("outcome"));
+                    if label.is_empty() && status.is_empty() && error.is_empty() && notes.is_empty() {
                         return None;
                     }
-                    Some(ProgramJob { label, status, error })
+                    Some(ProgramJob { label, status, error, notes })
                 })
                 .collect()
         })
@@ -5017,6 +5047,19 @@ mod tests {
         assert_eq!(timed.jobs.len(), 1);
         assert_eq!(timed.jobs[0].label, "lithium");
         assert_eq!(timed.jobs[0].status, "running");
+        assert!(timed.jobs[0].notes.is_empty());
+        let long = "x".repeat(2001);
+        let mut errors = vec![json!({"source": "pubmed", "error": "timed out"}), json!({"source": "openalex", "error": ""}), json!({"error": long})];
+        errors.extend((0..14).map(|index| json!({"source": "extra", "error": index.to_string()})));
+        errors.push(json!({"source": "later", "error": "dropped"}));
+        let noted = parse_program(json!({"id": id, "protocol": {"question": "Which conditions matter?"}, "jobs": [{"status": "completed", "error": "Stopped", "input": {"operation": "search", "query": {"query": "lithium"}}, "outcome": {"status": "partial", "errors": errors, "warnings": [{"source": " openalex ", "message": "partial index"}]}}]}).to_string().as_bytes()).unwrap();
+        assert_eq!(noted.jobs[0].status, "partial");
+        assert_eq!(noted.jobs[0].error, "Stopped");
+        assert_eq!(noted.jobs[0].notes[0], "pubmed: timed out");
+        assert_eq!(noted.jobs[0].notes[1].chars().count(), 2000);
+        assert_eq!(noted.jobs.last().unwrap().notes.last().unwrap(), "openalex: partial index");
+        assert!(!noted.jobs[0].notes.iter().any(|note| note.contains("dropped")));
+        assert_eq!(noted.jobs[0].notes.len(), 16);
         let linked = parse_program(json!({"id": id, "protocol": {"question": "Which conditions matter?"}, "studies": [{"id": id, "question": "Saved reading"}, {"id": "short", "question": "Dropped"}, {"id": id, "question": ""}]}).to_string().as_bytes()).unwrap();
         assert_eq!(linked.studies.len(), 1);
         assert_eq!(linked.studies[0].question, "Saved reading");
