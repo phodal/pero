@@ -4326,14 +4326,17 @@ pub(crate) fn program_create_request(
     if !budget.supported() || request_id.is_empty() || request_id.chars().count() > 200 || fields.iter().any(|field| field.is_empty() || field.chars().count() > 4000) {
         return Err("paper.program.required");
     }
-    if !(1..=5).contains(&seeds.len()) || seeds.iter().any(|id| !is_identity(id)) {
-        return Err("paper.program.seeds");
+    if seeds.is_empty() {
+        return Err("paper.program.select_first");
+    }
+    if seeds.len() > 5 || seeds.iter().any(|id| !is_identity(id)) {
+        return Err("paper.program.required");
     }
     let mut unique = seeds.to_vec();
     unique.sort();
     unique.dedup();
     if unique.len() != seeds.len() {
-        return Err("paper.program.seeds");
+        return Err("paper.program.required");
     }
     serde_json::to_vec(&serde_json::json!({
         "operation": "create",
@@ -6320,6 +6323,6 @@ mod tests {
         wide.rounds = 33;
         assert!(program_create_request("request-1", "Which conditions matter?", "Table 3", "Saved PDFs", "No text", &seeds, PlanSource::SavedOnly, wide).is_err());
         assert!(program_create_request("request-1", " ", "Table 3", "Saved PDFs", "No text", &seeds, PlanSource::PublicPdf, PlanBudget::standard()).is_err());
-        assert!(program_create_request("request-1", "Question", "Scope", "Include", "Exclude", &[], PlanSource::PublicFulltext, PlanBudget::standard()).is_err());
+        assert_eq!(program_create_request("request-1", "Question", "Scope", "Include", "Exclude", &[], PlanSource::PublicFulltext, PlanBudget::standard()).unwrap_err(), "paper.program.select_first");
     }
 }

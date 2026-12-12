@@ -549,12 +549,14 @@ impl PaperWorkspace {
             .child(div().text_size(chrome.text(TYPE_BODY)).child(format!("{} {}/5", self.t("paper.program.seeds"), self.programs.seeds.len())))
             .child(papers)
             .child(budget)
+            .child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(self.t("paper.program.save_note").to_string()))
+            .when(self.programs.seeds.is_empty(), |el| el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(self.t("paper.program.select_first").to_string())))
             .when_some(self.programs.form_error.clone(), |el, error| {
                 el.child(feedback("paper-program-form-error", self.t("paper.program.failed"), error, pero_theme::FeedbackKind::Error, chrome))
             })
             .child(
                 action_button("paper-program-save", self.t(if self.programs.saving { "paper.program.saving" } else { "paper.program.save" }), ActionKind::Primary, chrome, cx)
-                    .disabled(self.programs.saving)
+                    .disabled(self.programs.saving || self.programs.seeds.is_empty())
                     .on_click(cx.listener(|this, _, _, cx| this.save_program(cx))),
             )
             .into_any_element()

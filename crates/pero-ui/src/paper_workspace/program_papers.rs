@@ -1,12 +1,18 @@
 //! Starting papers on a new plan. More than five saved papers can be filtered by title.
 use gpui_kit::{component::{input::Input, Sizable}, prelude::*, *};
-use pero_theme::{Chrome, SPACE_8, list_row, list_surface, search_field};
+use pero_theme::{action_button, empty_state, list_row, list_surface, search_field, ActionKind, Chrome, SPACE_8};
 
-use super::super::model::{program_paper_matches, toggle_selection};
+use super::super::model::{program_paper_matches, toggle_selection, WorkspaceTab};
 use super::PaperWorkspace;
 
 impl PaperWorkspace {
     pub(super) fn program_paper_picker(&self, cx: &mut Context<Self>) -> AnyElement {
+        if self.library.papers.is_empty() {
+            let chrome = Chrome::from_app(cx);
+            return empty_state(self.t("paper.program.no_papers"), Some(self.t("paper.program.no_papers_hint").into()), chrome)
+                .child(action_button("paper-program-library", self.t("paper.program.library"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.select_tab(WorkspaceTab::Library, cx))))
+                .into_any_element();
+        }
         let query = self.programs.paper_query.read(cx).value().to_string();
         let filter = self.library.papers.len() > 5;
         let chrome = Chrome::from_app(cx);
