@@ -2714,6 +2714,7 @@ pub(crate) enum HitLinkKind {
     Project,
     Doi,
     Source,
+    Image,
 }
 
 impl HitLinkKind {
@@ -2726,6 +2727,7 @@ impl HitLinkKind {
             Self::Github => "paper.literature.github",
             Self::Project => "paper.literature.project",
             Self::Doi => "paper.literature.doi",
+            Self::Image => "paper.literature.image",
         })
     }
 }
@@ -2757,6 +2759,8 @@ pub(crate) struct LiteratureHit {
     pub citation_source: String,
     pub votes: Option<u64>,
     pub stars: Option<u64>,
+    pub thumbnail_id: String,
+    pub thumbnail_url: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -3087,7 +3091,42 @@ pub(crate) fn hit_links(hit: &LiteratureHit) -> Vec<(HitLinkKind, String)> {
     if open_link(&hit.paper_url) && hit.paper_url != hit.url {
         links.push((HitLinkKind::Source, hit.paper_url.clone()));
     }
+    if is_thumbnail_url(&hit.thumbnail_url) {
+        links.push((HitLinkKind::Image, hit.thumbnail_url.clone()));
+    }
     links
+}
+
+pub(crate) fn is_thumbnail_id(id: &str) -> bool {
+    let Some((year, number)) = id.split_once('.') else {
+        return false;
+    };
+    year.len() == 4 && (4..=5).contains(&number.len()) && year.bytes().chain(number.bytes()).all(|byte| byte.is_ascii_digit())
+}
+
+pub(crate) fn is_thumbnail_url(url: &str) -> bool {
+    open_link(url) && url.starts_with("https://cdn-thumbnails.huggingface.co/")
+}
+
+pub(crate) fn thumbnail_path(id: &str) -> Option<String> {
+    is_thumbnail_id(id).then(|| format!("/api/paper-thumbnails/{id}.png"))
+}
+
+pub(crate) fn accept_thumbnail(bytes: &[u8]) -> bool {
+    (8..=1024 * 1024).contains(&bytes.len()) && bytes.starts_with(b"\x89PNG\r\n\x1a\n")
+}
+
+pub(crate) fn thumbnail_ids(items: &[LiteratureHit]) -> Vec<String> {
+    let mut ids = Vec::new();
+    for hit in items {
+        if is_thumbnail_id(&hit.thumbnail_id) && !ids.iter().any(|id| id == &hit.thumbnail_id) {
+            ids.push(hit.thumbnail_id.clone());
+        }
+        if ids.len() == 12 {
+            break;
+        }
+    }
+    ids
 }
 
 pub(crate) fn saved_hit(papers: &[PaperRecord], hit: &LiteratureHit) -> Option<String> {
@@ -3122,6 +3161,11 @@ fn literature_hit(value: &Value) -> Option<LiteratureHit> {
         citation_source: citation_source(value.get("citationSource")),
         votes: value.get("hfVotes").and_then(Value::as_u64),
         stars: value.get("githubStars").and_then(Value::as_u64),
+        thumbnail_id: value.get("thumbnailId").and_then(Value::as_str).map(str::trim).filter(|id| is_thumbnail_id(id)).unwrap_or("").to_string(),
+        thumbnail_url: {
+            let url = https_url(value.get("thumbnailUrl"));
+            is_thumbnail_url(&url).then_some(url).unwrap_or_default()
+        },
     })
 }
 
@@ -5137,8 +5181,8 @@ mod tests {
         let payload = json!({
             "query": {"query": "attention", "sources": ["alphaxiv", "openalex"], "priority": "popular"},
             "items": [
-                {"source": "alphaxiv", "id": "1706.03762", "title": "Attention", "authors": ["A"], "publicationDate": "2017-06-12T00:00:00Z", "abstract": "A method", "citations": 12, "citationSource": "openalex", "hfVotes": 8, "githubStars": 12, "url": "https://example.invalid/a", "pdfUrl": "http://example.invalid/a.pdf", "fullTextUrl": "https://example.invalid/full", "doi": "10.1/x", "githubUrl": "http://github.com/x", "projectUrl": "https://example.invalid/proj", "paperUrl": "https://example.invalid/paper", "alternatives": [{"source": "openalex", "id": "W1", "url": "https://example.invalid/alt"}]},
-                {"source": "pubmed", "id": "9", "title": "beta", "publicationDate": "2016", "hfVotes": -1, "citationSource": "bad source"}
+                {"source": "alphaxiv", "id": "1706.03762", "title": "Attention", "authors": ["A"], "publicationDate": "2017-06-12T00:00:00Z", "abstract": "A method", "citations": 12, "citationSource": "openalex", "hfVotes": 8, "githubStars": 12, "url": "https://example.invalid/a", "pdfUrl": "http://example.invalid/a.pdf", "fullTextUrl": "https://example.invalid/full", "doi": "10.1/x", "githubUrl": "http://github.com/x", "projectUrl": "https://example.invalid/proj", "paperUrl": "https://example.invalid/paper", "thumbnailId": "1706.03762", "thumbnailUrl": "https://cdn-thumbnails.huggingface.co/social-thumbnails/papers/1706.03762.png", "alternatives": [{"source": "openalex", "id": "W1", "url": "https://example.invalid/alt"}]},
+                {"source": "pubmed", "id": "9", "title": "beta", "publicationDate": "2016", "hfVotes": -1, "citationSource": "bad source", "thumbnailId": "1706.03762v1", "thumbnailUrl": "https://example.invalid/thumb.png"}
             ],
             "warnings": [{"source": "pubmed", "message": "unavailable"}]
         });
@@ -5158,8 +5202,17 @@ mod tests {
         assert!(found.items[0].pdf_url.is_empty());
         assert_eq!(found.items[0].doi_url, "https://doi.org/10.1/x");
         assert!(found.items[0].github_url.is_empty());
-        assert_eq!(hit_links(&found.items[0]).iter().map(|(kind, _)| *kind).collect::<Vec<_>>(), vec![HitLinkKind::Original, HitLinkKind::FullText, HitLinkKind::Project, HitLinkKind::Doi, HitLinkKind::Source]);
-        assert_eq!(hit_links(&found.items[0]).last().map(|(_, url)| url.as_str()), Some("https://example.invalid/paper"));
+        assert_eq!(found.items[0].thumbnail_id, "1706.03762");
+        assert!(is_thumbnail_url(&found.items[0].thumbnail_url));
+        assert!(found.items[1].thumbnail_id.is_empty() && found.items[1].thumbnail_url.is_empty());
+        assert_eq!(thumbnail_path("1706.03762").as_deref(), Some("/api/paper-thumbnails/1706.03762.png"));
+        assert!(thumbnail_path("1706.03762v1").is_none());
+        assert!(accept_thumbnail(b"\x89PNG\r\n\x1a\n"));
+        assert!(!accept_thumbnail(b"GIF89a"));
+        assert_eq!(thumbnail_ids(&found.items), vec!["1706.03762".to_string()]);
+        assert_eq!(hit_links(&found.items[0]).iter().map(|(kind, _)| *kind).collect::<Vec<_>>(), vec![HitLinkKind::Original, HitLinkKind::FullText, HitLinkKind::Project, HitLinkKind::Doi, HitLinkKind::Source, HitLinkKind::Image]);
+        assert_eq!(hit_links(&found.items[0]).iter().find(|(kind, _)| *kind == HitLinkKind::Source).map(|(_, url)| url.as_str()), Some("https://example.invalid/paper"));
+        assert_eq!(hit_links(&found.items[0]).last().map(|(_, url)| url.as_str()), Some("https://cdn-thumbnails.huggingface.co/social-thumbnails/papers/1706.03762.png"));
         assert_eq!(literature_status(true, false, true), Some("paper.literature.refreshing"));
         assert_eq!(literature_status(false, true, true), Some("paper.literature.retained"));
         assert_eq!(literature_status(true, true, true), Some("paper.literature.retained"));

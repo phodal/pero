@@ -1,5 +1,5 @@
 //! Public literature search on the Discover tab.
-use super::super::model::{author_line, discover_request, discovery_path, discovery_read_request, grouped_count, hit_links, is_identity, literature_request, literature_sources, literature_status, open_link, parse_discover_result, parse_discovery, parse_literature, parse_paper, publication_day, read_paper_request, save_found_request, saved_hit, shown_hits, source_name, DiscoverResult, DiscoveryBatchView, DiscoveryChoice, DiscoveryWork, HitLinkKind, LiteratureOrder, LiteratureSearch, OpenDiscovery, PaperLink, SourceName, WorkspaceTab};
+use super::super::model::{author_line, discover_request, discovery_path, discovery_read_request, grouped_count, hit_links, is_identity, literature_request, literature_sources, literature_status, open_link, parse_discover_result, parse_discovery, parse_literature, parse_paper, publication_day, read_paper_request, save_found_request, saved_hit, shown_hits, source_name, thumbnail_ids, DiscoverResult, DiscoveryBatchView, DiscoveryChoice, DiscoveryWork, HitLinkKind, LiteratureOrder, LiteratureSearch, OpenDiscovery, PaperLink, SourceName, WorkspaceTab};
 use super::PaperWorkspace;
 use gpui_kit::{component::{input::Input, *}, prelude::*, *};
 use pero_theme::{
@@ -240,6 +240,15 @@ impl PaperWorkspace {
                 cx.notify();
             }))))
             .when_some(details, |row, details| row.child(details))
+            .when_some(self.literature_thumbs.get(&hit.thumbnail_id).and_then(|bytes| bytes.clone()), |row, bytes| {
+                row.child(
+                    img(std::sync::Arc::new(gpui_kit::Image::from_bytes(gpui_kit::ImageFormat::Png, bytes)))
+                        .id(("paper-found-thumb", index))
+                        .max_w(px(240.))
+                        .max_h(px(135.))
+                        .object_fit(gpui_kit::ObjectFit::Contain),
+                )
+            })
             .into_any_element()
     }
 
@@ -874,8 +883,13 @@ impl PaperWorkspace {
                 this.literature_busy = false;
                 match loaded {
                     Ok(found) => {
+                        let ids = thumbnail_ids(&found.items);
+                        this.literature_thumbs.retain(|id, _| ids.iter().any(|kept| kept == id));
                         this.literature = Some(found);
                         this.literature_error = None;
+                        for id in ids {
+                            this.load_thumbnail(id, cx);
+                        }
                     }
                     Err(error) => this.literature_error = Some(error),
                 }

@@ -1673,6 +1673,7 @@
   "paper.literature.cited_scope": "按已返回结果的 OpenAlex 引用数排序，缺少数据的结果排在后面。",
   "paper.literature.stars": "{n} 星标（GitHub）",
   "paper.literature.votes": "{n} 次点赞（Hugging Face）",
+  "paper.literature.image": "查看图片",
   "paper.load_failed": "论文无法加载",
   "paper.loading": "正在加载…",
   "paper.no_text": "这份快照没有保存正文",

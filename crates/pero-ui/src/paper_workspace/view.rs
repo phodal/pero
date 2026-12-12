@@ -1,5 +1,7 @@
 #[path = "literature.rs"]
 mod literature;
+#[path = "literature_thumb.rs"]
+mod literature_thumb;
 #[path = "inspector.rs"]
 mod inspector;
 #[path = "research.rs"]
@@ -128,6 +130,8 @@ pub(crate) struct PaperWorkspace {
     literature_error: Option<String>,
     literature_busy: bool, literature_source: Option<&'static str>, literature_order: super::model::LiteratureOrder, literature_full_text: bool, literature_details: Option<String>,
     literature_generation: u64,
+    literature_thumbs: std::collections::HashMap<String, Option<Vec<u8>>>,
+    literature_thumb_busy: std::collections::HashSet<String>,
     adding: Option<String>,
     record: Option<research::OpenRecord>,
     record_generation: u64,
@@ -253,6 +257,8 @@ impl PaperWorkspace {
             literature_error: None,
             literature_busy: false, literature_source: None, literature_order: super::model::LiteratureOrder::Relevance, literature_full_text: false, literature_details: None,
             literature_generation: 0,
+            literature_thumbs: std::collections::HashMap::new(),
+            literature_thumb_busy: std::collections::HashSet::new(),
             adding: None,
             record: None,
             record_generation: 0,
