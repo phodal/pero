@@ -21,6 +21,8 @@ pub(super) struct PageImage {
     marks: Rc<RefCell<Vec<GlyphBox>>>,
     pub(super) capture: bool,
     draft: Option<PdfRegion>,
+    pub(super) scroll: ScrollHandle,
+    pub(super) restore_x: Option<i32>,
 }
 
 impl PageImage {
@@ -36,7 +38,13 @@ impl PageImage {
             marks: Rc::new(RefCell::new(Vec::new())),
             capture: false,
             draft: None,
+            scroll: ScrollHandle::new(),
+            restore_x: None,
         }
+    }
+
+    pub(super) fn ready(&self) -> bool {
+        self.bytes.is_some()
     }
 }
 
@@ -271,6 +279,8 @@ impl PaperWorkspace {
                 .gap(chrome.geo(SPACE_8))
                 .w_full()
                 .overflow_x_scroll()
+                .track_scroll(&self.page_image.scroll)
+                .on_scroll(cx.listener(|this, _, _, _| this.note_pdf_scroll()))
                 .child(
                     div()
                         .id(("paper-pdf-hit", page as usize))

@@ -480,6 +480,7 @@ impl Render for PaperWorkspace {
         self.sync_ask(window, cx);
         self.hold_html_page(cx);
         self.restore_html_scroll(window);
+        self.restore_pdf_scroll(window);
         self.ensure_html_page(window, cx);
         self.ensure_page_image(cx);
         self.ensure_abstract(cx);
