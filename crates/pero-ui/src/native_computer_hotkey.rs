@@ -411,8 +411,15 @@ pub(super) fn probe(
                     }
                     // Bind the test to the ready conversation, after session preparation.
                     if started && !ready && let Some(chat) = active_chat(root.chat.read(cx))
-                        && chat.capabilities.images
-                        && (mode.is_none() || !root.chat.read(cx).snapshot(cx)["composerBounds"]["context"].is_null()) {
+                        && chat.capabilities.images {
+                        // Startup can restore navigation after the session becomes ready.
+                        // Render the destination before seeding text or probing its + button.
+                        if mode.is_some() && root.chat.read(cx).snapshot(cx)["composerBounds"]["context"].is_null() {
+                            let index = root.chat.read(cx).active_chat;
+                            root.focus_chat(index, ConversationTab::Chat, cx);
+                            window.refresh();
+                            return Ok(None);
+                        }
                         thread = Some(chat.id.clone());
                         root.chat.update(cx, |panel, cx| {
                             panel.composer.update(cx, |input, cx| input.set_value(DRAFT, window, cx));
