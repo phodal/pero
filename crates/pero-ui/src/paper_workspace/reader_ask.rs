@@ -7,6 +7,28 @@ use super::super::paper_ask::{page_excerpt, reader_ask_selection, reader_full_te
 use super::PaperWorkspace;
 
 impl PaperWorkspace {
+    pub(super) fn search_key(&mut self, event: &gpui::KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let modifiers = &event.keystroke.modifiers;
+        if event.is_held || event.keystroke.key != "k" || modifiers.alt || modifiers.shift || !(modifiers.platform || modifiers.control) {
+            return;
+        }
+        let Some(field) = self.visible_search() else { return };
+        cx.stop_propagation();
+        field.update(cx, |state, cx| state.focus(window, cx));
+    }
+
+    fn visible_search(&self) -> Option<Entity<gpui_kit::component::input::InputState>> {
+        if self.reading.is_some() || self.record.is_some() || (self.loading && self.library.papers.is_empty() && self.error.is_none()) {
+            return None;
+        }
+        match self.tab {
+            super::super::model::WorkspaceTab::Library => (!self.import_open && !self.comparing && self.bundle.is_none()).then(|| self.query.clone()),
+            super::super::model::WorkspaceTab::Discover => Some(self.found_query.clone()),
+            super::super::model::WorkspaceTab::Results => Some(self.results.query.clone()),
+            super::super::model::WorkspaceTab::Programs => None,
+        }
+    }
+
     pub(super) fn reading_key(&mut self, event: &gpui::KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         let modifiers = &event.keystroke.modifiers;
         let key = event.keystroke.key.as_str();

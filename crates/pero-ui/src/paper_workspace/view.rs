@@ -516,7 +516,7 @@ impl Render for PaperWorkspace {
             (chrome.palette.bg, chrome.palette.text)
         };
         div()
-            .id("paper-workspace")
+            .id("paper-workspace").capture_key_down(cx.listener(Self::search_key))
             .flex()
             .flex_col()
             .flex_1()
