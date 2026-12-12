@@ -1638,6 +1638,10 @@ pub(crate) fn parse_evidence_place(bytes: &[u8]) -> Option<EvidenceLocated> {
     Some(EvidenceLocated { place: EvidencePlace::One(focus), context })
 }
 
+pub(crate) fn evidence_match(focus: &QuoteFocus) -> bool {
+    focus.end > focus.start || !focus.rects.is_empty()
+}
+
 fn evidence_focus(value: &Value) -> Option<QuoteFocus> {
     let page = value.get("page").and_then(Value::as_u64).and_then(|page| u32::try_from(page).ok()).filter(|page| *page >= 1)?;
     let start = value.get("start").and_then(Value::as_u64).and_then(|start| usize::try_from(start).ok()).unwrap_or(0);
@@ -5373,12 +5377,12 @@ mod tests {
         assert_eq!(located.context.before, "See ");
         assert!(!located.context.page_only);
         let pages_only = parse_evidence_place(json!({"pdf": {"pages": [2], "verification": "page-text-match"}}).to_string().as_bytes()).unwrap();
-        assert!(matches!(pages_only.place, EvidencePlace::One(focus) if focus.end == 0 && focus.rects.is_empty()));
+        assert!(matches!(pages_only.place, EvidencePlace::One(ref focus) if focus.end == 0 && focus.rects.is_empty() && !evidence_match(focus)));
         let marked = parse_evidence_place(json!({"pdf": {"pages": [4], "rects": [{"x": 0.5, "y": 0.25, "width": 0.25, "height": 0.25}]}}).to_string().as_bytes()).unwrap();
         assert!(matches!(marked.place, EvidencePlace::One(focus) if focus.page == 4 && focus.rects == vec![PdfRegion { x: 0.5, y: 0.25, width: 0.25, height: 0.25 }]));
         assert!(pages_only.context.page_only);
         let choices = parse_evidence_place(json!({"pdf": {"pages": [2], "candidateCount": 8, "candidates": [{"page": 2, "start": 1, "end": 4, "rects": [{"x": 0.25, "y": 0.25, "width": 0.25, "height": 0.25}]}, {"page": 5, "start": 8, "end": 11}]}}).to_string().as_bytes()).unwrap();
-        assert!(matches!(choices.place, EvidencePlace::Choices(items) if items.places.len() == 2 && items.total == 8 && items.places[1].page == 5 && items.places[0].rects.len() == 1 && items.places[1].rects.is_empty()));
+        assert!(matches!(choices.place, EvidencePlace::Choices(items) if items.places.len() == 2 && items.total == 8 && items.places[1].page == 5 && items.places[0].rects.len() == 1 && items.places[1].rects.is_empty() && items.places.iter().all(evidence_match)));
         let matrix = report.matrix.unwrap();
         assert_eq!(matrix.columns.len(), 1);
         assert_eq!(matrix.columns[0].label, "Dose");

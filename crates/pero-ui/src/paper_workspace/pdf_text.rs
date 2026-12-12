@@ -1,5 +1,5 @@
 //! Saved PDF page text for the reader.
-use super::super::model::{added_when, annotation_image_path, context_request, decode_shelf, discuss_selection, encode_shelf, figure_download_name, figure_request, focus_saved_text, highlight_locate_request, highlight_request, hit_caption, needs_full_text, numeric_classification_key, numeric_extract_request, numeric_freeze_request, numeric_issue_key, numeric_path, numeric_reference_report_path, numeric_report_path, numeric_status_key, open_link, outline_section, page_context_request, parse_context_id, parse_highlight_regions, parse_numeric_report, parse_numeric_snapshot, parse_paper, parse_pdf, parse_png, passage_marks, pdf_path, quote_focus, reading_question, save_found_request, saved_text_outline, AddedWhen, CompareDraft, NumericReport, NumericSnapshot, PaperLink, PaperRecord, PassageHit, PdfRegion, PdfText, Shelf};
+use super::super::model::{added_when, annotation_image_path, context_request, decode_shelf, discuss_selection, encode_shelf, evidence_match, figure_download_name, figure_request, focus_saved_text, highlight_locate_request, highlight_request, hit_caption, needs_full_text, numeric_classification_key, numeric_extract_request, numeric_freeze_request, numeric_issue_key, numeric_path, numeric_reference_report_path, numeric_report_path, numeric_status_key, open_link, outline_section, page_context_request, parse_context_id, parse_highlight_regions, parse_numeric_report, parse_numeric_snapshot, parse_paper, parse_pdf, parse_png, passage_marks, pdf_path, quote_focus, reading_question, save_found_request, saved_text_outline, AddedWhen, CompareDraft, NumericReport, NumericSnapshot, PaperLink, PaperRecord, PassageHit, PdfRegion, PdfText, Shelf};
 use super::super::pdf_page::{page_zoom, PAGE_FIT};
 use super::PaperWorkspace;
 use chrono::Datelike;
@@ -846,7 +846,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
                     .when(choices.is_empty(), |el| el.child(action_button("paper-evidence-note-close", self.t("paper.evidence.close"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| { this.evidence_note = None; cx.notify(); }))))
             })
             .when(!choices.is_empty(), |el| {
-                el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.evidence.choose")))
+                el.child(div().text_color(chrome.palette.text_muted).child(self.t(if choices.iter().any(evidence_match) { "paper.evidence.region" } else { "paper.evidence.choose" })))
                     .when(choice_total > choices.len(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.evidence.more").replace("{shown}", &choices.len().to_string()).replace("{total}", &choice_total.to_string()))))
                     .child(action_button("paper-evidence-close", self.t("paper.evidence.close"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| { this.evidence_choices.clear(); this.evidence_total = 0; this.evidence_note = None; cx.notify(); })))
                     .children(choices.iter().enumerate().map(|(index, focus)| {
@@ -854,7 +854,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
                         let start = focus.start;
                         let end = focus.end;
                         let rects = focus.rects.clone();
-                        action_button(("paper-evidence-choice", index), self.t("paper.evidence.page").replace("{n}", &page.to_string()), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| {
+                        action_button(("paper-evidence-choice", index), self.t(if evidence_match(focus) { "paper.evidence.match" } else { "paper.evidence.page" }).replace("{n}", &page.to_string()).replace("{m}", &(index + 1).to_string()), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| {
                             if let Some(reading) = this.reading.as_mut() {
                                 reading.pdf_page = page;
                                 reading.focus_span = Some((page, start, end));
