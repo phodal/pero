@@ -56,6 +56,10 @@ try {
         await secondary.activate();
       }
       await fixture.activate();
+      await waitFor(async () => {
+        const state = await fixture.state();
+        return state.active && state.keyWindow && state.foregroundPID === fixture.pid;
+      }, 'Appshot key window');
       if (physical) {
         console.log('With “Pero Computer Fixture” in front, press Control+Shift+Command+7 once.');
       } else {

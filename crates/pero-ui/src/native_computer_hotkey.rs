@@ -508,7 +508,7 @@ pub(super) fn probe(
                         && chat.capabilities.images {
                         // Startup can restore navigation after the session becomes ready.
                         // Render the destination before seeding text or probing its + button.
-                        if mode.as_deref()==Some("composer") && root.chat.read(cx).snapshot(cx)["composerBounds"]["context"].is_null() {
+                        if root.chat.read(cx).snapshot(cx)["composerBounds"]["context"].is_null() {
                             let index = root.chat.read(cx).active_chat;
                             root.focus_chat(index, ConversationTab::Chat, cx);
                             window.refresh();
@@ -516,6 +516,7 @@ pub(super) fn probe(
                         }
                         thread = Some(chat.id.clone());
                         root.chat.update(cx, |panel, cx| {
+                            panel.apply_composer_context(window, cx);
                             panel.composer.update(cx, |input, cx| input.set_value(DRAFT, window, cx));
                         });
                         std::fs::write(receipt.with_extension("ready"), "")?;
