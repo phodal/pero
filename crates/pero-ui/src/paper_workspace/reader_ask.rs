@@ -7,6 +7,23 @@ use super::super::paper_ask::{page_excerpt, reader_ask_selection, reader_full_te
 use super::PaperWorkspace;
 
 impl PaperWorkspace {
+    pub(super) fn reading_key(&mut self, event: &gpui::KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let modifiers = &event.keystroke.modifiers;
+        let key = event.keystroke.key.as_str();
+        let plain = !modifiers.platform && !modifiers.control && !modifiers.shift && !modifiers.alt;
+        if key == "escape" && plain && self.records_open {
+            self.records_open = false;
+            cx.stop_propagation();
+            cx.notify();
+        } else if key == "j" && !event.is_held && (modifiers.platform || modifiers.control) && !modifiers.alt && !modifiers.shift {
+            cx.stop_propagation();
+            self.ask_open_paper(cx);
+        } else if key == "left" && !event.is_held && modifiers.alt && !modifiers.platform && !modifiers.control && !modifiers.shift {
+            cx.stop_propagation();
+            self.close_focus(cx);
+        }
+    }
+
     pub(super) fn ask_open_paper(&mut self, cx: &mut Context<Self>) {
         self.ask_reader(false, cx);
     }

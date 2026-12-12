@@ -961,6 +961,7 @@ impl PaperWorkspace {
             .overflow_y_scroll()
             .track_scroll(&self.html.scroll)
             .on_scroll(cx.listener(|this, _, _, _| this.note_html_scroll()))
+            .on_key_down(cx.listener(Self::reading_key))
             .flex()
             .justify_center()
             .bg(chrome.palette.surface)
