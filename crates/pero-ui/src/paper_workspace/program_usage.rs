@@ -2,7 +2,7 @@
 use gpui::{prelude::*, *};
 use pero_theme::{action_button, feedback, feedback_actions, ActionKind, Chrome, SPACE_8};
 
-use super::super::model::{agent_cancel_operation, agent_lookup_operation, parse_agent_lookup, parse_agent_run, parse_program, plan_allowance, plan_amount, program_read_request, program_watch_wait, recorded_execution, run_active, run_status_key, stopped_run_should_end, AgentRunView, PlanCount, ProgramDetail};
+use super::super::model::{agent_cancel_operation, agent_lookup_operation, agent_status_operation, parse_agent_lookup, parse_agent_run, parse_program, plan_allowance, plan_amount, program_read_request, program_watch_wait, recorded_execution, run_active, run_status_key, stopped_run_should_end, AgentRunView, PlanCount, ProgramDetail};
 use super::PaperWorkspace;
 
 impl PaperWorkspace {
@@ -264,10 +264,7 @@ impl PaperWorkspace {
                     let bytes = apps.app_api("paper-agent", "POST", "/api/programs", body).map_err(|error| error.to_string())?;
                     let detail = parse_program(&bytes)?;
                     let looked = match workspace {
-                        Some(workspace) => {
-                            let value = apps.app_agent("paper-agent", agent_lookup_operation(&workspace, &id)).map_err(|error| error.to_string())?;
-                            Some(parse_agent_lookup(&value))
-                        }
+                        Some(workspace) => Some(confirmed_run(&apps, &workspace, &id)),
                         None => None,
                     };
                     Ok::<_, String>((detail, looked))
@@ -339,4 +336,11 @@ impl PaperWorkspace {
                 .into_any_element(),
         )
     }
+}
+
+pub(super) fn confirmed_run(apps: &crate::native_apps::NativeApps, workspace: &str, program_id: &str) -> Result<Option<AgentRunView>, String> {
+    let value = apps.app_agent("paper-agent", agent_lookup_operation(workspace, program_id)).map_err(|error| error.to_string())?;
+    let Some(run) = parse_agent_lookup(&value)? else { return Ok(None) };
+    let value = apps.app_agent("paper-agent", agent_status_operation(workspace, &run.id)).map_err(|error| error.to_string())?;
+    parse_agent_run(&value).map(Some).ok_or_else(|| "Invalid research run".to_string())
 }

@@ -1,6 +1,6 @@
 //! Saved autonomous research plans. Start uses the Host Agent run for this plan.
 use super::super::model::{
-    agent_cancel_operation, agent_lookup_operation, agent_open_operation, agent_retry_operation, agent_start_operation, parse_agent_lookup, parse_agent_run, parse_agent_scope, parse_launch, parse_pero_harness, acquisition_key, parse_program, parse_programs, plan_expired, program_create_request, stop_key, program_launch_request, program_list_request, program_read_request, program_stop_request, run_active, run_status_key, AgentRunView, PlanBudget, PlanSource, ProgramDetail, ProgramSummary,
+    agent_cancel_operation, agent_open_operation, agent_retry_operation, agent_start_operation, parse_agent_run, parse_agent_scope, parse_launch, parse_pero_harness, acquisition_key, parse_program, parse_programs, plan_expired, program_create_request, stop_key, program_launch_request, program_list_request, program_read_request, program_stop_request, run_active, run_status_key, AgentRunView, PlanBudget, PlanSource, ProgramDetail, ProgramSummary,
 };
 use super::PaperWorkspace;
 use gpui_kit::{component::{input::{InputState, Textarea, TextareaState}, *}, prelude::*, *};
@@ -273,16 +273,11 @@ impl PaperWorkspace {
         if !self.programs.agent_ready {
             return;
         }
-        let operation = agent_lookup_operation(&workspace, &id); self.programs.watch = self.programs.watch.wrapping_add(1);
+        self.programs.watch = self.programs.watch.wrapping_add(1);
         let apps = crate::native::apps();
+        let program_id = id.clone();
         cx.spawn(async move |this, cx| {
-            let looked = cx
-                .background_executor()
-                .spawn(async move {
-                    let value = apps.app_agent("paper-agent", operation).map_err(|error| error.to_string())?;
-                    parse_agent_lookup(&value)
-                })
-                .await;
+            let looked = cx.background_executor().spawn(async move { super::program_usage::confirmed_run(&apps, &workspace, &program_id) }).await;
             let _ = this.update(cx, |this, cx| {
                 if this.programs.open.as_ref().is_none_or(|open| open.id != id) {
                     return;

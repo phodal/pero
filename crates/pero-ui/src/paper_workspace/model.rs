@@ -4499,6 +4499,11 @@ pub(crate) fn agent_lookup_operation(workspace_id: &str, program_id: &str) -> Va
 }
 
 #[cfg_attr(not(feature = "native"), allow(dead_code))]
+pub(crate) fn agent_status_operation(workspace_id: &str, run_id: &str) -> Value {
+    serde_json::json!({"operation": "status", "scope": {"workspaceId": workspace_id}, "runId": run_id})
+}
+
+#[cfg_attr(not(feature = "native"), allow(dead_code))]
 pub(crate) fn agent_cancel_operation(workspace_id: &str, run_id: &str) -> Value {
     serde_json::json!({"operation": "cancel", "scope": {"workspaceId": workspace_id}, "runId": run_id})
 }
@@ -6318,6 +6323,8 @@ mod tests {
         assert!(!run_active(&paused.status));
         assert_eq!(agent_cancel_operation("ws_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "app:paper:1")["operation"], "cancel");
         assert_eq!(agent_lookup_operation("ws_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", &id)["requestId"], id);
+        assert_eq!(agent_status_operation("ws_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "app:paper:1")["operation"], "status");
+        assert_eq!(agent_status_operation("ws_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "app:paper:1")["runId"], "app:paper:1");
         assert_eq!(agent_retry_operation("ws_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "app:paper:1", "retry-1")["requestId"], "retry-1");
         let stop = program_stop_request(&id, "op-1").unwrap();
         let stop: serde_json::Value = serde_json::from_slice(&stop).unwrap();
