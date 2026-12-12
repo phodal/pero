@@ -18,7 +18,7 @@ pub(super) struct OpenBundle {
     pub(super) assets: Vec<super::super::model::AssetDownload>,
     pub(super) assets_error: Option<String>,
     pub(super) assets_busy: bool,
-    open_files: Option<String>,
+    pub(super) open_files: Option<String>,
     pub(super) details: Vec<String>,
     files: Vec<SourceFile>,
     limits: Vec<String>,

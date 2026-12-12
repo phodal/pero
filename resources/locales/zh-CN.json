@@ -2217,6 +2217,7 @@
   "paper.source_report.old": "这条旧对比未记录 PDF 标识，请重新对比。",
   "paper.source_report.unavailable": "原始文件不可用，请先恢复相同版本。",
   "paper.source_report.open": "查看原始证据",
+  "paper.source_report.pdf": "查看 PDF 第 {page} 页",
   "paper.source_report.visual": "提供图片预览不代表已完成视觉检查。",
   "paper.source_report.match": "第 {start}–{end} 行 → PDF 第 {page} 页",
   "paper.source_report.retry": "重新读取证据",

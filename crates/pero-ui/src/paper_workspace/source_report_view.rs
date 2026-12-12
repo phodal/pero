@@ -88,6 +88,7 @@ impl PaperWorkspace {
         let chrome = Chrome::from_app(cx);
         let desk = &self.source_reports;
         let busy = desk.busy || self.bundle.as_ref().is_some_and(|open| open.files_busy);
+        let parked = self.bundle.as_ref().filter(|open| open.open_files.is_none()).and_then(|open| open.files_error.clone());
         div()
             .id("paper-source-reports")
             .flex()
@@ -95,6 +96,7 @@ impl PaperWorkspace {
             .gap(chrome.geo(SPACE_8))
             .pt(chrome.geo(SPACE_12))
             .child(list_row("paper-source-report-title", self.t("paper.source_report.title"), None, None, false, None, chrome))
+            .when_some(parked, |el, error| el.child(div().whitespace_normal().text_color(chrome.palette.warning).child(error)))
             .when(desk.busy && !desk.loaded, |el| el.child(self.t("paper.source_report.loading")))
             .when(desk.reading, |el| el.child(self.t("paper.source_report.reading")))
             .when_some(desk.error.clone(), |el, error| {
@@ -171,6 +173,8 @@ impl PaperWorkspace {
         let report_id = report_id.to_string();
         let observation_id = item.id.clone();
         let recorded = item.kind == ObservationKind::Document && item.available == Some(true);
+        let pdf_id = item.pdf_resource_id.clone();
+        let can_pdf = self.bundle.as_ref().and_then(|open| open.detail.as_ref()).is_some_and(|detail| super::super::model::pdf_download_targets(detail).iter().any(|id| id == &pdf_id));
         let shown = self.source_reports.windows.as_ref().filter(|(id, _)| id == &item.id).map(|(_, windows)| windows.iter().enumerate().map(|(window_index, window)| self.recorded_window(index * 8 + window_index, window, cx)).collect::<Vec<_>>());
         let chrome = Chrome::from_app(cx);
         div()
@@ -197,12 +201,23 @@ impl PaperWorkspace {
                 let resource = item.resource_id.clone();
                 let member = found.member_id.clone();
                 let line = found.start_line;
+                let document_id = found.document_id.clone();
+                let file_digest = found.file_digest.clone();
+                let page = found.page;
+                let start = found.start;
+                let end = found.end;
+                let pdf_id = pdf_id.clone();
                 div()
                     .whitespace_normal()
                     .child(path)
                     .when(!member.is_empty() && line >= 1 && !resource.is_empty(), |row| {
                         row.child(action_button(("paper-source-match", index * 8 + match_index), self.t("paper.source_report.open"), ActionKind::Ghost, chrome, cx).disabled(busy || unavailable).on_click(cx.listener(move |this, _, _, cx| {
                             this.open_recorded_member(resource.clone(), member.clone(), Some(line), cx);
+                        })))
+                    })
+                    .when(can_pdf, |row| {
+                        row.child(action_button(("paper-source-pdf", index * 8 + match_index), self.t("paper.source_report.pdf").replace("{page}", &page.to_string()), ActionKind::Ghost, chrome, cx).disabled(busy || unavailable).on_click(cx.listener(move |this, _, _, cx| {
+                            this.open_compared_match(pdf_id.clone(), document_id.clone(), file_digest.clone(), page, start, end, cx);
                         })))
                     })
             }))

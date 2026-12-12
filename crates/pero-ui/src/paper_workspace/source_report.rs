@@ -25,6 +25,10 @@ pub(crate) struct EvidenceMatch {
     pub start_line: u32,
     pub end_line: u32,
     pub page: u32,
+    pub document_id: String,
+    pub file_digest: String,
+    pub start: usize,
+    pub end: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -32,6 +36,7 @@ pub(crate) struct SourceObservationView {
     pub id: String,
     pub kind: ObservationKind,
     pub resource_id: String,
+    pub pdf_resource_id: String,
     pub member_id: String,
     pub path: String,
     pub start_line: u32,
@@ -211,6 +216,7 @@ fn observation(value: &Value, availability: Option<&Vec<Value>>) -> Option<Sourc
     };
     let anchor = value.get("anchor")?;
     let resource_id = value.get("resourceId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
+    let pdf_resource_id = anchor.get("pdfResourceId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
     let member_id = anchor.get("memberId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
     let path = clip(anchor.get("memberPath"), 500).unwrap_or_default();
     let (available, legacy_scope) = availability_of(id, availability);
@@ -218,6 +224,7 @@ fn observation(value: &Value, availability: Option<&Vec<Value>>) -> Option<Sourc
         id: id.to_string(),
         kind,
         resource_id,
+        pdf_resource_id,
         member_id,
         path,
         start_line: number(anchor.get("startLine")),
@@ -267,7 +274,11 @@ fn matches(value: Option<&Value>) -> Vec<EvidenceMatch> {
             if page == 0 {
                 return None;
             }
-            Some(EvidenceMatch { path, member_id, start_line: number(source.get("startLine")), end_line: number(source.get("endLine")), page })
+            let document_id = pdf.get("documentId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
+            let file_digest = pdf.get("fileDigest").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
+            let start = pdf.get("start").and_then(Value::as_u64).and_then(|value| usize::try_from(value).ok()).unwrap_or(0);
+            let end = pdf.get("end").and_then(Value::as_u64).and_then(|value| usize::try_from(value).ok()).unwrap_or(0);
+            Some(EvidenceMatch { path, member_id, start_line: number(source.get("startLine")), end_line: number(source.get("endLine")), page, document_id, file_digest, start, end })
         })
         .take(8)
         .collect()
@@ -294,13 +305,15 @@ mod tests {
         let comparison_id = "12".repeat(32);
         let resource = "34".repeat(32);
         let member = "56".repeat(32);
+        let pdf = "9a".repeat(32);
+        let digest = "bc".repeat(32);
         let report = "78".repeat(32);
         let observations = parse_source_observations(json!({"observations": [
             {"id": text_id, "kind": "source_text", "resourceId": resource, "anchor": {"memberId": member, "memberPath": "main.tex", "startLine": 1, "endLine": 3, "start": 0, "end": 12}},
             {"id": image_id, "kind": "source_image", "resourceId": resource, "anchor": {"memberId": member, "memberPath": "fig.png", "visualReview": "not_reviewed"}},
             {"id": "short", "kind": "source_text", "anchor": {}},
             {"id": document_id, "kind": "scientific_document", "anchor": {"documentScopes": [{"unit": "original-html", "blockId": "p1", "start": 0, "end": 20}, {"unit": "paragraph", "blockId": "p1", "start": 1, "end": 4}]}},
-            {"id": comparison_id, "kind": "source_pdf_comparison", "resourceId": resource, "anchor": {"status": "matched", "matches": [{"source": {"memberId": member, "memberPath": "main.tex", "startLine": 12, "endLine": 14}, "pdf": {"page": 3}}]}}
+            {"id": comparison_id, "kind": "source_pdf_comparison", "resourceId": resource, "anchor": {"status": "matched", "pdfResourceId": pdf, "matches": [{"source": {"memberId": member, "memberPath": "main.tex", "startLine": 12, "endLine": 14}, "pdf": {"page": 3, "documentId": pdf, "fileDigest": digest, "start": 10, "end": 40}}]}}
         ]}).to_string().as_bytes()).unwrap();
         assert_eq!(observations.len(), 4);
         assert_eq!(observations[0].kind, ObservationKind::Text);
@@ -308,7 +321,11 @@ mod tests {
         assert!(observations[1].visual_unreviewed);
         assert_eq!(observations[2].scopes.len(), 2);
         assert!(observations[3].matched);
+        assert_eq!(observations[3].pdf_resource_id, pdf);
         assert_eq!(observations[3].matches[0].page, 3);
+        assert_eq!(observations[3].matches[0].document_id, pdf);
+        assert_eq!(observations[3].matches[0].file_digest, digest);
+        assert_eq!((observations[3].matches[0].start, observations[3].matches[0].end), (10, 40));
         let listed = parse_source_report_list(json!({"reports": [{"id": report, "title": "Observed source", "observationIds": [text_id, image_id]}, {"id": "short", "title": "Dropped"}]}).to_string().as_bytes()).unwrap();
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].count, 2);
