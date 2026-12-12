@@ -361,7 +361,7 @@ impl PaperWorkspace {
         self.reading = Some(OpenPaper { id: id.clone(), generation, record: None, error: None, passage: None, pdf: None, pdf_page: 1, pdf_zoom: super::pdf_page::PAGE_FIT, pdf_checked: false, tex: None, tex_preview: false, section: None, figures: Vec::new(), figure_generation: 0, focus_quote: None, focus_span: None, focus_regions: Vec::new(), numeric_id: None, numeric: None, numeric_note: None, numeric_busy: false, numeric_extracting: false, numeric_freezing: false, numeric_reporting: false, numeric_report: None });
         self.load_pdf(id.clone(), generation, cx);
         self.load_html(id.clone(), generation, cx);
-        self.load_tex(id.clone(), generation, cx);
+        self.load_tex(id.clone(), generation, cx); if !self.revisions.loaded { self.load_revisions(cx); }
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx
@@ -957,7 +957,7 @@ impl PaperWorkspace {
             let chrome = Chrome::from_app(cx);
             div().text_color(chrome.palette.text_muted).child(self.t("paper.loading")).into_any_element()
         };
-        let chrome = Chrome::from_app(cx);
+        let records = self.revision_panel(Some(reading.id.as_str()), cx); let chrome = Chrome::from_app(cx);
         div()
             .id("paper-reading")
             .flex_1()
@@ -974,7 +974,7 @@ impl PaperWorkspace {
                     .px(chrome.geo(SPACE_24))
                     .py(chrome.geo(SPACE_16))
                     .text_size(chrome.text(TYPE_BODY))
-                    .child(body),
+                    .child(body).child(records),
             )
             .into_any_element()
     }

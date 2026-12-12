@@ -20,7 +20,7 @@ impl ResultDesk {
 impl PaperWorkspace {
     pub(super) fn result_browser(&self, cx: &mut Context<Self>) -> AnyElement {
         let query = self.results.query.read(cx).value().to_string();
-        let records = (query.trim().is_empty() && self.results.kind.is_none()).then(|| self.revision_panel(cx));
+        let records = (query.trim().is_empty() && self.results.kind.is_none()).then(|| self.revision_panel(None, cx));
         let chrome = Chrome::from_app(cx);
         let rows = visible_results(&self.library.results, &query, self.results.kind);
         let filters = [

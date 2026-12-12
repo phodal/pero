@@ -313,6 +313,10 @@ fn collect_cited(groups: Option<&Value>, papers: &mut Vec<String>) {
     }
 }
 
+pub(crate) fn revision_includes(record: &ResearchRevision, paper_id: Option<&str>) -> bool {
+    paper_id.is_none_or(|id| record.decisions.iter().any(|choice| choice.paper_id == id))
+}
+
 pub(crate) fn parse_record_list(bytes: &[u8]) -> Result<Vec<ResearchRevision>, String> {
     let value: Value = serde_json::from_slice(bytes).map_err(|_| "Invalid record".to_string())?;
     let records = value.get("records").and_then(Value::as_array).ok_or_else(|| "Invalid record".to_string())?;
@@ -727,6 +731,9 @@ mod tests {
         assert!(listed[0].attempts[0].label.starts_with("Fisher Table III"));
         let opened = parse_saved_revision(json!({"id": id, "question": "Which conditions?", "scope": "Table III", "inclusion": "Measured", "exclusion": "Unlabeled", "parentId": id, "review": {"decision": "accepted", "note": "Checked by me"}, "selections": [{"id": selection, "createdAt": "2026-12-03T00:00:00Z", "paperIds": [paper]}], "decisions": [{"paperId": paper, "decision": "pending", "reason": "Need the units"}], "evidence": [{"paperId": paper, "stance": "gap", "note": "No report yet"}]}).to_string().as_bytes()).unwrap();
         assert_eq!(opened.parent_id, id);
+        assert!(revision_includes(&opened, None));
+        assert!(revision_includes(&opened, Some(&paper)));
+        assert!(!revision_includes(&opened, Some(&id)));
         assert_eq!(opened.review, Some((LocalReview::Accepted, "Checked by me".to_string())));
         assert_eq!(opened.evidence[0].stance, EvidenceStance::Gap);
         assert_eq!(opened.selections[0].paper_ids, vec![paper.clone()]);

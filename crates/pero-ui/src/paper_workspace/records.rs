@@ -4,7 +4,7 @@ use gpui_kit::component::{input::{Textarea, TextareaState}, Disableable};
 use pero_theme::{empty_state, feedback, feedback_actions, list_row, list_surface, ActionKind, Chrome, SPACE_8, SPACE_12, action_button};
 
 use super::super::model::report_path;
-use super::super::research_record::{cited_report, parse_attempt_list, parse_dataset_catalog, parse_record_list, parse_saved_revision, parse_source_impact, record_attempts_request, record_create_request, record_datasets_request, record_impact_request, record_list_request, record_read_request, record_save_versions, record_select_request, AttemptRef, CitedReport, DataPin, DatasetChoice, EvidenceLink, EvidenceStance, LocalReview, Screening, ScreeningChoice, SourceImpact};
+use super::super::research_record::{cited_report, parse_attempt_list, parse_dataset_catalog, parse_record_list, parse_saved_revision, parse_source_impact, record_attempts_request, record_create_request, record_datasets_request, record_impact_request, record_list_request, record_read_request, record_save_versions, record_select_request, revision_includes, AttemptRef, CitedReport, DataPin, DatasetChoice, EvidenceLink, EvidenceStance, LocalReview, Screening, ScreeningChoice, SourceImpact};
 use super::PaperWorkspace;
 
 struct PaperChoice {
@@ -132,9 +132,10 @@ impl PaperWorkspace {
         }).detach();
     }
 
-    pub(super) fn revision_panel(&self, cx: &mut Context<Self>) -> AnyElement {
-        let opened = self.revisions.opened.clone();
-        let items = self.revisions.items.clone();
+    pub(super) fn revision_panel(&self, paper_id: Option<&str>, cx: &mut Context<Self>) -> AnyElement {
+        let opened = self.revisions.opened.clone().filter(|record| revision_includes(record, paper_id));
+        let items = self.revisions.items.iter().filter(|record| revision_includes(record, paper_id)).cloned().collect::<Vec<_>>();
+        let seed = paper_id.map(str::to_string);
         let form = self.revisions.editing.then(|| self.revision_form(cx));
         let listed = (!items.is_empty()).then(|| self.revision_list(&items, cx));
         let detail = opened.as_ref().map(|record| self.opened_revision(record, cx));
@@ -149,7 +150,7 @@ impl PaperWorkspace {
             .when_some(failure, |el, failure| el.child(failure))
             .when_some(self.revisions.message.clone(), |el, message| el.child(div().text_color(chrome.palette.text_muted).child(message)))
             .when(!self.revisions.editing, |el| {
-                el.child(action_button("paper-record-new", self.t("paper.record.new"), ActionKind::Primary, chrome, cx).disabled(self.revisions.busy || self.library.papers.is_empty()).on_click(cx.listener(|this, _, window, cx| this.begin_revision(None, window, cx))))
+                el.child(action_button("paper-record-new", self.t("paper.record.new"), ActionKind::Primary, chrome, cx).disabled(self.revisions.busy || self.library.papers.is_empty()).on_click(cx.listener(move |this, _, window, cx| this.begin_revision(None, seed.clone(), window, cx))))
             })
             .when_some(form, |el, form| el.child(form))
             .when_some(listed, |el, listed| el.child(listed))
@@ -360,7 +361,7 @@ impl PaperWorkspace {
                 div()
                     .flex()
                     .gap(chrome.geo(SPACE_8))
-                    .child(action_button("paper-record-revise", self.t("paper.record.revise"), ActionKind::Ghost, chrome, cx).disabled(self.revisions.busy || self.revisions.editing).on_click(cx.listener(move |this, _, window, cx| this.begin_revision(Some(id.clone()), window, cx))))
+                    .child(action_button("paper-record-revise", self.t("paper.record.revise"), ActionKind::Ghost, chrome, cx).disabled(self.revisions.busy || self.revisions.editing).on_click(cx.listener(move |this, _, window, cx| this.begin_revision(Some(id.clone()), None, window, cx))))
                     .child(action_button("paper-record-impact", self.t("paper.record.impact.check"), ActionKind::Ghost, chrome, cx).disabled(self.revisions.busy).on_click(cx.listener(move |this, _, _, cx| this.check_impact(check_id.clone(), cx))))
                     .child(action_button("paper-record-export", self.t("paper.record.export"), ActionKind::Ghost, chrome, cx).disabled(self.revisions.busy).on_click(cx.listener(move |this, _, _, cx| this.export_references(export_id.clone(), cx)))),
             )
@@ -446,7 +447,7 @@ impl PaperWorkspace {
         self.library.papers.iter().find(|paper| paper.id == id).map(|paper| paper.title.clone()).filter(|title| !title.is_empty()).unwrap_or_else(|| self.t("paper.record.missing").to_string())
     }
 
-    fn begin_revision(&mut self, parent: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+    fn begin_revision(&mut self, parent: Option<String>, seed: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
         let opened = parent.as_ref().and_then(|id| self.revisions.opened.clone().filter(|record| record.id == *id));
         self.revisions.editing = true;
         self.revisions.error = None;
@@ -471,6 +472,13 @@ impl PaperWorkspace {
         self.revisions.choices = opened
             .map(|record| record.decisions.into_iter().map(|decision| PaperChoice { paper_id: decision.paper_id, decision: decision.decision, reason: cx.new(|cx| TextareaState::new(window, cx).default_value(decision.reason)) }).collect())
             .unwrap_or_default();
+        if parent.is_none() {
+            if let Some(id) = seed.filter(|id| super::super::model::is_identity(id)) {
+                if self.revisions.choices.len() < 32 && !self.revisions.choices.iter().any(|choice| choice.paper_id == id) {
+                    self.revisions.choices.push(PaperChoice { paper_id: id, decision: Screening::Pending, reason: cx.new(|cx| TextareaState::new(window, cx)) });
+                }
+            }
+        }
         self.revisions.drafts = drafts.into_iter().map(|link| DraftLink { paper_id: link.paper_id, report_id: link.report_id, html: link.html, stance: link.stance, note: cx.new(|cx| TextareaState::new(window, cx).default_value(link.note)) }).collect();
         self.load_citations(cx);
         cx.notify();
