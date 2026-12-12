@@ -23,6 +23,7 @@ pub(super) struct PageImage {
     draft: Option<PdfRegion>,
     pub(super) scroll: ScrollHandle,
     pub(super) restore_x: Option<i32>,
+    pub(super) restore_y: Option<i32>,
 }
 
 impl PageImage {
@@ -40,6 +41,7 @@ impl PageImage {
             draft: None,
             scroll: ScrollHandle::new(),
             restore_x: None,
+            restore_y: None,
         }
     }
 

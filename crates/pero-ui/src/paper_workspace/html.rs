@@ -54,7 +54,7 @@ pub(super) struct HtmlDesk {
     page_view: Option<Entity<gpui_webview::WebView>>,
     page_selection: Option<PageSelection>,
     pub(super) scroll: ScrollHandle,
-    restore_scroll: Option<i32>,
+    pub(super) restore_scroll: Option<i32>,
     anchors: HashMap<String, ScrollAnchor>,
 }
 
@@ -809,7 +809,11 @@ impl PaperWorkspace {
     }
 
     pub(super) fn note_html_scroll(&self) {
-        if self.html.document_id.is_empty() || self.html.restore_scroll.is_some() {
+        if self.html.restore_scroll.is_some() || self.page_image.restore_y.is_some() {
+            return;
+        }
+        if self.html.document_id.is_empty() {
+            self.note_pdf_column();
             return;
         }
         let Some(offset) = reading_offset(f32::from(self.html.scroll.offset().y)) else { return };

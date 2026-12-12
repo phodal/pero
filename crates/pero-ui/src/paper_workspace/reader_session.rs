@@ -17,7 +17,7 @@ impl PaperWorkspace {
         let page = reading.pdf_page;
         let selection = reading.focus_span.filter(|span| span.0 == page && span.2 > span.1).map(|span| (span.1, span.2));
         let page_text_len = pdf.pages.iter().find(|item| item.number == page).map(|item| item.text.chars().count()).unwrap_or(0);
-        let Some(bytes) = remember_places(&stored_places(), &pdf.id, &pdf.file_digest, page, reading.pdf_zoom, text, u32::try_from(pdf.pages.len()).unwrap_or(0), selection, page_text_len, None) else { return };
+        let Some(bytes) = remember_places(&stored_places(), &pdf.id, &pdf.file_digest, page, reading.pdf_zoom, text, u32::try_from(pdf.pages.len()).unwrap_or(0), selection, page_text_len, None, None) else { return };
         keep_places(&bytes);
     }
 
@@ -50,11 +50,14 @@ impl PaperWorkspace {
         if !place.text && place.x > 0 {
             self.page_image.restore_x = Some(place.x);
         }
+        if !place.text && place.y > 0 {
+            self.page_image.restore_y = Some(place.y);
+        }
     }
 
     pub(super) fn note_pdf_scroll(&self) {
         let Some(reading) = self.reading.as_ref() else { return };
-        if reading.tex_preview || matches!(reading.view, Some(ReadingView::Text | ReadingView::Source)) || self.page_image.restore_x.is_some() {
+        if reading.tex_preview || matches!(reading.view, Some(ReadingView::Text | ReadingView::Source)) || self.page_image.restore_x.is_some() || self.page_image.restore_y.is_some() {
             return;
         }
         let Some(pdf) = reading.pdf.as_ref() else { return };
@@ -63,28 +66,63 @@ impl PaperWorkspace {
         let page = reading.pdf_page;
         let selection = reading.focus_span.filter(|span| span.0 == page && span.2 > span.1).map(|span| (span.1, span.2));
         let page_text_len = pdf.pages.iter().find(|item| item.number == page).map(|item| item.text.chars().count()).unwrap_or(0);
-        let Some(bytes) = remember_places(&stored_places(), &pdf.id, &pdf.file_digest, page, reading.pdf_zoom, text, u32::try_from(pdf.pages.len()).unwrap_or(0), selection, page_text_len, Some(x)) else { return };
+        let Some(bytes) = remember_places(&stored_places(), &pdf.id, &pdf.file_digest, page, reading.pdf_zoom, text, u32::try_from(pdf.pages.len()).unwrap_or(0), selection, page_text_len, Some(x), None) else { return };
+        keep_places(&bytes);
+    }
+
+    pub(super) fn note_pdf_column(&self) {
+        let Some(reading) = self.reading.as_ref() else { return };
+        if reading.tex_preview || !matches!(reading.view, Some(ReadingView::Pdf)) || self.page_image.restore_y.is_some() || !self.html.document_id.is_empty() {
+            return;
+        }
+        let Some(pdf) = reading.pdf.as_ref() else { return };
+        let Some(y) = reading_offset(f32::from(self.html.scroll.offset().y)) else { return };
+        let page = reading.pdf_page;
+        let selection = reading.focus_span.filter(|span| span.0 == page && span.2 > span.1).map(|span| (span.1, span.2));
+        let page_text_len = pdf.pages.iter().find(|item| item.number == page).map(|item| item.text.chars().count()).unwrap_or(0);
+        let Some(bytes) = remember_places(&stored_places(), &pdf.id, &pdf.file_digest, page, reading.pdf_zoom, false, u32::try_from(pdf.pages.len()).unwrap_or(0), selection, page_text_len, None, Some(y)) else { return };
         keep_places(&bytes);
     }
 
     pub(super) fn restore_pdf_scroll(&mut self, window: &mut gpui_kit::Window) {
-        let Some(x) = self.page_image.restore_x else { return };
+        let x = self.page_image.restore_x;
+        let y = if self.html.document_id.is_empty() && self.html.restore_scroll.is_none() {
+            self.page_image.restore_y
+        } else {
+            self.page_image.restore_y = None;
+            None
+        };
+        if x.is_none() && y.is_none() {
+            return;
+        }
         if !self.page_image.ready() {
             return;
         }
         self.page_image.restore_x = None;
-        if x <= 0 {
-            return;
-        }
-        let scroll = self.page_image.scroll.clone();
-        window.on_next_frame(move |window, _| {
-            window.on_next_frame(move |_, _| {
-                let across = gpui_kit::px(x as f32);
-                let max = scroll.max_offset().x;
-                let next = if across > max { max } else { across };
-                scroll.set_offset(gpui_kit::point(-next, gpui_kit::px(0.)));
+        self.page_image.restore_y = None;
+        if let Some(x) = x.filter(|offset| *offset > 0) {
+            let scroll = self.page_image.scroll.clone();
+            window.on_next_frame(move |window, _| {
+                window.on_next_frame(move |_, _| {
+                    let across = gpui_kit::px(x as f32);
+                    let max = scroll.max_offset().x;
+                    let next = if across > max { max } else { across };
+                    scroll.set_offset(gpui_kit::point(-next, gpui_kit::px(0.)));
+                });
             });
-        });
+        }
+        if let Some(y) = y.filter(|offset| *offset > 0) {
+            let scroll = self.html.scroll.clone();
+            window.on_next_frame(move |window, _| {
+                window.on_next_frame(move |_, _| {
+                    let down = gpui_kit::px(y as f32);
+                    let max = scroll.max_offset().y;
+                    let next = if down > max { max } else { down };
+                    let across = scroll.offset().x;
+                    scroll.set_offset(gpui_kit::point(across, -next));
+                });
+            });
+        }
     }
 }
 
