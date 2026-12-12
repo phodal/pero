@@ -1,6 +1,6 @@
 //! Library inspector abstract. The list row has no saved text, so the panel
 //! loads the paper when a preview says text was saved.
-use super::super::abstract_text::{abstract_fold, abstract_source};
+use super::super::abstract_text::{abstract_preview, abstract_source};
 use super::super::model::{paper_api_path, parse_paper, parse_pdf, pdf_path, CompareDraft, PdfNote};
 use super::super::paper_ask::{ask_uses_pdf, paper_question};
 use super::super::paper_notes::{note_line, recent_notes};
@@ -9,7 +9,7 @@ use super::PaperWorkspace;
 use gpui::{prelude::*, *};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::Disableable;
-use pero_theme::{ActionKind, Chrome, SPACE_8, TYPE_HEADING, action_button, empty_state, feedback, feedback_actions, list_row, list_surface};
+use pero_theme::{ActionKind, Chrome, SPACE_8, TYPE_BODY, TYPE_HEADING, action_button, empty_state, feedback, feedback_actions, list_row, list_surface};
 
 pub(super) struct PaperNotes {
     id: String,
@@ -182,14 +182,15 @@ impl PaperWorkspace {
             return empty_state(self.t("paper.abstract.empty"), None, chrome).into_any_element();
         }
         let expanded = item.expanded;
-        let (shown, long) = abstract_fold(text, expanded);
+        let (shown, long) = abstract_preview(text);
         let body = self.paper_markdown(SharedString::from(format!("paper-abstract-{paper_id}-{expanded}-{}", shown.len())), &shown, cx);
         let chrome = Chrome::from_app(cx);
+        let folded = !expanded && long;
         div()
             .flex()
             .flex_col()
             .gap(chrome.geo(SPACE_8))
-            .child(body)
+            .child(div().when(folded, |el| el.max_h(chrome.text(TYPE_BODY) * 1.6 * 14.).overflow_hidden()).child(body))
             .when(long, |el| {
                 el.child(
                     action_button(

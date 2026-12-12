@@ -30,14 +30,12 @@ pub(crate) fn abstract_source(title: &str, content: &str) -> String {
     }
 }
 
-/// Folded text, and whether the source is longer than the fold.
-pub(crate) fn abstract_fold(text: &str, expanded: bool) -> (String, bool) {
+/// Text the inspector can format, and whether it is longer than the folded preview.
+/// The folded preview hides the tail after layout. It does not cut a formula in half.
+pub(crate) fn abstract_preview(text: &str) -> (String, bool) {
     let count = text.chars().count();
-    if count <= ABSTRACT_FOLD {
-        return (text.to_string(), false);
-    }
-    let limit = if expanded { ABSTRACT_WINDOW } else { ABSTRACT_FOLD };
-    (text.chars().take(limit).collect(), true)
+    let shown = if count > ABSTRACT_WINDOW { text.chars().take(ABSTRACT_WINDOW).collect() } else { text.to_string() };
+    (shown, count > ABSTRACT_FOLD)
 }
 
 #[cfg(test)]
@@ -51,19 +49,14 @@ mod tests {
         assert_eq!(abstract_source("Attention", "# Attention"), "# Attention");
         assert_eq!(abstract_source("Attention", "## Attention\n\nKept"), "## Attention\n\nKept");
         assert_eq!(abstract_source("Attention", "  "), "");
-        let long = "a".repeat(ABSTRACT_FOLD + 1);
-        let (folded, more) = abstract_fold(&long, false);
-        assert!(more);
-        assert_eq!(folded.chars().count(), ABSTRACT_FOLD);
-        let (open, more) = abstract_fold(&long, true);
-        assert!(more);
-        assert_eq!(open, long);
         let huge = "b".repeat(ABSTRACT_WINDOW + 1);
-        let (window, more) = abstract_fold(&huge, true);
-        assert!(more);
+        let formula = format!("See $E=mc^2$ and {}", "a".repeat(ABSTRACT_FOLD));
+        let (preview, long) = abstract_preview(&formula);
+        assert!(long);
+        assert!(preview.contains("$E=mc^2$"));
+        assert_eq!(abstract_preview("Exact"), ("Exact".to_string(), false));
+        let (window, long) = abstract_preview(&huge);
+        assert!(long);
         assert_eq!(window.chars().count(), ABSTRACT_WINDOW);
-        let (short, more) = abstract_fold("Exact", false);
-        assert!(!more);
-        assert_eq!(short, "Exact");
     }
 }
