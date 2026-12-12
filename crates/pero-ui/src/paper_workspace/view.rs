@@ -110,6 +110,7 @@ pub(crate) struct PaperWorkspace {
     ask_clear: bool,
     tab: WorkspaceTab,
     reading: Option<OpenPaper>,
+    records_open: bool,
     load_generation: u64,
     read_generation: u64,
     query: Entity<InputState>,
@@ -237,7 +238,7 @@ impl PaperWorkspace {
             ask_paper: None,
             ask_clear: false,
             tab: WorkspaceTab::Library,
-            reading: None,
+            reading: None, records_open: false,
             load_generation: 0,
             read_generation: 0,
             query,
@@ -449,7 +450,7 @@ impl PaperWorkspace {
 
     fn select_tab(&mut self, tab: WorkspaceTab, cx: &mut Context<Self>) {
         self.tab = tab;
-        self.reading = None;
+        self.reading = None; self.records_open = false;
         self.record = None;
         self.comparing = false;
         self.bundle = None;
@@ -595,6 +596,7 @@ impl PaperWorkspace {
                         .disabled(loading)
                         .on_click(cx.listener(|this, _, _, cx| this.research_from_reading(cx))),
                 )
+                .child(action_button("paper-reader-records", self.t("paper.notes.record"), if self.records_open { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx).disabled(loading).on_click(cx.listener(|this, _, _, cx| { this.records_open = !this.records_open; if this.records_open && !this.revisions.loaded { this.load_revisions(cx); } cx.notify(); })))
             })
         }).child(
             action_button(
@@ -606,7 +608,7 @@ impl PaperWorkspace {
             )
             .on_click(cx.listener(|this, _, _, cx| {
                 this.import_open = !this.import_open;
-                this.reading = None;
+                this.reading = None; this.records_open = false;
                 this.import_error = None;
                 if this.import_open {
                     this.import_mode = import::ImportMode::Find;
@@ -624,7 +626,7 @@ impl PaperWorkspace {
                 action_button("paper-compare-open", self.t("paper.compare.title"), ActionKind::Ghost, chrome, cx)
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.comparing = true;
-                        this.reading = None;
+                        this.reading = None; this.records_open = false;
                         this.record = None;
                         cx.notify();
                     })),
@@ -963,7 +965,7 @@ impl PaperWorkspace {
                     .px(chrome.geo(SPACE_24))
                     .py(chrome.geo(SPACE_16))
                     .text_size(chrome.text(TYPE_BODY))
-                    .child(body).child(records).child(history),
+                    .child(body).when(self.records_open, |el| el.child(action_button("paper-records-close", self.t("paper.record.close"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| { this.records_open = false; cx.notify(); }))).child(records).child(history)),
             )
             .into_any_element()
     }

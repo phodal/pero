@@ -2031,6 +2031,7 @@
   "paper.record.exclusion": "排除",
   "paper.record.failed": "研究记录无法加载",
   "paper.record.heading": "问题与范围",
+  "paper.record.close": "关闭研究记录",
   "paper.record.query": "数据查询证据",
   "paper.record.query.choose": "选择已保存的查询",
   "paper.record.query.claim": "主张与限制",

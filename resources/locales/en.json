@@ -2031,6 +2031,7 @@
   "paper.record.exclusion": "Exclusion",
   "paper.record.failed": "Research records could not load",
   "paper.record.heading": "Question and scope",
+  "paper.record.close": "Close research records",
   "paper.record.query": "Data query evidence",
   "paper.record.query.choose": "Choose a saved query",
   "paper.record.query.claim": "Claim and limitations",

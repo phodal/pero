@@ -380,7 +380,7 @@ impl PaperWorkspace {
             .flex()
             .flex_wrap()
             .gap(chrome.geo(SPACE_8))
-            .child(action_button("paper-notes-record", self.t("paper.notes.record"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.open_saved_paper(record_id.clone(), cx))))
+            .child(action_button("paper-notes-record", self.t("paper.notes.record"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| { this.records_open = true; this.open_saved_paper(record_id.clone(), cx); })))
             .child(action_button("paper-notes-add", self.t("paper.notes.add"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.open_saved_paper(paper_id.clone(), cx))))
             .into_any_element()
     }
