@@ -316,6 +316,10 @@ pub(crate) fn recorded_source_ready(open_resource: &str, archive: &str, files: &
     open_resource == resource_id && !recorded_archive.is_empty() && archive == recorded_archive && !member_id.is_empty() && !member_digest.is_empty() && files.iter().any(|(id, digest)| id == member_id && digest == member_digest)
 }
 
+pub(crate) fn recorded_version_ready(available: Option<bool>) -> bool {
+    available == Some(true)
+}
+
 fn number(value: Option<&Value>) -> u32 {
     value.and_then(Value::as_u64).and_then(|number| u32::try_from(number).ok()).unwrap_or(0)
 }
@@ -350,6 +354,9 @@ mod tests {
         assert_eq!(observations[0].limitations, vec!["Verification covers original hashes and tool-returned scopes, not scientific correctness.".to_string()]);
         let listed_file = vec![(member.clone(), member.clone())];
         assert!(recorded_source_ready(&resource, &digest, &listed_file, &observations[0].resource_id, &observations[0].archive_digest, &observations[0].member_id, &observations[0].member_digest));
+        assert!(recorded_version_ready(Some(true)));
+        assert!(!recorded_version_ready(Some(false)));
+        assert!(!recorded_version_ready(None));
         assert!(!recorded_source_ready(&resource, &pdf, &listed_file, &resource, &digest, &member, &member));
         assert!(!recorded_source_ready(&pdf, &digest, &listed_file, &resource, &digest, &member, &member));
         assert!(observations[1].visual_unreviewed);

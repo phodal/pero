@@ -3,7 +3,7 @@ use gpui::{prelude::*, *};
 use gpui_kit::component::{input::{Input, InputEvent, InputState}, Disableable, Sizable};
 use pero_theme::{action_button, empty_state, feedback, feedback_actions, list_row, list_surface, ActionKind, Chrome, SPACE_8, SPACE_12, TYPE_CAPTION};
 
-use super::super::source_report::{parse_opened_source_report, parse_recorded_windows, parse_source_observations, parse_source_report_list, recorded_source_ready, source_report_body, source_report_create_body, source_report_read_body, source_report_saved_body, source_report_saved_window_body, source_report_window_body, ObservationKind, OpenedSourceReport, RecordedWindow, SourceObservationView};
+use super::super::source_report::{parse_opened_source_report, parse_recorded_windows, parse_source_observations, parse_source_report_list, recorded_source_ready, recorded_version_ready, source_report_body, source_report_create_body, source_report_read_body, source_report_saved_body, source_report_saved_window_body, source_report_window_body, ObservationKind, OpenedSourceReport, RecordedWindow, SourceObservationView};
 use super::PaperWorkspace;
 
 pub(super) struct SourceReportDesk {
@@ -172,6 +172,7 @@ impl PaperWorkspace {
 
     fn opened_observation(&self, index: usize, report_id: &str, item: &SourceObservationView, busy: bool, cx: &mut Context<Self>) -> AnyElement {
         let unavailable = item.available == Some(false);
+        let ready = recorded_version_ready(item.available);
         let resource = item.resource_id.clone();
         let member = item.member_id.clone();
         let line = item.start_line;
@@ -204,7 +205,7 @@ impl PaperWorkspace {
             })
             .when_some(shown, |el, windows| el.children(windows))
             .when(can_open, |el| {
-                el.child(action_button(("paper-source-open", index), self.t("paper.source_report.open"), ActionKind::Ghost, chrome, cx).disabled(busy || unavailable).on_click(cx.listener(move |this, _, _, cx| {
+                el.child(action_button(("paper-source-open", index), self.t("paper.source_report.open"), ActionKind::Ghost, chrome, cx).disabled(busy || !ready).on_click(cx.listener(move |this, _, _, cx| {
                     this.open_recorded_member(resource.clone(), member.clone(), if image { None } else { Some(line) }, if image { None } else { span }, cx);
                 })))
             })
@@ -229,12 +230,12 @@ impl PaperWorkspace {
                     .when(!found.document_id.is_empty(), |row| row.child(list_row(("paper-source-match-document", index * 8 + match_index), self.t("paper.texfile.pdf_document"), Some(SharedString::from(found.document_id.clone())), None, false, None, chrome)))
                     .when(!found.file_digest.is_empty(), |row| row.child(list_row(("paper-source-match-pdf", index * 8 + match_index), self.t("paper.texfile.pdf_sha"), Some(SharedString::from(found.file_digest.clone())), None, false, None, chrome)))
                     .when(source_ready(&found.archive_digest, &found.member_id, &found.member_digest) && line >= 1, |row| {
-                        row.child(action_button(("paper-source-match", index * 8 + match_index), self.t("paper.source_report.source"), ActionKind::Ghost, chrome, cx).disabled(busy || unavailable).on_click(cx.listener(move |this, _, _, cx| {
+                        row.child(action_button(("paper-source-match", index * 8 + match_index), self.t("paper.source_report.source"), ActionKind::Ghost, chrome, cx).disabled(busy || !ready).on_click(cx.listener(move |this, _, _, cx| {
                             this.open_recorded_member(resource.clone(), member.clone(), Some(line), span, cx);
                         })))
                     })
                     .when(can_pdf, |row| {
-                        row.child(action_button(("paper-source-pdf", index * 8 + match_index), self.t("paper.source_report.pdf").replace("{page}", &page.to_string()), ActionKind::Ghost, chrome, cx).disabled(busy || unavailable).on_click(cx.listener(move |this, _, _, cx| {
+                        row.child(action_button(("paper-source-pdf", index * 8 + match_index), self.t("paper.source_report.pdf").replace("{page}", &page.to_string()), ActionKind::Ghost, chrome, cx).disabled(busy || !ready).on_click(cx.listener(move |this, _, _, cx| {
                             this.open_compared_match(pdf_id.clone(), document_id.clone(), file_digest.clone(), page, start, end, cx);
                         })))
                     })
