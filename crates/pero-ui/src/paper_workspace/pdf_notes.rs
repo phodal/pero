@@ -35,7 +35,8 @@ impl PaperWorkspace {
                     let preview = if preview.is_empty() { self.t(if item.kind == "figure" { "paper.pdf.figure" } else { "paper.pdf.highlight" }).to_string() } else { preview };
                     let row = list_row(SharedString::from(format!("paper-note-{}", item.id)), preview, Some(SharedString::from(self.t("paper.evidence.page").replace("{n}", &page.to_string()))), None, false, None, chrome);
                     let reachable = pdf.pages.iter().any(|saved| saved.number == page);
-                    row.when(reachable, |el| el.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.show_pdf_page(page, cx))))
+                    let id = item.id.clone();
+                    row.when(reachable, |el| el.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.focus_pdf_note(id.clone(), page, cx))))
                 }))
             })
             .children(pdf.notes.iter().filter(|item| item.page == current).map(|item| {
@@ -48,6 +49,12 @@ impl PaperWorkspace {
                     .pl(chrome.geo(SPACE_12))
                     .border_l_1()
                     .border_color(chrome.palette.border)
+                    .child({
+                        let id = item.id.clone();
+                        let page = item.page;
+                        action_button(SharedString::from(format!("paper-note-go-{}", item.id)), self.t("paper.notes.page").replace("{n}", &page.to_string()), ActionKind::Ghost, chrome, cx)
+                            .on_click(cx.listener(move |this, _, _, cx| this.focus_pdf_note(id.clone(), page, cx)))
+                    })
                     .child(div().text_color(chrome.palette.text_muted).child(label))
                     .when(item.kind == "figure", |el| {
                         let image = self.reading.as_ref().and_then(|reading| reading.figures.iter().find(|(id, _)| id == &item.id).map(|(_, bytes)| bytes.clone()));

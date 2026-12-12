@@ -6,7 +6,7 @@ use gpui_kit::component::Disableable;
 use gpui_kit::{prelude::*, *};
 use pero_theme::{ActionKind, Chrome, SPACE_8, TYPE_BODY, TYPE_CAPTION, action_button};
 
-use super::super::model::{parse_png, saved_page_marks, PdfRegion};
+use super::super::model::{focused_note_rects, parse_png, saved_page_marks, PdfRegion};
 use super::super::pdf_page::{page_extent, pdf_page_image_path, pdf_page_text_path, png_size, tex_page_image_path};
 use super::super::pdf_select::{figure_region, page_press, parse_page_glyphs, selected_page_text, selection_range, GlyphBox, PagePress};
 use super::PaperWorkspace;
@@ -28,6 +28,7 @@ pub(super) struct PageImage {
     pub(super) restore_y: Option<i32>,
     pub(super) text_open: bool,
     pub(super) notes_open: bool,
+    pub(super) note_focus: Option<String>,
 }
 
 impl PageImage {
@@ -49,6 +50,7 @@ impl PageImage {
             restore_y: None,
             text_open: false,
             notes_open: false,
+            note_focus: None,
         }
     }
 
@@ -58,6 +60,15 @@ impl PageImage {
 }
 
 impl PaperWorkspace {
+    pub(super) fn focus_pdf_note(&mut self, id: String, page: u32, cx: &mut Context<Self>) {
+        let count = self.visible_pdf_pages();
+        if page < 1 || usize::try_from(page).unwrap_or(0) > count {
+            return;
+        }
+        self.page_image.note_focus = Some(id);
+        self.show_pdf_page(page, cx);
+    }
+
     pub(super) fn toggle_notes(&mut self, cx: &mut Context<Self>) {
         self.page_image.notes_open = !self.page_image.notes_open;
         cx.notify();
@@ -125,6 +136,7 @@ impl PaperWorkspace {
         let document = format!("{}:{id}", if preview { "tex" } else { "pdf" });
         if self.page_image.key.rsplit_once(':').map(|(head, _)| head) != Some(document.as_str()) {
             self.page_image.notes_open = false;
+            self.page_image.note_focus = None;
             self.matrix.pending = None;
         }
         let path = if preview { tex_page_image_path(&id, page) } else { pdf_page_image_path(&id, page) };
@@ -290,6 +302,11 @@ impl PaperWorkspace {
         };
         let draft = self.page_image.draft.filter(|_| !previewing);
         let citation = if previewing { self.figure_mark(page) } else { self.reading.as_ref().filter(|reading| reading.focus_span.is_some_and(|span| span.0 == page)).map(|reading| reading.focus_regions.clone()).unwrap_or_default() };
+        let focused = if previewing {
+            Vec::new()
+        } else {
+            self.page_image.note_focus.as_deref().and_then(|id| self.reading.as_ref().and_then(|reading| reading.pdf.as_ref()).map(|pdf| focused_note_rects(&pdf.notes, page, id))).unwrap_or_default()
+        };
         let probe = canvas(
             move |hit, _, _| { *bounds.borrow_mut() = Some(hit); },
             move |hit, _, window, _| {
@@ -302,6 +319,13 @@ impl PaperWorkspace {
                     } else {
                         window.paint_quad(fill(area, hsla(0.13, 0.75, 0.62, 0.32)));
                     }
+                }
+                for region in &focused {
+                    let origin = point(hit.origin.x + hit.size.width * (region.x as f32), hit.origin.y + hit.size.height * (region.y as f32));
+                    let paint_size = size(hit.size.width * (region.width as f32), hit.size.height * (region.height as f32));
+                    let area = Bounds { origin, size: paint_size };
+                    window.paint_quad(fill(area, hsla(0.13, 0.75, 0.62, 0.45)));
+                    window.paint_quad(gpui::outline(area, hsla(0.58, 0.55, 0.42, 0.95), gpui::BorderStyle::default()));
                 }
                 for region in &citation {
                     let origin = point(hit.origin.x + hit.size.width * (region.x as f32), hit.origin.y + hit.size.height * (region.y as f32));

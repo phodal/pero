@@ -1286,6 +1286,11 @@ pub(crate) fn saved_page_marks(notes: &[PdfNote], page: u32) -> Vec<(bool, PdfRe
     notes.iter().filter(|note| note.page == page).flat_map(|note| note.rects.iter().map(|region| (note.kind == "figure", *region))).collect()
 }
 
+/// Rectangles of the annotation the reader just opened. Another page contributes none.
+pub(crate) fn focused_note_rects(notes: &[PdfNote], page: u32, id: &str) -> Vec<PdfRegion> {
+    notes.iter().find(|note| note.id == id && note.page == page).map(|note| note.rects.clone()).unwrap_or_default()
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ReportCitation {
     pub paper_id: String,
@@ -5945,6 +5950,9 @@ mod tests {
         assert_eq!(saved_page_marks(&pdf.notes, 2), vec![(false, PdfRegion { x: 0.1, y: 0.2, width: 0.3, height: 0.05 })]);
         assert_eq!(saved_page_marks(&pdf.notes, 3), vec![(true, PdfRegion { x: 0.4, y: 0.5, width: 0.2, height: 0.2 })]);
         assert!(saved_page_marks(&pdf.notes, 1).is_empty());
+        assert_eq!(focused_note_rects(&pdf.notes, 2, &pdf.notes[1].id), pdf.notes[1].rects);
+        assert!(focused_note_rects(&pdf.notes, 1, &pdf.notes[1].id).is_empty());
+        assert!(focused_note_rects(&pdf.notes, 2, "missing").is_empty());
         let figure = "34".repeat(32);
         assert_eq!(numeric_path(&figure).as_deref(), Some(format!("/api/numeric?annotationId={figure}").as_str()));
         let extract: serde_json::Value = serde_json::from_slice(&numeric_extract_request(&figure).unwrap()).unwrap();
