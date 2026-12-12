@@ -298,6 +298,25 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
+    pub(super) fn library_favorites(&self, cx: &mut Context<Self>) -> AnyElement {
+        let open = self.favorites_open;
+        let count = self.library.favorites.len();
+        let rows = open.then(|| self.library.favorites.iter().enumerate().map(|(index, favorite)| self.favorite_row(index, favorite, cx)).collect::<Vec<_>>());
+        let chrome = Chrome::from_app(cx);
+        div()
+            .flex()
+            .flex_col()
+            .px(chrome.geo(SPACE_12))
+            .pt(chrome.geo(SPACE_8))
+            .gap(chrome.geo(SPACE_8))
+            .child(
+                action_button("paper-library-favorites", format!("{} {count}", self.t("paper.favorite.title")), if open { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx)
+                    .on_click(cx.listener(|this, _, _, cx| { this.favorites_open = !this.favorites_open; cx.notify(); })),
+            )
+            .when_some(rows, |el, rows| el.child(list_surface(chrome).children(rows)))
+            .into_any_element()
+    }
+
     fn saved_discoveries(&self, cx: &mut Context<Self>) -> AnyElement {
         let favorites: Vec<AnyElement> = self
             .library

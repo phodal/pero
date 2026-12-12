@@ -113,7 +113,7 @@ pub(crate) struct PaperWorkspace {
     tab: WorkspaceTab,
     reading: Option<OpenPaper>,
     records_open: bool,
-    queued_ask: bool, return_results: bool, return_compare: bool, matrix_open: bool,
+    queued_ask: bool, return_results: bool, return_compare: bool, matrix_open: bool, favorites_open: bool,
     matrix_focus: Option<String>,
     load_generation: u64,
     read_generation: u64,
@@ -242,7 +242,7 @@ impl PaperWorkspace {
             ask_paper: None,
             ask_clear: false,
             tab: WorkspaceTab::Library,
-            reading: None, records_open: false, queued_ask: false, return_results: false, return_compare: false, matrix_open: false, matrix_focus: None,
+            reading: None, records_open: false, queued_ask: false, return_results: false, return_compare: false, matrix_open: false, favorites_open: false, matrix_focus: None,
             load_generation: 0,
             read_generation: 0,
             query,
@@ -725,6 +725,7 @@ impl PaperWorkspace {
             .child(self.search_bar(cx))
             .when(!show_hits, |el| el.child(self.filters(cx)))
             .child(if show_hits { self.hit_list(cx) } else { self.saved_library(&rows, selected.map(|row| row.paper.id.as_str()), wide, cx) })
+            .when(!show_hits && !self.library.favorites.is_empty(), |el| el.child(self.library_favorites(cx)))
             .into_any_element()
     }
 
