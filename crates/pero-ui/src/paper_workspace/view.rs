@@ -503,6 +503,11 @@ impl Render for PaperWorkspace {
             .bg(background)
             .text_color(foreground)
             .child(self.header(cx))
+            .on_drop(cx.listener(|this, paths: &gpui::ExternalPaths, _, cx| {
+                let Some(path) = import::dropped_pdf(paths.paths()) else { return };
+                this.start_pdf_import(path, cx);
+            }))
+            .when_some(self.import_status(cx), |el, status| el.child(status))
             .when(!reading, |el| el.child(self.tabs(window, cx)))
             .when_some(library_error, |el, error| el.child(self.load_error(error, cx)))
             .child(self.body(wide, cx)).child(self.figure_panel(cx))

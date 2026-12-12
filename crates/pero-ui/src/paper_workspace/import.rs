@@ -3,7 +3,7 @@ use super::super::model::{accept_pdf, import_request, parse_paper, pdf_import_pa
 use super::PaperWorkspace;
 use gpui_kit::{component::{input::{Input, Textarea}, *}, prelude::*, PathPromptOptions, *};
 use pero_theme::{
-    ActionKind, Chrome, SPACE_12, SPACE_16, action_button, feedback, search_field, segmented_option, segmented_track,
+    ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, action_button, feedback, search_field, segmented_option, segmented_track,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -200,6 +200,16 @@ impl PaperWorkspace {
             let Some(path) = picked else {
                 return;
             };
+            let _ = this.update(cx, |this, cx| this.start_pdf_import(path, cx));
+        })
+        .detach();
+    }
+
+    pub(super) fn start_pdf_import(&mut self, path: std::path::PathBuf, cx: &mut Context<Self>) {
+        if self.importing {
+            return;
+        }
+        cx.spawn(async move |this, cx| {
             let prepared = cx.background_executor().spawn(async move { read_pdf(path) }).await;
             let (api_path, bytes) = match prepared {
                 Ok(ready) => ready,
@@ -242,6 +252,35 @@ impl PaperWorkspace {
             });
         })
         .detach();
+    }
+
+    pub(super) fn import_status(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if self.reading.is_none() && self.record.is_none() && self.tab == super::super::model::WorkspaceTab::Library && self.import_open && self.import_mode == ImportMode::Pdf {
+            return None;
+        }
+        let chrome = Chrome::from_app(cx);
+        if self.importing {
+            return Some(div().px(chrome.geo(SPACE_16)).pb(chrome.geo(SPACE_8)).text_color(chrome.palette.text_muted).child(self.t("paper.import.pdf_busy")).into_any_element());
+        }
+        self.import_error.clone().map(|error| feedback("paper-drop-error", self.t("paper.import.pdf_failed"), error, pero_theme::FeedbackKind::Error, chrome).into_any_element())
+    }
+}
+
+/// The workbench imports the first dropped file, the same file the web import uses.
+pub(crate) fn dropped_pdf(paths: &[std::path::PathBuf]) -> Option<std::path::PathBuf> {
+    paths.first().cloned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::dropped_pdf;
+
+    #[test]
+    fn drop_imports_the_first_file() {
+        let first = std::path::PathBuf::from("paper.pdf");
+        let second = std::path::PathBuf::from("other.pdf");
+        assert_eq!(dropped_pdf(&[first.clone(), second]), Some(first));
+        assert!(dropped_pdf(&[]).is_none());
     }
 }
 
