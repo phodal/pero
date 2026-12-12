@@ -531,7 +531,7 @@ impl PaperWorkspace {
             .when(!self.programs.items.is_empty(), |el| {
                 el.child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.program.history").to_string())).child(list_surface(chrome).children(self.programs.items.iter().enumerate().map(|(index, plan)| {
                     let id = plan.id.clone();
-                    let trailing = format!("{}/{}", plan.rounds, plan.round_limit);
+                    let trailing = format!("{}/{} {}", plan.rounds, plan.round_limit, self.t("paper.program.usage.rounds"));
                     list_row(("paper-program", index), plan.question.clone(), Some(SharedString::from(trailing)), None, self.programs.open.as_ref().is_some_and(|open| open.id == plan.id), None, chrome)
                         .cursor_pointer()
                         .on_click(cx.listener(move |this, _, _, cx| this.open_program(id.clone(), cx)))
@@ -913,7 +913,7 @@ impl PaperWorkspace {
             if !body.is_empty() {
                 body.push_str("\n\n");
             }
-            body.push_str(&round.gaps.join("\n"));
+            body.push_str(&format!("{}\n{}", self.t("paper.program.gaps"), round.gaps.join("\n")));
         }
         if !round.next_action.is_empty() {
             if !body.is_empty() {
