@@ -86,6 +86,7 @@ impl PaperWorkspace {
                 })
             })
             .when(!tex.engine && tex.available && tex.preview.is_none(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.tex.engine"))))
+            .when(!tex.navigation_ready && (tex.preview.is_some() || !tex.entries.is_empty()), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.tex.sync"))))
             .when(!tex.available && tex.preview.is_none() && tex.entries.is_empty(), |el| {
                 let id = self.reading.as_ref().map(|reading| reading.id.clone()).unwrap_or_default();
                 el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.tex.empty"))).child(

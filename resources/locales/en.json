@@ -2361,6 +2361,7 @@
   "paper.tex.retained": "The previous preview is still shown below.",
   "paper.tex.timeout": "Compilation exceeded 180 seconds. Retry or review the source and log.",
   "paper.tex.warnings": "Compiler warnings; see source details",
+  "paper.tex.sync": "Source navigation requires SyncTeX. Source files remain readable.",
   "paper.tex.open_compiled": "Open compiled page",
   "paper.tex.preview": "Compiled preview",
   "paper.tex.bottom": "Source at bottom",

@@ -1432,6 +1432,7 @@ pub(crate) struct TexOverview {
     pub resource_id: String,
     pub entry_id: String,
     pub navigable: bool,
+    pub navigation_ready: bool,
     pub source_map: bool,
     pub warnings: bool,
     pub preview: Option<PdfText>,
@@ -1561,8 +1562,9 @@ pub(crate) fn parse_tex(bytes: &[u8]) -> Result<TexOverview, String> {
         }
     }
     let engine = value.get("engineAvailable").and_then(Value::as_bool).unwrap_or(false);
-    let navigable = mapped && value.get("sourceNavigationAvailable").and_then(Value::as_bool).unwrap_or(false);
-    Ok(TexOverview { entries, available, engine, bundle_id, resource_id, entry_id, navigable, source_map: mapped, warnings, preview, preview_entry, preview_entry_id, preview_archive, preview_engine, preview_log })
+    let navigation_ready = value.get("sourceNavigationAvailable").and_then(Value::as_bool).unwrap_or(false);
+    let navigable = mapped && navigation_ready;
+    Ok(TexOverview { entries, available, engine, bundle_id, resource_id, entry_id, navigable, navigation_ready, source_map: mapped, warnings, preview, preview_entry, preview_entry_id, preview_archive, preview_engine, preview_log })
 }
 
 fn tex_log_tail(log: &str) -> String {
@@ -6790,7 +6792,7 @@ mod tests {
         assert_eq!(tex.preview.unwrap().pages[0].text, "Typeset");
         assert!(tex.available);
         assert!(tex.engine);
-        assert!(tex.navigable);
+        assert!(tex.navigable && tex.navigation_ready);
         assert!(tex.source_map);
         assert!(tex.warnings);
         assert_eq!(tex.preview_archive, id);
@@ -6800,7 +6802,9 @@ mod tests {
         let unmapped = parse_tex(json!({"engineAvailable": true, "sourceNavigationAvailable": true, "sources": [{"available": true, "bundleId": id, "resourceId": id, "entries": [{"id": id, "path": "main.tex"}], "previews": [{"id": id, "entryId": id, "entryPath": "main.tex", "document": {"id": id, "fileDigest": id, "pages": [{"number": 1, "text": "Typeset"}]}}]}]}).to_string().as_bytes()).unwrap();
         assert!(unmapped.preview.is_some());
         assert!(!unmapped.source_map);
-        assert!(!unmapped.navigable);
+        assert!(!unmapped.navigable && unmapped.navigation_ready);
+        let blocked = parse_tex(json!({"engineAvailable": true, "sourceNavigationAvailable": false, "sources": [{"available": true, "bundleId": id, "resourceId": id, "entries": [{"id": id, "path": "main.tex"}], "previews": [{"id": id, "sourceMapDigest": "map", "entryPath": "main.tex", "document": {"id": id, "fileDigest": id, "pages": [{"number": 1, "text": "Typeset"}]}}]}]}).to_string().as_bytes()).unwrap();
+        assert!(blocked.source_map && !blocked.navigation_ready && !blocked.navigable);
         assert!(!unmapped.warnings);
         assert!(unmapped.preview_archive.is_empty() && unmapped.preview_engine.is_empty() && unmapped.preview_log.is_empty());
         assert_eq!(unmapped.preview_entry_id, id);

@@ -2361,6 +2361,7 @@
   "paper.tex.retained": "下方仍显示上次生成的预览。",
   "paper.tex.timeout": "编译超过 180 秒。可重试编译，或查看源码和日志。",
   "paper.tex.warnings": "编译有警告，可在源码中查看",
+  "paper.tex.sync": "源码定位需要 SyncTeX，当前可继续查看源码。",
   "paper.tex.open_compiled": "打开编译页",
   "paper.tex.preview": "编译预览",
   "paper.tex.bottom": "页尾源码",
