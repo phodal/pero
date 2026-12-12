@@ -1572,6 +1572,15 @@ pub(crate) fn tex_source_missing(tex: &TexOverview) -> bool {
     !tex.available && tex.preview.is_some()
 }
 
+/// A navigable preview has no compile button of its own. A failed compile still retries that file.
+pub(crate) fn tex_retry(tex: &TexOverview) -> Option<&str> {
+    if !tex.engine || tex.preview.is_none() || !tex.source_map {
+        return None;
+    }
+    let entry = if is_identity(&tex.preview_entry_id) { tex.preview_entry_id.as_str() } else { tex.entry_id.as_str() };
+    is_identity(entry).then_some(entry)
+}
+
 pub(crate) fn tex_entry_path<'a>(entries: &'a [TexSourceEntry], entry_id: &str) -> Option<&'a str> {
     entries.iter().find(|entry| entry.id == entry_id).map(|entry| entry.path.as_str()).filter(|path| !path.is_empty())
 }
@@ -6839,6 +6848,9 @@ mod tests {
         assert!(!unmapped.warnings);
         assert!(unmapped.preview_archive.is_empty() && unmapped.preview_engine.is_empty() && unmapped.preview_log.is_empty());
         assert_eq!(unmapped.preview_entry_id, id);
+        assert_eq!(tex_retry(&tex), Some(id.as_str()));
+        assert!(tex_retry(&unmapped).is_none());
+        assert!(tex_retry(&ready).is_none());
         let located = parse_tex_location(json!({"memberId": id, "memberPath": "main.tex", "line": 12}).to_string().as_bytes()).unwrap();
         assert_eq!(located.path, "main.tex");
         assert_eq!(located.line, 12);

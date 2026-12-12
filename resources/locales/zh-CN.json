@@ -2368,6 +2368,7 @@
   "paper.tex.packages": "首次运行需要下载排版依赖。",
   "paper.tex.main": "主文件",
   "paper.tex.navigation": "点击行号定位排版；⌘/Ctrl 点击排版正文查看对应源码。",
+  "paper.tex.retry": "重试编译",
   "paper.tex.open_compiled": "打开编译页",
   "paper.tex.preview": "编译预览",
   "paper.tex.bottom": "页尾源码",

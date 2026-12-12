@@ -1,5 +1,5 @@
 //! Saved TeX source files and an already compiled preview.
-use super::super::model::{highlight_locate_request, is_identity, parse_highlight_regions, parse_source_page, parse_tex, parse_tex_job, parse_tex_location, pdf_download_request, saved_pdf_version, source_file_blocked, source_file_kind_key, source_file_readable, source_file_trailing, source_line_marked, source_pixel_size, source_read_request, source_structure_notes, source_window_lines, tex_autostart, tex_compile_request, tex_entry_path, tex_job_path, tex_locate_path, tex_path, tex_point_request, tex_source_missing, PdfRegion, ReadingView, SourceFile, SourceFileKind, SourcePage, SourceStructure, TexJobStatus, TexOverview};
+use super::super::model::{highlight_locate_request, is_identity, parse_highlight_regions, parse_source_page, parse_tex, parse_tex_job, parse_tex_location, pdf_download_request, saved_pdf_version, source_file_blocked, source_file_kind_key, source_file_readable, source_file_trailing, source_line_marked, source_pixel_size, source_read_request, source_structure_notes, source_window_lines, tex_autostart, tex_compile_request, tex_entry_path, tex_job_path, tex_locate_path, tex_path, tex_point_request, tex_retry, tex_source_missing, PdfRegion, ReadingView, SourceFile, SourceFileKind, SourcePage, SourceStructure, TexJobStatus, TexOverview};
 
 #[derive(Clone)]
 pub(super) struct TexNav {
@@ -137,9 +137,18 @@ impl PaperWorkspace {
                 .when(open && !archive.is_empty(), |el| el.child(list_row("paper-tex-preview-archive", self.t("paper.source.digest"), Some(SharedString::from(archive)), None, false, None, chrome)))
                 .when(open && !log.is_empty(), |el| el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(log)))
             })
-            .when_some(self.tex_note.clone(), |el, note| el.child(div().text_color(chrome.palette.text_muted).child(note)))
+            .when(self.tex_failed, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.tex.failed"))))
+            .when_some(self.tex_note.clone().filter(|note| !(self.tex_failed && note == self.t("paper.tex.failed"))), |el, note| el.child(div().text_color(chrome.palette.text_muted).child(note)))
             .when(!self.tex_busy && !self.tex_main.is_empty() && (self.tex_failed || self.tex_note.is_some()), |el| el.child(div().text_color(chrome.palette.text_muted).child(format!("{} {}", self.t("paper.tex.main"), self.tex_main))))
             .when(self.tex_failed && tex.preview.is_some(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.tex.retained"))))
+            .when(self.tex_failed, |el| {
+                let entry = tex_retry(tex).unwrap_or("").to_string();
+                let bundle = tex.bundle_id.clone();
+                let resource = tex.resource_id.clone();
+                el.when(is_identity(&entry), |el| {
+                    el.child(action_button("paper-tex-retry", self.t(if self.tex_busy { "paper.tex.compiling" } else { "paper.tex.retry" }), ActionKind::Primary, chrome, cx).disabled(self.tex_busy).on_click(cx.listener(move |this, _, _, cx| this.compile_tex(bundle.clone(), resource.clone(), entry.clone(), cx))))
+                })
+            })
             .when_some(self.tex_log.clone(), |el, log| el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(log)))
             .when_some(located, |el, source| el.child(source))
             .when(previewing && tex.navigable, |el| {
@@ -204,7 +213,7 @@ impl PaperWorkspace {
             let _ = this.update(cx, |this, cx| {
                 match started {
                     Ok(job) => this.watch_tex(paper_id, generation, job, cx),
-                    Err(error) => { this.tex_busy = false; this.tex_note = Some(error); cx.notify(); }
+                    Err(error) => { this.tex_busy = false; this.tex_failed = true; this.tex_note = Some(error); cx.notify(); }
                 }
             });
         }).detach();
@@ -226,7 +235,7 @@ impl PaperWorkspace {
             let _ = this.update(cx, |this, cx| {
                 match loaded {
                     Ok(job) => this.watch_tex(paper_id, generation, job, cx),
-                    Err(error) => { this.tex_busy = false; this.tex_note = Some(error); cx.notify(); }
+                    Err(error) => { this.tex_busy = false; this.tex_failed = true; this.tex_note = Some(error); cx.notify(); }
                 }
             });
         }).detach();
