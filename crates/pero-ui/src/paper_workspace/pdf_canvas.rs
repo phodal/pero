@@ -5,7 +5,7 @@ use std::{cell::RefCell, rc::Rc};
 use gpui_kit::{prelude::*, *};
 use pero_theme::{Chrome, SPACE_8, TYPE_CAPTION};
 
-use super::super::model::parse_png;
+use super::super::model::{parse_png, saved_page_marks};
 use super::super::pdf_page::{page_extent, pdf_page_image_path, pdf_page_text_path, png_size, tex_page_image_path};
 use super::super::pdf_select::{parse_page_glyphs, selection_range, GlyphBox};
 use super::PaperWorkspace;
@@ -158,9 +158,24 @@ impl PaperWorkspace {
         let (shown, shown_height) = page_extent(zoom, width, height)?;
         let bounds = self.page_image.bounds.clone();
         let marks = self.page_image.marks.clone();
+        let saved = if previewing {
+            Vec::new()
+        } else {
+            self.reading.as_ref().and_then(|reading| reading.pdf.as_ref()).map(|pdf| saved_page_marks(&pdf.notes, page)).unwrap_or_default()
+        };
         let probe = canvas(
             move |hit, _, _| { *bounds.borrow_mut() = Some(hit); },
             move |hit, _, window, _| {
+                for (figure, region) in &saved {
+                    let origin = point(hit.origin.x + hit.size.width * (region.x as f32), hit.origin.y + hit.size.height * (region.y as f32));
+                    let paint_size = size(hit.size.width * (region.width as f32), hit.size.height * (region.height as f32));
+                    let area = Bounds { origin, size: paint_size };
+                    if *figure {
+                        window.paint_quad(gpui::outline(area, hsla(0.58, 0.55, 0.42, 0.9), gpui::BorderStyle::default()));
+                    } else {
+                        window.paint_quad(fill(area, hsla(0.13, 0.75, 0.62, 0.32)));
+                    }
+                }
                 for glyph in marks.borrow().iter() {
                     let origin = point(hit.origin.x + hit.size.width * (glyph.x as f32), hit.origin.y + hit.size.height * (glyph.y as f32));
                     let paint_size = size(hit.size.width * (glyph.width as f32), hit.size.height * (glyph.height as f32));

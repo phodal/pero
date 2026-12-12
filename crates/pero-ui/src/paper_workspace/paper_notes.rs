@@ -17,7 +17,7 @@ mod tests {
     use super::*;
 
     fn note(id: &str, quote: &str, text: &str, created_at: &str) -> PdfNote {
-        PdfNote { id: id.to_string(), page: 2, kind: "highlight".into(), quote: quote.into(), note: text.into(), created_at: created_at.into() }
+        PdfNote { id: id.to_string(), page: 2, kind: "highlight".into(), quote: quote.into(), note: text.into(), created_at: created_at.into(), rects: Vec::new() }
     }
 
     #[test]

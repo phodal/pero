@@ -773,7 +773,7 @@ pub(crate) struct PdfPageText {
     pub text: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct PdfText {
     pub id: String,
     pub document_id: String,
@@ -790,7 +790,7 @@ pub(crate) struct PdfRegion {
     pub height: f64,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct PdfNote {
     pub id: String,
     pub page: u32,
@@ -798,6 +798,7 @@ pub(crate) struct PdfNote {
     pub quote: String,
     pub note: String,
     pub created_at: String,
+    pub rects: Vec<PdfRegion>,
 }
 
 pub(crate) fn parse_pdf(bytes: &[u8]) -> Result<Option<PdfText>, String> {
@@ -910,7 +911,7 @@ pub(crate) struct TexSourceEntry {
     pub path: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TexOverview {
     pub entries: Vec<TexSourceEntry>,
     pub available: bool,
@@ -932,7 +933,7 @@ pub(crate) enum TexJobStatus {
     Failed,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TexJob {
     pub id: String,
     pub status: TexJobStatus,
@@ -1087,7 +1088,20 @@ fn pdf_note(value: &Value, document_id: &str) -> Option<PdfNote> {
         .filter(|text| text.len() <= 40 && !text.chars().any(|character| character.is_control() || character.is_whitespace()))
         .unwrap_or("")
         .to_string();
-    Some(PdfNote { id: id.to_string(), page, kind: kind.to_string(), quote, note, created_at })
+    let mut rects = Vec::new();
+    if let Some(items) = value.get("rects").and_then(Value::as_array) {
+        for rect in items.iter().take(100) {
+            if let Some(region) = pdf_region(rect) {
+                rects.push(region);
+            }
+        }
+    }
+    Some(PdfNote { id: id.to_string(), page, kind: kind.to_string(), quote, note, created_at, rects })
+}
+
+/// Rectangles of saved highlights and figures on one page. A rectangle outside the page is already dropped.
+pub(crate) fn saved_page_marks(notes: &[PdfNote], page: u32) -> Vec<(bool, PdfRegion)> {
+    notes.iter().filter(|note| note.page == page).flat_map(|note| note.rects.iter().map(|region| (note.kind == "figure", *region))).collect()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -4489,9 +4503,9 @@ mod tests {
                 ]
             },
             "annotations": [
-                {"id": note, "documentId": id, "page": 2, "kind": "highlight", "quote": "Exact line", "note": "Check this"},
+                {"id": note, "documentId": id, "page": 2, "kind": "highlight", "quote": "Exact line", "note": "Check this", "rects": [{"x": 0.1, "y": 0.2, "width": 0.3, "height": 0.05}, {"x": 2.0, "y": 0.0, "width": 0.1, "height": 0.1}]},
                 {"id": "12".repeat(32), "documentId": id, "page": 1, "kind": "highlight", "quote": "First line"},
-                {"id": "34".repeat(32), "documentId": id, "page": 3, "kind": "figure", "quote": "", "note": ""},
+                {"id": "34".repeat(32), "documentId": id, "page": 3, "kind": "figure", "quote": "", "note": "", "rects": [{"x": 0.4, "y": 0.5, "width": 0.2, "height": 0.2}]},
                 {"id": note, "documentId": id, "page": 1, "kind": "other", "quote": "Dropped"},
                 {"id": "cd".repeat(32), "documentId": "11".repeat(32), "page": 1, "kind": "highlight", "quote": "Other document"}
             ]
@@ -4508,7 +4522,11 @@ mod tests {
         assert_eq!((marked.page, marked.start, marked.end), (3, 4, 14));
         assert_eq!(pdf.notes.iter().map(|item| item.page).collect::<Vec<_>>(), vec![1, 2, 3]);
         assert_eq!(pdf.notes[1].quote, "Exact line");
+        assert_eq!(pdf.notes[1].rects, vec![PdfRegion { x: 0.1, y: 0.2, width: 0.3, height: 0.05 }]);
         assert_eq!(pdf.notes[2].kind, "figure");
+        assert_eq!(saved_page_marks(&pdf.notes, 2), vec![(false, PdfRegion { x: 0.1, y: 0.2, width: 0.3, height: 0.05 })]);
+        assert_eq!(saved_page_marks(&pdf.notes, 3), vec![(true, PdfRegion { x: 0.4, y: 0.5, width: 0.2, height: 0.2 })]);
+        assert!(saved_page_marks(&pdf.notes, 1).is_empty());
         let figure = "34".repeat(32);
         assert_eq!(numeric_path(&figure).as_deref(), Some(format!("/api/numeric?annotationId={figure}").as_str()));
         let extract: serde_json::Value = serde_json::from_slice(&numeric_extract_request(&figure).unwrap()).unwrap();
