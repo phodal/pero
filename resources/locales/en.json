@@ -1407,6 +1407,7 @@
   "paper.pdf.completed": "Downloaded",
   "paper.pdf.failed": "Download failed",
   "paper.pdf.failed_status": "Could not check PDF status.",
+  "paper.download.unknown": "Status unknown",
   "paper.pdf.interrupted": "Download interrupted",
   "paper.pdf.not_started": "Not downloaded",
   "paper.pdf.open": "Open saved PDF",

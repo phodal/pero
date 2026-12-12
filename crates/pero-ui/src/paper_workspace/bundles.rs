@@ -294,7 +294,7 @@ impl PaperWorkspace {
         let Some(open) = self.bundle.as_ref() else {
             return;
         };
-        if open.downloads_busy {
+        if open.downloads_busy || (operation == "start" && open.downloads_error.is_some()) {
             return;
         }
         let Some(bundle_id) = open.detail.as_ref().map(|detail| detail.id.clone()) else {
@@ -449,7 +449,7 @@ impl PaperWorkspace {
         let Some(open) = self.bundle.as_ref() else {
             return;
         };
-        if open.downloads_busy {
+        if open.downloads_busy || (operation == "start" && open.sources_error.is_some()) {
             return;
         }
         let Some(bundle_id) = open.detail.as_ref().map(|detail| detail.id.clone()) else {

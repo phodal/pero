@@ -9,7 +9,8 @@ impl PaperWorkspace {
     pub(super) fn pdf_download_row(&self, index: usize, title: &str, download: Option<PdfDownload>, busy: bool, running: bool, cx: &mut Context<Self>) -> AnyElement {
         let facts = download.as_ref().filter(|item| item.has_receipt).map(|item| self.pdf_facts(index, item, cx));
         let chrome = Chrome::from_app(cx);
-        let status = download.as_ref().map(pdf_status_key).unwrap_or("paper.pdf.checking");
+        let unknown = self.bundle.as_ref().is_some_and(|open| open.downloads_error.is_some());
+        let status = if unknown { "paper.download.unknown" } else { download.as_ref().map(pdf_status_key).unwrap_or("paper.pdf.checking") };
         let mut trailing = self.t(status).to_string();
         if let Some(item) = download.as_ref().filter(|item| item.page_count > 0) {
             trailing.push_str(" · ");
@@ -53,7 +54,7 @@ impl PaperWorkspace {
                         let operation = if action == PdfAction::Cancel { "cancel" } else { "start" };
                         el.child(
                             action_button(("paper-pdf-action", index), self.t(super::pdf_action_key(action)), ActionKind::Ghost, chrome, cx)
-                                .disabled(busy || (operation == "start" && running))
+                                .disabled(busy || (operation == "start" && (running || unknown)))
                                 .on_click(cx.listener(move |this, _, _, cx| this.operate_pdf(operation, resource_id.clone(), cx))),
                         )
                     }),

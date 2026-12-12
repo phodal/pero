@@ -10,7 +10,8 @@ impl PaperWorkspace {
         let facts = self.tex_source_facts(index, resource_id, resource, download.as_ref(), cx);
         let chrome = Chrome::from_app(cx);
         let title = resource.map(|item| item.title.as_str()).filter(|title| !title.is_empty()).unwrap_or("TeX");
-        let status = download.as_ref().map(source_status_key).unwrap_or("paper.texsource.checking");
+        let unknown = self.bundle.as_ref().is_some_and(|open| open.sources_error.is_some());
+        let status = if unknown { "paper.download.unknown" } else { download.as_ref().map(source_status_key).unwrap_or("paper.texsource.checking") };
         let mut trailing = self.t(status).to_string();
         let revision = download.as_ref().map(|item| item.revision.as_str()).filter(|revision| !revision.is_empty()).or_else(|| resource.map(|item| item.revision.as_str()).filter(|revision| !revision.is_empty()));
         trailing.push_str(" · ");
@@ -45,7 +46,7 @@ impl PaperWorkspace {
                 let operation = if action == PdfAction::Cancel { "cancel" } else { "start" };
                 el.child(
                     action_button(("paper-texsource-action", index), self.t(super::source_action_key(action)), ActionKind::Ghost, chrome, cx)
-                        .disabled(busy || (operation == "start" && running))
+                        .disabled(busy || (operation == "start" && (running || unknown)))
                         .on_click(cx.listener(move |this, _, _, cx| this.operate_source(operation, resource_id.clone(), cx))),
                 )
             })
