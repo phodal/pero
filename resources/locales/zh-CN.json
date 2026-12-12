@@ -1672,6 +1672,7 @@
   "paper.filter.all": "全部状态",
   "paper.library": "文库",
   "paper.library.retained": "文库更新失败，仍显示上次读取的资料。",
+  "paper.library.updating": "正在更新文库…",
   "paper.library.find": "发现更多论文",
   "paper.library.clear": "取消选择",
   "paper.library.selected": "已选",
