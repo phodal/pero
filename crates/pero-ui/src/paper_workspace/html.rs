@@ -1,10 +1,12 @@
 //! Saved HTML article outline and bounded block text.
-use super::super::html_article::{parse_html_layout, HtmlLayoutBlock, HtmlRun};
+use super::super::html_article::{block_text, parse_html_layout, resolve_anchor, AnchorMatch, HtmlLayoutBlock, HtmlRun};
 use super::super::html_prepare::{html_prepare_request, parse_html_overview, parse_prepared_document, HtmlSource};
+use super::super::html_source::{html_source_request, parse_document_scopes, parse_html_original, HtmlEvidence, HtmlOriginal};
 use super::super::model::{html_document_path, html_image_path, html_images_path, html_list_request, html_outline_request, html_read_request, parse_html_block, parse_html_image, parse_html_images, parse_html_outline, reading_question, CompareDraft, HtmlBlock, HtmlHeading, HtmlImage, HtmlImageMime, PaperLink};
 use super::PaperWorkspace;
 use gpui_kit::{component::Disableable, prelude::*, *};
 use pero_theme::{Chrome, SPACE_8, TYPE_BODY, TYPE_CAPTION, TYPE_HEADING, TYPE_TITLE, action_button, feedback, list_row};
+use std::collections::HashMap;
 
 pub(super) struct HtmlDesk {
     paper_id: String,
@@ -25,17 +27,28 @@ pub(super) struct HtmlDesk {
     sources: Vec<HtmlSource>,
     withheld: bool,
     preparing: bool,
+    focus: Option<String>,
+    candidates: Vec<String>,
+    unresolved: bool,
+    original: Option<HtmlOriginal>,
+    original_block: String,
+    original_busy: bool,
+    evidence: Vec<HtmlEvidence>,
+    scope: Option<usize>,
+    pending_original: Option<(String, Option<u32>)>,
+    pub(super) scroll: ScrollHandle,
+    anchors: HashMap<String, ScrollAnchor>,
 }
 
 impl HtmlDesk {
     pub(super) fn empty() -> Self {
-        Self { paper_id: String::new(), generation: 0, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: false, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false, sources: Vec::new(), withheld: false, preparing: false }
+        Self { paper_id: String::new(), generation: 0, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: false, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false, sources: Vec::new(), withheld: false, preparing: false, focus: None, candidates: Vec::new(), unresolved: false, original: None, original_block: String::new(), original_busy: false, evidence: Vec::new(), scope: None, pending_original: None, scroll: ScrollHandle::new(), anchors: HashMap::new() }
     }
 }
 
 impl PaperWorkspace {
     pub(super) fn load_html(&mut self, paper_id: String, generation: u64, cx: &mut Context<Self>) {
-        self.html = HtmlDesk { paper_id: paper_id.clone(), generation, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: true, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false, sources: Vec::new(), withheld: false, preparing: false };
+        self.html = HtmlDesk { paper_id: paper_id.clone(), generation, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: true, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false, sources: Vec::new(), withheld: false, preparing: false, focus: None, candidates: Vec::new(), unresolved: false, original: None, original_block: String::new(), original_busy: false, evidence: Vec::new(), scope: None, pending_original: None, scroll: ScrollHandle::new(), anchors: HashMap::new() };
         let Some(body) = html_list_request(&paper_id) else {
             self.html.busy = false;
             return;
@@ -44,14 +57,17 @@ impl PaperWorkspace {
         cx.spawn(async move |this, cx| {
             let loaded = cx.background_executor().spawn(async move {
                 let bytes = apps.app_api("paper-agent", "POST", "/api/paper-document", body).map_err(|error| error.to_string())?;
-                parse_html_overview(&bytes)
+                let overview = parse_html_overview(&bytes)?;
+                let evidence = overview.revisions.first().map(|revision| parse_document_scopes(&bytes, &revision.id)).unwrap_or_default();
+                Ok((overview, evidence))
             }).await;
             let _ = this.update(cx, |this, cx| {
                 if this.html.generation != generation || this.html.paper_id != paper_id { return; }
                 match loaded {
-                    Ok(overview) => {
+                    Ok((overview, evidence)) => {
                         this.html.busy = false;
                         this.html.error = None;
+                        this.html.evidence = evidence;
                         if let Some(revision) = overview.revisions.into_iter().next() {
                             this.load_html_outline(revision.id, 0, cx);
                         } else {
@@ -153,6 +169,7 @@ impl PaperWorkspace {
                         this.html.article.extend(article.blocks);
                     }
                     this.html.article_truncated = article.truncated;
+                    this.remember_anchors();
                 }
                 cx.notify();
             });
@@ -225,12 +242,20 @@ impl PaperWorkspace {
         let block_view = block.as_ref().map(|block| self.html_block(block, busy, cx));
         let prepares: Vec<AnyElement> = document_id.is_empty().then(|| self.html.sources.clone()).into_iter().flatten().enumerate().map(|(index, source)| self.html_prepare_button(index, &source, busy, cx)).collect();
         let article: Vec<AnyElement> = self.html.article.iter().enumerate().map(|(index, block)| self.html_layout_block(index, block, cx)).collect();
+        let scopes = self.html_scope_rows(cx);
+        let candidates: Vec<AnyElement> = self.html.candidates.clone().into_iter().enumerate().map(|(index, id)| self.html_candidate(index, &id, cx)).collect();
+        let original = self.html.original.clone().map(|window| self.html_original(&window, cx));
         let chrome = Chrome::from_app(cx);
         Some(div()
             .flex()
             .flex_col()
             .gap(chrome.geo(SPACE_8))
             .child(list_row("paper-html-title", self.t("paper.html.title"), None, None, false, None, chrome))
+            .children(scopes)
+            .when(self.html.unresolved, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.html.unresolved"))))
+            .when(!self.html.candidates.is_empty(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.html.ambiguous"))))
+            .children(candidates)
+            .children(original)
             .when(self.html.image_busy, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.html.images"))))
             .when(self.html.image_partial, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.html.images_partial"))))
             .children(self.html.images.iter().enumerate().filter(|(_, (_, url, _, _))| url.is_empty() || !self.html.article.iter().any(|block| block.image_urls.iter().any(|saved| saved == url))).map(|(index, (_, _, bytes, mime))| {
@@ -265,11 +290,29 @@ impl PaperWorkspace {
         };
         let mono = block.kind == "equation" || block.kind == "code";
         let runs = (!block.runs.is_empty()).then(|| self.html_runs(index, &block.runs, size, mono, cx));
+        let focused = !block.id.is_empty() && self.html.focus.as_deref() == Some(block.id.as_str());
+        let excerpt = block_text(block);
         let chrome = Chrome::from_app(cx);
+        let ask = (focused && !excerpt.trim().is_empty()).then(|| {
+            let excerpt = excerpt.clone();
+            action_button(("paper-html-block-ask", index), self.t("paper.ask"), pero_theme::ActionKind::Ghost, chrome, cx)
+                .on_click(cx.listener(move |this, _, _, cx| this.ask_html_text(excerpt.clone(), cx)))
+                .into_any_element()
+        });
+        let reveal = focused.then(|| {
+            let block_id = block.id.clone();
+            action_button(("paper-html-reveal", index), self.t("paper.html.reveal"), pero_theme::ActionKind::Ghost, chrome, cx)
+                .disabled(self.html.original_busy)
+                .on_click(cx.listener(move |this, _, _, cx| this.reveal_original(block_id.clone(), None, cx)))
+                .into_any_element()
+        });
         div()
+            .id(("paper-html-block", index))
             .flex()
             .flex_col()
             .gap(chrome.geo(SPACE_8))
+            .anchor_scroll(self.html.anchors.get(&block.id).cloned())
+            .when(focused, |el| el.bg(chrome.palette.accent_soft).px(chrome.geo(SPACE_8)).py(chrome.geo(SPACE_8)))
             .when(block.kind == "list-item", |el| el.pl(px(16.)))
             .children(runs)
             .children(block.rows.iter().enumerate().map(|(row, cells)| {
@@ -278,6 +321,8 @@ impl PaperWorkspace {
                 }))
             }))
             .children(figures.into_iter().enumerate().map(|(figure, (bytes, mime))| img(std::sync::Arc::new(gpui_kit::Image::from_bytes(image_format(mime), bytes))).id(("paper-html-figure", index * 4 + figure)).max_w_full().max_h(px(220.)).object_fit(gpui_kit::ObjectFit::Contain)))
+            .children(ask)
+            .children(reveal)
             .into_any_element()
     }
 
@@ -297,6 +342,9 @@ impl PaperWorkspace {
 
     fn html_run(&self, index: usize, run_index: usize, run: &HtmlRun, cx: &mut Context<Self>) -> AnyElement {
         let url = run.url.clone();
+        let target = run.target.clone();
+        let cited = !target.is_empty();
+        let linked = !cited && !url.is_empty();
         let math = run.math;
         let text = run.text.clone();
         let link_color = Chrome::from_app(cx).palette.accent_text;
@@ -304,7 +352,10 @@ impl PaperWorkspace {
             .id(("paper-html-run", index * 40 + run_index))
             .whitespace_normal()
             .when(math, |el| el.font_family("JetBrains Mono"))
-            .when(!url.is_empty(), |el| {
+            .when(cited, |el| {
+                el.text_color(link_color).cursor_pointer().on_click(cx.listener(move |this, _, window, cx| this.follow_anchor(target.clone(), window, cx)))
+            })
+            .when(linked, |el| {
                 el.text_color(link_color).cursor_pointer().on_click(cx.listener(move |_, _, _, cx| cx.emit(PaperLink { url: url.clone() })))
             })
             .child(text)
@@ -359,8 +410,8 @@ impl PaperWorkspace {
     fn html_heading(&self, index: usize, heading: &HtmlHeading, busy: bool, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
         let block_id = heading.id.clone();
-        list_row(("paper-html-heading", index), heading.title.clone(), Some(SharedString::from(heading.level.to_string())), None, false, None, chrome)
-            .when(!busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.read_html_block(block_id.clone(), 0, cx))))
+        list_row(("paper-html-heading", index), heading.title.clone(), Some(SharedString::from(heading.level.to_string())), None, self.html.focus.as_deref() == Some(heading.id.as_str()), None, chrome)
+            .when(!busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, window, cx| this.focus_heading(block_id.clone(), window, cx))))
             .into_any_element()
     }
 
@@ -368,6 +419,7 @@ impl PaperWorkspace {
         let chrome = Chrome::from_app(cx);
         let next = block.next_start;
         let block_id = block.id.clone();
+        let source_id = block_id.clone();
         div()
             .flex()
             .flex_col()
@@ -376,6 +428,11 @@ impl PaperWorkspace {
             .when(!block.content.is_empty(), |el| {
                 el.child(action_button("paper-html-ask", self.t("paper.ask"), pero_theme::ActionKind::Ghost, chrome, cx).disabled(busy).on_click(cx.listener(|this, _, _, cx| this.ask_html(cx))))
             })
+            .child(
+                action_button("paper-html-block-source", self.t("paper.html.reveal"), pero_theme::ActionKind::Ghost, chrome, cx)
+                    .disabled(busy || self.html.original_busy)
+                    .on_click(cx.listener(move |this, _, _, cx| this.reveal_original(source_id.clone(), None, cx))),
+            )
             .when_some(next, |el, next| {
                 el.child(
                     action_button("paper-html-next", self.t("paper.html.next"), pero_theme::ActionKind::Ghost, chrome, cx)
@@ -384,6 +441,170 @@ impl PaperWorkspace {
                 )
             })
             .into_any_element()
+    }
+
+    fn remember_anchors(&mut self) {
+        let handle = self.html.scroll.clone();
+        let ids: Vec<String> = self.html.article.iter().filter(|block| !block.id.is_empty()).map(|block| block.id.clone()).collect();
+        self.html.anchors.retain(|id, _| ids.iter().any(|saved| saved == id));
+        for id in ids {
+            self.html.anchors.entry(id).or_insert_with(|| ScrollAnchor::for_handle(handle.clone()));
+        }
+    }
+
+    fn focus_heading(&mut self, block_id: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.html.candidates.clear();
+        self.html.unresolved = false;
+        self.html.focus = Some(block_id.clone());
+        if self.html.article.iter().any(|block| block.id == block_id) {
+            self.html.block = None;
+            if let Some(anchor) = self.html.anchors.get(&block_id).cloned() {
+                anchor.scroll_to(window, cx);
+            }
+            cx.notify();
+            return;
+        }
+        self.read_html_block(block_id, 0, cx);
+    }
+
+    fn follow_anchor(&mut self, target: String, window: &mut Window, cx: &mut Context<Self>) {
+        match resolve_anchor(&self.html.article, &target) {
+            AnchorMatch::One(id) => self.focus_heading(id, window, cx),
+            AnchorMatch::Many(ids) => {
+                self.html.candidates = ids;
+                self.html.unresolved = false;
+                cx.notify();
+            }
+            AnchorMatch::None => {
+                self.html.candidates.clear();
+                self.html.unresolved = true;
+                cx.notify();
+            }
+        }
+    }
+
+    fn html_scope_rows(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        if self.html.pending_original.is_none() || self.html.evidence.len() < 2 || self.html.scope.is_some() {
+            return Vec::new();
+        }
+        self.html.evidence.iter().enumerate().map(|(index, scope)| {
+            let chrome = Chrome::from_app(cx);
+            let name = scope.bundle_id.chars().take(12).collect::<String>();
+            let trailing = scope.resource_id.chars().take(8).collect::<String>();
+            list_row(("paper-html-scope", index), name, Some(SharedString::from(trailing)), None, false, None, chrome)
+                .cursor_pointer()
+                .on_click(cx.listener(move |this, _, _, cx| this.choose_scope(index, cx)))
+                .into_any_element()
+        }).collect()
+    }
+
+    fn html_candidate(&self, index: usize, id: &str, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let block_id = id.to_string();
+        list_row(("paper-html-candidate", index), id.to_string(), None, None, false, None, chrome)
+            .cursor_pointer()
+            .on_click(cx.listener(move |this, _, window, cx| this.focus_heading(block_id.clone(), window, cx)))
+            .into_any_element()
+    }
+
+    fn html_original(&self, window: &HtmlOriginal, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let range = match (window.start_line, window.end_line) {
+            (Some(start), Some(end)) => self.t("paper.html.original_lines").replace("{start}", &start.to_string()).replace("{end}", &end.to_string()),
+            _ => self.t("paper.html.original_chars").replace("{start}", &window.start.to_string()).replace("{end}", &window.end.to_string()),
+        };
+        let next = window.next;
+        let block_id = self.html.original_block.clone();
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(list_row("paper-html-original", self.t("paper.html.original"), Some(SharedString::from(range)), None, false, None, chrome))
+            .child(div().text_color(chrome.palette.text_muted).child(self.t("paper.html.original_raw")))
+            .child(div().font_family("JetBrains Mono").whitespace_normal().child(window.content.clone()))
+            .child(
+                action_button("paper-html-original-close", self.t("paper.html.original_close"), pero_theme::ActionKind::Ghost, chrome, cx)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.html.original = None;
+                        this.html.original_block.clear();
+                        cx.notify();
+                    })),
+            )
+            .when_some(next, |el, start| {
+                el.child(
+                    action_button("paper-html-original-next", self.t("paper.html.original_next"), pero_theme::ActionKind::Ghost, chrome, cx)
+                        .disabled(self.html.original_busy)
+                        .on_click(cx.listener(move |this, _, _, cx| this.reveal_original(block_id.clone(), Some(start), cx))),
+                )
+            })
+            .into_any_element()
+    }
+
+    fn choose_scope(&mut self, index: usize, cx: &mut Context<Self>) {
+        if index >= self.html.evidence.len() {
+            return;
+        }
+        self.html.scope = Some(index);
+        let Some((block_id, start)) = self.html.pending_original.clone() else {
+            cx.notify();
+            return;
+        };
+        self.reveal_original(block_id, start, cx);
+    }
+
+    fn reveal_original(&mut self, block_id: String, start: Option<u32>, cx: &mut Context<Self>) {
+        if self.html.original_busy || block_id.is_empty() {
+            return;
+        }
+        let scope = if self.html.evidence.len() == 1 {
+            Some(0)
+        } else {
+            self.html.scope.filter(|index| *index < self.html.evidence.len())
+        };
+        if self.html.evidence.len() > 1 && scope.is_none() {
+            self.html.pending_original = Some((block_id, start));
+            self.html.original = None;
+            cx.notify();
+            return;
+        }
+        let chosen = scope.and_then(|index| self.html.evidence.get(index));
+        let bundle = chosen.map(|scope| scope.bundle_id.clone());
+        let resource = chosen.map(|scope| scope.resource_id.clone());
+        let document_id = self.html.document_id.clone();
+        let Some(body) = html_source_request(&document_id, &block_id, start, bundle.as_deref(), resource.as_deref()) else { return };
+        let generation = self.html.generation;
+        let paper_id = self.html.paper_id.clone();
+        self.html.original_busy = true;
+        self.html.pending_original = None;
+        self.html.error = None;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "POST", "/api/paper-document", body).map_err(|error| error.to_string())?;
+                parse_html_original(&bytes)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.html.generation != generation || this.html.paper_id != paper_id || this.html.document_id != document_id { return; }
+                this.html.original_busy = false;
+                match loaded {
+                    Ok(window) if window.document_id == document_id => {
+                        this.html.original = Some(window);
+                        this.html.original_block = block_id;
+                        this.html.error = None;
+                    }
+                    Ok(_) => this.html.error = Some("Invalid document".to_string()),
+                    Err(error) => this.html.error = Some(error),
+                }
+                cx.notify();
+            });
+        }).detach();
+        cx.notify();
+    }
+
+    fn ask_html_text(&mut self, excerpt: String, cx: &mut Context<Self>) {
+        if excerpt.trim().is_empty() { return; }
+        let title = self.reading.as_ref().and_then(|reading| reading.record.as_ref()).map(|paper| paper.title.clone()).unwrap_or_default();
+        cx.emit(CompareDraft { message: reading_question(self.t("paper.ask.question"), &title, &excerpt), revision: 0, selection: None });
     }
 
     fn ask_html(&mut self, cx: &mut Context<Self>) {

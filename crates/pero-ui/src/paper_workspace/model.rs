@@ -1769,7 +1769,7 @@ fn html_heading(value: &Value) -> Option<HtmlHeading> {
     Some(HtmlHeading { id: id.to_string(), title: title.chars().take(400).collect(), level })
 }
 
-fn block_identity(id: &str) -> bool {
+pub(crate) fn block_identity(id: &str) -> bool {
     !id.is_empty() && id.len() <= 80 && !id.chars().any(|character| character.is_whitespace() || character.is_control())
 }
 

@@ -3,6 +3,7 @@
 //! native panel renders.
 mod html_prepare;
 mod html_article;
+mod html_source;
 mod pdf_page;
 mod pdf_select;
 mod matrix_correction;

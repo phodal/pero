@@ -1,5 +1,6 @@
 //! Structured HTML article. Blocks keep the kinds the arXiv HTML parser
 //! recorded: headings, paragraphs, lists, equations, tables, and figures.
+use super::model::block_identity;
 use serde_json::Value;
 
 const PAGE: usize = 48;
@@ -9,15 +10,24 @@ pub(crate) struct HtmlRun {
     pub text: String,
     pub url: String,
     pub math: bool,
+    pub target: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct HtmlLayoutBlock {
+    pub id: String,
     pub kind: String,
     pub level: u8,
     pub runs: Vec<HtmlRun>,
     pub rows: Vec<Vec<String>>,
     pub image_urls: Vec<String>,
+    pub anchors: Vec<String>,
+}
+
+pub(crate) enum AnchorMatch {
+    One(String),
+    Many(Vec<String>),
+    None,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -44,6 +54,44 @@ pub(crate) fn parse_html_layout(bytes: &[u8], skip: usize) -> Result<HtmlLayout,
     Ok(HtmlLayout { truncated: seen > skip + blocks.len(), blocks })
 }
 
+/// A citation names one block, several blocks, or none of the loaded article.
+pub(crate) fn resolve_anchor(blocks: &[HtmlLayoutBlock], target: &str) -> AnchorMatch {
+    if !anchor_token(target) {
+        return AnchorMatch::None;
+    }
+    let mut matches = Vec::new();
+    for block in blocks {
+        if block.id.is_empty() || !block.anchors.iter().any(|anchor| anchor == target) {
+            continue;
+        }
+        if !matches.contains(&block.id) {
+            matches.push(block.id.clone());
+        }
+        if matches.len() == 8 {
+            break;
+        }
+    }
+    match matches.len() {
+        0 => AnchorMatch::None,
+        1 => AnchorMatch::One(matches.remove(0)),
+        _ => AnchorMatch::Many(matches),
+    }
+}
+
+pub(crate) fn block_text(block: &HtmlLayoutBlock) -> String {
+    let mut text = String::new();
+    for run in &block.runs {
+        text.push_str(&run.text);
+    }
+    for row in &block.rows {
+        if !text.is_empty() {
+            text.push('\n');
+        }
+        text.push_str(&row.join(" "));
+    }
+    text.chars().take(4800).collect()
+}
+
 fn layout_block(block: &Value) -> Option<HtmlLayoutBlock> {
     let runs = runs_of(block.get("content"));
     let rows = table_rows(block.get("cells"));
@@ -62,7 +110,8 @@ fn layout_block(block: &Value) -> Option<HtmlLayoutBlock> {
     } else {
         0
     };
-    Some(HtmlLayoutBlock { kind: kind.to_string(), level, runs, rows, image_urls })
+    let id = block.get("id").and_then(Value::as_str).filter(|id| block_identity(id)).unwrap_or("").to_string();
+    Some(HtmlLayoutBlock { id, kind: kind.to_string(), level, runs, rows, image_urls, anchors: anchors_of(block.get("anchors")) })
 }
 
 fn runs_of(value: Option<&Value>) -> Vec<HtmlRun> {
@@ -79,7 +128,7 @@ fn runs_of(value: Option<&Value>) -> Vec<HtmlRun> {
             let label = if latex.is_empty() { text } else { latex };
             let label = label.trim();
             if !label.is_empty() {
-                runs.push(HtmlRun { text: bounded(label, 400), url: String::new(), math: true });
+                runs.push(HtmlRun { text: bounded(label, 400), url: String::new(), math: true, target: String::new() });
             }
             continue;
         }
@@ -87,9 +136,26 @@ fn runs_of(value: Option<&Value>) -> Vec<HtmlRun> {
             continue;
         }
         let url = if kind == "link" { https_url(item.get("url")) } else { String::new() };
-        runs.push(HtmlRun { text: bounded(text, 800), url, math: false });
+        let target = item.get("target").and_then(Value::as_str).filter(|target| anchor_token(target)).unwrap_or("").to_string();
+        runs.push(HtmlRun { text: bounded(text, 800), url, math: false, target });
     }
     runs
+}
+
+fn anchors_of(value: Option<&Value>) -> Vec<String> {
+    let Some(items) = value.and_then(Value::as_array) else { return Vec::new() };
+    let mut anchors = Vec::new();
+    for item in items.iter().take(24) {
+        let Some(anchor) = item.as_str().filter(|anchor| anchor_token(anchor)) else { continue };
+        if !anchors.iter().any(|saved| saved == anchor) && anchors.len() < 16 {
+            anchors.push(anchor.to_string());
+        }
+    }
+    anchors
+}
+
+fn anchor_token(value: &str) -> bool {
+    !value.is_empty() && value.len() <= 200 && !value.chars().any(|character| character.is_whitespace() || character.is_control())
 }
 
 fn table_rows(value: Option<&Value>) -> Vec<Vec<String>> {
@@ -156,6 +222,7 @@ mod tests {
                 {"kind": "text", "text": "Exact "},
                 {"kind": "link", "text": "paper", "url": "https://arxiv.org/abs/1"},
                 {"kind": "link", "text": "drop", "url": "http://arxiv.org/abs/1"},
+                {"kind": "text", "text": "Fig. 1", "target": "fig1"},
                 {"kind": "math", "text": "x", "latex": "E=mc^2"}
             ]},
             {"id": "empty", "kind": "paragraph", "content": [{"kind": "text", "text": ""}]},
@@ -165,7 +232,7 @@ mod tests {
                 {"row": 0, "column": 1, "content": [{"text": "34"}]},
                 {"row": 1, "column": 0, "content": [{"text": "56"}]}
             ]},
-            {"id": "fig", "kind": "figure", "content": [{"text": "Figure 1"}], "images": [{"url": "https://arxiv.org/html/1/fig.png"}, {"url": "http://arxiv.org/html/1/fig.png"}]}
+            {"id": "fig", "kind": "figure", "anchors": ["fig1", "fig1", "bad id"], "content": [{"text": "Figure 1"}], "images": [{"url": "https://arxiv.org/html/1/fig.png"}, {"url": "http://arxiv.org/html/1/fig.png"}]}
         ]}).to_string().as_bytes(), 0).unwrap();
         assert_eq!(article.blocks.len(), 5);
         assert_eq!(article.blocks[0].kind, "title");
@@ -173,8 +240,18 @@ mod tests {
             ("Exact ", "", false),
             ("paper", "https://arxiv.org/abs/1", false),
             ("drop", "", false),
+            ("Fig. 1", "", false),
             ("E=mc^2", "", true),
         ]);
+        assert_eq!(article.blocks[1].runs[3].target, "fig1");
+        assert_eq!(article.blocks[4].anchors, vec!["fig1".to_string()]);
+        assert!(matches!(resolve_anchor(&article.blocks, "fig1"), AnchorMatch::One(ref id) if id == "fig"));
+        assert!(matches!(resolve_anchor(&article.blocks, "missing"), AnchorMatch::None));
+        let shared = parse_html_layout(&json!({"blocks": [
+            {"id": "a", "kind": "paragraph", "anchors": ["dup"], "content": [{"text": "One"}]},
+            {"id": "b", "kind": "paragraph", "anchors": ["dup"], "content": [{"text": "Two"}]}
+        ]}).to_string().as_bytes(), 0).unwrap();
+        assert!(matches!(resolve_anchor(&shared.blocks, "dup"), AnchorMatch::Many(ref ids) if ids == &["a".to_string(), "b".to_string()]));
         assert_eq!(article.blocks[2].kind, "list-item");
         assert_eq!(article.blocks[3].rows, vec![vec!["12".to_string(), "34".to_string()], vec!["56".to_string()]]);
         assert_eq!(article.blocks[4].image_urls, vec!["https://arxiv.org/html/1/fig.png".to_string()]);

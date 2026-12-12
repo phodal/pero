@@ -914,6 +914,7 @@ impl PaperWorkspace {
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
+            .track_scroll(&self.html.scroll)
             .flex()
             .justify_center()
             .bg(chrome.palette.surface)
