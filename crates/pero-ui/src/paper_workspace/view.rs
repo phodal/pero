@@ -84,7 +84,7 @@ struct OpenPaper {
     record: Option<PaperRecord>,
     error: Option<String>,
     passage: Option<PassageHit>,
-    pdf: Option<super::model::PdfText>,
+    pdf: Option<super::model::PdfText>, pin_document: Option<String>,
     pdf_page: u32,
     pdf_zoom: u16,
     pdf_checked: bool,
@@ -95,7 +95,7 @@ struct OpenPaper {
 pub(crate) struct PaperWorkspace {
     locale: String,
     loading: bool,
-    error: Option<String>,
+    error: Option<String>, pin_error: Option<String>,
     library_loaded: bool,
     library: LibrarySnapshot,
     shelf: Shelf,
@@ -116,7 +116,7 @@ pub(crate) struct PaperWorkspace {
     queued_ask: bool, return_results: bool, return_compare: bool, matrix_open: bool, favorites_open: bool, hit_preview: bool,
     matrix_focus: Option<String>,
     load_generation: u64,
-    read_generation: u64,
+    read_generation: u64, focus_generation: u64, pin_open: Option<(String, u32)>,
     query: Entity<InputState>,
     hits: Option<SavedSearch>,
     search_error: Option<String>,
@@ -226,7 +226,7 @@ impl PaperWorkspace {
         let mut workspace = Self {
             locale: "en".into(),
             loading: false,
-            error: None,
+            error: None, pin_error: None,
             library_loaded: false,
             library: LibrarySnapshot::default(),
             shelf: pdf_text::stored_shelf(),
@@ -244,7 +244,7 @@ impl PaperWorkspace {
             tab: WorkspaceTab::Library,
             reading: None, records_open: false, queued_ask: false, return_results: false, return_compare: false, matrix_open: false, favorites_open: false, hit_preview: false, matrix_focus: None,
             load_generation: 0,
-            read_generation: 0,
+            read_generation: 0, focus_generation: 0, pin_open: None,
             query,
             hits: None,
             search_error: None,
@@ -293,6 +293,7 @@ impl PaperWorkspace {
     pub(crate) fn open_location(&mut self, location: &str, cx: &mut Context<Self>) {
         match parse_location(location) {
             AppPlace::Paper(id) => self.open_saved_paper(id, cx),
+            AppPlace::Pinned(pin) => self.open_pinned_page(pin, cx),
             AppPlace::Study(id) => { self.tab = WorkspaceTab::Programs; self.open_study(id, self.t("paper.loading").to_string(), cx); }
             AppPlace::Figure { archive, member } => self.open_figure(archive, member, cx),
             AppPlace::Unrecognized => {}
@@ -391,6 +392,8 @@ impl PaperWorkspace {
     }
 
     fn open_saved_paper(&mut self, id: String, cx: &mut Context<Self>) {
+        let pin = self.pin_open.take();
+        self.pin_error = None;
         let Some(path) = paper_api_path(&id) else {
             return;
         };
@@ -404,7 +407,7 @@ impl PaperWorkspace {
         let generation = self.read_generation;
         self.import_open = false;
         self.record = None;
-        self.reading = Some(OpenPaper { id: id.clone(), generation, record: None, error: None, passage: None, pdf: None, pdf_page: 1, pdf_zoom: super::pdf_page::PAGE_FIT, pdf_checked: false, tex: None, tex_preview: false, view: None, section: None, authors_open: false, raw_text: false, figures: Vec::new(), figure_generation: 0, focus_quote: None, focus_span: None, focus_regions: Vec::new(), numeric_id: None, numeric: None, numeric_note: None, numeric_busy: false, numeric_extracting: false, numeric_freezing: false, numeric_reporting: false, numeric_report: None });
+        self.reading = Some(OpenPaper { id: id.clone(), generation, record: None, error: None, passage: None, pdf: None, pin_document: pin.as_ref().map(|(document, _)| document.clone()), pdf_page: pin.as_ref().map(|(_, page)| *page).unwrap_or(1), pdf_zoom: super::pdf_page::PAGE_FIT, pdf_checked: false, tex: None, tex_preview: false, view: pin.as_ref().map(|_| super::model::ReadingView::Pdf), section: None, authors_open: false, raw_text: false, figures: Vec::new(), figure_generation: 0, focus_quote: None, focus_span: None, focus_regions: Vec::new(), numeric_id: None, numeric: None, numeric_note: None, numeric_busy: false, numeric_extracting: false, numeric_freezing: false, numeric_reporting: false, numeric_report: None });
         self.load_pdf(id.clone(), generation, cx);
         self.load_html(id.clone(), generation, cx);
         self.load_tex(id.clone(), generation, cx); if !self.revisions.loaded { self.load_revisions(cx); }
@@ -528,7 +531,7 @@ impl Render for PaperWorkspace {
             }))
             .when_some(self.import_status(cx), |el, status| el.child(status))
             .when(!reading, |el| el.child(self.tabs(window, cx)))
-            .when_some(library_error, |el, error| el.child(self.load_error(error, cx))).when_some(library_refresh_notice(self.loading, self.library_loaded), |el, key| { let chrome = Chrome::from_app(cx); el.child(div().px(chrome.geo(SPACE_16)).text_color(chrome.palette.text_muted).child(self.t(key))) })
+            .when_some(library_error, |el, error| el.child(self.load_error(error, cx))).when_some(self.pin_error.clone(), |el, error| { let chrome = Chrome::from_app(cx); el.child(div().px(chrome.geo(SPACE_16)).whitespace_normal().text_color(chrome.palette.error).child(error)) }).when_some(library_refresh_notice(self.loading, self.library_loaded), |el, key| { let chrome = Chrome::from_app(cx); el.child(div().px(chrome.geo(SPACE_16)).text_color(chrome.palette.text_muted).child(self.t(key))) })
             .child(self.body(wide, f32::from(window.viewport_size().width) >= 760., cx)).child(self.figure_panel(cx))
     }
 }

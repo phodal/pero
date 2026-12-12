@@ -1,5 +1,5 @@
 //! Saved PDF page text for the reader.
-use super::super::model::{added_when, annotation_image_path, context_request, decode_shelf, discuss_selection, encode_shelf, evidence_match, figure_download_name, figure_request, focus_lead, focus_saved_text, highlight_locate_request, highlight_request, hit_caption, needs_full_text, numeric_classification_key, numeric_extract_request, numeric_freeze_request, numeric_issue_key, numeric_path, numeric_reference_report_path, numeric_report_path, numeric_status_key, open_link, outline_section, page_context_request, parse_context_id, parse_highlight_regions, parse_numeric_report, parse_numeric_snapshot, parse_paper, parse_pdf, parse_png, passage_marks, pdf_path, quote_focus, reading_question, save_found_request, saved_text_outline, AddedWhen, CompareDraft, NumericReport, NumericSnapshot, PaperLink, PaperRecord, PassageHit, PdfRegion, PdfText, Shelf};
+use super::super::model::{added_when, annotation_image_path, context_request, decode_shelf, discuss_selection, encode_shelf, evidence_match, figure_download_name, figure_request, focus_lead, focus_saved_text, highlight_locate_request, highlight_request, hit_caption, needs_full_text, numeric_classification_key, numeric_extract_request, numeric_freeze_request, numeric_issue_key, numeric_path, numeric_reference_report_path, numeric_report_path, numeric_status_key, open_link, outline_section, page_context_request, paper_api_path, parse_context_id, parse_highlight_regions, parse_numeric_report, parse_numeric_snapshot, parse_paper, parse_pdf, parse_png, passage_marks, pdf_document_path, pdf_path, pinned_document_matches, quote_focus, reading_question, save_found_request, saved_text_outline, AddedWhen, CompareDraft, NumericReport, NumericSnapshot, PaperLink, PaperRecord, PassageHit, PdfRegion, PdfText, PinnedPage, Shelf};
 use super::super::pdf_page::{page_zoom, PAGE_FIT};
 use super::PaperWorkspace;
 use chrono::Datelike;
@@ -60,10 +60,37 @@ impl PaperWorkspace {
         }
     }
 
+    pub(super) fn open_pinned_page(&mut self, pin: PinnedPage, cx: &mut Context<Self>) {
+        self.focus_generation = self.focus_generation.wrapping_add(1);
+        let focus = self.focus_generation;
+        let read = self.read_generation;
+        self.pin_error = None;
+        let Some(paper_path) = paper_api_path(&pin.paper_id) else { return };
+        let Some(document_path) = pdf_document_path(&pin.document_id) else { return };
+        let missing = self.t("paper.missing").to_string();
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let paper = apps.app_api("paper-agent", "GET", &paper_path, Vec::new()).map_err(|error| error.to_string())?;
+                let document = apps.app_api("paper-agent", "GET", &document_path, Vec::new()).map_err(|error| error.to_string())?;
+                let paper = parse_paper(&paper)?;
+                if paper.id != pin.paper_id || !pinned_document_matches(&document, &pin) { return Err(missing); }
+                Ok(pin)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.read_generation != read || this.focus_generation != focus { return; }
+                match loaded {
+                    Ok(pin) => { this.pin_open = Some((pin.document_id, pin.page)); this.open_saved_paper(pin.paper_id, cx); }
+                    Err(error) => this.pin_error = Some(error),
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
     pub(super) fn load_pdf(&mut self, paper_id: String, generation: u64, cx: &mut Context<Self>) {
-        let Some(path) = pdf_path(&paper_id) else {
-            return;
-        };
+        let path = self.reading.as_ref().and_then(|reading| reading.pin_document.as_deref()).and_then(pdf_document_path).or_else(|| pdf_path(&paper_id));
+        let Some(path) = path else { return };
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx

@@ -332,8 +332,17 @@ pub(crate) struct PaperRow<'a> {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct PinnedPage {
+    pub paper_id: String,
+    pub document_id: String,
+    pub digest: String,
+    pub page: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum AppPlace {
     Paper(String),
+    Pinned(PinnedPage),
     Study(String),
     Figure { archive: String, member: String },
     Unrecognized,
@@ -573,16 +582,36 @@ pub(crate) fn added_when(fetched_at: &str, today: (i32, u32, u32)) -> AddedWhen 
 }
 
 pub(crate) fn parse_location(value: &str) -> AppPlace {
-    let mut parts = value.split('/');
-    let (first, second, third) = (parts.next(), parts.next(), parts.next());
-    match (first, second, third) {
-        (Some("paper"), Some(id), _) if is_identity(id) => AppPlace::Paper(id.to_string()),
-        (Some("study"), Some(id), None) if is_identity(id) => AppPlace::Study(id.to_string()),
-        (Some("figure"), Some(archive), Some(member)) if is_research_id(archive) && is_research_id(member) && parts.next().is_none() => {
+    let parts: Vec<&str> = value.split('/').collect();
+    if let Some(pin) = pinned_page(parts.as_slice()) {
+        return AppPlace::Pinned(pin);
+    }
+    match parts.as_slice() {
+        ["paper", id, ..] if is_identity(id) => AppPlace::Paper(id.to_string()),
+        ["study", id] if is_identity(id) => AppPlace::Study(id.to_string()),
+        ["figure", archive, member] if is_research_id(archive) && is_research_id(member) => {
             AppPlace::Figure { archive: archive.to_string(), member: member.to_string() }
         }
         _ => AppPlace::Unrecognized,
     }
+}
+
+fn pinned_page(parts: &[&str]) -> Option<PinnedPage> {
+    let ["paper", paper, "pdf", document, digest, "page", page] = parts else { return None };
+    if !is_research_id(paper) || !is_research_id(document) || !is_research_id(digest) || page.len() > 9 || !page.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let page = page.parse::<u32>().ok().filter(|page| *page > 0)?;
+    Some(PinnedPage { paper_id: (*paper).to_string(), document_id: (*document).to_string(), digest: (*digest).to_string(), page })
+}
+
+pub(crate) fn pinned_document_matches(bytes: &[u8], pin: &PinnedPage) -> bool {
+    let Ok(value) = serde_json::from_slice::<Value>(bytes) else { return false };
+    let Some(document) = value.get("document") else { return false };
+    document.get("id").and_then(Value::as_str) == Some(pin.document_id.as_str())
+        && document.get("paperId").and_then(Value::as_str) == Some(pin.paper_id.as_str())
+        && document.get("fileDigest").and_then(Value::as_str) == Some(pin.digest.as_str())
+        && document.get("pages").and_then(Value::as_array).is_some_and(|pages| usize::try_from(pin.page).is_ok_and(|page| pages.len() >= page))
 }
 
 pub(crate) fn paper_api_path(id: &str) -> Option<String> {
@@ -888,6 +917,10 @@ pub(crate) fn quote_focus(pages: &[PdfPageText], quote: &str) -> Option<QuoteFoc
 
 pub(crate) fn pdf_path(id: &str) -> Option<String> {
     is_identity(id).then(|| format!("/api/pdf?paperId={id}"))
+}
+
+pub(crate) fn pdf_document_path(id: &str) -> Option<String> {
+    is_research_id(id).then(|| format!("/api/pdf/{id}"))
 }
 
 pub(crate) fn pdf_file_path(document_id: &str) -> Option<String> {
@@ -5621,6 +5654,15 @@ mod tests {
         assert!(matches!(parse_location(&format!("figure/{id}/{}", "A".repeat(64))), AppPlace::Unrecognized));
         assert!(matches!(parse_location(&format!("figure/{id}/{source_id}/extra")), AppPlace::Unrecognized));
         assert!(matches!(parse_location("paper/nope"), AppPlace::Unrecognized));
+        let digest = "ef".repeat(32);
+        assert!(matches!(parse_location(&format!("paper/{id}/pdf/{source_id}/{digest}/page/3")), AppPlace::Pinned(page) if page.paper_id == id && page.document_id == source_id && page.digest == digest && page.page == 3));
+        assert!(matches!(parse_location(&format!("paper/{id}/pdf/{source_id}/{digest}/page/0")), AppPlace::Paper(_)));
+        assert!(matches!(parse_location(&format!("paper/{id}/pdf/{source_id}/{digest}/page/3/extra")), AppPlace::Paper(_)));
+        let pin = PinnedPage { paper_id: id.clone(), document_id: source_id.clone(), digest: digest.clone(), page: 3 };
+        assert!(pinned_document_matches(json!({"document": {"id": source_id, "paperId": id, "fileDigest": digest, "pages": [{}, {}, {}]}}).to_string().as_bytes(), &pin));
+        assert!(!pinned_document_matches(json!({"document": {"id": source_id, "paperId": id, "fileDigest": digest, "pages": [{}, {}]}}).to_string().as_bytes(), &pin));
+        assert!(!pinned_document_matches(json!({"document": {"id": source_id, "paperId": id, "fileDigest": id, "pages": [{}, {}, {}]}}).to_string().as_bytes(), &pin));
+        assert_eq!(pdf_document_path(&source_id).as_deref(), Some(format!("/api/pdf/{source_id}").as_str()));
         assert_eq!(paper_api_path(&id).as_deref(), Some(format!("/api/papers/{id}").as_str()));
     }
 
