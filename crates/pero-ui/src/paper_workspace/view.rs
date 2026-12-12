@@ -386,12 +386,8 @@ impl PaperWorkspace {
     fn open_passage(&mut self, hit: PassageHit, cx: &mut Context<Self>) {
         let id = hit.paper_id.clone();
         self.open_saved_paper(id.clone(), cx); self.hit_preview = self.reading.as_ref().is_some_and(|reading| reading.id == id);
-        if let Some(reading) = self.reading.as_mut() {
-            if let Some(page) = hit.page {
-                reading.pdf_page = page;
-            }
-            reading.passage = Some(hit);
-        }
+        if let Some(reading) = self.reading.as_mut() { if let Some(page) = hit.page { reading.pdf_page = page; } if let (Some(page), Some(start), Some(end)) = (hit.page, hit.start, hit.end) { reading.focus_span = Some((page, start, end)); } reading.passage = Some(hit); }
+        self.locate_open_passage(cx);
     }
 
     fn open_saved_paper(&mut self, id: String, cx: &mut Context<Self>) {

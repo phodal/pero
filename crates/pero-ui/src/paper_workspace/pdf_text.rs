@@ -160,6 +160,31 @@ impl PaperWorkspace {
         }).detach();
     }
 
+    pub(super) fn locate_open_passage(&mut self, cx: &mut Context<Self>) {
+        let Some(reading) = self.reading.as_ref() else { return };
+        let Some(hit) = reading.passage.clone() else { return };
+        let (Some(page), Some(start), Some(end)) = (hit.page, hit.start, hit.end) else { return };
+        let Some(body) = highlight_locate_request(&hit.document_id, &hit.digest, page, start, end) else { return };
+        let generation = reading.generation;
+        let paper_id = reading.id.clone();
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let located = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "POST", "/api/pdf/locate", body).map_err(|error| error.to_string())?;
+                parse_highlight_regions(&bytes)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                let Some(reading) = this.reading.as_mut() else { return };
+                if reading.generation != generation || reading.id != paper_id || reading.focus_span != Some((page, start, end)) { return; }
+                match located {
+                    Ok(regions) => reading.focus_regions = regions,
+                    Err(error) => this.highlight_note = Some(error),
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
     fn discuss_focus(&mut self, cx: &mut Context<Self>) {
         if self.highlight_busy { return; }
         let Some(reading) = self.reading.as_ref() else { return };

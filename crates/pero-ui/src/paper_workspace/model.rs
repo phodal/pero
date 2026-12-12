@@ -2849,6 +2849,7 @@ pub(crate) struct PassageHit {
     pub fetched_at: String,
     pub url: String,
     pub digest: String,
+    pub document_id: String,
     pub start: Option<usize>,
     pub end: Option<usize>,
 }
@@ -3988,6 +3989,7 @@ fn passage_from_value(value: &Value) -> Option<PassageHit> {
         fetched_at: source.get("fetchedAt").and_then(Value::as_str).unwrap_or("").to_string(),
         url: https_url(source.get("url")),
         digest: digest.to_string(),
+        document_id: source.get("documentId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string(),
         start: value.get("start").and_then(Value::as_u64).and_then(|start| usize::try_from(start).ok()),
         end: value.get("end").and_then(Value::as_u64).and_then(|end| usize::try_from(end).ok()),
     })
@@ -5553,8 +5555,8 @@ mod tests {
             "items": [
                 {"id": "hit-1", "content": "Attention is all you need", "heading": "Abstract", "page": null, "start": 0, "end": 9,
                  "source": {"paperId": paper, "title": "Attention", "contentKind": "abstract", "fetchedAt": "2026-03-01T00:00:00Z", "url": "https://example.invalid/a", "fileDigest": "not-a-digest", "contentDigest": paper}},
-                {"id": "hit-2", "content": "page line", "heading": "", "page": 2,
-                 "source": {"paperId": paper, "title": "Attention", "url": "http://example.invalid/pdf", "fileDigest": file, "contentDigest": paper}},
+                {"id": "hit-2", "content": "page line", "heading": "", "page": 2, "start": 4, "end": 8,
+                 "source": {"paperId": paper, "title": "Attention", "url": "http://example.invalid/pdf", "documentId": file, "fileDigest": file, "contentDigest": paper}},
                 {"id": "", "content": "dropped", "source": {"paperId": paper, "title": "Attention"}}
             ]
         });
@@ -5562,6 +5564,9 @@ mod tests {
         assert_eq!(found.items.len(), 2);
         assert_eq!(found.items[0].paper_id, paper);
         assert_eq!(found.items[1].page, Some(2));
+        assert_eq!(found.items[1].document_id, file);
+        assert_eq!((found.items[1].start, found.items[1].end), (Some(4), Some(8)));
+        assert!(found.items[0].document_id.is_empty());
         let caption = hit_caption(&found.items[0]);
         assert_eq!(caption.year, "2026");
         assert_eq!(caption.kind_key, Some("paper.content.abstract"));
