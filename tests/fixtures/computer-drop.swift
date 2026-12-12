@@ -30,6 +30,8 @@ func frame(_ window: [String: Any]) -> CGRect {
 }
 func top(_ point: CGPoint) -> Int? {
     for w in windows() where frame(w).contains(point) {
+        // The cursor can remain over the receiver after a previous run.
+        if w["kCGWindowLayer"] as? Int32 == CGWindowLevelForKey(.cursorWindow) { continue }
         // Dock owns a transparent, screen-sized tracking window.
         if w["kCGWindowOwnerName"] as? String == "Dock" && w["kCGWindowName"] as? String == "Dock" { continue }
         if (w["kCGWindowAlpha"] as? Double ?? 1) > 0 { return w["kCGWindowNumber"] as? Int }
@@ -60,6 +62,7 @@ receiver.registerForDraggedTypes([.fileURL])
 window.title = "Pero drop test"
 window.contentView = receiver
 window.level = .floating
+window.collectionBehavior = [.canJoinAllApplications, .ignoresCycle]
 window.orderFrontRegardless()
 var step = 0
 Timer.scheduledTimer(withTimeInterval: 0.04, repeats: true) { timer in
@@ -81,5 +84,5 @@ Timer.scheduledTimer(withTimeInterval: 0.04, repeats: true) { timer in
     step += 1
     if step > 22 { timer.invalidate() }
 }
-Timer.scheduledTimer(withTimeInterval: 5, repeats: false) { _ in print("No file received"); exit(1) }
+Timer.scheduledTimer(withTimeInterval: 5, repeats: false) { _ in print("No file received at drag step", step, "of 23"); exit(1) }
 app.run()
