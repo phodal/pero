@@ -29,6 +29,9 @@ impl PaperWorkspace {
                     move |this, _, _, cx| {
                         this.import_mode = mode;
                         this.import_error = None;
+                        if mode == ImportMode::Link {
+                            this.load_saved_links(cx);
+                        }
                         cx.notify();
                     },
                 ))

@@ -2734,6 +2734,13 @@ pub(crate) enum ImportStatus {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ImportAsset {
+    pub id: String,
+    pub filename: String,
+    pub size: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ImportResource {
     pub id: String,
     pub title: String,
@@ -2741,6 +2748,16 @@ pub(crate) struct ImportResource {
     pub kind_key: &'static str,
     pub url: String,
     pub revision: String,
+    pub html: bool,
+    pub source_download: bool,
+    pub assets: Vec<ImportAsset>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SavedInspection {
+    pub id: String,
+    pub seed_url: String,
+    pub status: ImportStatus,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2759,6 +2776,35 @@ pub(crate) fn research_inspect_request(url: &str) -> Result<Vec<u8>, &'static st
         return Err("paper.import.link_url");
     }
     serde_json::to_vec(&serde_json::json!({ "url": url })).map_err(|_| "paper.import.link_url")
+}
+
+pub(crate) fn research_refresh_request(url: &str) -> Result<Vec<u8>, &'static str> {
+    let url = url.trim();
+    if !public_research_url(url) {
+        return Err("paper.import.link_url");
+    }
+    serde_json::to_vec(&serde_json::json!({ "url": url, "refresh": true })).map_err(|_| "paper.import.link_url")
+}
+
+pub(crate) fn parse_saved_inspections(bytes: &[u8]) -> Result<Vec<SavedInspection>, String> {
+    let value: Value = serde_json::from_slice(bytes).map_err(|_| "Invalid research link".to_string())?;
+    let items = value.get("drafts").and_then(Value::as_array).ok_or_else(|| "Invalid research link".to_string())?;
+    Ok(items
+        .iter()
+        .filter_map(|item| {
+            let id = item.get("id").and_then(Value::as_str).filter(|id| is_identity(id))?;
+            let seed_url = item.get("seedUrl").and_then(Value::as_str).filter(|url| public_research_url(url))?;
+            let status = match item.get("status").and_then(Value::as_str) {
+                Some("inspecting") => ImportStatus::Inspecting,
+                Some("ready") => ImportStatus::Ready,
+                Some("failed") => ImportStatus::Failed,
+                Some("cancelled") => ImportStatus::Cancelled,
+                _ => return None,
+            };
+            Some(SavedInspection { id: id.to_string(), seed_url: seed_url.to_string(), status })
+        })
+        .take(32)
+        .collect())
 }
 
 pub(crate) fn research_draft_request(id: &str, cancel: bool) -> Option<Vec<u8>> {
@@ -2805,7 +2851,7 @@ pub(crate) fn parse_import_draft(bytes: &[u8]) -> Result<ImportDraftView, String
     })
 }
 
-pub(crate) fn research_commit_request(draft_id: &str, resources: &[ImportResource], selected: &[String], pdfs: &[String], confirmed: bool) -> Result<Vec<u8>, &'static str> {
+pub(crate) fn research_commit_request(draft_id: &str, resources: &[ImportResource], selected: &[String], pdfs: &[String], sources: &[String], html: &[String], downloads: &[String], confirmed: bool) -> Result<Vec<u8>, &'static str> {
     if !is_identity(draft_id) || selected.is_empty() || selected.len() > 32 {
         return Err("paper.import.link_select");
     }
@@ -2816,27 +2862,29 @@ pub(crate) fn research_commit_request(draft_id: &str, resources: &[ImportResourc
         }
         seen.push(id.as_str());
     }
-    if pdfs.len() > 16 {
-        return Err("paper.import.link_pdf");
-    }
-    for id in pdfs {
-        let pdf = resources.iter().any(|resource| &resource.id == id && resource.kind == "pdf_candidate");
-        if !pdf || !selected.iter().any(|saved| saved == id) || pdfs.iter().filter(|saved| *saved == id).count() != 1 {
-            return Err("paper.import.link_pdf");
-        }
-    }
-    if !pdfs.is_empty() && !confirmed {
+    unique_grant(pdfs, "paper.import.link_pdf", |id| {
+        selected.iter().any(|saved| saved == id) && resources.iter().any(|resource| resource.id == id && resource.kind == "pdf_candidate")
+    })?;
+    unique_grant(sources, "paper.import.link_source", |id| {
+        selected.iter().any(|saved| saved == id) && resources.iter().any(|resource| resource.id == id && resource.source_download)
+    })?;
+    unique_grant(html, "paper.import.link_html", |id| selected.iter().any(|saved| saved == id) && resources.iter().any(|resource| resource.id == id && resource.html))?;
+    unique_grant(downloads, "paper.import.link_file", |id| {
+        resources.iter().any(|resource| selected.iter().any(|saved| saved == &resource.id) && resource.assets.iter().any(|asset| asset.id == id))
+    })?;
+    let grants = !pdfs.is_empty() || !sources.is_empty() || !html.is_empty() || !downloads.is_empty();
+    if grants && !confirmed {
         return Err("paper.import.link_confirm");
     }
     let mut body = serde_json::json!({
         "draftId": draft_id,
         "resourceIds": selected,
-        "downloadIds": [],
+        "downloadIds": downloads,
         "pdfIds": pdfs,
-        "sourceIds": [],
-        "htmlIds": []
+        "sourceIds": sources,
+        "htmlIds": html
     });
-    if !pdfs.is_empty() {
+    if grants {
         body["confirmedDownloads"] = serde_json::json!(true);
     }
     serde_json::to_vec(&body).map_err(|_| "paper.import.link_select")
@@ -2855,6 +2903,7 @@ fn import_resource(value: &Value) -> Option<ImportResource> {
     let url = value.get("url").and_then(Value::as_str).filter(|url| public_research_url(url))?;
     let title = value.get("title").and_then(Value::as_str).map(str::trim).filter(|title| !title.is_empty()).unwrap_or(url);
     let revision = value.get("revision").and_then(Value::as_str).map(str::trim).filter(|revision| !revision.is_empty() && revision.len() <= 80 && !revision.chars().any(char::is_whitespace)).unwrap_or("");
+    let work = value.get("workIdentity").and_then(Value::as_str).map(str::trim).unwrap_or("");
     Some(ImportResource {
         id: id.to_string(),
         title: title.chars().take(1000).collect(),
@@ -2862,7 +2911,92 @@ fn import_resource(value: &Value) -> Option<ImportResource> {
         kind_key: resource_kind_key(kind),
         url: url.to_string(),
         revision: revision.to_string(),
+        html: html_offer(kind, work, revision),
+        source_download: kind == "source_archive" && !url_path_zip(url) && (work.is_empty() || !revision.is_empty()),
+        assets: import_assets(value),
     })
+}
+
+fn unique_grant(ids: &[String], error: &'static str, accept: impl Fn(&str) -> bool) -> Result<(), &'static str> {
+    if ids.len() > 16 {
+        return Err(error);
+    }
+    let mut seen = Vec::new();
+    for id in ids {
+        if seen.iter().any(|saved: &&str| *saved == id.as_str()) || !accept(id) {
+            return Err(error);
+        }
+        seen.push(id.as_str());
+    }
+    Ok(())
+}
+
+fn import_assets(value: &Value) -> Vec<ImportAsset> {
+    value
+        .get("assets")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| {
+                    let id = item.get("id").and_then(Value::as_str).filter(|id| is_identity(id))?;
+                    let filename = item.get("filename").and_then(Value::as_str).map(str::trim).filter(|name| !name.is_empty())?;
+                    let size = item.get("size").and_then(Value::as_u64)?;
+                    Some(ImportAsset { id: id.to_string(), filename: filename.chars().take(200).collect(), size })
+                })
+                .take(16)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn html_offer(kind: &str, work: &str, revision: &str) -> bool {
+    if kind != "paper" && kind != "pdf_candidate" {
+        return false;
+    }
+    let Some(work) = work.strip_prefix("arxiv:") else {
+        return false;
+    };
+    arxiv_work(work) && !work.to_ascii_lowercase().ends_with_version() && revision_token(revision)
+}
+
+fn revision_token(revision: &str) -> bool {
+    let mut chars = revision.chars();
+    matches!(chars.next(), Some('v')) && matches!(chars.next(), Some('1'..='9')) && chars.all(|character| character.is_ascii_digit())
+}
+
+trait EndsWithVersion {
+    fn ends_with_version(&self) -> bool;
+}
+
+impl EndsWithVersion for str {
+    fn ends_with_version(&self) -> bool {
+        let bytes = self.as_bytes();
+        let Some(index) = bytes.iter().rposition(|byte| *byte == b'v') else {
+            return false;
+        };
+        index + 1 < bytes.len() && bytes[index + 1..].iter().all(|byte| byte.is_ascii_digit())
+    }
+}
+
+fn arxiv_work(work: &str) -> bool {
+    let work = work.to_ascii_lowercase();
+    if let Some((year, rest)) = work.split_once('.') {
+        return year.len() == 4 && year.bytes().all(|byte| byte.is_ascii_digit()) && matches!(rest.len(), 4 | 5) && rest.bytes().all(|byte| byte.is_ascii_digit());
+    }
+    let Some((prefix, number)) = work.split_once('/') else {
+        return false;
+    };
+    let prefix = prefix.as_bytes();
+    !prefix.is_empty()
+        && prefix[0].is_ascii_lowercase()
+        && prefix.iter().all(|byte| byte.is_ascii_lowercase() || *byte == b'.' || *byte == b'-')
+        && number.len() == 7
+        && number.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+fn url_path_zip(url: &str) -> bool {
+    url.split(['?', '#']).next().unwrap_or(url).to_ascii_lowercase().ends_with(".zip")
 }
 
 fn public_research_url(url: &str) -> bool {
@@ -4190,22 +4324,42 @@ mod tests {
     fn research_link_keeps_ready_resources_and_reference_commit() {
         let paper = "a".repeat(64);
         let pdf = "b".repeat(64);
+        let source = "d".repeat(64);
+        let zip = "e".repeat(64);
+        let asset = "f".repeat(64);
         let draft = parse_import_draft(json!({"id": paper, "seedUrl": "https://arxiv.org/abs/1706.03762", "status": "ready", "warnings": ["Version is explicit"], "resources": [
-            {"id": paper, "kind": "paper", "title": "Attention", "url": "https://arxiv.org/abs/1706.03762v1", "revision": "v1"},
+            {"id": paper, "kind": "paper", "title": "Attention", "url": "https://arxiv.org/abs/1706.03762v1", "revision": "v1", "workIdentity": "arxiv:1706.03762", "assets": [{"id": asset, "filename": "notes.txt", "size": 12}]},
             {"id": pdf, "kind": "pdf_candidate", "title": "PDF", "url": "https://arxiv.org/pdf/1706.03762v1", "revision": "v1"},
+            {"id": source, "kind": "source_archive", "title": "TeX", "url": "https://arxiv.org/src/1706.03762v1", "revision": "v1", "workIdentity": "arxiv:1706.03762"},
+            {"id": zip, "kind": "source_archive", "title": "Zip", "url": "https://example.invalid/source.zip"},
             {"id": "c".repeat(64), "kind": "note", "title": "Dropped", "url": "https://example.invalid/x"}
         ]}).to_string().as_bytes()).unwrap();
         assert_eq!(draft.status, ImportStatus::Ready);
-        assert_eq!(draft.resources.len(), 2);
+        assert_eq!(draft.resources.len(), 4);
         assert_eq!(draft.resources[1].kind, "pdf_candidate");
-        let references = research_commit_request(&draft.id, &draft.resources, &[paper.clone()], &[], false).unwrap();
+        assert!(draft.resources[0].html);
+        assert!(draft.resources[2].source_download);
+        assert!(!draft.resources[3].source_download);
+        assert_eq!(draft.resources[0].assets[0].filename, "notes.txt");
+        let none: &[String] = &[];
+        let references = research_commit_request(&draft.id, &draft.resources, &[paper.clone()], none, none, none, none, false).unwrap();
         let references: serde_json::Value = serde_json::from_slice(&references).unwrap();
         assert!(references.get("confirmedDownloads").is_none());
         assert_eq!(references["pdfIds"], json!([]));
-        assert_eq!(research_commit_request(&draft.id, &draft.resources, &[paper.clone(), pdf.clone()], &[pdf.clone()], false), Err("paper.import.link_confirm"));
-        let saved = research_commit_request(&draft.id, &draft.resources, &[paper.clone(), pdf.clone()], &[pdf.clone()], true).unwrap();
+        assert_eq!(research_commit_request(&draft.id, &draft.resources, &[paper.clone(), pdf.clone()], &[pdf.clone()], none, none, none, false), Err("paper.import.link_confirm"));
+        let saved = research_commit_request(&draft.id, &draft.resources, &[paper.clone(), pdf.clone(), source.clone()], &[pdf.clone()], &[source.clone()], &[paper.clone()], &[asset.clone()], true).unwrap();
         let saved: serde_json::Value = serde_json::from_slice(&saved).unwrap();
         assert_eq!(saved["confirmedDownloads"], true);
+        assert_eq!(saved["sourceIds"][0], source);
+        assert_eq!(saved["htmlIds"][0], paper);
+        assert_eq!(saved["downloadIds"][0], asset);
+        assert_eq!(research_commit_request(&draft.id, &draft.resources, &[zip.clone()], none, &[zip.clone()], none, none, true), Err("paper.import.link_source"));
+        let refreshed = research_refresh_request("https://arxiv.org/abs/1706.03762").unwrap();
+        let refreshed: serde_json::Value = serde_json::from_slice(&refreshed).unwrap();
+        assert_eq!(refreshed["refresh"], true);
+        let saved_rows = parse_saved_inspections(json!({"drafts": [{"id": paper, "seedUrl": "https://arxiv.org/abs/1706.03762", "status": "ready"}, {"id": pdf, "seedUrl": "https://arxiv.org/abs/1", "status": "later"}]}).to_string().as_bytes()).unwrap();
+        assert_eq!(saved_rows.len(), 1);
+        assert_eq!(saved_rows[0].status, ImportStatus::Ready);
         assert_eq!(research_inspect_request("http://arxiv.org/abs/1"), Err("paper.import.link_url"));
         assert_eq!(research_inspect_request("https://localhost/paper"), Err("paper.import.link_url"));
         assert_eq!(research_inspect_request("https://arxiv.org/abs/1?token=secret"), Err("paper.import.link_url"));
