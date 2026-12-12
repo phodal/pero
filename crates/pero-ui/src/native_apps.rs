@@ -215,6 +215,28 @@ impl NativeApps {
         }
         Ok(bytes)
     }
+
+    pub(crate) fn automation(&self, name: &str, body: Vec<u8>) -> anyhow::Result<Vec<u8>> {
+        anyhow::ensure!(
+            !name.is_empty() && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-') && body.len() <= 64 * 1024,
+            "Invalid automation request"
+        );
+        let request = Request::builder()
+            .method("POST")
+            .uri(format!("pero-app://{name}/host/automation"))
+            .header("Content-Type", "application/json")
+            .header("Origin", format!("pero-app://{name}"))
+            .body(body)?;
+        let response = self.serve(name, request);
+        let status = response.status().as_u16();
+        let bytes = response.into_body();
+        if !(200..300).contains(&status) {
+            let message: String = String::from_utf8_lossy(&bytes).chars().take(500).collect();
+            let message = message.trim();
+            anyhow::bail!("{status} {}", if message.is_empty() { "Automation request failed" } else { message });
+        }
+        Ok(bytes)
+    }
     /// Starts or opens a Paper Agent run through the same Host carrier as `/host/app-agent`.
     #[cfg(feature = "native")]
     pub(crate) fn app_agent(&self, name: &str, operation: Value) -> anyhow::Result<Value> {

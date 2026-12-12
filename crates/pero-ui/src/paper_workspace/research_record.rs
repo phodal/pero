@@ -532,6 +532,138 @@ fn clip(value: Option<&Value>, limit: usize) -> String {
     value.and_then(Value::as_str).map(str::trim).unwrap_or("").chars().take(limit).collect()
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum WatchStatus {
+    Changed,
+    Unchanged,
+    Unknown,
+    Unsupported,
+}
+
+impl WatchStatus {
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Self::Changed => "paper.record.watch.changed",
+            Self::Unchanged => "paper.record.watch.unchanged",
+            Self::Unknown => "paper.record.watch.unknown",
+            Self::Unsupported => "paper.record.watch.unsupported",
+        }
+    }
+
+    fn parse(value: &str) -> Option<Self> {
+        match value {
+            "changed" => Some(Self::Changed),
+            "unchanged" => Some(Self::Unchanged),
+            "unknown" => Some(Self::Unknown),
+            "unsupported" => Some(Self::Unsupported),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct WatchVersion {
+    pub name: String,
+    pub latest: String,
+    pub status: WatchStatus,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct WatchCheck {
+    pub checked_at: String,
+    pub rows: Vec<WatchVersion>,
+    pub reports: Vec<String>,
+    pub attempts: Vec<AttemptRef>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ResearchWatch {
+    pub scheduled: bool,
+    pub running: bool,
+    pub next: String,
+    pub check: Option<WatchCheck>,
+    pub error: String,
+    pub loaded: bool,
+}
+
+pub(crate) fn record_watch_request(id: &str, operation: Option<&str>) -> Option<Vec<u8>> {
+    if !is_identity(id) {
+        return None;
+    }
+    let value = match operation {
+        None => json!({ "method": "GET", "path": "/api/research-watch", "body": Value::Null }),
+        Some(operation) if matches!(operation, "check" | "schedule" | "pause") => json!({ "method": "POST", "path": "/api/research-watch", "body": { "recordId": id, "operation": operation } }),
+        Some(_) => return None,
+    };
+    serde_json::to_vec(&value).ok()
+}
+
+pub(crate) fn arxiv_abs(latest: &str) -> Option<String> {
+    let body = match latest.rsplit_once('/') {
+        Some((prefix, body)) if !prefix.is_empty() && prefix.bytes().all(|byte| byte.is_ascii_lowercase() || byte == b'.' || byte == b'-') => body,
+        Some(_) => return None,
+        None => latest,
+    };
+    let (digits, revision) = body.split_once('v')?;
+    let (whole, fraction) = match digits.split_once('.') {
+        Some((whole, fraction)) => (whole, Some(fraction)),
+        None => (digits, None),
+    };
+    if whole.is_empty() || !whole.bytes().all(|byte| byte.is_ascii_digit()) || revision.is_empty() || !revision.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    if fraction.is_some_and(|fraction| fraction.is_empty() || !fraction.bytes().all(|byte| byte.is_ascii_digit())) {
+        return None;
+    }
+    let url = format!("https://arxiv.org/abs/{latest}");
+    super::model::open_link(&url).then_some(url)
+}
+
+pub(crate) fn parse_research_watch(bytes: &[u8], record_id: &str) -> Result<ResearchWatch, String> {
+    let value: Value = serde_json::from_slice(bytes).map_err(|_| "Research check unavailable".to_string())?;
+    let status = value.get("status").and_then(Value::as_u64).ok_or_else(|| "Research check unavailable".to_string())?;
+    if status != 200 {
+        let message = value.get("body").and_then(|body| body.get("error")).and_then(Value::as_str).filter(|message| !message.is_empty()).unwrap_or("Research check unavailable");
+        return Err(message.chars().take(500).collect());
+    }
+    let body = value.get("body").ok_or_else(|| "Research check unavailable".to_string())?;
+    let watch = body.get("watches").and_then(Value::as_array).and_then(|items| items.iter().find(|item| item.get("recordId").and_then(Value::as_str) == Some(record_id)));
+    let update = body.get("updates").and_then(Value::as_array).and_then(|items| items.iter().find(|item| item.get("researchRecordId").and_then(Value::as_str) == Some(record_id)));
+    let fault = body.get("fault").and_then(Value::as_str).unwrap_or("");
+    let update_error = update.and_then(|item| item.get("error")).and_then(Value::as_str).unwrap_or("");
+    let error = if !fault.is_empty() { fault } else { update_error };
+    Ok(ResearchWatch {
+        scheduled: watch.and_then(|item| item.get("scheduled")).and_then(Value::as_bool).unwrap_or(false),
+        running: watch.and_then(|item| item.get("running")).and_then(Value::as_bool).unwrap_or(false),
+        next: watch.and_then(|item| item.get("next")).and_then(Value::as_str).unwrap_or("").chars().take(40).collect(),
+        check: update.and_then(|item| item.get("result")).filter(|result| !result.is_null()).and_then(watch_check),
+        error: error.chars().take(500).collect(),
+        loaded: true,
+    })
+}
+
+fn watch_check(value: &Value) -> Option<WatchCheck> {
+    let mut rows = Vec::new();
+    for key in ["papers", "datasets"] {
+        if let Some(items) = value.get(key).and_then(Value::as_array) {
+            rows.extend(items.iter().filter_map(watch_version));
+        }
+    }
+    rows.truncate(64);
+    Some(WatchCheck {
+        checked_at: clip(value.get("checkedAt"), 40),
+        rows,
+        reports: value.get("affectedReportIds").and_then(Value::as_array).map(|items| items.iter().filter_map(|item| item.as_str().filter(|id| is_identity(id)).map(str::to_string)).take(64).collect()).unwrap_or_default(),
+        attempts: value.get("affectedAttempts").and_then(Value::as_array).map(|items| items.iter().filter_map(attempt).take(32).collect()).unwrap_or_default(),
+    })
+}
+
+fn watch_version(value: &Value) -> Option<WatchVersion> {
+    let status = WatchStatus::parse(value.get("status").and_then(Value::as_str)?)?;
+    let latest = value.get("latest").and_then(Value::as_str).unwrap_or("");
+    Some(WatchVersion { name: clip(value.get("name"), 200), latest: latest.chars().take(80).collect(), status })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -602,8 +734,24 @@ mod tests {
         assert_eq!(saved["operation"], "saverecord");
         assert_eq!(saved["datasets"][0]["versionId"], older);
         assert_eq!(saved["record"]["operation"], "create");
-        assert!(record_save_versions(&body, &[(report.clone(), older.clone()), (report, newer)]).is_err());
+        assert!(record_save_versions(&body, &[(report.clone(), older.clone()), (report.clone(), newer)]).is_err());
         assert!(record_save_versions(&body, &[]).is_ok());
+        let request = record_watch_request(&id, Some("check")).unwrap();
+        let request: Value = serde_json::from_slice(&request).unwrap();
+        assert_eq!(request["method"], "POST");
+        assert_eq!(request["body"]["operation"], "check");
+        assert!(record_watch_request(&id, Some("export")).is_none());
+        assert_eq!(arxiv_abs("1706.03762v2").as_deref(), Some("https://arxiv.org/abs/1706.03762v2"));
+        assert_eq!(arxiv_abs("cs.lg/9901.2v3").as_deref(), Some("https://arxiv.org/abs/cs.lg/9901.2v3"));
+        assert!(arxiv_abs("not-a-version").is_none());
+        let overview = parse_research_watch(json!({"status": 200, "body": {"watches": [{"recordId": id, "scheduled": true, "running": false, "next": "2026-12-13T09:00:00Z"}, {"recordId": paper, "scheduled": false, "running": true}], "updates": [{"researchRecordId": paper, "result": null, "error": "other"}, {"researchRecordId": id, "result": {"checkedAt": "2026-12-12T00:00:00Z", "papers": [{"name": "Table III", "latest": "1706.03762v2", "status": "changed"}], "datasets": [{"name": "Iris", "latest": older, "status": "unchanged"}], "affectedReportIds": [report, "short"], "affectedAttempts": [{"paperId": paper, "itemId": item, "attemptId": attempt_id, "page": 3, "status": "completed", "startedAt": "2026-12-01T00:00:00Z"}]}, "error": null}], "fault": null}}).to_string().as_bytes(), &id).unwrap();
+        assert!(overview.scheduled);
+        assert!(!overview.running);
+        assert_eq!(overview.check.as_ref().unwrap().rows[0].status, WatchStatus::Changed);
+        assert_eq!(overview.check.as_ref().unwrap().rows[1].name, "Iris");
+        assert_eq!(overview.check.as_ref().unwrap().reports, vec![report.clone()]);
+        assert_eq!(overview.check.as_ref().unwrap().attempts[0].page, 3);
+        assert!(parse_research_watch(br#"{"status":400,"body":{"error":"Choose Check now, Schedule or Pause"}}"#, &id).is_err());
         assert!(parse_saved_revision(br#"{"id":"short"}"#).is_err());
     }
 }

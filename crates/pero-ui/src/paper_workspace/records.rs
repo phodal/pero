@@ -49,6 +49,11 @@ pub(super) struct RevisionDesk {
     datasets: Option<Vec<DatasetChoice>>,
     pins: Vec<(String, String)>,
     datasets_busy: bool,
+    pub(super) watch_open: bool,
+    pub(super) watch: Option<super::super::research_record::ResearchWatch>,
+    pub(super) watch_busy: bool,
+    pub(super) watch_record: String,
+    pub(super) watch_ticket: u64,
 }
 
 impl RevisionDesk {
@@ -81,6 +86,11 @@ impl RevisionDesk {
             datasets: None,
             pins: Vec::new(),
             datasets_busy: false,
+            watch_open: false,
+            watch: None,
+            watch_busy: false,
+            watch_record: String::new(),
+            watch_ticket: 0,
         }
     }
 }
@@ -312,6 +322,7 @@ impl PaperWorkspace {
         let selections = record.selections.iter().enumerate().map(|(index, selection)| self.revision_selection(index, selection, cx)).collect::<Vec<_>>();
         let versions = record.data_versions.iter().enumerate().map(|(index, pin)| self.saved_data_version(index, pin, cx)).collect::<Vec<_>>();
         let impact = self.revisions.impact.clone().filter(|impact| impact.record_id == record.id).map(|impact| self.impact_panel(&impact, cx));
+        let watch = self.watch_panel(&record.id, cx);
         let chrome = Chrome::from_app(cx);
         let id = record.id.clone();
         let check_id = id.clone();
@@ -339,6 +350,7 @@ impl PaperWorkspace {
                     .child(action_button("paper-record-impact", self.t("paper.record.impact.check"), ActionKind::Ghost, chrome, cx).disabled(self.revisions.busy).on_click(cx.listener(move |this, _, _, cx| this.check_impact(check_id.clone(), cx)))),
             )
             .when_some(impact, |el, impact| el.child(impact))
+            .child(watch)
             .into_any_element()
     }
 
@@ -682,6 +694,13 @@ impl PaperWorkspace {
                         if !same {
                             this.revisions.impact = None;
                             this.revisions.reread.clear();
+                            let id = record.id.clone();
+                            this.revisions.watch = None;
+                            this.revisions.watch_busy = false;
+                            this.revisions.watch_ticket = this.revisions.watch_ticket.wrapping_add(1);
+                            if this.revisions.watch_open {
+                                this.refresh_watch(id, None, cx);
+                            }
                         }
                         this.revisions.opened = Some(record);
                     },
@@ -738,7 +757,7 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
-    fn impact_attempt(&self, index: usize, attempt: &AttemptRef, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn impact_attempt(&self, index: usize, attempt: &AttemptRef, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
         let paper_id = attempt.paper_id.clone();
         let page = attempt.page;
@@ -830,7 +849,7 @@ impl PaperWorkspace {
         }).detach();
     }
 
-    fn open_attempt_paper(&mut self, paper_id: String, page: u32, cx: &mut Context<Self>) {
+    pub(super) fn open_attempt_paper(&mut self, paper_id: String, page: u32, cx: &mut Context<Self>) {
         self.open_saved_paper(paper_id, cx);
         if page >= 1 {
             if let Some(reading) = self.reading.as_mut() {
