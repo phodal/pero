@@ -273,7 +273,7 @@ export class RemoteAdapter {
       await this.sharedProjectRoute(target);
       return value;
     }
-    if (run === undefined) return this.request(project + '/dataset-impacts');
+    if (run === undefined) return this.request(project + '/dataset-impacts?lineage=1');
     const pin = z.strictObject({
       task_id: z.string(), run_id: z.string(), generation: z.number().int().positive(),
     }).parse(run);
