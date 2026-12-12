@@ -39,6 +39,14 @@ impl PaperWorkspace {
             } else {
                 div().text_color(chrome.palette.text_muted).child(label).into_any_element()
             });
+            if !item.href.is_empty() && item.href != item.url {
+                let href = item.href.clone();
+                evidence.push(
+                    list_row(("paper-resource-href", slot * 16 + index), self.t("paper.resource.url"), Some(href.clone().into()), None, false, None, chrome)
+                        .when(open_link(&href), |row| row.cursor_pointer().on_click(cx.listener(move |_, _, _, cx| cx.emit(PaperLink { url: href.clone() }))))
+                        .into_any_element(),
+                );
+            }
         }
         div()
             .flex()
@@ -59,7 +67,7 @@ impl PaperWorkspace {
             .child(list_row(("paper-resource-license", slot), self.t("paper.resource.license_size"), Some(format!("{license} / {size}").into()), None, false, None, chrome))
             .when(!fact.relation.is_empty(), |el| el.child(list_row(("paper-resource-relation", slot), self.t(fact.relation), (!fact.confidence.is_empty()).then(|| self.t(fact.confidence).into()), None, false, None, chrome)))
             .when(!authors.is_empty(), |el| el.child(div().text_color(chrome.palette.text_muted).whitespace_normal().child(authors)))
-            .when(!evidence.is_empty(), |el| el.child(div().flex().flex_wrap().gap(chrome.geo(SPACE_8)).children(evidence)))
+            .when(!evidence.is_empty(), |el| el.child(div().flex().flex_col().gap(chrome.geo(SPACE_8)).children(evidence)))
             .when(!fact.excerpt.is_empty(), |el| el.child(div().whitespace_normal().child(fact.excerpt.clone())))
             .into_any_element()
     }

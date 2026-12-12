@@ -5832,7 +5832,7 @@ mod tests {
             "matrixCount": 4,
             "intents": [{"id": id, "question": "Which conditions matter?", "paperIds": [id, "short", id]}, {"id": "short", "question": "Dropped"}],
             "bundles": [{"id": id, "title": "Attention resources", "seedUrl": "http://example.invalid/drop", "resources": [
-                {"id": id, "title": "Paper", "kind": "paper", "url": "https://arxiv.org/pdf/1", "paperId": id, "revision": "v1", "identity": "arxiv:1", "originalUrl": "https://arxiv.org/abs/1", "observedAt": "2026-12-12T00:00:00Z", "license": "MIT", "size": 1536, "relation": "cites", "confidence": "explicit", "authors": ["Ada"], "excerpt": "A method", "evidence": [{"url": "https://example.invalid/e", "label": "PDF", "position": 2, "href": "http://example.invalid/drop"}], "unresolved": ["Check the version"]},
+                {"id": id, "title": "Paper", "kind": "paper", "url": "https://arxiv.org/pdf/1", "paperId": id, "revision": "v1", "identity": "arxiv:1", "originalUrl": "https://arxiv.org/abs/1", "observedAt": "2026-12-12T00:00:00Z", "license": "MIT", "size": 1536, "relation": "cites", "confidence": "explicit", "authors": ["Ada"], "excerpt": "A method", "evidence": [{"url": "https://example.invalid/e", "label": "PDF", "position": 2, "href": "http://example.invalid/drop"}, {"url": "https://example.invalid/page", "label": "Code", "href": "https://github.com/example/repo"}], "unresolved": ["Check the version"]},
                 {"id": "short", "title": "Dropped", "kind": "paper"},
                 {"id": id, "title": "Notes", "kind": "other", "url": "not a url"},
                 {"id": format!("{id}"), "title": "File", "kind": "pdf_candidate", "url": "https://arxiv.org/pdf/1.pdf"},
@@ -5921,6 +5921,8 @@ mod tests {
         assert_eq!(opened.resources[0].fact.evidence[0].label, "PDF");
         assert_eq!(opened.resources[0].fact.evidence[0].position, Some(2));
         assert!(opened.resources[0].fact.evidence[0].href.is_empty());
+        assert_eq!(opened.resources[0].fact.evidence[1].href, "https://github.com/example/repo");
+        assert_eq!(opened.resources[0].fact.evidence[1].url, "https://example.invalid/page");
         assert!(opened.resources[1].fact.identity.is_empty());
         assert_eq!(opened.resources[1].kind_key, "");
         assert_eq!(opened.resources[1].url, "");
