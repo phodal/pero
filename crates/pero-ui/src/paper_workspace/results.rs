@@ -19,8 +19,9 @@ impl ResultDesk {
 
 impl PaperWorkspace {
     pub(super) fn result_browser(&self, cx: &mut Context<Self>) -> AnyElement {
-        let chrome = Chrome::from_app(cx);
         let query = self.results.query.read(cx).value().to_string();
+        let records = (query.trim().is_empty() && self.results.kind.is_none()).then(|| self.revision_panel(cx));
+        let chrome = Chrome::from_app(cx);
         let rows = visible_results(&self.library.results, &query, self.results.kind);
         let filters = [
             (None, "paper.results.all"),
@@ -46,6 +47,7 @@ impl PaperWorkspace {
             })))
             .when(self.library.results.is_empty() && self.error.is_none(), |el| el.child(empty_state(self.t("paper.results.empty"), None, chrome)))
             .when(!self.library.results.is_empty() && rows.is_empty(), |el| el.child(empty_state(self.t("paper.results.none"), None, chrome)))
+            .when_some(records, |el, panel| el.child(panel))
             .child(list_surface(chrome).children(rows.iter().enumerate().map(|(index, row)| {
                 let kind = row.kind;
                 let open_id = row.open_id.clone();

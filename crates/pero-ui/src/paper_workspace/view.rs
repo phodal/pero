@@ -32,8 +32,7 @@ mod research_link;
 mod numeric;
 #[path = "download.rs"]
 mod download;
-#[path = "results.rs"]
-mod results;
+#[path = "results.rs"] mod results; #[path = "records.rs"] mod records;
 #[derive(Clone, Copy)]
 enum RecordKind { Keep, Report, Study }
 use super::model::{
@@ -116,7 +115,7 @@ pub(crate) struct PaperWorkspace {
     record_generation: u64,
     selected: Vec<String>,
     comparing: bool, bundle: Option<bundles::OpenBundle>, bundle_generation: u64,
-    programs: programs::ProgramDesk, html: html::HtmlDesk, object_revision: u64, matrix: research::MatrixDesk, tex_busy: bool, tex_note: Option<String>, tex_nav: Option<tex::TexNav>, highlight_busy: bool, highlight_note: Option<String>, highlight_input: Entity<InputState>, copied_figure: Option<String>, saved_figure: Option<(String, String)>, matrix_reason: Entity<InputState>, matrix_value: Entity<InputState>, matrix_quote: Entity<InputState>, matrix_quote_next: Entity<InputState>, matrix_busy: bool, matrix_note: Option<String>, evidence_choices: Vec<super::model::QuoteFocus>, evidence_total: usize, evidence_note: Option<super::model::EvidenceContext>, values: numeric::ValueDesk, page_image: pdf_canvas::PageImage, files: download::FileDesk, results: results::ResultDesk, source_reports: source_report_view::SourceReportDesk,
+    programs: programs::ProgramDesk, html: html::HtmlDesk, object_revision: u64, matrix: research::MatrixDesk, tex_busy: bool, tex_note: Option<String>, tex_nav: Option<tex::TexNav>, highlight_busy: bool, highlight_note: Option<String>, highlight_input: Entity<InputState>, copied_figure: Option<String>, saved_figure: Option<(String, String)>, matrix_reason: Entity<InputState>, matrix_value: Entity<InputState>, matrix_quote: Entity<InputState>, matrix_quote_next: Entity<InputState>, matrix_busy: bool, matrix_note: Option<String>, evidence_choices: Vec<super::model::QuoteFocus>, evidence_total: usize, evidence_note: Option<super::model::EvidenceContext>, values: numeric::ValueDesk, page_image: pdf_canvas::PageImage, files: download::FileDesk, results: results::ResultDesk, revisions: records::RevisionDesk, source_reports: source_report_view::SourceReportDesk,
     #[allow(dead_code)]
     subscriptions: Vec<Subscription>,
 }
@@ -128,7 +127,7 @@ impl PaperWorkspace {
         let import_url = cx.new(|cx| InputState::new(window, cx));
         let import_content = cx.new(|cx| TextareaState::new(window, cx));
         let found_query = cx.new(|cx| InputState::new(window, cx)); let highlight_input = cx.new(|cx| InputState::new(window, cx)); let ask_input = cx.new(|cx| InputState::new(window, cx)); let matrix_reason = cx.new(|cx| InputState::new(window, cx)); let matrix_value = cx.new(|cx| InputState::new(window, cx)); let matrix_quote = cx.new(|cx| InputState::new(window, cx)); let matrix_quote_next = cx.new(|cx| InputState::new(window, cx));
-        let results = results::ResultDesk::open(window, cx); let source_reports = source_report_view::SourceReportDesk::open(window, cx);
+        let results = results::ResultDesk::open(window, cx); let revisions = records::RevisionDesk::open(window, cx); let source_reports = source_report_view::SourceReportDesk::open(window, cx);
         let result_query = results.query.clone();
         let link = research_link::LinkDesk::open(window, cx);
         let link_url = link.url.clone();
@@ -227,7 +226,7 @@ impl PaperWorkspace {
             record_generation: 0,
             selected: Vec::new(),
             comparing: false, bundle: None, bundle_generation: 0,
-            programs: programs::ProgramDesk::open(window, cx), html: html::HtmlDesk::empty(), object_revision: 1, matrix: research::MatrixDesk::open(window, cx), tex_busy: false, tex_note: None, tex_nav: None, highlight_busy: false, highlight_note: None, highlight_input, copied_figure: None, saved_figure: None, matrix_reason, matrix_value, matrix_quote, matrix_quote_next, matrix_busy: false, matrix_note: None, evidence_choices: Vec::new(), evidence_total: 0, evidence_note: None, values: numeric::ValueDesk::open(window, cx), page_image: pdf_canvas::PageImage::empty(), files: download::FileDesk::idle(), results, source_reports,
+            programs: programs::ProgramDesk::open(window, cx), html: html::HtmlDesk::empty(), object_revision: 1, matrix: research::MatrixDesk::open(window, cx), tex_busy: false, tex_note: None, tex_nav: None, highlight_busy: false, highlight_note: None, highlight_input, copied_figure: None, saved_figure: None, matrix_reason, matrix_value, matrix_quote, matrix_quote_next, matrix_busy: false, matrix_note: None, evidence_choices: Vec::new(), evidence_total: 0, evidence_note: None, values: numeric::ValueDesk::open(window, cx), page_image: pdf_canvas::PageImage::empty(), files: download::FileDesk::idle(), results, revisions, source_reports,
             subscriptions,
         };
         workspace.refresh(cx);
@@ -404,6 +403,7 @@ impl PaperWorkspace {
             self.interrupt_link();
         }
         if tab == WorkspaceTab::Results && !self.matrix.loaded { self.load_matrix(cx); }
+        if tab == WorkspaceTab::Results && !self.revisions.loaded { self.load_revisions(cx); }
         if tab == WorkspaceTab::Programs && !self.programs.loaded {
             self.load_programs(cx);
         }

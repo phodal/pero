@@ -1,0 +1,344 @@
+//! A saved research revision: the question, the screening, and the evidence it kept.
+use serde_json::{json, Value};
+
+use super::model::is_identity;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Screening {
+    Include,
+    Exclude,
+    Pending,
+}
+
+impl Screening {
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Self::Include => "paper.record.decision.include",
+            Self::Exclude => "paper.record.decision.exclude",
+            Self::Pending => "paper.record.decision.pending",
+        }
+    }
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Include => "include",
+            Self::Exclude => "exclude",
+            Self::Pending => "pending",
+        }
+    }
+
+    fn parse(value: &str) -> Option<Self> {
+        match value {
+            "include" => Some(Self::Include),
+            "exclude" => Some(Self::Exclude),
+            "pending" => Some(Self::Pending),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn next(self) -> Self {
+        match self {
+            Self::Pending => Self::Include,
+            Self::Include => Self::Exclude,
+            Self::Exclude => Self::Pending,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum EvidenceStance {
+    Support,
+    Counter,
+    Gap,
+}
+
+impl EvidenceStance {
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Self::Support => "paper.record.stance.support",
+            Self::Counter => "paper.record.stance.counter",
+            Self::Gap => "paper.record.stance.gap",
+        }
+    }
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Support => "support",
+            Self::Counter => "counterevidence",
+            Self::Gap => "gap",
+        }
+    }
+
+    fn parse(value: &str) -> Option<Self> {
+        match value {
+            "support" => Some(Self::Support),
+            "counterevidence" => Some(Self::Counter),
+            "gap" => Some(Self::Gap),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LocalReview {
+    NeedsReview,
+    Accepted,
+    Rejected,
+}
+
+impl LocalReview {
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Self::NeedsReview => "paper.record.review.needs",
+            Self::Accepted => "paper.record.review.accepted",
+            Self::Rejected => "paper.record.review.rejected",
+        }
+    }
+
+    fn parse(value: &str) -> Option<Self> {
+        match value {
+            "needs_review" => Some(Self::NeedsReview),
+            "accepted" => Some(Self::Accepted),
+            "rejected" => Some(Self::Rejected),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ScreeningChoice {
+    pub paper_id: String,
+    pub decision: Screening,
+    pub reason: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct EvidenceLink {
+    pub paper_id: String,
+    pub report_id: String,
+    pub html: bool,
+    pub stance: EvidenceStance,
+    pub note: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct AttemptRef {
+    pub paper_id: String,
+    pub item_id: String,
+    pub attempt_id: String,
+    pub label: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RereadSelection {
+    pub id: String,
+    pub created_at: String,
+    pub paper_ids: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ResearchRevision {
+    pub id: String,
+    pub question: String,
+    pub scope: String,
+    pub inclusion: String,
+    pub exclusion: String,
+    pub created_at: String,
+    pub parent_id: String,
+    pub decisions: Vec<ScreeningChoice>,
+    pub evidence: Vec<EvidenceLink>,
+    pub attempts: Vec<AttemptRef>,
+    pub review: Option<(LocalReview, String)>,
+    pub selections: Vec<RereadSelection>,
+}
+
+pub(crate) fn record_list_request() -> Vec<u8> {
+    serde_json::to_vec(&json!({ "operation": "list" })).unwrap_or_default()
+}
+
+pub(crate) fn record_read_request(id: &str) -> Option<Vec<u8>> {
+    is_identity(id).then(|| serde_json::to_vec(&json!({ "operation": "read", "recordId": id })).unwrap_or_default())
+}
+
+pub(crate) fn record_create_request(parent_id: Option<&str>, question: &str, scope: &str, inclusion: &str, exclusion: &str, choices: &[ScreeningChoice], evidence: &[EvidenceLink], attempts: &[AttemptRef]) -> Result<Vec<u8>, &'static str> {
+    let question = required(question, 2000).ok_or("paper.record.required")?;
+    let scope = required(scope, 4000).ok_or("paper.record.required")?;
+    let inclusion = required(inclusion, 2000).ok_or("paper.record.required")?;
+    let exclusion = required(exclusion, 2000).ok_or("paper.record.required")?;
+    if parent_id.is_some_and(|id| !is_identity(id)) || !(1..=32).contains(&choices.len()) {
+        return Err("paper.record.required");
+    }
+    let mut seen = Vec::new();
+    let mut decisions = Vec::new();
+    for choice in choices {
+        if !is_identity(&choice.paper_id) || seen.contains(&choice.paper_id.as_str()) {
+            return Err("paper.record.required");
+        }
+        let reason = required(&choice.reason, 2000).ok_or("paper.record.required")?;
+        seen.push(choice.paper_id.as_str());
+        decisions.push(json!({ "paperId": choice.paper_id, "decision": choice.decision.as_str(), "reason": reason }));
+    }
+    let papers: Vec<&str> = choices.iter().map(|choice| choice.paper_id.as_str()).collect();
+    let evidence = evidence
+        .iter()
+        .filter(|link| papers.contains(&link.paper_id.as_str()))
+        .map(|link| {
+            let mut value = json!({ "paperId": link.paper_id, "reportId": if link.report_id.is_empty() { Value::Null } else { Value::String(link.report_id.clone()) }, "stance": link.stance.as_str(), "note": link.note });
+            if link.html {
+                value["sourceKind"] = json!("html");
+            }
+            value
+        })
+        .collect::<Vec<_>>();
+    let attempts = attempts
+        .iter()
+        .filter(|attempt| papers.contains(&attempt.paper_id.as_str()) && is_identity(&attempt.item_id) && is_identity(&attempt.attempt_id))
+        .map(|attempt| json!({ "itemId": attempt.item_id, "attemptId": attempt.attempt_id }))
+        .collect::<Vec<_>>();
+    let mut body = json!({ "operation": "create", "question": question, "scope": scope, "inclusion": inclusion, "exclusion": exclusion, "paperIds": choices.iter().map(|choice| &choice.paper_id).collect::<Vec<_>>(), "decisions": decisions });
+    if let Some(parent_id) = parent_id {
+        body["parentId"] = json!(parent_id);
+    }
+    if !evidence.is_empty() {
+        body["evidence"] = Value::Array(evidence);
+    }
+    if !attempts.is_empty() {
+        body["attempts"] = Value::Array(attempts);
+    }
+    serde_json::to_vec(&body).map_err(|_| "paper.record.required")
+}
+
+pub(crate) fn parse_record_list(bytes: &[u8]) -> Result<Vec<ResearchRevision>, String> {
+    let value: Value = serde_json::from_slice(bytes).map_err(|_| "Invalid record".to_string())?;
+    let records = value.get("records").and_then(Value::as_array).ok_or_else(|| "Invalid record".to_string())?;
+    Ok(records.iter().filter_map(revision).take(200).collect())
+}
+
+pub(crate) fn parse_saved_revision(bytes: &[u8]) -> Result<ResearchRevision, String> {
+    let value: Value = serde_json::from_slice(bytes).map_err(|_| "Invalid record".to_string())?;
+    revision(&value).ok_or_else(|| "Invalid record".to_string())
+}
+
+fn revision(value: &Value) -> Option<ResearchRevision> {
+    let id = value.get("id").and_then(Value::as_str).filter(|id| is_identity(id))?;
+    let question = required(value.get("question").and_then(Value::as_str).unwrap_or(""), 2000)?;
+    Some(ResearchRevision {
+        id: id.to_string(),
+        question,
+        scope: clip(value.get("scope"), 4000),
+        inclusion: clip(value.get("inclusion"), 2000),
+        exclusion: clip(value.get("exclusion"), 2000),
+        created_at: clip(value.get("createdAt"), 40),
+        parent_id: value.get("parentId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string(),
+        decisions: value.get("decisions").and_then(Value::as_array).map(|items| items.iter().filter_map(choice).take(32).collect()).unwrap_or_default(),
+        evidence: value.get("evidence").and_then(Value::as_array).map(|items| items.iter().filter_map(evidence).take(64).collect()).unwrap_or_default(),
+        attempts: value.get("attempts").and_then(Value::as_array).map(|items| items.iter().filter_map(attempt).take(32).collect()).unwrap_or_default(),
+        review: value.get("review").and_then(review),
+        selections: value.get("selections").and_then(Value::as_array).map(|items| items.iter().filter_map(selection).take(32).collect()).unwrap_or_default(),
+    })
+}
+
+fn choice(value: &Value) -> Option<ScreeningChoice> {
+    let paper_id = value.get("paperId").and_then(Value::as_str).filter(|id| is_identity(id))?;
+    let decision = Screening::parse(value.get("decision").and_then(Value::as_str)?)?;
+    let reason = required(value.get("reason").and_then(Value::as_str).unwrap_or(""), 2000)?;
+    Some(ScreeningChoice { paper_id: paper_id.to_string(), decision, reason })
+}
+
+fn evidence(value: &Value) -> Option<EvidenceLink> {
+    let paper_id = value.get("paperId").and_then(Value::as_str).filter(|id| is_identity(id))?;
+    let stance = EvidenceStance::parse(value.get("stance").and_then(Value::as_str)?)?;
+    let report_id = value.get("reportId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("");
+    if report_id.is_empty() && stance != EvidenceStance::Gap {
+        return None;
+    }
+    let source = value.get("sourceKind").and_then(Value::as_str).unwrap_or("pdf");
+    if source != "pdf" && source != "html" {
+        return None;
+    }
+    let note = required(value.get("note").and_then(Value::as_str).unwrap_or(""), 2000)?;
+    Some(EvidenceLink { paper_id: paper_id.to_string(), report_id: report_id.to_string(), html: source == "html", stance, note })
+}
+
+fn attempt(value: &Value) -> Option<AttemptRef> {
+    let paper_id = value.get("paperId").and_then(Value::as_str).filter(|id| is_identity(id))?;
+    let item_id = value.get("itemId").and_then(Value::as_str).filter(|id| is_identity(id))?;
+    let attempt_id = value.get("attemptId").and_then(Value::as_str).filter(|id| is_identity(id))?;
+    let status = clip(value.get("status"), 40);
+    let started = clip(value.get("startedAt"), 40);
+    let label = if value.get("recipe").and_then(Value::as_str).is_some() {
+        format!("Fisher Table III / {status} / {started}")
+    } else {
+        let profile = clip(value.get("profile"), 80);
+        let policy = clip(value.get("policy"), 80);
+        let seed = value.get("seed").and_then(Value::as_i64).unwrap_or(0);
+        format!("{profile} / {policy}, seed {seed} / {status} / {started}")
+    };
+    Some(AttemptRef { paper_id: paper_id.to_string(), item_id: item_id.to_string(), attempt_id: attempt_id.to_string(), label })
+}
+
+fn review(value: &Value) -> Option<(LocalReview, String)> {
+    let decision = LocalReview::parse(value.get("decision").and_then(Value::as_str)?)?;
+    Some((decision, clip(value.get("note"), 2000)))
+}
+
+fn selection(value: &Value) -> Option<RereadSelection> {
+    let id = value.get("id").and_then(Value::as_str).filter(|id| is_identity(id))?;
+    let paper_ids: Vec<String> = value
+        .get("paperIds")
+        .and_then(Value::as_array)
+        .map(|items| items.iter().filter_map(|item| item.as_str().filter(|id| is_identity(id)).map(str::to_string)).take(32).collect())
+        .unwrap_or_default();
+    (!paper_ids.is_empty()).then(|| RereadSelection { id: id.to_string(), created_at: clip(value.get("createdAt"), 40), paper_ids })
+}
+
+fn required(value: &str, limit: usize) -> Option<String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() || value.chars().count() > limit {
+        None
+    } else {
+        Some(trimmed.to_string())
+    }
+}
+
+fn clip(value: Option<&Value>, limit: usize) -> String {
+    value.and_then(Value::as_str).map(str::trim).unwrap_or("").chars().take(limit).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn research_revision_keeps_screening_evidence_and_a_reread() {
+        let id = "ab".repeat(32);
+        let paper = "cd".repeat(32);
+        let report = "ef".repeat(32);
+        let item = "11".repeat(32);
+        let attempt_id = "22".repeat(32);
+        let selection = "33".repeat(32);
+        let listed = parse_record_list(json!({"records": [
+            {"id": id, "question": " Which conditions? ", "scope": "Table III", "inclusion": "Measured", "exclusion": "Unlabeled", "createdAt": "2026-12-02T00:00:00Z", "decisions": [{"paperId": paper, "decision": "include", "reason": "Reported the table"}], "evidence": [{"paperId": paper, "reportId": report, "stance": "support", "note": "Same table"}], "attempts": [{"paperId": paper, "itemId": item, "attemptId": attempt_id, "recipe": "fisher-1936-table3-sepal-length-v1", "status": "completed", "startedAt": "2026-12-01T00:00:00Z"}]},
+            {"id": "short", "question": "Dropped"}
+        ]}).to_string().as_bytes()).unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].question, "Which conditions?");
+        assert_eq!(listed[0].decisions[0].decision, Screening::Include);
+        assert!(listed[0].attempts[0].label.starts_with("Fisher Table III"));
+        let opened = parse_saved_revision(json!({"id": id, "question": "Which conditions?", "scope": "Table III", "inclusion": "Measured", "exclusion": "Unlabeled", "parentId": id, "review": {"decision": "accepted", "note": "Checked by me"}, "selections": [{"id": selection, "createdAt": "2026-12-03T00:00:00Z", "paperIds": [paper]}], "decisions": [{"paperId": paper, "decision": "pending", "reason": "Need the units"}], "evidence": [{"paperId": paper, "stance": "gap", "note": "No report yet"}]}).to_string().as_bytes()).unwrap();
+        assert_eq!(opened.parent_id, id);
+        assert_eq!(opened.review, Some((LocalReview::Accepted, "Checked by me".to_string())));
+        assert_eq!(opened.evidence[0].stance, EvidenceStance::Gap);
+        assert_eq!(opened.selections[0].paper_ids, vec![paper.clone()]);
+        let choice = ScreeningChoice { paper_id: paper.clone(), decision: Screening::Pending, reason: "Need the units".into() };
+        let body = record_create_request(Some(&id), "Which conditions?", "Table III", "Measured", "Unlabeled", &[choice], &opened.evidence, &listed[0].attempts).unwrap();
+        let value: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(value["parentId"], id);
+        assert_eq!(value["evidence"][0]["reportId"], Value::Null);
+        assert!(value.get("sourceKind").is_none());
+        assert_eq!(value["attempts"][0]["attemptId"], attempt_id);
+        assert!(record_create_request(None, " ", "Table III", "Measured", "Unlabeled", &[], &[], &[]).is_err());
+        assert!(parse_saved_revision(br#"{"id":"short"}"#).is_err());
+    }
+}
