@@ -1741,6 +1741,7 @@
   "paper.report.not_run": "Not run",
   "paper.report.observed": "Observed",
   "paper.report.passed": "Passed",
+  "paper.report.passage": "Source passage {n}",
   "paper.report.matrix": "Evidence matrix",
   "paper.report.missing": "Missing",
   "paper.report.supported": "Supported",

@@ -1114,6 +1114,7 @@ pub(crate) struct ReportMatrixCell {
     pub value: String,
     pub status: ReportCellStatus,
     pub quotes: Vec<String>,
+    pub passage_ids: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1201,19 +1202,27 @@ pub(crate) fn matrix_missing_request(paper_id: &str, column_id: &str, reason: &s
     })).ok()
 }
 
-pub(crate) fn matrix_value_request(paper_id: &str, column_id: &str, value: &str, quotes: &[String], conflict: bool, reason: &str) -> Option<Vec<u8>> {
+pub(crate) fn matrix_value_request(paper_id: &str, column_id: &str, value: &str, quotes: &[String], passages: &[String], conflict: bool, reason: &str) -> Option<Vec<u8>> {
     let column_id = column_id.trim();
     let value = value.trim();
     let mut evidence = Vec::new();
-    for quote in quotes {
+    let mut chosen = Vec::new();
+    for (index, quote) in quotes.iter().enumerate() {
         let quote = quote.trim();
         if quote.is_empty() || evidence.iter().any(|saved: &String| saved == quote) { continue; }
+        let passage = passages.get(index).map(String::as_str).unwrap_or("").trim();
+        if !passage.is_empty() && !is_identity(passage) { return None; }
         evidence.push(quote.to_string());
+        chosen.push(passage.to_string());
     }
     if !is_identity(paper_id) || column_id.is_empty() || column_id.chars().count() > 40 || column_id.chars().any(char::is_control) || value.is_empty() || value.chars().count() > 4000 || reason.chars().count() > 2000 || evidence.is_empty() || (conflict && evidence.len() < 2) {
         return None;
     }
-    let evidence: Vec<Value> = evidence.iter().map(|quote| serde_json::json!({ "paperId": paper_id, "quote": quote })).collect();
+    let evidence: Vec<Value> = evidence.iter().zip(chosen).map(|(quote, passage)| {
+        let mut item = serde_json::json!({ "paperId": paper_id, "quote": quote });
+        if !passage.is_empty() { item["passageId"] = Value::from(passage); }
+        item
+    }).collect();
     serde_json::to_vec(&serde_json::json!({
         "cell": { "paperId": paper_id, "columnId": column_id, "value": value, "status": if conflict { "conflict" } else { "supported" }, "evidence": evidence },
         "reason": reason
@@ -1233,7 +1242,7 @@ pub(crate) fn matrix_quote_request(paper_id: &str, column_id: &str, value: &str,
         }
         next.push(quote.to_string());
     }
-    matrix_value_request(paper_id, column_id, value, &next, conflict, reason)
+    matrix_value_request(paper_id, column_id, value, &next, &[], conflict, reason)
 }
 
 pub(crate) fn report_matrix_path(id: &str) -> Option<String> {
@@ -1470,20 +1479,22 @@ fn report_matrix_cell(value: &Value, columns: &[ReportColumn]) -> Option<ReportM
         Some("conflict") => ReportCellStatus::Conflict,
         _ => return None,
     };
-    let quotes: Vec<String> = value
-        .get("evidence")
-        .and_then(Value::as_array)
-        .map(|items| items.iter().filter_map(|item| item.get("quote").and_then(Value::as_str).map(str::trim).filter(|quote| !quote.is_empty()).map(|quote| quote.chars().take(4000).collect::<String>())).take(8).collect())
-        .unwrap_or_default();
+    let mut quotes = Vec::new();
+    let mut passage_ids = Vec::new();
+    for item in value.get("evidence").and_then(Value::as_array).into_iter().flatten().take(8) {
+        let Some(quote) = item.get("quote").and_then(Value::as_str).map(str::trim).filter(|quote| !quote.is_empty()).map(|quote| quote.chars().take(4000).collect::<String>()) else { continue };
+        passage_ids.push(item.get("passageId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string());
+        quotes.push(quote);
+    }
     let value_text = value.get("value").and_then(Value::as_str).unwrap_or("").trim().chars().take(4000).collect::<String>();
-    let (value_text, quotes) = if status == ReportCellStatus::Missing {
-        (String::new(), Vec::new())
+    let (value_text, quotes, passage_ids) = if status == ReportCellStatus::Missing {
+        (String::new(), Vec::new(), Vec::new())
     } else if value_text.is_empty() || quotes.is_empty() || (status == ReportCellStatus::Conflict && quotes.len() < 2) {
         return None;
     } else {
-        (value_text, quotes)
+        (value_text, quotes, passage_ids)
     };
-    Some(ReportMatrixCell { paper_id: paper_id.to_string(), column_id: column_id.to_string(), value: value_text, status, quotes })
+    Some(ReportMatrixCell { paper_id: paper_id.to_string(), column_id: column_id.to_string(), value: value_text, status, quotes, passage_ids })
 }
 
 fn string_list(value: Option<&Value>) -> Vec<String> {
@@ -4477,6 +4488,7 @@ mod tests {
         assert_eq!(matrix.cells[0].status, ReportCellStatus::Supported);
         assert_eq!(matrix.cells[0].value, "10 mg");
         assert_eq!(matrix.cells[0].quotes, vec!["Exact sentence".to_string()]);
+        assert_eq!(matrix.cells[0].passage_ids, vec!["".to_string()]);
         let corrected = parse_report_matrix_state(json!({"matrix": payload["matrix"], "revisions": [{"version": 2, "reason": "Checked the table", "cell": {"value": "5 mg", "status": "supported"}}, {"version": 0, "cell": {"status": "supported"}}]}).to_string().as_bytes()).unwrap();
         assert_eq!(corrected.revisions.len(), 1);
         assert_eq!(corrected.revisions[0].value, "5 mg");
@@ -4484,9 +4496,9 @@ mod tests {
         assert!(matrix_missing_request(&id, "dose", "Checked the table").is_some());
         assert!(matrix_missing_request(&id, "dose", &"n".repeat(2001)).is_none());
         assert!(matrix_missing_request("short", "dose", "").is_none());
-        assert!(matrix_value_request(&id, "dose", "5 mg", &["Exact sentence".into()], false, "Checked").is_some());
-        assert!(matrix_value_request(&id, "dose", "5 mg", &["A".into(), "A".into()], true, "").is_none());
-        assert!(matrix_value_request(&id, "dose", "  ", &["Exact sentence".into()], false, "").is_none());
+        assert!(matrix_value_request(&id, "dose", "5 mg", &["Exact sentence".into()], &[], false, "Checked").is_some());
+        assert!(matrix_value_request(&id, "dose", "5 mg", &["A".into(), "A".into()], &[], true, "").is_none());
+        assert!(matrix_value_request(&id, "dose", "  ", &["Exact sentence".into()], &[], false, "").is_none());
         let replaced = matrix_quote_request(&id, "dose", "5 mg", &["Old".into(), "Other".into()], "New", true, "").unwrap();
         let replaced: serde_json::Value = serde_json::from_slice(&replaced).unwrap();
         assert_eq!(replaced["cell"]["evidence"][0]["quote"], "New");

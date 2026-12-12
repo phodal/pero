@@ -1741,6 +1741,7 @@
   "paper.report.not_run": "未运行",
   "paper.report.observed": "观察",
   "paper.report.passed": "通过",
+  "paper.report.passage": "原文片段 {n}",
   "paper.report.matrix": "证据对照",
   "paper.report.missing": "缺失",
   "paper.report.supported": "有依据",

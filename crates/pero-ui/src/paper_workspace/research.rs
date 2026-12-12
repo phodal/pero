@@ -1,5 +1,5 @@
 //! Saved report and study reading.
-use super::super::matrix_correction::matrix_correction;
+use super::super::matrix_correction::{intent_path, matrix_correction, parse_observed_passages, ObservedPassage};
 use super::super::matrix_grid::reading_matrix;
 use super::super::model::{annotation_image_path, evidence_request, follow_up_message, follow_up_selection, matrix_add_request, parse_evidence_place, EvidencePlace, EvidenceContext, parse_matrix, parse_png, parse_report, parse_report_export, parse_report_matrix_state, parse_study, report_export_path, report_matrix_path, report_path, study_continuation, study_path, CompareDraft, ReportCellStatus, ReportCitation, ReportMatrix, ReportRevision, ReportView, ReportExperiment, ExperimentStatus, StudyFinding, StudyView};
 use gpui_kit::component::{Disableable, Sizable};
@@ -36,6 +36,7 @@ pub(super) struct OpenRecord {
     pub corrected: Option<ReportMatrix>,
     pub revisions: Vec<ReportRevision>,
     pub edit: Option<ReportCellEdit>,
+    pub passages: Vec<ObservedPassage>,
 }
 
 #[derive(Clone)]
@@ -43,6 +44,7 @@ pub(super) struct ReportCellEdit {
     paper_id: String,
     column_id: String,
     status: ReportCellStatus,
+    passages: [String; 2],
 }
 
 impl PaperWorkspace {
@@ -255,7 +257,7 @@ impl PaperWorkspace {
         let generation = self.record_generation;
         self.matrix_busy = false;
         self.matrix_note = None;
-        self.record = Some(OpenRecord { title, generation, error: None, report: None, study: None, question: None, export_note: None, corrected: None, revisions: Vec::new(), edit: None });
+        self.record = Some(OpenRecord { title, generation, error: None, report: None, study: None, question: None, export_note: None, corrected: None, revisions: Vec::new(), edit: None, passages: Vec::new() });
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx
@@ -271,12 +273,14 @@ impl PaperWorkspace {
                 .await;
             let _ = this.update(cx, |this, cx| {
                 let mut matrix_id = None;
+                let mut intent_id = None;
                 {
                     let Some(record) = this.record.as_mut() else { return };
                     if record.generation != generation { return; }
                     match loaded {
                         Ok((report, study)) => {
                             matrix_id = report.as_ref().filter(|report| report.matrix.is_some()).map(|report| report.id.clone());
+                            intent_id = report.as_ref().map(|report| report.intent_id.clone()).filter(|id| intent_path(id).is_some());
                             record.report = report;
                             record.study = study;
                             record.error = None;
@@ -285,6 +289,7 @@ impl PaperWorkspace {
                     }
                 }
                 if let Some(id) = matrix_id { this.load_report_matrix(id, generation, cx); }
+                if let Some(id) = intent_id { this.load_report_passages(id, generation, cx); }
                 cx.notify();
             });
         })
@@ -368,7 +373,7 @@ impl PaperWorkspace {
         self.reading = None;
         self.record_generation += 1;
         let title = question.question.clone();
-        self.record = Some(OpenRecord { title, generation: self.record_generation, error: None, report: None, study: None, question: Some(question), export_note: None, corrected: None, revisions: Vec::new(), edit: None });
+        self.record = Some(OpenRecord { title, generation: self.record_generation, error: None, report: None, study: None, question: Some(question), export_note: None, corrected: None, revisions: Vec::new(), edit: None, passages: Vec::new() });
         cx.notify();
     }
 
@@ -402,7 +407,7 @@ impl PaperWorkspace {
                 let question = this.record.as_ref().and_then(|record| record.question.clone());
                 this.open_saved_paper(id.clone(), cx);
                 if let Some(question) = question {
-                    this.record = Some(OpenRecord { title: question.question.clone(), generation: this.record_generation, error: None, report: None, study: None, question: Some(question), export_note: None, corrected: None, revisions: Vec::new(), edit: None });
+                    this.record = Some(OpenRecord { title: question.question.clone(), generation: this.record_generation, error: None, report: None, study: None, question: Some(question), export_note: None, corrected: None, revisions: Vec::new(), edit: None, passages: Vec::new() });
                 }
             }))
             .into_any_element()
@@ -537,6 +542,23 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
+    fn load_report_passages(&mut self, intent_id: String, generation: u64, cx: &mut Context<Self>) {
+        let Some(path) = intent_path(&intent_id) else { return; };
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
+                Ok::<_, String>(parse_observed_passages(&bytes))
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                let Some(record) = this.record.as_mut() else { return };
+                if record.generation != generation { return; }
+                if let Ok(passages) = loaded { record.passages = passages; }
+                cx.notify();
+            });
+        }).detach();
+    }
+
     fn load_report_matrix(&mut self, id: String, generation: u64, cx: &mut Context<Self>) {
         let Some(path) = report_matrix_path(&id) else { return; };
         let apps = crate::native::apps();
@@ -557,15 +579,17 @@ impl PaperWorkspace {
         }).detach();
     }
 
-    fn edit_report_cell(&mut self, paper_id: String, column_id: String, value: String, quotes: Vec<String>, status: ReportCellStatus, window: &mut Window, cx: &mut Context<Self>) {
+    fn edit_report_cell(&mut self, paper_id: String, column_id: String, value: String, quotes: Vec<String>, passages: Vec<String>, status: ReportCellStatus, window: &mut Window, cx: &mut Context<Self>) {
         let first = quotes.first().cloned().unwrap_or_default();
         let second = quotes.get(1).cloned().unwrap_or_default();
         self.matrix_value.update(cx, |state, cx| state.set_value(value, window, cx));
         self.matrix_quote.update(cx, |state, cx| state.set_value(first, window, cx));
         self.matrix_quote_next.update(cx, |state, cx| state.set_value(second, window, cx));
         self.matrix_reason.update(cx, |state, cx| state.set_value(String::new(), window, cx));
+        let mut chosen = [String::new(), String::new()];
+        for (index, id) in passages.into_iter().take(2).enumerate() { chosen[index] = id; }
         if let Some(record) = self.record.as_mut() {
-            record.edit = Some(ReportCellEdit { paper_id, column_id, status });
+            record.edit = Some(ReportCellEdit { paper_id, column_id, status, passages: chosen });
         }
         self.matrix_note = None;
         cx.notify();
@@ -578,7 +602,7 @@ impl PaperWorkspace {
         cx.notify();
     }
 
-    fn save_report_cell(&mut self, report_id: String, kept: Vec<String>, cx: &mut Context<Self>) {
+    fn save_report_cell(&mut self, report_id: String, kept: Vec<String>, kept_passages: Vec<String>, cx: &mut Context<Self>) {
         if self.matrix_busy { return; }
         let Some(edit) = self.record.as_ref().and_then(|record| record.edit.clone()) else { return; };
         let reason = self.matrix_reason.read(cx).value().to_string();
@@ -596,10 +620,12 @@ impl PaperWorkspace {
             return;
         }
         let mut quotes = vec![first, second];
+        let mut passages = edit.passages.to_vec();
         if kept.len() > 2 {
             quotes.extend(kept.into_iter().skip(2));
+            passages.extend(kept_passages.into_iter().skip(2));
         }
-        let Some(body) = matrix_correction(&edit.paper_id, &edit.column_id, &value, &quotes, edit.status, &reason) else {
+        let Some(body) = matrix_correction(&edit.paper_id, &edit.column_id, &value, &quotes, &passages, edit.status, &reason) else {
             self.matrix_note = Some(self.t("paper.report.value_invalid").to_string());
             cx.notify();
             return;
@@ -750,6 +776,7 @@ impl PaperWorkspace {
                                 let status = found.map(|cell| cell.status).unwrap_or(ReportCellStatus::Missing);
                                 let value = found.map(|cell| cell.value.clone()).unwrap_or_default();
                                 let quotes = found.map(|cell| cell.quotes.clone()).unwrap_or_default();
+                                let passage_ids = found.map(|cell| cell.passage_ids.clone()).unwrap_or_default();
                                 let active = edit.as_ref().is_some_and(|edit| edit.paper_id == *paper_id && edit.column_id == column.id);
                                 let cell_paper = paper_id.clone();
                                 let cell_column = column.id.clone();
@@ -760,10 +787,11 @@ impl PaperWorkspace {
                                         .disabled(self.matrix_busy)
                                         .on_click({
                                             let quotes = quotes.clone();
+                                            let passage_ids = passage_ids.clone();
                                             let value = value.clone();
                                             let paper_id = cell_paper.clone();
                                             let column_id = cell_column.clone();
-                                            cx.listener(move |this, _, window, cx| this.edit_report_cell(paper_id.clone(), column_id.clone(), value.clone(), quotes.clone(), status, window, cx))
+                                            cx.listener(move |this, _, window, cx| this.edit_report_cell(paper_id.clone(), column_id.clone(), value.clone(), quotes.clone(), passage_ids.clone(), status, window, cx))
                                         }),
                                 ).children(quotes.iter().enumerate().map(|(index, quote)| {
                                     let cited = cell_paper.clone();
@@ -796,11 +824,16 @@ impl PaperWorkspace {
     }
 
     fn report_cell_editor(&self, report_id: &str, matrix: &ReportMatrix, edit: &ReportCellEdit, cx: &mut Context<Self>) -> AnyElement {
+        let kept_cell = matrix.cells.iter().find(|cell| cell.paper_id == edit.paper_id && cell.column_id == edit.column_id);
+        let kept = kept_cell.map(|cell| cell.quotes.clone()).unwrap_or_default();
+        let kept_passages = kept_cell.map(|cell| cell.passage_ids.clone()).unwrap_or_default();
+        let paper_passages: Vec<ObservedPassage> = self.record.as_ref().map(|record| record.passages.iter().filter(|passage| passage.paper_id == edit.paper_id).take(16).cloned().collect()).unwrap_or_default();
+        let quoting = edit.status != ReportCellStatus::Missing;
+        let first_choices = quoting.then(|| self.report_passage_choices(0, &paper_passages, edit, cx)).flatten();
+        let second_choices = quoting.then(|| self.report_passage_choices(1, &paper_passages, edit, cx)).flatten();
         let chrome = Chrome::from_app(cx);
-        let kept = matrix.cells.iter().find(|cell| cell.paper_id == edit.paper_id && cell.column_id == edit.column_id).map(|cell| cell.quotes.clone()).unwrap_or_default();
         let label = matrix.columns.iter().find(|column| column.id == edit.column_id).map(|column| column.label.clone()).unwrap_or_else(|| edit.column_id.clone());
         let report_id = report_id.to_string();
-        let quoting = edit.status != ReportCellStatus::Missing;
         div()
             .flex()
             .flex_col()
@@ -817,14 +850,16 @@ impl PaperWorkspace {
             .when(quoting, |el| {
                 el.child(gpui_kit::component::input::Input::new(&self.matrix_value).small())
                     .child(gpui_kit::component::input::Input::new(&self.matrix_quote).small())
+                    .when_some(first_choices, |el, choices| el.child(choices))
                     .child(gpui_kit::component::input::Input::new(&self.matrix_quote_next).small())
+                    .when_some(second_choices, |el, choices| el.child(choices))
             })
             .child(gpui_kit::component::input::Input::new(&self.matrix_reason).small())
             .child(
                 action_button("paper-report-save-cell", self.t("paper.report.save_correction"), ActionKind::Primary, chrome, cx)
                     .disabled(self.matrix_busy)
                     .self_start()
-                    .on_click(cx.listener(move |this, _, _, cx| this.save_report_cell(report_id.clone(), kept.clone(), cx))),
+                    .on_click(cx.listener(move |this, _, _, cx| this.save_report_cell(report_id.clone(), kept.clone(), kept_passages.clone(), cx))),
             )
             .child(
                 action_button("paper-report-close-cell", self.t("paper.report.close"), ActionKind::Ghost, chrome, cx)
@@ -898,6 +933,34 @@ impl PaperWorkspace {
             .child(div().text_size(chrome.text(TYPE_HEADING)).whitespace_normal().child(heading.to_string()))
             .when(!body.is_empty(), |el| el.child(div().whitespace_normal().child(body.to_string())))
             .into_any_element()
+    }
+
+    fn report_passage_choices(&self, slot: usize, passages: &[ObservedPassage], edit: &ReportCellEdit, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if passages.is_empty() { return None; }
+        let chrome = Chrome::from_app(cx);
+        let selected = edit.passages.get(slot).cloned().unwrap_or_default();
+        let buttons: Vec<_> = passages.iter().enumerate().map(|(index, passage)| {
+            let id = passage.id.clone();
+            let label = format!("{} {}", self.t("paper.evidence.page").replace("{n}", &passage.page.to_string()), passage.preview);
+            action_button(("paper-report-passage", slot * 16 + index), label, if selected == passage.id { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx)
+                .disabled(self.matrix_busy)
+                .on_click(cx.listener(move |this, _, _, cx| this.choose_report_passage(slot, id.clone(), cx)))
+        }).collect::<Vec<_>>();
+        Some(div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap(chrome.geo(SPACE_8))
+            .child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(self.t("paper.report.passage").replace("{n}", &(slot + 1).to_string())))
+            .children(buttons)
+            .into_any_element())
+    }
+
+    fn choose_report_passage(&mut self, slot: usize, id: String, cx: &mut Context<Self>) {
+        if slot > 1 || self.matrix_busy { return; }
+        let Some(edit) = self.record.as_mut().and_then(|record| record.edit.as_mut()) else { return };
+        if edit.passages[slot] == id { edit.passages[slot].clear(); } else { edit.passages[slot] = id; }
+        cx.notify();
     }
 }
 
