@@ -25,6 +25,13 @@ pub(crate) enum AxisScale {
     Log,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct NumericCorrection {
+    pub evidence_id: String,
+    pub assessment_id: String,
+    pub extraction_id: String,
+}
+
 pub(crate) struct NumericCandidate<'a> {
     pub metric: &'a str,
     pub condition: &'a str,
@@ -44,6 +51,9 @@ pub(crate) struct NumericCandidate<'a> {
     pub axis_reviewed: bool,
     pub comparison: &'a str,
     pub comparison_text: &'a str,
+    pub previous_id: &'a str,
+    pub previous_assessment: &'a str,
+    pub extraction_id: &'a str,
 }
 
 pub(crate) fn numeric_assess_request(annotation_id: &str, candidate: &NumericCandidate<'_>) -> Result<Vec<u8>, &'static str> {
@@ -60,7 +70,8 @@ pub(crate) fn numeric_assess_request(annotation_id: &str, candidate: &NumericCan
     }
     let reviewer = candidate.reviewer.trim();
     let reason = candidate.reason.trim();
-    if candidate.method == NumericMethod::Manual && (reviewer.is_empty() || reason.is_empty()) {
+    let correcting = is_identity(candidate.previous_id);
+    if (candidate.method == NumericMethod::Manual || correcting) && (reviewer.is_empty() || reason.is_empty()) {
         return Err("paper.numeric.review_pair");
     }
     if reviewer.is_empty() != reason.is_empty() {
@@ -93,6 +104,9 @@ pub(crate) fn numeric_assess_request(annotation_id: &str, candidate: &NumericCan
         evidence["reviewer"] = json!(reviewer);
         evidence["reason"] = json!(reason);
     }
+    if correcting {
+        evidence["previousId"] = json!(candidate.previous_id);
+    }
     if let Some(axis) = axis_body(candidate)? {
         evidence["axis"] = axis;
     }
@@ -100,7 +114,14 @@ pub(crate) fn numeric_assess_request(annotation_id: &str, candidate: &NumericCan
     if let Some(compared) = comparison_evidence(candidate, &rows[0])? {
         rows.push(compared);
     }
-    serde_json::to_vec(&json!({ "annotationId": annotation_id, "evidence": rows })).map_err(|_| "paper.numeric.invalid")
+    let mut body = json!({ "annotationId": annotation_id, "evidence": rows });
+    if is_identity(candidate.previous_assessment) {
+        body["previousAssessmentId"] = json!(candidate.previous_assessment);
+    }
+    if is_identity(candidate.extraction_id) {
+        body["extractionId"] = json!(candidate.extraction_id);
+    }
+    serde_json::to_vec(&body).map_err(|_| "paper.numeric.invalid")
 }
 
 pub(crate) fn numeric_review_request(overview: &[u8], annotation_id: &str, assessment_id: &str, reviewer: &str, reason: &str, trend: bool, axis_reviewed: bool) -> Result<Vec<u8>, &'static str> {
@@ -327,6 +348,9 @@ mod tests {
             axis_reviewed: false,
             comparison: "",
             comparison_text: "",
+            previous_id: "",
+            previous_assessment: "",
+            extraction_id: "",
         }
     }
 
@@ -419,6 +443,23 @@ mod tests {
         broken.source = NumericSource::Figure;
         assert_eq!(numeric_assess_request(&paper, &broken), Err("paper.numeric.invalid"));
         assert!(numeric_assess_request("short", &manual("", "")).is_err());
+        let kept = "cd".repeat(32);
+        let mut corrected = manual("0.91", "");
+        corrected.method = NumericMethod::Visual;
+        corrected.previous_id = &kept;
+        corrected.previous_assessment = &paper;
+        corrected.extraction_id = &paper;
+        corrected.comparison = "2.5";
+        corrected.comparison_text = "caption 2.5";
+        let corrected_body = numeric_assess_request(&paper, &corrected).unwrap();
+        let corrected_body: serde_json::Value = serde_json::from_slice(&corrected_body).unwrap();
+        assert_eq!(corrected_body["previousAssessmentId"], paper);
+        assert_eq!(corrected_body["extractionId"], paper);
+        assert_eq!(corrected_body["evidence"][0]["previousId"], kept);
+        assert!(corrected_body["evidence"][1].get("previousId").is_none());
+        corrected.reviewer = "";
+        corrected.reason = "";
+        assert_eq!(numeric_assess_request(&paper, &corrected), Err("paper.numeric.review_pair"));
     }
 
     #[test]

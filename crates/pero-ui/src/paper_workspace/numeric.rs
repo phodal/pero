@@ -1,6 +1,6 @@
 //! Enter one numeric candidate and send it for assessment.
 use super::super::model::{numeric_path, parse_numeric_snapshot, NumericReference, NumericSnapshot};
-use super::super::numeric_entry::{numeric_assess_request, numeric_review_request, AxisScale, NumericCandidate, NumericMethod, NumericSource};
+use super::super::numeric_entry::{numeric_assess_request, numeric_review_request, AxisScale, NumericCandidate, NumericCorrection, NumericMethod, NumericSource};
 use super::PaperWorkspace;
 use gpui_kit::{
     component::{
@@ -47,26 +47,26 @@ enum LayoutWork {
 }
 
 pub(super) struct ValueDesk {
-    metric: Entity<InputState>,
-    condition: Entity<InputState>,
-    series: Entity<InputState>,
-    statistic: Entity<InputState>,
-    unit: Entity<InputState>,
-    raw: Entity<TextareaState>,
-    value: Entity<InputState>,
-    reviewer: Entity<InputState>,
-    reason: Entity<TextareaState>,
-    ticks: Entity<TextareaState>,
-    multiplier: Entity<InputState>,
-    pixel: Entity<InputState>,
-    comparison: Entity<InputState>,
-    comparison_text: Entity<TextareaState>,
-    source: NumericSource,
-    method: NumericMethod,
-    scale: AxisScale,
-    reviewed: bool,
-    trend: bool,
-    checked: bool,
+    pub(super) metric: Entity<InputState>,
+    pub(super) condition: Entity<InputState>,
+    pub(super) series: Entity<InputState>,
+    pub(super) statistic: Entity<InputState>,
+    pub(super) unit: Entity<InputState>,
+    pub(super) raw: Entity<TextareaState>,
+    pub(super) value: Entity<InputState>,
+    pub(super) reviewer: Entity<InputState>,
+    pub(super) reason: Entity<TextareaState>,
+    pub(super) ticks: Entity<TextareaState>,
+    pub(super) multiplier: Entity<InputState>,
+    pub(super) pixel: Entity<InputState>,
+    pub(super) comparison: Entity<InputState>,
+    pub(super) comparison_text: Entity<TextareaState>,
+    pub(super) source: NumericSource,
+    pub(super) method: NumericMethod,
+    pub(super) scale: AxisScale,
+    pub(super) reviewed: bool,
+    pub(super) trend: bool,
+    pub(super) checked: bool,
     review_axis: bool,
     pub(super) busy: bool,
     generation: u64,
@@ -93,7 +93,7 @@ pub(super) struct ValueDesk {
     pub(super) numeric_revision: u64,
     pub(super) numeric_prepared: bool,
     pub(super) crop: Option<(String, Vec<u8>)>, pub(super) crop_target: String,
-    pub(super) crop_full: bool, pub(super) crop_ticket: u64,
+    pub(super) crop_full: bool, pub(super) crop_ticket: u64, pub(super) correction: Option<NumericCorrection>,
 }
 
 impl ValueDesk {
@@ -145,7 +145,7 @@ impl ValueDesk {
             numeric_revision: 1,
             numeric_prepared: false,
             crop: None, crop_target: String::new(),
-            crop_full: false, crop_ticket: 0,
+            crop_full: false, crop_ticket: 0, correction: None,
         }
     }
 }
@@ -202,7 +202,7 @@ impl PaperWorkspace {
         self.values.extraction_index = None; self.values.assessment_index = None;
         self.values.numeric_prepared = false;
         self.values.crop = None; self.values.crop_target.clear(); self.values.crop_full = false;
-        self.values.crop_ticket = self.values.crop_ticket.wrapping_add(1);
+        self.values.crop_ticket = self.values.crop_ticket.wrapping_add(1); self.values.correction = None;
         self.touch_numeric();
     }
 
@@ -215,6 +215,7 @@ impl PaperWorkspace {
         let index = self.values.assessment_index;
         let assessment_id = self.reading.as_ref().and_then(|reading| reading.numeric.as_ref()).and_then(|snapshot| super::numeric_prepare::assessment_at(&snapshot.assessments, index)).map(|item| item.id.clone()).filter(|id| !id.is_empty());
         let review = assessment_id.as_ref().map(|id| self.value_review(annotation_id, id, busy, cx));
+        let correction = self.correction_note(busy, cx);
         let chrome = Chrome::from_app(cx);
         let annotation_id = annotation_id.to_string();
         let assessing = self.values.busy;
@@ -224,6 +225,7 @@ impl PaperWorkspace {
             .flex_col()
             .gap(chrome.geo(SPACE_8))
             .child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(self.t("paper.numeric.entry")))
+            .when_some(correction, |el, note| el.child(note))
             .child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.source")))
             .child(sources)
             .child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.method")))
@@ -375,6 +377,7 @@ impl PaperWorkspace {
         let pixel = self.values.pixel.read(cx).value().to_string();
         let comparison = self.values.comparison.read(cx).value().to_string();
         let comparison_text = self.values.comparison_text.read(cx).value().to_string();
+        let correction = self.values.correction.clone();
         let candidate = NumericCandidate {
             metric: &metric,
             condition: &condition,
@@ -394,6 +397,8 @@ impl PaperWorkspace {
             axis_reviewed: self.values.reviewed,
             comparison: &comparison,
             comparison_text: &comparison_text,
+            previous_id: correction.as_ref().map(|item| item.evidence_id.as_str()).unwrap_or(""), previous_assessment: correction.as_ref().map(|item| item.assessment_id.as_str()).unwrap_or(""),
+            extraction_id: correction.as_ref().map(|item| item.extraction_id.as_str()).unwrap_or(""),
         };
         let body = match numeric_assess_request(&annotation_id, &candidate) {
             Ok(body) => body,

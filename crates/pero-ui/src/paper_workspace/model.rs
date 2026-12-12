@@ -825,11 +825,22 @@ pub(crate) fn numeric_freeze_request(id: &str) -> Option<Vec<u8>> {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct NumericValue {
+    pub id: String,
     pub metric: String,
+    pub condition: String,
+    pub series: String,
+    pub statistic: String,
     pub detail: String,
     pub unit: String,
     pub raw_text: String,
     pub value: String,
+    pub source: String,
+    pub method: String,
+    pub extraction_id: String,
+    pub ticks: String,
+    pub scale: String,
+    pub multiplier: String,
+    pub pixel: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -869,6 +880,7 @@ pub(crate) struct NumericAssessment {
     pub cross_check: String,
     pub caption_axis: String,
     pub grade: String,
+    pub extraction_id: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -988,6 +1000,7 @@ fn numeric_assessments(value: Option<&Value>) -> Vec<NumericAssessment> {
         let cross_check = check_status(assessment.and_then(|item| item.get("crossCheck")));
         let caption_axis = check_status(assessment.and_then(|item| item.get("captionAxisCrossCheck")));
         let grade = assessment.and_then(|item| item.get("confidence")).and_then(|item| item.get("level")).and_then(Value::as_str).unwrap_or("").trim().chars().take(16).collect::<String>();
+        let extraction_id = row.get("extractionId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
         let superseded = assessment
             .and_then(|item| item.get("supersededIds"))
             .and_then(Value::as_array)
@@ -1006,7 +1019,7 @@ fn numeric_assessments(value: Option<&Value>) -> Vec<NumericAssessment> {
                 }
             }
         }
-        NumericAssessment { id, status, issues, candidates, cross_check, caption_axis, grade }
+        NumericAssessment { id, status, issues, candidates, cross_check, caption_axis, grade, extraction_id }
     }).collect()
 }
 
@@ -1049,14 +1062,53 @@ fn numeric_value(item: &Value) -> Option<NumericValue> {
     let identity = item.get("identity")?;
     let clip = |key: &str| identity.get(key).and_then(Value::as_str).unwrap_or("").trim().chars().take(200).collect::<String>();
     let metric = clip("metric");
-    let detail = ["condition", "series", "statistic"].into_iter().map(clip).filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · ");
+    let condition = clip("condition");
+    let series = clip("series");
+    let statistic = clip("statistic");
+    let detail = [condition.clone(), series.clone(), statistic.clone()].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · ");
     let unit = clip("unit");
     let raw_text = item.get("rawText").and_then(Value::as_str).unwrap_or("").trim().chars().take(400).collect::<String>();
     let value = item.get("value").and_then(number_text).unwrap_or_default();
     if metric.is_empty() && value.is_empty() && raw_text.is_empty() {
         return None;
     }
-    Some(NumericValue { metric, detail, unit, raw_text, value })
+    let id = item.get("id").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
+    let source = known_token(item.get("sourceKind"), &["figure", "caption", "table", "text"]);
+    let method = known_token(item.get("method"), &["manual", "native_text", "ocr", "visual", "pixel_calibration"]);
+    let extraction_id = item.get("extractionId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
+    let (ticks, scale, multiplier, pixel) = axis_fields(item.get("axis"));
+    Some(NumericValue { id, metric, condition, series, statistic, detail, unit, raw_text, value, source, method, extraction_id, ticks, scale, multiplier, pixel })
+}
+
+fn known_token(value: Option<&Value>, allowed: &[&str]) -> String {
+    value.and_then(Value::as_str).filter(|token| allowed.contains(token)).unwrap_or("").to_string()
+}
+
+fn axis_fields(axis: Option<&Value>) -> (String, String, String, String) {
+    let Some(axis) = axis else { return (String::new(), String::new(), String::new(), String::new()) };
+    let scale = known_token(axis.get("scale"), &["auto", "linear", "log"]);
+    let multiplier = axis.get("multiplier").and_then(number_text).unwrap_or_default();
+    let pixel = axis.get("pixel").and_then(number_text).unwrap_or_default();
+    let mut ticks = String::new();
+    if let Some(items) = axis.get("ticks").and_then(Value::as_array) {
+        for tick in items.iter().take(100) {
+            let pixel = tick.get("pixel").and_then(number_text).unwrap_or_default();
+            let raw = tick.get("rawText").and_then(Value::as_str).unwrap_or("").trim();
+            if pixel.is_empty() || raw.is_empty() || raw.chars().count() > 100 {
+                continue;
+            }
+            if !ticks.is_empty() {
+                ticks.push('\n');
+            }
+            ticks.push_str(&pixel);
+            ticks.push(',');
+            ticks.push_str(raw);
+            if ticks.chars().count() > 4000 {
+                break;
+            }
+        }
+    }
+    (ticks, scale, multiplier, pixel)
 }
 
 fn number_text(value: &Value) -> Option<String> {
@@ -6456,8 +6508,8 @@ mod tests {
         let values = parse_numeric_snapshot(json!({
             "assessments": [{"id": note, "evidence": [{"id": "early", "identity": {"metric": "F1", "unit": "1"}, "value": 0.5, "rawText": "0.50"}], "assessment": {"status": "numeric_ready", "issues": ["unit_missing"]}}, {"id": figure, "evidence": [
                 {"id": "old", "identity": {"metric": "AUC", "condition": "test", "unit": "1"}, "value": 0.8, "rawText": "0.80"},
-                {"id": "kept", "identity": {"metric": "AUC", "condition": "test", "series": "A", "statistic": "mean", "unit": "1"}, "value": 0.91, "rawText": "0.91"}
-            ], "assessment": {"status": "needs_review", "supersededIds": ["old"], "issues": ["unit_missing", "not_a_code", "unit_missing"], "crossCheck": {"status": "no_conflict"}, "captionAxisCrossCheck": {"status": "conflict"}, "confidence": {"level": "low"}}}],
+                {"id": id, "identity": {"metric": "AUC", "condition": "test", "series": "A", "statistic": "mean", "unit": "1"}, "value": 0.91, "rawText": "0.91", "sourceKind": "figure", "method": "visual", "extractionId": note, "axis": {"ticks": [{"pixel": 0, "rawText": "0"}, {"pixel": 100, "rawText": "10"}], "scale": "linear", "multiplier": 1, "pixel": 40}}
+            ], "assessment": {"status": "needs_review", "supersededIds": ["old"], "issues": ["unit_missing", "not_a_code", "unit_missing"], "crossCheck": {"status": "no_conflict"}, "captionAxisCrossCheck": {"status": "conflict"}, "confidence": {"level": "low"}}, "extractionId": note}],
             "extractions": [
                 {"result": {"classification": "native", "nativeRegionText": "old"}},
                 {"id": note, "result": {"classification": "image_based", "status": "needs-review", "nativeRegionText": "12 N", "nativePageText": "See 12 N on the page.", "ocr": {"status": "observed", "text": "12 N"}, "anchor": {"id": id, "documentId": id, "fileDigest": id, "page": 4, "verification": "pdf-region", "rects": [{"x": 0.1, "y": 0.2, "width": 0.3, "height": 0.05}]}}}
@@ -6474,6 +6526,19 @@ mod tests {
         assert_eq!(values.candidates[0].metric, "AUC");
         assert_eq!(values.candidates[0].value, "0.91");
         assert_eq!(values.candidates[0].detail, "test · A · mean");
+        assert_eq!(values.candidates[0].id, id);
+        assert_eq!(values.candidates[0].condition, "test");
+        assert_eq!(values.candidates[0].series, "A");
+        assert_eq!(values.candidates[0].statistic, "mean");
+        assert_eq!(values.candidates[0].source, "figure");
+        assert_eq!(values.candidates[0].method, "visual");
+        assert_eq!(values.candidates[0].extraction_id, note);
+        assert_eq!(values.candidates[0].ticks, "0,0\n100,10");
+        assert_eq!(values.candidates[0].scale, "linear");
+        assert_eq!(values.candidates[0].multiplier, "1");
+        assert_eq!(values.candidates[0].pixel, "40");
+        assert_eq!(values.assessments[1].extraction_id, note);
+        assert!(values.assessments[0].candidates[0].id.is_empty());
         assert_eq!(values.assessments.len(), 2);
         assert_eq!(values.assessments[0].id, note);
         assert_eq!(values.assessments[0].status, "numeric_ready");

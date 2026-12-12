@@ -1,6 +1,7 @@
 //! Ask the host chat to prepare numeric candidates for the open figure.
 use super::super::app_object::{figure_region_object, numeric_prepare_message, numeric_prepare_selection};
-use super::super::model::{extraction_image_path, numeric_check_key, numeric_grade_key, numeric_issue_key, numeric_status_key, parse_png, CompareDraft, NumericAssessment, NumericSnapshot};
+use super::super::model::{extraction_image_path, is_identity, numeric_check_key, numeric_grade_key, numeric_issue_key, numeric_status_key, parse_png, CompareDraft, NumericAssessment, NumericSnapshot, NumericValue};
+use super::super::numeric_entry::{AxisScale, NumericCorrection, NumericMethod, NumericSource};
 use super::PaperWorkspace;
 use gpui_kit::{component::Disableable, prelude::*, *};
 use pero_theme::{action_button, list_row, ActionKind, Chrome, SPACE_8};
@@ -183,12 +184,116 @@ impl PaperWorkspace {
                 rows.push(list_row(("paper-numeric-grade", selected), self.t("paper.numeric.grade"), Some(grade.into()), None, false, None, Chrome::from_app(cx)).into_any_element());
             }
             let chrome = Chrome::from_app(cx);
-            for value in &item.candidates {
+            let busy = self.values.busy || self.reading.as_ref().is_some_and(|reading| reading.numeric_busy);
+            for (index, value) in item.candidates.iter().enumerate() {
                 rows.push(self.numeric_row(value, chrome));
+                rows.push(action_button(SharedString::from(format!("paper-numeric-correct-{selected}-{index}")), self.t("paper.numeric.correct"), ActionKind::Ghost, chrome, cx).disabled(busy).on_click(cx.listener(move |this, _, window, cx| this.fill_saved_candidate(selected, index, window, cx))).into_any_element());
             }
         }
         let chrome = Chrome::from_app(cx);
         div().flex().flex_col().gap(chrome.geo(SPACE_8)).children(rows).into_any_element()
+    }
+
+    pub(super) fn correction_note(&self, busy: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if self.values.correction.is_none() {
+            return None;
+        }
+        let chrome = Chrome::from_app(cx);
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap(chrome.geo(SPACE_8))
+                .child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.correct_hint").to_string()))
+                .child(action_button("paper-numeric-fresh", self.t("paper.numeric.fresh"), ActionKind::Ghost, chrome, cx).disabled(busy).on_click(cx.listener(|this, _, window, cx| this.clear_saved_candidate(window, cx))))
+                .into_any_element(),
+        )
+    }
+
+    pub(super) fn fill_saved_candidate(&mut self, assessment_index: usize, candidate_index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let saved = self.reading.as_ref().and_then(|reading| reading.numeric.as_ref()).and_then(|snapshot| {
+            let assessment = snapshot.assessments.get(assessment_index)?;
+            let value = assessment.candidates.get(candidate_index)?.clone();
+            Some((value, assessment.extraction_id.clone(), assessment.id.clone()))
+        });
+        let Some((value, assessment_extraction, assessment_id)) = saved else { return };
+        self.write_candidate(&value, window, cx);
+        let extraction_id = if !value.extraction_id.is_empty() { value.extraction_id.clone() } else { assessment_extraction };
+        self.values.correction = is_identity(&value.id).then(|| NumericCorrection {
+            evidence_id: value.id,
+            assessment_id: is_identity(&assessment_id).then(|| assessment_id).unwrap_or_default(),
+            extraction_id,
+        });
+        cx.notify();
+    }
+
+    pub(super) fn clear_saved_candidate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let value = NumericValue {
+            id: String::new(), metric: String::new(), condition: String::new(), series: String::new(), statistic: String::new(), detail: String::new(), unit: String::new(), raw_text: String::new(), value: String::new(), source: "figure".to_string(), method: "visual".to_string(), extraction_id: String::new(), ticks: String::new(), scale: "auto".to_string(), multiplier: "1".to_string(), pixel: String::new(),
+        };
+        self.write_candidate(&value, window, cx);
+        self.values.correction = None;
+        cx.notify();
+    }
+
+    fn write_candidate(&mut self, value: &NumericValue, window: &mut Window, cx: &mut Context<Self>) {
+        let metric = value.metric.clone();
+        let condition = value.condition.clone();
+        let series = value.series.clone();
+        let statistic = value.statistic.clone();
+        let unit = value.unit.clone();
+        let raw = value.raw_text.clone();
+        let amount = value.value.clone();
+        let ticks = value.ticks.clone();
+        let multiplier = if value.multiplier.is_empty() { "1".to_string() } else { value.multiplier.clone() };
+        let pixel = value.pixel.clone();
+        self.values.metric.update(cx, |state, cx| state.set_value(metric, window, cx));
+        self.values.condition.update(cx, |state, cx| state.set_value(condition, window, cx));
+        self.values.series.update(cx, |state, cx| state.set_value(series, window, cx));
+        self.values.statistic.update(cx, |state, cx| state.set_value(statistic, window, cx));
+        self.values.unit.update(cx, |state, cx| state.set_value(unit, window, cx));
+        self.values.raw.update(cx, |state, cx| state.set_value(raw, window, cx));
+        self.values.value.update(cx, |state, cx| state.set_value(amount, window, cx));
+        self.values.ticks.update(cx, |state, cx| state.set_value(ticks, window, cx));
+        self.values.multiplier.update(cx, |state, cx| state.set_value(multiplier, window, cx));
+        self.values.pixel.update(cx, |state, cx| state.set_value(pixel, window, cx));
+        self.values.reviewer.update(cx, |state, cx| state.set_value(String::new(), window, cx));
+        self.values.reason.update(cx, |state, cx| state.set_value(String::new(), window, cx));
+        self.values.comparison.update(cx, |state, cx| state.set_value(String::new(), window, cx));
+        self.values.comparison_text.update(cx, |state, cx| state.set_value(String::new(), window, cx));
+        self.values.source = saved_source(&value.source);
+        self.values.method = saved_method(&value.method);
+        self.values.scale = saved_scale(&value.scale);
+        self.values.reviewed = false;
+        self.values.trend = false;
+        self.values.checked = false;
+    }
+}
+
+fn saved_source(value: &str) -> NumericSource {
+    match value {
+        "caption" => NumericSource::Caption,
+        "table" => NumericSource::Table,
+        "text" => NumericSource::Text,
+        _ => NumericSource::Figure,
+    }
+}
+
+fn saved_method(value: &str) -> NumericMethod {
+    match value {
+        "manual" => NumericMethod::Manual,
+        "native_text" => NumericMethod::NativeText,
+        "ocr" => NumericMethod::Ocr,
+        "pixel_calibration" => NumericMethod::Pixel,
+        _ => NumericMethod::Visual,
+    }
+}
+
+fn saved_scale(value: &str) -> AxisScale {
+    match value {
+        "linear" => AxisScale::Linear,
+        "log" => AxisScale::Log,
+        _ => AxisScale::Auto,
     }
 }
 
