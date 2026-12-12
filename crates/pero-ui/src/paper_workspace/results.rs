@@ -1,7 +1,7 @@
 //! Search and status for saved research results.
 use gpui::{prelude::*, *};
 use gpui_kit::component::{input::{Input, InputState}, Sizable};
-use pero_theme::{empty_state, list_row, list_surface, search_field, segmented_option, segmented_track, Chrome, SPACE_12, SPACE_16, SPACE_8};
+use pero_theme::{action_button, empty_state, list_row, list_surface, search_field, segmented_option, segmented_track, ActionKind, Chrome, SPACE_12, SPACE_16, SPACE_8};
 
 use super::super::result_index::{paper_results, result_caption, result_groups, result_time, visible_results, ResultKind, ResultRow};
 use super::PaperWorkspace;
@@ -51,6 +51,31 @@ impl PaperWorkspace {
             .when_some(records, |el, panel| el.child(panel))
             .child(listed)
             .into_any_element()
+    }
+
+    pub(super) fn records_matrix(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let shown = self.library.matrix_count > 0 || !self.matrix.cells.is_empty() || self.matrix_open;
+        if !shown {
+            return None;
+        }
+        let table = self.matrix_open.then(|| self.matrix_body(cx));
+        let chrome = Chrome::from_app(cx);
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap(chrome.geo(SPACE_8))
+                .child(
+                    action_button("paper-reading-matrix", self.t("paper.matrix"), if self.matrix_open { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.matrix_open = !this.matrix_open;
+                            if this.matrix_open && !this.matrix.loaded { this.load_matrix(cx); }
+                            cx.notify();
+                        })),
+                )
+                .when_some(table, |el, table| el.child(table))
+                .into_any_element(),
+        )
     }
 
     pub(super) fn paper_history(&self, paper_id: &str, cx: &mut Context<Self>) -> AnyElement {

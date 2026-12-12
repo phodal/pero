@@ -113,7 +113,7 @@ pub(crate) struct PaperWorkspace {
     tab: WorkspaceTab,
     reading: Option<OpenPaper>,
     records_open: bool,
-    queued_ask: bool, return_results: bool, return_compare: bool,
+    queued_ask: bool, return_results: bool, return_compare: bool, matrix_open: bool,
     load_generation: u64,
     read_generation: u64,
     query: Entity<InputState>,
@@ -241,7 +241,7 @@ impl PaperWorkspace {
             ask_paper: None,
             ask_clear: false,
             tab: WorkspaceTab::Library,
-            reading: None, records_open: false, queued_ask: false, return_results: false, return_compare: false,
+            reading: None, records_open: false, queued_ask: false, return_results: false, return_compare: false, matrix_open: false,
             load_generation: 0,
             read_generation: 0,
             query,
@@ -953,7 +953,7 @@ impl PaperWorkspace {
             let chrome = Chrome::from_app(cx);
             div().text_color(chrome.palette.text_muted).child(self.t("paper.loading")).into_any_element()
         };
-        let history = self.paper_history(reading.id.as_str(), cx); let records = self.revision_panel(Some(reading.id.as_str()), cx); let chrome = Chrome::from_app(cx);
+        let history = self.paper_history(reading.id.as_str(), cx); let records = self.revision_panel(Some(reading.id.as_str()), cx); let matrix = self.records_open.then(|| self.records_matrix(cx)).flatten(); let chrome = Chrome::from_app(cx);
         div()
             .id("paper-reading")
             .flex_1()
@@ -972,7 +972,7 @@ impl PaperWorkspace {
                     .px(chrome.geo(SPACE_24))
                     .py(chrome.geo(SPACE_16))
                     .text_size(chrome.text(TYPE_BODY))
-                    .child(body).when(self.records_open, |el| el.child(action_button("paper-records-close", self.t("paper.record.close"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| { this.records_open = false; cx.notify(); }))).child(records).child(history)),
+                    .child(body).when(self.records_open, |el| el.child(action_button("paper-records-close", self.t("paper.record.close"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| { this.records_open = false; cx.notify(); }))).child(records).child(history).when_some(matrix, |el, matrix| el.child(matrix))),
             )
             .into_any_element()
     }

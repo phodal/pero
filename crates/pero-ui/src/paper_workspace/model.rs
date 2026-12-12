@@ -74,6 +74,7 @@ pub(crate) struct LibrarySnapshot {
     pub bundles: Vec<BundleSummary>,
     pub questions: Vec<ResearchQuestion>,
     pub results: Vec<super::result_index::ResultRow>,
+    pub matrix_count: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1815,6 +1816,7 @@ pub(crate) fn parse_library(bytes: &[u8]) -> Result<LibrarySnapshot, String> {
         questions: value.get("intents").and_then(Value::as_array).map(|items| items.iter().filter_map(research_question).take(40).collect()).unwrap_or_default(),
         bundles: value.get("bundles").and_then(Value::as_array).map(|items| items.iter().filter_map(bundle_summary).collect()).unwrap_or_default(),
         results,
+        matrix_count: value.get("matrixCount").and_then(Value::as_u64).and_then(|count| u32::try_from(count).ok()).unwrap_or(0),
     })
 }
 
@@ -5213,6 +5215,7 @@ mod tests {
             "studies": [{"id": id, "question": "What changed?", "createdAt": "2026-12-02T00:00:00Z"}],
             "discoveries": [{"id": id, "seedId": id, "seedTitle": "Seed", "relation": "citing", "page": 2}, {"id": source_id, "seedTitle": "Bare", "relation": "related", "page": 400}],
             "favorites": [{"id": id, "batchId": id, "seedId": id, "paper": {"id": "W12", "title": "Kept", "abstract": "A method", "url": "https://example.invalid/kept"}}, {"id": bare, "batchId": id, "paper": {"id": "W13", "title": "Bare", "abstract": " ", "url": "http://example.invalid/bare"}}, {"id": "short", "paper": {"id": "W1", "title": "Dropped"}}],
+            "matrixCount": 4,
             "intents": [{"id": id, "question": "Which conditions matter?", "paperIds": [id, "short", id]}, {"id": "short", "question": "Dropped"}],
             "bundles": [{"id": id, "title": "Attention resources", "seedUrl": "http://example.invalid/drop", "resources": [
                 {"id": id, "title": "Paper", "kind": "paper", "url": "https://arxiv.org/pdf/1", "paperId": id, "revision": "v1", "identity": "arxiv:1", "originalUrl": "https://arxiv.org/abs/1", "observedAt": "2026-12-12T00:00:00Z", "license": "MIT", "size": 1536, "relation": "cites", "confidence": "explicit", "authors": ["Ada"], "excerpt": "A method", "evidence": [{"url": "https://example.invalid/e", "label": "PDF", "position": 2, "href": "http://example.invalid/drop"}], "unresolved": ["Check the version"]},
@@ -5227,6 +5230,8 @@ mod tests {
             ], "pdfDownloadIds": [id, "short", id], "sourceDownloadIds": [source_id, "short"], "downloadIds": [source_id, "short"]}, {"id": "short", "title": "Dropped"}]
         });
         let library = parse_library(payload.to_string().as_bytes()).unwrap();
+        assert_eq!(library.matrix_count, 4);
+        assert_eq!(parse_library(br#"{"matrixCount": -1}"#).unwrap().matrix_count, 0);
         assert_eq!(library.papers.len(), 1);
         assert_eq!(library.papers[0].url, "https://example.invalid/a");
         assert_eq!(library.papers[0].full_text_url, "https://publisher.example/full");

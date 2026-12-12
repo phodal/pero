@@ -92,7 +92,7 @@ impl PaperWorkspace {
             let _ = this.update(cx, |this, cx| {
                 this.matrix.adding = false;
                 match saved {
-                    Ok(_) => { this.page_image.notes_open = false; this.records_open = true; this.matrix.pending = None; this.matrix.loaded = false; this.matrix.error = None; this.load_matrix(cx); }
+                    Ok(_) => { this.page_image.notes_open = false; this.records_open = true; this.matrix_open = true; this.matrix.pending = None; this.matrix.loaded = false; this.matrix.error = None; this.load_matrix(cx); }
                     Err(error) => this.matrix.error = Some(error),
                 }
                 cx.notify();
@@ -149,7 +149,7 @@ impl PaperWorkspace {
         }).detach();
     }
 
-    fn matrix_body(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn matrix_body(&self, cx: &mut Context<Self>) -> AnyElement {
         let grid = reading_matrix(&self.matrix.cells);
         let table = (!grid.columns.is_empty()).then(|| self.matrix_table(&grid, cx));
         let chrome = Chrome::from_app(cx);
