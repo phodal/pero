@@ -84,7 +84,7 @@ pub use pero_theme as theme;
 #[cfg_attr(not(any(target_family = "wasm", feature = "native")), allow(dead_code))]
 mod tool_ui;
 #[cfg(any(target_family = "wasm", feature = "native"))]
-pub use panel::{ChatAction, ChatPanel};
+pub use panel::{ChatAction, ChatPanel, PickScreen};
 
 #[cfg(any(target_family = "wasm", feature = "native"))]
 pub use conversation::{AgentChoice, Conversation};

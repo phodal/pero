@@ -181,6 +181,7 @@ impl ChatPanel {
                 self.t("composer.remote_task").into(),
                 format!("{} · {project}", self.t("composer.remote_task_detail")),
             ),
+            ComposerChoice::PickScreen => ("icons/devices.svg", self.t("composer.pick_screen").into(), "⌃⇧⌘8".into()),
             ComposerChoice::OpenDesktop => ("icons/devices.svg", "Remote Use · Linux Desktop".into(), self.t("composer.desktop_detail").into()),
             ComposerChoice::OpenCompute => (
                 "icons/terminal.svg",
@@ -286,6 +287,11 @@ impl ChatPanel {
         }
         if self.compute_available {
             choices.push(ComposerChoice::OpenCompute);
+        }
+        if self.screen_pick_available && completion.kind == CompletionKind::Add && self.scope.is_none()
+            && self.project_composer.scope.is_none()
+        {
+            choices.insert(0, ComposerChoice::PickScreen);
         }
         let app_scoped = self
             .active_chat
