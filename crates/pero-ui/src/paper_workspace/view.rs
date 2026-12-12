@@ -74,6 +74,9 @@ pub(crate) struct PaperWorkspace {
     summary_generation: u64,
     notes: Option<inspector::PaperNotes>,
     notes_generation: u64,
+    ask_input: Entity<InputState>,
+    ask_paper: Option<String>,
+    ask_clear: bool,
     tab: WorkspaceTab,
     reading: Option<OpenPaper>,
     load_generation: u64,
@@ -116,7 +119,7 @@ impl PaperWorkspace {
         let import_title = cx.new(|cx| InputState::new(window, cx));
         let import_url = cx.new(|cx| InputState::new(window, cx));
         let import_content = cx.new(|cx| TextareaState::new(window, cx));
-        let found_query = cx.new(|cx| InputState::new(window, cx)); let highlight_input = cx.new(|cx| InputState::new(window, cx)); let matrix_reason = cx.new(|cx| InputState::new(window, cx)); let matrix_value = cx.new(|cx| InputState::new(window, cx)); let matrix_quote = cx.new(|cx| InputState::new(window, cx)); let matrix_quote_next = cx.new(|cx| InputState::new(window, cx));
+        let found_query = cx.new(|cx| InputState::new(window, cx)); let highlight_input = cx.new(|cx| InputState::new(window, cx)); let ask_input = cx.new(|cx| InputState::new(window, cx)); let matrix_reason = cx.new(|cx| InputState::new(window, cx)); let matrix_value = cx.new(|cx| InputState::new(window, cx)); let matrix_quote = cx.new(|cx| InputState::new(window, cx)); let matrix_quote_next = cx.new(|cx| InputState::new(window, cx));
         let link = research_link::LinkDesk::open(window, cx);
         let link_url = link.url.clone();
         let mut subscriptions = vec![
@@ -161,6 +164,11 @@ impl PaperWorkspace {
             InputEvent::Change => cx.notify(),
             _ => {}
         }));
+        subscriptions.push(cx.subscribe(&ask_input, |this, _, event, cx| match event {
+            InputEvent::PressEnter { .. } => this.ask_paper(cx),
+            InputEvent::Change => cx.notify(),
+            _ => {}
+        }));
         let mut workspace = Self {
             locale: "en".into(),
             loading: false,
@@ -174,6 +182,9 @@ impl PaperWorkspace {
             summary_generation: 0,
             notes: None,
             notes_generation: 0,
+            ask_input,
+            ask_paper: None,
+            ask_clear: false,
             tab: WorkspaceTab::Library,
             reading: None,
             load_generation: 0,
@@ -416,6 +427,7 @@ impl PaperWorkspace {
 impl Render for PaperWorkspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_placeholders(window, cx);
+        self.sync_ask(window, cx);
         self.ensure_page_image(cx);
         self.ensure_abstract(cx);
         self.ensure_notes(cx);
@@ -460,6 +472,7 @@ impl PaperWorkspace {
         self.found_query.update(cx, |state, cx| state.set_placeholder(found, window, cx));
         let link_url = self.t("paper.import.link_placeholder");
         self.link.url.update(cx, |state, cx| state.set_placeholder(link_url, window, cx));
+        self.ask_input.update(cx, |state, cx| state.set_placeholder(self.t("paper.ask.placeholder"), window, cx));
         self.matrix.column.update(cx, |state, cx| state.set_placeholder(self.t("paper.matrix.column"), window, cx)); self.highlight_input.update(cx, |state, cx| state.set_placeholder(self.t("paper.pdf.note"), window, cx)); self.matrix_reason.update(cx, |state, cx| state.set_placeholder(self.t("paper.report.reason"), window, cx)); self.matrix_value.update(cx, |state, cx| state.set_placeholder(self.t("paper.report.value"), window, cx)); self.matrix_quote.update(cx, |state, cx| state.set_placeholder(self.t("paper.report.quote"), window, cx)); self.matrix_quote_next.update(cx, |state, cx| state.set_placeholder(self.t("paper.report.quote_next"), window, cx));
         self.place_values(window, cx);
         self.fields_locale = self.locale.clone();
@@ -809,6 +822,7 @@ impl PaperWorkspace {
     fn inspector(&self, paper: &PaperRecord, status: ShelfStatus, wide: bool, cx: &mut Context<Self>) -> AnyElement {
         let facts = self.source_facts(paper, cx);
         let abstract_text = self.abstract_panel(&paper.id, cx);
+        let ask = self.ask_panel(&paper.id, cx);
         let related = self.related_panel(&paper.id, cx);
         let notes = self.notes_panel(&paper.id, cx);
         let chrome = Chrome::from_app(cx);
@@ -833,6 +847,7 @@ impl PaperWorkspace {
             .when(!added.is_empty(), |el| el.child(list_row("paper-inspector-added", added, None, None, false, None, chrome)))
             .child(facts)
             .child(abstract_text)
+            .child(ask)
             .child(related)
             .child(notes)
             .child(

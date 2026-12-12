@@ -4,6 +4,7 @@
 mod abstract_text;
 mod related;
 mod paper_notes;
+mod paper_ask;
 mod html_prepare;
 mod html_article;
 mod html_source;

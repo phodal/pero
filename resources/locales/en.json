@@ -1432,6 +1432,7 @@
   "paper.texfile.tex": "TeX",
   "paper.texfile.text": "Text",
   "paper.texfile.unknown": "Unknown encoding",
+  "paper.ask.placeholder": "Ask about this paper…",
   "paper.ask.question": "Ask about this paper. Cite the saved text for each point.",
   "paper.added.yesterday": "Yesterday",
   "paper.abstract.collapse": "Collapse",

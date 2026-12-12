@@ -1432,6 +1432,7 @@
   "paper.texfile.tex": "TeX",
   "paper.texfile.text": "文本",
   "paper.texfile.unknown": "编码未确认",
+  "paper.ask.placeholder": "询问这篇论文…",
   "paper.ask.question": "就这篇论文提问，每个观点都要引用已保存的文本。",
   "paper.added.yesterday": "昨天",
   "paper.abstract.collapse": "收起",

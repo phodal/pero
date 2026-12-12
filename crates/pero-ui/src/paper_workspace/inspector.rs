@@ -1,11 +1,13 @@
 //! Library inspector abstract. The list row has no saved text, so the panel
 //! loads the paper when a preview says text was saved.
 use super::super::abstract_text::{abstract_fold, abstract_source};
-use super::super::model::{paper_api_path, parse_paper, parse_pdf, pdf_path, PdfNote};
+use super::super::model::{paper_api_path, parse_paper, parse_pdf, pdf_path, CompareDraft, PdfNote};
+use super::super::paper_ask::{ask_uses_pdf, paper_question};
 use super::super::paper_notes::{note_line, recent_notes};
 use super::super::related::{related_work, RelatedKind};
 use super::PaperWorkspace;
 use gpui::{prelude::*, *};
+use gpui_kit::component::input::Input;
 use gpui_kit::component::Disableable;
 use pero_theme::{ActionKind, Chrome, SPACE_8, action_button, empty_state, feedback, feedback_actions, list_row, list_surface};
 
@@ -282,6 +284,50 @@ impl PaperWorkspace {
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| this.open_saved_paper(id.clone(), cx)))
             }))
+            .into_any_element()
+    }
+
+    pub(super) fn sync_ask(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let changed = self.ask_paper.as_deref() != self.preview.as_deref();
+        if changed {
+            self.ask_paper = self.preview.clone();
+        }
+        if changed || self.ask_clear {
+            self.ask_clear = false;
+            self.ask_input.update(cx, |state, cx| state.set_value("", window, cx));
+        }
+    }
+
+    pub(super) fn ask_paper(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.preview.clone() else {
+            return;
+        };
+        let Some(paper) = self.library.papers.iter().find(|paper| paper.id == id) else {
+            return;
+        };
+        let draft = self.ask_input.read(cx).value().to_string();
+        let full_text = ask_uses_pdf(&paper.source, paper.pdf_url.is_some(), paper.has_cached_pdf, paper.has_searchable_pdf);
+        let Some((message, selection)) = paper_question(&id, full_text, &draft) else {
+            return;
+        };
+        self.ask_clear = true;
+        cx.emit(CompareDraft { message, revision: self.object_revision.max(1), selection: Some(selection) });
+        cx.notify();
+    }
+
+    pub(super) fn ask_panel(&self, paper_id: &str, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let ready = paper_question(paper_id, false, &self.ask_input.read(cx).value()).is_some();
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(Input::new(&self.ask_input))
+            .child(
+                action_button("paper-inspector-ask", self.t("paper.ask"), ActionKind::Primary, chrome, cx)
+                    .disabled(!ready)
+                    .on_click(cx.listener(|this, _, _, cx| this.ask_paper(cx))),
+            )
             .into_any_element()
     }
 }
