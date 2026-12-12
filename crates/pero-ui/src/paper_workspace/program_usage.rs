@@ -1,6 +1,6 @@
 //! A saved plan lists every execution allowance, and folds the search jobs recorded with it.
 use gpui::{prelude::*, *};
-use pero_theme::{action_button, ActionKind, Chrome, SPACE_8};
+use pero_theme::{action_button, feedback, feedback_actions, ActionKind, Chrome, SPACE_8};
 
 use super::super::model::{plan_allowance, plan_amount, PlanCount, ProgramDetail};
 use super::PaperWorkspace;
@@ -59,6 +59,27 @@ impl PaperWorkspace {
                         })),
                 )
                 .when_some(body, |el, body| el.child(div().whitespace_normal().child(body)))
+                .into_any_element(),
+        )
+    }
+
+    pub(super) fn program_open_error(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (id, question, round_offset, candidate_offset, reset_run) = self.programs.failed_open.clone()?;
+        let error = self.programs.open_error.clone().unwrap_or_default();
+        let title = if question.is_empty() {
+            self.t("paper.program.open_failed").trim_end_matches([' ', ':', '：']).to_string()
+        } else {
+            format!("{}{question}", self.t("paper.program.open_failed"))
+        };
+        let chrome = Chrome::from_app(cx);
+        Some(
+            feedback("paper-program-open-error", title, error, pero_theme::FeedbackKind::Error, chrome)
+                .child(feedback_actions(
+                    [action_button("paper-program-open-retry", self.t("paper.program.retry_read"), ActionKind::Ghost, chrome, cx)
+                        .on_click(cx.listener(move |this, _, _, cx| this.open_program_page(id.clone(), round_offset, candidate_offset, reset_run, cx)))
+                        .into_any_element()],
+                    chrome,
+                ))
                 .into_any_element(),
         )
     }

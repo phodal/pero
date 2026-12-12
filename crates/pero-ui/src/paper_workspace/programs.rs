@@ -14,6 +14,7 @@ pub(super) struct ProgramDesk {
     pub generation: u64,
     pub open: Option<ProgramDetail>,
     pub open_error: Option<String>,
+    pub failed_open: Option<(String, String, u32, u32, bool)>,
     pub open_generation: u64,
     pub draft: bool,
     pub saving: bool,
@@ -54,6 +55,7 @@ impl ProgramDesk {
             generation: 0,
             open: None,
             open_error: None,
+            failed_open: None,
             open_generation: 0,
             draft: false,
             saving: false,
@@ -410,7 +412,7 @@ impl PaperWorkspace {
         self.open_program_page(id, 0, 0, true, cx);
     }
 
-    fn open_program_page(&mut self, id: String, round_offset: u32, candidate_offset: u32, reset_run: bool, cx: &mut Context<Self>) {
+    pub(super) fn open_program_page(&mut self, id: String, round_offset: u32, candidate_offset: u32, reset_run: bool, cx: &mut Context<Self>) {
         let Some(body) = program_read_request(&id, round_offset, candidate_offset) else {
             return;
         };
@@ -419,6 +421,9 @@ impl PaperWorkspace {
         self.programs.open_generation += 1;
         let generation = self.programs.open_generation;
         self.programs.open_error = None;
+        self.programs.failed_open = None;
+        let failed_id = id.clone();
+        let failed_question = self.programs.items.iter().find(|item| item.id == id).map(|item| item.question.clone()).unwrap_or_default();
         if reset_run {
             self.programs.confirming_stop = false;
             self.programs.jobs_open = None;
@@ -442,11 +447,12 @@ impl PaperWorkspace {
                         let id = detail.id.clone();
                         this.programs.open = Some(detail);
                         this.programs.open_error = None;
+                        this.programs.failed_open = None;
                         if reset_run {
                             this.refresh_run(id, cx);
                         }
                     }
-                    Err(error) => this.programs.open_error = Some(error),
+                    Err(error) => { this.programs.open_error = Some(error); this.programs.failed_open = Some((failed_id, failed_question, round_offset, candidate_offset, reset_run)); }
                 }
                 cx.notify();
             });
@@ -457,6 +463,7 @@ impl PaperWorkspace {
 
     pub(super) fn programs_body(&self, cx: &mut Context<Self>) -> AnyElement {
         let open = self.programs.open.clone();
+        let failed = self.program_open_error(cx);
         div()
             .id("paper-programs")
             .flex()
@@ -465,6 +472,7 @@ impl PaperWorkspace {
             .min_h_0()
             .overflow_y_scroll()
             .child(self.program_list(cx))
+            .when_some(failed, |el, failed| el.child(failed))
             .when(self.programs.draft, |el| el.child(self.program_form(cx)))
             .when(!self.programs.draft, |el| el.when_some(open, |el, detail| el.child(self.program_detail(detail, cx))))
             .into_any_element()
@@ -494,9 +502,15 @@ impl PaperWorkspace {
             .when(self.programs.loading && self.programs.items.is_empty(), |el| {
                 el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.program.loading")))
             })
+            .when(self.programs.loading && !self.programs.items.is_empty(), |el| {
+                el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.program.refreshing")))
+            })
             .when_some(self.programs.error.clone(), |el, error| {
+                let retained = (!self.programs.items.is_empty()).then(|| self.t("paper.program.retained").to_string());
                 el.child(
-                    feedback("paper-program-error", self.t("paper.program.failed"), error, pero_theme::FeedbackKind::Error, chrome).child(
+                    feedback("paper-program-error", self.t("paper.program.failed"), error, pero_theme::FeedbackKind::Error, chrome)
+                        .when_some(retained, |note, text| note.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(text)))
+                        .child(
                         feedback_actions(
                             [action_button("paper-program-retry", self.t("paper.retry"), ActionKind::Primary, chrome, cx)
                                 .disabled(self.programs.loading)
