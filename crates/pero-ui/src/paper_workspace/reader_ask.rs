@@ -2,7 +2,7 @@
 use gpui::{prelude::*, *};
 use serde_json::Value;
 
-use super::super::model::{page_context_request, parse_context_id, shown_reading, CompareDraft, ReadingView};
+use super::super::model::{page_context_request, paper_api_path, parse_context_id, parse_paper, shown_reading, CompareDraft, ReadingView};
 use super::super::paper_ask::{page_excerpt, reader_ask_selection, reader_full_text};
 use super::PaperWorkspace;
 
@@ -51,6 +51,49 @@ impl PaperWorkspace {
     }
 
     pub(super) fn ask_reader(&mut self, document_ready: bool, cx: &mut Context<Self>) {
+        if self.highlight_busy {
+            return;
+        }
+        let Some(reading) = self.reading.as_ref() else { return };
+        if reading.record.is_none() { return; }
+        let paper_id = reading.id.clone();
+        let generation = reading.generation;
+        let Some(path) = paper_api_path(&paper_id) else { return };
+        self.highlight_busy = true;
+        self.highlight_note = None;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
+                parse_paper(&bytes)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                this.highlight_busy = false;
+                let current = this.reading.as_ref().is_some_and(|reading| reading.generation == generation && reading.id == paper_id);
+                if !current {
+                    cx.notify();
+                    return;
+                }
+                match loaded {
+                    Ok(paper) if paper.id == paper_id => {
+                        if let Some(reading) = this.reading.as_mut() { reading.record = Some(paper); }
+                        this.finish_reader_ask(document_ready, cx);
+                    }
+                    Ok(_) => {
+                        this.highlight_note = Some(this.t("paper.missing").to_string());
+                        cx.notify();
+                    }
+                    Err(error) => {
+                        this.highlight_note = Some(error);
+                        cx.notify();
+                    }
+                }
+            });
+        }).detach();
+        cx.notify();
+    }
+
+    fn finish_reader_ask(&mut self, document_ready: bool, cx: &mut Context<Self>) {
         if self.highlight_busy {
             return;
         }
