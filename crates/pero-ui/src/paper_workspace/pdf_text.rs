@@ -1,5 +1,5 @@
 //! Saved PDF page text for the reader.
-use super::super::model::{added_when, annotation_image_path, context_request, decode_shelf, discuss_selection, encode_shelf, evidence_match, figure_download_name, figure_request, focus_saved_text, highlight_locate_request, highlight_request, hit_caption, needs_full_text, numeric_classification_key, numeric_extract_request, numeric_freeze_request, numeric_issue_key, numeric_path, numeric_reference_report_path, numeric_report_path, numeric_status_key, open_link, outline_section, page_context_request, parse_context_id, parse_highlight_regions, parse_numeric_report, parse_numeric_snapshot, parse_paper, parse_pdf, parse_png, passage_marks, pdf_path, quote_focus, reading_question, save_found_request, saved_text_outline, AddedWhen, CompareDraft, NumericReport, NumericSnapshot, PaperLink, PaperRecord, PassageHit, PdfRegion, PdfText, Shelf};
+use super::super::model::{added_when, annotation_image_path, context_request, decode_shelf, discuss_selection, encode_shelf, evidence_match, figure_download_name, figure_request, focus_lead, focus_saved_text, highlight_locate_request, highlight_request, hit_caption, needs_full_text, numeric_classification_key, numeric_extract_request, numeric_freeze_request, numeric_issue_key, numeric_path, numeric_reference_report_path, numeric_report_path, numeric_status_key, open_link, outline_section, page_context_request, parse_context_id, parse_highlight_regions, parse_numeric_report, parse_numeric_snapshot, parse_paper, parse_pdf, parse_png, passage_marks, pdf_path, quote_focus, reading_question, save_found_request, saved_text_outline, AddedWhen, CompareDraft, NumericReport, NumericSnapshot, PaperLink, PaperRecord, PassageHit, PdfRegion, PdfText, Shelf};
 use super::super::pdf_page::{page_zoom, PAGE_FIT};
 use super::PaperWorkspace;
 use chrono::Datelike;
@@ -668,8 +668,9 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
             .gap(chrome.geo(SPACE_12))
             .when_some(outline_bar, |el, outline| el.child(outline))
             .when_some(focused, |el, focused| {
+                let lead = focus_lead(&focused.before);
                 el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.source_line").replace("{n}", &focused.line.to_string())))
-                    .child(div().whitespace_normal().child(focused.before))
+                    .when(!lead.is_empty(), |el| el.child(div().whitespace_normal().child(lead)))
                     .child(div().whitespace_normal().bg(chrome.palette.accent_soft).text_color(chrome.palette.accent_text).child(focused.matched))
                     .child(div().whitespace_normal().child(focused.after))
             })

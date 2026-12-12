@@ -2909,6 +2909,20 @@ pub(crate) fn focus_saved_text(content: &str, start: usize, end: usize) -> Optio
     Some(FocusedText { before, matched, after, line })
 }
 
+/// The text immediately before a saved-text search hit. A long document keeps the last 240 characters, starting at a line break when one falls in that tail, so the hit stays on screen.
+pub(crate) fn focus_lead(before: &str) -> String {
+    const LIMIT: usize = 240;
+    let count = before.chars().count();
+    if count <= LIMIT {
+        return before.to_string();
+    }
+    let tail: String = before.chars().skip(count - LIMIT).collect();
+    match tail.chars().position(|character| character == '\n') {
+        Some(index) => tail.chars().skip(index + 1).collect(),
+        None => tail,
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct SavedSearch {
     pub query: String,
@@ -5589,6 +5603,9 @@ mod tests {
         assert_eq!(focused.after, " is all you need");
         assert_eq!(focused.line, 1);
         assert_eq!(focus_saved_text("one\ntwo", 4, 7).unwrap().line, 2);
+        assert_eq!(focus_lead("short"), "short");
+        assert_eq!(focus_lead(&format!("{}\nKeep", "a".repeat(300))), "Keep");
+        assert_eq!(focus_lead(&"b".repeat(300)).chars().count(), 240);
         assert!(focus_saved_text("Attention", 3, 3).is_none());
         assert_eq!(found.total_matches, 3);
         assert_eq!(found.returned, 2);
