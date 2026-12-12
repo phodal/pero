@@ -247,6 +247,59 @@ impl PaperWorkspace {
         }).detach();
     }
 
+    pub(super) fn export_handoff(&mut self, record_id: String, item_id: String, attempt_id: String, cx: &mut Context<Self>) {
+        if self.revisions.busy || !self.revisions.handoff_notes {
+            return;
+        }
+        let Some(body) = super::super::research_record::record_handoff_request(&record_id, &item_id, &attempt_id) else { return };
+        self.revisions.busy = true;
+        self.revisions.error = None;
+        self.revisions.message = None;
+        self.revisions.ticket = self.revisions.ticket.wrapping_add(1);
+        let ticket = self.revisions.ticket;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "POST", "/api/research/record-handoff", body).map_err(|error| error.to_string())?;
+                super::super::research_record::accept_handoff(&bytes).map_err(|key| key.to_string())?;
+                Ok::<Vec<u8>, String>(bytes)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.revisions.ticket != ticket {
+                    return;
+                }
+                this.revisions.busy = false;
+                match loaded {
+                    Ok(bytes) => this.write_handoff(record_id, attempt_id, bytes, ticket, cx),
+                    Err(error) => this.revisions.error = Some(if error == "paper.record.handoff.invalid" { this.t("paper.record.handoff.invalid").to_string() } else { error }),
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    fn write_handoff(&mut self, record_id: String, attempt_id: String, bytes: Vec<u8>, ticket: u64, cx: &mut Context<Self>) {
+        let name = format!("research-{}-{}.zip", record_id.chars().take(12).collect::<String>(), attempt_id.chars().take(12).collect::<String>());
+        let directory = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir);
+        let picker = cx.prompt_for_new_path(&directory, Some(&name));
+        let saved_name = name.clone();
+        cx.spawn(async move |this, cx| {
+            let selected = picker.await;
+            let Ok(Ok(Some(path))) = selected else { return };
+            let written = cx.background_executor().spawn(async move { std::fs::write(&path, bytes).map_err(|error| error.to_string()) }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.revisions.ticket != ticket {
+                    return;
+                }
+                match written {
+                    Ok(()) => this.revisions.message = Some(this.t("paper.record.exported").replace("{name}", &saved_name)),
+                    Err(error) => this.revisions.error = Some(error),
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
     fn write_record_index(&mut self, id: String, bytes: Vec<u8>, ticket: u64, cx: &mut Context<Self>) {
         let name = format!("research-record-{}.json", id.chars().take(12).collect::<String>());
         let directory = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir);

@@ -144,6 +144,7 @@ pub(crate) struct AttemptRef {
     pub attempt_id: String,
     pub page: u32,
     pub label: String,
+    pub handoff: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -418,7 +419,8 @@ fn attempt(value: &Value) -> Option<AttemptRef> {
     let attempt_id = value.get("attemptId").and_then(Value::as_str).filter(|id| is_identity(id))?;
     let status = clip(value.get("status"), 40);
     let started = clip(value.get("startedAt"), 40);
-    let label = if value.get("recipe").and_then(Value::as_str).is_some() {
+    let fisher = value.get("recipe").and_then(Value::as_str).is_some();
+    let label = if fisher {
         format!("Fisher Table III / {status} / {started}")
     } else {
         let profile = clip(value.get("profile"), 80);
@@ -427,7 +429,21 @@ fn attempt(value: &Value) -> Option<AttemptRef> {
         format!("{profile} / {policy}, seed {seed} / {status} / {started}")
     };
     let page = value.get("page").and_then(Value::as_u64).and_then(|page| u32::try_from(page).ok()).filter(|page| *page >= 1).unwrap_or(0);
-    Some(AttemptRef { paper_id: paper_id.to_string(), item_id: item_id.to_string(), attempt_id: attempt_id.to_string(), page, label })
+    Some(AttemptRef { paper_id: paper_id.to_string(), item_id: item_id.to_string(), attempt_id: attempt_id.to_string(), page, label, handoff: !fisher && status == "completed" })
+}
+
+pub(crate) fn record_handoff_request(record_id: &str, item_id: &str, attempt_id: &str) -> Option<Vec<u8>> {
+    if !is_identity(record_id) || !is_identity(item_id) || !is_identity(attempt_id) {
+        return None;
+    }
+    serde_json::to_vec(&json!({ "recordId": record_id, "itemId": item_id, "attemptId": attempt_id, "includeNotes": true })).ok()
+}
+
+pub(crate) fn accept_handoff(bytes: &[u8]) -> Result<(), &'static str> {
+    if bytes.len() < 4 || bytes.len() > 32 * 1024 * 1024 || &bytes[..4] != b"PK\x03\x04" {
+        return Err("paper.record.handoff.invalid");
+    }
+    Ok(())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -736,6 +752,8 @@ mod tests {
         let found = parse_attempt_list(json!({"attempts": [{"paperId": paper, "itemId": item, "attemptId": attempt_id, "profile": "plant", "policy": "hold", "seed": 1, "status": "completed", "startedAt": "2026-12-01T00:00:00Z"}, {"paperId": "short", "itemId": item, "attemptId": attempt_id}]}).to_string().as_bytes()).unwrap();
         assert_eq!(found.len(), 1);
         assert!(found[0].label.contains("plant / hold, seed 1"));
+        assert!(found[0].handoff);
+        assert!(!listed[0].attempts[0].handoff);
         assert!(record_attempts_request(&[paper.clone()]).is_ok());
         assert!(record_attempts_request(&[]).is_err());
         let impact = parse_source_impact(json!({"recordId": id, "methodStatus": "changed", "items": [{"paperId": paper, "status": "changed", "pdfChanged": true, "structuredChanged": false, "candidatePaperIds": [id]}, {"paperId": "short", "status": "changed"}], "affectedAttempts": [{"paperId": paper, "itemId": item, "attemptId": attempt_id, "page": 3, "status": "completed", "startedAt": "2026-12-01T00:00:00Z", "recipe": "fisher"}], "affectedReportIds": [report, "short"]}).to_string().as_bytes()).unwrap();
@@ -789,6 +807,12 @@ mod tests {
         assert!(accept_record_index(json!({"schema":"pero.research-record-index.v1","recordId":paper}).to_string().as_bytes(), &id).is_err());
         assert!(record_export_request(&id).is_some());
         assert!(record_export_request("short").is_none());
+        let handoff = record_handoff_request(&id, &item, &attempt_id).unwrap();
+        let handoff: Value = serde_json::from_slice(&handoff).unwrap();
+        assert_eq!(handoff["includeNotes"], true);
+        assert!(record_handoff_request("short", &item, &attempt_id).is_none());
+        assert!(accept_handoff(b"PK\x03\x04rest").is_ok());
+        assert!(accept_handoff(b"not-a-zip").is_err());
         assert!(parse_saved_revision(br#"{"id":"short"}"#).is_err());
     }
 }

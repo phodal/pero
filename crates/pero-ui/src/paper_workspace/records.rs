@@ -56,6 +56,7 @@ pub(super) struct RevisionDesk {
     pub(super) watch_busy: bool,
     pub(super) watch_record: String,
     pub(super) watch_ticket: u64,
+    pub(super) handoff_notes: bool,
 }
 
 impl RevisionDesk {
@@ -95,6 +96,7 @@ impl RevisionDesk {
             watch_busy: false,
             watch_record: String::new(),
             watch_ticket: 0,
+            handoff_notes: false,
         }
     }
 }
@@ -327,7 +329,8 @@ impl PaperWorkspace {
     fn opened_revision(&self, record: &super::super::research_record::ResearchRevision, cx: &mut Context<Self>) -> AnyElement {
         let decisions = record.decisions.iter().enumerate().map(|(index, decision)| self.saved_decision(index, decision, cx)).collect::<Vec<_>>();
         let evidence = record.evidence.iter().enumerate().map(|(index, link)| self.revision_evidence(index, link, cx)).collect::<Vec<_>>();
-        let attempts = record.attempts.iter().enumerate().map(|(index, attempt)| self.revision_attempt(index, attempt, cx)).collect::<Vec<_>>();
+        let attempts = record.attempts.iter().enumerate().map(|(index, attempt)| self.revision_attempt(record.id.as_str(), index, attempt, cx)).collect::<Vec<_>>();
+        let handoff = record.attempts.iter().any(|attempt| attempt.handoff).then(|| self.handoff_confirm(cx));
         let selections = record.selections.iter().enumerate().map(|(index, selection)| self.revision_selection(index, selection, cx)).collect::<Vec<_>>();
         let versions = record.data_versions.iter().enumerate().map(|(index, pin)| self.saved_data_version(index, pin, cx)).collect::<Vec<_>>();
         let impact = self.revisions.impact.clone().filter(|impact| impact.record_id == record.id).map(|impact| self.impact_panel(&impact, cx));
@@ -350,6 +353,7 @@ impl PaperWorkspace {
             .when(!evidence.is_empty(), |el| el.child(div().child(self.t("paper.record.evidence"))).children(evidence))
             .when_some(record.review.clone(), |el, (decision, note)| el.child(div().whitespace_normal().child(format!("{} — {note}", self.t(decision.key())))).child(div().text_color(chrome.palette.text_muted).child(self.t("paper.record.review.local"))))
             .when(!attempts.is_empty(), |el| el.child(div().child(self.t("paper.record.attempts"))).children(attempts))
+            .when_some(handoff, |el, handoff| el.child(handoff))
             .when(!selections.is_empty(), |el| el.child(div().child(self.t("paper.record.selections"))).children(selections))
             .when(!versions.is_empty(), |el| el.child(div().child(self.t("paper.record.data"))).children(versions))
             .child(
@@ -377,9 +381,33 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
-    fn revision_attempt(&self, index: usize, attempt: &AttemptRef, cx: &mut Context<Self>) -> AnyElement {
+    fn revision_attempt(&self, record_id: &str, index: usize, attempt: &AttemptRef, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
-        list_row(("paper-record-attempt", index), attempt.label.clone(), None, None, false, None, chrome).into_any_element()
+        let row = list_row(("paper-record-attempt", index), attempt.label.clone(), None, None, false, None, chrome);
+        if !attempt.handoff {
+            return row.into_any_element();
+        }
+        let record_id = record_id.to_string();
+        let item_id = attempt.item_id.clone();
+        let attempt_id = attempt.attempt_id.clone();
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(row)
+            .child(action_button(("paper-record-handoff", index), self.t("paper.record.handoff"), ActionKind::Ghost, chrome, cx).disabled(self.revisions.busy || !self.revisions.handoff_notes).on_click(cx.listener(move |this, _, _, cx| this.export_handoff(record_id.clone(), item_id.clone(), attempt_id.clone(), cx))))
+            .into_any_element()
+    }
+
+    fn handoff_confirm(&self, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        list_row("paper-record-handoff-notes", self.t("paper.record.handoff.confirm"), None, None, self.revisions.handoff_notes, None, chrome)
+            .cursor_pointer()
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.revisions.handoff_notes = !this.revisions.handoff_notes;
+                cx.notify();
+            }))
+            .into_any_element()
     }
 
     fn revision_evidence(&self, index: usize, link: &EvidenceLink, cx: &mut Context<Self>) -> AnyElement {
@@ -719,6 +747,7 @@ impl PaperWorkspace {
                         if !same {
                             this.revisions.impact = None;
                             this.revisions.reread.clear();
+                            this.revisions.handoff_notes = false;
                             let id = record.id.clone();
                             this.revisions.watch = None;
                             this.revisions.watch_busy = false;
