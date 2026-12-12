@@ -193,6 +193,8 @@ input.on('line', line => {
     const relay = appUse.browser?.relay;
     const result = request?.operation === 'computer-preview'
       ? appUse.computerPreview(request.thread, request.preview_id)
+      : ['inspect_pick', 'capture_pick'].includes(request?.operation)
+        ? computer.pick(request)
       : request?.operation === 'appshot'
         ? computer.appshot(request.foreground_pid)
       : request?.operation === 'app-context'
@@ -224,7 +226,7 @@ input.on('line', line => {
           : owner.request(request);
     void result.then(
       value => send({ id: message.id, value }),
-      error => send({ id: message.id, value: { ok: false, code: 'MCP_OPERATION_FAILED', ...(['app-context', 'appshot'].includes(request?.operation) ? { message: String(error.message) } : {}) } }),
+      error => send({ id: message.id, value: { ok: false, code: 'MCP_OPERATION_FAILED', ...(['app-context', 'appshot', 'inspect_pick', 'capture_pick'].includes(request?.operation) ? { message: String(error.message) } : {}) } }),
     );
   }
 });

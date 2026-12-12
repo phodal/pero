@@ -4,7 +4,7 @@ import { join, dirname } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import Ajv2020 from 'ajv/dist/2020.js';
 import requestSchema from '../../../../protocol/generated/computer-request.schema.json' with { type: 'json' };
-import type { ComputerRequest, ComputerControl } from '../../../../protocol/generated/computer-request';
+import type { ComputerRequest, ComputerControl, InspectPickRequest, CapturePickRequest } from '../../../../protocol/generated/computer-request';
 import type { ComputerAction, ComputerActionReceipt } from '../../../../protocol/generated/computer-action';
 import type { ComputerApplicationAccess, ComputerResponse, ComputerUseState } from '../../../../protocol/generated/computer-response';
 import { ComputerClient, ComputerFailure } from './computer-client.ts';
@@ -264,6 +264,10 @@ export class DesktopComputer {
     this.pending.set(key, { action, promise: result });
     try { return await result; } finally { this.pending.delete(key); }
   }
+  pick(request: InspectPickRequest | CapturePickRequest) {
+    return this.client.pick(request, AbortSignal.timeout(15_000));
+  }
+
   appshot(foregroundPid: number) {
     return this.client.appshot(foregroundPid, AbortSignal.timeout(15_000));
   }

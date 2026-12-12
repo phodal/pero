@@ -96,6 +96,16 @@ pub struct ComputerImageContent {
     pub media_type: ComputerImageType,
     pub data: String,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct PickHit {
+    pub pid: i32,
+    pub window_id: u32,
+    pub window: [f64; 4],
+    pub point: [f64; 2],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rect: Option<[f64; 4]>,
+}
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct PickRegion {
     pub rect: [f64; 4],

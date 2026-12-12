@@ -41,8 +41,19 @@ model ComputerStopRequest { operation: "stop"; ...ComputerClosed; }
 model ComputerReceiptRequest { operation: "receipt"; request_id: ComputerRef; ...ComputerClosed; }
 @oneOf union ComputerRequest { ComputerStatusRequest, ComputerTargetsRequest, ComputerOpenRequest, ComputerObserveRequest, ComputerScreenshotRequest, ComputerReadOcrRequest, ComputerActRequest, ComputerStopRequest, ComputerReceiptRequest }
 model ComputerAppshotRequest { operation: "appshot"; @minValue(1) foreground_pid: int32; ...ComputerClosed; }
+/** Desktop-only pointer inspection. No screenshot or input authority. */
+model PickHit {
+  pid: int32;
+  window_id: uint32;
+  window: float64[];
+  point: float64[];
+  rect?: float64[];
+  ...ComputerClosed;
+}
+model InspectPickRequest { operation: "inspect_pick"; point: float64[]; ...ComputerClosed; }
+model CapturePickRequest { operation: "capture_pick"; hit: PickHit; ...ComputerClosed; }
 model ComputerPreviewRequest { operation: "preview_frame"; target: ComputerTargetRef; ...ComputerClosed; }
-@oneOf union ComputerWorkerOperation { ComputerRequest, ComputerAppshotRequest, ComputerPreviewRequest }
+@oneOf union ComputerWorkerOperation { ComputerRequest, ComputerAppshotRequest, ComputerPreviewRequest, InspectPickRequest, CapturePickRequest }
 /** Private Desktop-to-worker envelope. The model only sees ComputerRequest. */
 model ComputerWorkerRequest {
   id: ComputerRef;
@@ -112,8 +123,9 @@ model ComputerAppshotResponse {
   @maxLength(6000) text: string;
   ...ComputerClosed;
 }
+model InspectPickResponse { kind: "pick_hit"; hit: PickHit | null; ...ComputerClosed; }
 model ComputerPreviewResponse { kind: "preview_frame"; image: ComputerImageContent | null; ...ComputerClosed; }
-@oneOf union ComputerWorkerValue { ComputerResponse, ComputerAppshotResponse, ComputerPreviewResponse }
+@oneOf union ComputerWorkerValue { ComputerResponse, ComputerAppshotResponse, ComputerPreviewResponse, InspectPickResponse }
 model ComputerWorkerSuccess { id: ComputerRef; value: ComputerWorkerValue; ...ComputerClosed; }
 model ComputerWorkerFailure { id: ComputerRef; error: ComputerError; ...ComputerClosed; }
 @oneOf union ComputerWorkerResponse { ComputerWorkerSuccess, ComputerWorkerFailure }

@@ -1237,8 +1237,78 @@
         },
         {
           "$ref": "#/$defs/ComputerPreviewResponse"
+        },
+        {
+          "$ref": "#/$defs/InspectPickResponse"
         }
       ]
+    },
+    "InspectPickResponse": {
+      "title": "InspectPickResponse",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "pick_hit"
+        },
+        "hit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PickHit"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "hit"
+      ],
+      "additionalProperties": false
+    },
+    "PickHit": {
+      "title": "PickHit",
+      "type": "object",
+      "properties": {
+        "pid": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "window_id": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "window": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "point": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "rect": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        }
+      },
+      "required": [
+        "pid",
+        "window_id",
+        "window",
+        "point"
+      ],
+      "additionalProperties": false,
+      "description": "Desktop-only pointer inspection. No screenshot or input authority."
     },
     "PickRegion": {
       "title": "PickRegion",
