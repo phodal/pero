@@ -59,7 +59,7 @@ mod reader_session;
 enum RecordKind { Keep, Report, Study }
 use super::model::{
     content_kind_key, cycle_status, library_retained, open_paper, paper_api_path,
-    fetched_year, open_link, paper_rows, parse_library, parse_location, parse_paper, parse_search, search_retained, shelf_count, shelf_counts, source_name, status_key, status_of, PaperLink,
+    fetched_year, open_link, paper_rows, parse_library, parse_location, parse_paper, parse_search, program_seed, search_retained, shelf_count, shelf_counts, source_name, status_key, status_of, PaperLink,
     AppPlace, ContentKind, LibrarySnapshot, NamedRecord, PaperRecord, PaperSort, PassageHit,
     SavedSearch, Shelf, ShelfFilter, ShelfStatus, SourceName, WorkspaceTab,
 };
@@ -435,6 +435,18 @@ impl PaperWorkspace {
         cx.notify();
     }
 
+    fn research_from_reading(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.reading.as_ref().map(|reading| reading.id.clone()) else { return };
+        self.programs.seeds = program_seed(&self.programs.seeds, &id);
+        self.programs.draft = true;
+        self.programs.open = None;
+        self.programs.form_error = None;
+        if self.programs.request_id.is_empty() {
+            self.programs.request_id = uuid::Uuid::new_v4().to_string();
+        }
+        self.select_tab(WorkspaceTab::Programs, cx);
+    }
+
     fn select_tab(&mut self, tab: WorkspaceTab, cx: &mut Context<Self>) {
         self.tab = tab;
         self.reading = None;
@@ -576,6 +588,14 @@ impl PaperWorkspace {
                 action_button("paper-back", self.t("paper.back"), ActionKind::Ghost, chrome, cx)
                     .on_click(cx.listener(|this, _, _, cx| this.close_focus(cx))),
             )
+            .when(self.reading.is_some(), |el| {
+                let loading = self.reading.as_ref().is_some_and(|reading| reading.record.is_none() && reading.error.is_none());
+                el.child(
+                    action_button("paper-reader-research", self.t("paper.programs"), ActionKind::Ghost, chrome, cx)
+                        .disabled(loading)
+                        .on_click(cx.listener(|this, _, _, cx| this.research_from_reading(cx))),
+                )
+            })
         }).child(
             action_button(
                 "paper-add",

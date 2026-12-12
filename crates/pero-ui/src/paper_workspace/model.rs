@@ -4129,6 +4129,16 @@ pub(crate) fn kept_selection(selected: &[String], papers: &[PaperRecord]) -> Vec
     selected.iter().filter(|id| papers.iter().any(|paper| paper.id == **id)).cloned().collect()
 }
 
+/// The new research plan keeps this paper unless five other papers are already chosen.
+pub(crate) fn program_seed(seeds: &[String], id: &str) -> Vec<String> {
+    if id.is_empty() || seeds.iter().any(|seed| seed == id) || seeds.len() >= 5 {
+        return seeds.to_vec();
+    }
+    let mut next = seeds.to_vec();
+    next.push(id.to_string());
+    next
+}
+
 pub(crate) fn toggle_selection(selected: &[String], id: &str) -> Vec<String> {
     if selected.iter().any(|item| item == id) {
         return selected.iter().filter(|item| item.as_str() != id).cloned().collect();
@@ -6133,6 +6143,10 @@ mod tests {
         assert_eq!(plans.items[0].rounds, 1);
         assert_eq!(plans.items[0].round_limit, 3);
         assert_eq!(plans.next_offset, Some(20));
+        assert_eq!(program_seed(&[], &id), vec![id.clone()]);
+        assert_eq!(program_seed(&[id.clone()], &id), vec![id.clone()]);
+        assert_eq!(program_seed(&["a".into(), "b".into(), "c".into(), "d".into(), "e".into()], &id), vec!["a".to_string(), "b".into(), "c".into(), "d".into(), "e".into()]);
+        assert_eq!(program_seed(&["a".into()], ""), vec!["a".to_string()]);
         let listed = program_list_request(20);
         let listed: serde_json::Value = serde_json::from_slice(&listed).unwrap();
         assert_eq!(listed["offset"], 20);
