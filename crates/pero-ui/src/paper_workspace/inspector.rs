@@ -1,0 +1,137 @@
+//! Library inspector abstract. The list row has no saved text, so the panel
+//! loads the paper when a preview says text was saved.
+use super::super::abstract_text::{abstract_fold, abstract_source};
+use super::super::model::{paper_api_path, parse_paper};
+use super::PaperWorkspace;
+use gpui::{prelude::*, *};
+use pero_theme::{ActionKind, Chrome, SPACE_8, action_button, empty_state, feedback, feedback_actions};
+
+pub(super) struct PaperAbstract {
+    id: String,
+    digest: String,
+    generation: u64,
+    text: Option<String>,
+    error: Option<String>,
+    busy: bool,
+    expanded: bool,
+}
+
+impl PaperWorkspace {
+    pub(super) fn ensure_abstract(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.preview.clone() else {
+            if self.summary.is_some() {
+                self.summary = None;
+                self.summary_generation += 1;
+            }
+            return;
+        };
+        let Some(paper) = self.library.papers.iter().find(|paper| paper.id == id) else {
+            return;
+        };
+        if self.summary.as_ref().is_some_and(|item| item.id == paper.id && item.digest == paper.content_digest && (item.busy || item.text.is_some() || item.error.is_some())) {
+            return;
+        }
+        let digest = paper.content_digest.clone();
+        let title = paper.title.clone();
+        if let Some(content) = paper.content.as_deref() {
+            let text = abstract_source(&title, content);
+            if !text.is_empty() || !paper.has_saved_text {
+                self.summary = Some(PaperAbstract { id, digest, generation: self.summary_generation, text: Some(text), error: None, busy: false, expanded: false });
+                return;
+            }
+        } else if !paper.has_saved_text {
+            self.summary = Some(PaperAbstract { id, digest, generation: self.summary_generation, text: Some(String::new()), error: None, busy: false, expanded: false });
+            return;
+        }
+        let Some(path) = paper_api_path(&id) else {
+            return;
+        };
+        self.summary_generation += 1;
+        let generation = self.summary_generation;
+        self.summary = Some(PaperAbstract { id: id.clone(), digest, generation, text: None, error: None, busy: true, expanded: false });
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx
+                .background_executor()
+                .spawn(async move {
+                    let bytes = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
+                    let paper = parse_paper(&bytes)?;
+                    Ok::<_, String>(abstract_source(&title, paper.content.as_deref().unwrap_or("")))
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                let Some(item) = this.summary.as_mut() else {
+                    return;
+                };
+                if item.generation != generation {
+                    return;
+                }
+                match loaded {
+                    Ok(text) => {
+                        item.text = Some(text);
+                        item.error = None;
+                        item.busy = false;
+                    }
+                    Err(error) => {
+                        item.error = Some(error);
+                        item.busy = false;
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn abstract_panel(&self, paper_id: &str, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let Some(item) = self.summary.as_ref().filter(|item| item.id == paper_id) else {
+            return div().into_any_element();
+        };
+        if item.busy || (item.text.is_none() && item.error.is_none()) {
+            return div().text_color(chrome.palette.text_muted).child(self.t("paper.loading")).into_any_element();
+        }
+        if let Some(error) = item.error.clone() {
+            return feedback("paper-abstract-error", self.t("paper.abstract.failed"), error, pero_theme::FeedbackKind::Error, chrome)
+                .child(feedback_actions(
+                    [action_button("paper-abstract-retry", self.t("paper.retry"), ActionKind::Primary, chrome, cx)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.summary = None;
+                            this.ensure_abstract(cx);
+                        }))
+                        .into_any_element()],
+                    chrome,
+                ))
+                .into_any_element();
+        }
+        let text = item.text.as_deref().unwrap_or("").trim();
+        if text.is_empty() {
+            return empty_state(self.t("paper.abstract.empty"), None, chrome).into_any_element();
+        }
+        let expanded = item.expanded;
+        let (shown, long) = abstract_fold(text, expanded);
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(super::prose(&shown, chrome))
+            .when(long, |el| {
+                el.child(
+                    action_button(
+                        "paper-abstract-fold",
+                        self.t(if expanded { "paper.abstract.collapse" } else { "paper.abstract.expand" }),
+                        ActionKind::Ghost,
+                        chrome,
+                        cx,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        if let Some(item) = this.summary.as_mut() {
+                            item.expanded = !item.expanded;
+                        }
+                        cx.notify();
+                    })),
+                )
+            })
+            .into_any_element()
+    }
+}

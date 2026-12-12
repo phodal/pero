@@ -1,5 +1,7 @@
 #[path = "literature.rs"]
 mod literature;
+#[path = "inspector.rs"]
+mod inspector;
 #[path = "research.rs"]
 mod research;
 #[path = "pdf_text.rs"]
@@ -68,6 +70,8 @@ pub(crate) struct PaperWorkspace {
     filter: ShelfFilter,
     sort: PaperSort,
     preview: Option<String>,
+    summary: Option<inspector::PaperAbstract>,
+    summary_generation: u64,
     tab: WorkspaceTab,
     reading: Option<OpenPaper>,
     load_generation: u64,
@@ -164,6 +168,8 @@ impl PaperWorkspace {
             filter: ShelfFilter::All,
             sort: PaperSort::Recent,
             preview: None,
+            summary: None,
+            summary_generation: 0,
             tab: WorkspaceTab::Library,
             reading: None,
             load_generation: 0,
@@ -407,6 +413,7 @@ impl Render for PaperWorkspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_placeholders(window, cx);
         self.ensure_page_image(cx);
+        self.ensure_abstract(cx);
         let wide = f32::from(window.viewport_size().width) >= 1100.;
         let reading = self.reading.is_some() || self.record.is_some();
         let library_error = (!reading).then(|| self.error.clone()).flatten();
@@ -796,6 +803,7 @@ impl PaperWorkspace {
     }
     fn inspector(&self, paper: &PaperRecord, status: ShelfStatus, wide: bool, cx: &mut Context<Self>) -> AnyElement {
         let facts = self.source_facts(paper, cx);
+        let abstract_text = self.abstract_panel(&paper.id, cx);
         let chrome = Chrome::from_app(cx);
         let (read_id, status_id, compare_id) = (paper.id.clone(), paper.id.clone(), paper.id.clone());
         let compared = self.selected.iter().any(|id| id == &paper.id);
@@ -817,6 +825,7 @@ impl PaperWorkspace {
             ))
             .when(!added.is_empty(), |el| el.child(list_row("paper-inspector-added", added, None, None, false, None, chrome)))
             .child(facts)
+            .child(abstract_text)
             .child(
                 div()
                     .flex()
