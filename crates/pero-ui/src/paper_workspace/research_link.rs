@@ -1,7 +1,7 @@
 //! Inspect one public research URL and save the references it names.
 use super::super::import_groups::{group_import_resources, selected_group_count, ImportGroup};
 use super::super::model::{
-    asset_size, committed_bundle_id, parse_import_draft, parse_saved_inspections, repeated_pdf_url, research_commit_request, research_draft_request, research_inspect_request, research_refresh_request, source_needs_version, ImportDraftView, ImportResource, ImportStatus, SavedInspection,
+    asset_size, committed_bundle_id, parse_import_draft, parse_saved_inspections, repeated_pdf_url, research_commit_request, research_draft_request, research_inspect_request, research_refresh_request, selected_asset_bytes, source_needs_version, ImportDraftView, ImportResource, ImportStatus, SavedInspection,
 };
 use super::PaperWorkspace;
 use gpui_kit::{component::{input::{Input, InputState}, *}, prelude::*, SharedString, *};
@@ -183,6 +183,13 @@ impl PaperWorkspace {
         let (chosen, total) = selected_group_count(&group_import_resources(&draft.resources), &self.link.selected);
         let count = (total > 0).then(|| self.t("paper.import.link_count").replace("{n}", &chosen.to_string()).replace("{total}", &total.to_string()));
         let rows = (!draft.resources.is_empty()).then(|| self.link_rows(&draft, saving, cx));
+        let grant_count = self.link.pdfs.len() + self.link.sources.len() + self.link.html.len() + self.link.files.len();
+        let sizes: Vec<Option<u64>> = draft.resources.iter().flat_map(|resource| resource.assets.iter()).filter(|asset| self.link.files.iter().any(|id| id == &asset.id)).map(|asset| asset.size).collect();
+        let execution = match selected_asset_bytes(&sizes) {
+            Some(size) => format!("{}. {}", asset_size(size), self.t("paper.import.link_execution")),
+            None => self.t("paper.import.link_execution").to_string(),
+        };
+        let confirm = format!("{} ({grant_count})", self.t("paper.import.link_confirm"));
         let chrome = Chrome::from_app(cx);
         let file_grants = !self.link.pdfs.is_empty() || !self.link.sources.is_empty() || !self.link.files.is_empty();
         let grants = file_grants || !self.link.html.is_empty();
@@ -202,10 +209,10 @@ impl PaperWorkspace {
                     .text_color(chrome.palette.text_muted)
                     .child(self.t(if grants { "paper.import.link_confirm" } else { "paper.import.link_scope" }).to_string()),
             )
-            .when(grants, |el| el.child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(self.t("paper.import.link_execution"))))
+            .when(grants, |el| el.child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(execution.clone())))
             .when(grants, |el| {
                 el.child(
-                    action_button("paper-link-confirm", self.t("paper.import.link_confirm"), if self.link.confirmed { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx)
+                    action_button("paper-link-confirm", confirm.clone(), if self.link.confirmed { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx)
                         .disabled(saving)
                         .self_start()
                         .on_click(cx.listener(|this, _, _, cx| {

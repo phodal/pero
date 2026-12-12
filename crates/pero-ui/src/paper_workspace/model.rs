@@ -3710,6 +3710,13 @@ pub(crate) fn repeated_pdf_url(resources: &[ImportResource], members: &[String],
     open_link(url).then(|| url.to_string())
 }
 
+pub(crate) fn selected_asset_bytes(sizes: &[Option<u64>]) -> Option<u64> {
+    if sizes.is_empty() || sizes.iter().any(Option::is_none) {
+        return None;
+    }
+    Some(sizes.iter().fold(0, |total, size| total.saturating_add(size.unwrap_or(0))))
+}
+
 pub(crate) fn source_needs_version(resource: &ImportResource) -> bool {
     resource.kind == "source_archive" && !url_path_zip(&resource.url) && !resource.work.is_empty() && resource.revision.is_empty()
 }
@@ -5309,6 +5316,9 @@ mod tests {
         assert_eq!(draft.resources[0].assets[0].size, Some(12));
         assert_eq!(draft.resources[0].assets[0].license, "MIT");
         assert!(draft.resources[0].assets[1].size.is_none() && draft.resources[0].assets[1].license.is_empty());
+        assert_eq!(selected_asset_bytes(&[Some(12), Some(4)]), Some(16));
+        assert!(selected_asset_bytes(&[Some(12), None]).is_none());
+        assert!(selected_asset_bytes(&[]).is_none());
         assert!(repeated_pdf_url(&draft.resources, &[pdf.clone()], &draft.resources[1]).is_none());
         let pair = parse_import_draft(json!({"id": paper, "seedUrl": "https://arxiv.org/abs/1", "status": "ready", "resources": [
             {"id": pdf, "kind": "pdf_candidate", "title": "A", "url": "https://arxiv.org/pdf/1", "originalUrl": "https://arxiv.org/pdf/1", "revision": "v1", "workIdentity": "arxiv:1"},
