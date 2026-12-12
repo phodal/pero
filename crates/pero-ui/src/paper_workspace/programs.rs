@@ -228,6 +228,7 @@ impl PaperWorkspace {
         self.programs.starting = true; self.programs.watch = self.programs.watch.wrapping_add(1);
         self.programs.action_error = None;
         let apps = crate::native::apps();
+        let plan_id = id.clone();
         cx.spawn(async move |this, cx| {
             let started = cx
                 .background_executor()
@@ -245,6 +246,7 @@ impl PaperWorkspace {
                 .await;
             let _ = this.update(cx, |this, cx| {
                 this.programs.starting = false;
+                if this.programs.open.as_ref().is_none_or(|open| open.id != plan_id) { cx.notify(); return; }
                 match started {
                     Ok(run) => {
                         this.store_run(Some(run));
@@ -315,6 +317,7 @@ impl PaperWorkspace {
         } else {
             agent_cancel_operation(&workspace, &run_id)
         };
+        let plan_id = self.programs.open.as_ref().map(|open| open.id.clone()).unwrap_or_default();
         self.programs.starting = true; self.programs.watch = self.programs.watch.wrapping_add(1);
         self.programs.action_error = None;
         let apps = crate::native::apps();
@@ -328,6 +331,7 @@ impl PaperWorkspace {
                 .await;
             let _ = this.update(cx, |this, cx| {
                 this.programs.starting = false;
+                if this.programs.open.as_ref().is_none_or(|open| open.id != plan_id) { cx.notify(); return; }
                 match changed {
                     Ok(run) => {
                         this.store_run(Some(run));
@@ -371,6 +375,7 @@ impl PaperWorkspace {
             let _ = this.update(cx, |this, cx| {
                 this.programs.starting = false;
                 this.programs.confirming_stop = false;
+                if this.programs.open.as_ref().is_none_or(|open| open.id != id) { cx.notify(); return; }
                 match stopped {
                     Ok((detail, cancel)) => {
                         this.programs.open = Some(detail);
@@ -487,6 +492,7 @@ impl PaperWorkspace {
             .child(
                 action_button("paper-program-new", self.t(if self.programs.draft { "paper.import.cancel" } else { "paper.program.new" }), ActionKind::Ghost, chrome, cx)
                     .self_start()
+                    .disabled(self.programs.starting || self.programs.saving)
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.programs.draft = !this.programs.draft;
                         if !this.programs.draft { this.programs.budget_open = false; }
@@ -534,13 +540,13 @@ impl PaperWorkspace {
                     let trailing = format!("{}/{} {}", plan.rounds, plan.round_limit, self.t("paper.program.usage.rounds"));
                     list_row(("paper-program", index), plan.question.clone(), Some(SharedString::from(trailing)), None, self.programs.open.as_ref().is_some_and(|open| open.id == plan.id), None, chrome)
                         .cursor_pointer()
-                        .on_click(cx.listener(move |this, _, _, cx| this.open_program(id.clone(), cx)))
+                        .on_click(cx.listener(move |this, _, _, cx| { if this.programs.starting || this.programs.saving { return; } this.open_program(id.clone(), cx); }))
                 })))
             })
             .when(self.programs.list_next.is_some(), |el| {
                 el.child(
                     action_button("paper-program-more", self.t("paper.program.more"), ActionKind::Ghost, chrome, cx)
-                        .disabled(self.programs.loading)
+                        .disabled(self.programs.loading || self.programs.starting || self.programs.saving)
                         .on_click(cx.listener(|this, _, _, cx| this.more_programs(cx))),
                 )
             })
