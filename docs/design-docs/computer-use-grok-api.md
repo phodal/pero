@@ -21,14 +21,14 @@ date: 2026-12-12
 
 | 调用 | 输入与结果 | Pero 当前对应位置 |
 |---|---|---|
-| elementAt → inspect/element-at-point | x、y、detail、blockedPids、blockedBundleIds。Qye 区分 ok、none、blocked、needs_accessibility。 | [ScreenSelection::candidate](../../crates/pero-ui/src/native_screen_picker.rs) 只读取启动时的一帧，按命中范围和像素边界选取。 |
+| elementAt → inspect/element-at-point | x、y、detail、blockedPids、blockedBundleIds。Qye 区分 ok、none、blocked、needs_accessibility。 | [inspect_pick](../../agent/use/computer/crates/computer-macos/src/desktop.rs) 按窗口层级选择 PID，在进程内查询 AX 边界。悬停只返回 PickHit 几何与窗口身份。 |
 | partsAt → inspect/element-in-area | area 和同样的排除列表，detail=false。t_e 解析 element.parts 矩形序列。 | 本地框选可以收集完整落在框内的标签，没有返回子区列表。 |
-| areaAt → inspect/element-in-area | detail=true。e_e 返回可空的目标和 hiddenWindowIds，或权限状态。 | 同一张已通过检查的整窗快照裁剪为 PNG。没有跨窗口遮挡清单。 |
+| areaAt → inspect/element-in-area | detail=true。e_e 返回可空的目标和 hiddenWindowIds，或权限状态。 | capture_pick 复核 PickHit 和安全输入，冻结目标窗口，再由 Native 裁剪。可用 Shift 跨窗口追加，尚无跨窗口遮挡清单。 |
 | raiseWindow → inspect/raise-window | pid、windowId。桥接端接受 ok 和 unavailable，后者不能作为提窗成功的证据。 | Composer 隐藏 Pero，等 macOS 恢复先前应用。目标变化时由 Helper 拒绝采集。 |
 
 jAt 读取进程 ID、应用名、bundle ID，以及窗口 ID、范围、标题、页面标题、URL 和选中文本。FJn 读取可选的元素范围、角色及说明、标签、值、链接、文本、带深度的局部树。Jye 要求有限坐标和正宽高。窗口信息比输入条的标签更丰富。Pero 当前裁剪图文的来源是屏幕选取 UUID 和窗口标题，点击并不会授予 Agent 新的应用访问权。
 
-悬停使用轻量查询，点击使用详细查询。33 ms 是轮询基准。检查方法可以取消，调用参数有 2 秒超时、关闭后一次重试和 8 秒预算。不能把这些参数当成帧率或用户实际等待时长。采图、像素边界匹配和位置更新由主进程另行协调。鼠标层不接收点击，交互层接收指针，输入窗单独处理键盘。Pero 将三者放在一个 GPUI 窗口中，标签和输入条需要阻止点击落到下面的选取层。
+悬停使用轻量查询，点击使用详细查询。33 ms 是轮询基准。检查方法可以取消，调用参数有 2 秒超时、关闭后一次重试和 8 秒预算。不能把这些参数当成帧率或用户实际等待时长。采图、像素边界匹配和位置更新由主进程另行协调。鼠标层不接收点击，交互层接收指针，输入窗单独处理键盘。Pero 由多屏 AppKit 面板处理指针，确认后交给 GPUI 输入窗。悬停至多一条在途请求，结果过期即丢弃。
 
 ## 2. Agent 的 16 个工具
 
@@ -55,7 +55,7 @@ jAt 读取进程 ID、应用名、bundle ID，以及窗口 ID、范围、标题�
 
 应用目标由 scope=app、pid 和 target_id 标识。图像坐标依赖 coordinate_token，换图、移动或缩放窗口后需要重新确认。语义动作使用 snapshot_id 和元素编号。Grok 的说明允许树未变时继续使用快照。Pero 还维护请求回执和动作后的重新观察约束，不宜只凭画面相似就复用动作。多个写操作提供至多 120 字符的 step 供用户查看。清单要求单机串行操作。
 
-## 3. 错误表达与改进顺序
+## 3. 错误表达与实现差异
 
 Grok 的失败结构包含 code、message 和 escalation，后者包含 recommended 和 reason。16 个默认分类如下。
 
@@ -66,15 +66,13 @@ Grok 的失败结构包含 code、message 和 escalation，后者包含 recommen
 | ask_user | secure_desktop、input_desktop_unavailable、target_elevated、unsupported_request、sidecar_unavailable、session_busy、permission_required |
 | stop | user_aborted |
 
-1. **先让输入可靠**。分别验证点击、输入法组字、回车、箭头、Esc 和打开原会话。检查输入条接收点击、源应用没有动作、草稿保留、ACP 只收到一次请求。保留独立的图片编号测试。
-2. **区分扫描不完整和权限不足**。Notes 主窗口在大表格触发数量与时限上限，独立笔记窗口可以采集。提醒事项的 AXUnknown 声明有子项，但 AXChildren 读取失败。为 incomplete_scan 增加原因和建议，先提示单独打开内容。研究分页检查或分批读取，不能仅扫描可见行就宣称全窗安全。
-3. **分离实时悬停与确认采集**。前者只返回应用、窗口、控件几何和状态，丢弃过期结果。后者重验窗口身份、位置、权限及敏感输入，采集冻结的局部图文。保留现在的冻结模式作为明确选项。录屏许可缺失时提供可预览的纯文本选取。
-4. **在会话和浮窗同时给出恢复操作**。把拒绝原因映射为重新选择、打开设置、查看回执或停止。对 outcome_unknown 优先查询 receipt，不能自动重放写动作。对已取消的提问不能再次提交。
-5. **增强来源展示**。保留来源应用、标题和可核对的选区缩略图，允许发送前删除某一项。URL、整棵 AX 树和未选文字不应自动随裁剪图片提交。
+- **权限与扫描分开处理**。缺少辅助功能或录屏权限时提示对应系统设置。扫描失败时建议把目标单独开窗再试。没有可用图像时不会自动改发窗口文字。
+- **失效和取消**。确认时窗口或控件移动则拒绝旧目标。输入法组合文字未提交时暂停发送。对于 Agent 操作，继续沿用原有回执机制，不能自动重放不确定的写动作。
+- **交互差距**。Pero 支持取景框菜单、跨窗口追加、确认后冻结、删除已追加项和离线听写。收集的是可见窗口的控件或矩形区域。没有调用 raise-window、读取页面 URL、实现任意跨窗口矩形拼接或在发出后跟踪更新原对象。
 
 ## 4. 本地验收范围
 
 - Calendar 月视图实测编号绘制，42 个日期格。Calculator 的普通和编号截图均可用，观察返回 34 个投影节点。Notes 独立窗口返回 29 个投影节点并在 JPEG 中检测到新增蓝色标记。没有写入 Notes 内容。
-- Notes 主窗口与 Reminders 的普通和编号截图都返回 incomplete_scan。失败发生在图像标注之前，未返回图片。不能以独立窗口的结果代表整个应用。
+- Notes 主窗口原先遇到 605 行表格时超时。分批检查后普通与编号截图均可用，返回 226 个投影节点。Reminders 的侧栏无法检查时，屏蔽整个左侧分栏，验证普通和编号图的遮挡区抽样颜色一致，右侧返回 14 个投影节点。两者都保留 truncated。
 - [原生 MCP 回归](../../tests/e2e/computer-annotation.mjs) 对受控窗口解码 JPEG，并按同一快照的元素编号执行操作，实际计数从 0 到 1。真实个人应用的验收不执行这种写操作。
-- [选取回归](../../tests/e2e/native-appshot.mjs) 使用本地 ACP 测试进程。模型质量、线上流式响应、多显示器、真实键盘和输入法仍需单独验收。
+- [选取回归](../../tests/e2e/native-appshot.mjs) 使用本地 ACP 测试进程。已验证两块显示器创建面板、两个窗口追加及 NSTextInputClient 组字提交。签名测试包通过签名检查，但本机对新 Helper 的辅助功能检查未通过。真实模型、实体键盘、系统候选窗和语音转写仍需单独验收。

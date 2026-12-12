@@ -6,7 +6,7 @@ date: 2026-12-12
 
 # Pero 指向提问 · 从桌面选区到会话
 
-**建议沿用 Appshot 的用户手势通道。** 在 macOS Native 里，用户按快捷键，指向日历里的「Launch review」，看见选框和来源，在日程旁输入「和上周相比改了什么？」。直到用户发送，选区只属于本机浮窗。发送时，现有 ChatPanel 将本次快照交给原会话。若还需要上周的记录，Agent 仍须通过已有工具和授权取得，单个选区本身无法回答历史变化。
+**选区沿用 Appshot 的用户手势通道。** 在 macOS Native 里，用户按快捷键，指向日历里的「Launch review」，看见选框和来源，在日程旁输入「和上周相比改了什么？」。直到用户发送，选区只属于本机浮窗。发送时，现有 ChatPanel 将本次快照交给原会话。若还需要上周的记录，Agent 仍须通过已有工具和授权取得，单个选区本身无法回答历史变化。
 
 下方「当前实现」记录落地结果。其余章节保留原设计评审，基于 Grok Bot 1.11.1 本地包和 Pero 工作区 a26ea5a31 加当时未提交的 Computer Use 改动。原设计中的新类型、操作名、阶段和指标均为提案。先把可核实的参照实现、现有代码、拟议变更分开。
 
@@ -14,58 +14,99 @@ date: 2026-12-12
 
 [本机 Grok Bot 1.11.1 的选取接口、16 项工具及差距](computer-use-grok-api.md)
 
-macOS Native 的普通会话从 **Composer → + → 选取屏幕内容** 进入。Pero 暂时隐藏，等 macOS 恢复前一个外部应用的焦点。也可直接在外部应用使用 **⌃⇧⌘8**。⌃⇧⌘7 仍然只附加整窗。没有创建托盘服务。
+macOS Native 从 **Composer → + → 选取屏幕内容**、外部应用的 **⌃⇧⌘8** 或菜单栏的取景框进入。点击元素或拖框，在旁边输入问题，回车或点蓝色箭头提交。浮窗中的 + 只把选区和问题附到草稿。按 Esc 退出。⌃⇧⌘7 保留整窗附加。
 
-实际实现采用冻结窗口路径。先通过 Appshot 完成一次整窗安全检查与截图，再由 Native 在本机完成悬停、选取和裁剪。下文的双 RPC、单独的光标窗口和实时跟踪保留为设计方案。以下为已实现的类与依赖。
+### 当前运行架构
+
+```mermaid
+flowchart TB
+  A["⌃⇧⌘8 · Composer + · 菜单栏"] --> B["PeroPickPanel × 每块屏幕"]
+  B -->|"指针位置 · inspect_pick"| C["NativeConnectors → DesktopComputer → ComputerClient"]
+  C --> D["ComputerRuntime · 私有手势"]
+  D --> E["Desktop · 窗口层级与 AX 命中"]
+  E -->|"PickHit · 只有几何"| B
+  B -->|"点击或拖框 · capture_pick"| C
+  F["菜单栏冻结窗口 · ⌃⇧⌘7 整窗"] -->|"appshot"| C
+  D -->|"确认前后复核窗口"| G["AxScan · 安全输入检查"]
+  G -->|"允许采集的区域"| H["ScreenCaptureKit"]
+  H --> I["FrozenWindow → ScreenPick · 局部 PNG 和文字"]
+  I --> J["ScreenPicker · 输入或本机听写"]
+  J -->|"＋ 附加 · ↑ 或回车发送"| K["ChatPanel → ACP"]
+  K -->|"会话回复"| J
+  L["Agent · Computer Use"] --> M["ComputerSessions · 授权与会话"]
+  M -->|"screenshot / observe"| G
+  H -->|"annotated = true"| N["按同一次观察的 AX ID 绘制编号"]
+  M -->|"act"| O["动作校验与回执"]
+```
+
+[AppKit 面板](../../crates/pero-ui/src/pick_overlay.m) 覆盖每块屏幕，拦截选取点击。[悬停循环](../../crates/pero-ui/src/native_live_pick.rs) 只保留一个在途请求。鼠标移走就丢弃过期回复。静止时两次请求间隔至少 33 ms，便于跟踪滚动。滚轮事件只转交给命中窗口的进程。没有为悬停请求图像或读取整窗内容。
+
+[Helper](../../agent/use/computer/crates/computer-macos/src/desktop.rs) 取指针下面首个普通窗口，在对应 PID 内命中 AX 元素。[Runtime](../../agent/use/computer/crates/computer-runtime/src/runtime.rs) 在采集前后重验位置、窗口 ID、PID 和元素边界。安全输入、无法检查的窗口或选区移动会终止采集。点击后冻结，保留原图分辨率受 1280 × 800 模型画布限制。菜单栏也可以直接冻结前台窗口再选取。
+
+### 当前类图
 
 ```mermaid
 classDiagram
 direction TB
-ChatPanel ..> PickScreen : emits
-ComputerHotKeys ..> Gesture
-PickScreen ..> Gesture : Composer
-Gesture ..> NativeConnectors : Appshot
+ComputerHotKeys --> Gesture
+PeroPickTray --> Gesture
+ChatPanel ..> Gesture : PickScreen
+Gesture --> Panels
+Panels *-- PeroPickPanel
+Panels ..> NativeConnectors : inspect_pick
+NativeConnectors ..> PickHit
+Selection *-- PickHit
+Selection ..> NativeConnectors : capture_pick
 NativeConnectors ..> ComputerAppshotResponse
 ComputerAppshotResponse *-- PickSurface
 PickSurface *-- PickRegion
-ScreenPicker ..> ComputerAppshotResponse : consumes
-ScreenPicker *-- ScreenSelection
+FrozenWindow ..> ComputerAppshotResponse : decode
+FrozenWindow *-- ScreenSelection
 ScreenSelection *-- Rect
-ScreenPicker ..> ChatPanel : attach or submit
+FrozenWindow ..> ScreenPick : crop
+ScreenPicker *-- ScreenSelection
+ScreenPicker *-- "0..*" ScreenPick : pinned
+ScreenPicker *-- "0..1" Dictation
+ScreenPicker ..> ChatPanel : compose_in_thread / submit_prompt
 class ScreenSelection {
   candidate()
   ruled_cell()
   select()
   content()
 }
+class ScreenPick {
+  label
+  body
+  png
+  preview
+  append()
+}
 class ScreenPicker {
   render()
   commit()
   reveal()
+  toggle_dictation()
 }
 ```
 
-- [入口](../../crates/pero-ui/src/native_computer_hotkey.rs) 绑定工作区、原会话和前台应用。两种入口共用同一条采集链路。Connector 就绪后才显示 Composer 菜单项。
-- [Helper](../../agent/use/computer/crates/computer-macos/src/desktop.rs) 从已经获准的同一观察提供 AX 区域、窗口几何与画布内容矩形。[选取窗](../../crates/pero-ui/src/native_screen_picker.rs) 根据实际内容矩形去掉模型画布的留边，使用这一帧做命中和裁剪。不会持续跟踪正在变化的桌面，清晰度受原有画布限制。
-- 选框上方为应用图标、名称、控件标签和关闭按钮，下方为悬浮输入条。点击选取，拖框调整，Shift 追加或撤选。输入条的 + 附到原草稿，箭头或回车提交，Esc 退出。输入条不提供麦克风。跨窗口累积可分次附加到同一草稿。
-- [回归入口](../../tests/e2e/native-appshot.mjs) 使用原生测试构建和本地 ACP fixture。先运行 npm run build:computer、npm run build:connectors，构建 pero-host 和带 native-probe 的 pero-native。设置 PERO_NATIVE_PICK_PROBE 为 composer、attach、cancel、arrow 或 send 后运行 node tests/e2e/native-appshot.mjs。测试会打开自有 AppKit 窗口，使用调试 Helper，事件由 GPUI 测试入口分派。签名发行包和物理快捷键要单独验收。
-- 系统 Calendar 月视图本地只读检查返回 42 个日期格。实际选中一个 161 × 108 逻辑点的格子，ACP prompt 为零。日程样例另用自有 AppKit 窗口验证。没有访问 EventKit、修改事件或验证历史变更查询。
-- 待验证与未实现的范围包括多显示器实机、深色主题、跨窗口同时选择、选区 OCR、语音、实时滚动跟踪。当前手动框选只携带完全落在框中的 AX 字段及裁剪图。
+- **跨窗口多选**。在实时选取阶段用 Shift 点击或拖框，等待顶部出现数量，再去其他窗口普通点击完成。每次追加立即冻结，[ScreenPick](../../crates/pero-ui/src/native_screen_picker/pick.rs) 只保留选区文字、PNG 与预览。输入窗能移除已追加项目。最后一帧也支持 Shift 点选和撤选。选区只附加完整落在边界内的字段。
+- **输入和回答**。[ScreenPicker](../../crates/pero-ui/src/native_screen_picker.rs) 在窗口显示后聚焦，输入法未确认的组合文字不会提交。点麦克风请求系统权限，使用 [本机听写](../../crates/pero-ui/src/quick_dictation.m)，不支持离线识别时提示改用键盘。先检查转写结果，再决定是否发送。浮窗读取同一会话的回复，也可以打开原会话。
+- **权限**。两条私有请求只允许 Desktop 使用。上下文不会创建 Agent 目标、写入权限或输入锚点。Agent 后续操作仍经过 ComputerSessions、应用授权和回执。编号截图是另一条独立的观察路径。
 
-### 功能对照与验收记录
+### 验证记录
 
-Grok 列来自本机安装包静态分析及用户提供的画面。下面的实测结果均属于 Pero。
+[原生验收](../../tests/e2e/native-appshot.mjs) 需要 macOS、已启用辅助功能和录屏的 Helper、Native 编译选项 native-probe，以及本机 Host 和 Connectors 构建产物。设置 PERO_NATIVE_PICK_PROBE 并运行 node tests/e2e/native-appshot.mjs。可通过 PERO_NATIVE_APPSHOT_APP 指定签名的测试应用包。
 
-| 场景 | Grok Bot 参照 | Pero 验证结果 |
-|---|---|---|
-| 指向元素 | 持续检查指针下的对象，点击获取详情 | 在当前窗口冻结帧上命中。系统级合成快捷键曾成功打开原生浮窗，前台切换期间也有超时。Composer 入口经 GPUI 验证。 |
-| 选框和来源 | 标签、边框、独立指针层 | 可见蓝边、应用来源与选区标签。实测系统 Calendar 日期格，测试日历日程块。没有独立指针层。 |
-| 防止误操作 | scene 接受指针事件 | GPUI 点击选取 Increment 后原应用计数仍为 0。窗口外无覆盖，未验证跨屏。 |
-| 追加、替换、撤选 | pickId 与 replaces | 同一冻结窗口支持 Shift 多选和撤选，几何单测覆盖反向拖框、相同标题及边界吸附。跨窗口需分次附加。 |
-| 就地提问 | 参考画面有输入框、语音和发送键 | GPUI 逐键输入，点击发送箭头或按回车，模拟 ACP 收到一次提问、选区文字与裁剪 PNG，原草稿保留。未验证真实模型的流式展示或语音。 |
-| 取消或附加 | 支持取消选择 | GPUI 在选区输入框按 Esc 后观察到窗口关闭，草稿未变、无附件、无发送。点击 + 可带回裁剪图文。系统级 Esc 尚未稳定复现成功。 |
-| 内容标注 | 上下文可以带角色、链接、子树、局部截图 | 选区只附加框内文字及图像。普通 Computer Use 的模型端 AX 标注另行验收，不随选区附加整窗树。 |
-| 滚动和位置变化 | 有重新定位及 frozen 分支 | 只支持冻结帧，源窗口滚动后须重新选取。未实现选区 OCR 或事件历史查询。 |
+| 模式或场景 | 检查内容 |
+|---|---|
+| live | 两个真实 AppKit 测试应用。Shift 追加，第二区域确认。NSTextInputClient 将 wen 组字为“问”，回车发送。ACP 只收到一次提问和两张局部图片，两个原按钮计数均为 0。 |
+| composer、attach、cancel | 经过冻结路径分别检查 Composer 菜单、附到原草稿及退出不发送。 |
+| arrow、send | GPUI 输入，点击箭头或回车。检查图文范围、回复与原草稿。 |
+| [窗口命中与安全](../../tests/e2e/computer-appshot.mjs) | 两个窗口、后台目标、位置变化、敏感输入框。只允许同一目标在前后检查一致时返回图像。 |
+| Notes | 605 行表格，屏幕外节点批量检查。逐个检查角色和子级，省略不可见项的动作与正文。普通和编号截图均已返回。 |
+| Reminders | AXUnknown 表头的子项读取失败时，仅允许确认左侧滚动区与分栏关系后排除整个左栏。编码 JPEG 前裁掉左侧像素，移除对应控件，标记 truncated。其他无法确认的分支仍拦截。 |
+
+验收使用本地测试 Agent。实体键盘、系统输入法候选面板、真实语音、线上模型和正式发布包仍需单独验收。源码分析和自动化输入都不能证明这些条件。下文的第 1 至第 8 节为原始对照和设计推演，具体落地以本节为准。
 
 **模型端 annotation 验收**。运行 `PERO_COMPUTER_NATIVE=1 node tests/e2e/computer-annotation.mjs`。使用真实 macOS Helper、自有 AppKit 窗口和本地 MCP。无图与有图观察均核对首段标注、AX 元素编号与 snapshot_id。有图模式还核对 screenshot_id，从标注解析 Increment 的编号并用相同快照执行 press，验证测试应用计数由 0 变为 1。测试显式授权仅限测试应用。
 

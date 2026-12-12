@@ -304,6 +304,10 @@ Python 后端由 Host 监督，并按领域声明工作流依赖；数据分析�
 
 Swift / Rust 只在确有原生能力需求时引入。列入按需语言不代表 Pero 已支持这些能力或完成多平台交付。
 
+## 桌面选取与 Computer Use
+
+[屏幕选取架构和类图](design-docs/computer-use-screen-selection.md) 说明 macOS Native 如何从全局快捷键、菜单栏和 Composer 进入实时选取，如何通过私有 Helper 检查、冻结选区，以及图文如何进入 ACP 会话。用户分享选区不会给 Agent 授予桌面控制权。[接口对照与验证记录](design-docs/computer-use-grok-api.md) 单列编号截图和可操作控件的映射。
+
 ## 跨进程协议与数据
 
 - 以版本化契约描述 Task、执行尝试、产物、验证和接受决定；Cloud、Harness、Python App 与界面共享协议，不共享内部状态实现。
