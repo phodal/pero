@@ -499,6 +499,13 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
+    fn continue_question(&mut self, cx: &mut Context<Self>) {
+        let intent_id = self.record.as_ref().and_then(|record| record.report.as_ref()).map(|report| report.intent_id.clone());
+        let Some(question) = intent_id.and_then(|id| self.library.questions.iter().find(|question| question.id == id).cloned()) else { return };
+        let titles = question.paper_ids.iter().filter_map(|id| self.library.papers.iter().find(|paper| &paper.id == id).map(|paper| paper.title.clone())).collect::<Vec<_>>();
+        cx.emit(CompareDraft { message: follow_up_message(&question.question, &titles), revision: self.object_revision.max(1), selection: Some(follow_up_selection(&question)) });
+    }
+
     fn continue_study(&mut self, cx: &mut Context<Self>) {
         let Some(study) = self.record.as_ref().and_then(|record| record.study.clone()) else { return };
         let titles = study.paper_ids.iter().filter_map(|id| self.library.papers.iter().find(|paper| &paper.id == id).map(|paper| paper.title.clone())).collect::<Vec<_>>();
@@ -521,11 +528,19 @@ impl PaperWorkspace {
         let limitations = (!report.limitations.is_empty()).then(|| self.section_block(report.sections.len(), self.t("paper.report.limitations").to_string(), report.limitations.clone(), &[], &[], "", cx));
         let gaps = self.record.as_ref().filter(|record| record.study.is_none()).map(|record| record.gaps.clone()).unwrap_or_default();
         let discussed = self.record.as_ref().filter(|record| record.question.is_none()).and_then(|_| self.discussed_button(cx));
+        let saved_question = self.record.as_ref().filter(|record| record.study.is_none()).and_then(|_| self.library.questions.iter().find(|question| question.id == report.intent_id).cloned());
+        let siblings = saved_question.as_ref().map(|_| super::super::model::reports_for_intent(&self.library.reports, &report.intent_id, &report.id)).unwrap_or_default();
         let chrome = Chrome::from_app(cx);
         div()
             .flex()
             .flex_col()
             .gap(chrome.geo(SPACE_16))
+            .when_some(saved_question, |el, question| el.child(div().text_size(chrome.text(TYPE_HEADING)).whitespace_normal().child(question.question)).child(action_button("paper-report-continue", self.t("paper.question.continue"), ActionKind::Primary, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.continue_question(cx)))))
+            .when(!siblings.is_empty(), |el| el.child(div().flex().flex_wrap().gap(chrome.geo(SPACE_8)).children(siblings.into_iter().enumerate().map(|(index, sibling)| {
+                let id = sibling.id.clone();
+                let title = sibling.title.clone();
+                action_button(("paper-report-sibling", index), title.clone(), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.open_report(id.clone(), title.clone(), cx)))
+            }))))
             .child(div().text_size(chrome.text(TYPE_HEADING)).whitespace_normal().child(report.title.clone()))
             .child(div().text_color(chrome.palette.text_muted).child(self.t("paper.report.unverified")))
             .when_some(discussed, |el, discussed| el.child(discussed))

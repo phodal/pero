@@ -2036,6 +2036,7 @@
   "paper.studies.empty": "还没有阅读记录",
   "paper.question.empty": "这个问题还没有保存的论文。",
   "paper.question.resume": "继续此问题",
+  "paper.question.continue": "从此处追问",
   "paper.report.conflict": "冲突",
   "paper.report.corrected": "已保存更正",
   "paper.report.corrections": "更正",

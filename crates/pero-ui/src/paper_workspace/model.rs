@@ -1717,7 +1717,7 @@ pub(crate) fn parse_library(bytes: &[u8]) -> Result<LibrarySnapshot, String> {
     let results = super::result_index::index_results(&papers, value.get("intents"), value.get("reports"), value.get("studies"));
     Ok(LibrarySnapshot {
         papers,
-        reports: named_list(value.get("reports"), "title", |item| item.get("createdAt").and_then(Value::as_str).unwrap_or("").to_string(), |_| Vec::new()),
+        reports: named_list(value.get("reports"), "title", |item| item.get("createdAt").and_then(Value::as_str).unwrap_or("").to_string(), |item| item.get("intentId").and_then(Value::as_str).filter(|id| is_identity(id)).map(|id| vec![id.to_string()]).unwrap_or_default()),
         studies: named_list(value.get("studies"), "question", |item| item.get("createdAt").and_then(Value::as_str).unwrap_or("").to_string(), |item| paper_id_list(item.get("paperIds"))),
         discoveries: discovery_summaries(value.get("discoveries")),
         favorites: favorite_list(value.get("favorites")),
@@ -3430,6 +3430,13 @@ fn discovery_summaries(value: Option<&Value>) -> Vec<NamedRecord> {
         .unwrap_or_default()
 }
 
+pub(crate) fn reports_for_intent(reports: &[NamedRecord], intent_id: &str, current: &str) -> Vec<NamedRecord> {
+    if !is_identity(intent_id) {
+        return Vec::new();
+    }
+    reports.iter().filter(|report| report.id != current && report.links.len() == 1 && report.links[0] == intent_id).take(12).cloned().collect()
+}
+
 fn named_list(value: Option<&Value>, title_key: &str, trailing: impl Fn(&Value) -> String, links: impl Fn(&Value) -> Vec<String>) -> Vec<NamedRecord> {
     value
         .and_then(Value::as_array)
@@ -4585,7 +4592,7 @@ mod tests {
                 {"id": id, "title": "Attention", "source": "alphaxiv", "authors": ["A", "B", "C", "D", "E"], "fetchedAt": "2026-12-12T00:00:00Z", "contentKind": "full-text", "url": "https://example.invalid/a", "fullTextUrl": "https://publisher.example/full", "metadataUrl": "http://doi.org/10.1/x", "contentDigest": id},
                 {"id": "short", "title": "Dropped", "source": "import"}
             ],
-            "reports": [{"id": id, "title": "Notes", "createdAt": "2026-12-01T00:00:00Z"}],
+            "reports": [{"id": id, "title": "Notes", "intentId": id, "createdAt": "2026-12-01T00:00:00Z"}, {"id": source_id, "title": "Other", "intentId": id}, {"id": bare, "title": "Elsewhere", "intentId": source_id}],
             "studies": [{"id": id, "question": "What changed?", "createdAt": "2026-12-02T00:00:00Z"}],
             "discoveries": [{"id": id, "seedId": id, "seedTitle": "Seed", "relation": "citing", "page": 2}, {"id": source_id, "seedTitle": "Bare", "relation": "related", "page": 400}],
             "favorites": [{"id": id, "batchId": id, "seedId": id, "paper": {"id": "W12", "title": "Kept", "abstract": "A method", "url": "https://example.invalid/kept"}}, {"id": bare, "batchId": id, "paper": {"id": "W13", "title": "Bare", "abstract": " ", "url": "http://example.invalid/bare"}}, {"id": "short", "paper": {"id": "W1", "title": "Dropped"}}],
@@ -4631,6 +4638,9 @@ mod tests {
         assert_eq!(source_name(&library.papers[0].source), SourceName::Known("alphaXiv"));
         assert_eq!(content_kind_key(Some("web_article"), "full-text"), "paper.content.article");
         assert_eq!(library.reports[0].title, "Notes");
+        assert_eq!(library.reports[0].links, vec![id.clone()]);
+        assert_eq!(reports_for_intent(&library.reports, &id, &id).iter().map(|report| report.title.as_str()).collect::<Vec<_>>(), vec!["Other"]);
+        assert!(reports_for_intent(&library.reports, "short", &id).is_empty());
         assert_eq!(library.studies[0].title, "What changed?");
         assert_eq!(library.discoveries[0].trailing, "citing");
         assert_eq!(library.discoveries[0].page, 2);

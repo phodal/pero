@@ -2036,6 +2036,7 @@
   "paper.studies.empty": "No saved reading batches",
   "paper.question.empty": "No saved papers for this question.",
   "paper.question.resume": "Resume question",
+  "paper.question.continue": "Continue from here",
   "paper.report.conflict": "Conflict",
   "paper.report.corrected": "Correction saved",
   "paper.report.corrections": "Corrections",
