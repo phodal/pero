@@ -22,6 +22,8 @@ pub(super) struct OpenBundle {
     pub(super) details: Vec<String>,
     files: Vec<SourceFile>,
     limits: Vec<String>,
+    archive: String,
+    shown: Option<String>,
     file_page: Option<SourcePage>,
     preview: Option<Vec<u8>>,
     comparison: Option<SourceComparison>,
@@ -100,7 +102,7 @@ impl PaperWorkspace {
         self.record = None;
         self.comparing = false;
         self.import_open = false;
-        self.bundle = Some(OpenBundle { id, generation, detail: None, error: None, downloads: Vec::new(), downloads_error: None, downloads_busy: false, sources: Vec::new(), sources_error: None, assets: Vec::new(), assets_error: None, assets_busy: false, open_files: None, details: Vec::new(), files: Vec::new(), limits: Vec::new(), file_page: None, preview: None, comparison: None, compared_pdf: None, files_error: None, files_busy: false });
+        self.bundle = Some(OpenBundle { id, generation, detail: None, error: None, downloads: Vec::new(), downloads_error: None, downloads_busy: false, sources: Vec::new(), sources_error: None, assets: Vec::new(), assets_error: None, assets_busy: false, open_files: None, details: Vec::new(), files: Vec::new(), limits: Vec::new(), archive: String::new(), shown: None, file_page: None, preview: None, comparison: None, compared_pdf: None, files_error: None, files_busy: false });
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx
@@ -129,7 +131,7 @@ impl PaperWorkspace {
                         open.assets_error = None;
                         open.open_files = None;
                         open.files.clear();
-                        open.limits.clear();
+                        open.limits.clear(); open.archive.clear(); open.shown = None;
                         open.file_page = None;
                         open.preview = None;
                         open.comparison = None; open.compared_pdf = None;
@@ -689,7 +691,7 @@ impl PaperWorkspace {
                 if open.generation != generation || open.open_files.as_deref() != Some(resource_id.as_str()) { return; }
                 open.files_busy = false;
                 match loaded {
-                    Ok(listing) => { open.files = listing.files; open.limits = listing.limitations; open.files_error = None; }
+                    Ok(listing) => { open.files = listing.files; open.limits = listing.limitations; open.archive = listing.archive; open.files_error = None; }
                     Err(error) => open.files_error = Some(error),
                 }
                 cx.notify();
@@ -703,7 +705,7 @@ impl PaperWorkspace {
         if open.open_files.as_deref() != Some(resource_id.as_str()) {
             open.open_files = Some(resource_id);
             open.files.clear();
-            open.limits.clear();
+            open.limits.clear(); open.archive.clear(); open.shown = None;
             open.file_page = None;
             open.preview = None;
             open.comparison = None; open.compared_pdf = None;
@@ -738,7 +740,7 @@ impl PaperWorkspace {
                 if open.generation != generation || open.open_files.as_deref() != Some(resource_id.as_str()) { return; }
                 open.files_busy = false;
                 match loaded {
-                    Ok(page) => { open.file_page = Some(page); open.preview = None; open.files_error = None; }
+                    Ok(page) => { open.shown = Some(page.member_id.clone()); open.file_page = Some(page); open.preview = None; open.files_error = None; }
                     Err(error) => open.files_error = Some(error),
                 }
                 cx.notify();
@@ -751,6 +753,8 @@ impl PaperWorkspace {
         let Some(open) = self.bundle.as_ref() else { return div().into_any_element(); };
         let files = open.files.clone();
         let limits = open.limits.clone();
+        let archive = open.archive.clone();
+        let shown = open.shown.clone();
         let warnings: Vec<(String, String)> = files.iter().filter(|file| !file.warning.is_empty()).map(|file| (file.path.clone(), file.warning.clone())).collect();
         let page = open.file_page.clone();
         let preview = open.preview.clone();
@@ -764,6 +768,7 @@ impl PaperWorkspace {
         let rows: Vec<AnyElement> = files.iter().enumerate().map(|(index, file)| self.source_file_row(index, file, busy, cx)).collect();
         let structures = page.as_ref().and_then(|page| files.iter().find(|file| file.id == page.member_id).map(|file| file.structures.clone())).unwrap_or_default();
         let page_view = page.as_ref().map(|page| self.source_page(page, &structures, busy, cx));
+        let identity = shown.as_ref().and_then(|id| files.iter().find(|file| &file.id == id)).map(|file| self.source_file_identity(file, &archive, cx)).unwrap_or_default();
         let chrome = Chrome::from_app(cx);
         div()
             .flex()
@@ -775,7 +780,7 @@ impl PaperWorkspace {
                         if let Some(open) = this.bundle.as_mut() {
                             open.open_files = None;
                             open.files.clear();
-                            open.limits.clear();
+                            open.limits.clear(); open.archive.clear(); open.shown = None;
                             open.file_page = None;
                             open.preview = None;
                             open.comparison = None; open.compared_pdf = None;
@@ -795,6 +800,7 @@ impl PaperWorkspace {
             .children(rows)
             .children(warnings.into_iter().enumerate().map(|(index, (path, warning))| feedback(("paper-texfile-warning", index), path, warning, pero_theme::FeedbackKind::Warning, chrome)))
             .children(limits.iter().map(|limit| div().text_size(chrome.text(pero_theme::TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(limit.clone())))
+            .children(identity)
             .when(!compare_buttons.is_empty(), |el| el.child(div().text_size(chrome.text(pero_theme::TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(self.t("paper.texfile.compare_note"))).children(compare_buttons))
             .when_some(comparison, |el, comparison| el.child(self.comparison_summary(&comparison, chrome)).children(comparison_rows))
             .when_some(page_view, |el, page| el.child(page))
@@ -820,7 +826,7 @@ impl PaperWorkspace {
                 if open.generation != generation || open.open_files.as_deref() != Some(resource_id.as_str()) { return; }
                 open.files_busy = false;
                 match loaded {
-                    Ok(png) => { open.preview = Some(png); open.file_page = None; open.files_error = None; }
+                    Ok(png) => { open.preview = Some(png); open.file_page = None; open.shown = Some(member_id.clone()); open.files_error = None; }
                     Err(error) => open.files_error = Some(error),
                 }
                 cx.notify();

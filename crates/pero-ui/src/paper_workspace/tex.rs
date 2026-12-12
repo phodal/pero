@@ -1,5 +1,5 @@
 //! Saved TeX source files and an already compiled preview.
-use super::super::model::{highlight_locate_request, is_identity, parse_highlight_regions, parse_tex, parse_tex_job, parse_tex_location, pdf_download_request, saved_pdf_version, tex_compile_request, tex_job_path, tex_locate_path, tex_path, tex_point_request, ReadingView, TexJobStatus, TexOverview};
+use super::super::model::{highlight_locate_request, is_identity, parse_highlight_regions, parse_tex, parse_tex_job, parse_tex_location, pdf_download_request, saved_pdf_version, source_pixel_size, tex_compile_request, tex_job_path, tex_locate_path, tex_path, tex_point_request, ReadingView, SourceFile, SourceFileKind, TexJobStatus, TexOverview};
 
 #[derive(Clone)]
 pub(super) struct TexNav {
@@ -283,6 +283,28 @@ impl PaperWorkspace {
         }).detach();
     }
 
+    pub(super) fn source_file_identity(&self, file: &SourceFile, archive: &str, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let chrome = Chrome::from_app(cx);
+        let mut rows = Vec::new();
+        if !archive.is_empty() {
+            rows.push(list_row("paper-tex-archive", self.t("paper.texfile.archive"), Some(SharedString::from(archive.to_string())), None, false, None, chrome).into_any_element());
+        }
+        if !file.digest.is_empty() {
+            rows.push(list_row("paper-tex-member", self.t("paper.texfile.member_sha"), Some(SharedString::from(file.digest.clone())), None, false, None, chrome).into_any_element());
+        }
+        rows.push(list_row("paper-tex-member-id", self.t("paper.texfile.member_id"), Some(SharedString::from(file.id.clone())), None, false, None, chrome).into_any_element());
+        if !file.preview_digest.is_empty() {
+            rows.push(list_row("paper-tex-preview-sha", self.t("paper.texfile.preview_sha"), Some(SharedString::from(file.preview_digest.clone())), None, false, None, chrome).into_any_element());
+        }
+        if file.kind == SourceFileKind::Image {
+            let original = source_pixel_size(file.original_width, file.original_height).unwrap_or_else(|| self.t("paper.texfile.not_recorded").to_string());
+            let preview = source_pixel_size(file.preview_width, file.preview_height).unwrap_or_else(|| self.t("paper.texfile.not_recorded").to_string());
+            rows.push(list_row("paper-tex-original", self.t("paper.texfile.original_image"), Some(SharedString::from(original)), None, false, None, chrome).into_any_element());
+            rows.push(list_row("paper-tex-preview-px", self.t("paper.texfile.preview_image"), Some(SharedString::from(preview)), None, false, None, chrome).into_any_element());
+        }
+        rows
+    }
+
     pub(super) fn comparison_rows(&self, comparison: &super::super::model::SourceComparison, busy: bool, cx: &mut Context<Self>) -> Vec<AnyElement> {
         comparison.matches.iter().enumerate().map(|(index, item)| self.comparison_row(index, item, busy, cx)).collect()
     }
@@ -303,6 +325,10 @@ impl PaperWorkspace {
             .gap(chrome.geo(SPACE_8))
             .child(list_row(("paper-tex-match", index), title, Some(SharedString::from(format!("{} · {}", item.path, self.t("paper.texfile.page").replace("{n}", &page.to_string())))), None, false, None, chrome))
             .when(!item.quote.is_empty(), |el| el.child(div().whitespace_normal().child(item.quote.clone())))
+            .when(!item.archive_digest.is_empty(), |el| el.child(list_row(("paper-tex-match-archive", index), self.t("paper.texfile.archive"), Some(SharedString::from(item.archive_digest.clone())), None, false, None, chrome)))
+            .when(!item.member_digest.is_empty(), |el| el.child(list_row(("paper-tex-match-member", index), self.t("paper.texfile.member_sha"), Some(SharedString::from(item.member_digest.clone())), None, false, None, chrome)))
+            .when(!item.file_digest.is_empty(), |el| el.child(list_row(("paper-tex-match-pdf", index), self.t("paper.texfile.pdf_sha"), Some(SharedString::from(item.file_digest.clone())), None, false, None, chrome)))
+            .when(!item.document_id.is_empty(), |el| el.child(list_row(("paper-tex-match-document", index), self.t("paper.texfile.pdf_document"), Some(SharedString::from(item.document_id.clone())), None, false, None, chrome)))
             .when(!paper_id.is_empty() || pdf_id.is_some(), |el| {
                 el.child(
                     action_button(("paper-tex-match-open", index), self.t("paper.texfile.open_page").replace("{n}", &page.to_string()), ActionKind::Primary, chrome, cx)

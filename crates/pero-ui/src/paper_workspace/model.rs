@@ -257,7 +257,12 @@ pub(crate) struct SourceFile {
     pub path: String,
     pub kind: SourceFileKind,
     pub digest: String,
+    pub preview_digest: String,
     pub size: Option<u64>,
+    pub original_width: Option<u32>,
+    pub original_height: Option<u32>,
+    pub preview_width: Option<u32>,
+    pub preview_height: Option<u32>,
     pub line_count: Option<u32>,
     pub warning: String,
     pub structures: Vec<SourceStructure>,
@@ -267,6 +272,7 @@ pub(crate) struct SourceFile {
 pub(crate) struct SourceListing {
     pub files: Vec<SourceFile>,
     pub limitations: Vec<String>,
+    pub archive: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -300,6 +306,8 @@ pub(crate) struct SourceMatch {
     pub paper_id: String,
     pub document_id: String,
     pub file_digest: String,
+    pub archive_digest: String,
+    pub member_digest: String,
     pub page: u32,
     pub start: usize,
     pub end: usize,
@@ -2268,6 +2276,8 @@ fn source_match(value: &Value) -> Option<SourceMatch> {
         paper_id: pdf.get("paperId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string(),
         document_id: pdf.get("documentId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string(),
         file_digest: pdf.get("fileDigest").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string(),
+        archive_digest: source.get("archiveDigest").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string(),
+        member_digest: source.get("memberDigest").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string(),
         page,
         start,
         end,
@@ -2302,7 +2312,15 @@ pub(crate) fn parse_source_files(bytes: &[u8]) -> Result<SourceListing, String> 
     let value: Value = serde_json::from_slice(bytes).map_err(|_| "Invalid source".to_string())?;
     let files = value.get("members").and_then(Value::as_array).map(|items| items.iter().filter_map(source_file).collect()).unwrap_or_default();
     let limitations = value.get("limitations").and_then(Value::as_array).map(|items| items.iter().filter_map(|item| source_sentence(item, 400)).take(8).collect()).unwrap_or_default();
-    Ok(SourceListing { files, limitations })
+    let archive = value.get("receipt").and_then(|receipt| receipt.get("archiveDigest")).and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
+    Ok(SourceListing { files, limitations, archive })
+}
+
+pub(crate) fn source_pixel_size(width: Option<u32>, height: Option<u32>) -> Option<String> {
+    match (width, height) {
+        (Some(width), Some(height)) if width > 0 && height > 0 => Some(format!("{width} × {height} px")),
+        _ => None,
+    }
 }
 
 pub(crate) fn source_file_trailing(kind: &str, size: Option<u64>, lines: Option<u32>, line_label: &str) -> String {
@@ -2368,11 +2386,20 @@ fn source_file(value: &Value) -> Option<SourceFile> {
         path,
         kind,
         digest: value.get("sha256").and_then(Value::as_str).filter(|digest| is_identity(digest)).unwrap_or("").to_string(),
+        preview_digest: value.get("previewSha256").and_then(Value::as_str).filter(|digest| is_identity(digest)).unwrap_or("").to_string(),
         size: value.get("size").and_then(Value::as_u64),
+        original_width: source_pixels(value, "originalWidth"),
+        original_height: source_pixels(value, "originalHeight"),
+        preview_width: source_pixels(value, "previewWidth").or_else(|| source_pixels(value, "width")),
+        preview_height: source_pixels(value, "previewHeight").or_else(|| source_pixels(value, "height")),
         line_count: value.get("lineCount").and_then(Value::as_u64).and_then(|count| u32::try_from(count).ok()).filter(|count| *count > 0),
         warning: value.get("warning").and_then(|item| source_sentence(item, 240)).unwrap_or_default(),
         structures: value.get("structures").and_then(Value::as_array).map(|items| items.iter().filter_map(source_structure).take(24).collect()).unwrap_or_default(),
     })
+}
+
+fn source_pixels(value: &Value, key: &str) -> Option<u32> {
+    value.get(key).and_then(Value::as_u64).and_then(|pixels| u32::try_from(pixels).ok()).filter(|pixels| *pixels > 0)
 }
 
 fn source_sentence(value: &Value, limit: usize) -> Option<String> {
@@ -5176,10 +5203,15 @@ mod tests {
         assert_eq!(source_action(&parsing), Some(PdfAction::Cancel));
         assert!(source_can_browse(&source));
         assert!(!source_can_browse(&missing_source));
-        let listing = parse_source_files(json!({"limitations": ["Literal TeX structure only.", " ", "bad\nline", "x".repeat(401)], "members": [{"id": source_id, "path": "main.tex", "kind": "tex", "sha256": source_id, "lineCount": 40, "size": 1536}, {"id": "short", "path": "skip", "kind": "tex"}, {"id": source_id, "path": " fig.png ", "kind": "image", "warning": "Listed only; no conversion."}]}).to_string().as_bytes()).unwrap();
+        let listing = parse_source_files(json!({"receipt": {"archiveDigest": source_id}, "limitations": ["Literal TeX structure only.", " ", "bad\nline", "x".repeat(401)], "members": [{"id": source_id, "path": "main.tex", "kind": "tex", "sha256": source_id, "lineCount": 40, "size": 1536}, {"id": "short", "path": "skip", "kind": "tex"}, {"id": source_id, "path": " fig.png ", "kind": "image", "warning": "Listed only; no conversion.", "previewSha256": source_id, "originalWidth": 800, "originalHeight": 600, "width": 400, "height": 300}]}).to_string().as_bytes()).unwrap();
         let files = listing.files;
         assert_eq!(files.len(), 2);
+        assert_eq!(listing.archive, source_id);
         assert_eq!(listing.limitations, vec!["Literal TeX structure only.".to_string()]);
+        assert_eq!(source_pixel_size(files[1].original_width, files[1].original_height).as_deref(), Some("800 × 600 px"));
+        assert_eq!(source_pixel_size(files[1].preview_width, files[1].preview_height).as_deref(), Some("400 × 300 px"));
+        assert_eq!(files[1].preview_digest, source_id);
+        assert!(source_pixel_size(None, Some(4)).is_none());
         assert_eq!(files[0].size, Some(1536));
         assert!(files[0].warning.is_empty());
         assert_eq!(source_file_trailing("TeX", files[0].size, files[0].line_count, "{n} lines"), "TeX · 1.5 KiB · 40 lines");
@@ -5215,13 +5247,13 @@ mod tests {
         assert!(source_image_request(&id, &source_id, &source_id).is_some());
         assert!(parse_source_image(br#"{"type":"source_image","mimeType":"image/jpeg","data":"aaaa"}"#).is_err());
         let compared = parse_source_comparison(json!({"status": "matched", "reason": "Literal caption matches only.", "matches": [
-            {"source": {"memberPath": "main.tex", "startLine": 12, "endLine": 14, "caption": "Figure 1"}, "pdf": {"paperId": id, "documentId": id, "fileDigest": source_id, "page": 3, "start": 4, "end": 12, "quote": "Figure 1"}},
+            {"source": {"memberPath": "main.tex", "archiveDigest": source_id, "memberDigest": source_id, "startLine": 12, "endLine": 14, "caption": "Figure 1"}, "pdf": {"paperId": id, "documentId": id, "fileDigest": source_id, "page": 3, "start": 4, "end": 12, "quote": "Figure 1"}},
             {"source": {"memberPath": " ", "startLine": 1, "endLine": 1}, "pdf": {"page": 1, "quote": "Dropped"}}
         ]}).to_string().as_bytes()).unwrap();
         assert!(compared.matched);
         assert_eq!(compared.matches.len(), 1);
         assert_eq!(compared.matches[0].paper_id, id);
-        assert_eq!((compared.matches[0].document_id.as_str(), compared.matches[0].file_digest.as_str(), compared.matches[0].page, compared.matches[0].start, compared.matches[0].end), (id.as_str(), source_id.as_str(), 3, 4, 12));
+        assert_eq!((compared.matches[0].document_id.as_str(), compared.matches[0].file_digest.as_str(), compared.matches[0].archive_digest.as_str(), compared.matches[0].member_digest.as_str(), compared.matches[0].page, compared.matches[0].start, compared.matches[0].end), (id.as_str(), source_id.as_str(), source_id.as_str(), source_id.as_str(), 3, 4, 12));
         let current = saved_pdf_version(json!({"localAvailable": true, "receipt": {"paperId": id, "documentId": id, "fileDigest": source_id}}).to_string().as_bytes()).unwrap().unwrap();
         assert_eq!(current.file_digest, source_id);
         assert!(saved_pdf_version(json!({"localAvailable": false, "receipt": {"paperId": id, "documentId": id, "fileDigest": source_id}}).to_string().as_bytes()).unwrap().is_none());
