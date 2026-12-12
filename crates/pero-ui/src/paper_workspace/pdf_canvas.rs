@@ -27,6 +27,7 @@ pub(super) struct PageImage {
     pub(super) restore_x: Option<i32>,
     pub(super) restore_y: Option<i32>,
     pub(super) text_open: bool,
+    pub(super) notes_open: bool,
 }
 
 impl PageImage {
@@ -47,6 +48,7 @@ impl PageImage {
             restore_x: None,
             restore_y: None,
             text_open: false,
+            notes_open: false,
         }
     }
 
@@ -56,6 +58,11 @@ impl PageImage {
 }
 
 impl PaperWorkspace {
+    pub(super) fn toggle_notes(&mut self, cx: &mut Context<Self>) {
+        self.page_image.notes_open = !self.page_image.notes_open;
+        cx.notify();
+    }
+
     pub(super) fn toggle_page_text(&mut self, cx: &mut Context<Self>) {
         self.page_image.text_open = !self.page_image.text_open;
         cx.notify();
@@ -114,6 +121,10 @@ impl PaperWorkspace {
         let key = format!("{}:{id}:{page}", if preview { "tex" } else { "pdf" });
         if self.page_image.key == key {
             return;
+        }
+        let document = format!("{}:{id}", if preview { "tex" } else { "pdf" });
+        if self.page_image.key.rsplit_once(':').map(|(head, _)| head) != Some(document.as_str()) {
+            self.page_image.notes_open = false;
         }
         let path = if preview { tex_page_image_path(&id, page) } else { pdf_page_image_path(&id, page) };
         let Some(path) = path else { return };

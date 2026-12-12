@@ -1721,6 +1721,8 @@
   "paper.no_text": "This snapshot has no saved text",
   "paper.pdf.empty": "This page has no selectable text",
   "paper.pdf.page_text": "Page text",
+  "paper.pdf.notes": "Annotations",
+  "paper.pdf.no_notes": "Select text to highlight, or capture an area.",
   "paper.pdf.figure": "Figure",
   "paper.pdf.copied": "Image copied",
   "paper.pdf.copy_image": "Copy image",

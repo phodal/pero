@@ -91,7 +91,7 @@ impl PaperWorkspace {
             let _ = this.update(cx, |this, cx| {
                 this.matrix.adding = false;
                 match saved {
-                    Ok(_) => { this.matrix.loaded = false; this.matrix.error = None; this.load_matrix(cx); }
+                    Ok(_) => { this.page_image.notes_open = false; this.matrix.loaded = false; this.matrix.error = None; this.load_matrix(cx); }
                     Err(error) => this.matrix.error = Some(error),
                 }
                 cx.notify();

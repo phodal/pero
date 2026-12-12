@@ -248,6 +248,7 @@ impl PaperWorkspace {
                     Ok(()) => {
                         let saved = this.t("paper.pdf.highlight_saved").to_string();
                         this.highlight_note = Some(saved);
+                        this.page_image.notes_open = true;
                         this.notes = None;
                         if this.reading.as_ref().is_some_and(|reading| reading.generation == generation && reading.id == paper_id) {
                             this.load_pdf(paper_id, generation, cx);
@@ -907,6 +908,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
                         let capturing = self.page_image.capture;
                         el.child(action_button("paper-pdf-capture", self.t(if capturing { "paper.pdf.capture_cancel" } else { "paper.pdf.capture" }), ActionKind::Ghost, chrome, cx).disabled(self.highlight_busy).on_click(cx.listener(|this, _, _, cx| this.toggle_figure_capture(cx))))
                             .child(action_button("paper-pdf-file", self.t("paper.pdf.file"), ActionKind::Ghost, chrome, cx).disabled(self.highlight_busy).on_click(cx.listener(|this, _, _, cx| this.save_original_pdf(cx))))
+                            .child(action_button("paper-pdf-notes", format!("{} ({})", self.t("paper.pdf.notes"), pdf.notes.len()), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.toggle_notes(cx))))
                     })
                     .when_some(fisher_button, |el, button| el.child(button)),
             )
@@ -929,7 +931,8 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
             } else {
                 div().into_any_element()
             })
-            .when(pdf.notes.iter().any(|item| item.page != current), |el| {
+            .when(self.page_image.notes_open && !previewing && pdf.notes.is_empty(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.pdf.no_notes").to_string())))
+            .when(self.page_image.notes_open && pdf.notes.iter().any(|item| item.page != current), |el| {
                 el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.pdf.other_notes"))).children(pdf.notes.iter().filter(|item| item.page != current).map(|item| {
                     let page = item.page;
                     let source = if item.quote.is_empty() { item.note.as_str() } else { item.quote.as_str() };
@@ -940,8 +943,8 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
                     row.when(reachable, |el| el.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.show_pdf_page(page, cx))))
                 }))
             })
-            .when(pdf.notes.iter().any(|item| item.page == current), |el| el.child(gpui_kit::component::input::Input::new(&self.matrix.column).small()))
-            .children(pdf.notes.iter().filter(|item| item.page == current).map(|item| {
+            .when(self.page_image.notes_open && pdf.notes.iter().any(|item| item.page == current), |el| el.child(gpui_kit::component::input::Input::new(&self.matrix.column).small()))
+            .children(pdf.notes.iter().filter(|item| self.page_image.notes_open && item.page == current).map(|item| {
                 let label = if item.kind == "figure" { self.t("paper.pdf.figure") } else { self.t("paper.pdf.highlight") };
                 div()
                     .flex()

@@ -105,6 +105,7 @@ impl PaperWorkspace {
                         this.fisher_annotation = None;
                         this.fisher_status = None;
                         this.fisher_error = None;
+                        this.page_image.notes_open = true;
                         this.show_pdf_page(selection.page, cx);
                         if let Some(reading) = this.reading.as_ref() {
                             let (id, generation) = (reading.id.clone(), reading.generation);
