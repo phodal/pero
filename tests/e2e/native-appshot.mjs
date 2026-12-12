@@ -10,13 +10,14 @@ import { computerFixture, waitFor } from '../fixtures/computer-app.mjs';
 
 const pick = process.env.PERO_NATIVE_PICK_PROBE;
 if (pick) assert(['send','arrow','attach','composer','cancel','live'].includes(pick));
-const app = pick ? resolve(import.meta.dirname, '../../target/debug/pero-native') : process.env.PERO_NATIVE_APPSHOT_APP;
+const bundle = process.env.PERO_NATIVE_APPSHOT_APP;
+const app = bundle || (pick && resolve(import.meta.dirname, '../../target/debug/pero-native'));
 const physical = process.env.PERO_NATIVE_APPSHOT_PHYSICAL === '1';
 assert(process.platform === 'darwin' && app, 'Set PERO_NATIVE_APPSHOT_APP to a signed Native probe app.');
 assert(!(pick && physical));
 const installed = await realpath(app);
-if (!pick) for (const bundle of [installed, resolve(dirname(installed), 'Pero Computer Use.app')]) {
-  execFileSync('/usr/bin/codesign', ['--verify', '--strict', '--deep', bundle]);
+if (bundle) for (const signed of [installed, resolve(dirname(installed), 'Pero Computer Use.app')]) {
+  execFileSync('/usr/bin/codesign', ['--verify', '--strict', '--deep', signed]);
 }
 const root = resolve(import.meta.dirname, '../..');
 const run = await mkdtemp(resolve(tmpdir(), 'pero-native-appshot-'));
@@ -32,7 +33,7 @@ try {
   await writeFile(agents, JSON.stringify([{ id: 'appshot-fixture', name: 'Appshot fixture', command: process.execPath,
     args: [resolve(root, 'tests/fixtures/session-preparation.mjs'), 'appshot-fixture', acpLog] }]));
   fixture = await computerFixture(root, run, false, { name: 'PeroNativeAppshot', background: true });
-  child = spawn(pick ? installed : resolve(installed, 'Contents/MacOS/pero-native'), ['--verify-apps', receipt, 'appshot'], {
+  child = spawn(bundle ? resolve(installed, 'Contents/MacOS/pero-native') : installed, ['--verify-apps', receipt, 'appshot'], {
     cwd: workspace, stdio: ['ignore', 'ignore', 'inherit'],
     env: {
       ...process.env, PERO_NATIVE_DATA_DIR: profile, PERO_NATIVE_APPSHOT_WORKSPACE: workspace,

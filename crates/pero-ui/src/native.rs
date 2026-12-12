@@ -236,7 +236,7 @@ pub fn run() -> anyhow::Result<()> {
     #[cfg(target_os = "macos")]
     COMPUTER_APP.with(|slot| *slot.borrow_mut() = Some(distribution.computer.clone()));
     #[cfg(feature = "native-probe")]
-    let probe_helper = (app_probe && std::env::var_os("PERO_NATIVE_PICK_PROBE").is_some())
+    let probe_helper = (!packaged && app_probe && std::env::var_os("PERO_NATIVE_PICK_PROBE").is_some())
         .then(|| root.join("target/debug/pero-computer"));
     #[cfg(feature = "native-probe")]
     let helper = probe_helper.as_ref().unwrap_or(&distribution.computer);

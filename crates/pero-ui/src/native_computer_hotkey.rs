@@ -305,6 +305,8 @@ pub(super) fn attach(
                                 cx.activate(true);
                                 w.activate_window();
                                 if let Err(error) = result {
+                                    #[cfg(feature="native-probe")]
+                                    eprintln!("Pick inspection: {error}");
                                     w.push_notification(Notification::error(error.to_string()),cx);
                                 }
                             });
@@ -348,6 +350,8 @@ pub(super) fn attach(
                     let shot = match shot {
                         Ok(shot) => shot,
                         Err(error) => {
+                            #[cfg(feature="native-probe")]
+                            eprintln!("Pick capture: {error}");
                             window.push_notification(Notification::error(error.to_string()), cx);
                             return;
                         }
