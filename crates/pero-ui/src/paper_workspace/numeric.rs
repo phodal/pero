@@ -1,6 +1,6 @@
 //! Enter one numeric candidate and send it for assessment.
-use super::super::model::{numeric_path, parse_numeric_snapshot};
-use super::super::numeric_entry::{numeric_assess_request, AxisScale, NumericCandidate, NumericMethod, NumericSource};
+use super::super::model::{numeric_path, parse_numeric_snapshot, NumericSnapshot};
+use super::super::numeric_entry::{numeric_assess_request, numeric_review_request, AxisScale, NumericCandidate, NumericMethod, NumericSource};
 use super::PaperWorkspace;
 use gpui_kit::{
     component::{
@@ -44,10 +44,15 @@ pub(super) struct ValueDesk {
     ticks: Entity<TextareaState>,
     multiplier: Entity<InputState>,
     pixel: Entity<InputState>,
+    comparison: Entity<InputState>,
+    comparison_text: Entity<TextareaState>,
     source: NumericSource,
     method: NumericMethod,
     scale: AxisScale,
     reviewed: bool,
+    trend: bool,
+    checked: bool,
+    review_axis: bool,
     pub(super) busy: bool,
     generation: u64,
 }
@@ -67,10 +72,15 @@ impl ValueDesk {
             ticks: cx.new(|cx| TextareaState::new(window, cx)),
             multiplier: cx.new(|cx| InputState::new(window, cx)),
             pixel: cx.new(|cx| InputState::new(window, cx)),
+            comparison: cx.new(|cx| InputState::new(window, cx)),
+            comparison_text: cx.new(|cx| TextareaState::new(window, cx)),
             source: NumericSource::Figure,
             method: NumericMethod::Manual,
             scale: AxisScale::Auto,
             reviewed: false,
+            trend: false,
+            checked: false,
+            review_axis: false,
             busy: false,
             generation: 0,
         }
@@ -91,6 +101,8 @@ impl PaperWorkspace {
         let ticks = self.values.ticks.clone();
         let multiplier = self.values.multiplier.clone();
         let pixel = self.values.pixel.clone();
+        let comparison = self.values.comparison.clone();
+        let comparison_text = self.values.comparison_text.clone();
         let metric_label = self.t("paper.numeric.metric");
         let condition_label = self.t("paper.numeric.condition");
         let series_label = self.t("paper.numeric.series");
@@ -103,6 +115,8 @@ impl PaperWorkspace {
         let ticks_label = self.t("paper.numeric.ticks");
         let multiplier_label = self.t("paper.numeric.multiplier");
         let pixel_label = self.t("paper.numeric.pixel");
+        let comparison_label = self.t("paper.numeric.comparison");
+        let comparison_text_label = self.t("paper.numeric.comparison_text");
         metric.update(cx, |state, cx| state.set_placeholder(metric_label, window, cx));
         condition.update(cx, |state, cx| state.set_placeholder(condition_label, window, cx));
         series.update(cx, |state, cx| state.set_placeholder(series_label, window, cx));
@@ -115,6 +129,8 @@ impl PaperWorkspace {
         ticks.update(cx, |state, cx| state.set_placeholder(ticks_label, window, cx));
         multiplier.update(cx, |state, cx| state.set_placeholder(multiplier_label, window, cx));
         pixel.update(cx, |state, cx| state.set_placeholder(pixel_label, window, cx));
+        comparison.update(cx, |state, cx| state.set_placeholder(comparison_label, window, cx));
+        comparison_text.update(cx, |state, cx| state.set_placeholder(comparison_text_label, window, cx));
     }
 
     pub(super) fn interrupt_values(&mut self) {
@@ -128,6 +144,8 @@ impl PaperWorkspace {
         let sources = self.value_sources(busy, cx);
         let methods = self.value_methods(busy, cx);
         let axis_form = axis.then(|| self.value_axis(busy, cx));
+        let assessment_id = self.reading.as_ref().and_then(|reading| reading.numeric.as_ref()).map(|snapshot| snapshot.assessment_id.clone()).filter(|id| !id.is_empty());
+        let review = assessment_id.as_ref().map(|id| self.value_review(annotation_id, id, busy, cx));
         let chrome = Chrome::from_app(cx);
         let annotation_id = annotation_id.to_string();
         let assessing = self.values.busy;
@@ -151,12 +169,16 @@ impl PaperWorkspace {
             .when_some(axis_form, |el, form| el.child(form))
             .child(search_field(Input::new(&self.values.reviewer), chrome).w_full())
             .child(Textarea::new(&self.values.reason).h(px(64.)).w_full())
+            .child(div().text_color(chrome.palette.text_muted).child(self.t("paper.numeric.comparison")))
+            .child(search_field(Input::new(&self.values.comparison), chrome).w_full())
+            .child(Textarea::new(&self.values.comparison_text).h(px(64.)).w_full())
             .child(
                 action_button("paper-numeric-assess", self.t(if assessing { "paper.numeric.assessing" } else { "paper.numeric.assess" }), ActionKind::Primary, chrome, cx)
                     .disabled(busy)
                     .self_start()
                     .on_click(cx.listener(move |this, _, _, cx| this.assess_numeric(annotation_id.clone(), cx))),
             )
+            .when_some(review, |el, review| el.child(review))
             .into_any_element()
     }
 
@@ -220,6 +242,47 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
+    fn value_review(&self, annotation_id: &str, assessment_id: &str, busy: bool, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let trend = self.values.trend;
+        let checked = self.values.checked;
+        let axis = self.values.review_axis;
+        let reviewer = self.values.reviewer.read(cx).value().trim().is_empty();
+        let reason = self.values.reason.read(cx).value().trim().is_empty();
+        let annotation_id = annotation_id.to_string();
+        let assessment_id = assessment_id.to_string();
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(self.t("paper.numeric.confirm")))
+            .child(segmented_option("paper-numeric-trend", self.t("paper.numeric.trend_review"), trend, chrome, cx).disabled(busy).on_click(cx.listener(
+                |this, _, _, cx| {
+                    this.values.trend = !this.values.trend;
+                    cx.notify();
+                },
+            )))
+            .child(segmented_option("paper-numeric-checked", self.t("paper.numeric.checked"), checked, chrome, cx).disabled(busy).on_click(cx.listener(
+                |this, _, _, cx| {
+                    this.values.checked = !this.values.checked;
+                    cx.notify();
+                },
+            )))
+            .child(segmented_option("paper-numeric-review-axis", self.t("paper.numeric.reviewed"), axis, chrome, cx).disabled(busy).on_click(cx.listener(
+                |this, _, _, cx| {
+                    this.values.review_axis = !this.values.review_axis;
+                    cx.notify();
+                },
+            )))
+            .child(
+                action_button("paper-numeric-confirm", self.t("paper.numeric.confirm"), ActionKind::Primary, chrome, cx)
+                    .disabled(busy || !checked || reviewer || reason)
+                    .self_start()
+                    .on_click(cx.listener(move |this, _, _, cx| this.confirm_numeric(annotation_id.clone(), assessment_id.clone(), cx))),
+            )
+            .into_any_element()
+    }
+
     fn assess_numeric(&mut self, annotation_id: String, cx: &mut Context<Self>) {
         let Some(reading) = self.reading.as_ref() else { return };
         if reading.numeric_busy || self.values.busy || reading.numeric_id.as_deref() != Some(annotation_id.as_str()) {
@@ -241,6 +304,8 @@ impl PaperWorkspace {
         let ticks = self.values.ticks.read(cx).value().to_string();
         let multiplier = self.values.multiplier.read(cx).value().to_string();
         let pixel = self.values.pixel.read(cx).value().to_string();
+        let comparison = self.values.comparison.read(cx).value().to_string();
+        let comparison_text = self.values.comparison_text.read(cx).value().to_string();
         let candidate = NumericCandidate {
             metric: &metric,
             condition: &condition,
@@ -258,6 +323,8 @@ impl PaperWorkspace {
             multiplier: &multiplier,
             pixel: &pixel,
             axis_reviewed: self.values.reviewed,
+            comparison: &comparison,
+            comparison_text: &comparison_text,
         };
         let body = match numeric_assess_request(&annotation_id, &candidate) {
             Ok(body) => body,
@@ -285,33 +352,89 @@ impl PaperWorkspace {
                 let bytes = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
                 parse_numeric_snapshot(&bytes)
             }).await;
-            let _ = this.update(cx, |this, cx| {
-                if this.values.generation != request {
-                    return;
-                }
-                this.values.busy = false;
-                let Some(reading) = this.reading.as_mut() else {
-                    cx.notify();
-                    return;
-                };
-                if reading.generation != paper_generation || reading.id != paper_id || reading.numeric_id.as_deref() != Some(annotation_id.as_str()) {
-                    cx.notify();
-                    return;
-                }
-                reading.numeric_busy = false;
-                reading.numeric_extracting = false;
-                reading.numeric_freezing = false;
-                reading.numeric_reporting = false;
-                match loaded {
-                    Ok(snapshot) => {
-                        reading.numeric = Some(snapshot);
-                        reading.numeric_note = None;
-                    }
-                    Err(error) => reading.numeric_note = Some(error),
-                }
-                cx.notify();
-            });
+            let _ = this.update(cx, |this, cx| this.settle_numeric(request, paper_generation, paper_id, annotation_id, loaded, cx));
         }).detach();
+    }
+
+    fn confirm_numeric(&mut self, annotation_id: String, assessment_id: String, cx: &mut Context<Self>) {
+        if !self.values.checked {
+            return;
+        }
+        let Some(reading) = self.reading.as_ref() else { return };
+        if reading.numeric_busy || self.values.busy || reading.numeric_id.as_deref() != Some(annotation_id.as_str()) {
+            return;
+        }
+        if reading.numeric.as_ref().is_none_or(|snapshot| snapshot.assessment_id != assessment_id) {
+            return;
+        }
+        let Some(path) = numeric_path(&annotation_id) else {
+            self.note_numeric("paper.numeric.invalid", cx);
+            return;
+        };
+        let reviewer = self.values.reviewer.read(cx).value().to_string();
+        let reason = self.values.reason.read(cx).value().to_string();
+        let trend = self.values.trend;
+        let axis_reviewed = self.values.review_axis;
+        let Some(reading) = self.reading.as_mut() else { return };
+        let paper_generation = reading.generation;
+        let paper_id = reading.id.clone();
+        reading.numeric_note = None;
+        reading.numeric_busy = true;
+        reading.numeric_extracting = false;
+        reading.numeric_freezing = false;
+        reading.numeric_reporting = false;
+        reading.numeric_report = None;
+        self.values.generation = self.values.generation.wrapping_add(1);
+        let request = self.values.generation;
+        self.values.busy = true;
+        let apps = crate::native::apps();
+        let settle_id = annotation_id.clone();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let overview = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
+                let body = numeric_review_request(&overview, &annotation_id, &assessment_id, &reviewer, &reason, trend, axis_reviewed).map_err(str::to_string)?;
+                apps.app_api("paper-agent", "POST", "/api/numeric/assess", body).map_err(|error| error.to_string())?;
+                let bytes = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
+                parse_numeric_snapshot(&bytes)
+            }).await;
+            let _ = this.update(cx, |this, cx| this.settle_numeric(request, paper_generation, paper_id, settle_id, loaded, cx));
+        }).detach();
+    }
+
+    fn settle_numeric(&mut self, request: u64, paper_generation: u64, paper_id: String, annotation_id: String, loaded: Result<NumericSnapshot, String>, cx: &mut Context<Self>) {
+        if self.values.generation != request {
+            return;
+        }
+        self.values.busy = false;
+        let loaded = loaded.map_err(|error| self.numeric_failure(error));
+        let Some(reading) = self.reading.as_mut() else {
+            cx.notify();
+            return;
+        };
+        if reading.generation != paper_generation || reading.id != paper_id || reading.numeric_id.as_deref() != Some(annotation_id.as_str()) {
+            cx.notify();
+            return;
+        }
+        reading.numeric_busy = false;
+        reading.numeric_extracting = false;
+        reading.numeric_freezing = false;
+        reading.numeric_reporting = false;
+        let saved = loaded.is_ok();
+        match loaded {
+            Ok(snapshot) => {
+                reading.numeric = Some(snapshot);
+                reading.numeric_note = None;
+            }
+            Err(error) => reading.numeric_note = Some(error),
+        }
+        if saved {
+            self.values.checked = false;
+        }
+        cx.notify();
+    }
+
+    fn numeric_failure(&self, error: String) -> String {
+        if error == "paper.numeric.invalid" || error == "paper.numeric.review_pair" { self.t(&error).to_string() } else { error }
     }
 
     fn note_numeric(&mut self, key: &str, cx: &mut Context<Self>) {
