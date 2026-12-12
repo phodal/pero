@@ -148,6 +148,8 @@ mod native_connectors;
 #[cfg(all(feature = "native", target_os = "macos"))]
 mod native_computer_hotkey;
 #[cfg(all(feature = "native", target_os = "macos"))]
+mod native_computer_permissions;
+#[cfg(all(feature = "native", target_os = "macos"))]
 mod native_screen_picker;
 #[cfg(all(feature = "native", target_os = "macos"))]
 mod native_live_pick;
