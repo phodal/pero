@@ -4817,6 +4817,10 @@ fn number(value: Option<&Value>) -> u32 {
     value.and_then(Value::as_u64).and_then(|value| u32::try_from(value).ok()).unwrap_or(0)
 }
 
+pub(crate) fn recorded_execution(detail: &ProgramDetail) -> bool {
+    detail.model_requests_used.is_some()
+}
+
 fn runtime_used(value: &Value, key: &str) -> Option<u32> {
     let runtime = value.get("runtime").filter(|item| !item.is_null())?;
     runtime.as_object()?;
@@ -6171,7 +6175,10 @@ mod tests {
         assert_eq!(detail.scope, "Table 3");
         assert_eq!(detail.rounds, 1);
         assert_eq!(detail.round_limit, 3);
+        assert!(!recorded_execution(&detail));
         let spent = parse_program(json!({"id": id, "protocol": {"question": "Which conditions matter?", "limits": {"rounds": 3, "searches": 8, "candidates": 24, "reads": 24, "downloads": 6, "downloadBytes": 62914560, "modelRequests": 40, "appCalls": 80}, "noProgressLimit": 4}, "usage": {"rounds": 1, "searches": 2, "candidates": 5, "reads": 5, "downloads": 1, "downloadBytes": 1048576}, "runtime": {"modelRequestsUsed": 7, "appCallsUsed": 3}, "rounds": [{"number": 1, "question": "First pass", "newEvidence": 2}]}).to_string().as_bytes()).unwrap();
+        assert!(recorded_execution(&spent));
+        assert_eq!(spent.model_requests_used, Some(7));
         assert_eq!(spent.searches, 2);
         assert_eq!(spent.search_limit, 8);
         assert_eq!(spent.reads, 5);

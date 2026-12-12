@@ -2,7 +2,7 @@
 use gpui::{prelude::*, *};
 use pero_theme::{action_button, feedback, feedback_actions, ActionKind, Chrome, SPACE_8};
 
-use super::super::model::{plan_allowance, plan_amount, PlanCount, ProgramDetail};
+use super::super::model::{plan_allowance, plan_amount, recorded_execution, PlanCount, ProgramDetail};
 use super::PaperWorkspace;
 
 impl PaperWorkspace {
@@ -61,6 +61,56 @@ impl PaperWorkspace {
                 .when_some(body, |el, body| el.child(div().whitespace_normal().child(body)))
                 .into_any_element(),
         )
+    }
+
+    pub(super) fn retry_execution(&mut self, id: String, cx: &mut Context<Self>) {
+        self.programs.capability_error = None;
+        if self.programs.capabilities_loaded && self.programs.workspace.is_some() && self.programs.agent_ready {
+            self.refresh_run(id, cx);
+            return;
+        }
+        self.programs.capabilities_loaded = false;
+        self.programs.capabilities_loading = false;
+        self.load_agent(cx);
+    }
+
+    pub(super) fn program_execution_notice(&self, detail: &ProgramDetail, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let id = detail.id.clone();
+        let chrome = Chrome::from_app(cx);
+        if let Some(error) = self.programs.capability_error.clone() {
+            return Some(
+                feedback("paper-program-stale", self.t("paper.program.stale"), error, pero_theme::FeedbackKind::Warning, chrome)
+                    .child(feedback_actions(
+                        [action_button("paper-program-execution-retry", self.t("paper.program.retry_read"), ActionKind::Ghost, chrome, cx)
+                            .on_click(cx.listener(move |this, _, _, cx| this.retry_execution(id.clone(), cx)))
+                            .into_any_element()],
+                        chrome,
+                    ))
+                    .into_any_element(),
+            );
+        }
+        if self.programs.run_status.is_some() {
+            return None;
+        }
+        if !self.programs.capabilities_loaded {
+            return Some(div().text_color(chrome.palette.text_muted).child(self.t("paper.program.checking").to_string()).into_any_element());
+        }
+        if !self.programs.agent_ready || self.programs.workspace.is_none() {
+            return Some(div().whitespace_normal().text_color(chrome.palette.text_muted).child(self.t("paper.program.unavailable").to_string()).into_any_element());
+        }
+        if !self.programs.run_confirmed && recorded_execution(detail) {
+            return Some(
+                feedback("paper-program-unconfirmed", self.t("paper.program.unconfirmed"), "", pero_theme::FeedbackKind::Warning, chrome)
+                    .child(feedback_actions(
+                        [action_button("paper-program-confirm-retry", self.t("paper.program.retry_read"), ActionKind::Ghost, chrome, cx)
+                            .on_click(cx.listener(move |this, _, _, cx| this.retry_execution(id.clone(), cx)))
+                            .into_any_element()],
+                        chrome,
+                    ))
+                    .into_any_element(),
+            );
+        }
+        None
     }
 
     pub(super) fn program_open_error(&self, cx: &mut Context<Self>) -> Option<AnyElement> {

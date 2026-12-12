@@ -29,7 +29,9 @@ pub(super) struct ProgramDesk {
     pub workspace: Option<String>,
     pub agent_ready: bool,
     pub capabilities_loaded: bool,
-    capabilities_loading: bool,
+    pub capability_error: Option<String>,
+    pub run_confirmed: bool,
+    pub(super) capabilities_loading: bool,
     pub starting: bool,
     pub action_error: Option<String>,
     pub run_id: Option<String>,
@@ -70,6 +72,8 @@ impl ProgramDesk {
             workspace: None,
             agent_ready: false,
             capabilities_loaded: false,
+            capability_error: None,
+            run_confirmed: false,
             capabilities_loading: false,
             starting: false,
             action_error: None,
@@ -173,7 +177,7 @@ impl PaperWorkspace {
         cx.notify();
     }
 
-    fn load_agent(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn load_agent(&mut self, cx: &mut Context<Self>) {
         if self.programs.capabilities_loaded || self.programs.capabilities_loading {
             return;
         }
@@ -195,11 +199,12 @@ impl PaperWorkspace {
                         this.programs.workspace = workspace;
                         this.programs.agent_ready = ready;
                         this.programs.capabilities_loaded = true;
+                        this.programs.capability_error = None;
                         if let Some(open) = this.programs.open.clone() {
                             this.refresh_run(open.id, cx);
                         }
                     }
-                    Err(error) => this.programs.action_error = Some(error),
+                    Err(error) => this.programs.capability_error = Some(error),
                 }
                 cx.notify();
             });
@@ -260,7 +265,7 @@ impl PaperWorkspace {
         self.programs.run_status = run.map(|run| run.status);
     }
 
-    fn refresh_run(&mut self, id: String, cx: &mut Context<Self>) {
+    pub(super) fn refresh_run(&mut self, id: String, cx: &mut Context<Self>) {
         let Some(workspace) = self.programs.workspace.clone() else {
             return;
         };
@@ -283,10 +288,13 @@ impl PaperWorkspace {
                 }
                 match looked {
                     Ok(run) => {
+                        let recorded = this.programs.open.as_ref().is_some_and(super::super::model::recorded_execution);
+                        this.programs.run_confirmed = run.is_some() || !recorded;
                         this.store_run(run);
+                        this.programs.capability_error = None;
                         this.programs.action_error = None;
                     }
-                    Err(error) => this.programs.action_error = Some(error),
+                    Err(error) => this.programs.capability_error = Some(error),
                 }
                 cx.notify();
             });
@@ -427,6 +435,8 @@ impl PaperWorkspace {
         if reset_run {
             self.programs.confirming_stop = false;
             self.programs.jobs_open = None;
+            self.programs.run_confirmed = false;
+            self.programs.capability_error = None;
             self.store_run(None);
         }
         let apps = crate::native::apps();
@@ -649,6 +659,7 @@ impl PaperWorkspace {
     fn program_start(&self, detail: &ProgramDetail, cx: &mut Context<Self>) -> AnyElement {
         let expired = plan_expired(&detail.deadline, &chrono::Utc::now().to_rfc3339());
         let controls = self.programs.run_status.is_some().then(|| self.program_controls(detail, expired, cx));
+        let notice = self.program_execution_notice(detail, cx);
         let chrome = Chrome::from_app(cx);
         let status = self.programs.run_status.as_deref().map(|status| {
             match status {
@@ -669,11 +680,8 @@ impl PaperWorkspace {
             .flex_col()
             .gap(chrome.geo(SPACE_8))
             .when_some(status, |el, status| el.child(div().child(status)))
-            .when(self.programs.run_status.is_none() && !self.programs.capabilities_loaded, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.program.checking").to_string())))
-            .when(self.programs.run_status.is_none() && self.programs.capabilities_loaded && (!self.programs.agent_ready || self.programs.workspace.is_none()), |el| {
-                el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(self.t("paper.program.unavailable").to_string()))
-            })
-            .when(self.programs.run_status.is_none() && !expired && detail.stop_reason.is_empty() && self.programs.agent_ready && self.programs.workspace.is_some(), |el| {
+            .when_some(notice, |el, notice| el.child(notice))
+            .when(self.programs.run_confirmed && self.programs.run_status.is_none() && !expired && detail.stop_reason.is_empty() && self.programs.agent_ready && self.programs.workspace.is_some(), |el| {
                 el.child(
                     action_button("paper-program-start", self.t(if self.programs.starting { "paper.program.starting" } else { "paper.program.start" }), ActionKind::Primary, chrome, cx)
                         .disabled(self.programs.starting)
