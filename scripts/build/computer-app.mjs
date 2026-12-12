@@ -33,7 +33,8 @@ ${icon ? '<key>CFBundleIconFile</key><string>AppIcon.icns</string>' : ''}
   execFileSync('/usr/bin/codesign', ['--verify', '--strict', bundle]);
 }
 
-export function signNativeCode(path, identity) {
+export function signNativeCode(path, identity, entitlements) {
   const release = identity === '-' ? [] : ['--options', 'runtime', '--timestamp'];
+  if (entitlements) release.push('--entitlements', entitlements);
   execFileSync('/usr/bin/codesign', ['--force', '--sign', identity, ...release, path], { stdio: 'pipe' });
 }
