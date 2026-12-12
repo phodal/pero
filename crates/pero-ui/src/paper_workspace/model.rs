@@ -3266,6 +3266,10 @@ pub(crate) struct ProgramClaim {
     pub stance: String,
     pub quote: String,
     pub paper_id: String,
+    pub report_id: String,
+    pub passage_id: String,
+    pub source_url: String,
+    pub source_kind: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -3802,7 +3806,11 @@ fn program_rounds(value: Option<&Value>) -> Vec<ProgramRound> {
                                     let stance = if matches!(stance, "support" | "counterevidence" | "limitation") { stance } else { "" };
                                     let quote = claim.get("quote").and_then(Value::as_str).unwrap_or("").to_string();
                                     let paper_id = claim.get("paperId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
-                                    Some(ProgramClaim { text: text.to_string(), stance: stance.to_string(), quote, paper_id })
+                                    let report_id = claim.get("reportId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
+                                    let passage_id = claim.get("passageId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
+                                    let source_kind = claim.get("sourceKind").and_then(Value::as_str).filter(|kind| *kind == "html").unwrap_or("").to_string();
+                                    let source_url = if source_kind == "html" { https_url(claim.get("sourceUrl")) } else { String::new() };
+                                    Some(ProgramClaim { text: text.to_string(), stance: stance.to_string(), quote, paper_id, report_id, passage_id, source_url, source_kind })
                                 })
                                 .collect()
                         })
@@ -4829,7 +4837,19 @@ mod tests {
         assert_eq!(cited.committed[0].claims[0].paper_id, "");
         let sourced = parse_program(json!({"id": id, "protocol": {"question": "Which conditions matter?"}, "rounds": [{"number": 1, "claims": [{"text": "Cited", "paperId": id}, {"text": "Loose", "paperId": "short"}]}]}).to_string().as_bytes()).unwrap();
         assert_eq!(sourced.committed[0].claims[0].paper_id, id);
+        assert_eq!(sourced.committed[0].claims[0].report_id, "");
         assert_eq!(sourced.committed[0].claims[1].paper_id, "");
+        let located = parse_program(json!({"id": id, "protocol": {"question": "Which conditions matter?"}, "rounds": [{"number": 1, "claims": [
+            {"text": "Cited", "paperId": id, "reportId": id, "passageId": id, "quote": "Table 3"},
+            {"text": "Page", "paperId": id, "reportId": id, "sourceKind": "html", "sourceUrl": "https://example.invalid/paper"},
+            {"text": "Loose", "paperId": id, "sourceKind": "html", "sourceUrl": "http://example.invalid/paper"}
+        ]}]}).to_string().as_bytes()).unwrap();
+        assert_eq!(located.committed[0].claims[0].report_id, id);
+        assert_eq!(located.committed[0].claims[0].passage_id, id);
+        assert_eq!(located.committed[0].claims[1].source_kind, "html");
+        assert_eq!(located.committed[0].claims[1].source_url, "https://example.invalid/paper");
+        assert!(located.committed[0].claims[2].source_url.is_empty());
+        assert_eq!(located.committed[0].claims[2].source_kind, "html");
         let screened = parse_program(json!({"id": id, "protocol": {"question": "Which conditions matter?"}, "candidates": [{"title": "Observed paper", "decision": "include", "reason": "Matches Table 3", "blocker": ""}, {"title": "", "decision": "exclude"}, {"title": "Unscreened", "decision": "maybe"}]}).to_string().as_bytes()).unwrap();
         assert_eq!(screened.candidates.len(), 2);
         assert_eq!(screened.candidates[0].decision, "include");

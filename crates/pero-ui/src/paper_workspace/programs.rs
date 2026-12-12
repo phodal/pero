@@ -33,6 +33,8 @@ pub(super) struct ProgramDesk {
     pub run_status: Option<String>,
     pub list_next: Option<u32>,
     pub confirming_stop: bool,
+    pub opening_claim: bool,
+    pub claim_ticket: u64,
     question: Entity<TextareaState>,
     scope: Entity<TextareaState>,
     inclusion: Entity<TextareaState>,
@@ -68,6 +70,8 @@ impl ProgramDesk {
             run_status: None,
             list_next: None,
             confirming_stop: false,
+            opening_claim: false,
+            claim_ticket: 0,
             question: cx.new(|cx| TextareaState::new(window, cx)),
             scope: cx.new(|cx| TextareaState::new(window, cx)),
             inclusion: cx.new(|cx| TextareaState::new(window, cx)),
@@ -404,6 +408,8 @@ impl PaperWorkspace {
         let Some(body) = program_read_request(&id, round_offset, candidate_offset) else {
             return;
         };
+        self.programs.claim_ticket = self.programs.claim_ticket.wrapping_add(1);
+        self.programs.opening_claim = false;
         self.programs.open_generation += 1;
         let generation = self.programs.open_generation;
         self.programs.open_error = None;
@@ -864,57 +870,55 @@ impl PaperWorkspace {
     }
 
     fn program_rounds(&self, detail: &ProgramDetail, cx: &mut Context<Self>) -> AnyElement {
+        let rounds = detail.committed.iter().enumerate().map(|(index, round)| {
+            let sources = round.claims.iter().enumerate().filter_map(|(claim_index, claim)| self.program_claim_button(index, claim_index, claim, cx)).collect::<Vec<_>>();
+            (round.number, self.program_round_text(round), sources)
+        }).collect::<Vec<_>>();
         let chrome = Chrome::from_app(cx);
         div()
             .flex()
             .flex_col()
             .gap(chrome.geo(SPACE_12))
-            .children(detail.committed.iter().enumerate().map(|(index, round)| {
-                let mut body = round.question.clone();
-                for claim in &round.claims {
-                    if !body.is_empty() {
-                        body.push_str("\n\n");
-                    }
-                    if !claim.stance.is_empty() {
-                        let stance = self.t(match claim.stance.as_str() {
-                            "support" => "paper.program.stance.support",
-                            "counterevidence" => "paper.program.stance.counterevidence",
-                            _ => "paper.program.stance.limitation",
-                        });
-                        body.push_str(stance);
-                        body.push('\n');
-                    }
-                    body.push_str(&claim.text);
-                    if !claim.quote.is_empty() {
-                        body.push_str("\n");
-                        body.push_str(&claim.quote);
-                    }
-                }
-                if !round.gaps.is_empty() {
-                    if !body.is_empty() {
-                        body.push_str("\n\n");
-                    }
-                    body.push_str(&round.gaps.join("\n"));
-                }
-                if !round.next_action.is_empty() {
-                    if !body.is_empty() {
-                        body.push_str("\n\n");
-                    }
-                    body.push_str(&format!("{}: {}", self.t("paper.program.next"), round.next_action));
-                }
-                let sources = round.claims.iter().enumerate().filter_map(|(claim_index, claim)| {
-                    if claim.paper_id.is_empty() {
-                        return None;
-                    }
-                    let paper = claim.paper_id.clone();
-                    Some(
-                        action_button(format!("paper-program-source-{index}-{claim_index}"), self.t("paper.program.source"), ActionKind::Ghost, chrome, cx)
-                            .on_click(cx.listener(move |this, _, _, cx| this.open_saved_paper(paper.clone(), cx))),
-                    )
-                });
-                div().flex().flex_col().gap(chrome.geo(SPACE_8)).child(self.program_block(&format!("{} {}", self.t("paper.program.round"), round.number), body, chrome)).children(sources).into_any_element()
+            .children(rounds.into_iter().map(|(number, body, sources)| {
+                div().flex().flex_col().gap(chrome.geo(SPACE_8)).child(self.program_block(&format!("{} {}", self.t("paper.program.round"), number), body, chrome)).children(sources).into_any_element()
             }))
             .into_any_element()
+    }
+
+    fn program_round_text(&self, round: &super::super::model::ProgramRound) -> String {
+        let mut body = round.question.clone();
+        for claim in &round.claims {
+            if !body.is_empty() {
+                body.push_str("\n\n");
+            }
+            if !claim.stance.is_empty() {
+                let stance = self.t(match claim.stance.as_str() {
+                    "support" => "paper.program.stance.support",
+                    "counterevidence" => "paper.program.stance.counterevidence",
+                    _ => "paper.program.stance.limitation",
+                });
+                body.push_str(stance);
+                body.push('\n');
+            }
+            body.push_str(&claim.text);
+            if !claim.quote.is_empty() {
+                body.push_str("\n");
+                body.push_str(&claim.quote);
+            }
+        }
+        if !round.gaps.is_empty() {
+            if !body.is_empty() {
+                body.push_str("\n\n");
+            }
+            body.push_str(&round.gaps.join("\n"));
+        }
+        if !round.next_action.is_empty() {
+            if !body.is_empty() {
+                body.push_str("\n\n");
+            }
+            body.push_str(&format!("{}: {}", self.t("paper.program.next"), round.next_action));
+        }
+        body
     }
 
     fn program_seed_rows(&self, detail: &ProgramDetail, cx: &mut Context<Self>) -> Option<AnyElement> {
