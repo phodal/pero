@@ -76,6 +76,13 @@ impl PaperWorkspace {
         )
     }
 
+    pub(super) fn reload_programs(&mut self, cx: &mut Context<Self>) {
+        self.programs.capabilities_loaded = false;
+        self.programs.capabilities_loading = false;
+        self.programs.capability_error = None;
+        self.load_programs(cx);
+    }
+
     pub(super) fn retry_execution(&mut self, id: String, cx: &mut Context<Self>) {
         self.programs.capability_error = None;
         if self.programs.capabilities_loaded && self.programs.workspace.is_some() && self.programs.agent_ready {
@@ -109,7 +116,16 @@ impl PaperWorkspace {
             return Some(div().text_color(chrome.palette.text_muted).child(self.t("paper.program.checking").to_string()).into_any_element());
         }
         if !self.programs.agent_ready || self.programs.workspace.is_none() {
-            return Some(div().whitespace_normal().text_color(chrome.palette.text_muted).child(self.t("paper.program.unavailable").to_string()).into_any_element());
+            return Some(
+                feedback("paper-program-unavailable", self.t("paper.program.unavailable"), "", pero_theme::FeedbackKind::Info, chrome)
+                    .child(feedback_actions(
+                        [action_button("paper-program-unavailable-retry", self.t("paper.program.retry_read"), ActionKind::Ghost, chrome, cx)
+                            .on_click(cx.listener(move |this, _, _, cx| this.retry_execution(id.clone(), cx)))
+                            .into_any_element()],
+                        chrome,
+                    ))
+                    .into_any_element(),
+            );
         }
         if !self.programs.run_confirmed && recorded_execution(detail) {
             return Some(

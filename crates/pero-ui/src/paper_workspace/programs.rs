@@ -501,6 +501,12 @@ impl PaperWorkspace {
                         cx.notify();
                     })),
             )
+            .child(
+                action_button("paper-program-refresh", self.t("paper.program.refresh"), ActionKind::Ghost, chrome, cx)
+                    .self_start()
+                    .disabled(self.programs.loading || self.programs.starting || self.programs.saving)
+                    .on_click(cx.listener(|this, _, _, cx| this.reload_programs(cx))),
+            )
             .when(self.programs.loading && self.programs.items.is_empty(), |el| {
                 el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.program.loading")))
             })
