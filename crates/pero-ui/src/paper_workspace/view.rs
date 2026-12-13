@@ -69,7 +69,7 @@ enum RecordKind { Keep, Report, Study }
 use super::model::{
     content_kind_key, cycle_status, library_refresh_notice, library_retained, open_paper, paper_api_path,
     fetched_year, open_link, paper_rows, parse_library, parse_paper, parse_search, program_seed, search_retained, shelf_count, shelf_counts, source_name, status_key, status_of, PaperLink,
-    ContentKind, LibrarySnapshot, NamedRecord, PaperRecord, PaperSort, PassageHit, ReportLocate,
+    ContentKind, LibrarySnapshot, NamedRecord, PaperRecord, PaperSort, PassageHit,
     SavedSearch, Shelf, ShelfFilter, ShelfStatus, SourceName, WorkspaceTab,
 };
 use gpui_kit::{
@@ -530,7 +530,7 @@ impl Render for PaperWorkspace {
                 this.start_pdf_import(path, cx);
             }))
             .when_some(self.import_status(cx), |el, status| el.child(status))
-            .when(self.shelf_unsaved, |el| el.child(div().px(chrome.geo(SPACE_16)).text_color(chrome.palette.error).child(self.t("paper.shelf.unsaved"))))
+            .when(self.shelf_unsaved, |el| { let chrome = Chrome::from_app(cx); el.child(div().px(chrome.geo(SPACE_16)).text_color(chrome.palette.error).child(self.t("paper.shelf.unsaved"))) })
             .when(!reading, |el| el.child(self.tabs(window, cx)))
             .when_some(library_error, |el, error| el.child(self.load_error(error, cx))).when_some(self.pin_error.clone(), |el, error| { let chrome = Chrome::from_app(cx); el.child(div().px(chrome.geo(SPACE_16)).whitespace_normal().text_color(chrome.palette.error).child(error)) }).when_some(library_refresh_notice(self.loading, self.library_loaded), |el, key| { let chrome = Chrome::from_app(cx); el.child(div().px(chrome.geo(SPACE_16)).text_color(chrome.palette.text_muted).child(self.t(key))) })
             .child(self.body(wide, f32::from(window.viewport_size().width) >= 760., cx)).child(self.figure_panel(cx))
