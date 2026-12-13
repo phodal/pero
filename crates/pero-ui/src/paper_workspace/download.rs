@@ -18,13 +18,12 @@ pub(super) struct FileDesk {
     warnings: Vec<String>,
     error: Option<String>,
     pub(super) busy: bool,
-    cancel_draft: Option<String>,
-    cancel_job: Option<(&'static str, String, String)>,
+    stopping: bool,
 }
 
 impl FileDesk {
     pub(super) fn idle() -> Self {
-        Self { paper_id: String::new(), tex: false, generation: 0, stage: "", saved: String::new(), tex_path: String::new(), warnings: Vec::new(), error: None, busy: false, cancel_draft: None, cancel_job: None }
+        Self { paper_id: String::new(), tex: false, generation: 0, stage: "", saved: String::new(), tex_path: String::new(), warnings: Vec::new(), error: None, busy: false, stopping: false }
     }
 }
 
@@ -46,8 +45,7 @@ impl PaperWorkspace {
         self.files.warnings.clear();
         self.files.error = None;
         self.files.busy = true;
-        self.files.cancel_draft = None;
-        self.files.cancel_job = None;
+        self.files.stopping = false;
         cx.spawn(async move |this, cx| {
             let outcome = save_files(path, tex, generation, &this, cx).await;
             let _ = this.update(cx, |this, cx| {
@@ -55,8 +53,7 @@ impl PaperWorkspace {
                     return;
                 }
                 this.files.busy = false;
-                this.files.cancel_draft = None;
-                this.files.cancel_job = None;
+                this.files.stopping = false;
                 let failed = outcome.is_err();
                 let reading_id = this.reading.as_ref().map(|reading| reading.id.clone());
                 let finished = this.files.paper_id.clone();
@@ -69,6 +66,13 @@ impl PaperWorkspace {
                             this.refresh_acquired_notes(&finished, cx);
                         }
                         this.refresh(cx);
+                    }
+                    Err(error) if error == "cancelled" => {
+                        this.files.stage = "";
+                        if !this.files.saved.is_empty() {
+                            this.refresh_acquired_notes(&finished, cx);
+                            this.refresh(cx);
+                        }
                     }
                     Err(error) => {
                         this.files.error = Some(match error.as_str() {
@@ -96,30 +100,14 @@ impl PaperWorkspace {
     }
 
     pub(super) fn stop_files(&mut self, cx: &mut Context<Self>) {
-        if !self.files.busy {
+        if !self.files.busy || self.files.stopping {
             return;
         }
-        self.files.generation += 1;
-        self.files.busy = false;
-        self.files.stage = "";
+        // The owner waits for the in-flight response and cancels its exact job;
+        // keep Retry disabled until that owner has reconciled the Stop.
+        self.files.stopping = true;
+        self.files.stage = "paper.files.stopping";
         self.queued_ask = false;
-        let draft = self.files.cancel_draft.take();
-        let job = self.files.cancel_job.take();
-        let apps = crate::native::apps();
-        cx.spawn(async move |_, cx| {
-            if let Some(id) = draft {
-                if let Some(body) = research_draft_request(&id, true) {
-                    let apps = apps.clone();
-                    let _ = cx.background_executor().spawn(async move { apps.app_api("paper-agent", "POST", "/api/research/inspect", body) }).await;
-                }
-            }
-            if let Some((path, bundle, resource)) = job {
-                if let Some(body) = acquire_body("cancel", &bundle, &resource) {
-                    let _ = cx.background_executor().spawn(async move { apps.app_api("paper-agent", "POST", path, body) }).await;
-                }
-            }
-        })
-        .detach();
         cx.notify();
     }
 
@@ -162,7 +150,7 @@ impl PaperWorkspace {
             })
             .when(active && busy, |el| {
                 el.child(div().text_color(chrome.palette.text_muted).child(self.t(self.files.stage))).child(
-                    action_button("paper-files-cancel", self.t("paper.files.cancel"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.stop_files(cx))),
+                    action_button("paper-files-cancel", self.t("paper.files.cancel"), ActionKind::Ghost, chrome, cx).disabled(self.files.stopping).on_click(cx.listener(|this, _, _, cx| this.stop_files(cx))),
                 )
             })
             .when(active && self.files.error.is_some(), |el| {
@@ -192,6 +180,7 @@ impl PaperWorkspace {
         if self.highlight_busy { return; }
         let Some(reading) = self.reading.as_ref() else { return };
         if reading.tex_preview { return; }
+        let read = reading.generation;
         let Some(document_id) = reading.pdf.as_ref().map(|pdf| pdf.id.clone()) else { return };
         let Some(path) = pdf_file_path(&document_id) else { return };
         self.highlight_busy = true;
@@ -205,8 +194,12 @@ impl PaperWorkspace {
             }).await;
             let _ = this.update(cx, |this, cx| {
                 this.highlight_busy = false;
+                if !this.reading.as_ref().is_some_and(|reading| reading.generation == read) {
+                    cx.notify();
+                    return;
+                }
                 match loaded {
-                    Ok(bytes) => this.write_original_pdf(bytes, cx),
+                    Ok(bytes) => this.write_original_pdf(bytes, read, cx),
                     Err(error) => {
                         let key = error == "paper.pdf.file_invalid";
                         this.highlight_note = Some(if key { this.t("paper.pdf.file_invalid").to_string() } else { error });
@@ -217,7 +210,7 @@ impl PaperWorkspace {
         }).detach();
     }
 
-    fn write_original_pdf(&mut self, bytes: Vec<u8>, cx: &mut Context<Self>) {
+    fn write_original_pdf(&mut self, bytes: Vec<u8>, read: u64, cx: &mut Context<Self>) {
         let directory = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir);
         let picker = cx.prompt_for_new_path(&directory, Some("paper.pdf"));
         cx.spawn(async move |this, cx| {
@@ -227,6 +220,7 @@ impl PaperWorkspace {
                 std::fs::write(&path, bytes).map(|_| path.file_name().and_then(|name| name.to_str()).unwrap_or("paper.pdf").to_string()).map_err(|error| error.to_string())
             }).await;
             let _ = this.update(cx, |this, cx| {
+                if !this.reading.as_ref().is_some_and(|reading| reading.generation == read) { return; }
                 this.highlight_note = Some(match written {
                     Ok(name) => this.t("paper.pdf.downloaded").replace("{name}", &name),
                     Err(error) => error,
@@ -346,24 +340,29 @@ impl PaperWorkspace {
 async fn save_files(path: String, tex: bool, generation: u64, this: &WeakEntity<PaperWorkspace>, cx: &mut AsyncApp) -> Result<SavedCopy, String> {
     let mut review = post_review(cx, &path, files_prepare_body(None).ok_or_else(|| "Invalid files".to_string())?).await?;
     let mut polls = 0;
-    while review.status == "inspecting" {
+    loop {
+        if let Err(stopped) = still(this, cx, generation) {
+            if review.status == "inspecting" {
+                if let Some(body) = research_draft_request(&review.draft_id, true) {
+                    post(cx, "/api/research/inspect", body).await?;
+                }
+            }
+            return Err(stopped);
+        }
+        if review.status != "inspecting" {
+            break;
+        }
         if review.draft_id.is_empty() || polls == poll_limit() {
             return Err(if review.error.is_empty() { "still".to_string() } else { review.error });
         }
-        note_cancel(this, cx, generation, Some(review.draft_id.clone()), None).await?;
         polls += 1;
         cx.background_executor().timer(Duration::from_millis(700)).await;
-        still(this, cx, generation).await?;
-        let body = files_prepare_body(Some(&review.draft_id)).ok_or_else(|| "Invalid files".to_string())?;
-        review = post_review(cx, &path, body).await?;
-    }
-    still(this, cx, generation).await?;
-    this.update(cx, |this, _| {
-        if this.files.generation == generation {
-            this.files.cancel_draft = None;
+        // Keep the current draft available for cancellation after the wait.
+        if still(this, cx, generation).is_ok() {
+            let body = files_prepare_body(Some(&review.draft_id)).ok_or_else(|| "Invalid files".to_string())?;
+            review = post_review(cx, &path, body).await?;
         }
-    })
-    .map_err(|_| "cancelled".to_string())?;
+    }
     if review.status != "ready" || !review.pdf_available {
         return Err(if review.error.is_empty() { "pdf".to_string() } else { review.error });
     }
@@ -372,16 +371,19 @@ async fn save_files(path: String, tex: bool, generation: u64, this: &WeakEntity<
     }
     let confirm = files_confirm_body(&review.draft_id, &review.review_id, tex).ok_or_else(|| "Invalid files".to_string())?;
     let choice = post_choice(cx, &path, confirm).await?;
-    let mut warnings = Vec::new();
     if !choice.pdf_resource.is_empty() && !choice.bundle_id.is_empty() {
         set_stage(this, cx, generation, "paper.files.pdf_stage").await?;
         let job = acquire(cx, this, generation, "/api/research/pdf", &choice.bundle_id, &choice.pdf_resource, "completed").await?;
-        warnings = job.warnings;
+        this.update(cx, |this, cx| {
+            this.files.warnings = job.warnings;
+            cx.notify();
+        }).map_err(|_| "cancelled".to_string())?;
     }
     set_stage(this, cx, generation, "paper.files.saving").await?;
     let mut saved = post_copy(cx, &path, files_export_body(&choice.document_id, &choice.bundle_id, &choice.pdf_resource, None).ok_or_else(|| "Invalid files".to_string())?).await?;
     remember_copy(this, cx, generation, &saved).await?;
     if tex {
+        still(this, cx, generation)?;
         if !choice.source_resource.is_empty() && !choice.bundle_id.is_empty() {
             set_stage(this, cx, generation, "paper.files.tex_stage").await?;
             let _ = acquire(cx, this, generation, "/api/research/source", &choice.bundle_id, &choice.source_resource, "source_available").await?;
@@ -394,12 +396,6 @@ async fn save_files(path: String, tex: bool, generation: u64, this: &WeakEntity<
             return Err(if saved.tex_note.is_empty() { "tex".to_string() } else { saved.tex_note });
         }
     }
-    this.update(cx, |this, _| {
-        if this.files.generation == generation {
-            this.files.warnings = warnings;
-        }
-    })
-    .map_err(|_| "cancelled".to_string())?;
     Ok(saved)
 }
 
@@ -407,36 +403,43 @@ async fn acquire(cx: &mut AsyncApp, this: &WeakEntity<PaperWorkspace>, generatio
     if bundle.is_empty() || resource.is_empty() {
         return Err("Invalid files".to_string());
     }
-    note_cancel(this, cx, generation, None, Some((path, bundle.to_string(), resource.to_string()))).await?;
-    let mut job = post_job(cx, path, acquire_body("status", bundle, resource).ok_or_else(|| "Invalid files".to_string())?).await?;
-    if job.status != "running" && !(job.status == success && job.local) {
-        job = post_job(cx, path, acquire_body("start", bundle, resource).ok_or_else(|| "Invalid files".to_string())?).await?;
-    }
+    still(this, cx, generation)?;
+    let job_request = |operation| acquire_body(operation, bundle, resource).ok_or_else(|| "Invalid files".to_string());
+    let mut job = post_job(cx, path, job_request("status")?).await?;
+    let mut may_start = true;
     let mut polls = 0;
-    while job.status == "running" {
+    loop {
+        if let Err(stopped) = still(this, cx, generation) {
+            if job.status == "running" {
+                post_job(cx, path, job_request("cancel")?).await?;
+            }
+            return Err(stopped);
+        }
+        if may_start && job.status != "running" && !(job.status == success && job.local) {
+            may_start = false;
+            job = post_job(cx, path, job_request("start")?).await?;
+            continue;
+        }
+        may_start = false;
+        if job.status != "running" {
+            break;
+        }
         if polls == poll_limit() {
             return Err(if job.error.is_empty() { "still".to_string() } else { job.error });
         }
-        note_cancel(this, cx, generation, None, Some((path, bundle.to_string(), resource.to_string()))).await?;
         polls += 1;
         cx.background_executor().timer(Duration::from_millis(700)).await;
-        still(this, cx, generation).await?;
-        job = post_job(cx, path, acquire_body("status", bundle, resource).ok_or_else(|| "Invalid files".to_string())?).await?;
+        if still(this, cx, generation).is_ok() {
+            job = post_job(cx, path, job_request("status")?).await?;
+        }
     }
     if job.status != success || !job.local {
         return Err(if job.error.is_empty() { if success == "source_available" { "tex" } else { "pdf" }.to_string() } else { job.error });
     }
-    this.update(cx, |this, _| {
-        if this.files.generation == generation {
-            this.files.cancel_job = None;
-        }
-    })
-    .map_err(|_| "cancelled".to_string())?;
     Ok(job)
 }
 
 async fn remember_copy(this: &WeakEntity<PaperWorkspace>, cx: &mut AsyncApp, generation: u64, saved: &SavedCopy) -> Result<(), String> {
-    still(this, cx, generation).await?;
     let pdf = saved.pdf.clone();
     this.update(cx, |this, _| {
         if this.files.generation == generation {
@@ -447,34 +450,13 @@ async fn remember_copy(this: &WeakEntity<PaperWorkspace>, cx: &mut AsyncApp, gen
     Ok(())
 }
 
-async fn still(this: &WeakEntity<PaperWorkspace>, cx: &mut AsyncApp, generation: u64) -> Result<(), String> {
-    let current = this.update(cx, |this, _| this.files.generation).map_err(|_| "cancelled".to_string())?;
-    if current == generation {
-        Ok(())
-    } else {
-        Err("cancelled".to_string())
-    }
-}
-
-async fn note_cancel(this: &WeakEntity<PaperWorkspace>, cx: &mut AsyncApp, generation: u64, draft: Option<String>, job: Option<(&'static str, String, String)>) -> Result<(), String> {
-    still(this, cx, generation).await?;
-    this.update(cx, |this, _| {
-        if this.files.generation != generation {
-            return;
-        }
-        if draft.is_some() {
-            this.files.cancel_draft = draft;
-        }
-        if job.is_some() {
-            this.files.cancel_job = job;
-        }
-    })
-    .map_err(|_| "cancelled".to_string())?;
-    Ok(())
+fn still(this: &WeakEntity<PaperWorkspace>, cx: &mut AsyncApp, generation: u64) -> Result<(), String> {
+    let running = this.update(cx, |this, _| this.files.generation == generation && !this.files.stopping).map_err(|_| "cancelled".to_string())?;
+    running.then_some(()).ok_or_else(|| "cancelled".to_string())
 }
 
 async fn set_stage(this: &WeakEntity<PaperWorkspace>, cx: &mut AsyncApp, generation: u64, stage: &'static str) -> Result<(), String> {
-    still(this, cx, generation).await?;
+    still(this, cx, generation)?;
     this.update(cx, |this, cx| {
         if this.files.generation == generation {
             this.files.stage = stage;

@@ -1525,6 +1525,7 @@
   "paper.files.saving": "Saving…",
   "paper.files.done": "Downloaded",
   "paper.files.cancel": "Cancel download",
+  "paper.files.stopping": "Stopping download…",
   "paper.files.unavailable": "PDF unavailable",
   "paper.files.tex_unavailable": "TeX unavailable",
   "paper.files.waiting": "The download is still running.",

@@ -436,11 +436,7 @@ impl PaperWorkspace {
         let failed_id = id.clone();
         let failed_question = self.programs.items.iter().find(|item| item.id == id).map(|item| item.question.clone()).unwrap_or_default();
         if reset_run {
-            self.programs.confirming_stop = false;
-            self.programs.jobs_open = None;
-            self.programs.run_confirmed = false;
-            self.programs.capability_error = None; self.programs.read_error = None;
-            self.store_run(None);
+            self.reset_program_run();
         }
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
@@ -474,6 +470,17 @@ impl PaperWorkspace {
         })
         .detach();
         cx.notify();
+    }
+
+    fn reset_program_run(&mut self) {
+        self.programs.watch = self.programs.watch.wrapping_add(1);
+        self.programs.confirming_stop = false;
+        self.programs.jobs_open = None;
+        self.programs.run_confirmed = false;
+        self.programs.capability_error = None;
+        self.programs.read_error = None;
+        self.programs.action_error = None;
+        self.store_run(None);
     }
 
     pub(super) fn keep_program(&mut self, detail: ProgramDetail) {
@@ -658,7 +665,17 @@ impl PaperWorkspace {
                 this.programs.saving = false;
                 match loaded {
                     Ok(detail) => {
-                        this.programs.open = Some(detail);
+                        this.programs.open_generation = this.programs.open_generation.wrapping_add(1);
+                        this.programs.reading_ticket = this.programs.reading_ticket.wrapping_add(1);
+                        this.programs.claim_ticket = this.programs.claim_ticket.wrapping_add(1);
+                        this.programs.reading = false;
+                        this.programs.opening_claim = false;
+                        this.programs.open_error = None;
+                        this.programs.failed_open = None;
+                        this.reset_program_run();
+                        let id = detail.id.clone();
+                        this.keep_program(detail);
+                        this.refresh_run(id, cx);
                         this.programs.draft = false; this.programs.budget_open = false;
                         this.programs.request_id.clear();
                         this.programs.seeds.clear();

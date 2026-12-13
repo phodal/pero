@@ -1525,6 +1525,7 @@
   "paper.files.saving": "正在保存…",
   "paper.files.done": "下载完成",
   "paper.files.cancel": "取消下载",
+  "paper.files.stopping": "正在停止下载…",
   "paper.files.unavailable": "无法下载 PDF",
   "paper.files.tex_unavailable": "无法下载 TeX",
   "paper.files.waiting": "下载仍在进行。",
