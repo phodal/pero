@@ -665,6 +665,10 @@ impl PaperWorkspace {
     }
 
     pub(super) fn open_cited_paper(&mut self, id: String, quote: String, intent_id: String, passage_id: String, cx: &mut Context<Self>) {
+        if !passage_id.is_empty() {
+            self.open_frozen_citation(id, quote, intent_id, passage_id, cx);
+            return;
+        }
         let record = self.record.clone();
         self.open_saved_paper(id.clone(), cx);
         self.record = record;

@@ -163,7 +163,7 @@ fn report_matrix_cell(value: &Value, columns: &[ReportColumn]) -> Option<ReportM
     let mut quotes = Vec::new();
     let mut passage_ids = Vec::new();
     for item in value.get("evidence").and_then(Value::as_array).into_iter().flatten().take(8) {
-        let Some(quote) = item.get("quote").and_then(Value::as_str).map(str::trim).filter(|quote| !quote.is_empty()).map(|quote| quote.chars().take(4000).collect::<String>()) else { continue };
+        let Some(quote) = item.get("quote").and_then(Value::as_str).filter(|quote| !quote.trim().is_empty()).map(|quote| quote.chars().take(4000).collect::<String>()) else { continue };
         passage_ids.push(item.get("passageId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string());
         quotes.push(quote);
     }

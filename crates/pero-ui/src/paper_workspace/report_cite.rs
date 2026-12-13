@@ -173,12 +173,13 @@ impl PaperWorkspace {
         cx.spawn(async move |this, cx| {
             let loaded = cx.background_executor().spawn(async move {
                 let report_bytes = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
+                if intent_identity(&report_bytes).as_deref() != Some(report.as_str()) { return Err(unavailable.clone()); }
                 let Some(intent) = report_intent_id(&report_bytes) else { return Err(unavailable.clone()); };
                 let Some(intent_path) = intent_path(&intent) else { return Err(unavailable.clone()); };
                 let intent_bytes = apps.app_api("paper-agent", "GET", &intent_path, Vec::new()).map_err(|error| error.to_string())?;
-                let Some(intent_id) = intent_identity(&intent_bytes) else { return Err(unavailable.clone()); };
+                if intent_identity(&intent_bytes).as_deref() != Some(intent.as_str()) { return Err(unavailable.clone()); }
                 match lookup_report_citation(&report_bytes, &locate) {
-                    CitationLookup::Found(citation) => Ok((citation, intent_id)),
+                    CitationLookup::Found(citation) => Ok((citation, intent)),
                     CitationLookup::Ambiguous => Err(ambiguous),
                     CitationLookup::Unavailable => Err(unavailable),
                 }

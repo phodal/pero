@@ -1,8 +1,7 @@
 use super::*;
 
 pub(crate) fn evidence_request(intent_id: &str, paper_id: &str, quote: &str, passage_id: &str) -> Option<Vec<u8>> {
-    let quote = quote.trim();
-    if !is_identity(intent_id) || !is_identity(paper_id) || quote.is_empty() || quote.chars().count() > 4000 || (!passage_id.is_empty() && !is_identity(passage_id)) {
+    if !is_identity(intent_id) || !is_identity(paper_id) || quote.trim().is_empty() || quote.chars().count() > 4000 || (!passage_id.is_empty() && !is_identity(passage_id)) {
         return None;
     }
     let mut body = serde_json::json!({ "intentId": intent_id, "paperId": paper_id, "quote": quote });
@@ -73,6 +72,25 @@ pub(crate) fn parse_evidence_place(bytes: &[u8]) -> Option<EvidenceLocated> {
         focus.rects = evidence_rects(pdf);
     }
     Some(EvidenceLocated { place: EvidencePlace::One(focus), context })
+}
+
+/// A passage locator is exact only when the frozen source, quotation and
+/// original PDF identities all match. A page-text-match is not a substitute.
+pub(crate) fn frozen_evidence(bytes: &[u8], paper_id: &str, quote: &str) -> Option<(PinnedPage, EvidenceLocated)> {
+    let value: Value = serde_json::from_slice(bytes).ok()?;
+    if value.get("paperId").and_then(Value::as_str) != Some(paper_id) || value.get("quote").and_then(Value::as_str) != Some(quote) {
+        return None;
+    }
+    let pdf = value.get("pdf")?;
+    let document_id = pdf.get("documentId").and_then(Value::as_str).filter(|id| is_research_id(id))?;
+    let digest = pdf.get("fileDigest").and_then(Value::as_str).filter(|id| is_research_id(id))?;
+    let located = parse_evidence_place(bytes)?;
+    let page = match (&located.place, pdf.get("verification").and_then(Value::as_str)) {
+        (EvidencePlace::One(focus), Some("pdf-text-match")) if evidence_match(focus) => focus.page,
+        (EvidencePlace::Choices(choices), Some("ambiguous")) if choices.places.iter().all(evidence_match) => choices.places.first()?.page,
+        _ => return None,
+    };
+    Some((PinnedPage { paper_id: paper_id.to_string(), document_id: document_id.to_string(), digest: digest.to_string(), page }, located))
 }
 
 pub(crate) fn evidence_match(focus: &QuoteFocus) -> bool {

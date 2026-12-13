@@ -58,6 +58,22 @@ fn saved_report_keeps_sections_and_exact_quotes() {
     assert_eq!(report.experiments[0].files[0].path, "check.py");
     assert!(evidence_request(&id, &id, "Exact sentence", &id).is_some());
     assert!(evidence_request(&id, &id, "  ", "").is_none());
+    let raw = "  Exact source\n";
+    let body: serde_json::Value = serde_json::from_slice(&evidence_request(&id, &id, raw, &id).unwrap()).unwrap();
+    assert_eq!(body["quote"], raw);
+    let digest = "cd".repeat(32);
+    let mut response = json!({"paperId": id, "quote": raw, "pdf": {
+        "documentId": id, "fileDigest": digest, "verification": "pdf-text-match", "pages": [3],
+        "anchor": {"page": 3, "start": 2, "end": 17}}});
+    let (pin, _) = frozen_evidence(response.to_string().as_bytes(), &id, raw).unwrap();
+    assert_eq!((pin.document_id, pin.digest, pin.page), (id.clone(), digest.clone(), 3));
+    assert!(frozen_evidence(response.to_string().as_bytes(), &id, raw.trim()).is_none());
+    assert!(frozen_evidence(response.to_string().as_bytes(), &digest, raw).is_none());
+    response["pdf"]["verification"] = json!("page-text-match");
+    assert!(frozen_evidence(response.to_string().as_bytes(), &id, raw).is_none());
+    response["pdf"]["verification"] = json!("pdf-text-match");
+    response["pdf"]["fileDigest"] = serde_json::Value::Null;
+    assert!(frozen_evidence(response.to_string().as_bytes(), &id, raw).is_none());
     let located = parse_evidence_place(json!({"quote": "Exact line", "heading": "Page 3", "before": "See ", "after": " here", "pdf": {"pages": [3], "rects": [{"x": 2.0, "y": 0.0, "width": 0.1, "height": 0.1}], "anchor": {"page": 3, "start": 4, "end": 14, "rects": [{"x": 0.25, "y": 0.5, "width": 0.25, "height": 0.125}]}}}).to_string().as_bytes()).unwrap();
     assert!(matches!(located.place, EvidencePlace::One(focus) if (focus.page, focus.start, focus.end) == (3, 4, 14) && focus.rects == vec![PdfRegion { x: 0.25, y: 0.5, width: 0.25, height: 0.125 }]));
     assert_eq!(located.context.quote, "Exact line");

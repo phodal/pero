@@ -82,7 +82,7 @@ impl PaperWorkspace {
             let _ = this.update(cx, |this, cx| {
                 if this.read_generation != read || this.focus_generation != focus { return; }
                 match loaded {
-                    Ok(pin) => { this.pin_open = Some((pin.document_id, pin.page)); this.open_saved_paper(pin.paper_id, cx); }
+                    Ok(pin) => this.open_verified_pdf(pin, cx),
                     Err(error) => this.pin_error = Some(error),
                 }
                 cx.notify();
@@ -107,6 +107,15 @@ impl PaperWorkspace {
                 if !current {
                     return;
                 }
+                let loaded = loaded.and_then(|pdf| {
+                    let reading = this.reading.as_ref().expect("current reading");
+                    if let Some(id) = &reading.pin_document {
+                        if !pdf.as_ref().is_some_and(|pdf| pdf.id == *id && reading.pin_digest.as_ref().is_none_or(|digest| pdf.file_digest == *digest)) {
+                            return Err(this.t("paper.missing").to_string());
+                        }
+                    }
+                    Ok(pdf)
+                });
                 let (pdf, figure_ids, failed) = match loaded {
                     Ok(pdf) => {
                         let figure_ids = pdf.as_ref().map(|pdf| pdf.notes.iter().filter(|note| note.kind == "figure").map(|note| note.id.clone()).filter(|id| annotation_image_path(id).is_some()).collect()).unwrap_or_default();

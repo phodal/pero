@@ -91,7 +91,7 @@ struct OpenPaper {
     record: Option<PaperRecord>,
     error: Option<String>,
     passage: Option<PassageHit>,
-    pdf: Option<super::model::PdfText>, pin_document: Option<String>,
+    pdf: Option<super::model::PdfText>, pin_document: Option<String>, pin_digest: Option<String>,
     pdf_page: u32,
     pdf_zoom: u16,
     pdf_checked: bool, pdf_error: Option<String>,
@@ -405,7 +405,7 @@ impl PaperWorkspace {
         let generation = self.read_generation;
         self.import_open = false;
         self.record = None;
-        self.reading = Some(OpenPaper { id: id.clone(), generation, record: None, error: None, passage: None, pdf: None, pin_document: pin.as_ref().map(|(document, _)| document.clone()), pdf_page: pin.as_ref().map(|(_, page)| *page).unwrap_or(1), pdf_zoom: super::pdf_page::PAGE_FIT, pdf_checked: false, pdf_error: None, tex: None, tex_preview: false, view: pin.as_ref().map(|_| super::model::ReadingView::Pdf), section: None, authors_open: false, raw_text: false, figures: Vec::new(), figure_generation: 0, focus_quote: None, focus_span: None, focus_regions: Vec::new(), numeric_id: None, numeric: None, numeric_note: None, numeric_busy: false, numeric_extracting: false, numeric_freezing: false, numeric_reporting: false, numeric_report: None });
+        self.reading = Some(OpenPaper { id: id.clone(), generation, record: None, error: None, passage: None, pdf: None, pin_document: pin.as_ref().map(|(document, _)| document.clone()), pin_digest: None, pdf_page: pin.as_ref().map(|(_, page)| *page).unwrap_or(1), pdf_zoom: super::pdf_page::PAGE_FIT, pdf_checked: false, pdf_error: None, tex: None, tex_preview: false, view: pin.as_ref().map(|_| super::model::ReadingView::Pdf), section: None, authors_open: false, raw_text: false, figures: Vec::new(), figure_generation: 0, focus_quote: None, focus_span: None, focus_regions: Vec::new(), numeric_id: None, numeric: None, numeric_note: None, numeric_busy: false, numeric_extracting: false, numeric_freezing: false, numeric_reporting: false, numeric_report: None });
         self.load_pdf(id.clone(), generation, cx);
         self.load_html(id.clone(), generation, cx);
         self.load_tex(id.clone(), generation, true, cx); if !self.revisions.loaded { self.load_revisions(cx); }

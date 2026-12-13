@@ -1,8 +1,61 @@
 //! Route Paper sources opened from another App.
 use super::{Context, PaperWorkspace, WorkspaceTab};
-use crate::paper_workspace::model::{parse_location, AppPlace, ReportLocate};
+use crate::paper_workspace::model::{evidence_request, frozen_evidence, parse_location, AppPlace, EvidencePlace, PinnedPage, ReadingView, ReportLocate};
 
 impl PaperWorkspace {
+    pub(super) fn open_verified_pdf(&mut self, pin: PinnedPage, cx: &mut Context<Self>) {
+        self.pin_open = Some((pin.document_id, pin.page));
+        self.open_saved_paper(pin.paper_id, cx);
+        if let Some(reading) = self.reading.as_mut() { reading.pin_digest = Some(pin.digest); }
+    }
+
+    pub(super) fn open_frozen_citation(&mut self, id: String, quote: String, intent_id: String, passage_id: String, cx: &mut Context<Self>) {
+        self.focus_generation = self.focus_generation.wrapping_add(1);
+        let focus = self.focus_generation;
+        let read = self.read_generation;
+        let missing = self.t("paper.citation.unavailable").to_string();
+        let Some(body) = evidence_request(&intent_id, &id, &quote, &passage_id) else {
+            self.pin_error = Some(missing);
+            cx.notify();
+            return;
+        };
+        self.pin_error = None;
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx.background_executor().spawn(async move {
+                let bytes = apps.app_api("paper-agent", "POST", "/api/evidence", body).ok()?;
+                frozen_evidence(&bytes, &id, &quote)
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.read_generation != read || this.focus_generation != focus { return; }
+                let Some((pin, located)) = loaded else {
+                    this.pin_error = Some(missing);
+                    cx.notify();
+                    return;
+                };
+                let record = this.record.clone();
+                this.open_verified_pdf(pin, cx);
+                this.record = record;
+                if let Some(reading) = this.reading.as_mut() { reading.view = Some(ReadingView::Pdf); }
+                this.evidence_note = Some(located.context);
+                match located.place {
+                    EvidencePlace::One(focus) => {
+                        if let Some(reading) = this.reading.as_mut() {
+                            reading.focus_span = Some((focus.page, focus.start, focus.end));
+                            reading.focus_regions = focus.rects;
+                        }
+                    }
+                    EvidencePlace::Choices(choices) => {
+                        this.evidence_total = choices.total;
+                        this.evidence_choices = choices.places;
+                    }
+                }
+                cx.notify();
+            });
+        }).detach();
+        cx.notify();
+    }
+
     pub(crate) fn open_location(&mut self, location: &str, cx: &mut Context<Self>) {
         match parse_location(location) {
             AppPlace::Paper(id) => self.open_saved_paper(id, cx),

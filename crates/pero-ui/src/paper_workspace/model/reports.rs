@@ -221,7 +221,7 @@ fn report_experiment(value: &Value) -> Option<ReportExperiment> {
 fn citation_list(value: Option<&Value>) -> Vec<ReportCitation> {
     value.and_then(Value::as_array).map(|items| {
         items.iter().take(8).map(|item| {
-            let quote = item.get("quote").and_then(Value::as_str).map(str::trim).unwrap_or("").chars().take(4000).collect();
+            let quote = item.get("quote").and_then(Value::as_str).unwrap_or("").chars().take(4000).collect();
             let paper_id = item.get("paperId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
             let passage_id = item.get("passageId").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
             ReportCitation { paper_id, passage_id, quote }
