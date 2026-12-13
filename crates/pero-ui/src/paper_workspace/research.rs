@@ -1,11 +1,15 @@
 //! Saved report and study reading.
 use super::super::matrix_correction::{discussed_context, intent_path, matrix_correction, parse_observed_passages, retrieval_gaps, DiscussedContext, ObservedPassage};
 use super::super::matrix_grid::reading_matrix;
-use super::super::model::{annotation_image_path, evidence_request, follow_up_message, follow_up_selection, matrix_add_request, parse_evidence_place, EvidencePlace, EvidenceContext, parse_matrix, parse_png, parse_report, parse_report_export, parse_report_matrix_state, parse_study, report_export_path, report_matrix_path, report_path, study_continuation, study_path, CompareDraft, ReportCellStatus, ReportMatrix, ReportMatrixState, ReportRevision, ReportView, ReportExperiment, ExperimentStatus, StudyFinding, StudyView};
+use super::super::model::{annotation_image_path, evidence_request, follow_up_message, follow_up_selection, matrix_add_request, parse_evidence_place, EvidencePlace, EvidenceContext, parse_matrix, parse_png, parse_report, parse_report_export, parse_report_matrix_state, parse_study, report_export_path, report_matrix_path, report_path, study_continuation, study_path, CompareDraft, ReportCellStatus, ReportMatrix, ReportRevision, ReportView, ReportExperiment, ExperimentStatus, StudyFinding, StudyView};
 use gpui_kit::component::{Disableable, Sizable};
 use super::{PaperWorkspace, RecordKind};
 use gpui_kit::{component::input::InputState, prelude::*, *};
 use pero_theme::{ActionKind, Chrome, READER_MAX_WIDTH, SPACE_8, SPACE_12, SPACE_16, SPACE_24, TYPE_BODY, TYPE_CAPTION, TYPE_HEADING, action_button, empty_state, feedback, feedback_actions, list_row, list_surface, segmented_option, segmented_track};
+
+#[path = "research_state.rs"]
+mod state;
+use state::main_or_study_report;
 
 pub(super) struct MatrixDesk {
     pub cells: Vec<super::super::model::MatrixCell>,
@@ -48,39 +52,6 @@ pub(super) struct OpenRecord {
     pub answers_error: Option<String>,
     pub answer_findings: Vec<(String, usize)>,
     pub edit_report: Option<String>,
-}
-
-impl OpenRecord {
-    fn primary_report(&self) -> Option<&ReportView> {
-        main_or_study_report(self.report.as_ref(), self.study.as_ref())
-    }
-
-    fn apply_matrix_read(&mut self, id: &str, write_generation: u64, state: ReportMatrixState) {
-        if self.matrix_write_generation == write_generation && self.primary_report().is_some_and(|report| report.id == id) {
-            self.corrected = state.matrix;
-            self.revisions = state.revisions;
-        }
-    }
-
-    fn apply_matrix_write(&mut self, id: &str, state: ReportMatrixState) -> bool {
-        if self.primary_report().is_some_and(|report| report.id == id) {
-            self.matrix_write_generation += 1;
-            self.corrected = state.matrix;
-            self.revisions = state.revisions;
-        } else if let Some(answer) = self.answers.iter_mut().find(|answer| answer.report.id == id) {
-            answer.report.matrix = state.matrix;
-            answer.revisions = state.revisions;
-        } else {
-            return false;
-        }
-        self.edit = None;
-        self.edit_report = None;
-        true
-    }
-}
-
-fn main_or_study_report<'a>(report: Option<&'a ReportView>, study: Option<&'a StudyView>) -> Option<&'a ReportView> {
-    report.or_else(|| study.and_then(|study| study.report.as_ref()))
 }
 
 #[derive(Clone)]
@@ -1005,42 +976,5 @@ fn report_status_key(status: ReportCellStatus) -> &'static str {
         ReportCellStatus::Supported => "paper.report.supported",
         ReportCellStatus::Missing => "paper.report.missing",
         ReportCellStatus::Conflict => "paper.report.conflict",
-    }
-}
-
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn study_correction_restores_and_stale_matrix_read_cannot_revert_it() {
-        let report = ReportView {
-            id: "report".into(), title: "Answer".into(), limitations: String::new(), sections: Vec::new(),
-            matrix: None, experiments: Vec::new(), intent_id: String::new(), pages: false,
-        };
-        let study = StudyView {
-            id: "study".into(), question: String::new(), gaps: Vec::new(), findings: Vec::new(),
-            report: Some(report), paper_ids: Vec::new(), intent_id: String::new(), steps: Vec::new(),
-            budget: super::super::super::model::StudyBudget { used: 0, limit: 0 },
-        };
-        let mut record = OpenRecord {
-            title: String::new(), generation: 1, error: None, report: None, study: Some(study), question: None,
-            export_note: None, corrected: None, revisions: Vec::new(), matrix_write_generation: 0, edit: None,
-            passages: Vec::new(), finding: None, gaps: Vec::new(), discussed: None, open_details: Vec::new(),
-            answers: Vec::new(), answers_pending: false, answers_error: None, answer_findings: Vec::new(), edit_report: Some("report".into()),
-        };
-        let state = |version| ReportMatrixState {
-            matrix: Some(ReportMatrix { columns: Vec::new(), cells: Vec::new() }),
-            revisions: vec![ReportRevision { version, reason: String::new(), value: String::new(), status: ReportCellStatus::Missing }],
-        };
-        record.apply_matrix_read("report", 0, state(1));
-        assert_eq!(record.revisions[0].version, 1);
-        assert!(record.apply_matrix_write("report", state(2)));
-        assert!(record.edit_report.is_none());
-        record.apply_matrix_read("report", 0, state(1));
-        assert_eq!(record.revisions[0].version, 2);
-        record.apply_matrix_read("unrelated-report", 1, state(3));
-        assert_eq!(record.revisions[0].version, 2);
     }
 }
