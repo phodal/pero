@@ -13,6 +13,7 @@ impl PaperWorkspace {
         self.focus_generation = self.focus_generation.wrapping_add(1);
         let focus = self.focus_generation;
         let read = self.read_generation;
+        let record = self.record_generation;
         let missing = self.t("paper.citation.unavailable").to_string();
         let Some(body) = evidence_request(&intent_id, &id, &quote, &passage_id) else {
             self.pin_error = Some(missing);
@@ -27,7 +28,7 @@ impl PaperWorkspace {
                 frozen_evidence(&bytes, &id, &quote)
             }).await;
             let _ = this.update(cx, |this, cx| {
-                if this.read_generation != read || this.focus_generation != focus { return; }
+                if this.read_generation != read || this.focus_generation != focus || this.record_generation != record { return; }
                 let Some((pin, located)) = loaded else {
                     this.pin_error = Some(missing);
                     cx.notify();

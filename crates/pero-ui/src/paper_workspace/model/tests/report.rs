@@ -18,7 +18,7 @@ fn saved_report_keeps_sections_and_exact_quotes() {
         }, {
             "heading": "Indexed",
             "content": "See [cell](evidence:2).",
-            "evidence": [{"quote": "  "}, {"paperId": id, "quote": "Second cell"}, {"paperId": id, "quote": "Ninth"}, {"paperId": id, "quote": "Tenth"}, {"paperId": id, "quote": "Eleventh"}, {"paperId": id, "quote": "Twelfth"}, {"paperId": id, "quote": "Thirteenth"}, {"paperId": id, "quote": "Fourteenth"}, {"paperId": id, "quote": "Dropped"}]
+            "evidence": [{"quote": "  "}, {"paperId": id, "quote": " Second cell\n"}, {"paperId": id, "quote": "Ninth"}, {"paperId": id, "quote": "Tenth"}, {"paperId": id, "quote": "Eleventh"}, {"paperId": id, "quote": "Twelfth"}, {"paperId": id, "quote": "Thirteenth"}, {"paperId": id, "quote": "Fourteenth"}, {"paperId": id, "quote": "Dropped"}]
         }],
         "experiments": [
             {"title": "Rerun", "status": "passed", "expected": "Same table", "observed": "Same table", "limitations": "One seed", "paperIds": [id], "evidence": [{"paperId": id, "quote": "Exact sentence"}], "commands": ["python check.py"], "files": [{"path": "check.py", "content": "print(1)"}]},
@@ -37,7 +37,7 @@ fn saved_report_keeps_sections_and_exact_quotes() {
     let report = parse_report(payload.to_string().as_bytes()).unwrap();
     assert_eq!(report.sections[0].quotes[0].quote, "Exact sentence");
     assert!(report.sections[1].quotes[0].quote.is_empty());
-    assert_eq!(report.sections[1].quotes[1].quote, "Second cell");
+    assert_eq!(report.sections[1].quotes[1].quote, " Second cell\n");
     assert_eq!(report.sections[1].quotes[1].paper_id, id);
     assert_eq!(report.sections[1].quotes.len(), 8);
     assert_eq!(report.sections[0].quotes[0].paper_id, id);
