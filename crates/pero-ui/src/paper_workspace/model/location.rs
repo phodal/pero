@@ -17,6 +17,7 @@ pub(crate) enum AppPlace {
     Fisher { item: String, attempt: String, receipt: String },
     Study(String),
     Figure { archive: String, member: String },
+    InvalidPinnedPage,
     Unrecognized,
 }
 
@@ -26,7 +27,8 @@ pub(crate) fn parse_location(value: &str) -> AppPlace {
         return AppPlace::Pinned(pin);
     }
     match parts.as_slice() {
-        ["paper", id, ..] if is_identity(id) => AppPlace::Paper(id.to_string()),
+        ["paper", _, "pdf", ..] => AppPlace::InvalidPinnedPage,
+        ["paper", id] if is_identity(id) => AppPlace::Paper(id.to_string()),
         ["report", report, "citation", index] if is_research_id(report) => match citation_index(index) {
             Some(index) => AppPlace::Citation { report: (*report).to_string(), index },
             None => AppPlace::Unrecognized,
@@ -100,8 +102,8 @@ pub(crate) fn lookup_report_citation(bytes: &[u8], locate: &ReportLocate) -> Cit
     let chosen = match locate {
         ReportLocate::Index(index) => usize::try_from(*index).ok().and_then(|index| refs.get(index)),
         ReportLocate::Passage(passage) => {
-            let quotes = refs.iter().filter(|item| item.passage_id == *passage).map(|item| item.quote.as_str()).collect::<std::collections::BTreeSet<_>>();
-            if quotes.len() > 1 {
+            let targets = refs.iter().filter(|item| item.passage_id == *passage).map(|item| (item.paper_id.as_str(), item.quote.as_str())).collect::<std::collections::BTreeSet<_>>();
+            if targets.len() > 1 {
                 return CitationLookup::Ambiguous;
             }
             refs.iter().find(|item| item.passage_id == *passage)
@@ -152,5 +154,5 @@ pub(crate) fn pinned_document_matches(bytes: &[u8], pin: &PinnedPage) -> bool {
     document.get("id").and_then(Value::as_str) == Some(pin.document_id.as_str())
         && document.get("paperId").and_then(Value::as_str) == Some(pin.paper_id.as_str())
         && document.get("fileDigest").and_then(Value::as_str) == Some(pin.digest.as_str())
-        && document.get("pages").and_then(Value::as_array).is_some_and(|pages| usize::try_from(pin.page).is_ok_and(|page| pages.len() >= page))
+        && document.get("pages").and_then(Value::as_array).is_some_and(|pages| pages.iter().any(|page| page.get("number").and_then(Value::as_u64) == Some(u64::from(pin.page))))
 }

@@ -26,6 +26,7 @@ pub(super) struct HtmlDesk {
     article: Vec<HtmlLayoutBlock>,
     article_truncated: bool,
     article_busy: bool,
+    article_error: Option<(usize, String)>,
     pub(super) source_url: String,
     partial: bool,
     sources: Vec<HtmlSource>,
@@ -63,13 +64,13 @@ pub(super) struct HtmlDesk {
 
 impl HtmlDesk {
     pub(super) fn empty() -> Self {
-        Self { paper_id: String::new(), generation: 0, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: false, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false, source_url: String::new(), partial: false, sources: Vec::new(), withheld: false, review_url: String::new(), reading: None, reading_tex: false, reading_busy: false, reading_ticket: 0, reading_error: None, preparing: false, focus: None, candidates: Vec::new(), unresolved: None, original: None, original_block: String::new(), original_busy: false, original_ticket: 0, evidence: Vec::new(), scope: None, pending_original: None, page_raw: None, page_html: None, page_generation: 0, page_built: 0, compose_ticket: 0, page_view: None, page_selection: None, page_outline: Vec::new(), page_scroll: None, scroll: ScrollHandle::new(), restore_scroll: None, anchors: HashMap::new() }
+        Self { paper_id: String::new(), generation: 0, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: false, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false, article_error: None, source_url: String::new(), partial: false, sources: Vec::new(), withheld: false, review_url: String::new(), reading: None, reading_tex: false, reading_busy: false, reading_ticket: 0, reading_error: None, preparing: false, focus: None, candidates: Vec::new(), unresolved: None, original: None, original_block: String::new(), original_busy: false, original_ticket: 0, evidence: Vec::new(), scope: None, pending_original: None, page_raw: None, page_html: None, page_generation: 0, page_built: 0, compose_ticket: 0, page_view: None, page_selection: None, page_outline: Vec::new(), page_scroll: None, scroll: ScrollHandle::new(), restore_scroll: None, anchors: HashMap::new() }
     }
 }
 
 impl PaperWorkspace {
     pub(super) fn load_html(&mut self, paper_id: String, generation: u64, cx: &mut Context<Self>) {
-        self.html = HtmlDesk { paper_id: paper_id.clone(), generation, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: true, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false, source_url: String::new(), partial: false, sources: Vec::new(), withheld: false, review_url: String::new(), reading: None, reading_tex: false, reading_busy: false, reading_ticket: 0, reading_error: None, preparing: false, focus: None, candidates: Vec::new(), unresolved: None, original: None, original_block: String::new(), original_busy: false, original_ticket: 0, evidence: Vec::new(), scope: None, pending_original: None, page_raw: None, page_html: None, page_generation: 0, page_built: 0, compose_ticket: 0, page_view: None, page_selection: None, page_outline: Vec::new(), page_scroll: None, scroll: ScrollHandle::new(), restore_scroll: None, anchors: HashMap::new() };
+        self.html = HtmlDesk { paper_id: paper_id.clone(), generation, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: true, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false, article_error: None, source_url: String::new(), partial: false, sources: Vec::new(), withheld: false, review_url: String::new(), reading: None, reading_tex: false, reading_busy: false, reading_ticket: 0, reading_error: None, preparing: false, focus: None, candidates: Vec::new(), unresolved: None, original: None, original_block: String::new(), original_busy: false, original_ticket: 0, evidence: Vec::new(), scope: None, pending_original: None, page_raw: None, page_html: None, page_generation: 0, page_built: 0, compose_ticket: 0, page_view: None, page_selection: None, page_outline: Vec::new(), page_scroll: None, scroll: ScrollHandle::new(), restore_scroll: None, anchors: HashMap::new() };
         let Some(body) = html_list_request(&paper_id) else {
             self.html.busy = false;
             return;
@@ -118,6 +119,10 @@ impl PaperWorkspace {
         let generation = self.html.generation;
         let paper_id = self.html.paper_id.clone();
         self.html.busy = true;
+        if self.html.document_id != document_id {
+            self.html.article_busy = false;
+            self.html.article_error = None;
+        }
         self.html.document_id = document_id.clone();
         if start == 0 {
             self.keep_html_place();
@@ -181,6 +186,7 @@ impl PaperWorkspace {
         let generation = self.html.generation;
         let paper_id = self.html.paper_id.clone();
         self.html.article_busy = true;
+        self.html.article_error = None;
         if skip == 0 {
             self.html.article.clear();
             self.html.article_truncated = false;
@@ -194,21 +200,25 @@ impl PaperWorkspace {
             let _ = this.update(cx, |this, cx| {
                 if this.html.generation != generation || this.html.paper_id != paper_id || this.html.document_id != document_id { return; }
                 this.html.article_busy = false;
-                if let Ok(article) = loaded {
-                    if skip == 0 {
-                        this.html.article = article.blocks;
-                    } else if this.html.article.len() == skip {
-                        this.html.article.extend(article.blocks);
+                match loaded {
+                    Ok(article) => {
+                        if skip == 0 {
+                            this.html.article = article.blocks;
+                        } else if this.html.article.len() == skip {
+                            this.html.article.extend(article.blocks);
+                        }
+                        this.html.article_truncated = article.truncated;
+                        this.html.source_url = article.source_url;
+                        this.html.partial = article.partial;
+                        this.remember_anchors();
+                        this.compose_html_page(cx);
                     }
-                    this.html.article_truncated = article.truncated;
-                    this.html.source_url = article.source_url;
-                    this.html.partial = article.partial;
-                    this.remember_anchors();
-                    this.compose_html_page(cx);
+                    Err(error) => this.html.article_error = Some((skip, error)),
                 }
                 cx.notify();
             });
         }).detach();
+        cx.notify();
     }
 
     fn load_html_images(&mut self, document_id: String, cx: &mut Context<Self>) {
@@ -444,7 +454,14 @@ impl PaperWorkspace {
             .when(self.html.preparing, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.html.preparing"))))
             .when(busy && headings.is_empty() && self.html.sources.is_empty(), |el| el.child(self.t("paper.html.loading")))
             .when_some(error, |el, error| el.child(feedback("paper-html-error", self.t("paper.load_failed"), error, pero_theme::FeedbackKind::Error, chrome)))
-            .when(self.html.article_truncated, |el| {
+            .when_some(self.html.article_error.clone(), |el, (skip, error)| {
+                let document_id = document_id.clone();
+                el.child(feedback("paper-html-article-error", self.t("paper.load_failed"), error, pero_theme::FeedbackKind::Error, chrome))
+                    .child(action_button("paper-html-article-retry", self.t("paper.retry"), pero_theme::ActionKind::Ghost, chrome, cx)
+                        .disabled(self.html.article_busy)
+                        .on_click(cx.listener(move |this, _, _, cx| this.load_html_article(document_id.clone(), skip, cx))))
+            })
+            .when(self.html.article_truncated && self.html.article_error.is_none(), |el| {
                 let skip = self.html.article.len();
                 let document_id = document_id.clone();
                 el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.html.opening"))).child(action_button("paper-html-continue", self.t("paper.html.continue"), pero_theme::ActionKind::Ghost, chrome, cx).disabled(self.html.article_busy).on_click(cx.listener(move |this, _, _, cx| this.load_html_article(document_id.clone(), skip, cx))))

@@ -249,7 +249,7 @@ pub(crate) fn source_window_lines(content: &str, start: u32) -> Vec<(u32, String
     if parts.last().is_some_and(|line| line.is_empty()) {
         parts.pop();
     }
-    parts.into_iter().take(80).enumerate().filter_map(|(index, line)| {
+    parts.into_iter().enumerate().filter_map(|(index, line)| {
         let number = start.checked_add(u32::try_from(index).ok()?)?;
         Some((number, line.to_string()))
     }).collect()
@@ -280,12 +280,29 @@ pub(crate) fn parse_source_page(bytes: &[u8]) -> Result<SourcePage, String> {
     let member_id = value.get("memberId").and_then(Value::as_str).filter(|id| is_identity(id)).ok_or_else(|| "Invalid source".to_string())?;
     let path = source_path(value.get("memberPath")).ok_or_else(|| "Invalid source".to_string())?;
     let start_line = value.get("startLine").and_then(Value::as_u64).and_then(|line| u32::try_from(line).ok()).filter(|line| *line > 0).ok_or_else(|| "Invalid source".to_string())?;
-    let end_line = value.get("endLine").and_then(Value::as_u64).and_then(|line| u32::try_from(line).ok()).filter(|line| *line >= start_line).ok_or_else(|| "Invalid source".to_string())?;
+    let mut end_line = value.get("endLine").and_then(Value::as_u64).and_then(|line| u32::try_from(line).ok()).filter(|line| *line >= start_line).ok_or_else(|| "Invalid source".to_string())?;
     let total_lines = value.get("totalLines").and_then(Value::as_u64).and_then(|line| u32::try_from(line).ok()).filter(|line| *line >= end_line).ok_or_else(|| "Invalid source".to_string())?;
-    let next_line = value.get("nextLine").and_then(Value::as_u64).and_then(|line| u32::try_from(line).ok()).filter(|line| *line > end_line);
+    let mut next_line = value.get("nextLine").and_then(Value::as_u64).and_then(|line| u32::try_from(line).ok()).filter(|line| *line > end_line);
     let start = value.get("start").and_then(Value::as_u64).and_then(|offset| u32::try_from(offset).ok());
-    let next_start = value.get("nextStart").and_then(Value::as_u64).and_then(|offset| u32::try_from(offset).ok());
-    let content = value.get("content").and_then(Value::as_str).unwrap_or("");
+    let mut next_start = value.get("nextStart").and_then(Value::as_u64).and_then(|offset| u32::try_from(offset).ok()).filter(|next| start.is_some_and(|start| *next > start));
+    let mut content = value.get("content").and_then(Value::as_str).unwrap_or("");
+    // Offset windows may include more short lines than the native preview can
+    // comfortably render. Continue from the first hidden scalar, not the
+    // server's full-window cursor, so no original lines are skipped.
+    const MAX_RENDERED_LINES: u32 = 80;
+    if let Some((byte, next, last)) = start.and_then(|offset| {
+        let (byte, _) = content.match_indices('\n').nth(MAX_RENDERED_LINES as usize - 1)?;
+        let byte = byte + 1;
+        if byte == content.len() { return None; }
+        let last = start_line.checked_add(MAX_RENDERED_LINES - 1)?;
+        let next = offset.checked_add(u32::try_from(content[..byte].chars().count()).ok()?)?;
+        Some((byte, next, last))
+    }) {
+        content = &content[..byte];
+        end_line = last;
+        next_line = last.checked_add(1);
+        next_start = Some(next);
+    }
     Ok(SourcePage {
         member_id: member_id.to_string(),
         path,

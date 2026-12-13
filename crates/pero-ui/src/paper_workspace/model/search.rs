@@ -112,21 +112,29 @@ pub(crate) fn passage_marks(text: &str, terms: &[String]) -> Vec<(String, bool)>
         return vec![(text.to_string(), false)];
     }
     let lower: Vec<char> = text.to_lowercase().chars().collect();
-    let chars: Vec<(usize, char)> = text.char_indices().collect();
+    // Unicode lowercase can expand one original scalar (e.g. İ → i + dot).
+    // Map each lowered scalar back to the whole original scalar byte range.
+    let ranges: Vec<_> = text.char_indices().flat_map(|(start, ch)| {
+        let range = (start, start + ch.len_utf8());
+        ch.to_lowercase().map(move |_| range)
+    }).collect();
     let mut parts = Vec::new();
     let mut byte = 0;
     let mut index = 0;
     while index < lower.len() {
         let matched = useful.iter().find(|term| index + term.len() <= lower.len() && lower[index..index + term.len()] == term[..]);
         if let Some(term) = matched {
-            let start = chars[index].0;
-            let end = chars.get(index + term.len()).map(|item| item.0).unwrap_or(text.len());
+            let start = ranges[index].0;
+            let end = ranges[index + term.len() - 1].1;
             if byte < start {
                 parts.push((text[byte..start].to_string(), false));
             }
             parts.push((text[start..end].to_string(), true));
             byte = end;
             index += term.len();
+            while ranges.get(index).is_some_and(|(start, _)| *start < end) {
+                index += 1;
+            }
         } else {
             index += 1;
         }

@@ -99,6 +99,9 @@ fn saved_search_keeps_addressable_passages() {
     assert_eq!(found.total_matches, 3);
     assert_eq!(found.returned, 2);
     assert!(found.truncated && found.query_truncated);
+    assert_eq!(passage_marks("İstanbul and Bİ", &["İs".into(), "bİ".into()]), vec![("İs".into(), true), ("tanbul and ".into(), false), ("Bİ".into(), true)]);
+    assert_eq!(passage_marks("İxİsi", &["i\u{307}".into(), "\u{307}s".into()]), vec![("İ".into(), true), ("x".into(), false), ("İ".into(), true), ("si".into(), false)]);
+    assert_eq!(passage_marks("ΟΣ test", &["ος".into(), "test".into()]), vec![("ΟΣ".into(), true), (" ".into(), false), ("test".into(), true)]);
     assert_eq!(passage_marks("Attention is all", &["all".into(), "attention".into(), "a".into()]), vec![("Attention".into(), true), (" is ".into(), false), ("all".into(), true)]);
     assert!(parse_search(br#"{"query":"  "}"#).is_err());
 }

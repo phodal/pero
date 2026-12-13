@@ -376,6 +376,9 @@ fn library_payload_keeps_addressable_records() {
     let continued = parse_source_page(json!({"memberId": source_id, "memberPath": "main.tex", "startLine": 12, "endLine": 20, "totalLines": 40, "content": "mid", "start": 80, "nextStart": 4880}).to_string().as_bytes()).unwrap();
     assert_eq!(continued.start, Some(80));
     assert_eq!(continued.next_start, Some(4880));
+    let dense = parse_source_page(json!({"memberId": source_id, "memberPath": "main.tex", "startLine": 12, "endLine": 112, "totalLines": 112, "content": format!("{}tail", "猫\n".repeat(100)), "start": 8}).to_string().as_bytes()).unwrap();
+    assert_eq!(source_window_lines(&dense.content, dense.start_line).len(), 80);
+    assert_eq!((dense.end_line, dense.next_line, dense.next_start), (91, Some(92), Some(168)));
     assert_eq!(source_window_lines("a\nb\n", 12), vec![(12, "a".to_string()), (13, "b".to_string())]);
     assert!(source_window_lines("", 1).is_empty());
     assert!(source_window_lines("a", 0).is_empty());
@@ -423,7 +426,8 @@ fn library_payload_keeps_addressable_records() {
     assert!(parse_source_page(br#"{"memberId":"short"}"#).is_err());
     assert!(parse_source_download(br#"{"resourceId":"cd","status":"done"}"#).is_err());
     assert!(source_download_request("start", &id, &source_id).is_some());
-    assert!(matches!(parse_location(&format!("paper/{id}/pdf/{id}")), AppPlace::Paper(found) if found == id));
+    assert!(matches!(parse_location(&format!("paper/{id}")), AppPlace::Paper(found) if found == id));
+    assert_eq!(parse_location(&format!("paper/{id}/pdf/{id}")), AppPlace::InvalidPinnedPage);
     assert!(matches!(parse_location(&format!("study/{id}")), AppPlace::Study(found) if found == id));
     assert!(matches!(parse_location(&format!("figure/{id}/{source_id}")), AppPlace::Figure { archive, member } if archive == id && member == source_id));
     assert!(matches!(parse_location(&format!("figure/{id}/{}", "A".repeat(64))), AppPlace::Unrecognized));
@@ -431,12 +435,12 @@ fn library_payload_keeps_addressable_records() {
     assert!(matches!(parse_location("paper/nope"), AppPlace::Unrecognized));
     let digest = "ef".repeat(32);
     assert!(matches!(parse_location(&format!("paper/{id}/pdf/{source_id}/{digest}/page/3")), AppPlace::Pinned(page) if page.paper_id == id && page.document_id == source_id && page.digest == digest && page.page == 3));
-    assert!(matches!(parse_location(&format!("paper/{id}/pdf/{source_id}/{digest}/page/0")), AppPlace::Paper(_)));
-    assert!(matches!(parse_location(&format!("paper/{id}/pdf/{source_id}/{digest}/page/3/extra")), AppPlace::Paper(_)));
+    assert!(matches!(parse_location(&format!("paper/{id}/pdf/{source_id}/{digest}/page/0")), AppPlace::InvalidPinnedPage));
+    assert!(matches!(parse_location(&format!("paper/{id}/pdf/{source_id}/{digest}/page/3/extra")), AppPlace::InvalidPinnedPage));
     let pin = PinnedPage { paper_id: id.clone(), document_id: source_id.clone(), digest: digest.clone(), page: 3 };
-    assert!(pinned_document_matches(json!({"document": {"id": source_id, "paperId": id, "fileDigest": digest, "pages": [{}, {}, {}]}}).to_string().as_bytes(), &pin));
-    assert!(!pinned_document_matches(json!({"document": {"id": source_id, "paperId": id, "fileDigest": digest, "pages": [{}, {}]}}).to_string().as_bytes(), &pin));
-    assert!(!pinned_document_matches(json!({"document": {"id": source_id, "paperId": id, "fileDigest": id, "pages": [{}, {}, {}]}}).to_string().as_bytes(), &pin));
+    assert!(pinned_document_matches(json!({"document": {"id": source_id, "paperId": id, "fileDigest": digest, "pages": [{"number":1}, {"number":2}, {"number":3}]}}).to_string().as_bytes(), &pin));
+    assert!(!pinned_document_matches(json!({"document": {"id": source_id, "paperId": id, "fileDigest": digest, "pages": [{"number":1}, {"number":2}, {"number":4}]}}).to_string().as_bytes(), &pin));
+    assert!(!pinned_document_matches(json!({"document": {"id": source_id, "paperId": id, "fileDigest": id, "pages": [{"number":1}, {"number":2}, {"number":3}]}}).to_string().as_bytes(), &pin));
     assert_eq!(pdf_document_path(&source_id).as_deref(), Some(format!("/api/pdf/{source_id}").as_str()));
     assert!(matches!(parse_location(&format!("report/{id}/citation/0")), AppPlace::Citation { report, index } if report == id && index == 0));
     assert!(matches!(parse_location(&format!("report/{id}/passage/{source_id}")), AppPlace::Passage { report, passage } if report == id && passage == source_id));
@@ -452,6 +456,8 @@ fn library_payload_keeps_addressable_records() {
     assert!(matches!(lookup_report_citation(bytes.as_bytes(), &ReportLocate::Passage(digest.clone())), CitationLookup::Found(found) if found.quote == "Matrix"));
     let ambiguous = json!({"sections": [{"evidence": [{"paperId": id, "passageId": source_id, "quote": "One"}, {"paperId": id, "passageId": source_id, "quote": "Two"}]}]});
     assert!(matches!(lookup_report_citation(ambiguous.to_string().as_bytes(), &ReportLocate::Passage(source_id.clone())), CitationLookup::Ambiguous));
+    let ambiguous = json!({"sections": [{"evidence": [{"paperId": id, "passageId": source_id, "quote": "Same"}, {"paperId": digest, "passageId": source_id, "quote": "Same"}]}]});
+    assert_eq!(lookup_report_citation(ambiguous.to_string().as_bytes(), &ReportLocate::Passage(source_id.clone())), CitationLookup::Ambiguous);
     assert_eq!(report_intent_id(bytes.as_bytes()).as_deref(), Some(id.as_str()));
     assert_eq!(intent_identity(json!({"id": id}).to_string().as_bytes()).as_deref(), Some(id.as_str()));
     assert_eq!(paper_api_path(&id).as_deref(), Some(format!("/api/papers/{id}").as_str()));
