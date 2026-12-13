@@ -1,10 +1,12 @@
 //! Saved HTML article outline and bounded block text.
-use super::super::html_article::{block_text, parse_html_layout, resolve_anchor, selection_block, AnchorMatch, HtmlCell, HtmlLayoutBlock, HtmlRun};
+#[path = "html_article_loading.rs"]
+mod article_loading;
+use super::super::html_article::{block_text, resolve_anchor, selection_block, AnchorMatch, HtmlCell, HtmlLayoutBlock, HtmlRun};
 use super::super::html_prepare::{html_prepare_request, parse_html_overview, parse_prepared_document, HtmlSource};
 use super::super::html_page::{html_original_path, page_navigation, page_outline, page_reveal_script, page_scroll_report, page_startup_script, page_theme_script, read_page_selection, sanitized_page, PageHeading, PageImage, PageNavigation, PageSelection, PageSelectionUpdate};
 use super::super::html_place::{chosen_document, chosen_scope, reading_offset, recall_html, remember_html};
 use super::super::html_source::{html_source_request, parse_document_scopes, parse_html_original, HtmlEvidence, HtmlOriginal};
-use super::super::model::{html_document_path, html_image_path, html_images_path, html_list_request, html_outline_request, html_read_request, parse_html_block, parse_html_image, parse_html_images, parse_html_outline, reading_question, CompareDraft, HtmlBlock, HtmlHeading, HtmlImage, HtmlImageMime, PaperLink};
+use super::super::model::{html_image_path, html_images_path, html_list_request, html_outline_request, html_read_request, parse_html_block, parse_html_image, parse_html_images, parse_html_outline, reading_question, CompareDraft, HtmlBlock, HtmlHeading, HtmlImage, HtmlImageMime, PaperLink};
 use super::PaperWorkspace;
 use gpui_kit::{base::ElementExt, component::Disableable, prelude::*, *};
 use pero_theme::{Chrome, SPACE_8, TYPE_BODY, TYPE_CAPTION, TYPE_HEADING, TYPE_TITLE, action_button, feedback, list_row};
@@ -178,47 +180,6 @@ impl PaperWorkspace {
                 cx.notify();
             });
         }).detach();
-    }
-
-    fn load_html_article(&mut self, document_id: String, skip: usize, cx: &mut Context<Self>) {
-        if self.html.article_busy { return; }
-        let Some(path) = html_document_path(&document_id) else { return };
-        let generation = self.html.generation;
-        let paper_id = self.html.paper_id.clone();
-        self.html.article_busy = true;
-        self.html.article_error = None;
-        if skip == 0 {
-            self.html.article.clear();
-            self.html.article_truncated = false;
-        }
-        let apps = crate::native::apps();
-        cx.spawn(async move |this, cx| {
-            let loaded = cx.background_executor().spawn(async move {
-                let bytes = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
-                parse_html_layout(&bytes, skip)
-            }).await;
-            let _ = this.update(cx, |this, cx| {
-                if this.html.generation != generation || this.html.paper_id != paper_id || this.html.document_id != document_id { return; }
-                this.html.article_busy = false;
-                match loaded {
-                    Ok(article) => {
-                        if skip == 0 {
-                            this.html.article = article.blocks;
-                        } else if this.html.article.len() == skip {
-                            this.html.article.extend(article.blocks);
-                        }
-                        this.html.article_truncated = article.truncated;
-                        this.html.source_url = article.source_url;
-                        this.html.partial = article.partial;
-                        this.remember_anchors();
-                        this.compose_html_page(cx);
-                    }
-                    Err(error) => this.html.article_error = Some((skip, error)),
-                }
-                cx.notify();
-            });
-        }).detach();
-        cx.notify();
     }
 
     fn load_html_images(&mut self, document_id: String, cx: &mut Context<Self>) {

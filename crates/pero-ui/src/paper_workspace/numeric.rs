@@ -196,6 +196,8 @@ impl PaperWorkspace {
         comparison_text.update(cx, |state, cx| state.set_placeholder(comparison_text_label, window, cx));
     }
 
+    pub(super) fn numeric_generation(&self) -> u64 { self.values.generation }
+
     pub(super) fn interrupt_values(&mut self) {
         self.values.generation = self.values.generation.wrapping_add(1);
         self.values.busy = false;

@@ -1,5 +1,7 @@
 //! Saved PDF page text for the reader.
-use super::super::model::{added_when, annotation_image_path, context_request, decode_shelf, discuss_selection, encode_shelf, evidence_match, figure_download_name, figure_request, focus_lead, focus_saved_text, highlight_locate_request, highlight_request, hit_caption, needs_full_text, numeric_extract_request, numeric_freeze_request, numeric_path, numeric_reference_report_path, numeric_report_path, open_link, outline_section, page_context_request, paper_api_path, parse_context_id, parse_highlight_regions, parse_numeric_report, parse_numeric_snapshot, parse_paper, parse_pdf, parse_png, passage_marks, pdf_document_path, pdf_path, pinned_document_matches, quote_focus, reading_question, save_found_request, saved_text_outline, AddedWhen, CompareDraft, NumericReport, NumericSnapshot, PaperLink, PaperRecord, PassageHit, PdfRegion, PdfText, PinnedPage, Shelf};
+#[path = "pdf_numeric_requests.rs"]
+mod numeric_requests;
+use super::super::model::{added_when, annotation_image_path, context_request, decode_shelf, discuss_selection, encode_shelf, evidence_match, figure_download_name, figure_request, focus_lead, focus_saved_text, highlight_locate_request, highlight_request, hit_caption, needs_full_text, open_link, outline_section, page_context_request, paper_api_path, parse_context_id, parse_highlight_regions, parse_paper, parse_pdf, parse_png, passage_marks, pdf_document_path, pdf_path, pinned_document_matches, quote_focus, reading_question, save_found_request, saved_text_outline, AddedWhen, CompareDraft, NumericReport, NumericSnapshot, PaperLink, PaperRecord, PassageHit, PdfRegion, PdfText, PinnedPage, Shelf};
 use super::super::pdf_page::{page_zoom, PAGE_FIT};
 use super::PaperWorkspace;
 use chrono::Datelike;
@@ -15,11 +17,11 @@ pub(super) fn stored_shelf() -> Shelf {
     std::fs::read(path).map(|bytes| decode_shelf(&bytes)).unwrap_or_else(|_| Shelf::new())
 }
 
-pub(super) fn keep_shelf(shelf: &Shelf) {
+pub(super) fn keep_shelf(shelf: &Shelf) -> bool {
     let Some(path) = crate::native::native_data_dir().map(|dir| dir.join("paper-agent-shelf.json")) else {
-        return;
+        return false;
     };
-    let _ = std::fs::write(path, encode_shelf(shelf));
+    std::fs::write(path, encode_shelf(shelf)).is_ok()
 }
 
 fn today() -> (i32, u32, u32) {
@@ -182,6 +184,10 @@ impl PaperWorkspace {
             }).await;
             let _ = this.update(cx, |this, cx| {
                 this.highlight_busy = false;
+                if !this.reading.as_ref().is_some_and(|reading| reading.generation == generation && reading.id == paper_id) {
+                    cx.notify();
+                    return;
+                }
                 match saved {
                     Ok(context_id) => {
                         if this.reading.as_ref().is_some_and(|reading| reading.generation == generation && reading.id == paper_id) {
@@ -258,6 +264,10 @@ impl PaperWorkspace {
             }).await;
             let _ = this.update(cx, |this, cx| {
                 this.highlight_busy = false;
+                if !this.reading.as_ref().is_some_and(|reading| reading.generation == generation && reading.id == paper_for_selection) {
+                    cx.notify();
+                    return;
+                }
                 match saved {
                     Ok(context_id) => {
                         if this.reading.as_ref().is_some_and(|reading| reading.generation == generation && reading.id == paper_for_selection) {
@@ -310,6 +320,10 @@ impl PaperWorkspace {
             }).await;
             let _ = this.update(cx, |this, cx| {
                 this.highlight_busy = false;
+                if !this.reading.as_ref().is_some_and(|reading| reading.generation == generation && reading.id == paper_id) {
+                    cx.notify();
+                    return;
+                }
                 match saved {
                     Ok(()) => {
                         let saved = this.t("paper.pdf.highlight_saved").to_string();
@@ -345,6 +359,10 @@ impl PaperWorkspace {
             }).await;
             let _ = this.update(cx, |this, cx| {
                 this.highlight_busy = false;
+                if !this.reading.as_ref().is_some_and(|reading| reading.generation == generation && reading.id == paper_id) {
+                    cx.notify();
+                    return;
+                }
                 match saved {
                     Ok(_) => {
                         this.highlight_note = Some(this.t("paper.pdf.figure_saved").to_string());
@@ -387,150 +405,6 @@ impl PaperWorkspace {
 fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
     reading.focus_span.filter(|span| span.0 == page && span.2 > span.1).map(|span| (span.1, span.2)).or(reading.passage.as_ref().filter(|hit| hit.paper_id == reading.id && hit.page == Some(page)).and_then(|hit| hit.start.zip(hit.end)))
 }
-
-    pub(super) fn load_numeric(&mut self, id: String, cx: &mut Context<Self>) {
-        self.interrupt_values();
-        let Some(path) = numeric_path(&id) else { return };
-        let Some(reading) = self.reading.as_mut() else { return };
-        let generation = reading.generation;
-        let paper_id = reading.id.clone();
-        reading.numeric_id = Some(id);
-        reading.numeric = None;
-        reading.numeric_note = None;
-        reading.numeric_busy = true;
-        reading.numeric_extracting = false;
-        reading.numeric_freezing = false;
-        reading.numeric_reporting = false;
-        reading.numeric_report = None;
-        let apps = crate::native::apps();
-        cx.spawn(async move |this, cx| {
-            let loaded = cx.background_executor().spawn(async move {
-                let bytes = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
-                parse_numeric_snapshot(&bytes)
-            }).await;
-            let _ = this.update(cx, |this, cx| {
-                let Some(reading) = this.reading.as_mut() else { return };
-                if reading.generation != generation || reading.id != paper_id { return; }
-                reading.numeric_busy = false;
-                reading.numeric_extracting = false;
-                reading.numeric_freezing = false;
-                reading.numeric_reporting = false;
-                let fresh = match loaded {
-                    Ok(snapshot) => { reading.numeric = Some(snapshot); reading.numeric_note = None; true }
-                    Err(error) => { reading.numeric_note = Some(error); false }
-                };
-                if fresh { this.values.extraction_index = None; this.values.assessment_index = None; this.touch_numeric(); this.load_extraction_crop(cx); }
-                cx.notify();
-            });
-        }).detach();
-    }
-
-    fn extract_numeric(&mut self, id: String, cx: &mut Context<Self>) {
-        let Some(body) = numeric_extract_request(&id) else { return };
-        let Some(path) = numeric_path(&id) else { return };
-        let Some(reading) = self.reading.as_mut() else { return };
-        if reading.numeric_busy { return; }
-        let generation = reading.generation;
-        let paper_id = reading.id.clone();
-        reading.numeric_id = Some(id);
-        reading.numeric_note = None;
-        reading.numeric_busy = true;
-        reading.numeric_extracting = true;
-        reading.numeric_freezing = false;
-        reading.numeric_reporting = false;
-        reading.numeric_report = None;
-        let apps = crate::native::apps();
-        cx.spawn(async move |this, cx| {
-            let loaded = cx.background_executor().spawn(async move {
-                apps.app_api("paper-agent", "POST", "/api/numeric/extract", body).map_err(|error| error.to_string())?;
-                let bytes = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
-                parse_numeric_snapshot(&bytes)
-            }).await;
-            let _ = this.update(cx, |this, cx| {
-                let Some(reading) = this.reading.as_mut() else { return };
-                if reading.generation != generation || reading.id != paper_id { return; }
-                reading.numeric_busy = false;
-                reading.numeric_extracting = false;
-                reading.numeric_freezing = false;
-                reading.numeric_reporting = false;
-                let fresh = match loaded {
-                    Ok(snapshot) => { reading.numeric = Some(snapshot); reading.numeric_note = None; true }
-                    Err(error) => { reading.numeric_note = Some(error); false }
-                };
-                if fresh { this.values.extraction_index = None; this.values.assessment_index = None; this.touch_numeric(); this.load_extraction_crop(cx); }
-                cx.notify();
-            });
-        }).detach();
-    }
-
-    fn freeze_numeric(&mut self, assessment_id: String, cx: &mut Context<Self>) {
-        let Some(body) = numeric_freeze_request(&assessment_id) else { return };
-        let Some(reading) = self.reading.as_mut() else { return };
-        let Some(path) = reading.numeric_id.as_deref().and_then(numeric_path) else { return };
-        if reading.numeric_busy { return; }
-        let path = path.clone();
-        let generation = reading.generation;
-        let paper_id = reading.id.clone();
-        reading.numeric_note = None;
-        reading.numeric_busy = true;
-        reading.numeric_extracting = false;
-        reading.numeric_freezing = true;
-        reading.numeric_reporting = false;
-        reading.numeric_report = None;
-        let apps = crate::native::apps();
-        cx.spawn(async move |this, cx| {
-            let loaded = cx.background_executor().spawn(async move {
-                apps.app_api("paper-agent", "POST", "/api/numeric/freeze", body).map_err(|error| error.to_string())?;
-                let bytes = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
-                parse_numeric_snapshot(&bytes)
-            }).await;
-            let _ = this.update(cx, |this, cx| {
-                let Some(reading) = this.reading.as_mut() else { return };
-                if reading.generation != generation || reading.id != paper_id { return; }
-                reading.numeric_busy = false;
-                reading.numeric_freezing = false;
-                reading.numeric_reporting = false;
-                let saved = match loaded {
-                    Ok(snapshot) => { reading.numeric = Some(snapshot); reading.numeric_note = None; true }
-                    Err(error) => { reading.numeric_note = Some(error); false }
-                };
-                if saved { this.values.assessment_index = None; }
-                cx.notify();
-            });
-        }).detach();
-    }
-
-    pub(super) fn load_numeric_report(&mut self, id: String, frozen: bool, cx: &mut Context<Self>) {
-        let Some(path) = (if frozen { numeric_reference_report_path(&id) } else { numeric_report_path(&id) }) else { return };
-        let Some(reading) = self.reading.as_mut() else { return };
-        if reading.numeric_busy { return; }
-        let generation = reading.generation;
-        let paper_id = reading.id.clone();
-        reading.numeric_note = None;
-        reading.numeric_busy = true;
-        reading.numeric_extracting = false;
-        reading.numeric_freezing = false;
-        reading.numeric_reporting = true;
-        reading.numeric_report = None;
-        let apps = crate::native::apps();
-        cx.spawn(async move |this, cx| {
-            let loaded = cx.background_executor().spawn(async move {
-                let bytes = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
-                parse_numeric_report(&bytes)
-            }).await;
-            let _ = this.update(cx, |this, cx| {
-                let Some(reading) = this.reading.as_mut() else { return };
-                if reading.generation != generation || reading.id != paper_id { return; }
-                reading.numeric_busy = false;
-                reading.numeric_reporting = false;
-                match loaded {
-                    Ok(report) => { reading.numeric_report = Some(report); reading.numeric_note = None; }
-                    Err(error) => reading.numeric_note = Some(error),
-                }
-                cx.notify();
-            });
-        }).detach();
-    }
 
     pub(super) fn numeric_panel(&self, cx: &mut Context<Self>) -> AnyElement {
         let id = self.reading.as_ref().and_then(|reading| reading.numeric_id.clone());

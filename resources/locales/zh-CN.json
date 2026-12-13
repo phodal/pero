@@ -1434,6 +1434,7 @@
   "paper.pdf.final": "下载链接",
   "paper.pdf.retrieved": "下载时间",
   "paper.pdf.restored": "恢复时间",
+  "paper.shelf.unsaved": "无法保存阅读状态。",
   "paper.pdf.place_unsaved": "阅读位置未能保存。",
   "paper.pdf.selection_unrestored": "已保存的选区无法恢复，PDF 仍可阅读。",
   "paper.pdf.restore_url": "恢复链接",

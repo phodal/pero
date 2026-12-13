@@ -1,3 +1,5 @@
+#[path = "app_location.rs"]
+mod app_location;
 #[path = "literature.rs"]
 mod literature;
 #[path = "literature_thumb.rs"]
@@ -65,8 +67,8 @@ mod reader_session;
 enum RecordKind { Keep, Report, Study }
 use super::model::{
     content_kind_key, cycle_status, library_refresh_notice, library_retained, open_paper, paper_api_path,
-    fetched_year, open_link, paper_rows, parse_library, parse_location, parse_paper, parse_search, program_seed, search_retained, shelf_count, shelf_counts, source_name, status_key, status_of, PaperLink,
-    AppPlace, ContentKind, LibrarySnapshot, NamedRecord, PaperRecord, PaperSort, PassageHit, ReportLocate,
+    fetched_year, open_link, paper_rows, parse_library, parse_paper, parse_search, program_seed, search_retained, shelf_count, shelf_counts, source_name, status_key, status_of, PaperLink,
+    ContentKind, LibrarySnapshot, NamedRecord, PaperRecord, PaperSort, PassageHit, ReportLocate,
     SavedSearch, Shelf, ShelfFilter, ShelfStatus, SourceName, WorkspaceTab,
 };
 use gpui_kit::{
@@ -99,7 +101,7 @@ struct OpenPaper {
 pub(crate) struct PaperWorkspace {
     locale: String,
     loading: bool,
-    error: Option<String>, pin_error: Option<String>,
+    error: Option<String>, pin_error: Option<String>, shelf_unsaved: bool,
     library_loaded: bool,
     library: LibrarySnapshot,
     shelf: Shelf,
@@ -230,7 +232,7 @@ impl PaperWorkspace {
         let mut workspace = Self {
             locale: "en".into(),
             loading: false,
-            error: None, pin_error: None,
+            error: None, pin_error: None, shelf_unsaved: false,
             library_loaded: false,
             library: LibrarySnapshot::default(),
             shelf: pdf_text::stored_shelf(),
@@ -291,21 +293,6 @@ impl PaperWorkspace {
         if self.locale != locale {
             self.locale = locale;
             cx.notify();
-        }
-    }
-
-    pub(crate) fn open_location(&mut self, location: &str, cx: &mut Context<Self>) {
-        match parse_location(location) {
-            AppPlace::Paper(id) => self.open_saved_paper(id, cx),
-            AppPlace::Pinned(pin) => self.open_pinned_page(pin, cx), AppPlace::Citation { report, index } => self.open_report_location(report, ReportLocate::Index(index), cx), AppPlace::Passage { report, passage } => self.open_report_location(report, ReportLocate::Passage(passage), cx), AppPlace::Fisher { item, attempt, receipt } => self.open_fisher_receipt(item, attempt, receipt, cx),
-            AppPlace::Study(id) => { self.tab = WorkspaceTab::Programs; self.open_study(id, self.t("paper.loading").to_string(), cx); }
-            AppPlace::Figure { archive, member } => self.open_figure(archive, member, cx),
-            AppPlace::InvalidPinnedPage => {
-                self.focus_generation = self.focus_generation.wrapping_add(1);
-                self.pin_error = Some(self.t("paper.missing").to_string());
-                cx.notify();
-            }
-            AppPlace::Unrecognized => {}
         }
     }
 
@@ -406,7 +393,7 @@ impl PaperWorkspace {
         let Some(path) = paper_api_path(&id) else {
             return;
         };
-        self.shelf = open_paper(&self.shelf, &id); pdf_text::keep_shelf(&self.shelf); self.highlight_note = None; self.fisher_busy = false; self.fisher_annotation = None; self.fisher_status = None; self.fisher_error = None; self.reset_fisher_form(); self.reset_pcgym(); self.tex_note = None; self.tex_log = None; self.tex_failed = false; self.tex_load_failed = false; self.tex_main.clear(); self.tex_details = false; self.tex_nav = None; self.copied_figure = None; self.saved_figure = None; self.evidence_choices.clear(); self.evidence_total = 0; self.evidence_note = None; self.figure.clear(); self.queued_ask = false; self.hit_preview = false;
+        self.set_shelf(open_paper(&self.shelf, &id)); self.highlight_note = None; self.fisher_busy = false; self.fisher_annotation = None; self.fisher_status = None; self.fisher_error = None; self.reset_fisher_form(); self.reset_pcgym(); self.tex_note = None; self.tex_log = None; self.tex_failed = false; self.tex_load_failed = false; self.tex_main.clear(); self.tex_details = false; self.tex_nav = None; self.copied_figure = None; self.saved_figure = None; self.evidence_choices.clear(); self.evidence_total = 0; self.evidence_note = None; self.figure.clear(); self.queued_ask = false; self.hit_preview = false;
         self.bundle = None; self.values.layout_mark = None;
         if self.reading.is_none() { self.return_compare = self.comparing; self.return_results = !self.comparing && self.tab == WorkspaceTab::Results; }
         if !self.return_results { self.tab = WorkspaceTab::Library; }
@@ -476,8 +463,15 @@ impl PaperWorkspace {
 
     fn cycle_preview(&mut self, id: &str, cx: &mut Context<Self>) {
         let next = cycle_status(status_of(&self.shelf, id));
-        self.shelf.insert(id.to_string(), next); pdf_text::keep_shelf(&self.shelf);
+        let mut shelf = self.shelf.clone();
+        shelf.insert(id.to_string(), next);
+        self.set_shelf(shelf);
         cx.notify();
+    }
+
+    fn set_shelf(&mut self, shelf: Shelf) {
+        self.shelf_unsaved = !pdf_text::keep_shelf(&shelf);
+        if !self.shelf_unsaved { self.shelf = shelf; }
     }
 
     fn source_label(&self, source: &str) -> String {
@@ -533,6 +527,7 @@ impl Render for PaperWorkspace {
                 this.start_pdf_import(path, cx);
             }))
             .when_some(self.import_status(cx), |el, status| el.child(status))
+            .when(self.shelf_unsaved, |el| el.child(div().px(chrome.geo(SPACE_16)).text_color(chrome.palette.error).child(self.t("paper.shelf.unsaved"))))
             .when(!reading, |el| el.child(self.tabs(window, cx)))
             .when_some(library_error, |el, error| el.child(self.load_error(error, cx))).when_some(self.pin_error.clone(), |el, error| { let chrome = Chrome::from_app(cx); el.child(div().px(chrome.geo(SPACE_16)).whitespace_normal().text_color(chrome.palette.error).child(error)) }).when_some(library_refresh_notice(self.loading, self.library_loaded), |el, key| { let chrome = Chrome::from_app(cx); el.child(div().px(chrome.geo(SPACE_16)).text_color(chrome.palette.text_muted).child(self.t(key))) })
             .child(self.body(wide, f32::from(window.viewport_size().width) >= 760., cx)).child(self.figure_panel(cx))
