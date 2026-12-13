@@ -1,7 +1,7 @@
 //! Inspect one public research URL and save the references it names.
 use super::super::import_groups::{group_import_resources, selected_group_count, ImportGroup};
 use super::super::model::{
-    asset_size, committed_bundle_id, parse_import_draft, parse_saved_inspections, repeated_pdf_url, research_commit_request, research_draft_request, research_inspect_request, research_refresh_request, selected_asset_bytes, source_needs_version, ImportDraftView, ImportResource, ImportStatus, SavedInspection,
+    asset_size, committed_bundle_id, parse_import_draft, parse_saved_inspections, repeated_pdf_url, research_commit_request, research_draft_request, research_inspect_request, research_refresh_request, selected_asset_bytes, source_needs_version, ImportChoices, ImportDraftView, ImportResource, ImportStatus, SavedInspection,
 };
 use super::PaperWorkspace;
 use gpui_kit::{component::{input::{Input, InputState}, *}, prelude::*, SharedString, *};
@@ -23,15 +23,10 @@ pub(super) struct LinkDesk {
     error: Option<String>,
     draft: Option<ImportDraftView>,
     replacement: Option<String>,
-    selected: Vec<String>,
-    pdfs: Vec<String>,
-    sources: Vec<String>,
-    html: Vec<String>,
-    files: Vec<String>,
+    choices: ImportChoices,
     saved: Vec<SavedInspection>,
     listing: bool,
     list_error: Option<String>,
-    confirmed: bool,
     pub(super) details: Vec<String>,
 }
 
@@ -45,15 +40,10 @@ impl LinkDesk {
             error: None,
             draft: None,
             replacement: None,
-            selected: Vec::new(),
-            pdfs: Vec::new(),
-            sources: Vec::new(),
-            html: Vec::new(),
-            files: Vec::new(),
+            choices: ImportChoices::default(),
             saved: Vec::new(),
             listing: false,
             list_error: None,
-            confirmed: false,
             details: Vec::new(),
         }
     }
@@ -202,19 +192,19 @@ impl PaperWorkspace {
 
     fn link_ready(&self, draft: ImportDraftView, cx: &mut Context<Self>) -> AnyElement {
         let saving = self.link.saving;
-        let (chosen, total) = selected_group_count(&group_import_resources(&draft.resources), &self.link.selected);
+        let (chosen, total) = selected_group_count(&group_import_resources(&draft.resources), &self.link.choices.selected);
         let count = (total > 0).then(|| self.t("paper.import.link_count").replace("{n}", &chosen.to_string()).replace("{total}", &total.to_string()));
         let rows = (!draft.resources.is_empty()).then(|| self.link_rows(&draft, saving || self.link.busy, cx));
-        let grant_count = self.link.pdfs.len() + self.link.sources.len() + self.link.html.len() + self.link.files.len();
-        let sizes: Vec<Option<u64>> = draft.resources.iter().flat_map(|resource| resource.assets.iter()).filter(|asset| self.link.files.iter().any(|id| id == &asset.id)).map(|asset| asset.size).collect();
+        let grant_count = self.link.choices.pdfs.len() + self.link.choices.sources.len() + self.link.choices.html.len() + self.link.choices.files.len();
+        let sizes: Vec<Option<u64>> = draft.resources.iter().flat_map(|resource| resource.assets.iter()).filter(|asset| self.link.choices.files.iter().any(|id| id == &asset.id)).map(|asset| asset.size).collect();
         let execution = match selected_asset_bytes(&sizes) {
             Some(size) => format!("{}. {}", asset_size(size), self.t("paper.import.link_execution")),
             None => self.t("paper.import.link_execution").to_string(),
         };
         let confirm = format!("{} ({grant_count})", self.t("paper.import.link_confirm"));
         let chrome = Chrome::from_app(cx);
-        let file_grants = !self.link.pdfs.is_empty() || !self.link.sources.is_empty() || !self.link.files.is_empty();
-        let grants = file_grants || !self.link.html.is_empty();
+        let file_grants = !self.link.choices.pdfs.is_empty() || !self.link.choices.sources.is_empty() || !self.link.choices.files.is_empty();
+        let grants = file_grants || !self.link.choices.html.is_empty();
         div()
             .flex()
             .flex_col()
@@ -234,11 +224,11 @@ impl PaperWorkspace {
             .when(grants, |el| el.child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(execution.clone())))
             .when(grants, |el| {
                 el.child(
-                    action_button("paper-link-confirm", confirm.clone(), if self.link.confirmed { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx)
+                    action_button("paper-link-confirm", confirm.clone(), if self.link.choices.confirmed { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx)
                         .disabled(saving || self.link.busy)
                         .self_start()
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.link.confirmed = !this.link.confirmed;
+                            this.link.choices.confirmed = !this.link.choices.confirmed;
                             cx.notify();
                         })),
                 )
@@ -259,7 +249,7 @@ impl PaperWorkspace {
                     chrome,
                     cx,
                 )
-                .disabled(saving || self.link.busy || self.link.selected.is_empty() || grants && !self.link.confirmed)
+                .disabled(saving || self.link.busy || self.link.choices.selected.is_empty() || grants && !self.link.choices.confirmed)
                 .self_start()
                 .on_click(cx.listener(|this, _, _, cx| this.save_link(cx))),
             )
@@ -429,12 +419,14 @@ impl PaperWorkspace {
         let id = draft.id.clone();
         let generation = self.link.generation;
         if fresh {
-            self.link.selected = draft.resources.iter().map(|resource| resource.id.clone()).collect();
-            self.link.pdfs.clear();
-            self.link.sources.clear();
-            self.link.html.clear();
-            self.link.files.clear();
-            self.link.confirmed = false;
+            self.clear_link_choices();
+            self.link.choices.selected = draft.resources.iter().map(|resource| resource.id.clone()).collect();
+            self.link.details.clear();
+        } else if draft.status == ImportStatus::Ready {
+            if let Some(current) = self.link.draft.as_ref() {
+                self.link.choices.reconcile(&current.resources, &draft.resources);
+                self.link.details.retain(|id| draft.resources.iter().any(|resource| &resource.id == id));
+            }
         }
         self.link.draft = Some(draft);
         self.link.error = None;
@@ -497,7 +489,7 @@ impl PaperWorkspace {
         let Some(primary) = resources.iter().find(|resource| resource.id == group.primary_id) else {
             return div().into_any_element();
         };
-        let chosen = |id: &str| self.link.selected.iter().any(|saved| saved == id);
+        let chosen = |id: &str| self.link.choices.selected.iter().any(|saved| saved == id);
         let selected = group.member_ids.iter().all(|id| chosen(id));
         let ids = group.member_ids.clone();
         let mut caption = if primary.kind_key.is_empty() { primary.kind.clone() } else { self.t(primary.kind_key).to_string() };
@@ -506,7 +498,7 @@ impl PaperWorkspace {
             caption.push_str(&primary.revision);
         }
         let html_id = group.html_id(resources).unwrap_or("").to_string();
-        let html_on = self.link.html.iter().any(|saved| saved == &html_id);
+        let html_on = self.link.choices.html.iter().any(|saved| saved == &html_id);
         div()
             .flex()
             .flex_col()
@@ -522,7 +514,7 @@ impl PaperWorkspace {
             }))
             .children(resources.iter().filter(|resource| group.member_ids.iter().any(|id| id == &resource.id) && resource.kind == "pdf_candidate").map(|resource| {
                 let pdf_id = resource.id.clone();
-                let on = self.link.pdfs.iter().any(|saved| saved == &resource.id);
+                let on = self.link.choices.pdfs.iter().any(|saved| saved == &resource.id);
                 let allowed = chosen(&resource.id);
                 let label = match repeated_pdf_url(resources, &group.member_ids, resource) {
                     Some(url) => format!("{} · {url}", self.t("paper.import.link_pdf")),
@@ -541,7 +533,7 @@ impl PaperWorkspace {
             }))
             .children(resources.iter().filter(|resource| group.member_ids.iter().any(|id| id == &resource.id) && resource.source_download).map(|resource| {
                 let source_id = resource.id.clone();
-                let on = self.link.sources.iter().any(|saved| saved == &resource.id);
+                let on = self.link.choices.sources.iter().any(|saved| saved == &resource.id);
                 let allowed = chosen(&resource.id);
                 action_button(SharedString::from(format!("paper-link-source-{}", resource.id)), self.t("paper.import.link_source"), if on { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx)
                     .disabled(saving || !allowed)
@@ -565,7 +557,7 @@ impl PaperWorkspace {
             })
             .children(resources.iter().filter(|resource| group.member_ids.iter().any(|id| id == &resource.id)).flat_map(|resource| resource.assets.iter().map(|asset| (resource.id.clone(), asset.clone()))).map(|(owner, asset)| {
                 let file_id = asset.id.clone();
-                let on = self.link.files.iter().any(|saved| saved == &asset.id);
+                let on = self.link.choices.files.iter().any(|saved| saved == &asset.id);
                 let size = asset.size.map(asset_size).unwrap_or_else(|| self.t("paper.resource.size").to_string());
                 let license = if asset.license.is_empty() { self.t("paper.resource.license").to_string() } else { asset.license.clone() };
                 let label = format!("{} {} · {size} / {license}", self.t("paper.import.link_file"), asset.filename);
@@ -593,39 +585,40 @@ impl PaperWorkspace {
         if self.link.saving || ids.is_empty() {
             return;
         }
-        let all = ids.iter().all(|id| self.link.selected.iter().any(|saved| saved == id));
+        let all = ids.iter().all(|id| self.link.choices.selected.iter().any(|saved| saved == id));
         if all {
             let owned = self.link.draft.as_ref().map(|draft| draft.resources.iter().filter(|resource| ids.iter().any(|id| id == &resource.id)).flat_map(|resource| resource.assets.iter().map(|asset| asset.id.clone())).collect::<Vec<_>>()).unwrap_or_default();
-            self.link.selected.retain(|saved| !ids.iter().any(|id| id == saved));
-            self.link.pdfs.retain(|saved| !ids.iter().any(|id| id == saved));
-            self.link.sources.retain(|saved| !ids.iter().any(|id| id == saved));
-            self.link.html.retain(|saved| !ids.iter().any(|id| id == saved));
-            self.link.files.retain(|saved| !owned.iter().any(|asset| asset == saved));
-            self.link.confirmed = false;
+            self.link.choices.selected.retain(|saved| !ids.iter().any(|id| id == saved));
+            self.link.choices.pdfs.retain(|saved| !ids.iter().any(|id| id == saved));
+            self.link.choices.sources.retain(|saved| !ids.iter().any(|id| id == saved));
+            self.link.choices.html.retain(|saved| !ids.iter().any(|id| id == saved));
+            self.link.choices.files.retain(|saved| !owned.iter().any(|asset| asset == saved));
+            self.link.choices.confirmed = false;
         } else {
             for id in ids {
-                if self.link.selected.iter().any(|saved| saved == &id) {
+                if self.link.choices.selected.iter().any(|saved| saved == &id) {
                     continue;
                 }
-                if self.link.selected.len() >= 32 {
+                if self.link.choices.selected.len() >= 32 {
                     break;
                 }
-                self.link.selected.push(id);
+                self.link.choices.selected.push(id);
+                self.link.choices.confirmed = false;
             }
         }
         cx.notify();
     }
 
     fn toggle_link_pdf(&mut self, id: String, cx: &mut Context<Self>) {
-        if self.link.saving || !self.link.selected.iter().any(|saved| saved == &id) {
+        if self.link.saving || !self.link.choices.selected.iter().any(|saved| saved == &id) {
             return;
         }
-        if self.link.pdfs.iter().any(|saved| saved == &id) {
-            self.link.pdfs.retain(|saved| saved != &id);
-        } else if self.link.pdfs.len() < 16 {
-            self.link.pdfs.push(id);
+        if self.link.choices.pdfs.iter().any(|saved| saved == &id) {
+            self.link.choices.pdfs.retain(|saved| saved != &id);
+        } else if self.link.choices.pdfs.len() < 16 {
+            self.link.choices.pdfs.push(id);
         }
-        self.link.confirmed = false;
+        self.link.choices.confirmed = false;
         cx.notify();
     }
 
@@ -639,7 +632,7 @@ impl PaperWorkspace {
         if draft.status != ImportStatus::Ready {
             return;
         }
-        let body = match research_commit_request(&draft.id, &draft.resources, &self.link.selected, &self.link.pdfs, &self.link.sources, &self.link.html, &self.link.files, self.link.confirmed) {
+        let body = match research_commit_request(&draft.id, &draft.resources, &self.link.choices.selected, &self.link.choices.pdfs, &self.link.choices.sources, &self.link.choices.html, &self.link.choices.files, self.link.choices.confirmed) {
             Ok(body) => body,
             Err(key) => {
                 self.link.error = Some(self.t(key).to_string());
@@ -662,9 +655,9 @@ impl PaperWorkspace {
                 this.link.saving = false;
                 match loaded {
                     Ok(id) => {
-                        let sources = this.link.sources.clone();
-                        let pdfs = this.link.pdfs.clone();
-                        let assets = this.link.files.clone();
+                        let sources = this.link.choices.sources.clone();
+                        let pdfs = this.link.choices.pdfs.clone();
+                        let assets = this.link.choices.files.clone();
                         this.clear_link_choices();
                         this.link.draft = None;
                         this.refresh(cx);
@@ -682,12 +675,7 @@ impl PaperWorkspace {
     }
 
     fn clear_link_choices(&mut self) {
-        self.link.selected.clear();
-        self.link.pdfs.clear();
-        self.link.sources.clear();
-        self.link.html.clear();
-        self.link.files.clear();
-        self.link.confirmed = false;
+        self.link.choices = ImportChoices::default();
     }
 
     fn toggle_link_source(&mut self, id: String, cx: &mut Context<Self>) {
@@ -702,7 +690,7 @@ impl PaperWorkspace {
 
     fn toggle_link_file(&mut self, id: String, cx: &mut Context<Self>) {
         let allowed = self.link.draft.as_ref().is_some_and(|draft| {
-            draft.resources.iter().any(|resource| self.link.selected.iter().any(|saved| saved == &resource.id) && resource.assets.iter().any(|asset| asset.id == id))
+            draft.resources.iter().any(|resource| self.link.choices.selected.iter().any(|saved| saved == &resource.id) && resource.assets.iter().any(|asset| asset.id == id))
         });
         self.flip_link_choice(LinkChoice::File, id, allowed, cx);
     }
@@ -713,9 +701,9 @@ impl PaperWorkspace {
         }
         {
             let chosen = match choice {
-                LinkChoice::Source => &mut self.link.sources,
-                LinkChoice::Html => &mut self.link.html,
-                LinkChoice::File => &mut self.link.files,
+                LinkChoice::Source => &mut self.link.choices.sources,
+                LinkChoice::Html => &mut self.link.choices.html,
+                LinkChoice::File => &mut self.link.choices.files,
             };
             if chosen.iter().any(|saved| saved == &id) {
                 chosen.retain(|saved| saved != &id);
@@ -723,7 +711,7 @@ impl PaperWorkspace {
                 chosen.push(id);
             }
         }
-        self.link.confirmed = false;
+        self.link.choices.confirmed = false;
         cx.notify();
     }
 

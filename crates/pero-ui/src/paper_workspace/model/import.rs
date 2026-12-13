@@ -122,6 +122,33 @@ pub(crate) struct ImportResource {
     pub fact: ResourceFact,
 }
 
+#[derive(Default)]
+pub(crate) struct ImportChoices {
+    pub selected: Vec<String>,
+    pub pdfs: Vec<String>,
+    pub sources: Vec<String>,
+    pub html: Vec<String>,
+    pub files: Vec<String>,
+    pub confirmed: bool,
+}
+
+impl ImportChoices {
+    pub(crate) fn reconcile(&mut self, previous: &[ImportResource], resources: &[ImportResource]) {
+        if previous == resources {
+            return;
+        }
+
+        self.selected.retain(|id| resources.iter().any(|resource| &resource.id == id));
+        let selected = &self.selected;
+        let allowed = |resource: &ImportResource| selected.contains(&resource.id);
+        self.pdfs.retain(|id| resources.iter().any(|resource| &resource.id == id && allowed(resource) && resource.kind == "pdf_candidate"));
+        self.sources.retain(|id| resources.iter().any(|resource| &resource.id == id && allowed(resource) && resource.source_download));
+        self.html.retain(|id| resources.iter().any(|resource| &resource.id == id && allowed(resource) && resource.html));
+        self.files.retain(|id| resources.iter().any(|resource| allowed(resource) && resource.assets.iter().any(|asset| &asset.id == id)));
+        self.confirmed = false;
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct SavedInspection {
     pub id: String,
@@ -425,4 +452,43 @@ fn public_research_url(url: &str) -> bool {
     !["token=", "access_token=", "api_key=", "apikey=", "authorization=", "signature=", "oauth_token=", "id_token=", "client_secret=", "x-amz-", "x-goog-"]
         .iter()
         .any(|marker| lower.contains(marker))
+}
+
+
+#[cfg(test)]
+mod choices_tests {
+    use super::*;
+
+    #[test]
+    fn same_seed_refresh_prunes_missing_choices_without_granting_new_resources() {
+        let pdf = "aa".repeat(32);
+        let archive = "bb".repeat(32);
+        let dataset = "cc".repeat(32);
+        let new_pdf = "dd".repeat(32);
+        let asset = "ee".repeat(32);
+        let item = |id: &str, kind: &str, url: &str| {
+            import_resource(&serde_json::json!({ "id": id, "kind": kind, "url": url })).unwrap()
+        };
+        let mut previous = vec![
+            item(&pdf, "pdf_candidate", "https://example.org/paper.pdf"),
+            item(&archive, "source_archive", "https://example.org/source.tar.gz"),
+            item(&dataset, "dataset", "https://example.org/data"),
+        ];
+        previous[2].assets.push(ImportAsset { id: asset.clone(), filename: "table.csv".into(), size: Some(3), license: String::new() });
+        let mut refreshed = vec![previous[0].clone(), previous[2].clone(), item(&new_pdf, "pdf_candidate", "https://example.org/new.pdf")];
+        refreshed[1].assets.clear();
+        let mut choices = ImportChoices {
+            selected: vec![pdf.clone(), archive.clone(), dataset.clone()],
+            pdfs: vec![pdf.clone()], sources: vec![archive],
+            files: vec![asset], confirmed: true, ..Default::default()
+        };
+        choices.reconcile(&previous, &previous);
+        assert!(choices.confirmed);
+        choices.reconcile(&previous, &refreshed);
+        assert_eq!(choices.selected, vec![pdf.clone(), dataset]);
+        assert_eq!(choices.pdfs, vec![pdf]);
+        assert!(choices.sources.is_empty());
+        assert!(choices.files.is_empty());
+        assert!(!choices.confirmed);
+    }
 }
