@@ -238,19 +238,24 @@ impl PaperWorkspace {
                     let operation = agent_start_operation(&workspace, &id, &launch.prompt, &launch.context);
                     let run = apps.app_agent("paper-agent", operation).map_err(|error| error.to_string())?;
                     let view = parse_agent_run(&run).ok_or_else(|| "Invalid research run".to_string())?;
-                    if !view.session_id.is_empty() {
-                        apps.app_agent("paper-agent", agent_open_operation(&view.session_id)).map_err(|error| error.to_string())?;
-                    }
-                    Ok::<AgentRunView, String>(view)
+                    let chat_error = if view.session_id.is_empty() {
+                        None
+                    } else {
+                        apps.app_agent("paper-agent", agent_open_operation(&view.session_id))
+                            .err()
+                            .map(|error| error.to_string())
+                    };
+                    Ok::<_, String>((view, chat_error))
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 this.programs.starting = false;
                 if this.programs.open.as_ref().is_none_or(|open| open.id != plan_id) { cx.notify(); return; }
                 match started {
-                    Ok(run) => {
+                    Ok((run, chat_error)) => {
                         this.store_run(Some(run));
-                        this.programs.action_error = None; this.watch_program(0, cx);
+                        this.programs.action_error = chat_error;
+                        this.watch_program(0, cx);
                     }
                     Err(error) => { this.programs.action_error = Some(error); this.watch_program(0, cx); }
                 }
@@ -673,7 +678,7 @@ impl PaperWorkspace {
     }
 
     fn program_start(&self, detail: &ProgramDetail, cx: &mut Context<Self>) -> AnyElement {
-        let expired = plan_expired(&detail.deadline, &chrono::Utc::now().to_rfc3339());
+        let expired = plan_expired(&detail.deadline, &chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
         let controls = self.programs.run_status.is_some().then(|| self.program_controls(detail, expired, cx));
         let notice = self.program_execution_notice(detail, cx);
         let idle = self.program_idle_status(detail);
@@ -768,7 +773,7 @@ impl PaperWorkspace {
             .py(chrome.geo(SPACE_12))
             .child(div().text_size(chrome.text(TYPE_HEADING)).whitespace_normal().child(detail.question.clone()))
             .when(!detail.deadline.is_empty(), |el| el.child(div().text_color(chrome.palette.text_muted).child(format!("{} {}", self.t("paper.program.deadline"), deadline_label(&detail.deadline, self.locale == "zh-CN")))))
-            .when(plan_expired(&detail.deadline, &chrono::Utc::now().to_rfc3339()), |el| el.child(div().whitespace_normal().child(self.t("paper.program.expired").to_string())))
+            .when(plan_expired(&detail.deadline, &chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)), |el| el.child(div().whitespace_normal().child(self.t("paper.program.expired").to_string())))
             .when_some(error, |el, error| el.child(div().whitespace_normal().child(error)))
             .when_some(start, |el, start| el.child(start))
             .when(detail.rounds > 0 || !detail.committed.is_empty(), |el| el.child(div().whitespace_normal().child(format!("{} {}", self.t("paper.program.review"), self.t("paper.program.review_note")))))

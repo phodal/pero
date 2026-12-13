@@ -706,7 +706,7 @@ impl PaperWorkspace {
 
     fn submit_matrix_correction(&mut self, report_id: String, body: Vec<u8>, cx: &mut Context<Self>) {
         let Some(path) = report_matrix_path(&report_id) else { return; };
-        let generation = self.record.as_ref().map(|record| record.generation).unwrap_or(0);
+        let Some(generation) = self.record.as_ref().map(|record| record.generation) else { return; };
         self.matrix_busy = true;
         self.matrix_note = None;
         let apps = crate::native::apps();
@@ -716,6 +716,9 @@ impl PaperWorkspace {
                 parse_report_matrix_state(&bytes)
             }).await;
             let _ = this.update(cx, |this, cx| {
+                if !this.record.as_ref().is_some_and(|record| record.generation == generation) {
+                    return;
+                }
                 this.matrix_busy = false;
                 match saved {
                     Ok(state) => {
@@ -833,6 +836,7 @@ impl PaperWorkspace {
                                     let cited = cell_paper.clone();
                                     let text = quote.clone();
                                     let quote_intent = intent.clone();
+                                    let passage_id = passage_ids.get(index).cloned().unwrap_or_default();
                                     let column_id = cell_column.clone();
                                     div()
                                         .id(SharedString::from(format!("paper-report-quote-{stamp}-{column_id}-{cited}-{index}")))
@@ -843,7 +847,7 @@ impl PaperWorkspace {
                                         .child(quote.clone())
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             cx.stop_propagation();
-                                            this.open_cited_paper(cited.clone(), text.clone(), quote_intent.clone(), String::new(), cx);
+                                            this.open_cited_paper(cited.clone(), text.clone(), quote_intent.clone(), passage_id.clone(), cx);
                                         }))
                                 }))
                             }))

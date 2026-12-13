@@ -60,6 +60,13 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
+    pub(super) fn refresh_acquired_notes(&mut self, id: &str, cx: &mut Context<Self>) {
+        if self.notes.as_ref().is_some_and(|item| item.id == id && (item.missing || item.busy)) {
+            self.notes = None;
+            self.ensure_notes(cx);
+        }
+    }
+
     pub(super) fn ensure_notes(&mut self, cx: &mut Context<Self>) {
         let Some(id) = self.preview.clone() else {
             if self.notes.is_some() {

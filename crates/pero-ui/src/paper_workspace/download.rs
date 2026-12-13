@@ -65,6 +65,9 @@ impl PaperWorkspace {
                         this.files.saved = saved.pdf;
                         this.files.tex_path = saved.tex;
                         this.files.stage = "paper.files.done";
+                        if !this.files.saved.is_empty() {
+                            this.refresh_acquired_notes(&finished, cx);
+                        }
                         this.refresh(cx);
                     }
                     Err(error) => {
@@ -75,6 +78,7 @@ impl PaperWorkspace {
                             _ => error,
                         });
                         if !this.files.saved.is_empty() {
+                            this.refresh_acquired_notes(&finished, cx);
                             this.refresh(cx);
                         }
                     }

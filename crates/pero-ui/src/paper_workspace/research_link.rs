@@ -22,6 +22,7 @@ pub(super) struct LinkDesk {
     saving: bool,
     error: Option<String>,
     draft: Option<ImportDraftView>,
+    replacement: Option<String>,
     selected: Vec<String>,
     pdfs: Vec<String>,
     sources: Vec<String>,
@@ -43,6 +44,7 @@ impl LinkDesk {
             saving: false,
             error: None,
             draft: None,
+            replacement: None,
             selected: Vec::new(),
             pdfs: Vec::new(),
             sources: Vec::new(),
@@ -61,6 +63,7 @@ impl PaperWorkspace {
     pub(super) fn interrupt_link(&mut self) {
         self.link.generation += 1;
         self.link.busy = false;
+        self.link.replacement = None;
     }
 
     pub(super) fn submit_link(&mut self, cx: &mut Context<Self>) {
@@ -143,8 +146,14 @@ impl PaperWorkspace {
             .child(
                 feedback("paper-link-error", self.t("paper.import.link_failed"), error, pero_theme::FeedbackKind::Error, chrome).child(
                     action_button("paper-link-error-retry", self.t("paper.import.link_retry"), ActionKind::Primary, chrome, cx)
-                        .disabled(self.link.busy || self.link.saving || self.link.draft.is_some())
-                        .on_click(cx.listener(|this, _, _, cx| this.inspect_link(cx))),
+                        .disabled(self.link.busy || self.link.saving || self.link.draft.as_ref().is_some_and(|draft| draft.status != ImportStatus::Ready))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            if this.link.draft.is_some() {
+                                this.refresh_link(cx);
+                            } else {
+                                this.inspect_link(cx);
+                            }
+                        })),
                 ),
             )
             .into_any_element()
@@ -195,7 +204,7 @@ impl PaperWorkspace {
         let saving = self.link.saving;
         let (chosen, total) = selected_group_count(&group_import_resources(&draft.resources), &self.link.selected);
         let count = (total > 0).then(|| self.t("paper.import.link_count").replace("{n}", &chosen.to_string()).replace("{total}", &total.to_string()));
-        let rows = (!draft.resources.is_empty()).then(|| self.link_rows(&draft, saving, cx));
+        let rows = (!draft.resources.is_empty()).then(|| self.link_rows(&draft, saving || self.link.busy, cx));
         let grant_count = self.link.pdfs.len() + self.link.sources.len() + self.link.html.len() + self.link.files.len();
         let sizes: Vec<Option<u64>> = draft.resources.iter().flat_map(|resource| resource.assets.iter()).filter(|asset| self.link.files.iter().any(|id| id == &asset.id)).map(|asset| asset.size).collect();
         let execution = match selected_asset_bytes(&sizes) {
@@ -226,7 +235,7 @@ impl PaperWorkspace {
             .when(grants, |el| {
                 el.child(
                     action_button("paper-link-confirm", confirm.clone(), if self.link.confirmed { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx)
-                        .disabled(saving)
+                        .disabled(saving || self.link.busy)
                         .self_start()
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.link.confirmed = !this.link.confirmed;
@@ -250,7 +259,7 @@ impl PaperWorkspace {
                     chrome,
                     cx,
                 )
-                .disabled(saving || self.link.selected.is_empty() || grants && !self.link.confirmed)
+                .disabled(saving || self.link.busy || self.link.selected.is_empty() || grants && !self.link.confirmed)
                 .self_start()
                 .on_click(cx.listener(|this, _, _, cx| this.save_link(cx))),
             )
@@ -284,8 +293,10 @@ impl PaperWorkspace {
         let generation = self.link.generation;
         self.link.busy = true;
         self.link.error = None;
-        self.link.draft = None;
-        self.clear_link_choices();
+        if !self.link.draft.as_ref().is_some_and(|draft| draft.status == ImportStatus::Ready) {
+            self.link.draft = None;
+            self.clear_link_choices();
+        }
         let apps = crate::native::apps();
         let cancel_apps = apps.clone();
         cx.spawn(async move |this, cx| {
@@ -359,7 +370,9 @@ impl PaperWorkspace {
     }
 
     fn reset_link(&mut self, cx: &mut Context<Self>) {
-        let inspecting = self.link.draft.as_ref().filter(|draft| draft.status == ImportStatus::Inspecting).map(|draft| draft.id.clone());
+        let inspecting = self.link.replacement.take().or_else(|| {
+            self.link.draft.as_ref().filter(|draft| draft.status == ImportStatus::Inspecting).map(|draft| draft.id.clone())
+        });
         self.interrupt_link();
         self.link.draft = None;
         self.link.error = None;
@@ -385,6 +398,31 @@ impl PaperWorkspace {
     }
 
     fn apply_link(&mut self, draft: ImportDraftView, cx: &mut Context<Self>) {
+        if self.link.draft.as_ref().is_some_and(|current| current.status == ImportStatus::Ready) {
+            match draft.status {
+                ImportStatus::Inspecting => {
+                    let id = draft.id;
+                    self.link.replacement = Some(id.clone());
+                    self.link.busy = true;
+                    self.watch_link(id, self.link.generation, cx);
+                    cx.notify();
+                    return;
+                }
+                ImportStatus::Failed | ImportStatus::Cancelled => {
+                    self.link.replacement = None;
+                    self.link.busy = false;
+                    self.link.error = Some(if draft.error.is_empty() {
+                        self.t(if draft.status == ImportStatus::Cancelled { "paper.import.link_cancelled" } else { "paper.import.link_failed" }).to_string()
+                    } else {
+                        draft.error
+                    });
+                    cx.notify();
+                    return;
+                }
+                ImportStatus::Ready => {}
+            }
+        }
+        self.link.replacement = None;
         let fresh = draft.status == ImportStatus::Ready
             && !self.link.draft.as_ref().is_some_and(|current| current.id == draft.id && current.status == ImportStatus::Ready);
         let follow = draft.status == ImportStatus::Inspecting;
@@ -427,10 +465,10 @@ impl PaperWorkspace {
                 }
                 match loaded {
                     Ok(draft) if draft.id == id => this.apply_link(draft, cx),
-                    Ok(_) => {}
-                    Err(error) => {
+                    other => {
                         this.link.busy = false;
-                        this.link.error = Some(error);
+                        this.link.replacement = None;
+                        this.link.error = Some(other.err().unwrap_or_else(|| this.t("paper.import.link_failed").to_string()));
                         cx.notify();
                     }
                 }

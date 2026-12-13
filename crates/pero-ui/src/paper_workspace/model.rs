@@ -1043,7 +1043,7 @@ pub(crate) fn parse_numeric_snapshot(bytes: &[u8]) -> Result<NumericSnapshot, St
 
 fn numeric_assessments(value: Option<&Value>) -> Vec<NumericAssessment> {
     let Some(items) = value.and_then(Value::as_array) else { return Vec::new() };
-    items.iter().take(16).map(|row| {
+    items.iter().skip(items.len().saturating_sub(16)).map(|row| {
         let id = row.get("id").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
         let assessment = row.get("assessment");
         let status = assessment.and_then(|item| item.get("status")).and_then(Value::as_str).unwrap_or("").trim().chars().take(40).collect::<String>();
@@ -5759,6 +5759,17 @@ mod tests {
 
     fn numeric_check(id: &str, candidate: NumericValue) -> NumericAssessment {
         NumericAssessment { id: id.into(), status: "needs_review".into(), issues: Vec::new(), candidates: vec![candidate], cross_check: String::new(), caption_axis: String::new(), grade: String::new(), extraction_id: String::new() }
+    }
+
+    #[test]
+    fn numeric_history_keeps_the_latest_assessment() {
+        let assessments: Vec<_> = (1..=17)
+            .map(|id| serde_json::json!({"id": format!("{id:064x}"), "assessment": {"status": "observed"}}))
+            .collect();
+        let snapshot = parse_numeric_snapshot(&serde_json::to_vec(&serde_json::json!({"assessments": assessments})).unwrap()).unwrap();
+        assert_eq!(snapshot.assessments.len(), 16);
+        assert_eq!(snapshot.assessments[0].id, format!("{:064x}", 2));
+        assert_eq!(snapshot.assessment_id, format!("{:064x}", 17));
     }
 
     #[test]

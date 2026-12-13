@@ -776,6 +776,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
                 return;
             }
         };
+        let Some(generation) = self.reading.as_ref().map(|reading| reading.generation) else { return; };
         self.fetching_full = true;
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
@@ -788,18 +789,19 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
                 .await;
             let _ = this.update(cx, |this, cx| {
                 this.fetching_full = false;
+                let current = this.reading.as_ref().is_some_and(|reading| reading.generation == generation);
                 match loaded {
                     Ok(paper) => {
-                        let id = paper.id.clone();
-                        this.error = None;
                         this.refresh(cx);
-                        this.open_saved_paper(id, cx);
+                        if current {
+                            this.error = None;
+                            this.open_saved_paper(paper.id, cx);
+                        }
                     }
-                    Err(error) => {
-                        this.error = Some(error);
-                        cx.notify();
-                    }
+                    Err(error) if current => this.error = Some(error),
+                    Err(_) => {}
                 }
+                cx.notify();
             });
         })
         .detach();
