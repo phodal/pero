@@ -1,5 +1,5 @@
 //! Research results. A saved report stays with its question, an unanswered question stays on its own, and a study with no report stays unfinished.
-use super::model::{is_identity, PaperRecord};
+use super::model::{is_identity, saved_question, PaperRecord};
 use serde_json::Value;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,7 +27,7 @@ pub(crate) fn index_results(papers: &[PaperRecord], intents: Option<&Value>, rep
     if let Some(items) = intents.and_then(Value::as_array) {
         for item in items.iter().take(40) {
             let Some(id) = item.get("id").and_then(Value::as_str).filter(|id| is_identity(id)) else { continue };
-            let Some(question) = clip_text(item.get("question")) else { continue };
+            let Some(question) = saved_question(item.get("question")) else { continue };
             let paper_ids = identity_ids(item.get("paperIds"));
             let papers_line = paper_line(papers, item.get("paperIds"));
             let created = stamp(item.get("createdAt"));
@@ -49,7 +49,7 @@ pub(crate) fn index_results(papers: &[PaperRecord], intents: Option<&Value>, rep
             if item.get("reportId").and_then(Value::as_str).is_some_and(|id| is_identity(id)) {
                 continue;
             }
-            let Some(question) = clip_text(item.get("question")) else { continue };
+            let Some(question) = saved_question(item.get("question")) else { continue };
             let paper_ids = identity_ids(item.get("paperIds"));
             let papers_line = paper_line(papers, item.get("paperIds"));
             rows.push(row(ResultKind::Study, &question, &papers_line, &stamp(item.get("createdAt")), id, &paper_ids, &format!("{question} {papers_line}")));

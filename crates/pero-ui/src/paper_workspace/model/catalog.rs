@@ -25,12 +25,16 @@ pub(crate) fn parse_library(bytes: &[u8]) -> Result<LibrarySnapshot, String> {
     })
 }
 
+pub(crate) fn saved_question(value: Option<&Value>) -> Option<String> {
+    value.and_then(Value::as_str).map(str::trim).filter(|question| !question.is_empty() && question.chars().count() <= 2000).map(str::to_string)
+}
+
 fn research_question(value: &Value) -> Option<ResearchQuestion> {
     let id = value.get("id").and_then(Value::as_str).filter(|id| is_identity(id))?;
-    let question = value.get("question").and_then(Value::as_str).map(str::trim).filter(|question| !question.is_empty() && question.chars().count() <= 1000)?;
+    let question = saved_question(value.get("question"))?;
     Some(ResearchQuestion {
         id: id.to_string(),
-        question: question.to_string(),
+        question,
         paper_ids: paper_id_list(value.get("paperIds")),
         full_text: value.get("fullText").and_then(Value::as_bool).unwrap_or(false),
     })
@@ -190,4 +194,21 @@ fn paper_from_value(value: &Value) -> Option<PaperRecord> {
             .or_else(|| value.get("pdfCandidateUrl").and_then(Value::as_str).filter(|url| !url.is_empty()))
             .map(str::to_string),
     })
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saved_multiline_question_survives_catalog_and_results_at_backend_limit() {
+        let question = format!("{}\n{}", "测".repeat(1000), "试".repeat(999));
+        let bytes = serde_json::to_vec(&serde_json::json!({
+            "intents": [{ "id": "ab".repeat(32), "question": question }]
+        })).unwrap();
+        let library = parse_library(&bytes).unwrap();
+        assert_eq!(library.questions[0].question, question);
+        assert_eq!(library.results[0].title, question);
+    }
 }

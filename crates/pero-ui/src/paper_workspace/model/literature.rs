@@ -238,8 +238,7 @@ pub(crate) fn publication_day(value: &str) -> String {
     let text = value.trim();
     if let Some(index) = text.find(|character: char| character.is_ascii_digit()) {
         let rest = &text[index..];
-        if rest.len() >= 10 {
-            let day = &rest[..10];
+        if let Some(day) = rest.get(..10) {
             let bytes = day.as_bytes();
             if bytes[4] == b'-' && bytes[7] == b'-' && bytes.iter().enumerate().all(|(slot, byte)| matches!(slot, 4 | 7) || byte.is_ascii_digit()) {
                 return day.to_string();
@@ -399,4 +398,16 @@ fn literature_alts(value: Option<&Value>) -> Vec<LiteratureAlt> {
             Some(LiteratureAlt { source: source.to_string(), url })
         }).take(8).collect()
     }).unwrap_or_default()
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn malformed_multibyte_publication_day_does_not_panic() {
+        assert_eq!(publication_day("2026-01-€"), "2026-01-€");
+        assert_eq!(publication_day("发布于 2026-01-09T00:00:00Z"), "2026-01-09");
+    }
 }

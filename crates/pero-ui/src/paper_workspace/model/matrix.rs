@@ -22,7 +22,7 @@ pub(crate) fn matrix_add_request(annotation_id: &str, column: &str) -> Option<Ve
 
 pub(crate) fn parse_matrix(bytes: &[u8]) -> Result<Vec<MatrixCell>, String> {
     let value: Value = serde_json::from_slice(bytes).map_err(|_| "Invalid matrix".to_string())?;
-    Ok(value.get("cells").and_then(Value::as_array).map(|items| items.iter().filter_map(matrix_cell).take(80).collect()).unwrap_or_default())
+    Ok(value.get("cells").and_then(Value::as_array).map(|items| items.iter().filter_map(matrix_cell).take(200).collect()).unwrap_or_default())
 }
 
 fn matrix_cell(value: &Value) -> Option<MatrixCell> {
@@ -35,4 +35,23 @@ fn matrix_cell(value: &Value) -> Option<MatrixCell> {
     let clip = |key| annotation.get(key).and_then(Value::as_str).map(str::trim).unwrap_or("").chars().take(400).collect::<String>();
     let annotation_id = annotation.get("id").and_then(Value::as_str).filter(|id| is_identity(id)).unwrap_or("").to_string();
     Some(MatrixCell { id: id.to_string(), column: column.to_string(), paper_id: paper_id.to_string(), page, kind: kind.to_string(), quote: clip("quote"), note: clip("note"), annotation_id })
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reading_matrix_retains_all_200_backend_cells() {
+        let paper = "ab".repeat(32);
+        let cells: Vec<_> = (1..=200).map(|page| serde_json::json!({
+            "id": format!("{page:064x}"), "column": "Evidence",
+            "annotation": { "paperId": paper, "page": page, "kind": "highlight" },
+        })).collect();
+        let parsed = parse_matrix(&serde_json::to_vec(&serde_json::json!({ "cells": cells })).unwrap()).unwrap();
+        assert_eq!(parsed.len(), 200);
+        assert_eq!(parsed[80].page, 81);
+        assert_eq!(parsed[199].page, 200);
+    }
 }
