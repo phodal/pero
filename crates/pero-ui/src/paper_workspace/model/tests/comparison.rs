@@ -1,0 +1,52 @@
+use super::*;
+use serde_json::json;
+
+#[test]
+fn comparison_uses_saved_text_and_pdf_readiness() {
+    let mut searchable = paper('a', "Searchable", "2026-12-01T00:00:00Z");
+    searchable.has_saved_text = true;
+    searchable.has_searchable_pdf = true;
+    searchable.content_kind = "full-text".into();
+    let mut scanned = paper('b', "Scanned", "2026-12-02T00:00:00Z");
+    scanned.has_saved_text = false;
+    scanned.has_cached_pdf = true;
+    let mut linked = paper('c', "Linked", "2026-12-03T00:00:00Z");
+    linked.pdf_url = Some("https://example.invalid/paper.pdf".into());
+    let library = vec![searchable, scanned, linked];
+    let ids = vec![library[2].id.clone(), library[0].id.clone()];
+    let compared = comparison(&library, &ids);
+    assert_eq!(compared.rows[0].title, "Linked");
+    assert_eq!(compared.rows[0].pdf, PdfState::Missing);
+    assert_eq!(compared.rows[1].pdf, PdfState::Searchable);
+    assert!(!compared.pdf_ready);
+    assert!(!compared.text_ready);
+    assert_eq!(compared.rows[0].pdf, PdfState::Missing);
+    assert!(compared.limited_text);
+    assert_eq!(comparison_pdf_note(compared.pdf_ready), "paper.compare.needs_pdf");
+    let both = comparison(&library, &[library[0].id.clone(), library[0].id.clone()]);
+    assert!(both.pdf_ready && both.text_ready);
+    assert!(!both.limited_text);
+    assert_eq!(comparison_pdf_note(true), "paper.compare.draft");
+    let mut selected = toggle_selection(&[], &library[0].id);
+    selected = toggle_selection(&selected, &library[1].id);
+    assert_eq!(selected.len(), 2);
+    assert_eq!(toggle_selection(&selected, &library[0].id).len(), 1);
+    let full = (0..5).map(|index| index.to_string()).collect::<Vec<_>>();
+    assert_eq!(toggle_selection(&full, "extra").len(), 5);
+    assert!(can_select(&full, "0"));
+    assert!(!can_select(&full, "extra"));
+    assert!(can_select(&selected, "new"));
+    assert_eq!(kept_selection(&selected, &library), selected);
+    assert_eq!(kept_selection(&[library[0].id.clone(), "missing".into()], &library), vec![library[0].id.clone()]);
+    assert!(kept_selection(&["missing".into()], &library).is_empty());
+    let selection = compare_selection(&[library[0].id.clone(), library[1].id.clone()], true).unwrap();
+    assert_eq!(selection["fullText"], true);
+    assert_eq!(selection["paperIds"], json!([library[0].id, library[1].id]));
+    assert!(compare_selection(&[library[0].id.clone()], true).is_none());
+    assert!(compare_selection(&["short".into(), library[0].id.clone()], false).is_none());
+    let draft = compare_message("Compare methods.", &["Alpha".into(), " Beta ".into()], true);
+    assert_eq!(draft, "Compare methods.\n\nPDF\n- Alpha\n- Beta\n");
+    assert_eq!(reading_question("Ask.", "Attention", "The match"), "Ask.\n\nAttention\n\nThe match");
+    assert_eq!(reading_question("Ask.", "Attention", &"字".repeat(2001)).chars().filter(|character| *character == '字').count(), 2000);
+    assert_eq!(compare_message("Compare methods.", &["Alpha".into()], false), "Compare methods.\n\nSaved text\n- Alpha\n");
+}
