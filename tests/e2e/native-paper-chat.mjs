@@ -1,4 +1,4 @@
-// Native Wry App + shared GPUI Chat + the same MCP authority used by Electron.
+// Native GPUI Paper and Chat + the same Host MCP authority used by Electron.
 import { spawn, execFileSync } from 'node:child_process';
 import { copyFile, mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';

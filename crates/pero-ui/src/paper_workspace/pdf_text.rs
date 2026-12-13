@@ -712,10 +712,14 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
 
     fn ask_control(&self, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
-        action_button("paper-ask", self.t("paper.ask"), ActionKind::Ghost, chrome, cx)
+        let button = action_button("paper-ask", self.t("paper.ask"), ActionKind::Ghost, chrome, cx)
             .disabled(self.highlight_busy)
             .on_click(cx.listener(|this, _, _, cx| this.ask_open_paper(cx)))
-            .into_any_element()
+            .into_any_element();
+        #[cfg(feature = "native-probe")]
+        return div().relative().flex().child(button).child(self.probe_bounds.probe("ask".into())).into_any_element();
+        #[cfg(not(feature = "native-probe"))]
+        button
     }
 
     fn outline_bar(&self, outline: &[super::super::model::TextHeading], cx: &mut Context<Self>) -> AnyElement {

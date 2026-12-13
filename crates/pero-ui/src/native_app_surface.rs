@@ -341,7 +341,7 @@ impl NativeAppPage {
             false
         }
     }
-    fn paper_entity(&self) -> Option<Entity<crate::paper_workspace::PaperWorkspace>> {
+    pub(crate) fn paper_entity(&self) -> Option<Entity<crate::paper_workspace::PaperWorkspace>> {
         self.paper.clone()
     }
 

@@ -10,6 +10,7 @@ mod inspector;
 mod research;
 #[path = "report_answers.rs"]
 mod report_answers;
+#[cfg(feature = "native-probe")] #[path = "native_probe.rs"] mod native_probe;
 #[path = "pdf_text.rs"]
 mod pdf_text;
 #[path = "pdf_canvas.rs"]
@@ -98,7 +99,7 @@ struct OpenPaper {
     tex_preview: bool, view: Option<super::model::ReadingView>, section: Option<usize>, authors_open: bool, raw_text: bool, figures: Vec<(String, Vec<u8>)>, figure_generation: u64, focus_quote: Option<String>, focus_span: Option<(u32, usize, usize)>, focus_regions: Vec<super::model::PdfRegion>, numeric_id: Option<String>, numeric: Option<super::model::NumericSnapshot>, numeric_note: Option<String>, numeric_busy: bool, numeric_extracting: bool, numeric_freezing: bool, numeric_reporting: bool, numeric_report: Option<super::model::NumericReport>,
 }
 
-pub(crate) struct PaperWorkspace {
+pub(crate) struct PaperWorkspace { #[cfg(feature = "native-probe")] probe_bounds: crate::view_bounds::ViewBounds,
     locale: String,
     loading: bool,
     error: Option<String>, pin_error: Option<String>, shelf_unsaved: bool,
@@ -281,6 +282,7 @@ impl PaperWorkspace {
             record_generation: 0,
             selected: Vec::new(),
             comparing: false, bundle: None, bundle_generation: 0,
+            #[cfg(feature = "native-probe")] probe_bounds: Default::default(),
             programs, html: html::HtmlDesk::empty(), object_revision: 1, matrix: research::MatrixDesk::open(window, cx), tex_busy: false, tex_note: None, tex_log: None, tex_failed: false, tex_load_failed: false, tex_main: String::new(), tex_details: false, tex_nav: None, highlight_busy: false, fisher_busy: false, fisher_annotation: None, fisher_status: None, fisher_error: None, fisher, pcgym, highlight_note: None, highlight_input, page_input, copied_figure: None, saved_figure: None, matrix_reason, matrix_value, matrix_quote, matrix_quote_next, matrix_busy: false, matrix_note: None, evidence_choices: Vec::new(), evidence_total: 0, evidence_note: None, values: numeric::ValueDesk::open(window, cx), page_image: pdf_canvas::PageImage::empty(cx), files: download::FileDesk::idle(), results, revisions, queries, source_reports, figure: figure_place::FigureDesk::open(),
             subscriptions,
         };
@@ -511,8 +513,9 @@ impl Render for PaperWorkspace {
             let chrome = Chrome::from_app(cx);
             (chrome.palette.bg, chrome.palette.text)
         };
-        div()
-            .id("paper-workspace").capture_key_down(cx.listener(Self::search_key))
+        #[cfg(feature = "native-probe")] let bounds_probe = { self.probe_bounds.clear(); Some(self.probe_bounds.probe("workspace".into())) };
+        #[cfg(not(feature = "native-probe"))] let bounds_probe = None::<gpui::AnyElement>;
+        div().relative().children(bounds_probe).id("paper-workspace").capture_key_down(cx.listener(Self::search_key))
             .flex()
             .flex_col()
             .flex_1()
@@ -533,7 +536,6 @@ impl Render for PaperWorkspace {
             .child(self.body(wide, f32::from(window.viewport_size().width) >= 760., cx)).child(self.figure_panel(cx))
     }
 }
-
 impl PaperWorkspace {
     fn sync_placeholders(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.fields_locale == self.locale {
