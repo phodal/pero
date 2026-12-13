@@ -24,7 +24,10 @@ if (installed) {
 assert((await readFile(binary)).includes(Buffer.from('Native Paper Chat timed out')), 'Build with native-probe first');
 const data = resolve(temp, 'data');
 await mkdir(data);
-await writeFile(resolve(data, 'settings.json'), JSON.stringify({ chat_agent: realAgent || 'paper-fixture' }));
+const venv = process.env.PERO_NATIVE_PAPER_VENV && await realpath(process.env.PERO_NATIVE_PAPER_VENV);
+await writeFile(resolve(data, 'settings.json'), JSON.stringify({
+  chat_agent: realAgent || 'paper-fixture', ...(venv ? { app_python: { default: venv } } : {}),
+}));
 const agents = resolve(temp, 'agents.json');
 await writeFile(agents, JSON.stringify([{ id: 'paper-fixture', name: 'Synthetic Paper fixture', command: process.execPath,
   args: [resolve(root, 'tests/fixtures/paper-agent.mjs'), `--capture=${resolve(out, 'turns.jsonl')}`] }]));

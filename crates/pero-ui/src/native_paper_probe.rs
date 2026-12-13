@@ -263,6 +263,10 @@ pub(super) async fn verify(
             }
             7 => {
                 let paper = observation(root, cx);
+                anyhow::ensure!(
+                    paper["citationError"].is_null(),
+                    "Paper source link failed: {paper}"
+                );
                 if paper["paper"] == paper_id.as_str()
                     && paper["citationRegions"]
                         .as_u64()
@@ -330,7 +334,20 @@ async fn verify_resize(
                 let _ = drawn.try_send(());
             });
         })?;
-        frame.recv().await?;
+        let mut settled = false;
+        for _ in 0..30 {
+            if frame.try_recv().is_ok() {
+                settled = true;
+                break;
+            }
+            cx.background_executor()
+                .timer(Duration::from_millis(100))
+                .await;
+        }
+        anyhow::ensure!(
+            settled,
+            "Native Paper did not draw after resizing by {distance}px"
+        );
         let during = observation(root, cx);
         anyhow::ensure!(
             during["bounds"]["workspace"]["width"] == before["bounds"]["workspace"]["width"]

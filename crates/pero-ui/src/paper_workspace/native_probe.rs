@@ -11,6 +11,7 @@ impl PaperWorkspace {
             "libraryError": self.error,
             "importError": self.import_error,
             "askFeedback": self.highlight_note,
+            "citationError": self.pin_error,
             "pageReady": self.page_image.ready(),
             "paper": reading.filter(|reading| reading.record.is_some()).map(|reading| reading.id.as_str()),
             "page": reading.map(|reading| reading.pdf_page),
