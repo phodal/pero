@@ -13,11 +13,25 @@ pub struct WindowObservation<S> {
 /// Port owned by the runtime consumer, implemented by the three native libraries.
 pub trait DesktopDriver {
     type Snapshot;
+    fn pick_surface(&self, _snapshot: &Self::Snapshot) -> Option<PickSurface> {
+        None
+    }
+    fn annotate(
+        &self,
+        _snapshot: &Self::Snapshot,
+        _elements: &[ComputerElement],
+        _bytes: &[u8],
+    ) -> Result<Vec<u8>, ComputerError> {
+        Err(crate::error(ComputerErrorCode::Unsupported, "Numbered screenshots require macOS"))
+    }
     fn environment(&self) -> ComputerEnvironment;
     fn observations(&self) -> Vec<ComputerObservationKind>;
     fn actions(&self) -> Vec<ComputerActionSupport>;
     fn status(&self) -> ComputerDriverStatus;
     fn targets(&self) -> Result<Vec<Window>, ComputerError>;
+    fn inspect_pick(&self, _point: [f64; 2]) -> Result<Option<PickHit>, ComputerError> {
+        Err(crate::error(ComputerErrorCode::Unsupported, "Screen selection requires macOS"))
+    }
     fn focused_window(&self, _pid: i32) -> Result<Window, ComputerError> {
         Err(crate::error(
             ComputerErrorCode::Unsupported,

@@ -28,7 +28,7 @@ export type ComputerActionKind =
 export type ComputerDelivery = "background" | "foreground";
 export type ComputerAddressing = "element" | "pixel" | "target";
 export type ComputerSemanticAction =
-  "press" | "open" | "confirm" | "cancel" | "show_menu" | "scroll_to_visible" | "increment" | "decrement";
+  "press" | "open" | "confirm" | "cancel" | "show-menu" | "scroll-to-visible" | "increment" | "decrement";
 export type ComputerDimension = number;
 
 export interface ComputerCapabilities {

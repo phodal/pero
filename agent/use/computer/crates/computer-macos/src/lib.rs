@@ -22,3 +22,7 @@ mod observation;
 
 #[cfg(target_os = "macos")]
 mod paste;
+#[cfg(target_os = "macos")]
+mod cursor;
+#[cfg(target_os = "macos")]
+pub use cursor::{drive_until, probe};

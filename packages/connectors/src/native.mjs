@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 // Native shell composition. Same manager and MCP authority as Electron Main.
 import { createInterface } from 'node:readline';
 import { HostConnectors } from './host.mjs';
+import { ComputerFailure } from '../../../clients/electron/src/main/computer-client.ts';
 import { DesktopComputer } from '../../../clients/electron/src/main/computer.ts';
 import { DesktopAppUse } from '../../../clients/electron/src/main/app-use-mcp.ts';
 import { AppWriteRoutes } from '../../../clients/electron/src/main/app-write-routes.ts';
@@ -193,6 +194,8 @@ input.on('line', line => {
     const relay = appUse.browser?.relay;
     const result = request?.operation === 'computer-preview'
       ? appUse.computerPreview(request.thread, request.preview_id)
+      : ['inspect_pick', 'capture_pick'].includes(request?.operation)
+        ? computer.pick(request)
       : request?.operation === 'appshot'
         ? computer.appshot(request.foreground_pid)
       : request?.operation === 'app-context'
@@ -224,7 +227,19 @@ input.on('line', line => {
           : owner.request(request);
     void result.then(
       value => send({ id: message.id, value }),
-      error => send({ id: message.id, value: { ok: false, code: 'MCP_OPERATION_FAILED', ...(['app-context', 'appshot'].includes(request?.operation) ? { message: String(error.message) } : {}) } }),
+      async error => {
+        const pick = ['appshot', 'inspect_pick', 'capture_pick'].includes(request?.operation);
+        const value = { ok: false, code: 'MCP_OPERATION_FAILED' };
+        if (pick || request?.operation === 'app-context') value.message = String(error.message);
+        // Secure input also rejects Appshot with permission_required. Only offer
+        // system setup when the helper actually reports a missing permission.
+        if (pick && error instanceof ComputerFailure && error.detail.code === 'permission_required') {
+          const { status } = await computer.status();
+          if (status.available && [status.accessibility, status.screen_recording].includes('not_detected'))
+            value.code = 'COMPUTER_SETUP_REQUIRED';
+        }
+        send({ id: message.id, value });
+      },
     );
   }
 });

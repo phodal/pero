@@ -152,7 +152,7 @@ final class Fixture: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
     func controlTextDidChange(_ notification: Notification) { save() }
     func applicationDidFinishLaunching(_ notification: Notification) {
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 440), styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        let guardWindow = CommandLine.arguments.count > 2 && CommandLine.arguments[2] == "guard"
+        let guardWindow = CommandLine.arguments.contains("guard")
         window.title = guardWindow ? "Pero Computer Guard" : "Pero Computer Fixture"
         // Keep owned test windows visible across Stage Manager sets; no user setting is changed.
         window.appearance = NSAppearance(named: .aqua)
@@ -160,7 +160,7 @@ final class Fixture: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
         if guardWindow { window.setFrameOrigin(NSPoint(x: 20, y: 20)) }
         let content = window.contentView!
         content.wantsLayer = true
-        let button = NSButton(title: "Increment", target: self, action: #selector(increment))
+        let button = NSButton(title: CommandLine.arguments.contains("second-pick") ? "Second" : "Increment", target: self, action: #selector(increment))
         button.frame = NSRect(x: 25, y: 370, width: 120, height: 35)
         button.bezelStyle = .rounded
         content.addSubview(button)

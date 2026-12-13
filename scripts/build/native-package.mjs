@@ -65,11 +65,13 @@ writeFileSync(join(app, 'Contents/Info.plist'), `<?xml version="1.0" encoding="U
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>${product.version}</string>
 <key>CFBundleVersion</key><string>1</string>
+<key>NSMicrophoneUsageDescription</key><string>When you click the microphone, Pero listens for your question until you stop dictation.</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>Pero transcribes your question on this Mac for review before sending.</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>Pero</string><key>CFBundleURLSchemes</key><array><string>pero</string></array></dict></array>
 </dict></plist>`);
 execFileSync('/usr/bin/plutil', ['-lint', join(app, 'Contents/Info.plist')], { stdio: 'inherit' });
-signNativeCode(app, signingIdentity);
+signNativeCode(app, signingIdentity, join(import.meta.dirname, 'native.entitlements'));
 execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', app], { stdio: 'pipe' });
 const archive = join(directory, `Pero-macos-${process.arch}.dmg`);
 // Both apps must be siblings on disk. Screen Capture can attribute a nested

@@ -31,6 +31,8 @@ pub(crate) enum SettingsAction {
     Save(WorkbenchPreferences),
     Locale(&'static str),
     Harness(pero_contracts::harness_settings::HarnessControl),
+    #[cfg(target_os="macos")]
+    ComputerSetup,
     Computer(pero_contracts::computer_runtime::ComputerControl),
     Engram(pero_contracts::engram::EngramSettings),
     Mcp(serde_json::Value),

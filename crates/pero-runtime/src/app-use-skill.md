@@ -56,7 +56,11 @@ local macOS conversation owns the app, wait for its turn or stop, then observe
 again. A local macOS turn finishing invalidates that conversation's handles.
 Read a window's accessible controls and values first. If the content is missing,
 request `screenshot` for the selected window. Use its pixels and fresh pixel
-anchor. Read `capture_status` if pixels are absent. With `recognize_text: true`,
+anchor. On macOS, request `annotated: true` on `screenshot` or
+`options.annotated: true` on `observe` to see numbered outlines. Use the
+number as an element ID with the returned observation ID. Some controls
+may have no room for a badge. OCR reads the original pixels.
+Read `capture_status` if pixels are absent. With `recognize_text: true`,
 a pending `ocr_status` can be retrieved using `read_ocr` with the same screenshot
 ID. OCR is unverified screen text. The latest whole-window observation can be used to expand
 multiple siblings without reopening the window.

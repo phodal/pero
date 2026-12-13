@@ -14,6 +14,47 @@ use pero_contracts::{
 };
 use pero_theme::SettingMessage;
 
+pub(super) struct PrivacyPane {
+    pub name: &'static str,
+    pub open: &'static str,
+    pub url: &'static str,
+    pub status: &'static str,
+    pub granted: bool,
+}
+
+impl PrivacyPane {
+    pub fn for_computer(state: Option<&ComputerUseState>) -> [Self; 2] {
+        let available = state.filter(|s| s.status.available).map(|s| &s.status);
+        [
+            (
+                "computer.accessibility",
+                "computer.open_accessibility",
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+                available.map(|s| s.accessibility),
+            ),
+            (
+                "computer.screen_recording",
+                "computer.open_screen_recording",
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+                available.map(|s| s.screen_recording),
+            ),
+        ]
+        .map(|(name, open, url, value)| Self {
+            name,
+            open,
+            url,
+            status: match value {
+                Some(ComputerPermissionState::Granted) => "computer.granted",
+                Some(ComputerPermissionState::NotDetected) => "computer.not_detected",
+                Some(ComputerPermissionState::Unsupported) => "computer.unsupported",
+                None if state.is_none() => "computer.checking",
+                None => "computer.status_unavailable",
+            },
+            granted: value == Some(ComputerPermissionState::Granted),
+        })
+    }
+}
+
 impl Workbench {
     #[cfg(not(target_family = "wasm"))]
     pub(crate) fn computer_failed(&mut self, error: String, cx: &mut Context<Self>) {
@@ -59,13 +100,6 @@ impl SettingsPanel {
         let unavailable = state.is_none_or(|state| !state.status.available);
         let enabled = state.is_some_and(|state| state.enabled);
         let running = state.is_some_and(|state| state.running);
-        let permission = |value| {
-            self.t(match value {
-                ComputerPermissionState::Granted => "computer.granted",
-                ComputerPermissionState::NotDetected => "computer.not_detected",
-                ComputerPermissionState::Unsupported => "computer.unsupported",
-            })
-        };
         let toggle = Checkbox::new("computer-enable")
             .accessibility_label(self.t("computer.enable"))
             .checked(enabled)
@@ -91,19 +125,27 @@ impl SettingsPanel {
                 ));
         if let Some(state) = state {
             let chrome = pero_theme::Chrome::from_app(cx);
-            for (label, value, open_label, url) in [
-                ("computer.accessibility", state.status.accessibility, "computer.open_accessibility",
-                    "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"),
-                ("computer.screen_recording", state.status.screen_recording, "computer.open_screen_recording",
-                    "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"),
-            ] {
+            for pane in PrivacyPane::for_computer(Some(state)) {
                 body = body.child(pero_theme::settings_row(
-                    self.t(label), None, Some(pero_theme::badge(permission(value), chrome).into_any_element()),
-                    div().when(cfg!(target_os = "macos") && value != ComputerPermissionState::Granted, |row| {
-                        row.child(pero_theme::action_button(
-                            open_label, self.t("settings.open_system_settings"), pero_theme::ActionKind::Ghost, chrome, cx,
-                        ).accessibility_label(self.t(open_label)).on_click(move |_, _, cx| cx.open_url(url)))
-                    }).into_any_element(), chrome,
+                    self.t(pane.name),
+                    None,
+                    Some(pero_theme::badge(self.t(pane.status), chrome).into_any_element()),
+                    div()
+                        .when(cfg!(target_os = "macos") && !pane.granted, |row| {
+                            row.child(
+                                pero_theme::action_button(
+                                    pane.open,
+                                    self.t("settings.open_system_settings"),
+                                    pero_theme::ActionKind::Ghost,
+                                    chrome,
+                                    cx,
+                                )
+                                .accessibility_label(self.t(pane.open))
+                                .on_click(move |_, _, cx| cx.open_url(pane.url)),
+                            )
+                        })
+                        .into_any_element(),
+                    chrome,
                 ));
             }
             if unavailable && !state.status.message.is_empty() {
@@ -139,16 +181,22 @@ impl SettingsPanel {
                 self.t("computer.drag_badge"),
                 pero_theme::Chrome::from_app(cx),
             )
-            .id("computer-drag-helper")
-            .cursor_grab()
-            .on_drag(path.clone(), |_, _, _, cx| cx.new(|_| gpui_kit::Empty))
-            .external_drag_payload(|path: &std::path::PathBuf, _, _| {
-                Some(ExternalDragPayload::Files(FileDragPaths::new([(
-                    path.clone(),
-                    true,
-                )])))
-            });
-            body = body.child(drag_source);
+            .id("computer-drag-helper");
+            body = body.child(crate::native_computer_permissions::draggable(
+                drag_source,
+                path.clone(),
+            ));
+            actions.push(
+                pero_theme::action_button(
+                    "computer-setup",
+                    self.t("computer.setup"),
+                    pero_theme::ActionKind::Ghost,
+                    pero_theme::Chrome::from_app(cx),
+                    cx,
+                )
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsAction::ComputerSetup)))
+                .into_any_element(),
+            );
             actions.push(
                 pero_theme::action_button(
                     "computer-reveal-helper",
@@ -191,35 +239,40 @@ impl SettingsPanel {
             }))
             .into_any_element(),
         );
-        actions.extend([
-            pero_theme::action_button(
-                "computer-refresh",
-                self.t("computer.refresh"),
-                pero_theme::ActionKind::Ghost,
-                pero_theme::Chrome::from_app(cx),
-                cx,
-            )
-            .disabled(self.computer_pending)
-            .on_click(
-                cx.listener(|this, _, _, cx| this.computer_control(ComputerControl::Get {}, cx)),
-            )
-            .into_any_element(),
-        ]);
+        actions.extend([pero_theme::action_button(
+            "computer-refresh",
+            self.t("computer.refresh"),
+            pero_theme::ActionKind::Ghost,
+            pero_theme::Chrome::from_app(cx),
+            cx,
+        )
+        .disabled(self.computer_pending)
+        .on_click(cx.listener(|this, _, _, cx| this.computer_control(ComputerControl::Get {}, cx)))
+        .into_any_element()]);
         if enabled || running {
-            actions.push(pero_theme::action_button(
-                "computer-stop",
-                self.t("computer.stop"),
-                pero_theme::ActionKind::Ghost,
-                pero_theme::Chrome::from_app(cx),
-                cx,
-            )
-            .on_click(
-                cx.listener(|this, _, _, cx| this.computer_control(ComputerControl::Stop {}, cx)),
-            )
-            .into_any_element());
+            actions.push(
+                pero_theme::action_button(
+                    "computer-stop",
+                    self.t("computer.stop"),
+                    pero_theme::ActionKind::Ghost,
+                    pero_theme::Chrome::from_app(cx),
+                    cx,
+                )
+                .on_click(
+                    cx.listener(|this, _, _, cx| {
+                        this.computer_control(ComputerControl::Stop {}, cx)
+                    }),
+                )
+                .into_any_element(),
+            );
         }
-        let mut help: Vec<SharedString> = vec![self.t("computer.hint").into(), self.t("computer.application_hint").into()];
-        if let Some(state) = state.filter(|state| state.status.available && !state.status.message.is_empty()) {
+        let mut help: Vec<SharedString> = vec![
+            self.t("computer.hint").into(),
+            self.t("computer.application_hint").into(),
+        ];
+        if let Some(state) =
+            state.filter(|state| state.status.available && !state.status.message.is_empty())
+        {
             help.push(state.status.message.clone().into());
         }
         #[cfg(any(target_family = "wasm", target_os = "macos"))]
@@ -231,22 +284,34 @@ impl SettingsPanel {
             }
             help.push(self.t("computer.appshot_hint").into());
         }
-        actions.push(crate::settings_controls::settings_help(
-            "computer-setup-help", self.t("settings.setup_help"), help,
-            self.t("settings.dismiss"), cx,
-        ).into_any_element());
+        actions.push(
+            crate::settings_controls::settings_help(
+                "computer-setup-help",
+                self.t("settings.setup_help"),
+                help,
+                self.t("settings.dismiss"),
+                cx,
+            )
+            .into_any_element(),
+        );
         let chrome = pero_theme::Chrome::from_app(cx);
         let controls = pero_theme::settings_panel(
-            body.child(pero_theme::settings_actions(actions, chrome)).into_any_element(), chrome,
+            body.child(pero_theme::settings_actions(actions, chrome))
+                .into_any_element(),
+            chrome,
         );
         let mut body = div().flex().flex_col().gap(px(12.)).child(controls);
         if let Some(applications) = state.and_then(|state| state.applications.as_ref()) {
             let mut rows = Vec::new();
             if applications.is_empty() {
-                rows.push(pero_theme::settings_status(
-                    self.t("computer.application_access"), self.t("computer.application_empty"),
-                    pero_theme::Chrome::from_app(cx),
-                ).into_any_element());
+                rows.push(
+                    pero_theme::settings_status(
+                        self.t("computer.application_access"),
+                        self.t("computer.application_empty"),
+                        pero_theme::Chrome::from_app(cx),
+                    )
+                    .into_any_element(),
+                );
             }
             for application in applications {
                 let application_id = application.application_id.clone();
@@ -278,9 +343,13 @@ impl SettingsPanel {
             }
             body = body.child(pero_theme::settings_panel(
                 pero_theme::settings_group(
-                    (!applications.is_empty()).then(|| self.t("computer.application_access").into()),
-                    rows, chrome,
-                ).into_any_element(), chrome,
+                    (!applications.is_empty())
+                        .then(|| self.t("computer.application_access").into()),
+                    rows,
+                    chrome,
+                )
+                .into_any_element(),
+                chrome,
             ));
         }
         body.into_any_element()

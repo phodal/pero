@@ -16,6 +16,7 @@ for await (const line of createInterface({input:process.stdin})) {
       observation: { ...fixture.observation, elements: [], screenshot: { id: 'fixture-image', media_type, width: 1, height: 1 } },
       capture_status: 'captured',
       ocr_status: request.recognize_text ? 'pending' : 'not_requested',
+      annotation: 'helper annotation\nsnapshot_id=fixture-image',
       image: { media_type, data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9xkAAAAASUVORK5CYII=' },
     };
   }

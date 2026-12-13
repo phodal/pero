@@ -250,3 +250,49 @@ seconds, so this change retains the bounded OCR path.
   The fixture recorded one increment and the displayed pixels changed from
   `Count: 0` to `Count: 1`. Stop removed the preview immediately. The fixture
   was then released and the composer exited its running state.
+
+### 2026-12-12 · Screen Picker keyboard acceptance remains open
+
+A native-probe build registered Control+Shift+Command+8. macOS synthetic
+events on an owned AppKit window reached the registered handler and opened
+the selector. Some attempts lost foreground or showed only hover. With the
+selected card visible, synthetic typing did not visibly populate the input
+and Escape did not reliably dismiss the panel. The cause is unconfirmed.
+Do not infer physical keyboard acceptance from GPUI dispatch.
+
+The repeatable native-appshot.mjs modes composer, attach, send and cancel
+pass using GPUI mouse and keyboard dispatch. The cancel probe observes the
+specific window close, checks the original draft and verifies no attachments
+or prompt. Recheck typing and Escape on the packaged app with physical input.
+
+### Selection and numbered screenshots on other macOS apps
+
+Calculator and a separate Notes window returned plain and numbered JPEGs.
+The main Notes table returned more than 512 rows and exceeded the scan time
+budget. Reminders reported a child on an AXUnknown node but returned -25200
+when enumerating it. Both windows correctly withheld pixels for incomplete
+scans. Keep this distinct from a missing Screen Recording grant.
+
+A Calculator run selected the 9 key by pointer, dispatched the question
+through GPUI keystrokes and clicked the send arrow. The local ACP fixture
+received one prompt with the question, the selected label and the cropped
+PNG. The response appeared beside the selection. The arrow regression checks
+the control hit area independently of the Enter shortcut. A real keyboard
+and IME session still needs acceptance.
+
+### 2026-12-12 · Large lists and unreadable descendants
+
+Notes exposed 605 rows. The 512-child read and per-node action queries exhausted
+the scan before the full window could be checked. Reminders reported one child
+of an AXUnknown row view but failed both AXChildren and the ranged read. Neither
+failure is evidence of denied screen recording. Preserve secure-field checks
+even when only a small visible subset can be made actionable.
+
+Notes now scans offscreen descendants in batches, omitting their actions and
+values from the projected tree. Verified 605 rows, 5,874 safety-only nodes,
+226 projected nodes and both image modes. Reminders can return a truncated
+right-pane view for its broken AXUnknown sidebar header. The full left strip
+is excluded before JPEG encoding. Geometry changes, unidentified containers,
+other read errors or known secure fields still withhold pixels. Both real
+Reminders images had constant colour throughout the sampled sidebar and the
+numbered image added blue marks in the remaining pane.

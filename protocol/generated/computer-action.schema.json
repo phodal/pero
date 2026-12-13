@@ -648,8 +648,8 @@
         "open",
         "confirm",
         "cancel",
-        "show_menu",
-        "scroll_to_visible",
+        "show-menu",
+        "scroll-to-visible",
         "increment",
         "decrement"
       ]

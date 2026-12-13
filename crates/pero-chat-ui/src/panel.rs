@@ -106,6 +106,7 @@ pub struct ChatPanel {
     pub composer_picker_scroll: ScrollHandle,
     pub composer_state: ComposerState,
     pub(crate) remote_project: Option<String>,
+    pub screen_pick_available: bool,
     pub(crate) desktop_available: bool,
     pub(crate) compute_available: bool,
     pub expanded_tools: HashSet<String>,
@@ -150,6 +151,8 @@ pub struct ChatPanel {
     _subscriptions: Vec<Subscription>,
 }
 
+pub struct PickScreen;
+impl EventEmitter<PickScreen> for ChatPanel {}
 impl EventEmitter<ChatAction> for ChatPanel {}
 
 impl ChatPanel {
@@ -212,6 +215,7 @@ impl ChatPanel {
             composer_picker_scroll: ScrollHandle::new(),
             composer_state: ComposerState::default(),
             remote_project: None,
+            screen_pick_available: false,
             desktop_available: false,
             compute_available: false,
             expanded_tools: HashSet::new(),

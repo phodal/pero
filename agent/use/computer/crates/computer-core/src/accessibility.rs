@@ -6,7 +6,7 @@ pub struct ControlId(pub u32);
 
 impl ControlId {
     pub fn reference(self) -> ComputerRef {
-        format!("element-{}", self.0).try_into().unwrap()
+        self.0.to_string().try_into().unwrap()
     }
 }
 

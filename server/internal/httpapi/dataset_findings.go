@@ -41,9 +41,10 @@ type datasetFindingReview struct {
 }
 
 type datasetFindingImpactRequest struct {
-	Dataset string                `json:"dataset"`
-	Version store.DatasetVersion  `json:"version"`
-	Review  *datasetFindingReview `json:"review,omitempty"`
+	Dataset       string                `json:"dataset"`
+	Version       store.DatasetVersion  `json:"version"`
+	SourceVersion store.DatasetVersion  `json:"sourceVersion,omitempty"`
+	Review        *datasetFindingReview `json:"review,omitempty"`
 }
 
 func (a *API) datasetFindingImpact(w http.ResponseWriter, r *http.Request) {
@@ -57,11 +58,12 @@ func (a *API) datasetFindingImpact(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &input) {
 		return
 	}
-	if !bounded(input.Dataset, 128) || !bounded(string(input.Version), 128) {
+	if !bounded(input.Dataset, 128) || !bounded(string(input.Version), 128) ||
+		(input.SourceVersion != "" && !bounded(string(input.SourceVersion), 128)) {
 		invalid(w)
 		return
 	}
-	impact, err := a.db.DatasetImpact(r.Context(), client, project, input.Dataset, input.Version)
+	impact, err := a.db.DatasetImpact(r.Context(), client, project, input.Dataset, input.Version, input.SourceVersion)
 	if err != nil {
 		failure(w, err)
 		return
