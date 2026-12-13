@@ -726,7 +726,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
             .on_click(cx.listener(|this, _, _, cx| this.ask_open_paper(cx)))
             .into_any_element();
         #[cfg(feature = "native-probe")]
-        return div().relative().flex().child(button).child(self.probe_bounds.probe("ask".into())).into_any_element();
+        return div().relative().flex().self_start().flex_none().child(button).child(self.probe_bounds.probe("ask".into())).into_any_element();
         #[cfg(not(feature = "native-probe"))]
         button
     }

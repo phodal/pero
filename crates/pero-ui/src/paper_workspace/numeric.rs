@@ -202,7 +202,7 @@ impl PaperWorkspace {
         self.values.generation = self.values.generation.wrapping_add(1);
         self.values.busy = false;
         self.values.extraction_index = None; self.values.assessment_index = None;
-        self.values.numeric_prepared = false;
+        self.values.numeric_prepared = false; self.values.checked = false; self.values.trend = false; self.values.review_axis = false;
         self.values.crop = None; self.values.crop_target.clear(); self.values.crop_full = false;
         self.values.crop_ticket = self.values.crop_ticket.wrapping_add(1); self.values.correction = None;
         self.touch_numeric();
@@ -797,7 +797,7 @@ impl PaperWorkspace {
                 match loaded {
                     Ok((status, layouts)) => {
                         this.values.layout_status = Some(status);
-                        this.values.layout_index = (!layouts.is_empty()).then_some(layouts.len() - 1);
+                        this.values.layout_index = layouts.len().checked_sub(1);
                         this.values.layouts = layouts;
                         this.close_layout_text_items();
                     }

@@ -48,7 +48,8 @@ const child = spawn(binary, ['--verify-apps', receipt, 'paper-chat'], { cwd: ins
 let log = '';
 child.stdout.on('data', value => log += value);
 child.stderr.on('data', value => log += value);
-const deadline = setTimeout(() => child.kill('SIGKILL'), realAgent ? 300000 : 60000);
+// Allow the native stage watchdog to print its diagnostic and exit first.
+const deadline = setTimeout(() => child.kill('SIGKILL'), realAgent ? 330000 : 90000);
 try {
   const exit = await new Promise((resolveExit, reject) => { child.once('error', reject); child.once('exit', (code, signal) => resolveExit({ code, signal })); });
   await writeFile(resolve(out, 'native.log'), log);

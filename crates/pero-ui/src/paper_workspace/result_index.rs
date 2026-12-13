@@ -25,7 +25,7 @@ pub(crate) fn index_results(papers: &[PaperRecord], intents: Option<&Value>, rep
     let mut used = Vec::new();
     let mut rows = Vec::new();
     if let Some(items) = intents.and_then(Value::as_array) {
-        for item in items.iter().take(40) {
+        for item in items {
             let Some(id) = item.get("id").and_then(Value::as_str).filter(|id| is_identity(id)) else { continue };
             let Some(question) = saved_question(item.get("question")) else { continue };
             let paper_ids = identity_ids(item.get("paperIds"));
@@ -245,6 +245,19 @@ mod tests {
             has_searchable_pdf: false,
             pdf_url: None,
         }
+    }
+
+    #[test]
+    fn searches_a_report_linked_to_the_forty_first_saved_question() {
+        let intents = json!((1_u32..=41).map(|number| json!({
+            "id": format!("{number:064x}"), "question": format!("Question {number}")
+        })).collect::<Vec<_>>());
+        let report_id = "ab".repeat(32);
+        let reports = json!([{ "id": report_id, "intentId": format!("{:064x}", 41_u32), "title": "Saved evidence" }]);
+        let rows = index_results(&[], Some(&intents), Some(&reports), None);
+        let matches = visible_results(&rows, "Saved evidence", Some(ResultKind::Report));
+        assert_eq!(matches.len(), 1);
+        assert_eq!(matches[0].open_id, report_id);
     }
 
     #[test]
