@@ -82,7 +82,10 @@ impl NativeAppPage {
     }
 
     pub(crate) fn new(name: String, entry: String, frame_origins: Vec<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        if name == "paper-agent" {
+        let use_native_paper = name == "paper-agent";
+        #[cfg(all(feature = "native-probe", target_os = "macos"))]
+        let use_native_paper = use_native_paper && !crate::native_app_probe::uses_paper_webkit_fixture();
+        if use_native_paper {
             return Self::paper_workspace(window, cx);
         }
         let (sender, receiver) = async_channel::unbounded();

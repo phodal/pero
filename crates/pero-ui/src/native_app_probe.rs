@@ -95,6 +95,14 @@ async fn verify_startup(root: &Entity<Workbench>, cx: &mut AsyncApp) -> anyhow::
     anyhow::bail!("Native Agent startup timed out: {last}")
 }
 
+/// Only the backend-free Docling transport probe uses the Paper bundle in WebKit.
+#[cfg(target_os = "macos")]
+pub(crate) fn uses_paper_webkit_fixture() -> bool {
+    let mut args = std::env::args_os().skip(1);
+    args.next().is_some_and(|flag| flag == "--verify-apps")
+        && args.nth(1).is_some_and(|mode| mode == "docling-origin")
+}
+
 // Real WKWebView transport, deliberately without a backend or installation request.
 async fn verify_docling_origin(root: &Entity<Workbench>, cx: &mut AsyncApp) -> anyhow::Result<Value> {
     let mut opened = false;
