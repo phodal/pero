@@ -197,8 +197,9 @@ void pero_probe_composition(void) {
     NSWindow *win = NSApp.keyWindow;
     dispatch_async(dispatch_get_main_queue(), ^{
         if (!win || NSApp.keyWindow != win) return;
-        id<NSTextInputClient> input = (id)win.firstResponder;
-        if (![input respondsToSelector:@selector(setMarkedText:selectedRange:replacementRange:)]) return;
+        NSResponder *responder = win.firstResponder;
+        if (![responder respondsToSelector:@selector(setMarkedText:selectedRange:replacementRange:)]) return;
+        id<NSTextInputClient> input = (id<NSTextInputClient>)responder;
         NSRange current = NSMakeRange(NSNotFound,0);
         [input setMarkedText:@"wen" selectedRange:NSMakeRange(3,0) replacementRange:current];
         if (![input hasMarkedText]) return;
