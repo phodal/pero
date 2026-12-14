@@ -10,6 +10,31 @@ const root = resolve(import.meta.dirname, '../..');
 // MathJax's lazy TeX loader uses CommonJS globals even in its browser entry.
 // Match browser bundlers without exposing Node globals to the App frame.
 export const scientificViewerBrowserDefines = { global: 'globalThis', __dirname: '""' };
+// JupyterLab dynamically destructures named exports from MathJax 3's CJS
+// modules. Esbuild's split browser chunks export those modules as default
+// only. Supply ESM facades for the pinned lazy imports, preserving MathJax's
+// SafeHandler, browser adaptor, and code-split load; no Node globals at runtime.
+const mathJaxLazyExports = new Map([
+  ['mathjax', 'mathjax'], ['output/chtml', 'CHTML'], ['input/tex', 'TeX'],
+  ['output/chtml/fonts/tex', 'TeXFont'], ['input/tex/AllPackages', 'AllPackages'],
+  ['ui/safe/SafeHandler', 'SafeHandler'], ['handlers/html/HTMLHandler', 'HTMLHandler'],
+  ['adaptors/browserAdaptor', 'browserAdaptor'], ['a11y/assistive-mml', 'AssistiveMmlHandler'],
+]);
+function mathJaxInterop(modules) {
+  const prefix = 'mathjax-full/js/';
+  const namespace = 'pero-mathjax-lazy-esm';
+  return { name: namespace, setup(build) {
+    build.onResolve({ filter: /^mathjax-full\/js\// }, args => {
+      const key = args.path.slice(prefix.length);
+      if (args.kind === 'dynamic-import' && mathJaxLazyExports.has(key)) return { path: key, namespace };
+    });
+    build.onLoad({ filter: /.*/, namespace }, ({ path }) => {
+      const entry = resolve(modules, prefix + path + '.js');
+      const name = mathJaxLazyExports.get(path);
+      return { resolveDir: modules, contents: `import * as cjs from ${JSON.stringify(entry)}; export const ${name} = cjs.${name} ?? cjs.default?.${name};` };
+    });
+  } };
+}
 export async function buildScientificViewer({ outdir = resolve(root, 'apps/scientific-viewer/dist') } = {}) {
   const app = resolve(root, 'apps/scientific-viewer'), dist = outdir, modules = resolve(app, 'node_modules');
   if (!['react', 'react-dom', 'molstar', 'pdfjs-dist', 'fflate', 'three', '@datalayer/jupyter-react', 'react-markdown', 'remark-gfm'].every(name => existsSync(resolve(modules, name, 'package.json')))) {
@@ -29,7 +54,7 @@ export async function buildScientificViewer({ outdir = resolve(root, 'apps/scien
   };
   await build({ entryPoints: { index: resolve(app, 'ui-src/frame.tsx'), artifact: resolve(app, 'ui-src/artifact-frame.tsx') }, outdir: dist, splitting: true, bundle: true, format: 'esm', platform: 'browser', target: 'chrome140', jsx: 'automatic', minify: true,
     define: scientificViewerBrowserDefines,
-    alias: { react: resolve(modules, 'react'), 'react-dom': resolve(modules, 'react-dom'), ...appSdkAliases(root) }, nodePaths: [modules], plugins: [jupyterAssetPlugin],
+    alias: { react: resolve(modules, 'react'), 'react-dom': resolve(modules, 'react-dom'), ...appSdkAliases(root) }, nodePaths: [modules], plugins: [jupyterAssetPlugin, mathJaxInterop(modules)],
     loader: { '.gb': 'text', '.wasm': 'file', '.woff2': 'file', '.woff': 'file', '.ttf': 'file', '.svg': 'text', '.png': 'dataurl', '.gif': 'dataurl', '.jpg': 'dataurl', '.jpeg': 'dataurl' } });
   for (const [source, target] of [
     ['molstar/build/viewer/molstar.css', 'molstar.css'],

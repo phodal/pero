@@ -228,6 +228,19 @@ if (process.argv.includes('--serve')) {
     await expect(app.getByRole('img', { name: 'Molecule 3', exact: true })).toBeVisible({ timeout: 30000 });
     checks.push('Per-record RDKit failure remains visible; empty-file error and subsequent import recovery');
 
+    phase = 'notebook-math';
+    const mathNotebook = {
+      nbformat: 4, nbformat_minor: 5, metadata: {},
+      cells: [{ id: 'math', cell_type: 'markdown', metadata: {}, source: ['$$1 + 1 = 2$$'] }],
+    };
+    await importFile.setInputFiles({
+      name: 'math.ipynb', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(mathNotebook)),
+    });
+    const math = app.getByRole('region', { name: 'Notebook preview', exact: true }).locator('mjx-container');
+    await expect(math).toBeVisible({ timeout: 30000 });
+    await expect(math.locator('math')).toHaveText('1+1=2');
+    checks.push('The isolated production bundle typesets notebook TeX with no external network');
+
     phase = 'theme-and-narrow';
     await page.getByLabel('Theme', { exact: true }).selectOption('dark');
     await expect(app.locator('html')).toHaveAttribute('data-theme', 'pero-dark');
