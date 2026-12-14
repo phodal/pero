@@ -64,7 +64,7 @@ if (process.env.PERO_PAPER_HOST_APPROVAL_DBUS !== '1') {
       stdin: { contents: `
         import { app, BrowserWindow } from 'electron';
         import { observeApprovalStartup } from './tests/fixtures/paper-host-approval-diagnostics.mjs';
-        import { confirmReproduction } from './desktop/src/main/reproduction-approval.ts';
+        import { confirmReproduction } from './clients/electron/src/main/reproduction-approval.ts';
         // Existing computer-electron fixture convention: expose renderer AX tree.
         app.commandLine.appendSwitch('force-renderer-accessibility');
         app.whenReady().then(() => {

@@ -18,7 +18,7 @@ if (process.platform !== 'linux') {
     await build({
       stdin: { contents: `
         import { app, BrowserWindow } from 'electron';
-        import { confirmReproduction } from './desktop/src/main/reproduction-approval.ts';
+        import { confirmReproduction } from './clients/electron/src/main/reproduction-approval.ts';
         app.whenReady().then(() => {
           const keeper = new BrowserWindow({ show: false });
           let owner, controller, result, failure;
