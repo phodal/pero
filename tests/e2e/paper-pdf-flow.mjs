@@ -97,13 +97,28 @@ export async function exercisePdf({ frame, page, app, out, fixture, profile }) {
     catch (error) { if (error.code === 'ENOENT') return []; throw error; }
   };
   await frame.locator('.pa-library-list .pero-list-open').filter({ has: frame.getByText(paper.title, { exact: true }) }).dblclick();
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1000, 800));
+  const readerWidth = () => frame.locator('body').evaluate(() => innerWidth);
+  await expect.poll(readerWidth).toBeLessThan(1050);
   const earlyAsk = await askPaperChat(frame, page, frame.getByRole('button', { name: 'Ask AI', exact: true }));
   expect(earlyAsk.request.attachments[0].selection).toMatchObject({ paperIds: [paper.id], fullText: true });
   const save = frame.getByRole('region', { name: 'Download', exact: true });
   await expect.poll(async () => (await chatState(page)).appChatOpen).toBe(true);
   await expect(save).not.toBeVisible();
   expect(await acquisitions()).toHaveLength(1);
-  await closePaperChat(page, frame);
+  const question = frame.locator('.pa-workspace');
+  await expect(question).toHaveAttribute('data-question', 'true');
+  const narrowWidth = await readerWidth(), draft = (await chatState(page)).composer;
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1440, 900));
+  await expect.poll(readerWidth).toBeGreaterThanOrEqual(narrowWidth + 280);
+  await frame.locator('body').evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  expect((await chatState(page)).appChatOpen).toBe(true);
+  expect((await chatState(page)).composer).toBe(draft);
+  await expect(question).toHaveAttribute('data-question', 'true');
+  // The real Host close must restore Paper's actions without an App Escape.
+  await closePaperChat(page);
+  await expect(question).not.toHaveAttribute('data-question', 'true');
+  await expect(frame.getByRole('button', { name: 'Ask AI', exact: true })).toBeVisible();
   const viewer = frame.getByRole('region', { name: 'PDF reader', exact: true }), nav = frame.locator('.pa-reading-main');
   await expect(viewer).toBeVisible({ timeout: 30000 });
   await expect(frame.getByRole('complementary', { name: 'Ask AI', exact: true })).toHaveCount(0);

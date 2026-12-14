@@ -116,9 +116,22 @@ try {
   await expect.poll(() => page.evaluate(() => window.researchChatFixture.snapshots.length)).toBe(3);
   expect((await latestContext()).snapshot.state.readingLocation)
     .toEqual({ representation: 'original', paperId: papers[1].id });
+  const workspace = page.locator('.pa-workspace');
+  await expect(workspace).toHaveAttribute('data-question', 'true');
+  // A larger window is not a Chat close. Let the browser deliver the resize
+  // event and settle the reader before checking the question view again.
+  const resized = page.waitForFunction(() => innerWidth === 1000);
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await resized;
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await expect(workspace).toHaveAttribute('data-question', 'true');
+  await expect(askButton).toHaveCount(0);
+  await page.evaluate(() => window.postMessage({ type: 'pero:app:event', event: 'chat:closed' }, '*'));
+  await expect(workspace).not.toHaveAttribute('data-question', 'true');
+  await expect(askButton).toBeVisible();
   expect(requests.every(request => request.method === 'GET')).toBe(true);
   expect(errors).toEqual([]);
-  console.log('PASS: paper title, refreshed source, paper switch, unsent draft, dark/narrow and keyboard handoff');
+  console.log('PASS: paper title, refreshed source, paper switch, unsent draft, dark/narrow, keyboard handoff, and question mode resize/close');
 } catch (error) {
   if (page) {
     await page.screenshot({ path: resolve(out, 'failure.png') });

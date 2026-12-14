@@ -352,6 +352,7 @@ try {
   }
   const savedImageOnly = await exerciseImageOnly({frame,page,profile,out});
   const savedPdf = await exercisePdf({frame,page,app,out,fixture:pdfFixture,profile});
+  checks.push('resizing keeps an open Host Chat draft and Paper question mode; the real Host close restores reading actions without Escape');
   checks.push('reading-only default at 1440x900, retained viewer/zoom/selection across Ask, selected-text question context');
   checks.push('PDF pointer highlight, contextual crop, native image copy, inline manual matrix, source navigation and PDF failure recovery');
   checks.push('full-text retrieval -> Host ACP answer -> exact PDF quotation highlight');

@@ -171,10 +171,9 @@ export default function PaperAgent() {
     }
     window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key);
   }, [screen, showResearch, questionMode, info.active]);
-  // Host Chat's close control is outside this App. Native posts chat:closed when
-  // the dock closes; the browser shell does the same when the floating chat
-  // overlay goes away. A dock that only resizes this page (older hosts) widens
-  // it by at least the 320px dock minimum. Covering the reader clears active.
+  // Host Chat's close control is outside this App. The native and browser
+  // shells send chat:closed; a viewport resize alone says nothing about Chat.
+  // Covering the reader also clears active until the reader is shown again.
   const sdkContext = useAppContext();
   const chatCovered = useRef(false);
   useEffect(() => {
@@ -182,18 +181,6 @@ export default function PaperAgent() {
     if (!info.active) chatCovered.current = true;
     else if (chatCovered.current) setQuestionMode(false);
   }, [questionMode, info.active]);
-  useEffect(() => {
-    if (!questionMode) return;
-    let narrowest = window.innerWidth;
-    const measure = () => {
-      const width = window.innerWidth;
-      if (width < narrowest) narrowest = width;
-      if (width >= narrowest + 280) setQuestionMode(false);
-    };
-    window.addEventListener('resize', measure);
-    const timer = window.setInterval(measure, 250);
-    return () => { window.removeEventListener('resize', measure); window.clearInterval(timer); };
-  }, [questionMode]);
 
   function setLibraryScreen(next: LibraryScreen) {
     readVersion.current++; evidenceVersion.current++; setCitation(null); setReadingBusy(false); setLibraryScreenState(next);

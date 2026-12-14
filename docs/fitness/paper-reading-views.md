@@ -142,3 +142,16 @@ Paper Agent changes. The selected paper was *Language Models Need Sleep*
   tests, TypeScript typechecking, and the App bundle build passed.
   This pass inspected the Native light layout. Dark and narrow windows,
   Electron, and signed release packaging were outside the verification.
+
+## Keep a question open when resizing
+
+Resizing the paper window is layout input, not a signal that Host Chat
+closed. A wider window keeps the current unsent question and the reader's
+question mode. The Host's close event restores the reading actions. Escape
+inside the reader remains available to leave question mode.
+
+The production App browser regression expands from 390px to 1000px while
+asking about the open paper. The Electron PDF journey checks the real Host
+draft and pixel-hit close control while resizing the window from 1000px to
+1440px, then separately verifies that opening and closing Ask preserves the
+PDF and selected text. These checks use fixtures, not a live research model.
