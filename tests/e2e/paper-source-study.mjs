@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { expect } from '@playwright/test';
 import { electron } from './electron.mjs';
 import { openResearchImport, openSavedPaperBundle, researchUiState } from './paper-research-ui-controls.mjs';
+import { chooseSelect } from './select-control.mjs';
 import { clickAppShortcut } from './sidebar-controls.mjs';
 import { setPaperAppearance, backToLibrary } from './paper-pdf-flow.mjs';
 import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
@@ -251,7 +252,7 @@ try {
     await openSource(source.title);
     await openSourceAnalysis();
     const compare = sourceDialog().getByRole('region', { name: 'Compare with saved PDF', exact: true });
-    await compare.getByRole('combobox', { name: 'Select a saved PDF', exact: true }).selectOption(pdf.id);
+    await chooseSelect(sourceDialog(), 'Select a saved PDF', pdf.id);
     await compare.getByRole('button', { name: 'Compare source and PDF', exact: true }).click();
     await expect(compare).toContainText('Evidence-backed caption matches');
     await compare.getByRole('button', { name: 'Open matched PDF page 1', exact: true }).first().click();
