@@ -242,8 +242,7 @@ if (process.argv.includes('--serve')) {
     checks.push('The isolated production bundle typesets notebook TeX with no external network');
 
     phase = 'theme-and-narrow';
-    await app.getByRole('button', { name: 'Current file', exact: true }).click();
-    await app.getByRole('option', { name: 'solvents.smi', exact: true }).click();
+    await example('solvents.smi');
     const molecule = app.getByRole('img', { name: 'Molecule 3', exact: true });
     await expect(molecule).toBeVisible({ timeout: 30000 });
     await page.getByLabel('Theme', { exact: true }).selectOption('dark');
