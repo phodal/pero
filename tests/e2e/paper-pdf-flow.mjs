@@ -352,7 +352,12 @@ export async function exercisePdf({ frame, page, app, out, fixture, profile }) {
   await frame.getByRole('button', { name: 'Close research records', exact: true }).click();
   // Leave an actual selection for the existing full Desktop restart journey.
   await nav.getByRole('button', { name: 'Fit page', exact: true }).click();
-  await nav.getByRole('spinbutton', { name: 'Page', exact: true }).fill('1');
+  const reopenPageInput = nav.getByRole('spinbutton', { name: 'Page', exact: true });
+  // Filling the already-displayed page does not dispatch a navigation event.
+  // Jump away and back so this starts at the page top, not the cited offset.
+  await reopenPageInput.fill('2');
+  await waitForFit(2);
+  await reopenPageInput.fill('1');
   await waitForFit(1);
   await expect(first).toHaveAttribute('data-selection-ready', 'true');
   // The citation toolbar and records drawer can change page geometry even
