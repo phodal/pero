@@ -7,7 +7,7 @@ import { paperComponents, drain } from './paper-component-harness.mjs';
 for (const mode of ['saved', 'fit-page', 'focus', 'focus-before-layout']) {
   test(`PDF restoration honors saved zoom intent and citation priority: ${mode}`, async () => {
     const document = { id: 'pdf', fileDigest: 'digest', paperId: 'paper', pages: [{ number: 1, text: '', width: 100, height: 200 }, { number: 2, text: '', width: 100, height: 200 }] };
-    const initial = { schema: 1, documentId: 'pdf', fileDigest: 'digest', page: 1, zoom: 1.75, position: { x: 3, y: 7 }, selection: null, mode: 'pdf', ...(mode === 'fit-page' ? { zoomMode: 'fit-page' } : {}) };
+    const initial = { schema: 1, documentId: 'pdf', fileDigest: 'digest', page: 1, zoom: 1.75, position: { x: 3, y: 7 }, selection: mode === 'fit-page' ? null : { start: { page: 0, index: 1 }, end: { page: 0, index: 4 } }, mode: 'pdf', ...(mode === 'fit-page' ? { zoomMode: 'fit-page' } : {}) };
     const focus = { documentId: 'pdf', page: 2, rects: [{ x: 0.2, y: 0.3 }] };
     const zooms = [], jumps = [], selections = [], listeners = new Set();
     let ready = false;
@@ -48,7 +48,7 @@ for (const mode of ['saved', 'fit-page', 'focus', 'focus-before-layout']) {
       assert.equal(persisted.zoomMode, mode === 'fit-page' ? 'fit-page' : undefined);
       assert.equal(jumps.length, 1); assert.equal(jumps[0].pageNumber, 1);
       assert.equal(JSON.stringify(jumps[0].pageCoordinates), JSON.stringify(initial.position));
-      assert.deepEqual(selections, [null]);
+      assert.deepEqual(selections.map(value => JSON.stringify(value)), mode === 'fit-page' ? [] : [JSON.stringify(initial.selection)]);
     } else {
       assert.deepEqual(zooms, [], 'explicit focus must not inherit saved zoom');
       assert.deepEqual(selections, [], 'explicit focus must not restore an old selection');

@@ -252,6 +252,9 @@ function PdfPages({ document, documentId, annotations, api, focus, t, onSaved, o
       if (initial && !focusNow.current && initial.zoomMode !== 'fit-page') zoom.requestZoom(initial.zoom);
       if (!initial || focusNow.current) { stateReady.current = true; persist(); return; }
       scroll.scrollToPage({ pageNumber: initial.page, pageCoordinates: initial.position, alignX: 0, alignY: 0, behavior: 'auto' });
+      // A freshly opened viewer already has no selection. Avoid waiting for
+      // the plugin's clear-selection task before enabling position writes.
+      if (!initial.selection) { stateReady.current = true; persist(); return; }
       const focusAtRestore = focusNow.current;
       void selected.setSelection(initial.selection).toPromise().then(() => {
         if (!alive) return;
