@@ -98,7 +98,17 @@ export async function exerciseImageOnly({ frame, page, profile, out }) {
 export async function reopenImageOnly({ frame, page, profile, out, saved }) {
   await backToLibrary(frame);
   await libraryRow(frame, saved.paper.title).locator('.pero-list-open').dblclick();
-  await expect(frame.getByRole('region', { name: 'PDF reader', exact: true }).locator('img,canvas').first()).toBeVisible({ timeout: 30000 });
+  await expect(frame.getByRole('article', { name: saved.paper.title, exact: true })).toHaveAttribute('data-paper-id', saved.paper.id);
+  // The preceding visit explicitly switched to the abstract. Desktop can
+  // restore that view, independently of the persisted original PDF bytes.
+  // Wait for the cached document, not just the enabled download affordance.
+  await expect(frame.locator('.pa-pdf-view-slot')).toBeAttached();
+  const pdf = frame.locator('.pa-reader-tools').getByRole('radio', { name: 'PDF', exact: true });
+  await expect(pdf).toBeEnabled();
+  if (await pdf.getAttribute('aria-checked') !== 'true') await pdf.click();
+  await expect(pdf).toHaveAttribute('aria-checked', 'true');
+  const viewer = frame.getByRole('region', { name: 'PDF reader', exact: true });
+  await expect(viewer.locator('[data-page-number="1"] img,[data-page-number="1"] canvas').first()).toBeVisible({ timeout: 30000 });
   expect((await api(frame, `/api/pdf?paperId=${saved.paper.id}`)).document).toEqual(saved.document);
   expect((await status(frame, saved)).receipt).toEqual(saved.receipt);
   const requests = (await readFile(resolve(profile, 'desktop/app-data/paper-agent/reader-image-only-attempts.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse);

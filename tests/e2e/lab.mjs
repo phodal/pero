@@ -8,7 +8,8 @@ import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { expect } from '@playwright/test';
 import { electron } from './electron.mjs';
-import { clickAppOpen, clickAppShortcut, setAppearance } from './sidebar-controls.mjs';
+import { chooseSelect } from './select-control.mjs';
+import { dockWorkbenchChat, focusWorkbenchComposer, closeWorkbenchDock, clickAppOpen, clickAppShortcut, setAppearance } from './sidebar-controls.mjs';
 
 const root = resolve(import.meta.dirname, '../..'), out = resolve(root, 'test-results/lab-desktop');
 await mkdir(out, { recursive: true });
@@ -89,17 +90,12 @@ try {
   await frame.getByRole('button', { name: 'Approve goal and ask Agent', exact: true }).click();
   await expect.poll(async () => (await state()).composer).toContain(`Color Mixing experiment ${frozen.id}`);
   await expect.poll(async () => (await state()).attachments?.length).toBe(1);
-  if ((await state()).floatingChat) {
-    const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
-    await page.mouse.click(viewport.width - 51, viewport.height - ((await state()).floatingChatExpanded ? 561 : 133));
-    await expect.poll(async () => (await state()).floatingChat).toBe(false);
-  }
+  await dockWorkbenchChat(page);
   const active = async () => { const value = await state(); return value.chats[value.activeChat]; };
   expect((await active()).agent).toBe('codex'); expect((await active()).scope).toEqual({ app: 'lab', panel: 'main' });
   const preparation = page.getByRole('region', { name: 'App environment', exact: true });
   if (await preparation.isVisible()) { await expect(preparation.getByRole('status')).toHaveText('Environment ready'); await preparation.getByRole('button', { name: 'Hide', exact: true }).click(); }
-  const edge = await page.locator('#pero-app-surface').evaluate(element => element.getBoundingClientRect().right);
-  await page.mouse.click(edge + 120, await page.evaluate(() => innerHeight - 70)); await page.keyboard.press('Enter');
+  await focusWorkbenchComposer(page); await page.keyboard.press('Enter');
   await expect.poll(async () => (await active()).messages.filter(item => item.role === 'user').length).toBe(1);
   await expect.poll(async () => (await active()).messages.filter(item => item.role === 'assistant').at(-1)?.text ?? '', { timeout: 120000, intervals: [100, 250, 500] }).toContain('LAB_RESULT:');
   await expect.poll(async () => (await active()).state).toBe('idle');
@@ -114,7 +110,7 @@ try {
   expect(final.decisions).toHaveLength(0);
   checks.push('Actual Host ACP fixture executes two linked PLR trials; frozen rules unchanged, synthetic FAIL then PASS, no paid model');
   await frame.getByRole('button', { name: 'Refresh', exact: true }).click();
-  await frame.getByRole('combobox', { name: 'Trial', exact: true }).selectOption(final.trials[1].id);
+  await chooseSelect(frame, 'Trial', final.trials[1].id);
   await frame.getByRole('tab', { name: 'Results', exact: true }).click();
   await expect(frame.getByRole('heading', { name: 'Independent verification: PASS', exact: true })).toBeVisible();
   await expect(frame.getByText('synthetic observation', { exact: true })).toBeVisible();
@@ -157,9 +153,7 @@ try {
   await page.screenshot({ path: resolve(out, 'deck-dark.png') });
   // Close the visible dock through its actual header control before narrowing:
   // the Host intentionally gives an open dock all content space at this width.
-  const appTop = await page.locator('#pero-app-surface').evaluate(element => element.getBoundingClientRect().top);
-  await page.mouse.click(await page.evaluate(() => innerWidth - 18), appTop + 16);
-  await expect.poll(async () => (await state()).appChatOpen).toBe(false);
+  await closeWorkbenchDock(page);
   // The production main window has minWidth=1000; its sidebar leaves a narrow App pane.
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1000, 800));
   await expect.poll(() => page.evaluate(() => innerWidth)).toBe(1000);
@@ -200,8 +194,7 @@ try {
   await page.screenshot({ path: resolve(out, 'imported-observation.png') });
   checks.push('UI imports user-supplied CSV test bytes with source, fraction units and exact original-byte SHA-256; never labelled device evidence');
   await closeDesktop(); await launch();
-  await expect(frame.getByRole('combobox', { name: 'Saved experiments', exact: true })).toBeVisible();
-  await frame.getByRole('combobox', { name: 'Saved experiments', exact: true }).selectOption(frozen.id);
+  await chooseSelect(frame, 'Saved experiments', frozen.id);
   await frame.getByRole('tab', { name: 'Runs', exact: true }).click();
   await expect(frame.getByRole('heading', { name: 'Execution completed', exact: true })).toBeVisible();
   expect(await readExperiment(frozen.id)).toEqual(final);

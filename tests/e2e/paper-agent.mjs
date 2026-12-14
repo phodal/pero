@@ -3,7 +3,7 @@ import { selectPaperOption } from './paper-research-ui-controls.mjs';
 import { exerciseImageOnly, reopenImageOnly, isImageOnlyStudyRejectionConsole } from './paper-image-only-flow.mjs';
 import { paperBackendFixture } from './paper-backend-fixture.mjs';
 import { chatState, fillPaperChat, closePaperChat, showPaperReport } from './paper-chat-controls.mjs';
-import { clickAppShortcut, openCatalogApp } from './sidebar-controls.mjs';
+import { clickAppShortcut } from './sidebar-controls.mjs';
 import { exerciseLocalSearch, exerciseTextSearchLocations } from './paper-search-flow.mjs';
 import { exerciseTextImportNavigation } from './paper-import-flow.mjs';
 // Real Electron -> Rust Host -> Python App; Agent output is a labelled ACP fixture.
@@ -87,8 +87,7 @@ async function openPaper(page, name = 'paper-agent') {
     const canvas = document.querySelector('canvas');
     return canvas?.width === Math.round(innerWidth * devicePixelRatio) && canvas.height === Math.round(innerHeight * devicePixelRatio);
   });
-  if (name === 'paper-agent') await clickAppShortcut(page, name);
-  else await openCatalogApp(page, name);
+  await clickAppShortcut(page, name);
   await expect.poll(async () => page.evaluate(() => JSON.parse(window.peroDiagnostics.snapshot()).activeApp?.name)).toBe(name);
   const frame = page.frameLocator(`iframe[title="${name}"]`);
   await expect(frame.locator('body')).toBeAttached({ timeout: 20000 });
@@ -279,8 +278,11 @@ try {
     await frame.getByRole('button', { name: 'Research results', exact: true }).click();
     await frame.getByRole('searchbox', { name: 'Search questions, reports, or papers' }).fill(firstReport.title);
     await frame.getByRole('combobox', { name: 'Research status' }).selectOption('reportSaved');
-    const result = frame.locator(`.pa-results [data-turn-id="${firstReport.intentId}"]`);
-    await result.locator('summary').first().click();
+    const results = frame.locator('.pa-results');
+    const row = results.locator(`button[data-record-key="turn:${firstReport.intentId}"]`);
+    await row.click();
+    await expect(row).toHaveAttribute('aria-pressed', 'true');
+    const result = results.locator(`[data-turn-id="${firstReport.intentId}"]`);
     await expect(result.getByRole('heading', { name: firstReport.title, exact: true })).toBeVisible();
     await page.screenshot({ path: resolve(out, 'research-results.png') });
     await result.getByRole('button', { name: 'Scope Citation evidence 1', exact: true }).click();
@@ -368,16 +370,18 @@ try {
   checks.push('local text-search highlights preserve exact Unicode passages and source lines before and after restart');
   await reopenPdf({frame,page,saved:savedPdf});
   const state=await library(frame),pdfIntent=state.reports.find(report=>report.title==='PDF answer fixture').intentId;
-  await frame.locator(`[data-turn-id="${pdfIntent}"]>summary`).click();
-  await expect(frame.getByRole('heading',{name:'PDF answer fixture',exact:true})).toBeVisible();
-  await frame.locator(`[data-turn-id="${pdfIntent}"] .pa-scientific`).getByRole('button',{name:'Citation evidence 1',exact:true}).click();
+  const reopenedTurn = await showPaperReport(frame, page, pdfIntent);
+  await expect(reopenedTurn.getByRole('heading',{name:'PDF answer fixture',exact:true})).toBeVisible();
+  await reopenedTurn.locator('.pa-scientific').getByRole('button',{name:'Citation evidence 1',exact:true}).click();
   await expect(frame.locator('[data-citation-region="true"]').first()).toBeVisible();
   expect((await fixtureTurns()).length).toBe(beforeRestart);
   checks.push('research records, reports, PDF bytes, annotations, matrices and exact citations survive Desktop restart without Agent replay');
   await page.screenshot({path:resolve(out,'conversation-reopened.png')});
   await reopenImageOnly({frame,page,profile,out,saved:savedImageOnly});
   checks.push('Raster-only PDF saved and rendered after restart; zero PDF text, metadata rejected as full text, PDF copy reused under the original Library entry');
-  const other=await openPaper(page, 'virtual-cell');
+  // Virtual Cell now legitimately has its own Agent grant. Automations uses
+  // a different Host capability and cannot call the Agent route.
+  const other=await openPaper(page, 'automations');
   const denied=await other.locator('body').evaluate(async()=>{const response=await fetch('/host/agent',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({operation:'info'})});return{status:response.status,text:await response.text()};});
   expect(denied.status).toBeGreaterThanOrEqual(400);expect(denied.text).toMatch(/permission|grant|Agent|agent/i);
   checks.push('real Host Agent grant boundary remains enforced');

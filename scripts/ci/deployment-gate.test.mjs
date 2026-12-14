@@ -199,11 +199,12 @@ test('Pages builds the admitted SHA only after trusted CI, and Release republish
   assert.deepEqual(release.on.push.tags, ['v*']);
   assert.equal(release.on.pull_request, undefined);
   assert.equal(release.on.schedule[0].cron, '0 20 * * *');
-  assert.equal(release.on.workflow_dispatch.inputs.tag.required, true);
+  assert.equal(release.on.workflow_dispatch.inputs.tag.required, false);
+  assert.equal(release.on.workflow_dispatch.inputs.package_canary.default, false);
   assert.equal(release.on.workflow_dispatch.inputs.sha.required, false);
   assert.match(release.jobs.dispatch.if, /github.ref_type == 'tag'/);
   assert.match(release.jobs.dispatch.steps.at(-1).run, /--field "sha=\$SHA"/);
-  assert.equal(release.jobs.resolve.if, "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'");
+  assert.equal(release.jobs.resolve.if, "github.event_name == 'workflow_dispatch' && !inputs.package_canary && github.ref == 'refs/heads/master'");
   assert.equal(release.jobs.gate.if, release.jobs.resolve.if);
   assert.equal(release.jobs.resolve.steps[0].with.ref, '${{ github.sha }}');
   assert.equal(release.jobs.gate.steps[0].with.ref, '${{ github.sha }}');
@@ -225,8 +226,10 @@ test('Pages builds the admitted SHA only after trusted CI, and Release republish
   assert.match(release.jobs.publish.steps.map(step => step.run || '').join('\n'), /deployment-gate\.mjs manifests/);
   assert.equal(release.jobs.build.steps[0].with.ref, "${{ github.event_name == 'workflow_dispatch' && needs.resolve.outputs.sha || github.sha }}");
   assert.deepEqual(release.jobs.worker.needs, ['resolve', 'gate']);
+  assert.match(release.jobs.worker.if, /!inputs\.package_canary/);
   assert.match(release.jobs.worker.if, /needs\.resolve\.outputs\.worker == 'true'.*needs\.gate\.result == 'success'/);
   assert.equal(release.jobs.worker.steps[0].with.ref, '${{ needs.resolve.outputs.sha }}');
+  assert.match(release.jobs.publish.if, /!inputs\.package_canary/);
   assert.match(release.jobs.publish.if, /needs.build.result == 'success'/);
   assert.match(release.jobs.publish.if, /needs\.resolve\.outputs\.worker == 'true' && needs\.worker\.result == 'success'/);
   assert.match(release.jobs.publish.if, /needs\.resolve\.outputs\.worker == 'false' && needs\.worker\.result == 'skipped'/);

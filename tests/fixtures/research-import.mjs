@@ -71,7 +71,10 @@ export function researchFixture() {
 
 /** Synthetic parent acknowledgement; semantic snapshots still come from the real SDK. */
 export function installResearchChatFixture() {
-  const state = window.researchChatFixture = { requests: [], snapshots: [], failNext: false, pending: null };
+  const state = window.researchChatFixture = { requests: [], snapshots: [], failNext: false, holdFreeze: false, pending: null, freeze: () => {
+    const message = state.pending;
+    window.postMessage({ type: 'pero:app-use:request', id: `freeze-${message.id}`, request: { action: 'semantic', target: message.options.attachments[0].objectId } }, '*');
+  } };
   window.addEventListener('message', event => {
     if (event.source !== window) return;
     const message = event.data;
@@ -83,11 +86,13 @@ export function installResearchChatFixture() {
         return;
       }
       state.pending = message;
-      window.postMessage({ type: 'pero:app-use:request', id: `freeze-${message.id}`, request: { action: 'semantic', target: message.options.attachments[0].objectId } }, '*');
+      if (!state.holdFreeze) state.freeze();
     } else if (message?.type === 'pero:app-use:result' && state.pending && message.id === `freeze-${state.pending.id}`) {
       const pending = state.pending; state.pending = null;
-      if (message.ok) state.snapshots.push(structuredClone(message.value.objects[0]));
-      window.postMessage({ type: 'pero:app:chat-result', id: pending.id, ok: message.ok, ...(message.ok ? { value: { threadId: 'synthetic-unsent-draft', references: ['synthetic-frozen-reference'] } } : { error: 'Synthetic semantic snapshot failed.' }) }, '*');
+      const object = message.ok && message.value.objects[0];
+      const ok = !!object && object.revision === pending.options.attachments[0].revision;
+      if (ok) state.snapshots.push(structuredClone(object));
+      window.postMessage({ type: 'pero:app:chat-result', id: pending.id, ok, ...(ok ? { value: { threadId: 'synthetic-unsent-draft', references: ['synthetic-frozen-reference'] } } : { error: 'Synthetic semantic snapshot failed.' }) }, '*');
     }
   });
 }

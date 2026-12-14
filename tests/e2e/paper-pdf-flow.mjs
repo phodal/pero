@@ -78,7 +78,10 @@ export async function backToLibrary(frame) {
 export async function pdfAction(frame, name) {
   const viewer = frame.getByRole('region', { name: 'PDF reader', exact: true });
   await viewer.focus(); await viewer.press('Shift+F10');
-  await viewer.getByRole('menuitem', { name, exact: true }).click();
+  // The SDK intentionally portals this menu to the App surface, outside the PDF region.
+  const actions = frame.getByRole('menu', { name: 'PDF actions', exact: true });
+  await actions.getByRole('menuitem', { name, exact: true }).click();
+  await expect(actions).toBeHidden();
 }
 export async function exercisePdf({ frame, page, app, out, fixture, profile }) {
   const post = (path, body) => frame.locator('body').evaluate(async (_element, { path, body }) => {
@@ -94,7 +97,8 @@ export async function exercisePdf({ frame, page, app, out, fixture, profile }) {
     catch (error) { if (error.code === 'ENOENT') return []; throw error; }
   };
   await frame.locator('.pa-library-list .pero-list-open').filter({ has: frame.getByText(paper.title, { exact: true }) }).dblclick();
-  await frame.getByRole('button', { name: 'Ask AI', exact: true }).click();
+  const earlyAsk = await askPaperChat(frame, page, frame.getByRole('button', { name: 'Ask AI', exact: true }));
+  expect(earlyAsk.request.attachments[0].selection).toMatchObject({ paperIds: [paper.id], fullText: true });
   const save = frame.getByRole('region', { name: 'Download', exact: true });
   await expect.poll(async () => (await chatState(page)).appChatOpen).toBe(true);
   await expect(save).not.toBeVisible();
@@ -127,20 +131,40 @@ export async function exercisePdf({ frame, page, app, out, fixture, profile }) {
   await page.mouse.down(); await page.mouse.move(box.x + s.x2 * box.width, box.y + s.y * box.height, { steps: 20 }); await page.mouse.up();
   await expect(viewer.getByRole('button', { name: 'Highlight', exact: true })).toBeVisible();
   await first.locator('img,canvas').first().evaluate(element => element.dataset.readingIdentity = 'retained');
-  const zoom = await nav.getByRole('button', { name: 'Fit page', exact: true }).innerText();
-  await nav.getByRole('button', { name: 'Ask AI', exact: true }).click();
-  await expect.poll(async () => (await chatState(page)).appChatOpen).toBe(true);
+  // Selection mounts its toolbar above the viewport. Fit page observes that
+  // resize asynchronously; capture the new painted and saved fit, not the
+  // previous label while the selection toolbar is already visible.
+  const sizes = document.pages.map(({ width, height }) => ({ width, height }));
+  let selectedView;
+  await expect.poll(async () => {
+    selectedView = await storedView();
+    const bounds = await viewer.locator('.pa-pdf-viewport').evaluate((element, pages) => {
+      const style = getComputedStyle(element);
+      const contentWidth = element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const contentHeight = element.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      const expected = Math.min(contentWidth / Math.max(...pages.map(page => page.width)),
+        contentHeight / Math.max(...pages.map(page => page.height)));
+      const painted = element.querySelector('[data-page-number="1"]').getBoundingClientRect().width / pages[0].width;
+      return { expected, painted };
+    }, sizes);
+    return selectedView?.selection && Math.abs(selectedView.zoom - bounds.expected) < 0.002
+      && Math.abs(selectedView.zoom - bounds.painted) < 0.002;
+  }, { message: 'Selection toolbar resize has settled into the same painted and persisted PDF fit' }).toBe(true);
+  const zoom = `${Math.round(selectedView.zoom * 100)}%`;
+  await expect(nav.getByRole('button', { name: 'Fit page', exact: true })).toHaveText(zoom);
+  await askPaperChat(frame, page, nav.getByRole('button', { name: 'Ask AI', exact: true }));
   await expect(first.locator('img,canvas').first()).toHaveAttribute('data-reading-identity', 'retained');
   await expect(frame.locator('.pa-workspace')).toHaveAttribute('data-question', 'true');
   await expect(frame.locator('.pa-reading-bar')).toBeVisible();
   await expect(nav.getByRole('button', { name: 'Zoom in', exact: true })).toBeVisible();
-  await expect.poll(async () => `${Math.round((await storedView()).zoom * 100)}%`).toBe(zoom);
+  await expect.poll(async () => (await storedView()).zoom).toBe(selectedView.zoom);
   await closePaperChat(page, frame);
   await expect(first.locator('img,canvas').first()).toHaveAttribute('data-reading-identity', 'retained');
   await expect(nav.getByRole('button', { name: 'Fit page', exact: true })).toHaveText(zoom);
   await expect(viewer.getByRole('button', { name: 'Highlight', exact: true })).toBeVisible();
-  await expect.poll(async () => (await storedView())?.selection ?? null).not.toBeNull();
-  const selectedRange = (await storedView()).selection;
+  await expect.poll(async () => (await storedView()).zoom).toBe(selectedView.zoom);
+  const selectedRange = selectedView.selection;
+  await expect.poll(async () => (await storedView())?.selection).toEqual(selectedRange);
   await nav.getByRole('button', { name: 'Zoom in', exact: true }).click();
   const retainedZoom = await nav.getByRole('button', { name: 'Fit page', exact: true }).innerText();
   const viewport = viewer.locator('.pa-pdf-viewport');
@@ -161,11 +185,19 @@ export async function exercisePdf({ frame, page, app, out, fixture, profile }) {
   expect((await storedView()).page).toBe(beforeText.page);
   expect((await storedView()).position.y).toBeCloseTo(beforeText.position.y, 1);
   const discussedResponse = page.waitForResponse(response => new URL(response.url()).pathname === '/api/contexts' && response.request().method() === 'POST');
-  await viewer.getByRole('button', { name: 'Discuss selection', exact: true }).click();
-  const discussed = await (await discussedResponse).json();
-  expect(discussed.anchor.fileDigest).toBe((await reading()).document.fileDigest);
-  expect(discussed.anchor.rects.length).toBeGreaterThan(0);
-  await expect.poll(async () => (await chatState(page)).attachments.length).toBeGreaterThan(1);
+  const { request, referenceIds } = await askPaperChat(frame, page, viewer.getByRole('button', { name: 'Discuss selection', exact: true }));
+  const contextResponse = await discussedResponse;
+  expect(contextResponse.status()).toBe(201);
+  const posted = contextResponse.request().postDataJSON();
+  const discussed = await contextResponse.json();
+  expect(posted.content).toContain(fixture.quote);
+  expect(posted).toMatchObject({ paperId: document.paperId, documentId: document.id, fileDigest: document.fileDigest, page: 1 });
+  expect(posted.rects.length).toBeGreaterThan(0);
+  expect(discussed).toMatchObject({ id: expect.stringMatching(/^[a-f0-9]{64}$/), paperId: document.paperId, documentId: document.id, page: 1,
+    anchor: { documentId: document.id, fileDigest: document.fileDigest, page: 1, rects: posted.rects, verification: 'pdf-region' } });
+  expect(request.attachments).toEqual([{ type: 'app-object', objectId: 'paper-research-request', revision: expect.any(Number),
+    selection: { paperIds: [document.paperId], contextId: discussed.id, fullText: true } }]);
+  expect(referenceIds).toHaveLength(1);
   await expect(frame.locator('#paper-question')).toHaveCount(0);
   await closePaperChat(page, frame);
   await page.screenshot({ path: resolve(out, 'pdf-selection-context.png') });
@@ -182,11 +214,19 @@ export async function exercisePdf({ frame, page, app, out, fixture, profile }) {
   const target = viewer.locator(`[data-page-number="${targetPage}"]`);
   await expect(target.locator('img,canvas').first()).toBeVisible();
   await pdfAction(frame, 'Capture area');
+  await expect(viewer.getByRole('button', { name: 'Cancel capture', exact: true })).toBeVisible();
   const region = await target.boundingBox();
   await page.mouse.move(region.x + region.width * .15, region.y + region.height * .15);
   await page.mouse.down(); await page.mouse.move(region.x + region.width * .7, region.y + region.height * .45, { steps: 20 }); await page.mouse.up();
   await expect.poll(async () => (await reading()).annotations.length).toBe(2);
   const result = await reading(), figure = result.annotations.find(item => item.kind === 'figure');
+  expect(figure.anchor).toMatchObject({ documentId: document.id, fileDigest: document.fileDigest, page: targetPage,
+    verification: 'pdf-region' });
+  expect(figure.anchor.rects).toHaveLength(1);
+  for (const [key, expected] of Object.entries({ x: .15, y: .15, width: .55, height: .30 })) {
+    expect(figure.anchor.rects[0][key]).toBeCloseTo(expected, 2);
+  }
+  await expect(viewer.getByRole('button', { name: 'Cancel capture', exact: true })).toBeHidden();
   const note = viewer.locator(`[data-note-id="${figure.id}"]`), image = note.locator('img');
   await expect(image).toBeVisible(); expect(await image.evaluate(element => element.naturalWidth)).toBeGreaterThan(100);
   await page.screenshot({ path: resolve(out, 'pdf-figure.png') });
@@ -274,10 +314,10 @@ export async function exercisePdf({ frame, page, app, out, fixture, profile }) {
   await expect.poll(async () => frame.locator('body').evaluate(async () => (await (await fetch('/api/library')).json()).reports.some(report => report.title === 'PDF answer fixture')), { timeout: 30000 }).toBe(true);
   const saved = await frame.locator('body').evaluate(async () => (await (await fetch('/api/library')).json()).reports.find(report => report.title === 'PDF answer fixture'));
   expect(await acquisitions()).toHaveLength(1);
-  await showPaperReport(frame, page, saved.intentId);
-  await expect(frame.getByRole('heading', { name: 'PDF answer fixture', exact: true })).toBeVisible({ timeout: 30000 });
-  await expect(frame.locator('.pa-turn-history .pa-citations button').first()).toContainText(/Page [0-9]+/);
-  await frame.locator('.pa-turn-history .pa-report .pa-scientific').getByRole('button', { name: 'Citation evidence 1', exact: true }).click();
+  const turn = await showPaperReport(frame, page, saved.intentId);
+  await expect(turn.getByRole('heading', { name: 'PDF answer fixture', exact: true })).toBeVisible({ timeout: 30000 });
+  await expect(turn.locator('.pa-citations button').first()).toContainText(/Page [0-9]+/);
+  await turn.locator('.pa-report .pa-scientific').getByRole('button', { name: 'Citation evidence 1', exact: true }).click();
   await expect(viewer.locator('[data-citation-region="true"]').first()).toBeVisible();
   await expect(viewer.locator('[data-citation-identity="retained"]')).toHaveCount(1);
   await page.screenshot({ path: resolve(out, 'pdf-answer-citation.png') });
@@ -318,7 +358,9 @@ export async function reopenPdf({ frame, saved, page }) {
   await askPaperChat(frame, page, frame.getByRole('button', { name: 'Ask AI', exact: true }));
   await closePaperChat(page, frame);
   await frame.locator('.pa-reading-bar').getByRole('button', { name: 'Research record', exact: true }).click();
-  await frame.locator('.pa-output-matrix>summary').click();
+  const matrix = frame.locator('.pa-output-matrix').getByRole('button', { name: 'Evidence matrix', exact: true });
+  if (await matrix.getAttribute('aria-expanded') !== 'true') await matrix.click();
+  await expect(matrix).toHaveAttribute('aria-expanded', 'true');
   const cell = frame.locator(`[data-matrix-annotation="${saved.figure.id}"]`);
   await expect(cell).toBeVisible();
   await cell.getByRole('button', { name: `Page ${saved.targetPage} ↗`, exact: true }).click();

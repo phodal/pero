@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { ContentRead, JsonSource } from '../../../../packages/content-source/index.ts';
 import { ContentArtifacts } from './content-artifacts.ts';
 import { DesktopAppUse } from './app-use-mcp.ts';
+import type { AppWriteDefinition } from './app-write.ts';
 
 test('source pointers preserve numeric spelling, Unicode, escaped keys and exact scope', () => {
   const source = JsonSource.stored(
@@ -96,8 +97,8 @@ test('large output is file backed, resumable and bound to its conversation', asy
 test('real loopback MCP exposes bounded artifact reads without replaying App operations', async () => {
   const root = await mkdtemp(join(tmpdir(), 'pero-content-mcp-'));
   const paperId = 'a'.repeat(64), intentId = 'b'.repeat(64);
-  const paperWrites = ['import-paper', 'prepare-research'].map(name => ({
-    name, app: 'paper-agent', panel: 'main', version: '1', path: `/api/${name}`,
+  const paperWrites = ['import-paper', 'prepare-research'].map((name): AppWriteDefinition => ({
+    name, description: name === 'import-paper' ? 'Import a source paper' : 'Prepare a research intent', app: 'paper-agent', panel: 'main', version: '1', path: `/api/${name}`,
     schema: { type: 'object', additionalProperties: false },
   }));
   let writes = 0;

@@ -67,8 +67,12 @@ impl SessionJournal {
             if self.needs_separator {
                 output.write_all(b"\n").map_err(|error| error.to_string())?;
             }
-            serde_json::to_writer(&mut *output, event).map_err(|error| error.to_string())?;
-            output.write_all(b"\n").map_err(|error| error.to_string())
+            // The writer can be unwinding when stdio exits. Serialize before
+            // touching the file so shutdown cannot interrupt a series of JSON
+            // token writes and leave half of an otherwise normal close event.
+            let mut row = serde_json::to_vec(event).map_err(|error| error.to_string())?;
+            row.push(b'\n');
+            output.write_all(&row).map_err(|error| error.to_string())
         })();
         self.needs_separator = result.is_err();
         result

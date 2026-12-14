@@ -50,3 +50,72 @@ used the same tag commit and the fixed release workflow on master. All five
 packages, combined checksums and notes passed. [v0.1.3](https://github.com/phodal/pero/releases/tag/v0.1.3)
 published successfully. This tracker remains open for the scheduled CI failures
 recorded above.
+
+## Full-platform and packaging rerun on 2026-12-14
+
+[Full CI on 8af4e39c](https://github.com/phodal/pero/actions/runs/49086319558)
+and the [scheduled package canary](https://github.com/phodal/pero/actions/runs/49086587156)
+failed on the Paper App Write fixture: the required description was missing.
+The common CI typecheck had not included the fixture because its Desktop and
+Web include globs still pointed to their old directories. Restore the client
+globs and satisfy the actual route contract rather than weakening it. The
+Native Objective-C origin-probe compilation failure is already fixed in
+[#342](https://github.com/phodal/pero/pull/342).
+
+On the same CI run the [macOS Harness job](https://github.com/phodal/pero/actions/runs/49086319558/job/150992467512)
+also failed three worktree assertions. A Mac Studio reproduced the failure:
+the background commands completed in their original directories, but
+`pwd -P` reported `/private/var` while Go used the `/var` spelling. Compare
+against the exact physical fixture paths; the background command and next
+Bash command still independently assert their expected workspace.
+
+Branch maintainers can dispatch both full CI and the untagged Virtual Cell
+package canary without waiting for the schedule. The canary records the
+workflow commit, runs the same archive checks and packaged smoke as the
+daily job, and uploads Actions artifacts only. Tagged publication still
+requires the existing exact-tag and trusted-CI checks.
+
+The first dispatch confirmed the ordinary core TypeScript check and the
+macOS Harness worktree fix. It reached deeper [Windows Rust](https://github.com/phodal/pero/actions/runs/49189073499/job/151319688512)
+and [Linux Desktop acceptance](https://github.com/phodal/pero/actions/runs/49189073499)
+paths formerly hidden by the first failures. Windows App preparation now
+looks up the standard `python.exe` and still rejects anything outside the
+required 3.12 minor; the CI-only executable copy is removed. Installations
+with several Python versions must put 3.12 first on PATH for creating a
+default App environment, or bind an existing compatible environment
+through the App's `app_python.apps` setting.
+
+Real Desktop receipts also showed Virtual Cell refusing an unprepared
+profile, outdated Chat button coordinates, and moved Data and Control Lab
+controls. The test profiles now bind a disposable Virtual Cell venv, click
+rendered Chat controls, and check the visible current evidence UI. They
+still exercise the real App/Host, saved evidence, negative paths and
+cleanup. The separate DeepSeek-style loopback timeout test now isolates a
+stalled stream from deliberately delayed uploads; the success and caller
+deadline cases retain both delays. These repairs require a new exact-head
+full CI and package canary before release readiness can be reported.
+
+A follow-up source-built Mac Studio run using native graphics passed the
+full Data, Virtual Cell comparison and Virtual Cell download Desktop
+journeys. The fixture Python launcher is resolved before building the
+isolated venv because a versioned shim otherwise records the wrong
+`pyvenv.cfg` home on this Mac. Control Lab reached all four real solver,
+report, export and recovery paths. Its final missing-ngspice check still
+needs Linux evidence: on this Mac the Desktop deliberately adds Homebrew's
+bin directory to the Host PATH, so an inherited empty PATH cannot hide
+the installed ngspice. The test and system installation remain intact.
+The Lab suite requires a headed desktop and was not substituted with a
+background run.
+
+The next Linux Desktop run reached the original Ask, selection zoom and clone
+permission checkpoints. Its two Paper suites then stopped on stale selectors:
+the PDF actions menu is portalled outside the reader region, and Research
+record now opens a versioned row and detail panel rather than a disclosure.
+The new checks still use the real keyboard/menu, select the exact saved
+record, reveal its citation, and reopen it after restart.
+
+A separate core contract observed a truncated `session_closed` JSONL record
+during normal Host exit. The session journal now serializes a complete
+newline-delimited record before appending, rather than writing individual JSON
+tokens while the process may be exiting. Existing partial-tail recovery and
+the strict restart/read-back test remain in place.

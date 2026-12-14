@@ -228,6 +228,35 @@ class StoreTest(unittest.TestCase):
             self.assertEqual(reopened.export(identity)['experiment']['report']['evidence'],evidence)
 
 
+    def test_attempted_verification_failures_retain_the_full_denominator(self):
+        def fail_after_admission(_engine, _model, _parameters, _scenario, _directory, _cancelled):
+            raise RuntimeError('solver failed after admission')
+
+        with tempfile.TemporaryDirectory() as root:
+            store = ExperimentStore(root, fail_after_admission)
+            try:
+                frozen = store.create({'templateId': 'robust-pid', 'candidateBudget': 1})
+                identity = frozen['id']
+                store.start(identity, 'baseline')
+                store.worker.join(timeout=5)
+                self.assertFalse(store.worker.is_alive())
+                store.lock_candidate(identity, 'baseline')
+                store.start(identity, 'verify')
+                store.worker.join(timeout=5)
+                self.assertFalse(store.worker.is_alive())
+                result = store.read(identity)
+                trials = [trial for trial in result['trials'] if trial['phase'] == 'verification']
+                expected = [scenario for scenario in frozen['scenarios'] if scenario['role'] == 'verification']
+                self.assertCountEqual([trial['scenarioId'] for trial in trials], [scenario['id'] for scenario in expected])
+                self.assertTrue(all(trial['status'] == 'failed' and trial['observation'] is None for trial in trials))
+                self.assertEqual(result['specHash'], frozen['specHash'])
+                self.assertEqual(result['report']['verdict'], 'INCONCLUSIVE')
+                self.assertTrue(all(any(check['name'] == scenario['label'] or check['name'].startswith(scenario['label'] + ' / ')
+                                        for check in result['report']['checks']) for scenario in expected))
+                self.assertEqual(store.export(identity)['experiment'], result)
+            finally:
+                store.close()
+
     def test_search_trials_run_in_a_bounded_pool_and_keep_failures(self):
         import threading
         spec = ExperimentSpec.parse({'templateId': 'robust-pid', 'candidateBudget': 1, 'parameters': {'horizon': 6, 'samples': 601}})

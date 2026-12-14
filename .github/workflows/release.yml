@@ -8,13 +8,17 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing version tag containing this packaging workflow
-        required: true
+        description: Existing version tag for publishing (required unless canary)
+        required: false
         type: string
       sha:
         description: Optional commit the tag must peel to. Resolved from the tag when empty.
         required: false
         type: string
+      package_canary:
+        description: Build and smoke-test Virtual Cell on this branch without a tag or publication
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -63,27 +67,37 @@ jobs:
 
   scope:
     name: Decide optional Virtual Cell packaging
-    if: github.event_name == 'schedule'
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.package_canary)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
       run: ${{ steps.decide.outputs.run }}
     steps:
+      - name: Require an untagged branch canary request
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REQUESTED_TAG: ${{ inputs.tag }}
+          REQUESTED_SHA: ${{ inputs.sha }}
+        run: |
+          if [[ "$REF_TYPE" != branch || -n "$REQUESTED_TAG" || -n "$REQUESTED_SHA" ]]; then
+            echo 'The package canary requires a branch and does not accept a tag or SHA override.' >&2
+            exit 1
+          fi
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
           fetch-depth: 1
       - id: decide
-        name: Run for explicit PR opt-in or the daily canary
+        name: Select the manual or daily canary
         env:
           SCOPE_KIND: release-package
           SCOPE_EVENT: ${{ github.event_name }}
-          SCOPE_LABELS: ${{ github.event_name == 'pull_request' && join(github.event.pull_request.labels.*.name, ',') || '' }}
         run: node scripts/ci/workflow-scope.mjs < /dev/null
 
   resolve:
     name: Pin the requested tag
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+    if: github.event_name == 'workflow_dispatch' && !inputs.package_canary && github.ref == 'refs/heads/master'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
@@ -116,7 +130,7 @@ jobs:
   gate:
     name: Require trusted CI for the tag commit
     needs: resolve
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+    if: github.event_name == 'workflow_dispatch' && !inputs.package_canary && github.ref == 'refs/heads/master'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -138,14 +152,16 @@ jobs:
     needs: [scope, resolve, gate]
     if: >-
       always() && !cancelled() &&
-      ((github.event_name == 'workflow_dispatch' && needs.resolve.result == 'success' && needs.gate.result == 'success') ||
-       (github.event_name == 'schedule' && needs.scope.outputs.run == 'true'))
+      ((github.event_name == 'workflow_dispatch' && !inputs.package_canary &&
+        needs.resolve.result == 'success' && needs.gate.result == 'success') ||
+       ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.package_canary)) &&
+        needs.scope.result == 'success' && needs.scope.outputs.run == 'true'))
     name: ${{ matrix.product }} (${{ matrix.platform }}-${{ matrix.arch }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[
+        include: ${{ fromJSON(github.event_name == 'workflow_dispatch' && !inputs.package_canary && '[
           {"os":"macos-15","platform":"macos","arch":"arm64","product":"pero"},
           {"os":"macos-15","platform":"macos","arch":"arm64","product":"pero-native"},
           {"os":"ubuntu-24.04","platform":"linux","arch":"x64","product":"pero"},
@@ -156,6 +172,7 @@ jobs:
       RELEASE_TAG: ${{ inputs.tag }}
       RELEASE_SHA: ${{ github.event_name == 'workflow_dispatch' && needs.resolve.outputs.sha || '' }}
       RELEASE_PRODUCT: ${{ matrix.product }}
+      RELEASE_PACKAGE_CANARY: ${{ inputs.package_canary }}
       CARGO_BUILD_JOBS: '2'
       HOMEBREW_NO_AUTO_UPDATE: '1'
     steps:
@@ -317,7 +334,7 @@ jobs:
   worker:
     name: Standalone Worker (Linux x64)
     needs: [resolve, gate]
-    if: github.event_name == 'workflow_dispatch' && needs.resolve.outputs.worker == 'true' && needs.gate.result == 'success'
+    if: github.event_name == 'workflow_dispatch' && !inputs.package_canary && needs.resolve.outputs.worker == 'true' && needs.gate.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -363,7 +380,7 @@ jobs:
 
   publish:
     if: >-
-      always() && !cancelled() && github.event_name == 'workflow_dispatch' &&
+      always() && !cancelled() && github.event_name == 'workflow_dispatch' && !inputs.package_canary &&
       needs.build.result == 'success' && needs.resolve.result == 'success' &&
       ((needs.resolve.outputs.worker == 'true' && needs.worker.result == 'success') ||
        (needs.resolve.outputs.worker == 'false' && needs.worker.result == 'skipped'))

@@ -5,6 +5,7 @@ import { readFileSync, readdirSync, statSync, mkdirSync, writeFileSync } from 'n
 import { resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root = resolve(import.meta.dirname, '../..');
+const PAPER_PAGES_SKILL = 'apps/paper-agent/agent-plugins/pero-pages/skill';
 export function runtimePaths(directory) {
   const product = JSON.parse(readFileSync(resolve(directory, 'products/pero.json'), 'utf8'));
   // Acceptance also bundles Product entry points from this checkout. Their source
@@ -14,6 +15,9 @@ export function runtimePaths(directory) {
     ...product.apps.flatMap(name => [
       `apps/${name}/dist`,
       ...(['notebook', 'paper-agent'].includes(name) ? [`apps/${name}/backend/pero_source_tools.py`] : []),
+      // Paper's declared pero-pages plugin mounts this generated SDK skill from
+      // outside dist. Ship its references as well as the manifest's entry file.
+      ...(name === 'paper-agent' ? [PAPER_PAGES_SKILL] : []),
       // These generated Python inputs are outside dist but installed with the
       // backend. Require each file so an incomplete build cannot be archived.
       ...(name === 'data' ? ['dataset.py', 'view.py', 'chart_document.py'] : [])
@@ -31,6 +35,8 @@ const digest = path => createHash('sha256').update(readFileSync(path)).digest('h
 export function pack(directory, archive, revision) {
   if (!/^[a-f0-9]{40}$/.test(revision || '')) throw new Error('Expected exact checkout revision');
   const paths = runtimePaths(directory);
+  if (paths.includes(PAPER_PAGES_SKILL) && !statSync(resolve(directory, PAPER_PAGES_SKILL, 'SKILL.md')).isFile())
+    throw new Error('Paper Agent plugin requires its generated skill/SKILL.md');
   const entries = paths.flatMap(path => files(directory, path)).map(path => ({ path, sha256: digest(resolve(directory, path)) }));
   mkdirSync(resolve(directory, 'target'), { recursive: true });
   writeFileSync(resolve(directory, 'target/ci-runtime.json'), JSON.stringify({ revision, platform: 'linux', architecture: 'x64', entries }));

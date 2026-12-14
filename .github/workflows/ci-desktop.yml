@@ -135,16 +135,6 @@ jobs:
       - name: Install the SVG rasterizer used by connector icons
         if: runner.os == 'macOS'
         run: brew install librsvg
-      # CI-only workaround. crates/pero-runtime still resolves the python3.12
-      # command, which setup-python does not publish on Windows. Copying the
-      # interpreter here does not fix a real Windows install; that runtime
-      # lookup still needs its own change.
-      - name: Publish the python3.12 command the App runtime resolves
-        if: runner.os == 'Windows'
-        run: |
-          python_home="$(python -c 'import os, sys; print(os.path.dirname(sys.executable))')"
-          cp "$python_home/python.exe" "$python_home/python3.12.exe"
-          python3.12 -c 'import sys; assert sys.version_info[:2] == (3, 12), sys.version'
       - name: Build
         run: npm run build
 

@@ -1,9 +1,25 @@
 import { expect } from '@playwright/test';
 export const chatState = page => page.evaluate(() => JSON.parse(window.peroDiagnostics.snapshot()));
 export async function focusPaperChat(page) {
-  const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
-  await page.mouse.click(viewport.width - 180, viewport.height - 55);
-  await expect.poll(async () => (await chatState(page)).composerFocused).toBe(true);
+  // The floating composer can be centered, narrow, or a tall draft. GPUI's
+  // internal focus can remain true even after a click inside the App iframe.
+  const point = await page.waitForFunction(() => {
+    const state = JSON.parse(window.peroDiagnostics.snapshot());
+    const input = state.composerBounds.input;
+    const canvas = document.querySelector('canvas:not([role="textbox"])');
+    if (!input || ![input.x, input.y, input.width, input.height].every(Number.isFinite)
+        || input.width <= 0 || input.height <= 0 || !canvas) return false;
+    const x = input.x + input.width / 2;
+    const y = input.y + input.height / 2;
+    return document.elementFromPoint(x, y) === canvas ? { x, y } : false;
+  });
+  const { x, y } = await point.jsonValue();
+  await point.dispose();
+  await page.mouse.click(x, y);
+  await expect.poll(() => page.evaluate(() => {
+    const state = JSON.parse(window.peroDiagnostics.snapshot());
+    return state.composerFocused && document.hasFocus() && document.activeElement?.hasAttribute('data-gpui-input') === true;
+  }), { message: 'Paper Chat composer owns Host keyboard focus, not the App iframe' }).toBe(true);
 }
 export async function fillPaperChat(page, text) {
   const setup = page.getByRole('region', { name: 'App environment', exact: true });
@@ -36,7 +52,7 @@ export function observePaperChatLaunch(options, frameOptions) {
         const url = new URL(frame.src);
         return `${url.protocol}//${url.host}` === origin;
       })) return;
-      if (event.data?.type === 'pero:app:chat' && typeof event.data.id === 'string') state.request = event.data.id;
+      if (event.data?.type === 'pero:app:chat' && typeof event.data.id === 'string') state.request = { id: event.data.id, attachments: event.data.options?.attachments };
     } else if (event.source === window.parent && event.data?.type === 'pero:app:chat-result' && typeof event.data.id === 'string') {
       state.results[event.data.id] = event.data;
     }
@@ -53,10 +69,10 @@ export async function askPaperChat(frame, page, button) {
   await frame.locator('body').evaluate(observePaperChatLaunch, { parent: false, origin: parentOrigin });
   try {
     await button.click();
-    let result;
+    let request, result;
     await expect.poll(async () => {
-      const id = await page.evaluate(() => window.paperChatLaunch.getRequest());
-      result = await frame.locator('body').evaluate((_element, id) => window.paperChatLaunch.results[id], id);
+      request = await page.evaluate(() => window.paperChatLaunch.getRequest());
+      result = request && await frame.locator('body').evaluate((_element, id) => window.paperChatLaunch.results[id], request.id);
       if (result && !result.ok) throw Error(result.error || 'Paper Ask handoff failed');
       return !!result;
     }, { timeout: 5000, message: 'Paper Ask receives its matching real Host handoff acknowledgement' }).toBe(true);
@@ -66,6 +82,7 @@ export async function askPaperChat(frame, page, button) {
       const state = await chatState(page);
       return state.appChatOpen && result.value.references.every(id => state.contextPreviewBounds.some(item => item.id === id && item.bounds));
     }, { timeout: 5000, message: 'Paper Ask frozen references are painted in the Host draft' }).toBe(true);
+    return { request, referenceIds: result.value.references };
   } finally {
     await page.evaluate(() => { window.paperChatLaunch.dispose(); delete window.paperChatLaunch; });
     await frame.locator('body').evaluate(() => { window.paperChatLaunch.dispose(); delete window.paperChatLaunch; });
@@ -74,10 +91,10 @@ export async function askPaperChat(frame, page, button) {
 
 // Read the actual painted control twice; draft attachments can change Chat height
 // after appChatOpen becomes true. Never reconstruct its layout from draft text.
-export async function paintedPaperChatCloseTarget() {
+export async function paintedPaperChatControl(id) {
   const read = () => {
     const state = window.peroDiagnostics && JSON.parse(window.peroDiagnostics.snapshot());
-    const canvas = document.querySelector('canvas'), bounds = state?.chatCloseButtonBounds;
+    const canvas = document.querySelector('canvas'), bounds = state?.chatDockBounds?.[id];
     if (!state?.appChatOpen || !state.floatingChat || document.getElementById('loading') || !canvas
         || canvas.width !== Math.round(innerWidth * devicePixelRatio) || canvas.height !== Math.round(innerHeight * devicePixelRatio)
         || !bounds || ![bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isFinite)
@@ -122,9 +139,18 @@ export async function closePaperChat(page, frame) {
     expect(state.floatingChat).toBe(true);
     const setup = page.getByRole('region', { name: 'App environment', exact: true });
     if (await setup.isVisible()) await setup.getByRole('button', { name: 'Hide', exact: true }).click();
+    if (state.chatDockView === 'SingleRow') {
+      let expand;
+      await expect.poll(async () => {
+        expand = await page.evaluate(paintedPaperChatControl, 'float-chat-expand');
+        return !!expand;
+      }, { message: 'Compact Paper Chat has a painted expand control' }).toBe(true);
+      await page.mouse.click(expand.x + expand.width / 2, expand.y + expand.height / 2);
+      await expect.poll(async () => (await chatState(page)).floatingChatExpanded).toBe(true);
+    }
     let bounds;
     await expect.poll(async () => {
-      bounds = await page.evaluate(paintedPaperChatCloseTarget);
+      bounds = await page.evaluate(paintedPaperChatControl, 'float-chat-close');
       return !!bounds;
     }, { timeout: 5000, message: 'Paper Chat close has a stable painted Host hit target' }).toBe(true);
     console.info('Paper Chat close target', JSON.stringify({ bounds, x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2, hostCanvasHit: true }));
@@ -143,8 +169,11 @@ export async function showPaperReport(frame, page, intentId) {
   await closePaperChat(page, frame);
   const records = frame.getByRole('complementary', { name: 'Research record', exact: true });
   if (!await records.isVisible()) await frame.locator('.pa-reading-bar').getByRole('button', { name: 'Research record', exact: true }).click();
-  const turn = frame.locator(`[data-turn-id="${intentId}"]`);
-  if (!await turn.getAttribute('open').then(value => value !== null)) await turn.locator(':scope>summary').click();
+  const row = records.getByRole('navigation', { name: 'Research results', exact: true })
+    .locator(`button[data-record-key="turn:${intentId}"]`);
+  await row.click();
+  await expect(row).toHaveAttribute('aria-pressed', 'true');
+  const turn = records.locator(`article[data-turn-id="${intentId}"]`);
   await expect(turn.locator('.pa-report')).toBeVisible();
   return turn;
 }

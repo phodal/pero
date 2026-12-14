@@ -2,6 +2,7 @@
 // clone provider proposals and clone transport are explicitly synthetic seams.
 import { expect } from '@playwright/test';
 import { electron } from './electron.mjs';
+import { openSavedPaperBundle } from './paper-research-ui-controls.mjs';
 import { chatState, focusPaperChat } from './paper-chat-controls.mjs';
 import { clickAppShortcut, clickSessionRow, setAppearance } from './sidebar-controls.mjs';
 import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
@@ -142,8 +143,7 @@ def fetch(url, **options):
   checks.push('Real Host-authenticated inspection, typed parser/API results, 64-character IDs, reference-only commit, immutable article/paper snapshots and repeat-import reuse');
   expect(assetRequests).toEqual([]);
   await app.close(); app = await launch(); await ready(); frame = await openPaper();
-  await frame.getByRole('navigation', { name: 'Papers', exact: true }).getByRole('button', { name: 'Synthetic forecasting release', exact: true }).click();
-  await expect(frame.locator('.pa-research-bundle').getByRole('heading', { name: 'Synthetic forecasting release', exact: true, level: 1 })).toBeVisible();
+  await openSavedPaperBundle(frame, bundle);
   expect((await library(frame)).bundles).toEqual(saved.bundles); expect((await library(frame)).papers).toEqual(saved.papers);
   await page.screenshot({ path: resolve(out, 'host-reopened-bundle.png') });
   // First prove the existing Host composer handoff is unsent; Linux then separately
@@ -201,6 +201,7 @@ def fetch(url, **options):
     const choose = async index => {
       await expect.poll(async () => {
         const current = await chat();
+        if (provider.errors.length) throw Error(`Clone fixture: ${provider.errors.join('; ')}`);
         if (current?.error) throw Error(current.error);
         return Boolean(current?.permission);
       }, { timeout: 20000 }).toBe(true);
@@ -282,7 +283,7 @@ def fetch(url, **options):
     await page.screenshot({ path: resolve(out, 'host-clone-actual-tool-receipt.png') });
     const callsBeforeRestart = provider.requests();
     await app.close(); app = await launch(); await ready(); frame = await openPaper();
-    await frame.getByRole('navigation', { name: 'Papers', exact: true }).getByRole('button', { name: 'Synthetic forecasting release', exact: true }).click();
+    await openSavedPaperBundle(frame, bundle);
     expect((await library(frame)).bundles).toEqual(saved.bundles);
     // Clone with Agent prepares a new request after restart; it is not a history
     // selector. Reopen the original persisted conversation through Sessions UI.
@@ -310,6 +311,7 @@ def fetch(url, **options):
     await page.screenshot({ path: resolve(out, 'failure.png') }).catch(() => {});
     await writeFile(resolve(out, 'failure-state.json'), await page.evaluate(() => window.peroDiagnostics?.snapshot() ?? '{}').catch(() => '{}'));
     await writeFile(resolve(out, 'failure-app.json'), JSON.stringify({ consoleErrors, errors, researchResponses,
+      cloneFixture: provider && { requests: provider.requests(), calls: provider.calls.map(call => call.name), errors: provider.errors },
       text: await page.frameLocator('iframe[title="paper-agent"]').locator('body').innerText({ timeout: 1000 }).catch(() => 'App unavailable') }, null, 2));
   }
   throw error;

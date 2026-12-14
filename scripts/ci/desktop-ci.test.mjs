@@ -142,7 +142,7 @@ test('daily keeps all Desktop acceptance; ordinary tier runs independent core co
 test('independent Paper aggregates cover every offline journey once and restore scoped PDF mode', () => {
   const temp = mkdtempSync(resolve(tmpdir(), 'pero-paper-wiring-'));
   const groups = {
-    'paper-research-import': ['paper-research-import', 'paper-research-import-host', 'paper-pdf-study', 'paper-source-study', 'paper-library-save', 'paper-manual-records', 'paper-reproduction-component', 'paper-reproduction-native'],
+    'paper-research-import': ['paper-research-import', 'paper-chat-context', 'paper-research-import-host', 'paper-pdf-study', 'paper-source-study', 'paper-library-save', 'paper-manual-records', 'paper-reproduction-component', 'paper-reproduction-native'],
     'paper-reading': ['paper-structured-reading', 'paper-agent'],
   };
   const entries = Object.values(groups).flat();
@@ -255,7 +255,9 @@ test('native reproduction fixture dispatches cancellation modes outside Electron
   const source = readFileSync('tests/e2e/paper-reproduction-native.mjs', 'utf8');
   const readiness = source.indexOf('globalThis.paperNative.state().disabled)');
   assert.ok(readiness >= 0);
-  const start = source.indexOf('\n', readiness) + 1;
+  assert.match(source, /copyFile\(resolve\(root, 'clients\/electron\/dist\/reproduction-approval-preload\.cjs'\)/);
+  assert.match(source, /Host-owned BrowserWindow/);
+  const start = source.indexOf("      if (mode === 'abort')", readiness);
   const end = source.indexOf('      await expect.poll(() => application.evaluate(() => globalThis.paperNative.state().result)', start);
   assert.ok(end > start);
   // Execute the actual fixture dispatch, not a copy of its branching logic.

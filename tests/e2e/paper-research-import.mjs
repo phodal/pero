@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { createHash } from 'node:crypto';
 import { chromium, expect } from '@playwright/test';
+import { openSavedPaperBundle } from './paper-research-ui-controls.mjs';
 import { groupResearchResources } from '../../apps/paper-agent/ui-src/research-groups.ts';
 import { researchFixture, installResearchChatFixture } from '../fixtures/research-import.mjs';
 
@@ -132,10 +133,21 @@ try {
   expect(fixture.requests.filter(item => item.path.endsWith('/commit') || item.path.startsWith('/host/'))).toHaveLength(mutationsBeforeClone);
   await capture('clone-unsent-request');
   checks.push('Saved code opens only a frozen SDK composer request; failed Host acknowledgement is retryable, success does not claim cloning or mutate references/assets');
-  await page.reload();
-  await page.getByRole('navigation', { name: 'Papers', exact: true }).getByRole('button', { name: 'Synthetic forecasting article', exact: true }).click();
-  await expect(page.locator('.pa-research-bundle').getByRole('heading', { name: 'Synthetic forecasting article', level: 1, exact: true })).toBeVisible();
-  checks.push('Save error preserves selections; reference-only commit makes zero Host download calls; bundle survives App reload and reopens');
+  const [savedBundle] = fixture.bundles.values();
+  for (const width of [1060, 390]) {
+    await page.setViewportSize({ width, height: 960 });
+    await page.reload();
+    const reopen = page.waitForResponse(response => new URL(response.url()).pathname === `/api/research/bundles/${savedBundle.id}`);
+    await expect(page.getByRole('button', { name: width === 1060 ? 'Collections' : 'Papers', exact: true })).toBeVisible();
+    await openSavedPaperBundle(page, savedBundle);
+    expect((await reopen).status()).toBe(200);
+    const reopenedRows = page.locator('.pa-research-bundle .pa-bundle-resources > li');
+    await expect(reopenedRows).toHaveCount(savedBundle.resources.length);
+    await expect.poll(() => reopenedRows.locator('.pa-resource-meta a').evaluateAll(links => links.map(link => link.getAttribute('href'))))
+      .toEqual(savedBundle.resources.map(resource => resource.url));
+  }
+  await page.setViewportSize({ width: 1060, height: 960 });
+  checks.push('Save error preserves selections; reference-only commit makes zero Host download calls; the exact bundle survives reload at wide and narrow widths');
   await page.getByRole('button', { name: 'Back to library', exact: true }).click(); await openImport();
   await inspect('https://example.org/article'); await expect(review()).toBeVisible();
   await review().getByRole('checkbox', { name: /^Download / }).check();

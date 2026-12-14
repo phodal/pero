@@ -70,7 +70,7 @@ if (process.platform !== 'linux') {
     await build({
       stdin: { contents: `
         import { app, BrowserWindow } from 'electron';
-        import { confirmReproduction } from './desktop/src/main/reproduction-approval.ts';
+        import { confirmNativeReproduction } from './clients/electron/src/main/reproduction-approval.ts';
         app.whenReady().then(() => {
           const keeper = new BrowserWindow({ show: false });
           let owner, controller, result, failure;
@@ -83,7 +83,7 @@ if (process.platform !== 'linux') {
             },
             begin() {
               controller = new AbortController(); result = undefined; failure = undefined;
-              void confirmReproduction(owner, ${JSON.stringify(`SYNTHETIC LIFECYCLE FIXTURE. No job will run. ${nonce}`)}, controller.signal)
+              void confirmNativeReproduction(owner, ${JSON.stringify(`SYNTHETIC LIFECYCLE FIXTURE. No job will run. ${nonce}`)}, controller.signal)
                 .then(value => { result = value; }, error => { failure = String(error); });
             },
             state() { return { disabled: !owner.isDestroyed() && !owner.isEnabled(), destroyed: owner.isDestroyed(), result, failure }; },

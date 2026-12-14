@@ -549,6 +549,8 @@ fn declared_stdlib_python_is_prepared_before_the_real_virtual_cell_backend_start
 #[test]
 fn bundled_app_python_satisfies_requirements_without_preparing_a_profile() {
     let python = python::bundled_python_executable().unwrap();
+    #[cfg(windows)]
+    assert!(python.file_name().unwrap().eq_ignore_ascii_case("python.exe"));
     let name = AppName::try_from("virtual-cell".to_owned()).unwrap();
     for (minor, dependencies, available, expected_error) in [
         ("3.12", vec![], true, None),

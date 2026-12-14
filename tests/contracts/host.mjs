@@ -64,10 +64,17 @@ const seen = new Set();
 const hosts = [];
 
 function startHost(overrides = {}) {
+  const label = `Host ${hosts.length + 1}`;
   const child = spawn(process.env.PERO_HOST_PATH || resolve(root, 'target/debug/pero-host'), ['--stdio'], { cwd: temp, env: {...env, ...overrides}, stdio: ['pipe', 'pipe', 'inherit'] });
+  let lastByte, bytesRead = 0;
+  child.stdout.on('data', bytes => {
+    bytesRead += bytes.length;
+    lastByte = bytes.at(-1);
+  });
   // Register at launch so early failures and already-exited Hosts still have an owner.
   const closed = new Promise(done => child.once('close', (code, signal) => {
-    if (code !== 0) failures.push(`Host closed with code ${code}, signal ${signal}`);
+    if (code !== 0) failures.push(`${label} closed with code ${code}, signal ${signal}`);
+    if (bytesRead && lastByte !== 0x0a) failures.push(`${label} had an unterminated frame at EOF (${bytesRead} bytes received)`);
     done();
   }));
   const events = [];
@@ -80,9 +87,9 @@ function startHost(overrides = {}) {
     for (const waiter of waiters) waiter.reject(error);
     waiters = [];
   });
-  createInterface({ input: child.stdout }).on('line', (line) => {
+  createInterface({ input: child.stdout, crlfDelay: Infinity }).on('line', (line) => {
     let event;
-    try { event = JSON.parse(line); } catch { failures.push(`non-JSON event: ${line}`); return; }
+    try { event = JSON.parse(line); } catch { failures.push(`${label} non-JSON event after ${events.length} records: ${line.slice(0, 120)}`); return; }
     seen.add(event.kind);
     if (eventVariants.has(event.kind) && !validator(eventVariants.get(event.kind))(event)) failures.push(`event ${explain(eventVariants.get(event.kind), event)}\n    ${line.slice(0, 240)}`);
     // Replayed journal entries are validated by ReplayData; count their kinds too.

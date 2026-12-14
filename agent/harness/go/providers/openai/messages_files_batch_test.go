@@ -708,7 +708,9 @@ func TestDeepSeekFilesRefreshIdleProgress(t *testing.T) {
 							<-r.Context().Done()
 							return
 						}
-						if !delay() {
+						// Isolate stalls to the SSE phase. Testing both delayed
+						// stages belongs to the progress and caller deadline cases.
+						if !tc.stallStream && !delay() {
 							return
 						}
 					}

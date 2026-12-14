@@ -2,6 +2,7 @@
 // Requires current development builds and the normal electron.mjs launcher.
 // This is not App Use/native-screen acceptance or public Norman validation.
 import { execFile } from 'node:child_process';
+import { prepareAppPython312 } from '../fixtures/app-python.mjs';
 import { promisify } from 'node:util';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -211,8 +212,14 @@ try {
   await writeFile(resolve(out, 'sample-manifest.json'), JSON.stringify(manifest, null, 2));
   const agents = resolve(temp, 'agents.json');
   await writeFile(agents, JSON.stringify(['pero', 'codex', 'claude', 'copilot', 'grok', 'qoder', 'opencode'].map(id => ({ id, name: id, command: resolve(temp, `unavailable-${id}`) }))));
+  // Python is required by the real backend but opening an App must remain read-only.
+  // Bind an offline stdlib venv in this disposable test profile.
+  const environment = resolve(temp, 'virtual-cell-python');
+  const settings = resolve(temp, 'settings.json');
+  await prepareAppPython312(environment);
+  await writeFile(settings, JSON.stringify({ app_python: { apps: { 'virtual-cell': environment } } }));
   const env = { ...process.env, PERO_DESKTOP_DATA_DIR: profile, PERO_LOCALE: 'en', PERO_AGENTS_FILE: agents,
-    PERO_SETTINGS_PATH: resolve(temp, 'settings.json'), PERO_HISTORY_PATH: resolve(temp, 'history.jsonl') };
+    PERO_SETTINGS_PATH: settings, PERO_HISTORY_PATH: resolve(temp, 'history.jsonl') };
   delete env.ELECTRON_RUN_AS_NODE;
   delete env.PERO_APPS_ROOT;
   delete env.PERO_VIRTUAL_CELL_MODEL_URL;

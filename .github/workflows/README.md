@@ -10,7 +10,7 @@ skipped suite is one check and a selected suite is one check.
 | `ci-full.yml` | Daily and manual Desktop, Windows, macOS, Windows ACL, and opt-in Paper journeys. `Full-platform CI gate` |
 | `acceptance.yml` | Manual sandbox, Docling, Fisher, graphics, and locked scientific Linux suites |
 | `computer-use.yml` | Manual native platform diagnostics |
-| `release.yml` | Tagged Desktop and Worker publication, plus the daily Virtual Cell canary |
+| `release.yml` | Tagged Desktop and Worker publication, plus the daily and manual Virtual Cell canary |
 | `pages.yml` | Publishes after a successful master push whose `Linux CI gate` passed |
 
 Ordinary feature contracts belong in CI. Add a step to an existing job, or a
@@ -33,7 +33,10 @@ master.
 Release packaging does not run on pull requests. Tags, manual dispatch, and the
 daily Virtual Cell canary still do. Tagged releases are not cancelled by a
 later pull request. Historical tags that precede the Worker packager keep their
-Desktop-only asset set.
+Desktop-only asset set. To exercise the scheduled Virtual Cell packaging and
+packaged smoke on a branch before merging, dispatch without a tag or SHA
+override. The canary runs on the workflow commit, uploads Actions artifacts
+only, and cannot enter the tagged publication jobs.
 
 `acceptance.yml` manual suites:
 
@@ -48,5 +51,6 @@ gh workflow run acceptance.yml -f suite=sandbox-isolated
 gh workflow run acceptance.yml -f suite=graphics
 gh workflow run acceptance.yml -f suite=locked-scientific-linux
 gh workflow run acceptance.yml -f suite=paper-docling-macos -f allow_official_downloads=true
-gh workflow run ci-full.yml
+gh workflow run ci-full.yml --ref <branch>
+gh workflow run release.yml --ref <branch> -f package_canary=true
 ```

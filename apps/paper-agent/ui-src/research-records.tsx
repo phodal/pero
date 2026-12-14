@@ -144,7 +144,7 @@ export function ResearchRecords({ api, library, paper, results = false, onFollow
         {[...days].map(([day, items]) => <section className="pa-history-day" key={day}>
           <h3>{day}</h3><ul>{items.map(({ record, date, papers }) => {
             const kind = record.kind === 'study' ? 'studyUnfinished' : record.reports.length ? 'reportSaved' : 'questionSaved';
-            return <li key={`${record.kind}:${record.entry.id}`}><Button variant="ghost" aria-pressed={selected?.record === record} aria-controls={detailId} onClick={() => setSelectedId(`${record.kind}:${record.entry.id}`)}>
+            return <li key={`${record.kind}:${record.entry.id}`}><Button variant="ghost" data-record-key={`${record.kind}:${record.entry.id}`} aria-pressed={selected?.record === record} aria-controls={detailId} onClick={() => setSelectedId(`${record.kind}:${record.entry.id}`)}>
               <HistorySummary question={record.entry.question} kind={kind} date={date} papers={papers} t={t}/>
             </Button></li>;
           })}</ul>

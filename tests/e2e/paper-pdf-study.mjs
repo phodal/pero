@@ -1,7 +1,7 @@
 // Real Electron/Host/Paper/PDFium + scripted ACP. Live mode changes only external network inputs.
 import { expect } from '@playwright/test';
 import { electron } from './electron.mjs';
-import { openResearchImport, researchUiState } from './paper-research-ui-controls.mjs';
+import { openResearchImport, openSavedPaperBundle, researchUiState } from './paper-research-ui-controls.mjs';
 import { clickAppShortcut } from './sidebar-controls.mjs';
 import { chatState, fillPaperChat, closePaperChat, showPaperReport } from './paper-chat-controls.mjs';
 import { setPaperAppearance, backToLibrary } from './paper-pdf-flow.mjs';
@@ -148,7 +148,7 @@ try {
   if (!live) await page.screenshot({ path: resolve(out, 'study-dark-narrow.png') });
   await backToLibrary(frame);
   await app.close(); app = await launch(); await ready(); await openPaper();
-  await frame.getByRole('navigation', { name: 'Papers', exact: true }).getByRole('button', { name: bundle.title, exact: true }).click();
+  await openSavedPaperBundle(frame, bundle);
   const reopened = await status(bundle, resource);
   expect(reopened.receipt).toEqual(acquired.receipt);
   expect(reopened.readPages).toEqual(consultedPages);

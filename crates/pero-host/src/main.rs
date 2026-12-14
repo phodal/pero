@@ -1,7 +1,10 @@
 use pero_contracts::{
     EchoRequest, HostEvent, RemoteConnectionPreference, SetRemoteSettingsRequest,
 };
-use std::io::{self, BufRead, Write};
+use std::{
+    io::{self, BufRead, Write},
+    sync::atomic::{AtomicBool, Ordering},
+};
 mod terminal;
 mod agents;
 mod artifacts;
@@ -37,10 +40,29 @@ mod workspace;
 mod workspace_files;
 mod pull_requests;
 
+// All producers serialize, write and flush under the same stdout lock.
+static STDIO_SEALED: AtomicBool = AtomicBool::new(false);
+
+fn write_frame(output: &mut impl Write, event: &HostEvent) -> io::Result<()> {
+    let mut frame = serde_json::to_vec(event)?;
+    frame.push(b'\n');
+    output.write_all(&frame)?;
+    output.flush()
+}
+
 fn emit(event: HostEvent) -> io::Result<()> {
     let mut stdout = io::stdout().lock();
-    serde_json::to_writer(&mut stdout, &event)?;
-    writeln!(stdout)?;
+    if STDIO_SEALED.load(Ordering::Relaxed) {
+        return Ok(());
+    }
+    write_frame(&mut stdout, &event)
+}
+
+// Agent writers may still unwind after stdin closes. Let an in-flight
+// frame finish, then forbid new writes before main exits.
+fn finish_stdio() -> io::Result<()> {
+    let mut stdout = io::stdout().lock();
+    STDIO_SEALED.store(true, Ordering::Relaxed);
     stdout.flush()
 }
 
@@ -413,5 +435,46 @@ fn main() -> io::Result<()> {
         emit(event)?;
     }
     if let Ok(owner) = &mut automation { owner.shutdown(&mut agents); }
-    Ok(())
+    drop(agents);
+    finish_stdio()
+}
+
+#[cfg(test)]
+mod stdio_tests {
+    use super::*;
+
+    #[test]
+    fn host_records_stay_newline_delimited_through_short_writes_and_eof() {
+        #[derive(Default)]
+        struct ShortWriter {
+            bytes: Vec<u8>,
+            flushes: usize,
+        }
+        impl Write for ShortWriter {
+            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+                let length = bytes.len().min(3);
+                self.bytes.extend_from_slice(&bytes[..length]);
+                Ok(length)
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                self.flushes += 1;
+                Ok(())
+            }
+        }
+        let mut output = ShortWriter::default();
+        for event in [
+            HostEvent::new("reply", Some("one".into()), "line one\r\n行二".into()),
+            HostEvent::new("reply", Some("two".into()), "last".into()),
+        ] {
+            write_frame(&mut output, &event).unwrap();
+        }
+        assert_eq!(output.flushes, 2);
+        assert_eq!(output.bytes.last(), Some(&b'\n'));
+        let decoded = output.bytes[..output.bytes.len() - 1].split(|byte| *byte == b'\n')
+            .map(|line| serde_json::from_slice::<serde_json::Value>(line).unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(decoded.len(), 2);
+        assert_eq!(decoded[0]["text"], "line one\r\n行二");
+        assert_eq!(decoded[1]["request_id"], "two");
+    }
 }

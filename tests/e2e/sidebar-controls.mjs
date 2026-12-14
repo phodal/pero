@@ -12,6 +12,27 @@ async function clickBounds(page, select) {
   }).toBe(true);
   await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
 }
+/** Dock via the painted overlay controls so the App can receive pointer input. */
+export async function dockWorkbenchChat(page) {
+  await expect.poll(async () => (await state(page)).chatPlacement).toBe('Overlay');
+  if (!(await state(page)).floatingChatExpanded) {
+    await clickBounds(page, snapshot => snapshot.chatDockBounds?.['float-chat-expand']);
+    await expect.poll(async () => (await state(page)).floatingChatExpanded).toBe(true);
+  }
+  await clickBounds(page, snapshot => snapshot.chatDockBounds?.['float-chat-dock']);
+  await expect.poll(async () => (await state(page)).chatPlacement).toBe('Dock');
+}
+
+export async function closeWorkbenchDock(page) {
+  await clickBounds(page, snapshot => snapshot.chatDockBounds?.['titleband-chat-close']);
+  await expect.poll(async () => (await state(page)).appChatOpen).toBe(false);
+}
+
+export async function focusWorkbenchComposer(page) {
+  await clickBounds(page, snapshot => snapshot.composerBounds?.input);
+  await expect.poll(async () => (await state(page)).composerFocused).toBe(true);
+}
+
 export async function pressNewChat(page) {
   // Bring keyboard focus back to the Workbench canvas from retained App frames.
   await clickAppShortcut(page, 'sessions');

@@ -56,3 +56,12 @@ export async function selectPaperOption(frame, label, option, value) {
   await frame.getByRole('listbox', { name: label, exact: true }).getByRole('option', { name: option, exact: true }).click();
   await expect(trigger).toHaveAttribute('data-value', value);
 }
+
+export async function openSavedPaperBundle(frame, bundle) {
+  const trigger = frame.getByRole('button', { name: /^(Collections|Papers)$/ });
+  await expect(trigger).toBeVisible();
+  const label = await trigger.getAttribute('aria-label');
+  await selectPaperOption(frame, label, bundle.title, `bundle:${bundle.id}`);
+  await expect(frame.locator('.pa-research-bundle').getByRole('heading',
+    { name: bundle.title, exact: true, level: 1 })).toBeVisible();
+}
