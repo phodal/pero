@@ -65,3 +65,59 @@ For the separate real-provider literature workflow, first run
 [opt-in live runner and review workflow](paper-research-quality-readiness.md)
 after provider, model, public-input and budget authorization. Neither this
 Fisher pilot nor a successful preflight substitutes for those live results.
+
+### Fisher model and independent review handoff
+
+Prepare a Fisher-specific prompt from the reviewed Table I CSV and bibliographic
+locations, with no expected value, checker answer, alternate control policy,
+reviewer notes, or PDF bytes in model input:
+
+```sh
+export PERO_RESEARCH_PYTHON=/path/to/paper-python
+quality=test-results/fisher-scientific-quality
+handoff=test-results/fisher-model-handoff
+node tests/runtime/paper-fisher-model.mjs prepare "$quality" "$handoff"
+```
+
+For a previously obtained answer, use `attach-answer "$quality" "$handoff" answer.txt`
+with the same command. An imported answer is explicitly **not** proof of a
+provider run. Alternatively, after authorizing the provider, public-input
+sharing and spend, set an explicit approved `DEEPSEEK_BASE_URL` (HTTPS),
+`DEEPSEEK_MODEL` and `PERO_RESEARCH_AGENT`, and securely configure the existing
+`DEEPSEEK_API_KEY`. Then run:
+
+```sh
+PERO_FISHER_MODEL_LIVE=1 node tests/runtime/paper-fisher-model.mjs live "$quality" "$handoff"
+```
+
+The existing Go Harness uses a clean ACP session with no native-file or shell
+tools, plugins, MCP servers or client actions enabled. It permits one audited
+provider request, zero retries and a 1,536-output-token limit. These are not a
+monetary cap. Failed calls keep the local audit rather than silently retrying.
+The separate literature runner is **not** used to test the Fisher response.
+
+Give the reviewer `question.txt`, `answer.txt`, the checked original source
+location and `checker-report.json`. Copy `review-template.json`, fill a reviewer
+name and a reasoned verdict for each of three claims (result, grouping/method,
+and scope), and record the completed copy:
+
+```sh
+node tests/runtime/paper-fisher-model.mjs record-review "$quality" "$handoff" reviewed.json
+```
+
+The template starts blank. Changing the question, answer, pinned PDF/region,
+the artifact binding or checker report invalidates review recording. Reviewer
+identity is self-declared rather than authenticated. A recorded review is not a
+whole-paper verdict and does not claim that a live provider produced an imported
+answer. The gate has not been qualified with a paid provider or independent human
+review. The transport test uses the real Harness and a loopback scripted response,
+and produces no live-model or scientific acceptance claim.
+
+Re-run the focused tests with the original PDF and built Harness selected:
+
+```sh
+PERO_FISHER_PDF=/absolute/path/fisher1936.pdf \
+PERO_RESEARCH_PYTHON=/path/to/paper-python \
+PERO_RESEARCH_AGENT=/path/to/pero-agent-acp \
+node --test tests/runtime/paper-fisher-model.test.mjs
+```
