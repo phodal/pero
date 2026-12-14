@@ -405,7 +405,10 @@ function PdfPages({ document, documentId, annotations, api, focus, t, onSaved, o
           event.preventDefault(); const bounds = event.currentTarget.getBoundingClientRect();
           chrome.onSourcePoint(pageIndex + 1, (event.clientX - bounds.left) / bounds.width, (event.clientY - bounds.top) / bounds.height);
         }}>
-          <PagePointerProvider documentId={documentId} pageIndex={pageIndex}>
+          {/* RenderLayer, source overlays, and backend crops use the unrotated
+              page. Default PagePointerProvider applies the PDF's intrinsic
+              rotation again, putting gestures in a different coordinate space. */}
+          <PagePointerProvider documentId={documentId} pageIndex={pageIndex} rotation={0}>
             <RenderLayer documentId={documentId} pageIndex={pageIndex} draggable={false}/>
             <div className="pa-pdf-marks" aria-hidden="true">{layoutSource?.page === pageIndex + 1 && layoutSource.rects?.map((rect, i) => <span key={`layout:${i}`} data-layout-region="true" data-focused="true" style={{ left: `${rect.x * 100}%`, top: `${rect.y * 100}%`, width: `${rect.width * 100}%`, height: `${rect.height * 100}%` }}/>)}{focus?.page === pageIndex + 1 && focus.rects?.map((rect, i) => <span key={`citation:${i}`} data-citation-region="true" data-focused="true" style={{ left: `${rect.x * 100}%`, top: `${rect.y * 100}%`, width: `${rect.width * 100}%`, height: `${rect.height * 100}%` }}/>) }{annotations.filter(item => item.page === pageIndex + 1).flatMap(item => item.rects.map((rect, i) => <span key={`${item.id}:${i}`} data-annotation-id={item.id} data-kind={item.kind} data-focused={target === item.id} style={{ left: `${rect.x * 100}%`, top: `${rect.y * 100}%`, width: `${rect.width * 100}%`, height: `${rect.height * 100}%` }}/>))}</div>
             <SelectionLayer documentId={documentId} pageIndex={pageIndex}/><MarqueeCapture documentId={documentId} pageIndex={pageIndex}/>
