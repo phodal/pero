@@ -78,7 +78,10 @@ export async function backToLibrary(frame) {
 export async function pdfAction(frame, name) {
   const viewer = frame.getByRole('region', { name: 'PDF reader', exact: true });
   await viewer.focus(); await viewer.press('Shift+F10');
-  await viewer.getByRole('menuitem', { name, exact: true }).click();
+  // The SDK intentionally portals this menu to the App surface, outside the PDF region.
+  const actions = frame.getByRole('menu', { name: 'PDF actions', exact: true });
+  await actions.getByRole('menuitem', { name, exact: true }).click();
+  await expect(actions).toBeHidden();
 }
 export async function exercisePdf({ frame, page, app, out, fixture, profile }) {
   const post = (path, body) => frame.locator('body').evaluate(async (_element, { path, body }) => {
@@ -190,11 +193,19 @@ export async function exercisePdf({ frame, page, app, out, fixture, profile }) {
   const target = viewer.locator(`[data-page-number="${targetPage}"]`);
   await expect(target.locator('img,canvas').first()).toBeVisible();
   await pdfAction(frame, 'Capture area');
+  await expect(viewer.getByRole('button', { name: 'Cancel capture', exact: true })).toBeVisible();
   const region = await target.boundingBox();
   await page.mouse.move(region.x + region.width * .15, region.y + region.height * .15);
   await page.mouse.down(); await page.mouse.move(region.x + region.width * .7, region.y + region.height * .45, { steps: 20 }); await page.mouse.up();
   await expect.poll(async () => (await reading()).annotations.length).toBe(2);
   const result = await reading(), figure = result.annotations.find(item => item.kind === 'figure');
+  expect(figure.anchor).toMatchObject({ documentId: document.id, fileDigest: document.fileDigest, page: targetPage,
+    verification: 'pdf-region' });
+  expect(figure.anchor.rects).toHaveLength(1);
+  for (const [key, expected] of Object.entries({ x: .15, y: .15, width: .55, height: .30 })) {
+    expect(figure.anchor.rects[0][key]).toBeCloseTo(expected, 2);
+  }
+  await expect(viewer.getByRole('button', { name: 'Cancel capture', exact: true })).toBeHidden();
   const note = viewer.locator(`[data-note-id="${figure.id}"]`), image = note.locator('img');
   await expect(image).toBeVisible(); expect(await image.evaluate(element => element.naturalWidth)).toBeGreaterThan(100);
   await page.screenshot({ path: resolve(out, 'pdf-figure.png') });
