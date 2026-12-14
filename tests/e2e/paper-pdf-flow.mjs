@@ -358,7 +358,9 @@ export async function reopenPdf({ frame, saved, page }) {
   await askPaperChat(frame, page, frame.getByRole('button', { name: 'Ask AI', exact: true }));
   await closePaperChat(page, frame);
   await frame.locator('.pa-reading-bar').getByRole('button', { name: 'Research record', exact: true }).click();
-  await frame.locator('.pa-output-matrix>summary').click();
+  const matrix = frame.locator('.pa-output-matrix').getByRole('button', { name: 'Evidence matrix', exact: true });
+  if (await matrix.getAttribute('aria-expanded') !== 'true') await matrix.click();
+  await expect(matrix).toHaveAttribute('aria-expanded', 'true');
   const cell = frame.locator(`[data-matrix-annotation="${saved.figure.id}"]`);
   await expect(cell).toBeVisible();
   await cell.getByRole('button', { name: `Page ${saved.targetPage} ↗`, exact: true }).click();
