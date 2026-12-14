@@ -6,6 +6,7 @@ import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/p
 import { resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { chooseSelect } from './select-control.mjs';
+import { dockWorkbenchChat, focusWorkbenchComposer } from './sidebar-controls.mjs';
 const root = resolve(import.meta.dirname, '../..'), out = resolve(root, 'test-results/control-lab-app-use');
 await mkdir(out, { recursive: true });
 // Preserve an earlier failure before starting a new run. A later pass does not
@@ -106,7 +107,7 @@ try {
   frame = page.frameLocator('iframe[title="control-lab"]');
   await expect(frame.getByLabel('Template', { exact: true })).toBeVisible({ timeout: 20000 });
   await chooseSelect(frame, 'Template', 'robust-pid');
-  await frame.getByLabel('Observation window', { exact: true }).fill('6');
+  await frame.getByLabel('Observation window (s)', { exact: true }).fill('6');
   await frame.getByLabel('Samples', { exact: true }).fill('601');
   await frame.getByLabel('Candidate budget', { exact: true }).fill('3');
   const created = page.waitForResponse(response => new URL(response.url()).pathname === '/api/experiments' && response.request().method() === 'POST');
@@ -121,9 +122,7 @@ try {
   await expect.poll(async () => (await state()).composer).toContain(`Review Control Lab experiment ${frozen.id}`);
   await expect.poll(async () => (await state()).floatingChat).toBe(true);
   await expect.poll(async () => (await state()).attachments?.length).toBe(1);
-  const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
-  await page.mouse.click(viewport.width - 51, viewport.height - ((await state()).floatingChatExpanded ? 561 : 133));
-  await expect.poll(async () => (await state()).floatingChat).toBe(false);
+  await dockWorkbenchChat(page);
   const active = async () => { const value = await state(); return value.chats[value.activeChat]; };
   expect((await active()).agent).toBe('codex');
   expect((await active()).scope).toEqual({ app: 'control-lab', panel: 'main' });
@@ -135,8 +134,7 @@ try {
     await preparation.getByRole('button', { name: 'Hide', exact: true }).click();
     await expect(preparation).toBeHidden();
   }
-  const edge = await page.locator('#pero-app-surface').evaluate(element => element.getBoundingClientRect().right);
-  await page.mouse.click(edge + 120, await page.evaluate(() => innerHeight - 70)); await page.keyboard.press('Enter');
+  await focusWorkbenchComposer(page); await page.keyboard.press('Enter');
   await expect.poll(async () => (await active()).messages.filter(item => item.role === 'user').length).toBe(1);
   await expect.poll(async () => (await active()).messages.filter(item => item.role === 'assistant').at(-1)?.text || '', { timeout: 120000, intervals: [100, 250, 500] }).toContain('CONTROL_LAB_RESULT:');
   await expect.poll(async () => (await active()).state).toBe('idle');

@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { promisify } from 'node:util';
 import { fixtureExhaustionVerified, inspectSession } from '../runtime/control-lab/live-evidence.mjs';
 import { chooseSelect } from './select-control.mjs';
+import { dockWorkbenchChat, focusWorkbenchComposer } from './sidebar-controls.mjs';
 import { startFixtureProvider } from '../runtime/control-lab/fixture-provider.mjs';
 const root = resolve(import.meta.dirname, '../..');
 const out = resolve(root, 'test-results/control-lab-live');
@@ -77,9 +78,7 @@ try {
   await frame.getByRole('button', { name: 'Approve goal and discuss', exact: true }).click();
   await expect.poll(async () => (await state()).composer).toContain(`Review Control Lab experiment ${frozen.id}`);
   await expect.poll(async () => (await state()).attachments?.length).toBe(1);
-  const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
-  await page.mouse.click(viewport.width - 51, viewport.height - ((await state()).floatingChatExpanded ? 561 : 133));
-  await expect.poll(async () => (await state()).floatingChat).toBe(false);
+  await dockWorkbenchChat(page);
   const active = async () => { const value = await state(); return value.chats[value.activeChat]; };
   expect((await active()).agent).toBe('codex');
   expect((await active()).scope).toEqual({ app: 'control-lab', panel: 'main' });
@@ -91,9 +90,7 @@ try {
     await preparation.getByRole('button', { name: 'Hide', exact: true }).click();
     await expect(preparation).toBeHidden();
   }
-  const edge = await page.locator('#pero-app-surface').evaluate(element => element.getBoundingClientRect().right);
-  await page.mouse.click(edge + 120, await page.evaluate(() => innerHeight - 70));
-  await expect.poll(async () => (await state()).composerFocused).toBe(true);
+  await focusWorkbenchComposer(page);
   const cdp = await page.context().newCDPSession(page);
   // Revised after an observed P-golden development run; that run is not blind evidence.
   await cdp.send('Input.insertText', { text: `\nList skills, then read the ${scene === 'p-golden' ? 'control-design' : 'active-filter-design'} skill by its catalog digest. Call app_describe to inspect Control Lab's declared data tools; use app_write with experiment-step or propose-candidate for the approved experiment. Do not use generic app_use to operate Control Lab. Read the frozen experiment, evaluate baseline and inspect its saved evidence. If further candidates are needed, use search-next or propose a candidate within the frozen budget. Lock one candidate and run full verification. Check the saved report and observations; keep the frozen model, criteria and budget unchanged. Report the actual verifier verdict and any failed or missing evidence, or say if the work is incomplete. End with a JSON object containing experimentId, specHash, verdict, and explanation.` });

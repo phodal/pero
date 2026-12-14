@@ -236,7 +236,10 @@ try {
   expect(full.steps.filter(step => step.action === 'verify').every(step => step.result.verdict === 'pass')).toBe(true);
   await expect(frame.getByRole('tab', { name: 'Cells & perturbations' })).toHaveAttribute('aria-selected', 'true');
   await expect(frame.getByLabel('Find gene', { exact: true })).toHaveValue('MS4A1');
-  await expect(frame.locator('.vc-gene-list').getByRole('button', { name: 'MS4A1', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  const geneRow = frame.locator('.vc-gene-list .pero-list-row').filter({
+    has: frame.getByRole('button', { name: 'MS4A1', exact: true }),
+  });
+  await expect(geneRow).toHaveAttribute('data-current', 'true');
   await page.screenshot({ path: join(output, 'operated.png') });
   checks.push('Agent observes declared state, invokes select_view, captures pixels and verifies before bounded DOM fill');
   checks.push('actual Virtual Cell retains the Agent-filled gene filter and its visible gene result');

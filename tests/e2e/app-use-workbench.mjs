@@ -1,6 +1,6 @@
 // Workbench and standalone Products share the same MCP authority and App RPC.
 import { expect } from '@playwright/test';
-import { clickAppOpen, clickAppShortcut, clickNewChat } from './sidebar-controls.mjs';
+import { clickAppOpen, clickAppShortcut, clickNewChat, dockWorkbenchChat, focusWorkbenchComposer } from './sidebar-controls.mjs';
 import { electron } from './electron.mjs';
 import { requestAppChat } from '../fixtures/app-chat-launch.mjs';
 import { waitForFullAppUse } from '../fixtures/app-use-progress.mjs';
@@ -37,25 +37,16 @@ try{
  const parentOrigin=await page.evaluate(()=>location.origin);
  const launch=await frame.locator('body').evaluate(requestAppChat,{text:'app-use:full',parentOrigin});
  await expect.poll(async()=>(await state()).composer).toBe('app-use:full');
- // An explicit App Chat request opens the expanded float. Use Dock chat so
- // the App is unobscured and its right edge is again the Chat's left edge.
- await expect.poll(async()=>(await state()).floatingChat).toBe(true);
- await expect.poll(async()=>(await state()).floatingChatExpanded).toBe(true);
- const viewport=await page.evaluate(()=>({width:innerWidth,height:innerHeight}));
- // The painted close control shares the header row with Dock chat.
- await expect.poll(async()=>(await state()).chatCloseButtonBounds?.height||0).toBeGreaterThan(0);
- const closeBounds=(await state()).chatCloseButtonBounds;
- await page.mouse.click(viewport.width-51,closeBounds.y+closeBounds.height/2);
- await expect.poll(async()=>(await state()).floatingChat).toBe(false);
+ // An App Chat request can open a single-row overlay. Select Dock chat
+ // through the real controls so it never occludes the App Use target.
+ await dockWorkbenchChat(page);
  await expect.poll(()=>page.evaluate(async()=>(await window.peroAppUse({scope:{app:'virtual-cell',panel:'main'},request:{action:'status'}})).value)).toMatchObject({visible:true,active:true,capturable:true,operable:true});
- const left=await page.locator('#pero-app-surface').evaluate(element=>element.getBoundingClientRect().right);
- expect(left+150).toBeLessThan(viewport.width);
  const active=async()=>{const s=await state();return s.chats[s.activeChat];};
  const beforeFull=await active();
  expect(beforeFull.agent).toBe('codex');
  expect(beforeFull.id).toBe(launch.threadId);
  expect(beforeFull.scope).toEqual({app:'virtual-cell',panel:'main'});
- await page.mouse.click(left+150,await page.evaluate(()=>innerHeight-70));await page.keyboard.press('Enter');
+ await focusWorkbenchComposer(page);await page.keyboard.press('Enter');
  await expect.poll(async()=>(await active()).messages.slice(beforeFull.messages.length).filter(message=>message.role==='user').map(message=>message.text)).toEqual(['app-use:full']);
  const fullProgress=await waitForFullAppUse(active,beforeFull);
  await expect.poll(async()=>(await active()).messages.filter(m=>m.role==='assistant').at(-1)?.text||'',{timeout:30000}).toContain('APP_USE_RESULT:');
@@ -65,7 +56,10 @@ try{
  expect(result.error).toBeUndefined();expect((await active()).permission).toBeNull();
  expect(new Set(result.steps.map(s=>s.action))).toEqual(new Set(['inventory','start','describe','observe','capture','act','wait','verify','stop','runPlan']));
  await expect(frame.getByLabel('Find gene',{exact:true})).toHaveValue('MS4A1');
- await expect(frame.locator('.vc-gene-list').getByRole('button',{name:'MS4A1',exact:true})).toHaveAttribute('aria-pressed','true');
+ const geneRow = frame.locator('.vc-gene-list .pero-list-row').filter({
+   has: frame.getByRole('button', { name: 'MS4A1', exact: true }),
+ });
+ await expect(geneRow).toHaveAttribute('data-current', 'true');
  checks.push('Workbench scoped Chat: actual ACP MCP tool, automatic approval, 10 verbs, semantic and DOM effects, screenshot evidence and verification');
  await page.screenshot({path:resolve(output,'operated.png')});
  // Complete a real semantic response after the person switches conversations.
@@ -86,7 +80,7 @@ try{
  await clickNewChat(page);
  await expect.poll(async()=>(await state()).navigation).toBe(0);
  await expect.poll(async()=>(await active()).scope).toBeNull();
- await page.mouse.click(900,await page.evaluate(()=>innerHeight-70));
+ await focusWorkbenchComposer(page);
  await page.keyboard.insertText('app-use:hidden');await page.keyboard.press('Enter');
  await expect.poll(async()=>(await active()).messages.filter(m=>m.role==='assistant').at(-1)?.text||'',{timeout:30000}).toContain('APP_USE_RESULT:');
  await expect.poll(async()=>(await active()).state).toBe('idle');

@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { expect } from '@playwright/test';
 import { electron } from './electron.mjs';
-import { clickAppOpen, clickAppShortcut, setAppearance } from './sidebar-controls.mjs';
+import { dockWorkbenchChat, focusWorkbenchComposer, clickAppOpen, clickAppShortcut, setAppearance } from './sidebar-controls.mjs';
 
 const root = resolve(import.meta.dirname, '../..'), out = resolve(root, 'test-results/lab-desktop');
 await mkdir(out, { recursive: true });
@@ -89,17 +89,12 @@ try {
   await frame.getByRole('button', { name: 'Approve goal and ask Agent', exact: true }).click();
   await expect.poll(async () => (await state()).composer).toContain(`Color Mixing experiment ${frozen.id}`);
   await expect.poll(async () => (await state()).attachments?.length).toBe(1);
-  if ((await state()).floatingChat) {
-    const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
-    await page.mouse.click(viewport.width - 51, viewport.height - ((await state()).floatingChatExpanded ? 561 : 133));
-    await expect.poll(async () => (await state()).floatingChat).toBe(false);
-  }
+  await dockWorkbenchChat(page);
   const active = async () => { const value = await state(); return value.chats[value.activeChat]; };
   expect((await active()).agent).toBe('codex'); expect((await active()).scope).toEqual({ app: 'lab', panel: 'main' });
   const preparation = page.getByRole('region', { name: 'App environment', exact: true });
   if (await preparation.isVisible()) { await expect(preparation.getByRole('status')).toHaveText('Environment ready'); await preparation.getByRole('button', { name: 'Hide', exact: true }).click(); }
-  const edge = await page.locator('#pero-app-surface').evaluate(element => element.getBoundingClientRect().right);
-  await page.mouse.click(edge + 120, await page.evaluate(() => innerHeight - 70)); await page.keyboard.press('Enter');
+  await focusWorkbenchComposer(page); await page.keyboard.press('Enter');
   await expect.poll(async () => (await active()).messages.filter(item => item.role === 'user').length).toBe(1);
   await expect.poll(async () => (await active()).messages.filter(item => item.role === 'assistant').at(-1)?.text ?? '', { timeout: 120000, intervals: [100, 250, 500] }).toContain('LAB_RESULT:');
   await expect.poll(async () => (await active()).state).toBe('idle');
