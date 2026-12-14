@@ -353,8 +353,20 @@ export async function exercisePdf({ frame, page, app, out, fixture, profile }) {
   // Leave an actual selection for the existing full Desktop restart journey.
   await nav.getByRole('button', { name: 'Fit page', exact: true }).click();
   await nav.getByRole('spinbutton', { name: 'Page', exact: true }).fill('1');
+  await waitForFit(1);
   await expect(first).toHaveAttribute('data-selection-ready', 'true');
-  const reopenBox = await first.boundingBox();
+  // The citation toolbar and records drawer can change page geometry even
+  // when the PDF text layer is already ready. Hit test the real drag points.
+  let reopenBox;
+  await expect.poll(async () => {
+    reopenBox = await first.boundingBox();
+    const box = await viewport.boundingBox();
+    if (!reopenBox || !box) return false;
+    const y = reopenBox.y + s.y * reopenBox.height;
+    return y > box.y && y < box.y + box.height
+      && reopenBox.x + s.x1 * reopenBox.width > box.x
+      && reopenBox.x + s.x2 * reopenBox.width < box.x + box.width;
+  }).toBe(true);
   await page.mouse.move(reopenBox.x + s.x1 * reopenBox.width, reopenBox.y + s.y * reopenBox.height);
   await page.mouse.down(); await page.mouse.move(reopenBox.x + s.x2 * reopenBox.width, reopenBox.y + s.y * reopenBox.height, { steps: 20 }); await page.mouse.up();
   await expect(viewer.getByRole('button', { name: 'Highlight', exact: true })).toBeVisible();
