@@ -186,8 +186,14 @@ try {
   await writeFile(resolve(out, 'sample-source.json'), JSON.stringify(fixed, null, 2));
   const agents = resolve(temp, 'agents.json');
   await writeFile(agents, JSON.stringify(['pero', 'codex', 'claude', 'copilot', 'grok', 'qoder', 'opencode'].map(id => ({ id, name: id, command: resolve(temp, `unavailable-${id}`) }))));
+  // Python is required by the real backend but opening an App must remain read-only.
+  // Bind an offline stdlib venv in this disposable test profile.
+  const environment = resolve(temp, 'virtual-cell-python');
+  const settings = resolve(temp, 'settings.json');
+  await execute(process.env.PERO_APP_PYTHON || 'python3.12', ['-m', 'venv', '--without-pip', environment]);
+  await writeFile(settings, JSON.stringify({ app_python: { apps: { 'virtual-cell': environment } } }));
   const env = { ...process.env, PERO_DESKTOP_DATA_DIR: profile, PERO_LOCALE: 'en', PERO_AGENTS_FILE: agents,
-    PERO_SETTINGS_PATH: resolve(temp, 'settings.json'), PERO_HISTORY_PATH: resolve(temp, 'history.jsonl') };
+    PERO_SETTINGS_PATH: settings, PERO_HISTORY_PATH: resolve(temp, 'history.jsonl') };
   delete env.ELECTRON_RUN_AS_NODE; delete env.PERO_APPS_ROOT;
   const launch = async () => {
     app = await electron.launch({ args: [...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), resolve(root, 'clients/electron')], cwd: root, env });
