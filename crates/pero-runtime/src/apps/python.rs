@@ -268,25 +268,32 @@ pub(super) fn default_executable() -> std::ffi::OsString {
         .unwrap_or_else(|| "python3".into())
 }
 
-/// Real `python3.12` executable. Resolving the symlink keeps venv `home` on the
+// Match the installed Windows executable rather than a shell-specific versioned alias.
+const BUNDLED_PYTHON_COMMAND: &str = if cfg!(windows) {
+    "python.exe"
+} else {
+    "python3.12"
+};
+
+/// Real CPython 3.12 executable. Resolving the symlink keeps venv `home` on the
 /// interpreter prefix; a shim directory cannot start under `-E`.
 pub fn bundled_python_executable() -> Result<PathBuf, String> {
-    let output = Command::new("python3.12")
+    let output = Command::new(BUNDLED_PYTHON_COMMAND)
         .args(["-c", "import sys; print(sys.executable)"])
         .output()
         .map_err(|error| {
-            format!("python3.12 is required to create an App Python environment: {error}")
+            format!("CPython {BUNDLED_PYTHON_MINOR} ({BUNDLED_PYTHON_COMMAND}) is required to create an App Python environment: {error}")
         })?;
     if !output.status.success() {
         return Err(format!(
-            "python3.12 is required to create an App Python environment. {}",
+            "CPython {BUNDLED_PYTHON_MINOR} ({BUNDLED_PYTHON_COMMAND}) is required to create an App Python environment. {}",
             String::from_utf8_lossy(&output.stderr).trim()
         ));
     }
     let path = String::from_utf8(output.stdout).map_err(|error| error.to_string())?;
     let path = path.trim();
     if path.is_empty() {
-        return Err("python3.12 did not report its executable".into());
+        return Err(format!("{BUNDLED_PYTHON_COMMAND} did not report its executable"));
     }
     // `sys.executable` may be a PATH shim. venv records that directory as
     // `home`, and the environment then cannot start under `-E`.
@@ -294,7 +301,7 @@ pub fn bundled_python_executable() -> Result<PathBuf, String> {
     let version = probe_version(&path)?;
     if !matches_bundled_python(&version) {
         return Err(format!(
-            "python3.12 reported {version}, not CPython {BUNDLED_PYTHON_MINOR}"
+            "{BUNDLED_PYTHON_COMMAND} reported {version}, not CPython {BUNDLED_PYTHON_MINOR}"
         ));
     }
     Ok(path)
