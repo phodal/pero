@@ -327,22 +327,35 @@ async fn verify_resize(
         .ok_or_else(|| anyhow::anyhow!("No rendered Paper viewport before resize"))?;
     let page = before["page"].clone();
     let chat_width = cx.update(|cx| root.read(cx).layout.chat_width);
-    let grab = window.update(cx, |_, window, cx| {
-        let position = point(
-            window.viewport_size().width - px(chat_width) + px(2.),
-            px(240.),
-        );
+    let mut bounds = Value::Null;
+    let mut grab = None;
+    for _ in 0..40 {
+        let rendered = cx.update(|cx| root.read(cx).view_bounds.chat_dock.snapshot()["chat-resize"].clone());
+        if rendered == bounds {
+            if let Some(position) = center(&rendered) {
+                grab = Some(position);
+                break;
+            }
+        }
+        bounds = rendered;
+        cx.background_executor().timer(Duration::from_millis(100)).await;
+    }
+    let grab = grab.ok_or_else(|| anyhow::anyhow!("No stable rendered Chat splitter: {bounds}"))?;
+    window.update(cx, |_, window, cx| {
         window.dispatch_event(
             PlatformInput::MouseDown(MouseDownEvent {
                 button: MouseButton::Left,
-                position,
+                position: grab,
                 click_count: 1,
                 ..Default::default()
             }),
             cx,
         );
-        position
     })?;
+    anyhow::ensure!(
+        cx.update(|cx| matches!(root.read(cx).chat_dock_drag, Some(crate::workspace_view::ChatDockDrag::Guide(_)))),
+        "Rendered Chat splitter did not start its preview drag: {bounds}"
+    );
 
     for distance in [24., 48., 72.] {
         let (drawn, frame) = async_channel::bounded(1);

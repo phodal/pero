@@ -620,6 +620,13 @@ impl Workbench {
                         .left_0()
                         .w(px(4.))
                         .h_full()
+                        .children({
+                            #[cfg(feature = "native-probe")]
+                            let probe = Some(self.view_bounds.chat_dock.probe("chat-resize".into()));
+                            #[cfg(not(feature = "native-probe"))]
+                            let probe = None::<AnyElement>;
+                            probe
+                        })
                         .child(div().absolute().left_0().top_0().w(px(1.)).h_full()
                             .when(guide.is_none() && self.chat_resize_focus.is_focused(window), |el| el.bg(p.focus)))
                         .cursor(CursorStyle::ResizeLeftRight)
