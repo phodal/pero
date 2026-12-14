@@ -25,6 +25,7 @@ const errors = [], requests = [], checks = [];
 let app, page, frame;
 const desktop = () => page.evaluate(() => JSON.parse(window.peroDiagnostics.snapshot()));
 const datasetEntry = name => frame.locator('.data-catalog .pero-list-open').filter({ has: frame.getByText(name, { exact: true }) });
+const preview = () => frame.getByRole('region', { name: 'Preview' });
 const detailsDialog = () => frame.getByRole('dialog', { name: 'Dataset details', exact: true });
 const catalog = () => frame.locator('body').evaluate(async () => {
   const response = await fetch('/api/state');
@@ -39,8 +40,10 @@ async function choose(scope, label, option, optionLabel = option) {
   await expect(trigger).toHaveAttribute('data-value', option);
 }
 async function more(name) {
-  await preview().getByRole('button', { name: 'More', exact: true }).click();
-  await preview().getByRole('menuitem', { name, exact: true }).click();
+  const trigger = preview().getByRole('button', { name: 'More', exact: true });
+  await trigger.click();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  await frame.getByRole('menu').getByRole('menuitem', { name, exact: true }).click();
 }
 async function openData() {
   await page.waitForFunction(() => window.peroDiagnostics && !document.getElementById('loading'), undefined, { timeout: 60000 });
@@ -92,7 +95,6 @@ try {
   expect(v1.sha256).toBe(digest(bytes));
   expect(relative(temp, v1.location)).not.toMatch(/^\.\./);
   expect(await readFile(v1.location)).toEqual(bytes);
-  const preview = () => frame.getByRole('region', { name: 'Preview' });
   await expect(preview().getByText('001', { exact: true })).toHaveCount(2);
   await preview().getByRole('tab', { name: 'Fields', exact: true }).click();
   await preview().getByLabel('Unit for value', { exact: true }).fill('V');
@@ -203,12 +205,12 @@ try {
   await frame.getByRole('button', { name: 'Refresh', exact: true }).click();
   const corruption = preview().getByText('Original bytes no longer match the stored SHA-256', { exact: true });
   await expect(corruption).toBeVisible();
-  await expect(preview().locator('.data-summary').getByText('Changed', { exact: true })).toBeVisible();
   await expect(preview().locator('.data-rows tbody tr')).toHaveCount(0);
   expect((await catalog()).views[0]).toEqual(saved);
   await preview().getByRole('tab', { name: 'Overview', exact: true }).click();
   await expect(preview().getByRole('heading', { name: 'Saved views', exact: true })).toBeVisible();
   await expect(corruption).toBeVisible();
+  await expect(preview().locator(`#data-properties-${datasetId}`).getByText('Changed', { exact: true })).toBeVisible();
   await page.screenshot({ path: resolve(out, 'data-changed-original.png') });
   await preview().getByRole('tab', { name: 'Table', exact: true }).click();
   await writeFile(v1.location, bytes);
