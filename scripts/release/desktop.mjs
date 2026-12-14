@@ -27,7 +27,9 @@ if ((!localSmoke && process.env.GITHUB_ACTIONS !== 'true') || !platform || ((sta
 }
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
 const revision = git('rev-parse', 'HEAD');
-const canary = !tag && standalone && ['pull_request', 'schedule', 'push'].includes(process.env.GITHUB_EVENT_NAME);
+const event = process.env.GITHUB_EVENT_NAME;
+const manualCanary = event === 'workflow_dispatch' && process.env.RELEASE_PACKAGE_CANARY === 'true' && process.env.GITHUB_REF_TYPE === 'branch';
+const canary = !tag && standalone && (event === 'schedule' || manualCanary);
 if (process.env.RELEASE_SHA && process.env.RELEASE_SHA !== revision) {
   throw new Error('The pinned release SHA must match the checked out source.');
 }

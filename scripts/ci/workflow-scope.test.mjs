@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
@@ -154,7 +154,7 @@ test('the actual scope step reads PR and push diffs, deleted paths, and unknown 
   }
 });
 
-test('Computer Use is manual and PR packaging is opt-in without cancelling tagged releases', () => {
+test('Computer Use and branch packaging stay off the PR check list', () => {
   const computer = YAML.parse(readFileSync('.github/workflows/computer-use.yml', 'utf8'));
   assert.deepEqual(Object.keys(computer.on), ['workflow_dispatch']);
   assert.equal(computer.on.workflow_dispatch.inputs.paper_native_diagnostic.default, false);
@@ -167,7 +167,19 @@ test('Computer Use is manual and PR packaging is opt-in without cancelling tagge
   assert.equal(release.on.push.branches, undefined);
   assert.equal(release.on.pull_request, undefined);
   assert.equal(release.concurrency['cancel-in-progress'], false);
-  assert.equal(release.jobs.scope.if, "github.event_name == 'schedule'");
+  assert.equal(release.jobs.scope.if, "github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.package_canary)");
+  const admission = release.jobs.scope.steps.find(step => step.name === 'Require an untagged branch canary request');
+  for (const [ref, tag, sha, status] of [
+    ['branch', '', '', 0],
+    ['tag', '', '', 1],
+    ['branch', 'v0.1.3', '', 1],
+    ['branch', '', 'a'.repeat(40), 1],
+  ]) {
+    const result = spawnSync('bash', ['-c', admission.run], {
+      env: { REF_TYPE: ref, REQUESTED_TAG: tag, REQUESTED_SHA: sha },
+    });
+    assert.equal(result.status, status, JSON.stringify([ref, tag, sha]));
+  }
   assert.equal(release.jobs.scope.steps.at(-1).run, 'node scripts/ci/workflow-scope.mjs < /dev/null');
   assert.equal(release.jobs.scope.steps.at(-1).env.SCOPE_BASE, undefined);
   assert.equal(release.jobs.scope.steps.at(-1).env.SCOPE_KIND, 'release-package');

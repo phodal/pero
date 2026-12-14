@@ -50,3 +50,27 @@ used the same tag commit and the fixed release workflow on master. All five
 packages, combined checksums and notes passed. [v0.1.3](https://github.com/phodal/pero/releases/tag/v0.1.3)
 published successfully. This tracker remains open for the scheduled CI failures
 recorded above.
+
+## Full-platform and packaging rerun on 2026-12-14
+
+[Full CI on 8af4e39c](https://github.com/phodal/pero/actions/runs/49086319558)
+and the [scheduled package canary](https://github.com/phodal/pero/actions/runs/49086587156)
+failed on the Paper App Write fixture: the required description was missing.
+The common CI typecheck had not included the fixture because its Desktop and
+Web include globs still pointed to their old directories. Restore the client
+globs and satisfy the actual route contract rather than weakening it. The
+Native Objective-C origin-probe compilation failure is already fixed in
+[#342](https://github.com/phodal/pero/pull/342).
+
+On the same CI run the [macOS Harness job](https://github.com/phodal/pero/actions/runs/49086319558/job/150992467512)
+also failed three worktree assertions. A Mac Studio reproduced the failure:
+the background commands completed in their original directories, but
+`pwd -P` reported `/private/var` while Go used the `/var` spelling. Compare
+against the exact physical fixture paths; the background command and next
+Bash command still independently assert their expected workspace.
+
+Branch maintainers can dispatch both full CI and the untagged Virtual Cell
+package canary without waiting for the schedule. The canary records the
+workflow commit, runs the same archive checks and packaged smoke as the
+daily job, and uploads Actions artifacts only. Tagged publication still
+requires the existing exact-tag and trusted-CI checks.
