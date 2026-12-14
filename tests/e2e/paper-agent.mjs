@@ -364,6 +364,9 @@ try {
   await page.addInitScript(installPaperFetchObserver);
   await expect(page.locator('iframe[title="paper-agent"]')).toHaveCount(0);
   observe(page);
+  // The restart window exists before its Host/renderer are ready. The
+  // desktop menu rejects locale changes until that startup handshake.
+  await page.waitForFunction(() => window.peroDiagnostics && !document.getElementById('loading'), undefined, { timeout: 60000 });
   await app.evaluate(({Menu,BrowserWindow})=>{Menu.getApplicationMenu().getMenuItemById('locale-en').click();BrowserWindow.getAllWindows()[0].setSize(1440,900);});
   frame=await openPaper(page);
   await exerciseTextSearchLocations({ frame, page, out, saved: savedTextSearch });
@@ -395,7 +398,7 @@ try {
   if (app) {
     const page = await app.firstWindow();
     await page.screenshot({ path: resolve(out, 'failure.png') }).catch(() => {});
-    await writeFile(resolve(out, 'failure-chat.json'), await page.evaluate(() => window.peroDiagnostics.snapshot()));
+    await writeFile(resolve(out, 'failure-chat.json'), await page.evaluate(() => window.peroDiagnostics?.snapshot() ?? '{}').catch(() => '{}'));
     await writeFile(resolve(out, 'fixture-errors.jsonl'), await readFile(capture + '.errors.jsonl', 'utf8').catch(() => ''));
     console.error('Paper Agent failure state', { errors, agentTrace: agentTrace.slice(-8), fixtureTurns: await fixtureTurns(), state: await page.evaluate(() => {
       const value = JSON.parse(window.peroDiagnostics?.snapshot() ?? '{}');
