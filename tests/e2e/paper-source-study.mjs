@@ -3,7 +3,7 @@ import { exerciseLibrarySave } from './paper-library-save-desktop.mjs';
 import { execFileSync } from 'node:child_process';
 import { expect } from '@playwright/test';
 import { electron } from './electron.mjs';
-import { openResearchImport, researchUiState } from './paper-research-ui-controls.mjs';
+import { openResearchImport, openSavedPaperBundle, researchUiState } from './paper-research-ui-controls.mjs';
 import { clickAppShortcut } from './sidebar-controls.mjs';
 import { setPaperAppearance, backToLibrary } from './paper-pdf-flow.mjs';
 import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
@@ -155,7 +155,7 @@ try {
   }
   checks.push('Explicit source-only consent, failure retry, original source lines and raster preview; no PDF/code/model download or TeX execution');
   await app.close(); app = await launch(); await ready(); await openPaper();
-  await frame.getByRole('navigation', { name: 'Papers', exact: true }).getByRole('button', { name: bundle.title, exact: true }).click();
+  await openSavedPaperBundle(frame, bundle);
   expect((await sourceStatus(bundle, source)).receipt).toEqual(acquired.receipt);
   await api('/api/research/source', { operation: 'start', bundleId: bundle.id, resourceId: source.id });
   if (!live) expect((await requests()).filter(item => item.url === source.originalUrl)).toHaveLength(2);
