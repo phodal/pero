@@ -281,11 +281,13 @@ export default function PaperAgent() {
   async function revealPdf(paper: Paper, focus: PdfFocus) {
     const focusRequest = ++focusVersion.current;
     setFigureTarget(null);
-    if (screen !== 'reading' || reading?.id !== paper.id) {
+    const samePaper = screen === 'reading' && reading?.id === paper.id;
+    const returnToReading = samePaper && readerLocation?.representation === 'pdf' && readerLocation.documentId === focus.documentId;
+    if (!samePaper) {
       if (!(await read(paper, true, true))) return;
     }
     if (!mounted.current || focusRequest !== focusVersion.current) return;
-    setPdfFocus(focus);
+    setPdfFocus({ ...focus, returnFromVisit: returnToReading ? readerOpenToken.current : undefined });
     if (narrow) closeRecords();
   }
   async function cite(value: Citation, intent: Intent) {

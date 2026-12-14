@@ -54,7 +54,7 @@ export type FisherNotebookReceipt = {
     numericRecomputation: 'PASS'; paperVerdict: 'NOT_ASSESSED';
   };
 };
-export type PdfFocus = { documentId: string; page: number; annotationId?: string; rects?: PdfRect[]; verification?: { itemId: string; attemptId: string; recipe?: 'fisher-1936-table3-sepal-length-v1'; receipt?: FisherNotebookReceipt } };
+export type PdfFocus = { documentId: string; page: number; returnFromVisit?: number; annotationId?: string; rects?: PdfRect[]; verification?: { itemId: string; attemptId: string; recipe?: 'fisher-1936-table3-sepal-length-v1'; receipt?: FisherNotebookReceipt } };
 export type TextFocus = { start: number; end: number; token: number };
 export type PdfSource = { documentId: string; page: number; fileDigest: string; rects?: PdfRect[]; paperId?: string; texPreviewId?: string };
 export type ReaderLocation = { representation: 'read' | 'original'; paperId: string } | (PdfSource & {

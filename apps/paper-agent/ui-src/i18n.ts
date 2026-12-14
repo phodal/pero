@@ -152,6 +152,7 @@ export const messages = {
   continueFromHere: { zh: '从此处追问', en: 'Continue from here' },
   otherPaperTask: { zh: '当前研究属于另一篇论文：', en: 'The current research belongs to another paper:' },
   resumeQuestion: { zh: '继续此问题', en: 'Resume question' }, removeContext: { zh: '移除选段', en: 'Remove selection' },
+  pdfReturnToReading: { zh: '返回原阅读位置', en: 'Return to reading position' },
   pdfFitPage: { zh: '适应页面', en: 'Fit page' },
   closeAnnotations: { zh: '关闭标注', en: 'Close annotations' },
   pdfActions: { zh: 'PDF 操作', en: 'PDF actions' },

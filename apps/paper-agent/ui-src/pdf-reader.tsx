@@ -26,6 +26,12 @@ import { NumericValues } from './numeric-values';
 import { PdfActions } from './pdf-actions';
 
 type ReadingView = 'text' | 'pdf' | 'tex' | 'original';
+type ReadingPoint = Pick<PdfReaderState, 'page' | 'position'>;
+
+// EmbedPDF reports viewport pixels; retain coordinates in the unscaled page.
+function readingPoint(page: { pageNumber: number; viewportX: number; viewportY: number; original: { pageX: number; pageY: number } }, scale: number): ReadingPoint {
+  return { page: page.pageNumber, position: { x: page.original.pageX - page.viewportX / scale, y: page.original.pageY - page.viewportY / scale } };
+}
 
 export type ReaderChrome = { figure?: FigureTarget | null; texPreviewId?: string; onSourcePoint?(page: number, x: number, y: number): void; onLocation?(value: ReaderLocation): void; toolbar: HTMLElement | null; preserveView: React.MutableRefObject<(() => void) | null>; onNavigate(): void; onSave(format?: 'pdf' | 'tex'): void; back?: () => void };
 
@@ -113,7 +119,7 @@ export function PdfReader({ paper, api, focus, lockText, t, onDiscuss, onMatrixA
     {busy && <p className="pa-loading" role="status">{t('loading')}</p>}
     <div className="pa-reader-views" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', flex: 1, minHeight: 0, minWidth: 0 }}>
       {reading.document && <div className="pa-pdf-view-slot" aria-hidden={view !== 'pdf'} inert={view !== 'pdf'} style={{ gridArea: '1 / 1', display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0, height: '100%', visibility: view === 'pdf' ? 'visible' : 'hidden' }}>
-        <PdfViewer chrome={{ ...chrome, toolbar: view === 'pdf' ? chrome.toolbar : null }} active={view === 'pdf'} readLabel={textLabel} onText={() => setMode('text')} key={`${reading.document.id}:${reading.document.fileDigest}`} document={reading.document} annotations={reading.annotations} api={api} focus={pdfFocus} t={t} onDiscuss={onDiscuss} onMatrixAdded={onMatrixAdded} onSaved={annotation => setReading(prior => ({ ...prior, annotations: [...prior.annotations.filter(item => item.id !== annotation.id), annotation] }))}/>
+        <PdfViewer visit={openToken} chrome={{ ...chrome, toolbar: view === 'pdf' ? chrome.toolbar : null }} active={view === 'pdf'} readLabel={textLabel} onText={() => setMode('text')} key={`${reading.document.id}:${reading.document.fileDigest}`} document={reading.document} annotations={reading.annotations} api={api} focus={pdfFocus} t={t} onDiscuss={onDiscuss} onMatrixAdded={onMatrixAdded} onSaved={annotation => setReading(prior => ({ ...prior, annotations: [...prior.annotations.filter(item => item.id !== annotation.id), annotation] }))}/>
       </div>}
       <div className="pa-text-view-slot" aria-hidden={view !== 'text'} inert={view !== 'text'} style={{ gridArea: '1 / 1', display: view === 'text' ? 'flex' : 'none', flexDirection: 'column', minHeight: 0, minWidth: 0, height: '100%' }}>{children}</div>
       {visitedTex && <div className="pa-tex-view-slot" aria-hidden={view !== 'tex'} inert={view !== 'tex'} style={{ gridArea: '1 / 1', display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0, height: '100%', visibility: view === 'tex' ? 'visible' : 'hidden' }}><TexReader api={api} paper={paper} active={view === 'tex'} openToken={openToken} reloadToken={pdfReloadToken} onDiscuss={onDiscuss} chrome={chrome} t={t}/></div>}
@@ -124,8 +130,8 @@ export function PdfReader({ paper, api, focus, lockText, t, onDiscuss, onMatrixA
   </PdfReaderNavigation>;
 }
 
-export function PdfViewer({ document, annotations, api, focus, t, onSaved, onDiscuss, onMatrixAdded, chrome, onText, active, readLabel, fileUrl, readOnly = false, trailingActions }: {
-  document: PdfDocument; annotations: PdfAnnotation[]; api: Api; focus?: PdfFocus | null; t: Translator; chrome: ReaderChrome; onText(): void; active: boolean; readLabel: string; fileUrl?: string; readOnly?: boolean; trailingActions?: React.ReactNode;
+export function PdfViewer({ document, annotations, api, focus, t, onSaved, onDiscuss, onMatrixAdded, chrome, onText, active, readLabel, fileUrl, readOnly = false, trailingActions, visit = 0 }: {
+  document: PdfDocument; annotations: PdfAnnotation[]; api: Api; focus?: PdfFocus | null; t: Translator; chrome: ReaderChrome; onText(): void; active: boolean; readLabel: string; fileUrl?: string; readOnly?: boolean; trailingActions?: React.ReactNode; visit?: number;
   onSaved(annotation: PdfAnnotation): void; onDiscuss?(text: string, source?: PdfSource): void;
   onMatrixAdded(): Promise<void>;
 }) {
@@ -140,11 +146,11 @@ export function PdfViewer({ document, annotations, api, focus, t, onSaved, onDis
   ], [document.id, document.fileDigest, fileUrl]);
   if (error) return <Feedback kind="error">{error.message}{trailingActions}</Feedback>;
   if (isLoading || !engine) return <><p role="status">{t('loading')}</p>{trailingActions}</>;
-  return <EmbedPDF engine={engine} plugins={plugins}>{({ activeDocumentId }) => activeDocumentId && <DocumentContent documentId={activeDocumentId}>{({ isLoaded, isError }) => isError ? <Feedback kind="error">{t('pdfLoadError')}{trailingActions}</Feedback> : isLoaded ? <PdfPages chrome={chrome} onText={onText} active={active} readLabel={readLabel} initial={initial} document={document} documentId={activeDocumentId} annotations={annotations} api={api} focus={focus} t={t} onSaved={onSaved} onDiscuss={onDiscuss} onMatrixAdded={onMatrixAdded} readOnly={readOnly} trailingActions={trailingActions}/> : <><p role="status">{t('loading')}</p>{trailingActions}</>}</DocumentContent>}</EmbedPDF>;
+  return <EmbedPDF engine={engine} plugins={plugins}>{({ activeDocumentId }) => activeDocumentId && <DocumentContent documentId={activeDocumentId}>{({ isLoaded, isError }) => isError ? <Feedback kind="error">{t('pdfLoadError')}{trailingActions}</Feedback> : isLoaded ? <PdfPages visit={visit} chrome={chrome} onText={onText} active={active} readLabel={readLabel} initial={initial} document={document} documentId={activeDocumentId} annotations={annotations} api={api} focus={focus} t={t} onSaved={onSaved} onDiscuss={onDiscuss} onMatrixAdded={onMatrixAdded} readOnly={readOnly} trailingActions={trailingActions}/> : <><p role="status">{t('loading')}</p>{trailingActions}</>}</DocumentContent>}</EmbedPDF>;
 }
 
-function PdfPages({ document, documentId, annotations, api, focus, t, onSaved, onDiscuss, onMatrixAdded, chrome, onText, active, readLabel, initial, readOnly, trailingActions }: {
-  readOnly?: boolean; trailingActions?: React.ReactNode; initial: PdfReaderState | null; document: PdfDocument; documentId: string; annotations: PdfAnnotation[]; api: Api; focus?: PdfFocus | null; t: Translator; chrome: ReaderChrome; onText(): void; active: boolean; readLabel: string;
+function PdfPages({ document, documentId, annotations, api, focus, t, onSaved, onDiscuss, onMatrixAdded, chrome, onText, active, readLabel, initial, readOnly, trailingActions, visit }: {
+  visit: number; readOnly?: boolean; trailingActions?: React.ReactNode; initial: PdfReaderState | null; document: PdfDocument; documentId: string; annotations: PdfAnnotation[]; api: Api; focus?: PdfFocus | null; t: Translator; chrome: ReaderChrome; onText(): void; active: boolean; readLabel: string;
   onSaved(annotation: PdfAnnotation): void; onDiscuss?(text: string, source?: PdfSource): void;
   onMatrixAdded(): Promise<void>;
 }) {
@@ -170,6 +176,7 @@ function PdfPages({ document, documentId, annotations, api, focus, t, onSaved, o
   const appliedFocus = useRef<PdfFocus | null>(null);
   const fitPageAnchor = useRef<number | null>(null);
   const viewerElement = useRef<HTMLElement>(null);
+  const [readingOrigin, setReadingOrigin] = useState<(ReadingPoint & { visit: number }) | null>(null);
   useEffect(() => {
     if (!active || !zoom || !scroll || !scrollCapability || !viewerElement.current) return;
     let scroller: Element | null = null;
@@ -261,9 +268,8 @@ function PdfPages({ document, documentId, annotations, api, focus, t, onSaved, o
       const selectionValue = persistedSelection(live, discardPersistedSelection.current, loadReaderState(document)?.selection);
       if (live) discardPersistedSelection.current = false;
       const value: PdfReaderState = { schema: 1, documentId: document.id, fileDigest: document.fileDigest,
-        page: metrics.currentPage, zoom: scale, mode: activeNow.current ? 'pdf' : 'text',
+        ...readingPoint(page, scale), zoom: scale, mode: activeNow.current ? 'pdf' : 'text',
         ...(zoomLevel === ZoomMode.FitPage ? { zoomMode: 'fit-page' as const } : {}),
-        position: { x: page.original.pageX - page.viewportX / scale, y: page.original.pageY - page.viewportY / scale },
         selection: selectionValue };
       if (!saveReaderState(document, value)) setError('Reading position could not be saved.');
     };
@@ -337,9 +343,19 @@ function PdfPages({ document, documentId, annotations, api, focus, t, onSaved, o
       // still be marked ready while the hidden viewport has no usable geometry.
       const { clientWidth, clientHeight } = viewport.getMetrics();
       if (appliedFocus.current === focus || !layoutReady.current || !clientWidth || !clientHeight || viewport.isGated() || !scroll.getMetrics().pageVisibilityMetrics.length) return;
+      const rect = focus.rects?.[0], page = document.pages[focus.page - 1];
+      if (!page) { setReadingOrigin(null); return; }
+      const metrics = scroll.getMetrics();
+      const visible = metrics.pageVisibilityMetrics.find(item => item.pageNumber === metrics.currentPage);
+      const scale = zoom?.getState().currentZoomLevel;
+      if (focus.returnFromVisit === visit && visible && scale && Number.isFinite(scale)) {
+        const origin = readingPoint(visible, scale);
+        setReadingOrigin(previous => previous?.visit === visit ? previous : { ...origin, visit });
+      } else {
+        setReadingOrigin(null);
+      }
       appliedFocus.current = focus;
       fitPageAnchor.current = focus.page;
-      const rect = focus.rects?.[0], page = document.pages[focus.page - 1];
       scroll.scrollToPage({ pageNumber: focus.page, behavior: 'auto', ...(rect ? { pageCoordinates: { x: rect.x * page.width, y: rect.y * page.height }, alignY: 50 } : {}) });
       setTarget(focus.annotationId ?? '');
       if (focus.verification && focus.annotationId) { setNotes(true); if (focus.verification.recipe) { setVerificationAnnotation(''); setFisherAnnotation(focus.annotationId); } else { setFisherAnnotation(''); setVerificationAnnotation(focus.annotationId); } }
@@ -349,7 +365,7 @@ function PdfPages({ document, documentId, annotations, api, focus, t, onSaved, o
     const stopViewport = viewport.onViewportChange(apply);
     apply();
     return () => { stopLayout(); stopViewport(); };
-  }, [active, scroll, scrollCapability, viewportCapability, focus, document.id, documentId]);
+  }, [active, scroll, scrollCapability, viewportCapability, zoom, focus, document.id, documentId, visit]);
   async function save(value: Record<string, unknown>) {
     setBusy(true); setError(''); setStatus('');
     try {
@@ -419,6 +435,21 @@ function PdfPages({ document, documentId, annotations, api, focus, t, onSaved, o
     fitPageAnchor.current = pageNumber;
     scroll.scrollToPage({ pageNumber, behavior: 'auto' });
   };
+  function returnToReading() {
+    if (!scroll || !viewportCapability || readingOrigin?.visit !== visit) return;
+    // The saved point is in displayed-page coordinates, without viewport
+    // padding. scrollToPage adds a gap meant for jumps to new content.
+    const location = scroll.getRectPositionForPage(readingOrigin.page - 1,
+      { origin: readingOrigin.position, size: { width: 0, height: 0 } }, undefined, 0);
+    if (!location) return;
+    chrome.onNavigate();
+    setReadingOrigin(null);
+    setTarget('');
+    setLayoutSource(null);
+    fitPageAnchor.current = readingOrigin.page;
+    viewportCapability.forDocument(documentId).scrollTo({ ...location.origin, behavior: 'auto' });
+    viewerElement.current?.focus({ preventScroll: true });
+  }
   const pager = <div className="pa-reader-pager" onPointerDownCapture={chrome.onNavigate} onClickCapture={chrome.onNavigate} onKeyDownCapture={chrome.onNavigate} onChangeCapture={chrome.onNavigate}>
       {chrome.back && <Button variant="ghost" aria-label={t('backToLibrary')} onClick={chrome.back}>‹</Button>}
       <Button variant="ghost" aria-label={t('pdfPrevious')} disabled={!scroll || scrollState.currentPage <= 1} onClick={() => { jump(scrollState.currentPage - 1); }}>‹</Button>
@@ -433,6 +464,9 @@ function PdfPages({ document, documentId, annotations, api, focus, t, onSaved, o
     onCapture={() => capture?.toggleMarqueeCapture()} onNotes={() => setNotes(value => !value)} onPageText={() => setPageText(value => !value)} onSave={() => chrome.onSave()} onText={onText}>
     <section ref={viewerElement} className="pa-pdf-viewer" aria-label={readOnly ? 'TeX preview' : t('pdfReader')} tabIndex={0}>
     {chrome.toolbar ? createPortal(pager, chrome.toolbar) : <div className="pa-pdf-inline-toolbar">{pager}</div>}
+    {active && readingOrigin?.visit === visit && <div className="pa-pdf-context-action pa-pdf-return">
+      <Button variant="ghost" onClick={returnToReading}><Icon family="shell" name="back" size={14}/>{t('pdfReturnToReading')}</Button>
+    </div>}
     {captureState.isMarqueeCaptureActive && <div className="pa-pdf-context-action"><Button onClick={() => capture?.disableMarqueeCapture()}>{t('pdfCancelCapture')}</Button></div>}
     {active && hasSelection && !selecting && (!readOnly || onDiscuss) && <div className="pa-pdf-selection" role="toolbar" aria-label={t('pdfSelection')} onKeyDown={event => { if (event.key === 'Escape') discardSelection(); }}>{!readOnly && <Input aria-label={t('pdfNote')} placeholder={t('pdfNote')} maxLength={4000} value={note} onChange={event => setNote(event.target.value)}/>}<div className="pa-pdf-selection-actions">{!readOnly && <Button className="pa-pdf-selection-save" variant="ghost" disabled={busy} onClick={() => void selected('save')}>{t('pdfHighlight')}</Button>}{onDiscuss && <Button variant="ghost" disabled={busy} onClick={() => void selected('discuss')}>{t('discussSelection')}</Button>}<Button className="pa-pdf-selection-close" variant="ghost" onClick={() => discardSelection()}>{t('close')}</Button></div></div>}
     {error && <Feedback kind="error">{error}<Button variant="ghost" onClick={() => setError('')}>{t('dismiss')}</Button></Feedback>}
