@@ -23,6 +23,16 @@ export function paperComponents(api, environment = {}) {
       return host.slots[index].value;
     },
     useCallback(callback, deps) { return react.useMemo(() => callback, deps); },
+    useEffectEvent(callback) {
+      const host = current;
+      const slot = react.useMemo(() => ({
+        callback,
+        invoke(...args) { return slot.callback(...args); },
+      }), []);
+      // Preserve the callable identity while publishing only the committed render.
+      host.effects.push(() => { slot.callback = callback; });
+      return slot.invoke;
+    },
     useEffect(callback, deps) {
       const host = current, index = host.cursor++, previous = host.slots[index];
       if (!previous || !deps || deps.some((value, i) => !Object.is(value, previous.deps[i]))) {
