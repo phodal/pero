@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useAppApi, useAppI18n, useAppInfo, useAppChat, useAppObject, useAppDataChanged, useAppContext, useAppEvents, appObjectProps, appSurface, requestAppShell } from '@pero/app-sdk';
 import { Disclosure, AppBar, Button, ContentPane, Feedback, Icon, IconButton, InspectorHeader, LibraryHeader, Split, SplitPane } from '@pero/app-sdk/ui';
 import { messages } from './i18n';
@@ -155,6 +155,7 @@ export default function PaperAgent() {
       if (mounted.current) setChatRequest(false);
     }
   }
+  const askFromShortcut = useEffectEvent(() => { void ask(); });
   function closeRecords() { preserveView.current?.(); setShowResearch(false); requestAnimationFrame(() => recordsButton.current?.focus({ preventScroll: true })); }
   function back() { preserveView.current?.(); setQuestionMode(false); setScreen('library'); setLibraryScreen(libraryScreenNow.current === 'results' || libraryScreenNow.current === 'compare' ? libraryScreenNow.current : 'papers'); setShowResearch(false); setHitPreview(false); setOpenHit(null); }
   function openImport() { back(); setLibraryScreen('import'); }
@@ -163,7 +164,7 @@ export default function PaperAgent() {
       if (!info.active) return;
       if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k') { event.preventDefault(); focusVisibleSearch(); return; }
       if (screen !== 'reading') return;
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'j') { event.preventDefault(); void ask(); }
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'j') { event.preventDefault(); askFromShortcut(); }
       if (event.altKey && event.key === 'ArrowLeft') { event.preventDefault(); back(); }
       if (event.key === 'Escape' && questionMode && !showResearch && !event.defaultPrevented) { event.preventDefault(); setQuestionMode(false); }
       if (event.key === 'Escape' && showResearch && !event.defaultPrevented) closeRecords();

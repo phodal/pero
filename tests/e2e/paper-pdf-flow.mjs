@@ -131,20 +131,40 @@ export async function exercisePdf({ frame, page, app, out, fixture, profile }) {
   await page.mouse.down(); await page.mouse.move(box.x + s.x2 * box.width, box.y + s.y * box.height, { steps: 20 }); await page.mouse.up();
   await expect(viewer.getByRole('button', { name: 'Highlight', exact: true })).toBeVisible();
   await first.locator('img,canvas').first().evaluate(element => element.dataset.readingIdentity = 'retained');
-  const zoom = await nav.getByRole('button', { name: 'Fit page', exact: true }).innerText();
-  await nav.getByRole('button', { name: 'Ask AI', exact: true }).click();
-  await expect.poll(async () => (await chatState(page)).appChatOpen).toBe(true);
+  // Selection mounts its toolbar above the viewport. Fit page observes that
+  // resize asynchronously; capture the new painted and saved fit, not the
+  // previous label while the selection toolbar is already visible.
+  const sizes = document.pages.map(({ width, height }) => ({ width, height }));
+  let selectedView;
+  await expect.poll(async () => {
+    selectedView = await storedView();
+    const bounds = await viewer.locator('.pa-pdf-viewport').evaluate((element, pages) => {
+      const style = getComputedStyle(element);
+      const contentWidth = element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const contentHeight = element.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      const expected = Math.min(contentWidth / Math.max(...pages.map(page => page.width)),
+        contentHeight / Math.max(...pages.map(page => page.height)));
+      const painted = element.querySelector('[data-page-number="1"]').getBoundingClientRect().width / pages[0].width;
+      return { expected, painted };
+    }, sizes);
+    return selectedView?.selection && Math.abs(selectedView.zoom - bounds.expected) < 0.002
+      && Math.abs(selectedView.zoom - bounds.painted) < 0.002;
+  }, { message: 'Selection toolbar resize has settled into the same painted and persisted PDF fit' }).toBe(true);
+  const zoom = `${Math.round(selectedView.zoom * 100)}%`;
+  await expect(nav.getByRole('button', { name: 'Fit page', exact: true })).toHaveText(zoom);
+  await askPaperChat(frame, page, nav.getByRole('button', { name: 'Ask AI', exact: true }));
   await expect(first.locator('img,canvas').first()).toHaveAttribute('data-reading-identity', 'retained');
   await expect(frame.locator('.pa-workspace')).toHaveAttribute('data-question', 'true');
   await expect(frame.locator('.pa-reading-bar')).toBeVisible();
   await expect(nav.getByRole('button', { name: 'Zoom in', exact: true })).toBeVisible();
-  await expect.poll(async () => `${Math.round((await storedView()).zoom * 100)}%`).toBe(zoom);
+  await expect.poll(async () => (await storedView()).zoom).toBe(selectedView.zoom);
   await closePaperChat(page, frame);
   await expect(first.locator('img,canvas').first()).toHaveAttribute('data-reading-identity', 'retained');
   await expect(nav.getByRole('button', { name: 'Fit page', exact: true })).toHaveText(zoom);
   await expect(viewer.getByRole('button', { name: 'Highlight', exact: true })).toBeVisible();
-  await expect.poll(async () => (await storedView())?.selection ?? null).not.toBeNull();
-  const selectedRange = (await storedView()).selection;
+  await expect.poll(async () => (await storedView()).zoom).toBe(selectedView.zoom);
+  const selectedRange = selectedView.selection;
+  await expect.poll(async () => (await storedView())?.selection).toEqual(selectedRange);
   await nav.getByRole('button', { name: 'Zoom in', exact: true }).click();
   const retainedZoom = await nav.getByRole('button', { name: 'Fit page', exact: true }).innerText();
   const viewport = viewer.locator('.pa-pdf-viewport');

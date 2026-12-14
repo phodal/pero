@@ -24,9 +24,18 @@ function* invoke(name, args, pointer = '', text) {
 }
 const write = function* (name, document, text) { return yield* invoke(mcp('app_write'), { app: 'paper-agent', tool: name, document }, '/result', text); };
 
-function* plan(scene, digest, options) {
+function* plan(scene, digest, options, advertised) {
   if (scene === 'clone') {
     assert(options.cloneRequest, 'A source-observed fixture request is required');
+    // Paper scopes defer native tools until the model explicitly discovers
+    // them. Discovery activates a declaration, never an approval or Git effect.
+    if (!advertised.includes('clone_repository')) {
+      const discovery = yield tool('tool_search', { query: 'select:clone_repository' });
+      const entries = JSON.parse(discovery).tools;
+      assert.equal(entries?.length, 1, 'Expected one exact clone tool discovery receipt');
+      assert(entries.some(entry => entry.name === 'clone_repository' && entry.activated && entry.schema_in_declaration),
+        'Expected clone_repository activated for the next model request');
+    }
     yield tool('clone_repository', options.cloneRequest, 'Scripted fixture proposal; inspect the Host approval and actual tool result.');
     return 'Scripted fixture finished. Inspect the actual clone_repository tool result; this is not real-model or public-network evidence.';
   }
@@ -69,25 +78,27 @@ function* plan(scene, digest, options) {
 }
 
 export async function startFixtureProvider(scene, digest, options = {}) {
-  let iterator = plan(scene, digest, options), finished = false;
+  let iterator;
   const calls = [], errors = [];
   let requests = 0;
   const server = createServer(async (request, response) => {
+    let advertised = [];
     try {
-      assert.equal(request.headers.authorization, 'Bearer local-research-fixture');
+      assert(request.headers.authorization === 'Bearer local-research-fixture', 'Unexpected fixture bearer');
       assert.equal(request.url, '/v1/chat/completions');
       let body = ''; for await (const part of request) body += part;
       const value = JSON.parse(body); requests++;
       // Audit must work without a synthetic assistant-imposed output/request cap.
       assert.equal(value.max_tokens, undefined);
       const last = value.messages.filter(message => message.role === 'tool').at(-1)?.content;
-      if (finished) { iterator = plan(scene, digest, options); finished = false; }
+      advertised = (value.tools ?? []).map(item => item.function.name);
+      iterator ??= plan(scene, digest, options, advertised);
       const step = iterator.next(last);
       let delta, reason;
-      if (step.done || step.value.answer) { finished = step.done; delta = { content: step.done ? step.value : step.value.answer }; reason = 'stop'; }
+      if (step.done || step.value.answer) { if (step.done) iterator = undefined; delta = { content: step.done ? step.value : step.value.answer }; reason = 'stop'; }
       else {
         const call = step.value;
-        assert(value.tools.some(item => item.function.name === call.name), `Tool not advertised: ${call.name}`);
+        assert(advertised.includes(call.name), `Tool not advertised: ${call.name}`);
         calls.push({ name: call.name, arguments: call.args });
         if (call.args.document?.draftId || call.args.document?.operation === 'status') await pause(50);
         delta = { ...(call.text ? { content: call.text } : {}), tool_calls: [{ index: 0, id: `fixture-${requests}`, type: 'function', function: { name: call.name, arguments: JSON.stringify(call.args) } }] };
@@ -95,7 +106,10 @@ export async function startFixtureProvider(scene, digest, options = {}) {
       }
       response.writeHead(200, { 'Content-Type': 'text/event-stream' });
       response.end(`data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason: reason }] })}\n\ndata: [DONE]\n\n`);
-    } catch (error) { errors.push(error.message); response.writeHead(500).end('Synthetic fixture assertion failed'); }
+    } catch (error) {
+      errors.push(`proposal request ${requests}, advertised tools [${advertised.join(', ')}]: ${error.message}`);
+      response.writeHead(500).end('Synthetic fixture assertion failed');
+    }
   });
   await new Promise(done => server.listen(0, '127.0.0.1', done));
   return { endpoint: `http://127.0.0.1:${server.address().port}/v1`, calls, errors,

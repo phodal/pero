@@ -23,6 +23,9 @@ try {
   await page.route('**/*', async route => {
     const request = route.request(), url = new URL(request.url()), path = url.pathname;
     requests.push({ path, method: request.method() });
+    if (url.origin === 'https://example.invalid' && path === '/b') return route.fulfill({
+      contentType: 'text/html', body: '<!doctype html><p>Fixed original article fixture.</p>',
+    });
     let value;
     if (path === '/host/sdk') value = { name: 'paper-agent', permissions: { api: ['/api'], events: ['chat:closed'], host: [] } };
     else if (path === '/api/library') value = { papers, intents: [], reports: [] };
@@ -102,6 +105,17 @@ try {
   expect(context.snapshot.state.contentDigest).toBe(papers[1].contentDigest);
   expect(await page.locator('html').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
   await page.screenshot({ path: resolve(out, 'switched-paper-dark-narrow.png') });
+  await expect.poll(async () => (await semantic('paper-research-request')).ok).toBe(false);
+  // Change only the active reader representation, not the App screen, paper,
+  // or question mode. The global keyboard shortcut must use the updated source.
+  const source = page.getByRole('radio', { name: '原文', exact: true });
+  await source.click();
+  await expect.poll(async () => (await semantic('paper-agent')).value?.objects[0]?.state.readingLocation)
+    .toEqual({ representation: 'original', paperId: papers[1].id });
+  await source.press('ControlOrMeta+j');
+  await expect.poll(() => page.evaluate(() => window.researchChatFixture.snapshots.length)).toBe(3);
+  expect((await latestContext()).snapshot.state.readingLocation)
+    .toEqual({ representation: 'original', paperId: papers[1].id });
   expect(requests.every(request => request.method === 'GET')).toBe(true);
   expect(errors).toEqual([]);
   console.log('PASS: paper title, refreshed source, paper switch, unsent draft, dark/narrow and keyboard handoff');

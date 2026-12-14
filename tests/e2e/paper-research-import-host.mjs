@@ -201,6 +201,7 @@ def fetch(url, **options):
     const choose = async index => {
       await expect.poll(async () => {
         const current = await chat();
+        if (provider.errors.length) throw Error(`Clone fixture: ${provider.errors.join('; ')}`);
         if (current?.error) throw Error(current.error);
         return Boolean(current?.permission);
       }, { timeout: 20000 }).toBe(true);
@@ -310,6 +311,7 @@ def fetch(url, **options):
     await page.screenshot({ path: resolve(out, 'failure.png') }).catch(() => {});
     await writeFile(resolve(out, 'failure-state.json'), await page.evaluate(() => window.peroDiagnostics?.snapshot() ?? '{}').catch(() => '{}'));
     await writeFile(resolve(out, 'failure-app.json'), JSON.stringify({ consoleErrors, errors, researchResponses,
+      cloneFixture: provider && { requests: provider.requests(), calls: provider.calls.map(call => call.name), errors: provider.errors },
       text: await page.frameLocator('iframe[title="paper-agent"]').locator('body').innerText({ timeout: 1000 }).catch(() => 'App unavailable') }, null, 2));
   }
   throw error;

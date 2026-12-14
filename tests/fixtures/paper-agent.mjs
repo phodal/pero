@@ -151,7 +151,9 @@ readline.createInterface({ input: process.stdin }).on('line', async line => {
         const trimmed = block.trimStart();
         const split = trimmed.indexOf('\n\n');
         return JSON.parse(trimmed.startsWith('{') || split < 0 ? trimmed : trimmed.slice(split + 2));
-      }).find(value => value.schema === 'pero.app-object.v1' && value.objectId === 'paper-agent');
+      }).find(value => value.schema === 'pero.app-object.v1' && value.scope?.app === 'paper-agent' &&
+        ((value.objectId === 'paper-agent' && value.kind === 'research-library') ||
+          (value.objectId === 'paper-research-request' && value.kind === 'research-request')));
       if (snapshot) {
         await rpc('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'synthetic-paper-fixture', version: '3' } }, controller.signal);
         const declarations = await callTool('app_describe', {}, '/apps', controller.signal);
