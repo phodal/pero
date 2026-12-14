@@ -99,8 +99,14 @@ try {
   await preview().getByLabel('Unit for value', { exact: true }).press('Tab');
   await expect(preview().getByLabel('Unit for value', { exact: true })).toHaveValue('V');
   await preview().getByRole('tab', { name: 'Checks', exact: true }).click();
-  await expect(preview().locator('dt').filter({ hasText: /^Duplicate rows$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('1');
-  await expect(preview().locator('dt').filter({ hasText: /^Empty strings$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('1');
+  for (const [metric, action] of [
+    [/^Duplicate rows$/, 'Show duplicate rows'],
+    [/^Empty strings$/, 'Show empty rows'],
+  ]) {
+    const value = preview().locator('dt').filter({ hasText: metric }).locator('xpath=following-sibling::dd[1]');
+    await expect(value).toHaveText(`1 ${action}`);
+    await expect(value.getByRole('button', { name: action, exact: true })).toBeEnabled();
+  }
   await preview().getByRole('tab', { name: 'Table', exact: true }).click();
   await choose(preview(), 'Filter field', 'value');
   await choose(preview(), 'Condition', 'gte', 'At least');

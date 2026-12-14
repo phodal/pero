@@ -63,24 +63,45 @@ async function settled(id) {
 // per-check report. Neither a summary badge nor only successful trials suffices.
 async function assertFinalReport(experiment) {
   const scenarios = experiment.scenarios.filter(item => item.role === 'verification');
-  const verification = frame.locator('section').filter({ has: frame.getByRole('heading', { name: 'Verification', exact: true }) });
+  const verification = frame.locator('section.verification-panel').filter({
+    has: frame.getByRole('heading', { name: 'Final verification', exact: true }),
+  });
   await expect(frame.getByText('Final cases', { exact: true }).locator('xpath=following-sibling::dd[1]')).toHaveText(String(scenarios.length));
-  await expect(verification.locator('.verdict-header > span')).toContainText(new RegExp(`\\b${scenarios.length}(?: frozen)? scenarios$`));
-  const details = verification.locator('details').filter({ has: frame.getByText('Final report checks', { exact: true }) });
-  if (!(await details.evaluate(element => element.open))) await details.locator('summary').click();
-  const table = details.getByRole('table');
-  await expect(table).toBeVisible();
-  const rows = table.locator(':scope > tbody > tr');
-  await expect(rows).toHaveCount(experiment.report.checks.length);
-  expect(experiment.report.candidateId).toBe(experiment.lockedCandidateId);
-  for (const scenario of scenarios) expect(experiment.report.checks.some(check => check.name === scenario.label || check.name.startsWith(`${scenario.label} / `))).toBe(true);
-  for (const [index, check] of experiment.report.checks.entries()) {
-    await expect(rows.nth(index).locator('td')).toHaveCount(5);
-    await expect(rows.nth(index).locator('td').nth(0)).toHaveText(check.name);
-    await expect(rows.nth(index).locator('td').nth(1)).toHaveText(check.verdict);
-    await expect(rows.nth(index).locator('td').nth(4)).toHaveText(check.message);
+  await expect(verification.locator('.verdict-header > span')).toContainText(new RegExp(`\\b${scenarios.length} scenarios$`));
+  const coverage = verification.getByRole('table', { name: 'Final scenario coverage', exact: true });
+  await expect(coverage.locator('tbody > tr')).toHaveCount(scenarios.length);
+  for (const scenario of scenarios) {
+    await expect(coverage.getByRole('cell', { name: scenario.label, exact: true })).toBeVisible();
+    expect(experiment.report.checks.some(check => check.name === scenario.label || check.name.startsWith(`${scenario.label} / `))).toBe(true);
   }
-  return verification;
+
+  await verification.getByRole('button', { name: 'Final report checks', exact: true }).click();
+  const dialog = frame.getByRole('dialog', { name: 'Final report checks', exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('tbody > tr')).toHaveCount(experiment.report.checks.length);
+  expect(experiment.report.candidateId).toBe(experiment.lockedCandidateId);
+  for (const group of [...scenarios.map(scenario => scenario.label), 'Other checks']) {
+    const rows = dialog.getByRole('table', { name: `${group} verification checks`, exact: true }).locator('tbody > tr');
+    const checks = experiment.report.checks.flatMap(check => {
+      const label = scenarios.find(scenario => check.name === scenario.label || check.name.startsWith(`${scenario.label} / `))?.label;
+      if ((label ?? 'Other checks') !== group) return [];
+      return [{ ...check, name: !label ? check.name : check.name === label ? 'Scenario evidence' : check.name.slice(label.length + 3) }];
+    });
+    if (!checks.length) continue;
+    await expect(rows).toHaveCount(checks.length);
+    for (const [index, check] of checks.entries()) {
+      const cells = rows.nth(index).getByRole('cell');
+      await expect(cells).toHaveCount(5);
+      await expect(cells.nth(0)).toHaveText(check.name);
+      await expect(cells.nth(1)).toHaveText(check.verdict);
+      await expect(cells.nth(4)).toHaveText(check.message);
+    }
+  }
+  const cells = await dialog.locator('tbody > tr').evaluateAll(rows =>
+    rows.map(row => Array.from(row.querySelectorAll('td'), cell => cell.textContent)));
+  await dialog.getByRole('button', { name: 'Close final report', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  return cells;
 }
 async function closeDesktop() {
   if (!app) return;
@@ -251,24 +272,27 @@ try {
     const finalTrials = verified.trials.filter(item => item.phase === 'verification');
     expect(finalTrials.map(item => item.scenarioId).sort()).toEqual(finalScenarios.map(item => item.id).sort());
     expect(finalTrials.every(item => item.candidateId === verified.lockedCandidateId)).toBe(true);
-    const verification = await assertFinalReport(verified);
+    const finalCheckCells = await assertFinalReport(verified);
     const lockedCandidate = verified.candidates.find(item => item.id === verified.lockedCandidateId);
-    const lockedRow = frame.getByRole('button', { name: `Select ${lockedCandidate.label}`, exact: true });
-    await expect(lockedRow).toContainText(`${lockedCandidate.label} (locked)`);
-    const finalCheckRows = () => verification.locator('table tbody tr').evaluateAll(rows =>
-      rows.map(row => Array.from(row.querySelectorAll('td'), cell => cell.textContent)));
-    const finalCheckCells = await finalCheckRows();
+    const candidates = frame.getByRole('table', { name: 'Candidates', exact: true });
+    const lockedRow = candidates.getByRole('row').filter({
+      has: frame.getByRole('cell', { name: `${lockedCandidate.label} (locked)`, exact: true }),
+    });
+    await expect(lockedRow).toBeVisible();
     const otherCandidate = verified.candidates.find(item => item.id !== verified.lockedCandidateId);
     if (otherCandidate) {
-      const otherRow = frame.getByRole('button', { name: `Select ${otherCandidate.label}`, exact: true });
-      await otherRow.click();
-      await expect(otherRow).toHaveAttribute('aria-pressed', 'true');
-      await expect(lockedRow).toContainText(`${lockedCandidate.label} (locked)`);
-      await expect.poll(finalCheckRows).toEqual(finalCheckCells);
+      const other = candidates.getByRole('row').filter({
+        has: frame.getByRole('cell', { name: otherCandidate.label, exact: true }),
+      }).getByRole('radio');
+      await other.click();
+      await expect(other).toBeChecked();
+      await expect(lockedRow).toBeVisible();
+      expect(await assertFinalReport(verified)).toEqual(finalCheckCells);
       expect((await read(experimentPath(frozen.id))).report).toEqual(verified.report);
-      await lockedRow.click();
-      await expect(lockedRow).toHaveAttribute('aria-pressed', 'true');
-      await expect.poll(finalCheckRows).toEqual(finalCheckCells);
+      const locked = lockedRow.getByRole('radio');
+      await locked.click();
+      await expect(locked).toBeChecked();
+      expect(await assertFinalReport(verified)).toEqual(finalCheckCells);
     }
     const reevaluated = await action('Re-evaluate evidence', `${experimentPath(frozen.id)}/reevaluate`);
     expect(reevaluated.trials).toEqual(verified.trials);
@@ -291,10 +315,11 @@ try {
       await expect(frame.getByRole('img').first()).toBeVisible();
     }
     await chooseSelect(frame, 'Response scenario', searchScenarios[0].id);
-    const signals = frame.getByRole('group', { name: 'Response signal' }).getByRole('button');
+    const signals = frame.getByRole('tablist', { name: 'Response signal', exact: true }).getByRole('tab');
+    expect(await signals.count()).toBeGreaterThan(0);
     for (let index = 0; index < await signals.count(); index++) {
       await signals.nth(index).click();
-      await expect(signals.nth(index)).toHaveAttribute('aria-pressed', 'true');
+      await expect(signals.nth(index)).toHaveAttribute('aria-selected', 'true');
       await expect(frame.getByRole('img').first()).toBeVisible();
     }
     await signals.first().click();
@@ -302,7 +327,7 @@ try {
     await responseHeading.evaluate(element => element.scrollIntoView({ block: 'start' }));
     await expect(responseHeading).toBeInViewport();
     await page.screenshot({ path: resolve(out, `${template.id}-response.png`) });
-    const verdictHeading = frame.getByRole('heading', { name: 'Verification', exact: true });
+    const verdictHeading = frame.getByRole('heading', { name: 'Final verification', exact: true });
     await verdictHeading.evaluate(element => element.scrollIntoView({ block: 'start' }));
     await expect(verdictHeading).toBeInViewport();
     await page.screenshot({ path: resolve(out, `${template.id}-verified.png`) });
@@ -329,7 +354,7 @@ try {
   await chooseSelect(frame, 'Template', first.templateId);
   // 15 candidates × 5 search cases + 2 final cases = 77 attempts / 38,577 sample-points,
   // within the real 40,000-point frozen plan limit at 0.01 s resolution.
-  await frame.getByLabel('Observation window', { exact: true }).fill('5');
+  await frame.getByLabel('Observation window (s)', { exact: true }).fill('5');
   await frame.getByLabel('Samples', { exact: true }).fill('501');
   await frame.getByLabel('Candidate budget', { exact: true }).fill('15');
   const cancelTarget = await action('Freeze specification', '/api/experiments');
