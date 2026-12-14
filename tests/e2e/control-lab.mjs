@@ -72,7 +72,7 @@ async function assertFinalReport(experiment) {
   const coverage = verification.getByRole('table', { name: 'Final scenario coverage', exact: true });
   await expect(coverage.locator('tbody > tr')).toHaveCount(scenarios.length);
   for (const scenario of scenarios) {
-    await expect(coverage.getByRole('cell', { name: scenario.label, exact: true })).toBeVisible();
+    await expect(coverage.getByRole('rowheader', { name: scenario.label, exact: true })).toBeVisible();
     expect(experiment.report.checks.some(check => check.name === scenario.label || check.name.startsWith(`${scenario.label} / `))).toBe(true);
   }
 
@@ -91,15 +91,15 @@ async function assertFinalReport(experiment) {
     if (!checks.length) continue;
     await expect(rows).toHaveCount(checks.length);
     for (const [index, check] of checks.entries()) {
-      const cells = rows.nth(index).getByRole('cell');
-      await expect(cells).toHaveCount(5);
-      await expect(cells.nth(0)).toHaveText(check.name);
-      await expect(cells.nth(1)).toHaveText(check.verdict);
-      await expect(cells.nth(4)).toHaveText(check.message);
+      const row = rows.nth(index), cells = row.getByRole('cell');
+      await expect(row.getByRole('rowheader')).toHaveText(check.name);
+      await expect(cells).toHaveCount(4);
+      await expect(cells.nth(0)).toHaveText(check.verdict);
+      await expect(cells.nth(3)).toHaveText(check.message);
     }
   }
   const cells = await dialog.locator('tbody > tr').evaluateAll(rows =>
-    rows.map(row => Array.from(row.querySelectorAll('td'), cell => cell.textContent)));
+    rows.map(row => Array.from(row.querySelectorAll('th, td'), cell => cell.textContent)));
   await dialog.getByRole('button', { name: 'Close final report', exact: true }).click();
   await expect(dialog).toBeHidden();
   return cells;
@@ -162,12 +162,17 @@ async function exportEvidence(id) {
   return document;
 }
 async function selectExperiment(id) {
-  const history = frame.locator('aside details.experiment-history');
-  if (await history.getAttribute('open') === null) await history.locator('summary').click();
-  const button = history.getByTitle(id, { exact: true });
-  await button.focus();
-  await button.press('Enter');
-  await expect(button).toHaveAttribute('aria-current', 'true');
+  const trigger = frame.getByRole('button', { name: 'Open experiment', exact: true });
+  const values = JSON.parse(await trigger.getAttribute('data-values'));
+  const index = values.indexOf(id);
+  expect(index).toBeGreaterThanOrEqual(0);
+  await trigger.press('ArrowDown');
+  const list = frame.getByRole('listbox', { name: 'Open experiment', exact: true });
+  await list.press('Home');
+  for (let i = 0; i < index; i++) await list.press('ArrowDown');
+  await expect(list.getByRole('option').nth(index)).toHaveAttribute('data-keyboard-active', 'true');
+  await list.press('Enter');
+  await expect(trigger).toHaveAttribute('data-value', id);
   await expect(frame.getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
 }
 try {
@@ -277,13 +282,13 @@ try {
     const lockedCandidate = verified.candidates.find(item => item.id === verified.lockedCandidateId);
     const candidates = frame.getByRole('table', { name: 'Candidates', exact: true });
     const lockedRow = candidates.getByRole('row').filter({
-      has: frame.getByRole('cell', { name: `${lockedCandidate.label} (locked)`, exact: true }),
+      has: frame.getByRole('rowheader', { name: `${lockedCandidate.label} (locked)`, exact: true }),
     });
     await expect(lockedRow).toBeVisible();
     const otherCandidate = verified.candidates.find(item => item.id !== verified.lockedCandidateId);
     if (otherCandidate) {
       const other = candidates.getByRole('row').filter({
-        has: frame.getByRole('cell', { name: otherCandidate.label, exact: true }),
+        has: frame.getByRole('rowheader', { name: otherCandidate.label, exact: true }),
       }).getByRole('radio');
       await other.click();
       await expect(other).toBeChecked();
