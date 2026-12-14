@@ -47,7 +47,7 @@ for (const mode of ['saved', 'fit-page', 'focus', 'focus-before-layout']) {
       const persisted = JSON.parse(components.storage.get('pero.paper.pdf-view:pdf:digest'));
       assert.equal(persisted.zoomMode, mode === 'fit-page' ? 'fit-page' : undefined);
       assert.equal(jumps.length, 1); assert.equal(jumps[0].pageNumber, 1);
-      assert.equal(JSON.stringify(jumps[0].pageCoordinates), JSON.stringify(initial.position));
+      assert.equal(JSON.stringify(jumps[0].pageCoordinates), JSON.stringify(mode === 'fit-page' ? undefined : initial.position));
       assert.deepEqual(selections.map(value => JSON.stringify(value)), mode === 'fit-page' ? [] : [JSON.stringify(initial.selection)]);
     } else {
       assert.deepEqual(zooms, [], 'explicit focus must not inherit saved zoom');
@@ -56,7 +56,7 @@ for (const mode of ['saved', 'fit-page', 'focus', 'focus-before-layout']) {
       assert.equal(JSON.stringify(jumps[0].pageCoordinates), JSON.stringify({ x: 20, y: 60 }));
     }
     for (const callback of listeners) callback({ documentId: 'pdf' });
-    assert.equal(jumps.length, 1, 'repeated layout events must not restore twice');
+    assert.equal(jumps.length, 1, 'initial restoration must not run twice');
     host.unmount(); viewer.unmount();
   });
 }

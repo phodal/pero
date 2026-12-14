@@ -168,6 +168,31 @@ function PdfPages({ document, documentId, annotations, api, focus, t, onSaved, o
   const [pageText, setPageText] = useState(false);
   const layoutReady = useRef(false);
   const appliedFocus = useRef<PdfFocus | null>(null);
+  const fitPageAnchor = useRef<number | null>(null);
+  const viewerElement = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!active || !zoom || !scroll || !scrollCapability || !viewerElement.current) return;
+    let scroller: Element | null = null;
+    const resize = new ResizeObserver(() => {
+      const pageNumber = fitPageAnchor.current;
+      // Scroll only after the fitted pages have actually resized. Before
+      // this, the browser can clamp a page jump to the old scroll range.
+      if (pageNumber !== null && scroller?.clientHeight && zoom.getState().zoomLevel === ZoomMode.FitPage
+        && scroll.getMetrics().currentPage !== pageNumber) {
+        scroll.scrollToPage({ pageNumber, behavior: 'auto' });
+      }
+    });
+    const observePages = () => {
+      const next = viewerElement.current?.querySelector('.pa-pdf-scroller') ?? null;
+      if (next === scroller) return;
+      resize.disconnect();
+      scroller = next;
+      if (scroller) resize.observe(scroller);
+    };
+    const stop = scrollCapability.onLayoutReady(event => { if (event.documentId === documentId) observePages(); });
+    observePages();
+    return () => { stop(); resize.disconnect(); };
+  }, [active, zoom, scroll, scrollCapability, documentId]);
   const [matrixAnnotation, setMatrixAnnotation] = useState(''), [column, setColumn] = useState(t('pdfEvidenceColumn'));
   const [verificationAnnotation, setVerificationAnnotation] = useState('');
   const [fisherAnnotation, setFisherAnnotation] = useState('');
@@ -251,7 +276,9 @@ function PdfPages({ document, documentId, annotations, api, focus, t, onSaved, o
       // keep those fixed, but let saved Fit page adapt to the new viewport.
       if (initial && !focusNow.current && initial.zoomMode !== 'fit-page') zoom.requestZoom(initial.zoom);
       if (!initial || focusNow.current) { stateReady.current = true; persist(); return; }
-      scroll.scrollToPage({ pageNumber: initial.page, pageCoordinates: initial.position, alignX: 0, alignY: 0, behavior: 'auto' });
+      if (initial.zoomMode === 'fit-page') fitPageAnchor.current = initial.page;
+      scroll.scrollToPage({ pageNumber: initial.page, behavior: 'auto',
+        ...(initial.zoomMode !== 'fit-page' ? { pageCoordinates: initial.position, alignX: 0, alignY: 0 } : {}) });
       // A freshly opened viewer already has no selection. Avoid waiting for
       // the plugin's clear-selection task before enabling position writes.
       if (!initial.selection) { stateReady.current = true; persist(); return; }
@@ -311,6 +338,7 @@ function PdfPages({ document, documentId, annotations, api, focus, t, onSaved, o
       const { clientWidth, clientHeight } = viewport.getMetrics();
       if (appliedFocus.current === focus || !layoutReady.current || !clientWidth || !clientHeight || viewport.isGated() || !scroll.getMetrics().pageVisibilityMetrics.length) return;
       appliedFocus.current = focus;
+      fitPageAnchor.current = focus.page;
       const rect = focus.rects?.[0], page = document.pages[focus.page - 1];
       scroll.scrollToPage({ pageNumber: focus.page, behavior: 'auto', ...(rect ? { pageCoordinates: { x: rect.x * page.width, y: rect.y * page.height }, alignY: 50 } : {}) });
       setTarget(focus.annotationId ?? '');
@@ -350,6 +378,7 @@ function PdfPages({ document, documentId, annotations, api, focus, t, onSaved, o
   function go(annotation: PdfAnnotation, retainFocus = false) {
     setLayoutSource(null);
     if (!retainFocus) chrome.onNavigate();
+    fitPageAnchor.current = annotation.page;
     const rect = annotation.rects[0], page = document.pages[annotation.page - 1];
     scroll?.scrollToPage({ pageNumber: annotation.page, behavior: 'auto', ...(rect ? { pageCoordinates: { x: rect.x * page.width, y: rect.y * page.height }, alignY: 50 } : {}) });
     setTarget(annotation.id);
@@ -358,6 +387,7 @@ function PdfPages({ document, documentId, annotations, api, focus, t, onSaved, o
     const page = document.pages[source.page - 1], rect = source.rects?.[0];
     if (source.documentId !== document.id || source.fileDigest !== document.fileDigest || !page || !rect) return;
     chrome.onNavigate();
+    fitPageAnchor.current = source.page;
     scroll?.scrollToPage({ pageNumber: source.page, behavior: 'auto', pageCoordinates: { x: rect.x * page.width, y: rect.y * page.height }, alignY: 50 });
     setTarget('');
     setLayoutSource(source);
@@ -386,13 +416,14 @@ function PdfPages({ document, documentId, annotations, api, focus, t, onSaved, o
   const jump = (pageNumber: number) => {
     if (!scroll || pageNumber < 1 || pageNumber > document.pages.length) return;
     chrome.onNavigate();
+    fitPageAnchor.current = pageNumber;
     scroll.scrollToPage({ pageNumber, behavior: 'auto' });
   };
   const pager = <div className="pa-reader-pager" onPointerDownCapture={chrome.onNavigate} onClickCapture={chrome.onNavigate} onKeyDownCapture={chrome.onNavigate} onChangeCapture={chrome.onNavigate}>
       {chrome.back && <Button variant="ghost" aria-label={t('backToLibrary')} onClick={chrome.back}>‹</Button>}
-      <Button variant="ghost" aria-label={t('pdfPrevious')} disabled={!scroll || scrollState.currentPage <= 1} onClick={() => { chrome.onNavigate(); scroll?.scrollToPreviousPage('auto'); }}>‹</Button>
+      <Button variant="ghost" aria-label={t('pdfPrevious')} disabled={!scroll || scrollState.currentPage <= 1} onClick={() => { jump(scrollState.currentPage - 1); }}>‹</Button>
       <label className="pa-pdf-page-input"><span className="pa-sr-only">{t('pdfPage')}</span><Input aria-label={t('pdfPage')} type="number" min={1} max={document.pages.length} value={scrollState.currentPage || 1} onChange={event => jump(Number(event.target.value))}/><span>/ {document.pages.length}</span></label>
-      <Button variant="ghost" aria-label={t('pdfNext')} disabled={!scroll || scrollState.currentPage >= document.pages.length} onClick={() => { chrome.onNavigate(); scroll?.scrollToNextPage('auto'); }}>›</Button>
+      <Button variant="ghost" aria-label={t('pdfNext')} disabled={!scroll || scrollState.currentPage >= document.pages.length} onClick={() => { jump(scrollState.currentPage + 1); }}>›</Button>
       <Button className="pa-pdf-zoom-inline" variant="ghost" aria-label={t('pdfZoomOut')} onClick={() => zoom?.zoomOut()}>−</Button><Button className="pa-pdf-zoom-inline" variant="ghost" aria-label={t('pdfFitPage')} onClick={() => zoom?.requestZoom(ZoomMode.FitPage)}>{Math.round((zoomState.currentZoomLevel || 1) * 100)}%</Button><Button className="pa-pdf-zoom-inline" variant="ghost" aria-label={t('pdfZoomIn')} onClick={() => zoom?.zoomIn()}>+</Button>
       <Popover className="pa-pdf-zoom-menu" label={t('pdfZoom')} trigger={`${Math.round((zoomState.currentZoomLevel || 1) * 100)}%`} triggerVariant="ghost" contentClassName="pa-pdf-zoom-panel">{() => <><Button variant="ghost" aria-label={t('pdfZoomOut')} onClick={() => zoom?.zoomOut()}>−</Button><Button variant="ghost" onClick={() => zoom?.requestZoom(ZoomMode.FitPage)}>{t('pdfFitPage')}</Button><Button variant="ghost" aria-label={t('pdfZoomIn')} onClick={() => zoom?.zoomIn()}>+</Button></>}</Popover>
       {!readOnly && document.fileDigest === FISHER_PDF_SHA256 && <Button variant="ghost" disabled={busy} onClick={() => void selectFisher()}>{fisherT('select')}</Button>}
@@ -400,15 +431,20 @@ function PdfPages({ document, documentId, annotations, api, focus, t, onSaved, o
     </div>;
   return <PdfActions disabled={!!readOnly} documentId={document.id} annotationCount={annotations.length} readLabel={readLabel} t={t}
     onCapture={() => capture?.toggleMarqueeCapture()} onNotes={() => setNotes(value => !value)} onPageText={() => setPageText(value => !value)} onSave={() => chrome.onSave()} onText={onText}>
-    <section className="pa-pdf-viewer" aria-label={readOnly ? 'TeX preview' : t('pdfReader')} tabIndex={0}>
+    <section ref={viewerElement} className="pa-pdf-viewer" aria-label={readOnly ? 'TeX preview' : t('pdfReader')} tabIndex={0}>
     {chrome.toolbar ? createPortal(pager, chrome.toolbar) : <div className="pa-pdf-inline-toolbar">{pager}</div>}
     {captureState.isMarqueeCaptureActive && <div className="pa-pdf-context-action"><Button onClick={() => capture?.disableMarqueeCapture()}>{t('pdfCancelCapture')}</Button></div>}
     {active && hasSelection && !selecting && (!readOnly || onDiscuss) && <div className="pa-pdf-selection" role="toolbar" aria-label={t('pdfSelection')} onKeyDown={event => { if (event.key === 'Escape') discardSelection(); }}>{!readOnly && <Input aria-label={t('pdfNote')} placeholder={t('pdfNote')} maxLength={4000} value={note} onChange={event => setNote(event.target.value)}/>}<div className="pa-pdf-selection-actions">{!readOnly && <Button className="pa-pdf-selection-save" variant="ghost" disabled={busy} onClick={() => void selected('save')}>{t('pdfHighlight')}</Button>}{onDiscuss && <Button variant="ghost" disabled={busy} onClick={() => void selected('discuss')}>{t('discussSelection')}</Button>}<Button className="pa-pdf-selection-close" variant="ghost" onClick={() => discardSelection()}>{t('close')}</Button></div></div>}
     {error && <Feedback kind="error">{error}<Button variant="ghost" onClick={() => setError('')}>{t('dismiss')}</Button></Feedback>}
     {(busy || status) && <div role="status" className="pa-pdf-status">{busy ? t('pdfSaving') : status}</div>}
     <div className="pa-pdf-body" data-notes={notes}>
-      <Viewport documentId={documentId} className="pa-pdf-viewport" style={{ height: '100%', minHeight: 0, background: 'var(--pero-surface-muted)' }}>
-        <Scroller documentId={documentId} renderPage={({ width, height, pageIndex }) => <div className="pa-pdf-page" data-page-number={pageIndex + 1} data-selection-ready={!!selectionState?.documents[documentId]?.geometry[pageIndex]} style={{ width, height, position: 'relative', background: 'white' }} onClick={event => {
+      <Viewport documentId={documentId} className="pa-pdf-viewport"
+        onWheelCapture={() => { fitPageAnchor.current = null; }}
+        onPointerDownCapture={() => { fitPageAnchor.current = null; }}
+        onKeyDownCapture={event => {
+          if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) fitPageAnchor.current = null;
+        }} style={{ height: '100%', minHeight: 0, background: 'var(--pero-surface-muted)' }}>
+        <Scroller className="pa-pdf-scroller" documentId={documentId} renderPage={({ width, height, pageIndex }) => <div className="pa-pdf-page" data-page-number={pageIndex + 1} data-selection-ready={!!selectionState?.documents[documentId]?.geometry[pageIndex]} style={{ width, height, position: 'relative', background: 'white' }} onClick={event => {
           if (!chrome.onSourcePoint || !(event.metaKey || event.ctrlKey)) return;
           event.preventDefault(); const bounds = event.currentTarget.getBoundingClientRect();
           chrome.onSourcePoint(pageIndex + 1, (event.clientX - bounds.left) / bounds.width, (event.clientY - bounds.top) / bounds.height);
