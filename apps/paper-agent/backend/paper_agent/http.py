@@ -163,6 +163,9 @@ def handler(store, secret, literature=None, now=utc_now, pdf_files=None, thumbna
                     tex_file = re.fullmatch(r'/api/tex-previews/([a-f0-9]{64})/file', path)
                     if tex_file:
                         return self.binary(200, tex.file(tex_file[1]), 'application/pdf')
+                    tex_page = re.fullmatch(r'/api/tex-previews/([a-f0-9]{64})/pages/([1-9]\d{0,3})', path)
+                    if tex_page:
+                        return self.binary(200, pdf_files.render_page(tex.file(tex_page[1]), int(tex_page[2])), 'image/png')
                     tex_paper = re.fullmatch(r'/api/papers/([a-f0-9]{64})/tex', path)
                     if tex_paper:
                         return self.reply(200, tex.overview(tex_paper[1]))
@@ -225,6 +228,12 @@ def handler(store, secret, literature=None, now=utc_now, pdf_files=None, thumbna
                     pdf_match = re.fullmatch(r'/api/pdf/([a-f0-9]{64})/file', path)
                     if pdf_match:
                         return self.binary(200, store.pdf_bytes(store.pdf(pdf_match[1])), 'application/pdf')
+                    pdf_page = re.fullmatch(r'/api/pdf/([a-f0-9]{64})/pages/([1-9]\d{0,3})', path)
+                    if pdf_page:
+                        return self.binary(200, pdf_files.render_page(store.pdf_bytes(store.pdf(pdf_page[1])), int(pdf_page[2])), 'image/png')
+                    pdf_text = re.fullmatch(r'/api/pdf/([a-f0-9]{64})/pages/([1-9]\d{0,3})/text', path)
+                    if pdf_text:
+                        return self.reply(200, pdf_files.text_geometry(store.pdf_bytes(store.pdf(pdf_text[1])), int(pdf_text[2])))
                     image_match = re.fullmatch(r'/api/annotations/([a-f0-9]{64})/image', path)
                     if image_match:
                         return self.binary(200, store.annotation_image(image_match[1]), 'image/png')

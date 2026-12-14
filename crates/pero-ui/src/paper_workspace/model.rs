@@ -1,0 +1,57 @@
+//! Typed domain contracts for the native Paper workspace.
+use serde_json::Value;
+use std::collections::BTreeMap;
+
+mod shelf;
+pub(crate) use shelf::*;
+mod bundle;
+pub(crate) use bundle::*;
+mod download;
+pub(crate) use download::*;
+mod archive;
+pub(crate) use archive::*;
+mod location;
+pub(crate) use location::*;
+mod catalog;
+pub(crate) use catalog::*;
+mod reports;
+pub(crate) use reports::*;
+mod matrix;
+pub(crate) use matrix::*;
+mod numeric;
+pub(crate) use numeric::*;
+mod pdf;
+pub(crate) use pdf::*;
+mod tex;
+pub(crate) use tex::*;
+mod report_matrix;
+pub(crate) use report_matrix::*;
+mod report_evidence;
+pub(crate) use report_evidence::*;
+mod helpers;
+pub(crate) use helpers::*;
+mod html;
+pub(crate) use html::*;
+mod reading;
+pub(crate) use reading::*;
+mod search;
+pub(crate) use search::*;
+mod literature;
+pub(crate) use literature::*;
+mod discovery;
+pub(crate) use discovery::*;
+mod import;
+pub(crate) use import::*;
+mod comparison;
+pub(crate) use comparison::*;
+mod plans;
+pub(crate) use plans::*;
+mod plan_runs;
+pub(crate) use plan_runs::*;
+mod dates;
+pub(crate) use dates::*;
+mod plan_activity;
+use plan_activity::*;
+
+#[cfg(test)]
+mod tests;

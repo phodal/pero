@@ -47,7 +47,7 @@ jobs:
       - name: Prepare the fonts embedded by the Native shell
         run: node scripts/build/fonts.mjs
       - name: Compile Native entry point and shell wiring
-        run: node scripts/cargo.mjs +nightly-2026-10-28 check --locked -p pero-ui --features native --bin pero-native
+        run: node scripts/cargo.mjs +nightly-2026-10-28 check --locked -p pero-ui --features native-probe --bin pero-native
       - name: Test Native Canvas transport and private consent contracts
         run: node scripts/cargo.mjs +nightly-2026-10-28 test --locked -p pero-ui --features native --lib
 

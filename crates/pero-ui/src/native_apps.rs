@@ -1,6 +1,8 @@
 //! Native App transport. The stdio Host remains the catalog/backend authority.
 #[path = "native_notebook_projects.rs"]
 mod native_notebook_projects;
+#[path = "native_environment.rs"]
+mod native_environment;
 #[path = "native_app_canvas.rs"]
 mod canvas;
 #[path = "native_app_project_sources.rs"]
@@ -150,6 +152,102 @@ impl NativeApps {
         anyhow::ensure!(reply.ok, "{}", reply.error.unwrap_or_else(|| "Artifact delivery failed".into()));
         Ok(reply.value.unwrap_or(Value::Null))
     }
+    /// Calls one installed App API through the same scoped backend proxy as the WebView.
+    pub(crate) fn app_api(&self, name: &str, method: &str, path: &str, body: Vec<u8>) -> anyhow::Result<Vec<u8>> {
+        self.app_exchange(name, method, path, "application/json", body)
+    }
+
+    /// Posts one local PDF to Paper Agent. The body must already be a `%PDF-` file.
+    pub(crate) fn app_pdf_import(&self, name: &str, path: &str, body: Vec<u8>) -> anyhow::Result<Vec<u8>> {
+        anyhow::ensure!(
+            path.starts_with("/api/pdf/import?filename=")
+                && !path.contains('&')
+                && !path.contains('#')
+                && !path.contains("..")
+                && body.starts_with(b"%PDF-")
+                && (1..=16 * 1024 * 1024).contains(&body.len()),
+            "Invalid PDF import"
+        );
+        self.app_exchange(name, "POST", path, "application/pdf", body)
+    }
+
+    fn app_exchange(&self, name: &str, method: &str, path: &str, content_type: &str, body: Vec<u8>) -> anyhow::Result<Vec<u8>> {
+        anyhow::ensure!(
+            !name.is_empty()
+                && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+                && path.starts_with("/api/")
+                && !path.contains(".."),
+            "Invalid App API request"
+        );
+        let request = Request::builder()
+            .method(method)
+            .uri(format!("pero-app://{name}{path}"))
+            .header("Content-Type", content_type)
+            .header("Origin", format!("pero-app://{name}"))
+            .body(body)?;
+        let response = self.serve(name, request);
+        let status = response.status().as_u16();
+        let bytes = response.into_body();
+        if !(200..300).contains(&status) {
+            let message: String = String::from_utf8_lossy(&bytes).chars().take(500).collect();
+            let message = message.trim();
+            anyhow::bail!("{status} {}", if message.is_empty() { "App request failed" } else { message });
+        }
+        Ok(bytes)
+    }
+
+    pub(crate) fn research_assets(&self, name: &str, body: Vec<u8>) -> anyhow::Result<Vec<u8>> {
+        anyhow::ensure!(
+            !name.is_empty() && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-') && body.len() <= 64 * 1024,
+            "Invalid research asset request"
+        );
+        let request = Request::builder()
+            .method("POST")
+            .uri(format!("pero-app://{name}/host/research-assets"))
+            .header("Content-Type", "application/json")
+            .header("Origin", format!("pero-app://{name}"))
+            .body(body)?;
+        let response = self.serve(name, request);
+        let status = response.status().as_u16();
+        let bytes = response.into_body();
+        if !(200..300).contains(&status) {
+            let message: String = String::from_utf8_lossy(&bytes).chars().take(500).collect();
+            let message = message.trim();
+            anyhow::bail!("{status} {}", if message.is_empty() { "Research asset request failed" } else { message });
+        }
+        Ok(bytes)
+    }
+
+    pub(crate) fn automation(&self, name: &str, body: Vec<u8>) -> anyhow::Result<Vec<u8>> {
+        anyhow::ensure!(
+            !name.is_empty() && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-') && body.len() <= 64 * 1024,
+            "Invalid automation request"
+        );
+        let request = Request::builder()
+            .method("POST")
+            .uri(format!("pero-app://{name}/host/automation"))
+            .header("Content-Type", "application/json")
+            .header("Origin", format!("pero-app://{name}"))
+            .body(body)?;
+        let response = self.serve(name, request);
+        let status = response.status().as_u16();
+        let bytes = response.into_body();
+        if !(200..300).contains(&status) {
+            let message: String = String::from_utf8_lossy(&bytes).chars().take(500).collect();
+            let message = message.trim();
+            anyhow::bail!("{status} {}", if message.is_empty() { "Automation request failed" } else { message });
+        }
+        Ok(bytes)
+    }
+    /// Starts or opens a Paper Agent run through the same Host carrier as `/host/app-agent`.
+    #[cfg(feature = "native")]
+    pub(crate) fn app_agent(&self, name: &str, operation: Value) -> anyhow::Result<Value> {
+        anyhow::ensure!(
+            !name.is_empty() && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-'),
+            "Invalid App Agent request"
+        );
+        self.request("agentrun", json!({"name": name, "request": operation}))
+    }
     pub(super) fn request<T: DeserializeOwned>(&self, action: &str, fields: Value) -> anyhow::Result<T> {
         let id = format!("native-app-{}", self.next.fetch_add(1, Ordering::Relaxed));
         let mut command = fields;
@@ -194,6 +292,9 @@ impl NativeApps {
     }
     pub(super) fn publish(&self, event: HostEvent) {
         let _ = self.events.send_blocking(event);
+    }
+    pub(crate) fn publish_result(&self, event: HostEvent) -> Result<(), String> {
+        self.events.send_blocking(event).map_err(|error| error.to_string())
     }
     pub(super) fn shell_request(&self, data: Value) -> anyhow::Result<Value> {
         let id = format!("native-surface-{}", self.next.fetch_add(1, Ordering::Relaxed));
@@ -325,6 +426,18 @@ impl NativeApps {
     pub(super) fn docling_probe_origins(&self) -> Value {
         json!(self.docling_probe_origins.lock().unwrap().clone())
     }
+    pub(crate) fn docling_runtime(&self, body: &[u8]) -> anyhow::Result<Vec<u8>> {
+        let response = self.docling_response("POST", body, || true, || {})?;
+        let status = response.status();
+        let bytes = response.into_body();
+        if status.is_success() {
+            Ok(bytes)
+        } else {
+            let message = String::from_utf8_lossy(&bytes).trim().to_string();
+            Err(anyhow::anyhow!(if message.is_empty() { "Optional OCR setup unavailable".to_string() } else { message }))
+        }
+    }
+
     fn docling_response(&self, method: &str, body: &[u8], is_live: impl Fn() -> bool, cancel_queued: impl Fn()) -> anyhow::Result<Response<Vec<u8>>> {
         if method != "POST" { return Ok(Response::builder().status(405).body(b"Method refused".to_vec())?); }
         if body.len() > 4096 { return Ok(Response::builder().status(413).body(b"Request too large".to_vec())?); }

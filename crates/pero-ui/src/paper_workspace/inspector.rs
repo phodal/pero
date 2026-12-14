@@ -1,0 +1,440 @@
+//! Library inspector abstract. The list row has no saved text, so the panel
+//! loads the paper when a preview says text was saved.
+use super::super::abstract_text::{abstract_preview, abstract_source};
+use super::super::model::{paper_api_path, parse_paper, parse_pdf, pdf_path, shown_authors, CompareDraft, PdfNote};
+use super::super::paper_ask::{ask_needs_source, ask_uses_pdf, paper_question};
+use super::super::paper_notes::{note_line, recent_notes};
+use super::super::related::{related_work, workspace_study_count, RelatedKind};
+use super::PaperWorkspace;
+use gpui::{prelude::*, *};
+use gpui_kit::component::input::Input;
+use gpui_kit::component::Disableable;
+use pero_theme::{ActionKind, Chrome, SPACE_8, TYPE_BODY, TYPE_HEADING, action_button, empty_state, feedback, feedback_actions, list_row, list_surface};
+
+pub(super) struct PaperNotes {
+    id: String,
+    generation: u64,
+    notes: Option<Vec<PdfNote>>,
+    missing: bool,
+    error: Option<String>,
+    busy: bool,
+}
+
+pub(super) struct PaperAbstract {
+    id: String,
+    digest: String,
+    generation: u64,
+    text: Option<String>,
+    error: Option<String>,
+    busy: bool,
+    expanded: bool,
+}
+
+impl PaperWorkspace {
+    pub(super) fn inspector_authors(&self, paper_id: &str, authors: &[String], cx: &mut Context<Self>) -> AnyElement {
+        let expanded = self.author_paper.as_deref() == Some(paper_id);
+        let line = shown_authors(authors, expanded);
+        if line.is_empty() {
+            return div().into_any_element();
+        }
+        let chrome = Chrome::from_app(cx);
+        let id = paper_id.to_string();
+        let toggle = (authors.len() > 2).then(|| {
+            action_button("paper-inspector-authors", self.t(if expanded { "paper.authors.fewer" } else { "paper.authors.more" }), ActionKind::Ghost, chrome, cx)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if this.author_paper.as_deref() == Some(id.as_str()) {
+                        this.author_paper = None;
+                    } else {
+                        this.author_paper = Some(id.clone());
+                    }
+                    cx.notify();
+                }))
+                .into_any_element()
+        });
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(div().whitespace_normal().text_size(chrome.text(TYPE_BODY)).text_color(chrome.palette.text_muted).child(line))
+            .when_some(toggle, |row, button| row.child(button))
+            .into_any_element()
+    }
+
+    pub(super) fn refresh_acquired_notes(&mut self, id: &str, cx: &mut Context<Self>) {
+        if self.notes.as_ref().is_some_and(|item| item.id == id && (item.missing || item.busy)) {
+            self.notes = None;
+            self.ensure_notes(cx);
+        }
+    }
+
+    pub(super) fn ensure_notes(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.preview.clone() else {
+            if self.notes.is_some() {
+                self.notes = None;
+                self.notes_generation += 1;
+            }
+            return;
+        };
+        if self.notes.as_ref().is_some_and(|item| item.id == id && (item.busy || item.notes.is_some() || item.error.is_some() || item.missing)) {
+            return;
+        }
+        let Some(path) = pdf_path(&id) else {
+            return;
+        };
+        self.notes_generation += 1;
+        let generation = self.notes_generation;
+        self.notes = Some(PaperNotes { id: id.clone(), generation, notes: None, missing: false, error: None, busy: true });
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx
+                .background_executor()
+                .spawn(async move {
+                    let bytes = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
+                    parse_pdf(&bytes)
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                let Some(item) = this.notes.as_mut() else {
+                    return;
+                };
+                if item.generation != generation {
+                    return;
+                }
+                match loaded {
+                    Ok(None) => {
+                        item.notes = Some(Vec::new());
+                        item.missing = true;
+                        item.error = None;
+                        item.busy = false;
+                    }
+                    Ok(Some(pdf)) => {
+                        item.notes = Some(recent_notes(&pdf.notes));
+                        item.missing = false;
+                        item.error = None;
+                        item.busy = false;
+                    }
+                    Err(error) => {
+                        item.error = Some(error);
+                        item.busy = false;
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn ensure_abstract(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.preview.clone() else {
+            if self.summary.is_some() {
+                self.summary = None;
+                self.summary_generation += 1;
+            }
+            return;
+        };
+        let Some(paper) = self.library.papers.iter().find(|paper| paper.id == id) else {
+            return;
+        };
+        if self.summary.as_ref().is_some_and(|item| item.id == paper.id && item.digest == paper.content_digest && (item.busy || item.text.is_some() || item.error.is_some())) {
+            return;
+        }
+        let digest = paper.content_digest.clone();
+        let title = paper.title.clone();
+        if let Some(content) = paper.content.as_deref() {
+            let text = abstract_source(&title, content);
+            if !text.is_empty() || !paper.has_saved_text {
+                self.summary = Some(PaperAbstract { id, digest, generation: self.summary_generation, text: Some(text), error: None, busy: false, expanded: false });
+                return;
+            }
+        } else if !paper.has_saved_text {
+            self.summary = Some(PaperAbstract { id, digest, generation: self.summary_generation, text: Some(String::new()), error: None, busy: false, expanded: false });
+            return;
+        }
+        let Some(path) = paper_api_path(&id) else {
+            return;
+        };
+        self.summary_generation += 1;
+        let generation = self.summary_generation;
+        self.summary = Some(PaperAbstract { id: id.clone(), digest, generation, text: None, error: None, busy: true, expanded: false });
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx
+                .background_executor()
+                .spawn(async move {
+                    let bytes = apps.app_api("paper-agent", "GET", &path, Vec::new()).map_err(|error| error.to_string())?;
+                    let paper = parse_paper(&bytes)?;
+                    Ok::<_, String>(abstract_source(&title, paper.content.as_deref().unwrap_or("")))
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                let Some(item) = this.summary.as_mut() else {
+                    return;
+                };
+                if item.generation != generation {
+                    return;
+                }
+                match loaded {
+                    Ok(text) => {
+                        item.text = Some(text);
+                        item.error = None;
+                        item.busy = false;
+                    }
+                    Err(error) => {
+                        item.error = Some(error);
+                        item.busy = false;
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn abstract_panel(&self, paper_id: &str, cx: &mut Context<Self>) -> AnyElement {
+        let Some(item) = self.summary.as_ref().filter(|item| item.id == paper_id) else {
+            return div().into_any_element();
+        };
+        if item.busy || (item.text.is_none() && item.error.is_none()) {
+            let chrome = Chrome::from_app(cx);
+            return div().text_color(chrome.palette.text_muted).child(self.t("paper.loading")).into_any_element();
+        }
+        if let Some(error) = item.error.clone() {
+            let chrome = Chrome::from_app(cx);
+            return feedback("paper-abstract-error", self.t("paper.abstract.failed"), error, pero_theme::FeedbackKind::Error, chrome)
+                .child(feedback_actions(
+                    [action_button("paper-abstract-retry", self.t("paper.retry"), ActionKind::Primary, chrome, cx)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.summary = None;
+                            this.ensure_abstract(cx);
+                        }))
+                        .into_any_element()],
+                    chrome,
+                ))
+                .into_any_element();
+        }
+        let text = item.text.as_deref().unwrap_or("").trim();
+        if text.is_empty() {
+            let id = paper_id.to_string();
+            let chrome = Chrome::from_app(cx);
+            return div()
+                .flex()
+                .flex_col()
+                .gap(chrome.geo(SPACE_8))
+                .child(empty_state(self.t("paper.abstract.empty"), None, chrome))
+                .child(
+                    action_button("paper-abstract-read", self.t("paper.notes.open"), ActionKind::Ghost, chrome, cx)
+                        .on_click(cx.listener(move |this, _, _, cx| this.open_saved_paper(id.clone(), cx))),
+                )
+                .into_any_element();
+        }
+        let expanded = item.expanded;
+        let (shown, long) = abstract_preview(text);
+        let body = self.paper_markdown(SharedString::from(format!("paper-abstract-{paper_id}-{expanded}-{}", shown.len())), &shown, cx);
+        let open_id = paper_id.to_string();
+        let chrome = Chrome::from_app(cx);
+        let folded = !expanded && long;
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(div().when(folded, |el| el.max_h(chrome.text(TYPE_BODY) * 1.6 * 14.).overflow_hidden()).child(body))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap(chrome.geo(SPACE_8))
+                    .when(long, |row| {
+                        row.child(
+                            action_button(
+                                "paper-abstract-fold",
+                                self.t(if expanded { "paper.abstract.collapse" } else { "paper.abstract.expand" }),
+                                ActionKind::Ghost,
+                                chrome,
+                                cx,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                if let Some(item) = this.summary.as_mut() {
+                                    item.expanded = !item.expanded;
+                                }
+                                cx.notify();
+                            })),
+                        )
+                    })
+                    .child(
+                        action_button("paper-abstract-open", self.t("paper.abstract.open"), ActionKind::Ghost, chrome, cx)
+                            .on_click(cx.listener(move |this, _, _, cx| this.open_saved_paper(open_id.clone(), cx))),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    pub(super) fn related_panel(&self, paper_id: &str, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let items = related_work(&self.library, paper_id);
+        let paper_id = paper_id.to_string();
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .when(items.is_empty(), |el| el.child(empty_state(self.t("paper.related.empty"), None, chrome)))
+            .when(!items.is_empty(), |el| {
+                el.child(list_surface(chrome).children(items.iter().enumerate().map(|(index, item)| {
+                    let id = paper_id.clone();
+                    let kind = item.kind;
+                    let relation = item.detail.clone();
+                    let trailing = if kind == RelatedKind::Discovery && !relation.is_empty() { self.relation_label(&relation) } else { self.t(kind.key()).to_string() };
+                    list_row(("paper-related", index), item.title.clone(), Some(SharedString::from(trailing)), None, false, None, chrome)
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if kind.opens_reader() {
+                                this.open_saved_paper(id.clone(), cx);
+                            } else {
+                                let relation = if matches!(relation.as_str(), "related" | "references" | "citing") { relation.clone() } else { "related".to_string() };
+                                this.start_discovery(id.clone(), relation, 1, None, cx);
+                            }
+                        }))
+                })))
+            })
+            .child(
+                action_button("paper-related-find", self.t("paper.discover.find"), ActionKind::Ghost, chrome, cx)
+                    .disabled(self.literature_busy)
+                    .on_click(cx.listener(move |this, _, _, cx| this.start_discovery(paper_id.clone(), "related".to_string(), 1, None, cx))),
+            )
+            .into_any_element()
+    }
+
+    pub(super) fn workspace_panel(&self, paper_id: &str, cx: &mut Context<Self>) -> AnyElement {
+        let count = workspace_study_count(&self.library, paper_id);
+        let chrome = Chrome::from_app(cx);
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.workspace.title")))
+            .child(list_row("paper-workspace-project", self.t("paper.workspace.project"), Some(SharedString::from(self.t("paper.workspace.unlinked"))), None, false, None, chrome))
+            .when(count > 0, |el| el.child(list_row("paper-workspace-studies", self.t("paper.notes.record"), Some(SharedString::from(count.to_string())), None, false, None, chrome)))
+            .into_any_element()
+    }
+
+    pub(super) fn notes_panel(&self, paper_id: &str, cx: &mut Context<Self>) -> AnyElement {
+        let Some(item) = self.notes.as_ref().filter(|item| item.id == paper_id) else {
+            return div().into_any_element();
+        };
+        let busy = item.busy || (item.notes.is_none() && item.error.is_none());
+        let error = item.error.clone();
+        let missing = item.missing;
+        let notes = item.notes.clone().unwrap_or_default();
+        let paper_id = paper_id.to_string();
+        let body = self.notes_body(&paper_id, busy, error, missing, notes, cx);
+        let actions = self.note_actions(paper_id, cx);
+        let chrome = Chrome::from_app(cx);
+        div().flex().flex_col().gap(chrome.geo(SPACE_8)).child(body).child(actions).into_any_element()
+    }
+
+    fn notes_body(&self, paper_id: &str, busy: bool, error: Option<String>, missing: bool, notes: Vec<PdfNote>, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        if busy {
+            return div().text_color(chrome.palette.text_muted).child(self.t("paper.loading")).into_any_element();
+        }
+        if let Some(error) = error {
+            return feedback("paper-notes-error", self.t("paper.notes.failed"), error, pero_theme::FeedbackKind::Error, chrome)
+                .child(feedback_actions(
+                    [action_button("paper-notes-retry", self.t("paper.retry"), ActionKind::Primary, chrome, cx)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.notes = None;
+                            this.ensure_notes(cx);
+                        }))
+                        .into_any_element()],
+                    chrome,
+                ))
+                .into_any_element();
+        }
+        if missing {
+            let id = paper_id.to_string();
+            return div()
+                .flex()
+                .flex_col()
+                .gap(chrome.geo(SPACE_8))
+                .child(empty_state(self.t("paper.notes.need_pdf"), None, chrome))
+                .child(action_button("paper-notes-open", self.t("paper.notes.open"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.open_saved_paper(id.clone(), cx))))
+                .into_any_element();
+        }
+        if notes.is_empty() {
+            return empty_state(self.t("paper.notes.empty"), None, chrome).into_any_element();
+        }
+        let paper_id = paper_id.to_string();
+        list_surface(chrome)
+            .children(notes.iter().enumerate().map(|(index, note)| {
+                let id = paper_id.clone();
+                let line = note_line(note);
+                let name = if line.is_empty() { self.t("paper.notes.untitled").to_string() } else { line };
+                let mut trailing = self.t("paper.notes.page").replace("{n}", &note.page.to_string());
+                let added = self.added_label(&note.created_at);
+                if !added.is_empty() {
+                    trailing = format!("{trailing} · {added}");
+                }
+                list_row(("paper-note", index), name, Some(SharedString::from(trailing)), None, false, None, chrome)
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| this.open_saved_paper(id.clone(), cx)))
+            }))
+            .into_any_element()
+    }
+
+    fn note_actions(&self, paper_id: String, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let record_id = paper_id.clone();
+        div()
+            .flex()
+            .flex_wrap()
+            .gap(chrome.geo(SPACE_8))
+            .child(action_button("paper-notes-record", self.t("paper.notes.record"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| { this.records_open = true; this.open_saved_paper(record_id.clone(), cx); })))
+            .child(action_button("paper-notes-add", self.t("paper.notes.add"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.open_saved_paper(paper_id.clone(), cx))))
+            .into_any_element()
+    }
+
+    pub(super) fn sync_ask(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let changed = self.ask_paper.as_deref() != self.preview.as_deref();
+        if changed {
+            self.ask_paper = self.preview.clone();
+        }
+        if changed || self.ask_clear {
+            self.ask_clear = false;
+            self.ask_input.update(cx, |state, cx| state.set_value("", window, cx));
+        }
+    }
+
+    pub(super) fn ask_paper(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.preview.clone() else {
+            return;
+        };
+        let Some(paper) = self.library.papers.iter().find(|paper| paper.id == id) else {
+            return;
+        };
+        let draft = self.ask_input.read(cx).value().to_string();
+        let full_text = ask_uses_pdf(&paper.source, paper.pdf_url.is_some(), paper.has_cached_pdf, paper.has_searchable_pdf);
+        let Some((message, selection)) = paper_question(&id, full_text, &draft) else {
+            return;
+        };
+        self.ask_clear = true;
+        cx.emit(CompareDraft::library(message, self.object_revision.max(1), Some(selection)));
+        cx.notify();
+    }
+
+    pub(super) fn ask_panel(&self, paper_id: &str, cx: &mut Context<Self>) -> AnyElement {
+        let needs_source = self.library.papers.iter().find(|paper| paper.id == paper_id).is_some_and(|paper| ask_needs_source(paper.has_saved_text, paper.has_cached_pdf, paper.pdf_url.is_some()));
+        let chrome = Chrome::from_app(cx);
+        let ready = paper_question(paper_id, false, &self.ask_input.read(cx).value()).is_some();
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(Input::new(&self.ask_input))
+            .child(
+                action_button("paper-inspector-ask", self.t("paper.ask"), ActionKind::Primary, chrome, cx)
+                    .disabled(!ready)
+                    .on_click(cx.listener(|this, _, _, cx| this.ask_paper(cx))),
+            )
+            .when(needs_source, |row| row.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(self.t("paper.ask.needs_source"))))
+            .into_any_element()
+    }
+}

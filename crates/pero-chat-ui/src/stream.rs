@@ -392,8 +392,8 @@ impl Render for StreamText {
             pero_theme::research_table_style(style, pero_theme::Chrome::from_app(cx))
         } else { style };
         let mut view = TextView::new(&self.document).selectable(true).style(style)
-            .plugin(crate::scientific_math::view::MathPlugin { block: false })
-            .plugin(crate::scientific_math::view::MathPlugin { block: true });
+            .plugin(crate::scientific_math::view::MathPlugin { block: false, actions: true })
+            .plugin(crate::scientific_math::view::MathPlugin { block: true, actions: true });
         if let Some(images) = &self.images {
             let images = images.clone();
             view = view.image_source(move |uri| images.resolve(uri));

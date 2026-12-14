@@ -61,7 +61,7 @@ impl Formula {
 }
 
 #[cfg(any(target_family = "wasm", feature = "native"))]
-pub(crate) mod view {
+pub mod view {
     use super::{formula_citation, Formula};
     use gpui_kit::{
         base::text::{
@@ -75,6 +75,7 @@ pub(crate) mod view {
 
     pub struct MathPlugin {
         pub block: bool,
+        pub actions: bool,
     }
 
     impl MarkdownPlugin for MathPlugin {
@@ -118,6 +119,20 @@ pub(crate) mod view {
         ) -> impl IntoElement {
             let formula = node.data::<Formula>().expect("prepared formula");
             let font = pero_theme::UiAppearance::global(cx).typography.chat * 1.2;
+            if !self.actions {
+                return match &formula.display {
+                    Ok(display) => div().w_full().min_w_0().child(
+                        div()
+                            .id("formula-scroll")
+                            .flex_1()
+                            .min_w_0()
+                            .overflow_x_scroll()
+                            .child(svg().data(display.svg.as_bytes()).w(px(display.width_em * font)).h(px(display.height_em * font)).text_color(cx.theme().foreground)),
+                    ),
+                    Err(_) => div().child(node.as_markdown().to_owned()),
+                }
+                .into_any_element();
+            }
             let chrome = pero_theme::Chrome::from_app(cx);
             let source = formula.source.clone();
             let citation = formula_citation(&formula.source);
@@ -199,6 +214,7 @@ pub(crate) mod view {
                             }),
                         ),
                 )
+                .into_any_element()
         }
 
         fn render_inline(
