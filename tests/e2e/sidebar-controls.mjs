@@ -23,6 +23,11 @@ export async function dockWorkbenchChat(page) {
   await expect.poll(async () => (await state(page)).chatPlacement).toBe('Dock');
 }
 
+export async function closeWorkbenchDock(page) {
+  await clickBounds(page, snapshot => snapshot.chatDockBounds?.['titleband-chat-close']);
+  await expect.poll(async () => (await state(page)).appChatOpen).toBe(false);
+}
+
 export async function focusWorkbenchComposer(page) {
   await clickBounds(page, snapshot => snapshot.composerBounds?.input);
   await expect.poll(async () => (await state(page)).composerFocused).toBe(true);
