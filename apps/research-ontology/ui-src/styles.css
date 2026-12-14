@@ -594,3 +594,8 @@
   .ontology-nav h3 { width: 100%; margin-block-start: var(--pero-spacing-1); }
   .ontology-rules :is(th, td) { padding: var(--pero-spacing-1) var(--pero-spacing-2); }
 }
+
+.ontology-class-instances { min-width: 0; width: 100%; }
+.ontology-class-instances h4 { margin: var(--pero-spacing-3) 0 var(--pero-spacing-1); }
+.ontology-class-instances li { display: grid; justify-items: start; margin-bottom: var(--pero-spacing-2); }
+.ontology-class-instances li button { max-width: 100%; white-space: normal; text-align: start; }
