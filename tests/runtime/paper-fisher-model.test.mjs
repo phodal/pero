@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -79,18 +79,23 @@ test('blind question and independent claim review bind exact answer and checker'
 });
 
 test('real Go Harness sends only the bounded prompt to a loopback fixture', { skip: !pdf || !harness }, async t => {
-  const { evidence, target } = await workspace(t);
+  const { base, evidence, target } = await workspace(t);
   await prepare(evidence, target);
   const question = await readFile(join(target, 'question.txt'), 'utf8');
+  const toolAttempt = join(base, 'tool-attempt');
+  const sentinel = join(toolAttempt, 'harness', 'workspace', 'must-not-create.txt');
   const requests = [];
   const server = createServer(async (req, res) => {
     const parts = [];
     for await (const part of req) parts.push(part);
     requests.push({ path: req.url, body: JSON.parse(Buffer.concat(parts)) });
     res.setHeader('Content-Type', 'text/event-stream');
-    res.end('data: ' + JSON.stringify({
-      choices: [{ index: 0, delta: { content: 'Loopback fixture answer' }, finish_reason: 'stop' }],
-    }) + '\n\ndata: [DONE]\n\n');
+    const reply = requests.length === 1
+      ? { delta: { content: 'Loopback fixture answer' }, finish_reason: 'stop' }
+      : { delta: { tool_calls: [{ index: 0, id: 'fixture-write', type: 'function',
+        function: { name: 'write_file', arguments: JSON.stringify({ path: sentinel, content: 'fixture' }) } }] },
+      finish_reason: 'tool_calls' };
+    res.end('data: ' + JSON.stringify({ choices: [{ index: 0, ...reply }] }) + '\n\ndata: [DONE]\n\n');
   }).listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => new Promise(done => server.close(done)));
@@ -106,4 +111,12 @@ test('real Go Harness sends only the bounded prompt to a loopback fixture', { sk
   assert.deepEqual(tools.filter(name => /bash|shell|read.?file|write.?file|edit.?file|glob|grep|^read$|^write$|^edit$/i.test(name)), []);
   assert.match(JSON.stringify(requests[0].body.messages), /setosa,1,5\.1/);
   assert.doesNotMatch(JSON.stringify(requests[0].body), /19\.1434|95717|REPRODUCED|review-template|fixture-placeholder|excluding-policy/);
+  await prepare(evidence, toolAttempt);
+  await assert.rejects(runWithHarness(toolAttempt, harness,
+    { provider, model: 'fixture', credential: 'fixture-placeholder', mode: 'loopback_fixture' }, question),
+  /Harness run failed/);
+  assert.equal(requests.length, 2, 'tool response must not trigger a second provider request');
+  assert.equal(await readFile(join(toolAttempt, 'harness', 'attempts.log'), 'utf8'), 'attempt\n');
+  await assert.rejects(lstat(sentinel), { code: 'ENOENT' });
+
 });
