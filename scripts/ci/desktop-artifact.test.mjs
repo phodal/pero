@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pack, unpack, runtimePaths } from './desktop-artifact.mjs';
+import { verifyBuiltinAppDependencies } from '../build/builtin-app-payload.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
 const modules = { data: ['dataset.py', 'view.py', 'chart_document.py'] };
@@ -78,5 +79,50 @@ finally:
     // Missing required generated inputs must fail packing, not produce a green archive.
     rmSync(resolve(source, 'apps/data/backend/_core/dataset.py'));
     assert.throws(() => pack(source, archive, revision), /ENOENT/);
+  } finally { rmSync(temp, { recursive: true, force: true }); }
+});
+
+test('same-revision Desktop archive retains the actual Paper Pages plugin skill and its references', () => {
+  const temp = mkdtempSync(resolve(tmpdir(), 'pero-ci-paper-runtime-'));
+  try {
+    const source = resolve(temp, 'build'), destination = resolve(temp, 'acceptance'), archive = resolve(temp, 'runtime.tgz');
+    const paper = 'apps/paper-agent', plugin = paper + '/agent-plugins/pero-pages', skill = plugin + '/skill';
+    mkdirSync(resolve(source, 'products'), { recursive: true });
+    mkdirSync(destination);
+    writeFileSync(resolve(source, 'products/pero.json'), JSON.stringify({ apps: ['paper-agent'] }));
+    for (const path of runtimePaths(source)) {
+      if (path === skill) continue;
+      const file = path.endsWith('/dist') || path.endsWith('/helpers') || path.startsWith('clients/web/src/') ? `${path}/entry.js` : path;
+      mkdirSync(dirname(resolve(source, file)), { recursive: true });
+      writeFileSync(resolve(source, file), `unrelated runtime fixture ${path}`);
+    }
+    // Recreate the production App builder's source -> generated skill layout.
+    cpSync(resolve(root, 'packages/app-sdk/skills/pero-pages'), resolve(source, skill), { recursive: true });
+    for (const prefix of [source, destination]) {
+      // Only source-controlled inputs exist in the receiving checkout.
+      cpSync(resolve(root, paper, 'agent-plugins/paper-autoresearch'),
+        resolve(prefix, paper, 'agent-plugins/paper-autoresearch'), { recursive: true });
+      mkdirSync(resolve(prefix, plugin), { recursive: true });
+      cpSync(resolve(root, plugin, 'plugin.json'), resolve(prefix, plugin, 'plugin.json'));
+      cpSync(resolve(root, paper, 'app.json'), resolve(prefix, paper, 'app.json'));
+    }
+    const revision = 'd'.repeat(40);
+    assert.deepEqual(verifyBuiltinAppDependencies(resolve(source, paper), 'paper-agent'),
+      ['agent-plugins/paper-autoresearch', 'agent-plugins/pero-pages']);
+    pack(source, archive, revision);
+    const readEntry = path => execFileSync('tar', ['-xOf', archive, path]);
+    const manifest = JSON.parse(readEntry('target/ci-runtime.json'));
+    for (const path of [`${skill}/SKILL.md`, `${skill}/references/host-integration.md`]) {
+      assert.deepEqual(readEntry(path), readFileSync(resolve(source, path)));
+      assert.ok(manifest.entries.some(entry => entry.path === path));
+    }
+    if (process.platform === 'linux' && process.arch === 'x64') {
+      unpack(destination, archive, revision);
+      assert.deepEqual(verifyBuiltinAppDependencies(resolve(destination, paper), 'paper-agent'),
+        ['agent-plugins/paper-autoresearch', 'agent-plugins/pero-pages']);
+    }
+    // A directory that exists but lacks the manifest's skill is not sufficient.
+    rmSync(resolve(source, skill, 'SKILL.md'));
+    assert.throws(() => pack(source, archive, revision), /SKILL\.md/);
   } finally { rmSync(temp, { recursive: true, force: true }); }
 });
