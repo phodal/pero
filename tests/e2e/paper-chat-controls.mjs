@@ -1,9 +1,25 @@
 import { expect } from '@playwright/test';
 export const chatState = page => page.evaluate(() => JSON.parse(window.peroDiagnostics.snapshot()));
 export async function focusPaperChat(page) {
-  const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
-  await page.mouse.click(viewport.width - 180, viewport.height - 55);
-  await expect.poll(async () => (await chatState(page)).composerFocused).toBe(true);
+  // The floating composer can be centered, narrow, or a tall draft. GPUI's
+  // internal focus can remain true even after a click inside the App iframe.
+  const point = await page.waitForFunction(() => {
+    const state = JSON.parse(window.peroDiagnostics.snapshot());
+    const input = state.composerBounds.input;
+    const canvas = document.querySelector('canvas:not([role="textbox"])');
+    if (!input || ![input.x, input.y, input.width, input.height].every(Number.isFinite)
+        || input.width <= 0 || input.height <= 0 || !canvas) return false;
+    const x = input.x + input.width / 2;
+    const y = input.y + input.height / 2;
+    return document.elementFromPoint(x, y) === canvas ? { x, y } : false;
+  });
+  const { x, y } = await point.jsonValue();
+  await point.dispose();
+  await page.mouse.click(x, y);
+  await expect.poll(() => page.evaluate(() => {
+    const state = JSON.parse(window.peroDiagnostics.snapshot());
+    return state.composerFocused && document.hasFocus() && document.activeElement?.hasAttribute('data-gpui-input') === true;
+  }), { message: 'Paper Chat composer owns Host keyboard focus, not the App iframe' }).toBe(true);
 }
 export async function fillPaperChat(page, text) {
   const setup = page.getByRole('region', { name: 'App environment', exact: true });
