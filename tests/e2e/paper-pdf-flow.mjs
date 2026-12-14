@@ -161,11 +161,19 @@ export async function exercisePdf({ frame, page, app, out, fixture, profile }) {
   expect((await storedView()).page).toBe(beforeText.page);
   expect((await storedView()).position.y).toBeCloseTo(beforeText.position.y, 1);
   const discussedResponse = page.waitForResponse(response => new URL(response.url()).pathname === '/api/contexts' && response.request().method() === 'POST');
-  await viewer.getByRole('button', { name: 'Discuss selection', exact: true }).click();
-  const discussed = await (await discussedResponse).json();
-  expect(discussed.anchor.fileDigest).toBe((await reading()).document.fileDigest);
-  expect(discussed.anchor.rects.length).toBeGreaterThan(0);
-  await expect.poll(async () => (await chatState(page)).attachments.length).toBeGreaterThan(1);
+  const { request, referenceIds } = await askPaperChat(frame, page, viewer.getByRole('button', { name: 'Discuss selection', exact: true }));
+  const contextResponse = await discussedResponse;
+  expect(contextResponse.status()).toBe(201);
+  const posted = contextResponse.request().postDataJSON();
+  const discussed = await contextResponse.json();
+  expect(posted.content).toContain(fixture.quote);
+  expect(posted).toMatchObject({ paperId: document.paperId, documentId: document.id, fileDigest: document.fileDigest, page: 1 });
+  expect(posted.rects.length).toBeGreaterThan(0);
+  expect(discussed).toMatchObject({ id: expect.stringMatching(/^[a-f0-9]{64}$/), paperId: document.paperId, documentId: document.id, page: 1,
+    anchor: { documentId: document.id, fileDigest: document.fileDigest, page: 1, rects: posted.rects, verification: 'pdf-region' } });
+  expect(request.attachments).toEqual([{ type: 'app-object', objectId: 'paper-agent', revision: expect.any(Number),
+    selection: { paperIds: [document.paperId], contextId: discussed.id, fullText: true } }]);
+  expect(referenceIds).toHaveLength(1);
   await expect(frame.locator('#paper-question')).toHaveCount(0);
   await closePaperChat(page, frame);
   await page.screenshot({ path: resolve(out, 'pdf-selection-context.png') });

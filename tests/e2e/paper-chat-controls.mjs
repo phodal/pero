@@ -36,7 +36,7 @@ export function observePaperChatLaunch(options, frameOptions) {
         const url = new URL(frame.src);
         return `${url.protocol}//${url.host}` === origin;
       })) return;
-      if (event.data?.type === 'pero:app:chat' && typeof event.data.id === 'string') state.request = event.data.id;
+      if (event.data?.type === 'pero:app:chat' && typeof event.data.id === 'string') state.request = { id: event.data.id, attachments: event.data.options?.attachments };
     } else if (event.source === window.parent && event.data?.type === 'pero:app:chat-result' && typeof event.data.id === 'string') {
       state.results[event.data.id] = event.data;
     }
@@ -53,10 +53,10 @@ export async function askPaperChat(frame, page, button) {
   await frame.locator('body').evaluate(observePaperChatLaunch, { parent: false, origin: parentOrigin });
   try {
     await button.click();
-    let result;
+    let request, result;
     await expect.poll(async () => {
-      const id = await page.evaluate(() => window.paperChatLaunch.getRequest());
-      result = await frame.locator('body').evaluate((_element, id) => window.paperChatLaunch.results[id], id);
+      request = await page.evaluate(() => window.paperChatLaunch.getRequest());
+      result = request && await frame.locator('body').evaluate((_element, id) => window.paperChatLaunch.results[id], request.id);
       if (result && !result.ok) throw Error(result.error || 'Paper Ask handoff failed');
       return !!result;
     }, { timeout: 5000, message: 'Paper Ask receives its matching real Host handoff acknowledgement' }).toBe(true);
@@ -66,6 +66,7 @@ export async function askPaperChat(frame, page, button) {
       const state = await chatState(page);
       return state.appChatOpen && result.value.references.every(id => state.contextPreviewBounds.some(item => item.id === id && item.bounds));
     }, { timeout: 5000, message: 'Paper Ask frozen references are painted in the Host draft' }).toBe(true);
+    return { request, referenceIds: result.value.references };
   } finally {
     await page.evaluate(() => { window.paperChatLaunch.dispose(); delete window.paperChatLaunch; });
     await frame.locator('body').evaluate(() => { window.paperChatLaunch.dispose(); delete window.paperChatLaunch; });

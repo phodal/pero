@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { createHash } from 'node:crypto';
 import { chromium, expect } from '@playwright/test';
+import { selectPaperOption } from './paper-research-ui-controls.mjs';
 import { groupResearchResources } from '../../apps/paper-agent/ui-src/research-groups.ts';
 import { researchFixture, installResearchChatFixture } from '../fixtures/research-import.mjs';
 
@@ -132,9 +133,17 @@ try {
   expect(fixture.requests.filter(item => item.path.endsWith('/commit') || item.path.startsWith('/host/'))).toHaveLength(mutationsBeforeClone);
   await capture('clone-unsent-request');
   checks.push('Saved code opens only a frozen SDK composer request; failed Host acknowledgement is retryable, success does not claim cloning or mutate references/assets');
+  const [savedBundle] = fixture.bundles.values();
   await page.reload();
-  await page.getByRole('navigation', { name: 'Papers', exact: true }).getByRole('button', { name: 'Synthetic forecasting article', exact: true }).click();
-  await expect(page.locator('.pa-research-bundle').getByRole('heading', { name: 'Synthetic forecasting article', level: 1, exact: true })).toBeVisible();
+  const reopen = page.waitForResponse(response => new URL(response.url()).pathname === `/api/research/bundles/${savedBundle.id}`);
+  await selectPaperOption(page, 'Collections', savedBundle.title, `bundle:${savedBundle.id}`);
+  expect((await reopen).status()).toBe(200);
+  const reopenedBundle = page.locator('.pa-research-bundle');
+  await expect(reopenedBundle.getByRole('heading', { name: savedBundle.title, level: 1, exact: true })).toBeVisible();
+  const reopenedRows = reopenedBundle.locator('.pa-bundle-resources > li');
+  await expect(reopenedRows).toHaveCount(savedBundle.resources.length);
+  await expect.poll(() => reopenedRows.locator('.pa-resource-meta a').evaluateAll(links => links.map(link => link.getAttribute('href'))))
+    .toEqual(savedBundle.resources.map(resource => resource.url));
   checks.push('Save error preserves selections; reference-only commit makes zero Host download calls; bundle survives App reload and reopens');
   await page.getByRole('button', { name: 'Back to library', exact: true }).click(); await openImport();
   await inspect('https://example.org/article'); await expect(review()).toBeVisible();
