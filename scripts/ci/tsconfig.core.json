@@ -1,9 +1,9 @@
 {
   "extends": "../../tsconfig.json",
   "include": [
-    "../../desktop/src/**/*.ts",
-    "../../web/src/**/*.ts",
-    "../../web/src/**/*.tsx",
+    "../../clients/electron/src/**/*.ts",
+    "../../clients/web/src/**/*.ts",
+    "../../clients/web/src/**/*.tsx",
     "../../clients/web/vite.config.ts",
     "../../protocol/generated/*.ts"
   ],
@@ -20,7 +20,7 @@
     "../../clients/web/src/content-results.ts",
     "../../clients/web/src/content-results.test.ts",
     "../../clients/web/src/wasm/**",
-    "../../web/src/*-wasm/**",
+    "../../clients/web/src/*-wasm/**",
     "../../clients/web/src/app-examples.ts"
   ]
 }
