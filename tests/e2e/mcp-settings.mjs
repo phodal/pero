@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { expect } from '@playwright/test';
 import { electron, focusPage } from './electron.mjs';
 import { openSettings } from './sidebar-controls.mjs';
+import { closeOwnedElectron } from './owned-electron-close.mjs';
 import { mcpSettingsFixture } from '../fixtures/mcp-settings.mjs';
 import { mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -51,7 +52,7 @@ await mkdir(out, { recursive: true });
 await rm(resolve(out, 'ui-result.json'), { force: true });
 let fixtureClosed = false;
 let app, page, lastSnapshot, settingsGesture, runtimeLog = '', transportFaultInstalled = false;
-const errors = [];
+const errors = [], shutdowns = [];
 const progress = label => console.log(`MCP UI: ${label}`);
 async function bounded(promise, label, timeout = 15000) {
   let timer;
@@ -66,8 +67,16 @@ async function close() {
   try { if (transportFaultInstalled) await restoreTransport(); }
   finally {
     const closing = app; app = undefined;
-    try { await bounded(closing.close(), 'Electron shutdown'); }
-    catch (error) { console.error('MCP UI shutdown failed; killing only test-owned Electron:', String(error)); closing.process().kill('SIGKILL'); throw error; }
+    const child = closing.process(), started = Date.now();
+    try {
+      // Workspace checkpoints plus the Host's 12-second stop budget can
+      // legitimately outlast the ordinary renderer/IPC response deadline.
+      await closeOwnedElectron(closing);
+      expect(child.exitCode).toBe(0);
+      expect(child.signalCode).toBeNull();
+    } finally {
+      shutdowns.push({ durationMs: Date.now() - started, exitCode: child.exitCode, signal: child.signalCode });
+    }
   }
 }
 const mcp = async () => (await state()).settings.mcp;
@@ -449,7 +458,7 @@ try {
   await bounded(fixture.close(), 'fixture cleanup'); fixtureClosed = true;
   // Opt-in fault proves a cleanup error cannot leave a successful receipt.
   if (process.env.PERO_MCP_TEST_FAIL_CLEANUP === '1') throw new Error('Synthetic MCP cleanup failure');
-  await writeFile(resolve(out, 'ui-result.json'), JSON.stringify({ passed: true, scenario, durationMs: Date.now() - startedAt, headless: process.env.PERO_MCP_TEST_HEADLESS === '1', checks: scenarioChecks[scenario], errors }, null, 2));
+  await writeFile(resolve(out, 'ui-result.json'), JSON.stringify({ passed: true, scenario, durationMs: Date.now() - startedAt, headless: process.env.PERO_MCP_TEST_HEADLESS === '1', checks: scenarioChecks[scenario], errors, shutdowns }, null, 2));
   console.log('MCP settings Electron/GPUI acceptance passed. No MCP connectivity or model calls.');
 } catch (error) {
   console.error('MCP UI acceptance failed:', String(error).replaceAll(fixture.secret, '[redacted]'));
@@ -460,7 +469,7 @@ try {
     catch (diagnosticError) { console.error(String(diagnosticError)); }
   }
   console.error('MCP renderer exits:', JSON.stringify(rendererExits));
-  await writeFile(resolve(out, 'ui-failure.json'), JSON.stringify({ error: String(error), lastSnapshot, settingsGesture, errors, rendererExits, runtimeLog }, null, 2).replaceAll(fixture.secret, '[redacted]'));
+  await writeFile(resolve(out, 'ui-failure.json'), JSON.stringify({ error: String(error), lastSnapshot, settingsGesture, errors, rendererExits, runtimeLog, shutdowns }, null, 2).replaceAll(fixture.secret, '[redacted]'));
   if (page) {
     try { await bounded(page.screenshot({ path: resolve(out, 'ui-failure.png'), timeout: 10000 }), 'failure screenshot'); }
     catch (captureError) { console.error(String(captureError)); }
