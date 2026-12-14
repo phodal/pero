@@ -74,3 +74,23 @@ package canary without waiting for the schedule. The canary records the
 workflow commit, runs the same archive checks and packaged smoke as the
 daily job, and uploads Actions artifacts only. Tagged publication still
 requires the existing exact-tag and trusted-CI checks.
+
+The first dispatch confirmed the ordinary core TypeScript check and the
+macOS Harness worktree fix. It reached deeper [Windows Rust](https://github.com/phodal/pero/actions/runs/49189073499/job/151319688512)
+and [Linux Desktop acceptance](https://github.com/phodal/pero/actions/runs/49189073499)
+paths formerly hidden by the first failures. Windows App preparation now
+looks up the standard `python.exe` and still rejects anything outside the
+required 3.12 minor; the CI-only executable copy is removed. Installations
+with several Python versions must put 3.12 first on PATH for creating a
+default App environment, or bind an existing compatible environment
+through the App's `app_python.apps` setting.
+
+Real Desktop receipts also showed Virtual Cell refusing an unprepared
+profile, outdated Chat button coordinates, and moved Data and Control Lab
+controls. The test profiles now bind a disposable Virtual Cell venv, click
+rendered Chat controls, and check the visible current evidence UI. They
+still exercise the real App/Host, saved evidence, negative paths and
+cleanup. The separate DeepSeek-style loopback timeout test now isolates a
+stalled stream from deliberately delayed uploads; the success and caller
+deadline cases retain both delays. These repairs require a new exact-head
+full CI and package canary before release readiness can be reported.
