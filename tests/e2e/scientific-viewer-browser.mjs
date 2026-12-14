@@ -242,10 +242,15 @@ if (process.argv.includes('--serve')) {
     checks.push('The isolated production bundle typesets notebook TeX with no external network');
 
     phase = 'theme-and-narrow';
+    await app.getByRole('button', { name: 'Current file', exact: true }).click();
+    await app.getByRole('option', { name: 'solvents.smi', exact: true }).click();
+    const molecule = app.getByRole('img', { name: 'Molecule 3', exact: true });
+    await expect(molecule).toBeVisible({ timeout: 30000 });
     await page.getByLabel('Theme', { exact: true }).selectOption('dark');
     await expect(app.locator('html')).toHaveAttribute('data-theme', 'pero-dark');
     await capture('molecules-dark');
     await page.setViewportSize({ width: 390, height: 844 });
+    await expect(molecule).toBeVisible();
     await expect(app.getByRole('separator')).toHaveCount(0);
     await noOverflow(); await capture('molecules-dark-narrow');
     await example('voltage-gaps.csv');

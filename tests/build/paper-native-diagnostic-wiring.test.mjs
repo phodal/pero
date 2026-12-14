@@ -35,6 +35,8 @@ test('isolated entry and exact owned artifacts retain bounded diagnostics', () =
   assert.doesNotMatch(entry, /operation\s*:\s*['"]act['"]|approvalAction\s*\(|\.click\s*\(|\.press\s*\(/);
   assert.ok(entry.includes("assert.equal(excludedOwnerMatches, 0"));
   assert.ok(entry.includes("'Exact X11 PID must equal owned Electron PID'"));
+  assert.match(entry, /void confirmNativeReproduction\(owner,/);
+  assert.doesNotMatch(entry, /void confirmReproduction\(owner,/);
   assert.ok(entry.includes('timeout: 12000'));
   assert.ok(entry.includes("resolve(root, 'test-results/paper-native-diagnostic')"));
 });

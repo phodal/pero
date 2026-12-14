@@ -469,10 +469,19 @@ try {
     catch (diagnosticError) { console.error(String(diagnosticError)); }
   }
   console.error('MCP renderer exits:', JSON.stringify(rendererExits));
-  await writeFile(resolve(out, 'ui-failure.json'), JSON.stringify({ error: String(error), lastSnapshot, settingsGesture, errors, rendererExits, runtimeLog, shutdowns }, null, 2).replaceAll(fixture.secret, '[redacted]'));
   if (page) {
     try { await bounded(page.screenshot({ path: resolve(out, 'ui-failure.png'), timeout: 10000 }), 'failure screenshot'); }
     catch (captureError) { console.error(String(captureError)); }
   }
+  const cleanupErrors = [];
+  try { await close(); } catch (cleanupError) { cleanupErrors.push(String(cleanupError)); }
+  if (!fixtureClosed) {
+    try { await bounded(fixture.close(), 'fixture cleanup'); } catch (cleanupError) { cleanupErrors.push(String(cleanupError)); }
+  }
+  try {
+    await writeFile(resolve(out, 'ui-failure.json'), JSON.stringify({ error: String(error), lastSnapshot, settingsGesture, errors, rendererExits, runtimeLog, shutdowns, cleanupErrors }, null, 2).replaceAll(fixture.secret, '[redacted]'));
+  } catch (writeError) {
+    console.error('MCP failure receipt write failed:', String(writeError).replaceAll(fixture.secret, '[redacted]'));
+  }
   throw error;
-} finally { try { await close(); } finally { if (!fixtureClosed) await bounded(fixture.close(), 'fixture cleanup'); } }
+}

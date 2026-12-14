@@ -1,8 +1,8 @@
-// Real Linux native-dialog lifecycle only: no allow click, Host, Python or computation.
+// Production Linux Electron Host-owned approval window lifecycle. No allow click or computation.
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 import { expect } from '@playwright/test';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { electron } from './electron.mjs';
@@ -15,6 +15,8 @@ if (process.platform !== 'linux') {
   const out = resolve(root, 'test-results/paper-reproduction-native');
   let application;
   try {
+    await copyFile(resolve(root, 'clients/electron/dist/reproduction-approval-preload.cjs'),
+      join(temporary, 'reproduction-approval-preload.cjs'));
     await build({
       stdin: { contents: `
         import { app, BrowserWindow } from 'electron';
@@ -49,10 +51,15 @@ if (process.platform !== 'linux') {
       console.log('Paper native fixture stage', JSON.stringify({ mode, stage: 'create-owner' }));
       assert.equal(await application.evaluate(() => globalThis.paperNative.create()), true);
       await application.evaluate(() => { globalThis.paperNative.begin(); });
-      // GTK disables the owner while its native modal is open. If the installed
-      // Electron does not expose this readiness, fail; never substitute a delay.
+      // The production modal disables the owner while visible. Require both
+      // owner disablement and the rendered frozen summary before cancelling.
       await expect.poll(() => application.evaluate(() => globalThis.paperNative.state().disabled), { timeout: 10000 }).toBe(true);
-      console.log('Paper native fixture stage', JSON.stringify({ mode, stage: 'native-modal-ready' }));
+      let modal;
+      await expect.poll(() => Boolean(modal = application.windows()
+        .find(window => window.url().startsWith('data:text/html;charset=utf-8,')))).toBe(true);
+      await expect(modal.getByText('SYNTHETIC LIFECYCLE FIXTURE. No job will run.', { exact: true })).toBeVisible();
+      await expect(modal.getByRole('button', { name: 'Cancel', exact: true })).toBeEnabled();
+      console.log('Paper native fixture stage', JSON.stringify({ mode, stage: 'host-modal-ready' }));
       if (mode === 'abort') await application.evaluate(() => globalThis.paperNative.abort());
       else await application.evaluate(() => globalThis.paperNative.closeOwner());
       await expect.poll(() => application.evaluate(() => globalThis.paperNative.state().result), { timeout: 10000 }).toBe(false);
@@ -69,10 +76,10 @@ if (process.platform !== 'linux') {
     }
     await mkdir(out, { recursive: true });
     await writeFile(join(out, 'report.json'), JSON.stringify({
-      scope: 'Actual Linux Electron cancellation/normal owner.close lifecycle; forced destroy unresolved; no allow-click or scientific execution',
+      scope: 'Actual Linux Electron Host-owned BrowserWindow cancellation/normal owner.close lifecycle; not GTK, no allow-click or scientific execution',
       electron: await application.evaluate(() => process.versions.electron), checks,
     }, null, 2));
-    console.log('Paper native cancellation and owner-close lifecycle passed (no computation).');
+    console.log('Paper Linux Host modal cancellation and owner-close lifecycle passed (no computation).');
   } finally {
     try { await application?.close(); }
     finally { await rm(temporary, { recursive: true, force: true }); }
