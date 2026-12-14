@@ -96,6 +96,12 @@ func TestBackgroundShellDirectoryFollowsWorktreeSelection(t *testing.T) {
 			if err := os.Mkdir(child, 0700); err != nil {
 				t.Fatal(err)
 			}
+			// pwd -P returns a physical path. A macOS temp workspace may
+			// be selected through /var while the shell reports /private/var.
+			physicalChild, err := filepath.EvalSymlinks(child)
+			if err != nil {
+				t.Fatal(err)
+			}
 			ready, release := filepath.Join(root, "ready"), filepath.Join(root, "release")
 			task := startShell(t, f, "cd child || exit; printf '%s' $$ > "+quoteShell(ready)+
 				"; while [ ! -f "+quoteShell(release)+" ]; do sleep .01; done; pwd -P")
@@ -106,9 +112,12 @@ func TestBackgroundShellDirectoryFollowsWorktreeSelection(t *testing.T) {
 					t.Fatal(result)
 				}
 			}
-			want := child
+			want := physicalChild
 			if len(tt.transitions) != 0 {
-				want = f.allowed.Session().WorkingDirectory()
+				want, err = filepath.EvalSymlinks(f.allowed.Session().WorkingDirectory())
+				if err != nil {
+					t.Fatal(err)
+				}
 			}
 			if err := os.WriteFile(release, nil, 0600); err != nil {
 				t.Fatal(err)
@@ -116,8 +125,8 @@ func TestBackgroundShellDirectoryFollowsWorktreeSelection(t *testing.T) {
 			result := f.call(t, f.allowed, "TaskOutput", taskQuery(task.ID, true, 2000))
 			receipt := shellReceipt(t, result)
 			if result.IsError || receipt.Status != shellTaskCompleted || receipt.Result == nil ||
-				strings.TrimSpace(receipt.Result.Stdout.Text) != child {
-				t.Fatalf("background command lost its original directory or result: %+v", result)
+				strings.TrimSpace(receipt.Result.Stdout.Text) != physicalChild {
+				t.Fatalf("background command did not finish in %q: %+v", physicalChild, result)
 			}
 
 			bash := f.call(t, f.allowed, "Bash", map[string]string{"command": "pwd -P"})
