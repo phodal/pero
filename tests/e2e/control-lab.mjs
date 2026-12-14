@@ -67,7 +67,8 @@ async function assertFinalReport(experiment) {
     has: frame.getByRole('heading', { name: 'Final verification', exact: true }),
   });
   await expect(frame.getByText('Final cases', { exact: true }).locator('xpath=following-sibling::dd[1]')).toHaveText(String(scenarios.length));
-  await expect(verification.locator('.verdict-header > span')).toContainText(new RegExp(`\\b${scenarios.length} scenarios$`));
+  const scenarioNoun = scenarios.length === 1 ? 'scenario' : 'scenarios';
+  await expect(verification.locator('.verdict-header > span')).toContainText(new RegExp(`\\b${scenarios.length}(?: frozen)? ${scenarioNoun}$`));
   const coverage = verification.getByRole('table', { name: 'Final scenario coverage', exact: true });
   await expect(coverage.locator('tbody > tr')).toHaveCount(scenarios.length);
   for (const scenario of scenarios) {
