@@ -168,7 +168,6 @@ function PdfPages({ document, documentId, annotations, api, focus, t, onSaved, o
   const [pageText, setPageText] = useState(false);
   const layoutReady = useRef(false);
   const appliedFocus = useRef<PdfFocus | null>(null);
-  useEffect(() => { if (!active) return; chrome.preserveView.current = () => zoom?.requestZoom(zoom.getState().currentZoomLevel); return () => { chrome.preserveView.current = null; }; }, [zoom, chrome.preserveView, active]);
   const [matrixAnnotation, setMatrixAnnotation] = useState(''), [column, setColumn] = useState(t('pdfEvidenceColumn'));
   const [verificationAnnotation, setVerificationAnnotation] = useState('');
   const [fisherAnnotation, setFisherAnnotation] = useState('');
@@ -206,6 +205,13 @@ function PdfPages({ document, documentId, annotations, api, focus, t, onSaved, o
   const activeNow = useRef(active), focusNow = useRef(focus), restored = useRef(false), stateReady = useRef(false);
   activeNow.current = active; focusNow.current = focus;
   const persistView = useRef<() => void>(() => {});
+  // Flushing the reading position must not turn responsive Fit page into a
+  // fixed scale when records or Chat change the available reading space.
+  useEffect(() => {
+    if (!active) return;
+    chrome.preserveView.current = () => persistView.current();
+    return () => { chrome.preserveView.current = null; };
+  }, [chrome.preserveView, active]);
   // EmbedPDF clears selection when the pointer handler deactivates (Back to
   // library, mode switches). Only explicit discardSelection() may persist null.
   const discardPersistedSelection = useRef(false);
@@ -221,7 +227,7 @@ function PdfPages({ document, documentId, annotations, api, focus, t, onSaved, o
     let alive = true;
     const persist = () => {
       if (!alive || !stateReady.current) return;
-      const metrics = scroll.getMetrics(), scale = zoom.getState().currentZoomLevel;
+      const metrics = scroll.getMetrics(), { currentZoomLevel: scale, zoomLevel } = zoom.getState();
       const page = metrics.pageVisibilityMetrics.find(item => item.pageNumber === metrics.currentPage);
       if (!page || !scale) return;
       const live = selected.getState().selection;
@@ -231,6 +237,7 @@ function PdfPages({ document, documentId, annotations, api, focus, t, onSaved, o
       if (live) discardPersistedSelection.current = false;
       const value: PdfReaderState = { schema: 1, documentId: document.id, fileDigest: document.fileDigest,
         page: metrics.currentPage, zoom: scale, mode: activeNow.current ? 'pdf' : 'text',
+        ...(zoomLevel === ZoomMode.FitPage ? { zoomMode: 'fit-page' as const } : {}),
         position: { x: page.original.pageX - page.viewportX / scale, y: page.original.pageY - page.viewportY / scale },
         selection: selectionValue };
       if (!saveReaderState(document, value)) setError('Reading position could not be saved.');
@@ -240,8 +247,9 @@ function PdfPages({ document, documentId, annotations, api, focus, t, onSaved, o
       if (restored.current || !scroll.getMetrics().pageVisibilityMetrics.length) return;
       restored.current = true;
       // Numeric plugin defaults never release EmbedPDF's initial viewport gate.
-      // Boot with FitPage, then restore the saved scale through its public API.
-      if (initial && !focusNow.current) zoom.requestZoom(initial.zoom);
+      // Boot with FitPage. Legacy snapshots stored only a numeric scale;
+      // keep those fixed, but let saved Fit page adapt to the new viewport.
+      if (initial && !focusNow.current && initial.zoomMode !== 'fit-page') zoom.requestZoom(initial.zoom);
       if (!initial || focusNow.current) { stateReady.current = true; persist(); return; }
       scroll.scrollToPage({ pageNumber: initial.page, pageCoordinates: initial.position, alignX: 0, alignY: 0, behavior: 'auto' });
       const focusAtRestore = focusNow.current;
@@ -356,9 +364,6 @@ function PdfPages({ document, documentId, annotations, api, focus, t, onSaved, o
     setBusy(true); setError('');
     try {
       const { annotation } = await api.post<{ annotation: PdfAnnotation }>('/api/fisher/step', { action: 'select', documentId: document.id });
-      // Opening the notes changes viewport width. Freeze the current zoom so
-      // automatic fit does not restore the previous page over this source jump.
-      zoom?.requestZoom(zoom.getState().currentZoomLevel);
       onSaved(annotation); go(annotation); setNotes(true); setFisherAnnotation(annotation.id);
     } catch (e) { fail(e); }
     finally { setBusy(false); }
