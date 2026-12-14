@@ -248,6 +248,7 @@ if (process.argv.includes('--serve')) {
     await expect(molecule).toBeVisible({ timeout: 30000 });
     await page.getByLabel('Theme', { exact: true }).selectOption('dark');
     await expect(app.locator('html')).toHaveAttribute('data-theme', 'pero-dark');
+    await expect(separator).toBeVisible();
     await capture('molecules-dark');
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(molecule).toBeVisible();
