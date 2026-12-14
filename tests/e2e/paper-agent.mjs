@@ -279,8 +279,11 @@ try {
     await frame.getByRole('button', { name: 'Research results', exact: true }).click();
     await frame.getByRole('searchbox', { name: 'Search questions, reports, or papers' }).fill(firstReport.title);
     await frame.getByRole('combobox', { name: 'Research status' }).selectOption('reportSaved');
-    const result = frame.locator(`.pa-results [data-turn-id="${firstReport.intentId}"]`);
-    await result.locator('summary').first().click();
+    const results = frame.locator('.pa-results');
+    const row = results.locator(`button[data-record-key="turn:${firstReport.intentId}"]`);
+    await row.click();
+    await expect(row).toHaveAttribute('aria-pressed', 'true');
+    const result = results.locator(`[data-turn-id="${firstReport.intentId}"]`);
     await expect(result.getByRole('heading', { name: firstReport.title, exact: true })).toBeVisible();
     await page.screenshot({ path: resolve(out, 'research-results.png') });
     await result.getByRole('button', { name: 'Scope Citation evidence 1', exact: true }).click();
@@ -368,9 +371,9 @@ try {
   checks.push('local text-search highlights preserve exact Unicode passages and source lines before and after restart');
   await reopenPdf({frame,page,saved:savedPdf});
   const state=await library(frame),pdfIntent=state.reports.find(report=>report.title==='PDF answer fixture').intentId;
-  await frame.locator(`[data-turn-id="${pdfIntent}"]>summary`).click();
-  await expect(frame.getByRole('heading',{name:'PDF answer fixture',exact:true})).toBeVisible();
-  await frame.locator(`[data-turn-id="${pdfIntent}"] .pa-scientific`).getByRole('button',{name:'Citation evidence 1',exact:true}).click();
+  const reopenedTurn = await showPaperReport(frame, page, pdfIntent);
+  await expect(reopenedTurn.getByRole('heading',{name:'PDF answer fixture',exact:true})).toBeVisible();
+  await reopenedTurn.locator('.pa-scientific').getByRole('button',{name:'Citation evidence 1',exact:true}).click();
   await expect(frame.locator('[data-citation-region="true"]').first()).toBeVisible();
   expect((await fixtureTurns()).length).toBe(beforeRestart);
   checks.push('research records, reports, PDF bytes, annotations, matrices and exact citations survive Desktop restart without Agent replay');

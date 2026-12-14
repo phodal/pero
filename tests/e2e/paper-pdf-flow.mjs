@@ -314,10 +314,10 @@ export async function exercisePdf({ frame, page, app, out, fixture, profile }) {
   await expect.poll(async () => frame.locator('body').evaluate(async () => (await (await fetch('/api/library')).json()).reports.some(report => report.title === 'PDF answer fixture')), { timeout: 30000 }).toBe(true);
   const saved = await frame.locator('body').evaluate(async () => (await (await fetch('/api/library')).json()).reports.find(report => report.title === 'PDF answer fixture'));
   expect(await acquisitions()).toHaveLength(1);
-  await showPaperReport(frame, page, saved.intentId);
-  await expect(frame.getByRole('heading', { name: 'PDF answer fixture', exact: true })).toBeVisible({ timeout: 30000 });
-  await expect(frame.locator('.pa-turn-history .pa-citations button').first()).toContainText(/Page [0-9]+/);
-  await frame.locator('.pa-turn-history .pa-report .pa-scientific').getByRole('button', { name: 'Citation evidence 1', exact: true }).click();
+  const turn = await showPaperReport(frame, page, saved.intentId);
+  await expect(turn.getByRole('heading', { name: 'PDF answer fixture', exact: true })).toBeVisible({ timeout: 30000 });
+  await expect(turn.locator('.pa-citations button').first()).toContainText(/Page [0-9]+/);
+  await turn.locator('.pa-report .pa-scientific').getByRole('button', { name: 'Citation evidence 1', exact: true }).click();
   await expect(viewer.locator('[data-citation-region="true"]').first()).toBeVisible();
   await expect(viewer.locator('[data-citation-identity="retained"]')).toHaveCount(1);
   await page.screenshot({ path: resolve(out, 'pdf-answer-citation.png') });

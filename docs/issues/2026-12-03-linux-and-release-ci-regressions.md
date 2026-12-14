@@ -106,3 +106,16 @@ bin directory to the Host PATH, so an inherited empty PATH cannot hide
 the installed ngspice. The test and system installation remain intact.
 The Lab suite requires a headed desktop and was not substituted with a
 background run.
+
+The next Linux Desktop run reached the original Ask, selection zoom and clone
+permission checkpoints. Its two Paper suites then stopped on stale selectors:
+the PDF actions menu is portalled outside the reader region, and Research
+record now opens a versioned row and detail panel rather than a disclosure.
+The new checks still use the real keyboard/menu, select the exact saved
+record, reveal its citation, and reopen it after restart.
+
+A separate core contract observed a truncated `session_closed` JSONL record
+during normal Host exit. The session journal now serializes a complete
+newline-delimited record before appending, rather than writing individual JSON
+tokens while the process may be exiting. Existing partial-tail recovery and
+the strict restart/read-back test remain in place.

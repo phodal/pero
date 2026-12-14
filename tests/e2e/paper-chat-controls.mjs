@@ -169,8 +169,11 @@ export async function showPaperReport(frame, page, intentId) {
   await closePaperChat(page, frame);
   const records = frame.getByRole('complementary', { name: 'Research record', exact: true });
   if (!await records.isVisible()) await frame.locator('.pa-reading-bar').getByRole('button', { name: 'Research record', exact: true }).click();
-  const turn = frame.locator(`[data-turn-id="${intentId}"]`);
-  if (!await turn.getAttribute('open').then(value => value !== null)) await turn.locator(':scope>summary').click();
+  const row = records.getByRole('navigation', { name: 'Research results', exact: true })
+    .locator(`button[data-record-key="turn:${intentId}"]`);
+  await row.click();
+  await expect(row).toHaveAttribute('aria-pressed', 'true');
+  const turn = records.locator(`article[data-turn-id="${intentId}"]`);
   await expect(turn.locator('.pa-report')).toBeVisible();
   return turn;
 }
