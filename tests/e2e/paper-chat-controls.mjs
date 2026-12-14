@@ -91,10 +91,10 @@ export async function askPaperChat(frame, page, button) {
 
 // Read the actual painted control twice; draft attachments can change Chat height
 // after appChatOpen becomes true. Never reconstruct its layout from draft text.
-export async function paintedPaperChatCloseTarget() {
+export async function paintedPaperChatControl(id) {
   const read = () => {
     const state = window.peroDiagnostics && JSON.parse(window.peroDiagnostics.snapshot());
-    const canvas = document.querySelector('canvas'), bounds = state?.chatCloseButtonBounds;
+    const canvas = document.querySelector('canvas'), bounds = state?.chatDockBounds?.[id];
     if (!state?.appChatOpen || !state.floatingChat || document.getElementById('loading') || !canvas
         || canvas.width !== Math.round(innerWidth * devicePixelRatio) || canvas.height !== Math.round(innerHeight * devicePixelRatio)
         || !bounds || ![bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isFinite)
@@ -139,9 +139,18 @@ export async function closePaperChat(page, frame) {
     expect(state.floatingChat).toBe(true);
     const setup = page.getByRole('region', { name: 'App environment', exact: true });
     if (await setup.isVisible()) await setup.getByRole('button', { name: 'Hide', exact: true }).click();
+    if (state.chatDockView === 'SingleRow') {
+      let expand;
+      await expect.poll(async () => {
+        expand = await page.evaluate(paintedPaperChatControl, 'float-chat-expand');
+        return !!expand;
+      }, { message: 'Compact Paper Chat has a painted expand control' }).toBe(true);
+      await page.mouse.click(expand.x + expand.width / 2, expand.y + expand.height / 2);
+      await expect.poll(async () => (await chatState(page)).floatingChatExpanded).toBe(true);
+    }
     let bounds;
     await expect.poll(async () => {
-      bounds = await page.evaluate(paintedPaperChatCloseTarget);
+      bounds = await page.evaluate(paintedPaperChatControl, 'float-chat-close');
       return !!bounds;
     }, { timeout: 5000, message: 'Paper Chat close has a stable painted Host hit target' }).toBe(true);
     console.info('Paper Chat close target', JSON.stringify({ bounds, x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2, hostCanvasHit: true }));

@@ -38,36 +38,50 @@ try {
   });
   await page.goto('http://localhost/');
   const read = title => page.locator('.pa-paper-main .pero-list-open').filter({ hasText: title }).dblclick();
-  const ask = async () => {
-    const count = await page.evaluate(() => window.researchChatFixture.snapshots.length);
-    await page.getByRole('button', { name: 'Ask AI', exact: true }).click();
-    await expect.poll(() => page.evaluate(() => window.researchChatFixture.snapshots.length)).toBe(count + 1);
-    return page.evaluate(() => ({ snapshot: window.researchChatFixture.snapshots.at(-1),
-      selection: window.researchChatFixture.requests.at(-1).options.attachments[0].selection }));
-  };
+  const semantic = target => page.evaluate(target => new Promise(resolve => {
+    const id = 'probe-' + crypto.randomUUID();
+    const receive = event => {
+      if (event.source !== window || event.data?.type !== 'pero:app-use:result' || event.data.id !== id) return;
+      window.removeEventListener('message', receive); resolve(event.data);
+    };
+    window.addEventListener('message', receive);
+    window.postMessage({ type: 'pero:app-use:request', id, request: { action: 'semantic', target } }, '*');
+  }), target);
+  const latestContext = () => page.evaluate(() => ({ snapshot: window.researchChatFixture.snapshots.at(-1),
+    selection: window.researchChatFixture.requests.at(-1).options.attachments[0].selection }));
   await read(papers[0].title);
   await expect(page.getByRole('radio', { name: 'PDF', exact: true })).toBeDisabled();
   // Change persisted content while the reader retains its opening snapshot.
   savedPdf = true;
   papers[0] = { ...papers[0], contentKind: 'full-text', contentDigest: 'c'.repeat(64), content: 'Newly saved full text.', pdfUrl: 'https://example.invalid/a.pdf' };
   await page.getByRole('button', { name: 'Ask AI', exact: true }).hover();
-  await expect(page.getByRole('tooltip')).toHaveText('Ask AI');
-  await expect(page.locator('.pa-ask')).toHaveText('');
+  await expect(page.locator('.pa-ask')).toHaveAccessibleName('Ask AI');
   await page.getByRole('button', { name: 'Ask AI', exact: true }).focus();
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Tab');
   await page.screenshot({ path: resolve(out, 'ask-light-focus.png') });
-  let context = await ask();
+  // The real SDK publishes a live reader object. Hold the Host freeze until
+  // navigation changes that object; the already-requested draft must still
+  // carry only the earlier source and the exact research selection.
+  await page.evaluate(() => { window.researchChatFixture.holdFreeze = true; });
+  await page.getByRole('button', { name: 'Ask AI', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => !!window.researchChatFixture.pending)).toBe(true);
+  await expect(page.locator('.pa-source-text')).toContainText(papers[0].content);
+  await page.screenshot({ path: resolve(out, 'current-paper-light.png') });
+  await page.getByRole('button', { name: 'Back to library', exact: true }).click();
+  await read(papers[1].title);
+  await expect.poll(async () => (await semantic('paper-agent')).value?.objects[0]?.state.readingId).toBe(papers[1].id);
+  await page.evaluate(() => { window.researchChatFixture.holdFreeze = false; window.researchChatFixture.freeze(); });
+  await expect.poll(() => page.evaluate(() => window.researchChatFixture.snapshots.length)).toBe(1);
+  let context = await latestContext();
   expect(context.snapshot.label).toBe(papers[0].title);
   expect(context.snapshot.state).toMatchObject({ readingId: papers[0].id, title: papers[0].title,
     contentDigest: papers[0].contentDigest, sourceExcerpt: papers[0].content,
     sources: [{ id: papers[0].id, contentKind: 'full-text', hasPdf: true }] });
   expect(context.selection.paperIds).toEqual([papers[0].id]);
   expect(context.selection.fullText).toBe(true);
-  await expect(page.locator('.pa-source-text')).toContainText(papers[0].content);
-  await page.screenshot({ path: resolve(out, 'current-paper-light.png') });
-  await page.getByRole('button', { name: 'Back to library', exact: true }).click();
-  await read(papers[1].title);
+  await expect.poll(async () => (await semantic('paper-research-request')).ok).toBe(false);
+  await expect(page.locator('.pa-workspace')).not.toHaveAttribute('data-question', 'true');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => window.postMessage({ type: 'pero:app:context', context: { locale: 'zh-CN', dark: true, active: true } }, '*'));
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
@@ -76,14 +90,12 @@ try {
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Tab');
   await expect(askButton).toBeFocused();
-  await expect(page.getByRole('tooltip')).toHaveText('询问 AI');
+  await expect(askButton).toHaveAccessibleName('询问 AI');
   await page.screenshot({ path: resolve(out, 'ask-dark-narrow-focus.png') });
   await page.locator('.pa-reading-bar').screenshot({ path: resolve(out, 'ask-dark-toolbar.png') });
-  await page.screenshot({ path: resolve(out, 'ask-dark-tooltip.png'), clip: { x: 0, y: 0, width: 390, height: 90 } });
   await askButton.press('Enter');
   await expect.poll(() => page.evaluate(() => window.researchChatFixture.snapshots.length)).toBe(2);
-  context = await page.evaluate(() => ({ snapshot: window.researchChatFixture.snapshots.at(-1),
-    selection: window.researchChatFixture.requests.at(-1).options.attachments[0].selection }));
+  context = await latestContext();
   expect(context.snapshot.label).toBe(papers[1].title);
   expect(context.snapshot.state.readingId).toBe(papers[1].id);
   expect(context.selection.paperIds).toEqual([papers[1].id]);

@@ -153,7 +153,7 @@ test('App fetch gate exposes backend failures instead of waiting indefinitely', 
 });
 
 import { runInNewContext } from 'node:vm';
-import { closePaperChat, paintedPaperChatCloseTarget } from '../../tests/e2e/paper-chat-controls.mjs';
+import { closePaperChat, paintedPaperChatControl } from '../../tests/e2e/paper-chat-controls.mjs';
 
 test('Paper Chat close requires a stable painted Host hit target, not draft geometry', async () => {
   const bounds = { x: 1400, y: 730, width: 20, height: 24 };
@@ -162,12 +162,12 @@ test('Paper Chat close requires a stable painted Host hit target, not draft geom
     const canvas = { width: phase === 'wrong-size' ? 1 : 1440, height: 900 };
     const context = { innerWidth: 1440, innerHeight: 900, devicePixelRatio: 1,
       window: { peroDiagnostics: { snapshot: () => JSON.stringify({ appChatOpen: phase !== 'closed', floatingChat: true,
-        chatCloseButtonBounds: phase === 'missing' ? null : { ...bounds, y: bounds.y + (phase === 'moving' && frames ? 32 : 0) } }) } },
+        chatDockBounds: { 'float-chat-close': phase === 'missing' ? null : { ...bounds, y: bounds.y + (phase === 'moving' && frames ? 32 : 0) } } }) } },
       document: { querySelector: () => canvas, getElementById: () => phase === 'loading' ? {} : null,
         elementFromPoint: () => phase === 'covered' ? {} : canvas },
       requestAnimationFrame(callback) { frames++; callback(); },
     };
-    const observed = await runInNewContext(`(${paintedPaperChatCloseTarget})()`, context);
+    const observed = await runInNewContext(`(${paintedPaperChatControl})("float-chat-close")`, context);
     if (phase === 'ready') assert.deepEqual(JSON.parse(JSON.stringify(observed)), bounds);
     else assert.equal(observed, false, phase);
   }
@@ -178,7 +178,7 @@ test('Paper Chat retries initially missing or moving bounds before one real poin
   let open = true, samples = 0;
   const page = {
     evaluate: async predicate => {
-      if (predicate === paintedPaperChatCloseTarget) { samples++; return samples < 3 ? false : bounds; }
+      if (predicate === paintedPaperChatControl) { samples++; return samples < 3 ? false : bounds; }
       return { appChatOpen: open, floatingChat: true, chatCloseButtonBounds: open ? bounds : null };
     },
     getByRole: () => ({ isVisible: async () => false }),
@@ -188,6 +188,26 @@ test('Paper Chat retries initially missing or moving bounds before one real poin
   assert.deepEqual(clicks, [[1410, 742]]);
   await closePaperChat(page);
   assert.equal(clicks.length, 1);
+});
+
+test('single-row Paper Chat expands and then uses the real close control', async () => {
+  const expand = { x: 1106, y: 1006, width: 26, height: 26 }, close = { x: 1060, y: 508, width: 26, height: 26 };
+  const clicked = [];
+  let view = 'SingleRow';
+  const page = {
+    evaluate: async (predicate, id) => {
+      if (predicate === paintedPaperChatControl) {
+        assert.equal(id, view === 'SingleRow' ? 'float-chat-expand' : 'float-chat-close');
+        return view === 'SingleRow' ? expand : close;
+      }
+      return { appChatOpen: view !== 'Minimized', floatingChat: true, floatingChatExpanded: view === 'Popup',
+        chatDockView: view, chatCloseButtonBounds: view === 'Popup' ? close : null };
+    },
+    getByRole: () => ({ isVisible: async () => false }),
+    mouse: { click: async (x, y) => { clicked.push([x, y]); view = view === 'SingleRow' ? 'Popup' : 'Minimized'; } },
+  };
+  await closePaperChat(page);
+  assert.deepEqual(clicked, [[1119, 1019], [1073, 521]]);
 });
 
 test('closing Paper question mode focuses a native App control before one Escape, even with Host closed', async () => {
@@ -242,7 +262,7 @@ test('Paper Chat never clicks when painted bounds remain unavailable', async () 
   let samples = 0;
   const page = {
     evaluate: async predicate => {
-      if (predicate === paintedPaperChatCloseTarget) { samples++; return false; }
+      if (predicate === paintedPaperChatControl) { samples++; return false; }
       return { appChatOpen: true, floatingChat: true, chatCloseButtonBounds: null };
     },
     getByRole: () => ({ isVisible: async () => false }),

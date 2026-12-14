@@ -1,5 +1,6 @@
 // Broad deterministic UI states, then the actual Desktop/Host/Paper persistence path.
 await import('./paper-research-import.mjs');
+await import('./paper-chat-context.mjs');
 await import('./paper-research-import-host.mjs');
 
 await import("./paper-pdf-study.mjs");
@@ -12,5 +13,5 @@ await import("./paper-library-save.mjs");
 await import("./paper-manual-records.mjs");
 await import("./paper-reproduction-component.mjs");
 
-// Real native cancellation/owner-close only; no Host or scientific worker.
+// Real Linux Host-owned modal cancellation/owner-close only; no scientific worker.
 await import("./paper-reproduction-native.mjs");

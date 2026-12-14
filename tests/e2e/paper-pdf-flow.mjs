@@ -97,7 +97,8 @@ export async function exercisePdf({ frame, page, app, out, fixture, profile }) {
     catch (error) { if (error.code === 'ENOENT') return []; throw error; }
   };
   await frame.locator('.pa-library-list .pero-list-open').filter({ has: frame.getByText(paper.title, { exact: true }) }).dblclick();
-  await frame.getByRole('button', { name: 'Ask AI', exact: true }).click();
+  const earlyAsk = await askPaperChat(frame, page, frame.getByRole('button', { name: 'Ask AI', exact: true }));
+  expect(earlyAsk.request.attachments[0].selection).toMatchObject({ paperIds: [paper.id], fullText: true });
   const save = frame.getByRole('region', { name: 'Download', exact: true });
   await expect.poll(async () => (await chatState(page)).appChatOpen).toBe(true);
   await expect(save).not.toBeVisible();
@@ -174,7 +175,7 @@ export async function exercisePdf({ frame, page, app, out, fixture, profile }) {
   expect(posted.rects.length).toBeGreaterThan(0);
   expect(discussed).toMatchObject({ id: expect.stringMatching(/^[a-f0-9]{64}$/), paperId: document.paperId, documentId: document.id, page: 1,
     anchor: { documentId: document.id, fileDigest: document.fileDigest, page: 1, rects: posted.rects, verification: 'pdf-region' } });
-  expect(request.attachments).toEqual([{ type: 'app-object', objectId: 'paper-agent', revision: expect.any(Number),
+  expect(request.attachments).toEqual([{ type: 'app-object', objectId: 'paper-research-request', revision: expect.any(Number),
     selection: { paperIds: [document.paperId], contextId: discussed.id, fullText: true } }]);
   expect(referenceIds).toHaveLength(1);
   await expect(frame.locator('#paper-question')).toHaveCount(0);

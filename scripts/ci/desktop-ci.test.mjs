@@ -142,7 +142,7 @@ test('daily keeps all Desktop acceptance; ordinary tier runs independent core co
 test('independent Paper aggregates cover every offline journey once and restore scoped PDF mode', () => {
   const temp = mkdtempSync(resolve(tmpdir(), 'pero-paper-wiring-'));
   const groups = {
-    'paper-research-import': ['paper-research-import', 'paper-research-import-host', 'paper-pdf-study', 'paper-source-study', 'paper-library-save', 'paper-manual-records', 'paper-reproduction-component', 'paper-reproduction-native'],
+    'paper-research-import': ['paper-research-import', 'paper-chat-context', 'paper-research-import-host', 'paper-pdf-study', 'paper-source-study', 'paper-library-save', 'paper-manual-records', 'paper-reproduction-component', 'paper-reproduction-native'],
     'paper-reading': ['paper-structured-reading', 'paper-agent'],
   };
   const entries = Object.values(groups).flat();
