@@ -147,7 +147,11 @@ readline.createInterface({ input: process.stdin }).on('line', async line => {
     if (capture) appendFileSync(capture, JSON.stringify({ synthetic: true, wait: question.includes('paper-fixture-wait'), invalid: question.includes('paper-fixture-invalid') }) + '\n');
     if (question.includes('paper-fixture-wait')) return;
     try {
-      const snapshot = blocks.filter(block => block.includes('pero.app-object.v1')).map(block => JSON.parse(block.slice(block.indexOf('\n\n') + 2))).find(value => value.objectId === 'paper-agent');
+      const snapshot = blocks.filter(block => block.includes('pero.app-object.v1')).map(block => {
+        const trimmed = block.trimStart();
+        const split = trimmed.indexOf('\n\n');
+        return JSON.parse(trimmed.startsWith('{') || split < 0 ? trimmed : trimmed.slice(split + 2));
+      }).find(value => value.schema === 'pero.app-object.v1' && value.objectId === 'paper-agent');
       if (snapshot) {
         await rpc('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'synthetic-paper-fixture', version: '3' } }, controller.signal);
         const declarations = await callTool('app_describe', {}, '/apps', controller.signal);

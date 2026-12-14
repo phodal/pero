@@ -55,6 +55,7 @@ pub(super) async fn verify(
     let mut last = Value::Null;
     let mut library = Value::Null;
     let mut resize = Value::Null;
+    let mut dock_requested = false;
     let mut paper_id = String::new();
     let real_model = std::env::var("PERO_NATIVE_PAPER_AGENT").ok().as_deref() == Some("pero");
     let question = if real_model {
@@ -159,7 +160,26 @@ pub(super) async fn verify(
                     if crate::layout::SurfaceStacking::CURRENT
                         == crate::layout::SurfaceStacking::Composited
                     {
-                        if observation(root, cx)["pageReady"] != true {
+                        let (dock, width, sidebar) = cx.update(|cx| {
+                            let layout = root.read(cx).layout;
+                            (layout.chat, layout.chat_width, layout.sidebar_width)
+                        });
+                        anyhow::ensure!(
+                            f32::from(window.update(cx, |_, window, _| window.viewport_size().width)?) >= 1050.,
+                            "Native Paper resize probe requires a wide window"
+                        );
+                        if dock != crate::layout::ChatPlacement::Dock && !dock_requested {
+                            cx.update(|cx| root.update(cx, |root, cx| {
+                                root.apply_chat_dock(crate::chat_dock::ChatDockEvent::ShowSidePanel, cx);
+                            }));
+                            eprintln!("Paper Ask opened as {dock:?}; testing resize in side-by-side mode");
+                            dock_requested = true;
+                        }
+                        let paper = observation(root, cx);
+                        let viewport = f32::from(window.update(cx, |_, window, _| window.viewport_size().width)?);
+                        let drawn = paper["bounds"]["workspace"]["width"].as_f64()
+                            .is_some_and(|drawn| (drawn - f64::from(viewport - sidebar - width)).abs() < 1.);
+                        if dock != crate::layout::ChatPlacement::Dock || width <= 0. || !drawn || paper["pageReady"] != true {
                             cx.background_executor()
                                 .timer(Duration::from_millis(150))
                                 .await;
@@ -196,10 +216,11 @@ pub(super) async fn verify(
                 last = cx.update(|cx| root.read(cx).chat.read(cx).snapshot(cx));
                 let active = last["activeChat"].as_u64().unwrap_or(0) as usize;
                 if last["chats"][active]["state"] == "idle" {
+                    let apps = crate::native::apps();
                     library = cx
                         .background_executor()
-                        .spawn(async {
-                            let bytes = crate::native::apps().app_api(
+                        .spawn(async move {
+                            let bytes = apps.app_api(
                                 "paper-agent",
                                 "GET",
                                 "/api/library",
@@ -220,6 +241,7 @@ pub(super) async fn verify(
                                     cx,
                                 );
                                 root.sync_native_apps(cx);
+                                root.focus_chat(Some(active), crate::workspace::ConversationTab::Chat, cx);
                             })
                         })?;
                         anyhow::ensure!(
@@ -232,7 +254,10 @@ pub(super) async fn verify(
             }
             6 => {
                 last = cx.update(|cx| root.read(cx).chat.read(cx).snapshot(cx));
-                if let Some(position) = center(&last["appLinkBounds"][0]["bounds"]) {
+                let active = last["activeChat"].as_u64().unwrap_or(0) as usize;
+                let id = &last["chats"][active]["id"];
+                if let Some(position) = last["appLinkBounds"].as_array().into_iter().flatten()
+                    .find(|link| link["chat"] == *id).and_then(|link| center(&link["bounds"])) {
                     let viewport = cx.update(|cx| root.read(cx).chat.read(cx).chat_scroll.bounds());
                     if position.y < viewport.top() + px(4.)
                         || position.y > viewport.bottom() - px(4.)
