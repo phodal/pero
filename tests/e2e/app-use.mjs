@@ -6,8 +6,7 @@ import { productShellStyle } from '../../scripts/build/shell-style.mjs';
 import { requestAppChat } from '../fixtures/app-chat-launch.mjs';
 import { waitForFullAppUse } from '../fixtures/app-use-progress.mjs';
 import { build } from 'esbuild';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import { prepareAppPython312 } from '../fixtures/app-python.mjs';
 import { cp, mkdir, mkdtemp, readFile, realpath, readdir, rm, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -47,7 +46,7 @@ await writeFile(agents, JSON.stringify(['codex', 'claude', 'copilot', 'grok'].ma
 // Virtual Cell environment here, then let that unchanged open use it.
 await mkdir(join(temp,'profile'), {recursive:true});
 const virtualCellPython = join(temp, 'virtual-cell-python');
-await promisify(execFile)(process.env.PERO_APP_PYTHON || 'python3.12', ['-m', 'venv', '--without-pip', virtualCellPython]);
+await prepareAppPython312(virtualCellPython);
 await writeFile(join(temp,'profile/runtime-settings.json'),JSON.stringify({chat_agent:'codex',app_python:{apps:{'virtual-cell':virtualCellPython}}}));
 const env = { ...process.env, PERO_DESKTOP_DATA_DIR: join(temp, 'profile'), PERO_AGENTS_FILE: agents, PERO_LOCALE: 'en' };
 delete env.ELECTRON_RUN_AS_NODE;

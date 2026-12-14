@@ -3,6 +3,7 @@
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
+import { prepareAppPython312 } from '../fixtures/app-python.mjs';
 import { promisify } from 'node:util';
 import { cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -27,7 +28,7 @@ const sockets = new Set();
 let expect, electron, clickAppOpen, clickAppShortcut, setAppearance, app, page, frame, panel, temp, profile, source, failure, droppedResponseExpected = false;
 const state = () => page.evaluate(() => JSON.parse(window.peroDiagnostics.snapshot()));
 const apiPosts = () => apiRequests.filter(request => request.method === 'POST');
-const status = () => panel.locator(':scope > .pero-ui-toolbar > [role="status"]');
+const status = () => panel.locator('.pero-inspector-header').getByRole('status');
 const alive = pid => {
   try { process.kill(pid, 0); return true; }
   catch (error) { if (error.code === 'ESRCH') return false; throw error; }
@@ -190,7 +191,7 @@ try {
   // Bind an offline stdlib venv in this disposable test profile.
   const environment = resolve(temp, 'virtual-cell-python');
   const settings = resolve(temp, 'settings.json');
-  await execute(process.env.PERO_APP_PYTHON || 'python3.12', ['-m', 'venv', '--without-pip', environment]);
+  await prepareAppPython312(environment);
   await writeFile(settings, JSON.stringify({ app_python: { apps: { 'virtual-cell': environment } } }));
   const env = { ...process.env, PERO_DESKTOP_DATA_DIR: profile, PERO_LOCALE: 'en', PERO_AGENTS_FILE: agents,
     PERO_SETTINGS_PATH: settings, PERO_HISTORY_PATH: resolve(temp, 'history.jsonl') };
