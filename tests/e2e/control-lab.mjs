@@ -397,25 +397,20 @@ try {
   await expect(frame.getByText(/ngspice is unavailable/)).toBeVisible();
   await frame.getByLabel('Candidate budget', { exact: true }).fill('1');
   const missing = await action('Freeze specification', '/api/experiments');
-  await action('Run bounded search', `${experimentPath(missing.id)}/search`);
-  const failedSearch = await settled(missing.id);
-  expect(failedSearch.status).toBe('failed');
-  expect(failedSearch.trials.every(trial => trial.status === 'failed' && trial.observation === null)).toBe(true);
-  await expect(frame.getByRole('alert').filter({ hasText: 'One or more solver attempts failed' })).toBeVisible();
-  await expect(frame.locator('.response-panel').getByRole('alert')).toContainText('EngineUnavailable');
-  await action('Lock candidate', `${experimentPath(missing.id)}/lock`);
-  await action('Verify locked candidate', `${experimentPath(missing.id)}/verify`);
-  const failedVerification = await settled(missing.id);
-  expect(failedVerification.status).toBe('failed');
-  expect(failedVerification.report.verdict).toBe('INCONCLUSIVE');
-  const full = failedVerification.scenarios.filter(item => item.role === 'verification');
-  expect(failedVerification.trials.filter(item => item.phase === 'verification').map(item => item.scenarioId).sort()).toEqual(full.map(item => item.id).sort());
-  await assertFinalReport(failedVerification);
-  expect(failedVerification.trials.filter(item => item.phase === 'verification').every(item => item.report?.verdict !== 'PASS')).toBe(true);
+  const rejection = page.waitForResponse(response =>
+    new URL(response.url()).pathname === `${experimentPath(missing.id)}/search` && response.request().method() === 'POST');
+  await frame.getByRole('button', { name: 'Run bounded search', exact: true }).click();
+  const refused = await rejection;
+  expect(refused.status()).toBe(400);
+  expect(await refused.text()).toContain('ngspice is missing');
+  await expect(frame.getByRole('alert').filter({ hasText: 'ngspice is missing' })).toBeVisible();
+  const retained = await read(experimentPath(missing.id));
+  expect(retained).toEqual(missing);
+  expect(retained.trials).toEqual([]);
   await page.screenshot({ path: resolve(out, 'engine-unavailable.png') });
-  expect((await exportEvidence(missing.id)).experiment).toEqual(failedVerification);
+  expect((await exportEvidence(missing.id)).experiment).toEqual(missing);
   expect(await read(experimentPath(first.id))).toEqual(first);
-  checks.push('Actual missing ngspice PATH: visible availability/error, failed execution with no invented observations, complete final denominator, INCONCLUSIVE and retained export');
+  checks.push('Actual missing ngspice PATH: visible availability warning, explicit pre-admission rejection, no attempt or observations, unchanged evidence and retained export');
   expect(errors).toEqual([]);
 } catch (error) { failure = error; await captureFailure(error); }
 finally {

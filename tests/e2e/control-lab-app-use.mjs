@@ -157,7 +157,8 @@ try {
       .toEqual(frozen.scenarios.filter(item => item.role === 'search').map(item => item.id).sort());
   expect(final.trials.filter(item => item.phase === 'verification').map(item => item.scenarioId).sort())
     .toEqual(frozen.scenarios.filter(item => item.role === 'verification').map(item => item.id).sort());
-  await expect(frame.getByRole('button', { name: 'Select Agent/user proposal', exact: true })).toContainText('Agent/user proposal (locked)');
+  await expect(frame.getByRole('table', { name: 'Candidates', exact: true })
+    .getByRole('rowheader', { name: 'Agent/user proposal (locked)', exact: true })).toBeVisible();
   await page.screenshot({ path: resolve(out, 'fixture-proposed-and-verified.png') });
   expect(errors).toEqual([]);
 } catch (error) { failure = error; await recordFailure(error); }

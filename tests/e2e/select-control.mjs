@@ -1,3 +1,5 @@
+import { expect } from '@playwright/test';
+
 const valuePattern = /^[A-Za-z0-9._:-]+$/;
 
 function triggerFor(scope, label) {
@@ -10,8 +12,9 @@ export async function chooseSelect(scope, label, value) {
   const trigger = triggerFor(scope, label);
   if (await trigger.getAttribute('aria-expanded') !== 'true') await trigger.click();
   await scope.getByRole('listbox', { name: label, exact: true }).locator(`[role="option"][data-value="${value}"]`).click();
-  if (await trigger.getAttribute('data-value') !== value) throw new Error(`Select ${label} did not keep ${value}`);
-  if (await trigger.getAttribute('aria-expanded') !== 'false') throw new Error(`Select ${label} stayed open`);
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  // Some selections only publish the value after the real backend loads it.
+  await expect(trigger).toHaveAttribute('data-value', value);
 }
 
 export async function expectSelectOptionCount(scope, label, count) {
