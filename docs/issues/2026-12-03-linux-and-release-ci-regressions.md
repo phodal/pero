@@ -94,3 +94,15 @@ cleanup. The separate DeepSeek-style loopback timeout test now isolates a
 stalled stream from deliberately delayed uploads; the success and caller
 deadline cases retain both delays. These repairs require a new exact-head
 full CI and package canary before release readiness can be reported.
+
+A follow-up source-built Mac Studio run using native graphics passed the
+full Data, Virtual Cell comparison and Virtual Cell download Desktop
+journeys. The fixture Python launcher is resolved before building the
+isolated venv because a versioned shim otherwise records the wrong
+`pyvenv.cfg` home on this Mac. Control Lab reached all four real solver,
+report, export and recovery paths. Its final missing-ngspice check still
+needs Linux evidence: on this Mac the Desktop deliberately adds Homebrew's
+bin directory to the Host PATH, so an inherited empty PATH cannot hide
+the installed ngspice. The test and system installation remain intact.
+The Lab suite requires a headed desktop and was not substituted with a
+background run.
