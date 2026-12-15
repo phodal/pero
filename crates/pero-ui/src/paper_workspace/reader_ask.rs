@@ -43,9 +43,8 @@ impl PaperWorkspace {
         let key = event.keystroke.key.as_str();
         let plain = !modifiers.platform && !modifiers.control && !modifiers.shift && !modifiers.alt;
         if key == "escape" && plain && self.records_open {
-            self.records_open = false;
+            self.close_records(cx);
             cx.stop_propagation();
-            cx.notify();
         } else if key == "j" && !event.is_held && (modifiers.platform || modifiers.control) && !modifiers.alt && !modifiers.shift {
             cx.stop_propagation();
             self.ask_open_paper(cx);
@@ -215,7 +214,7 @@ impl PaperWorkspace {
     }
 
     fn send_reader_ask(&mut self, selection: Value, cx: &mut Context<Self>) {
-        self.records_open = false;
+        self.close_records(cx);
         let revision = self.object_revision.max(1);
         cx.emit(CompareDraft::library(String::new(), revision, Some(selection)));
         cx.notify();

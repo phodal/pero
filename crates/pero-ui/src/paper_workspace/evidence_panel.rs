@@ -1,10 +1,17 @@
 //! Citation evidence beside Results and Programs, matching the web EvidencePanel.
 use super::super::model::{
-    evidence_match, evidence_request, parse_evidence_place, EvidenceContext, EvidencePlace, QuoteFocus, WorkspaceTab,
+    evidence_match, evidence_request, read_evidence, EvidenceContext, EvidencePlace, EvidenceRead, QuoteFocus, WorkspaceTab,
 };
 use super::PaperWorkspace;
 use gpui::{prelude::*, *};
 use pero_theme::{action_button, ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, TYPE_CAPTION, TYPE_HEADING};
+
+/// A full-height side rail, or a block capped so the content above it stays usable.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum EvidenceFrame {
+    Rail,
+    Stacked,
+}
 
 #[derive(Clone, Default)]
 pub(super) struct EvidenceDesk {
@@ -15,6 +22,7 @@ pub(super) struct EvidenceDesk {
     passage_id: String,
     busy: bool,
     loaded: bool,
+    failed: bool,
     note: Option<EvidenceContext>,
     choices: Vec<QuoteFocus>,
     total: usize,
@@ -33,6 +41,7 @@ impl EvidenceDesk {
         self.passage_id.clear();
         self.busy = false;
         self.loaded = false;
+        self.failed = false;
         self.note = None;
         self.choices.clear();
         self.total = 0;
@@ -51,6 +60,28 @@ impl PaperWorkspace {
         cx.notify();
     }
 
+    /// Closes the reading-records sidebar and drops its evidence desk.
+    /// Evidence opened on Results or Programs stays when records were already closed.
+    pub(super) fn close_records(&mut self, cx: &mut Context<Self>) {
+        if !self.records_open {
+            return;
+        }
+        self.records_open = false;
+        self.close_evidence(cx);
+    }
+
+    pub(super) fn toggle_records(&mut self, cx: &mut Context<Self>) {
+        if self.records_open {
+            self.close_records(cx);
+            return;
+        }
+        self.records_open = true;
+        if !self.revisions.loaded {
+            self.load_revisions(cx);
+        }
+        cx.notify();
+    }
+
     pub(super) fn inspect_citation(&mut self, id: String, quote: String, intent_id: String, passage_id: String, cx: &mut Context<Self>) {
         self.evidence.generation = self.evidence.generation.wrapping_add(1);
         let generation = self.evidence.generation;
@@ -60,6 +91,7 @@ impl PaperWorkspace {
         self.evidence.passage_id = passage_id.clone();
         self.evidence.busy = !quote.trim().is_empty();
         self.evidence.loaded = quote.trim().is_empty();
+        self.evidence.failed = false;
         self.evidence.note = None;
         self.evidence.choices.clear();
         self.evidence.total = 0;
@@ -71,6 +103,7 @@ impl PaperWorkspace {
         let Some(body) = evidence_request(&intent_id, &id, &quote, &passage_id) else {
             self.evidence.busy = false;
             self.evidence.loaded = true;
+            self.evidence.failed = true;
             cx.notify();
             return;
         };
@@ -78,10 +111,7 @@ impl PaperWorkspace {
         cx.spawn(async move |this, cx| {
             let located = cx
                 .background_executor()
-                .spawn(async move {
-                    let bytes = apps.app_api("paper-agent", "POST", "/api/evidence", body).map_err(|error| error.to_string())?;
-                    parse_evidence_place(&bytes).ok_or_else(|| "Invalid evidence".to_string())
-                })
+                .spawn(async move { apps.app_api("paper-agent", "POST", "/api/evidence", body).map_err(|error| error.to_string()) })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 if this.evidence.generation != generation || this.evidence.paper_id != id {
@@ -89,10 +119,16 @@ impl PaperWorkspace {
                 }
                 this.evidence.busy = false;
                 this.evidence.loaded = true;
-                let Ok(located) = located else {
+                let read = match &located {
+                    Ok(bytes) => read_evidence(Ok(bytes.as_slice())),
+                    Err(error) => read_evidence(Err(error.as_str())),
+                };
+                let EvidenceRead::Located(located) = read else {
+                    this.evidence.failed = matches!(read, EvidenceRead::Failed);
                     cx.notify();
                     return;
                 };
+                this.evidence.failed = false;
                 let note = Some(located.context.clone()).filter(|context: &EvidenceContext| {
                     context.page_only || !context.heading.is_empty() || !context.before.is_empty() || !context.quote.is_empty() || !context.after.is_empty()
                 });
@@ -160,7 +196,7 @@ impl PaperWorkspace {
         cx.notify();
     }
 
-    pub(super) fn evidence_panel(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn evidence_panel(&self, frame: EvidenceFrame, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !self.evidence.open() {
             return None;
         }
@@ -172,21 +208,20 @@ impl PaperWorkspace {
         let choice_total = self.evidence.total;
         let busy = self.evidence.busy;
         let loaded = self.evidence.loaded;
+        let failed = self.evidence.failed;
         let has_focus = self.evidence.focus.is_some();
+        let stacked = frame == EvidenceFrame::Stacked;
         let chrome = Chrome::from_app(cx);
         Some(
             div()
                 .id("paper-evidence-panel")
                 .flex()
                 .flex_col()
-                .flex_shrink_0()
-                .w(px(320.))
-                .h_full()
                 .min_h_0()
                 .overflow_y_scroll()
-                .border_l_1()
-                .border_color(chrome.palette.border)
                 .bg(chrome.palette.surface)
+                .when(stacked, |el| el.w_full().max_h(relative(0.45)).flex_shrink(1.).border_t_1().border_color(chrome.palette.border))
+                .when(!stacked, |el| el.w(px(320.)).h_full().flex_shrink_0().border_l_1().border_color(chrome.palette.border))
                 .px(chrome.geo(SPACE_12))
                 .py(chrome.geo(SPACE_16))
                 .gap(chrome.geo(SPACE_8))
@@ -202,8 +237,9 @@ impl PaperWorkspace {
                 .when(!title.is_empty(), |el| el.child(div().whitespace_normal().child(title.to_string())))
                 .when(!source.is_empty(), |el| el.child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(source.to_string())))
                 .when(busy, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.loading"))))
+                .when(!busy && failed, |el| el.child(div().text_color(chrome.palette.error).child(self.t("paper.evidence.failed"))))
                 .when(!busy && loaded, |el| {
-                    let missing = note.is_none() && choices.is_empty() && !has_focus;
+                    let missing = !failed && note.is_none() && choices.is_empty() && !has_focus;
                     el.when_some(note, |el, note| {
                         let page_only = note.page_only;
                         let heading = note.heading.clone();

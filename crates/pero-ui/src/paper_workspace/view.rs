@@ -456,7 +456,7 @@ impl PaperWorkspace {
         self.reading = None; self.records_open = false; self.queued_ask = false; self.return_results = false; self.return_compare = false; self.hit_preview = false; self.touch_object();
         self.record = None;
         self.comparing = false;
-        self.evidence.clear();
+        self.close_evidence(cx);
         self.bundle = None; self.values.layout_mark = None;
         if tab != WorkspaceTab::Library {
             self.leave_import(cx);
@@ -614,7 +614,7 @@ impl PaperWorkspace {
                         .disabled(loading)
                         .on_click(cx.listener(|this, _, _, cx| this.research_from_reading(cx))),
                 )
-                .child(action_button("paper-reader-records", self.t("paper.notes.record"), if self.records_open { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx).disabled(loading).on_click(cx.listener(|this, _, _, cx| { this.records_open = !this.records_open; if this.records_open && !this.revisions.loaded { this.load_revisions(cx); } cx.notify(); })))
+                .child(action_button("paper-reader-records", self.t("paper.notes.record"), if self.records_open { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx).disabled(loading).on_click(cx.listener(|this, _, _, cx| this.toggle_records(cx))))
             })
         }).child(
             action_button(
@@ -627,7 +627,8 @@ impl PaperWorkspace {
                 .icon(Icon::default().path(pero_chat_ui::assets::UiIcon::Plus.path()))
             .on_click(cx.listener(|this, _, _, cx| {
                 if this.import_open { this.leave_import(cx); } else { this.enter_import(cx); }
-                this.reading = None; this.records_open = false; this.queued_ask = false; this.return_results = false; this.return_compare = false; this.touch_object();
+                this.close_records(cx);
+                this.reading = None; this.queued_ask = false; this.return_results = false; this.return_compare = false; this.touch_object();
                 this.import_error = None;
                 if this.import_open {
                     this.import_mode = import::ImportMode::Find;
@@ -645,7 +646,8 @@ impl PaperWorkspace {
                 action_button("paper-compare-open", self.t("paper.compare.title"), ActionKind::Ghost, chrome, cx)
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.comparing = true;
-                        this.reading = None; this.records_open = false; this.queued_ask = false; this.return_results = false; this.return_compare = false; this.touch_object();
+                        this.close_records(cx);
+                        this.reading = None; this.queued_ask = false; this.return_results = false; this.return_compare = false; this.touch_object();
                         this.record = None;
                         cx.notify();
                     })),

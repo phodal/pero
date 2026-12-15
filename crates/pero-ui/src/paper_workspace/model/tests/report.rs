@@ -87,6 +87,17 @@ fn saved_report_keeps_sections_and_exact_quotes() {
     assert!(pages_only.context.page_only);
     let choices = parse_evidence_place(json!({"pdf": {"pages": [2], "candidateCount": 8, "candidates": [{"page": 2, "start": 1, "end": 4, "rects": [{"x": 0.25, "y": 0.25, "width": 0.25, "height": 0.25}]}, {"page": 5, "start": 8, "end": 11}]}}).to_string().as_bytes()).unwrap();
     assert!(matches!(choices.place, EvidencePlace::Choices(items) if items.places.len() == 2 && items.total == 8 && items.places[1].page == 5 && items.places[0].rects.len() == 1 && items.places[1].rects.is_empty() && items.places.iter().all(evidence_match)));
+    let found = read_evidence(Ok(json!({"quote": "Exact line", "pdf": {"pages": [3]}}).to_string().as_bytes()));
+    assert!(matches!(found, EvidenceRead::Located(_)));
+    assert!(matches!(read_evidence(Ok(json!({"quote": "Exact line"}).to_string().as_bytes())), EvidenceRead::Missing));
+    assert!(matches!(read_evidence(Ok(b"not-json")), EvidenceRead::Failed));
+    let absent = format!("400 {}", json!({"code": "research_invalid", "detail": "Evidence quotation is absent from the frozen source"}));
+    assert!(matches!(read_evidence(Err(absent.as_str())), EvidenceRead::Missing));
+    let mismatch = format!("400 {}", json!({"detail": "quote 'Exact' does not exactly match passage ab"}));
+    assert!(matches!(read_evidence(Err(mismatch.as_str())), EvidenceRead::Missing));
+    assert!(matches!(read_evidence(Err(r#"400 {"detail":"Evidence is outside the cited sources"}"#)), EvidenceRead::Failed));
+    assert!(matches!(read_evidence(Err(r#"500 {"detail":"Cannot read or write the research data directory"}"#)), EvidenceRead::Failed));
+    assert!(matches!(read_evidence(Err("connection refused")), EvidenceRead::Failed));
     let matrix = report.matrix.unwrap();
     assert_eq!(matrix.columns.len(), 1);
     assert_eq!(matrix.columns[0].label, "Dose");

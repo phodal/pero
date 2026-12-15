@@ -97,6 +97,33 @@ pub(crate) fn evidence_match(focus: &QuoteFocus) -> bool {
     focus.end > focus.start || !focus.rects.is_empty()
 }
 
+/// One `/api/evidence` exchange: a located quote, a real miss, or a request the panel could not read.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum EvidenceRead {
+    Located(EvidenceLocated),
+    Missing,
+    Failed,
+}
+
+/// `Ok` is a 2xx body. `Err` is the proxy text (`{status} {body}` or a transport message).
+/// A readable body with no page or region is a miss. Transport errors, other statuses, and
+/// unreadable bodies are failures. The paper service reports a genuine miss as HTTP 400.
+pub(crate) fn read_evidence(result: Result<&[u8], &str>) -> EvidenceRead {
+    match result {
+        Ok(bytes) => match parse_evidence_place(bytes) {
+            Some(located) => EvidenceRead::Located(located),
+            None if serde_json::from_slice::<Value>(bytes).is_ok() => EvidenceRead::Missing,
+            None => EvidenceRead::Failed,
+        },
+        Err(error) if evidence_quote_missing(error) => EvidenceRead::Missing,
+        Err(_) => EvidenceRead::Failed,
+    }
+}
+
+fn evidence_quote_missing(error: &str) -> bool {
+    error.starts_with("400 ") && (error.contains("absent from the frozen source") || error.contains("does not exactly match"))
+}
+
 fn evidence_focus(value: &Value) -> Option<QuoteFocus> {
     let page = value.get("page").and_then(Value::as_u64).and_then(|page| u32::try_from(page).ok()).filter(|page| *page >= 1)?;
     let start = value.get("start").and_then(Value::as_u64).and_then(|start| usize::try_from(start).ok()).unwrap_or(0);
