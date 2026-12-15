@@ -914,26 +914,36 @@ impl PaperWorkspace {
             let chrome = Chrome::from_app(cx);
             div().text_color(chrome.palette.text_muted).child(self.t("paper.loading")).into_any_element()
         };
+        let tools = reading.record.as_ref().and_then(|_| self.pinned_reader_tools(reading, cx));
         let chrome = Chrome::from_app(cx);
         div()
-            .id("paper-reading")
+            .flex()
+            .flex_col()
             .flex_1()
             .min_h_0()
-            .overflow_y_scroll()
-            .track_scroll(&self.html.scroll)
-            .on_scroll(cx.listener(|this, _, _, _| this.note_html_scroll()))
-            .on_key_down(cx.listener(Self::reading_key))
-            .flex()
-            .justify_center()
+            .overflow_hidden()
             .bg(chrome.palette.surface)
+            .on_key_down(cx.listener(Self::reading_key))
+            .when_some(tools, |el, tools| el.child(tools))
             .child(
                 div()
-                    .w_full()
-                    .max_w(chrome.geo(READER_MAX_WIDTH))
-                    .px(chrome.geo(SPACE_24))
-                    .py(chrome.geo(SPACE_16))
-                    .text_size(chrome.text(TYPE_BODY))
-                    .child(body),
+                    .id("paper-reading")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.html.scroll)
+                    .on_scroll(cx.listener(|this, _, _, _| this.note_html_scroll()))
+                    .flex()
+                    .justify_center()
+                    .child(
+                        div()
+                            .w_full()
+                            .max_w(chrome.geo(READER_MAX_WIDTH))
+                            .px(chrome.geo(SPACE_24))
+                            .py(chrome.geo(SPACE_16))
+                            .text_size(chrome.text(TYPE_BODY))
+                            .child(body),
+                    ),
             )
             .into_any_element()
     }

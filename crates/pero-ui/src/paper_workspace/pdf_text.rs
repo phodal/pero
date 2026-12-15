@@ -749,6 +749,64 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
             .into_any_element()
     }
 
+    pub(super) fn pinned_reader_tools(&self, reading: &super::OpenPaper, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let locked = reading.passage.as_ref().is_some_and(|hit| hit.page.is_none()) || (reading.focus_quote.is_some() && reading.focus_span.is_none() && reading.passage.is_none());
+        let pdf_pages = reading.pdf.as_ref().is_some_and(|pdf| !pdf.pages.is_empty());
+        let view = super::super::model::shown_reading(reading.view, reading.tex_preview, pdf_pages, locked);
+        let pdf = match view {
+            super::super::model::ReadingView::Pdf => reading.pdf.as_ref(),
+            super::super::model::ReadingView::Tex => reading.tex.as_ref().and_then(|tex| tex.preview.as_ref()),
+            super::super::model::ReadingView::Text | super::super::model::ReadingView::Source => None,
+        }?;
+        if !super::super::model::pins_reader_tools(view, pdf.pages.len()) {
+            return None;
+        }
+        let count = pdf.pages.len() as u32;
+        let current = reading.pdf_page.clamp(1, count.max(1));
+        let previous = current.saturating_sub(1).max(1);
+        let next = (current + 1).min(count.max(1));
+        let previewing = reading.tex_preview;
+        let zoom = reading.pdf_zoom;
+        let text = pdf.pages.iter().find(|item| item.number == current).map(|item| item.text.clone()).unwrap_or_default();
+        let document_id = if previewing { pdf.document_id.clone() } else { pdf.id.clone() };
+        let tex_id = if previewing { pdf.id.as_str() } else { "" };
+        let can_discuss_page = page_context_request(&reading.id, &document_id, &pdf.file_digest, current, &text, tex_id).is_some();
+        let jump = self.pdf_jump(count, cx);
+        let fisher_button = self.fisher_document(&pdf.file_digest).then(|| self.fisher_select_button(pdf.id.clone(), cx));
+        let notes = pdf.notes.len();
+        let capturing = self.page_image.capture;
+        let chrome = Chrome::from_app(cx);
+        Some(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .flex_shrink_0()
+                .gap(chrome.geo(SPACE_8))
+                .px(chrome.geo(SPACE_12))
+                .py(chrome.geo(SPACE_8))
+                .bg(chrome.palette.surface)
+                .border_b_1()
+                .border_color(chrome.palette.border)
+                .child(action_button("paper-pdf-previous", self.t("paper.pdf.previous"), ActionKind::Ghost, chrome, cx).disabled(current <= 1).on_click(cx.listener(move |this, _, _, cx| this.show_pdf_page(previous, cx))))
+                .child(div().text_color(chrome.palette.text_muted).child(format!("{current} / {count}")))
+                .child(action_button("paper-pdf-next", self.t("paper.pdf.next"), ActionKind::Ghost, chrome, cx).disabled(current >= count).on_click(cx.listener(move |this, _, _, cx| this.show_pdf_page(next, cx))))
+                .child(jump)
+                .child(action_button("paper-pdf-zoom-out", self.t("paper.pdf.zoom_out"), ActionKind::Ghost, chrome, cx).disabled(page_zoom(zoom, -1) == zoom).on_click(cx.listener(|this, _, _, cx| this.step_pdf_zoom(-1, cx))))
+                .child(action_button("paper-pdf-zoom", self.t("paper.pdf.zoom_level").replace("{n}", &zoom.to_string()), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.fit_pdf_zoom(cx))))
+                .child(action_button("paper-pdf-zoom-in", self.t("paper.pdf.zoom_in"), ActionKind::Ghost, chrome, cx).disabled(page_zoom(zoom, 1) == zoom).on_click(cx.listener(|this, _, _, cx| this.step_pdf_zoom(1, cx))))
+                .when(can_discuss_page, |el| el.child(action_button("paper-pdf-discuss-page", self.t("paper.pdf.discuss_page"), ActionKind::Ghost, chrome, cx).disabled(self.highlight_busy).on_click(cx.listener(|this, _, _, cx| this.discuss_page(cx)))))
+                .when(!previewing && !text.trim().is_empty(), |el| el.child(action_button("paper-pdf-page-text", self.t("paper.pdf.page_text"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.toggle_page_text(cx)))))
+                .when(!previewing, |el| {
+                    el.child(action_button("paper-pdf-capture", self.t(if capturing { "paper.pdf.capture_cancel" } else { "paper.pdf.capture" }), ActionKind::Ghost, chrome, cx).disabled(self.highlight_busy).on_click(cx.listener(|this, _, _, cx| this.toggle_figure_capture(cx))))
+                        .child(action_button("paper-pdf-file", self.t("paper.pdf.file"), ActionKind::Ghost, chrome, cx).disabled(self.highlight_busy).on_click(cx.listener(|this, _, _, cx| this.save_original_pdf(cx))))
+                        .child(action_button("paper-pdf-notes", format!("{} ({})", self.t("paper.pdf.notes"), notes), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.toggle_notes(cx))))
+                })
+                .when_some(fisher_button, |el, button| el.child(button))
+                .into_any_element(),
+        )
+    }
+
     fn pdf_page(&self, pdf: &PdfText, page: u32, passage: Option<(String, String)>, focus: Option<(usize, usize)>, cx: &mut Context<Self>) -> AnyElement {
         let count = pdf.pages.len() as u32;
         let current = page.clamp(1, count.max(1));
@@ -756,8 +814,6 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
         let navigable = previewing && self.reading.as_ref().and_then(|reading| reading.tex.as_ref()).is_some_and(|tex| tex.navigable);
         let zoom = self.reading.as_ref().map(|reading| reading.pdf_zoom).unwrap_or(PAGE_FIT);
         let page_image = self.page_canvas(previewing, navigable, pdf.id.clone(), current, zoom, cx);
-        let jump = self.pdf_jump(count, cx);
-        let fisher_button = self.fisher_document(&pdf.file_digest).then(|| self.fisher_select_button(pdf.id.clone(), cx));
         let fisher_panel = self.fisher_status_panel(&pdf.file_digest, cx);
         let text = pdf.pages.iter().find(|item| item.number == current).map(|item| item.text.clone()).unwrap_or_default();
         let paper_id = self.reading.as_ref().map(|reading| reading.id.clone()).unwrap_or_default();
@@ -769,8 +825,6 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
         let paper = (!previewing).then(|| self.reading.as_ref().and_then(|reading| reading.record.clone())).flatten();
         let download = paper.as_ref().and_then(|paper| self.reader_download(paper, cx));
         let chrome = Chrome::from_app(cx);
-        let previous = current.saturating_sub(1).max(1);
-        let next = (current + 1).min(count.max(1));
         let excerpt = passage.as_ref().map(|(_, excerpt)| excerpt.clone());
         let focused = focus.and_then(|(start, end)| focus_saved_text(&text, start, end)).filter(|item| excerpt.as_ref().is_none_or(|excerpt| item.matched.trim() == excerpt.trim()));
         let has_focus = focused.is_some();
@@ -820,47 +874,6 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
             .when(!has_focus, |el| {
                 el.when_some(passage, |el, (heading, excerpt)| el.child(div().whitespace_normal().child(if heading.is_empty() { excerpt } else { format!("{heading}\n\n{excerpt}") })))
             })
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(chrome.geo(SPACE_8))
-                    .child(
-                        action_button("paper-pdf-previous", self.t("paper.pdf.previous"), ActionKind::Ghost, chrome, cx)
-                            .disabled(current <= 1)
-                            .on_click(cx.listener(move |this, _, _, cx| this.show_pdf_page(previous, cx))),
-                    )
-                    .child(div().text_color(chrome.palette.text_muted).child(format!("{current} / {count}")))
-                    .child(
-                        action_button("paper-pdf-next", self.t("paper.pdf.next"), ActionKind::Ghost, chrome, cx)
-                            .disabled(current >= count)
-                            .on_click(cx.listener(move |this, _, _, cx| this.show_pdf_page(next, cx))),
-                    )
-                    .child(jump)
-                    .child(
-                        action_button("paper-pdf-zoom-out", self.t("paper.pdf.zoom_out"), ActionKind::Ghost, chrome, cx)
-                            .disabled(page_zoom(zoom, -1) == zoom)
-                            .on_click(cx.listener(|this, _, _, cx| this.step_pdf_zoom(-1, cx))),
-                    )
-                    .child(
-                        action_button("paper-pdf-zoom", self.t("paper.pdf.zoom_level").replace("{n}", &zoom.to_string()), ActionKind::Ghost, chrome, cx)
-                            .on_click(cx.listener(|this, _, _, cx| this.fit_pdf_zoom(cx))),
-                    )
-                    .child(
-                        action_button("paper-pdf-zoom-in", self.t("paper.pdf.zoom_in"), ActionKind::Ghost, chrome, cx)
-                            .disabled(page_zoom(zoom, 1) == zoom)
-                            .on_click(cx.listener(|this, _, _, cx| this.step_pdf_zoom(1, cx))),
-                    )
-                    .when(can_discuss_page, |el| el.child(action_button("paper-pdf-discuss-page", self.t("paper.pdf.discuss_page"), ActionKind::Ghost, chrome, cx).disabled(self.highlight_busy).on_click(cx.listener(|this, _, _, cx| this.discuss_page(cx)))))
-                    .when(!previewing && !text.trim().is_empty(), |el| el.child(action_button("paper-pdf-page-text", self.t("paper.pdf.page_text"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.toggle_page_text(cx)))))
-                    .when(!previewing, |el| {
-                        let capturing = self.page_image.capture;
-                        el.child(action_button("paper-pdf-capture", self.t(if capturing { "paper.pdf.capture_cancel" } else { "paper.pdf.capture" }), ActionKind::Ghost, chrome, cx).disabled(self.highlight_busy).on_click(cx.listener(|this, _, _, cx| this.toggle_figure_capture(cx))))
-                            .child(action_button("paper-pdf-file", self.t("paper.pdf.file"), ActionKind::Ghost, chrome, cx).disabled(self.highlight_busy).on_click(cx.listener(|this, _, _, cx| this.save_original_pdf(cx))))
-                            .child(action_button("paper-pdf-notes", format!("{} ({})", self.t("paper.pdf.notes"), pdf.notes.len()), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.toggle_notes(cx))))
-                    })
-                    .when_some(fisher_button, |el, button| el.child(button)),
-            )
             .when_some(download, |el, panel| el.child(panel))
             .when_some(fisher_panel, |el, panel| el.child(panel))
             .when_some(page_image, |el, canvas| el.child(canvas))

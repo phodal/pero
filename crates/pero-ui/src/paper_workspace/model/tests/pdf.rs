@@ -44,6 +44,11 @@ fn saved_pdf_keeps_page_text_in_order() {
     assert!(pdf_view_ready(false, true, false));
     assert!(pdf_view_ready(false, false, true));
     assert!(!pdf_view_ready(false, false, false));
+    assert!(pins_reader_tools(ReadingView::Pdf, 2));
+    assert!(pins_reader_tools(ReadingView::Tex, 1));
+    assert!(!pins_reader_tools(ReadingView::Pdf, 0));
+    assert!(!pins_reader_tools(ReadingView::Text, 4));
+    assert!(!pins_reader_tools(ReadingView::Source, 4));
     assert_eq!([ReadingView::Text, ReadingView::Pdf, ReadingView::Tex, ReadingView::Source].map(ReadingView::key), ["paper.read", "paper.pdf.title", "paper.texfile.tex", "paper.source.url"]);
     assert_eq!(pdf_jump_page(" 12 ", 20), Some(12));
     assert_eq!(pdf_jump_page("03", 20), Some(3));

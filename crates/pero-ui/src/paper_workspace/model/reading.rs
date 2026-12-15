@@ -45,6 +45,11 @@ pub(crate) fn shown_reading(chosen: Option<ReadingView>, tex_preview: bool, pdf_
     if pdf_pages { ReadingView::Pdf } else { ReadingView::Text }
 }
 
+/// Page and zoom stay above the page while a PDF or TeX preview has pages.
+pub(crate) fn pins_reader_tools(view: ReadingView, page_count: usize) -> bool {
+    matches!(view, ReadingView::Pdf | ReadingView::Tex) && page_count > 0
+}
+
 pub(crate) fn pdf_view_ready(pdf_url: bool, cached: bool, pages: bool) -> bool {
     pdf_url || cached || pages
 }
