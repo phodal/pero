@@ -144,6 +144,31 @@ impl PaperWorkspace {
         )
     }
 
+    pub(super) fn reading_records(&self, paper_id: &str, wide: bool, cx: &mut Context<Self>) -> AnyElement {
+        let history = self.paper_history(paper_id, cx);
+        let records = self.revision_panel(Some(paper_id), cx);
+        let matrix = self.records_matrix(cx);
+        let chrome = Chrome::from_app(cx);
+        div()
+            .id("paper-research-records")
+            .flex()
+            .flex_col()
+            .min_h_0()
+            .min_w_0()
+            .overflow_y_scroll()
+            .bg(chrome.palette.surface)
+            .px(chrome.geo(SPACE_12))
+            .py(chrome.geo(SPACE_16))
+            .gap(chrome.geo(SPACE_8))
+            .when(wide, |el| el.w(px(384.)).flex_shrink_0().h_full().border_l_1().border_color(chrome.palette.border))
+            .when(!wide, |el| el.max_h(px(360.)).flex_shrink_0().border_t_1().border_color(chrome.palette.border))
+            .child(action_button("paper-records-close", self.t("paper.record.close"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| { this.records_open = false; cx.notify(); })))
+            .child(records)
+            .child(history)
+            .when_some(matrix, |el, matrix| el.child(matrix))
+            .into_any_element()
+    }
+
     pub(super) fn paper_history(&self, paper_id: &str, cx: &mut Context<Self>) -> AnyElement {
         let rows = paper_results(&self.library.results, paper_id);
         let listed = (!rows.is_empty()).then(|| self.result_list(&rows, "paper-reading-result", cx));

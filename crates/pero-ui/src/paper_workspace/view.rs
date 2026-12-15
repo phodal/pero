@@ -913,7 +913,7 @@ impl PaperWorkspace {
             let chrome = Chrome::from_app(cx);
             div().text_color(chrome.palette.text_muted).child(self.t("paper.loading")).into_any_element()
         };
-        let history = self.paper_history(reading.id.as_str(), cx); let records = self.revision_panel(Some(reading.id.as_str()), cx); let matrix = self.records_open.then(|| self.records_matrix(cx)).flatten(); let chrome = Chrome::from_app(cx);
+        let chrome = Chrome::from_app(cx);
         div()
             .id("paper-reading")
             .flex_1()
@@ -932,7 +932,7 @@ impl PaperWorkspace {
                     .px(chrome.geo(SPACE_24))
                     .py(chrome.geo(SPACE_16))
                     .text_size(chrome.text(TYPE_BODY))
-                    .child(body).when(self.records_open, |el| el.child(action_button("paper-records-close", self.t("paper.record.close"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| { this.records_open = false; cx.notify(); }))).child(records).child(history).when_some(matrix, |el, matrix| el.child(matrix))),
+                    .child(body),
             )
             .into_any_element()
     }
