@@ -1,61 +1,152 @@
 //! A saved PDF names the pages a study opened and the download that produced the file.
-use gpui_kit::{component::Disableable, prelude::*, *};
-use pero_theme::{action_button, feedback, list_row, ActionKind, Chrome, SPACE_8};
+use gpui_kit::{component::{Disableable, Icon}, prelude::*, *};
+use pero_theme::{action_button, feedback, list_row, ActionKind, Chrome, SPACE_4, SPACE_8, SPACE_12, TYPE_BODY, TYPE_CAPTION};
 
-use super::super::super::model::{asset_size, open_link, pdf_action, pdf_can_open, pdf_status_key, PaperLink, PdfAction, PdfDownload};
-use super::super::PaperWorkspace;
+use super::super::super::model::{asset_size, open_link, pdf_action, pdf_can_open, pdf_status_key, BundleResource, PaperLink, PdfAction, PdfDownload};
+use super::PaperWorkspace;
 
 impl PaperWorkspace {
-    pub(super) fn pdf_download_row(&self, index: usize, title: &str, download: Option<PdfDownload>, busy: bool, running: bool, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn pdf_download_row(
+        &self,
+        index: usize,
+        resource: Option<&BundleResource>,
+        single: bool,
+        download: Option<PdfDownload>,
+        busy: bool,
+        running: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let facts = download.as_ref().filter(|item| item.has_receipt).map(|item| self.pdf_facts(index, item, cx));
         let chrome = Chrome::from_app(cx);
         let unknown = self.bundle.as_ref().is_some_and(|open| open.downloads_error.is_some());
-        let status = if unknown { "paper.download.unknown" } else { download.as_ref().map(pdf_status_key).unwrap_or("paper.pdf.checking") };
-        let mut trailing = self.t(status).to_string();
-        if let Some(item) = download.as_ref().filter(|item| item.page_count > 0) {
-            trailing.push_str(" · ");
-            trailing.push_str(&self.t("paper.pdf.pages").replace("{n}", &item.page_count.to_string()));
-        }
-        if let Some(item) = download.as_ref().filter(|item| item.has_receipt) {
-            trailing.push_str(" · ");
-            trailing.push_str(&self.t("paper.pdf.text_pages").replace("{n}", &item.text_pages.to_string()));
-            if let Some(size) = item.size {
-                trailing.push_str(" · ");
-                trailing.push_str(&asset_size(size));
-            }
-        }
+        let status_key = if unknown {
+            "paper.download.unknown"
+        } else {
+            download.as_ref().map(pdf_status_key).unwrap_or("paper.pdf.checking")
+        };
+        let status = self.t(status_key);
+        let display_title = if single {
+            self.t("paper.pdf.title").to_string()
+        } else {
+            resource
+                .map(|item| item.title.as_str())
+                .filter(|title| !title.is_empty())
+                .unwrap_or(self.t("paper.pdf.title"))
+                .to_string()
+        };
+        let revision = resource
+            .map(|item| item.revision.clone())
+            .filter(|revision| !revision.is_empty())
+            .or_else(|| download.as_ref().and_then(|item| (!item.version.is_empty()).then(|| item.version.clone())));
         let action = download.as_ref().and_then(pdf_action);
         let paper_id = download.as_ref().filter(|item| pdf_can_open(item)).map(|item| item.paper_id.clone());
         let resource_id = download.as_ref().map(|item| item.resource_id.clone());
         let scanned = download.as_ref().is_some_and(|item| item.has_receipt && item.text_pages == 0);
         let warnings = download.as_ref().map(|item| item.warnings.clone()).unwrap_or_default();
         let error = download.as_ref().filter(|item| !item.error.is_empty()).map(|item| item.error.clone());
+        let receipt = download.as_ref().filter(|item| item.has_receipt);
         div()
-            .flex()
-            .flex_col()
-            .gap(chrome.geo(SPACE_8))
-            .child(list_row(("paper-pdf", index), title.to_string(), Some(SharedString::from(trailing)), None, false, None, chrome))
+            .py(chrome.geo(SPACE_12))
+            .border_b(px(0.5))
+            .border_color(chrome.palette.border)
             .child(
                 div()
                     .flex()
-                    .flex_wrap()
-                    .gap(chrome.geo(SPACE_8))
-                    .when_some(paper_id, |el, paper_id| {
-                        el.child(action_button(("paper-pdf-open", index), self.t("paper.pdf.open"), ActionKind::Primary, chrome, cx).disabled(busy).on_click(cx.listener(move |this, _, _, cx| this.open_linked_paper(paper_id.clone(), cx))))
-                    })
-                    .when_some(action.zip(resource_id), |el, (action, resource_id)| {
-                        let operation = if action == PdfAction::Cancel { "cancel" } else { "start" };
-                        el.child(
-                            action_button(("paper-pdf-action", index), self.t(super::pdf_action_key(action)), ActionKind::Ghost, chrome, cx)
-                                .disabled(busy || (operation == "start" && (running || unknown)))
-                                .on_click(cx.listener(move |this, _, _, cx| this.operate_pdf(operation, resource_id.clone(), cx))),
-                        )
-                    }),
+                    .items_start()
+                    .gap(chrome.geo(SPACE_12))
+                    .min_w_0()
+                    .child(
+                        Icon::default()
+                            .path(pero_chat_ui::assets::UiIcon::File.path())
+                            .flex_shrink_0()
+                            .text_color(chrome.palette.text_muted),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap(chrome.geo(SPACE_4))
+                            .child(
+                                div()
+                                    .text_size(chrome.text(TYPE_BODY))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(display_title),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_wrap()
+                                    .items_center()
+                                    .gap_x(chrome.geo(SPACE_12))
+                                    .gap_y(chrome.geo(SPACE_4))
+                                    .text_size(chrome.text(TYPE_CAPTION))
+                                    .text_color(chrome.palette.text_muted)
+                                    .when_some(revision, |meta, revision| meta.child(revision))
+                                    .when_some(receipt.and_then(|item| item.size), |meta, size| meta.child(asset_size(size)))
+                                    .when_some(receipt.filter(|item| item.page_count > 0), |meta, item| {
+                                        meta.child(self.t("paper.pdf.pages").replace("{n}", &item.page_count.to_string()))
+                                    })
+                                    .when_some(receipt, |meta, item| {
+                                        meta.child(self.t("paper.pdf.text_pages").replace("{n}", &item.text_pages.to_string()))
+                                    }),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .text_size(chrome.text(TYPE_CAPTION))
+                            .text_color(chrome.palette.text_muted)
+                            .child(status),
+                    )
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap(chrome.geo(SPACE_8))
+                            .when_some(paper_id, |actions, paper_id| {
+                                actions.child(
+                                    action_button(("paper-pdf-open", index), self.t("paper.pdf.open"), ActionKind::Primary, chrome, cx)
+                                        .disabled(busy)
+                                        .on_click(cx.listener(move |this, _, _, cx| this.open_linked_paper(paper_id.clone(), cx))),
+                                )
+                            })
+                            .when_some(action.zip(resource_id.clone()), |actions, (action, resource_id)| {
+                                let operation = if action == PdfAction::Cancel { "cancel" } else { "start" };
+                                actions.child(
+                                    action_button(("paper-pdf-action", index), self.t(super::pdf_action_key(action)), ActionKind::Ghost, chrome, cx)
+                                        .disabled(busy || (operation == "start" && (running || unknown)))
+                                        .on_click(cx.listener(move |this, _, _, cx| this.operate_pdf(operation, resource_id.clone(), cx))),
+                                )
+                            })
+                            .when(!unknown, |actions| {
+                                actions.child(
+                                    action_button(("paper-pdf-refresh", index), self.t("paper.pdf.refresh"), ActionKind::Ghost, chrome, cx)
+                                        .disabled(busy)
+                                        .icon(Icon::default().path(pero_chat_ui::assets::UiIcon::Refresh.path()))
+                                        .on_click(cx.listener(|this, _, _, cx| this.load_pdf_status(cx))),
+                                )
+                            }),
+                    ),
             )
-            .when_some(error, |el, error| el.child(feedback(("paper-pdf-file-error", index), self.t("paper.pdf.failed"), error, pero_theme::FeedbackKind::Error, chrome)))
-            .when(scanned, |el| el.child(feedback(("paper-pdf-scanned", index), self.t("paper.pdf.scanned"), "", pero_theme::FeedbackKind::Warning, chrome)))
-            .children(warnings.into_iter().enumerate().map(|(offset, warning)| feedback(("paper-pdf-warning", index * 8 + offset), warning, "", pero_theme::FeedbackKind::Warning, chrome)))
-            .when_some(facts, |el, facts| el.child(facts))
+            .child(
+                div()
+                    .pl(px(30.))
+                    .flex()
+                    .flex_col()
+                    .gap(chrome.geo(SPACE_8))
+                    .when_some(error, |el, error| {
+                        el.child(feedback(("paper-pdf-file-error", index), self.t("paper.pdf.failed"), error, pero_theme::FeedbackKind::Error, chrome))
+                    })
+                    .when(scanned, |el| el.child(feedback(("paper-pdf-scanned", index), self.t("paper.pdf.scanned"), "", pero_theme::FeedbackKind::Warning, chrome)))
+                    .children(warnings.into_iter().enumerate().map(|(offset, warning)| {
+                        feedback(("paper-pdf-warning", index * 8 + offset), warning, "", pero_theme::FeedbackKind::Warning, chrome)
+                    }))
+                    .when_some(facts, |el, facts| el.child(facts)),
+            )
             .into_any_element()
     }
 
