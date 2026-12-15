@@ -1,5 +1,5 @@
 //! The reader chooses saved text, the PDF, a TeX preview, or the official page.
-use gpui_kit::{component::Disableable, prelude::*, *};
+use gpui_kit::{component::{Disableable, *}, prelude::*, *};
 use pero_theme::{action_button, feedback, feedback_actions, ActionKind, Chrome, FeedbackKind, SPACE_8, SPACE_12, TYPE_HEADING, segmented_option, segmented_track};
 
 use super::super::model::{notes_beside_page, open_link, pdf_view_ready, shown_reading, PaperLink, PaperRecord, ReadingView};
@@ -67,10 +67,12 @@ impl PaperWorkspace {
             .border_color(chrome.palette.border)
             .child(
                 action_button("paper-back", self.t(back_key), ActionKind::Ghost, chrome, cx)
+                    .icon(Icon::default().path(pero_chat_ui::assets::UiIcon::ArrowLeft.path()))
                     .on_click(cx.listener(|this, _, _, cx| this.close_focus(cx))),
             )
-            .child(div().min_w(px(120.)).flex_1().text_ellipsis().text_size(chrome.text(TYPE_HEADING)).child(title))
+            .child(div().min_w(px(96.)).max_w(px(280.)).text_ellipsis().text_size(chrome.text(TYPE_HEADING)).child(title))
             .when_some(modes, |el, modes| el.child(modes))
+            .child(div().flex_1().min_w(px(8.)))
             .when_some(pager, |el, pager| el.child(pager))
             .child(
                 action_button("paper-reader-research", self.t("paper.programs"), ActionKind::Ghost, chrome, cx)
@@ -78,6 +80,7 @@ impl PaperWorkspace {
             )
             .child(
                 action_button("paper-reader-records", self.t("paper.notes.record"), if self.records_open { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx)
+                    .icon(Icon::default().path(pero_chat_ui::assets::UiIcon::Clock.path()))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.records_open = !this.records_open;
                         if this.records_open && !this.revisions.loaded {

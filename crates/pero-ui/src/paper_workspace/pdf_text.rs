@@ -718,6 +718,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
     pub(super) fn ask_control(&self, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
         let button = action_button("paper-ask", self.t("paper.ask"), ActionKind::Ghost, chrome, cx)
+            .icon(Icon::default().path(pero_chat_ui::assets::UiIcon::AiSparkles.path()))
             .disabled(self.highlight_busy)
             .on_click(cx.listener(|this, _, _, cx| this.ask_open_paper(cx)))
             .into_any_element();
@@ -794,7 +795,16 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
                         .child(action_button("paper-pdf-zoom-in", self.t("paper.pdf.zoom_in"), ActionKind::Ghost, chrome, cx).disabled(page_zoom(zoom, 1) == zoom).on_click(cx.listener(|this, _, _, cx| this.step_pdf_zoom(1, cx))))
                 })
                 .when(!previewing && on_bar(super::super::model::ReaderControl::Notes), |el| {
-                    el.child(action_button("paper-pdf-notes", format!("{} ({})", self.t("paper.pdf.notes"), notes), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.toggle_notes(cx))))
+                    el.child(
+                        action_button(
+                            "paper-pdf-notes",
+                            format!("{} ({})", self.t("paper.pdf.notes"), notes),
+                            if self.page_image.notes_open { ActionKind::Primary } else { ActionKind::Ghost },
+                            chrome,
+                            cx,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| this.toggle_notes(cx))),
+                    )
                 })
                 .when(!on_bar(super::super::model::ReaderControl::PageAction), |el| el.when_some(menu, |el, menu| el.child(menu)))
                 .when_some(fisher_button, |el, button| el.child(button))

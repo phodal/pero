@@ -2,7 +2,7 @@
 use super::super::model::{open_link, PaperLink, SavedSearch, WorkspaceTab};
 use super::PaperWorkspace;
 use gpui_kit::{prelude::*, *};
-use pero_theme::{ActionKind, Chrome, SPACE_4, SPACE_8, SPACE_12, SPACE_16, TYPE_CAPTION, action_button, empty_state, feedback, list_row, list_surface};
+use pero_theme::{ActionKind, Chrome, SPACE_4, SPACE_8, SPACE_12, SPACE_16, TYPE_BODY, TYPE_CAPTION, TYPE_HEADING, action_button, empty_state, feedback, list_row};
 
 impl PaperWorkspace {
     pub(super) fn hit_list(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -42,18 +42,12 @@ impl PaperWorkspace {
             })
             .when(hits.items.is_empty(), |el| el.child(empty_state(self.t("paper.search.empty"), None, chrome)).child(find_more))
             .when(!hits.items.is_empty(), |el| {
-                el.child(list_surface(chrome).children(hits.items.iter().enumerate().map(|(index, hit)| {
+                el.children(hits.items.iter().enumerate().map(|(index, hit)| {
                     let passage = hit.clone();
                     let trailing = self.hit_label(hit);
-                    let excerpt = hit.content.chars().take(280).collect::<String>();
                     let detail_id = hit.id.clone();
                     let open = self.search_detail.as_deref() == Some(hit.id.as_str());
-                    let details = action_button(format!("paper-hit-details-{index}"), self.t("paper.search.details"), ActionKind::Ghost, chrome, cx)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            let id = detail_id.clone();
-                            this.search_detail = if this.search_detail.as_deref() == Some(id.as_str()) { None } else { Some(id) };
-                            cx.notify();
-                        }));
+                    let selected = self.reading.as_ref().and_then(|reading| reading.passage.as_ref()).is_some_and(|passage| passage.id == hit.id);
                     let show_url = !hit.url.is_empty();
                     let show_digest = !hit.digest.is_empty();
                     let url = hit.url.clone();
@@ -68,48 +62,52 @@ impl PaperWorkspace {
                         link.into_any_element()
                     };
                     div()
+                        .id(("paper-hit", index))
+                        .flex()
+                        .flex_col()
+                        .gap(chrome.geo(SPACE_8))
+                        .px(chrome.geo(SPACE_12))
+                        .py(chrome.geo(SPACE_12))
+                        .when(selected, |card| card.bg(chrome.navigation_selected()))
                         .child(
-                            list_row(
-                                ("paper-hit", index),
-                                hit.title.clone(),
-                                (!trailing.is_empty()).then(|| SharedString::from(trailing)),
-                                None,
-                                self.reading.as_ref().and_then(|reading| reading.passage.as_ref()).is_some_and(|passage| passage.id == hit.id),
-                                None,
-                                chrome,
-                            )
-                            .cursor_pointer()
-                            .on_click(cx.listener(move |this, _, _, cx| this.open_passage(passage.clone(), cx))),
+                            action_button(("paper-hit-open", index), hit.title.clone(), ActionKind::Ghost, chrome, cx)
+                                .on_click(cx.listener(move |this, _, _, cx| this.open_passage(passage.clone(), cx))),
                         )
-                        .when(!excerpt.is_empty(), |row| {
-                            row.child(
-                                div()
-                                    .px(chrome.geo(SPACE_12))
-                                    .pb(chrome.geo(SPACE_8))
-                                    .text_size(chrome.text(TYPE_CAPTION))
-                                    .text_color(chrome.palette.text_muted)
-                                    .whitespace_normal()
-                                    .flex()
-                                    .flex_wrap()
-                                    .children(self.marked_excerpt(&excerpt, &hits.query_terms, chrome)),
-                            )
+                        .when(!trailing.is_empty(), |card| {
+                            card.child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(trailing))
                         })
-                        .child(details)
-                        .when(open, |row| {
-                            row.child(
+                        .when(!hit.content.is_empty(), |card| {
+                            card.child(
                                 div()
-                                    .px(chrome.geo(SPACE_12))
                                     .whitespace_normal()
+                                    .text_size(chrome.text(TYPE_BODY))
                                     .flex()
                                     .flex_wrap()
                                     .children(self.marked_excerpt(&hit.content, &hits.query_terms, chrome)),
                             )
-                            .when(show_url, |row| row.child(link))
-                            .when(show_digest, |row| {
-                                row.child(list_row(("paper-hit-digest", index), self.t("paper.source.digest"), Some(SharedString::from(digest.clone())), None, false, None, chrome))
-                            })
                         })
-                })))
+                        .child(
+                            action_button(format!("paper-hit-details-{index}"), self.t("paper.search.details"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| {
+                                let id = detail_id.clone();
+                                this.search_detail = if this.search_detail.as_deref() == Some(id.as_str()) { None } else { Some(id) };
+                                cx.notify();
+                            })),
+                        )
+                        .when(open, |card| {
+                            card.child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.search.details")))
+                                .child(
+                                    div()
+                                        .whitespace_normal()
+                                        .flex()
+                                        .flex_wrap()
+                                        .children(self.marked_excerpt(&hit.content, &hits.query_terms, chrome)),
+                                )
+                                .when(show_url, |card| card.child(link))
+                                .when(show_digest, |card| {
+                                    card.child(list_row(("paper-hit-digest", index), self.t("paper.source.digest"), Some(SharedString::from(digest.clone())), None, false, None, chrome))
+                                })
+                        })
+                }))
             })
             .child(
                 div()

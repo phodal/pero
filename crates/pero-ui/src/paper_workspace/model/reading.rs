@@ -22,10 +22,10 @@ pub(crate) enum ReadingView {
 impl ReadingView {
     pub(crate) fn key(self) -> &'static str {
         match self {
-            Self::Text => "paper.read",
+            Self::Text => "paper.reader.text",
             Self::Pdf => "paper.pdf.title",
             Self::Tex => "paper.texfile.tex",
-            Self::Source => "paper.source.url",
+            Self::Source => "paper.reader.source",
         }
     }
 }

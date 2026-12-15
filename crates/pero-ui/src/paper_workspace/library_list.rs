@@ -29,14 +29,19 @@ impl PaperWorkspace {
         let counts = shelf_counts(&self.library.papers, &self.shelf);
         let current = shown_workspace_place(self.tab, self.filter);
         let chrome = Chrome::from_app(cx);
-        let rows = [
+        let destinations = [
             (WorkspacePlace::Library, "paper.library", shelf_count(ShelfFilter::All, counts)),
             (WorkspacePlace::Discover, "paper.discover", None),
             (WorkspacePlace::Results, "paper.results", None),
             (WorkspacePlace::Programs, "paper.programs", None),
+        ];
+        let shelves = [
             (WorkspacePlace::Reading, "paper.status.reading", shelf_count(ShelfFilter::Status(ShelfStatus::Reading), counts)),
             (WorkspacePlace::ToRead, "paper.status.to_read", shelf_count(ShelfFilter::Status(ShelfStatus::ToRead), counts)),
         ];
+        let destination_count = destinations.len();
+        let open_bundle = self.bundle.as_ref().map(|open| open.id.clone());
+        let bundles: Vec<(String, String)> = self.library.bundles.iter().map(|bundle| (bundle.id.clone(), bundle.title.clone())).collect();
         div()
             .id("paper-workspace-nav")
             .flex()
@@ -46,11 +51,40 @@ impl PaperWorkspace {
             .p(chrome.geo(SPACE_8))
             .when(beside, |el| el.w(px(220.)).h_full().border_r_1().border_color(chrome.palette.border))
             .when(!beside, |el| el.border_b_1().border_color(chrome.palette.border))
-            .children(rows.into_iter().enumerate().map(|(index, (place, key, count))| {
-                list_row(("paper-nav", index), self.t(key), None, count.map(|count| count.to_string().into()), current == Some(place), None, chrome)
+            .children(destinations.into_iter().enumerate().map(|(index, (place, key, count))| {
+                list_row(("paper-nav", index), self.t(key), None, count.map(|count| count.to_string().into()), current == Some(place) && open_bundle.is_none(), None, chrome)
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| this.choose_place(place, cx)))
             }))
+            .child(
+                div()
+                    .mt(chrome.geo(SPACE_8))
+                    .px(chrome.geo(SPACE_12))
+                    .text_size(chrome.text(TYPE_CAPTION))
+                    .text_color(chrome.palette.text_muted)
+                    .child(self.t("paper.nav.papers")),
+            )
+            .children(shelves.into_iter().enumerate().map(|(index, (place, key, count))| {
+                list_row(("paper-nav", destination_count + index), self.t(key), None, count.map(|count| count.to_string().into()), current == Some(place) && open_bundle.is_none(), None, chrome)
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| this.choose_place(place, cx)))
+            }))
+            .when(!bundles.is_empty(), |el| {
+                el.child(
+                    div()
+                        .mt(chrome.geo(SPACE_8))
+                        .px(chrome.geo(SPACE_12))
+                        .text_size(chrome.text(TYPE_CAPTION))
+                        .text_color(chrome.palette.text_muted)
+                        .child(self.t("paper.nav.collections")),
+                )
+                .children(bundles.into_iter().enumerate().map(|(index, (id, title))| {
+                    let selected = open_bundle.as_deref() == Some(id.as_str());
+                    list_row(("paper-nav-bundle", index), title, None, None, selected, None, chrome)
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| this.open_bundle(id.clone(), cx)))
+                }))
+            })
             .into_any_element()
     }
 
