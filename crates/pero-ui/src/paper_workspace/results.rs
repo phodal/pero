@@ -1,6 +1,6 @@
 //! Search and status for saved research results.
 use gpui::{prelude::*, *};
-use gpui_kit::component::{input::{Input, InputState}, menu::{DropdownMenu, PopupMenuItem}, Sizable};
+use gpui_kit::component::{input::{Input, InputState}, menu::{DropdownMenu, PopupMenuItem}, Sizable, Icon};
 use pero_theme::{action_button, empty_state, list_surface, search_field, ActionKind, Chrome, SPACE_4, SPACE_8, SPACE_12, SPACE_16, TYPE_CAPTION, TYPE_HEADING};
 
 use super::super::model::WorkspaceTab;
@@ -298,30 +298,45 @@ impl PaperWorkspace {
                 let browse = prefix == "paper-result";
                 let on_paper = prefix == "paper-reading-result" && self.results.with_paper;
                 let selected = (browse || on_paper) && self.results.open_kind == Some(kind) && self.results.open_id == open_id;
+                let kind_icon = if kind == ResultKind::Report {
+                    pero_chat_ui::assets::UiIcon::File
+                } else {
+                    pero_chat_ui::assets::UiIcon::Clock
+                };
                 div()
                     .id((prefix, start + index))
                     .w_full()
                     .px(chrome.geo(SPACE_12))
                     .py(chrome.geo(SPACE_8))
                     .flex()
-                    .flex_col()
-                    .gap(chrome.geo(SPACE_4))
+                    .items_center()
+                    .gap(chrome.geo(SPACE_8))
                     .when(selected, |card| card.bg(chrome.navigation_selected()))
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if browse { this.choose_result(kind, open_id.clone(), title.clone(), cx); } else { this.open_history(kind, open_id.clone(), title.clone(), cx); }
                     }))
-                    .child(div().whitespace_normal().child(question))
-                    .when(!papers.is_empty(), |card| card.child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).whitespace_normal().child(papers)))
+                    .child(Icon::default().path(kind_icon.path()).text_color(chrome.palette.text_muted))
                     .child(
                         div()
+                            .flex_1()
+                            .min_w_0()
                             .flex()
-                            .items_center()
-                            .justify_between()
-                            .gap(chrome.geo(SPACE_8))
-                            .child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(status))
-                            .when_some(time, |row, time| row.child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(time))),
+                            .flex_col()
+                            .gap(chrome.geo(SPACE_4))
+                            .child(div().whitespace_normal().child(question))
+                            .when(!papers.is_empty(), |card| card.child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).whitespace_normal().child(papers)))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .gap(chrome.geo(SPACE_8))
+                                    .child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(status))
+                                    .when_some(time, |row, time| row.child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(time))),
+                            ),
                     )
+                    .child(Icon::default().path(pero_chat_ui::assets::UiIcon::ChevronRight.path()).text_color(chrome.palette.text_muted))
             }));
             groups.push(div().flex().flex_col().gap(chrome.geo(SPACE_8)).child(div().text_color(chrome.palette.text_muted).child(heading)).child(surface).into_any_element());
         }
