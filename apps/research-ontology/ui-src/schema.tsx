@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Button, EmptyIllustration, EmptyState, Icon, ToggleGroup, ToggleGroupItem } from '@pero/app-sdk/ui';
 import { GraphCanvas } from './graph-canvas';
-import { keyId, type Assertion, type Ontology, type Relation, type Translate } from './ontology';
+import { keyId, type Assertion, type ObjectKey, type Ontology, type OntologyObject, type Relation, type Translate } from './ontology';
 import { schemaGraph } from './relation-graph';
 import { TypeGlyph } from './status';
 
@@ -10,7 +10,7 @@ const classTags = (types: string[], t: Translate) => <span className="ontology-c
 
 type Selection = { kind: 'all' } | { kind: 'class' | 'property'; id: string };
 
-export function SchemaWorkspace({ ontology, assertions, t }: { ontology: Ontology; assertions: Assertion[]; t: Translate }) {
+export function SchemaWorkspace({ ontology, assertions, objects, openObject, t }: { ontology: Ontology; assertions: Assertion[]; objects: OntologyObject[]; openObject: (key: ObjectKey) => void; t: Translate }) {
   const [selection, setSelection] = useState<Selection>(() => ontology.relations[0]
     ? {kind: 'property', id: ontology.relations[0].predicate} : {kind: 'all'});
   const [view, setView] = useState('graph');
@@ -70,13 +70,13 @@ export function SchemaWorkspace({ ontology, assertions, t }: { ontology: Ontolog
         </tr>)}</tbody>
       </table>}
     </section>
-    <SchemaDetails ontology={ontology} assertions={assertions} activeClass={activeClass} rule={constraint} select={selectScope} t={t}/>
+    <SchemaDetails ontology={ontology} assertions={assertions} objects={objects} openObject={openObject} activeClass={activeClass} rule={constraint} select={selectScope} t={t}/>
   </div>;
 }
 
 /** The selected relation type's domain, range and use in this Project, or the selected class's place in the schema. */
-function SchemaDetails({ ontology, assertions, activeClass, rule, select, t }: {
-  ontology: Ontology; assertions: Assertion[]; activeClass?: string; rule?: Relation; select: (next: Selection) => void; t: Translate;
+function SchemaDetails({ ontology, assertions, objects, openObject, activeClass, rule, select, t }: {
+  ontology: Ontology; assertions: Assertion[]; objects: OntologyObject[]; openObject: (key: ObjectKey) => void; activeClass?: string; rule?: Relation; select: (next: Selection) => void; t: Translate;
 }) {
   const rules = (list: Relation[]) => list.length ? <ul className="ontology-schema-rules">{list.map(item => <li key={item.predicate}>
     <Button variant="link" onClick={() => select({kind: 'property', id: item.predicate})}>{t(item.predicate)}</Button>
@@ -94,16 +94,35 @@ function SchemaDetails({ ontology, assertions, activeClass, rule, select, t }: {
       </dl>
     </>;
   } else if (activeClass) {
-    const entities = new Set(assertions.flatMap(row => [row.subject, row.object])
-      .filter(end => end.conceptType === activeClass).map(end => keyId(end.key)));
+    const instances = new Map<string, { key: ObjectKey; label: string }>();
+    for (const { subject, object } of assertions) {
+      for (const endpoint of [subject, object]) {
+        if (endpoint.conceptType === activeClass) instances.set(keyId(endpoint.key), {key: endpoint.key, label: endpoint.label});
+      }
+    }
+    for (const object of objects) {
+      if (object.conceptType !== activeClass) continue;
+      const key = {kind: 'object', id: object.id} as const;
+      instances.set(keyId(key), {key, label: object.label});
+    }
+    const sorted = [...instances.entries()].sort(([aId, a], [bId, b]) => a.label.localeCompare(b.label) || aId.localeCompare(bId));
     body = <>
       <h3 className="ontology-inspector-title"><TypeGlyph kind={activeClass} size="md"/>{t(activeClass)}</h3>
-      <p className="ontology-quiet">{t('entityCount', {count: entities.size})}</p>
+      <p className="ontology-quiet">{t('entityCount', {count: instances.size})}</p>
       <dl className="ontology-schema-facts">
         <div><dt>{t('asDomain')}</dt><dd>{rules(ontology.relations.filter(item => item.domain.includes(activeClass)))}</dd></div>
         <div><dt>{t('asRange')}</dt><dd>{rules(ontology.relations.filter(item => item.range.includes(activeClass)))}</dd></div>
         <div><dt>{t('identifier')}</dt><dd><code>{activeClass}</code></dd></div>
       </dl>
+      <section className="ontology-class-instances" aria-label={t('classInstances')}>
+        <h4>{t('classInstances')}</h4>
+        {sorted.length ? <ul className="ontology-schema-rules">{sorted.map(([id, {key, label}]) => <li key={id}>
+          <Button variant="link" onClick={() => openObject(key)}>{label}</Button>
+          <small className="ontology-quiet">{t(key.kind === 'object' ? 'stableInstance' : 'candidateInstance')}
+            {key.kind === 'object' && <> · <code>{key.id}</code></>}
+          </small>
+        </li>)}</ul> : <p className="ontology-quiet">{t('noClassInstances')}</p>}
+      </section>
     </>;
   } else body = <p className="ontology-quiet">{t('schemaHint')}</p>;
   return <aside className="ontology-inspector" aria-label={t('schemaDetails')}><div className="ontology-schema-details">{body}</div></aside>;

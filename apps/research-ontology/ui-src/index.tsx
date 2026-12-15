@@ -228,7 +228,7 @@ function OntologyWorkspace({ location }: { location: Location }) {
         <div className="ontology-skeleton-side"><SkeletonBlock shape="title" width="60%"/><SkeletonText/></div>
       </LoadingSkeleton>)}
       <TabsContent value="schema" className="ontology-pane">
-        {knowledge && <SchemaWorkspace ontology={knowledge.ontology} assertions={knowledge.assertions} t={t}/>}
+        {knowledge && <SchemaWorkspace ontology={knowledge.ontology} assertions={knowledge.assertions} objects={knowledge.objects} openObject={openObject} t={t}/>}
       </TabsContent>
       <TabsContent value="graph" className="ontology-pane">
         {knowledge && <GraphWorkspace knowledge={knowledge} reviewing={busy} review={review} openEvidence={openEvidence} openObject={openObject}
