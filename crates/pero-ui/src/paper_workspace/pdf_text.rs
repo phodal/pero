@@ -718,6 +718,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
     pub(super) fn ask_control(&self, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
         let button = action_button("paper-ask", self.t("paper.ask"), ActionKind::Ghost, chrome, cx)
+            .icon(Icon::default().path(pero_chat_ui::assets::UiIcon::AiSparkles.path()))
             .disabled(self.highlight_busy)
             .on_click(cx.listener(|this, _, _, cx| this.ask_open_paper(cx)))
             .into_any_element();
