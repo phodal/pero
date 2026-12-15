@@ -24,22 +24,45 @@ impl PaperWorkspace {
             .pb(chrome.geo(SPACE_16))
             .gap(chrome.geo(SPACE_8))
             .when_some(super::super::model::library_search_notice(self.searching), |el, key| el.child(div().px(chrome.geo(SPACE_4)).text_color(chrome.palette.text_muted).child(self.t(key))))
-            .child(
-                div()
-                    .px(chrome.geo(SPACE_4))
-                    .text_size(chrome.text(TYPE_CAPTION))
-                    .text_color(chrome.palette.text_muted)
-                    .child({
-                        let mut papers: Vec<&str> = hits.items.iter().map(|hit| hit.paper_id.as_str()).collect();
-                        papers.sort_unstable();
-                        papers.dedup();
-                        let mut caption = format!("{} {} · {} {}", papers.len(), self.t("paper.search.papers"), hits.returned, self.t("paper.search.passages"));
-                        if hits.truncated {
-                            caption.push_str(&format!(" · {}", self.t("paper.search.best")));
-                        }
-                        caption
-                    }),
-            )
+            .when(!hits.items.is_empty(), |el| {
+                let mut papers: Vec<&str> = hits.items.iter().map(|hit| hit.paper_id.as_str()).collect();
+                papers.sort_unstable();
+                papers.dedup();
+                let paper_count = papers.len().to_string();
+                let passage_count = hits.returned.to_string();
+                el.child(
+                    div()
+                        .px(chrome.geo(SPACE_4))
+                        .flex()
+                        .items_baseline()
+                        .justify_between()
+                        .gap(chrome.geo(SPACE_8))
+                        .text_size(chrome.text(TYPE_CAPTION))
+                        .text_color(chrome.palette.text_muted)
+                        .child(
+                            div()
+                                .flex()
+                                .items_baseline()
+                                .flex_wrap()
+                                .gap(chrome.geo(SPACE_4))
+                                .child(
+                                    div()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(chrome.palette.text)
+                                        .child(paper_count),
+                                )
+                                .child(self.t("paper.search.papers"))
+                                .child(
+                                    div()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(chrome.palette.text)
+                                        .child(passage_count),
+                                )
+                                .child(self.t("paper.search.passages")),
+                        )
+                        .child(self.t("paper.search.best")),
+                )
+            })
             .when(hits.query_truncated, |el| {
                 el.child(feedback("paper-search-truncated", self.t("paper.search.terms"), self.t("paper.search.truncated"), pero_theme::FeedbackKind::Warning, chrome))
             })
