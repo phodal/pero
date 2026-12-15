@@ -68,7 +68,7 @@ mod reader_session;
 enum RecordKind { Keep, Report, Study }
 use super::model::{
     content_kind_key, cycle_status, library_refresh_notice, library_retained, open_paper, paper_api_path,
-    fetched_year, open_link, paper_rows, parse_library, parse_paper, parse_search, program_seed, search_retained, shelf_count, shelf_counts, source_name, status_key, status_of, PaperLink,
+    fetched_year, open_link, paper_rows, parse_library, parse_paper, parse_search, program_seed, search_retained, source_name, status_key, status_of, PaperLink,
     ContentKind, LibrarySnapshot, NamedRecord, PaperRecord, PaperSort, PassageHit,
     SavedSearch, Shelf, ShelfFilter, ShelfStatus, SourceName, WorkspaceTab,
 };
@@ -83,7 +83,7 @@ use gpui_kit::{
 use pero_theme::{
     ActionKind, Chrome, READER_MAX_WIDTH, SPACE_12, SPACE_16, SPACE_24, SPACE_8, TYPE_BODY,
     TYPE_HEADING, action_button, empty_state, feedback, feedback_actions, inspector_page,
-    library_header, list_row, list_surface, search_field, segmented_option, segmented_track,
+    library_header, list_row, list_surface, search_field,
 };
 struct OpenPaper {
     id: String,
@@ -721,7 +721,6 @@ impl PaperWorkspace {
             .min_h_0()
             .min_w_0()
             .child(self.search_bar(cx))
-            .when(!hide_papers && !show_hits, |el| el.child(self.filters(cx)))
             .child(if show_hits { self.hit_list(cx) } else if hide_papers { self.search_wait(cx) } else { self.saved_library(&rows, selected.map(|row| row.paper.id.as_str()), wide, cx) })
             .when(!hide_papers && !show_hits && !self.library.favorites.is_empty(), |el| el.child(self.library_favorites(cx)))
             .into_any_element()
@@ -775,47 +774,6 @@ impl PaperWorkspace {
                         )),
                 )
             })
-            .into_any_element()
-    }
-
-    fn filters(&self, cx: &mut Context<Self>) -> AnyElement {
-        let chrome = Chrome::from_app(cx);
-        let counts = shelf_counts(&self.library.papers, &self.shelf);
-        let filters = [
-            (ShelfFilter::All, "paper.filter.all"),
-            (ShelfFilter::Status(ShelfStatus::Reading), "paper.status.reading"),
-            (ShelfFilter::Status(ShelfStatus::ToRead), "paper.status.to_read"),
-            (ShelfFilter::Status(ShelfStatus::Reviewed), "paper.status.reviewed"),
-        ];
-        let sorts = [(PaperSort::Recent, "paper.sort.recent"), (PaperSort::Title, "paper.sort.title")];
-        div()
-            .flex_shrink_0()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(chrome.geo(SPACE_8))
-            .px(chrome.geo(SPACE_16))
-            .pb(chrome.geo(SPACE_8))
-            .child(segmented_track(chrome).children(filters.into_iter().enumerate().map(|(index, (filter, key))| {
-                let label = match shelf_count(filter, counts) {
-                    Some(count) => format!("{} ({count})", self.t(key)),
-                    None => self.t(key).to_string(),
-                };
-                segmented_option(("paper-filter", index), label, self.filter == filter, chrome, cx).on_click(
-                    cx.listener(move |this, _, _, cx| {
-                        this.filter = filter;
-                        cx.notify();
-                    }),
-                )
-            })))
-            .child(segmented_track(chrome).children(sorts.into_iter().enumerate().map(|(index, (sort, key))| {
-                segmented_option(("paper-sort", index), self.t(key), self.sort == sort, chrome, cx).on_click(
-                    cx.listener(move |this, _, _, cx| {
-                        this.sort = sort;
-                        cx.notify();
-                    }),
-                )
-            })))
             .into_any_element()
     }
 
