@@ -2180,6 +2180,8 @@
   "paper.nav.collections": "Collections",
   "paper.read.continue": "Continue reading",
   "paper.inspector.original": "Open original",
+  "paper.inspector.more": "More actions",
+  "paper.inspector.cycle": "Cycle reading status",
   "paper.inspector.overview": "Overview",
   "paper.inspector.notes": "Notes",
   "paper.inspector.related": "Related",

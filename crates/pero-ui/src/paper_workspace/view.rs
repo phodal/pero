@@ -68,10 +68,10 @@ mod reader_session;
 enum RecordKind { Keep, Report, Study }
 use super::related::InspectorPane;
 use super::model::{
-    content_kind_key, cycle_status, library_refresh_notice, library_retained, open_paper, paper_api_path,
-    fetched_year, open_link, paper_rows, parse_library, parse_paper, parse_search, program_seed, search_retained, source_name, status_key, status_of, PaperLink,
-    ContentKind, LibrarySnapshot, NamedRecord, PaperRecord, PaperSort, PassageHit,
-    SavedSearch, Shelf, ShelfFilter, ShelfStatus, SourceName, WorkspaceTab,
+    cycle_status, library_refresh_notice, library_retained, open_paper, paper_api_path, paper_rows, parse_library,
+    parse_paper, parse_search, program_seed, search_retained, source_name, status_key, status_of, ContentKind,
+    LibrarySnapshot, NamedRecord, PaperRecord, PaperSort, PassageHit, SavedSearch, Shelf, ShelfFilter, ShelfStatus,
+    SourceName, WorkspaceTab,
 };
 use gpui_kit::{
     component::{
@@ -773,63 +773,13 @@ impl PaperWorkspace {
     }
 
     fn inspector(&self, paper: &PaperRecord, status: ShelfStatus, wide: bool, cx: &mut Context<Self>) -> AnyElement {
+        let header = self.inspector_header(paper, status, cx);
         let sections = self.inspector_sections(paper, cx);
         let tabs = self.inspector_tabs(cx);
-        let authors = self.inspector_authors(&paper.id, &paper.authors, cx);
         let chrome = Chrome::from_app(cx);
-        let (read_id, status_id, compare_id) = (paper.id.clone(), paper.id.clone(), paper.id.clone());
-        let compared = self.selected.iter().any(|id| id == &paper.id);
-        let added = self.added_label(&paper.fetched_at);
-        let source = self.source_label(&paper.source);
-        let source = match fetched_year(&paper.fetched_at) {
-            Some(year) => format!("{source} · {year}"),
-            None => source,
-        };
         inspector_page("paper-inspector", chrome)
             .when(wide, |el| el.w(px(360.)).flex_shrink_0().border_l_1().border_color(chrome.palette.border))
-            .child(div().whitespace_normal().text_size(chrome.text(TYPE_HEADING)).child(paper.title.clone()))
-            .child(authors)
-            .child(list_row(
-                "paper-inspector-source",
-                source,
-                Some(self.t(content_kind_key(paper.resource_kind.as_deref(), &paper.content_kind)).into()),
-                None,
-                false,
-                None,
-                chrome,
-            ))
-            .when(!added.is_empty(), |el| el.child(list_row("paper-inspector-added", added, None, None, false, None, chrome)))
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap(chrome.geo(SPACE_8))
-                    .child(
-                        action_button("paper-read", self.t(if status == ShelfStatus::ToRead { "paper.notes.open" } else { "paper.read.continue" }), ActionKind::Primary, chrome, cx)
-                            .on_click(cx.listener(move |this, _, _, cx| this.open_saved_paper(read_id.clone(), cx))),
-                    )
-                    .when(paper.source != "local-pdf" && open_link(&paper.url), |row| {
-                        let url = paper.url.clone();
-                        row.child(
-                            action_button("paper-inspector-original", self.t("paper.inspector.original"), ActionKind::Ghost, chrome, cx)
-                                .on_click(cx.listener(move |_, _, _, cx| cx.emit(PaperLink { url: url.clone() }))),
-                        )
-                    })
-                    .child(
-                        action_button("paper-inspector-status", self.t(status_key(status)), ActionKind::Ghost, chrome, cx)
-                            .on_click(cx.listener(move |this, _, _, cx| this.cycle_preview(&status_id, cx))),
-                    )
-                    .child(
-                        action_button(
-                            "paper-inspector-compare",
-                            self.t(if compared { "paper.compare.remove" } else { "paper.compare.select" }),
-                            ActionKind::Ghost,
-                            chrome,
-                            cx,
-                        )
-                        .on_click(cx.listener(move |this, _, _, cx| this.toggle_compare(compare_id.clone(), cx))),
-                    ),
-            )
+            .child(header)
             .child(tabs)
             .child(sections)
             .into_any_element()

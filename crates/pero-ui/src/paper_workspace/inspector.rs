@@ -1,7 +1,10 @@
 //! Library inspector abstract. The list row has no saved text, so the panel
 //! loads the paper when a preview says text was saved.
 use super::super::abstract_text::{abstract_preview, abstract_source};
-use super::super::model::{paper_api_path, parse_paper, parse_pdf, pdf_path, shown_authors, CompareDraft, PdfNote};
+use super::super::model::{
+    content_kind_key, fetched_year, open_link, paper_api_path, parse_paper, parse_pdf, pdf_path, shown_authors, status_key, CompareDraft, PaperLink, PaperRecord,
+    PdfNote, ShelfStatus,
+};
 use super::super::paper_ask::{ask_needs_source, ask_uses_pdf, paper_question, question_returns_focus};
 use super::super::paper_notes::{note_line, recent_notes};
 use super::super::related::{related_work, workspace_study_count, RelatedKind};
@@ -9,8 +12,12 @@ use super::super::related::{shown_inspector_pane, InspectorPane};
 use super::PaperWorkspace;
 use gpui::{prelude::*, *};
 use gpui_kit::component::input::Input;
+use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::Disableable;
-use pero_theme::{ActionKind, Chrome, SPACE_8, SPACE_12, TYPE_BODY, TYPE_HEADING, action_button, empty_state, feedback, feedback_actions, list_row, list_surface, segmented_option, segmented_track};
+use pero_theme::{
+    action_button, badge, empty_state, feedback, feedback_actions, list_row, list_surface, outline_badge, segmented_option, segmented_track, ActionKind, Chrome,
+    SPACE_8, SPACE_12, TYPE_BODY, TYPE_CAPTION, TYPE_HEADING,
+};
 
 pub(super) struct PaperNotes {
     id: String,
@@ -32,6 +39,113 @@ pub(super) struct PaperAbstract {
 }
 
 impl PaperWorkspace {
+    pub(super) fn inspector_header(&self, paper: &PaperRecord, status: ShelfStatus, cx: &mut Context<Self>) -> AnyElement {
+        let authors = self.inspector_authors(&paper.id, &paper.authors, cx);
+        let chrome = Chrome::from_app(cx);
+        let (read_id, status_id, compare_id, pdf_id, tex_id) = (
+            paper.id.clone(),
+            paper.id.clone(),
+            paper.id.clone(),
+            paper.id.clone(),
+            paper.id.clone(),
+        );
+        let compared = self.selected.iter().any(|id| id == &paper.id);
+        let added = self.added_label(&paper.fetched_at);
+        let mut source = self.source_label(&paper.source);
+        if let Some(year) = fetched_year(&paper.fetched_at) {
+            source = format!("{source} · {year}");
+        }
+        let kind = self.t(content_kind_key(paper.resource_kind.as_deref(), &paper.content_kind)).to_string();
+        let can_pdf = paper.pdf_url.is_some() || paper.has_cached_pdf;
+        let can_tex = !paper.arxiv_url.is_empty();
+        let busy = self.files.busy;
+        let open_original = paper.source != "local-pdf" && open_link(&paper.url);
+        let original_url = paper.url.clone();
+        let workspace = cx.entity().downgrade();
+        let original_label = self.t("paper.inspector.original").to_string();
+        let pdf_label = self.t("paper.files.pdf").to_string();
+        let tex_label = self.t("paper.files.tex").to_string();
+        let cycle_label = self.t("paper.inspector.cycle").to_string();
+        let compare_label = self.t(if compared { "paper.compare.remove" } else { "paper.compare.select" }).to_string();
+        div()
+            .flex()
+            .flex_col()
+            .gap(chrome.geo(SPACE_8))
+            .child(div().whitespace_normal().text_size(chrome.text(TYPE_HEADING)).child(paper.title.clone()))
+            .child(authors)
+            .child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(source))
+            .when(!added.is_empty(), |el| {
+                el.child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(added))
+            })
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap(chrome.geo(SPACE_8))
+                    .child(badge(self.t(status_key(status)), chrome))
+                    .child(outline_badge(kind, chrome)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(chrome.geo(SPACE_8))
+                    .child(
+                        action_button(
+                            "paper-read",
+                            self.t(if status == ShelfStatus::ToRead { "paper.notes.open" } else { "paper.read.continue" }),
+                            ActionKind::Ghost,
+                            chrome,
+                            cx,
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| this.open_saved_paper(read_id.clone(), cx))),
+                    )
+                    .child(
+                        action_button("paper-inspector-more", self.t("paper.inspector.more"), ActionKind::Ghost, chrome, cx).dropdown_menu(move |menu, _, _| {
+                            let mut menu = menu;
+                            if open_original {
+                                let workspace = workspace.clone();
+                                let url = original_url.clone();
+                                let original_label = original_label.clone();
+                                menu = menu.item(PopupMenuItem::new(original_label).on_click(move |_, _, cx| {
+                                    let _ = workspace.update(cx, |_, cx| cx.emit(PaperLink { url: url.clone() }));
+                                }));
+                            }
+                            if can_pdf {
+                                let workspace = workspace.clone();
+                                let pdf_id = pdf_id.clone();
+                                let pdf_label = pdf_label.clone();
+                                menu = menu.item(PopupMenuItem::new(pdf_label).disabled(busy).on_click(move |_, _, cx| {
+                                    let _ = workspace.update(cx, |this, cx| this.start_files(pdf_id.clone(), false, cx));
+                                }));
+                            }
+                            if can_tex {
+                                let workspace = workspace.clone();
+                                let tex_id = tex_id.clone();
+                                let tex_label = tex_label.clone();
+                                menu = menu.item(PopupMenuItem::new(tex_label).disabled(busy).on_click(move |_, _, cx| {
+                                    let _ = workspace.update(cx, |this, cx| this.start_files(tex_id.clone(), true, cx));
+                                }));
+                            }
+                            let workspace_status = workspace.clone();
+                            let status_id = status_id.clone();
+                            let cycle_label = cycle_label.clone();
+                            let workspace_compare = workspace.clone();
+                            let compare_id = compare_id.clone();
+                            let compare_label = compare_label.clone();
+                            menu.item(PopupMenuItem::new(cycle_label).on_click(move |_, _, cx| {
+                                let _ = workspace_status.update(cx, |this, cx| this.cycle_preview(&status_id, cx));
+                            }))
+                            .item(PopupMenuItem::new(compare_label).on_click(move |_, _, cx| {
+                                let _ = workspace_compare.update(cx, |this, cx| this.toggle_compare(compare_id.clone(), cx));
+                            }))
+                        }),
+                    ),
+            )
+            .into_any_element()
+    }
+
     pub(super) fn inspector_authors(&self, paper_id: &str, authors: &[String], cx: &mut Context<Self>) -> AnyElement {
         let expanded = self.author_paper.as_deref() == Some(paper_id);
         let line = shown_authors(authors, expanded);

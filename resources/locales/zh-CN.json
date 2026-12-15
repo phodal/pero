@@ -2180,6 +2180,8 @@
   "paper.nav.collections": "合集",
   "paper.read.continue": "继续阅读",
   "paper.inspector.original": "打开原文",
+  "paper.inspector.more": "更多操作",
+  "paper.inspector.cycle": "切换阅读状态",
   "paper.inspector.overview": "概览",
   "paper.inspector.notes": "笔记",
   "paper.inspector.related": "关联",
