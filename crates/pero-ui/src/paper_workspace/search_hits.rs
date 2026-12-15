@@ -179,7 +179,9 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
-    pub(super) fn reading_with_hits(&self, reading: &super::OpenPaper, beside: bool, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn reading_with_hits(&self, reading: &super::OpenPaper, beside: bool, search_beside: bool, cx: &mut Context<Self>) -> AnyElement {
+        // `beside` is the ≥760 reading split (notes and records). `search_beside` is the ≥640
+        // search-preview split. Notes and records stay with the reader until 760.
         let reader = self.reading_body(reading, beside, cx);
         let records = self.records_open.then(|| self.reading_records(reading.id.as_str(), beside, cx));
         let hits = (self.hit_preview && self.hits.is_some()).then(|| {
@@ -190,25 +192,54 @@ impl PaperWorkspace {
                 .min_h_0()
                 .min_w_0()
                 .overflow_hidden()
-                .when(beside, |el| el.w(px(420.)).min_w(px(280.)).flex_shrink_0().h_full())
-                .when(!beside, |el| el.flex_shrink_0().max_h(px(320.)))
+                // flex_shrink_0 locks the width at 420px, so min_w(280) does not shrink this column.
+                // Records join the row only at ≥760, which keeps 420 and 384 from sharing the 640–759 band.
+                .when(search_beside, |el| el.w(px(420.)).min_w(px(280.)).flex_shrink_0().h_full())
+                .when(!search_beside, |el| el.flex_shrink_0().max_h(px(320.)))
                 .child(self.search_bar(cx))
                 .child(self.hit_list(cx))
         });
         if hits.is_none() && records.is_none() {
             return reader;
         }
+        let Some(hits) = hits else {
+            return div()
+                .id("paper-hit-preview")
+                .flex()
+                .flex_1()
+                .min_h_0()
+                .min_w_0()
+                .when(beside, |el| el.flex_row())
+                .when(!beside, |el| el.flex_col())
+                .child(reader)
+                .when_some(records, |el, records| el.child(records))
+                .into_any_element();
+        };
+        // Search pairs with the reader group at ≥640. Records stay inside that group and
+        // sit beside the reader only at ≥760, so the reader keeps the width left after the hit column.
+        let read = match records {
+            Some(records) => div()
+                .flex()
+                .flex_1()
+                .min_h_0()
+                .min_w_0()
+                .when(beside, |el| el.flex_row())
+                .when(!beside, |el| el.flex_col())
+                .child(reader)
+                .child(records)
+                .into_any_element(),
+            None => reader,
+        };
         div()
             .id("paper-hit-preview")
             .flex()
             .flex_1()
             .min_h_0()
             .min_w_0()
-            .when(beside, |el| el.flex_row())
-            .when(!beside, |el| el.flex_col())
-            .when_some(hits, |el, hits| el.child(hits))
-            .child(reader)
-            .when_some(records, |el, records| el.child(records))
+            .when(search_beside, |el| el.flex_row())
+            .when(!search_beside, |el| el.flex_col())
+            .child(hits)
+            .child(read)
             .into_any_element()
     }
 }
