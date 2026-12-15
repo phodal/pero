@@ -95,6 +95,57 @@ pub(crate) fn pdf_download_targets(detail: &BundleDetail) -> Vec<String> {
         .collect()
 }
 
+/// A saved PDF the source browser can compare, with the original address that distinguishes it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct PdfCompareChoice {
+    pub id: String,
+    pub title: String,
+    pub original_url: String,
+}
+
+pub(crate) fn pdf_compare_choices(detail: &BundleDetail) -> Vec<PdfCompareChoice> {
+    detail
+        .resources
+        .iter()
+        .filter(|resource| resource.kind_key == "paper.bundle.pdf" && detail.pdf_download_ids.iter().any(|id| id == &resource.id))
+        .map(|resource| PdfCompareChoice { id: resource.id.clone(), title: resource.title.clone(), original_url: resource.fact.original_url.clone() })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pdf_compare_choice_keeps_the_saved_original_address() {
+        let paper = "ab".repeat(32);
+        let pdf = "cd".repeat(32);
+        let opened = parse_bundle(
+            serde_json::json!({
+                "id": paper,
+                "title": "Attention resources",
+                "resources": [
+                    {"id": paper, "title": "Paper", "kind": "paper", "originalUrl": "https://arxiv.org/abs/1"},
+                    {"id": pdf, "title": "File", "kind": "pdf_candidate", "url": "https://arxiv.org/pdf/1.pdf", "originalUrl": "https://arxiv.org/abs/1"},
+                    {"id": paper, "title": "Other file", "kind": "pdf_candidate", "originalUrl": "http://example.invalid/drop"}
+                ],
+                "pdfDownloadIds": [pdf, paper]
+            })
+            .to_string()
+            .as_bytes(),
+        )
+        .unwrap();
+        let choices = pdf_compare_choices(&opened);
+        assert_eq!(
+            choices,
+            vec![
+                PdfCompareChoice { id: pdf, title: "File".into(), original_url: "https://arxiv.org/abs/1".into() },
+                PdfCompareChoice { id: paper, title: "Other file".into(), original_url: String::new() },
+            ]
+        );
+    }
+}
+
 pub(crate) fn pdf_download_request(operation: &str, bundle_id: &str, resource_id: &str) -> Option<Vec<u8>> {
     if !matches!(operation, "start" | "status" | "cancel") || !is_identity(bundle_id) || !is_identity(resource_id) {
         return None;

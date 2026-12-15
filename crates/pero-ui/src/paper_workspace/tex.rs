@@ -1,5 +1,5 @@
 //! Saved TeX source files and an already compiled preview.
-use super::super::model::{highlight_locate_request, is_identity, parse_highlight_regions, parse_source_files, parse_source_image, parse_source_page, parse_tex, parse_tex_job, parse_tex_location, pdf_download_request, saved_pdf_version, source_file_blocked, source_file_kind_key, source_file_readable, source_file_trailing, source_image_request, source_line_marked, source_list_request, source_offset_request, source_pixel_size, source_read_request, source_structure_notes, source_window_lines, SourceStructureNote, tex_autostart, tex_can_browse, tex_compile_request, tex_entry_path, tex_job_path, tex_locate_path, tex_path, tex_point_request, tex_retry, tex_source_missing, PdfRegion, ReadingView, SourceFile, SourceFileKind, SourcePage, SourceStructure, TexJobStatus, TexOverview};
+use super::super::model::{highlight_locate_request, is_identity, parse_highlight_regions, parse_source_files, parse_source_image, parse_source_page, parse_tex, parse_tex_job, parse_tex_location, pdf_download_request, PdfCompareChoice, saved_pdf_version, source_file_blocked, source_file_kind_key, source_file_readable, source_file_trailing, source_image_request, source_line_marked, source_list_request, source_offset_request, source_pixel_size, source_read_request, source_structure_notes, source_window_lines, SourceStructureNote, tex_autostart, tex_can_browse, tex_compile_request, tex_entry_path, tex_job_path, tex_locate_path, tex_path, tex_point_request, tex_retry, tex_source_missing, PdfRegion, ReadingView, SourceFile, SourceFileKind, SourcePage, SourceStructure, TexJobStatus, TexOverview};
 
 #[derive(Clone)]
 pub(super) struct TexNav {
@@ -874,13 +874,25 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
-    pub(super) fn compare_pdf_button(&self, index: usize, pdf_id: &str, title: &str, busy: bool, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn compare_pdf_button(&self, index: usize, choice: &PdfCompareChoice, busy: bool, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
-        let pdf_id = pdf_id.to_string();
-        action_button(("paper-texfile-compare", index), format!("{} · {title}", self.t("paper.texfile.compare")), ActionKind::Ghost, chrome, cx)
-            .disabled(busy)
-            .on_click(cx.listener(move |this, _, _, cx| this.compare_source(pdf_id.clone(), cx)))
-            .into_any_element()
+        let pdf_id = choice.id.clone();
+        let address = (!choice.original_url.is_empty()).then(|| SharedString::from(choice.original_url.clone()));
+        list_row(
+            ("paper-texfile-pdf", index),
+            choice.title.clone(),
+            address,
+            None,
+            false,
+            Some(
+                action_button(("paper-texfile-compare", index), self.t("paper.texfile.compare"), ActionKind::Ghost, chrome, cx)
+                    .disabled(busy)
+                    .on_click(cx.listener(move |this, _, _, cx| this.compare_source(pdf_id.clone(), cx)))
+                    .into_any_element(),
+            ),
+            chrome,
+        )
+        .into_any_element()
     }
 
     fn source_structure_row(&self, index: usize, member_id: &str, structure: &SourceStructure, busy: bool, cx: &mut Context<Self>) -> AnyElement {
