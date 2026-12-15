@@ -56,7 +56,7 @@ impl PaperWorkspace {
             self.page_image.restore_y = Some(place.y);
         }
         if unrestored {
-            self.highlight_note = Some(self.t("paper.pdf.selection_unrestored").to_string());
+            self.show_pdf_action(self.t("paper.pdf.selection_unrestored").to_string(), true);
         }
     }
 
@@ -93,10 +93,10 @@ impl PaperWorkspace {
         let message = self.t("paper.pdf.place_unsaved");
         if saved {
             if self.highlight_note.as_deref() == Some(message) {
-                self.highlight_note = None;
+                self.clear_pdf_action();
             }
         } else {
-            self.highlight_note = Some(message.to_string());
+            self.show_pdf_action(message.to_string(), true);
         }
     }
 

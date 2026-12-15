@@ -29,6 +29,11 @@ pub(crate) fn page_zoom(current: u16, toward: i8) -> u16 {
     PAGE_ZOOMS[next]
 }
 
+/// A failed PDF action can be dismissed. A saved highlight, figure, or file stays.
+pub(crate) fn dismisses_pdf_action(failed: bool) -> bool {
+    failed
+}
+
 /// Display size of a page image. 100% is 640px wide; height keeps the PNG aspect.
 pub(crate) fn page_extent(zoom: u16, png_width: u32, png_height: u32) -> Option<(f32, f32)> {
     if png_width == 0 || png_height == 0 {
@@ -75,6 +80,8 @@ mod tests {
         assert_eq!(page_zoom(50, -1), 50);
         assert_eq!(page_zoom(300, 1), 300);
         assert_eq!(page_zoom(110, 0), PAGE_FIT);
+        assert!(dismisses_pdf_action(true));
+        assert!(!dismisses_pdf_action(false));
         assert_eq!(page_extent(100, 800, 1200), Some((640.0, 960.0)));
         assert_eq!(page_extent(200, 800, 1200), Some((1280.0, 1920.0)));
         assert!(page_extent(100, 0, 1200).is_none());

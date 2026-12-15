@@ -6,7 +6,7 @@ use super::super::pdf_page::{page_zoom, PAGE_FIT};
 use super::PaperWorkspace;
 use chrono::Datelike;
 use gpui_kit::{component::{Disableable, *}, prelude::*, *};
-use pero_theme::{ActionKind, Chrome, SPACE_8, SPACE_12, TYPE_BODY, TYPE_HEADING, action_button, empty_state, list_row};
+use pero_theme::{ActionKind, Chrome, FeedbackKind, SPACE_8, SPACE_12, TYPE_BODY, TYPE_HEADING, action_button, empty_state, feedback, feedback_actions, list_row};
 
 const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -184,7 +184,7 @@ impl PaperWorkspace {
         let generation = reading.generation;
         let revision = self.object_revision.max(1);
         self.highlight_busy = true;
-        self.highlight_note = None;
+        self.clear_pdf_action();
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let saved = cx.background_executor().spawn(async move {
@@ -203,12 +203,12 @@ impl PaperWorkspace {
                             if let Some(selection) = discuss_selection(&paper_id, &context_id) {
                                 let message = reading_question(&prompt, &title, "");
                                 let sent = this.t("paper.pdf.discussed").to_string();
-                                this.highlight_note = Some(sent);
+                                this.show_pdf_action(sent, false);
                                 cx.emit(CompareDraft::library(message, revision, Some(selection)));
                             }
                         }
                     }
-                    Err(error) => this.highlight_note = Some(error),
+                    Err(error) => this.show_pdf_action(error, true),
                 }
                 cx.notify();
             });
@@ -233,7 +233,7 @@ impl PaperWorkspace {
                 if reading.generation != generation || reading.id != paper_id || reading.focus_span != Some((page, start, end)) { return; }
                 match located {
                     Ok(regions) => reading.focus_regions = regions,
-                    Err(error) => this.highlight_note = Some(error),
+                    Err(error) => this.show_pdf_action(error, true),
                 }
                 cx.notify();
             });
@@ -259,7 +259,7 @@ impl PaperWorkspace {
         let generation = reading.generation;
         let revision = self.object_revision.max(1);
         self.highlight_busy = true;
-        self.highlight_note = None;
+        self.clear_pdf_action();
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let paper_for_selection = paper_id.clone();
@@ -283,12 +283,12 @@ impl PaperWorkspace {
                             if let Some(selection) = discuss_selection(&paper_for_selection, &context_id) {
                                 let message = reading_question(&prompt, &title, &quote_for_message);
                                 let sent = this.t("paper.pdf.discussed").to_string();
-                                this.highlight_note = Some(sent);
+                                this.show_pdf_action(sent, false);
                                 cx.emit(CompareDraft::library(message, revision, Some(selection)));
                             }
                         }
                     }
-                    Err(error) => this.highlight_note = Some(error),
+                    Err(error) => this.show_pdf_action(error, true),
                 }
                 cx.notify();
             });
@@ -299,7 +299,7 @@ impl PaperWorkspace {
         if self.highlight_busy { return; }
         let note = self.highlight_input.read(cx).value().to_string();
         if note.chars().count() > 4000 {
-            self.highlight_note = Some(self.t("paper.pdf.note_long").to_string());
+            self.show_pdf_action(self.t("paper.pdf.note_long").to_string(), true);
             cx.notify();
             return;
         }
@@ -317,7 +317,7 @@ impl PaperWorkspace {
         let paper_id = reading.id.clone();
         let generation = reading.generation;
         self.highlight_busy = true;
-        self.highlight_note = None;
+        self.clear_pdf_action();
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let saved = cx.background_executor().spawn(async move {
@@ -336,14 +336,14 @@ impl PaperWorkspace {
                 match saved {
                     Ok(()) => {
                         let saved = this.t("paper.pdf.highlight_saved").to_string();
-                        this.highlight_note = Some(saved);
+                        this.show_pdf_action(saved, false);
                         this.page_image.notes_open = true;
                         this.notes = None;
                         if this.reading.as_ref().is_some_and(|reading| reading.generation == generation && reading.id == paper_id) {
                             this.load_pdf(paper_id, generation, cx);
                         }
                     }
-                    Err(error) => this.highlight_note = Some(error),
+                    Err(error) => this.show_pdf_action(error, true),
                 }
                 cx.notify();
             });
@@ -359,7 +359,7 @@ impl PaperWorkspace {
         let paper_id = reading.id.clone();
         let generation = reading.generation;
         self.highlight_busy = true;
-        self.highlight_note = None;
+        self.clear_pdf_action();
         self.page_image.capture = false;
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
@@ -374,13 +374,13 @@ impl PaperWorkspace {
                 }
                 match saved {
                     Ok(_) => {
-                        this.highlight_note = Some(this.t("paper.pdf.figure_saved").to_string());
+                        this.show_pdf_action(this.t("paper.pdf.figure_saved").to_string(), false);
                         this.notes = None;
                         if this.reading.as_ref().is_some_and(|reading| reading.generation == generation && reading.id == paper_id) {
                             this.load_pdf(paper_id, generation, cx);
                         }
                     }
-                    Err(error) => this.highlight_note = Some(error),
+                    Err(error) => this.show_pdf_action(error, true),
                 }
                 cx.notify();
             });
@@ -545,7 +545,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
             self.remember_place();
             if changed { self.touch_object(); }
             self.focus_generation = self.focus_generation.wrapping_add(1);
-            self.highlight_note = None;
+            self.clear_pdf_action();
             self.clear_page_marks();
             self.copied_figure = None;
             self.saved_figure = None;
@@ -797,6 +797,34 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
         )
     }
 
+    pub(super) fn show_pdf_action(&mut self, note: String, failed: bool) {
+        self.highlight_note = Some(note);
+        self.highlight_failed = failed;
+    }
+
+    pub(super) fn clear_pdf_action(&mut self) {
+        self.highlight_note = None;
+        self.highlight_failed = false;
+    }
+
+    fn pdf_action_notice(&self, note: String, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        if !super::super::pdf_page::dismisses_pdf_action(self.highlight_failed) {
+            return div().text_color(chrome.palette.text_muted).child(note).into_any_element();
+        }
+        feedback("paper-pdf-action-error", note, "", FeedbackKind::Error, chrome).child(feedback_actions(
+            [action_button("paper-pdf-action-dismiss", self.t("error.dismiss"), ActionKind::Ghost, chrome, cx)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    if super::super::pdf_page::dismisses_pdf_action(this.highlight_failed) {
+                        this.clear_pdf_action();
+                    }
+                    cx.notify();
+                }))
+                .into_any_element()],
+            chrome,
+        )).into_any_element()
+    }
+
     fn pdf_page(&self, pdf: &PdfText, page: u32, passage: Option<(String, String)>, focus: Option<(usize, usize)>, cx: &mut Context<Self>) -> AnyElement {
         let count = pdf.pages.len() as u32;
         let current = page.clamp(1, count.max(1));
@@ -814,6 +842,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
         let annotations = (self.page_image.notes_open && !previewing).then(|| self.pdf_annotations(pdf, current, cx));
         let paper = (!previewing).then(|| self.reading.as_ref().and_then(|reading| reading.record.clone())).flatten();
         let download = paper.as_ref().and_then(|paper| self.reader_download(paper, cx));
+        let action_note = self.highlight_note.clone().map(|note| self.pdf_action_notice(note, cx));
         let chrome = Chrome::from_app(cx);
         let excerpt = passage.as_ref().map(|(_, excerpt)| excerpt.clone());
         let focused = focus.and_then(|(start, end)| focus_saved_text(&text, start, end)).filter(|item| excerpt.as_ref().is_none_or(|excerpt| item.matched.trim() == excerpt.trim()));
@@ -867,7 +896,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
             .when_some(download, |el, panel| el.child(panel))
             .when_some(fisher_panel, |el, panel| el.child(panel))
             .when_some(page_image, |el, canvas| el.child(canvas))
-            .when_some(self.highlight_note.clone(), |el, note| el.child(div().text_color(chrome.palette.text_muted).child(note)))
+            .when_some(action_note, |el, note| el.child(note))
             .when_some(page_text, |el, page_text| el.child(page_text))
             .child(if let Some(focused) = focused {
                 div()

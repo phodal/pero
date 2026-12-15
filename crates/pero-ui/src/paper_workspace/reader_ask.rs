@@ -69,7 +69,7 @@ impl PaperWorkspace {
         let generation = reading.generation;
         let Some(path) = paper_api_path(&paper_id) else { return };
         self.highlight_busy = true;
-        self.highlight_note = None;
+        self.clear_pdf_action();
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx.background_executor().spawn(async move {
@@ -89,11 +89,11 @@ impl PaperWorkspace {
                         this.finish_reader_ask(document_ready, cx);
                     }
                     Ok(_) => {
-                        this.highlight_note = Some(this.t("paper.missing").to_string());
+                        this.show_pdf_action(this.t("paper.missing").to_string(), true);
                         cx.notify();
                     }
                     Err(error) => {
-                        this.highlight_note = Some(error);
+                        this.show_pdf_action(error, true);
                         cx.notify();
                     }
                 }
@@ -149,7 +149,7 @@ impl PaperWorkspace {
             return;
         };
         self.highlight_busy = true;
-        self.highlight_note = None;
+        self.clear_pdf_action();
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let saved = cx.background_executor().spawn(async move {
@@ -167,7 +167,7 @@ impl PaperWorkspace {
                     }
                     Ok(_) => cx.notify(),
                     Err(error) => {
-                        this.highlight_note = Some(error);
+                        this.show_pdf_action(error, true);
                         cx.notify();
                     }
                 }
@@ -180,7 +180,7 @@ impl PaperWorkspace {
         let Some(path) = pdf_path(&paper_id) else { return };
         let Some(generation) = self.reading.as_ref().filter(|reading| reading.id == paper_id).map(|reading| reading.generation) else { return };
         self.highlight_busy = true;
-        self.highlight_note = None;
+        self.clear_pdf_action();
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx.background_executor().spawn(async move {
@@ -205,7 +205,7 @@ impl PaperWorkspace {
                         cx.notify();
                     }
                     Err(error) => {
-                        this.highlight_note = Some(error);
+                        this.show_pdf_action(error, true);
                         cx.notify();
                     }
                 }

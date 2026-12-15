@@ -184,7 +184,7 @@ impl PaperWorkspace {
         let Some(document_id) = reading.pdf.as_ref().map(|pdf| pdf.id.clone()) else { return };
         let Some(path) = pdf_file_path(&document_id) else { return };
         self.highlight_busy = true;
-        self.highlight_note = None;
+        self.clear_pdf_action();
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx.background_executor().spawn(async move {
@@ -202,7 +202,7 @@ impl PaperWorkspace {
                     Ok(bytes) => this.write_original_pdf(bytes, read, cx),
                     Err(error) => {
                         let key = error == "paper.pdf.file_invalid";
-                        this.highlight_note = Some(if key { this.t("paper.pdf.file_invalid").to_string() } else { error });
+                        this.show_pdf_action(if key { this.t("paper.pdf.file_invalid").to_string() } else { error }, true);
                         cx.notify();
                     }
                 }
@@ -221,10 +221,11 @@ impl PaperWorkspace {
             }).await;
             let _ = this.update(cx, |this, cx| {
                 if !this.reading.as_ref().is_some_and(|reading| reading.generation == read) { return; }
-                this.highlight_note = Some(match written {
-                    Ok(name) => this.t("paper.pdf.downloaded").replace("{name}", &name),
-                    Err(error) => error,
-                });
+                let (note, failed) = match written {
+                    Ok(name) => (this.t("paper.pdf.downloaded").replace("{name}", &name), false),
+                    Err(error) => (error, true),
+                };
+                this.show_pdf_action(note, failed);
                 cx.notify();
             });
         }).detach();
