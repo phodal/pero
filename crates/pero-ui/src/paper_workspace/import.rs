@@ -88,6 +88,15 @@ impl PaperWorkspace {
         self.search_query_pending = true;
     }
 
+    pub(super) fn sync_library_focus(&mut self, window: &mut Window, _cx: &mut Context<Self>) {
+        if !self.search_focus_pending { return; }
+        self.search_focus_pending = false;
+        let input = self.query.clone();
+        window.on_next_frame(move |window, cx| {
+            input.update(cx, |state, cx| state.focus(window, cx));
+        });
+    }
+
     pub(super) fn sync_search_query(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.search_query_pending {
             return;

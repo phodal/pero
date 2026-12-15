@@ -53,6 +53,11 @@ pub(crate) struct ShortcutSearch {
     pub paper_count: usize,
 }
 
+/// Clearing the library search returns the cursor to that field.
+pub(crate) fn cleared_library_search(query: &str) -> bool {
+    query.trim().is_empty()
+}
+
 /// Opening Discover puts the cursor in its search field. Staying there does not steal focus again.
 pub(crate) fn focus_discover_search(previous: WorkspaceTab, next: WorkspaceTab) -> bool {
     next == WorkspaceTab::Discover && previous != next
@@ -236,6 +241,13 @@ mod tests {
             program_draft: false,
             paper_count: 0,
         }
+    }
+
+    #[test]
+    fn clearing_the_library_search_returns_focus_to_that_field() {
+        assert!(cleared_library_search(""));
+        assert!(cleared_library_search("  "));
+        assert!(!cleared_library_search("attention"));
     }
 
     #[test]

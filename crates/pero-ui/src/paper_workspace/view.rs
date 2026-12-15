@@ -116,7 +116,7 @@ pub(crate) struct PaperWorkspace { #[cfg(feature = "native-probe")] probe_bounds
     notes_generation: u64,
     ask_input: Entity<InputState>,
     ask_paper: Option<String>,
-    ask_clear: bool, ask_focus: bool,
+    ask_clear: bool, ask_focus: bool, search_focus_pending: bool,
     tab: WorkspaceTab,
     reading: Option<OpenPaper>,
     records_open: bool,
@@ -186,6 +186,7 @@ impl PaperWorkspace {
                             this.search_error = None;
                             this.search_detail = None;
                         }
+                        if super::model::cleared_library_search(&current) { this.search_focus_pending = true; }
                         cx.notify();
                     }
                     _ => {}
@@ -247,7 +248,7 @@ impl PaperWorkspace {
             notes_generation: 0,
             ask_input,
             ask_paper: None,
-            ask_clear: false, ask_focus: false,
+            ask_clear: false, ask_focus: false, search_focus_pending: false,
             tab: WorkspaceTab::Library,
             reading: None, records_open: false, queued_ask: false, return_results: false, return_compare: false, matrix_open: false, favorites_open: false, hit_preview: false, matrix_focus: None,
             load_generation: 0,
@@ -497,7 +498,7 @@ impl PaperWorkspace {
 
 impl Render for PaperWorkspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.sync_placeholders(window, cx); self.sync_search_query(window, cx); self.sync_link_field(window, cx); self.sync_import_focus(window, cx); self.sync_discover_focus(window, cx); self.sync_result_choice(cx);
+        self.sync_placeholders(window, cx); self.sync_search_query(window, cx); self.sync_library_focus(window, cx); self.sync_link_field(window, cx); self.sync_import_focus(window, cx); self.sync_discover_focus(window, cx); self.sync_result_choice(cx);
         self.sync_ask(window, cx);
         self.hold_html_page(cx);
         self.restore_html_scroll(window);
