@@ -22,6 +22,10 @@ impl PaperWorkspace {
     }
 
     pub(super) fn compare_body(&self, cx: &mut Context<Self>) -> AnyElement {
+        let notice = self
+            .discovery_notice
+            .filter(|key| *key == "paper.discover.matrix_ready")
+            .map(|key| self.t(key).to_string());
         let chrome = Chrome::from_app(cx);
         let compared = comparison(&self.library.papers, &self.selected);
         let busy = self.files.busy;
@@ -38,6 +42,9 @@ impl PaperWorkspace {
             .py(chrome.geo(SPACE_12))
             .gap(chrome.geo(SPACE_8))
             .child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.compare.title")))
+            .when_some(notice, |el, notice| {
+                el.child(div().whitespace_normal().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(notice))
+            })
             .child(
                 div()
                     .text_size(chrome.text(TYPE_CAPTION))

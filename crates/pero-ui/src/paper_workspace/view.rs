@@ -4,6 +4,8 @@ mod app_location;
 mod literature;
 #[path = "discover_hits.rs"]
 mod discover_hits;
+#[path = "discovery_panel.rs"]
+mod discovery_panel;
 #[path = "literature_thumb.rs"]
 mod literature_thumb;
 #[path = "inspector.rs"]
@@ -148,7 +150,7 @@ pub(crate) struct PaperWorkspace { #[cfg(feature = "native-probe")] probe_bounds
     literature: Option<super::model::LiteratureSearch>, import_found: Option<super::model::LiteratureSearch>,
     discovery: Option<super::model::OpenDiscovery>,
     literature_error: Option<String>, import_search_error: Option<String>, discovery_notice: Option<&'static str>, add_error: Option<(String, String)>,
-    literature_busy: bool, literature_importing: bool, literature_source: Option<&'static str>, import_source: Option<&'static str>, literature_order: super::model::LiteratureOrder, import_order: super::model::LiteratureOrder, literature_full_text: bool, literature_details: Option<String>, literature_warn_open: bool,
+    literature_busy: bool, literature_importing: bool, literature_source: Option<&'static str>, import_source: Option<&'static str>, literature_order: super::model::LiteratureOrder, import_order: super::model::LiteratureOrder, literature_full_text: bool, literature_details: Option<String>, literature_warn_open: bool, literature_retrieval_open: bool,
     literature_generation: u64,
     literature_thumbs: std::collections::HashMap<String, Option<Vec<u8>>>,
     literature_thumb_busy: std::collections::HashSet<String>,
@@ -277,7 +279,7 @@ impl PaperWorkspace {
             literature: None, import_found: None,
             discovery: None,
             literature_error: None, import_search_error: None, discovery_notice: None, add_error: None,
-            literature_busy: false, literature_importing: false, literature_source: None, import_source: None, literature_order: super::model::LiteratureOrder::Relevance, import_order: super::model::IMPORT_LITERATURE_ORDER, literature_full_text: false, literature_details: None, literature_warn_open: false,
+            literature_busy: false, literature_importing: false, literature_source: None, import_source: None, literature_order: super::model::LiteratureOrder::Relevance, import_order: super::model::IMPORT_LITERATURE_ORDER, literature_full_text: false, literature_details: None, literature_warn_open: false, literature_retrieval_open: false,
             literature_generation: 0,
             literature_thumbs: std::collections::HashMap::new(),
             literature_thumb_busy: std::collections::HashSet::new(),
