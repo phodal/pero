@@ -182,6 +182,11 @@ pub(crate) struct ImportDraftView {
     pub resources: Vec<ImportResource>,
 }
 
+/// The research URL stays readable while a draft is open, an inspection is running, or a save is in progress.
+pub(crate) fn research_url_locked(draft: bool, busy: bool, saving: bool) -> bool {
+    draft || busy || saving
+}
+
 pub(crate) fn research_inspect_request(url: &str) -> Result<Vec<u8>, &'static str> {
     let url = url.trim();
     if !public_research_url(url) {

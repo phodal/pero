@@ -30,6 +30,14 @@ fn import_request_requires_https_snapshot() {
 }
 
 #[test]
+fn research_url_stays_locked_until_the_field_is_free() {
+    assert!(!research_url_locked(false, false, false));
+    assert!(research_url_locked(true, false, false));
+    assert!(research_url_locked(false, true, false));
+    assert!(research_url_locked(false, false, true));
+}
+
+#[test]
 fn research_link_keeps_ready_resources_and_reference_commit() {
     let paper = "a".repeat(64);
     let pdf = "b".repeat(64);

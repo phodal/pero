@@ -205,7 +205,7 @@ impl PaperWorkspace {
         ];
         subscriptions.push(cx.subscribe(&link_url, |this, _, event, cx| match event {
             InputEvent::PressEnter { .. } => this.submit_link(cx),
-            InputEvent::Change => cx.notify(),
+            InputEvent::Change => this.edit_link_url(cx),
             _ => {}
         }));
         subscriptions.push(cx.subscribe(&result_query, |_, _, _: &InputEvent, cx| cx.notify())); subscriptions.push(cx.subscribe(&paper_query, |_, _, _: &InputEvent, cx| cx.notify()));
@@ -497,7 +497,7 @@ impl PaperWorkspace {
 
 impl Render for PaperWorkspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.sync_placeholders(window, cx); self.sync_search_query(window, cx);
+        self.sync_placeholders(window, cx); self.sync_search_query(window, cx); self.sync_link_field(window, cx);
         self.sync_ask(window, cx);
         self.hold_html_page(cx);
         self.restore_html_scroll(window);
