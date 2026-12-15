@@ -6,7 +6,7 @@ use super::super::model::{
 use super::PaperWorkspace;
 use gpui_kit::{component::{Disableable, Icon}, prelude::*, *};
 use pero_theme::{
-    ActionKind, Chrome, SPACE_8, SPACE_12, TYPE_CAPTION, action_button, feedback, list_row,
+    ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, TYPE_BODY, TYPE_CAPTION, action_button, feedback, list_row,
 };
 
 impl PaperWorkspace {
@@ -40,13 +40,7 @@ impl PaperWorkspace {
             self.t("paper.literature.add")
         };
         let day = publication_day(&hit.published);
-        let mut meta = source_label;
-        if !day.is_empty() {
-            meta.push_str(" · ");
-            meta.push_str(&day);
-        }
-        meta.push_str(" · ");
-        meta.push_str(self.t(if hit.full_text { "paper.content.full_text" } else { "paper.content.abstract" }));
+        let content = self.t(if hit.full_text { "paper.content.full_text" } else { "paper.content.abstract" });
         let authors = author_line(&hit.authors, self.t("paper.authors.et_al"));
         let citations = hit.citations.map(|count| {
             let mut line = self.t("paper.literature.citations").replace("{n}", &grouped_count(count));
@@ -59,10 +53,10 @@ impl PaperWorkspace {
         });
         let votes = hit.votes.map(|count| self.t("paper.literature.votes").replace("{n}", &grouped_count(count)));
         let stars = hit.stars.map(|count| self.t("paper.literature.stars").replace("{n}", &grouped_count(count)));
-        let preview: String = hit.abstract_text.chars().take(500).collect();
         let links = hit_links(hit);
         let detail_key = key.clone();
-        let show_more = !links.is_empty() || !hit.alternatives.is_empty() || hit.abstract_text.chars().count() > 500;
+        let title_key = key.clone();
+        let show_more = !links.is_empty() || !hit.alternatives.is_empty() || !hit.abstract_text.is_empty();
         let details = open.then(|| self.literature_details_body(index, hit, false, cx));
         let add_icon = if saved.is_some() {
             pero_chat_ui::assets::UiIcon::Check
@@ -70,13 +64,16 @@ impl PaperWorkspace {
             pero_chat_ui::assets::UiIcon::Plus
         };
         let chrome = Chrome::from_app(cx);
+        let clamp = chrome.text(TYPE_BODY) * 1.5 * 3.;
         div()
             .id(("paper-found", index))
             .flex()
             .items_start()
-            .gap(chrome.geo(SPACE_12))
+            .gap(chrome.geo(SPACE_16))
             .px(chrome.geo(SPACE_12))
-            .py(chrome.geo(SPACE_12))
+            .py(chrome.geo(SPACE_16))
+            .border_b(px(0.5))
+            .border_color(chrome.palette.border)
             .child(
                 div()
                     .flex_1()
@@ -84,38 +81,112 @@ impl PaperWorkspace {
                     .flex()
                     .flex_col()
                     .gap(chrome.geo(SPACE_8))
-                    .child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(meta))
-                    .child(div().whitespace_normal().font_weight(FontWeight::MEDIUM).child(hit.title.clone()))
-                    .when(!authors.is_empty(), |row| {
-                        row.child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).whitespace_normal().child(authors))
-                    })
-                    .when(!preview.is_empty(), |row| {
-                        row.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(preview))
-                    })
-                    .when_some(citations, |row, citations| {
-                        row.child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(citations))
-                    })
-                    .when_some(votes, |row, votes| {
-                        row.child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(votes))
-                    })
-                    .when_some(stars, |row, stars| {
-                        row.child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(stars))
-                    })
-                    .when(show_more, |row| {
-                        row.child(
-                            action_button(
-                                ("paper-found-details", index),
-                                self.t("paper.literature.details"),
-                                if open { ActionKind::Primary } else { ActionKind::Ghost },
-                                chrome,
-                                cx,
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap(chrome.geo(SPACE_8))
+                            .text_size(chrome.text(TYPE_CAPTION))
+                            .text_color(chrome.palette.text_muted)
+                            .child(
+                                div()
+                                    .text_color(chrome.palette.accent_text)
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(source_label),
                             )
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.literature_details = (this.literature_details.as_deref() != Some(detail_key.as_str())).then(|| detail_key.clone());
-                                cx.notify();
-                            })),
+                            .when(!day.is_empty(), |row| row.child(div().child(day)))
+                            .child(div().child(content)),
+                    )
+                    .child(if show_more {
+                        action_button(
+                            ("paper-found-title", index),
+                            hit.title.clone(),
+                            ActionKind::Ghost,
+                            chrome,
+                            cx,
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.literature_details =
+                                (this.literature_details.as_deref() != Some(title_key.as_str())).then(|| title_key.clone());
+                            cx.notify();
+                        }))
+                        .into_any_element()
+                    } else {
+                        div()
+                            .whitespace_normal()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(chrome.text(TYPE_BODY))
+                            .child(hit.title.clone())
+                            .into_any_element()
+                    })
+                    .when(!authors.is_empty(), |row| {
+                        row.child(
+                            div()
+                                .text_size(chrome.text(TYPE_CAPTION))
+                                .text_color(chrome.palette.text_muted)
+                                .whitespace_normal()
+                                .child(authors),
                         )
                     })
+                    .when(!hit.abstract_text.is_empty() && !open, |row| {
+                        row.child(
+                            div()
+                                .max_h(clamp)
+                                .overflow_hidden()
+                                .whitespace_normal()
+                                .text_size(chrome.text(TYPE_BODY))
+                                .text_color(chrome.palette.text_muted)
+                                .child(hit.abstract_text.clone()),
+                        )
+                    })
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_baseline()
+                            .gap(chrome.geo(SPACE_8))
+                            .when_some(citations, |row, citations| {
+                                row.child(
+                                    div()
+                                        .text_size(chrome.text(TYPE_CAPTION))
+                                        .text_color(chrome.palette.text_muted)
+                                        .child(citations),
+                                )
+                            })
+                            .when_some(votes, |row, votes| {
+                                row.child(
+                                    div()
+                                        .text_size(chrome.text(TYPE_CAPTION))
+                                        .text_color(chrome.palette.text_muted)
+                                        .child(votes),
+                                )
+                            })
+                            .when_some(stars, |row, stars| {
+                                row.child(
+                                    div()
+                                        .text_size(chrome.text(TYPE_CAPTION))
+                                        .text_color(chrome.palette.text_muted)
+                                        .child(stars),
+                                )
+                            })
+                            .when(show_more, |row| {
+                                row.child(
+                                    action_button(
+                                        ("paper-found-details", index),
+                                        self.t("paper.literature.details"),
+                                        if open { ActionKind::Primary } else { ActionKind::Ghost },
+                                        chrome,
+                                        cx,
+                                    )
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.literature_details = (this.literature_details.as_deref() != Some(detail_key.as_str()))
+                                            .then(|| detail_key.clone());
+                                        cx.notify();
+                                    })),
+                                )
+                            }),
+                    )
                     .when_some(details, |row, details| row.child(details))
                     .when_some(self.literature_thumbs.get(&hit.thumbnail_id).and_then(|bytes| bytes.clone()), |row, bytes| {
                         row.child(
@@ -130,6 +201,7 @@ impl PaperWorkspace {
             .child(
                 div()
                     .flex_shrink_0()
+                    .min_w(px(104.))
                     .flex()
                     .flex_col()
                     .gap(chrome.geo(SPACE_8))
@@ -349,7 +421,14 @@ impl PaperWorkspace {
             .gap(chrome.geo(SPACE_8))
             .px(chrome.geo(SPACE_12))
             .pb(chrome.geo(SPACE_8))
-            .when(!card && hit.abstract_text.chars().count() > 500, |el| el.child(div().whitespace_normal().child(hit.abstract_text.clone())))
+            .when(!card && !hit.abstract_text.is_empty(), |el| {
+                el.child(
+                    div()
+                        .whitespace_normal()
+                        .text_size(chrome.text(TYPE_BODY))
+                        .child(hit.abstract_text.clone()),
+                )
+            })
             .when(!link_buttons.is_empty(), |el| el.child(div().flex().flex_wrap().gap(chrome.geo(SPACE_8)).children(link_buttons)))
             .when(!alt_rows.is_empty(), |el| el.child(div().flex().flex_col().gap(chrome.geo(SPACE_8)).children(alt_rows)))
             .into_any_element()

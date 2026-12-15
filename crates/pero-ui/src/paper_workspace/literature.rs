@@ -350,12 +350,33 @@ impl PaperWorkspace {
             })
             .when(found.cited_scope && !found.items.is_empty(), |el| el.child(div().px(chrome.geo(SPACE_8)).whitespace_normal().text_color(chrome.palette.text_muted).child(self.t("paper.literature.cited_scope"))))
             .when(!shown.is_empty(), |el| {
-                let count = self.t("paper.literature.count").replace("{n}", &shown.len().to_string()).replace("{query}", &found.query);
-                let el = el.child(div().px(chrome.geo(SPACE_8)).text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(count));
+                let key = if shown.len() == 1 {
+                    "paper.literature.count_one"
+                } else {
+                    "paper.literature.count"
+                };
+                let count = self.t(key).replace("{n}", &shown.len().to_string());
+                let el = el.child(
+                    div()
+                        .px(chrome.geo(SPACE_8))
+                        .flex()
+                        .flex_wrap()
+                        .items_baseline()
+                        .gap(chrome.geo(SPACE_4))
+                        .text_size(chrome.text(TYPE_CAPTION))
+                        .text_color(chrome.palette.text_muted)
+                        .child(count)
+                        .child(
+                            div()
+                                .text_color(chrome.palette.text)
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(found.query.clone()),
+                        ),
+                );
                 if card {
                     el.child(list_surface(chrome).children(hits))
                 } else {
-                    el.child(div().flex().flex_col().gap(chrome.geo(SPACE_8)).children(hits))
+                    el.child(div().flex().flex_col().children(hits))
                 }
             })
             .into_any_element()
