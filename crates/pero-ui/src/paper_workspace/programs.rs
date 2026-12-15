@@ -498,9 +498,20 @@ impl PaperWorkspace {
         let open = self.programs.open.clone();
         let reading = self.program_reading_line(cx);
         let failed = self.program_open_error(cx);
+        let evidence = self.evidence_panel(cx);
         let detail = div().id("paper-program-detail").flex().flex_col().flex_1().min_h_0().min_w_0().overflow_y_scroll().track_scroll(&self.programs.scroll).when_some(reading, |el, reading| el.child(reading)).when_some(failed, |el, failed| el.child(failed)).when(self.programs.draft, |el| el.child(self.program_form(cx))).when(!self.programs.draft, |el| el.when_some(open, |el, detail| el.child(self.program_detail(detail, cx))));
         let list = div().id("paper-program-list").overflow_y_scroll().when(beside && !self.programs.items.is_empty(), |el| el.w(px(220.)).flex_shrink_0().h_full()).when(!beside || self.programs.items.is_empty(), |el| el.flex_shrink_0().max_h(px(280.))).child(self.program_list(cx));
-        div().id("paper-programs").flex().flex_1().min_h_0().when(beside && !self.programs.items.is_empty(), |el| el.flex_row()).when(!beside || self.programs.items.is_empty(), |el| el.flex_col()).child(list).child(detail).into_any_element()
+        div()
+            .id("paper-programs")
+            .flex()
+            .flex_1()
+            .min_h_0()
+            .when(beside && !self.programs.items.is_empty(), |el| el.flex_row())
+            .when(!beside || self.programs.items.is_empty(), |el| el.flex_col())
+            .child(list)
+            .child(detail)
+            .when_some(evidence, |el, evidence| el.child(evidence))
+            .into_any_element()
     }
 
     fn program_reading_line(&self, cx: &mut Context<Self>) -> Option<AnyElement> {

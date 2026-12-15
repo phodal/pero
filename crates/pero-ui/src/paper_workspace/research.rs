@@ -70,18 +70,6 @@ pub(super) struct ReportCellEdit {
 }
 
 impl PaperWorkspace {
-    pub(super) fn results_body(&self, wide: bool, cx: &mut Context<Self>) -> AnyElement {
-        div()
-            .id("paper-results")
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_h_0()
-            .child(self.matrix_body(cx))
-            .child(self.result_browser(wide, cx))
-            .into_any_element()
-    }
-
     pub(super) fn add_to_matrix(&mut self, annotation_id: String, cx: &mut Context<Self>) {
         if self.matrix.adding { return; }
         let column = self.matrix.column.read(cx).value().trim().to_string();
@@ -673,6 +661,10 @@ impl PaperWorkspace {
     }
 
     pub(super) fn open_cited_paper(&mut self, id: String, quote: String, intent_id: String, passage_id: String, cx: &mut Context<Self>) {
+        if self.cite_in_panel() {
+            self.inspect_citation(id, quote, intent_id, passage_id, cx);
+            return;
+        }
         if !passage_id.is_empty() {
             self.open_frozen_citation(id, quote, intent_id, passage_id, cx);
             return;

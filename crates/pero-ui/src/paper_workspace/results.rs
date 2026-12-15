@@ -22,6 +22,29 @@ impl ResultDesk {
 }
 
 impl PaperWorkspace {
+    pub(super) fn results_body(&self, wide: bool, cx: &mut Context<Self>) -> AnyElement {
+        let matrix = self.records_matrix(cx);
+        let evidence = self.evidence_panel(cx);
+        let chrome = Chrome::from_app(cx);
+        div()
+            .id("paper-results")
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .when_some(matrix, |el, matrix| el.child(div().px(chrome.geo(SPACE_12)).pt(chrome.geo(SPACE_8)).child(matrix)))
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_h_0()
+                    .min_w_0()
+                    .child(self.result_browser(wide, cx))
+                    .when_some(evidence, |el, evidence| el.child(evidence)),
+            )
+            .into_any_element()
+    }
+
     pub(super) fn results_keep_list(&self) -> bool {
         self.tab == WorkspaceTab::Results && !self.return_results && self.reading.is_none()
     }
@@ -190,6 +213,7 @@ impl PaperWorkspace {
         let records = self.revision_panel(Some(paper_id), cx);
         let detail = (self.results.with_paper && self.record.is_some()).then(|| self.record_body(cx));
         let matrix = self.records_matrix(cx);
+        let evidence = self.evidence_panel(cx);
         let chrome = Chrome::from_app(cx);
         div()
             .id("paper-research-records")
@@ -212,7 +236,7 @@ impl PaperWorkspace {
                     .border_b_1()
                     .border_color(chrome.palette.border)
                     .child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.notes.record").to_string()))
-                    .child(action_button("paper-records-close", self.t("paper.record.close"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| { this.records_open = false; cx.notify(); }))),
+                    .child(action_button("paper-records-close", self.t("paper.record.close"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| { this.records_open = false; this.close_evidence(cx); }))),
             )
             .child(
                 div()
@@ -228,7 +252,8 @@ impl PaperWorkspace {
                     .child(records)
                     .child(history)
                     .when_some(detail, |el, detail| el.child(detail))
-                    .when_some(matrix, |el, matrix| el.child(matrix)),
+                    .when_some(matrix, |el, matrix| el.child(matrix))
+                    .when_some(evidence, |el, evidence| el.child(evidence)),
             )
             .into_any_element()
     }
