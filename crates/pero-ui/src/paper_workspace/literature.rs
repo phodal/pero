@@ -1,5 +1,5 @@
 //! Public literature search on the Discover tab.
-use super::super::model::{add_failure, author_line, discover_request, discovery_path, discovery_read_request, grouped_count, is_identity, discovery_hold_notice, discovery_library_notice, literature_first_search, literature_orders, literature_sources, literature_status, literature_warning_key, open_link, parse_discover_result, parse_discovery, parse_paper, read_paper_request, save_found_request, shown_hits, DiscoverResult, DiscoveryBatchView, DiscoveryChoice, DiscoveryWork, LiteratureOrder, LiteratureSearch, OpenDiscovery, PaperLink, WorkspaceTab};
+use super::super::model::{add_failure, discover_request, discovery_path, discovery_read_request, discovery_hold_notice, discovery_library_notice, literature_first_search, literature_orders, literature_sources, literature_status, literature_warning_key, open_link, parse_discover_result, parse_discovery, parse_paper, read_paper_request, save_found_request, shown_hits, DiscoverResult, DiscoveryChoice, LiteratureOrder, LiteratureSearch, OpenDiscovery, PaperLink, WorkspaceTab};
 use super::PaperWorkspace;
 use gpui_kit::{component::{input::Input, *}, prelude::*, *};
 use pero_theme::{
@@ -404,7 +404,7 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
-    fn save_favorite(&mut self, batch_id: String, work_id: String, cx: &mut Context<Self>) {
+    pub(super) fn save_favorite(&mut self, batch_id: String, work_id: String, cx: &mut Context<Self>) {
         if self.literature_busy {
             return;
         }
@@ -533,11 +533,11 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
-    fn read_discovery(&mut self, batch_id: String, work_id: String, cx: &mut Context<Self>) {
+    pub(super) fn read_discovery(&mut self, batch_id: String, work_id: String, cx: &mut Context<Self>) {
         self.open_found(batch_id, work_id, None, cx);
     }
 
-    fn compare_favorite(&mut self, batch_id: String, work_id: String, seed_id: String, cx: &mut Context<Self>) {
+    pub(super) fn compare_favorite(&mut self, batch_id: String, work_id: String, seed_id: String, cx: &mut Context<Self>) {
         if seed_id.is_empty() {
             return;
         }
@@ -572,6 +572,7 @@ impl PaperWorkspace {
                         if let Some(seed) = compare_seed.filter(|seed| seed != &id) {
                             this.selected = vec![seed, id];
                             this.comparing = true;
+                            this.discovery_notice = Some("paper.discover.matrix_ready");
                             this.reading = None; this.touch_object();
                             this.record = None;
                             this.bundle = None;
@@ -635,300 +636,6 @@ impl PaperWorkspace {
         })
         .detach();
         cx.notify();
-    }
-
-    fn exploration_history(&self, current: Option<&str>, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if self.library.discoveries.is_empty() {
-            return None;
-        }
-        let chrome = Chrome::from_app(cx);
-        let busy = self.literature_busy;
-        let rows = self.library.discoveries.iter().enumerate().map(|(index, record)| {
-            let id = record.id.clone();
-            let mut label = record.title.clone();
-            let relation = self.relation_label(&record.trailing);
-            if !relation.is_empty() {
-                label.push_str(" / ");
-                label.push_str(&relation);
-            }
-            if record.page > 0 {
-                label.push_str(" / ");
-                label.push_str(&record.page.to_string());
-            }
-            let row = list_row(("paper-exploration", index), label, None, None, current == Some(record.id.as_str()), None, chrome);
-            if busy {
-                row.into_any_element()
-            } else {
-                row.cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| this.open_discovery(id.clone(), cx)))
-                    .into_any_element()
-            }
-        });
-        Some(
-            div()
-                .flex()
-                .flex_col()
-                .gap(chrome.geo(SPACE_8))
-                .child(
-                    div()
-                        .text_size(chrome.text(TYPE_CAPTION))
-                        .text_color(chrome.palette.text_muted)
-                        .child(self.t("paper.discover.history").to_string()),
-                )
-                .child(list_surface(chrome).children(rows))
-                .into_any_element(),
-        )
-    }
-
-    fn discovery_choices(&self, choice: DiscoveryChoice, cx: &mut Context<Self>) -> AnyElement {
-        let history = self.exploration_history(None, cx);
-        let chrome = Chrome::from_app(cx);
-        let seed_id = choice.seed_id.clone();
-        let relation = choice.relation.clone();
-        div()
-            .id("paper-discovery-choices")
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .px(chrome.geo(SPACE_12))
-            .gap(chrome.geo(SPACE_8))
-            .when_some(history, |el, history| el.child(history))
-            .child(div().child(self.t("paper.discover.confirm").to_string()))
-            .child(if choice.candidates.is_empty() {
-                empty_state(self.t("paper.discover.no_match"), None, chrome).into_any_element()
-            } else {
-                list_surface(chrome)
-                    .children(choice.candidates.iter().enumerate().map(|(index, work)| {
-                        let work_id = work.id.clone();
-                        let seed = seed_id.clone();
-                        let relation = relation.clone();
-                        let url = work.original().to_string();
-                        let original = if url.is_empty() {
-                            None
-                        } else {
-                            Some(
-                                action_button(format!("paper-discovery-choice-original-{index}"), self.t("paper.source.url"), ActionKind::Ghost, chrome, cx)
-                                    .on_click(cx.listener(move |_, _, _, cx| {
-                                        cx.stop_propagation();
-                                        cx.emit(PaperLink { url: url.clone() });
-                                    }))
-                                    .into_any_element(),
-                            )
-                        };
-                        let year = work.year();
-                        let authors = author_line(&work.authors, self.t("paper.authors.et_al"));
-                        div()
-                            .child(
-                                list_row(("paper-discovery-choice", index), work.title.clone(), None, None, false, original, chrome)
-                                    .cursor_pointer()
-                                    .on_click(cx.listener(move |this, _, _, cx| this.start_discovery(seed.clone(), relation.clone(), 1, Some(work_id.clone()), cx))),
-                            )
-                            .when(!authors.is_empty() || !year.is_empty(), |row| {
-                                let meta = if authors.is_empty() { year.clone() } else if year.is_empty() { authors.clone() } else { format!("{authors} · {year}") };
-                                row.child(
-                                    div()
-                                        .px(chrome.geo(SPACE_12))
-                                        .pb(chrome.geo(SPACE_8))
-                                        .text_size(chrome.text(TYPE_CAPTION))
-                                        .text_color(chrome.palette.text_muted)
-                                        .child(meta),
-                                )
-                            })
-                    }))
-                    .into_any_element()
-            })
-            .into_any_element()
-    }
-
-    fn discovery_works(&self, batch: DiscoveryBatchView, cx: &mut Context<Self>) -> AnyElement {
-        let cards: Vec<AnyElement> = batch.works.iter().enumerate().map(|(index, work)| self.discovery_card(index, &batch, work, cx)).collect();
-        let relations = self.discovery_relations(&batch.seed_id, batch.work_id.clone(), &batch.relation, cx);
-        let pages = self.discovery_pages(&batch, cx);
-        let history = self.exploration_history(Some(&batch.id), cx);
-        let chrome = Chrome::from_app(cx);
-        let mut actions = vec![action_button("paper-discovery-back", self.t("paper.discover.back"), ActionKind::Ghost, chrome, cx)
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.discovery = None;
-                cx.notify();
-            }))
-            .into_any_element()];
-        if is_identity(&batch.seed_id) {
-            let seed = batch.seed_id.clone();
-            actions.push(
-                action_button("paper-discovery-seed", self.t("paper.discover.seed"), ActionKind::Ghost, chrome, cx)
-                    .disabled(self.literature_busy)
-                    .on_click(cx.listener(move |this, _, _, cx| this.open_saved_paper(seed.clone(), cx)))
-                    .into_any_element(),
-            );
-        }
-        let mut detail = self.relation_label(&batch.relation);
-        detail.push_str(" · ");
-        detail.push_str(&batch.page.to_string());
-        if !batch.fetched_at.is_empty() {
-            detail.push_str(" · ");
-            detail.push_str(&batch.fetched_at);
-        }
-        div()
-            .id("paper-discovery-works")
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .px(chrome.geo(SPACE_12))
-            .pb(chrome.geo(SPACE_16))
-            .gap(chrome.geo(SPACE_8))
-            .child(div().flex().flex_wrap().gap(chrome.geo(SPACE_8)).children(actions))
-            .when(!batch.seed_title.is_empty(), |el| el.child(div().whitespace_normal().text_size(chrome.text(TYPE_CAPTION)).child(batch.seed_title.clone())))
-            .when(!batch.work_title.is_empty(), |el| el.child(div().whitespace_normal().child(batch.work_title.clone())))
-            .child(div().text_color(chrome.palette.text_muted).child(detail))
-            .when_some(history, |el, history| el.child(history))
-            .child(relations)
-            .child(if cards.is_empty() {
-                empty_state(self.t("paper.discover.empty_works"), None, chrome).into_any_element()
-            } else {
-                list_surface(chrome).children(cards).into_any_element()
-            })
-            .child(pages)
-            .into_any_element()
-    }
-
-    fn discovery_card(&self, index: usize, batch: &DiscoveryBatchView, work: &DiscoveryWork, cx: &mut Context<Self>) -> AnyElement {
-        let chrome = Chrome::from_app(cx);
-        let saved = self.library.favorites.iter().any(|favorite| favorite.work_id == work.id);
-        let readable = work.readable();
-        let busy = self.literature_busy;
-        let year = work.year();
-        let year_label = if year.is_empty() { self.t("paper.discover.date_unavailable").to_string() } else { year };
-        let citations = match work.citations {
-            Some(count) => self.t("paper.discover.citations").replace("{count}", &grouped_count(count)),
-            None => self.t("paper.discover.citations_unavailable").to_string(),
-        };
-        let authors = work.authors.join(", ");
-        let read_batch = batch.id.clone();
-        let read_work = work.id.clone();
-        let title = if readable {
-            list_row(("paper-discovery-work", index), work.title.clone(), None, None, false, None, chrome)
-                .cursor_pointer()
-                .on_click(cx.listener(move |this, _, _, cx| this.read_discovery(read_batch.clone(), read_work.clone(), cx)))
-                .into_any_element()
-        } else {
-            list_row(("paper-discovery-work", index), work.title.clone(), None, None, false, None, chrome).into_any_element()
-        };
-        let mut actions = Vec::new();
-        let save_batch = batch.id.clone();
-        let save_work = work.id.clone();
-        let save_label = if saved { self.t("paper.favorite.saved") } else { self.t("paper.favorite.save") };
-        actions.push(
-            action_button(format!("paper-favorite-save-{index}"), save_label, ActionKind::Ghost, chrome, cx)
-                .disabled(busy || saved)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    cx.stop_propagation();
-                    this.save_favorite(save_batch.clone(), save_work.clone(), cx);
-                }))
-                .into_any_element(),
-        );
-        if readable && is_identity(&batch.seed_id) {
-            let compare_batch = batch.id.clone();
-            let compare_work = work.id.clone();
-            let compare_seed = batch.seed_id.clone();
-            actions.push(
-                action_button(format!("paper-discovery-compare-{index}"), self.t("paper.compare.title"), ActionKind::Ghost, chrome, cx)
-                    .disabled(busy)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        cx.stop_propagation();
-                        this.compare_favorite(compare_batch.clone(), compare_work.clone(), compare_seed.clone(), cx);
-                    }))
-                    .into_any_element(),
-            );
-        }
-        let url = work.original().to_string();
-        if !url.is_empty() {
-            actions.push(
-                action_button(format!("paper-discovery-original-{index}"), self.t("paper.source.url"), ActionKind::Ghost, chrome, cx)
-                    .on_click(cx.listener(move |_, _, _, cx| {
-                        cx.stop_propagation();
-                        cx.emit(PaperLink { url: url.clone() });
-                    }))
-                    .into_any_element(),
-            );
-        }
-        let abstract_text = if readable { work.abstract_text.clone() } else { self.t("paper.discover.no_abstract").to_string() };
-        div()
-            .flex()
-            .flex_col()
-            .gap(chrome.geo(SPACE_8))
-            .pb(chrome.geo(SPACE_8))
-            .child(title)
-            .child(
-                div()
-                    .px(chrome.geo(SPACE_12))
-                    .text_size(chrome.text(TYPE_CAPTION))
-                    .text_color(chrome.palette.text_muted)
-                    .child(format!("{year_label} · {citations}")),
-            )
-            .when(!authors.is_empty(), |card| {
-                card.child(
-                    div()
-                        .px(chrome.geo(SPACE_12))
-                        .text_size(chrome.text(TYPE_CAPTION))
-                        .text_color(chrome.palette.text_muted)
-                        .whitespace_normal()
-                        .child(authors),
-                )
-            })
-            .child(
-                div()
-                    .px(chrome.geo(SPACE_12))
-                    .whitespace_normal()
-                    .when(!readable, |text| text.text_color(chrome.palette.text_muted))
-                    .child(abstract_text),
-            )
-            .child(div().flex().flex_wrap().gap(chrome.geo(SPACE_8)).px(chrome.geo(SPACE_12)).children(actions))
-            .into_any_element()
-    }
-
-    fn discovery_relations(&self, seed_id: &str, work_id: String, current: &str, cx: &mut Context<Self>) -> AnyElement {
-        let chrome = Chrome::from_app(cx);
-        let seed_id = seed_id.to_string();
-        let work = (!work_id.is_empty()).then_some(work_id);
-        segmented_track(chrome).children(["related", "references", "citing"].into_iter().enumerate().map(|(index, relation)| {
-            let seed = seed_id.clone();
-            let matched = work.clone();
-            segmented_option(("paper-discovery-relation", index), self.relation_label(relation), current == relation, chrome, cx).on_click(cx.listener(move |this, _, _, cx| {
-                this.start_discovery(seed.clone(), relation.to_string(), 1, matched.clone(), cx);
-            }))
-        })).into_any_element()
-    }
-
-    fn discovery_pages(&self, batch: &DiscoveryBatchView, cx: &mut Context<Self>) -> AnyElement {
-        let chrome = Chrome::from_app(cx);
-        let previous_seed = batch.seed_id.clone();
-        let next_seed = batch.seed_id.clone();
-        let previous_relation = batch.relation.clone();
-        let next_relation = batch.relation.clone();
-        let previous_work = (!batch.work_id.is_empty()).then(|| batch.work_id.clone());
-        let next_work = previous_work.clone();
-        let previous = batch.page.saturating_sub(1).max(1);
-        let next = batch.page.saturating_add(1);
-        let missing_seed = batch.seed_id.is_empty();
-        div()
-            .flex()
-            .flex_row()
-            .gap(chrome.geo(SPACE_8))
-            .child(
-                action_button("paper-discovery-previous", self.t("paper.program.previous"), ActionKind::Ghost, chrome, cx)
-                    .disabled(self.literature_busy || batch.page <= 1 || missing_seed)
-                    .on_click(cx.listener(move |this, _, _, cx| this.start_discovery(previous_seed.clone(), previous_relation.clone(), previous, previous_work.clone(), cx))),
-            )
-            .child(
-                action_button("paper-discovery-next", self.t("paper.program.later"), ActionKind::Ghost, chrome, cx)
-                    .disabled(self.literature_busy || !batch.has_more || missing_seed)
-                    .on_click(cx.listener(move |this, _, _, cx| this.start_discovery(next_seed.clone(), next_relation.clone(), next, next_work.clone(), cx))),
-            )
-            .into_any_element()
     }
 
     pub(super) fn add_found(&mut self, source: String, id: String, cx: &mut Context<Self>) {
