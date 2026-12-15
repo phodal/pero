@@ -1866,6 +1866,7 @@
   "paper.evidence.close": "Close",
   "paper.evidence.exact": "Exact quote",
   "paper.evidence.missing": "The quote could not be located.",
+  "paper.evidence.failed": "Evidence could not be loaded.",
   "paper.evidence.page_only": "Matching pages only. The exact region is unavailable.",
   "paper.evidence.more": "Showing the first {shown} of {total}. Use a longer quote to narrow the location.",
   "paper.evidence.page": "Page {n}",

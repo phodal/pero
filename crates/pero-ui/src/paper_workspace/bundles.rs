@@ -104,7 +104,8 @@ impl PaperWorkspace {
         let generation = self.bundle_generation;
         self.tab = super::super::model::WorkspaceTab::Library;
         self.filter = super::super::model::ShelfFilter::All;
-        self.reading = None; self.records_open = false; self.queued_ask = false; self.return_results = false; self.return_compare = false; self.hit_preview = false; self.touch_object();
+        self.close_records(cx);
+        self.reading = None; self.queued_ask = false; self.return_results = false; self.return_compare = false; self.hit_preview = false; self.touch_object();
         self.record = None;
         self.comparing = false;
         self.leave_import(cx);

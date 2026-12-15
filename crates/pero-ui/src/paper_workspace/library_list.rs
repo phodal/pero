@@ -4,6 +4,9 @@ use super::PaperWorkspace;
 use gpui_kit::{component::{checkbox::Checkbox, menu::{DropdownMenu, PopupMenuItem}, Disableable, *}, prelude::*, *};
 use pero_theme::{ActionKind, Chrome, SPACE_4, SPACE_8, SPACE_12, SPACE_16, TYPE_BODY, TYPE_CAPTION, action_button, empty_state_icon, list_row};
 
+/// Status label plus its icon. 88px clips "Reviewed" / "To read" once the icon is included.
+const STATUS_COLUMN: f32 = 144.;
+
 impl PaperWorkspace {
     pub(super) fn choose_place(&mut self, place: WorkspacePlace, cx: &mut Context<Self>) {
         match place {
@@ -217,7 +220,7 @@ impl PaperWorkspace {
             .child(div().w(px(28.)))
             .child(div().flex_1().child(self.t("paper.library.column")))
             .child(div().w(px(120.)).child(self.t("paper.library.source")))
-            .child(div().w(px(88.)).child(self.t("paper.library.status")))
+            .child(div().w(px(STATUS_COLUMN)).flex_shrink_0().child(self.t("paper.library.status")))
             .into_any_element()
     }
 
@@ -271,7 +274,7 @@ impl PaperWorkspace {
             )
             .child(div().w(px(120.)).text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).whitespace_normal().child(source))
             .child(
-                div().w(px(88.)).child({
+                div().w(px(STATUS_COLUMN)).flex_shrink_0().child({
                     let icon = match row.status {
                         ShelfStatus::ToRead => pero_chat_ui::assets::UiIcon::Clock,
                         ShelfStatus::Reading => pero_chat_ui::assets::UiIcon::BookOpenText,

@@ -24,7 +24,7 @@ impl ResultDesk {
 impl PaperWorkspace {
     pub(super) fn results_body(&self, wide: bool, cx: &mut Context<Self>) -> AnyElement {
         let matrix = self.records_matrix(cx);
-        let evidence = self.evidence_panel(cx);
+        let evidence = self.evidence_panel(super::evidence_panel::EvidenceFrame::Rail, cx);
         let chrome = Chrome::from_app(cx);
         div()
             .id("paper-results")
@@ -216,7 +216,7 @@ impl PaperWorkspace {
         let detail = (self.results.with_paper && self.record.is_some()).then(|| self.record_body(cx));
         let beside = wide && detail.is_some() && listed.is_some();
         let matrix = self.records_matrix(cx);
-        let evidence = self.evidence_panel(cx);
+        let evidence = self.evidence_panel(super::evidence_panel::EvidenceFrame::Stacked, cx);
         let chrome = Chrome::from_app(cx);
         div()
             .id("paper-research-records")
@@ -239,7 +239,7 @@ impl PaperWorkspace {
                     .border_b_1()
                     .border_color(chrome.palette.border)
                     .child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.notes.record").to_string()))
-                    .child(action_button("paper-records-close", self.t("paper.record.close"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| { this.records_open = false; this.close_evidence(cx); }))),
+                    .child(action_button("paper-records-close", self.t("paper.record.close"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.close_records(cx)))),
             )
             .child(
                 div()
@@ -291,9 +291,9 @@ impl PaperWorkspace {
                                     }),
                             ),
                     )
-                    .when_some(matrix, |el, matrix| el.child(matrix))
-                    .when_some(evidence, |el, evidence| el.child(evidence)),
+                    .when_some(matrix, |el, matrix| el.child(matrix)),
             )
+            .when_some(evidence, |el, evidence| el.child(evidence))
             .into_any_element()
     }
 

@@ -1866,6 +1866,7 @@
   "paper.evidence.close": "关闭",
   "paper.evidence.exact": "精确引用",
   "paper.evidence.missing": "未能定位该引用。",
+  "paper.evidence.failed": "证据未能加载。",
   "paper.evidence.page_only": "只能对上页码，没有精确区域。",
   "paper.evidence.more": "显示前 {shown} 处，共 {total} 处。用更长的摘录可以缩小范围。",
   "paper.evidence.page": "第 {n} 页",

@@ -81,13 +81,7 @@ impl PaperWorkspace {
             .child(
                 action_button("paper-reader-records", self.t("paper.notes.record"), if self.records_open { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx)
                     .icon(Icon::default().path(pero_chat_ui::assets::UiIcon::Clock.path()))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.records_open = !this.records_open;
-                        if this.records_open && !this.revisions.loaded {
-                            this.load_revisions(cx);
-                        }
-                        cx.notify();
-                    })),
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_records(cx))),
             )
             .child(ask)
             .into_any_element()
