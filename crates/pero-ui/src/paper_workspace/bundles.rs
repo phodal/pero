@@ -246,7 +246,7 @@ impl PaperWorkspace {
         let resource_id = resource.id.clone();
         let linked = !paper_id.is_empty();
         let url = resource.url.clone();
-        let display_title = if resource.title.is_empty() || resource.title == bundle_title {
+        let display_title = if !resource.kind_key.is_empty() && (resource.title.is_empty() || resource.title == bundle_title) {
             self.t(resource.kind_key).to_string()
         } else {
             resource.title.clone()
