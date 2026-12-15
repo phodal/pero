@@ -53,7 +53,7 @@ mod tests {
         };
         let mut record = OpenRecord {
             title: String::new(), generation: 1, error: None, report: None, study: Some(study), question: None,
-            export_note: None, corrected: None, revisions: Vec::new(), matrix_write_generation: 0, edit: None,
+            export_note: None, export_failed: false, corrected: None, revisions: Vec::new(), matrix_write_generation: 0, edit: None,
             passages: Vec::new(), finding: None, gaps: Vec::new(), discussed: None, open_details: Vec::new(),
             answers: Vec::new(), answers_pending: false, answers_error: None, answer_findings: Vec::new(), edit_report: Some("report".into()),
         };

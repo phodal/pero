@@ -38,6 +38,7 @@ pub(super) struct OpenRecord {
     pub study: Option<StudyView>,
     pub question: Option<super::super::model::ResearchQuestion>,
     pub export_note: Option<String>,
+    pub export_failed: bool,
     pub corrected: Option<ReportMatrix>,
     pub revisions: Vec<ReportRevision>,
     matrix_write_generation: u64,
@@ -279,7 +280,7 @@ impl PaperWorkspace {
         let generation = self.record_generation;
         self.matrix_busy = false;
         self.matrix_note = None;
-        self.record = Some(OpenRecord { title, generation, error: None, report: None, study: None, question: None, export_note: None, corrected: None, revisions: Vec::new(), matrix_write_generation: 0, edit: None, passages: Vec::new(), finding: None, gaps: Vec::new(), discussed: None, open_details: Vec::new(), answers: Vec::new(), answers_pending: false, answers_error: None, answer_findings: Vec::new(), edit_report: None });
+        self.record = Some(OpenRecord { title, generation, error: None, report: None, study: None, question: None, export_note: None, export_failed: false, corrected: None, revisions: Vec::new(), matrix_write_generation: 0, edit: None, passages: Vec::new(), finding: None, gaps: Vec::new(), discussed: None, open_details: Vec::new(), answers: Vec::new(), answers_pending: false, answers_error: None, answer_findings: Vec::new(), edit_report: None });
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx
@@ -381,7 +382,7 @@ impl PaperWorkspace {
         self.matrix_note = None;
         let title = question.question.clone();
         let intent_id = question.id.clone();
-        self.record = Some(OpenRecord { title, generation: self.record_generation, error: None, report: None, study: None, question: Some(question), export_note: None, corrected: None, revisions: Vec::new(), matrix_write_generation: 0, edit: None, passages: Vec::new(), finding: None, gaps: Vec::new(), discussed: None, open_details: Vec::new(), answers: Vec::new(), answers_pending: false, answers_error: None, answer_findings: Vec::new(), edit_report: None });
+        self.record = Some(OpenRecord { title, generation: self.record_generation, error: None, report: None, study: None, question: Some(question), export_note: None, export_failed: false, corrected: None, revisions: Vec::new(), matrix_write_generation: 0, edit: None, passages: Vec::new(), finding: None, gaps: Vec::new(), discussed: None, open_details: Vec::new(), answers: Vec::new(), answers_pending: false, answers_error: None, answer_findings: Vec::new(), edit_report: None });
         self.load_report_passages(intent_id, self.record_generation, cx);
         cx.notify();
     }
@@ -529,7 +530,8 @@ impl PaperWorkspace {
     fn report_page(&self, report: ReportView, cx: &mut Context<Self>) -> AnyElement {
         let markdown = report.id.clone();
         let json = report.id.clone();
-        let note = self.record.as_ref().and_then(|record| record.export_note.clone());
+        let failed = self.record.as_ref().is_some_and(|record| record.export_failed);
+        let notice = self.record.as_ref().and_then(|record| record.export_note.clone()).map(|note| self.export_notice(note, failed, cx));
         let revisions = self.record.as_ref().map(|record| record.revisions.clone()).unwrap_or_default();
         let report_id = report.id.clone();
         let intent_id = report.intent_id.clone();
@@ -561,7 +563,7 @@ impl PaperWorkspace {
                     .child(action_button("paper-report-markdown", self.t("paper.report.markdown"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.export_report(markdown.clone(), "markdown", cx))))
                     .child(action_button("paper-report-json", self.t("paper.report.json"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.export_report(json.clone(), "json", cx)))),
             )
-            .when_some(note, |el, note| el.child(div().text_color(chrome.palette.text_muted).child(note)))
+            .when_some(notice, |el, notice| el.child(notice))
             .when_some(self.matrix_note.clone(), |el, note| el.child(div().text_color(chrome.palette.text_muted).child(note)))
             .when_some(matrix, |el, matrix| el.child(matrix))
             .when_some(filter, |el, filter| el.child(filter))
@@ -931,7 +933,7 @@ impl PaperWorkspace {
                 if !this.record.as_ref().is_some_and(|record| record.generation == generation) { return; }
                 match loaded {
                     Ok(export) => this.write_report(export.filename, export.content, generation, cx),
-                    Err(error) => { if let Some(record) = this.record.as_mut() { record.export_note = Some(error); } }
+                    Err(error) => { if let Some(record) = this.record.as_mut() { record.export_note = Some(error); record.export_failed = true; } }
                 }
                 cx.notify();
             });

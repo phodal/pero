@@ -5,7 +5,7 @@ use super::super::paper_ask::{queued_download, QueuedDownload};
 use super::PaperWorkspace;
 use gpui::{prelude::*, *};
 use gpui_kit::component::Disableable;
-use pero_theme::{ActionKind, Chrome, SPACE_8, action_button, feedback, feedback_actions, list_row};
+use pero_theme::{ActionKind, Chrome, FeedbackKind, SPACE_8, action_button, feedback, feedback_actions, list_row};
 use std::time::Duration;
 
 pub(super) struct FileDesk {
@@ -329,16 +329,38 @@ impl PaperWorkspace {
                 if !this.record.as_ref().is_some_and(|record| record.generation == generation) {
                     return;
                 }
-                let note = match written {
-                    Ok(name) => this.t("paper.record.exported").replace("{name}", &name),
-                    Err(error) => error,
+                let (note, failed) = match written {
+                    Ok(name) => (this.t("paper.record.exported").replace("{name}", &name), false),
+                    Err(error) => (error, true),
                 };
                 if let Some(record) = this.record.as_mut() {
                     record.export_note = Some(note);
+                    record.export_failed = failed;
                 }
                 cx.notify();
             });
         }).detach();
+    }
+
+    pub(super) fn export_notice(&self, note: String, failed: bool, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        if !super::super::report_text::dismisses_export_failure(failed) {
+            return div().text_color(chrome.palette.text_muted).child(note).into_any_element();
+        }
+        feedback("paper-report-export-error", note, "", FeedbackKind::Error, chrome).child(feedback_actions(
+            [action_button("paper-report-export-dismiss", self.t("error.dismiss"), ActionKind::Ghost, chrome, cx)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    if let Some(record) = this.record.as_mut() {
+                        if super::super::report_text::dismisses_export_failure(record.export_failed) {
+                            record.export_note = None;
+                            record.export_failed = false;
+                        }
+                    }
+                    cx.notify();
+                }))
+                .into_any_element()],
+            chrome,
+        )).into_any_element()
     }
 
     fn write_record_index(&mut self, id: String, bytes: Vec<u8>, ticket: u64, cx: &mut Context<Self>) {
