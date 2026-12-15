@@ -60,7 +60,7 @@ impl PaperWorkspace {
     }
 
     pub(super) fn close_focus(&mut self, cx: &mut Context<Self>) {
-        if self.reading.is_some() && (self.bundle.is_some() || self.record.is_some()) {
+        if self.reading.is_some() && (self.bundle.is_some() || self.record.is_some()) && !self.record_with_paper() {
             self.reading = None; self.touch_object();
             cx.notify();
             return;

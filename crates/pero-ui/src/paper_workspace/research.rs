@@ -251,14 +251,22 @@ impl PaperWorkspace {
     }
 
     pub(super) fn open_report(&mut self, id: String, title: String, cx: &mut Context<Self>) {
-        self.open_record(RecordKind::Report, id, title, cx);
+        self.open_record(RecordKind::Report, id, title, false, cx);
     }
 
     pub(super) fn open_study(&mut self, id: String, title: String, cx: &mut Context<Self>) {
-        self.open_record(RecordKind::Study, id, title, cx);
+        self.open_record(RecordKind::Study, id, title, false, cx);
     }
 
-    fn open_record(&mut self, kind: RecordKind, id: String, title: String, cx: &mut Context<Self>) {
+    pub(super) fn open_report_here(&mut self, id: String, title: String, cx: &mut Context<Self>) {
+        self.open_record(RecordKind::Report, id, title, true, cx);
+    }
+
+    pub(super) fn open_study_here(&mut self, id: String, title: String, cx: &mut Context<Self>) {
+        self.open_record(RecordKind::Study, id, title, true, cx);
+    }
+
+    fn open_record(&mut self, kind: RecordKind, id: String, title: String, keep_paper: bool, cx: &mut Context<Self>) {
         let Some(path) = (match kind {
             RecordKind::Report => report_path(&id),
             RecordKind::Study => study_path(&id),
@@ -266,7 +274,7 @@ impl PaperWorkspace {
         }) else {
             return;
         };
-        self.reading = None; self.touch_object();
+        if super::super::result_index::history_keeps_the_paper(keep_paper) { self.note_record_with_paper(true); } else { self.reading = None; self.note_record_with_paper(false); } self.touch_object();
         self.record_generation += 1;
         let generation = self.record_generation;
         self.matrix_busy = false;
@@ -330,9 +338,9 @@ impl PaperWorkspace {
         let body = if let Some(error) = error {
             feedback("paper-record-error", self.t("paper.load_failed"), error, pero_theme::FeedbackKind::Error, chrome)
                 .child(feedback_actions(
-                    [action_button("paper-record-back", self.t(if self.results_keep_list() { "paper.retry" } else { "paper.back" }), ActionKind::Primary, chrome, cx)
+                    [action_button("paper-record-back", self.t(if self.results_keep_list() || self.record_with_paper() { "paper.retry" } else { "paper.back" }), ActionKind::Primary, chrome, cx)
                         .on_click(cx.listener(|this, _, _, cx| {
-                            if this.results_keep_list() { this.retry_result(cx); } else { this.record = None; cx.notify(); }
+                            if this.results_keep_list() || this.record_with_paper() { this.retry_result(cx); } else { this.record = None; cx.notify(); }
                         }))
                         .into_any_element()],
                     chrome,
@@ -347,11 +355,10 @@ impl PaperWorkspace {
         } else {
             div().text_color(chrome.palette.text_muted).child(self.t("paper.loading")).into_any_element()
         };
+        let embedded = self.record_with_paper();
         div()
             .id("paper-record")
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
+            .when(!embedded, |el| el.flex_1().min_h_0().overflow_y_scroll())
             .flex()
             .justify_center()
             .bg(chrome.palette.surface)
@@ -367,8 +374,8 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
-    pub(super) fn open_question(&mut self, question: super::super::model::ResearchQuestion, cx: &mut Context<Self>) {
-        self.reading = None; self.touch_object();
+    pub(super) fn open_question(&mut self, question: super::super::model::ResearchQuestion, keep_paper: bool, cx: &mut Context<Self>) {
+        if super::super::result_index::history_keeps_the_paper(keep_paper) { self.note_record_with_paper(true); } else { self.reading = None; self.note_record_with_paper(false); } self.touch_object();
         self.record_generation += 1;
         self.matrix_busy = false;
         self.matrix_note = None;
