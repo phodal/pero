@@ -2,7 +2,7 @@
 //! loads the paper when a preview says text was saved.
 use super::super::abstract_text::{abstract_preview, abstract_source};
 use super::super::model::{paper_api_path, parse_paper, parse_pdf, pdf_path, shown_authors, CompareDraft, PdfNote};
-use super::super::paper_ask::{ask_needs_source, ask_uses_pdf, paper_question};
+use super::super::paper_ask::{ask_needs_source, ask_uses_pdf, paper_question, question_returns_focus};
 use super::super::paper_notes::{note_line, recent_notes};
 use super::super::related::{related_work, workspace_study_count, RelatedKind};
 use super::PaperWorkspace;
@@ -403,6 +403,13 @@ impl PaperWorkspace {
             self.ask_clear = false;
             self.ask_input.update(cx, |state, cx| state.set_value("", window, cx));
         }
+        if self.ask_focus && question_returns_focus(true) {
+            self.ask_focus = false;
+            let input = self.ask_input.clone();
+            window.on_next_frame(move |window, cx| {
+                input.update(cx, |state, cx| state.focus(window, cx));
+            });
+        }
     }
 
     pub(super) fn ask_paper(&mut self, cx: &mut Context<Self>) {
@@ -418,6 +425,7 @@ impl PaperWorkspace {
             return;
         };
         self.ask_clear = true;
+        self.ask_focus = question_returns_focus(true);
         cx.emit(CompareDraft::library(message, self.object_revision.max(1), Some(selection)));
         cx.notify();
     }

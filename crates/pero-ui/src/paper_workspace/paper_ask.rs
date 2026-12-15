@@ -58,6 +58,11 @@ pub(crate) fn ask_needs_source(saved_text: bool, cached_pdf: bool, pdf_url: bool
     !saved_text && !cached_pdf && !pdf_url
 }
 
+/// A sent question clears the draft and leaves the cursor in that field.
+pub(crate) fn question_returns_focus(accepted: bool) -> bool {
+    accepted
+}
+
 pub(crate) fn paper_question(paper_id: &str, full_text: bool, message: &str) -> Option<(String, Value)> {
     let message = message.trim();
     let count = message.chars().count();
@@ -78,6 +83,8 @@ mod tests {
         assert_eq!(message, "What changed?");
         assert_eq!(selection["paperIds"], serde_json::json!([id]));
         assert_eq!(selection["fullText"], true);
+        assert!(question_returns_focus(paper_question(&id, true, "What changed?").is_some()));
+        assert!(!question_returns_focus(paper_question(&id, false, "").is_some()));
         assert!(paper_question(&id, false, "").is_none());
         assert!(paper_question(&id, false, &"a".repeat(2001)).is_none());
         assert!(paper_question("short", true, "What changed?").is_none());
