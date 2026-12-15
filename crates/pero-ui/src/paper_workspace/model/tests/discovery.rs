@@ -25,7 +25,13 @@ fn literature_search_keeps_public_hits_and_source_warnings() {
     assert!(found.items[1].citation_source.is_empty());
     assert!(found.items[0].full_text);
     assert!(found.items[0].pdf_url.is_empty());
+    assert_eq!(found.items[0].doi, "10.1/x");
     assert_eq!(found.items[0].doi_url, "https://doi.org/10.1/x");
+    assert_eq!(import_card_links(&found.items[0]).iter().map(|(kind, _)| *kind).collect::<Vec<_>>(), vec![HitLinkKind::Original, HitLinkKind::Source, HitLinkKind::Project, HitLinkKind::Image]);
+    let mut same = found.items[0].clone();
+    same.paper_url = same.url.clone();
+    assert!(!import_card_links(&same).iter().any(|(kind, _)| *kind == HitLinkKind::Original));
+    assert!(import_card_links(&same).iter().any(|(kind, _)| *kind == HitLinkKind::Source));
     assert!(found.items[0].github_url.is_empty());
     assert_eq!(found.items[0].thumbnail_id, "1706.03762");
     assert!(is_thumbnail_url(&found.items[0].thumbnail_url));

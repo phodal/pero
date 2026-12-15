@@ -1828,6 +1828,7 @@
   "paper.literature.stars": "{n} stars (GitHub)",
   "paper.literature.votes": "{n} likes (Hugging Face)",
   "paper.literature.image": "View image",
+  "paper.literature.other_sources": "Other sources",
   "paper.literature.public": "Queries are sent to the selected public literature services.",
   "paper.literature.warn_one": "One source is unavailable. Other results are ready.",
   "paper.literature.warn_many": "Some sources are unavailable. Other results are ready.",

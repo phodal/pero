@@ -1828,6 +1828,7 @@
   "paper.literature.stars": "{n} 星标（GitHub）",
   "paper.literature.votes": "{n} 次点赞（Hugging Face）",
   "paper.literature.image": "查看图片",
+  "paper.literature.other_sources": "其他来源",
   "paper.literature.public": "查询会发送到所选公共文献服务。",
   "paper.literature.warn_one": "有一个来源暂不可用。其他结果已就绪。",
   "paper.literature.warn_many": "有部分来源暂不可用。其他结果已就绪。",
