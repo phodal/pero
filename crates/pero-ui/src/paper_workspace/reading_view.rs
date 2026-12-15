@@ -67,10 +67,12 @@ impl PaperWorkspace {
             .border_color(chrome.palette.border)
             .child(
                 action_button("paper-back", self.t(back_key), ActionKind::Ghost, chrome, cx)
+                    .icon(Icon::default().path(pero_chat_ui::assets::UiIcon::ArrowLeft.path()))
                     .on_click(cx.listener(|this, _, _, cx| this.close_focus(cx))),
             )
-            .child(div().min_w(px(120.)).flex_1().text_ellipsis().text_size(chrome.text(TYPE_HEADING)).child(title))
+            .child(div().min_w(px(96.)).max_w(px(280.)).text_ellipsis().text_size(chrome.text(TYPE_HEADING)).child(title))
             .when_some(modes, |el, modes| el.child(modes))
+            .child(div().flex_1().min_w(px(8.)))
             .when_some(pager, |el, pager| el.child(pager))
             .child(
                 action_button("paper-reader-research", self.t("paper.programs"), ActionKind::Ghost, chrome, cx)

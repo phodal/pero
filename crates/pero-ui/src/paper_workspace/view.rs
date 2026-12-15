@@ -612,10 +612,11 @@ impl PaperWorkspace {
             action_button(
                 "paper-add",
                 self.t(if self.import_open { "paper.import.cancel" } else { "paper.import.open" }),
-                ActionKind::Ghost,
+                if self.import_open { ActionKind::Ghost } else { ActionKind::Primary },
                 chrome,
                 cx,
             )
+                .icon(Icon::default().path(pero_chat_ui::assets::UiIcon::Plus.path()))
             .on_click(cx.listener(|this, _, _, cx| {
                 if this.import_open { this.leave_import(cx); } else { this.enter_import(cx); }
                 this.reading = None; this.records_open = false; this.queued_ask = false; this.return_results = false; this.return_compare = false; this.touch_object();
