@@ -561,6 +561,7 @@ impl PaperWorkspace {
     }
 
     fn header(&self, cx: &mut Context<Self>) -> AnyElement {
+        let ask = self.reading.as_ref().filter(|reading| reading.record.is_some()).map(|_| self.ask_control(cx));
         let chrome = Chrome::from_app(cx);
         let title = if self.comparing {
             self.t("paper.compare.title")
@@ -604,6 +605,7 @@ impl PaperWorkspace {
                         .on_click(cx.listener(|this, _, _, cx| this.research_from_reading(cx))),
                 )
                 .child(action_button("paper-reader-records", self.t("paper.notes.record"), if self.records_open { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx).disabled(loading).on_click(cx.listener(|this, _, _, cx| { this.records_open = !this.records_open; if this.records_open && !this.revisions.loaded { this.load_revisions(cx); } cx.notify(); })))
+                .when_some(ask, |el, ask| el.child(ask))
             })
         }).child(
             action_button(

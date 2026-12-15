@@ -563,13 +563,11 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
         let html = self.html_panel(cx);
         if let Some(pdf) = pdf.filter(|pdf| !pdf.pages.is_empty()) {
             let page = self.pdf_page(pdf, page, passage, focus, cx);
-            let ask = self.ask_control(cx);
             let chrome = Chrome::from_app(cx);
             return div()
                 .flex()
                 .flex_col()
                 .gap(chrome.geo(SPACE_12))
-                .child(ask)
                 .when_some(bar, |el, bar| el.child(bar))
                 .child(page)
                 .when_some(html, |el, html| el.child(html))
@@ -588,14 +586,12 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
         } else {
             display
         };
-        let ask = self.ask_control(cx);
         let facts = self.saved_text_facts(cx);
         let raw = self.saved_raw_text(content, cx);
         let markdown = (!shown.trim().is_empty()).then(|| self.saved_body(&shown, cx));
         let chrome = Chrome::from_app(cx);
         div()
             .when_some(bar, |el, bar| el.child(bar))
-            .child(ask)
             .child(facts)
             .flex()
             .flex_col()
@@ -719,7 +715,7 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
             .collect()
     }
 
-    fn ask_control(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn ask_control(&self, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
         let button = action_button("paper-ask", self.t("paper.ask"), ActionKind::Ghost, chrome, cx)
             .disabled(self.highlight_busy)
