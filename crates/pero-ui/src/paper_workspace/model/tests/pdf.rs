@@ -195,6 +195,8 @@ fn saved_pdf_keeps_page_text_in_order() {
     assert!(tex.available);
     assert!(tex.engine);
     assert!(tex.navigable && tex.navigation_ready);
+    assert!(dismisses_tex_navigation(true));
+    assert!(!dismisses_tex_navigation(false));
     assert!(tex.source_map);
     assert!(tex.warnings);
     assert_eq!(tex.preview_archive, id);

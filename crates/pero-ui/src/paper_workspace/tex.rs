@@ -36,7 +36,7 @@ enum PreviewWindow {
 }
 use super::PaperWorkspace;
 use gpui_kit::{component::Disableable, prelude::*, *};
-use pero_theme::{ActionKind, Chrome, SPACE_8, SPACE_12, TYPE_CAPTION, action_button, list_row};
+use pero_theme::{ActionKind, Chrome, FeedbackKind, SPACE_8, SPACE_12, TYPE_CAPTION, action_button, feedback, feedback_actions, list_row};
 use super::super::model::SourceMatch;
 
 impl PaperWorkspace {
@@ -101,11 +101,31 @@ impl PaperWorkspace {
         .detach();
     }
 
+    fn tex_navigation_notice(&self, note: String, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        if !super::super::model::dismisses_tex_navigation(self.tex_nav_failed) {
+            return div().text_color(chrome.palette.text_muted).child(note).into_any_element();
+        }
+        feedback("paper-tex-navigation-error", note, "", FeedbackKind::Error, chrome).child(feedback_actions(
+            [action_button("paper-tex-navigation-dismiss", self.t("error.dismiss"), ActionKind::Ghost, chrome, cx)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    if super::super::model::dismisses_tex_navigation(this.tex_nav_failed) {
+                        this.tex_note = None;
+                        this.tex_nav_failed = false;
+                    }
+                    cx.notify();
+                }))
+                .into_any_element()],
+            chrome,
+        )).into_any_element()
+    }
+
     pub(super) fn tex_bar(&self, tex: &TexOverview, previewing: bool, cx: &mut Context<Self>) -> AnyElement {
         let located = self.tex_nav.as_ref().and_then(|nav| nav.source.clone()).map(|page| self.preview_source(&page, cx));
         let reload = self.tex_load_failed.then(|| self.tex_reload_row(cx));
         let files_open = self.tex_nav.as_ref().is_some_and(|nav| nav.files_open);
         let file_list = files_open.then(|| self.tex_file_list(cx));
+        let navigation = self.tex_note.clone().filter(|note| !(self.tex_failed && note == self.t("paper.tex.failed"))).map(|note| self.tex_navigation_notice(note, cx));
         let chrome = Chrome::from_app(cx);
         let files = tex.entries.iter().map(|entry| entry.path.as_str()).filter(|path| !path.is_empty()).collect::<Vec<_>>().join(", ");
         let choices: Vec<(String, String)> = tex.entries.iter().filter(|entry| !entry.id.is_empty()).map(|entry| (entry.id.clone(), entry.path.clone())).collect();
@@ -190,7 +210,7 @@ impl PaperWorkspace {
                 .when(open && !log.is_empty(), |el| el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(log)))
             })
             .when(self.tex_failed, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.tex.failed"))))
-            .when_some(self.tex_note.clone().filter(|note| !(self.tex_failed && note == self.t("paper.tex.failed"))), |el, note| el.child(div().text_color(chrome.palette.text_muted).child(note)))
+            .when_some(navigation, |el, note| el.child(note))
             .when(!self.tex_busy && !self.tex_main.is_empty() && (self.tex_failed || self.tex_note.is_some()), |el| el.child(div().text_color(chrome.palette.text_muted).child(format!("{} {}", self.t("paper.tex.main"), self.tex_main))))
             .when(self.tex_failed && tex.preview.is_some(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.tex.retained"))))
             .when(self.tex_failed, |el| {
@@ -265,7 +285,7 @@ impl PaperWorkspace {
             let _ = this.update(cx, |this, cx| {
                 match started {
                     Ok(job) => this.watch_tex(paper_id, generation, job, cx),
-                    Err(error) => { this.tex_busy = false; this.tex_failed = true; this.tex_note = Some(error); cx.notify(); }
+                    Err(error) => { this.tex_busy = false; this.tex_failed = true; this.tex_nav_failed = false; this.tex_note = Some(error); cx.notify(); }
                 }
             });
         }).detach();
@@ -287,7 +307,7 @@ impl PaperWorkspace {
             let _ = this.update(cx, |this, cx| {
                 match loaded {
                     Ok(job) => this.watch_tex(paper_id, generation, job, cx),
-                    Err(error) => { this.tex_busy = false; this.tex_failed = true; this.tex_note = Some(error); cx.notify(); }
+                    Err(error) => { this.tex_busy = false; this.tex_failed = true; this.tex_nav_failed = false; this.tex_note = Some(error); cx.notify(); }
                 }
             });
         }).detach();
@@ -298,7 +318,7 @@ impl PaperWorkspace {
         if job.status == TexJobStatus::Failed {
             self.tex_failed = true;
             self.tex_log = (!job.diagnostics.is_empty()).then_some(job.diagnostics);
-            self.tex_note = Some(job.failure.key().map(|key| self.t(key).to_string()).unwrap_or_else(|| if job.error.is_empty() { self.t("paper.tex.failed").to_string() } else { job.error }));
+            self.tex_nav_failed = false; self.tex_note = Some(job.failure.key().map(|key| self.t(key).to_string()).unwrap_or_else(|| if job.error.is_empty() { self.t("paper.tex.failed").to_string() } else { job.error }));
         } else if let Some(reading) = self.reading.as_mut().filter(|reading| reading.generation == generation && reading.id == paper_id) {
             if let Some(preview) = job.preview {
                 if let Some(tex) = reading.tex.as_mut() {
@@ -323,6 +343,7 @@ impl PaperWorkspace {
         let Some(body) = tex_point_request(page, x, y) else { return; };
         self.tex_busy = true;
         self.tex_note = None;
+        self.tex_nav_failed = false;
         self.tex_log = None;
         self.tex_failed = false;
         self.tex_main.clear();
@@ -347,7 +368,7 @@ impl PaperWorkspace {
                         if same_bundle { this.show_source_line(location.member_id.clone(), location.line, cx); }
                         this.load_preview_source(location.member_id, location.line, cx);
                     }
-                    Err(error) => this.tex_note = Some(error),
+                    Err(error) => { this.tex_note = Some(error); this.tex_nav_failed = true; }
                 }
                 cx.notify();
             });
@@ -402,7 +423,7 @@ impl PaperWorkspace {
                                 nav.retry = Some(retry);
                             }
                         } else {
-                            this.tex_note = Some(error);
+                            this.tex_nav_failed = false; this.tex_note = Some(error);
                         }
                     }
                 }
@@ -499,7 +520,7 @@ impl PaperWorkspace {
                 if nav.paper_id != paper_id || nav.bundle_id != bundle_id { return; }
                 nav.files_busy = false;
                 match loaded {
-                    Ok(image) => { nav.shown = Some(shown_id); nav.image = Some(image.bytes); nav.files_error = None; nav.retry = None; if !image.notice.warning.is_empty() { this.tex_note = Some(image.notice.warning); } }
+                    Ok(image) => { nav.shown = Some(shown_id); nav.image = Some(image.bytes); nav.files_error = None; nav.retry = None; if !image.notice.warning.is_empty() { this.tex_nav_failed = false; this.tex_note = Some(image.notice.warning); } }
                     Err(error) => { nav.files_error = Some(error); nav.retry = Some(TexFileRetry::Image(shown_id)); }
                 }
                 cx.notify();
@@ -534,7 +555,7 @@ impl PaperWorkspace {
                     .when(readable && !busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.load_preview_read(read_id.clone(), PreviewWindow::Offset(0), cx))))
                     .when(pictured && !busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.load_tex_image(image_id.clone(), cx))))
                     .when(blocked.is_some() && !busy, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| {
-                        this.tex_note = blocked.clone();
+                        this.tex_nav_failed = false; this.tex_note = blocked.clone();
                         cx.notify();
                     })))
                     .into_any_element(),

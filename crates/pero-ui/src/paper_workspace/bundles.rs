@@ -903,7 +903,7 @@ impl PaperWorkspace {
         let Some(path) = tex_locate_path(&nav.preview_id) else { return; };
         let Some(body) = tex_line_request(&member_id, line) else { return; };
         self.tex_busy = true;
-        self.tex_note = None;
+        self.tex_note = None; self.tex_nav_failed = false;
         let paper_id = nav.paper_id;
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
@@ -916,8 +916,8 @@ impl PaperWorkspace {
                 let unmapped = this.t("paper.tex.unmapped").to_string();
                 match located {
                     Ok(location) if location.page >= 1 => this.open_compiled_page(paper_id, location.page, location.rects, cx),
-                    Ok(_) => { if let Some(open) = this.bundle.as_mut() { open.files_error = Some(unmapped.clone()); open.file_retry = None; } this.tex_note = Some(unmapped); cx.notify(); }
-                    Err(error) => { if let Some(open) = this.bundle.as_mut() { open.files_error = Some(error.clone()); open.file_retry = None; } this.tex_note = Some(error); cx.notify(); }
+                    Ok(_) => { if let Some(open) = this.bundle.as_mut() { open.files_error = Some(unmapped.clone()); open.file_retry = None; } this.tex_nav_failed = false; this.tex_note = Some(unmapped); cx.notify(); }
+                    Err(error) => { if let Some(open) = this.bundle.as_mut() { open.files_error = Some(error.clone()); open.file_retry = None; } this.tex_nav_failed = false; this.tex_note = Some(error); cx.notify(); }
                 }
             });
         }).detach();
