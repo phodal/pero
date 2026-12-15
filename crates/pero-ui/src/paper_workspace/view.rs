@@ -63,15 +63,15 @@ mod pcgym_panel;
 mod pcgym_environment;
 #[path = "reader_session.rs"]
 mod reader_session;
-#[path = "results.rs"] mod results; #[path = "records.rs"] mod records; #[path = "watch.rs"] mod watch; #[path = "data_links.rs"] mod data_links; #[path = "figure_place.rs"] mod figure_place; #[path = "report_cite.rs"] mod report_cite; #[path = "program_budget.rs"] mod program_budget; #[path = "program_claim.rs"] mod program_claim; #[path = "program_usage.rs"] mod program_usage; #[path = "program_papers.rs"] mod program_papers; #[path = "original_page.rs"] mod original_page; #[path = "reading_view.rs"] mod reading_view; #[path = "library_object.rs"] mod library_object; #[path = "layout_runtime.rs"] mod layout_runtime; #[path = "numeric_prepare.rs"] mod numeric_prepare;
+#[path = "results.rs"] mod results; #[path = "records.rs"] mod records; #[path = "watch.rs"] mod watch; #[path = "data_links.rs"] mod data_links; #[path = "figure_place.rs"] mod figure_place; #[path = "report_cite.rs"] mod report_cite; #[path = "program_budget.rs"] mod program_budget; #[path = "program_claim.rs"] mod program_claim; #[path = "program_usage.rs"] mod program_usage; #[path = "program_papers.rs"] mod program_papers; #[path = "original_page.rs"] mod original_page; #[path = "reading_view.rs"] mod reading_view; #[path = "library_object.rs"] mod library_object; #[path = "layout_runtime.rs"] mod layout_runtime; #[path = "numeric_prepare.rs"] mod numeric_prepare; #[path = "evidence_panel.rs"] mod evidence_panel;
 #[derive(Clone, Copy)]
 enum RecordKind { Keep, Report, Study }
 use super::related::InspectorPane;
 use super::model::{
-    content_kind_key, cycle_status, library_refresh_notice, library_retained, open_paper, paper_api_path,
-    fetched_year, open_link, paper_rows, parse_library, parse_paper, parse_search, program_seed, search_retained, source_name, status_key, status_of, PaperLink,
-    ContentKind, LibrarySnapshot, NamedRecord, PaperRecord, PaperSort, PassageHit,
-    SavedSearch, Shelf, ShelfFilter, ShelfStatus, SourceName, WorkspaceTab,
+    cycle_status, library_refresh_notice, library_retained, open_paper, paper_api_path, paper_rows, parse_library,
+    parse_paper, parse_search, program_seed, search_retained, source_name, status_key, status_of, ContentKind,
+    LibrarySnapshot, NamedRecord, PaperRecord, PaperSort, PassageHit, SavedSearch, Shelf, ShelfFilter, ShelfStatus,
+    SourceName, WorkspaceTab,
 };
 use gpui_kit::{
     component::{
@@ -155,7 +155,7 @@ pub(crate) struct PaperWorkspace { #[cfg(feature = "native-probe")] probe_bounds
     record_generation: u64,
     selected: Vec<String>,
     comparing: bool, bundle: Option<bundles::OpenBundle>, bundle_generation: u64,
-    programs: programs::ProgramDesk, html: html::HtmlDesk, object_revision: u64, matrix: research::MatrixDesk, tex_busy: bool, tex_note: Option<String>, tex_log: Option<String>, tex_failed: bool, tex_nav_failed: bool, tex_load_failed: bool, tex_main: String, tex_details: bool, tex_nav: Option<tex::TexNav>, highlight_busy: bool, fisher_busy: bool, fisher_annotation: Option<String>, fisher_status: Option<super::fisher::FisherStatus>, fisher_error: Option<String>, fisher: fisher_panel::FisherDesk, pcgym: pcgym_panel::PcgymDesk, highlight_note: Option<String>, highlight_failed: bool, highlight_input: Entity<InputState>, page_input: Entity<InputState>, copied_figure: Option<String>, saved_figure: Option<(String, String)>, matrix_reason: Entity<InputState>, matrix_value: Entity<InputState>, matrix_quote: Entity<InputState>, matrix_quote_next: Entity<InputState>, matrix_busy: bool, matrix_note: Option<String>, evidence_choices: Vec<super::model::QuoteFocus>, evidence_total: usize, evidence_note: Option<super::model::EvidenceContext>, values: numeric::ValueDesk, page_image: pdf_canvas::PageImage, files: download::FileDesk, results: results::ResultDesk, revisions: records::RevisionDesk, queries: data_links::QueryDesk, source_reports: source_report_view::SourceReportDesk, figure: figure_place::FigureDesk,
+    programs: programs::ProgramDesk, html: html::HtmlDesk, object_revision: u64, matrix: research::MatrixDesk, tex_busy: bool, tex_note: Option<String>, tex_log: Option<String>, tex_failed: bool, tex_nav_failed: bool, tex_load_failed: bool, tex_main: String, tex_details: bool, tex_nav: Option<tex::TexNav>, highlight_busy: bool, fisher_busy: bool, fisher_annotation: Option<String>, fisher_status: Option<super::fisher::FisherStatus>, fisher_error: Option<String>, fisher: fisher_panel::FisherDesk, pcgym: pcgym_panel::PcgymDesk, highlight_note: Option<String>, highlight_failed: bool, highlight_input: Entity<InputState>, page_input: Entity<InputState>, copied_figure: Option<String>, saved_figure: Option<(String, String)>, matrix_reason: Entity<InputState>, matrix_value: Entity<InputState>, matrix_quote: Entity<InputState>, matrix_quote_next: Entity<InputState>, matrix_busy: bool, matrix_note: Option<String>, evidence_choices: Vec<super::model::QuoteFocus>, evidence_total: usize, evidence_note: Option<super::model::EvidenceContext>, evidence: evidence_panel::EvidenceDesk, values: numeric::ValueDesk, page_image: pdf_canvas::PageImage, files: download::FileDesk, results: results::ResultDesk, revisions: records::RevisionDesk, queries: data_links::QueryDesk, source_reports: source_report_view::SourceReportDesk, figure: figure_place::FigureDesk,
     #[allow(dead_code)]
     subscriptions: Vec<Subscription>,
 }
@@ -285,7 +285,7 @@ impl PaperWorkspace {
             selected: Vec::new(),
             comparing: false, bundle: None, bundle_generation: 0,
             #[cfg(feature = "native-probe")] probe_bounds: Default::default(),
-            programs, html: html::HtmlDesk::empty(), object_revision: 1, matrix: research::MatrixDesk::open(window, cx), tex_busy: false, tex_note: None, tex_log: None, tex_failed: false, tex_nav_failed: false, tex_load_failed: false, tex_main: String::new(), tex_details: false, tex_nav: None, highlight_busy: false, fisher_busy: false, fisher_annotation: None, fisher_status: None, fisher_error: None, fisher, pcgym, highlight_note: None, highlight_failed: false, highlight_input, page_input, copied_figure: None, saved_figure: None, matrix_reason, matrix_value, matrix_quote, matrix_quote_next, matrix_busy: false, matrix_note: None, evidence_choices: Vec::new(), evidence_total: 0, evidence_note: None, values: numeric::ValueDesk::open(window, cx), page_image: pdf_canvas::PageImage::empty(cx), files: download::FileDesk::idle(), results, revisions, queries, source_reports, figure: figure_place::FigureDesk::open(),
+            programs, html: html::HtmlDesk::empty(), object_revision: 1, matrix: research::MatrixDesk::open(window, cx), tex_busy: false, tex_note: None, tex_log: None, tex_failed: false, tex_nav_failed: false, tex_load_failed: false, tex_main: String::new(), tex_details: false, tex_nav: None, highlight_busy: false, fisher_busy: false, fisher_annotation: None, fisher_status: None, fisher_error: None, fisher, pcgym, highlight_note: None, highlight_failed: false, highlight_input, page_input, copied_figure: None, saved_figure: None, matrix_reason, matrix_value, matrix_quote, matrix_quote_next, matrix_busy: false, matrix_note: None, evidence_choices: Vec::new(), evidence_total: 0, evidence_note: None, evidence: evidence_panel::EvidenceDesk::default(), values: numeric::ValueDesk::open(window, cx), page_image: pdf_canvas::PageImage::empty(cx), files: download::FileDesk::idle(), results, revisions, queries, source_reports, figure: figure_place::FigureDesk::open(),
             subscriptions,
         };
         workspace.refresh(cx);
@@ -452,6 +452,7 @@ impl PaperWorkspace {
         self.reading = None; self.records_open = false; self.queued_ask = false; self.return_results = false; self.return_compare = false; self.hit_preview = false; self.touch_object();
         self.record = None;
         self.comparing = false;
+        self.evidence.clear();
         self.bundle = None; self.values.layout_mark = None;
         if tab != WorkspaceTab::Library {
             self.leave_import(cx);
@@ -466,9 +467,12 @@ impl PaperWorkspace {
     }
 
     fn cycle_preview(&mut self, id: &str, cx: &mut Context<Self>) {
-        let next = cycle_status(status_of(&self.shelf, id));
+        self.set_preview_status(id, cycle_status(status_of(&self.shelf, id)), cx);
+    }
+
+    pub(super) fn set_preview_status(&mut self, id: &str, status: ShelfStatus, cx: &mut Context<Self>) {
         let mut shelf = self.shelf.clone();
-        shelf.insert(id.to_string(), next);
+        shelf.insert(id.to_string(), status);
         self.set_shelf(shelf);
         cx.notify();
     }
@@ -772,63 +776,13 @@ impl PaperWorkspace {
     }
 
     fn inspector(&self, paper: &PaperRecord, status: ShelfStatus, wide: bool, cx: &mut Context<Self>) -> AnyElement {
+        let header = self.inspector_header(paper, status, cx);
         let sections = self.inspector_sections(paper, cx);
         let tabs = self.inspector_tabs(cx);
-        let authors = self.inspector_authors(&paper.id, &paper.authors, cx);
         let chrome = Chrome::from_app(cx);
-        let (read_id, status_id, compare_id) = (paper.id.clone(), paper.id.clone(), paper.id.clone());
-        let compared = self.selected.iter().any(|id| id == &paper.id);
-        let added = self.added_label(&paper.fetched_at);
-        let source = self.source_label(&paper.source);
-        let source = match fetched_year(&paper.fetched_at) {
-            Some(year) => format!("{source} · {year}"),
-            None => source,
-        };
         inspector_page("paper-inspector", chrome)
             .when(wide, |el| el.w(px(360.)).flex_shrink_0().border_l_1().border_color(chrome.palette.border))
-            .child(div().whitespace_normal().text_size(chrome.text(TYPE_HEADING)).child(paper.title.clone()))
-            .child(authors)
-            .child(list_row(
-                "paper-inspector-source",
-                source,
-                Some(self.t(content_kind_key(paper.resource_kind.as_deref(), &paper.content_kind)).into()),
-                None,
-                false,
-                None,
-                chrome,
-            ))
-            .when(!added.is_empty(), |el| el.child(list_row("paper-inspector-added", added, None, None, false, None, chrome)))
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap(chrome.geo(SPACE_8))
-                    .child(
-                        action_button("paper-read", self.t(if status == ShelfStatus::ToRead { "paper.notes.open" } else { "paper.read.continue" }), ActionKind::Primary, chrome, cx)
-                            .on_click(cx.listener(move |this, _, _, cx| this.open_saved_paper(read_id.clone(), cx))),
-                    )
-                    .when(paper.source != "local-pdf" && open_link(&paper.url), |row| {
-                        let url = paper.url.clone();
-                        row.child(
-                            action_button("paper-inspector-original", self.t("paper.inspector.original"), ActionKind::Ghost, chrome, cx)
-                                .on_click(cx.listener(move |_, _, _, cx| cx.emit(PaperLink { url: url.clone() }))),
-                        )
-                    })
-                    .child(
-                        action_button("paper-inspector-status", self.t(status_key(status)), ActionKind::Ghost, chrome, cx)
-                            .on_click(cx.listener(move |this, _, _, cx| this.cycle_preview(&status_id, cx))),
-                    )
-                    .child(
-                        action_button(
-                            "paper-inspector-compare",
-                            self.t(if compared { "paper.compare.remove" } else { "paper.compare.select" }),
-                            ActionKind::Ghost,
-                            chrome,
-                            cx,
-                        )
-                        .on_click(cx.listener(move |this, _, _, cx| this.toggle_compare(compare_id.clone(), cx))),
-                    ),
-            )
+            .child(header)
             .child(tabs)
             .child(sections)
             .into_any_element()

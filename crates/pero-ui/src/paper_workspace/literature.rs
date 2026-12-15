@@ -3,7 +3,7 @@ use super::super::model::{add_failure, author_line, discover_request, discovery_
 use super::PaperWorkspace;
 use gpui_kit::{component::{input::Input, *}, prelude::*, *};
 use pero_theme::{
-    ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, TYPE_CAPTION, action_button, empty_state, feedback,
+    ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, TYPE_CAPTION, TYPE_HEADING, action_button, empty_state, feedback,
     list_row, list_surface, search_field, segmented_option, segmented_track,
 };
 
@@ -31,6 +31,10 @@ impl PaperWorkspace {
                 None => match self.discovery.clone() {
                     Some(OpenDiscovery::Batch(batch)) => self.discovery_works(batch, cx),
                     Some(OpenDiscovery::Choose(choice)) => self.discovery_choices(choice, cx),
+                    None if self.library.discoveries.is_empty() && self.library.favorites.is_empty() => {
+                        let chrome = Chrome::from_app(cx);
+                        empty_state(self.t("paper.literature.idle"), None, chrome).into_any_element()
+                    }
                     None => self.saved_discoveries(cx),
                 },
             } })
@@ -78,6 +82,10 @@ impl PaperWorkspace {
             .gap(chrome.geo(SPACE_8))
             .px(chrome.geo(SPACE_16))
             .pb(chrome.geo(SPACE_8))
+            .when(!self.import_open, |el| {
+                el.child(div().pt(chrome.geo(SPACE_8)).text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.discover")))
+                    .child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(self.t("paper.literature.subtitle")))
+            })
             .child(
                 div()
                     .flex()
