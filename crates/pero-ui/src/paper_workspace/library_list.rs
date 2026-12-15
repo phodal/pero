@@ -1,7 +1,7 @@
 //! Saved library rows: title and authors, source, and reading status.
 use super::super::model::{author_line, can_select, kept_selection, shelf_count, shelf_counts, shown_workspace_place, status_key, PaperRow, PaperSort, ShelfFilter, ShelfStatus, WorkspacePlace, WorkspaceTab};
 use super::PaperWorkspace;
-use gpui_kit::{component::{checkbox::Checkbox, menu::{DropdownMenu, PopupMenuItem}, Disableable}, prelude::*, *};
+use gpui_kit::{component::{checkbox::Checkbox, menu::{DropdownMenu, PopupMenuItem}, Disableable, *}, prelude::*, *};
 use pero_theme::{ActionKind, Chrome, SPACE_4, SPACE_8, SPACE_12, SPACE_16, TYPE_BODY, TYPE_CAPTION, action_button, empty_state, list_row};
 
 impl PaperWorkspace {
@@ -248,12 +248,19 @@ impl PaperWorkspace {
             )
             .child(div().w(px(120.)).text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).whitespace_normal().child(source))
             .child(
-                div().w(px(88.)).child(
-                    action_button(("paper-status", index), self.t(status_key(row.status)), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| {
-                        cx.stop_propagation();
-                        this.cycle_preview(&status_id, cx);
-                    })),
-                ),
+                div().w(px(88.)).child({
+                    let icon = match row.status {
+                        ShelfStatus::ToRead => pero_chat_ui::assets::UiIcon::Clock,
+                        ShelfStatus::Reading => pero_chat_ui::assets::UiIcon::BookOpenText,
+                        ShelfStatus::Reviewed => pero_chat_ui::assets::UiIcon::Check,
+                    };
+                    action_button(("paper-status", index), self.t(status_key(row.status)), ActionKind::Ghost, chrome, cx)
+                        .icon(Icon::default().path(icon.path()))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.cycle_preview(&status_id, cx);
+                        }))
+                }),
             )
             .into_any_element()
     }

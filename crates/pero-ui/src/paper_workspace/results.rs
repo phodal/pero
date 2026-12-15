@@ -140,6 +140,7 @@ impl PaperWorkspace {
             .px(chrome.geo(SPACE_12))
             .pb(chrome.geo(SPACE_16))
             .gap(chrome.geo(SPACE_8))
+            .child(div().pt(chrome.geo(SPACE_8)).text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.results")))
             .child(
                 div()
                     .flex()

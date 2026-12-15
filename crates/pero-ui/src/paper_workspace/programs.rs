@@ -528,6 +528,7 @@ impl PaperWorkspace {
             .px(chrome.geo(SPACE_12))
             .pt(chrome.geo(SPACE_12))
             .gap(chrome.geo(SPACE_8))
+            .child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.program.history")))
             .child(
                 action_button("paper-program-new", self.t(if self.programs.draft { "paper.import.cancel" } else { "paper.program.new" }), ActionKind::Ghost, chrome, cx)
                     .self_start()
