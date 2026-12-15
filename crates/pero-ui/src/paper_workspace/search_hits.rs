@@ -192,9 +192,12 @@ impl PaperWorkspace {
                 .min_h_0()
                 .min_w_0()
                 .overflow_hidden()
-                // flex_shrink_0 locks the width at 420px, so min_w(280) does not shrink this column.
-                // Records join the row only at ≥760, which keeps 420 and 384 from sharing the 640–759 band.
-                .when(search_beside, |el| el.w(px(420.)).min_w(px(280.)).flex_shrink_0().h_full())
+                .when(search_beside, |el| {
+                    el.w(px(self.split.search_preview))
+                        .min_w(px(super::layout_split::SEARCH_PREVIEW_MIN))
+                        .flex_shrink_0()
+                        .h_full()
+                })
                 .when(!search_beside, |el| el.flex_shrink_0().max_h(px(320.)))
                 .child(self.search_bar(cx))
                 .child(self.hit_list(cx))
@@ -239,6 +242,7 @@ impl PaperWorkspace {
             .when(search_beside, |el| el.flex_row())
             .when(!search_beside, |el| el.flex_col())
             .child(hits)
+            .when(search_beside, |el| el.child(self.split_handle(super::layout_split::PaperResizeSplit::SearchPreview, cx)))
             .child(read)
             .into_any_element()
     }
