@@ -2,6 +2,8 @@
 mod app_location;
 #[path = "literature.rs"]
 mod literature;
+#[path = "discover_hits.rs"]
+mod discover_hits;
 #[path = "literature_thumb.rs"]
 mod literature_thumb;
 #[path = "inspector.rs"]
