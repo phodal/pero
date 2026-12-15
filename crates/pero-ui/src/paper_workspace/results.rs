@@ -226,7 +226,12 @@ impl PaperWorkspace {
             .min_w_0()
             .overflow_hidden()
             .bg(chrome.palette.surface)
-            .when(wide, |el| el.w(px(384.)).flex_shrink_0().h_full().border_l_1().border_color(chrome.palette.border))
+            .when(wide, |el| {
+                el.w(px(self.split.research_records))
+                    .min_w(px(super::layout_split::RESEARCH_RECORDS_MIN))
+                    .flex_shrink_0()
+                    .h_full()
+            })
             .when(!wide, |el| el.max_h(px(360.)).flex_shrink_0().border_t_1().border_color(chrome.palette.border))
             .child(
                 div()

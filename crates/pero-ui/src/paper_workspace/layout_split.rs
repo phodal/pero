@@ -10,7 +10,9 @@ pub(super) const LIBRARY_LIST_MIN: f32 = 360.;
 pub(super) const SEARCH_SPLIT_COLLAPSE: f32 = 640.;
 pub(super) const SEARCH_PREVIEW_DEFAULT: f32 = 420.;
 pub(super) const SEARCH_PREVIEW_MIN: f32 = 280.;
+pub(super) const READING_SPLIT_COLLAPSE: f32 = 760.;
 pub(super) const READING_COLUMN_MIN: f32 = 320.;
+pub(super) const RESEARCH_RECORDS_DEFAULT: f32 = 384.;
 pub(super) const RESEARCH_RECORDS_MIN: f32 = 300.;
 
 const GRIP_PX: f32 = 4.;
@@ -20,6 +22,7 @@ const GRIP_PX: f32 = 4.;
 pub(super) enum PaperResizeSplit {
     LibraryInspector,
     SearchPreview,
+    ResearchRecords,
 }
 
 #[derive(Clone, Copy)]
@@ -33,6 +36,7 @@ pub(super) struct PaperSplitDrag {
 pub(super) struct PaperSplitLayout {
     pub library_inspector: f32,
     pub search_preview: f32,
+    pub research_records: f32,
     pub drag: Option<PaperSplitDrag>,
 }
 
@@ -41,6 +45,7 @@ impl Default for PaperSplitLayout {
         Self {
             library_inspector: LIBRARY_INSPECTOR_DEFAULT,
             search_preview: SEARCH_PREVIEW_DEFAULT,
+            research_records: RESEARCH_RECORDS_DEFAULT,
             drag: None,
         }
     }
@@ -60,11 +65,17 @@ impl PaperWorkspace {
                 self.split.search_preview,
                 SEARCH_PREVIEW_DEFAULT,
             ),
+            PaperResizeSplit::ResearchRecords => (
+                self.t("paper.resize.research_records"),
+                self.split.research_records,
+                RESEARCH_RECORDS_DEFAULT,
+            ),
         };
         div()
             .id(match split {
                 PaperResizeSplit::LibraryInspector => "paper-split-library",
                 PaperResizeSplit::SearchPreview => "paper-split-search",
+                PaperResizeSplit::ResearchRecords => "paper-split-records",
             })
             .flex_shrink_0()
             .w(px(GRIP_PX))
@@ -87,11 +98,13 @@ impl PaperWorkspace {
                 let start_width = match split {
                     PaperResizeSplit::LibraryInspector => this.split.library_inspector,
                     PaperResizeSplit::SearchPreview => this.split.search_preview,
+                    PaperResizeSplit::ResearchRecords => this.split.research_records,
                 };
                 if event.click_count == 2 {
                     match split {
                         PaperResizeSplit::LibraryInspector => this.split.library_inspector = default,
                         PaperResizeSplit::SearchPreview => this.split.search_preview = default,
+                        PaperResizeSplit::ResearchRecords => this.split.research_records = default,
                     }
                     cx.notify();
                     return;
@@ -103,7 +116,7 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
-    pub(super) fn split_drag_layer(&self, viewport_w: f32, records_beside: bool, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn split_drag_layer(&self, viewport_w: f32, _records_beside: bool, cx: &mut Context<Self>) -> AnyElement {
         if self.split.drag.is_none() {
             return div().into_any_element();
         }
@@ -111,24 +124,22 @@ impl PaperWorkspace {
         canvas(|_, _, _| (), move |_, _, window, _| {
             let move_owner = owner.clone();
             let viewport = viewport_w;
-            let records = records_beside;
             window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
                 if !phase.capture() {
                     return;
                 }
                 let _ = move_owner.update(cx, |this, cx| {
-                    this.resize_split_at(f32::from(event.position.x), viewport, records, false, cx);
+                    this.resize_split_at(f32::from(event.position.x), viewport, false, cx);
                     cx.stop_propagation();
                 });
             });
             let up_owner = owner.clone();
-            let records = records_beside;
             window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
                 if !phase.capture() || event.button != MouseButton::Left {
                     return;
                 }
                 let _ = up_owner.update(cx, |this, cx| {
-                    this.resize_split_at(f32::from(event.position.x), viewport, records, true, cx);
+                    this.resize_split_at(f32::from(event.position.x), viewport, true, cx);
                     cx.stop_propagation();
                 });
             });
@@ -138,23 +149,38 @@ impl PaperWorkspace {
         .into_any_element()
     }
 
-    fn resize_split_at(&mut self, x: f32, viewport_w: f32, records_beside: bool, released: bool, cx: &mut Context<Self>) {
+    fn resize_split_at(&mut self, x: f32, viewport_w: f32, released: bool, cx: &mut Context<Self>) {
         let Some(drag) = self.split.drag else {
             return;
         };
         let delta = x - drag.start_x;
+        let search_beside = self.search_split_beside(viewport_w);
+        let records_beside = self.records_split_beside(viewport_w);
         match drag.split {
             PaperResizeSplit::LibraryInspector => {
                 self.split.library_inspector = clamp_library_inspector(drag.start_width + delta, viewport_w);
             }
             PaperResizeSplit::SearchPreview => {
-                self.split.search_preview = clamp_search_preview(drag.start_width + delta, viewport_w, records_beside);
+                let records = if records_beside { self.split.research_records + GRIP_PX } else { 0. };
+                self.split.search_preview = clamp_search_preview(drag.start_width + delta, viewport_w, records);
+            }
+            PaperResizeSplit::ResearchRecords => {
+                let search = if search_beside { self.split.search_preview + GRIP_PX } else { 0. };
+                self.split.research_records = clamp_research_records(drag.start_width - delta, viewport_w, search);
             }
         }
         if released {
             self.split.drag = None;
         }
         cx.notify();
+    }
+
+    fn search_split_beside(&self, viewport_w: f32) -> bool {
+        viewport_w >= SEARCH_SPLIT_COLLAPSE && self.hit_preview && self.hits.is_some()
+    }
+
+    fn records_split_beside(&self, viewport_w: f32) -> bool {
+        viewport_w >= READING_SPLIT_COLLAPSE && self.records_open
     }
 }
 
@@ -163,10 +189,14 @@ pub(super) fn clamp_library_inspector(width: f32, viewport: f32) -> f32 {
     width.clamp(LIBRARY_INSPECTOR_MIN, max)
 }
 
-pub(super) fn clamp_search_preview(width: f32, viewport: f32, records_beside: bool) -> f32 {
-    let reserved = READING_COLUMN_MIN
-        + GRIP_PX
-        + if records_beside { RESEARCH_RECORDS_MIN + GRIP_PX } else { 0. };
+pub(super) fn clamp_search_preview(width: f32, viewport: f32, records_reserved: f32) -> f32 {
+    let reserved = READING_COLUMN_MIN + GRIP_PX + records_reserved;
     let max = (viewport - reserved).max(SEARCH_PREVIEW_MIN);
     width.clamp(SEARCH_PREVIEW_MIN, max)
+}
+
+pub(super) fn clamp_research_records(width: f32, viewport: f32, search_reserved: f32) -> f32 {
+    let reserved = READING_COLUMN_MIN + GRIP_PX + search_reserved;
+    let max = (viewport - reserved).max(RESEARCH_RECORDS_MIN);
+    width.clamp(RESEARCH_RECORDS_MIN, max)
 }
