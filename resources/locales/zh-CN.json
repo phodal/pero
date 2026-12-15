@@ -2170,6 +2170,8 @@
   "paper.programs": "自动研究",
   "paper.programs.empty": "还没有研究",
   "paper.read": "阅读",
+  "paper.reader.source": "原文",
+  "paper.nav.papers": "论文",
   "paper.read.continue": "继续阅读",
   "paper.inspector.original": "打开原文",
   "paper.inspector.overview": "概览",

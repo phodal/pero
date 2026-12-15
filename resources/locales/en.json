@@ -2170,6 +2170,8 @@
   "paper.programs": "Autonomous research",
   "paper.programs.empty": "No research studies",
   "paper.read": "Read",
+  "paper.reader.source": "Source",
+  "paper.nav.papers": "Papers",
   "paper.read.continue": "Continue reading",
   "paper.inspector.original": "Open original",
   "paper.inspector.overview": "Overview",

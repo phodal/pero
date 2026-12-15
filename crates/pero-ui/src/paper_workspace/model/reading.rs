@@ -25,7 +25,7 @@ impl ReadingView {
             Self::Text => "paper.read",
             Self::Pdf => "paper.pdf.title",
             Self::Tex => "paper.texfile.tex",
-            Self::Source => "paper.source.url",
+            Self::Source => "paper.reader.source",
         }
     }
 }
