@@ -261,6 +261,63 @@ pub enum RemovedProjectSource {
     Shared(String),
 }
 
+/// Native Paper Agent column widths. Matches web Split defaults when unset.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(default, deny_unknown_fields)]
+pub struct PaperWorkspaceLayout {
+    #[serde(default = "PaperWorkspaceLayout::default_library_inspector")]
+    pub library_inspector: u16,
+    #[serde(default = "PaperWorkspaceLayout::default_search_preview")]
+    pub search_preview: u16,
+    #[serde(default = "PaperWorkspaceLayout::default_research_records")]
+    pub research_records: u16,
+}
+
+impl Default for PaperWorkspaceLayout {
+    fn default() -> Self {
+        Self {
+            library_inspector: Self::default_library_inspector(),
+            search_preview: Self::default_search_preview(),
+            research_records: Self::default_research_records(),
+        }
+    }
+}
+
+impl PaperWorkspaceLayout {
+    const MIN_LIBRARY_INSPECTOR: u16 = 320;
+    const MIN_SEARCH_PREVIEW: u16 = 280;
+    const MIN_RESEARCH_RECORDS: u16 = 300;
+    const MAX_WIDTH: u16 = 1_200;
+
+    fn default_library_inspector() -> u16 {
+        400
+    }
+
+    fn default_search_preview() -> u16 {
+        420
+    }
+
+    fn default_research_records() -> u16 {
+        384
+    }
+
+    pub fn normalized(mut self) -> Self {
+        self.library_inspector = Self::clamp(self.library_inspector, Self::MIN_LIBRARY_INSPECTOR);
+        self.search_preview = Self::clamp(self.search_preview, Self::MIN_SEARCH_PREVIEW);
+        self.research_records = Self::clamp(self.research_records, Self::MIN_RESEARCH_RECORDS);
+        self
+    }
+
+    fn clamp(value: u16, min: u16) -> u16 {
+        value.clamp(min, Self::MAX_WIDTH)
+    }
+
+    pub fn valid(&self) -> bool {
+        let normalized = self.normalized();
+        *self == normalized
+    }
+}
+
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct WorkbenchPreferences {
@@ -279,12 +336,15 @@ pub struct WorkbenchPreferences {
     #[serde(default)]
     pub layout: LayoutPreferences,
     #[serde(default)]
+    pub paper_workspace: PaperWorkspaceLayout,
+    #[serde(default)]
     pub shortcuts: crate::shortcuts::ShortcutOverrides,
 }
 
 impl WorkbenchPreferences {
     pub fn valid(&self) -> bool {
-        crate::research_project::ResearchProject::collection_valid(&self.research_projects)
+        self.paper_workspace.valid()
+            && crate::research_project::ResearchProject::collection_valid(&self.research_projects)
             && self.removed_project_sources.iter().all(|source| match source {
                 RemovedProjectSource::Workspace(path) => {
                     !path.trim().is_empty() && path.len() <= 4096 && !path.contains('\0')
@@ -578,6 +638,22 @@ mod layout_tests {
                 .is_err()
             );
         }
+    }
+
+    #[test]
+    fn paper_workspace_layout_clamps_and_rejects_invalid_values() {
+        let layout = PaperWorkspaceLayout {
+            library_inspector: 200,
+            search_preview: 5_000,
+            research_records: 384,
+        }
+        .normalized();
+        assert_eq!(layout.library_inspector, 320);
+        assert_eq!(layout.search_preview, 1_200);
+        assert_eq!(layout.research_records, 384);
+        assert!(PaperWorkspaceLayout::default().valid());
+        let prefs: WorkbenchPreferences = serde_json::from_str("{}").unwrap();
+        assert_eq!(prefs.paper_workspace, PaperWorkspaceLayout::default());
     }
 
     #[test]

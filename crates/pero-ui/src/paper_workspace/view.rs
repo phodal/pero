@@ -69,6 +69,7 @@ mod pcgym_environment;
 mod reader_session;
 #[path = "results.rs"] mod results; #[path = "records.rs"] mod records; #[path = "watch.rs"] mod watch; #[path = "data_links.rs"] mod data_links; #[path = "figure_place.rs"] mod figure_place; #[path = "report_cite.rs"] mod report_cite; #[path = "program_budget.rs"] mod program_budget; #[path = "program_claim.rs"] mod program_claim; #[path = "program_usage.rs"] mod program_usage; #[path = "program_papers.rs"] mod program_papers; #[path = "original_page.rs"] mod original_page; #[path = "reading_view.rs"] mod reading_view; #[path = "library_object.rs"] mod library_object; #[path = "layout_runtime.rs"] mod layout_runtime;
 #[path = "layout_split.rs"] mod layout_split; #[path = "numeric_prepare.rs"] mod numeric_prepare; #[path = "evidence_panel.rs"] mod evidence_panel;
+pub(crate) use layout_split::PaperSplitPersist;
 #[derive(Clone, Copy)]
 enum RecordKind { Keep, Report, Study }
 use super::related::InspectorPane;
@@ -166,8 +167,15 @@ pub(crate) struct PaperWorkspace { #[cfg(feature = "native-probe")] probe_bounds
     subscriptions: Vec<Subscription>,
 }
 
+impl EventEmitter<layout_split::PaperSplitPersist> for PaperWorkspace {}
+
 impl PaperWorkspace {
-    pub(crate) fn open(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn open(
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        layout: &pero_contracts::workbench::PaperWorkspaceLayout,
+    ) -> Self {
+        let split = layout_split::PaperSplitLayout::from_workbench(layout);
         let query = cx.new(|cx| InputState::new(window, cx));
         let import_title = cx.new(|cx| InputState::new(window, cx));
         let import_url = cx.new(|cx| InputState::new(window, cx));
@@ -290,7 +298,7 @@ impl PaperWorkspace {
             record_generation: 0,
             selected: Vec::new(),
             comparing: false, bundle: None, bundle_generation: 0,
-            split: layout_split::PaperSplitLayout::default(),
+            split,
             #[cfg(feature = "native-probe")] probe_bounds: Default::default(),
             programs, html: html::HtmlDesk::empty(), object_revision: 1, matrix: research::MatrixDesk::open(window, cx), tex_busy: false, tex_note: None, tex_log: None, tex_failed: false, tex_nav_failed: false, tex_load_failed: false, tex_main: String::new(), tex_details: false, tex_nav: None, highlight_busy: false, fisher_busy: false, fisher_annotation: None, fisher_status: None, fisher_error: None, fisher, pcgym, highlight_note: None, highlight_failed: false, highlight_input, page_input, copied_figure: None, saved_figure: None, matrix_reason, matrix_value, matrix_quote, matrix_quote_next, matrix_busy: false, matrix_note: None, evidence_choices: Vec::new(), evidence_total: 0, evidence_note: None, evidence: evidence_panel::EvidenceDesk::default(), values: numeric::ValueDesk::open(window, cx), page_image: pdf_canvas::PageImage::empty(cx), files: download::FileDesk::idle(), results, revisions, queries, source_reports, figure: figure_place::FigureDesk::open(),
             subscriptions,
@@ -520,6 +528,7 @@ impl Render for PaperWorkspace {
         self.ensure_abstract(cx);
         self.ensure_notes(cx);
         let viewport_w = f32::from(window.viewport_size().width);
+        self.sync_split_viewport(viewport_w, cx);
         let library_split = viewport_w >= layout_split::LIBRARY_SPLIT_COLLAPSE;
         let reading = self.reading.is_some() || (self.record.is_some() && !self.results_keep_list());
         let library_error = (!reading).then(|| self.error.clone()).flatten();

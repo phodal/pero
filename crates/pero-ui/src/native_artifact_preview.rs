@@ -55,6 +55,7 @@ impl Workbench {
                 "scientific-viewer".into(),
                 entry,
                 vec!["about:srcdoc".into()],
+                None,
                 window,
                 cx,
             )

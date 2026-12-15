@@ -1354,6 +1354,7 @@ export interface WorkbenchPreferences {
   research_projects?: ResearchProject[];
   removed_project_sources?: RemovedProjectSource[];
   layout?: LayoutPreferences;
+  paper_workspace?: PaperWorkspaceLayout;
 }
 export interface ShortcutOverrides {
   macos?: PlatformOverrides;
@@ -1792,6 +1793,11 @@ export interface LayoutPreferences {
   resource_tab?: "files" | "artifacts";
   link_surface?: "in_app" | "external_browser";
   diff_soft_wrap?: boolean;
+}
+export interface PaperWorkspaceLayout {
+  library_inspector?: number;
+  search_preview?: number;
+  research_records?: number;
 }
 export interface ListAgentsCommand {
   action: "list_agents";
