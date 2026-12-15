@@ -1,8 +1,11 @@
 //! Saved-library search hits, including the snapshot behind each excerpt.
 use super::super::model::{open_link, PaperLink, SavedSearch, WorkspaceTab};
 use super::PaperWorkspace;
-use gpui_kit::{prelude::*, *};
-use pero_theme::{ActionKind, Chrome, SPACE_4, SPACE_8, SPACE_12, SPACE_16, TYPE_BODY, TYPE_CAPTION, TYPE_HEADING, action_button, empty_state, feedback, list_row};
+use gpui_kit::{component::Icon, prelude::*, *};
+use pero_theme::{
+    ActionKind, Chrome, SPACE_4, SPACE_8, SPACE_12, SPACE_16, TYPE_BODY, TYPE_CAPTION, TYPE_HEADING, action_button,
+    empty_state_icon, feedback, list_row,
+};
 
 impl PaperWorkspace {
     pub(super) fn hit_list(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -40,7 +43,9 @@ impl PaperWorkspace {
             .when(hits.query_truncated, |el| {
                 el.child(feedback("paper-search-truncated", self.t("paper.search.terms"), self.t("paper.search.truncated"), pero_theme::FeedbackKind::Warning, chrome))
             })
-            .when(hits.items.is_empty(), |el| el.child(empty_state(self.t("paper.search.empty"), None, chrome)).child(find_more))
+            .when(hits.items.is_empty(), |el| {
+                el.child(empty_state_icon("icons/search.svg", self.t("paper.search.empty"), None, chrome)).child(find_more)
+            })
             .when(!hits.items.is_empty(), |el| {
                 el.children(hits.items.iter().enumerate().map(|(index, hit)| {
                     let passage = hit.clone();
@@ -68,30 +73,61 @@ impl PaperWorkspace {
                         .gap(chrome.geo(SPACE_8))
                         .px(chrome.geo(SPACE_12))
                         .py(chrome.geo(SPACE_12))
-                        .when(selected, |card| card.bg(chrome.navigation_selected()))
+                        .border_b(px(0.5))
+                        .border_color(chrome.palette.border)
+                        .when(selected, |card| card.bg(chrome.palette.accent_soft))
                         .child(
-                            action_button(("paper-hit-open", index), hit.title.clone(), ActionKind::Ghost, chrome, cx)
-                                .on_click(cx.listener(move |this, _, _, cx| this.open_passage(passage.clone(), cx))),
+                            div()
+                                .flex()
+                                .items_start()
+                                .gap(chrome.geo(SPACE_12))
+                                .child(
+                                    Icon::default()
+                                        .path(pero_chat_ui::assets::UiIcon::File.path())
+                                        .text_color(chrome.palette.text_muted),
+                                )
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .flex()
+                                        .flex_col()
+                                        .gap(chrome.geo(SPACE_4))
+                                        .child(
+                                            action_button(("paper-hit-open", index), hit.title.clone(), ActionKind::Ghost, chrome, cx)
+                                                .on_click(cx.listener(move |this, _, _, cx| this.open_passage(passage.clone(), cx))),
+                                        )
+                                        .when(!trailing.is_empty(), |col| {
+                                            col.child(
+                                                div()
+                                                    .text_size(chrome.text(TYPE_CAPTION))
+                                                    .text_color(chrome.palette.text_muted)
+                                                    .child(trailing),
+                                            )
+                                        }),
+                                ),
                         )
-                        .when(!trailing.is_empty(), |card| {
-                            card.child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(trailing))
-                        })
                         .when(!hit.content.is_empty(), |card| {
                             card.child(
                                 div()
-                                    .whitespace_normal()
+                                    .pl(px(40.))
                                     .text_size(chrome.text(TYPE_BODY))
+                                    .line_height(relative(1.6))
+                                    .text_color(chrome.palette.text_muted)
+                                    .whitespace_normal()
                                     .flex()
                                     .flex_wrap()
                                     .children(self.marked_excerpt(&hit.content, &hits.query_terms, chrome)),
                             )
                         })
                         .child(
-                            action_button(format!("paper-hit-details-{index}"), self.t("paper.search.details"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| {
-                                let id = detail_id.clone();
-                                this.search_detail = if this.search_detail.as_deref() == Some(id.as_str()) { None } else { Some(id) };
-                                cx.notify();
-                            })),
+                            div().pl(px(40.)).child(
+                                action_button(format!("paper-hit-details-{index}"), self.t("paper.search.details"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| {
+                                    let id = detail_id.clone();
+                                    this.search_detail = if this.search_detail.as_deref() == Some(id.as_str()) { None } else { Some(id) };
+                                    cx.notify();
+                                })),
+                            ),
                         )
                         .when(open, |card| {
                             card.child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.search.details")))
