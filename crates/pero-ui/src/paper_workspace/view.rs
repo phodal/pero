@@ -533,7 +533,6 @@ impl Render for PaperWorkspace {
             }))
             .when_some(self.import_status(cx), |el, status| el.child(status))
             .when(self.shelf_unsaved, |el| { let chrome = Chrome::from_app(cx); el.child(div().px(chrome.geo(SPACE_16)).text_color(chrome.palette.error).child(self.t("paper.shelf.unsaved"))) })
-            .when(!reading, |el| el.child(self.tabs(window, cx)))
             .when_some(library_error, |el, error| el.child(self.load_error(error, cx))).when_some(self.pin_error.clone(), |el, error| { let chrome = Chrome::from_app(cx); el.child(div().px(chrome.geo(SPACE_16)).whitespace_normal().text_color(chrome.palette.error).child(error)) }).when_some(library_refresh_notice(self.loading, self.library_loaded), |el, key| { let chrome = Chrome::from_app(cx); el.child(div().px(chrome.geo(SPACE_16)).text_color(chrome.palette.text_muted).child(self.t(key))) })
             .child(self.body(wide, f32::from(window.viewport_size().width) >= 760., cx)).child(self.figure_panel(cx))
     }
@@ -651,28 +650,6 @@ impl PaperWorkspace {
         library_header("paper-header", title, None, Some(actions.into_any_element()), chrome).into_any_element()
     }
 
-    fn tabs(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        let chrome = Chrome::from_app(cx);
-        let tabs = [
-            (WorkspaceTab::Library, "paper.library"),
-            (WorkspaceTab::Discover, "paper.discover"),
-            (WorkspaceTab::Results, "paper.results"),
-            (WorkspaceTab::Programs, "paper.programs"),
-        ];
-        div()
-            .id("paper-tabs")
-            .flex_shrink_0()
-            .px(chrome.geo(SPACE_16))
-            .pb(chrome.geo(SPACE_8))
-            .flex()
-            .gap(chrome.geo(SPACE_8))
-            .children(tabs.into_iter().enumerate().map(|(index, (tab, key))| {
-                let (button, _) = pero_theme::pane_view_tab(("paper-tab", index), self.t(key), self.tab == tab, chrome, window, cx);
-                button.on_click(cx.listener(move |this, _, _, cx| this.select_tab(tab, cx)))
-            }))
-            .into_any_element()
-    }
-
     fn load_error(&self, error: String, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
         div().px(chrome.geo(SPACE_16)).child(
@@ -705,12 +682,23 @@ impl PaperWorkspace {
                 .child(self.t("paper.loading"))
                 .into_any_element();
         }
-        match self.tab {
+        let content = match self.tab {
             WorkspaceTab::Library => self.library_body(wide, cx),
             WorkspaceTab::Discover => self.discover_body(cx),
             WorkspaceTab::Results => self.results_body(beside, cx),
             WorkspaceTab::Programs => self.programs_body(beside, cx),
-        }
+        };
+        let nav = self.workspace_nav(beside, cx);
+        div()
+            .flex()
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .when(beside, |el| el.flex_row())
+            .when(!beside, |el| el.flex_col())
+            .child(nav)
+            .child(div().flex().flex_col().flex_1().min_h_0().min_w_0().child(content))
+            .into_any_element()
     }
 
     fn library_body(&self, wide: bool, cx: &mut Context<Self>) -> AnyElement {

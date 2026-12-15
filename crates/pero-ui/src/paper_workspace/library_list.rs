@@ -1,10 +1,59 @@
 //! Saved library rows: title and authors, source, and reading status.
-use super::super::model::{author_line, can_select, kept_selection, shelf_count, shelf_counts, status_key, PaperRow, PaperSort, ShelfFilter, ShelfStatus, WorkspaceTab};
+use super::super::model::{author_line, can_select, kept_selection, shelf_count, shelf_counts, shown_workspace_place, status_key, PaperRow, PaperSort, ShelfFilter, ShelfStatus, WorkspacePlace, WorkspaceTab};
 use super::PaperWorkspace;
 use gpui_kit::{component::{checkbox::Checkbox, menu::{DropdownMenu, PopupMenuItem}, Disableable}, prelude::*, *};
-use pero_theme::{ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, TYPE_BODY, TYPE_CAPTION, action_button, empty_state, list_row};
+use pero_theme::{ActionKind, Chrome, SPACE_4, SPACE_8, SPACE_12, SPACE_16, TYPE_BODY, TYPE_CAPTION, action_button, empty_state, list_row};
 
 impl PaperWorkspace {
+    pub(super) fn choose_place(&mut self, place: WorkspacePlace, cx: &mut Context<Self>) {
+        match place {
+            WorkspacePlace::Library => {
+                self.filter = ShelfFilter::All;
+                self.select_tab(WorkspaceTab::Library, cx);
+            }
+            WorkspacePlace::Reading => {
+                self.filter = ShelfFilter::Status(ShelfStatus::Reading);
+                self.select_tab(WorkspaceTab::Library, cx);
+            }
+            WorkspacePlace::ToRead => {
+                self.filter = ShelfFilter::Status(ShelfStatus::ToRead);
+                self.select_tab(WorkspaceTab::Library, cx);
+            }
+            WorkspacePlace::Discover => self.select_tab(WorkspaceTab::Discover, cx),
+            WorkspacePlace::Results => self.select_tab(WorkspaceTab::Results, cx),
+            WorkspacePlace::Programs => self.select_tab(WorkspaceTab::Programs, cx),
+        }
+    }
+
+    pub(super) fn workspace_nav(&self, beside: bool, cx: &mut Context<Self>) -> AnyElement {
+        let counts = shelf_counts(&self.library.papers, &self.shelf);
+        let current = shown_workspace_place(self.tab, self.filter);
+        let chrome = Chrome::from_app(cx);
+        let rows = [
+            (WorkspacePlace::Library, "paper.library", shelf_count(ShelfFilter::All, counts)),
+            (WorkspacePlace::Discover, "paper.discover", None),
+            (WorkspacePlace::Results, "paper.results", None),
+            (WorkspacePlace::Programs, "paper.programs", None),
+            (WorkspacePlace::Reading, "paper.status.reading", shelf_count(ShelfFilter::Status(ShelfStatus::Reading), counts)),
+            (WorkspacePlace::ToRead, "paper.status.to_read", shelf_count(ShelfFilter::Status(ShelfStatus::ToRead), counts)),
+        ];
+        div()
+            .id("paper-workspace-nav")
+            .flex()
+            .flex_col()
+            .flex_shrink_0()
+            .gap(chrome.geo(SPACE_4))
+            .p(chrome.geo(SPACE_8))
+            .when(beside, |el| el.w(px(220.)).h_full().border_r_1().border_color(chrome.palette.border))
+            .when(!beside, |el| el.border_b_1().border_color(chrome.palette.border))
+            .children(rows.into_iter().enumerate().map(|(index, (place, key, count))| {
+                list_row(("paper-nav", index), self.t(key), None, count.map(|count| count.to_string().into()), current == Some(place), None, chrome)
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| this.choose_place(place, cx)))
+            }))
+            .into_any_element()
+    }
+
     pub(super) fn paper_list(&self, rows: &[PaperRow<'_>], preview: Option<&str>, cx: &mut Context<Self>) -> AnyElement {
         let chosen = kept_selection(&self.selected, &self.library.papers);
         let workspace = cx.entity().downgrade();

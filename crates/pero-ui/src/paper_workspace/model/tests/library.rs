@@ -88,6 +88,13 @@ fn library_rows_filter_and_sort() {
     assert_eq!(shelf_count(ShelfFilter::Status(ShelfStatus::Reading), counts), Some(1));
     assert_eq!(shelf_count(ShelfFilter::Status(ShelfStatus::ToRead), counts), Some(1));
     assert_eq!(shelf_count(ShelfFilter::Status(ShelfStatus::Reviewed), counts), None);
+    assert_eq!(shown_workspace_place(WorkspaceTab::Library, ShelfFilter::All), Some(WorkspacePlace::Library));
+    assert_eq!(shown_workspace_place(WorkspaceTab::Library, ShelfFilter::Status(ShelfStatus::Reading)), Some(WorkspacePlace::Reading));
+    assert_eq!(shown_workspace_place(WorkspaceTab::Library, ShelfFilter::Status(ShelfStatus::ToRead)), Some(WorkspacePlace::ToRead));
+    assert_eq!(shown_workspace_place(WorkspaceTab::Library, ShelfFilter::Status(ShelfStatus::Reviewed)), None);
+    assert_eq!(shown_workspace_place(WorkspaceTab::Discover, ShelfFilter::All), Some(WorkspacePlace::Discover));
+    assert_eq!(shown_workspace_place(WorkspaceTab::Results, ShelfFilter::Status(ShelfStatus::Reading)), Some(WorkspacePlace::Results));
+    assert_eq!(shown_workspace_place(WorkspaceTab::Programs, ShelfFilter::All), Some(WorkspacePlace::Programs));
 }
 
 #[test]
