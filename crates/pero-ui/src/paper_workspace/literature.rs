@@ -1,5 +1,5 @@
 //! Public literature search on the Discover tab.
-use super::super::model::{add_failure, author_line, discover_request, discovery_path, discovery_read_request, grouped_count, hit_links, is_identity, discovery_hold_notice, discovery_library_notice, literature_first_search, literature_request, literature_sources, literature_status, literature_warning_key, open_link, parse_discover_result, parse_discovery, parse_literature, parse_paper, publication_day, read_paper_request, save_found_request, saved_hit, shown_hits, source_name, thumbnail_ids, DiscoverResult, DiscoveryBatchView, DiscoveryChoice, DiscoveryWork, HitLinkKind, LiteratureOrder, LiteratureSearch, OpenDiscovery, PaperLink, SourceName, WorkspaceTab};
+use super::super::model::{add_failure, author_line, discover_request, discovery_path, discovery_read_request, grouped_count, hit_links, import_card_links, is_identity, discovery_hold_notice, discovery_library_notice, literature_first_search, literature_orders, literature_sources, literature_status, literature_warning_key, open_link, parse_discover_result, parse_discovery, parse_paper, publication_day, read_paper_request, save_found_request, saved_hit, shown_hits, source_name, DiscoverResult, DiscoveryBatchView, DiscoveryChoice, DiscoveryWork, HitLinkKind, LiteratureOrder, LiteratureSearch, OpenDiscovery, PaperLink, SourceName, WorkspaceTab};
 use super::PaperWorkspace;
 use gpui_kit::{component::{input::Input, *}, prelude::*, *};
 use pero_theme::{
@@ -12,9 +12,10 @@ impl PaperWorkspace {
         let found = self.literature.clone();
         let error = self.literature_error.clone();
         let held = self.discovery.is_some() && self.literature.is_none();
-        let first = literature_first_search(self.literature_busy, self.literature.is_some() || held);
+        let searching = self.literature_busy && !self.literature_importing;
+        let first = literature_first_search(searching, self.literature.is_some() || held);
         let pane = held && first.is_none();
-        let hold = discovery_hold_notice(self.literature_busy, self.literature_error.is_some(), held);
+        let hold = discovery_hold_notice(searching, self.literature_error.is_some(), held);
         let library_note = discovery_library_notice(pane, self.error.is_some());
         let saved = self.discovery_notice.filter(|_| pane);
         div()
@@ -26,7 +27,7 @@ impl PaperWorkspace {
             .when_some(error, |el, error| el.child(self.literature_failure(error, cx)))
             .when_some(hold, |el, key| el.child(self.literature_wait(key, cx))).when_some(library_note, |el, key| el.child(self.literature_wait(key, cx))).when_some(saved, |el, key| el.child(self.literature_wait(key, cx)))
             .child(if let Some(key) = first { self.literature_wait(key, cx) } else { match found {
-                Some(found) => self.literature_hits(found, cx),
+                Some(found) => self.literature_hits(found, false, cx),
                 None => match self.discovery.clone() {
                     Some(OpenDiscovery::Batch(batch)) => self.discovery_works(batch, cx),
                     Some(OpenDiscovery::Choose(choice)) => self.discovery_choices(choice, cx),
@@ -39,7 +40,8 @@ impl PaperWorkspace {
     pub(super) fn literature_wait(&self, key: &'static str, cx: &mut Context<Self>) -> AnyElement { let chrome = Chrome::from_app(cx); div().px(chrome.geo(SPACE_16)).text_color(chrome.palette.text_muted).child(self.t(key)).into_any_element() }
 
     pub(super) fn literature_failure(&self, error: String, cx: &mut Context<Self>) -> AnyElement {
-        let retained = literature_status(false, true, self.literature.is_some());
+        let kept = if self.import_open { self.import_found.is_some() } else { self.literature.is_some() };
+        let retained = literature_status(false, true, kept);
         let chrome = Chrome::from_app(cx);
         div()
             .px(chrome.geo(SPACE_16))
@@ -53,7 +55,11 @@ impl PaperWorkspace {
     }
 
     fn retry_literature(&mut self, cx: &mut Context<Self>) {
-        let query = self.literature.as_ref().map(|found| found.query.clone()).filter(|query| !query.is_empty()).unwrap_or_else(|| self.found_query.read(cx).value().to_string());
+        let query = if self.import_open {
+            self.found_query.read(cx).value().to_string()
+        } else {
+            self.literature.as_ref().map(|found| found.query.clone()).filter(|query| !query.is_empty()).unwrap_or_else(|| self.found_query.read(cx).value().to_string())
+        };
         self.search_literature(query, cx);
     }
 
@@ -108,15 +114,15 @@ impl PaperWorkspace {
             )
             .child(segmented_track(chrome).children(choices.into_iter().enumerate().map(|(index, source)| {
                 let label = source.map(|source| self.source_label(source)).unwrap_or_else(|| self.t("paper.literature.all").to_string());
-                segmented_option(("paper-literature-source", index), label, self.literature_source == source, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.choose_literature_source(source, cx)))
+                segmented_option(("paper-literature-source", index), label, self.active_source() == source, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.choose_literature_source(source, cx)))
             })))
-            .child(segmented_track(chrome).children([LiteratureOrder::Relevance, LiteratureOrder::Newest, LiteratureOrder::Cited, LiteratureOrder::Title].into_iter().enumerate().map(|(index, order)| {
-                segmented_option(("paper-literature-order", index), self.t(order.key()), self.literature_order == order, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.choose_literature_order(order, cx)))
+            .child(segmented_track(chrome).children(literature_orders(self.import_open).iter().copied().enumerate().map(|(index, order)| {
+                segmented_option(("paper-literature-order", index), self.t(order.key()), self.active_order() == order, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.choose_literature_order(order, cx)))
             })))
-            .child(action_button("paper-literature-full", self.t("paper.literature.full"), if self.literature_full_text { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx).on_click(cx.listener(|this, _, _, cx| {
+            .when(!self.import_open, |row| row.child(action_button("paper-literature-full", self.t("paper.literature.full"), if self.literature_full_text { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx).on_click(cx.listener(|this, _, _, cx| {
                 this.literature_full_text = !this.literature_full_text;
                 cx.notify();
-            })))
+            }))))
             .child(
                 div()
                     .text_size(chrome.text(TYPE_CAPTION))
@@ -128,14 +134,20 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
+    fn active_source(&self) -> Option<&'static str> {
+        if self.import_open { self.import_source } else { self.literature_source }
+    }
+
+    fn active_order(&self) -> LiteratureOrder {
+        if self.import_open { self.import_order } else { self.literature_order }
+    }
+
     fn choose_literature_source(&mut self, source: Option<&'static str>, cx: &mut Context<Self>) {
-        self.literature_source = source;
-        self.research_again(cx);
+        if self.import_open { self.import_source = source; cx.notify(); } else { self.literature_source = source; self.research_again(cx); }
     }
 
     fn choose_literature_order(&mut self, order: LiteratureOrder, cx: &mut Context<Self>) {
-        self.literature_order = order;
-        self.research_again(cx);
+        if self.import_open { self.import_order = order; cx.notify(); } else { self.literature_order = order; self.research_again(cx); }
     }
 
     fn research_again(&mut self, cx: &mut Context<Self>) {
@@ -158,13 +170,13 @@ impl PaperWorkspace {
         }
     }
 
-    pub(super) fn literature_hits(&self, found: LiteratureSearch, cx: &mut Context<Self>) -> AnyElement {
-        let refreshing = literature_status(self.literature_busy, false, true);
-        let shown = shown_hits(&found.items, self.literature_order, self.literature_full_text);
-        let can_clear = shown.is_empty() && (self.literature_source.is_some() || (self.literature_full_text && !found.items.is_empty()));
+    pub(super) fn literature_hits(&self, found: LiteratureSearch, card: bool, cx: &mut Context<Self>) -> AnyElement {
+        let refreshing = literature_status(self.literature_busy && !self.literature_importing, false, true);
+        let shown = shown_hits(&found.items, if self.import_open { LiteratureOrder::Relevance } else { self.literature_order }, self.literature_full_text && !self.import_open);
+        let can_clear = !self.import_open && shown.is_empty() && (self.literature_source.is_some() || (self.literature_full_text && !found.items.is_empty()));
         let mut hits = Vec::new();
         for (index, hit) in shown.iter().enumerate() {
-            hits.push(self.literature_hit(index, hit, cx));
+            hits.push(self.literature_hit(index, hit, card, cx));
         }
         let chrome = Chrome::from_app(cx);
         div()
@@ -189,7 +201,7 @@ impl PaperWorkspace {
             .children(found.warnings.iter().enumerate().map(|(index, warning)| {
                 feedback(("paper-literature-warning", index), warning.clone(), "", pero_theme::FeedbackKind::Warning, chrome)
             }))
-            .when(!found.warnings.is_empty() && self.literature_error.is_none(), |el| el.child(action_button("paper-literature-warn-retry", self.t("paper.retry"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.retry_literature(cx)))))
+            .when(!self.import_open && !found.warnings.is_empty() && self.literature_error.is_none(), |el| el.child(action_button("paper-literature-warn-retry", self.t("paper.retry"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.retry_literature(cx)))))
             .when(found.items.is_empty() && !can_clear, |el| el.child(empty_state(self.t("paper.literature.empty"), None, chrome)))
             .when(can_clear, |el| el.child(empty_state(self.t("paper.literature.filtered"), None, chrome)).child(action_button("paper-literature-clear", self.t("paper.literature.clear"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.clear_literature_filters(cx)))))
             .when(found.cited_scope && !found.items.is_empty(), |el| el.child(div().px(chrome.geo(SPACE_8)).whitespace_normal().text_color(chrome.palette.text_muted).child(self.t("paper.literature.cited_scope"))))
@@ -201,7 +213,7 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
-    fn literature_hit(&self, index: usize, hit: &super::super::model::LiteratureHit, cx: &mut Context<Self>) -> AnyElement {
+    fn literature_hit(&self, index: usize, hit: &super::super::model::LiteratureHit, card: bool, cx: &mut Context<Self>) -> AnyElement {
         let key = format!("{}:{}", hit.source, hit.id);
         let source = hit.source.clone();
         let id = hit.id.clone();
@@ -242,10 +254,14 @@ impl PaperWorkspace {
         });
         let votes = hit.votes.map(|count| self.t("paper.literature.votes").replace("{n}", &grouped_count(count)));
         let stars = hit.stars.map(|count| self.t("paper.literature.stars").replace("{n}", &grouped_count(count)));
-        let preview: String = hit.abstract_text.chars().take(500).collect();
+        let preview: String = if card { hit.abstract_text.clone() } else { hit.abstract_text.chars().take(500).collect() };
         let links = hit_links(hit);
+        let card_links = card.then(|| import_card_links(hit)).unwrap_or_default();
         let detail_key = key.clone();
-        let details = open.then(|| self.literature_details_body(index, hit, cx));
+        let show_more = if card { !hit.alternatives.is_empty() } else { !links.is_empty() || !hit.alternatives.is_empty() || hit.abstract_text.chars().count() > 500 };
+        let more = if card { format!("{} ({})", self.t("paper.literature.other_sources"), hit.alternatives.len()) } else { self.t("paper.literature.details").to_string() };
+        let details = open.then(|| self.literature_details_body(index, hit, card, cx));
+        let card_buttons = if card && !card_links.is_empty() { self.found_link_buttons(index, hit, card_links, true, cx) } else { Vec::new() };
         let chrome = Chrome::from_app(cx);
         div()
             .child(list_row(("paper-found", index), hit.title.clone(), Some(SharedString::from(trailing)), None, false, Some(action_button(("paper-found-add", index), label, if saved.is_some() { ActionKind::Ghost } else { ActionKind::Primary }, chrome, cx).disabled(saved.is_none() && self.adding.is_some()).on_click(cx.listener(move |this, _, _, cx| {
@@ -257,7 +273,9 @@ impl PaperWorkspace {
             .when_some(votes, |row, votes| row.child(div().px(chrome.geo(SPACE_12)).text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(votes)))
             .when_some(stars, |row, stars| row.child(div().px(chrome.geo(SPACE_12)).text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(stars)))
             .when(!preview.is_empty(), |row| row.child(div().px(chrome.geo(SPACE_12)).pb(chrome.geo(SPACE_8)).whitespace_normal().text_color(chrome.palette.text_muted).child(preview))).when_some(failed, |row, message| row.child(feedback(("paper-found-add-error", index), message, "", pero_theme::FeedbackKind::Error, chrome)))
-            .when(!links.is_empty() || !hit.alternatives.is_empty() || hit.abstract_text.chars().count() > 500, |row| row.child(action_button(("paper-found-details", index), self.t("paper.literature.details"), if open { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx).on_click(cx.listener(move |this, _, _, cx| {
+            .when(card && !hit.doi.is_empty(), |row| row.child(div().px(chrome.geo(SPACE_12)).text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(format!("{}: {}", self.t("paper.literature.doi"), hit.doi))))
+            .when(!card_buttons.is_empty(), |row| row.child(div().flex().flex_wrap().gap(chrome.geo(SPACE_8)).px(chrome.geo(SPACE_12)).children(card_buttons)))
+            .when(show_more, |row| row.child(action_button(("paper-found-details", index), more, if open { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx).on_click(cx.listener(move |this, _, _, cx| {
                 this.literature_details = (this.literature_details.as_deref() != Some(detail_key.as_str())).then(|| detail_key.clone());
                 cx.notify();
             }))))
@@ -274,17 +292,29 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
-    fn literature_details_body(&self, index: usize, hit: &super::super::model::LiteratureHit, cx: &mut Context<Self>) -> AnyElement {
-        let links = hit_links(hit);
+    fn found_link_buttons(&self, index: usize, hit: &super::super::model::LiteratureHit, links: Vec<(HitLinkKind, String)>, paper_page: bool, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let chrome = Chrome::from_app(cx);
-        let mut link_buttons = Vec::new();
-        for (slot, (kind, url)) in links.into_iter().enumerate() {
-            let label = match kind {
-                HitLinkKind::Source => self.source_label(&hit.source),
-                other => self.t(other.key().unwrap_or("paper.source.url")).to_string(),
+        links.into_iter().enumerate().map(|(slot, (kind, url))| {
+            let label = if paper_page && kind == HitLinkKind::Source {
+                match source_name("huggingface") {
+                    SourceName::Known(name) => name.to_string(),
+                    SourceName::Raw(name) => name.to_string(),
+                    SourceName::LocalPdf => self.t("paper.source.local_pdf").to_string(),
+                    SourceName::Imported => self.t("paper.source.imported").to_string(),
+                }
+            } else {
+                match kind {
+                    HitLinkKind::Source => self.source_label(&hit.source),
+                    other => self.t(other.key().unwrap_or("paper.source.url")).to_string(),
+                }
             };
-            link_buttons.push(action_button(("paper-found-link", index * 16 + slot), label, ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |_, _, _, cx| cx.emit(PaperLink { url: url.clone() }))).into_any_element());
-        }
+            action_button(("paper-found-link", index * 16 + slot), label, ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |_, _, _, cx| cx.emit(PaperLink { url: url.clone() }))).into_any_element()
+        }).collect()
+    }
+
+    fn literature_details_body(&self, index: usize, hit: &super::super::model::LiteratureHit, card: bool, cx: &mut Context<Self>) -> AnyElement {
+        let link_buttons = if card { Vec::new() } else { self.found_link_buttons(index, hit, hit_links(hit), false, cx) };
+        let chrome = Chrome::from_app(cx);
         let mut alt_rows = Vec::new();
         for (slot, alt) in hit.alternatives.iter().enumerate() {
             let label = match source_name(&alt.source) {
@@ -306,7 +336,7 @@ impl PaperWorkspace {
             .gap(chrome.geo(SPACE_8))
             .px(chrome.geo(SPACE_12))
             .pb(chrome.geo(SPACE_8))
-            .when(hit.abstract_text.chars().count() > 500, |el| el.child(div().whitespace_normal().child(hit.abstract_text.clone())))
+            .when(!card && hit.abstract_text.chars().count() > 500, |el| el.child(div().whitespace_normal().child(hit.abstract_text.clone())))
             .when(!link_buttons.is_empty(), |el| el.child(div().flex().flex_wrap().gap(chrome.geo(SPACE_8)).children(link_buttons)))
             .when(!alt_rows.is_empty(), |el| el.child(div().flex().flex_col().gap(chrome.geo(SPACE_8)).children(alt_rows)))
             .into_any_element()
@@ -574,14 +604,14 @@ impl PaperWorkspace {
                     Ok(DiscoverResult::Batch(batch)) => {
                         this.discovery = Some(OpenDiscovery::Batch(batch));
                         this.literature = None;
-                        this.tab = WorkspaceTab::Discover;
+                        this.note_discover_focus(); this.tab = WorkspaceTab::Discover;
                         this.literature_error = None;
                         this.refresh(cx);
                     }
                     Ok(DiscoverResult::Choose(candidates)) => {
                         this.discovery = Some(OpenDiscovery::Choose(DiscoveryChoice { seed_id, relation, candidates }));
                         this.literature = None;
-                        this.tab = WorkspaceTab::Discover;
+                        this.note_discover_focus(); this.tab = WorkspaceTab::Discover;
                         this.literature_error = None;
                     }
                     Err(error) => this.literature_error = Some(error),
@@ -887,60 +917,6 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
-    pub(super) fn search_literature(&mut self, query: String, cx: &mut Context<Self>) {
-        let body = match literature_request(&query, self.literature_source, self.literature_order) {
-            Ok(body) => body,
-            Err(key) => {
-                let message = self.t(key).to_string();
-                self.literature_error = Some(message);
-                cx.notify();
-                return;
-            }
-        };
-        if self.literature_busy {
-            return;
-        }
-        self.literature_busy = true;
-        self.literature_error = None;
-        self.discovery_notice = None;
-        self.add_error = None;
-        self.literature_generation += 1;
-        let generation = self.literature_generation;
-        let apps = crate::native::apps();
-        cx.spawn(async move |this, cx| {
-            let loaded = cx
-                .background_executor()
-                .spawn(async move {
-                    let bytes = apps
-                        .app_api("paper-agent", "POST", "/api/search", body)
-                        .map_err(|error| error.to_string())?;
-                    parse_literature(&bytes)
-                })
-                .await;
-            let _ = this.update(cx, |this, cx| {
-                if this.literature_generation != generation {
-                    return;
-                }
-                this.literature_busy = false;
-                match loaded {
-                    Ok(found) => {
-                        let ids = thumbnail_ids(&found.items);
-                        this.literature_thumbs.retain(|id, _| ids.iter().any(|kept| kept == id));
-                        this.literature = Some(found);
-                        this.literature_error = None;
-                        for id in ids {
-                            this.load_thumbnail(id, cx);
-                        }
-                    }
-                    Err(error) => this.literature_error = Some(error),
-                }
-                cx.notify();
-            });
-        })
-        .detach();
-        cx.notify();
-    }
-
     fn add_found(&mut self, source: String, id: String, cx: &mut Context<Self>) {
         if self.adding.is_some() {
             return;
@@ -957,7 +933,7 @@ impl PaperWorkspace {
             return;
         }
         let query = self.found_query.read(cx).value().to_string();
-        let body = match read_paper_request(&query, self.literature_source) {
+        let body = match read_paper_request(&query, self.import_source) {
             Ok(body) => body,
             Err(key) => { self.add_error = Some((format!("read:{}", query.trim()), self.t(key).to_string())); cx.notify(); return; }
         };

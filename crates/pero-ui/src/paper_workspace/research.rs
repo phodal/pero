@@ -38,6 +38,7 @@ pub(super) struct OpenRecord {
     pub study: Option<StudyView>,
     pub question: Option<super::super::model::ResearchQuestion>,
     pub export_note: Option<String>,
+    pub export_failed: bool,
     pub corrected: Option<ReportMatrix>,
     pub revisions: Vec<ReportRevision>,
     matrix_write_generation: u64,
@@ -69,7 +70,7 @@ pub(super) struct ReportCellEdit {
 }
 
 impl PaperWorkspace {
-    pub(super) fn results_body(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn results_body(&self, wide: bool, cx: &mut Context<Self>) -> AnyElement {
         div()
             .id("paper-results")
             .flex()
@@ -77,7 +78,7 @@ impl PaperWorkspace {
             .flex_1()
             .min_h_0()
             .child(self.matrix_body(cx))
-            .child(self.result_browser(cx))
+            .child(self.result_browser(wide, cx))
             .into_any_element()
     }
 
@@ -251,14 +252,22 @@ impl PaperWorkspace {
     }
 
     pub(super) fn open_report(&mut self, id: String, title: String, cx: &mut Context<Self>) {
-        self.open_record(RecordKind::Report, id, title, cx);
+        self.open_record(RecordKind::Report, id, title, false, cx);
     }
 
     pub(super) fn open_study(&mut self, id: String, title: String, cx: &mut Context<Self>) {
-        self.open_record(RecordKind::Study, id, title, cx);
+        self.open_record(RecordKind::Study, id, title, false, cx);
     }
 
-    fn open_record(&mut self, kind: RecordKind, id: String, title: String, cx: &mut Context<Self>) {
+    pub(super) fn open_report_here(&mut self, id: String, title: String, cx: &mut Context<Self>) {
+        self.open_record(RecordKind::Report, id, title, true, cx);
+    }
+
+    pub(super) fn open_study_here(&mut self, id: String, title: String, cx: &mut Context<Self>) {
+        self.open_record(RecordKind::Study, id, title, true, cx);
+    }
+
+    fn open_record(&mut self, kind: RecordKind, id: String, title: String, keep_paper: bool, cx: &mut Context<Self>) {
         let Some(path) = (match kind {
             RecordKind::Report => report_path(&id),
             RecordKind::Study => study_path(&id),
@@ -266,12 +275,12 @@ impl PaperWorkspace {
         }) else {
             return;
         };
-        self.reading = None; self.touch_object();
+        if super::super::result_index::history_keeps_the_paper(keep_paper) { self.note_record_with_paper(true); } else { self.reading = None; self.note_record_with_paper(false); } self.touch_object();
         self.record_generation += 1;
         let generation = self.record_generation;
         self.matrix_busy = false;
         self.matrix_note = None;
-        self.record = Some(OpenRecord { title, generation, error: None, report: None, study: None, question: None, export_note: None, corrected: None, revisions: Vec::new(), matrix_write_generation: 0, edit: None, passages: Vec::new(), finding: None, gaps: Vec::new(), discussed: None, open_details: Vec::new(), answers: Vec::new(), answers_pending: false, answers_error: None, answer_findings: Vec::new(), edit_report: None });
+        self.record = Some(OpenRecord { title, generation, error: None, report: None, study: None, question: None, export_note: None, export_failed: false, corrected: None, revisions: Vec::new(), matrix_write_generation: 0, edit: None, passages: Vec::new(), finding: None, gaps: Vec::new(), discussed: None, open_details: Vec::new(), answers: Vec::new(), answers_pending: false, answers_error: None, answer_findings: Vec::new(), edit_report: None });
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx
@@ -330,10 +339,9 @@ impl PaperWorkspace {
         let body = if let Some(error) = error {
             feedback("paper-record-error", self.t("paper.load_failed"), error, pero_theme::FeedbackKind::Error, chrome)
                 .child(feedback_actions(
-                    [action_button("paper-record-back", self.t("paper.back"), ActionKind::Primary, chrome, cx)
+                    [action_button("paper-record-back", self.t(if self.results_keep_list() || self.record_with_paper() { "paper.retry" } else { "paper.back" }), ActionKind::Primary, chrome, cx)
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.record = None;
-                            cx.notify();
+                            if this.results_keep_list() || this.record_with_paper() { this.retry_result(cx); } else { this.record = None; cx.notify(); }
                         }))
                         .into_any_element()],
                     chrome,
@@ -348,11 +356,10 @@ impl PaperWorkspace {
         } else {
             div().text_color(chrome.palette.text_muted).child(self.t("paper.loading")).into_any_element()
         };
+        let embedded = self.record_with_paper();
         div()
             .id("paper-record")
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
+            .when(!embedded, |el| el.flex_1().min_h_0().overflow_y_scroll())
             .flex()
             .justify_center()
             .bg(chrome.palette.surface)
@@ -368,14 +375,14 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
-    pub(super) fn open_question(&mut self, question: super::super::model::ResearchQuestion, cx: &mut Context<Self>) {
-        self.reading = None; self.touch_object();
+    pub(super) fn open_question(&mut self, question: super::super::model::ResearchQuestion, keep_paper: bool, cx: &mut Context<Self>) {
+        if super::super::result_index::history_keeps_the_paper(keep_paper) { self.note_record_with_paper(true); } else { self.reading = None; self.note_record_with_paper(false); } self.touch_object();
         self.record_generation += 1;
         self.matrix_busy = false;
         self.matrix_note = None;
         let title = question.question.clone();
         let intent_id = question.id.clone();
-        self.record = Some(OpenRecord { title, generation: self.record_generation, error: None, report: None, study: None, question: Some(question), export_note: None, corrected: None, revisions: Vec::new(), matrix_write_generation: 0, edit: None, passages: Vec::new(), finding: None, gaps: Vec::new(), discussed: None, open_details: Vec::new(), answers: Vec::new(), answers_pending: false, answers_error: None, answer_findings: Vec::new(), edit_report: None });
+        self.record = Some(OpenRecord { title, generation: self.record_generation, error: None, report: None, study: None, question: Some(question), export_note: None, export_failed: false, corrected: None, revisions: Vec::new(), matrix_write_generation: 0, edit: None, passages: Vec::new(), finding: None, gaps: Vec::new(), discussed: None, open_details: Vec::new(), answers: Vec::new(), answers_pending: false, answers_error: None, answer_findings: Vec::new(), edit_report: None });
         self.load_report_passages(intent_id, self.record_generation, cx);
         cx.notify();
     }
@@ -523,7 +530,8 @@ impl PaperWorkspace {
     fn report_page(&self, report: ReportView, cx: &mut Context<Self>) -> AnyElement {
         let markdown = report.id.clone();
         let json = report.id.clone();
-        let note = self.record.as_ref().and_then(|record| record.export_note.clone());
+        let failed = self.record.as_ref().is_some_and(|record| record.export_failed);
+        let notice = self.record.as_ref().and_then(|record| record.export_note.clone()).map(|note| self.export_notice(note, failed, cx));
         let revisions = self.record.as_ref().map(|record| record.revisions.clone()).unwrap_or_default();
         let report_id = report.id.clone();
         let intent_id = report.intent_id.clone();
@@ -555,7 +563,7 @@ impl PaperWorkspace {
                     .child(action_button("paper-report-markdown", self.t("paper.report.markdown"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.export_report(markdown.clone(), "markdown", cx))))
                     .child(action_button("paper-report-json", self.t("paper.report.json"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.export_report(json.clone(), "json", cx)))),
             )
-            .when_some(note, |el, note| el.child(div().text_color(chrome.palette.text_muted).child(note)))
+            .when_some(notice, |el, notice| el.child(notice))
             .when_some(self.matrix_note.clone(), |el, note| el.child(div().text_color(chrome.palette.text_muted).child(note)))
             .when_some(matrix, |el, matrix| el.child(matrix))
             .when_some(filter, |el, filter| el.child(filter))
@@ -924,12 +932,8 @@ impl PaperWorkspace {
             let _ = this.update(cx, |this, cx| {
                 if !this.record.as_ref().is_some_and(|record| record.generation == generation) { return; }
                 match loaded {
-                    Ok(export) => {
-                        let note = this.t("paper.report.copied").replace("{name}", &export.filename);
-                        cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(export.content));
-                        if let Some(record) = this.record.as_mut() { record.export_note = Some(note); }
-                    }
-                    Err(error) => { if let Some(record) = this.record.as_mut() { record.export_note = Some(error); } }
+                    Ok(export) => this.write_report(export.filename, export.content, generation, cx),
+                    Err(error) => { if let Some(record) = this.record.as_mut() { record.export_note = Some(error); record.export_failed = true; } }
                 }
                 cx.notify();
             });

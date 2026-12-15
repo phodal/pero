@@ -123,21 +123,35 @@ impl PaperWorkspace {
     }
 
     pub(super) fn reading_with_hits(&self, reading: &super::OpenPaper, beside: bool, cx: &mut Context<Self>) -> AnyElement {
-        let reader = self.reading_body(reading, cx);
-        if !self.hit_preview || self.hits.is_none() {
+        let reader = self.reading_body(reading, beside, cx);
+        let records = self.records_open.then(|| self.reading_records(reading.id.as_str(), beside, cx));
+        let hits = (self.hit_preview && self.hits.is_some()).then(|| {
+            div()
+                .id("paper-search-preview")
+                .flex()
+                .flex_col()
+                .min_h_0()
+                .min_w_0()
+                .overflow_hidden()
+                .when(beside, |el| el.w(px(360.)).flex_shrink_0().h_full())
+                .when(!beside, |el| el.flex_shrink_0().max_h(px(320.)))
+                .child(self.search_bar(cx))
+                .child(self.hit_list(cx))
+        });
+        if hits.is_none() && records.is_none() {
             return reader;
         }
-        let hits = div()
-            .id("paper-search-preview")
+        div()
+            .id("paper-hit-preview")
             .flex()
-            .flex_col()
+            .flex_1()
             .min_h_0()
             .min_w_0()
-            .overflow_hidden()
-            .when(beside, |el| el.w(px(360.)).flex_shrink_0().h_full())
-            .when(!beside, |el| el.flex_shrink_0().max_h(px(320.)))
-            .child(self.search_bar(cx))
-            .child(self.hit_list(cx));
-        div().id("paper-hit-preview").flex().flex_1().min_h_0().when(beside, |el| el.flex_row()).when(!beside, |el| el.flex_col()).child(hits).child(reader).into_any_element()
+            .when(beside, |el| el.flex_row())
+            .when(!beside, |el| el.flex_col())
+            .when_some(hits, |el, hits| el.child(hits))
+            .child(reader)
+            .when_some(records, |el, records| el.child(records))
+            .into_any_element()
     }
 }

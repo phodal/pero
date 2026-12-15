@@ -71,6 +71,17 @@ impl LiteratureOrder {
     }
 }
 
+/// Add-papers search starts at newest and has no title sort. Discover starts at relevance and can sort by title.
+pub(crate) const IMPORT_LITERATURE_ORDER: LiteratureOrder = LiteratureOrder::Newest;
+
+pub(crate) fn literature_orders(importing: bool) -> &'static [LiteratureOrder] {
+    if importing {
+        &[LiteratureOrder::Relevance, LiteratureOrder::Newest, LiteratureOrder::Cited]
+    } else {
+        &[LiteratureOrder::Relevance, LiteratureOrder::Newest, LiteratureOrder::Cited, LiteratureOrder::Title]
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum HitLinkKind {
     Original,
@@ -121,6 +132,7 @@ pub(crate) struct LiteratureHit {
     pub github_url: String,
     pub project_url: String,
     pub doi_url: String,
+    pub doi: String,
     pub alternatives: Vec<LiteratureAlt>,
     pub citation_source: String,
     pub votes: Option<u64>,
@@ -259,6 +271,30 @@ pub(crate) fn shown_hits(items: &[LiteratureHit], order: LiteratureOrder, full_t
     items
 }
 
+/// Add-papers shows these addresses on the card. Discover keeps the wider set behind details.
+pub(crate) fn import_card_links(hit: &LiteratureHit) -> Vec<(HitLinkKind, String)> {
+    let mut links = Vec::new();
+    if open_link(&hit.url) && hit.url != hit.paper_url {
+        links.push((HitLinkKind::Original, hit.url.clone()));
+    }
+    if open_link(&hit.paper_url) {
+        links.push((HitLinkKind::Source, hit.paper_url.clone()));
+    }
+    if open_link(&hit.pdf_url) {
+        links.push((HitLinkKind::Pdf, hit.pdf_url.clone()));
+    }
+    if open_link(&hit.github_url) {
+        links.push((HitLinkKind::Github, hit.github_url.clone()));
+    }
+    if open_link(&hit.project_url) && hit.project_url != hit.github_url {
+        links.push((HitLinkKind::Project, hit.project_url.clone()));
+    }
+    if is_thumbnail_url(&hit.thumbnail_url) {
+        links.push((HitLinkKind::Image, hit.thumbnail_url.clone()));
+    }
+    links
+}
+
 pub(crate) fn hit_links(hit: &LiteratureHit) -> Vec<(HitLinkKind, String)> {
     let mut links = Vec::new();
     if open_link(&hit.url) {
@@ -353,6 +389,7 @@ fn literature_hit(value: &Value) -> Option<LiteratureHit> {
         github_url: https_url(value.get("githubUrl")),
         project_url: https_url(value.get("projectUrl")),
         doi_url: doi_url(value.get("doi")),
+        doi: doi_text(value.get("doi")),
         alternatives: literature_alts(value.get("alternatives")),
         citation_source: citation_source(value.get("citationSource")),
         votes: value.get("hfVotes").and_then(Value::as_u64),
@@ -372,6 +409,14 @@ pub(super) fn citation_source(value: Option<&Value>) -> String {
         .filter(|source| !source.is_empty() && source.len() <= 40 && !source.chars().any(|character| character.is_control() || character.is_whitespace()))
         .unwrap_or("")
         .to_string()
+}
+
+pub(super) fn doi_text(value: Option<&Value>) -> String {
+    let doi = value.and_then(Value::as_str).map(str::trim).unwrap_or("");
+    if doi.is_empty() || doi.chars().count() > 200 || doi.chars().any(|character| character.is_control() || character.is_whitespace()) {
+        return String::new();
+    }
+    doi.to_string()
 }
 
 pub(super) fn doi_url(value: Option<&Value>) -> String {
@@ -409,5 +454,12 @@ mod tests {
     fn malformed_multibyte_publication_day_does_not_panic() {
         assert_eq!(publication_day("2026-01-€"), "2026-01-€");
         assert_eq!(publication_day("发布于 2026-01-09T00:00:00Z"), "2026-01-09");
+    }
+
+    #[test]
+    fn import_search_orders_start_at_newest_without_title() {
+        assert_eq!(IMPORT_LITERATURE_ORDER, LiteratureOrder::Newest);
+        assert_eq!(literature_orders(true), &[LiteratureOrder::Relevance, LiteratureOrder::Newest, LiteratureOrder::Cited]);
+        assert_eq!(literature_orders(false), &[LiteratureOrder::Relevance, LiteratureOrder::Newest, LiteratureOrder::Cited, LiteratureOrder::Title]);
     }
 }

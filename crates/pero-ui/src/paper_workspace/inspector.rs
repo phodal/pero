@@ -2,14 +2,15 @@
 //! loads the paper when a preview says text was saved.
 use super::super::abstract_text::{abstract_preview, abstract_source};
 use super::super::model::{paper_api_path, parse_paper, parse_pdf, pdf_path, shown_authors, CompareDraft, PdfNote};
-use super::super::paper_ask::{ask_needs_source, ask_uses_pdf, paper_question};
+use super::super::paper_ask::{ask_needs_source, ask_uses_pdf, paper_question, question_returns_focus};
 use super::super::paper_notes::{note_line, recent_notes};
 use super::super::related::{related_work, workspace_study_count, RelatedKind};
+use super::super::related::{shown_inspector_pane, InspectorPane};
 use super::PaperWorkspace;
 use gpui::{prelude::*, *};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::Disableable;
-use pero_theme::{ActionKind, Chrome, SPACE_8, TYPE_BODY, TYPE_HEADING, action_button, empty_state, feedback, feedback_actions, list_row, list_surface};
+use pero_theme::{ActionKind, Chrome, SPACE_8, SPACE_12, TYPE_BODY, TYPE_HEADING, action_button, empty_state, feedback, feedback_actions, list_row, list_surface, segmented_option, segmented_track};
 
 pub(super) struct PaperNotes {
     id: String,
@@ -311,6 +312,8 @@ impl PaperWorkspace {
             .flex_col()
             .gap(chrome.geo(SPACE_8))
             .child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.workspace.title")))
+            .child(list_row("paper-brief", self.t("paper.brief.title"), Some(SharedString::from(self.t("paper.brief.unavailable"))), None, false, None, chrome))
+            .child(empty_state(self.t("paper.brief.unavailable_copy"), None, chrome))
             .child(list_row("paper-workspace-project", self.t("paper.workspace.project"), Some(SharedString::from(self.t("paper.workspace.unlinked"))), None, false, None, chrome))
             .when(count > 0, |el| el.child(list_row("paper-workspace-studies", self.t("paper.notes.record"), Some(SharedString::from(count.to_string())), None, false, None, chrome)))
             .into_any_element()
@@ -401,6 +404,13 @@ impl PaperWorkspace {
             self.ask_clear = false;
             self.ask_input.update(cx, |state, cx| state.set_value("", window, cx));
         }
+        if self.ask_focus && question_returns_focus(true) {
+            self.ask_focus = false;
+            let input = self.ask_input.clone();
+            window.on_next_frame(move |window, cx| {
+                input.update(cx, |state, cx| state.focus(window, cx));
+            });
+        }
     }
 
     pub(super) fn ask_paper(&mut self, cx: &mut Context<Self>) {
@@ -416,6 +426,7 @@ impl PaperWorkspace {
             return;
         };
         self.ask_clear = true;
+        self.ask_focus = question_returns_focus(true);
         cx.emit(CompareDraft::library(message, self.object_revision.max(1), Some(selection)));
         cx.notify();
     }
@@ -436,5 +447,45 @@ impl PaperWorkspace {
             )
             .when(needs_source, |row| row.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(self.t("paper.ask.needs_source"))))
             .into_any_element()
+    }
+
+    pub(super) fn sync_inspector_pane(&mut self) {
+        let next = self.preview.clone().unwrap_or_default();
+        self.inspector_pane = shown_inspector_pane(&self.inspector_paper, &next, self.inspector_pane);
+        self.inspector_paper = next;
+    }
+
+    pub(super) fn inspector_tabs(&self, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        segmented_track(chrome)
+            .children(InspectorPane::ALL.into_iter().enumerate().map(|(index, pane)| {
+                segmented_option(("paper-inspector-tab", index), self.t(pane.key()), self.inspector_pane == pane, chrome, cx)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.inspector_pane = pane;
+                        cx.notify();
+                    }))
+            }))
+            .into_any_element()
+    }
+
+    pub(super) fn inspector_sections(&self, paper: &super::super::model::PaperRecord, cx: &mut Context<Self>) -> AnyElement {
+        let id = paper.id.as_str();
+        match self.inspector_pane {
+            InspectorPane::Overview => {
+                let facts = self.source_facts(paper, cx);
+                let abstract_text = self.abstract_panel(id, cx);
+                let ask = self.ask_panel(id, cx);
+                let chrome = Chrome::from_app(cx);
+                div().flex().flex_col().gap(chrome.geo(SPACE_12)).child(facts).child(abstract_text).child(ask).into_any_element()
+            }
+            InspectorPane::Notes => {
+                let notes = self.notes_panel(id, cx);
+                let files = self.file_panel(paper, cx);
+                let chrome = Chrome::from_app(cx);
+                div().flex().flex_col().gap(chrome.geo(SPACE_12)).child(notes).child(files).into_any_element()
+            }
+            InspectorPane::Related => self.related_panel(id, cx),
+            InspectorPane::Workspace => self.workspace_panel(id, cx),
+        }
     }
 }

@@ -148,7 +148,7 @@ impl PaperWorkspace {
                     Ok(choice) => {
                         this.html.reading = None;
                         this.html.reading_tex = false;
-                        this.prepare_html(choice.source_bundle, choice.source_resource, cx);
+                        this.prepare_html(choice.source_bundle, choice.source_resource, false, cx);
                     }
                     Err(error) => {
                         this.html.reading_error = Some(error);

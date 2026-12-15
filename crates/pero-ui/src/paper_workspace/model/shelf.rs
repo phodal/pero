@@ -218,6 +218,31 @@ pub(crate) fn shelf_counts(papers: &[PaperRecord], shelf: &Shelf) -> ShelfCounts
     ShelfCounts { papers: papers.len(), reading, to_read }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum WorkspacePlace {
+    Library,
+    Discover,
+    Results,
+    Programs,
+    Reading,
+    ToRead,
+}
+
+/// The left-hand paper navigation. Reading and To read are shelves of the library.
+pub(crate) fn shown_workspace_place(tab: WorkspaceTab, filter: ShelfFilter) -> Option<WorkspacePlace> {
+    Some(match tab {
+        WorkspaceTab::Discover => WorkspacePlace::Discover,
+        WorkspaceTab::Results => WorkspacePlace::Results,
+        WorkspaceTab::Programs => WorkspacePlace::Programs,
+        WorkspaceTab::Library => match filter {
+            ShelfFilter::All => WorkspacePlace::Library,
+            ShelfFilter::Status(ShelfStatus::Reading) => WorkspacePlace::Reading,
+            ShelfFilter::Status(ShelfStatus::ToRead) => WorkspacePlace::ToRead,
+            ShelfFilter::Status(ShelfStatus::Reviewed) => return None,
+        },
+    })
+}
+
 pub(crate) fn shelf_count(filter: ShelfFilter, counts: ShelfCounts) -> Option<usize> {
     match filter {
         ShelfFilter::All => Some(counts.papers),

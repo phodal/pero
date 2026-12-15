@@ -66,9 +66,10 @@ mod reader_session;
 #[path = "results.rs"] mod results; #[path = "records.rs"] mod records; #[path = "watch.rs"] mod watch; #[path = "data_links.rs"] mod data_links; #[path = "figure_place.rs"] mod figure_place; #[path = "report_cite.rs"] mod report_cite; #[path = "program_budget.rs"] mod program_budget; #[path = "program_claim.rs"] mod program_claim; #[path = "program_usage.rs"] mod program_usage; #[path = "program_papers.rs"] mod program_papers; #[path = "original_page.rs"] mod original_page; #[path = "reading_view.rs"] mod reading_view; #[path = "library_object.rs"] mod library_object; #[path = "layout_runtime.rs"] mod layout_runtime; #[path = "numeric_prepare.rs"] mod numeric_prepare;
 #[derive(Clone, Copy)]
 enum RecordKind { Keep, Report, Study }
+use super::related::InspectorPane;
 use super::model::{
     content_kind_key, cycle_status, library_refresh_notice, library_retained, open_paper, paper_api_path,
-    fetched_year, open_link, paper_rows, parse_library, parse_paper, parse_search, program_seed, search_retained, shelf_count, shelf_counts, source_name, status_key, status_of, PaperLink,
+    fetched_year, open_link, paper_rows, parse_library, parse_paper, parse_search, program_seed, search_retained, source_name, status_key, status_of, PaperLink,
     ContentKind, LibrarySnapshot, NamedRecord, PaperRecord, PaperSort, PassageHit,
     SavedSearch, Shelf, ShelfFilter, ShelfStatus, SourceName, WorkspaceTab,
 };
@@ -83,7 +84,7 @@ use gpui_kit::{
 use pero_theme::{
     ActionKind, Chrome, READER_MAX_WIDTH, SPACE_12, SPACE_16, SPACE_24, SPACE_8, TYPE_BODY,
     TYPE_HEADING, action_button, empty_state, feedback, feedback_actions, inspector_page,
-    library_header, list_row, list_surface, search_field, segmented_option, segmented_track,
+    library_header, list_row, list_surface, search_field,
 };
 struct OpenPaper {
     id: String,
@@ -108,7 +109,7 @@ pub(crate) struct PaperWorkspace { #[cfg(feature = "native-probe")] probe_bounds
     shelf: Shelf,
     filter: ShelfFilter,
     sort: PaperSort,
-    preview: Option<String>,
+    preview: Option<String>, inspector_pane: InspectorPane, inspector_paper: String,
     author_paper: Option<String>,
     summary: Option<inspector::PaperAbstract>,
     summary_generation: u64,
@@ -116,7 +117,7 @@ pub(crate) struct PaperWorkspace { #[cfg(feature = "native-probe")] probe_bounds
     notes_generation: u64,
     ask_input: Entity<InputState>,
     ask_paper: Option<String>,
-    ask_clear: bool,
+    ask_clear: bool, ask_focus: bool, search_focus_pending: bool,
     tab: WorkspaceTab,
     reading: Option<OpenPaper>,
     records_open: bool,
@@ -130,7 +131,7 @@ pub(crate) struct PaperWorkspace { #[cfg(feature = "native-probe")] probe_bounds
     search_detail: Option<String>,
     searching: bool,
     search_generation: u64,
-    import_open: bool,
+    import_open: bool, search_query_pending: bool, import_focus_pending: bool, discover_focus_pending: bool,
     importing: bool,
     fetching_full: bool,
     import_error: Option<String>,
@@ -141,11 +142,11 @@ pub(crate) struct PaperWorkspace { #[cfg(feature = "native-probe")] probe_bounds
     import_content: Entity<TextareaState>,
     link: research_link::LinkDesk,
     fields_locale: String,
-    found_query: Entity<InputState>,
-    literature: Option<super::model::LiteratureSearch>,
+    found_query: Entity<InputState>, discover_query: String, import_query: String,
+    literature: Option<super::model::LiteratureSearch>, import_found: Option<super::model::LiteratureSearch>,
     discovery: Option<super::model::OpenDiscovery>,
-    literature_error: Option<String>, discovery_notice: Option<&'static str>, add_error: Option<(String, String)>,
-    literature_busy: bool, literature_source: Option<&'static str>, literature_order: super::model::LiteratureOrder, literature_full_text: bool, literature_details: Option<String>,
+    literature_error: Option<String>, import_search_error: Option<String>, discovery_notice: Option<&'static str>, add_error: Option<(String, String)>,
+    literature_busy: bool, literature_importing: bool, literature_source: Option<&'static str>, import_source: Option<&'static str>, literature_order: super::model::LiteratureOrder, import_order: super::model::LiteratureOrder, literature_full_text: bool, literature_details: Option<String>,
     literature_generation: u64,
     literature_thumbs: std::collections::HashMap<String, Option<Vec<u8>>>,
     literature_thumb_busy: std::collections::HashSet<String>,
@@ -154,7 +155,7 @@ pub(crate) struct PaperWorkspace { #[cfg(feature = "native-probe")] probe_bounds
     record_generation: u64,
     selected: Vec<String>,
     comparing: bool, bundle: Option<bundles::OpenBundle>, bundle_generation: u64,
-    programs: programs::ProgramDesk, html: html::HtmlDesk, object_revision: u64, matrix: research::MatrixDesk, tex_busy: bool, tex_note: Option<String>, tex_log: Option<String>, tex_failed: bool, tex_load_failed: bool, tex_main: String, tex_details: bool, tex_nav: Option<tex::TexNav>, highlight_busy: bool, fisher_busy: bool, fisher_annotation: Option<String>, fisher_status: Option<super::fisher::FisherStatus>, fisher_error: Option<String>, fisher: fisher_panel::FisherDesk, pcgym: pcgym_panel::PcgymDesk, highlight_note: Option<String>, highlight_input: Entity<InputState>, page_input: Entity<InputState>, copied_figure: Option<String>, saved_figure: Option<(String, String)>, matrix_reason: Entity<InputState>, matrix_value: Entity<InputState>, matrix_quote: Entity<InputState>, matrix_quote_next: Entity<InputState>, matrix_busy: bool, matrix_note: Option<String>, evidence_choices: Vec<super::model::QuoteFocus>, evidence_total: usize, evidence_note: Option<super::model::EvidenceContext>, values: numeric::ValueDesk, page_image: pdf_canvas::PageImage, files: download::FileDesk, results: results::ResultDesk, revisions: records::RevisionDesk, queries: data_links::QueryDesk, source_reports: source_report_view::SourceReportDesk, figure: figure_place::FigureDesk,
+    programs: programs::ProgramDesk, html: html::HtmlDesk, object_revision: u64, matrix: research::MatrixDesk, tex_busy: bool, tex_note: Option<String>, tex_log: Option<String>, tex_failed: bool, tex_nav_failed: bool, tex_load_failed: bool, tex_main: String, tex_details: bool, tex_nav: Option<tex::TexNav>, highlight_busy: bool, fisher_busy: bool, fisher_annotation: Option<String>, fisher_status: Option<super::fisher::FisherStatus>, fisher_error: Option<String>, fisher: fisher_panel::FisherDesk, pcgym: pcgym_panel::PcgymDesk, highlight_note: Option<String>, highlight_failed: bool, highlight_input: Entity<InputState>, page_input: Entity<InputState>, copied_figure: Option<String>, saved_figure: Option<(String, String)>, matrix_reason: Entity<InputState>, matrix_value: Entity<InputState>, matrix_quote: Entity<InputState>, matrix_quote_next: Entity<InputState>, matrix_busy: bool, matrix_note: Option<String>, evidence_choices: Vec<super::model::QuoteFocus>, evidence_total: usize, evidence_note: Option<super::model::EvidenceContext>, values: numeric::ValueDesk, page_image: pdf_canvas::PageImage, files: download::FileDesk, results: results::ResultDesk, revisions: records::RevisionDesk, queries: data_links::QueryDesk, source_reports: source_report_view::SourceReportDesk, figure: figure_place::FigureDesk,
     #[allow(dead_code)]
     subscriptions: Vec<Subscription>,
 }
@@ -186,6 +187,7 @@ impl PaperWorkspace {
                             this.search_error = None;
                             this.search_detail = None;
                         }
+                        if super::model::cleared_library_search(&current) { this.search_focus_pending = true; }
                         cx.notify();
                     }
                     _ => {}
@@ -205,7 +207,7 @@ impl PaperWorkspace {
         ];
         subscriptions.push(cx.subscribe(&link_url, |this, _, event, cx| match event {
             InputEvent::PressEnter { .. } => this.submit_link(cx),
-            InputEvent::Change => cx.notify(),
+            InputEvent::Change => this.edit_link_url(cx),
             _ => {}
         }));
         subscriptions.push(cx.subscribe(&result_query, |_, _, _: &InputEvent, cx| cx.notify())); subscriptions.push(cx.subscribe(&paper_query, |_, _, _: &InputEvent, cx| cx.notify()));
@@ -239,7 +241,7 @@ impl PaperWorkspace {
             shelf: pdf_text::stored_shelf(),
             filter: ShelfFilter::All,
             sort: PaperSort::Recent,
-            preview: None,
+            preview: None, inspector_pane: InspectorPane::Overview, inspector_paper: String::new(),
             author_paper: None,
             summary: None,
             summary_generation: 0,
@@ -247,7 +249,7 @@ impl PaperWorkspace {
             notes_generation: 0,
             ask_input,
             ask_paper: None,
-            ask_clear: false,
+            ask_clear: false, ask_focus: false, search_focus_pending: false,
             tab: WorkspaceTab::Library,
             reading: None, records_open: false, queued_ask: false, return_results: false, return_compare: false, matrix_open: false, favorites_open: false, hit_preview: false, matrix_focus: None,
             load_generation: 0,
@@ -258,7 +260,7 @@ impl PaperWorkspace {
             search_detail: None,
             searching: false,
             search_generation: 0,
-            import_open: false,
+            import_open: false, search_query_pending: false, import_focus_pending: false, discover_focus_pending: false,
             importing: false,
             fetching_full: false,
             import_error: None,
@@ -269,11 +271,11 @@ impl PaperWorkspace {
             import_content,
             link,
             fields_locale: String::new(),
-            found_query,
-            literature: None,
+            found_query, discover_query: String::new(), import_query: String::new(),
+            literature: None, import_found: None,
             discovery: None,
-            literature_error: None, discovery_notice: None, add_error: None,
-            literature_busy: false, literature_source: None, literature_order: super::model::LiteratureOrder::Relevance, literature_full_text: false, literature_details: None,
+            literature_error: None, import_search_error: None, discovery_notice: None, add_error: None,
+            literature_busy: false, literature_importing: false, literature_source: None, import_source: None, literature_order: super::model::LiteratureOrder::Relevance, import_order: super::model::IMPORT_LITERATURE_ORDER, literature_full_text: false, literature_details: None,
             literature_generation: 0,
             literature_thumbs: std::collections::HashMap::new(),
             literature_thumb_busy: std::collections::HashSet::new(),
@@ -283,7 +285,7 @@ impl PaperWorkspace {
             selected: Vec::new(),
             comparing: false, bundle: None, bundle_generation: 0,
             #[cfg(feature = "native-probe")] probe_bounds: Default::default(),
-            programs, html: html::HtmlDesk::empty(), object_revision: 1, matrix: research::MatrixDesk::open(window, cx), tex_busy: false, tex_note: None, tex_log: None, tex_failed: false, tex_load_failed: false, tex_main: String::new(), tex_details: false, tex_nav: None, highlight_busy: false, fisher_busy: false, fisher_annotation: None, fisher_status: None, fisher_error: None, fisher, pcgym, highlight_note: None, highlight_input, page_input, copied_figure: None, saved_figure: None, matrix_reason, matrix_value, matrix_quote, matrix_quote_next, matrix_busy: false, matrix_note: None, evidence_choices: Vec::new(), evidence_total: 0, evidence_note: None, values: numeric::ValueDesk::open(window, cx), page_image: pdf_canvas::PageImage::empty(cx), files: download::FileDesk::idle(), results, revisions, queries, source_reports, figure: figure_place::FigureDesk::open(),
+            programs, html: html::HtmlDesk::empty(), object_revision: 1, matrix: research::MatrixDesk::open(window, cx), tex_busy: false, tex_note: None, tex_log: None, tex_failed: false, tex_nav_failed: false, tex_load_failed: false, tex_main: String::new(), tex_details: false, tex_nav: None, highlight_busy: false, fisher_busy: false, fisher_annotation: None, fisher_status: None, fisher_error: None, fisher, pcgym, highlight_note: None, highlight_failed: false, highlight_input, page_input, copied_figure: None, saved_figure: None, matrix_reason, matrix_value, matrix_quote, matrix_quote_next, matrix_busy: false, matrix_note: None, evidence_choices: Vec::new(), evidence_total: 0, evidence_note: None, values: numeric::ValueDesk::open(window, cx), page_image: pdf_canvas::PageImage::empty(cx), files: download::FileDesk::idle(), results, revisions, queries, source_reports, figure: figure_place::FigureDesk::open(),
             subscriptions,
         };
         workspace.refresh(cx);
@@ -395,7 +397,7 @@ impl PaperWorkspace {
         let Some(path) = paper_api_path(&id) else {
             return;
         };
-        self.set_shelf(open_paper(&self.shelf, &id)); self.highlight_note = None; self.fisher_busy = false; self.fisher_annotation = None; self.fisher_status = None; self.fisher_error = None; self.reset_fisher_form(); self.reset_pcgym(); self.tex_note = None; self.tex_log = None; self.tex_failed = false; self.tex_load_failed = false; self.tex_main.clear(); self.tex_details = false; self.tex_nav = None; self.copied_figure = None; self.saved_figure = None; self.evidence_choices.clear(); self.evidence_total = 0; self.evidence_note = None; self.figure.clear(); self.queued_ask = false; self.hit_preview = false;
+        self.set_shelf(open_paper(&self.shelf, &id)); self.clear_pdf_action(); self.fisher_busy = false; self.fisher_annotation = None; self.fisher_status = None; self.fisher_error = None; self.reset_fisher_form(); self.reset_pcgym(); self.tex_note = None; self.tex_nav_failed = false; self.tex_log = None; self.tex_failed = false; self.tex_load_failed = false; self.tex_main.clear(); self.tex_details = false; self.tex_nav = None; self.copied_figure = None; self.saved_figure = None; self.evidence_choices.clear(); self.evidence_total = 0; self.evidence_note = None; self.figure.clear(); self.queued_ask = false; self.hit_preview = false;
         self.bundle = None; self.values.layout_mark = None;
         if self.reading.is_none() { self.return_compare = self.comparing; self.return_results = !self.comparing && self.tab == WorkspaceTab::Results; }
         if !self.return_results { self.tab = WorkspaceTab::Library; }
@@ -403,7 +405,7 @@ impl PaperWorkspace {
         self.preview = Some(id.clone());
         self.read_generation += 1; self.touch_object();
         let generation = self.read_generation;
-        self.import_open = false;
+        self.leave_import(cx);
         self.record = None;
         self.reading = Some(OpenPaper { id: id.clone(), generation, record: None, error: None, passage: None, pdf: None, pin_document: pin.as_ref().map(|(document, _)| document.clone()), pin_digest: None, pdf_page: pin.as_ref().map(|(_, page)| *page).unwrap_or(1), pdf_zoom: super::pdf_page::PAGE_FIT, pdf_checked: false, pdf_error: None, tex: None, tex_preview: false, view: pin.as_ref().map(|_| super::model::ReadingView::Pdf), section: None, authors_open: false, raw_text: false, figures: Vec::new(), figure_generation: 0, focus_quote: None, focus_span: None, focus_regions: Vec::new(), numeric_id: None, numeric: None, numeric_note: None, numeric_busy: false, numeric_extracting: false, numeric_freezing: false, numeric_reporting: false, numeric_report: None });
         self.load_pdf(id.clone(), generation, cx);
@@ -446,13 +448,13 @@ impl PaperWorkspace {
     }
 
     fn select_tab(&mut self, tab: WorkspaceTab, cx: &mut Context<Self>) {
-        self.tab = tab;
+        if tab == WorkspaceTab::Discover { self.note_discover_focus(); } self.tab = tab;
         self.reading = None; self.records_open = false; self.queued_ask = false; self.return_results = false; self.return_compare = false; self.hit_preview = false; self.touch_object();
         self.record = None;
         self.comparing = false;
         self.bundle = None; self.values.layout_mark = None;
         if tab != WorkspaceTab::Library {
-            self.import_open = false;
+            self.leave_import(cx);
             self.interrupt_link();
         }
         if tab == WorkspaceTab::Results && !self.matrix.loaded { self.load_matrix(cx); }
@@ -497,7 +499,7 @@ impl PaperWorkspace {
 
 impl Render for PaperWorkspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.sync_placeholders(window, cx);
+        self.sync_placeholders(window, cx); self.sync_search_query(window, cx); self.sync_library_focus(window, cx); self.sync_link_field(window, cx); self.sync_import_focus(window, cx); self.sync_discover_focus(window, cx); self.sync_inspector_pane(); self.sync_result_choice(cx);
         self.sync_ask(window, cx);
         self.hold_html_page(cx);
         self.restore_html_scroll(window);
@@ -507,7 +509,7 @@ impl Render for PaperWorkspace {
         self.ensure_abstract(cx);
         self.ensure_notes(cx);
         let wide = f32::from(window.viewport_size().width) >= 1100.;
-        let reading = self.reading.is_some() || self.record.is_some();
+        let reading = self.reading.is_some() || (self.record.is_some() && !self.results_keep_list());
         let library_error = (!reading).then(|| self.error.clone()).flatten();
         let (background, foreground) = {
             let chrome = Chrome::from_app(cx);
@@ -531,7 +533,6 @@ impl Render for PaperWorkspace {
             }))
             .when_some(self.import_status(cx), |el, status| el.child(status))
             .when(self.shelf_unsaved, |el| { let chrome = Chrome::from_app(cx); el.child(div().px(chrome.geo(SPACE_16)).text_color(chrome.palette.error).child(self.t("paper.shelf.unsaved"))) })
-            .when(!reading, |el| el.child(self.tabs(window, cx)))
             .when_some(library_error, |el, error| el.child(self.load_error(error, cx))).when_some(self.pin_error.clone(), |el, error| { let chrome = Chrome::from_app(cx); el.child(div().px(chrome.geo(SPACE_16)).whitespace_normal().text_color(chrome.palette.error).child(error)) }).when_some(library_refresh_notice(self.loading, self.library_loaded), |el, key| { let chrome = Chrome::from_app(cx); el.child(div().px(chrome.geo(SPACE_16)).text_color(chrome.palette.text_muted).child(self.t(key))) })
             .child(self.body(wide, f32::from(window.viewport_size().width) >= 760., cx)).child(self.figure_panel(cx))
     }
@@ -560,6 +561,9 @@ impl PaperWorkspace {
     }
 
     fn header(&self, cx: &mut Context<Self>) -> AnyElement {
+        if let Some(reading) = self.reading.as_ref().filter(|reading| reading.record.is_some()) {
+            return self.reading_header(reading, cx);
+        }
         let chrome = Chrome::from_app(cx);
         let title = if self.comparing {
             self.t("paper.compare.title")
@@ -569,7 +573,7 @@ impl PaperWorkspace {
             detail.title.as_str()
         } else if self.bundle.is_some() {
             self.t("paper.bundle.title")
-        } else if let Some(record) = &self.record {
+        } else if let Some(record) = self.record.as_ref().filter(|_| !self.results_keep_list()) {
             if let Some(report) = &record.report {
                 report.title.as_str()
             } else if let Some(study) = &record.study {
@@ -589,7 +593,7 @@ impl PaperWorkspace {
             }
         };
         let back_key = if self.return_compare { "paper.compare.title" } else if self.return_results { "paper.results" } else { "paper.back" };
-        let focused = self.reading.is_some() || self.record.is_some() || self.comparing || self.bundle.is_some();
+        let focused = self.reading.is_some() || (self.record.is_some() && !self.results_keep_list()) || self.comparing || self.bundle.is_some();
         let actions = div().flex().items_center().gap(chrome.geo(SPACE_8)).when(focused, |el| {
             el.child(
                 action_button("paper-back", self.t(back_key), ActionKind::Ghost, chrome, cx)
@@ -613,7 +617,7 @@ impl PaperWorkspace {
                 cx,
             )
             .on_click(cx.listener(|this, _, _, cx| {
-                this.import_open = !this.import_open;
+                if this.import_open { this.leave_import(cx); } else { this.enter_import(cx); }
                 this.reading = None; this.records_open = false; this.queued_ask = false; this.return_results = false; this.return_compare = false; this.touch_object();
                 this.import_error = None;
                 if this.import_open {
@@ -646,28 +650,6 @@ impl PaperWorkspace {
         library_header("paper-header", title, None, Some(actions.into_any_element()), chrome).into_any_element()
     }
 
-    fn tabs(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        let chrome = Chrome::from_app(cx);
-        let tabs = [
-            (WorkspaceTab::Library, "paper.library"),
-            (WorkspaceTab::Discover, "paper.discover"),
-            (WorkspaceTab::Results, "paper.results"),
-            (WorkspaceTab::Programs, "paper.programs"),
-        ];
-        div()
-            .id("paper-tabs")
-            .flex_shrink_0()
-            .px(chrome.geo(SPACE_16))
-            .pb(chrome.geo(SPACE_8))
-            .flex()
-            .gap(chrome.geo(SPACE_8))
-            .children(tabs.into_iter().enumerate().map(|(index, (tab, key))| {
-                let (button, _) = pero_theme::pane_view_tab(("paper-tab", index), self.t(key), self.tab == tab, chrome, window, cx);
-                button.on_click(cx.listener(move |this, _, _, cx| this.select_tab(tab, cx)))
-            }))
-            .into_any_element()
-    }
-
     fn load_error(&self, error: String, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
         div().px(chrome.geo(SPACE_16)).child(
@@ -688,7 +670,7 @@ impl PaperWorkspace {
         if let Some(reading) = &self.reading {
             return self.reading_with_hits(reading, beside, cx);
         }
-        if self.record.is_some() {
+        if self.record.is_some() && !self.results_keep_list() {
             return self.record_body(cx);
         }
         if self.loading && self.library.papers.is_empty() && self.error.is_none() {
@@ -700,12 +682,23 @@ impl PaperWorkspace {
                 .child(self.t("paper.loading"))
                 .into_any_element();
         }
-        match self.tab {
+        let content = match self.tab {
             WorkspaceTab::Library => self.library_body(wide, cx),
             WorkspaceTab::Discover => self.discover_body(cx),
-            WorkspaceTab::Results => self.results_body(cx),
+            WorkspaceTab::Results => self.results_body(beside, cx),
             WorkspaceTab::Programs => self.programs_body(beside, cx),
-        }
+        };
+        let nav = self.workspace_nav(beside, cx);
+        div()
+            .flex()
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .when(beside, |el| el.flex_row())
+            .when(!beside, |el| el.flex_col())
+            .child(nav)
+            .child(div().flex().flex_col().flex_1().min_h_0().min_w_0().child(content))
+            .into_any_element()
     }
 
     fn library_body(&self, wide: bool, cx: &mut Context<Self>) -> AnyElement {
@@ -721,7 +714,6 @@ impl PaperWorkspace {
             .min_h_0()
             .min_w_0()
             .child(self.search_bar(cx))
-            .when(!hide_papers && !show_hits, |el| el.child(self.filters(cx)))
             .child(if show_hits { self.hit_list(cx) } else if hide_papers { self.search_wait(cx) } else { self.saved_library(&rows, selected.map(|row| row.paper.id.as_str()), wide, cx) })
             .when(!hide_papers && !show_hits && !self.library.favorites.is_empty(), |el| el.child(self.library_favorites(cx)))
             .into_any_element()
@@ -778,55 +770,9 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
-    fn filters(&self, cx: &mut Context<Self>) -> AnyElement {
-        let chrome = Chrome::from_app(cx);
-        let counts = shelf_counts(&self.library.papers, &self.shelf);
-        let filters = [
-            (ShelfFilter::All, "paper.filter.all"),
-            (ShelfFilter::Status(ShelfStatus::Reading), "paper.status.reading"),
-            (ShelfFilter::Status(ShelfStatus::ToRead), "paper.status.to_read"),
-            (ShelfFilter::Status(ShelfStatus::Reviewed), "paper.status.reviewed"),
-        ];
-        let sorts = [(PaperSort::Recent, "paper.sort.recent"), (PaperSort::Title, "paper.sort.title")];
-        div()
-            .flex_shrink_0()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(chrome.geo(SPACE_8))
-            .px(chrome.geo(SPACE_16))
-            .pb(chrome.geo(SPACE_8))
-            .child(segmented_track(chrome).children(filters.into_iter().enumerate().map(|(index, (filter, key))| {
-                let label = match shelf_count(filter, counts) {
-                    Some(count) => format!("{} ({count})", self.t(key)),
-                    None => self.t(key).to_string(),
-                };
-                segmented_option(("paper-filter", index), label, self.filter == filter, chrome, cx).on_click(
-                    cx.listener(move |this, _, _, cx| {
-                        this.filter = filter;
-                        cx.notify();
-                    }),
-                )
-            })))
-            .child(segmented_track(chrome).children(sorts.into_iter().enumerate().map(|(index, (sort, key))| {
-                segmented_option(("paper-sort", index), self.t(key), self.sort == sort, chrome, cx).on_click(
-                    cx.listener(move |this, _, _, cx| {
-                        this.sort = sort;
-                        cx.notify();
-                    }),
-                )
-            })))
-            .into_any_element()
-    }
-
     fn inspector(&self, paper: &PaperRecord, status: ShelfStatus, wide: bool, cx: &mut Context<Self>) -> AnyElement {
-        let facts = self.source_facts(paper, cx);
-        let abstract_text = self.abstract_panel(&paper.id, cx);
-        let ask = self.ask_panel(&paper.id, cx);
-        let related = self.related_panel(&paper.id, cx);
-        let workspace = self.workspace_panel(&paper.id, cx);
-        let notes = self.notes_panel(&paper.id, cx);
-        let files = self.file_panel(paper, cx);
+        let sections = self.inspector_sections(paper, cx);
+        let tabs = self.inspector_tabs(cx);
         let authors = self.inspector_authors(&paper.id, &paper.authors, cx);
         let chrome = Chrome::from_app(cx);
         let (read_id, status_id, compare_id) = (paper.id.clone(), paper.id.clone(), paper.id.clone());
@@ -851,13 +797,6 @@ impl PaperWorkspace {
                 chrome,
             ))
             .when(!added.is_empty(), |el| el.child(list_row("paper-inspector-added", added, None, None, false, None, chrome)))
-            .child(facts)
-            .child(abstract_text)
-            .child(ask)
-            .child(related)
-            .child(workspace)
-            .child(notes)
-            .child(files)
             .child(
                 div()
                     .flex()
@@ -889,6 +828,8 @@ impl PaperWorkspace {
                         .on_click(cx.listener(move |this, _, _, cx| this.toggle_compare(compare_id.clone(), cx))),
                     ),
             )
+            .child(tabs)
+            .child(sections)
             .into_any_element()
     }
 
@@ -935,7 +876,7 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
-    fn reading_body(&self, reading: &OpenPaper, cx: &mut Context<Self>) -> AnyElement {
+    fn reading_body(&self, reading: &OpenPaper, beside: bool, cx: &mut Context<Self>) -> AnyElement {
         let body = if let Some(error) = &reading.error {
             let chrome = Chrome::from_app(cx);
             feedback("paper-read-error", self.t("paper.load_failed"), error.clone(), pero_theme::FeedbackKind::Error, chrome)
@@ -955,26 +896,46 @@ impl PaperWorkspace {
             let chrome = Chrome::from_app(cx);
             div().text_color(chrome.palette.text_muted).child(self.t("paper.loading")).into_any_element()
         };
-        let history = self.paper_history(reading.id.as_str(), cx); let records = self.revision_panel(Some(reading.id.as_str()), cx); let matrix = self.records_open.then(|| self.records_matrix(cx)).flatten(); let chrome = Chrome::from_app(cx);
+        let notes = reading.record.as_ref().and_then(|_| self.reading_note_column(reading, beside, cx));
+        let chrome = Chrome::from_app(cx);
         div()
-            .id("paper-reading")
+            .flex()
+            .flex_col()
             .flex_1()
             .min_h_0()
-            .overflow_y_scroll()
-            .track_scroll(&self.html.scroll)
-            .on_scroll(cx.listener(|this, _, _, _| this.note_html_scroll()))
-            .on_key_down(cx.listener(Self::reading_key))
-            .flex()
-            .justify_center()
+            .overflow_hidden()
             .bg(chrome.palette.surface)
+            .on_key_down(cx.listener(Self::reading_key))
             .child(
                 div()
-                    .w_full()
-                    .max_w(chrome.geo(READER_MAX_WIDTH))
-                    .px(chrome.geo(SPACE_24))
-                    .py(chrome.geo(SPACE_16))
-                    .text_size(chrome.text(TYPE_BODY))
-                    .child(body).when(self.records_open, |el| el.child(action_button("paper-records-close", self.t("paper.record.close"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| { this.records_open = false; cx.notify(); }))).child(records).child(history).when_some(matrix, |el, matrix| el.child(matrix))),
+                    .flex()
+                    .flex_1()
+                    .min_h_0()
+                    .min_w_0()
+                    .when(beside, |el| el.flex_row())
+                    .when(!beside, |el| el.flex_col())
+                    .child(
+                        div()
+                            .id("paper-reading")
+                            .flex_1()
+                            .min_h_0()
+                            .min_w_0()
+                            .overflow_y_scroll()
+                            .track_scroll(&self.html.scroll)
+                            .on_scroll(cx.listener(|this, _, _, _| this.note_html_scroll()))
+                            .flex()
+                            .justify_center()
+                            .child(
+                                div()
+                                    .w_full()
+                                    .max_w(chrome.geo(READER_MAX_WIDTH))
+                                    .px(chrome.geo(SPACE_24))
+                                    .py(chrome.geo(SPACE_16))
+                                    .text_size(chrome.text(TYPE_BODY))
+                                    .child(body),
+                            ),
+                    )
+                    .when_some(notes, |el, notes| el.child(notes)),
             )
             .into_any_element()
     }

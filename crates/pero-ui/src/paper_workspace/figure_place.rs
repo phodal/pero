@@ -3,7 +3,7 @@ use gpui_kit::{prelude::*, *};
 use pero_theme::{feedback, feedback_actions, ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, action_button};
 
 use super::super::app_object::ObjectFigure;
-use super::super::figure_source::{figure_excerpt_request, figure_failure, figure_reference_path, parse_figure_place, FigurePage, FigurePlace};
+use super::super::figure_source::{figure_excerpt_request, figure_failure, figure_reference_path, figure_retry, parse_figure_place, FigurePage, FigurePlace, FigureRetry};
 use super::super::model::{parse_source_image, parse_source_page, source_image_request, PdfRegion, ReadingView};
 use super::PaperWorkspace;
 
@@ -133,11 +133,16 @@ impl PaperWorkspace {
     }
 
     pub(super) fn figure_panel(&self, cx: &mut Context<Self>) -> AnyElement {
+        if self.figure.shown {
+            if let Some(place) = self.figure.place.clone() {
+                return self.figure_dialog(&place, cx);
+            }
+        }
         if self.figure.busy {
             let chrome = Chrome::from_app(cx);
             return div().px(chrome.geo(SPACE_16)).pb(chrome.geo(SPACE_12)).text_color(chrome.palette.text_muted).child(self.t("paper.figure.loading")).into_any_element();
         }
-        if let Some(error) = self.figure.error.clone() {
+        if let Some(error) = self.figure.error.clone().filter(|_| figure_retry(self.figure.place.is_some()) == FigureRetry::Reference) {
             let chrome = Chrome::from_app(cx);
             let archive = self.figure.archive.clone();
             let member = self.figure.member.clone();
@@ -148,10 +153,7 @@ impl PaperWorkspace {
                 )),
             ).into_any_element();
         }
-        let Some(place) = self.figure.place.clone() else { return div().into_any_element() };
-        if self.figure.shown {
-            return self.figure_dialog(&place, cx);
-        }
+        if self.figure.place.is_none() { return div().into_any_element() };
         if self.figure_placed() {
             return div().into_any_element();
         }
@@ -185,6 +187,7 @@ impl PaperWorkspace {
         let chrome = Chrome::from_app(cx);
         let image = self.figure.image.clone();
         let texts = self.figure.texts.clone();
+        let ready = self.figure.error.is_none() && !self.figure.busy;
         let missing_page = place.preview.is_none() && place.pdf.is_none();
         div()
             .id("paper-figure-dialog")
@@ -198,9 +201,11 @@ impl PaperWorkspace {
             .child(div().flex().items_center().justify_between().child(div().child(self.t("paper.figure.title"))).child(action_button("paper-figure-close", self.t("paper.figure.close"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.dismiss_figure(cx)))))
             .child(div().whitespace_normal().child(place.path.clone()))
             .when(missing_page, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.figure.no_page"))))
-            .when(place.sources.is_empty(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.figure.no_source"))))
-            .when_some(image, |el, bytes| el.child(img(std::sync::Arc::new(gpui_kit::Image::from_bytes(gpui_kit::ImageFormat::Png, bytes))).max_w_full().max_h(px(280.)).object_fit(gpui_kit::ObjectFit::Contain)))
-            .children(place.sources.iter().enumerate().map(|(index, source)| {
+            .when(self.figure.busy, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.figure.loading"))))
+            .when_some(self.figure.error.clone(), |el, error| el.child(feedback("paper-figure-source-error", self.t("paper.figure.title"), error, pero_theme::FeedbackKind::Error, chrome)).child(action_button("paper-figure-source-retry", self.t("paper.figure.retry"), ActionKind::Primary, chrome, cx).on_click(cx.listener(|this, _, _, cx| { if figure_retry(this.figure.place.is_some()) == FigureRetry::Source { this.load_figure_source(cx); } }))))
+            .when(ready && place.sources.is_empty(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.figure.no_source"))))
+            .when(ready, |el| el.when_some(image, |el, bytes| el.child(img(std::sync::Arc::new(gpui_kit::Image::from_bytes(gpui_kit::ImageFormat::Png, bytes))).max_w_full().max_h(px(280.)).object_fit(gpui_kit::ObjectFit::Contain))))
+            .when(ready, |el| el.children(place.sources.iter().enumerate().map(|(index, source)| {
                 let text = texts.get(index).cloned().unwrap_or_default();
                 let lines = self.t("paper.figure.lines").replace("{start}", &source.start_line.to_string()).replace("{end}", &source.end_line.to_string());
                 div()
@@ -210,7 +215,7 @@ impl PaperWorkspace {
                     .when(!source.caption.is_empty(), |el| el.child(div().whitespace_normal().child(source.caption.clone())))
                     .child(div().text_color(chrome.palette.text_muted).child(format!("{} / {lines}", source.path)))
                     .when(!text.is_empty(), |el| el.child(div().whitespace_normal().child(text)))
-            }))
+            })))
             .into_any_element()
     }
 
@@ -218,6 +223,8 @@ impl PaperWorkspace {
         let Some(place) = self.figure.place.clone() else { return };
         self.figure.busy = true;
         self.figure.error = None;
+        self.figure.image = None;
+        self.figure.texts.clear();
         self.figure.ticket = self.figure.ticket.wrapping_add(1);
         let ticket = self.figure.ticket;
         let apps = crate::native::apps();

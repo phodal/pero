@@ -28,6 +28,11 @@ pub(crate) fn toggle_key(open: &[String], key: &str) -> Vec<String> {
     next
 }
 
+/// A failed export can be dismissed. The note that a file was saved stays.
+pub(crate) fn dismisses_export_failure(failed: bool) -> bool {
+    failed
+}
+
 /// `None` shows every section. A pages report with two or more sections can name one.
 pub(crate) fn visible_section(pages: bool, count: usize, chosen: Option<usize>) -> Option<usize> {
     if !pages || count < 2 {
@@ -214,6 +219,12 @@ fn escaped(chars: &[char], index: usize) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_export_can_be_dismissed() {
+        assert!(dismisses_export_failure(true));
+        assert!(!dismisses_export_failure(false));
+    }
 
     #[test]
     fn report_text_keeps_evidence_indexes_outside_code() {

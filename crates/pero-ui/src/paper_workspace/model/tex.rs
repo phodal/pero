@@ -187,6 +187,11 @@ fn tex_log_tail(log: &str) -> String {
     if count <= 4000 { log.to_string() } else { log.chars().skip(count - 4000).collect() }
 }
 
+/// A failed source jump can be dismissed. The located line stays.
+pub(crate) fn dismisses_tex_navigation(failed: bool) -> bool {
+    failed
+}
+
 pub(crate) fn tex_locate_path(id: &str) -> Option<String> {
     is_identity(id).then(|| format!("/api/tex-previews/{id}/locate"))
 }

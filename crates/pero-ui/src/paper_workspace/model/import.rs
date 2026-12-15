@@ -99,6 +99,22 @@ pub(crate) enum ImportStatus {
     Cancelled,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LinkErrorAction {
+    Inspect,
+    ResumeStatus,
+    None,
+}
+
+/// A failed status poll resumes the same inspection. No draft starts one. A finished draft keeps its own action.
+pub(crate) fn link_error_action(status: Option<ImportStatus>) -> LinkErrorAction {
+    match status {
+        None => LinkErrorAction::Inspect,
+        Some(ImportStatus::Inspecting) => LinkErrorAction::ResumeStatus,
+        Some(ImportStatus::Ready | ImportStatus::Failed | ImportStatus::Cancelled) => LinkErrorAction::None,
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ImportAsset {
     pub id: String,
@@ -164,6 +180,36 @@ pub(crate) struct ImportDraftView {
     pub error: String,
     pub warnings: Vec<String>,
     pub resources: Vec<ImportResource>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AddPapersForm {
+    Find,
+    Pdf,
+    Snapshot,
+    Link,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AddPapersField {
+    Search,
+    Title,
+    Link,
+}
+
+/// Opening Add papers focuses the first text field on the visible form. A PDF file picker has none.
+pub(crate) fn opened_add_papers_field(form: AddPapersForm) -> Option<AddPapersField> {
+    match form {
+        AddPapersForm::Find => Some(AddPapersField::Search),
+        AddPapersForm::Snapshot => Some(AddPapersField::Title),
+        AddPapersForm::Link => Some(AddPapersField::Link),
+        AddPapersForm::Pdf => None,
+    }
+}
+
+/// The research URL stays readable while a draft is open, an inspection is running, or a save is in progress.
+pub(crate) fn research_url_locked(draft: bool, busy: bool, saving: bool) -> bool {
+    draft || busy || saving
 }
 
 pub(crate) fn research_inspect_request(url: &str) -> Result<Vec<u8>, &'static str> {
@@ -490,5 +536,14 @@ mod choices_tests {
         assert!(choices.sources.is_empty());
         assert!(choices.files.is_empty());
         assert!(!choices.confirmed);
+    }
+
+    #[test]
+    fn status_poll_failure_resumes_the_same_inspection() {
+        assert_eq!(link_error_action(None), LinkErrorAction::Inspect);
+        assert_eq!(link_error_action(Some(ImportStatus::Inspecting)), LinkErrorAction::ResumeStatus);
+        assert_eq!(link_error_action(Some(ImportStatus::Ready)), LinkErrorAction::None);
+        assert_eq!(link_error_action(Some(ImportStatus::Failed)), LinkErrorAction::None);
+        assert_eq!(link_error_action(Some(ImportStatus::Cancelled)), LinkErrorAction::None);
     }
 }

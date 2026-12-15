@@ -36,6 +36,21 @@ pub(crate) fn parse_document_scopes(bytes: &[u8], document_id: &str) -> Vec<Html
     scopes
 }
 
+pub(crate) const OFFICIAL_PAGE_LIMIT: usize = 8 * 1024 * 1024;
+
+/// Structured blocks remain for a recorded source, a failed page, or before that page starts loading.
+pub(crate) fn structured_html_fallback(recorded: bool, failed: bool, ready: bool, loading: bool) -> bool {
+    recorded || failed || !ready && !loading
+}
+
+/// The formatted reader accepts one UTF-8 HTML document within the page limit.
+pub(crate) fn official_page(bytes: &[u8]) -> Result<String, String> {
+    if bytes.len() > OFFICIAL_PAGE_LIMIT {
+        return Err("Invalid document".to_string());
+    }
+    String::from_utf8(bytes.to_vec()).map_err(|_| "Invalid document".to_string())
+}
+
 pub(crate) fn html_source_request(document_id: &str, block_id: &str, start: Option<u32>, bundle_id: Option<&str>, resource_id: Option<&str>) -> Option<Vec<u8>> {
     if !is_identity(document_id) || !block_identity(block_id) {
         return None;
@@ -144,5 +159,13 @@ mod tests {
         let unlocated = parse_html_original(&json!({"documentId": document, "textKind": "original-html", "content": "<p>x</p>", "start": 0, "end": 6, "blockLocator": {"start_line": 8, "end_line": 3}}).to_string().into_bytes()).unwrap();
         assert_eq!((unlocated.start, unlocated.end, unlocated.start_line, unlocated.end_line), (0, 6, None, None));
         assert!(parse_html_original(&json!({"documentId": document, "textKind": "decoded-html-text", "content": "x", "start": 0, "end": 1}).to_string().into_bytes()).is_err());
+        assert!(!structured_html_fallback(false, false, false, true));
+        assert!(structured_html_fallback(false, true, false, false));
+        assert!(!structured_html_fallback(false, false, true, false));
+        assert!(structured_html_fallback(false, false, false, false));
+        assert!(structured_html_fallback(true, false, true, false));
+        assert_eq!(official_page(b"<p>Hi</p>").unwrap(), "<p>Hi</p>");
+        assert!(official_page(&[0xff]).is_err());
+        assert!(official_page(&vec![b'a'; OFFICIAL_PAGE_LIMIT + 1]).is_err());
     }
 }

@@ -32,6 +32,32 @@ pub(crate) struct RelatedWork {
     pub detail: String,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum InspectorPane {
+    Overview,
+    Notes,
+    Related,
+    Workspace,
+}
+
+impl InspectorPane {
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Self::Overview => "paper.inspector.overview",
+            Self::Notes => "paper.inspector.notes",
+            Self::Related => "paper.inspector.related",
+            Self::Workspace => "paper.inspector.workspace",
+        }
+    }
+
+    pub(crate) const ALL: [Self; 4] = [Self::Overview, Self::Notes, Self::Related, Self::Workspace];
+}
+
+/// Choosing another paper returns the inspector to Overview. The same paper keeps the open tab.
+pub(crate) fn shown_inspector_pane(previous: &str, next: &str, current: InspectorPane) -> InspectorPane {
+    if !next.is_empty() && previous == next { current } else { InspectorPane::Overview }
+}
+
 pub(crate) fn workspace_study_count(library: &LibrarySnapshot, paper_id: &str) -> usize {
     if paper_id.is_empty() {
         return 0;
@@ -135,5 +161,8 @@ mod tests {
         let many = parse_library(json!({"studies": studies, "intents": [{"id": id, "question": "Also counted", "paperIds": [id]}]}).to_string().as_bytes()).unwrap();
         assert_eq!(workspace_study_count(&many, &id), 6);
         assert_eq!(related_work(&many, &id).iter().filter(|item| item.kind == RelatedKind::Study).count(), 4);
+        assert_eq!(shown_inspector_pane("a", "a", InspectorPane::Notes), InspectorPane::Notes);
+        assert_eq!(shown_inspector_pane("a", "b", InspectorPane::Notes), InspectorPane::Overview);
+        assert_eq!(shown_inspector_pane("a", "", InspectorPane::Workspace), InspectorPane::Overview);
     }
 }

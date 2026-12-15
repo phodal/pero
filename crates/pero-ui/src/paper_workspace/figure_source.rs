@@ -88,6 +88,17 @@ pub(crate) fn parse_figure_place(bytes: &[u8]) -> Result<FigurePlace, &'static s
     })
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FigureRetry {
+    Reference,
+    Source,
+}
+
+/// The open dialog retries the image and TeX read. No saved place means the reference lookup itself failed.
+pub(crate) fn figure_retry(saved_place: bool) -> FigureRetry {
+    if saved_place { FigureRetry::Source } else { FigureRetry::Reference }
+}
+
 pub(crate) fn figure_failure(message: &str) -> String {
     let Some(start) = message.find('{') else {
         return message.trim().chars().take(400).collect();
@@ -163,6 +174,12 @@ fn figure_path(value: Option<&Value>) -> Option<String> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn figure_source_failure_retries_the_same_read() {
+        assert_eq!(figure_retry(true), FigureRetry::Source);
+        assert_eq!(figure_retry(false), FigureRetry::Reference);
+    }
 
     #[test]
     fn figure_place_keeps_the_page_and_caption_without_the_page_essay() {

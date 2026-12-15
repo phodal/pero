@@ -2,7 +2,7 @@
 use gpui::{prelude::*, *};
 use serde_json::Value;
 
-use super::super::model::{page_context_request, paper_api_path, parse_context_id, parse_paper, parse_pdf, pdf_path, shown_reading, CompareDraft, ReadingView};
+use super::super::model::{page_context_request, paper_api_path, parse_context_id, parse_paper, parse_pdf, pdf_path, shortcut_search, shown_reading, CompareDraft, ReadingView, SearchTarget, ShortcutSearch};
 use super::super::paper_ask::{page_excerpt, reader_ask_selection, reader_full_text};
 use super::PaperWorkspace;
 
@@ -18,15 +18,24 @@ impl PaperWorkspace {
     }
 
     fn visible_search(&self) -> Option<Entity<gpui_kit::component::input::InputState>> {
-        if self.reading.is_some() || self.record.is_some() || (self.loading && self.library.papers.is_empty() && self.error.is_none()) {
-            return None;
-        }
-        match self.tab {
-            super::super::model::WorkspaceTab::Library => (!self.import_open && !self.comparing && self.bundle.is_none()).then(|| self.query.clone()),
-            super::super::model::WorkspaceTab::Discover => Some(self.found_query.clone()),
-            super::super::model::WorkspaceTab::Results => Some(self.results.query.clone()),
-            super::super::model::WorkspaceTab::Programs => (self.programs.draft && self.library.papers.len() > 5).then(|| self.programs.paper_query.clone()),
-        }
+        let target = shortcut_search(ShortcutSearch {
+            reading: self.reading.is_some(),
+            saved_record: self.record.is_some(),
+            library_pending: self.loading && self.library.papers.is_empty() && self.error.is_none(),
+            hit_search: self.hit_preview && self.hits.is_some(),
+            import_open: self.import_open,
+            comparing: self.comparing,
+            source_browser: self.bundle.is_some(),
+            tab: self.tab,
+            program_draft: self.programs.draft,
+            paper_count: self.library.papers.len(),
+        })?;
+        Some(match target {
+            SearchTarget::Library => self.query.clone(),
+            SearchTarget::Discover => self.found_query.clone(),
+            SearchTarget::Results => self.results.query.clone(),
+            SearchTarget::ProgramPapers => self.programs.paper_query.clone(),
+        })
     }
 
     pub(super) fn reading_key(&mut self, event: &gpui::KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
@@ -60,7 +69,7 @@ impl PaperWorkspace {
         let generation = reading.generation;
         let Some(path) = paper_api_path(&paper_id) else { return };
         self.highlight_busy = true;
-        self.highlight_note = None;
+        self.clear_pdf_action();
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx.background_executor().spawn(async move {
@@ -80,11 +89,11 @@ impl PaperWorkspace {
                         this.finish_reader_ask(document_ready, cx);
                     }
                     Ok(_) => {
-                        this.highlight_note = Some(this.t("paper.missing").to_string());
+                        this.show_pdf_action(this.t("paper.missing").to_string(), true);
                         cx.notify();
                     }
                     Err(error) => {
-                        this.highlight_note = Some(error);
+                        this.show_pdf_action(error, true);
                         cx.notify();
                     }
                 }
@@ -140,7 +149,7 @@ impl PaperWorkspace {
             return;
         };
         self.highlight_busy = true;
-        self.highlight_note = None;
+        self.clear_pdf_action();
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let saved = cx.background_executor().spawn(async move {
@@ -158,7 +167,7 @@ impl PaperWorkspace {
                     }
                     Ok(_) => cx.notify(),
                     Err(error) => {
-                        this.highlight_note = Some(error);
+                        this.show_pdf_action(error, true);
                         cx.notify();
                     }
                 }
@@ -171,7 +180,7 @@ impl PaperWorkspace {
         let Some(path) = pdf_path(&paper_id) else { return };
         let Some(generation) = self.reading.as_ref().filter(|reading| reading.id == paper_id).map(|reading| reading.generation) else { return };
         self.highlight_busy = true;
-        self.highlight_note = None;
+        self.clear_pdf_action();
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx.background_executor().spawn(async move {
@@ -196,7 +205,7 @@ impl PaperWorkspace {
                         cx.notify();
                     }
                     Err(error) => {
-                        this.highlight_note = Some(error);
+                        this.show_pdf_action(error, true);
                         cx.notify();
                     }
                 }

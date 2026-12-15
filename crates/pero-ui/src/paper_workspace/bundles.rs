@@ -1,5 +1,5 @@
 //! Saved paper-resource bundles from the library.
-use super::super::model::{asset_download_targets, bundle_path, parse_bundle, parse_pdf_download, parse_source_download, parse_source_comparison, parse_source_files, parse_source_image, parse_source_page, parse_tex_location, source_can_browse, source_file_blocked, source_image_request, source_mark, pdf_download_request, pdf_download_targets, source_compare_request, source_download_request, source_download_targets, source_list_request, source_offset_request, source_read_request, tex_line_request, tex_locate_path, BundleDetail, BundleResource, PaperRow, PdfAction, PdfDownload, PdfJobStatus, SourceComparison, SourceDownload, SourceFile, SourceJobStatus, SourcePage};
+use super::super::model::{asset_download_targets, bundle_path, parse_bundle, parse_pdf_download, parse_source_download, parse_source_comparison, parse_source_files, parse_source_image, parse_source_page, parse_tex_location, source_can_browse, source_file_blocked, source_image_request, source_mark, pdf_compare_choices, pdf_download_request, pdf_download_targets, source_compare_request, source_download_request, source_download_targets, source_list_request, source_offset_request, source_read_request, tex_line_request, tex_locate_path, BundleDetail, BundleResource, PaperRow, PdfAction, PdfDownload, PdfJobStatus, SourceComparison, SourceDownload, SourceFile, SourceJobStatus, SourcePage};
 #[path = "pdf_receipt.rs"]
 mod pdf_receipt;
 #[path = "source_receipt.rs"]
@@ -60,7 +60,7 @@ impl PaperWorkspace {
     }
 
     pub(super) fn close_focus(&mut self, cx: &mut Context<Self>) {
-        if self.reading.is_some() && (self.bundle.is_some() || self.record.is_some()) {
+        if self.reading.is_some() && (self.bundle.is_some() || self.record.is_some()) && !self.record_with_paper() {
             self.reading = None; self.touch_object();
             cx.notify();
             return;
@@ -736,8 +736,8 @@ impl PaperWorkspace {
         let failed = open.files_error.is_some();
         let error = open.files_error.clone();
         let busy = open.files_busy;
-        let pdfs = open.detail.as_ref().map(|detail| pdf_download_targets(detail).into_iter().filter_map(|id| detail.resources.iter().find(|resource| resource.id == id).map(|resource| (id, resource.title.clone()))).collect::<Vec<_>>()).unwrap_or_default();
-        let compare_buttons: Vec<AnyElement> = pdfs.iter().enumerate().map(|(index, (id, title))| self.compare_pdf_button(index, id, title, busy, cx)).collect();
+        let pdfs = open.detail.as_ref().map(pdf_compare_choices).unwrap_or_default();
+        let compare_buttons: Vec<AnyElement> = pdfs.iter().enumerate().map(|(index, choice)| self.compare_pdf_button(index, choice, busy, cx)).collect();
         let comparison = open.comparison.clone();
         let comparison_rows = comparison.as_ref().map(|comparison| self.comparison_rows(comparison, busy, cx)).unwrap_or_default();
         let rows: Vec<AnyElement> = files.iter().enumerate().map(|(index, file)| self.source_file_row(index, file, busy, cx)).collect();
@@ -903,7 +903,7 @@ impl PaperWorkspace {
         let Some(path) = tex_locate_path(&nav.preview_id) else { return; };
         let Some(body) = tex_line_request(&member_id, line) else { return; };
         self.tex_busy = true;
-        self.tex_note = None;
+        self.tex_note = None; self.tex_nav_failed = false;
         let paper_id = nav.paper_id;
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
@@ -916,8 +916,8 @@ impl PaperWorkspace {
                 let unmapped = this.t("paper.tex.unmapped").to_string();
                 match located {
                     Ok(location) if location.page >= 1 => this.open_compiled_page(paper_id, location.page, location.rects, cx),
-                    Ok(_) => { if let Some(open) = this.bundle.as_mut() { open.files_error = Some(unmapped.clone()); open.file_retry = None; } this.tex_note = Some(unmapped); cx.notify(); }
-                    Err(error) => { if let Some(open) = this.bundle.as_mut() { open.files_error = Some(error.clone()); open.file_retry = None; } this.tex_note = Some(error); cx.notify(); }
+                    Ok(_) => { if let Some(open) = this.bundle.as_mut() { open.files_error = Some(unmapped.clone()); open.file_retry = None; } this.tex_nav_failed = false; this.tex_note = Some(unmapped); cx.notify(); }
+                    Err(error) => { if let Some(open) = this.bundle.as_mut() { open.files_error = Some(error.clone()); open.file_retry = None; } this.tex_nav_failed = false; this.tex_note = Some(error); cx.notify(); }
                 }
             });
         }).detach();
