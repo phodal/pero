@@ -112,8 +112,9 @@ impl Workbench {
 
     pub(crate) fn sidebar_resize(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = &pero_theme::UiAppearance::global(cx).palette.clone();
-        let seam = Hsla { l: (p.border.l - 0.06).max(0.), ..p.border };
-        let edge = p.border;
+        // A step of the app ground. The border token is bluer than this surface.
+        let edge = Hsla { l: (p.accent_soft.l - 0.06).max(0.), ..p.accent_soft };
+        let seam = Hsla { l: (p.accent_soft.l - 0.1).max(0.), ..p.accent_soft };
         let titlebar = pero_theme::Chrome::from_app(cx).control(pero_theme::WINDOW_TITLEBAR);
         // The collapsed rail keeps the rounded content cutout clear of this seam.
         // An open sidebar meets the page on a square edge, so the seam starts at the band.
@@ -755,7 +756,7 @@ impl Render for Workbench {
             .relative()
             .flex()
             .flex_col()
-            .bg(p.bg)
+            .bg(p.accent_soft)
             .text_color(p.text)
             .text_size(pero_theme::UiAppearance::global(cx).text(pero_theme::TextRole::Body))
             .font_weight(FontWeight::NORMAL)
@@ -767,7 +768,7 @@ impl Render for Workbench {
                     .min_h_0()
                     .w_full()
                     .flex()
-                    .bg(p.surface_muted)
+                    .bg(p.accent_soft)
                     .child(self.sidebar_column(&dragging, window, cx))
                     .child(
                         div()
@@ -776,7 +777,7 @@ impl Render for Workbench {
                             .h_full()
                             .flex()
                             .flex_col()
-                            .bg(p.surface_muted)
+                            .bg(p.accent_soft)
                             .child(
                                 div()
                                     .flex_1()
@@ -819,7 +820,7 @@ impl Render for Workbench {
                                                             .when(project_split, |el| el.border_t(px(0.5)).border_color(p.border))
                                                             // Reading surface owns the cutout. Opaque children
                                                             // must not repaint a square fill over this corner.
-                                                            .bg(p.surface)
+                                                            .bg(p.accent_soft)
                                                             .child(
                                                                 canvas(
                                                                     move |bounds, _, _| {

@@ -253,7 +253,7 @@ impl Workbench {
     ) -> impl IntoElement {
         let width = self.layout.sidebar_width;
         let band = self.project_titleband(window.viewport_size().width.into(), cx);
-        let bg = self.ui(cx).palette.surface_muted;
+        let bg = self.ui(cx).palette.accent_soft;
         div()
             .id("titleband-sidebar-column")
             .w(px(width))
@@ -290,8 +290,8 @@ impl Workbench {
             }
         });
         let height = self.ui(cx).chrome().control(pero_theme::WINDOW_TITLEBAR);
-        // Tabs stay on the chrome. The rounded app surface begins underneath.
-        let bg = self.ui(cx).palette.surface_muted;
+        // Tabs stay on the same ground as the open app.
+        let bg = self.ui(cx).palette.accent_soft;
         div()
             .id("titleband-main-row")
             .w_full()
@@ -380,7 +380,7 @@ impl Workbench {
             SegmentWidth::Fill => self.layout.sidebar_width,
         };
         let height = self.ui(cx).chrome().control(pero_theme::WINDOW_TITLEBAR);
-        let bg = self.ui(cx).palette.surface_muted;
+        let bg = self.ui(cx).palette.accent_soft;
         let controls_here = matches!(
             sidebar_toggle_slot(
                 width,
@@ -437,7 +437,7 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let bg = self.ui(cx).palette.surface_muted;
+        let bg = self.ui(cx).palette.accent_soft;
         let primary = if let Some(item) = self.navigation.current().filter(|_| self.project_agent_active()) {
             div().h_full().min_w_0().flex().items_center().px(px(pero_theme::SPACE_4))
                 .child(self.workspace_content_tab(item, cx)).into_any_element()
