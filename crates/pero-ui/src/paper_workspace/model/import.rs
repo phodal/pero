@@ -99,6 +99,22 @@ pub(crate) enum ImportStatus {
     Cancelled,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LinkErrorAction {
+    Inspect,
+    ResumeStatus,
+    None,
+}
+
+/// A failed status poll resumes the same inspection. No draft starts one. A finished draft keeps its own action.
+pub(crate) fn link_error_action(status: Option<ImportStatus>) -> LinkErrorAction {
+    match status {
+        None => LinkErrorAction::Inspect,
+        Some(ImportStatus::Inspecting) => LinkErrorAction::ResumeStatus,
+        Some(ImportStatus::Ready | ImportStatus::Failed | ImportStatus::Cancelled) => LinkErrorAction::None,
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ImportAsset {
     pub id: String,
@@ -490,5 +506,14 @@ mod choices_tests {
         assert!(choices.sources.is_empty());
         assert!(choices.files.is_empty());
         assert!(!choices.confirmed);
+    }
+
+    #[test]
+    fn status_poll_failure_resumes_the_same_inspection() {
+        assert_eq!(link_error_action(None), LinkErrorAction::Inspect);
+        assert_eq!(link_error_action(Some(ImportStatus::Inspecting)), LinkErrorAction::ResumeStatus);
+        assert_eq!(link_error_action(Some(ImportStatus::Ready)), LinkErrorAction::None);
+        assert_eq!(link_error_action(Some(ImportStatus::Failed)), LinkErrorAction::None);
+        assert_eq!(link_error_action(Some(ImportStatus::Cancelled)), LinkErrorAction::None);
     }
 }

@@ -1,7 +1,7 @@
 //! Inspect one public research URL and save the references it names.
 use super::super::import_groups::{group_import_resources, selected_group_count, ImportGroup};
 use super::super::model::{
-    asset_size, committed_bundle_id, parse_import_draft, parse_saved_inspections, repeated_pdf_url, research_commit_request, research_draft_request, research_inspect_request, research_refresh_request, selected_asset_bytes, source_needs_version, ImportChoices, ImportDraftView, ImportResource, ImportStatus, SavedInspection,
+    asset_size, committed_bundle_id, link_error_action, parse_import_draft, parse_saved_inspections, repeated_pdf_url, research_commit_request, research_draft_request, research_inspect_request, research_refresh_request, selected_asset_bytes, source_needs_version, ImportChoices, ImportDraftView, ImportResource, ImportStatus, LinkErrorAction, SavedInspection,
 };
 use super::PaperWorkspace;
 use gpui_kit::{component::{input::{Input, InputState}, *}, prelude::*, SharedString, *};
@@ -131,22 +131,25 @@ impl PaperWorkspace {
 
     fn link_error(&self, error: String, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
-        div()
-            .px(chrome.geo(SPACE_16))
-            .child(
-                feedback("paper-link-error", self.t("paper.import.link_failed"), error, pero_theme::FeedbackKind::Error, chrome).child(
-                    action_button("paper-link-error-retry", self.t("paper.import.link_retry"), ActionKind::Primary, chrome, cx)
-                        .disabled(self.link.busy || self.link.saving || self.link.draft.as_ref().is_some_and(|draft| draft.status != ImportStatus::Ready))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            if this.link.draft.is_some() {
-                                this.refresh_link(cx);
-                            } else {
-                                this.inspect_link(cx);
-                            }
-                        })),
-                ),
-            )
-            .into_any_element()
+        let status = self.link.draft.as_ref().map(|draft| draft.status);
+        let note = feedback("paper-link-error", self.t("paper.import.link_failed"), error, pero_theme::FeedbackKind::Error, chrome);
+        let note = match link_error_action(status) {
+            LinkErrorAction::Inspect => note.child(
+                action_button("paper-link-error-retry", self.t("paper.retry"), ActionKind::Primary, chrome, cx)
+                    .disabled(self.link.busy || self.link.saving)
+                    .on_click(cx.listener(|this, _, _, cx| this.inspect_link(cx))),
+            ),
+            LinkErrorAction::ResumeStatus => {
+                let id = self.link.draft.as_ref().map(|draft| draft.id.clone()).unwrap_or_default();
+                note.child(
+                    action_button("paper-link-status-retry", self.t("paper.import.link_status_retry"), ActionKind::Primary, chrome, cx)
+                        .disabled(self.link.busy || self.link.saving)
+                        .on_click(cx.listener(move |this, _, _, cx| this.retry_link_status(id.clone(), cx))),
+                )
+            }
+            LinkErrorAction::None => note,
+        };
+        div().px(chrome.geo(SPACE_16)).child(note).into_any_element()
     }
 
     fn link_draft(&self, draft: ImportDraftView, cx: &mut Context<Self>) -> AnyElement {
@@ -434,6 +437,18 @@ impl PaperWorkspace {
         if follow {
             self.watch_link(id, generation, cx);
         }
+        cx.notify();
+    }
+
+    fn retry_link_status(&mut self, id: String, cx: &mut Context<Self>) {
+        if self.link.busy || self.link.saving || self.link.error.is_none() {
+            return;
+        }
+        if !self.link.draft.as_ref().is_some_and(|draft| draft.id == id && draft.status == ImportStatus::Inspecting) {
+            return;
+        }
+        self.link.error = None;
+        self.watch_link(id, self.link.generation, cx);
         cx.notify();
     }
 

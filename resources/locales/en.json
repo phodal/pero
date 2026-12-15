@@ -1751,6 +1751,7 @@
   "paper.import.link_placeholder": "https://…",
   "paper.import.link_progress": "Inspecting sources…",
   "paper.import.link_retry": "Inspect again",
+  "paper.import.link_status_retry": "Retry status",
   "paper.import.link_resume": "Resume an inspection",
   "paper.import.reviews_retry": "Retry saved reviews",
   "paper.import.cancel_left": "Previous inspection could not be cancelled: {error}",
