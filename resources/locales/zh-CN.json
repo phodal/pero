@@ -1797,6 +1797,8 @@
   "paper.library.retained": "文库更新失败，仍显示上次读取的资料。",
   "paper.library.updating": "正在更新文库…",
   "paper.library.find": "发现更多论文",
+  "paper.library.open_research_workspace": "打开研究工作台",
+  "paper.library.open_research_workspace": "打开研究工作台",
   "paper.library.clear": "取消选择",
   "paper.library.selected": "已选",
   "paper.library.column": "论文",

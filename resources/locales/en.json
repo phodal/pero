@@ -1797,6 +1797,7 @@
   "paper.library.retained": "Library refresh failed. Previously loaded sources remain available.",
   "paper.library.updating": "Updating library…",
   "paper.library.find": "Find more papers",
+  "paper.library.open_research_workspace": "Open Research Workspace",
   "paper.library.clear": "Clear selection",
   "paper.library.selected": "Selected",
   "paper.library.column": "Paper",
