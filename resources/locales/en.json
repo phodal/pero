@@ -1769,6 +1769,8 @@
   "paper.import.link_select": "Select at least one discovered reference",
   "paper.import.link_url": "Use a public HTTPS URL.",
   "paper.import.open": "Add",
+  "paper.import.heading": "Add papers",
+  "paper.empty_copy": "Add papers, inspect the sources, then choose what to compare.",
   "paper.import.pdf": "PDF",
   "paper.import.pdf_busy": "Importing PDF…",
   "paper.import.pdf_choose": "Import PDF",

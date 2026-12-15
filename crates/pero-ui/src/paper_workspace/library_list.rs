@@ -118,6 +118,7 @@ impl PaperWorkspace {
         let order_choices = orders.clone();
         let listed: Vec<_> = rows.iter().enumerate().map(|(index, row)| self.library_row(index, row, preview, cx)).collect();
         let empty_library = self.t("paper.empty").to_string();
+        let empty_copy = self.t("paper.empty_copy").to_string();
         let empty_filter = self.t("paper.empty_filter").to_string();
         let selected_label = self.t("paper.library.selected").to_string();
         let clear_label = self.t("paper.library.clear").to_string();
@@ -125,6 +126,15 @@ impl PaperWorkspace {
         let chrome = Chrome::from_app(cx);
         let find_more = action_button("paper-find-more", self.t("paper.library.find"), ActionKind::Ghost, chrome, cx)
             .on_click(cx.listener(|this, _, _, cx| this.select_tab(WorkspaceTab::Discover, cx)));
+        let empty_add = action_button("paper-empty-add", self.t("paper.import.heading"), ActionKind::Primary, chrome, cx)
+            .icon(Icon::default().path(pero_chat_ui::assets::UiIcon::Plus.path()))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.enter_import(cx);
+                this.import_mode = super::import::ImportMode::Find;
+                this.tab = WorkspaceTab::Library;
+                this.import_error = None;
+                cx.notify();
+            }));
         let toolbar = div()
             .flex()
             .items_center()
@@ -158,7 +168,9 @@ impl PaperWorkspace {
             .px(chrome.geo(SPACE_12))
             .pb(chrome.geo(SPACE_16))
             .gap(chrome.geo(SPACE_8))
-            .when(!has_papers, |el| el.child(empty_state(empty_library, None, chrome)))
+            .when(!has_papers, |el| {
+                el.child(empty_state(empty_library, Some(SharedString::from(empty_copy)), chrome)).child(empty_add)
+            })
             .when(has_papers, |el| {
                 el.child(toolbar).child(head).when(listed.is_empty(), |table| table.child(empty_state(empty_filter, None, chrome))).children(listed)
             })

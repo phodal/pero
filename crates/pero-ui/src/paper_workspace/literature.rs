@@ -82,8 +82,13 @@ impl PaperWorkspace {
             .gap(chrome.geo(SPACE_8))
             .px(chrome.geo(SPACE_16))
             .pb(chrome.geo(SPACE_8))
-            .child(div().pt(chrome.geo(SPACE_8)).text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.discover")))
-            .child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(self.t("paper.literature.subtitle")))
+            .when(!self.import_open, |el| {
+                el.child(div().pt(chrome.geo(SPACE_8)).text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.discover")))
+                    .child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(self.t("paper.literature.subtitle")))
+            })
+            .when(self.import_open, |el| {
+                el.child(div().pt(chrome.geo(SPACE_8)).text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.import.heading")))
+            })
             .child(
                 div()
                     .flex()

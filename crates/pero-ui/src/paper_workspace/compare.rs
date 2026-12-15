@@ -2,7 +2,7 @@
 use super::super::model::{compare_message, compare_selection, comparison, comparison_pdf_note, toggle_selection, CompareDraft, PdfState};
 use super::PaperWorkspace;
 use gpui_kit::{component::*, prelude::*, *};
-use pero_theme::{ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, TYPE_CAPTION, action_button, list_row, list_surface};
+use pero_theme::{ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, TYPE_CAPTION, TYPE_HEADING, action_button, list_row, list_surface};
 
 impl EventEmitter<CompareDraft> for PaperWorkspace {}
 
@@ -37,6 +37,7 @@ impl PaperWorkspace {
             .px(chrome.geo(SPACE_16))
             .py(chrome.geo(SPACE_12))
             .gap(chrome.geo(SPACE_8))
+            .child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.compare.title")))
             .child(
                 div()
                     .text_size(chrome.text(TYPE_CAPTION))
