@@ -1,57 +1,153 @@
 //! A saved TeX archive names the download that produced it and the record found before that download.
-use gpui_kit::{component::Disableable, prelude::*, *};
-use pero_theme::{action_button, feedback, list_row, ActionKind, Chrome, FeedbackKind, SPACE_8};
+use gpui_kit::{component::{Disableable, Icon}, prelude::*, *};
+use pero_theme::{action_button, feedback, list_row, ActionKind, Chrome, FeedbackKind, SPACE_4, SPACE_8, SPACE_12, TYPE_BODY, TYPE_CAPTION};
 
 use super::super::super::model::{asset_size, open_link, source_action, source_can_browse, source_status_key, BundleResource, PaperLink, PdfAction, SourceDownload};
-use super::super::PaperWorkspace;
+use super::PaperWorkspace;
 
 impl PaperWorkspace {
-    pub(super) fn source_download_row(&self, index: usize, resource_id: &str, resource: Option<&BundleResource>, download: Option<SourceDownload>, busy: bool, running: bool, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn source_download_row(
+        &self,
+        index: usize,
+        resource_id: &str,
+        resource: Option<&BundleResource>,
+        single: bool,
+        download: Option<SourceDownload>,
+        busy: bool,
+        running: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let facts = self.tex_source_facts(index, resource_id, resource, download.as_ref(), cx);
         let chrome = Chrome::from_app(cx);
-        let title = resource.map(|item| item.title.as_str()).filter(|title| !title.is_empty()).unwrap_or("TeX");
         let unknown = self.bundle.as_ref().is_some_and(|open| open.sources_error.is_some());
-        let status = if unknown { "paper.download.unknown" } else { download.as_ref().map(source_status_key).unwrap_or("paper.texsource.checking") };
-        let mut trailing = self.t(status).to_string();
-        let revision = download.as_ref().map(|item| item.revision.as_str()).filter(|revision| !revision.is_empty()).or_else(|| resource.map(|item| item.revision.as_str()).filter(|revision| !revision.is_empty()));
-        trailing.push_str(" · ");
-        trailing.push_str(revision.unwrap_or(self.t("paper.texsource.version_missing")));
-        if let Some(item) = download.as_ref().filter(|item| item.has_receipt) {
-            if let Some(size) = item.size {
-                trailing.push_str(" · ");
-                trailing.push_str(&asset_size(size));
+        let status_key = if unknown {
+            "paper.download.unknown"
+        } else {
+            download.as_ref().map(source_status_key).unwrap_or("paper.texsource.checking")
+        };
+        let status = self.t(status_key);
+        let display_title = if single {
+            self.t("paper.texsource.title").to_string()
+        } else if let Some(resource) = resource {
+            if !resource.fact.identity.is_empty() {
+                resource.fact.identity.clone()
+            } else if !resource.title.is_empty() {
+                resource.title.clone()
+            } else {
+                self.t("paper.texsource.title").to_string()
             }
-            trailing.push_str(" · ");
-            trailing.push_str(&self.t("paper.texsource.files").replace("{n}", &item.member_count.to_string()));
-            trailing.push_str(" · ");
-            trailing.push_str(&self.t("paper.texsource.tex").replace("{n}", &item.tex_count.to_string()));
-        }
+        } else {
+            self.t("paper.texsource.title").to_string()
+        };
+        let revision_label = download
+            .as_ref()
+            .map(|item| item.revision.clone())
+            .filter(|revision| !revision.is_empty())
+            .or_else(|| resource.map(|item| item.revision.clone()).filter(|revision| !revision.is_empty()))
+            .unwrap_or_else(|| self.t("paper.texsource.version_missing").to_string());
         let action = download.as_ref().and_then(source_action);
         let saved_id = download.as_ref().map(|item| item.resource_id.clone());
         let browsable = download.as_ref().is_some_and(source_can_browse).then(|| saved_id.clone()).flatten();
         let error = download.as_ref().filter(|item| !item.error.is_empty()).map(|item| item.error.clone());
+        let receipt = download.as_ref().filter(|item| item.has_receipt);
         div()
-            .flex()
-            .flex_col()
-            .gap(chrome.geo(SPACE_8))
-            .child(list_row(("paper-texsource", index), title.to_string(), Some(SharedString::from(trailing)), None, false, None, chrome))
-            .when_some(browsable, |el, resource_id| {
-                el.child(
-                    action_button(("paper-texsource-files", index), self.t("paper.texfile.browse"), ActionKind::Ghost, chrome, cx)
-                        .disabled(busy)
-                        .on_click(cx.listener(move |this, _, _, cx| this.load_source_files(resource_id.clone(), cx))),
-                )
-            })
-            .when_some(action.zip(saved_id), |el, (action, resource_id)| {
-                let operation = if action == PdfAction::Cancel { "cancel" } else { "start" };
-                el.child(
-                    action_button(("paper-texsource-action", index), self.t(super::source_action_key(action)), ActionKind::Ghost, chrome, cx)
-                        .disabled(busy || (operation == "start" && (running || unknown)))
-                        .on_click(cx.listener(move |this, _, _, cx| this.operate_source(operation, resource_id.clone(), cx))),
-                )
-            })
-            .when_some(error, |el, error| el.child(feedback(("paper-texsource-file-error", index), self.t("paper.texsource.failed"), error, FeedbackKind::Error, chrome)))
-            .child(facts)
+            .py(chrome.geo(SPACE_12))
+            .border_b(px(0.5))
+            .border_color(chrome.palette.border)
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(chrome.geo(SPACE_12))
+                    .min_w_0()
+                    .child(
+                        Icon::default()
+                            .path(pero_chat_ui::assets::UiIcon::FileCode.path())
+                            .flex_shrink_0()
+                            .text_color(chrome.palette.text_muted),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap(chrome.geo(SPACE_4))
+                            .child(
+                                div()
+                                    .text_size(chrome.text(TYPE_BODY))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(display_title),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_wrap()
+                                    .items_center()
+                                    .gap_x(chrome.geo(SPACE_12))
+                                    .gap_y(chrome.geo(SPACE_4))
+                                    .text_size(chrome.text(TYPE_CAPTION))
+                                    .text_color(chrome.palette.text_muted)
+                                    .child(revision_label)
+                                    .when_some(receipt.and_then(|item| item.size), |meta, size| meta.child(asset_size(size)))
+                                    .when_some(receipt, |meta, item| {
+                                        meta.child(self.t("paper.texsource.files").replace("{n}", &item.member_count.to_string()))
+                                    })
+                                    .when_some(receipt, |meta, item| {
+                                        meta.child(self.t("paper.texsource.tex").replace("{n}", &item.tex_count.to_string()))
+                                    }),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .text_size(chrome.text(TYPE_CAPTION))
+                            .text_color(chrome.palette.text_muted)
+                            .child(status),
+                    )
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap(chrome.geo(SPACE_8))
+                            .when_some(browsable, |actions, resource_id| {
+                                actions.child(
+                                    action_button(("paper-texsource-files", index), self.t("paper.texfile.browse"), ActionKind::Ghost, chrome, cx)
+                                        .disabled(busy)
+                                        .on_click(cx.listener(move |this, _, _, cx| this.load_source_files(resource_id.clone(), cx))),
+                                )
+                            })
+                            .when_some(action.zip(saved_id.clone()), |actions, (action, resource_id)| {
+                                let operation = if action == PdfAction::Cancel { "cancel" } else { "start" };
+                                actions.child(
+                                    action_button(("paper-texsource-action", index), self.t(super::source_action_key(action)), ActionKind::Ghost, chrome, cx)
+                                        .disabled(busy || (operation == "start" && (running || unknown)))
+                                        .on_click(cx.listener(move |this, _, _, cx| this.operate_source(operation, resource_id.clone(), cx))),
+                                )
+                            })
+                            .when(!unknown, |actions| {
+                                actions.child(
+                                    action_button(("paper-texsource-refresh", index), self.t("paper.texsource.refresh"), ActionKind::Ghost, chrome, cx)
+                                        .disabled(busy)
+                                        .icon(Icon::default().path(pero_chat_ui::assets::UiIcon::Refresh.path()))
+                                        .on_click(cx.listener(|this, _, _, cx| this.load_source_status(cx))),
+                                )
+                            }),
+                    ),
+            )
+            .child(
+                div()
+                    .pl(px(30.))
+                    .flex()
+                    .flex_col()
+                    .gap(chrome.geo(SPACE_8))
+                    .when_some(error, |el, error| {
+                        el.child(feedback(("paper-texsource-file-error", index), self.t("paper.texsource.failed"), error, FeedbackKind::Error, chrome))
+                    })
+                    .child(facts),
+            )
             .into_any_element()
     }
 

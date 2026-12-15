@@ -460,13 +460,14 @@ impl PaperWorkspace {
         let downloads = open.downloads.clone();
         let error = open.downloads_error.clone();
         let settled = error.is_none();
+        let single = targets.len() == 1;
         let rows: Vec<AnyElement> = targets
             .iter()
             .enumerate()
             .map(|(index, id)| {
                 let resource = detail.resources.iter().find(|resource| &resource.id == id);
                 let download = downloads.iter().find(|item| &item.resource_id == id).cloned();
-                self.pdf_download_row(index, resource.map(|resource| resource.title.as_str()).unwrap_or("PDF"), download, busy, running, cx)
+                self.pdf_download_row(index, resource, single, download, busy, running, cx)
             })
             .collect();
         let chrome = Chrome::from_app(cx);
@@ -623,13 +624,14 @@ impl PaperWorkspace {
         let downloads = open.sources.clone();
         let error = open.sources_error.clone();
         let settled = error.is_none();
+        let single = targets.len() == 1;
         let rows: Vec<AnyElement> = targets
             .iter()
             .enumerate()
             .map(|(index, id)| {
                 let resource = detail.resources.iter().find(|resource| &resource.id == id);
                 let download = downloads.iter().find(|item| &item.resource_id == id).cloned();
-                self.source_download_row(index, id, resource, download, busy, running, cx)
+                self.source_download_row(index, id, resource, single, download, busy, running, cx)
             })
             .collect();
         let chrome = Chrome::from_app(cx);
