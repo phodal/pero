@@ -534,7 +534,7 @@ impl Render for PaperWorkspace {
             .min_w_0()
             .bg(background)
             .text_color(foreground)
-            .child(self.header(cx))
+            .child(self.header(window, cx))
             .on_drop(cx.listener(|this, paths: &gpui::ExternalPaths, _, cx| {
                 let Some(path) = import::dropped_pdf(paths.paths()) else { return };
                 this.start_pdf_import(path, cx);
@@ -568,10 +568,20 @@ impl PaperWorkspace {
         self.fields_locale = self.locale.clone();
     }
 
-    fn header(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn header(&self, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         if let Some(reading) = self.reading.as_ref().filter(|reading| reading.record.is_some()) {
             return self.reading_header(reading, cx);
         }
+        #[cfg(all(feature = "native-shell", target_os = "macos"))]
+        let library_more = if self.tab == WorkspaceTab::Library
+            && !(self.reading.is_some() || (self.record.is_some() && !self.results_keep_list()) || self.comparing || self.bundle.is_some())
+        {
+            Some(self.library_header_more(cx))
+        } else {
+            None
+        };
+        #[cfg(not(all(feature = "native-shell", target_os = "macos")))]
+        let library_more: Option<AnyElement> = None;
         let chrome = Chrome::from_app(cx);
         let title = if self.comparing {
             self.t("paper.compare.title")
@@ -616,7 +626,8 @@ impl PaperWorkspace {
                 )
                 .child(action_button("paper-reader-records", self.t("paper.notes.record"), if self.records_open { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx).disabled(loading).on_click(cx.listener(|this, _, _, cx| { this.records_open = !this.records_open; if this.records_open && !this.revisions.loaded { this.load_revisions(cx); } cx.notify(); })))
             })
-        }).child(
+        })
+        .child(
             action_button(
                 "paper-add",
                 self.t(if self.import_open { "paper.import.cancel" } else { "paper.import.open" }),
@@ -640,7 +651,9 @@ impl PaperWorkspace {
                 }
                 cx.notify();
             })),
-        ).when(self.selected.len() >= 2 && !focused, |el| {
+        )
+        .when_some(library_more, |el, more| el.child(more))
+        .when(self.selected.len() >= 2 && !focused, |el| {
             el.child(
                 action_button("paper-compare-open", self.t("paper.compare.title"), ActionKind::Ghost, chrome, cx)
                     .on_click(cx.listener(|this, _, _, cx| {
@@ -657,6 +670,30 @@ impl PaperWorkspace {
                 .on_click(cx.listener(|this, _, _, cx| this.refresh(cx))),
         );
         library_header("paper-header", title, None, Some(actions.into_any_element()), chrome).into_any_element()
+    }
+
+    fn library_header_more(&self, cx: &mut Context<Self>) -> AnyElement {
+        #[cfg(all(feature = "native-shell", target_os = "macos"))]
+        {
+            use gpui_kit::component::menu::PopupMenuItem;
+            let chrome = Chrome::from_app(cx);
+            let workspace_title = self.t("nav.research_workspace").to_string();
+            let open_label = self.t("paper.library.open_research_workspace").to_string();
+            let more_label = self.t("settings.more_actions").to_string();
+            return action_button("paper-library-more", more_label, ActionKind::Ghost, chrome, cx)
+                .icon(Icon::default().path(pero_chat_ui::assets::UiIcon::Dots.path()))
+                .dropdown_menu(move |menu, _, _| {
+                    menu.item(PopupMenuItem::new(open_label).on_click(move |_, window, cx| {
+                        crate::native_shell::open(workspace_title.clone(), window, cx);
+                    }))
+                })
+                .into_any_element();
+        }
+        #[cfg(not(all(feature = "native-shell", target_os = "macos")))]
+        {
+            let _ = cx;
+            div().into_any_element()
+        }
     }
 
     fn load_error(&self, error: String, cx: &mut Context<Self>) -> AnyElement {
