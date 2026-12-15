@@ -79,7 +79,6 @@ impl PaperWorkspace {
             .flex_1()
             .min_h_0()
             .min_w_0()
-            .when(!self.library.bundles.is_empty(), |el| el.child(self.bundle_strip(cx)))
             .child(
                 div()
                     .flex()
@@ -93,24 +92,6 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
-    fn bundle_strip(&self, cx: &mut Context<Self>) -> AnyElement {
-        let chrome = Chrome::from_app(cx);
-        div()
-            .id("paper-bundles")
-            .flex_shrink_0()
-            .max_h(px(180.0))
-            .overflow_y_scroll()
-            .px(chrome.geo(SPACE_12))
-            .child(list_surface(chrome).children(self.library.bundles.iter().enumerate().map(|(index, bundle)| {
-                let id = bundle.id.clone();
-                let count = self.t("paper.bundle.count").replace("{n}", &bundle.resources.to_string());
-                list_row(("paper-bundle", index), bundle.title.clone(), Some(SharedString::from(count)), None, false, None, chrome)
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| this.open_bundle(id.clone(), cx)))
-            })))
-            .into_any_element()
-    }
-
     pub(super) fn open_bundle(&mut self, id: String, cx: &mut Context<Self>) {
         self.open_bundle_with(id, Vec::new(), Vec::new(), Vec::new(), cx);
     }
@@ -121,10 +102,13 @@ impl PaperWorkspace {
         };
         self.bundle_generation += 1;
         let generation = self.bundle_generation;
-        self.reading = None; self.touch_object();
+        self.tab = super::super::model::WorkspaceTab::Library;
+        self.filter = super::super::model::ShelfFilter::All;
+        self.reading = None; self.records_open = false; self.queued_ask = false; self.return_results = false; self.return_compare = false; self.hit_preview = false; self.touch_object();
         self.record = None;
         self.comparing = false;
-        self.import_open = false;
+        self.leave_import(cx);
+        self.interrupt_link();
         self.bundle = Some(OpenBundle { id, generation, detail: None, error: None, downloads: Vec::new(), downloads_error: None, downloads_busy: false, sources: Vec::new(), sources_error: None, assets: Vec::new(), assets_error: None, assets_busy: false, open_files: None, details: Vec::new(), files: Vec::new(), limits: Vec::new(), archive: String::new(), shown: None, notice: String::new(), source_mark: None, file_page: None, preview: None, comparison: None, compared_pdf: None, files_error: None, file_retry: None, files_busy: false, source_batch: sources.clone(), source_queue: sources, pdf_queue: pdfs, asset_queue: assets, clone_revision: 1, clone_ready: Vec::new(), pdf_facts: None, source_facts: None, asset_facts: None });
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
