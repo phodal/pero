@@ -1,6 +1,6 @@
 //! The reader chooses saved text, the PDF, a TeX preview, or the official page.
 use gpui_kit::{component::{Disableable, *}, prelude::*, *};
-use pero_theme::{action_button, feedback, feedback_actions, ActionKind, Chrome, FeedbackKind, SPACE_8, SPACE_12, TYPE_HEADING, segmented_option, segmented_track};
+use pero_theme::{action_button, feedback, feedback_actions, ActionKind, Chrome, FeedbackKind, SPACE_8, SPACE_12, TYPE_BODY, segmented_option, segmented_track};
 
 use super::super::model::{notes_beside_page, open_link, pdf_view_ready, shown_reading, PaperLink, PaperRecord, ReadingView};
 use super::PaperWorkspace;
@@ -70,7 +70,18 @@ impl PaperWorkspace {
                     .icon(Icon::default().path(pero_chat_ui::assets::UiIcon::ArrowLeft.path()))
                     .on_click(cx.listener(|this, _, _, cx| this.close_focus(cx))),
             )
-            .child(div().min_w(px(96.)).max_w(px(280.)).text_ellipsis().text_size(chrome.text(TYPE_HEADING)).child(title))
+            .child(
+                div()
+                    .id("paper-reader-title")
+                    .min_w(px(96.))
+                    .max_w(px(360.))
+                    .flex_shrink_1()
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .text_size(chrome.text(TYPE_BODY))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(title),
+            )
             .when_some(modes, |el, modes| el.child(modes))
             .child(div().flex_1().min_w(px(8.)))
             .when_some(pager, |el, pager| el.child(pager))

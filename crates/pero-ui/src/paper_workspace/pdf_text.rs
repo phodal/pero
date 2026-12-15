@@ -6,7 +6,7 @@ use super::super::pdf_page::{page_zoom, PAGE_FIT};
 use super::PaperWorkspace;
 use chrono::Datelike;
 use gpui_kit::{component::{menu::{DropdownMenu, PopupMenuItem}, Disableable, *}, prelude::*, *};
-use pero_theme::{ActionKind, Chrome, FeedbackKind, SPACE_8, SPACE_12, TYPE_BODY, TYPE_HEADING, action_button, empty_state, feedback, feedback_actions, list_row};
+use pero_theme::{ActionKind, Chrome, FeedbackKind, SPACE_4, SPACE_8, SPACE_12, TYPE_BODY, TYPE_HEADING, action_button, empty_state, feedback, feedback_actions, list_row};
 
 const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -875,6 +875,72 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
         self.highlight_failed = false;
     }
 
+    fn pdf_selection_toolbar(&self, cx: &mut Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        div()
+            .id("paper-pdf-selection")
+            .role(Role::Toolbar)
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(chrome.geo(SPACE_8))
+            .min_h(px(36.))
+            .w_full()
+            .flex_shrink_0()
+            .px(chrome.geo(SPACE_12))
+            .py(chrome.geo(SPACE_4))
+            .bg(chrome.palette.surface)
+            .border_b_1()
+            .border_color(chrome.palette.border)
+            .child(
+                gpui_kit::component::input::Input::new(&self.highlight_input)
+                    .small()
+                    .w(px(240.))
+                    .min_w(px(128.))
+                    .max_w(px(240.)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_shrink_0()
+                    .items_center()
+                    .gap(px(2.))
+                    .child(
+                        action_button(
+                            "paper-pdf-highlight",
+                            self.t("paper.pdf.save_highlight"),
+                            ActionKind::Primary,
+                            chrome,
+                            cx,
+                        )
+                        .disabled(self.highlight_busy)
+                        .on_click(cx.listener(|this, _, _, cx| this.save_highlight(cx))),
+                    )
+                    .child(
+                        action_button(
+                            "paper-pdf-discuss",
+                            self.t("paper.pdf.discuss"),
+                            ActionKind::Ghost,
+                            chrome,
+                            cx,
+                        )
+                        .disabled(self.highlight_busy)
+                        .on_click(cx.listener(|this, _, _, cx| this.discuss_focus(cx))),
+                    )
+                    .child(
+                        action_button(
+                            "paper-pdf-selection-close",
+                            self.t("paper.evidence.close"),
+                            ActionKind::Ghost,
+                            chrome,
+                            cx,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| this.clear_pdf_selection(cx))),
+                    ),
+            )
+            .into_any_element()
+    }
+
     fn pdf_action_notice(&self, note: String, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
         if !super::super::pdf_page::dismisses_pdf_action(self.highlight_failed) {
@@ -910,11 +976,15 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
         let paper = (!previewing).then(|| self.reading.as_ref().and_then(|reading| reading.record.clone())).flatten();
         let download = paper.as_ref().and_then(|paper| self.reader_download(paper, cx));
         let action_note = self.highlight_note.clone().map(|note| self.pdf_action_notice(note, cx));
-        let chrome = Chrome::from_app(cx);
         let excerpt = passage.as_ref().map(|(_, excerpt)| excerpt.clone());
         let focused = focus.and_then(|(start, end)| focus_saved_text(&text, start, end)).filter(|item| excerpt.as_ref().is_none_or(|excerpt| item.matched.trim() == excerpt.trim()));
         let has_focus = focused.is_some();
         let can_highlight = focused.is_some() && focus.is_some_and(|(start, end)| highlight_locate_request(&pdf.id, &pdf.file_digest, current, start, end).is_some());
+        let canvas_ready = page_image.is_some();
+        let selection_toolbar = canvas_ready && can_highlight;
+        let canvas_toolbar = selection_toolbar.then(|| self.pdf_selection_toolbar(cx));
+        let text_toolbar = (!canvas_ready && can_highlight).then(|| self.pdf_selection_toolbar(cx));
+        let chrome = Chrome::from_app(cx);
         let choices = self.evidence_choices.clone();
         let choice_total = self.evidence_total;
         let evidence_note = self.evidence_note.clone();
@@ -962,19 +1032,31 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
             })
             .when_some(download, |el, panel| el.child(panel))
             .when_some(fisher_panel, |el, panel| el.child(panel))
+            .when_some(canvas_toolbar, |el, toolbar| el.child(toolbar))
             .when_some(page_image, |el, canvas| el.child(canvas))
             .when_some(action_note, |el, note| el.child(note))
             .when_some(page_text, |el, page_text| el.child(page_text))
             .child(if let Some(focused) = focused {
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(chrome.geo(SPACE_8))
-                    .child(div().whitespace_normal().text_size(chrome.text(TYPE_BODY)).child(focused.before))
-                    .child(div().whitespace_normal().text_size(chrome.text(TYPE_BODY)).bg(chrome.palette.accent_soft).text_color(chrome.palette.accent_text).child(focused.matched))
-                    .child(div().whitespace_normal().text_size(chrome.text(TYPE_BODY)).child(focused.after))
-                    .when(can_highlight, |el| el.child(gpui_kit::component::input::Input::new(&self.highlight_input).small()).child(action_button("paper-pdf-highlight", self.t("paper.pdf.save_highlight"), ActionKind::Primary, chrome, cx).disabled(self.highlight_busy).on_click(cx.listener(|this, _, _, cx| this.save_highlight(cx)))).child(action_button("paper-pdf-discuss", self.t("paper.pdf.discuss"), ActionKind::Ghost, chrome, cx).disabled(self.highlight_busy).on_click(cx.listener(|this, _, _, cx| this.discuss_focus(cx)))).child(action_button("paper-pdf-selection-close", self.t("paper.evidence.close"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.clear_pdf_selection(cx)))))
-                    .into_any_element()
+                if canvas_ready {
+                    div().into_any_element()
+                } else {
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(chrome.geo(SPACE_8))
+                        .child(div().whitespace_normal().text_size(chrome.text(TYPE_BODY)).child(focused.before))
+                        .child(
+                            div()
+                                .whitespace_normal()
+                                .text_size(chrome.text(TYPE_BODY))
+                                .bg(chrome.palette.accent_soft)
+                                .text_color(chrome.palette.accent_text)
+                                .child(focused.matched),
+                        )
+                        .child(div().whitespace_normal().text_size(chrome.text(TYPE_BODY)).child(focused.after))
+                        .when_some(text_toolbar, |el, toolbar| el.child(toolbar))
+                        .into_any_element()
+                }
             } else if text.trim().is_empty() {
                 empty_state(self.t("paper.pdf.empty"), None, chrome).into_any_element()
             } else {
