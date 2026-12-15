@@ -311,6 +311,8 @@ impl PaperWorkspace {
             .flex_col()
             .gap(chrome.geo(SPACE_8))
             .child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.workspace.title")))
+            .child(list_row("paper-brief", self.t("paper.brief.title"), Some(SharedString::from(self.t("paper.brief.unavailable"))), None, false, None, chrome))
+            .child(empty_state(self.t("paper.brief.unavailable_copy"), None, chrome))
             .child(list_row("paper-workspace-project", self.t("paper.workspace.project"), Some(SharedString::from(self.t("paper.workspace.unlinked"))), None, false, None, chrome))
             .when(count > 0, |el| el.child(list_row("paper-workspace-studies", self.t("paper.notes.record"), Some(SharedString::from(count.to_string())), None, false, None, chrome)))
             .into_any_element()
