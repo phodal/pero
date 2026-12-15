@@ -1,5 +1,5 @@
 //! Add a paper: public search, a local PDF, or a saved text snapshot.
-use super::super::model::{accept_pdf, import_request, literature_first_search, literature_request, parse_literature, parse_paper, pdf_import_path, thumbnail_ids, PDF_IMPORT_LIMIT};
+use super::super::model::{accept_pdf, import_request, literature_first_search, literature_request, opened_add_papers_field, parse_literature, parse_paper, pdf_import_path, thumbnail_ids, AddPapersField, AddPapersForm, PDF_IMPORT_LIMIT};
 use super::PaperWorkspace;
 use gpui_kit::{component::{input::{Input, Textarea}, *}, prelude::*, PathPromptOptions, *};
 use pero_theme::{
@@ -76,6 +76,7 @@ impl PaperWorkspace {
         self.discover_query = self.found_query.read(cx).value().to_string();
         self.import_open = true;
         self.search_query_pending = true;
+        self.import_focus_pending = true;
     }
 
     pub(super) fn leave_import(&mut self, cx: &mut Context<Self>) {
@@ -94,6 +95,28 @@ impl PaperWorkspace {
         self.search_query_pending = false;
         let next = if self.import_open { self.import_query.clone() } else { self.discover_query.clone() };
         self.found_query.update(cx, |state, cx| state.set_value(next, window, cx));
+    }
+
+    pub(super) fn sync_import_focus(&mut self, window: &mut Window, _cx: &mut Context<Self>) {
+        if !self.import_focus_pending {
+            return;
+        }
+        self.import_focus_pending = false;
+        let form = match self.import_mode {
+            ImportMode::Find => AddPapersForm::Find,
+            ImportMode::Pdf => AddPapersForm::Pdf,
+            ImportMode::Snapshot => AddPapersForm::Snapshot,
+            ImportMode::Link => AddPapersForm::Link,
+        };
+        let Some(field) = opened_add_papers_field(form) else { return };
+        let input = match field {
+            AddPapersField::Search => self.found_query.clone(),
+            AddPapersField::Title => self.import_title.clone(),
+            AddPapersField::Link => self.link.url.clone(),
+        };
+        window.on_next_frame(move |window, cx| {
+            input.update(cx, |state, cx| state.focus(window, cx));
+        });
     }
 
     pub(super) fn search_literature(&mut self, query: String, cx: &mut Context<Self>) {
