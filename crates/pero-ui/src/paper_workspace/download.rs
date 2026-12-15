@@ -314,6 +314,33 @@ impl PaperWorkspace {
         }).detach();
     }
 
+    pub(super) fn write_report(&mut self, filename: String, content: String, generation: u64, cx: &mut Context<Self>) {
+        let bytes = content.into_bytes();
+        let directory = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir);
+        let picker = cx.prompt_for_new_path(&directory, Some(&filename));
+        cx.spawn(async move |this, cx| {
+            let selected = picker.await;
+            let Ok(Ok(Some(path))) = selected else { return };
+            let written = cx.background_executor().spawn(async move {
+                let name = path.file_name().and_then(|item| item.to_str()).map(str::to_string).unwrap_or(filename);
+                std::fs::write(&path, bytes).map(|_| name).map_err(|error| error.to_string())
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                if !this.record.as_ref().is_some_and(|record| record.generation == generation) {
+                    return;
+                }
+                let note = match written {
+                    Ok(name) => this.t("paper.record.exported").replace("{name}", &name),
+                    Err(error) => error,
+                };
+                if let Some(record) = this.record.as_mut() {
+                    record.export_note = Some(note);
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
     fn write_record_index(&mut self, id: String, bytes: Vec<u8>, ticket: u64, cx: &mut Context<Self>) {
         let name = format!("research-record-{}.json", id.chars().take(12).collect::<String>());
         let directory = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir);

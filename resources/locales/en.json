@@ -2368,7 +2368,6 @@
   "paper.report.missing": "Missing",
   "paper.report.supported": "Supported",
   "paper.report.limitations": "Limitations",
-  "paper.report.copied": "Copied {name}",
   "paper.report.json": "Export JSON",
   "paper.report.markdown": "Export Markdown",
   "paper.report.unverified": "Unverified",

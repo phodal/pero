@@ -2368,7 +2368,6 @@
   "paper.report.missing": "缺失",
   "paper.report.supported": "有依据",
   "paper.report.limitations": "局限",
-  "paper.report.copied": "已复制 {name}",
   "paper.report.json": "导出 JSON",
   "paper.report.markdown": "导出 Markdown",
   "paper.report.unverified": "未验证",

@@ -924,11 +924,7 @@ impl PaperWorkspace {
             let _ = this.update(cx, |this, cx| {
                 if !this.record.as_ref().is_some_and(|record| record.generation == generation) { return; }
                 match loaded {
-                    Ok(export) => {
-                        let note = this.t("paper.report.copied").replace("{name}", &export.filename);
-                        cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(export.content));
-                        if let Some(record) = this.record.as_mut() { record.export_note = Some(note); }
-                    }
+                    Ok(export) => this.write_report(export.filename, export.content, generation, cx),
                     Err(error) => { if let Some(record) = this.record.as_mut() { record.export_note = Some(error); } }
                 }
                 cx.notify();
