@@ -131,7 +131,7 @@ impl PaperWorkspace {
                 .min_h_0()
                 .min_w_0()
                 .overflow_hidden()
-                .when(beside, |el| el.w(px(360.)).flex_shrink_0().h_full())
+                .when(beside, |el| el.w(px(420.)).min_w(px(280.)).flex_shrink_0().h_full())
                 .when(!beside, |el| el.flex_shrink_0().max_h(px(320.)))
                 .child(self.search_bar(cx))
                 .child(self.hit_list(cx))

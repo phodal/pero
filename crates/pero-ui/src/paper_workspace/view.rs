@@ -543,7 +543,7 @@ impl Render for PaperWorkspace {
             .when_some(self.import_status(cx), |el, status| el.child(status))
             .when(self.shelf_unsaved, |el| { let chrome = Chrome::from_app(cx); el.child(div().px(chrome.geo(SPACE_16)).text_color(chrome.palette.error).child(self.t("paper.shelf.unsaved"))) })
             .when_some(library_error, |el, error| el.child(self.load_error(error, cx))).when_some(self.pin_error.clone(), |el, error| { let chrome = Chrome::from_app(cx); el.child(div().px(chrome.geo(SPACE_16)).whitespace_normal().text_color(chrome.palette.error).child(error)) }).when_some(library_refresh_notice(self.loading, self.library_loaded), |el, key| { let chrome = Chrome::from_app(cx); el.child(div().px(chrome.geo(SPACE_16)).text_color(chrome.palette.text_muted).child(self.t(key))) })
-            .child(self.body(viewport_w >= 760., library_split, cx))
+            .child(self.body(viewport_w >= 760., viewport_w >= 640., library_split, cx))
             .child(self.figure_panel(cx))
     }
 }
@@ -716,9 +716,9 @@ impl PaperWorkspace {
         .into_any_element()
     }
 
-    fn body(&self, beside: bool, library_split: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn body(&self, beside: bool, search_beside: bool, library_split: bool, cx: &mut Context<Self>) -> AnyElement {
         if let Some(reading) = &self.reading {
-            return self.reading_with_hits(reading, beside, cx);
+            return self.reading_with_hits(reading, search_beside, cx);
         }
         if self.record.is_some() && !self.results_keep_list() {
             return self.record_body(cx);
