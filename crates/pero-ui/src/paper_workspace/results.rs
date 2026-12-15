@@ -3,26 +3,74 @@ use gpui::{prelude::*, *};
 use gpui_kit::component::{input::{Input, InputState}, Sizable};
 use pero_theme::{action_button, empty_state, list_row, list_surface, search_field, segmented_option, segmented_track, ActionKind, Chrome, SPACE_12, SPACE_16, SPACE_8};
 
-use super::super::result_index::{paper_results, result_caption, result_day_label, result_groups, result_time, visible_results, ResultKind, ResultRow};
+use super::super::model::WorkspaceTab;
+use super::super::result_index::{paper_results, result_caption, result_day_label, result_groups, result_time, shown_result, visible_results, ResultKind, ResultRow};
 use super::PaperWorkspace;
 
 pub(super) struct ResultDesk {
     pub(super) query: Entity<InputState>,
     kind: Option<ResultKind>,
+    open_kind: Option<ResultKind>,
+    open_id: String,
 }
 
 impl ResultDesk {
     pub(super) fn open(window: &mut Window, cx: &mut Context<PaperWorkspace>) -> Self {
-        Self { query: cx.new(|cx| InputState::new(window, cx)), kind: None }
+        Self { query: cx.new(|cx| InputState::new(window, cx)), kind: None, open_kind: None, open_id: String::new() }
     }
 }
 
 impl PaperWorkspace {
-    pub(super) fn result_browser(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn results_keep_list(&self) -> bool {
+        self.tab == WorkspaceTab::Results && !self.return_results && self.reading.is_none()
+    }
+
+    pub(super) fn sync_result_choice(&mut self, cx: &mut Context<Self>) {
+        if !self.results_keep_list() { return; }
+        let query = self.results.query.read(cx).value().to_string();
+        let rows = visible_results(&self.library.results, &query, self.results.kind);
+        let Some(row) = shown_result(&rows, self.results.open_kind, &self.results.open_id).cloned() else {
+            let dirty = self.results.open_kind.is_some() || !self.results.open_id.is_empty() || self.record.is_some();
+            self.results.open_kind = None;
+            self.results.open_id.clear();
+            self.record = None;
+            if dirty { cx.notify(); }
+            return;
+        };
+        self.choose_result(row.kind, row.open_id, row.title, cx);
+    }
+
+    pub(super) fn choose_result(&mut self, kind: ResultKind, id: String, title: String, cx: &mut Context<Self>) {
+        if self.results.open_kind == Some(kind) && self.results.open_id == id && self.record.is_some() { return; }
+        self.results.open_kind = Some(kind);
+        self.results.open_id = id.clone();
+        match kind {
+            ResultKind::Report => self.open_report(id, title, cx),
+            ResultKind::Study => self.open_study(id, title, cx),
+            ResultKind::Question => {
+                if let Some(question) = self.library.questions.iter().find(|question| question.id == id).cloned() {
+                    self.open_question(question, cx);
+                }
+            }
+        }
+    }
+
+    pub(super) fn retry_result(&mut self, cx: &mut Context<Self>) {
+        let Some(kind) = self.results.open_kind else { return; };
+        let id = self.results.open_id.clone();
+        let title = self.record.as_ref().map(|record| record.title.clone()).unwrap_or_default();
+        self.results.open_kind = None;
+        self.record = None;
+        self.choose_result(kind, id, title, cx);
+    }
+
+    pub(super) fn result_browser(&self, wide: bool, cx: &mut Context<Self>) -> AnyElement {
         let query = self.results.query.read(cx).value().to_string();
         let records = (query.trim().is_empty() && self.results.kind.is_none()).then(|| self.revision_panel(None, cx));
         let rows = visible_results(&self.library.results, &query, self.results.kind);
         let listed = self.result_list(&rows, "paper-result", cx);
+        let detail = (self.record.is_some() && self.results_keep_list()).then(|| self.record_body(cx));
+        let beside = wide && detail.is_some();
         let chrome = Chrome::from_app(cx);
         let filters = [
             (None, "paper.results.all"),
@@ -49,7 +97,25 @@ impl PaperWorkspace {
             .when(self.library.results.is_empty() && self.error.is_none(), |el| el.child(empty_state(self.t("paper.results.empty"), None, chrome)))
             .when(!self.library.results.is_empty() && rows.is_empty(), |el| el.child(empty_state(self.t("paper.results.none"), None, chrome)))
             .when_some(records, |el, panel| el.child(panel))
-            .child(listed)
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_h_0()
+                    .min_w_0()
+                    .when(!beside, |el| el.flex_col())
+                    .child(
+                        div()
+                            .id("paper-result-list")
+                            .min_w_0()
+                            .min_h_0()
+                            .overflow_y_scroll()
+                            .when(beside, |el| el.w(px(280.)).flex_shrink_0())
+                            .when(!beside, |el| el.flex_1())
+                            .child(listed),
+                    )
+                    .when_some(detail, |el, detail| el.child(div().flex_1().min_w_0().min_h_0().child(detail))),
+            )
             .into_any_element()
     }
 
@@ -112,14 +178,22 @@ impl PaperWorkspace {
                 let title = row.title.clone();
                 let caption = result_caption(&row.detail, &self.library.papers, &row.paper_ids);
                 let time = result_time(&row.created_at).map(ToString::to_string);
-                list_row((prefix, start + index), row.title.clone(), Some(caption).filter(|value| !value.is_empty()).map(SharedString::from), time.map(SharedString::from), false, None, chrome)
+                let browse = prefix == "paper-result";
+                let selected = browse && self.results.open_kind == Some(kind) && self.results.open_id == open_id;
+                list_row((prefix, start + index), row.title.clone(), Some(caption).filter(|value| !value.is_empty()).map(SharedString::from), time.map(SharedString::from), selected, None, chrome)
                     .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| match kind {
-                        ResultKind::Report => this.open_report(open_id.clone(), title.clone(), cx),
-                        ResultKind::Study => this.open_study(open_id.clone(), title.clone(), cx),
-                        ResultKind::Question => {
-                            if let Some(question) = this.library.questions.iter().find(|question| question.id == open_id).cloned() {
-                                this.open_question(question, cx);
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if browse {
+                            this.choose_result(kind, open_id.clone(), title.clone(), cx);
+                            return;
+                        }
+                        match kind {
+                            ResultKind::Report => this.open_report(open_id.clone(), title.clone(), cx),
+                            ResultKind::Study => this.open_study(open_id.clone(), title.clone(), cx),
+                            ResultKind::Question => {
+                                if let Some(question) = this.library.questions.iter().find(|question| question.id == open_id).cloned() {
+                                    this.open_question(question, cx);
+                                }
                             }
                         }
                     }))

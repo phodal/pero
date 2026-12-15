@@ -63,6 +63,11 @@ pub(crate) fn paper_results(rows: &[ResultRow], paper_id: &str) -> Vec<ResultRow
     rows.iter().filter(|row| row.paper_ids.iter().any(|id| id == paper_id)).cloned().collect()
 }
 
+/// The open result stays selected while it is still listed. Otherwise the first visible row is selected.
+pub(crate) fn shown_result<'a>(rows: &'a [ResultRow], kind: Option<ResultKind>, open_id: &str) -> Option<&'a ResultRow> {
+    rows.iter().find(|row| Some(row.kind) == kind && row.open_id == open_id).or_else(|| rows.first())
+}
+
 pub(crate) fn visible_results(rows: &[ResultRow], query: &str, kind: Option<ResultKind>) -> Vec<ResultRow> {
     let query: String = query.trim().chars().take(200).collect::<String>().to_lowercase();
     rows.iter().filter(|row| kind.is_none_or(|selected| row.kind == selected) && (query.is_empty() || row.search.contains(&query))).cloned().collect()
@@ -310,6 +315,9 @@ mod tests {
         assert!(result_day("not-a-date").is_none());
         let groups = result_groups(&rows);
         assert_eq!(groups.iter().map(|(day, items)| (*day, items[0].title.as_str())).collect::<Vec<_>>(), vec![(Some("2026-12-04"), "Still running"), (Some("2026-12-02"), "Notes"), (Some("2026-11-01"), "What is missing?")]);
+        assert_eq!(shown_result(&rows, Some(ResultKind::Report), &report).map(|row| row.title.as_str()), Some("Notes"));
+        assert_eq!(shown_result(&rows, Some(ResultKind::Question), &report).map(|row| row.title.as_str()), Some("Still running"));
+        assert!(shown_result(&[], Some(ResultKind::Study), &study).is_none());
         assert_eq!(result_caption(&rows[1].detail, &papers, &rows[1].paper_ids), "Which conditions matter? · Attention");
         assert_eq!(result_caption(&rows[0].detail, &papers, &rows[0].paper_ids), "Attention");
         assert!(result_caption("", &papers, &[]).is_empty());

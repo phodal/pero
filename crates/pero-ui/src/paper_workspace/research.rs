@@ -69,7 +69,7 @@ pub(super) struct ReportCellEdit {
 }
 
 impl PaperWorkspace {
-    pub(super) fn results_body(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn results_body(&self, wide: bool, cx: &mut Context<Self>) -> AnyElement {
         div()
             .id("paper-results")
             .flex()
@@ -77,7 +77,7 @@ impl PaperWorkspace {
             .flex_1()
             .min_h_0()
             .child(self.matrix_body(cx))
-            .child(self.result_browser(cx))
+            .child(self.result_browser(wide, cx))
             .into_any_element()
     }
 
@@ -330,10 +330,9 @@ impl PaperWorkspace {
         let body = if let Some(error) = error {
             feedback("paper-record-error", self.t("paper.load_failed"), error, pero_theme::FeedbackKind::Error, chrome)
                 .child(feedback_actions(
-                    [action_button("paper-record-back", self.t("paper.back"), ActionKind::Primary, chrome, cx)
+                    [action_button("paper-record-back", self.t(if self.results_keep_list() { "paper.retry" } else { "paper.back" }), ActionKind::Primary, chrome, cx)
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.record = None;
-                            cx.notify();
+                            if this.results_keep_list() { this.retry_result(cx); } else { this.record = None; cx.notify(); }
                         }))
                         .into_any_element()],
                     chrome,

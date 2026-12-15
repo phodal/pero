@@ -497,7 +497,7 @@ impl PaperWorkspace {
 
 impl Render for PaperWorkspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.sync_placeholders(window, cx); self.sync_search_query(window, cx); self.sync_link_field(window, cx); self.sync_import_focus(window, cx); self.sync_discover_focus(window, cx);
+        self.sync_placeholders(window, cx); self.sync_search_query(window, cx); self.sync_link_field(window, cx); self.sync_import_focus(window, cx); self.sync_discover_focus(window, cx); self.sync_result_choice(cx);
         self.sync_ask(window, cx);
         self.hold_html_page(cx);
         self.restore_html_scroll(window);
@@ -507,7 +507,7 @@ impl Render for PaperWorkspace {
         self.ensure_abstract(cx);
         self.ensure_notes(cx);
         let wide = f32::from(window.viewport_size().width) >= 1100.;
-        let reading = self.reading.is_some() || self.record.is_some();
+        let reading = self.reading.is_some() || (self.record.is_some() && !self.results_keep_list());
         let library_error = (!reading).then(|| self.error.clone()).flatten();
         let (background, foreground) = {
             let chrome = Chrome::from_app(cx);
@@ -569,7 +569,7 @@ impl PaperWorkspace {
             detail.title.as_str()
         } else if self.bundle.is_some() {
             self.t("paper.bundle.title")
-        } else if let Some(record) = &self.record {
+        } else if let Some(record) = self.record.as_ref().filter(|_| !self.results_keep_list()) {
             if let Some(report) = &record.report {
                 report.title.as_str()
             } else if let Some(study) = &record.study {
@@ -589,7 +589,7 @@ impl PaperWorkspace {
             }
         };
         let back_key = if self.return_compare { "paper.compare.title" } else if self.return_results { "paper.results" } else { "paper.back" };
-        let focused = self.reading.is_some() || self.record.is_some() || self.comparing || self.bundle.is_some();
+        let focused = self.reading.is_some() || (self.record.is_some() && !self.results_keep_list()) || self.comparing || self.bundle.is_some();
         let actions = div().flex().items_center().gap(chrome.geo(SPACE_8)).when(focused, |el| {
             el.child(
                 action_button("paper-back", self.t(back_key), ActionKind::Ghost, chrome, cx)
@@ -688,7 +688,7 @@ impl PaperWorkspace {
         if let Some(reading) = &self.reading {
             return self.reading_with_hits(reading, beside, cx);
         }
-        if self.record.is_some() {
+        if self.record.is_some() && !self.results_keep_list() {
             return self.record_body(cx);
         }
         if self.loading && self.library.papers.is_empty() && self.error.is_none() {
@@ -703,7 +703,7 @@ impl PaperWorkspace {
         match self.tab {
             WorkspaceTab::Library => self.library_body(wide, cx),
             WorkspaceTab::Discover => self.discover_body(cx),
-            WorkspaceTab::Results => self.results_body(cx),
+            WorkspaceTab::Results => self.results_body(beside, cx),
             WorkspaceTab::Programs => self.programs_body(beside, cx),
         }
     }
