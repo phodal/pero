@@ -83,8 +83,21 @@ impl PaperWorkspace {
             .px(chrome.geo(SPACE_16))
             .pb(chrome.geo(SPACE_8))
             .when(!self.import_open, |el| {
-                el.child(div().pt(chrome.geo(SPACE_8)).text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.discover")))
-                    .child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(self.t("paper.literature.subtitle")))
+                el.child(
+                    div()
+                        .pt(chrome.geo(SPACE_8))
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap(chrome.geo(SPACE_8))
+                        .child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.discover")))
+                        .child(
+                            action_button("paper-literature-add-link", self.t("paper.literature.add_by_link"), ActionKind::Ghost, chrome, cx)
+                                .icon(Icon::default().path(pero_chat_ui::assets::UiIcon::ExternalLink.path()))
+                                .on_click(cx.listener(|this, _, _, cx| this.enter_link_import(cx))),
+                        ),
+                )
+                .child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(self.t("paper.literature.subtitle")))
             })
             .child(
                 div()
