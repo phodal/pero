@@ -1,6 +1,9 @@
 //! Draggable library and search column widths, matching web Split defaults.
 use super::PaperWorkspace;
 use gpui::{canvas, prelude::*, *};
+use pero_contracts::workbench::PaperWorkspaceLayout;
+
+pub(crate) struct PaperSplitPersist(pub PaperWorkspaceLayout);
 
 pub(super) const LIBRARY_SPLIT_COLLAPSE: f32 = 940.;
 pub(super) const LIBRARY_INSPECTOR_DEFAULT: f32 = 400.;
@@ -42,12 +45,28 @@ pub(super) struct PaperSplitLayout {
 
 impl Default for PaperSplitLayout {
     fn default() -> Self {
+        Self::from_workbench(&PaperWorkspaceLayout::default())
+    }
+}
+
+impl PaperSplitLayout {
+    pub(super) fn from_workbench(layout: &PaperWorkspaceLayout) -> Self {
+        let layout = layout.normalized();
         Self {
-            library_inspector: LIBRARY_INSPECTOR_DEFAULT,
-            search_preview: SEARCH_PREVIEW_DEFAULT,
-            research_records: RESEARCH_RECORDS_DEFAULT,
+            library_inspector: f32::from(layout.library_inspector),
+            search_preview: f32::from(layout.search_preview),
+            research_records: f32::from(layout.research_records),
             drag: None,
         }
+    }
+
+    fn to_workbench_layout(self) -> PaperWorkspaceLayout {
+        PaperWorkspaceLayout {
+            library_inspector: self.library_inspector.round() as u16,
+            search_preview: self.search_preview.round() as u16,
+            research_records: self.research_records.round() as u16,
+        }
+        .normalized()
     }
 }
 
@@ -106,6 +125,7 @@ impl PaperWorkspace {
                         PaperResizeSplit::SearchPreview => this.split.search_preview = default,
                         PaperResizeSplit::ResearchRecords => this.split.research_records = default,
                     }
+                    this.persist_split(cx);
                     cx.notify();
                     return;
                 }
@@ -171,8 +191,44 @@ impl PaperWorkspace {
         }
         if released {
             self.split.drag = None;
+            self.persist_split(cx);
         }
         cx.notify();
+    }
+
+    pub(super) fn sync_split_viewport(&mut self, viewport_w: f32, cx: &mut Context<Self>) {
+        if self.split.drag.is_some() {
+            return;
+        }
+        let records_beside = self.records_split_beside(viewport_w);
+        let search_beside = self.search_split_beside(viewport_w);
+        let records = if records_beside {
+            self.split.research_records + GRIP_PX
+        } else {
+            0.
+        };
+        let search = if search_beside {
+            self.split.search_preview + GRIP_PX
+        } else {
+            0.
+        };
+        let library = clamp_library_inspector(self.split.library_inspector, viewport_w);
+        let search_preview = clamp_search_preview(self.split.search_preview, viewport_w, records);
+        let research_records = clamp_research_records(self.split.research_records, viewport_w, search);
+        if library == self.split.library_inspector
+            && search_preview == self.split.search_preview
+            && research_records == self.split.research_records
+        {
+            return;
+        }
+        self.split.library_inspector = library;
+        self.split.search_preview = search_preview;
+        self.split.research_records = research_records;
+        cx.notify();
+    }
+
+    fn persist_split(&self, cx: &mut Context<Self>) {
+        cx.emit(PaperSplitPersist(self.split.to_workbench_layout()));
     }
 
     fn search_split_beside(&self, viewport_w: f32) -> bool {

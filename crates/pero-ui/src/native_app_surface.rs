@@ -81,12 +81,19 @@ impl NativeAppPage {
         }
     }
 
-    pub(crate) fn new(name: String, entry: String, frame_origins: Vec<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn new(
+        name: String,
+        entry: String,
+        frame_origins: Vec<String>,
+        paper_layout: Option<pero_contracts::workbench::PaperWorkspaceLayout>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let use_native_paper = name == "paper-agent";
         #[cfg(all(feature = "native-probe", target_os = "macos"))]
         let use_native_paper = use_native_paper && !crate::native_app_probe::uses_paper_webkit_fixture();
         if use_native_paper {
-            return Self::paper_workspace(window, cx);
+            return Self::paper_workspace(paper_layout.unwrap_or_default(), window, cx);
         }
         let (sender, receiver) = async_channel::unbounded();
         let loads = sender.clone();
@@ -229,8 +236,12 @@ impl NativeAppPage {
         }
     }
 
-    fn paper_workspace(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let paper = cx.new(|cx| crate::paper_workspace::PaperWorkspace::open(window, cx));
+    fn paper_workspace(
+        layout: pero_contracts::workbench::PaperWorkspaceLayout,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let paper = cx.new(|cx| crate::paper_workspace::PaperWorkspace::open(window, cx, &layout));
         let paper_chat = cx.subscribe(&paper, |_, _, event: &crate::paper_workspace::CompareDraft, cx| {
             let mut options = json!({"message": event.message, "mode": "replace"});
             if let Some(selection) = &event.selection {
@@ -458,6 +469,7 @@ pub(crate) struct RetainedApp {
     pub view: Entity<NativeAppPage>,
     _subscription: Subscription,
     _observation: Subscription,
+    _paper_split: Option<Subscription>,
 }
 impl Workbench {
     pub(crate) fn paste_app_text(&self, cx: &App) -> bool {
@@ -596,11 +608,22 @@ impl Workbench {
         {
             return;
         }
+        let paper_agent = open.name == "paper-agent";
         let key = (open.name, open.panel);
         if self.native_app_pages.contains_key(&key) {
             return;
         }
-        let view = cx.new(|cx| NativeAppPage::new(key.0.clone(), open.entry, open.frame_origins, window, cx));
+        let paper_layout = paper_agent.then(|| self.preferences.paper_workspace);
+        let view = cx.new(|cx| {
+            NativeAppPage::new(
+                key.0.clone(),
+                open.entry,
+                open.frame_origins,
+                paper_layout,
+                window,
+                cx,
+            )
+        });
         let menu=self.preferences.shortcuts.menu(crate::shortcuts::platform(cx));
         view.update(cx,|view,cx|view.set_shortcuts(menu,cx));
         // The parent owns the failure view, including a WebView's loading timeout.
@@ -769,12 +792,20 @@ impl Workbench {
                 }
             }
         });
+        let paper_split = view.read(cx).paper_entity().map(|paper| {
+            cx.subscribe(&paper, |this, _, event: &crate::paper_workspace::PaperSplitPersist, cx| {
+                let mut preferences = this.preferences.clone();
+                preferences.paper_workspace = event.0;
+                this.save_preferences(preferences, cx);
+            })
+        });
         self.native_app_pages.insert(
             key,
             RetainedApp {
                 view,
                 _subscription: subscription,
                 _observation: observation,
+                _paper_split: paper_split,
             },
         );
         cx.notify();
