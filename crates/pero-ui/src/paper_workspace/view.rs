@@ -516,7 +516,8 @@ impl Render for PaperWorkspace {
         self.ensure_page_image(cx);
         self.ensure_abstract(cx);
         self.ensure_notes(cx);
-        let wide = f32::from(window.viewport_size().width) >= 1100.;
+        let viewport_w = f32::from(window.viewport_size().width);
+        let library_split = viewport_w >= 940.;
         let reading = self.reading.is_some() || (self.record.is_some() && !self.results_keep_list());
         let library_error = (!reading).then(|| self.error.clone()).flatten();
         let (background, foreground) = {
@@ -542,7 +543,8 @@ impl Render for PaperWorkspace {
             .when_some(self.import_status(cx), |el, status| el.child(status))
             .when(self.shelf_unsaved, |el| { let chrome = Chrome::from_app(cx); el.child(div().px(chrome.geo(SPACE_16)).text_color(chrome.palette.error).child(self.t("paper.shelf.unsaved"))) })
             .when_some(library_error, |el, error| el.child(self.load_error(error, cx))).when_some(self.pin_error.clone(), |el, error| { let chrome = Chrome::from_app(cx); el.child(div().px(chrome.geo(SPACE_16)).whitespace_normal().text_color(chrome.palette.error).child(error)) }).when_some(library_refresh_notice(self.loading, self.library_loaded), |el, key| { let chrome = Chrome::from_app(cx); el.child(div().px(chrome.geo(SPACE_16)).text_color(chrome.palette.text_muted).child(self.t(key))) })
-            .child(self.body(wide, f32::from(window.viewport_size().width) >= 760., cx)).child(self.figure_panel(cx))
+            .child(self.body(viewport_w >= 760., library_split, cx))
+            .child(self.figure_panel(cx))
     }
 }
 impl PaperWorkspace {
@@ -714,7 +716,7 @@ impl PaperWorkspace {
         .into_any_element()
     }
 
-    fn body(&self, wide: bool, beside: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn body(&self, beside: bool, library_split: bool, cx: &mut Context<Self>) -> AnyElement {
         if let Some(reading) = &self.reading {
             return self.reading_with_hits(reading, beside, cx);
         }
@@ -725,7 +727,7 @@ impl PaperWorkspace {
             return self.library_skeleton(cx);
         }
         let content = match self.tab {
-            WorkspaceTab::Library => self.library_body(wide, cx),
+            WorkspaceTab::Library => self.library_body(library_split, cx),
             WorkspaceTab::Discover => self.discover_body(cx),
             WorkspaceTab::Results => self.results_body(beside, cx),
             WorkspaceTab::Programs => self.programs_body(beside, cx),
@@ -743,7 +745,7 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
-    fn library_body(&self, wide: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn library_body(&self, library_split: bool, cx: &mut Context<Self>) -> AnyElement {
         if let Some(screen) = self.library_screen(cx) { return screen; }
         if super::model::library_unavailable(self.library_loaded, self.error.is_some()) { return div().into_any_element(); }
         let rows = paper_rows(&self.library.papers, &self.shelf, self.filter, self.sort);
@@ -756,7 +758,7 @@ impl PaperWorkspace {
             .min_h_0()
             .min_w_0()
             .child(self.search_bar(cx))
-            .child(if show_hits { self.hit_list(cx) } else if hide_papers { self.search_wait(cx) } else { self.saved_library(&rows, selected.map(|row| row.paper.id.as_str()), wide, cx) })
+            .child(if show_hits { self.hit_list(cx) } else if hide_papers { self.search_wait(cx) } else { self.saved_library(&rows, selected.map(|row| row.paper.id.as_str()), library_split, cx) })
             .when(!hide_papers && !show_hits && !self.library.favorites.is_empty(), |el| el.child(self.library_favorites(cx)))
             .into_any_element()
     }
@@ -812,13 +814,19 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
-    fn inspector(&self, paper: &PaperRecord, status: ShelfStatus, wide: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn inspector(&self, paper: &PaperRecord, status: ShelfStatus, library_split: bool, cx: &mut Context<Self>) -> AnyElement {
         let header = self.inspector_header(paper, status, cx);
         let sections = self.inspector_sections(paper, cx);
         let tabs = self.inspector_tabs(cx);
         let chrome = Chrome::from_app(cx);
         inspector_page("paper-inspector", chrome)
-            .when(wide, |el| el.w(px(360.)).flex_shrink_0().border_l_1().border_color(chrome.palette.border))
+            .when(library_split, |el| {
+                el.w(px(400.))
+                    .min_w(px(320.))
+                    .flex_shrink_0()
+                    .border_l_1()
+                    .border_color(chrome.palette.border)
+            })
             .child(header)
             .child(tabs)
             .child(sections)

@@ -71,7 +71,7 @@ impl PaperWorkspace {
         if restore_compare { self.comparing = true; cx.notify(); }
     }
 
-    pub(super) fn saved_library(&self, rows: &[PaperRow], selected: Option<&str>, wide: bool, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn saved_library(&self, rows: &[PaperRow], selected: Option<&str>, library_split: bool, cx: &mut Context<Self>) -> AnyElement {
         let chosen = rows.iter().find(|row| Some(row.paper.id.as_str()) == selected);
         div()
             .flex()
@@ -85,9 +85,9 @@ impl PaperWorkspace {
                     .flex_1()
                     .min_h_0()
                     .min_w_0()
-                    .when(!wide, |el| el.flex_col())
+                    .when(!library_split, |el| el.flex_col())
                     .child(self.paper_list(rows, selected, cx))
-                    .children(chosen.filter(|_| wide || self.preview.is_some()).map(|row| self.inspector(row.paper, row.status, wide, cx))),
+                    .children(chosen.filter(|_| library_split || self.preview.is_some()).map(|row| self.inspector(row.paper, row.status, library_split, cx))),
             )
             .into_any_element()
     }
