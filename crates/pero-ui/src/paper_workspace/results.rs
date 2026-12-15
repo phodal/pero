@@ -1,7 +1,7 @@
 //! Search and status for saved research results.
 use gpui::{prelude::*, *};
 use gpui_kit::component::{input::{Input, InputState}, Sizable};
-use pero_theme::{action_button, empty_state, list_row, list_surface, search_field, segmented_option, segmented_track, ActionKind, Chrome, SPACE_12, SPACE_16, SPACE_8};
+use pero_theme::{action_button, empty_state, list_row, list_surface, search_field, segmented_option, segmented_track, ActionKind, Chrome, SPACE_12, SPACE_16, SPACE_8, TYPE_HEADING};
 
 use super::super::model::WorkspaceTab;
 use super::super::result_index::{paper_results, result_caption, result_day_label, result_groups, result_time, shown_result, visible_results, ResultKind, ResultRow};
@@ -182,18 +182,39 @@ impl PaperWorkspace {
             .flex_col()
             .min_h_0()
             .min_w_0()
-            .overflow_y_scroll()
+            .overflow_hidden()
             .bg(chrome.palette.surface)
-            .px(chrome.geo(SPACE_12))
-            .py(chrome.geo(SPACE_16))
-            .gap(chrome.geo(SPACE_8))
             .when(wide, |el| el.w(px(384.)).flex_shrink_0().h_full().border_l_1().border_color(chrome.palette.border))
             .when(!wide, |el| el.max_h(px(360.)).flex_shrink_0().border_t_1().border_color(chrome.palette.border))
-            .child(action_button("paper-records-close", self.t("paper.record.close"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| { this.records_open = false; cx.notify(); })))
-            .child(records)
-            .child(history)
-            .when_some(detail, |el, detail| el.child(detail))
-            .when_some(matrix, |el, matrix| el.child(matrix))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .flex_shrink_0()
+                    .px(chrome.geo(SPACE_12))
+                    .py(chrome.geo(SPACE_8))
+                    .border_b_1()
+                    .border_color(chrome.palette.border)
+                    .child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.notes.record").to_string()))
+                    .child(action_button("paper-records-close", self.t("paper.record.close"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| { this.records_open = false; cx.notify(); }))),
+            )
+            .child(
+                div()
+                    .id("paper-research-records-body")
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .px(chrome.geo(SPACE_12))
+                    .py(chrome.geo(SPACE_16))
+                    .gap(chrome.geo(SPACE_8))
+                    .child(records)
+                    .child(history)
+                    .when_some(detail, |el, detail| el.child(detail))
+                    .when_some(matrix, |el, matrix| el.child(matrix)),
+            )
             .into_any_element()
     }
 
