@@ -839,7 +839,6 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
         let tex_id = if previewing { pdf.id.as_str() } else { "" };
         let can_discuss_page = page_context_request(&paper_id, &document_id, &pdf.file_digest, current, &text, tex_id).is_some();
         let page_text = (self.page_image.text_open && !previewing && !text.trim().is_empty()).then(|| self.page_text_block(&text, can_discuss_page, cx));
-        let annotations = (self.page_image.notes_open && !previewing).then(|| self.pdf_annotations(pdf, current, cx));
         let paper = (!previewing).then(|| self.reading.as_ref().and_then(|reading| reading.record.clone())).flatten();
         let download = paper.as_ref().and_then(|paper| self.reader_download(paper, cx));
         let action_note = self.highlight_note.clone().map(|note| self.pdf_action_notice(note, cx));
@@ -913,7 +912,6 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
             } else {
                 div().into_any_element()
             })
-            .when_some(annotations, |el, notes| el.child(notes))
             .into_any_element()
     }
 }

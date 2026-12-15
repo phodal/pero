@@ -50,6 +50,11 @@ pub(crate) fn pins_reader_tools(view: ReadingView, page_count: usize) -> bool {
     matches!(view, ReadingView::Pdf | ReadingView::Tex) && page_count > 0
 }
 
+/// Saved PDF notes sit beside the page. Text, TeX, and a closed list do not.
+pub(crate) fn notes_beside_page(open: bool, view: ReadingView) -> bool {
+    open && view == ReadingView::Pdf
+}
+
 pub(crate) fn pdf_view_ready(pdf_url: bool, cached: bool, pages: bool) -> bool {
     pdf_url || cached || pages
 }

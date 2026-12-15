@@ -44,6 +44,11 @@ fn saved_pdf_keeps_page_text_in_order() {
     assert!(pdf_view_ready(false, true, false));
     assert!(pdf_view_ready(false, false, true));
     assert!(!pdf_view_ready(false, false, false));
+    assert!(notes_beside_page(true, ReadingView::Pdf));
+    assert!(!notes_beside_page(false, ReadingView::Pdf));
+    assert!(!notes_beside_page(true, ReadingView::Text));
+    assert!(!notes_beside_page(true, ReadingView::Tex));
+    assert!(!notes_beside_page(true, ReadingView::Source));
     assert!(pins_reader_tools(ReadingView::Pdf, 2));
     assert!(pins_reader_tools(ReadingView::Tex, 1));
     assert!(!pins_reader_tools(ReadingView::Pdf, 0));

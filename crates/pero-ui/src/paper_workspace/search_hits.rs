@@ -123,7 +123,7 @@ impl PaperWorkspace {
     }
 
     pub(super) fn reading_with_hits(&self, reading: &super::OpenPaper, beside: bool, cx: &mut Context<Self>) -> AnyElement {
-        let reader = self.reading_body(reading, cx);
+        let reader = self.reading_body(reading, beside, cx);
         let records = self.records_open.then(|| self.reading_records(reading.id.as_str(), beside, cx));
         let hits = (self.hit_preview && self.hits.is_some()).then(|| {
             div()

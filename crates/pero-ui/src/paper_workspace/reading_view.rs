@@ -1,8 +1,8 @@
 //! The reader chooses saved text, the PDF, a TeX preview, or the official page.
 use gpui_kit::{component::Disableable, prelude::*, *};
-use pero_theme::{action_button, feedback, feedback_actions, ActionKind, Chrome, FeedbackKind, SPACE_8, SPACE_12, segmented_option, segmented_track};
+use pero_theme::{action_button, feedback, feedback_actions, ActionKind, Chrome, FeedbackKind, SPACE_8, SPACE_12, TYPE_HEADING, segmented_option, segmented_track};
 
-use super::super::model::{open_link, pdf_view_ready, shown_reading, PaperLink, PaperRecord, ReadingView};
+use super::super::model::{notes_beside_page, open_link, pdf_view_ready, shown_reading, PaperLink, PaperRecord, ReadingView};
 use super::PaperWorkspace;
 
 fn locks_text(reading: &super::OpenPaper) -> bool {
@@ -45,27 +45,74 @@ impl PaperWorkspace {
         div().flex().flex_col().gap(chrome.geo(SPACE_12)).when_some(lookup_row, |el, row| el.child(row)).when_some(body, |el, body| el.child(body)).into_any_element()
     }
 
-    pub(super) fn reader_bar(&self, reading: &super::OpenPaper, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn reading_header(&self, reading: &super::OpenPaper, cx: &mut Context<Self>) -> AnyElement {
         let modes = (!locks_text(reading)).then(|| self.reading_modes(cx));
         let pager = self.pinned_reader_tools(reading, cx);
-        if modes.is_none() && pager.is_none() {
+        let ask = self.ask_control(cx);
+        let chrome = Chrome::from_app(cx);
+        let title = reading.record.as_ref().map(|paper| paper.title.clone()).unwrap_or_else(|| self.t("paper.loading").to_string());
+        let back_key = if self.return_compare { "paper.compare.title" } else if self.return_results { "paper.results" } else { "paper.back" };
+        div()
+            .id("paper-header")
+            .w_full()
+            .flex_shrink_0()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(chrome.geo(SPACE_8))
+            .px(chrome.geo(SPACE_12))
+            .py(chrome.geo(SPACE_8))
+            .bg(chrome.palette.bg)
+            .border_b_1()
+            .border_color(chrome.palette.border)
+            .child(
+                action_button("paper-back", self.t(back_key), ActionKind::Ghost, chrome, cx)
+                    .on_click(cx.listener(|this, _, _, cx| this.close_focus(cx))),
+            )
+            .child(div().min_w(px(120.)).flex_1().text_ellipsis().text_size(chrome.text(TYPE_HEADING)).child(title))
+            .when_some(modes, |el, modes| el.child(modes))
+            .when_some(pager, |el, pager| el.child(pager))
+            .child(
+                action_button("paper-reader-research", self.t("paper.programs"), ActionKind::Ghost, chrome, cx)
+                    .on_click(cx.listener(|this, _, _, cx| this.research_from_reading(cx))),
+            )
+            .child(
+                action_button("paper-reader-records", self.t("paper.notes.record"), if self.records_open { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.records_open = !this.records_open;
+                        if this.records_open && !this.revisions.loaded {
+                            this.load_revisions(cx);
+                        }
+                        cx.notify();
+                    })),
+            )
+            .child(ask)
+            .into_any_element()
+    }
+
+    pub(super) fn reading_note_column(&self, reading: &super::OpenPaper, beside: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !self.page_image.notes_open {
             return None;
         }
+        let pages = reading.pdf.as_ref().is_some_and(|pdf| !pdf.pages.is_empty());
+        let view = shown_reading(reading.view, reading.tex_preview, pages, locks_text(reading));
+        if !notes_beside_page(true, view) {
+            return None;
+        }
+        let pdf = reading.pdf.as_ref()?;
+        let notes = self.pdf_annotations(pdf, reading.pdf_page, cx);
         let chrome = Chrome::from_app(cx);
         Some(
             div()
-                .flex()
-                .flex_wrap()
-                .items_center()
+                .id("paper-pdf-notes")
                 .flex_shrink_0()
-                .gap(chrome.geo(SPACE_12))
-                .px(chrome.geo(SPACE_12))
-                .py(chrome.geo(SPACE_8))
+                .min_h_0()
+                .overflow_y_scroll()
                 .bg(chrome.palette.surface)
-                .border_b_1()
-                .border_color(chrome.palette.border)
-                .when_some(modes, |el, modes| el.child(modes))
-                .when_some(pager, |el, pager| el.child(pager))
+                .p(chrome.geo(SPACE_12))
+                .when(beside, |el| el.w(px(320.)).h_full().border_l_1().border_color(chrome.palette.border))
+                .when(!beside, |el| el.max_h(px(360.)).border_t_1().border_color(chrome.palette.border))
+                .child(notes)
                 .into_any_element(),
         )
     }

@@ -562,7 +562,9 @@ impl PaperWorkspace {
     }
 
     fn header(&self, cx: &mut Context<Self>) -> AnyElement {
-        let ask = self.reading.as_ref().filter(|reading| reading.record.is_some()).map(|_| self.ask_control(cx));
+        if let Some(reading) = self.reading.as_ref().filter(|reading| reading.record.is_some()) {
+            return self.reading_header(reading, cx);
+        }
         let chrome = Chrome::from_app(cx);
         let title = if self.comparing {
             self.t("paper.compare.title")
@@ -606,7 +608,6 @@ impl PaperWorkspace {
                         .on_click(cx.listener(|this, _, _, cx| this.research_from_reading(cx))),
                 )
                 .child(action_button("paper-reader-records", self.t("paper.notes.record"), if self.records_open { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx).disabled(loading).on_click(cx.listener(|this, _, _, cx| { this.records_open = !this.records_open; if this.records_open && !this.revisions.loaded { this.load_revisions(cx); } cx.notify(); })))
-                .when_some(ask, |el, ask| el.child(ask))
             })
         }).child(
             action_button(
@@ -887,7 +888,7 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
-    fn reading_body(&self, reading: &OpenPaper, cx: &mut Context<Self>) -> AnyElement {
+    fn reading_body(&self, reading: &OpenPaper, beside: bool, cx: &mut Context<Self>) -> AnyElement {
         let body = if let Some(error) = &reading.error {
             let chrome = Chrome::from_app(cx);
             feedback("paper-read-error", self.t("paper.load_failed"), error.clone(), pero_theme::FeedbackKind::Error, chrome)
@@ -907,7 +908,7 @@ impl PaperWorkspace {
             let chrome = Chrome::from_app(cx);
             div().text_color(chrome.palette.text_muted).child(self.t("paper.loading")).into_any_element()
         };
-        let tools = reading.record.as_ref().and_then(|_| self.reader_bar(reading, cx));
+        let notes = reading.record.as_ref().and_then(|_| self.reading_note_column(reading, beside, cx));
         let chrome = Chrome::from_app(cx);
         div()
             .flex()
@@ -917,26 +918,36 @@ impl PaperWorkspace {
             .overflow_hidden()
             .bg(chrome.palette.surface)
             .on_key_down(cx.listener(Self::reading_key))
-            .when_some(tools, |el, tools| el.child(tools))
             .child(
                 div()
-                    .id("paper-reading")
+                    .flex()
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.html.scroll)
-                    .on_scroll(cx.listener(|this, _, _, _| this.note_html_scroll()))
-                    .flex()
-                    .justify_center()
+                    .min_w_0()
+                    .when(beside, |el| el.flex_row())
+                    .when(!beside, |el| el.flex_col())
                     .child(
                         div()
-                            .w_full()
-                            .max_w(chrome.geo(READER_MAX_WIDTH))
-                            .px(chrome.geo(SPACE_24))
-                            .py(chrome.geo(SPACE_16))
-                            .text_size(chrome.text(TYPE_BODY))
-                            .child(body),
-                    ),
+                            .id("paper-reading")
+                            .flex_1()
+                            .min_h_0()
+                            .min_w_0()
+                            .overflow_y_scroll()
+                            .track_scroll(&self.html.scroll)
+                            .on_scroll(cx.listener(|this, _, _, _| this.note_html_scroll()))
+                            .flex()
+                            .justify_center()
+                            .child(
+                                div()
+                                    .w_full()
+                                    .max_w(chrome.geo(READER_MAX_WIDTH))
+                                    .px(chrome.geo(SPACE_24))
+                                    .py(chrome.geo(SPACE_16))
+                                    .text_size(chrome.text(TYPE_BODY))
+                                    .child(body),
+                            ),
+                    )
+                    .when_some(notes, |el, notes| el.child(notes)),
             )
             .into_any_element()
     }
