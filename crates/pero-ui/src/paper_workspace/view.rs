@@ -522,7 +522,7 @@ impl Render for PaperWorkspace {
         let library_error = (!reading).then(|| self.error.clone()).flatten();
         let (background, foreground) = {
             let chrome = Chrome::from_app(cx);
-            (chrome.palette.bg, chrome.palette.text)
+            (chrome.palette.accent_soft, chrome.palette.text)
         };
         #[cfg(feature = "native-probe")] let bounds_probe = { self.probe_bounds.clear(); Some(self.probe_bounds.probe("workspace".into())) };
         #[cfg(not(feature = "native-probe"))] let bounds_probe = None::<gpui::AnyElement>;

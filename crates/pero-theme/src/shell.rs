@@ -23,7 +23,7 @@ pub fn window_bar(
         .flex_shrink_0()
         .flex()
         .items_center()
-        .bg(chrome.palette.surface_muted)
+        .bg(chrome.palette.accent_soft)
         .child(leading)
         .child(
             div()
@@ -47,7 +47,7 @@ pub fn sidebar_surface(id: impl Into<ElementId>, width: f32, chrome: Chrome) -> 
         .relative()
         .flex()
         .flex_col()
-        .bg(chrome.palette.surface_muted)
+        .bg(chrome.palette.accent_soft)
         .text_color(chrome.palette.text)
         .p(chrome.geo(SIDEBAR_PADDING))
         .gap(chrome.geo(SPACE_4))
