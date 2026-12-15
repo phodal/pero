@@ -53,6 +53,11 @@ pub(crate) struct ShortcutSearch {
     pub paper_count: usize,
 }
 
+/// Opening Discover puts the cursor in its search field. Staying there does not steal focus again.
+pub(crate) fn focus_discover_search(previous: WorkspaceTab, next: WorkspaceTab) -> bool {
+    next == WorkspaceTab::Discover && previous != next
+}
+
 pub(crate) fn shortcut_search(desk: ShortcutSearch) -> Option<SearchTarget> {
     if desk.saved_record {
         return None;
@@ -231,6 +236,14 @@ mod tests {
             program_draft: false,
             paper_count: 0,
         }
+    }
+
+    #[test]
+    fn discover_search_takes_focus_when_that_screen_opens() {
+        assert!(focus_discover_search(WorkspaceTab::Library, WorkspaceTab::Discover));
+        assert!(focus_discover_search(WorkspaceTab::Results, WorkspaceTab::Discover));
+        assert!(!focus_discover_search(WorkspaceTab::Discover, WorkspaceTab::Discover));
+        assert!(!focus_discover_search(WorkspaceTab::Library, WorkspaceTab::Results));
     }
 
     #[test]

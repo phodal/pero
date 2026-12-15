@@ -1,5 +1,5 @@
 //! Add a paper: public search, a local PDF, or a saved text snapshot.
-use super::super::model::{accept_pdf, import_request, literature_first_search, literature_request, opened_add_papers_field, parse_literature, parse_paper, pdf_import_path, thumbnail_ids, AddPapersField, AddPapersForm, PDF_IMPORT_LIMIT};
+use super::super::model::{accept_pdf, focus_discover_search, import_request, literature_first_search, literature_request, opened_add_papers_field, parse_literature, parse_paper, pdf_import_path, thumbnail_ids, AddPapersField, AddPapersForm, PDF_IMPORT_LIMIT, WorkspaceTab};
 use super::PaperWorkspace;
 use gpui_kit::{component::{input::{Input, Textarea}, *}, prelude::*, PathPromptOptions, *};
 use pero_theme::{
@@ -114,6 +114,26 @@ impl PaperWorkspace {
             AddPapersField::Title => self.import_title.clone(),
             AddPapersField::Link => self.link.url.clone(),
         };
+        window.on_next_frame(move |window, cx| {
+            input.update(cx, |state, cx| state.focus(window, cx));
+        });
+    }
+
+    pub(super) fn note_discover_focus(&mut self) {
+        if focus_discover_search(self.tab, WorkspaceTab::Discover) {
+            self.discover_focus_pending = true;
+        }
+    }
+
+    pub(super) fn sync_discover_focus(&mut self, window: &mut Window, _cx: &mut Context<Self>) {
+        if !self.discover_focus_pending {
+            return;
+        }
+        self.discover_focus_pending = false;
+        if self.tab != WorkspaceTab::Discover || self.import_open || self.reading.is_some() || self.record.is_some() {
+            return;
+        }
+        let input = self.found_query.clone();
         window.on_next_frame(move |window, cx| {
             input.update(cx, |state, cx| state.focus(window, cx));
         });

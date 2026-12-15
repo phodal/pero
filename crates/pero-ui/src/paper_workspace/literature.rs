@@ -604,14 +604,14 @@ impl PaperWorkspace {
                     Ok(DiscoverResult::Batch(batch)) => {
                         this.discovery = Some(OpenDiscovery::Batch(batch));
                         this.literature = None;
-                        this.tab = WorkspaceTab::Discover;
+                        this.note_discover_focus(); this.tab = WorkspaceTab::Discover;
                         this.literature_error = None;
                         this.refresh(cx);
                     }
                     Ok(DiscoverResult::Choose(candidates)) => {
                         this.discovery = Some(OpenDiscovery::Choose(DiscoveryChoice { seed_id, relation, candidates }));
                         this.literature = None;
-                        this.tab = WorkspaceTab::Discover;
+                        this.note_discover_focus(); this.tab = WorkspaceTab::Discover;
                         this.literature_error = None;
                     }
                     Err(error) => this.literature_error = Some(error),

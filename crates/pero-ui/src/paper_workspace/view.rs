@@ -130,7 +130,7 @@ pub(crate) struct PaperWorkspace { #[cfg(feature = "native-probe")] probe_bounds
     search_detail: Option<String>,
     searching: bool,
     search_generation: u64,
-    import_open: bool, search_query_pending: bool, import_focus_pending: bool,
+    import_open: bool, search_query_pending: bool, import_focus_pending: bool, discover_focus_pending: bool,
     importing: bool,
     fetching_full: bool,
     import_error: Option<String>,
@@ -258,7 +258,7 @@ impl PaperWorkspace {
             search_detail: None,
             searching: false,
             search_generation: 0,
-            import_open: false, search_query_pending: false, import_focus_pending: false,
+            import_open: false, search_query_pending: false, import_focus_pending: false, discover_focus_pending: false,
             importing: false,
             fetching_full: false,
             import_error: None,
@@ -446,7 +446,7 @@ impl PaperWorkspace {
     }
 
     fn select_tab(&mut self, tab: WorkspaceTab, cx: &mut Context<Self>) {
-        self.tab = tab;
+        if tab == WorkspaceTab::Discover { self.note_discover_focus(); } self.tab = tab;
         self.reading = None; self.records_open = false; self.queued_ask = false; self.return_results = false; self.return_compare = false; self.hit_preview = false; self.touch_object();
         self.record = None;
         self.comparing = false;
@@ -497,7 +497,7 @@ impl PaperWorkspace {
 
 impl Render for PaperWorkspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.sync_placeholders(window, cx); self.sync_search_query(window, cx); self.sync_link_field(window, cx); self.sync_import_focus(window, cx);
+        self.sync_placeholders(window, cx); self.sync_search_query(window, cx); self.sync_link_field(window, cx); self.sync_import_focus(window, cx); self.sync_discover_focus(window, cx);
         self.sync_ask(window, cx);
         self.hold_html_page(cx);
         self.restore_html_scroll(window);
