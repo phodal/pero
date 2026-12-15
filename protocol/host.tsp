@@ -221,6 +221,12 @@ model SetLocaleRequest {
 
 model ProjectBinding { @minLength(1) @maxLength(4096) workspace: string; @maxLength(128) project_id: string; ...Closed }
 union ArtifactView { "icons", "list", "gallery" }
+model PaperWorkspaceLayout {
+  @minValue(320) @maxValue(1200) library_inspector?: uint16 = 400;
+  @minValue(280) @maxValue(1200) search_preview?: uint16 = 420;
+  @minValue(300) @maxValue(1200) research_records?: uint16 = 384;
+  ...Closed;
+}
 model LayoutPreferences {
   @minValue(320) @maxValue(640) chat_width?: uint16 = 420;
   chat_open?: boolean = false;
@@ -244,7 +250,7 @@ model ResearchProject { @minLength(1) @maxLength(128) id: string; @minLength(1) 
 model RemovedWorkspaceProjectSource { kind: "workspace"; @minLength(1) @maxLength(4096) value: string; ...Closed }
 model RemovedSharedProjectSource { kind: "shared"; @minLength(1) @maxLength(128) value: string; ...Closed }
 union RemovedProjectSource { workspace: RemovedWorkspaceProjectSource, shared: RemovedSharedProjectSource }
-model WorkbenchPreferences { shortcuts?: Pero.Shortcuts.ShortcutOverrides; accent?: "teal" | "blue" | "neutral"; typography?: TypographyPreferences; appearance: "light" | "dark" | "system"; @maxItems(128) projects: ProjectBinding[]; @maxItems(128) research_projects?: ResearchProject[]; removed_project_sources?: RemovedProjectSource[]; layout?: LayoutPreferences; ...Closed }
+model WorkbenchPreferences { shortcuts?: Pero.Shortcuts.ShortcutOverrides; accent?: "teal" | "blue" | "neutral"; typography?: TypographyPreferences; appearance: "light" | "dark" | "system"; @maxItems(128) projects: ProjectBinding[]; @maxItems(128) research_projects?: ResearchProject[]; removed_project_sources?: RemovedProjectSource[]; layout?: LayoutPreferences; paper_workspace?: PaperWorkspaceLayout; ...Closed }
 model GetWorkbenchSettingsRequest { method: "settings.workbench.get"; ...Closed }
 model SetWorkbenchSettingsRequest { method: "settings.workbench"; preferences: WorkbenchPreferences; ...Closed }
 

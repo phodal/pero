@@ -13276,6 +13276,31 @@
       ],
       "additionalProperties": false
     },
+    "PaperWorkspaceLayout": {
+      "title": "PaperWorkspaceLayout",
+      "type": "object",
+      "properties": {
+        "library_inspector": {
+          "type": "integer",
+          "minimum": 320,
+          "maximum": 1200,
+          "default": 400
+        },
+        "search_preview": {
+          "type": "integer",
+          "minimum": 280,
+          "maximum": 1200,
+          "default": 420
+        },
+        "research_records": {
+          "type": "integer",
+          "minimum": 300,
+          "maximum": 1200,
+          "default": 384
+        }
+      },
+      "additionalProperties": false
+    },
     "PermissionCommand": {
       "title": "PermissionCommand",
       "type": "object",
@@ -20894,6 +20919,9 @@
         },
         "layout": {
           "$ref": "#/$defs/LayoutPreferences"
+        },
+        "paper_workspace": {
+          "$ref": "#/$defs/PaperWorkspaceLayout"
         }
       },
       "required": [

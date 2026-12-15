@@ -280,6 +280,7 @@ mod tests {
                 layout.chat_open = true;
                 layout
             },
+            paper_workspace: Default::default(),
         };
         save_harness(&path, &pero_contracts::harness_settings::HarnessSettings {
             endpoint: "https://api.deepseek.com".into(), model: "deepseek-chat".into(), encrypted_api_key: Some("Y2lwaGVy".into()),
