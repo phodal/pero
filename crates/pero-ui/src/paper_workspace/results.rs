@@ -1,10 +1,10 @@
 //! Search and status for saved research results.
 use gpui::{prelude::*, *};
-use gpui_kit::component::{input::{Input, InputState}, Sizable};
-use pero_theme::{action_button, empty_state, list_row, list_surface, search_field, segmented_option, segmented_track, ActionKind, Chrome, SPACE_12, SPACE_16, SPACE_8, TYPE_HEADING};
+use gpui_kit::component::{input::{Input, InputState}, menu::{DropdownMenu, PopupMenuItem}, Sizable};
+use pero_theme::{action_button, empty_state, list_surface, search_field, ActionKind, Chrome, SPACE_4, SPACE_8, SPACE_12, SPACE_16, TYPE_CAPTION, TYPE_HEADING};
 
 use super::super::model::WorkspaceTab;
-use super::super::result_index::{paper_results, result_caption, result_day_label, result_groups, result_time, shown_result, visible_results, ResultKind, ResultRow};
+use super::super::result_index::{paper_results, result_caption, result_day_label, result_filter_key, result_groups, result_question, result_status_key, result_time, shown_result, visible_results, ResultKind, ResultRow};
 use super::PaperWorkspace;
 
 pub(super) struct ResultDesk {
@@ -97,13 +97,17 @@ impl PaperWorkspace {
         let listed = self.result_list(&rows, "paper-result", cx);
         let detail = (self.record.is_some() && self.results_keep_list()).then(|| self.record_body(cx));
         let beside = wide && detail.is_some();
-        let chrome = Chrome::from_app(cx);
         let filters = [
-            (None, "paper.results.all"),
-            (Some(ResultKind::Report), "paper.results.report"),
-            (Some(ResultKind::Question), "paper.results.question"),
-            (Some(ResultKind::Study), "paper.results.study"),
+            (None, self.t("paper.results.all").to_string()),
+            (Some(ResultKind::Report), self.t("paper.results.report").to_string()),
+            (Some(ResultKind::Question), self.t("paper.results.question").to_string()),
+            (Some(ResultKind::Study), self.t("paper.results.study").to_string()),
         ];
+        let current_kind = self.results.kind;
+        let kind_label = self.t(result_filter_key(current_kind)).to_string();
+        let choices = filters.clone();
+        let workspace = cx.entity().downgrade();
+        let chrome = Chrome::from_app(cx);
         div()
             .id("paper-result-browser")
             .flex()
@@ -113,13 +117,24 @@ impl PaperWorkspace {
             .px(chrome.geo(SPACE_12))
             .pb(chrome.geo(SPACE_16))
             .gap(chrome.geo(SPACE_8))
-            .child(search_field(Input::new(&self.results.query).small().cleanable(true), chrome).w_full())
-            .child(segmented_track(chrome).children(filters.into_iter().enumerate().map(|(index, (kind, key))| {
-                segmented_option(("paper-result-kind", index), self.t(key), self.results.kind == kind, chrome, cx).on_click(cx.listener(move |this, _, _, cx| {
-                    this.results.kind = kind;
-                    cx.notify();
-                }))
-            })))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(chrome.geo(SPACE_8))
+                    .child(search_field(Input::new(&self.results.query).small().cleanable(true), chrome).flex_1().min_w(px(160.)))
+                    .child(action_button("paper-result-kind", kind_label, ActionKind::Ghost, chrome, cx).dropdown_menu(move |menu, _, _| {
+                        choices.clone().into_iter().fold(menu, |menu, (kind, label)| {
+                            let workspace = workspace.clone();
+                            menu.item(PopupMenuItem::new(label).checked(kind == current_kind).on_click(move |_, _, cx| {
+                                let _ = workspace.update(cx, |this, cx| {
+                                    this.results.kind = kind;
+                                    cx.notify();
+                                });
+                            }))
+                        })
+                    })),
+            )
             .when(self.library.results.is_empty() && self.error.is_none(), |el| el.child(empty_state(self.t("paper.results.empty"), None, chrome)))
             .when(!self.library.results.is_empty() && rows.is_empty(), |el| el.child(empty_state(self.t("paper.results.none"), None, chrome)))
             .when_some(records, |el, panel| el.child(panel))
@@ -250,16 +265,37 @@ impl PaperWorkspace {
                 let kind = row.kind;
                 let open_id = row.open_id.clone();
                 let title = row.title.clone();
-                let caption = result_caption(&row.detail, &self.library.papers, &row.paper_ids);
+                let question = result_question(row).to_string();
+                let papers = result_caption("", &self.library.papers, &row.paper_ids);
+                let status = self.t(result_status_key(kind)).to_string();
                 let time = result_time(&row.created_at).map(ToString::to_string);
                 let browse = prefix == "paper-result";
                 let on_paper = prefix == "paper-reading-result" && self.results.with_paper;
                 let selected = (browse || on_paper) && self.results.open_kind == Some(kind) && self.results.open_id == open_id;
-                list_row((prefix, start + index), row.title.clone(), Some(caption).filter(|value| !value.is_empty()).map(SharedString::from), time.map(SharedString::from), selected, None, chrome)
+                div()
+                    .id((prefix, start + index))
+                    .w_full()
+                    .px(chrome.geo(SPACE_12))
+                    .py(chrome.geo(SPACE_8))
+                    .flex()
+                    .flex_col()
+                    .gap(chrome.geo(SPACE_4))
+                    .when(selected, |card| card.bg(chrome.navigation_selected()))
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if browse { this.choose_result(kind, open_id.clone(), title.clone(), cx); } else { this.open_history(kind, open_id.clone(), title.clone(), cx); }
                     }))
+                    .child(div().whitespace_normal().child(question))
+                    .when(!papers.is_empty(), |card| card.child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).whitespace_normal().child(papers)))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .gap(chrome.geo(SPACE_8))
+                            .child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(status))
+                            .when_some(time, |row, time| row.child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(time))),
+                    )
             }));
             groups.push(div().flex().flex_col().gap(chrome.geo(SPACE_8)).child(div().text_color(chrome.palette.text_muted).child(heading)).child(surface).into_any_element());
         }

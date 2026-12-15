@@ -142,6 +142,26 @@ pub(crate) fn result_groups(rows: &[ResultRow]) -> Vec<(Option<&str>, &[ResultRo
     groups
 }
 
+/// A result card leads with the question. A saved report keeps its question, not the report title.
+pub(crate) fn result_question(row: &ResultRow) -> &str {
+    match row.kind {
+        ResultKind::Report if !row.detail.is_empty() => row.detail.as_str(),
+        _ => row.title.as_str(),
+    }
+}
+
+pub(crate) fn result_status_key(kind: ResultKind) -> &'static str {
+    match kind {
+        ResultKind::Report => "paper.results.report",
+        ResultKind::Question => "paper.results.question",
+        ResultKind::Study => "paper.results.study",
+    }
+}
+
+pub(crate) fn result_filter_key(kind: Option<ResultKind>) -> &'static str {
+    kind.map(result_status_key).unwrap_or("paper.results.all")
+}
+
 pub(crate) fn result_caption(detail: &str, papers: &[PaperRecord], ids: &[String]) -> String {
     let mut titles = Vec::new();
     for id in ids.iter().take(8) {
@@ -300,6 +320,13 @@ mod tests {
             (ResultKind::Question, "What is missing?"),
         ]);
         assert_eq!(rows[1].detail, "Which conditions matter?");
+        assert_eq!(result_question(&rows[1]), "Which conditions matter?");
+        assert_eq!(result_status_key(rows[1].kind), "paper.results.report");
+        assert_eq!(result_question(&rows[0]), "Still running");
+        assert_eq!(result_status_key(ResultKind::Study), "paper.results.study");
+        assert_eq!(result_question(&rows[2]), "What is missing?");
+        assert_eq!(result_filter_key(None), "paper.results.all");
+        assert_eq!(result_caption("", &papers, &rows[1].paper_ids), "Attention");
         assert_eq!(rows[1].open_id, report);
         assert_eq!(visible_results(&rows, " attention ", None).iter().map(|row| row.title.as_str()).collect::<Vec<_>>(), vec!["Still running", "Notes"]);
         assert_eq!(visible_results(&rows, "notes", Some(ResultKind::Report)).len(), 1);
